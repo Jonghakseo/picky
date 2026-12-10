@@ -18,7 +18,8 @@ import SystemConfiguration
 protocol PickyRemoteGatewayControlling: AnyObject {
     var state: PickyRemoteGatewayState { get }
     var onStateChange: ((PickyRemoteGatewayState) -> Void)? { get set }
-    func start(port: Int, hubToken: String, appSupportRoot: URL)
+    /// `webEnabled` false starts the gateway for the messenger channels alone: no web routes.
+    func start(port: Int, hubToken: String, appSupportRoot: URL, webEnabled: Bool)
     func stop()
     func stopAndWaitForExit()
 }
@@ -37,6 +38,59 @@ struct PickyQuickTunnelAddressMemory {
         load: { PickyRuntimeEnvironment.userDefaults.string(forKey: userDefaultsKey) },
         save: { PickyRuntimeEnvironment.userDefaults.set($0, forKey: userDefaultsKey) }
     )
+}
+
+/// When a settings change needs a new gateway process: it starts or stops, or one
+/// of the inputs fixed at launch changed (the port, and the web switch, which is
+/// part of the environment).
+enum PickyRemoteGatewayPlan {
+    static func needsRestart(previous: PickyRemoteAccessSettings, updated: PickyRemoteAccessSettings) -> Bool {
+        if previous.needsGateway != updated.needsGateway { return true }
+        guard updated.needsGateway else { return false }
+        return previous.port != updated.port || previous.enabled != updated.enabled
+    }
+}
+
+/// What BotFather hands out: `<digits>:<url-safe characters>`. Mirrors
+/// `TELEGRAM_TOKEN_PATTERN` in agentd's Telegram client.
+enum PickyTelegramBotToken {
+    static func isPlausible(_ token: String) -> Bool {
+        let parts = token.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return false }
+        let id = parts[0]
+        let secret = parts[1]
+        return (3...20).contains(id.count) && id.allSatisfy { $0.isASCII && $0.isNumber }
+            && (20...100).contains(secret.count)
+            && secret.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
+    }
+}
+
+/// What the Hub sends for the connection code the bot showed. People paste the bot's
+/// whole message, so a `XXXX-XXXX` code inside it is picked out; the gateway reads at
+/// most 40 characters and drops anything longer without an answer.
+enum PickyTelegramConnectionCode {
+    static let maxLength = 40
+
+    enum Input: Equatable {
+        case send(String)
+        case empty
+        /// Too long to be a code and no code inside it.
+        case unreadable
+    }
+
+    static func read(_ raw: String) -> Input {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .empty }
+        if let code = embeddedCode(in: trimmed) { return .send(code) }
+        return trimmed.utf16.count > maxLength ? .unreadable : .send(trimmed)
+    }
+
+    /// The first run of four letters or digits, a dash, and four more that is not part of a longer word.
+    private static func embeddedCode(in text: String) -> String? {
+        let pattern = #"(?<![A-Za-z0-9])[A-Za-z0-9]{4}-[A-Za-z0-9]{4}(?![A-Za-z0-9])"#
+        guard let range = text.range(of: pattern, options: .regularExpression) else { return nil }
+        return String(text[range]).uppercased()
+    }
 }
 
 @MainActor
@@ -71,6 +125,13 @@ final class PickyRemoteAccessController: ObservableObject {
     @Published private(set) var quickTunnelAddressChanged = false
     /// "Open in browser" is waiting for the gateway's one-time link.
     @Published private(set) var isOpeningBrowser = false
+    /// The Telegram channel as the gateway last reported it; nil while no gateway is connected.
+    @Published private(set) var telegramStatus: PickyRemoteMessengerStatus?
+    /// A bot token is saved in the Keychain. The value itself never leaves the secret store and the hub message.
+    @Published private(set) var hasTelegramToken: Bool
+    /// The answer to the last connection code typed into the Hub, until the next try.
+    @Published private(set) var telegramApproval: PickyRemoteMessengerApprovalResult?
+    @Published private(set) var isApprovingTelegram = false
 
     let macName: String
 
@@ -90,7 +151,10 @@ final class PickyRemoteAccessController: ObservableObject {
     private let appVersion: String
     private let tokenFactory: () -> String
     private let openURL: (URL) -> Void
+    private let secretStore: PickySecretStoring
+    private let messengerApprovalTimeout: TimeInterval
     private var openBrowserTimeout: Task<Void, Never>?
+    private var approvalTimeout: Task<Void, Never>?
 
     private var hubToken: String?
     private var lastSentOverlay: PickyRemoteOverlaySnapshot?
@@ -114,7 +178,9 @@ final class PickyRemoteAccessController: ObservableObject {
         appVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown",
         macName: String = PickyRemoteAccessController.localMacName(),
         tokenFactory: @escaping () -> String = PickyRemoteGatewayCommandResolver.randomHubToken,
-        openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }
+        openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
+        secretStore: PickySecretStoring = PickySecretStore.shared,
+        messengerApprovalTimeout: TimeInterval = 5
     ) {
         self.settings = settings
         self.gateway = gateway
@@ -132,6 +198,9 @@ final class PickyRemoteAccessController: ObservableObject {
         self.macName = macName
         self.tokenFactory = tokenFactory
         self.openURL = openURL
+        self.secretStore = secretStore
+        self.messengerApprovalTimeout = messengerApprovalTimeout
+        self.hasTelegramToken = secretStore.secret(for: .telegramBotToken) != nil
         self.tailscaleSetup = PickyTailscaleSetupState.resolve(isInstalled: tailscale.isInstalled, status: nil)
         wire()
     }
@@ -187,31 +256,38 @@ final class PickyRemoteAccessController: ObservableObject {
         let previous = settings
         settings = updated
         defer { reconcileQuickTunnel() }
+        if previous.telegram.enabled, !updated.telegram.enabled {
+            // An answer to a code typed while the channel was on means nothing once it is off.
+            telegramApproval = nil
+            finishApproving()
+        }
         if updated.entrance == .tailscale, previous.entrance != .tailscale {
             Task { await refreshTailscaleStatus() }
         }
-        if updated.enabled != previous.enabled || updated.port != previous.port {
-            guard updated.enabled else {
+        if PickyRemoteGatewayPlan.needsRestart(previous: previous, updated: updated) {
+            guard updated.needsGateway else {
                 stopGateway()
                 return
             }
-            // A new port means a new gateway. Dropping the socket first keeps
+            // A new port or a web switch means a new gateway process (the web
+            // switch is part of its environment). Dropping the socket first keeps
             // the hub from holding a connection to the process being replaced.
-            if previous.enabled { stopGateway() }
+            if previous.needsGateway { stopGateway() }
             startGateway()
             return
         }
-        guard updated.enabled else { return }
+        guard updated.needsGateway else { return }
         updateKeepAwake()
         refreshDictation()
         sendConfig()
+        if updated.telegram != previous.telegram { sendMessengerConfig() }
     }
 
     /// Settings offers this after a failure. The launcher's own backoff grows to
     /// 30 seconds and a command-resolution failure never retries at all, so the
     /// user needs a way to try again now.
     func restartGateway() {
-        guard settings.enabled else { return }
+        guard settings.needsGateway else { return }
         stopGateway()
         startGateway()
     }
@@ -259,7 +335,7 @@ final class PickyRemoteAccessController: ObservableObject {
     private func startGateway() {
         let token = tokenFactory()
         hubToken = token
-        gateway.start(port: settings.port, hubToken: token, appSupportRoot: appSupportRoot)
+        gateway.start(port: settings.port, hubToken: token, appSupportRoot: appSupportRoot, webEnabled: settings.enabled)
         updateKeepAwake()
         Task { await refreshTailscaleStatus() }
     }
@@ -272,6 +348,9 @@ final class PickyRemoteAccessController: ObservableObject {
         pairing = .idle
         lastSentOverlay = nil
         lastSentHostEndpoint = nil
+        telegramStatus = nil
+        telegramApproval = nil
+        finishApproving()
         releaseKeepAwake()
     }
 
@@ -307,7 +386,7 @@ final class PickyRemoteAccessController: ObservableObject {
                 self?.sendHost(endpoint)
             }
             .store(in: &cancellables)
-        if settings.enabled { startGateway() }
+        if settings.needsGateway { startGateway() }
         reconcileQuickTunnel()
     }
 
@@ -327,6 +406,7 @@ final class PickyRemoteAccessController: ObservableObject {
         // `refreshDictation` would send a second one.
         dictation = dictationReadiness()
         sendConfig()
+        sendMessengerConfig()
     }
 
     private func sendOverlay(_ snapshot: PickyRemoteOverlaySnapshot) {
@@ -359,6 +439,20 @@ final class PickyRemoteAccessController: ObservableObject {
         sendConfig()
     }
 
+    /// The Telegram channel's settings with the token read from the Keychain at the
+    /// moment it is sent. Sent on connect and after every change, so the gateway
+    /// never needs to keep anything between runs.
+    private func sendMessengerConfig() {
+        guard isHubConnected else { return }
+        transport.send(.messengerConfig(PickyRemoteMessengerConfig(
+            channel: .telegram,
+            enabled: settings.telegram.enabled,
+            credential: settings.telegram.enabled ? secretStore.secret(for: .telegramBotToken) : nil,
+            notifyPickles: settings.telegram.notifyPickles,
+            notifyWhileMacInUse: settings.telegram.notifyWhileMacInUse
+        )))
+    }
+
     // MARK: - Hub messages in
 
     private func handle(_ message: PickyGatewayToHubMessage) {
@@ -383,15 +477,18 @@ final class PickyRemoteAccessController: ObservableObject {
             finishOpeningBrowser()
             guard let link = URL(string: url), Self.isLoopbackLink(link) else { return }
             openURL(link)
+        case .messengerStatus(let status):
+            if status.channel == .telegram { telegramStatus = status }
+        case .messengerApproval(let channel, let result):
+            guard channel == .telegram else { return }
+            telegramApproval = result
+            finishApproving()
         case .request(let requestId, _, let request):
             Task { [weak self] in
                 guard let self else { return }
                 let response = await requestHandler.handle(requestId: requestId, request: request)
                 transport.send(.response(response))
             }
-        case .messengerStatus, .messengerApproval:
-            // The gateway sends each channel's status ("off" until configured) on every hub connect; this app shows no messenger yet.
-            break
         }
     }
 
@@ -452,6 +549,77 @@ final class PickyRemoteAccessController: ObservableObject {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         transport.send(.devicesRename(deviceId: id, name: trimmed))
+    }
+
+    // MARK: - Telegram
+
+    /// Saves the bot token to the Keychain and hands it to a running gateway.
+    /// Returns false for a value that cannot be a bot token or a Keychain refusal.
+    @discardableResult
+    func saveTelegramToken(_ raw: String) -> Bool {
+        let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard PickyTelegramBotToken.isPlausible(token) else { return false }
+        guard secretStore.setSecret(token, for: .telegramBotToken) else { return false }
+        hasTelegramToken = true
+        telegramApproval = nil
+        sendMessengerConfig()
+        return true
+    }
+
+    func removeTelegramToken() {
+        secretStore.setSecret("", for: .telegramBotToken)
+        hasTelegramToken = secretStore.secret(for: .telegramBotToken) != nil
+        telegramApproval = nil
+        sendMessengerConfig()
+    }
+
+    /// Sends the code the bot showed in Telegram, or the code found in its pasted message.
+    /// The answer arrives as `gateway.messenger.approval`. Returns whether the code was
+    /// sent, so the field keeps what the user typed when it was not.
+    @discardableResult
+    func approveTelegram(code: String) -> Bool {
+        guard isHubConnected, !isApprovingTelegram else { return false }
+        let sent: String
+        switch PickyTelegramConnectionCode.read(code) {
+        case .empty:
+            return false
+        case .unreadable:
+            telegramApproval = .wrongCode
+            return false
+        case .send(let value):
+            sent = value
+        }
+        telegramApproval = nil
+        isApprovingTelegram = true
+        transport.send(.messengerApprove(channel: .telegram, code: sent))
+        approvalTimeout?.cancel()
+        let timeout = messengerApprovalTimeout
+        approvalTimeout = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            // No answer means the gateway could not check the code; saying nothing reads as success.
+            telegramApproval = .unavailable
+            finishApproving()
+        }
+        return true
+    }
+
+    func dismissTelegramApproval() {
+        telegramApproval = nil
+    }
+
+    /// Disconnects the Telegram owner. Only the Mac can do this.
+    func resetTelegramOwner() {
+        // The socket drops messages while it is down, so the owner would silently stay.
+        guard isHubConnected else { return }
+        telegramApproval = nil
+        transport.send(.messengerResetOwner(channel: .telegram))
+    }
+
+    private func finishApproving() {
+        isApprovingTelegram = false
+        approvalTimeout?.cancel()
+        approvalTimeout = nil
     }
 
     // MARK: - Tailscale
@@ -526,7 +694,7 @@ final class PickyRemoteAccessController: ObservableObject {
     /// Idle sleep only. Closing the lid still sleeps the Mac, and the settings
     /// copy says so.
     private func updateKeepAwake() {
-        guard settings.enabled, settings.keepAwake, gatewayState.isActive else {
+        guard settings.needsGateway, settings.keepAwake, gatewayState.isActive else {
             releaseKeepAwake()
             return
         }

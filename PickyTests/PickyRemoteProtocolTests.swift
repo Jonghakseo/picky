@@ -88,6 +88,15 @@ struct PickyRemoteProtocolTests {
         }
     }
 
+    /// A token that is not in BotFather's shape never reaches the Keychain or the gateway.
+    @Test func telegramTokensAreCheckedForTheBotFatherShape() {
+        #expect(PickyTelegramBotToken.isPlausible("123456789:AAH-example_token_not_real_000000"))
+        #expect(!PickyTelegramBotToken.isPlausible("123456789"))
+        #expect(!PickyTelegramBotToken.isPlausible("abc:AAH-example_token_not_real_000000"))
+        #expect(!PickyTelegramBotToken.isPlausible("123456789:short"))
+        #expect(!PickyTelegramBotToken.isPlausible("123456789:AAH example token with spaces 00"))
+    }
+
     @Test func aContextIdIsKeptOnlyInTheGatewaysShape() {
         let kept = PickyRemoteMainAgentAdapter.remoteContext(transcript: "hi", id: "context-3f2b8c1e-9d4a")
         #expect(kept.id == "context-3f2b8c1e-9d4a")
@@ -161,6 +170,26 @@ struct PickyRemoteProtocolTests {
 }
 
 struct PickyRemoteAccessSettingsTests {
+    /// Settings written before messengers existed keep the web switch as it was and
+    /// leave Telegram off, and the token is never part of the file.
+    @Test func olderRemoteAccessSettingsLeaveTelegramOffAndNeedNoGatewayForIt() throws {
+        let settings = try JSONDecoder().decode(
+            PickyRemoteAccessSettings.self,
+            from: Data(#"{"enabled":true,"entrance":"cloudflare","port":17640}"#.utf8)
+        )
+        #expect(settings.enabled)
+        #expect(settings.telegram == .defaults)
+        #expect(settings.needsGateway)
+
+        var messengerOnly = PickyRemoteAccessSettings.defaults
+        messengerOnly.telegram.enabled = true
+        #expect(messengerOnly.needsGateway)
+        let encoded = String(decoding: try JSONEncoder().encode(messengerOnly), as: UTF8.self)
+        #expect(encoded.contains("\"telegram\""))
+        #expect(!encoded.lowercased().contains("token"))
+        #expect(!PickyRemoteAccessSettings.defaults.needsGateway)
+    }
+
     @Test func settingsFileWithoutRemoteAccessKeepsTheOffDefaults() throws {
         let settings = try JSONDecoder().decode(PickySettings.self, from: Data(#"{}"#.utf8))
         #expect(settings.remoteAccess == .defaults)

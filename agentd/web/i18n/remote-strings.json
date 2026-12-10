@@ -38,7 +38,7 @@
   "remote.install.continueAnyway": { "ko": "이 브라우저에서 연결", "en": "Pair in this browser" },
 
   "remote.pair.title": { "ko": "이 기기 연결하기", "en": "Connect this device" },
-  "remote.pair.body": { "ko": "Mac의 Picky Hub에서 웹 접속 > 기기 연결을 열고, 뜬 QR을 찍거나 코드를 입력해 주세요", "en": "On your Mac, open Web access > Connect a device in Picky Hub, then scan the QR or enter the code" },
+  "remote.pair.body": { "ko": "Mac의 Picky Hub에서 원격 접속 > 기기 연결을 열고, 뜬 QR을 찍거나 코드를 입력해 주세요", "en": "On your Mac, open Remote access > Connect a device in Picky Hub, then scan the QR or enter the code" },
   "remote.pair.scan.start": { "ko": "QR 찍기", "en": "Scan QR" },
   "remote.pair.scan.stop": { "ko": "카메라 끄기", "en": "Stop camera" },
   "remote.pair.code.label": { "ko": "연결 코드", "en": "Pairing code" },

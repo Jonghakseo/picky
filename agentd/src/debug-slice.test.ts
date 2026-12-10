@@ -32,7 +32,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await server.stop();
-  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  // A session store or daemon may still be writing as the test ends; retry the removal so that write does not fail it (ENOTEMPTY).
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 })));
 });
 
 describe("debug slice", () => {

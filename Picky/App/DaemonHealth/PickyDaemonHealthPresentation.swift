@@ -24,6 +24,8 @@ enum PickyDaemonHealthAction: String, Equatable, CaseIterable {
     case openDownloadPage
     case reportProblem
     case viewLogs
+    /// Another Picky's background Host holds the support folder: stop it (after the user confirms) and start this app's.
+    case stopOtherHostAndStart
 
     var titleKey: String { "daemonHealth.action.\(rawValue)" }
 }
@@ -135,6 +137,19 @@ struct PickyDaemonHealthPresentation: Equatable {
                 detail: L10n.t("daemonHealth.developerNode.detail"),
                 technicalDetail: failure.message,
                 primaryAction: nil,
+                secondaryActions: [.viewLogs]
+            )
+        case .otherHostRunning:
+            // Never retried on its own: the other Host runs the user's Pickles, so only the user decides to stop it.
+            return PickyDaemonHealthPresentation(
+                kind: .failed,
+                title: L10n.t("daemonHealth.otherHost.title"),
+                detail: L10n.t("daemonHealth.otherHost.detail"),
+                technicalDetail: join(
+                    failure.otherHostBuildId.map { L10n.t("daemonHealth.meta.hostBuild", $0) },
+                    failure.otherHostPid.map { L10n.t("daemonHealth.meta.pid", String($0)) }
+                ),
+                primaryAction: .stopOtherHostAndStart,
                 secondaryActions: [.viewLogs]
             )
         case .launchFailed:

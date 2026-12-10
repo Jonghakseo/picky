@@ -661,6 +661,10 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     private var backgroundTask: Task<Void, Never>?
     /// The background Host this launcher is attached to, for the status snapshot.
     private var backgroundAttachment: PickyBackgroundHostAttachment?
+    /// App-child mode: finds another Picky's background Host and stops it once the user confirmed it.
+    private let processProbe: PickyProcessProbing
+    private let otherHostStopper: PickyRunningHostStopper
+    private var otherHostStopTask: Task<Void, Never>?
 
     var hostLifetime: PickyHostLifetimeMode { configuration.hostLifetime }
 
@@ -679,7 +683,10 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         restartSleep: @escaping (TimeInterval) async -> Void = { delay in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
         },
-        backgroundConnector: PickyBackgroundHostConnector? = nil
+        backgroundConnector: PickyBackgroundHostConnector? = nil,
+        processProbe: PickyProcessProbing = PickyDarwinProcessProbe(),
+        hostLifecycleQuerier: PickyHostLifecycleQuerying = PickyHostClientLifecycleQuerier(),
+        hostStopTiming: PickyBackgroundHostConnector.Timing = PickyBackgroundHostConnector.Timing()
     ) {
         self.configuration = configuration
         self.runner = runner
@@ -694,6 +701,11 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         self.maxRestartAttempts = maxRestartAttempts
         self.now = now
         self.restartSleep = restartSleep
+        self.processProbe = processProbe
+        self.otherHostStopper = PickyRunningHostStopper(
+            querier: hostLifecycleQuerier, processes: processProbe, timing: hostStopTiming,
+            sleep: { delay in try? await Task.sleep(nanoseconds: UInt64(max(delay, 0) * 1_000_000_000)) }
+        )
         self.backgroundConnector = configuration.hostLifetime == .background
             ? backgroundConnector ?? PickyBackgroundHostConnector(
                 appSupportRoot: configuration.appSupportRoot,
@@ -766,7 +778,37 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         updateState(.stopped)
     }
 
+    /// The user confirmed stopping another Picky's background Host that kept this app's Host from starting: stop it (its
+    /// running Pickles stop with it), then start. Does nothing unless the launcher ended in that failure.
+    func stopOtherHostAndStart() {
+        guard case .failedToStart = state, terminalFailure?.cause == .otherHostRunning, otherHostStopTask == nil else { return }
+        let record = runningBackgroundHost()
+        pickyDaemonLog("stopping another background host pid=\(record.map { String($0.pid) } ?? "none")")
+        terminalFailure = nil
+        updateState(.starting)
+        let stopper = otherHostStopper
+        otherHostStopTask = Task { [weak self] in
+            if let record { await stopper.stop(record) }
+            guard let self, !Task.isCancelled else { return }
+            self.otherHostStopTask = nil
+            self.updateState(.stopped)
+            self.start()
+        }
+    }
+
+    private func runningBackgroundHost() -> PickyHostConnectionRecord? {
+        PickyAppChildHostGuard.runningBackgroundHost(appSupportRoot: configuration.appSupportRoot, fileManager: fileManager, processes: processProbe)
+    }
+
+    private func failBecauseAnotherHostRuns(_ record: PickyHostConnectionRecord?) {
+        recordLastFailure(kind: "otherHostRunning")
+        pickyDaemonLog("another background host holds the support folder pid=\(record.map { String($0.pid) } ?? "unknown")")
+        failTerminally(.otherHostRunning(record))
+    }
+
     private func prepareForIntentionalStop() {
+        otherHostStopTask?.cancel()
+        otherHostStopTask = nil
         intentionallyStopped = true
         terminalFailure = nil
         restartTask?.cancel()
@@ -800,6 +842,11 @@ final class PickyAgentDaemonLauncher: ObservableObject {
             stdoutInterceptor = PickyTerminalOutputInterceptor(clipboardWriter: clipboardWriter)
             try fileManager.createDirectory(at: logDirectory, withIntermediateDirectories: true)
             try preflightConfiguration()
+            // Never next to another Picky's background Host: stopping it would cut the user's running work.
+            if let other = runningBackgroundHost() {
+                failBecauseAnotherHostRuns(other)
+                return
+            }
             // The runner reads pipes on a background queue. The relay is the only thing those
             // closures touch; it moves the bytes onto the main actor in batches.
             let stdoutRelay = PickyDaemonOutputRelay { [weak self] data in self?.appendStdout(data, generation: generation) }
@@ -1011,6 +1058,11 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         guard generation == launchGeneration else { return }
         guard !intentionallyStopped else { return }
         pickyDaemonLog("terminated exitCode=\(exitCode)")
+        // Another Host came up between the check before the launch and the Host's own start: restarting finds it again.
+        if exitCode == PickyAppChildHostGuard.supportFolderBusyExitCode {
+            failBecauseAnotherHostRuns(runningBackgroundHost())
+            return
+        }
         if let terminalLaunchFailureMessage {
             pickyDaemonLog("terminal launch failure detected error=\(terminalLaunchFailureMessage)")
             updateState(.failedToStart(terminalLaunchFailureMessage))

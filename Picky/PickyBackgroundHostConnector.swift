@@ -179,12 +179,10 @@ final class PickyBackgroundHostConnector {
             return .success(PickyBackgroundHostAttachment(record: record, status: status))
         case .replace:
             guard let record else { break }
-            try? await querier.stop(endpoint: record.endpoint, token: token)
-            await waitForExit(pid: record.pid)
+            await stopper.stop(record)
         case .terminateUnreachable:
             guard let record else { break }
-            processes.signal(pid: record.pid, SIGTERM)
-            await waitForExit(pid: record.pid)
+            await stopper.terminate(pid: record.pid)
         case .launch:
             break
         }
@@ -275,6 +273,34 @@ final class PickyBackgroundHostConnector {
         processes.signal(pid: record.pid, SIGKILL)
     }
 
+    private var stopper: PickyRunningHostStopper {
+        PickyRunningHostStopper(querier: querier, processes: processes, timing: timing, sleep: sleep)
+    }
+
+    private func readRecord() -> PickyHostConnectionRecord? {
+        try? PickyHostConnectionRecordReader.read(appSupportRoot: appSupportRoot, fileManager: fileManager).get()
+    }
+}
+
+/// Stops a running Host and waits until its process is gone: `stopHost` first, then SIGTERM after the grace, then SIGKILL.
+/// Shared by the background mode's replacement and by the user's "stop that work and start" in app-child mode.
+struct PickyRunningHostStopper {
+    let querier: PickyHostLifecycleQuerying
+    let processes: PickyProcessProbing
+    let timing: PickyBackgroundHostConnector.Timing
+    let sleep: (TimeInterval) async -> Void
+
+    func stop(_ record: PickyHostConnectionRecord) async {
+        try? await querier.stop(endpoint: record.endpoint, token: record.token)
+        await waitForExit(pid: record.pid)
+    }
+
+    /// For a Host that cannot be asked: it runs the same stop on SIGTERM.
+    func terminate(pid: Int32) async {
+        processes.signal(pid: pid, SIGTERM)
+        await waitForExit(pid: pid)
+    }
+
     private func waitForExit(pid: Int32) async {
         if await waitWhileAlive(pid: pid, seconds: timing.stopGrace) { return }
         pickyBackgroundHostLog("host did not stop in time pid=\(pid); signalling")
@@ -292,10 +318,6 @@ final class PickyBackgroundHostConnector {
             await sleep(timing.exitPollInterval)
         }
         return true
-    }
-
-    private func readRecord() -> PickyHostConnectionRecord? {
-        try? PickyHostConnectionRecordReader.read(appSupportRoot: appSupportRoot, fileManager: fileManager).get()
     }
 }
 

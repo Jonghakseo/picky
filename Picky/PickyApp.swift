@@ -1217,6 +1217,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             NSWorkspace.shared.open(PickyDaemonHealthPresentation.downloadPageURL)
         case .reportProblem:
             statusItemController?.showFeedback()
+        case .stopOtherHostAndStart:
+            confirmStoppingOtherHost()
         case .viewLogs:
             let logs = daemonConfiguration.appSupportRoot.appendingPathComponent("Logs", isDirectory: true)
             let stderrLog = logs.appendingPathComponent("agentd.stderr.log")
@@ -1226,6 +1228,18 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 NSWorkspace.shared.open(logs)
             }
         }
+    }
+
+    /// Stopping the other Picky's background Host stops the Pickles it runs, so the user confirms it first.
+    private func confirmStoppingOtherHost() {
+        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        let alert = NSAlert()
+        alert.messageText = L10n.t("daemonHealth.otherHost.confirm.title")
+        alert.informativeText = L10n.t("daemonHealth.otherHost.confirm.body")
+        alert.addButton(withTitle: L10n.t("daemonHealth.otherHost.confirm.stop"))
+        alert.addButton(withTitle: L10n.t("common.cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        daemonLauncher.stopOtherHostAndStart()
     }
 
     // MARK: - Global app font scale (View > Font Size menu, ⌘+ / ⌘- / ⌘0)

@@ -70,6 +70,7 @@ private final class UnusedRunner: PickyProcessRunning {
     private(set) var terminations = 0
     func launch(configuration: PickyAgentDaemonConfiguration, stdout: @escaping (Data) -> Void, stderr: @escaping (Data) -> Void) throws { launches += 1 }
     func terminate() { terminations += 1 }
+    func exit(code: Int32) { terminationHandler?(code) }
 }
 
 private struct NodeOnPath: PickyExecutableChecking {
@@ -493,4 +494,101 @@ struct PickyDetachedHostSpawnerTests {
         #expect(fields[2] == "background")
         #expect(fields[3].hasSuffix("/" + folder.lastPathComponent))
     }
+}
+
+// MARK: - App-child mode next to another Picky's background Host
+
+@MainActor
+struct PickyAppChildNextToBackgroundHostTests {
+    @MainActor
+    private struct ChildHarness {
+        let fixture: BackgroundFixture
+        let processes = FakeProcesses()
+        let querier = FakeLifecycleQuerier()
+        let runner = UnusedRunner()
+        let launcher: PickyAgentDaemonLauncher
+
+        init(fixture: BackgroundFixture) {
+            self.fixture = fixture
+            var configuration = fixture.configuration
+            configuration.hostLifetime = .appChild
+            configuration.token = "per-run-token"
+            var timing = PickyBackgroundHostConnector.Timing()
+            timing.stopGrace = 0.3
+            timing.killGrace = 0.1
+            timing.exitPollInterval = 0.01
+            launcher = PickyAgentDaemonLauncher(
+                configuration: configuration,
+                runner: runner,
+                logDirectory: fixture.root.appendingPathComponent("Logs"),
+                executableChecker: NodeOnPath(),
+                restartSleep: { _ in try? await Task.sleep(nanoseconds: 5_000_000) },
+                processProbe: processes,
+                hostLifecycleQuerier: querier,
+                hostStopTiming: timing
+            )
+        }
+    }
+
+    @Test func anotherPickysBackgroundHostIsNeverStoppedWithoutTheUser() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = ChildHarness(fixture: fixture)
+        try fixture.writeRecord(pid: 800, port: 19100, build: "0.31.0+release")
+        harness.processes.alive = [800]
+
+        harness.launcher.start()
+        #expect(harness.launcher.state.isFailedToStart)
+        #expect(harness.launcher.terminalFailure?.cause == .otherHostRunning)
+        #expect(harness.launcher.terminalFailure?.otherHostBuildId == "0.31.0+release")
+        #expect(harness.runner.launches == 0)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(harness.querier.stopRequests.isEmpty)
+        #expect(harness.processes.signals.isEmpty)
+
+        let presentation = try #require(PickyDaemonHealthPresentation.make(
+            state: harness.launcher.state, terminalFailure: harness.launcher.terminalFailure, nodeSource: .bundled
+        ))
+        #expect(presentation.primaryAction == .stopOtherHostAndStart)
+    }
+
+    @Test func theUsersConfirmedStopEndsThatHostAndStartsThisAppsOwn() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = ChildHarness(fixture: fixture)
+        try fixture.writeRecord(pid: 800, port: 19100, build: "0.31.0+release")
+        harness.processes.alive = [800]
+        harness.querier.onStop = { [processes = harness.processes] _ in
+            processes.alive.remove(800)
+            fixture.removeRecord()
+        }
+        harness.launcher.start()
+        #expect(harness.launcher.terminalFailure?.cause == .otherHostRunning)
+
+        harness.launcher.stopOtherHostAndStart()
+        try await waitUntil { harness.launcher.state == .running }
+        #expect(harness.querier.stopRequests == [19100])
+        // The other Host is asked with its own token, not this run's.
+        #expect(harness.querier.tokens == [fixture.token])
+        #expect(harness.runner.launches == 1)
+    }
+
+    @Test func aHostThatExitsBecauseTheFolderIsTakenIsNotRestarted() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = ChildHarness(fixture: fixture)
+        harness.launcher.start()
+        #expect(harness.launcher.state == .running)
+
+        // Another Host came up between the check and this Host's start.
+        try fixture.writeRecord(pid: 801, port: 19100)
+        harness.processes.alive = [801]
+        harness.runner.exit(code: PickyAppChildHostGuard.supportFolderBusyExitCode)
+        try await waitUntil { harness.launcher.state.isFailedToStart }
+        #expect(harness.launcher.terminalFailure?.cause == .otherHostRunning)
+        #expect(harness.launcher.terminalFailure?.otherHostPid == 801)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(harness.runner.launches == 1)
+    }
+}
+
+private extension PickyDaemonLifecycleState {
+    var isFailedToStart: Bool { if case .failedToStart = self { true } else { false } }
 }

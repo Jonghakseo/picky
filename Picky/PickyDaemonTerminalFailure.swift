@@ -23,6 +23,8 @@ enum PickyDaemonFailureCause: String, Equatable {
     case agentdMissing
     /// The process could not be launched for another reason.
     case launchFailed
+    /// Another Picky's background Host holds the support folder (`PickyAppChildHostGuard`). Nothing is retried on its own.
+    case otherHostRunning
 }
 
 struct PickyDaemonTerminalFailure: Equatable {
@@ -34,6 +36,18 @@ struct PickyDaemonTerminalFailure: Equatable {
     var lastExitCode: Int32?
     /// Restarts attempted before giving up. `0` for failures found before any restart.
     var restartAttempts: Int = 0
+    /// Set when `cause == .otherHostRunning` and its connection file could be read: that Host's process and build.
+    var otherHostPid: Int32?
+    var otherHostBuildId: String?
+
+    static func otherHostRunning(_ record: PickyHostConnectionRecord?) -> PickyDaemonTerminalFailure {
+        PickyDaemonTerminalFailure(
+            cause: .otherHostRunning,
+            message: "Another Picky's background Host (pid \(record.map { String($0.pid) } ?? "unknown"), build \(record?.hostBuildId ?? "unknown")) holds the application support folder, so this app's Host was not started.",
+            otherHostPid: record?.pid,
+            otherHostBuildId: record?.hostBuildId
+        )
+    }
 
     /// Classifies a crash loop from what the last run reported (`lastFailureKind` is the
     /// launcher's diagnostics kind, for example `portConflict`).

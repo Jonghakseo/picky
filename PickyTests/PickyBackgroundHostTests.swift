@@ -831,6 +831,25 @@ extension PickyAppChildNextToBackgroundHostTests {
     }
 }
 
+extension PickyAppChildNextToBackgroundHostTests {
+    /// PR #36 second review: the exit 73 reaches the launcher before the Host's marker line, and the previous run's Host it
+    /// names then goes away. The launch is tried again instead of ending in "another Picky is running".
+    @Test func a73ThatArrivesBeforeItsMarkerStillWaitsForTheHolder() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = ChildHarness(fixture: fixture)
+        harness.launcher.start()
+        harness.processes.alive = [952]
+        harness.runner.exit(code: PickyAppChildHostGuard.supportFolderBusyExitCode)
+        try await Task.sleep(nanoseconds: 30_000_000)
+        #expect(!harness.launcher.state.isFailedToStart)
+        harness.runner.emitStderr(#"picky-host-already-running {"pid":952}"# + "\n")
+        try await Task.sleep(nanoseconds: 30_000_000)
+        harness.processes.alive = []
+        try await waitUntil { harness.runner.launches == 2 }
+        #expect(!harness.launcher.state.isFailedToStart)
+    }
+}
+
 extension PickyBackgroundHostLauncherTests {
     /// PR #36 review: something that is no Host holds the port. The started Host exits 0 (as beside a running Host), and the
     /// launcher ends in the port-in-use failure rather than waiting out the readiness bound on every try.

@@ -774,16 +774,17 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     /// Another Host holds the folder. A background Host stays, so that is reported at once; any other Host is given
     /// `otherHostSettle` to go away first (it may be this app's previous run going down), and the launch is tried again then.
     private func handleAnotherHost(_ holder: PickyHostHolder?, exitCode: Int32?) {
-        guard holder?.isBackground != true, let firstPid = holder?.pid, processProbe.isAlive(pid: firstPid), otherHostSettle > 0 else {
-            // A holder already gone (or one without a pid, where waiting tells nothing) is tried again or reported now.
-            if let pid = holder?.pid, holder?.isBackground != true, !processProbe.isAlive(pid: pid) {
-                scheduleRestart(afterExitCode: exitCode ?? -1)
-            } else {
-                failBecauseAnotherHostRuns(holder)
-            }
+        if holder?.isBackground == true || otherHostSettle <= 0 {
+            failBecauseAnotherHostRuns(holder)
             return
         }
-        pickyDaemonLog("another host holds the support folder pid=\(firstPid); waiting for it to go away")
+        // A holder already gone is tried again now. One not known yet (the exit came before the Host's marker line, or the
+        // marker names only a pid) is waited for like a live one: the line follows within moments.
+        if let pid = holder?.pid, !processProbe.isAlive(pid: pid) {
+            scheduleRestart(afterExitCode: exitCode ?? -1)
+            return
+        }
+        pickyDaemonLog("another host holds the support folder pid=\(holder?.pid.map { String($0) } ?? "unknown"); waiting for it to go away")
         if let exitCode { updateState(.crashed(exitCode: exitCode)) }
         let generation = launchGeneration
         let deadline = now().addingTimeInterval(otherHostSettle)
@@ -795,7 +796,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
                     self.failBecauseAnotherHostRuns(current)
                     return
                 }
-                guard let pid = current?.pid, self.processProbe.isAlive(pid: pid) else {
+                if let pid = current?.pid, !self.processProbe.isAlive(pid: pid) {
                     pickyDaemonLog("the other host went away; starting again")
                     self.scheduleRestart(afterExitCode: exitCode ?? -1)
                     return

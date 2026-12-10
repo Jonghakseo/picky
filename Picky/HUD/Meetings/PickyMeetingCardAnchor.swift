@@ -11,14 +11,16 @@ import AppKit
 
 enum PickyMeetingCardAnchor {
     /// The display a newly opened card belongs to: the one under the pointer when its dock is shown (the dock the user
-    /// clicked), otherwise the first display with a shown dock. Nil while every dock is hidden or minimized.
+    /// clicked), otherwise the first display with a shown dock. Nil while every dock is hidden or minimized. The same rule as
+    /// the HUD's notice cards (`PickyHUDNoticeDisplayPolicy.cardDisplay`); the card controller keeps an open card in place.
     @MainActor
     static func openingDisplay(in manager: PickyHUDOverlayManager) -> CGDirectDisplayID? {
-        let pointerDisplayID = manager.displayID(at: NSEvent.mouseLocation)
-        let candidates = manager.panelsByDisplayID.keys.sorted { lhs, rhs in
-            (lhs == pointerDisplayID ? 0 : 1, lhs) < (rhs == pointerDisplayID ? 0 : 1, rhs)
+        let shown = manager.panelsByDisplayID.keys.sorted().filter {
+            if case .shown = lookup(displayID: $0, in: manager) { true } else { false }
         }
-        return candidates.first { if case .shown = lookup(displayID: $0, in: manager) { true } else { false } }
+        return PickyHUDNoticeDisplayPolicy.cardDisplay(
+            preferredDisplayID: manager.displayID(at: NSEvent.mouseLocation), noticeDisplays: shown
+        )
     }
 
     /// The dock chrome on `displayID`.

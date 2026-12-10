@@ -1,0 +1,9 @@
+{
+  "type": "gateway.messenger.status",
+  "status": {
+    "channel": "telegram",
+    "state": "failed",
+    "candidates": [],
+    "failure": { "code": "unauthorized" }
+  }
+}

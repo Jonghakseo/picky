@@ -52,8 +52,40 @@ enum PickyRemoteCloudflareMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// A messenger channel's settings (docs/remote-messenger-plan.md). The bot token
+/// is not here: it lives in the Keychain (`PickySecretAccount.telegramBotToken`).
+struct PickyRemoteMessengerSettings: Codable, Equatable {
+    var enabled: Bool
+    /// Pickle finished, stopped, or waiting for an answer.
+    var notifyPickles: Bool
+    /// Also while someone uses the Mac. Off follows the web push rule: only while nobody does.
+    var notifyWhileMacInUse: Bool
+
+    static let defaults = PickyRemoteMessengerSettings(enabled: false, notifyPickles: true, notifyWhileMacInUse: false)
+
+    init(enabled: Bool = false, notifyPickles: Bool = true, notifyWhileMacInUse: Bool = false) {
+        self.enabled = enabled
+        self.notifyPickles = notifyPickles
+        self.notifyWhileMacInUse = notifyWhileMacInUse
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, notifyPickles, notifyWhileMacInUse
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = Self.defaults
+        enabled = (try? container.decodeIfPresent(Bool.self, forKey: .enabled)) ?? defaults.enabled
+        notifyPickles = (try? container.decodeIfPresent(Bool.self, forKey: .notifyPickles)) ?? defaults.notifyPickles
+        notifyWhileMacInUse = (try? container.decodeIfPresent(Bool.self, forKey: .notifyWhileMacInUse)) ?? defaults.notifyWhileMacInUse
+    }
+}
+
 struct PickyRemoteAccessSettings: Codable, Equatable {
-    /// Master switch. `false` means no gateway process and no listening socket.
+    /// The web channel's switch (the PWA, this Mac's browser, paired phones). The
+    /// key predates the messenger channels, which is why it is not called `web`.
+    /// The gateway process runs while this or a messenger is on (`needsGateway`).
     var enabled: Bool
     var entrance: PickyRemoteEntrance
     var cloudflareMode: PickyRemoteCloudflareMode
@@ -64,6 +96,8 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
     /// Holds a `ProcessInfo` activity so the Mac does not idle-sleep while the
     /// phone may need it. Only active while remote access is actually running.
     var keepAwake: Bool
+    /// The Telegram channel (docs/remote-messenger-plan.md).
+    var telegram: PickyRemoteMessengerSettings
 
     static let defaultPort = 17640
     static let portRange: ClosedRange<Int> = 1024...65535
@@ -74,7 +108,8 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         cloudflareMode: .quick,
         cloudflareURL: "",
         port: defaultPort,
-        keepAwake: false
+        keepAwake: false,
+        telegram: .defaults
     )
 
     /// A saved tunnel address means the user already runs their own tunnel;
@@ -89,7 +124,8 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         cloudflareMode: PickyRemoteCloudflareMode? = nil,
         cloudflareURL: String = "",
         port: Int = PickyRemoteAccessSettings.defaultPort,
-        keepAwake: Bool = false
+        keepAwake: Bool = false,
+        telegram: PickyRemoteMessengerSettings = .defaults
     ) {
         self.enabled = enabled
         self.entrance = entrance
@@ -97,10 +133,11 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         self.cloudflareURL = cloudflareURL
         self.port = PickyRemoteAccessSettings.clampedPort(port)
         self.keepAwake = keepAwake
+        self.telegram = telegram
     }
 
     enum CodingKeys: String, CodingKey {
-        case enabled, entrance, cloudflareMode, cloudflareURL, port, keepAwake
+        case enabled, entrance, cloudflareMode, cloudflareURL, port, keepAwake, telegram
     }
 
     init(from decoder: Decoder) throws {
@@ -115,6 +152,13 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
             ?? Self.defaultCloudflareMode(cloudflareURL: cloudflareURL)
         port = Self.clampedPort(try container.decodeIfPresent(Int.self, forKey: .port) ?? defaults.port)
         keepAwake = try container.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? defaults.keepAwake
+        // A damaged messenger entry must not cost the user the rest of remote access.
+        telegram = (try? container.decodeIfPresent(PickyRemoteMessengerSettings.self, forKey: .telegram)) ?? defaults.telegram
+    }
+
+    /// Whether the gateway process has to run: for the web, a messenger, or both.
+    var needsGateway: Bool {
+        enabled || telegram.enabled
     }
 
     static func clampedPort(_ value: Int) -> Int {

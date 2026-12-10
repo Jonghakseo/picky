@@ -177,4 +177,40 @@ struct PickyHubRemoteAccessPresentationTests {
             ) == "https://picky.example.com"
         )
     }
+
+    // MARK: - Overall line and the Telegram row (docs/remote-messenger-plan.md)
+
+    @Test func theOverallLineFollowsTheGatewayWhicheverChannelNeedsIt() {
+        #expect(PickyHubRemoteOverallStatus.resolve(needsGateway: false, gatewayState: .running(port: 1)) == .off)
+        #expect(PickyHubRemoteOverallStatus.resolve(needsGateway: true, gatewayState: .stopped) == .starting)
+        #expect(PickyHubRemoteOverallStatus.resolve(needsGateway: true, gatewayState: .running(port: 1)) == .running)
+        let failed = PickyHubRemoteOverallStatus.resolve(needsGateway: true, gatewayState: .failed("port taken"))
+        #expect(failed.message == "port taken")
+        #expect(failed.retryTitle != nil)
+    }
+
+    @Test func theTelegramRowTrustsTheKeychainAndWaitsForTheGateway() {
+        let connected = PickyRemoteMessengerStatus(
+            channel: .telegram, state: .connected, account: PickyRemoteMessengerPerson(name: "Bot", username: "bot"),
+            owner: PickyRemoteMessengerOwner(name: "Jong", username: nil, approvedAt: Date()), candidates: [], failure: nil
+        )
+        // Turned off: whatever the gateway last said.
+        #expect(PickyHubRemoteMessengerLine.resolve(isEnabled: false, hasToken: true, gatewayState: .running(port: 1), status: connected) == .off)
+        // A token removed a moment ago is what the user sees, not the gateway's stale report.
+        #expect(PickyHubRemoteMessengerLine.resolve(isEnabled: true, hasToken: false, gatewayState: .running(port: 1), status: connected) == .tokenRequired)
+        // No gateway report yet, or the gateway still starting: connecting, never a failure of its own.
+        #expect(PickyHubRemoteMessengerLine.resolve(isEnabled: true, hasToken: true, gatewayState: .starting, status: nil) == .connecting)
+        #expect(PickyHubRemoteMessengerLine.resolve(isEnabled: true, hasToken: true, gatewayState: .failed("x"), status: connected) == .connecting)
+        // The owner without a username is shown by name.
+        #expect(PickyHubRemoteMessengerLine.resolve(isEnabled: true, hasToken: true, gatewayState: .running(port: 1), status: connected) == .connected(owner: "Jong"))
+    }
+
+    @Test func onlyAFailureTheTokenCannotFixOffersARestart() {
+        #expect(PickyHubRemoteMessengerLine.failed(.unauthorized).retryTitle == nil)
+        #expect(PickyHubRemoteMessengerLine.failed(.invalidCredential).retryTitle == nil)
+        #expect(PickyHubRemoteMessengerLine.failed(.failed).retryTitle != nil)
+        #expect(PickyHubRemoteMessengerLine.reconnecting(.network).retryTitle == nil)
+        #expect(PickyHubRemoteMessengerLine.awaitingOwner(bot: nil).acceptsConnectionCode)
+        #expect(!PickyHubRemoteMessengerLine.connected(owner: "x").acceptsConnectionCode)
+    }
 }

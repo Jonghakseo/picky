@@ -1,0 +1,126 @@
+/**
+ * Connection codes for a messenger owner (docs/remote-messenger-plan.md, "소유자 연결").
+ *
+ * The bot sends a code in the private conversation, and the user types it into
+ * the Hub on the Mac. Typing it proves the person at the Mac holds that
+ * messenger account; picking a name from a list would not, because a stranger
+ * who messaged the bot at the same time would be listed too.
+ *
+ * Code format and the wrong-guess limit are the phone pairing's
+ * (`gateway/pairing.ts`): eight characters, five wrong guesses end every code.
+ */
+import { formatPairingCode, generatePairingCode, normalizePairingCode, PAIRING_MAX_ATTEMPTS } from "../pairing.js";
+import type { MessengerApprovalResult } from "../../remote/hub-protocol.js";
+import type { MessengerSender } from "./types.js";
+
+export const OWNER_CODE_TTL_MS = 10 * 60 * 1000;
+/** A stranger who keeps writing gets the same code again at most this often. */
+export const OWNER_CODE_RESEND_MS = 30 * 1000;
+export const OWNER_CODE_MAX_CANDIDATES = 5;
+
+export interface OwnerCandidate {
+  userId: string;
+  chatId: string;
+  name: string;
+  username?: string;
+  languageCode?: string;
+  code: string;
+  expiresAtMs: number;
+  lastSentAtMs: number;
+}
+
+export type CodeIssue =
+  /** Send this code; `repeated` when it is the one this person already has. */
+  | { kind: "send"; code: string; display: string; expiresAtMs: number; repeated: boolean }
+  /** Say nothing: sent too recently, or too many people are waiting. */
+  | { kind: "quiet" };
+
+export class OwnerPairing {
+  private candidates: OwnerCandidate[] = [];
+  private wrongGuesses = 0;
+
+  constructor(
+    private readonly now: () => number = () => Date.now(),
+    private readonly makeCode: () => string = generatePairingCode,
+  ) {}
+
+  issue(sender: MessengerSender, chatId: string): CodeIssue {
+    this.prune();
+    const nowMs = this.now();
+    const existing = this.candidates.find((candidate) => candidate.userId === sender.id);
+    if (existing) {
+      if (nowMs - existing.lastSentAtMs < OWNER_CODE_RESEND_MS) return { kind: "quiet" };
+      existing.lastSentAtMs = nowMs;
+      existing.chatId = chatId;
+      return { kind: "send", code: existing.code, display: formatPairingCode(existing.code), expiresAtMs: existing.expiresAtMs, repeated: true };
+    }
+    if (this.candidates.length >= OWNER_CODE_MAX_CANDIDATES) return { kind: "quiet" };
+    const code = this.uniqueCode();
+    const candidate: OwnerCandidate = {
+      userId: sender.id,
+      chatId,
+      name: sender.displayName,
+      ...(sender.username ? { username: sender.username } : {}),
+      ...(sender.languageCode ? { languageCode: sender.languageCode } : {}),
+      code,
+      expiresAtMs: nowMs + OWNER_CODE_TTL_MS,
+      lastSentAtMs: nowMs,
+    };
+    this.candidates.push(candidate);
+    return { kind: "send", code, display: formatPairingCode(code), expiresAtMs: candidate.expiresAtMs, repeated: false };
+  }
+
+  /** The candidate whose code was typed, which ends every code; or why not. */
+  approve(input: string): { result: Exclude<MessengerApprovalResult, "approved" | "unavailable"> } | { result: "approved"; candidate: OwnerCandidate } {
+    const nowMs = this.now();
+    const typed = normalizePairingCode(input);
+    const hadAny = this.candidates.length > 0;
+    const match = this.candidates.find((candidate) => candidate.code === typed);
+    if (match && match.expiresAtMs > nowMs) {
+      this.clear();
+      return { result: "approved", candidate: match };
+    }
+    if (match) {
+      this.candidates = this.candidates.filter((candidate) => candidate !== match);
+      return { result: "expired" };
+    }
+    this.prune();
+    if (!hadAny) return { result: "noCandidate" };
+    if (this.candidates.length === 0) return { result: "expired" };
+    this.wrongGuesses += 1;
+    if (this.wrongGuesses >= PAIRING_MAX_ATTEMPTS) {
+      this.clear();
+      return { result: "exhausted" };
+    }
+    return { result: "wrongCode" };
+  }
+
+  list(): OwnerCandidate[] {
+    this.prune();
+    return [...this.candidates];
+  }
+
+  clear(): void {
+    this.candidates = [];
+    this.wrongGuesses = 0;
+  }
+
+  /** The earliest time a waiting code expires, so the Hub list can be refreshed then. */
+  nextExpiryMs(): number | undefined {
+    this.prune();
+    return this.candidates.reduce<number | undefined>((earliest, candidate) => (earliest === undefined || candidate.expiresAtMs < earliest ? candidate.expiresAtMs : earliest), undefined);
+  }
+
+  private prune(): void {
+    const nowMs = this.now();
+    this.candidates = this.candidates.filter((candidate) => candidate.expiresAtMs > nowMs);
+    if (this.candidates.length === 0) this.wrongGuesses = 0;
+  }
+
+  private uniqueCode(): string {
+    for (;;) {
+      const code = this.makeCode();
+      if (!this.candidates.some((candidate) => candidate.code === code)) return code;
+    }
+  }
+}

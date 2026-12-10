@@ -29,8 +29,9 @@ struct PickyRemoteHubError: LocalizedError, Equatable {
 @MainActor
 protocol PickyRemoteMainAgentActions: AnyObject {
     /// Submits to the always-on main agent with a remote-owned context: no
-    /// screen capture, no cursor bubble, no TTS.
-    func submitMainFromRemote(text: String) async throws
+    /// screen capture, no cursor bubble, no TTS. `contextId` is the id a
+    /// messenger channel chose so it can match the reply; nil picks a new one.
+    func submitMainFromRemote(text: String, contextId: String?) async throws
     func abortMainFromRemote() async throws
     func answerMainQuestionFromRemote(requestID: String, value: JSONValue) async throws
 }
@@ -74,8 +75,8 @@ final class PickyRemoteHubRequestHandler {
 
     private func perform(_ request: PickyRemoteHubRequest) async throws -> JSONValue? {
         switch request {
-        case .mainSend(let text):
-            try await requireMainAgent().submitMainFromRemote(text: text)
+        case .mainSend(let text, let contextId):
+            try await requireMainAgent().submitMainFromRemote(text: text, contextId: contextId)
             return nil
         case .mainAbort:
             try await requireMainAgent().abortMainFromRemote()

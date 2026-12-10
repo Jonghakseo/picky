@@ -1,0 +1,10 @@
+{
+  "type": "gateway.request",
+  "requestId": "req-011",
+  "deviceId": "messenger:telegram",
+  "request": {
+    "type": "main.send",
+    "text": "지금 돌고 있는 피클 상태 알려줘",
+    "contextId": "context-3f2b8c1e-9d4a-4f6b-8e2a-1c5d7e9f0a1b"
+  }
+}

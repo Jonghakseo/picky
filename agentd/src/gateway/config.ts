@@ -21,6 +21,11 @@ export interface GatewayConfig {
   dataDir: string;
   /** Directory with the built PWA. */
   webRoot: string;
+  /**
+   * The web channel (PWA, pairing, `/api/*`). Off when only a messenger channel is on: then the gateway serves
+   * nothing but `/hub` (docs/remote-messenger-plan.md decision 4). The app restarts the gateway to change it.
+   */
+  webEnabled: boolean;
   parentPid?: number;
 }
 
@@ -47,6 +52,8 @@ export function parseGatewayConfig({ env, entryDir }: GatewayConfigInput): Gatew
     webRoot: webRootOverride
       ? (isAbsolute(webRootOverride) ? webRootOverride : resolve(webRootOverride))
       : resolve(entryDir, "..", "web"),
+    // Absent means on, so the dev harness, tests, and an app from before messengers keep the web.
+    webEnabled: env.PICKY_GATEWAY_WEB?.trim() !== "0",
     parentPid: parseParentPidValue(env.PICKY_AGENTD_PARENT_PID),
   };
 }

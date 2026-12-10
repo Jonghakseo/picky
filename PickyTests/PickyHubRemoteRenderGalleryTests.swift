@@ -1,0 +1,180 @@
+//
+//  PickyHubRemoteRenderGalleryTests.swift
+//  PickyTests
+//
+//  Offscreen renders of the production remote access page body
+//  (`PickyHubRemoteAccessSection`: the overall line, the Web part, and the
+//  Messengers part with the Telegram row) in each Telegram state the Hub shows
+//  (docs/remote-messenger-plan.md "Hub에 보이는 상태"): off, token required,
+//  waiting for an account, connected, and failed. Light and dark.
+//
+//  Writes PNGs only when `PICKY_REMOTE_GALLERY_OUTPUT` names an output directory,
+//  e.g. `TEST_RUNNER_PICKY_REMOTE_GALLERY_OUTPUT=/private/tmp/remote-gallery xcodebuild test
+//  -only-testing:PickyTests/PickyHubRemoteRenderGalleryTests`. A render shows the static
+//  appearance; it does not prove the switch's confirmation, focus, or typing.
+//
+
+import AppKit
+import SwiftUI
+import Testing
+@testable import Picky
+
+@MainActor
+@Suite(.serialized)
+struct PickyHubRemoteRenderGalleryTests {
+    private static let width: CGFloat = 760
+    private static let token = "123456789:AAH-gallery_token_not_real_0000"
+
+    private struct Scene {
+        let name: String
+        var web = false
+        var telegram = true
+        var token = true
+        var status: PickyRemoteMessengerStatus?
+        var approval: PickyRemoteMessengerApprovalResult?
+    }
+
+    private static let bot = PickyRemoteMessengerPerson(name: "Picky Bot", username: "my_picky_bot")
+
+    private static var scenes: [Scene] {
+        let expires = Date(timeIntervalSince1970: 1_796_000_000)
+        return [
+            Scene(name: "off", telegram: false, token: false),
+            Scene(name: "token-required", token: false),
+            Scene(
+                name: "awaiting-owner",
+                status: PickyRemoteMessengerStatus(
+                    channel: .telegram, state: .awaitingOwner, account: bot, owner: nil,
+                    candidates: [PickyRemoteMessengerCandidate(name: "종학", username: "jong", expiresAt: expires)], failure: nil
+                ),
+                approval: .wrongCode
+            ),
+            Scene(
+                name: "connected",
+                web: true,
+                status: PickyRemoteMessengerStatus(
+                    channel: .telegram, state: .connected, account: bot,
+                    owner: PickyRemoteMessengerOwner(name: "종학", username: "jong", approvedAt: expires), candidates: [], failure: nil
+                )
+            ),
+            Scene(
+                name: "failed",
+                status: PickyRemoteMessengerStatus(
+                    channel: .telegram, state: .failed, account: nil, owner: nil, candidates: [],
+                    failure: PickyRemoteMessengerFailure(code: .unauthorized, retryAt: nil)
+                )
+            ),
+            Scene(
+                name: "reconnecting",
+                status: PickyRemoteMessengerStatus(
+                    channel: .telegram, state: .reconnecting, account: bot,
+                    owner: PickyRemoteMessengerOwner(name: "종학", username: "jong", approvedAt: expires), candidates: [],
+                    failure: PickyRemoteMessengerFailure(code: .rateLimited, retryAt: expires)
+                )
+            ),
+        ]
+    }
+
+    /// The states read as the plan says, whether or not a gallery is written.
+    @Test func eachTelegramStateHasItsOwnLine() {
+        let lines = Self.scenes.map { scene in
+            PickyHubRemoteMessengerLine.resolve(
+                isEnabled: scene.telegram, hasToken: scene.token, gatewayState: .running(port: 17640), status: scene.status
+            )
+        }
+        #expect(lines == [
+            .off, .tokenRequired, .awaitingOwner(bot: "@my_picky_bot"), .connected(owner: "@jong"),
+            .failed(.unauthorized), .reconnecting(.rateLimited),
+        ])
+    }
+
+    @Test func writesRemoteGalleryWhenOutputDirectoryIsRequested() throws {
+        guard let rawOutput = ProcessInfo.processInfo.environment["PICKY_REMOTE_GALLERY_OUTPUT"], !rawOutput.isEmpty else { return }
+        let output = URL(fileURLWithPath: rawOutput, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PickyRemoteGallery-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            for scene in Self.scenes {
+                for dark in [false, true] {
+                    try write(scene, root: root, dark: dark, to: output)
+                }
+            }
+        }
+    }
+
+    private func write(_ scene: Scene, root: URL, dark: Bool, to output: URL) throws {
+        var settings = PickyRemoteAccessSettings(enabled: scene.web, entrance: .localOnly, keepAwake: true)
+        settings.telegram = PickyRemoteMessengerSettings(enabled: scene.telegram)
+        let secrets = PickyInMemorySecretStore()
+        if scene.token { secrets.setSecret(Self.token, for: .telegramBotToken) }
+        let transport = GalleryTransport()
+        let controller = PickyRemoteAccessController(
+            settings: settings,
+            gateway: GalleryGateway(),
+            transport: transport,
+            overlaySource: nil,
+            hostEndpointSource: nil,
+            requestHandler: PickyRemoteHubRequestHandler(mainAgent: nil, dictation: nil),
+            dictationReadiness: { .ready },
+            tailscale: PickyTailscaleService(executableURL: nil),
+            quickTunnel: GalleryQuickTunnel(),
+            appSupportRoot: root,
+            appVersion: "gallery",
+            macName: "Gallery Mac",
+            tokenFactory: { "gallery-token" },
+            secretStore: secrets
+        )
+        if let status = scene.status { transport.deliver(.messengerStatus(status)) }
+        if let approval = scene.approval { transport.deliver(.messengerApproval(channel: .telegram, result: approval)) }
+        let store = PickySettingsStore(appSupportRoot: root)
+        let viewModel = PickySettingsViewModel(store: store)
+        viewModel.settings.remoteAccess = settings
+        let view = PickyHubRemoteAccessSection(settingsViewModel: viewModel, controller: controller, modalHost: PickyHubModalHost())
+            .environment(\.pickyUsesSubtleMenuChrome, true)
+            .environment(\.pickySubtleMenuPalette, .hub)
+            .frame(width: Self.width - 40)
+            .padding(20)
+            .background(PickyHubTheme.Colors.canvas)
+            .transaction { $0.animation = nil; $0.disablesAnimations = true }
+        let fit = NSHostingView(rootView: view).fittingSize
+        let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
+            view, logicalSize: CGSize(width: Self.width, height: ceil(fit.height)), scale: 2,
+            appearance: dark ? .darkAqua : .aqua, settlesLayout: true
+        ))
+        let png = try #require(bitmap.representation(using: .png, properties: [:]))
+        try png.write(to: output.appendingPathComponent("telegram-\(scene.name)-\(dark ? "dark" : "light").png"), options: .atomic)
+        #expect(NSImage(data: png) != nil)
+    }
+}
+
+@MainActor
+private final class GalleryGateway: PickyRemoteGatewayControlling {
+    private(set) var state: PickyRemoteGatewayState = .stopped {
+        didSet { if state != oldValue { onStateChange?(state) } }
+    }
+    var onStateChange: ((PickyRemoteGatewayState) -> Void)?
+    func start(port: Int, hubToken: String, appSupportRoot: URL, webEnabled: Bool) { state = .running(port: port) }
+    func stop() { state = .stopped }
+    func stopAndWaitForExit() { stop() }
+}
+
+@MainActor
+private final class GalleryTransport: PickyRemoteHubTransport {
+    var onMessage: ((PickyGatewayToHubMessage) -> Void)?
+    var onConnectedChange: ((Bool) -> Void)?
+    func connect(url: URL, token: String) { onConnectedChange?(true) }
+    func disconnect() { onConnectedChange?(false) }
+    func send(_ message: PickyHubToGatewayMessage) {}
+    func deliver(_ message: PickyGatewayToHubMessage) { onMessage?(message) }
+}
+
+@MainActor
+private final class GalleryQuickTunnel: PickyQuickTunnelControlling {
+    private(set) var state: PickyQuickTunnelState = .stopped
+    var onStateChange: ((PickyQuickTunnelState) -> Void)?
+    func start(port: Int) {}
+    func stop() {}
+    func stopAndWaitForExit() {}
+}

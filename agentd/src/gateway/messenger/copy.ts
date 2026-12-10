@@ -1,0 +1,144 @@
+/**
+ * What the bot says in the messenger (docs/remote-messenger-plan.md). Korean
+ * for a sender whose messenger reports Korean, English otherwise. Written
+ * with design/UX_WRITING.md: what happened and what the person can do next.
+ *
+ * These are the bot's own lines. Agent replies are forwarded as they are.
+ */
+export type MessengerLanguage = "ko" | "en";
+
+export function messengerLanguage(languageCode: string | undefined): MessengerLanguage {
+  return languageCode?.toLowerCase().startsWith("ko") ? "ko" : "en";
+}
+
+const ko = {
+  pairingCode: (code: string, minutes: number) =>
+    `Picky 연결 코드: ${code}\n\nMac의 Picky Hub > 원격 접속 > 메신저에서 이 코드를 입력하면 이 계정이 연결돼요. ${minutes}분 동안 쓸 수 있어요.`,
+  pairingRepeated: (code: string) => `이미 보낸 연결 코드예요: ${code}\nMac의 Picky Hub에서 입력해 주세요.`,
+  paired: (agentName: string) => `이 계정을 Picky에 연결했어요. 이제 여기서 보내는 메시지는 Mac의 ${agentName}에게 가요. /help 로 할 수 있는 일을 볼 수 있어요.`,
+  help: (agentName: string) => [
+    `여기서 보낸 메시지는 Mac의 ${agentName}에게 가고, 답이 오면 이 대화로 보내 드려요.`,
+    "",
+    "/status 지금 상태 보기",
+    "/stop 진행 중인 대화 멈추기",
+    "/help 이 안내 보기",
+    "",
+    "글과 사진을 보낼 수 있어요. 질문이 오면 버튼이나 메시지로 답해요.",
+    "",
+    "이 계정은 Mac에서 직접 입력하는 것과 같은 권한으로 Picky를 써요. 봇 대화는 Telegram 서버를 거치고 종단간 암호화가 아니에요.",
+  ].join("\n"),
+  queued: "Mac에서 진행 중인 대화가 끝나면 보낼게요.",
+  queueFull: "보낼 메시지가 너무 많이 쌓였어요. 앞의 답을 받은 뒤 다시 보내 주세요.",
+  macOffline: "Mac의 Picky와 연결돼 있지 않아요. Mac이 깨어 있고 Picky가 실행 중인지 확인해 주세요.",
+  sendFailed: "메시지를 Mac에 보내지 못했어요. 잠시 뒤 다시 보내 주세요.",
+  noReply: "답 없이 끝났어요.",
+  interrupted: "Mac에서 새 입력이 들어와 이 요청은 중단됐어요. 필요하면 다시 보내 주세요.",
+  stoppedOnMac: "Mac에서 이 요청을 멈췄어요.",
+  disconnected: "Mac과 연결이 끊겨서 이 요청의 답을 받지 못했어요.",
+  stopped: (dropped: number) => (dropped > 0 ? `진행 중인 대화를 멈추고, 기다리던 메시지 ${dropped}개를 보내지 않았어요.` : "진행 중인 대화를 멈췄어요."),
+  nothingToStop: "멈출 대화가 없어요.",
+  stopFailed: "멈추지 못했어요. Mac에서 확인해 주세요.",
+  unknownCommand: "모르는 명령이에요. /help 로 쓸 수 있는 명령을 볼 수 있어요.",
+  unsupportedAttachment: "글과 사진만 받을 수 있어요.",
+  voiceUnsupported: "음성 메시지는 아직 받을 수 없어요. 글로 보내 주세요.",
+  photoFailed: "사진을 받지 못했어요. 다시 보내 주세요.",
+  status: (lines: { mac: boolean; mainBusy: boolean; queued: number; question: boolean; running: number; waiting: number }) => [
+    lines.mac ? "Mac: 연결됨" : "Mac: 연결 안 됨",
+    `대화: ${lines.mainBusy ? "답하는 중" : "쉬는 중"}${lines.queued > 0 ? ` · 보낼 메시지 ${lines.queued}개` : ""}`,
+    ...(lines.question ? ["답을 기다리는 질문이 있어요."] : []),
+    `피클: 실행 중 ${lines.running}개 · 응답 대기 ${lines.waiting}개`,
+  ].join("\n"),
+  // Questions
+  questionHeading: "질문",
+  questionStep: (index: number, total: number) => `(${index}/${total})`,
+  questionTypeAnswer: "답을 메시지로 보내 주세요.",
+  questionPickOrType: "고르거나 직접 입력해 메시지로 보내 주세요.",
+  questionPick: "아래에서 골라 주세요.",
+  questionPickMany: "여러 개를 고른 뒤 ‘제출’을 눌러 주세요.",
+  questionSubmit: "제출",
+  questionSkip: "건너뛰기",
+  questionYes: "예",
+  questionNo: "아니요",
+  questionAnswered: (summary: string) => `답했어요: ${summary}`,
+  questionSkipped: "건너뛰었어요.",
+  questionClosed: "이 질문은 Mac에서 답했거나 닫혔어요.",
+  questionStale: "이미 지난 질문이에요.",
+  questionRequired: "답이 필요해요.",
+  questionAnswerFailed: "답을 보내지 못했어요. 다시 눌러 주세요.",
+  questionUnsupported: "이 질문은 여기서 답할 수 없어요. Mac이나 웹에서 답해 주세요.",
+  answerQuestionFirst: "먼저 위 질문에 답해 주세요. 건너뛰려면 ‘건너뛰기’를 눌러요.",
+  // Notifications
+  notifyCompleted: (title: string) => `✅ 피클 완료: ${title}`,
+  notifyFailed: (title: string) => `⚠️ 피클이 멈췄어요: ${title}`,
+  notifyQuestion: (title: string) => `❓ 피클이 답을 기다려요: ${title}\nMac이나 웹에서 답해 주세요.`,
+  partLabel: (index: number, total: number) => `(${index}/${total})`,
+};
+
+type Copy = typeof ko;
+
+const en: Copy = {
+  pairingCode: (code, minutes) =>
+    `Picky connection code: ${code}\n\nEnter this code in Picky Hub > Remote access > Messengers on your Mac to connect this account. It works for ${minutes} minutes.`,
+  pairingRepeated: (code) => `This is the code we already sent: ${code}\nEnter it in Picky Hub on your Mac.`,
+  paired: (agentName) => `This account is connected to Picky. Messages you send here go to ${agentName} on your Mac. Send /help to see what you can do.`,
+  help: (agentName) => [
+    `Messages you send here go to ${agentName} on your Mac, and the reply comes back to this chat.`,
+    "",
+    "/status See what's happening",
+    "/stop Stop the current conversation",
+    "/help Show this help",
+    "",
+    "You can send text and photos. When a question comes, answer with the buttons or a message.",
+    "",
+    "This account uses Picky with the same permissions as typing on the Mac. Bot chats go through Telegram's servers and aren't end-to-end encrypted.",
+  ].join("\n"),
+  queued: "I'll send this once the conversation on the Mac finishes.",
+  queueFull: "Too many messages are waiting. Send this again after the earlier replies arrive.",
+  macOffline: "Picky on your Mac isn't connected. Check that the Mac is awake and Picky is running.",
+  sendFailed: "Couldn't send the message to your Mac. Try again in a moment.",
+  noReply: "Finished without a reply.",
+  interrupted: "New input on the Mac interrupted this request. Send it again if you still need it.",
+  stoppedOnMac: "This request was stopped on the Mac.",
+  disconnected: "The connection to your Mac dropped, so the reply to this request didn't arrive.",
+  stopped: (dropped) => (dropped > 0 ? `Stopped the conversation and didn't send ${dropped} waiting message${dropped === 1 ? "" : "s"}.` : "Stopped the conversation."),
+  nothingToStop: "There's nothing to stop.",
+  stopFailed: "Couldn't stop. Check on the Mac.",
+  unknownCommand: "Unknown command. Send /help to see the commands you can use.",
+  unsupportedAttachment: "Only text and photos can be sent.",
+  voiceUnsupported: "Voice messages can't be received yet. Send text instead.",
+  photoFailed: "Couldn't receive the photo. Send it again.",
+  status: (lines) => [
+    lines.mac ? "Mac: Connected" : "Mac: Not connected",
+    `Conversation: ${lines.mainBusy ? "Replying" : "Idle"}${lines.queued > 0 ? ` · ${lines.queued} waiting to send` : ""}`,
+    ...(lines.question ? ["A question is waiting for your answer."] : []),
+    `Pickles: ${lines.running} running · ${lines.waiting} waiting for input`,
+  ].join("\n"),
+  questionHeading: "Question",
+  questionStep: (index, total) => `(${index}/${total})`,
+  questionTypeAnswer: "Send your answer as a message.",
+  questionPickOrType: "Pick one, or type your own answer as a message.",
+  questionPick: "Pick one below.",
+  questionPickMany: "Pick any, then tap Submit.",
+  questionSubmit: "Submit",
+  questionSkip: "Skip",
+  questionYes: "Yes",
+  questionNo: "No",
+  questionAnswered: (summary) => `Answered: ${summary}`,
+  questionSkipped: "Skipped.",
+  questionClosed: "This question was answered or closed on the Mac.",
+  questionStale: "This question has passed.",
+  questionRequired: "An answer is required.",
+  questionAnswerFailed: "Couldn't send the answer. Tap again.",
+  questionUnsupported: "This question can't be answered here. Answer it on the Mac or the web.",
+  answerQuestionFirst: "Answer the question above first, or tap Skip.",
+  notifyCompleted: (title) => `✅ Pickle finished: ${title}`,
+  notifyFailed: (title) => `⚠️ Pickle stopped: ${title}`,
+  notifyQuestion: (title) => `❓ Pickle is waiting for your answer: ${title}\nAnswer it on the Mac or the web.`,
+  partLabel: (index, total) => `(${index}/${total})`,
+};
+
+export type MessengerCopy = Copy;
+
+export function messengerCopy(language: MessengerLanguage): MessengerCopy {
+  return language === "ko" ? ko : en;
+}

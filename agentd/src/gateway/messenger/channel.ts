@@ -1,0 +1,820 @@
+/**
+ * The messenger common layer for one channel (docs/remote-messenger-plan.md).
+ *
+ * Owns everything that is the same on every messenger: who may talk (owner,
+ * private conversation), connection codes, commands, the FIFO of messages
+ * waiting for the main conversation, matching each request to its turn,
+ * asking main-agent questions, notifications, and the status the Hub shows.
+ * The adapter it drives only moves text and buttons.
+ */
+import { randomUUID } from "node:crypto";
+import type { PickyExtensionUiRequest } from "../../protocol.js";
+import type { HubRequest, MessengerApprovalResult, MessengerChannelStatus, MessengerFailureCode } from "../../remote/hub-protocol.js";
+import { MAIN_ROOM_ID } from "../../remote/constants.js";
+import type { RemoteRoom } from "../../remote/protocol.js";
+import type { AuditLog } from "../audit.js";
+import { errorMessage, logGateway } from "../log.js";
+import { isMacInUse, isWithinMainReplyWindow, PushThrottle, type MacPresence, type PushEvent } from "../push/triggers.js";
+import { submissionTextWithAttachments } from "../submission-text.js";
+import { messengerCopy, messengerLanguage, type MessengerCopy, type MessengerLanguage } from "./copy.js";
+import { MainTurnWatcher, type MainTurnOutcome } from "./main-turns.js";
+import { OWNER_CODE_TTL_MS, OwnerPairing } from "./owner-pairing.js";
+import { classifyInbound, type InboundDropReason, type MessengerOwner } from "./policy.js";
+import { isMessengerAnswerable, isQuestionRequest, QuestionSession, type QuestionEffect } from "./question-bridge.js";
+import { MessengerStore } from "./store.js";
+import { labelPieces, splitMessageText } from "./text.js";
+import type { MessengerAccount, MessengerAdapter, MessengerAdapterHost, MessengerChannelId, MessengerConnection, MessengerInbound, MessengerOutbound } from "./types.js";
+
+/** Voice and other files are not taken yet (docs/remote-messenger-plan.md, "첨부"). */
+function attachmentRefusal(event: Extract<MessengerInbound, { kind: "message" }>, copy: MessengerCopy): string | undefined {
+  if (event.attachments.some((attachment) => attachment.kind === "voice")) return copy.voiceUnsupported;
+  if (event.attachments.some((attachment) => attachment.kind === "other")) return copy.unsupportedAttachment;
+  return undefined;
+}
+
+/** At most this many messages wait for the main conversation. */
+export const MESSENGER_QUEUE_LIMIT = 10;
+/** After the main agent's activity clears, its turn has this long to end before it counts as stopped on the Mac. */
+export const IDLE_SETTLE_GRACE_MS = 8_000;
+/** Telegram shows "typing" for about five seconds; refresh it a little sooner. */
+export const TYPING_REFRESH_MS = 4_000;
+/** How often a queue that waits for the main conversation looks again (covers a turn seen to start but never to end). */
+export const QUEUE_RECHECK_MS = 5_000;
+const DEDUPE_LIMIT = 1_000;
+const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
+
+export interface MessengerNotificationSettings {
+  pickles: boolean;
+  whileMacInUse: boolean;
+}
+
+export interface MessengerChannelConfig {
+  enabled: boolean;
+  credential?: string;
+  notifications: MessengerNotificationSettings;
+}
+
+export interface MessengerChannelDeps {
+  channel: MessengerChannelId;
+  dataDir: string;
+  audit: AuditLog;
+  /** Builds the adapter for a credential, or says the credential cannot be right. */
+  createAdapter: (credential: string) => MessengerAdapter | { invalid: true };
+  hubConnected: () => boolean;
+  hubRequest: (deviceId: string, request: HubRequest) => Promise<unknown>;
+  pendingMainQuestion: () => PickyExtensionUiRequest | undefined;
+  mainAgentName: () => string;
+  rooms: () => readonly RemoteRoom[];
+  macPresence: () => Promise<MacPresence | undefined>;
+  saveUpload: (bytes: Buffer, name: string | undefined, mime: string) => Promise<{ path: string }>;
+  publishStatus: (status: MessengerChannelStatus) => void;
+  /** The main room shows "busy" while the request runs, as for a web send. */
+  onMainSend: () => void;
+  onMainSettled: () => void;
+  now?: () => number;
+  newContextId?: () => string;
+  /** Tests shorten the waits. */
+  timing?: Partial<MessengerTiming>;
+}
+
+export interface MessengerTiming {
+  idleGraceMs: number;
+  queueRecheckMs: number;
+  typingRefreshMs: number;
+}
+
+interface QueuedRequest {
+  chatId: string;
+  text: string;
+  language: MessengerLanguage;
+  queuedNoticeSent: boolean;
+}
+
+interface RunningRequest extends QueuedRequest {
+  contextId: string;
+  typingTimer?: NodeJS.Timeout;
+}
+
+interface OpenQuestion {
+  session: QuestionSession;
+  chatId: string;
+  messageId?: string;
+  /** The first send of the question; an update waits for it so it edits that message instead of adding one. */
+  shown?: Promise<void>;
+  language: MessengerLanguage;
+}
+
+export class MessengerChannel {
+  readonly channel: MessengerChannelId;
+  private readonly store: MessengerStore;
+  private readonly pairing: OwnerPairing;
+  private readonly watcher: MainTurnWatcher;
+  private readonly now: () => number;
+  private readonly newContextId: () => string;
+  private config: MessengerChannelConfig = { enabled: false, notifications: { pickles: true, whileMacInUse: false } };
+  private adapter?: MessengerAdapter;
+  private adapterCredential?: string;
+  private connection: MessengerConnection | { state: "invalid" } = { state: "connecting" };
+  private loaded?: Promise<void>;
+  private readonly seenEvents = new Set<string>();
+  private queue: QueuedRequest[] = [];
+  private running?: RunningRequest;
+  private dispatching = false;
+  private idleTimer?: NodeJS.Timeout;
+  private recheckTimer?: NodeJS.Timeout;
+  private question?: OpenQuestion;
+  private questionSerial = 0;
+  private lastOwnerMessageMs?: number;
+  private ownerLanguage: MessengerLanguage = "en";
+  private readonly notifyThrottle = new PushThrottle();
+  private candidateTimer?: NodeJS.Timeout;
+  private lastPublished?: string;
+  private readonly timing: MessengerTiming;
+
+  constructor(private readonly deps: MessengerChannelDeps) {
+    this.timing = { idleGraceMs: IDLE_SETTLE_GRACE_MS, queueRecheckMs: QUEUE_RECHECK_MS, typingRefreshMs: TYPING_REFRESH_MS, ...deps.timing };
+    this.channel = deps.channel;
+    this.now = deps.now ?? (() => Date.now());
+    this.newContextId = deps.newContextId ?? (() => `context-${randomUUID()}`);
+    this.store = new MessengerStore(deps.dataDir, deps.channel);
+    this.pairing = new OwnerPairing(this.now);
+    this.watcher = new MainTurnWatcher(this.now);
+  }
+
+  /** Loads the saved owner and cursor once. */
+  load(): Promise<void> {
+    this.loaded ??= this.store.load().then(() => {
+      this.ownerLanguage = messengerLanguage(this.store.owner?.languageCode);
+    });
+    return this.loaded;
+  }
+
+  /* --------------------------------------------------------------- */
+  /* Configuration and status                                         */
+  /* --------------------------------------------------------------- */
+
+  async configure(config: MessengerChannelConfig): Promise<void> {
+    await this.load();
+    this.config = config;
+    const wanted = config.enabled ? config.credential : undefined;
+    if (wanted !== this.adapterCredential || (wanted && !this.adapter && this.connection.state !== "invalid")) {
+      await this.stopAdapter();
+      if (wanted) this.startAdapter(wanted);
+    }
+    this.publish(true);
+  }
+
+  async stop(): Promise<void> {
+    await this.stopAdapter();
+    this.clearTimers();
+  }
+
+  status(): MessengerChannelStatus {
+    const owner = this.store.owner;
+    const account = this.store.account;
+    const base = {
+      channel: this.channel,
+      ...(account && this.adapterCredential ? { account: { name: account.name, ...(account.username ? { username: account.username } : {}) } } : {}),
+      ...(owner ? { owner: { name: owner.name, ...(owner.username ? { username: owner.username } : {}), approvedAt: owner.approvedAt } } : {}),
+      candidates: owner ? [] : this.pairing.list().map((candidate) => ({
+        name: candidate.name,
+        ...(candidate.username ? { username: candidate.username } : {}),
+        expiresAt: new Date(candidate.expiresAtMs).toISOString(),
+      })),
+    };
+    if (!this.config.enabled) return { ...base, state: "off", candidates: [] };
+    if (!this.config.credential) return { ...base, state: "tokenRequired", candidates: [] };
+    const connection = this.connection;
+    switch (connection.state) {
+      case "invalid":
+        return { ...base, state: "failed", failure: { code: "invalidCredential" } };
+      case "connecting":
+        return { ...base, state: "connecting" };
+      case "connected":
+        return { ...base, state: owner ? "connected" : "awaitingOwner" };
+      case "reconnecting":
+        return { ...base, state: "reconnecting", failure: { code: connection.reason, retryAt: connection.retryAt } };
+      case "failed":
+        return { ...base, state: "failed", failure: { code: connection.reason } };
+    }
+  }
+
+  /** Sends the status when it changed, or always when `force`. */
+  publish(force = false): void {
+    const status = this.status();
+    const serialized = JSON.stringify(status);
+    if (!force && serialized === this.lastPublished) return;
+    this.lastPublished = serialized;
+    this.deps.publishStatus(status);
+  }
+
+  /* --------------------------------------------------------------- */
+  /* Owner                                                            */
+  /* --------------------------------------------------------------- */
+
+  async approve(code: string): Promise<MessengerApprovalResult> {
+    await this.load();
+    if (!this.adapter || this.store.owner) {
+      this.deps.audit.record({ action: "messenger.approve", channel: this.channel, result: "unavailable" });
+      return "unavailable";
+    }
+    const outcome = this.pairing.approve(code);
+    if (outcome.result !== "approved") {
+      this.deps.audit.record({ action: "messenger.approve", channel: this.channel, result: outcome.result });
+      this.publish();
+      return outcome.result;
+    }
+    const candidate = outcome.candidate;
+    const owner: MessengerOwner = {
+      userId: candidate.userId,
+      chatId: candidate.chatId,
+      name: candidate.name,
+      ...(candidate.username ? { username: candidate.username } : {}),
+      ...(candidate.languageCode ? { languageCode: candidate.languageCode } : {}),
+      approvedAt: new Date(this.now()).toISOString(),
+    };
+    this.ownerLanguage = messengerLanguage(owner.languageCode);
+    await this.store.setOwner(owner);
+    this.deps.audit.record({ action: "messenger.approve", channel: this.channel, result: "approved", userId: candidate.userId });
+    logGateway("messenger owner approved", { channel: this.channel });
+    this.publish(true);
+    void this.say(owner.chatId, this.copy().paired(this.deps.mainAgentName()));
+    return "approved";
+  }
+
+  async resetOwner(): Promise<void> {
+    await this.load();
+    const hadOwner = this.store.owner !== undefined;
+    await this.store.setOwner(undefined);
+    this.pairing.clear();
+    this.dropQueue();
+    this.closeQuestion();
+    if (this.running) this.finishRunning();
+    if (hadOwner) this.deps.audit.record({ action: "messenger.owner.reset", channel: this.channel });
+    this.publish(true);
+  }
+
+  /* --------------------------------------------------------------- */
+  /* Adapter                                                          */
+  /* --------------------------------------------------------------- */
+
+  private startAdapter(credential: string): void {
+    this.adapterCredential = credential;
+    const created = this.deps.createAdapter(credential);
+    if ("invalid" in created) {
+      this.connection = { state: "invalid" };
+      return;
+    }
+    this.adapter = created;
+    this.connection = { state: "connecting" };
+    created.start(this.adapterHost(created));
+  }
+
+  private async stopAdapter(): Promise<void> {
+    const adapter = this.adapter;
+    this.adapter = undefined;
+    this.adapterCredential = undefined;
+    this.connection = { state: "connecting" };
+    this.pairing.clear();
+    this.dropQueue();
+    this.closeQuestion();
+    if (this.running) this.finishRunning();
+    if (adapter) await adapter.stop();
+  }
+
+  private adapterHost(adapter: MessengerAdapter): MessengerAdapterHost {
+    const current = () => this.adapter === adapter;
+    return {
+      account: async (account: MessengerAccount) => {
+        if (!current()) return;
+        const { changed } = await this.store.useAccount(account);
+        if (changed) {
+          this.pairing.clear();
+          logGateway("messenger account changed", { channel: this.channel });
+        }
+        this.publish();
+      },
+      connection: (connection) => {
+        if (!current()) return;
+        this.connection = connection;
+        this.publish();
+      },
+      readCursor: () => this.store.cursor,
+      writeCursor: (cursor) => this.store.setCursor(cursor),
+      receive: async (event) => {
+        if (!current()) return;
+        try {
+          await this.receive(event);
+        } catch (error) {
+          logGateway("messenger receive failed", { channel: this.channel, error: errorMessage(error) });
+        }
+      },
+    };
+  }
+
+  /* --------------------------------------------------------------- */
+  /* Inbound                                                          */
+  /* --------------------------------------------------------------- */
+
+  async receive(event: MessengerInbound): Promise<void> {
+    if (this.seenEvents.has(event.eventId)) return;
+    this.seenEvents.add(event.eventId);
+    if (this.seenEvents.size > DEDUPE_LIMIT) this.seenEvents.delete(this.seenEvents.values().next().value as string);
+
+    const decision = classifyInbound(event, this.store.owner);
+    if (decision.kind === "drop") {
+      this.recordDrop(decision.reason, event.sender.id);
+      return;
+    }
+    const language = messengerLanguage(event.sender.languageCode);
+    if (decision.kind === "pairing") {
+      if (event.kind === "message") await this.sendCode(event, language);
+      return;
+    }
+    this.ownerLanguage = language;
+    if (event.kind === "button") {
+      await this.pressButton(event, language);
+      return;
+    }
+    await this.ownerMessage(event, language);
+  }
+
+  private async sendCode(event: Extract<MessengerInbound, { kind: "message" }>, language: MessengerLanguage): Promise<void> {
+    if (!this.adapter) return;
+    const issued = this.pairing.issue(event.sender, event.chatId);
+    if (issued.kind === "quiet") return;
+    if (!issued.repeated) this.deps.audit.record({ action: "messenger.code", channel: this.channel, userId: event.sender.id });
+    const copy = messengerCopy(language);
+    await this.say(event.chatId, issued.repeated ? copy.pairingRepeated(issued.display) : copy.pairingCode(issued.display, Math.round(OWNER_CODE_TTL_MS / 60_000)));
+    this.publish();
+    this.scheduleCandidateRefresh();
+  }
+
+  private async ownerMessage(event: Extract<MessengerInbound, { kind: "message" }>, language: MessengerLanguage): Promise<void> {
+    this.lastOwnerMessageMs = this.now();
+    const copy = messengerCopy(language);
+    const text = event.text?.trim() ?? "";
+    if (text.startsWith("/")) {
+      await this.command(event.chatId, text, language);
+      return;
+    }
+    const unsupported = attachmentRefusal(event, copy);
+    if (unsupported) {
+      await this.say(event.chatId, unsupported);
+      return;
+    }
+    const paths = await this.savePhotos(event);
+    if (!paths) {
+      await this.say(event.chatId, copy.photoFailed);
+      return;
+    }
+    if (!text && paths.length === 0) return;
+    if (this.question) {
+      if (text && paths.length === 0) await this.applyQuestionEffect(this.question, this.question.session.text(text));
+      else await this.say(event.chatId, copy.answerQuestionFirst);
+      return;
+    }
+    this.enqueue({ chatId: event.chatId, text: submissionTextWithAttachments(text, paths), language, queuedNoticeSent: false });
+  }
+
+  /** The photos' paths on the Mac, or undefined when one could not be received. */
+  private async savePhotos(event: Extract<MessengerInbound, { kind: "message" }>): Promise<string[] | undefined> {
+    const paths: string[] = [];
+    for (const attachment of event.attachments) {
+      if (attachment.kind !== "photo" || !this.adapter) continue;
+      try {
+        const download = await this.adapter.download(attachment, PHOTO_MAX_BYTES);
+        const saved = await this.deps.saveUpload(download.bytes, download.name, download.mime);
+        paths.push(saved.path);
+      } catch (error) {
+        logGateway("messenger photo failed", { channel: this.channel, error: errorMessage(error) });
+        return undefined;
+      }
+    }
+    return paths;
+  }
+
+  private recordDrop(reason: InboundDropReason, userId: string): void {
+    this.deps.audit.record({ action: "messenger.drop", channel: this.channel, reason, userId });
+  }
+
+  /* --------------------------------------------------------------- */
+  /* Commands                                                         */
+  /* --------------------------------------------------------------- */
+
+  private async command(chatId: string, text: string, language: MessengerLanguage): Promise<void> {
+    const copy = messengerCopy(language);
+    // `/stop@MyBot` is how Telegram writes a command picked from the menu in some clients.
+    const name = text.slice(1).split(/\s/)[0].split("@")[0].toLowerCase();
+    switch (name) {
+      case "start":
+      case "help":
+        await this.say(chatId, copy.help(this.deps.mainAgentName()), "plain");
+        return;
+      case "status": {
+        const rooms = this.deps.rooms().filter((room) => room.id !== MAIN_ROOM_ID && !room.archived);
+        await this.say(chatId, copy.status({
+          mac: this.deps.hubConnected(),
+          mainBusy: this.running !== undefined || !this.watcher.isIdle(),
+          queued: this.queue.length,
+          question: this.question !== undefined || this.deps.pendingMainQuestion() !== undefined,
+          running: rooms.filter((room) => room.status === "running").length,
+          waiting: rooms.filter((room) => room.pendingQuestion || room.status === "waiting_for_input").length,
+        }), "plain");
+        return;
+      }
+      case "stop":
+        await this.stopCommand(chatId, copy);
+        return;
+      default:
+        await this.say(chatId, copy.unknownCommand);
+    }
+  }
+
+  private async stopCommand(chatId: string, copy: MessengerCopy): Promise<void> {
+    const dropped = this.queue.length;
+    this.dropQueue();
+    const mainBusy = this.running !== undefined || !this.watcher.isIdle();
+    if (!mainBusy) {
+      await this.say(chatId, dropped > 0 ? copy.stopped(dropped) : copy.nothingToStop);
+      return;
+    }
+    if (!this.deps.hubConnected()) {
+      await this.say(chatId, copy.macOffline);
+      return;
+    }
+    try {
+      this.deps.audit.record({ action: "messenger.command", channel: this.channel, type: "main.abort" });
+      await this.deps.hubRequest(this.deviceId(), { type: "main.abort" });
+    } catch (error) {
+      logGateway("messenger stop failed", { channel: this.channel, error: errorMessage(error) });
+      await this.say(chatId, copy.stopFailed);
+      return;
+    }
+    this.closeQuestion();
+    // The abort has no settle event of its own; the request ends here, with the line below as its answer.
+    if (this.running) this.finishRunning();
+    this.deps.onMainSettled();
+    await this.say(chatId, copy.stopped(dropped));
+    this.pump();
+  }
+
+  /* --------------------------------------------------------------- */
+  /* Main conversation                                                */
+  /* --------------------------------------------------------------- */
+
+  private enqueue(request: QueuedRequest): void {
+    const copy = messengerCopy(request.language);
+    if (this.queue.length >= MESSENGER_QUEUE_LIMIT) {
+      void this.say(request.chatId, copy.queueFull);
+      return;
+    }
+    this.queue.push(request);
+    this.pump();
+    // Still in the queue after a pump means it waits behind something: say so once.
+    if (this.queue.includes(request) && !request.queuedNoticeSent) {
+      request.queuedNoticeSent = true;
+      void this.say(request.chatId, copy.queued);
+    }
+    this.scheduleRecheck();
+  }
+
+  /** Sends the next waiting message when the main conversation is free. */
+  pump(): void {
+    if (this.dispatching || this.running || this.queue.length === 0) return;
+    if (!this.deps.hubConnected() || !this.watcher.isIdle() || this.deps.pendingMainQuestion() !== undefined) {
+      this.scheduleRecheck();
+      return;
+    }
+    const next = this.queue.shift();
+    if (!next) return;
+    void this.dispatch(next);
+  }
+
+  private async dispatch(request: QueuedRequest): Promise<void> {
+    this.dispatching = true;
+    const contextId = this.newContextId();
+    const running: RunningRequest = { ...request, contextId };
+    this.running = running;
+    this.watcher.begin(contextId);
+    this.startTyping(running);
+    this.deps.onMainSend();
+    this.deps.audit.record({ action: "messenger.command", channel: this.channel, type: "main.send", textChars: request.text.length });
+    try {
+      await this.deps.hubRequest(this.deviceId(), { type: "main.send", text: request.text, contextId });
+    } catch (error) {
+      logGateway("messenger main send failed", { channel: this.channel, error: errorMessage(error) });
+      if (this.running === running) {
+        this.finishRunning();
+        this.deps.onMainSettled();
+        const copy = messengerCopy(request.language);
+        void this.say(request.chatId, this.deps.hubConnected() ? copy.sendFailed : copy.macOffline);
+      }
+    } finally {
+      this.dispatching = false;
+    }
+    if (!this.running) this.pump();
+  }
+
+  /** A main event from the Host link, after `MainConversation` folded it. */
+  handleMainEvent(event: { type: string; [key: string]: unknown }): void {
+    const result = this.watcher.observe(event);
+    if (result.disarmIdleCheck) this.clearIdleTimer();
+    if (result.armIdleCheck) this.armIdleTimer();
+    if (result.settled) this.settle(result.settled);
+    if (result.foreignReply) void this.forwardForeignReply(result.foreignReply.text, result.foreignReply.replyKind);
+    if (event.type === "mainExtensionUiRequested") void this.offerQuestion(event.request as PickyExtensionUiRequest);
+    if (event.type === "mainExtensionUiCancelled" && typeof event.requestId === "string") this.questionClosedElsewhere(event.requestId);
+    this.pump();
+  }
+
+  /** The hub or the Host link went away or came back. */
+  connectionChanged(connected: boolean): void {
+    if (!connected) {
+      this.watcher.reset();
+      if (this.running) {
+        const running = this.running;
+        this.finishRunning();
+        void this.say(running.chatId, messengerCopy(running.language).disconnected);
+      }
+      this.closeQuestion();
+    }
+    this.pump();
+  }
+
+  private settle(outcome: MainTurnOutcome): void {
+    const running = this.running;
+    if (!running) return;
+    this.finishRunning();
+    const copy = messengerCopy(running.language);
+    switch (outcome.kind) {
+      case "reply":
+        void this.deliver(running.chatId, outcome.text);
+        break;
+      case "noReply":
+        void this.say(running.chatId, copy.noReply);
+        break;
+      case "interrupted":
+        void this.say(running.chatId, copy.interrupted);
+        break;
+      case "stoppedOnMac":
+        void this.say(running.chatId, copy.stoppedOnMac);
+        break;
+    }
+    this.pump();
+  }
+
+  /** Ends the running request's bookkeeping. The caller says what the person reads. */
+  private finishRunning(): void {
+    const running = this.running;
+    if (!running) return;
+    if (running.typingTimer) clearInterval(running.typingTimer);
+    this.running = undefined;
+    this.watcher.forget();
+    this.clearIdleTimer();
+  }
+
+  private startTyping(running: RunningRequest): void {
+    const adapter = this.adapter;
+    if (!adapter?.capabilities.typingIndicator) return;
+    void adapter.sendTyping(running.chatId);
+    running.typingTimer = setInterval(() => {
+      if (this.running !== running || this.question) return;
+      void adapter.sendTyping(running.chatId);
+    }, this.timing.typingRefreshMs);
+    running.typingTimer.unref?.();
+  }
+
+  private armIdleTimer(): void {
+    this.clearIdleTimer();
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = undefined;
+      const outcome = this.watcher.idleCheck();
+      if (outcome) this.settle(outcome);
+    }, this.timing.idleGraceMs);
+    this.idleTimer.unref?.();
+  }
+
+  private clearIdleTimer(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+  }
+
+  private scheduleRecheck(): void {
+    if (this.recheckTimer || this.queue.length === 0) return;
+    this.recheckTimer = setTimeout(() => {
+      this.recheckTimer = undefined;
+      this.pump();
+    }, this.timing.queueRecheckMs);
+    this.recheckTimer.unref?.();
+  }
+
+  private dropQueue(): void {
+    this.queue = [];
+  }
+
+  /** A completion report the main agent wrote for work asked from here recently. Other Mac turns stay on the Mac. */
+  private async forwardForeignReply(text: string, replyKind: string | undefined): Promise<void> {
+    const owner = this.store.owner;
+    if (!owner || !this.adapter) return;
+    if (replyKind !== "pickleCompletion" && replyKind !== "taskCompletion") return;
+    if (!isWithinMainReplyWindow(this.lastOwnerMessageMs, this.now())) return;
+    await this.deliver(owner.chatId, text);
+  }
+
+  /* --------------------------------------------------------------- */
+  /* Questions                                                        */
+  /* --------------------------------------------------------------- */
+
+  private async offerQuestion(request: PickyExtensionUiRequest | undefined): Promise<void> {
+    const owner = this.store.owner;
+    if (!request || !owner || !this.adapter || !isQuestionRequest(request)) return;
+    // A question belongs here while a request from here runs, or soon after one (a Pickle or Task report asking).
+    if (!this.running && !isWithinMainReplyWindow(this.lastOwnerMessageMs, this.now())) return;
+    if (this.question?.session.requestId === request.id) return;
+    this.closeQuestion();
+    const language = this.running?.language ?? this.ownerLanguage;
+    const copy = messengerCopy(language);
+    if (!isMessengerAnswerable(request)) {
+      await this.say(owner.chatId, copy.questionUnsupported);
+      return;
+    }
+    this.questionSerial += 1;
+    const open: OpenQuestion = { session: new QuestionSession(request, this.questionSerial, copy), chatId: owner.chatId, language };
+    this.question = open;
+    const adapter = this.adapter;
+    open.shown = adapter.sendText(owner.chatId, open.session.render()).then((sent) => {
+      open.messageId = sent.messageId;
+    }, (error: unknown) => {
+      logGateway("messenger question send failed", { channel: this.channel, error: errorMessage(error) });
+    });
+    await open.shown;
+  }
+
+  private async pressButton(event: Extract<MessengerInbound, { kind: "button" }>, language: MessengerLanguage): Promise<void> {
+    const adapter = this.adapter;
+    if (!adapter) return;
+    const open = this.question;
+    if (!open) {
+      await adapter.answerButton(event.callbackId, messengerCopy(language).questionStale);
+      return;
+    }
+    await this.applyQuestionEffect(open, open.session.press(event.data), event.callbackId);
+  }
+
+  private async applyQuestionEffect(open: OpenQuestion, effect: QuestionEffect, callbackId?: string): Promise<void> {
+    const adapter = this.adapter;
+    if (!adapter) return;
+    const copy = messengerCopy(open.language);
+    switch (effect.kind) {
+      case "stale":
+        if (callbackId) await adapter.answerButton(callbackId, copy.questionStale);
+        return;
+      case "reject":
+        if (callbackId) await adapter.answerButton(callbackId, effect.notice);
+        else await this.say(open.chatId, effect.notice);
+        return;
+      case "render":
+        if (callbackId) await adapter.answerButton(callbackId);
+        await this.showQuestion(open, open.session.render());
+        return;
+      case "answer": {
+        try {
+          this.deps.audit.record({ action: "messenger.command", channel: this.channel, type: "main.answer" });
+          await this.deps.hubRequest(this.deviceId(), { type: "main.answer", requestId: open.session.requestId, value: effect.value });
+        } catch (error) {
+          logGateway("messenger answer failed", { channel: this.channel, error: errorMessage(error) });
+          open.session.reopen();
+          if (callbackId) await adapter.answerButton(callbackId, copy.questionAnswerFailed);
+          else await this.say(open.chatId, copy.questionAnswerFailed);
+          return;
+        }
+        if (callbackId) await adapter.answerButton(callbackId);
+        if (this.question === open) this.question = undefined;
+        await this.showQuestion(open, { text: effect.skipped ? copy.questionSkipped : copy.questionAnswered(effect.summary), format: "plain", buttons: [] });
+        this.pump();
+        return;
+      }
+    }
+  }
+
+  /** Replaces the question's message where the platform can edit; sends a new one where it cannot. */
+  private async showQuestion(open: OpenQuestion, message: MessengerOutbound): Promise<void> {
+    const adapter = this.adapter;
+    if (!adapter) return;
+    await open.shown;
+    try {
+      if (open.messageId && adapter.capabilities.editMessages) {
+        await adapter.editText(open.chatId, open.messageId, message);
+      } else {
+        const sent = await adapter.sendText(open.chatId, message);
+        open.messageId = sent.messageId;
+      }
+    } catch (error) {
+      logGateway("messenger question update failed", { channel: this.channel, error: errorMessage(error) });
+    }
+  }
+
+  private questionClosedElsewhere(requestId: string): void {
+    const open = this.question;
+    if (!open || open.session.requestId !== requestId) return;
+    this.question = undefined;
+    void this.showQuestion(open, { text: messengerCopy(open.language).questionClosed, format: "plain", buttons: [] });
+  }
+
+  private closeQuestion(): void {
+    const open = this.question;
+    if (!open) return;
+    this.question = undefined;
+    if (open.messageId || open.shown) void this.showQuestion(open, { text: messengerCopy(open.language).questionClosed, format: "plain", buttons: [] });
+  }
+
+  /* --------------------------------------------------------------- */
+  /* Notifications                                                    */
+  /* --------------------------------------------------------------- */
+
+  /** Pickle transitions the web push also judged (`diffRoomPushEvents`). */
+  async notifyRoomEvents(events: readonly PushEvent[]): Promise<void> {
+    const owner = this.store.owner;
+    if (!owner || !this.adapter || !this.config.enabled || !this.config.notifications.pickles) return;
+    const pickleEvents = events.filter((event) => event.roomId !== MAIN_ROOM_ID);
+    if (pickleEvents.length === 0) return;
+    if (!this.config.notifications.whileMacInUse && isMacInUse(await this.deps.macPresence())) return;
+    const copy = messengerCopy(this.ownerLanguage);
+    for (const event of pickleEvents) {
+      if (!this.notifyThrottle.allow(event.roomId, this.now())) continue;
+      const line = event.kind === "completed" ? copy.notifyCompleted(event.roomTitle)
+        : event.kind === "question" ? copy.notifyQuestion(event.roomTitle)
+          : copy.notifyFailed(event.roomTitle);
+      await this.say(owner.chatId, line, "plain");
+    }
+  }
+
+  /* --------------------------------------------------------------- */
+  /* Outbound                                                         */
+  /* --------------------------------------------------------------- */
+
+  /** A reply, split to the platform's size and labelled when it takes more than one message. */
+  private async deliver(chatId: string, text: string): Promise<void> {
+    const adapter = this.adapter;
+    if (!adapter) return;
+    const pieces = labelPieces(splitMessageText(text, adapter.capabilities.chunkLength), this.copy().partLabel);
+    for (const piece of pieces) {
+      try {
+        await adapter.sendText(chatId, { text: piece, format: "markdown" });
+      } catch (error) {
+        logGateway("messenger reply failed", { channel: this.channel, error: errorMessage(error), textChars: piece.length });
+        return;
+      }
+    }
+  }
+
+  private async say(chatId: string, text: string, format: MessengerOutbound["format"] = "plain"): Promise<void> {
+    const adapter = this.adapter;
+    if (!adapter) return;
+    try {
+      await adapter.sendText(chatId, { text, format });
+    } catch (error) {
+      logGateway("messenger send failed", { channel: this.channel, error: errorMessage(error) });
+    }
+  }
+
+  private copy(): MessengerCopy {
+    return messengerCopy(this.ownerLanguage);
+  }
+
+  /** What hub requests carry as the "device": the channel, never a person's id. */
+  private deviceId(): string {
+    return `messenger:${this.channel}`;
+  }
+
+  /** Candidates expire on their own; the Hub list follows without waiting for another message. */
+  private scheduleCandidateRefresh(): void {
+    if (this.candidateTimer) clearTimeout(this.candidateTimer);
+    const next = this.pairing.nextExpiryMs();
+    if (next === undefined) return;
+    this.candidateTimer = setTimeout(() => {
+      this.candidateTimer = undefined;
+      this.publish();
+      this.scheduleCandidateRefresh();
+    }, Math.max(0, next - this.now()) + 50);
+    this.candidateTimer.unref?.();
+  }
+
+  private clearTimers(): void {
+    this.clearIdleTimer();
+    if (this.recheckTimer) clearTimeout(this.recheckTimer);
+    this.recheckTimer = undefined;
+    if (this.candidateTimer) clearTimeout(this.candidateTimer);
+    this.candidateTimer = undefined;
+  }
+
+  /** For tests and `/status`: how many messages wait. */
+  get queuedCount(): number {
+    return this.queue.length;
+  }
+
+  get failureCode(): MessengerFailureCode | undefined {
+    return this.status().failure?.code;
+  }
+}

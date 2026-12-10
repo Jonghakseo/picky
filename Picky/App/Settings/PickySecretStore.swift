@@ -18,6 +18,9 @@ enum PickySecretAccount: String, CaseIterable {
     case openAISTTAPIKey = "OPENAI_STT_API_KEY"
     case elevenLabsTTSAPIKey = "ELEVENLABS_TTS_API_KEY"
     case elevenLabsSTTAPIKey = "ELEVENLABS_STT_API_KEY"
+    /// The Telegram bot of remote access (docs/remote-messenger-plan.md). Reaches the
+    /// gateway only over the hub socket, never an environment variable or a file.
+    case telegramBotToken = "TELEGRAM_BOT_TOKEN"
 }
 
 protocol PickySecretStoring: AnyObject {

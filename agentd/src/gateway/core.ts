@@ -156,6 +156,7 @@ export class GatewayCore {
       dataDir: this.config.dataDir,
       audit: this.audit,
       hubConnected: () => this.hub.connected,
+      hostConnected: () => this.daemons.host() !== undefined,
       hubRequest: (deviceId, request) => this.hub.request(deviceId, request),
       pendingMainQuestion: () => this.main.pendingQuestionRequest,
       mainAgentName: () => this.mainRoomTitle(),
@@ -567,9 +568,17 @@ export class GatewayCore {
         }).catch((error: unknown) => logGateway("messenger configure failed", { channel: config.channel, error: errorMessage(error) }));
       },
       onMessengerApprove: (channel: HubMessengerChannel, code: string) => {
-        void this.messenger.approve(channel, code).then((result) => this.hub.send({ type: "gateway.messenger.approval", channel, result }));
+        void this.messenger.approve(channel, code).catch((error: unknown) => {
+          // A failed owner write must neither end the gateway nor leave the Hub waiting for an answer.
+          logGateway("messenger approve failed", { channel, error: errorMessage(error) });
+          return "unavailable" as const;
+        }).then((result) => this.hub.send({ type: "gateway.messenger.approval", channel, result }));
       },
-      onMessengerResetOwner: (channel: HubMessengerChannel) => void this.messenger.resetOwner(channel),
+      onMessengerResetOwner: (channel: HubMessengerChannel) => {
+        void this.messenger.resetOwner(channel).catch((error: unknown) => {
+          logGateway("messenger owner reset failed", { channel, error: errorMessage(error) });
+        });
+      },
       onMessengerOwnerLink: (channel: HubMessengerChannel) => {
         void this.messenger.ownerLink(channel)
           .then((answer) => this.hub.send({ type: "gateway.messenger.ownerLink", channel, ...answer }))

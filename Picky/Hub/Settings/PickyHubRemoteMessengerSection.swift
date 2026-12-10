@@ -105,7 +105,13 @@ private struct PickyHubRemoteTelegramCard: View {
                     PickyHubRemoteMessengerLine.handle(PickyRemoteMessengerPerson(name: owner.name, username: owner.username))
                 ))
             ) {
-                PickyHubButton(title: "settings.remote.telegram.owner.disconnect", role: .secondary, action: { confirmDisconnect(owner) })
+                // Only the gateway can drop the owner; while its socket is down the press would do nothing.
+                PickyHubButton(
+                    title: "settings.remote.telegram.owner.disconnect",
+                    role: .secondary,
+                    isEnabled: controller.isHubConnected,
+                    action: { confirmDisconnect(owner) }
+                )
             }
         } else if line.acceptsConnectionCode {
             PickyHubRemoteTelegramOwnerLinkRow(controller: controller)
@@ -367,10 +373,8 @@ private struct PickyHubRemoteTelegramCodeRow: View {
     }
 
     private func approve() {
-        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        controller.approveTelegram(code: trimmed)
-        code = ""
+        guard !controller.isApprovingTelegram else { return }
+        if controller.approveTelegram(code: code) { code = "" }
     }
 }
 

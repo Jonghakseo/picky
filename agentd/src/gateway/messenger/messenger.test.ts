@@ -17,6 +17,8 @@ import type { MacPresence } from "../push/triggers.js";
 import { FakeTelegram, type FakeUser } from "./__tests__/fake-telegram.js";
 import type { MessengerTiming } from "./channel.js";
 import { MessengerService } from "./service.js";
+import { TelegramAdapter, type TelegramAdapterOptions } from "./telegram/adapter.js";
+import type { MessengerAdapterHost, MessengerConnection, MessengerInbound } from "./types.js";
 import { splitMessageText } from "./text.js";
 import { OWNER_CODE_TTL_MS } from "./owner-pairing.js";
 import { MAIN_TURN_STALE_MS } from "./main-turns.js";
@@ -44,6 +46,8 @@ interface Harness {
   connected: { value: boolean };
   /** While set, the hub answers through it (data, or a thrown error) instead of with nothing. */
   hubAnswer: { value: ((request: HubRequest) => Promise<unknown>) | undefined };
+  /** What `hostConnected` answers (the gateway's Host link). */
+  hostConnected: { value: boolean };
 }
 
 const harnesses: Harness[] = [];
@@ -57,7 +61,7 @@ afterEach(async () => {
   }
 });
 
-async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram; enable?: boolean; pickles?: boolean; whileMacInUse?: boolean; timing?: Partial<MessengerTiming> } = {}): Promise<Harness> {
+async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram; enable?: boolean; pickles?: boolean; whileMacInUse?: boolean; timing?: Partial<MessengerTiming>; adapter?: Partial<TelegramAdapterOptions> } = {}): Promise<Harness> {
   const dataDir = options.dataDir ?? await mkdtemp(join(tmpdir(), "picky-messenger-"));
   const telegram = options.telegram ?? new FakeTelegram(TOKEN);
   const hubRequests: HubRequest[] = [];
@@ -71,12 +75,14 @@ async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram
   const settledCount = { value: 0 };
   const connected = { value: true };
   const hubAnswer: Harness["hubAnswer"] = { value: undefined };
+  const hostConnected = { value: true };
   telegram.now = () => clock.now;
   const audit = new AuditLog(dataDir);
   const service = new MessengerService({
     dataDir,
     audit,
     hubConnected: () => connected.value,
+    hostConnected: () => hostConnected.value,
     hubRequest: async (_deviceId, request) => {
       hubRequests.push(request);
       if (request.type === "main.answer" && answerGate.value) await answerGate.value;
@@ -93,12 +99,12 @@ async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram
     onMainSettled: () => {
       settledCount.value += 1;
     },
-    telegram: { fetch: telegram.fetch, apiOrigin: telegram.origin, backoffStartMs: 5, backoffMaxMs: 20, pollTimeoutSeconds: 0 },
+    telegram: { fetch: telegram.fetch, apiOrigin: telegram.origin, backoffStartMs: 5, backoffMaxMs: 20, pollTimeoutSeconds: 0, ...options.adapter },
     now: () => clock.now,
     timing: { idleGraceMs: 60, queueRecheckMs: 30, typingRefreshMs: 10_000, dispatchSettleMs: 20, runningQuietLimitMs: 10_000, ...options.timing },
   });
   await service.start();
-  const harness: Harness = { telegram, service, hubRequests, statuses, dataDir, audit, clock, presence, rooms, pendingQuestion, hubFailure, answerGate, settledCount, connected, hubAnswer };
+  const harness: Harness = { telegram, service, hubRequests, statuses, dataDir, audit, clock, presence, rooms, pendingQuestion, hubFailure, answerGate, settledCount, connected, hubAnswer, hostConnected };
   harnesses.push(harness);
   if (options.enable !== false) {
     await service.configure("telegram", {
@@ -355,6 +361,31 @@ describe("the main conversation", () => {
     await until(() => sentTexts(harness).some((text) => text.includes("Mac에 보내지 못했어요")), "send failure");
   });
 
+  it("holds a message while only the Host link is down, and sends it once the link is back", async () => {
+    const harness = await connected();
+    harness.hostConnected.value = false;
+    harness.service.connectionChanged(false);
+    harness.telegram.message(OWNER, "Host 끊긴 동안 보냄");
+    await until(() => sentTexts(harness).some((text) => text.includes("끝나면 보낼게요")), "queued");
+    await sleep(80);
+    expect(mainSends(harness)).toHaveLength(0);
+    harness.hostConnected.value = true;
+    harness.service.connectionChanged(true);
+    await until(() => mainSends(harness).length === 1, "sent after the Host link came back");
+    expect(mainSends(harness)[0].text).toBe("Host 끊긴 동안 보냄");
+  });
+
+  it("sends the next message at once after the Mac refused one", async () => {
+    const harness = await connected();
+    harness.hubFailure.value = new Error("refused");
+    harness.telegram.message(OWNER, "거절될 지시");
+    await until(() => sentTexts(harness).some((text) => text.includes("Mac에 보내지 못했어요")), "send failure");
+    harness.hubFailure.value = undefined;
+    harness.telegram.message(OWNER, "다음 지시");
+    await until(() => mainSends(harness).length === 2, "next sent without waiting for a turn");
+    expect(mainSends(harness)[1].text).toBe("다음 지시");
+  });
+
   it("stops the current turn with /stop, drops the queue, and refuses unknown slash commands", async () => {
     const harness = await connected();
     harness.telegram.message(OWNER, "/doctor");
@@ -437,6 +468,8 @@ describe("main-agent questions", () => {
     await until(() => answers(harness).length === 1, "answer");
     expect(answers(harness)[0]).toEqual({ type: "main.answer", requestId: "q-1", value: { value: { color: "blue" } } });
     await until(() => harness.telegram.sent(OWNER.id).some((message) => message.text.includes("답했어요: 파랑")), "answered line");
+    // What was asked stays above how it ended.
+    expect(harness.telegram.sent(OWNER.id).at(-1)).toMatchObject({ method: "editMessageText", text: "색은?\n답했어요: 파랑" });
   });
 
   it("toggles checkboxes and submits them together", async () => {
@@ -508,6 +541,34 @@ describe("main-agent questions", () => {
     harness.service.handleMainEvent({ type: "mainExtensionUiCancelled", requestId: "q-2" });
     await until(() => harness.telegram.sent(OWNER.id).some((message) => message.method === "editMessageText" && message.text.includes("Mac에서 답했거나")), "closed");
     expect(harness.hubRequests.filter((request) => request.type === "main.answer")).toHaveLength(0);
+  });
+
+  it("drops a question it could not show, so the next message is not taken as its answer", async () => {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    harness.telegram.message(OWNER, "이름 물어봐");
+    await until(() => mainSends(harness).length === 1, "sent");
+    const request = question({ id: "lost-1", method: "input", title: "이름?" });
+    harness.pendingQuestion.value = request;
+    harness.telegram.failNext("sendMessage", { status: 400, description: "Bad Request: message is too long" });
+    harness.service.handleMainEvent({ type: "mainExtensionUiRequested", request });
+    await until(() => sentTexts(harness).some((text) => text.includes("여기서 답할 수 없어요")), "told to answer on the Mac");
+    harness.telegram.message(OWNER, "다른 지시");
+    await until(() => sentTexts(harness).some((text) => text.includes("끝나면 보낼게요")), "queued as a message");
+    expect(harness.hubRequests.filter((candidate) => candidate.type === "main.answer")).toHaveLength(0);
+    expect(sentTexts(harness).some((text) => text.includes("먼저 위 질문에 답해"))).toBe(false);
+    harness.pendingQuestion.value = undefined;
+    harness.service.handleMainEvent({ type: "quickReply", contextId: mainSends(harness)[0].contextId, text: "Mac에서 답을 받았어요" });
+    await until(() => mainSends(harness).length === 2, "the next message sent");
+    expect(mainSends(harness)[1].text).toBe("다른 지시");
+  });
+
+  it("fits a very long question in one Telegram message", async () => {
+    const harness = await askedDuringRequest(question({ id: "long-1", method: "confirm", title: "가".repeat(5000), description: "<b>".repeat(3000) }));
+    const shown = harness.telegram.sent(OWNER.id).find((message) => (message.buttons?.length ?? 0) > 0);
+    expect(shown).toBeDefined();
+    expect([...(shown?.text ?? "")].length).toBeLessThanOrEqual(4096);
+    expect(shown?.text).toContain("…");
   });
 
   it("takes a typed answer that starts with / as the answer, and keeps /status a command", async () => {
@@ -847,7 +908,7 @@ describe("hardening: closed questions, restarts, and long gaps", () => {
     harnesses.splice(harnesses.indexOf(first), 1);
     await first.service.stop();
     // The old question's message no longer offers its buttons.
-    expect(telegram.sent(OWNER.id).at(-1)).toMatchObject({ method: "editMessageText", text: "이 질문은 Mac에서 답했거나 닫혔어요." });
+    expect(telegram.sent(OWNER.id).at(-1)).toMatchObject({ method: "editMessageText", text: "예전 질문\n이 질문은 Mac에서 답했거나 닫혔어요." });
 
     const second = await startHarness({ dataDir, telegram });
     await until(() => lastStatus(second)?.state === "connected", "connected again");
@@ -1285,7 +1346,7 @@ describe("Picky's own confirmations", () => {
     harness.telegram.press(OWNER, messageId(harness), deny?.callback_data ?? "");
     await until(() => harness.hubRequests.some((request) => request.type === "main.answer"), "denied");
     expect(harness.hubRequests.find((request) => request.type === "main.answer")).toMatchObject({ requestId: "vault-1", value: { cancelled: true } });
-    await until(() => sentTexts(harness).includes("답했어요: 허용 안 함"), "denied line");
+    await until(() => sentTexts(harness).some((text) => text.endsWith("답했어요: 허용 안 함")), "denied line");
 
     harness.pendingQuestion.value = question({
       id: "gmail-1",
@@ -1355,5 +1416,91 @@ describe("inbox and alarms", () => {
     harness.service.notifyAlarms([{ ...scheduled, id: "alarm-old", state: "ringing", firedAt: new Date(harness.clock.now - 60 * 60 * 1000).toISOString() }]);
     await sleep(40);
     expect(sentTexts(harness).length).toBe(before + 1);
+  });
+});
+
+describe("the Telegram adapter's connection", () => {
+  interface AdapterRun {
+    adapter: TelegramAdapter;
+    connections: MessengerConnection[];
+    received: MessengerInbound[];
+    cursorWrites: string[];
+  }
+
+  const running: TelegramAdapter[] = [];
+
+  afterEach(async () => {
+    for (const adapter of running.splice(0)) await adapter.stop();
+  });
+
+  function runAdapter(telegram: FakeTelegram, options: Partial<TelegramAdapterOptions> = {}, failCursorWrites = 0): AdapterRun {
+    const run: AdapterRun = {
+      adapter: new TelegramAdapter({ token: TOKEN, fetch: telegram.fetch, apiOrigin: telegram.origin, backoffStartMs: 5, backoffMaxMs: 20, pollTimeoutSeconds: 0, ...options }),
+      connections: [],
+      received: [],
+      cursorWrites: [],
+    };
+    let cursor: string | undefined;
+    let failuresLeft = failCursorWrites;
+    const host: MessengerAdapterHost = {
+      account: async () => {},
+      connection: (connection) => run.connections.push(connection),
+      readCursor: () => cursor,
+      writeCursor: async (next) => {
+        run.cursorWrites.push(next);
+        if (failuresLeft > 0) {
+          failuresLeft -= 1;
+          throw new Error("disk full");
+        }
+        cursor = next;
+      },
+      receive: async (event) => {
+        run.received.push(event);
+      },
+      commandMenu: () => [],
+    };
+    running.push(run.adapter);
+    run.adapter.start(host);
+    return run;
+  }
+
+  function reconnectingFor(run: AdapterRun, reason: string): boolean {
+    return run.connections.some((connection) => connection.state === "reconnecting" && connection.reason === reason);
+  }
+
+  it("treats a getMe that never answers as a network failure and tries again", async () => {
+    const telegram = new FakeTelegram(TOKEN);
+    telegram.hanging.add("getMe");
+    const run = runAdapter(telegram, { callTimeoutMs: 50 });
+    await until(() => reconnectingFor(run, "network"), "reconnecting after the stuck getMe");
+    telegram.hanging.delete("getMe");
+    await until(() => run.connections.at(-1)?.state === "connected", "connected");
+  });
+
+  it("treats a long poll that outlives its timeout as a network failure and keeps receiving", async () => {
+    const telegram = new FakeTelegram(TOKEN);
+    const run = runAdapter(telegram, { pollGraceMs: 50 });
+    await until(() => run.connections.at(-1)?.state === "connected", "connected");
+    telegram.hanging.add("getUpdates");
+    await until(() => reconnectingFor(run, "network"), "reconnecting after the stuck poll");
+    telegram.hanging.delete("getUpdates");
+    telegram.message(OWNER, "다시 받아요");
+    await until(() => run.received.length === 1, "message received after the stuck poll");
+    expect(run.connections.at(-1)?.state).toBe("connected");
+  });
+
+  it("tries a failed cursor save again and hands each update over once", async () => {
+    const telegram = new FakeTelegram(TOKEN);
+    const run = runAdapter(telegram, {}, 2);
+    await until(() => run.connections.at(-1)?.state === "connected", "connected");
+    telegram.message(OWNER, "저장 실패 뒤에도");
+    await until(() => run.received.length === 1, "handed over after the save worked");
+    expect(reconnectingFor(run, "failed")).toBe(true);
+    expect(run.connections.some((connection) => connection.state === "failed")).toBe(false);
+    expect(run.cursorWrites.length).toBe(3);
+    telegram.message(OWNER, "다음 메시지");
+    await until(() => run.received.length === 2, "the next message");
+    expect(run.received.map((event) => (event.kind === "message" ? event.text : undefined))).toEqual(["저장 실패 뒤에도", "다음 메시지"]);
+    expect(run.connections.at(-1)?.state).toBe("connected");
   });
 });

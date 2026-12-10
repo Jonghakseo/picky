@@ -1891,7 +1891,7 @@ If you ask Picky to do every step and Telegram Web is signed in in Chrome, Picky
 4. While Telegram waits for an account, the page shows a QR code and a connection link. Scan the QR code with your phone, or open the link in Telegram on this Mac, and press **Start** in the chat with your bot. The link works once, for 10 minutes; whoever opens it becomes the account Picky answers, so don't send it to anyone.
 5. Without the link: send your bot any message (for example `/start`). The bot answers with an 8-character connection code that works for 10 minutes. On the Mac, choose to connect with the code from the bot, enter it, and press **Connect**. Five wrong codes cancel every code the bot sent and the link; message the bot again for a new code.
 
-From then on the bot answers only that account, and only in its private chat with the bot; messages from other people, groups, channels, and forwarded messages are ignored. **Disconnect** on the Mac removes the account; nobody can change it from Telegram.
+From then on the bot answers only that account, and only in its private chat with the bot; messages from other people, groups, channels, and forwarded messages are ignored. **Disconnect** on the Mac removes the account; nobody can change it from Telegram. Turning Telegram off keeps the connected account, so turning it on again lets that account in without a new code. To take access away from an account, press **Disconnect** while Telegram is on, or revoke the bot's token in @BotFather.
 
 In the chat:
 

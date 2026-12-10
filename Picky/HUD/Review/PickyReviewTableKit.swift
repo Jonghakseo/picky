@@ -131,32 +131,33 @@ class PickyReviewFlippedView: NSView {
 }
 
 /// A drawn cell with clickable regions. Regions are recorded while drawing and
-/// get the `surface.hover` state layer under the pointer.
-class PickyReviewInteractiveCell: PickyReviewFlippedView {
-    struct Region {
-        let id: String
-        let rect: NSRect
-    }
-
-    private(set) var regions: [Region] = []
-    private(set) var hoveredRegionID: String?
+/// get the `surface.hover` state layer under the pointer. `Region` is the
+/// cell's own enum, so `handleClick` switches over every region it draws.
+/// Where regions overlap (a button on a card), `PickyDrawnHitRegions` gives
+/// the click to the smallest one, whatever the order they were drawn in.
+class PickyReviewInteractiveCell<Region: Hashable>: PickyReviewFlippedView {
+    private var hitRegions = PickyDrawnHitRegions<Region>()
+    private(set) var hoveredRegionID: Region?
     private var trackingArea: NSTrackingArea?
 
-    func resetRegions() { regions = [] }
+    var regions: [PickyDrawnHitRegions<Region>.Region] { hitRegions.regions }
+    /// Regions no click can reach as the cell was last drawn; empty in a correct cell.
+    var unreachableRegions: [Region] { hitRegions.unreachable(in: bounds) }
 
-    func addRegion(_ id: String, _ rect: NSRect) {
-        regions.append(Region(id: id, rect: rect))
+    func resetRegions() { hitRegions.removeAll() }
+
+    func addRegion(_ id: Region, _ rect: NSRect) {
+        hitRegions.add(id, rect)
     }
 
-    func drawHoverBackground(for id: String, rect: NSRect) {
+    func drawHoverBackground(for id: Region, rect: NSRect) {
         guard hoveredRegionID == id else { return }
         PickyReviewPalette.surfaceHover.setFill()
         NSBezierPath(roundedRect: rect, xRadius: DS.CornerRadius.compact, yRadius: DS.CornerRadius.compact).fill()
     }
 
-    /// The region under a point. Regions may overlap (a button on a card): the one recorded last is on top.
-    func region(at point: NSPoint) -> String? {
-        regions.last { $0.rect.contains(point) }?.id
+    func region(at point: NSPoint) -> Region? {
+        hitRegions.id(at: point)
     }
 
     override func updateTrackingAreas() {
@@ -175,7 +176,7 @@ class PickyReviewInteractiveCell: PickyReviewFlippedView {
         setHovered(nil)
     }
 
-    private func setHovered(_ id: String?) {
+    private func setHovered(_ id: Region?) {
         guard id != hoveredRegionID else { return }
         hoveredRegionID = id
         needsDisplay = true
@@ -186,7 +187,7 @@ class PickyReviewInteractiveCell: PickyReviewFlippedView {
     }
 
     /// Override to act on clicks; `region` is nil outside every region.
-    func handleClick(region: String?, event: NSEvent) {}
+    func handleClick(region: Region?, event: NSEvent) {}
 }
 
 // MARK: - Row view
@@ -711,7 +712,14 @@ enum PickyReviewCommentLayout {
     }
 }
 
-final class PickyReviewCommentCell: PickyReviewInteractiveCell {
+nonisolated enum PickyReviewCommentRegion: Hashable {
+    /// The whole card of an unsent comment: a double-click edits it.
+    case card
+    case edit
+    case delete
+}
+
+final class PickyReviewCommentCell: PickyReviewInteractiveCell<PickyReviewCommentRegion> {
     private var comment: PickyReviewComment?
     private var placement = PickyReviewCardPlacement.fixed(leading: 0)
     var onEdit: (() -> Void)?
@@ -735,8 +743,7 @@ final class PickyReviewCommentCell: PickyReviewInteractiveCell {
         (comment.isSent ? PickyReviewPalette.successText : PickyReviewPalette.separator).setStroke()
         path.lineWidth = 1
         path.stroke()
-        // Before the buttons: where regions overlap, the one recorded last takes the click.
-        if !comment.isSent { addRegion("card", card) }
+        if !comment.isSent { addRegion(.card, card) }
 
         let padding = DS.Spacing.space3
         let title = NSMutableAttributedString(
@@ -757,7 +764,8 @@ final class PickyReviewCommentCell: PickyReviewInteractiveCell {
             )
             sent.draw(at: NSPoint(x: trailing - DS.Spacing.space1 - sent.size().width, y: card.minY + padding))
         } else {
-            for (id, key) in [("delete", "hud.review.comment.delete"), ("edit", "hud.review.comment.edit")] {
+            let buttons: [(PickyReviewCommentRegion, String)] = [(.delete, "hud.review.comment.delete"), (.edit, "hud.review.comment.edit")]
+            for (id, key) in buttons {
                 let label = NSAttributedString(
                     string: L10n.t(key),
                     attributes: [.font: PickyReviewFonts.label, .foregroundColor: PickyReviewPalette.textSecondary]
@@ -779,12 +787,12 @@ final class PickyReviewCommentCell: PickyReviewInteractiveCell {
         )
     }
 
-    override func handleClick(region: String?, event: NSEvent) {
+    override func handleClick(region: PickyReviewCommentRegion?, event: NSEvent) {
         switch region {
-        case "delete": onDelete?()
-        case "edit": onEdit?()
-        case "card" where event.clickCount == 2: onEdit?()
-        default: break
+        case .delete: onDelete?()
+        case .edit: onEdit?()
+        case .card: if event.clickCount == 2 { onEdit?() }
+        case nil: break
         }
     }
 }

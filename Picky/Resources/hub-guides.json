@@ -483,8 +483,8 @@
       },
       {
         "caption" : {
-          "en" : "You receive a macOS notification when this Pickle finishes with its card closed. If no notification arrives, check that Picky is allowed to send notifications under Notifications in macOS System Settings.",
-          "ko" : "이 피클의 카드가 닫힌 상태에서 작업이 끝나면 macOS 알림을 받아요. 알림이 오지 않으면 macOS 시스템 설정의 알림에서 Picky의 알림 허용 여부를 확인해요."
+          "en" : "You receive a macOS notification when this Pickle finishes with its card closed. A Pickle that finishes in the background while Picky is quit leaves an Inbox item, “<Pickle title> finished”, and Picky usually tells you about those items in one notice the next time it opens. If no notification arrives, check that Picky is allowed to send notifications under Notifications in macOS System Settings.",
+          "ko" : "이 피클의 카드가 닫힌 상태에서 작업이 끝나면 macOS 알림을 받아요. Picky를 종료한 동안 백그라운드에서 끝난 피클은 수신함에 ‘<피클 제목> 끝났어요’로 남고, 보통 다음에 Picky를 열 때 한 번에 알려줘요. 알림이 오지 않으면 macOS 시스템 설정의 알림에서 Picky의 알림 허용 여부를 확인해요."
         },
         "media" : {
           "en" : "guide-notify-done-2-en.gif",
@@ -775,8 +775,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Ask Picky by voice or text, for example “Daily at 9am, summarize open PRs.” A schedule stays active when Picky is closed, but the Mac must be on and awake for a job to run at its scheduled time.",
-          "ko" : "Picky에게 “매일 오전 9시에 열린 PR 목록을 요약해줘”처럼 말이나 글로 부탁해요. 예약은 Picky를 닫아도 유지되지만, 예정 시각에 실행하려면 Mac이 켜져 있고 깨어 있어야 해요."
+          "en" : "Ask Picky by voice or text, for example “Daily at 9am, summarize open PRs.” A schedule stays active when Picky is closed, and with **Keep running after quitting** on (the default) the job still runs with Picky's accounts and model. The Mac must be on and awake at the scheduled time; while work runs, Picky keeps it from idle sleep.",
+          "ko" : "Picky에게 “매일 오전 9시에 열린 PR 목록을 요약해줘”처럼 말이나 글로 부탁해요. Picky를 닫아도 예약은 유지되고, 설정의 ‘Picky를 종료해도 계속 실행’이 켜져 있으면(기본값) Picky의 계정과 모델로 그대로 실행돼요. 예정 시각에 실행하려면 Mac이 켜져 있고 깨어 있어야 해요. 일이 도는 동안에는 Picky가 Mac이 잠들지 않게 해요."
         },
         "media" : {
           "en" : "guide-scheduled-jobs-1-en.gif",

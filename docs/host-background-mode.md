@@ -10,7 +10,7 @@
 | U2 | 앱 런처의 실행 모드(`appChild`, `background`), 붙기, 상태 표시 | 구현됨(2026-12) |
 | U3 | LaunchAgent 등록과 끄는 길 | 구현됨(2026-12) |
 | U4 | 실행본 복사(`<app support>/Runtime/<buildId>/`)와 버전 교체(`retireHost idle`) | 구현됨, 자세한 내용은 [host-version-handover.md](host-version-handover.md) |
-| U5 | 앱이 없는 동안의 기능 점검, 잠자기 방지, 기본값 켜기 | 계획 |
+| U5 | 앱이 없는 동안의 기능 점검, 잠자기 방지, 기본값 켜기 | 구현됨(2026-12) |
 | U6 | Host가 띄우는 원격 게이트웨이 | 계획 |
 
 지휘 세션이 정한 결정(사용자가 뒤집을 수 있음):
@@ -22,7 +22,7 @@
 | D3 | 원격 게이트웨이도 A2에 넣는다(U6) |
 | D4 | 단계 A(Host 시계)를 기다리지 않고 A2를 먼저 한다. 코드상 의존이 없다 |
 | D5 | 앱이 없을 때 Vault "매번 묻기" 승인은 앱이나 폰이 붙을 때까지 기다린다 |
-| D6 | U1~U4 동안 백그라운드 모드는 기본 꺼짐이다. U5가 릴리즈 빌드의 기본값을 켠다. 개발 빌드는 계속 꺼짐 |
+| D6 | U1~U4 동안 백그라운드 모드는 기본 꺼짐이었다. U5부터 설치된 릴리즈 빌드에서 기본 켜짐이다. 개발 빌드는 계속 꺼짐 |
 
 ## 두 가지 수명
 
@@ -104,7 +104,7 @@ fixture는 **버전을 넘어 고정**이다. 다른 `protocolVersion`으로 보
 
 앱의 런처(`Picky/PickyAgentDaemonLauncher.swift`)는 두 모드로 돈다(`PickyHostLifetimeMode`, `Picky/PickyHostLifetime.swift`).
 
-- **모드 고르기.** 환경 변수 `PICKY_BACKGROUND_HOST=1`(켜기)·`0`(끄기)이 한 번의 실행에 한해 앱 설정 `backgroundHost.enabled`(기본 꺼짐, 화면은 U3)보다 앞선다. 설정은 U3부터 릴리즈 빌드에서만 본다(아래 U3 절). 단위 테스트 호스트(VM UI 게이트 포함)는 언제나 `appChild`다. U2까지는 아무도 켜지 않으므로 사용자에게 바뀌는 것은 아래 "`appChild`에서 바뀐 것" 뿐이다.
+- **모드 고르기.** 환경 변수 `PICKY_BACKGROUND_HOST=1`(켜기)·`0`(끄기)이 한 번의 실행에 한해 앱 설정 `backgroundHost.enabled`(U5부터 기본 켜짐, 화면은 U3)보다 앞선다. 설정은 U3부터 릴리즈 빌드에서만 본다(아래 U3 절). 단위 테스트 호스트(VM UI 게이트 포함)는 언제나 `appChild`다. U2까지는 아무도 켜지 않으므로 사용자에게 바뀌는 것은 아래 "`appChild`에서 바뀐 것" 뿐이다.
 - **`appChild`**: 지금과 같다. Host를 자식으로 띄우고(`PICKY_HOST_LIFETIME=app`, `PICKY_AGENTD_PARENT_PID`, 실행마다 새 토큰), 출력 파이프를 `agentd.*.log`에 쓰고, 앱이 끝날 때 Host를 내린다.
 - **`background`**: 앱이 클라이언트를 하나라도 만들기 전에 `Host/host-token`을 읽는다. 없거나 Host가 쓰지 않을 값(agentd의 `TOKEN_PATTERN`에 맞지 않음)이면 같은 규칙으로 새로 만든다(O_EXCL, 0600). 그래서 이 실행의 모든 클라이언트가 처음부터 Host와 같은 토큰을 쓴다. 그다음 `PickyBackgroundHostConnector`가 정한다.
   - 연결 파일(0600이 아니면 믿지 않음)의 pid가 살아 있고 **그 프로세스가 Host 진입점(`…/host/index.js|ts`)을 실행 중일 때만** Host가 있다고 본다. 인자는 `KERN_PROCARGS2`로 읽으며 agentd의 `isHostProcess`와 같은 규칙이다. 크래시한 Host가 남긴 파일의 pid를 다른 프로그램이 쓰고 있으면 Host가 없는 것이고, 그 프로그램에는 신호를 보내지 않는다.
@@ -114,7 +114,7 @@ fixture는 **버전을 넘어 고정**이다. 다른 `protocolVersion`으로 보
   - Host가 없으면 개발용 분리 실행으로 띄운다(`PickyDetachedHostSpawner`): `posix_spawn`의 `SETSID`와 `CLOEXEC_DEFAULT`, 표준 입력은 `/dev/null`, 표준 출력과 오류는 `Logs/agentd.stdout.log`·`agentd.stderr.log`에 덧붙임(Host가 자기 로그로 돌리기 전에 쓰는 줄, 예를 들어 Node가 너무 오래됐다는 줄도 남게), `PICKY_HOST_LIFETIME=background`, 앱 PID 없음. 앱이 도는 동안은 앱이 거두고, 앱이 끝나면 launchd가 거둔다. 그 Host가 연결 파일을 쓰고 `hostStatus`에 답할 때까지(최대 45초) 기다린다. 띄운 Host가 0으로 끝났는데 3초 안에 `Host/host.pid`나 연결 파일로 다른 Host가 보이지 않으면, 포트를 Host 아닌 프로그램이 쥔 것이다. 그때는 기다리지 않고 포트 충돌로 분류한다(재시작 한도 뒤 지금의 포트 충돌 안내). 릴리즈 빌드는 이 자리에서 LaunchAgent를 깨운다(아래 U3 절).
   - 붙은 뒤에는 Host 프로세스를 1초마다 본다. 사라지면 기존 재시작 백오프를 거쳐 위 판단을 처음부터 다시 한다. `/host` 연결이 끊기면 `PickyHostClient`가 지금처럼 다시 붙는다.
   - 앱 종료(`applicationWillTerminate`)는 Host를 내리지 않는다. Sparkle 업데이트 직전(`willRelaunchApplication`)에는 토큰이 이 앱의 것이고 프로세스가 Host일 때만 SIGTERM을 보내고 끝나기를 기다린다(5초 뒤 SIGKILL). 막 띄워 아직 연결 파일이 없는 Host는 띄운 프로세스의 그룹 전체에 같은 신호를 보낸다. Host는 SIGTERM에 `stopHost`와 같은 종료 절차를 밟고 0으로 끝난다. 메인 액터를 막고 있는 자리라 WebSocket 답을 기다릴 수 없어 신호를 쓴다. U4부터는 Host가 번들 밖 실행본 복사본에서 돌면(실행 파일 경로로 판단) 내리지 않고 그대로 둔다. 번들에서 도는 Host만 멈춘다.
-  - 앱은 `agentd.*.log`를 쓰지 않는다(Host가 쓴다). "로그 보기"는 같은 파일을 연다. Node가 너무 오래됐다는 줄이나 포트 충돌은 Host가 쓴 stderr 로그에서 이번 실행이 더한 부분만 읽어 지금과 같은 실패로 분류한다. OSC 52 클립보드 가로채기는 background에는 없다(U5).
+  - 앱은 `agentd.*.log`를 쓰지 않는다(Host가 쓴다). "로그 보기"는 같은 파일을 연다. Node가 너무 오래됐다는 줄이나 포트 충돌은 Host가 쓴 stderr 로그에서 이번 실행이 더한 부분만 읽어 지금과 같은 실패로 분류한다. OSC 52 클립보드 가로채기는 background에는 없고, 데몬이 직접 한다(U5).
 - **빌드 비교.** 앱이 기대하는 빌드 ID는 **앱이 띄울 agentd의 것**이다. 번들 agentd면 Info.plist `PickyBuildId`, 없으면 번들의 `dist/build-info.json`, 그것도 없으면 `dev`. `PICKY_AGENTD_ROOT`가 컴파일된 agentd를 가리키면 그 `dist/build-info.json`, 소스(tsx)면 `dev`. 비교는 완전 일치이되, **`dev`로 시작하는 값끼리는 일치로 본다.** 로컬 컴파일마다 ID가 바뀌므로(`dev-<버전>+<sha>.<시각>`) 그대로 두면 개발자가 다시 빌드할 때마다 도는 Host와 Pickle을 끊게 된다. 새 코드를 쓰려면 Host를 직접 멈춘다. 릴리즈 ID와 `dev` 값은 서로 맞지 않는다.
 
 ### 다른 Picky의 Host를 만났을 때
@@ -155,7 +155,7 @@ primary의 실행 환경은 두 곳이 만든다. 앱이 띄우는 Host에는 Sw
 
 ## LaunchAgent와 끄는 길 (U3)
 
-릴리즈 빌드에서 "Picky를 종료해도 계속 실행"(`backgroundHost.enabled`, 기본 꺼짐, 결정 D6)이 켜져 있으면 Host는 launchd가 띄운다. 앱은 `SMAppService.agent(plistName:)`로 등록만 하고, Host가 없을 때 깨운다.
+릴리즈 빌드에서 "Picky를 종료해도 계속 실행"(`backgroundHost.enabled`, U5부터 기본 켜짐, 결정 D6)이 켜져 있으면 Host는 launchd가 띄운다. 앱은 `SMAppService.agent(plistName:)`로 등록만 하고, Host가 없을 때 깨운다.
 
 ### 번들에 들어가는 것
 
@@ -181,7 +181,7 @@ plist의 키와 이유:
 
 검사: `scripts/check-host-launch-agent.sh <Picky.app> [--require-program]`가 plist의 키와 값, 그리고(`--require-program`) 진입점의 실행 권한·서명·최소 macOS(앱의 `LSMinimumSystemVersion` 이하)·`PICKY_HOST_LAUNCHER_DRY_RUN=1`로 본 실행 대상을 확인한다. 패키징 스크립트가 서명 뒤에 이 검사를 돌린다. `PickyBackgroundHostControllerTests.theAppBundleCarriesTheLaunchAgentPlist`는 Xcode 빌드 산출물의 plist를 읽는다.
 
-설정 파일에는 사용자가 스위치를 직접 바꿨을 때만 `"backgroundHost": { "enabled": Bool, "userChose": true }`를 쓴다(`PickyBackgroundHostSettings`). 고른 적이 없으면 값이 없고(`{}`) 빌드 기본값(지금은 꺼짐)을 따른다. `userChose` 없는 `enabled: false`는 고른 적 없음으로 읽으므로, 기본값을 켜는 빌드(U5)에서도 이 단위에서 스위치를 끈 사용자는 꺼진 채로 남는다.
+설정 파일에는 사용자가 스위치를 직접 바꿨을 때만 `"backgroundHost": { "enabled": Bool, "userChose": true }`를 쓴다(`PickyBackgroundHostSettings`). 고른 적이 없으면 값이 없고(`{}`) 기본값(U5부터 켜짐)을 따른다. `userChose` 없는 `enabled: false`는 고른 적 없음으로 읽는다. 이 단위부터 스위치는 `userChose`를 함께 쓰므로, 스위치를 끈 사용자는 기본값이 켜진 U5에서도 꺼진 채로 남는다.
 
 ### 누가 무엇을 정하나
 
@@ -226,6 +226,92 @@ launchd가 `picky-host`를 실행하면 `execv`로 같은 PID가 `node …/Resou
 ## 버전 교체 (U4)
 
 구현됨. 실행본 복사, LaunchAgent 런처의 실행본 선택, `retireHost idle`의 마무리 교체, 교체 대기 화면, 업데이트 직전 처리, 이어받지 않은 데몬 정리, 요청으로 멈춘 Host를 다시 띄우지 않는 규칙은 [host-version-handover.md](host-version-handover.md)에 있다.
+
+## 앱이 없는 동안, 잠자기 방지, 기본값 (U5)
+
+구현됨(2026-12).
+
+### 완료 알림은 수신함으로
+
+앱 모드에서는 보여 줄 데스크톱 클라이언트가 없는 완료 배너를 Host가 2분 동안 들고 있다가 버린다(`host/completion-router.ts`의 held notice). 앱이 다시 뜨는 몇 초를 넘기려는 장치다. 백그라운드 Host는 앱 없이 몇 시간을 돌 수 있으니 그 배너를 수신함 항목으로 남긴다(`keepWithoutDesktop`, `host/completion-inbox.ts`).
+
+| 항목 | 값 |
+|---|---|
+| 언제 | 백그라운드 모드에서, macOS 알림 채널이 켜진 완료가 데스크톱 클라이언트를 하나도 만나지 못했을 때. 메인 에이전트 채널은 그대로 primary로 간다. 폰(core 클라이언트)이 붙어 있어도 데스크톱이 없으면 남긴다 |
+| 언어 | 앱의 `settings.json` `appLanguage`가 `ko`나 `en`이면 그것, 아니면 시스템 선호 언어 중 앱이 가진 첫 언어(macOS `AppleLanguages`, `platform/system-language.ts`), 없으면 영어(`host/app-language.ts`). 쓸 때마다 읽으므로 앱에서 바꾸면 다음 항목부터 따른다. 이미 들어간 항목은 그 언어로 남는다 |
+| 제목·본문 | `<Pickle 제목> 끝났어요` / "Picky 앱이 꺼져 있는 동안 끝났어요." (영어 `<title> finished` / "Finished while the Picky app was closed."), 다음 줄에 완료 요약 |
+| 출처 | 그 Pickle(`kind: pickle`, `sessionId`). 수신함의 "피클 열기"가 그 Pickle로 간다 |
+| 키 | `pickle-completion:<완료 id>`. `InboxService.postOnce`는 같은 출처에 같은 키의 항목이 어떤 상태로든 있으면 넣지 않는다. 같은 완료가 다시 보고되어도(Host 재시작 뒤 포함) 항목은 하나다. Picky가 넣는 항목이라 그 Pickle의 시간당 게시 한도에 세지 않는다 |
+| 다시 붙을 때 | 수신함이 클라이언트 없이 도착한 항목을 처음 붙는 클라이언트에 알린다(`pendingArrivals`, 최대 20개, Host 메모리). 앱은 잇달아 오는 도착을 알림 하나로 접는다. 수신함에 남긴 완료는 배너로는 다시 보내지 않는다 |
+| 읽으면 | 어느 클라이언트든(Mac, 폰) 그 Pickle에 `markSessionRead`를 보내면 Host가 그 Pickle의 아직 처리하지 않은 `pickle-completion:` 항목을 처리함으로 바꾼다(`SessionEndpoint.onSessionRead`). 메뉴 막대 숫자에서도 빠진다 |
+| 실패하면 | 수신함이 없거나(`picky.db`를 못 엶) 넣기를 거절하면 예전처럼 held notice로 든다 |
+
+이것으로 버전 교체를 기다리는 동안 끝난 Pickle의 배너가 옛 Host와 함께 사라지던 한계([host-version-handover.md](host-version-handover.md))도 풀린다. 마무리 중인 옛 Host도 백그라운드 Host라 그 완료를 수신함에 남긴다.
+
+한계: 앱이 다시 뜨는 몇 초 사이에 끝난 Pickle도 배너 대신 수신함 항목이 된다. 앱이 꺼진 동안 Host가 다시 뜨면 `pendingArrivals`가 사라져 그 사이의 도착은 알림 없이 수신함에만 있다.
+
+### 앱이 맡던 기능
+
+`host/host-without-app-e2e.test.ts`가 실제 백그라운드 Host(mock runtime)로 앱 없이 각 기능을 불러 10초 안에 답이 오는지 본다.
+
+| 기능 | 앱이 없을 때 | 근거 |
+|---|---|---|
+| `appControl` (`picky open`) | 바로 실패: "Picky app is not connected, so there is no window to open". `stop`, `main-new`는 데몬이 처리 | e2e, `cli-app-control-e2e.test.ts` |
+| `pushToTalkControl` (`picky ptt`) | 바로 실패: "Picky app push-to-talk control unavailable" | e2e |
+| `settingsControl` (앱 설정 키) | 바로 실패: `APP_SETTINGS_CONTROL_UNAVAILABLE`. 코어 설정 키는 primary가 답한다 | e2e |
+| `feedback` (`picky feedback`) | 바로 실패 | e2e |
+| `debugControl` (`picky-debug`) | 바로 실패 | e2e |
+| `deviceControl` (`picky device`) | `refused`, 단계마다 `next: app_unavailable` | e2e |
+| `externalEntry` (`picky submit`, `picky pickle-create`) | **바꿈.** 전에는 "Picky app external entry unavailable"로 실패했다. 이제 화면 맥락 없이 CLI의 중립 맥락으로 진행하고, ack에 `contextOmitted: true`를 달아 CLI가 stderr에 "Picky app is not open, so this was sent without screen context."를 쓴다. 실패로 두면 앱이 꺼진 동안 Pickle 안의 `picky pickle-create`가 모두 막힌다. 앱이 다시 뜨는 순간에도 같다 | `application/external-entry.ts`의 `externalEntryContext`, e2e, `server.test.ts`, `cli.test.ts` |
+| `meetingWorker` (녹음 시작) | 바로 실패: `meetingNoWorker`. 녹음이 끝난 회의의 받아쓰기는 `waitingApp`으로 기다린다 | e2e, `meeting-service.ts` |
+| `vaultValues` (Keychain 값) | 바로 실패: `vaultAppUnavailable`(값은 앱의 Keychain에 있다) | `vault-service.test.ts` |
+| Vault "매번 묻기" 승인 (D5) | 기다린다. 승인 질문은 그 세션의 대기 질문이라 앱이나 폰이 붙으면 승인 카드가 보이고, 항목의 "N분 뒤 거절" 설정이 그대로 적용된다. 승인 뒤 값이 필요하면 위 줄을 따른다. "알리고 진행"은 카운트다운을 보여 줄 데스크톱이 없으면 `vaultNeedsUser`로 거절한다 | `askVaultScope`, `applicationNeedsUser`. 실제 Host로는 확인하지 않았다 |
+| OSC 52 클립보드 | **바꿈.** 아래 절 | `application/terminal-clipboard.ts` |
+
+#### OSC 52 클립보드
+
+Pi 확장의 `copy_to_clipboard`는 터미널 프로그램처럼 stdout에 OSC 52를 쓴다. 앱 모드에서는 앱이 데몬 stdout을 읽으며 그것을 클립보드에 넣는다(`Picky/PickyTerminalOutputInterceptor.swift`). 백그라운드 Host는 데몬의 stdout으로 로그 파일을 바로 준다. 아무도 읽지 않으니 복사가 사라지고 이스케이프 문자가 로그에 남는다.
+
+그래서 백그라운드 Host의 데몬(`PICKY_AGENTD_HOST_PID`가 있는 데몬)은 자기 stdout을 앱과 같은 규칙으로 거른다. OSC 52는 `pbcopy`(`platform/clipboard.ts`)로 클립보드에 넣고, 다른 OSC는 로그에 짧은 표시만 남긴다. 앱으로 보내는 길은 두지 않았다. `pbcopy`는 앱이 쓰던 것과 같은 일반 대지에 쓰므로 앱이 붙어 있든 없든 결과가 같다. Host가 데몬 출력을 파이프로 받아 거르는 방식은 데몬이 Host보다 오래 살 수 있어 버렸다. 앱 모드에서는 이 필터를 켜지 않는다. Pi 자신의 `/copy`는 macOS에서 네이티브 클립보드나 `pbcopy`로 바로 쓴다.
+
+### 잠자기 방지
+
+백그라운드 Host만 `KeepAwake`(`host/keep-awake.ts`)를 켠다. 30초마다 `hostStatus.work`와 같은 값(실행 중이거나 시작 중인 Pickle, 메인 턴, Task와 예약 작업·회의 Task의 실행 `otherTaskRuns`, 받아 둔 작업 명령)을 읽고, 하나라도 있으면 `/usr/bin/caffeinate -i -w <Host pid>`를 쥐고, 없으면 놓는다(`platform/sleep-prevention.ts`). `-w`라서 Host가 끝나면 함께 풀리고, `-i`라서 화면은 잠들 수 있다. 덮개를 닫으면 여전히 잔다. 일을 읽지 못한 회차는 직전 판단을 유지하고, 한 회차의 실패가 다음 회차를 막지 않는다. caffeinate가 스스로 끝나면 다음 회차에 다시 띄운다. macOS 외에는 어댑터가 없다.
+
+원격 접속은 아직 세지 않는다. 게이트웨이가 아직 앱의 자식이라 앱과 함께 사라지기 때문이다. U6에서 Host가 게이트웨이를 띄우면 `remoteEnabled`를 연결한다. `PICKY_HOST_CAFFEINATE_PATH`와 `PICKY_HOST_KEEP_AWAKE_INTERVAL_MS`는 e2e용이다.
+
+### 메모리 (재기만 함)
+
+2026-12-11 이 Mac, 앱 없이 쉬는 임시 백그라운드 Host(tsx 실행, 임시 지원 폴더). load 3~6, 메모리 여유 64%. 같은 Mac에서 Xcode 빌드가 함께 돌았다. `footprint`는 압축된 페이지를 포함한 물리 사용량이다.
+
+| 무엇 | 15초 | 45초 | 60초 |
+|---|---|---|---|
+| mock runtime: Host RSS / footprint | 63MB / 71MB | 59MB / 71MB | 80MB / 50MB |
+| mock runtime: primary RSS / footprint | 129MB / 245MB | 67MB / 246MB | 138MB / 151MB |
+| 실제 Pi runtime(빈 Pi 폴더, 인증·확장 없음): Host RSS / footprint | 109MB / 68MB | 110MB / 68MB | 113MB / 72MB |
+| 실제 Pi runtime: primary RSS / footprint | 267MB / 239MB | 268MB / 239MB | 195MB / 147MB |
+
+Host는 70MB 안팎, 확장·MCP가 없는 primary는 150~250MB다. 2026-11-04에 잰 사용자 실제 환경(primary 1,381MB, 3시간 가동)과의 차이는 사용자의 확장·MCP·대화 기록과 가동 시간에서 온다.
+
+제안(구현하지 않음): 쉬는 child는 이미 10분 뒤 내려간다. 남는 비용은 primary의 메인 런타임이다. 앱이 붙어 있지 않고 메인 턴·Task·예약 실행이 없는 상태가 30분 넘게 이어지면 primary가 메인 런타임을 내려놓고 다음 메인 요청에 다시 만드는 방식이 가장 크게 준다. 다시 만드는 시간(확장·MCP 재연결)을 먼저 잰다. 사용자 환경에서 1시간 가동 뒤 `footprint`로 다시 잰 값을 기준으로 삼는다.
+
+### 기본값 (D6)
+
+`PickyBackgroundHostSettings.buildDefault`가 켜짐이다. 설정 파일은 사용자가 고른 값만 담으므로(위 U3 절), 고른 적이 없는 사용자는 기존 사용자도 켜짐을 따르고, 스위치를 끈 사용자(`userChose: true`)는 꺼진 채로 남는다.
+
+| 조건 | 결과 |
+|---|---|
+| 설치된 릴리즈 빌드(`PickyBackgroundHostAvailability.available`: 번들 ID `com.jonghakseo.picky`, `PICKY_AGENTD_ROOT` 없음, `Contents/Helpers/picky-host` 있음), 고른 적 없음 | background |
+| 같은 빌드, 사용자가 끔 | appChild |
+| 개발 빌드(`com.jonghakseo.picky.dev`, Xcode 빌드, 외부 agentd) | appChild. 설정 값을 보지 않는다 |
+| 단위 테스트 호스트, VM UI 게이트(`scripts/vm-ui-gate/`, `isolated-ui-tests.yml`) | appChild(`isRunningUnitTests`). 둘 다 Debug 빌드의 테스트 호스트라 앱 종료로 Host가 끝난다는 가정이 그대로 맞다 |
+
+업데이트 뒤 처음 켤 때: 고른 적 없는 기존 사용자는 그 실행에서 바로 background가 되고, Host가 없으니 LaunchAgent를 등록한다(`notRegistered` → 등록, RunAtLoad). 그때 macOS가 "백그라운드 항목 추가됨" 알림을 띄운다. 이전 앱의 Host는 U4의 교체 절차로 넘어간다. 끄는 길은 U3 절 그대로다(설정 스위치, "백그라운드 작업까지 종료", 시스템 설정의 로그인 항목).
+
+### U5에서 확인하지 못한 것
+
+- launchd가 띄운 Host에서 `caffeinate`, `pbcopy`가 실제로 동작하는지, 업데이트 뒤 처음 켤 때의 등록 알림과 그 뒤 흐름은 실기(VM)에서 보지 않았다.
+- Vault 승인 대기(D5)는 코드와 단위 테스트로만 확인했다.
 
 ## 검증
 

@@ -111,9 +111,9 @@ fixture는 **버전을 넘어 고정**이다. 다른 `protocolVersion`으로 보
   - 토큰이 다르면 다른 Picky의 Host다(예: 개발 빌드가 띄운 app 모드 Host). **멈추지 않고** 아래 실패 상태로 끝난다.
   - `hostStatus`가 `background`이고 빌드가 같으면 붙는다(`hostEndpoint`를 내면 기존 `PickyHostClient`와 세션 연결이 그대로 따라온다).
   - `app` 모드 Host이거나 빌드가 다르면 `stopHost { runId }`로 멈추고 새로 띄운다. **U4 전까지의 임시 처리다**(계약 8절). 응답이 없으면 5초 뒤 SIGTERM, 다시 2초 뒤 SIGKILL을 보낸다. 앱이 끝나면서 기다림이 취소되면 신호로 넘어가지 않고 기다림만 그만둔다(Host가 자기 종료 절차를 끝내게).
-  - Host가 없으면 개발용 분리 실행으로 띄운다(`PickyDetachedHostSpawner`): `posix_spawn`의 `SETSID`와 `CLOEXEC_DEFAULT`, 표준 입출력은 `/dev/null`, `PICKY_HOST_LIFETIME=background`, 앱 PID 없음. 앱이 도는 동안은 앱이 거두고, 앱이 끝나면 launchd가 거둔다. 그 Host가 연결 파일을 쓰고 `hostStatus`에 답할 때까지(최대 45초) 기다린다. U3가 이 자리를 LaunchAgent 깨우기로 바꾼다.
+  - Host가 없으면 개발용 분리 실행으로 띄운다(`PickyDetachedHostSpawner`): `posix_spawn`의 `SETSID`와 `CLOEXEC_DEFAULT`, 표준 입력은 `/dev/null`, 표준 출력과 오류는 `Logs/agentd.stdout.log`·`agentd.stderr.log`에 덧붙임(Host가 자기 로그로 돌리기 전에 쓰는 줄, 예를 들어 Node가 너무 오래됐다는 줄도 남게), `PICKY_HOST_LIFETIME=background`, 앱 PID 없음. 앱이 도는 동안은 앱이 거두고, 앱이 끝나면 launchd가 거둔다. 그 Host가 연결 파일을 쓰고 `hostStatus`에 답할 때까지(최대 45초) 기다린다. 띄운 Host가 0으로 끝났는데 3초 안에 `Host/host.pid`나 연결 파일로 다른 Host가 보이지 않으면, 포트를 Host 아닌 프로그램이 쥔 것이다. 그때는 기다리지 않고 포트 충돌로 분류한다(재시작 한도 뒤 지금의 포트 충돌 안내). U3가 이 자리를 LaunchAgent 깨우기로 바꾼다.
   - 붙은 뒤에는 Host 프로세스를 1초마다 본다. 사라지면 기존 재시작 백오프를 거쳐 위 판단을 처음부터 다시 한다. `/host` 연결이 끊기면 `PickyHostClient`가 지금처럼 다시 붙는다.
-  - 앱 종료(`applicationWillTerminate`)는 Host를 내리지 않는다. Sparkle 업데이트 직전(`willRelaunchApplication`)에는 토큰이 이 앱의 것이고 프로세스가 Host일 때만 SIGTERM을 보내고 끝나기를 기다린다(5초 뒤 SIGKILL). Host는 SIGTERM에 `stopHost`와 같은 종료 절차를 밟고 0으로 끝난다. 메인 액터를 막고 있는 자리라 WebSocket 답을 기다릴 수 없어 신호를 쓴다. U4가 이 자리를 바꾼다.
+  - 앱 종료(`applicationWillTerminate`)는 Host를 내리지 않는다. Sparkle 업데이트 직전(`willRelaunchApplication`)에는 토큰이 이 앱의 것이고 프로세스가 Host일 때만 SIGTERM을 보내고 끝나기를 기다린다(5초 뒤 SIGKILL). 막 띄워 아직 연결 파일이 없는 Host는 띄운 프로세스의 그룹 전체에 같은 신호를 보낸다. Host는 SIGTERM에 `stopHost`와 같은 종료 절차를 밟고 0으로 끝난다. 메인 액터를 막고 있는 자리라 WebSocket 답을 기다릴 수 없어 신호를 쓴다. U4가 이 자리를 바꾼다.
   - 앱은 `agentd.*.log`를 쓰지 않는다(Host가 쓴다). "로그 보기"는 같은 파일을 연다. Node가 너무 오래됐다는 줄이나 포트 충돌은 Host가 쓴 stderr 로그에서 이번 실행이 더한 부분만 읽어 지금과 같은 실패로 분류한다. OSC 52 클립보드 가로채기는 background에는 없다(U5).
 - **빌드 비교.** 앱이 기대하는 빌드 ID는 **앱이 띄울 agentd의 것**이다. 번들 agentd면 Info.plist `PickyBuildId`, 없으면 번들의 `dist/build-info.json`, 그것도 없으면 `dev`. `PICKY_AGENTD_ROOT`가 컴파일된 agentd를 가리키면 그 `dist/build-info.json`, 소스(tsx)면 `dev`. 비교는 완전 일치이되, **`dev`로 시작하는 값끼리는 일치로 본다.** 로컬 컴파일마다 ID가 바뀌므로(`dev-<버전>+<sha>.<시각>`) 그대로 두면 개발자가 다시 빌드할 때마다 도는 Host와 Pickle을 끊게 된다. 새 코드를 쓰려면 Host를 직접 멈춘다. 릴리즈 ID와 `dev` 값은 서로 맞지 않는다.
 
@@ -121,10 +121,10 @@ fixture는 **버전을 넘어 고정**이다. 다른 `protocolVersion`으로 보
 
 같은 지원 폴더와 포트를 쓰는 다른 Picky(릴리즈 앱의 background Host 옆에서 켠 개발 빌드, 각자 Host를 띄우는 앱 둘)를 앱이 **스스로 멈추지 않는다**. 그 Host에서 도는 사용자의 Pickle이 끊기기 때문이다(`Picky/PickyAppChildHostGuard.swift`).
 
-- `appChild` 앱은 Host를 띄우기 전에 연결 파일로 위와 같이 살아 있는 Host를 확인하고, 있으면 띄우지 않는다. Host가 **종료 코드 73**으로 끝나도 같다. 이때는 재시작 백오프를 돌지 않는다. 쥔 쪽은 Host의 `picky-host-already-running {…}` 줄에서 읽고, 그 줄에 수명이 없으면 같은 pid의 연결 파일로 채운다. 종료와 stderr는 어느 쪽이 먼저 오든 같은 결과가 되도록, 늦게 온 줄도 실패 상태를 고친다.
-- `background` 앱은 토큰이 다른 살아 있는 Host를 만나면 같은 실패로 끝난다.
+- `appChild` 앱은 Host를 띄우기 전에 연결 파일로 위와 같이 살아 있는 Host를 확인하고, 있으면 띄우지 않는다. Host가 **종료 코드 73**으로 끝나도 같다. 쥔 쪽이 background Host면 바로 아래 실패로 간다. 그 밖의 Host(수명을 모르거나 app 모드)는 5초까지 사라지기를 기다린다. 이 앱의 이전 실행이 크래시나 Xcode 재실행으로 끝난 직후, 그 Host가 앱이 없어진 것을 알아채고 내려가는 동안 폴더를 쥐고 있기 때문이다. 사라지면 재시작(백오프 한 번)으로 다시 띄우고, 남아 있으면 실패로 간다. 쥔 쪽은 Host의 `picky-host-already-running {…}` 줄에서 읽고, 그 줄에 수명이 없으면 같은 pid의 연결 파일로 채운다. 종료와 stderr는 어느 쪽이 먼저 오든 같은 결과가 되도록, 늦게 온 줄도 실패 상태를 고친다.
+- `background` 앱은 토큰이 다른 살아 있는 Host를 만나면 같은 규칙(5초 기다림 포함)으로 끝난다.
 - 상태 패널과 Hub 카드는 쥔 쪽의 빌드와 PID를 보인다.
-  - 쥔 쪽이 background Host: "다른 Picky의 백그라운드 작업이 실행 중이에요"와 "그 작업을 멈추고 시작". 누르면 "실행 중인 피클이 작업 도중에 멈춰요"라는 확인 창을 거친 뒤 그 Host 자신의 토큰과 `runId`로 `stopHost`를 보내고, 끝나기를 기다린 뒤 시작한다.
+  - 쥔 쪽이 background Host: "다른 Picky의 백그라운드 작업이 실행 중이에요"와 "그 작업을 멈추고 시작". 누르면 "실행 중인 피클이 작업 도중에 멈춰요"라는 확인 창(경고 모양, HUD 위에 뜨도록 `PickyHUDModalAlert`)을 거친 뒤 그 Host 자신의 토큰과 `runId`로 `stopHost`를 보내고, 끝나기를 기다린 뒤 시작한다.
   - 쥔 쪽이 다른 앱의 app 모드 Host: "다른 Picky가 실행 중이에요"와 "다시 시도". 그 Host는 그 앱과 함께 끝나므로, 여기서 멈추면 그 앱이 다시 띄울 뿐이다.
 - 포트만 막혔고 Host를 알아보지 못한 경우(종료 코드 1, `EADDRINUSE`)는 지금의 포트 충돌 안내 그대로다.
 
@@ -147,6 +147,9 @@ primary의 실행 환경은 두 곳이 만든다. 앱이 띄우는 Host에는 Sw
 
 - U4 전까지 `background` 앱은 빌드가 다른 background Host를 묻지 않고 멈춘다. 개발 빌드를 `PICKY_BACKGROUND_HOST=1`로 켜면 릴리즈 Host의 작업이 끊길 수 있다. 빌드가 다른 `background` 앱 둘이 함께 열려 있으면 서로의 Host를 바꿔 띄운다.
 - `background` 앱은 붙어 있던 Host가 사라진 이유를 모른다. 다른 곳에서 `stopHost`로 멈춰도 다시 띄운다. U3가 끄는 길("백그라운드 작업까지 종료" 등)을 만들 때는 런처를 먼저 멈춰야 한다.
+- 그 Host를 띄운 `background` 앱이 아직 열려 있으면, 사용자가 멈춘 뒤 그 앱이 다시 띄운다. 그러면 이 앱은 다시 같은 실패를 보인다. 두 앱이 함께 열려 있을 때의 정리는 U3의 끄는 길과 U4의 교체가 정한다.
+- 확인한 뒤 그 Host를 멈추고 다시 띄우는 동안 상태는 `시작 중`이라 상태 패널에 따로 진행 표시가 없다.
+- 사용자가 `kill`로 Host나 primary에 SIGTERM을 보내도 종료 코드가 0이라 `appChild` 앱은 "멈췄어요"를 보이고 다시 시도를 기다린다.
 - 이 앱의 토큰을 가진 Host가 살아 있는데 `hostStatus`에 답하지 않으면 멈추지 않고(빌드를 모른다) 결국 재시작 한도 뒤 실패로 끝난다.
 - Host 진입점 판별 규칙이 Swift와 agentd에 따로 있다. U3·U4에서 Host 진입점 경로가 바뀌면 두 곳을 함께 고친다.
 

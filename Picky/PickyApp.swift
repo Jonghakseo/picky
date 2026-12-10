@@ -1229,7 +1229,13 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = L10n.t("daemonHealth.otherHost.confirm.body")
         alert.addButton(withTitle: L10n.t("daemonHealth.otherHost.confirm.stop"))
         alert.addButton(withTitle: L10n.t("common.cancel"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        // Accepting stops the other Picky's running Pickles partway, so it looks like the warning it is and Return does not
+        // accept it by habit.
+        alert.alertStyle = .warning
+        alert.buttons.first?.hasDestructiveAction = true
+        // The button is usually on the HUD status panel, which does not activate Picky: a plain runModal() could wait behind
+        // the HUD for a prompt nobody sees.
+        guard PickyHUDModalAlert.run(alert) == .alertFirstButtonReturn else { return }
         daemonLauncher.stopOtherHostAndStart()
     }
 

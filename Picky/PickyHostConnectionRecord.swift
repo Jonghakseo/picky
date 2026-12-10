@@ -64,6 +64,8 @@ protocol PickyProcessProbing {
     /// process may use now; nothing is decided, and nothing is signalled, on the pid alone.
     func isHostProcess(pid: Int32) -> Bool
     func signal(pid: Int32, _ signal: Int32)
+    /// Signals every process in the group `processGroup` leads.
+    func signal(processGroup: Int32, _ signal: Int32)
 }
 
 extension PickyProcessProbing {
@@ -87,6 +89,11 @@ struct PickyDarwinProcessProbe: PickyProcessProbing {
     func signal(pid: Int32, _ signal: Int32) {
         guard pid > 0 else { return }
         _ = Darwin.kill(pid, signal)
+    }
+
+    func signal(processGroup: Int32, _ signal: Int32) {
+        guard processGroup > 1 else { return }
+        _ = Darwin.killpg(processGroup, signal)
     }
 
     static func isHostEntry(_ argument: String) -> Bool {

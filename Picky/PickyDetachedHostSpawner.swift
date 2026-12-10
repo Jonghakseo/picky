@@ -3,9 +3,9 @@
 //  Picky
 //
 //  Starts a background Host apart from the app (docs/host-background-mode.md, the development path until the LaunchAgent
-//  takes over): in a new session, so it is in no process group of the app's, with standard input and output on /dev/null
-//  and no other descriptor of the app's. The Host writes its own logs. The app reaps the process while it runs; after the
-//  app quits, launchd does.
+//  takes over): in a new session, so it is in no process group of the app's, with standard input on /dev/null, its output
+//  appended to the log files the Host itself writes, and no other descriptor of the app's. The app reaps the process while
+//  it runs; after the app quits, launchd does.
 //
 
 import Darwin
@@ -22,13 +22,21 @@ enum PickyDetachedHostSpawnError: LocalizedError, Equatable {
 }
 
 protocol PickyDetachedHostSpawning {
-    /// Starts the process and returns its pid. `onExit` runs on a background thread with the exit code (128 + signal for
-    /// a process a signal ended) if the process ends while the app runs.
-    func spawn(executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL, onExit: @escaping @Sendable (Int32) -> Void) throws -> Int32
+    /// Starts the process and returns its pid. Its standard output and error are appended to the given files (the logs the
+    /// Host writes itself once it runs, so what it prints before that, such as a Node too old, is kept), or `/dev/null`.
+    /// `onExit` runs on a background thread with the exit code (128 + signal for a process a signal ended) if the process ends
+    /// while the app runs.
+    func spawn(
+        executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL,
+        standardOutput: URL?, standardError: URL?, onExit: @escaping @Sendable (Int32) -> Void
+    ) throws -> Int32
 }
 
 struct PickyPosixDetachedHostSpawner: PickyDetachedHostSpawning {
-    func spawn(executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL, onExit: @escaping @Sendable (Int32) -> Void) throws -> Int32 {
+    func spawn(
+        executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL,
+        standardOutput: URL?, standardError: URL?, onExit: @escaping @Sendable (Int32) -> Void
+    ) throws -> Int32 {
         var attributes: posix_spawnattr_t? = nil
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
@@ -39,8 +47,8 @@ struct PickyPosixDetachedHostSpawner: PickyDetachedHostSpawning {
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
         posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
-        posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0)
-        posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0)
+        posix_spawn_file_actions_addopen(&actions, 1, Self.appendPath(standardOutput), O_WRONLY | O_CREAT | O_APPEND, 0o644)
+        posix_spawn_file_actions_addopen(&actions, 2, Self.appendPath(standardError), O_WRONLY | O_CREAT | O_APPEND, 0o644)
         posix_spawn_file_actions_addchdir_np(&actions, workingDirectory.path)
 
         let argv = [executableURL.path] + arguments
@@ -60,6 +68,15 @@ struct PickyPosixDetachedHostSpawner: PickyDetachedHostSpawning {
             onExit(Self.exitCode(fromWaitStatus: status))
         }
         return spawned
+    }
+
+    /// The file to append to, its folder made first; `/dev/null` when there is none.
+    private static func appendPath(_ url: URL?) -> String {
+        guard let url else { return "/dev/null" }
+        guard (try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil else {
+            return "/dev/null"
+        }
+        return url.path
     }
 
     /// `WIFEXITED`/`WEXITSTATUS`/`WTERMSIG`, which Swift does not import.

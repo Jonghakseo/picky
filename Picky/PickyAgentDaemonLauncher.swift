@@ -665,6 +665,11 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     private let processProbe: PickyProcessProbing
     private let otherHostStopper: PickyRunningHostStopper
     private var otherHostStopTask: Task<Void, Never>?
+    /// How long a Host that holds the folder and is not known to be a background Host may take to go away by itself before
+    /// the launcher reports it: an app-mode Host of this app's previous run (a crash, Xcode's relaunch) holds the folder for a
+    /// moment while it notices its app is gone and stops its daemons.
+    private let otherHostSettle: TimeInterval
+    private var otherHostSettleTask: Task<Void, Never>?
     /// The Host's exit codes for a requested end (agentd `host/main.ts`): 0 for `stopHost` and a signal, 75 for `retireHost now`.
     nonisolated static let hostStoppedExitCode: Int32 = 0
     nonisolated static let hostRetiredExitCode: Int32 = 75
@@ -693,7 +698,8 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         backgroundConnector: PickyBackgroundHostConnector? = nil,
         processProbe: PickyProcessProbing = PickyDarwinProcessProbe(),
         hostLifecycleQuerier: PickyHostLifecycleQuerying = PickyHostClientLifecycleQuerier(),
-        hostStopTiming: PickyBackgroundHostConnector.Timing = PickyBackgroundHostConnector.Timing()
+        hostStopTiming: PickyBackgroundHostConnector.Timing = PickyBackgroundHostConnector.Timing(),
+        otherHostSettle: TimeInterval = 5
     ) {
         self.configuration = configuration
         self.runner = runner
@@ -709,6 +715,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         self.now = now
         self.restartSleep = restartSleep
         self.processProbe = processProbe
+        self.otherHostSettle = otherHostSettle
         self.otherHostStopper = PickyRunningHostStopper(
             querier: hostLifecycleQuerier, processes: processProbe, timing: hostStopTiming,
             sleep: { delay in try? await Task.sleep(nanoseconds: UInt64(max(delay, 0) * 1_000_000_000)) }
@@ -718,6 +725,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
                 appSupportRoot: configuration.appSupportRoot,
                 token: configuration.token,
                 appBuildId: configuration.expectedHostBuildId,
+                hostPort: configuration.port,
                 fileManager: fileManager
             )
             : nil
@@ -830,6 +838,44 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         PickyAppChildHostGuard.runningHost(appSupportRoot: configuration.appSupportRoot, fileManager: fileManager, processes: processProbe)
     }
 
+    /// Another Host holds the folder. A background Host stays, so that is reported at once; any other Host is given
+    /// `otherHostSettle` to go away first (it may be this app's previous run going down), and the launch is tried again then.
+    private func handleAnotherHost(_ holder: PickyHostHolder?, exitCode: Int32?) {
+        guard holder?.isBackground != true, let firstPid = holder?.pid, processProbe.isAlive(pid: firstPid), otherHostSettle > 0 else {
+            // A holder already gone (or one without a pid, where waiting tells nothing) is tried again or reported now.
+            if let pid = holder?.pid, holder?.isBackground != true, !processProbe.isAlive(pid: pid) {
+                scheduleRestart(afterExitCode: exitCode ?? -1)
+            } else {
+                failBecauseAnotherHostRuns(holder)
+            }
+            return
+        }
+        pickyDaemonLog("another host holds the support folder pid=\(firstPid); waiting for it to go away")
+        if let exitCode { updateState(.crashed(exitCode: exitCode)) }
+        let generation = launchGeneration
+        let deadline = now().addingTimeInterval(otherHostSettle)
+        otherHostSettleTask?.cancel()
+        otherHostSettleTask = Task { [weak self] in
+            while let self, !Task.isCancelled, generation == self.launchGeneration, !self.intentionallyStopped {
+                let current = self.currentFolderHolder() ?? holder
+                if current?.isBackground == true {
+                    self.failBecauseAnotherHostRuns(current)
+                    return
+                }
+                guard let pid = current?.pid, self.processProbe.isAlive(pid: pid) else {
+                    pickyDaemonLog("the other host went away; starting again")
+                    self.scheduleRestart(afterExitCode: exitCode ?? -1)
+                    return
+                }
+                if self.now() >= deadline {
+                    self.failBecauseAnotherHostRuns(current)
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
+    }
+
     private func failBecauseAnotherHostRuns(_ holder: PickyHostHolder?) {
         recordLastFailure(kind: "otherHostRunning")
         pickyDaemonLog("another host holds the support folder pid=\(holder?.pid.map { String($0) } ?? "unknown") lifetime=\(holder?.lifetime ?? "unknown")")
@@ -837,6 +883,8 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     }
 
     private func prepareForIntentionalStop() {
+        otherHostSettleTask?.cancel()
+        otherHostSettleTask = nil
         otherHostStopTask?.cancel()
         otherHostStopTask = nil
         intentionallyStopped = true
@@ -874,7 +922,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
             try preflightConfiguration()
             // Never next to another Picky's background Host: stopping it would cut the user's running work.
             if let other = runningHost() {
-                failBecauseAnotherHostRuns(PickyHostHolder(other))
+                handleAnotherHost(PickyHostHolder(other), exitCode: nil)
                 return
             }
             // The runner reads pipes on a background queue. The relay is the only thing those
@@ -1032,7 +1080,11 @@ final class PickyAgentDaemonLauncher: ObservableObject {
                 updateState(.crashed(exitCode: exitCode))
                 scheduleRestart(afterExitCode: exitCode)
             case .otherHostRunning(let record):
-                failBecauseAnotherHostRuns(PickyHostHolder(record))
+                handleAnotherHost(PickyHostHolder(record), exitCode: nil)
+            case .portInUse(let port):
+                // As in app-child mode: the restart limit ends it in the port-in-use failure, which names the app holding it.
+                recordLastFailure(kind: "portConflict", port: port)
+                scheduleRestart(afterExitCode: -1)
             case .spawnFailed, .notReady, .buildMismatchAfterLaunch:
                 scheduleRestart(afterExitCode: -1)
             }
@@ -1093,7 +1145,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         pickyDaemonLog("terminated exitCode=\(exitCode)")
         // Another Host came up between the check before the launch and the Host's own start: restarting finds it again.
         if exitCode == PickyAppChildHostGuard.supportFolderBusyExitCode {
-            failBecauseAnotherHostRuns(currentFolderHolder())
+            handleAnotherHost(currentFolderHolder(), exitCode: exitCode)
             return
         }
         if exitCode == Self.hostStoppedExitCode, terminalLaunchFailureMessage == nil {

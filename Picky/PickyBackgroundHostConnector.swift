@@ -31,6 +31,8 @@ enum PickyBackgroundHostError: Error, Equatable {
     case notReady(seconds: TimeInterval)
     /// The Host the app started reports another build: starting it again would not help.
     case buildMismatchAfterLaunch(hostBuildId: String)
+    /// The Host the app started found the port taken by something that is no Host (it exits 0 and leaves only a log line).
+    case portInUse(port: Int)
     /// A Host that does not hold this app's token runs here: another Picky's (a development build's own child Host, for
     /// example). The app never stops it by itself; the user decides.
     case otherHostRunning(PickyHostConnectionRecord)
@@ -43,6 +45,7 @@ enum PickyBackgroundHostError: Error, Equatable {
         case .notReady: "hostNotReady"
         case .buildMismatchAfterLaunch: "hostBuildMismatch"
         case .otherHostRunning: "otherHostRunning"
+        case .portInUse: "portConflict"
         }
     }
 }
@@ -128,6 +131,9 @@ final class PickyBackgroundHostConnector {
         var exitPollInterval: TimeInterval = 0.1
         /// How often an attached Host's process is checked.
         var watchInterval: TimeInterval = 1
+        /// How long after the started Host exited 0 a Host it left the folder to must show itself (its pid file or its
+        /// connection file) before the port is taken to be held by something else.
+        var holderGrace: TimeInterval = 3
     }
 
     let appSupportRoot: URL
@@ -140,11 +146,18 @@ final class PickyBackgroundHostConnector {
     private let timing: Timing
     private let sleep: (TimeInterval) async -> Void
     private var watchTask: Task<Void, Never>?
+    /// The process this connector started and is still waiting for: its process group holds the Host before the Host has
+    /// written its connection file, so an update that comes meanwhile stops that group too.
+    private var startingProcessGroup: Int32?
+    let hostPort: Int
+    private let portIsInUse: (Int) -> Bool
 
     init(
         appSupportRoot: URL,
         token: String,
         appBuildId: String,
+        hostPort: Int = 17631,
+        portIsInUse: @escaping (Int) -> Bool = PickyLoopbackPort.acceptsConnections,
         fileManager: FileManager = .default,
         querier: PickyHostLifecycleQuerying = PickyHostClientLifecycleQuerier(),
         spawner: PickyDetachedHostSpawning = PickyPosixDetachedHostSpawner(),
@@ -157,6 +170,8 @@ final class PickyBackgroundHostConnector {
         self.appSupportRoot = appSupportRoot
         self.token = token
         self.appBuildId = appBuildId
+        self.hostPort = hostPort
+        self.portIsInUse = portIsInUse
         self.fileManager = fileManager
         self.querier = querier
         self.spawner = spawner
@@ -223,13 +238,19 @@ final class PickyBackgroundHostConnector {
                 arguments: command.arguments,
                 environment: command.environment,
                 workingDirectory: command.workingDirectory,
+                standardOutput: logURL("agentd.stdout.log"),
+                standardError: logURL("agentd.stderr.log"),
                 onExit: { code in exit.record(code) }
             )
         } catch {
             return .failure(.spawnFailed(error.localizedDescription))
         }
         pickyBackgroundHostLog("started detached host pid=\(pid)")
+        // `setsid` made the started process the leader of its own group, which the Host joins.
+        startingProcessGroup = pid
+        defer { startingProcessGroup = nil }
         let deadline = Date().addingTimeInterval(timing.readinessTimeout)
+        var exitedAt: Date?
         while Date() < deadline, !Task.isCancelled {
             if let record = readRecord(), record.pid != replacedPid, record.token == token, processes.isRunningHost(pid: record.pid),
                let status = try? await querier.status(endpoint: record.endpoint, token: token) {
@@ -245,6 +266,16 @@ final class PickyBackgroundHostConnector {
             }
             if exit.code == 0, let record = readRecord(), record.token != token, processes.isRunningHost(pid: record.pid) {
                 return .failure(.otherHostRunning(record))
+            }
+            if exit.code == 0 {
+                // A background Host exits 0 beside one that holds the folder, and also when something that is no Host holds the
+                // port (agentd host/main.ts). Wait for a starting Host only while its pid file names one.
+                let since = exitedAt ?? Date()
+                exitedAt = since
+                if Date().timeIntervalSince(since) >= timing.holderGrace, !hostPidFileNamesRunningHost() {
+                    if portIsInUse(hostPort) { return .failure(.portInUse(port: hostPort)) }
+                    return .failure(.notReady(seconds: Date().timeIntervalSince(since)))
+                }
             }
             await sleep(timing.readinessPollInterval)
         }
@@ -280,6 +311,13 @@ final class PickyBackgroundHostConnector {
     /// blocks until its process is gone, killing it after the grace.
     func stopHostSynchronously() {
         stopWatching()
+        // A Host still starting has no connection file yet: its whole group is stopped.
+        if let group = startingProcessGroup {
+            pickyBackgroundHostLog("stopping a starting host before relaunch group=\(group)")
+            processes.signal(processGroup: group, SIGTERM)
+            if !waitSynchronously(whileAlive: group, seconds: timing.stopGrace) { processes.signal(processGroup: group, SIGKILL) }
+            startingProcessGroup = nil
+        }
         // Only this app's Host: another Picky's (another token) and a pid that is no Host now are left alone.
         guard let record = readRecord(), record.token == token, processes.isRunningHost(pid: record.pid) else { return }
         pickyBackgroundHostLog("stopping host before relaunch pid=\(record.pid)")
@@ -300,6 +338,19 @@ final class PickyBackgroundHostConnector {
 
     private var stopper: PickyRunningHostStopper {
         PickyRunningHostStopper(querier: querier, processes: processes, timing: timing, sleep: sleep)
+    }
+
+    private func logURL(_ name: String) -> URL {
+        appSupportRoot.appendingPathComponent("Logs", isDirectory: true).appendingPathComponent(name)
+    }
+
+    /// `<support>/Host/host.pid` names a live Host process (agentd's lock): a Host that took the folder and has not written its
+    /// connection file yet.
+    private func hostPidFileNamesRunningHost() -> Bool {
+        let url = appSupportRoot.appendingPathComponent("Host/host.pid")
+        guard let text = fileManager.contents(atPath: url.path).flatMap({ String(data: $0, encoding: .utf8) }),
+              let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+        return processes.isRunningHost(pid: pid)
     }
 
     private func readRecord() -> PickyHostConnectionRecord? {
@@ -355,4 +406,22 @@ nonisolated private final class PickySpawnedHostExit: @unchecked Sendable {
 
 private func pickyBackgroundHostLog(_ message: String) {
     PickyLog.notice(.daemonLauncher, prefix: "🛠️ Picky background host —", message: message)
+}
+
+/// Whether something accepts TCP on 127.0.0.1:port now.
+enum PickyLoopbackPort {
+    nonisolated static func acceptsConnections(_ port: Int) -> Bool {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { return false }
+        defer { close(descriptor) }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = UInt16(port).bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let result = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        return result == 0
+    }
 }

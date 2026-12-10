@@ -157,7 +157,7 @@ describe("Telegram from pairing to a Pickle notification", () => {
     const question = telegram.sent(owner.id).find((message) => message.buttons?.flat().some((button) => button.text === "배포"));
     const data = question?.buttons?.flat().find((button) => button.text === "배포")?.callback_data ?? "";
     const questionCall = telegram.calls.find((call) => call.method === "sendMessage" && String(call.params.text).includes("무엇부터"));
-    telegram.press(owner, Number(questionCall?.params.message_id ?? 1), data);
+    telegram.press(owner, questionCall?.sentMessageId ?? 0, data);
     await until(() => mainRequests.some((request) => request.type === "main.answer"), "main.answer");
     expect(mainRequests.find((request) => request.type === "main.answer")).toEqual({ type: "main.answer", requestId: "ask-1", value: { value: { order: "deploy" } } });
   });

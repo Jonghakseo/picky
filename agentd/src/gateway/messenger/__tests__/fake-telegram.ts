@@ -12,6 +12,8 @@ import type { TelegramFetch, TelegramUpdate } from "../telegram/bot-api.js";
 export interface FakeCall {
   method: string;
   params: Record<string, unknown>;
+  /** The id `sendMessage` gave the message it sent. */
+  sentMessageId?: number;
 }
 
 export interface FakeFailure {
@@ -37,6 +39,8 @@ export class FakeTelegram {
   bot = { id: 777000111, is_bot: true, first_name: "Picky Bot", username: "picky_test_bot" };
   /** The clock `message.date` is read from; tests share the channel's fake clock. */
   now: () => number = () => Date.now();
+  /** Calls of these methods never answer; only their abort signal ends them, as with a stuck connection. */
+  readonly hanging = new Set<string>();
   /** When set, getUpdates ignores `offset` and hands everything over again, as a confused server would. */
   redeliver = false;
   private updates: TelegramUpdate[] = [];
@@ -58,9 +62,11 @@ export class FakeTelegram {
     const token = rest.slice(0, slash);
     const method = rest.slice(slash + 1);
     const params = init.body ? JSON.parse(init.body) as Record<string, unknown> : {};
-    this.calls.push({ method, params });
+    const call: FakeCall = { method, params };
+    this.calls.push(call);
     const failure = this.failures.get(method)?.shift();
     if (failure?.network) throw new TypeError(`fetch failed for ${url}`);
+    if (this.hanging.has(method)) await hangUntilAborted(init.signal);
     if (token !== this.token) return reply(401, { ok: false, error_code: 401, description: "Unauthorized" });
     if (failure) {
       return reply(failure.status, {
@@ -70,7 +76,9 @@ export class FakeTelegram {
         ...(failure.retryAfter !== undefined ? { parameters: { retry_after: failure.retryAfter } } : {}),
       });
     }
-    return reply(200, { ok: true, result: await this.answer(method, params, init.signal) });
+    const result = await this.answer(method, params, init.signal);
+    if (method === "sendMessage") call.sentMessageId = (result as { message_id: number }).message_id;
+    return reply(200, { ok: true, result });
   };
 
   /** The next `count` calls of `method` fail like this. */
@@ -218,6 +226,16 @@ export class FakeTelegram {
       arrayBuffer: async () => file.bytes.buffer.slice(file.bytes.byteOffset, file.bytes.byteOffset + file.bytes.byteLength) as ArrayBuffer,
     });
   }
+}
+
+function hangUntilAborted(signal: AbortSignal | undefined): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    signal?.addEventListener("abort", () => {
+      const error = new Error("aborted");
+      error.name = "AbortError";
+      reject(error);
+    }, { once: true });
+  });
 }
 
 function reply(status: number, body: unknown): Awaited<ReturnType<TelegramFetch>> {

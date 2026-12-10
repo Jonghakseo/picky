@@ -45,6 +45,8 @@ struct PickyHostRemoteAccessState: Decodable, Equatable {
             switch gateway.reason {
             case "portInUse": return .failed(L10n.t("settings.remote.error.portInUse", String(gateway.port ?? 0)))
             case "notBuilt": return .failed(L10n.t("settings.remote.error.notBuilt"))
+            // The Host could not start Node at all: no exit status to tell.
+            case "spawnFailed": return .failed(L10n.t("settings.remote.error.missingExecutable", "node"))
             default: return .failed(L10n.t("settings.remote.error.exited", String(gateway.exitStatus ?? 1)))
             }
         default: return .stopped
@@ -107,11 +109,19 @@ final class PickyHostRemoteAccessMonitor {
 
     let files: PickyHostRemoteAccessFiles
     @Published private(set) var state: PickyHostRemoteAccessState?
+    /// No state file for `silenceLimit` while someone watches: the Host reads the settings every 2 s, and a Host
+    /// from before U6 (one being replaced after an update) never writes one. Then the page says so instead of
+    /// "starting" forever.
+    @Published private(set) var hostSilent = false
+    private let silenceLimit: Duration
+    private let clock = ContinuousClock()
+    private var silentSince: ContinuousClock.Instant?
     private var pollTask: Task<Void, Never>?
     private var interest = 0
 
-    init(files: PickyHostRemoteAccessFiles) {
+    init(files: PickyHostRemoteAccessFiles, silenceLimit: Duration = .seconds(20)) {
         self.files = files
+        self.silenceLimit = silenceLimit
     }
 
     func retain() {
@@ -120,7 +130,7 @@ final class PickyHostRemoteAccessMonitor {
         guard pollTask == nil else { return }
         pollTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: Self.pollInterval)
+                try? await Task.sleep(for: min(Self.pollInterval, self?.silenceLimit ?? Self.pollInterval))
                 guard !Task.isCancelled else { return }
                 self?.refresh()
             }
@@ -132,11 +142,22 @@ final class PickyHostRemoteAccessMonitor {
         guard interest == 0 else { return }
         pollTask?.cancel()
         pollTask = nil
+        silentSince = nil
+        hostSilent = false
     }
 
     func refresh() {
         let next = files.readState()
         if next != state { state = next }
+        if next != nil {
+            silentSince = nil
+            if hostSilent { hostSilent = false }
+        } else {
+            let since = silentSince ?? clock.now
+            silentSince = since
+            let silent = clock.now - since >= silenceLimit
+            if silent != hostSilent { hostSilent = silent }
+        }
     }
 }
 
@@ -151,55 +172,45 @@ final class PickyHostRemoteGateway: PickyRemoteGatewayControlling {
     var onStateChange: ((PickyRemoteGatewayState) -> Void)?
     private let monitor: PickyHostRemoteAccessMonitor
     private var subscription: AnyCancellable?
-    private var silenceTask: Task<Void, Never>?
-    /// How long the Host may take to say anything before the page says it is not serving: it reads the settings every
-    /// 2 s, and a Host from before U6 (one being replaced after an update) never will.
-    private let silenceLimit: Duration
+    /// The port the app asked for: a state the Host wrote for another port (before it read the new settings) is not this one.
+    private var requestedPort: Int?
 
-    init(monitor: PickyHostRemoteAccessMonitor, silenceLimit: Duration = .seconds(20)) {
+    init(monitor: PickyHostRemoteAccessMonitor) {
         self.monitor = monitor
-        self.silenceLimit = silenceLimit
     }
 
     /// The Host's own token: the app's hub must present it to the Host's gateway.
     var hubToken: String? { monitor.files.readHubToken() }
 
     func start(port: Int, hubToken: String, appSupportRoot: URL, webEnabled: Bool) {
+        requestedPort = port
         guard subscription == nil else { return }
         // A start after a stop is the controller's "try again" (or the switch turned on): a failed gateway is asked to
         // start now through the request file. Read from the Host's file: this mirror was just stopped.
         if case .failed = monitor.files.readState()?.gatewayState { monitor.files.requestRestart() }
         monitor.retain()
-        subscription = monitor.$state.sink { [weak self] hostState in
-            guard let self else { return }
-            // Starting until the Host says otherwise: it reads the settings within a few seconds.
-            if let hostState {
-                silenceTask?.cancel()
-                silenceTask = nil
-                state = hostState.gatewayState
-            } else {
-                state = .starting
-                waitForHost()
-            }
+        subscription = monitor.$state.combineLatest(monitor.$hostSilent).sink { [weak self] hostState, silent in
+            self?.follow(hostState, silent: silent)
         }
     }
 
-    private func waitForHost() {
-        guard silenceTask == nil else { return }
-        silenceTask = Task { @MainActor [weak self, silenceLimit] in
-            try? await Task.sleep(for: silenceLimit)
-            guard !Task.isCancelled, let self else { return }
-            self.silenceTask = nil
-            guard self.subscription != nil, self.monitor.state == nil else { return }
-            self.state = .failed(L10n.t("settings.remote.error.hostNotServing"))
+    private func follow(_ hostState: PickyHostRemoteAccessState?, silent: Bool) {
+        guard let hostState else {
+            state = silent ? .failed(L10n.t("settings.remote.error.hostNotServing")) : .starting
+            return
         }
+        // Starting until the Host has caught up with a port change: its file may still name the old gateway.
+        if let port = hostState.gateway.port, let requestedPort, port != requestedPort {
+            state = .starting
+            return
+        }
+        state = hostState.gatewayState
     }
 
     func stop() {
         guard subscription != nil else { return }
-        silenceTask?.cancel()
-        silenceTask = nil
         subscription = nil
+        requestedPort = nil
         monitor.release()
         state = .stopped
     }
@@ -231,8 +242,9 @@ final class PickyHostQuickTunnel: PickyQuickTunnelControlling {
         default: break
         }
         monitor.retain()
-        subscription = monitor.$state.sink { [weak self] hostState in
-            self?.state = hostState?.quickTunnelState ?? .starting
+        subscription = monitor.$state.combineLatest(monitor.$hostSilent).sink { [weak self] hostState, silent in
+            self?.state = hostState?.quickTunnelState
+                ?? (silent ? .failed(L10n.t("settings.remote.error.hostNotServing")) : .starting)
         }
     }
 

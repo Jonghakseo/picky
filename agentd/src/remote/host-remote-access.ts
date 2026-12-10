@@ -19,7 +19,10 @@ export const HOST_REMOTE_ACCESS_STATE_FILE = "host-remote-access.json";
 export const HOST_REMOTE_HUB_TOKEN_FILE = "hub-token";
 export const HOST_REMOTE_RESTART_REQUEST_FILE = "restart-request";
 
-/** The gateway as the Host runs it. `portInUse` stops the retries until the settings or a restart request change something. */
+/**
+ * The gateway as the Host runs it. `portInUse` is retried with the backoff and then once a minute, never given up (another
+ * gateway may let the port go); `notBuilt` is not retried until the settings or a restart request change something.
+ */
 export type HostRemoteGatewayState =
   | { state: "stopped" }
   | { state: "starting"; port: number }

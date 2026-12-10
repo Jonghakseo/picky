@@ -14,7 +14,7 @@
 import type { LogField } from "../../local-log.js";
 import { randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   hostRemoteAccessStatePath,
@@ -215,6 +215,12 @@ export class HostRemoteAccess {
     const retryingBusyPort = this.gatewayState.state === "failed" && this.gatewayState.reason === "portInUse";
     if (!retryingBusyPort) this.setGatewayState({ state: "starting", port: run.port });
     const launch = this.options.gateway;
+    // A gateway entry missing from this runtime cannot be retried into working.
+    const entry = launch.args.at(-1);
+    if (entry && (entry.endsWith(".js") || entry.endsWith(".ts")) && !existsSync(entry)) {
+      this.setGatewayState({ state: "failed", port: run.port, reason: "notBuilt" });
+      return;
+    }
     let process: RemoteProcess;
     try {
       process = this.spawnProcess({
@@ -311,7 +317,8 @@ export class HostRemoteAccess {
 
   /** Idempotent for the same port: a running tunnel keeps its address, and a gateway restart does not touch it. */
   private startTunnel(port: number): void {
-    if (this.stopped) return;
+    // A start deferred behind a stop may meet newer settings: another port, or the tunnel no longer wanted.
+    if (this.stopped || !usesQuickTunnel(this.settings) || this.settings.port !== port) return;
     if (this.tunnelPort === port && this.tunnelState.state !== "stopped") return;
     if (this.tunnelPort !== undefined && this.tunnelPort !== port) {
       void this.stopTunnel().then(() => this.startTunnel(port));
@@ -358,7 +365,14 @@ export class HostRemoteAccess {
       return;
     }
     this.tunnelProcess = process;
-    if (process.pid !== undefined) writeFileSync(this.tunnelPidPath(), `${process.pid}\n`, { mode: 0o600 });
+    // Only a help for the next start to find a leftover: a failed write must never take the Host down.
+    if (process.pid !== undefined) {
+      try {
+        writeFileSync(this.tunnelPidPath(), `${process.pid}\n`, { mode: 0o600 });
+      } catch (error) {
+        this.options.log?.("cloudflared pid not written", { error: error instanceof Error ? error.message : String(error) });
+      }
+    }
     void process.exited.then(({ code }) => this.tunnelExited(process, code));
   }
 
@@ -426,10 +440,10 @@ export class HostRemoteAccess {
   private removeTunnelPidFile(pid: number | undefined): void {
     try {
       if (pid !== undefined && readFileSync(this.tunnelPidPath(), "utf8").trim() !== String(pid)) return;
+      rmSync(this.tunnelPidPath(), { force: true });
     } catch {
-      return;
+      // Gone already, or not ours to remove.
     }
-    rmSync(this.tunnelPidPath(), { force: true });
   }
 
   private clearTunnelTimer(): void {
@@ -452,10 +466,10 @@ export class HostRemoteAccess {
     let pid: number | undefined;
     try {
       pid = Number(readFileSync(path, "utf8").trim());
+      rmSync(path, { force: true });
     } catch {
       return;
     }
-    rmSync(path, { force: true });
     if (!Number.isSafeInteger(pid) || pid <= 0) return;
     (this.options.stopLeftoverTunnel ?? stopCloudflaredPid)(pid);
   }

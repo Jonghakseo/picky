@@ -640,7 +640,9 @@ export class GatewayCore {
           .catch((error: unknown) => logGateway("messenger owner link failed", { channel, error: errorMessage(error) }));
       },
       onConnectionChange: (connected: boolean) => {
-        this.messenger.connectionChanged(connected);
+        // The app leaving a gateway the Host started does not cut the main conversation (`mainRequest` goes through the Host):
+        // a messenger turn under way keeps its reply.
+        this.messenger.connectionChanged(connected || this.mainReachable());
         this.broadcast({ type: "mac", mac: this.macState() });
         if (connected) this.publishDevices();
         // Without the app there is no Host endpoint to hold, unless the Host started this gateway: then the link is

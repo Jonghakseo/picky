@@ -334,7 +334,8 @@ Host는 70MB 안팎, 확장·MCP가 없는 primary는 150~250MB다. 2026-11-04�
 - background 수명의 Host만 게이트웨이와 Cloudflare 임시 주소 터널(`cloudflared`)을 띄운다(`agentd/src/host/remote-access/`, `parseHostLifetime`). `app` 수명의 Host는 띄우지 않고, 지금처럼 앱이 띄운다.
 - 앱은 그 실행의 Host 수명을 따른다(`launcher.hostLifetime == .background`, `PickyRemoteGatewaySwitch`, `PickyQuickTunnelSwitch`). 시작할 때마다 다시 보고, Host 엔드포인트가 바뀌면(앱이 자기 자식 Host로 떨어졌거나 그 반대) 게이트웨이와 터널을 맞는 쪽으로 옮긴다. app-child 앱 옆에는 background Host가 돌 수 없으므로(U2의 가드) 앱과 Host가 같은 포트를 두고 다투지 않는다.
 - Host 쪽 입력은 앱의 `Settings/settings.json`의 `remoteAccess` 하나다(2초마다 크기와 수정 시각을 보고 읽기만 한다). 웹(`enabled`)이나 Telegram(`telegram.enabled`) 중 하나가 켜져 있으면 게이트웨이를 띄우고, 웹 스위치는 `PICKY_GATEWAY_WEB`으로 넘긴다. 파일이 있는데 읽지 못하면 마지막 설정을 유지한다.
-- 미러 쪽 앱이 20초 동안 Host의 상태 파일을 못 보면(U6 전 Host가 교체를 기다리는 중 등) "시작 중" 대신 "백그라운드 작업이 원격 접속을 열지 않았어요"를 보인다.
+- 미러 쪽 앱이 20초 동안 Host의 상태 파일을 못 보면 게이트웨이와 임시 주소 줄 모두 "시작 중" 대신 "백그라운드 작업이 원격 접속을 열지 않았어요. 설정 > 일반의 백그라운드 작업 다시 시작을 눌러 보세요"를 보인다. U6 앱이 U6 전 background Host를 만난 경우(그 Host가 일을 마치고 교체될 때까지)가 그렇다. 그동안은 원격 접속이 없다. 앱이 대신 게이트웨이를 띄우면 교체 뒤 새 Host와 포트를 두고 다투므로 띄우지 않는다.
+- 앱을 U6 전 버전으로 되돌렸는데 U6 Host가 남아 있으면, 옛 앱의 게이트웨이는 포트가 쓰이고 있어 멈춘다(옛 앱은 다시 시도하지 않는다). 그 Host가 게이트웨이를 맡고 있으므로 폰은 계속 쓸 수 있고, 옛 앱의 hub만 붙지 못한다. 옛 앱이 교체 절차로 그 Host를 내리면 "다시 시도"로 돌아온다.
 
 ### 버전을 넘어 고정된 파일
 
@@ -376,8 +377,9 @@ Host 생명주기 명령(위 "생명주기 명령")을 더하지 않고 파일�
 
 ### 알려진 한계
 
-- **Telegram 봇 토큰은 Keychain에 있다.** 앱이 hub로 게이트웨이에 넘기므로, 앱이 한 번 붙은 뒤 닫히면 Telegram은 계속 돈다. 앱이 닫힌 동안 Host가 다시 뜨면(크래시, 로그인) 앱을 열 때까지 Telegram 채널은 토큰이 없다. Keychain 항목은 옮기지 않았다(앱이 만든 항목을 Host가 읽으면 macOS가 허락을 묻는다).
+- **Telegram 봇 토큰은 Keychain에 있다.** 앱이 hub로 게이트웨이에 넘기므로, 앱이 한 번 붙은 뒤 닫히면 Telegram은 계속 돈다. 앱이 닫힌 동안 Host가 다시 뜨거나(크래시, 로그인) Host 아래 게이트웨이가 죽었다 다시 뜨면, 앱을 열 때까지 Telegram 채널은 토큰이 없다. Keychain 항목은 옮기지 않았다(앱이 만든 항목을 Host가 읽으면 macOS가 허락을 묻는다).
 - **Cloudflare 임시 주소는 Host가 다시 뜰 때마다 바뀐다.** Host가 `cloudflared`를 함께 내리고, 남은 것도 다음 Host가 정리한다. 새 주소로 폰을 다시 연결하려면 앱이 필요하다. Tailscale과 내 도메인 방식은 그대로다.
+- 앱이 닫혀 있는 동안 기기 해제와 Telegram 주인 바꾸기는 할 수 없다(Mac 화면에서 한다). 폰을 잃어버렸으면 Hub에서 원격 접속을 끄거나 "백그라운드 작업까지 종료"를 고른다. 둘 다 앱을 열어야 하므로, 앱이 닫힌 채 Mac에서 떨어져 있으면 막을 길이 없다. 제품 결정으로 남긴다.
 - 앱이 닫힌 동안 Picky에게 보낸 대화 중에 앱이 다시 열리면, 그 턴의 답은 앱이 아는 원격 맥락이 아니라서 Mac에서 보통 답처럼 보일 수 있다.
 
 ### U6에서 확인하지 못한 것

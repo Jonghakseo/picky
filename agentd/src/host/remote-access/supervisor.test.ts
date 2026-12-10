@@ -1,6 +1,7 @@
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hostRemoteAccessStatePath, hostRemoteHubTokenPath, hostRemoteRestartRequestPath, parseHostRemoteAccessState } from "../../remote/host-remote-access.js";
 import { appSettingsPath, readRemoteAccessSettings } from "./settings.js";
@@ -38,6 +39,8 @@ let keepAwake: boolean[];
 let cloudflared: string | undefined;
 let remote: HostRemoteAccess | undefined;
 let settingsWrites = 0;
+/** Any file that exists stands for the gateway entry; a missing one is "not built". */
+const gatewayEntry = fileURLToPath(import.meta.url);
 
 function writeSettings(remoteAccess: Record<string, unknown>): void {
   const path = appSettingsPath(appSupportDir);
@@ -65,7 +68,7 @@ function start(): HostRemoteAccess {
   remote = new HostRemoteAccess({
     appSupportDir,
     hostPid: 4242,
-    gateway: { command: "node", args: ["gateway/main.js"], env: { PICKY_GATEWAY_HOST_URL: "ws://127.0.0.1:1" } },
+    gateway: { command: "node", args: [gatewayEntry], env: { PICKY_GATEWAY_HOST_URL: "ws://127.0.0.1:1" } },
     spawn: (spec) => {
       const process = new FakeProcess(spec, 1000 + spawned.length);
       spawned.push(process);
@@ -289,6 +292,53 @@ describe("HostRemoteAccess", () => {
     start();
     expect(tunnels()).toHaveLength(0);
     expect(state()?.publicUrl).toBe("https://picky.example.com");
+  });
+
+  it("does not bring back a tunnel the settings turned off while the old one was still stopping", async () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick", port: 18_201 });
+    start();
+    // A slow stop: the first tunnel exits only when the test says so.
+    const first = tunnels()[0];
+    if (!first) throw new Error("no tunnel");
+    let release!: () => void;
+    first.terminate = () => { first.terminated = true; return new Promise<void>((done) => { release = done; }); };
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick", port: 18_202 });
+    remote?.poll();
+    writeSettings({ enabled: false, entrance: "cloudflare", cloudflareMode: "quick", port: 18_202 });
+    remote?.poll();
+    release();
+    await waitUntil(() => first.terminated);
+    for (let index = 0; index < 20; index += 1) await Promise.resolve();
+    expect(tunnels()).toHaveLength(1);
+    expect(state()?.quickTunnel).toEqual({ state: "stopped" });
+  });
+
+  it("keeps running when the tunnel's pid file cannot be written", () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    // A folder where the pid file would go: the write fails.
+    mkdirSync(join(appSupportDir, "Remote", "cloudflared.pid"), { recursive: true });
+    expect(() => start()).not.toThrow();
+    expect(tunnels()).toHaveLength(1);
+  });
+
+  it("says the gateway is not built instead of retrying a missing entry", () => {
+    writeSettings({ enabled: true });
+    remote = new HostRemoteAccess({
+      appSupportDir,
+      hostPid: 4242,
+      gateway: { command: "node", args: [join(appSupportDir, "missing", "main.js")], env: {} },
+      spawn: (spec) => {
+        const process = new FakeProcess(spec, 3000);
+        spawned.push(process);
+        return process;
+      },
+      pollIntervalMs: 60_000,
+    });
+    remote.start();
+    expect(spawned).toHaveLength(0);
+    expect(state()?.gateway).toMatchObject({ state: "failed", reason: "notBuilt" });
   });
 
   it("removes the state file and stops everything when the Host stops", async () => {

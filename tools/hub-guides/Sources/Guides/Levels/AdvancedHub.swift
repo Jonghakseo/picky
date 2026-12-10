@@ -1,5 +1,5 @@
 // Hub-based layers for the advanced guides: Scheduled jobs calendar, MCP servers
-// tab, and the Web access page. The pages are production views; only the data
+// tab, and the Remote access page. The pages are production views; only the data
 // (jobs, servers) is mock.
 import AppKit
 import SwiftUI
@@ -147,7 +147,7 @@ enum AdvHub {
         try await GuideStores.dismiss(modal)
     }
 
-    // MARK: Web access
+    // MARK: Remote access (web part)
 
     /// Tall render of the production page; the guide crops it.
     static let remoteSize = CGSize(width: 1020, height: 1500)

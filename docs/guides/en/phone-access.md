@@ -8,13 +8,13 @@ order: 23
 
 # Continue on your phone
 
-Turn on web access and pair your phone to continue the same conversations you see on your Mac. The Mac must be awake with Picky running.
+Turn on the web app in Remote access and pair your phone to continue the same conversations you see on your Mac. The Mac must be awake with Picky running.
 
 ## 1
 
-In Web access in Hub, turn on “Use web access” and choose “How your phone connects”. For Tailscale Serve, connect the Mac and phone to the same tailnet and choose “Turn Serve on” on the Mac. For Cloudflare Tunnel, choose “My domain” and enter the address of a tunnel you run, or install cloudflared and choose “Temporary address”. A temporary address needs no Cloudflare account. “Prevent sleep” stops the Mac from sleeping on its own, but closing the lid still puts it to sleep.
+In Remote access in Hub, turn on “Use the web app” and, under “From other devices”, choose “How your phone connects”. For Tailscale Serve, connect the Mac and phone to the same tailnet and choose “Turn Serve on” on the Mac. For Cloudflare Tunnel, choose “My domain” and enter the address of a tunnel you run, or install cloudflared and choose “Temporary address”. A temporary address needs no Cloudflare account. “Prevent sleep” stops the Mac from sleeping on its own, but closing the lid still puts it to sleep.
 
-![The Web access settings in Hub](../../../Picky/Resources/HubGuides/guide-phone-access-1-en.png)
+![The Remote access settings in Hub](../../../Picky/Resources/HubGuides/guide-phone-access-1-en.png)
 
 ## 2
 

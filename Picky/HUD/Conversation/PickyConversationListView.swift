@@ -829,9 +829,8 @@ struct PickyConversationListView: View {
         }
     }
 
-    /// A refused sign-in also offers the connected accounts, on the same latest
-    /// error that offers Retry, so the user can connect before trying again. So do the
-    /// Google AI Ultra failures the user fixes there: an ended sign-in, or an account without the plan.
+    /// A failure fixed under Connected accounts (`isFixedByConnectingAnAccount`) offers it on the
+    /// same latest error that offers Retry, so the user can connect before trying again.
     private func connectAccountAction(for message: PickySessionMessage) -> (() -> Void)? {
         guard let code = message.presentation?.code, code.isFixedByConnectingAnAccount,
               session.status == .failed,

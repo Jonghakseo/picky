@@ -1,51 +1,55 @@
-# 리뷰 창(변경사항·파일 뷰어) 개선 시안 3개
+# 리뷰 창: 보내기 영역 시안 (버전 A · B · C)
 
-피클 HUD의 리뷰 창(`Picky/HUD/Review/`)에서 고칠 만한 곳 세 군데의 제안 목업이다. 앱에 적용한 화면이 아니다. 공통 절차는 [목업 런북](../../../../../runbook/swift-ui-mockup.md)을 따른다.
+피클 HUD의 리뷰 창(`Picky/HUD/Review/`)에서 "무엇을 보낼지 보고, 전체 의견을 쓰고, 보내는 곳"을 어디에 둘지에 대한 제안 목업이다. 세 버전은 같은 문제의 서로 다른 답이라 하나만 고른다. 앱에 적용한 화면이 아니다. 공통 절차는 [목업 런북](../../../../../runbook/swift-ui-mockup.md)을 따른다.
 
 ```bash
 SKILL=.agents/skills/picky-swift-ui-mockup
 bash "$SKILL/scripts/render-mockup.sh" \
-  "$SKILL/references/review-viewer/ReviewViewerMockup.swift" build/render-gallery/review-viewer-proposals
+  "$SKILL/references/review-viewer/ReviewViewerMockup.swift" build/render-gallery/review-viewer-versions
 ```
 
-창 크기는 production 기본값 1180×760pt, 사이드바 300pt, 보기 영역 880pt(좁은 창은 760pt 창의 460pt)다. 예시 저장소는 Hub 가이드(`docs/guides/ko/review-window.md`)의 `shop · fix/login-tests`를 이어 쓴다.
+창 크기는 production 기본값 1180×760pt, 사이드바 300pt다. 예시 저장소는 Hub 가이드(`docs/guides/ko/review-window.md`)의 `shop · fix/login-tests`를 이어 쓴다. 모든 버전을 같은 두 상태로 그렸다: 코멘트를 달기 전, 그리고 코멘트 2개 + 전체 의견 + 확인한 파일 1개.
 
-## 안 1. 보낸 뒤 바뀐 것만 보기 (`p1-*`)
+## 지금 (`0-today-*`)
 
-**지금:** "피클에 보내기" 뒤 피클이 고치면, 다시 열었을 때 보이는 건 여전히 HEAD 이후 전체 변경이다. 무엇이 리뷰 때문에 바뀌었는지는 다시 다 읽어야 안다. 확인함 표시는 파일 diff가 조금만 바뀌어도 통째로 풀린다. 보낸 코멘트는 앱을 끄기 전까지 초록 테두리와 "✓ 보냄"으로 남지만, 앵커가 작업 트리의 줄 번호라 피클이 위에 줄을 넣으면 엉뚱한 줄에 붙고, 그 줄이 바뀌었는지도 알려 주지 않는다.
+뷰어 아래 바(`PickyReviewSendBar`)가 늘 두 줄(약 61pt)이다.
 
-**제안:**
+- 보낼 게 없어도 빈 입력 칸과 꺼진 버튼이 있다.
+- 안내 문장("줄 번호 옆 +를 누르거나 끌어서…")은 코멘트를 단 뒤에도 남는다.
+- 전체 의견 칸이 한 줄 `TextField`라 줄을 바꿔 쓸 수 없고 긴 의견은 끝이 잘린다.
+- 단 코멘트를 한꺼번에 보려면 "피클에 보내기"로 확인 창을 열어야 한다(파일별 개수는 사이드바에 있다).
 
-- 보낼 때 작업 트리를 기억해 둔다(Host가 임시 index로 `git write-tree`, 작업 트리는 건드리지 않음). 타임라인의 "커밋 안 된 변경" 아래에 "검토 보낸 뒤" 줄이 생기고, 고르면 기억한 트리 → 지금의 diff만 보인다.
-- 보낸 코멘트의 앵커 버전을 그 트리로 둔다. 그러면 "검토 보낸 뒤" 보기의 왼쪽 면이 정확히 그 버전이라, 코멘트가 보낸 시점의 줄에 붙고, 그 줄이 hunk 안에 있는지로 "줄 바뀜 / 그대로"를 판정할 수 있다.
-- 보기 맨 위에 보낸 코멘트 목록. 줄이 그대로인 것부터, "다시 요청"은 원래 코멘트를 인용한 새 코멘트를 만든다.
-- 전체 보기에서는 맨 위 안내와 파일 목록의 파란 점(새로고침 버튼의 "새 변경사항" 점과 같은 문법)으로 알려 준다.
+## 버전
 
-"줄 바뀜"은 반영됐다는 뜻이 아니다(예시의 릴리즈 노트 코멘트는 줄은 그대로지만 CHANGELOG에서 반영됐다). 그래서 상태 칩은 사실만 말하고, 목록 머리에 "반영됐는지는 직접 확인해 주세요"를 둔다.
+| | 어디에 | 얻는 것 | 내주는 것 |
+|---|---|---|---|
+| A (`a-*`) | 뷰어 아래 한 줄 | 바가 한 줄(44pt)로 줄고, 보낼 게 없을 때 꺼진 버튼이 없다. 전체 의견은 확인 창의 여러 줄 칸에서 쓴다. 사이드바·뷰어는 그대로라 바뀌는 범위가 가장 작다. | 전체 의견만 보낼 때도 확인 창을 한 번 거친다. 쓰는 동안 코드가 창에 가린다. |
+| B (`b-*`) | 왼쪽 사이드바 아래 | 뷰어가 창 끝까지 코드를 보여 준다(+61pt). 사이드바가 위에서 아래로 검토 순서(범위, 파일, 보내기)가 된다. 전체 의견이 여러 줄로 보인다. | 파일 목록이 쓸 높이가 140pt쯤 준다. 커밋이 많고 파일도 많으면 목록 스크롤이 늘어난다. |
+| C (`c-*`) | 오른쪽 패널 | 단 코멘트가 목록으로 늘 보이고 누르면 그 줄로 간다. 전체 의견이 여러 줄로 보이고, 뷰어는 창 끝까지 내려간다. | 코드 폭이 280pt 준다(좌우로 나눠 보기에서 특히). 1000pt보다 좁은 창에서는 패널을 펼 자리가 없어 접힌 채 시작한다(`c-3`); 그 폭에서 어떻게 열지 정해야 한다. 바뀌는 범위가 가장 크다. |
 
-## 안 2. 코멘트 의도: 수정 요청 · 질문 · 코드 제안 (`p2-*`)
+세 버전 모두 새 기능은 없다. 같은 코멘트, 같은 전체 의견, 같은 메시지를 보낸다. A만 확인 창의 전체 의견 자리가 읽기에서 입력으로 바뀌고, B와 C의 확인 창은 지금과 같다. 툴바, 타임라인, 파일 목록, diff 줄, 코멘트 카드는 세 버전에서 지금 그대로다(C는 툴바에 패널을 접고 펴는 단추 하나가 더 있다).
 
-**지금:** 코멘트는 한 종류이고 메시지는 "각 코멘트를 반영해 주세요"로 시작한다(`PickyReviewPromptBuilder`). "왜 이렇게 했어요?"라는 질문도 수정 지시로 읽혀 피클이 코드를 바꿀 수 있다. 정확한 코드를 원할 때는 글로 풀어 써야 한다.
+추천은 B다. 코드 영역을 가장 많이 돌려주면서 폭을 내주지 않고, 새로 배울 것이 없다. 파일 목록 높이가 걱정이면 A가 가장 안전하다. C는 코멘트를 많이 다는 검토에 가장 좋지만 좁은 창 규칙까지 정해야 한다.
 
-**제안:**
+## 문구
 
-- 입력 칸 오른쪽 위에 툴바와 같은 `PickyReviewSegmentedControl`로 수정 요청(기본값) · 질문 · 코드 제안을 고른다. 안내 줄 앞부분이 피클이 무엇을 하는지 말한다("피클이 답만 하고 코드는 그대로 둬요").
-- 코드 제안은 고른 줄이 채워진 코드 칸을 고쳐 쓰고, 아래 미리보기가 diff 색과 `PickyReviewInlineDiff` 강조로 바뀌는 부분을 보여 준다. 이유는 선택이다.
-- 저장된 카드와 보내기 확인에 종류 칩이 붙고, 메시지는 첫 줄에 종류별 할 일을 적은 뒤 `[코드 제안]`·`[질문]`·`[수정 요청]` 꼬리표와 바꿀 코드를 담는다.
-
-## 안 3. 파일 뷰어에서 바뀐 곳을 제자리에서 보기 (`p3-*`)
-
-**지금:** 파일 뷰어는 바뀐 줄의 색 막대와 지운 자리의 빨간 쐐기만 보여 준다. 무엇에서 바뀌었는지는 "변경사항에서 보기"로 넘어가야 알고, 위아래 버튼은 몇 번째 변경인지, 파일 전체에서 변경이 어디 몰려 있는지 알려 주지 않는다.
-
-**제안:**
-
-- 색 막대나 쐐기를 누르면 그 블록 바로 아래(쐐기는 그 자리)에 마지막 커밋의 줄이 diff 색으로 펼쳐지고, 지금 줄은 추가 줄처럼 바뀐 글자가 강조된다. 펼친 머리에서 바로 코멘트를 달거나 변경사항 보기로 넘어간다. 좁으면 설명이 먼저 빠지고 버튼이 아이콘으로 바뀐다.
-- 머리의 위아래 버튼 사이에 "변경 3/5".
-- 오른쪽 위치 막대: 바뀐 줄(색), 지운 자리(쐐기), 코멘트(점), 지금 블록(테두리), 보이는 범위(회색 상자). 줄 위치는 `PickyReviewChangeMarks`가 계산한 그대로다.
+| 위치 | 문구 | 비고 |
+|---|---|---|
+| A, 보낼 게 없을 때 버튼 | 전체 의견만 보내기 | 새 문구. 확인 창을 연다. |
+| C, 툴바 단추 | 코멘트 / 코멘트 2 | 새 문구. 패널을 접고 편다. |
+| 그 밖 | 기존 `hud.review.*` 키 그대로 | 요약 문장은 `PickyReviewPromptBuilder.summary` |
 
 ## 재사용과 한계
 
-- production: `PickyReviewSegmentedControl`, `PickyReviewBranchButton`, `PickyReviewFilterField`, `PickyReviewSendButton`, `PickyReviewTextButtonStyle`, `PickyReviewSidebarRowStyle`, `PickyReviewStatusSymbol`; 모델 `PickyReviewHunk`·`PickyReviewDiffLine`·`PickyReviewFileDiff`; 정책 `PickyReviewLinePairing`·`PickyReviewInlineDiff`·`PickyReviewChangeMarks`; tree-sitter 강조(`PickyReviewSyntaxEngine`, `PickyReviewSyntaxLayout`); 표가 그릴 때 쓰는 `PickyReviewMetrics`·`PickyReviewDiffGutter`·`PickyReviewFileGutter`·`PickyReviewFonts`·`PickyReviewPalette`; `DS` 토큰과 `PickyHUDTypography`.
-- 다시 그린 것: 툴바 조합, 타임라인 줄, 파일 트리 줄, diff·파일 줄, 파일 머리, 코멘트 카드, 입력 칸, 보내기 확인. production은 AppKit 셀이거나 살아 있는 `PickyReviewStore`가 있어야 그려진다. hunk 줄의 숨긴 줄 펼치기 버튼은 `•••`로 그렸고, 입력 칸의 위쪽 꼬리는 생략했다.
-- 장면 13개, dark/light 24장(안 3의 쐐기 장면은 dark, 좁은 창은 light만). 글자 130%는 렌더하지 않았다(리뷰 창 글꼴은 env가 아니라 `PickyAppFontScaleStore`의 정적 배율을 읽는다). hover, 클릭, 스크롤, 위치 막대 드래그, VoiceOver, 실제 git 계산은 확인하지 않았다.
-- 덤으로 보인 것: production `PickyReviewSendButton`의 비활성 상태는 light에서 흰 글자가 `surface3` 위 60% 불투명도로 그려져 거의 보이지 않는다(`p1-*-light` 오른쪽 아래).
+- production: `PickyReviewSegmentedControl`, `PickyReviewBranchButton`, `PickyReviewFilterField`, `PickyReviewSendButton`, `PickyReviewTextButtonStyle`, `PickyReviewSidebarRowStyle`, `PickyReviewStatusSymbol`, `PickyReviewPromptBuilder.summary`; 모델 `PickyReviewHunk`·`PickyReviewDiffLine`; 정책 `PickyReviewLinePairing`·`PickyReviewInlineDiff`; tree-sitter 강조; 표가 그릴 때 쓰는 `PickyReviewMetrics`·`PickyReviewDiffGutter`·`PickyReviewFonts`·`PickyReviewPalette`; `DS` 토큰과 `PickyHUDTypography`.
+- 다시 그린 것: 툴바 조합, 타임라인 줄, 파일 트리 줄, diff 줄, 파일 머리, 코멘트 카드, 확인 창. production은 AppKit 셀이거나 살아 있는 `PickyReviewStore`가 있어야 그려진다. 여러 줄 입력 칸은 상자와 글자만 그렸다(적용할 때는 `PickyGrowingTextEditor`).
+- 장면 10개, 19장(dark/light, 좁은 창은 light만). 변경사항 탭만 그렸다; 보내기 영역은 파일 탭에서도 같은 자리다. 글자 130%는 렌더하지 않았다(리뷰 창 글꼴은 env가 아니라 `PickyAppFontScaleStore`의 정적 배율을 읽는다). hover, 클릭, 입력, 스크롤, VoiceOver는 확인하지 않았다.
+- 버전과 별개로 보이는 것: production `PickyReviewSendButton`의 꺼진 상태는 light에서 흰 글자가 `surface3` 위 60% 불투명도로 그려져 거의 보이지 않는다(`0-today-1`, `b-1`, `c-1`의 light).
+
+## 앞선 시안에서 뺀 것
+
+첫 시안(커밋 `88369a88`)은 서로 무관한 기능 묶음 셋이었고, 아래는 UX 개선이 아니라 새 기능이라 뺐다.
+
+- 검토를 보낸 시점의 작업 트리를 기억해 "보낸 뒤 바뀐 것만" 보기, 보낸 코멘트의 줄 바뀜/그대로 판정, 다시 요청
+- 코멘트 종류(수정 요청·질문·코드 제안)와 종류별 메시지
+- 파일 뷰어에서 이전 줄을 제자리에 펼치기, 오른쪽 위치 막대

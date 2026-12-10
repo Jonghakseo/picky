@@ -95,12 +95,57 @@ git push -u origin "$BRANCH"
 - 기획·운영 담당자도 읽을 수 있게 쉬운 말로 쓴다. 코드 이름은 꼭 필요할 때만 설명과 함께 적는다.
 - "실행한 검증"에는 이번 세션에서 실제로 실행하고 결과를 본 명령만 쓴다. 명령과 결과(통과 수, 실패 여부)를 함께 적는다. 3절의 pre-push 통과도 여기에 들어간다. 커밋 메시지나 계획에만 있는 검증, 빌드만 한 것을 테스트한 것처럼 쓰지 않는다. 돌리지 못했거나 일부만 확인한 것은 "확인하지 못한 것"에 쓴다.
 - "무엇이 잘못될 수 있나요?"는 데이터, 인증·권한, 배포 파이프라인, 외부 API 연동을 건드릴 때만 쓴다.
+- "화면"은 아래 "화면 스크린샷" 절대로 쓴다. UI가 바뀐 PR에서는 이 섹션을 지우지 않는다.
 - "AI 사용 맥락"은 이번 세션의 사용자 대화를 축약해 쓴다. compaction으로 앞부분이 잘렸으면 `session_recall`(`role: "user"`)로 사용자 메시지를 다시 찾는다.
   - 도구와 모델: 이번 작업에 쓴 하네스와 모델.
   - 사람이 정한 것: 사용자가 직접 정한 범위, 방향, 받아들인 트레이드오프. 질문에 대한 답도 포함한다.
   - AI가 제안해 받아들인 것: 에이전트가 제안하고 사용자가 받아들였거나 반대하지 않은 구조와 방식.
   - 방향을 바꾼 지시: 작업 방향을 바꾼 사용자 지시만 순서대로 한 줄씩 요약한다. 프롬프트를 그대로 옮기지 않는다.
   - 대화에서 확인되지 않는 내용은 지어내지 않는다. 비밀값, 개인 정보, 다른 작업 이야기는 넣지 않는다. 해당 내용이 없는 항목은 지운다.
+
+### 화면 스크린샷
+
+넣은 커밋이 사용자에게 보이는 화면(SwiftUI/AppKit 뷰, 레이아웃, 색, 문구가 보이는 자리, 상태 표시)을 바꿨으면, 스크린샷을 렌더해서 "화면" 섹션에 반드시 이미지로 넣는다. "렌더 명령으로 다시 만들 수 있다"는 안내나 로컬 경로만 적고 끝내지 않는다. 화면이 바뀌지 않은 PR(백엔드, 프로토콜, 문서, 테스트만)이면 섹션을 지운다.
+
+1. 렌더한다. 앱을 띄우거나 데스크톱을 캡처하지 않고 production 뷰를 offscreen으로 렌더한다.
+   - 바뀐 화면을 담은 갤러리가 있으면 `./scripts/render-ui-gallery.sh <target>`을 쓴다. 대상 목록과 한계는 `docs/render-gallery.md`에 있다.
+   - 맞는 장면이 없으면 `runbook/swift-ui-mockup.md`대로 production 컴포넌트로 장면을 만든다. 갤러리 전용 흉내 뷰로 대신하지 않는다.
+   - 기존 화면을 바꿨으면 전후를 함께 넣는다. 작업 중에 따로 보관해 둔 수정 전 렌더가 없으면 `origin/main` 기준 임시 worktree에서 같은 장면을 렌더한다. 다른 xcodebuild와 동시에 돌리지 않는다.
+   - 바뀐 장면만 고른다. 라이트/다크가 다르게 보이는 변경이면 둘 다 넣는다.
+   - 실제 사용자 데이터가 아니라 fixture로 렌더한다. 개인 프로젝트명, 경로, 계정, 대화 내용이 보이는 이미지는 올리지 않는다.
+2. 올리기 전에 각 PNG를 `read`로 열어 직접 본다. 바뀐 부분이 보이는지, 잘리거나 빈 이미지가 아닌지 확인한다.
+3. 올린다. `gh`에는 이미지 업로드가 없고, PNG를 PR 브랜치에 커밋하면 스쿼시 병합으로 main에 들어간다. 그래서 이미지 전용 브랜치 `pr-screenshots`에 올리고 커밋 SHA로 고정한 주소를 쓴다. 이 브랜치는 이미지만 담으므로 push에 `--no-verify`를 쓴다(3절의 `--no-verify` 금지는 코드 브랜치에 대한 규칙이다).
+
+   ```bash
+   SHOTS="$(mktemp -d /private/tmp/picky-pr-shots.XXXXXX)"
+   if git ls-remote --exit-code --heads origin pr-screenshots >/dev/null; then
+     git fetch origin pr-screenshots
+     git worktree add --detach "$SHOTS" origin/pr-screenshots
+   else
+     git worktree add --detach "$SHOTS" origin/main
+     git -C "$SHOTS" switch --orphan pr-screenshots
+   fi
+   mkdir -p "$SHOTS/$BRANCH"
+   cp <렌더한 PNG>... "$SHOTS/$BRANCH/"   # 이름은 before-dark.png, after-dark.png처럼 무엇인지 알 수 있게
+   git -C "$SHOTS" add "$BRANCH"
+   git -C "$SHOTS" commit -m "chore: screenshots for $BRANCH" --no-verify
+   git -C "$SHOTS" push --no-verify origin HEAD:pr-screenshots
+   SHOT_SHA="$(git -C "$SHOTS" rev-parse HEAD)"
+   git worktree remove --force "$SHOTS"
+   ```
+
+   push가 non-fast-forward로 거절되면 다른 세션이 먼저 올린 것이다. `git -C "$SHOTS" pull --rebase origin pr-screenshots` 뒤 다시 push한다.
+4. 본문에 넣는다. 저장소가 비공개라 저장소 권한이 있는 사람에게만 보인다.
+
+   ```markdown
+   | 수정 전 | 수정 후 |
+   | --- | --- |
+   | ![수정 전, 다크](https://github.com/Jonghakseo/picky/blob/<SHOT_SHA>/<BRANCH>/before-dark.png?raw=true) | ![수정 후, 다크](https://github.com/Jonghakseo/picky/blob/<SHOT_SHA>/<BRANCH>/after-dark.png?raw=true) |
+   ```
+
+   이미지 아래에 렌더한 명령이나 장면 이름을 한 줄 적는다. 렌더가 증명하지 못하는 것(hover, 드래그, 팝오버 위치, 애니메이션)은 "확인하지 못한 것"에 쓴다.
+
+렌더가 실패하거나 바뀐 상태를 offscreen으로 그릴 수 없으면 이미지 없이 PR을 열되, "화면" 섹션에 무엇을 시도했고 왜 못 했는지 쓰고 보고에도 적는다. 조용히 섹션을 지우지 않는다.
 
 ### 열기
 
@@ -116,6 +161,7 @@ rm -f "$BODY"
 ## 5. 열린 PR 갱신
 
 - 리뷰 반영은 같은 브랜치에 새 커밋으로 올리고 `git push`한다(3절과 같은 규칙). 이미 push한 커밋을 다시 쓰는 rebase와 force push는 사용자가 요청할 때만 하고, 그때도 `--force-with-lease`를 쓴다.
+- 리뷰 반영 커밋이 화면을 다시 바꿨으면 4절 "화면 스크린샷"대로 다시 렌더해 올리고 "화면" 섹션의 이미지를 바꾼다.
 - 결정이나 검증 내용이 바뀌었으면 본문을 고쳐 `gh pr edit <N> --body-file <파일>`로 갱신한다.
 - push로는 AI 리뷰가 다시 돌지 않는다. 다시 받으려면 PR에 `/review`(처음부터는 `/review full`) 코멘트를 단다. 사용자가 요청할 때만 `gh pr comment <N> --body "/review"`를 실행한다.
 - draft를 리뷰 받을 상태로 바꾸는 `gh pr ready <N>`도 사용자가 요청할 때만 실행한다.
@@ -131,4 +177,4 @@ git branch -D "$BRANCH"   # 스쿼시 병합이라 -d는 병합되지 않은 브
 
 ## 보고
 
-PR 주소, 제목, 브랜치, draft 여부, pre-push 결과를 짧게 적는다. 로컬 main을 옮겼으면 그 사실과 지금 작업 트리가 어느 브랜치에 있는지도 적는다.
+PR 주소, 제목, 브랜치, draft 여부, pre-push 결과, 첨부한 스크린샷(또는 첨부하지 못한 이유)을 짧게 적는다. 로컬 main을 옮겼으면 그 사실과 지금 작업 트리가 어느 브랜치에 있는지도 적는다.

@@ -29,9 +29,15 @@ export type AuditEvent =
   /** A messenger connection code sent to a would-be owner (docs/remote-messenger-plan.md). The code itself is not logged. */
   | { action: "messenger.code"; channel: string; userId: string }
   | { action: "messenger.approve"; channel: string; result: string; userId?: string }
+  /** Someone became the owner, by a code typed into the Hub or by an owner link opened in the messenger. */
+  | { action: "messenger.pair"; channel: string; via: "hubCode" | "link"; userId: string }
+  /** The Mac asked for an owner link. The code itself is not logged. */
+  | { action: "messenger.link"; channel: string }
+  /** A `/start <code>` that did not match the owner link; `exhausted` when it ended every code. */
+  | { action: "messenger.link.redeem"; channel: string; result: "refused" | "exhausted"; userId: string }
   | { action: "messenger.owner.reset"; channel: string }
   /** What the owner's message did on the Mac; the text is not logged, only its length. */
-  | { action: "messenger.command"; channel: string; type: "main.send" | "main.answer" | "main.abort"; textChars?: number }
+  | { action: "messenger.command"; channel: string; type: "main.send" | "main.answer" | "main.abort" | "main.new" | "dictation.transcribe"; textChars?: number; bytes?: number }
   /** Input dropped before it reached anything on the Mac (not the owner, a group, a forward, ...). */
   | { action: "messenger.drop"; channel: string; reason: string; userId: string };
 

@@ -19,6 +19,9 @@ import {
   materializeSessionProjection,
   type SessionProjectionState,
 } from "../domain/session-projection-reducer.js";
+import { z } from "zod";
+import { InboxItemSchema, type InboxItem } from "../domain/inbox.js";
+import { AlarmSchema, type Alarm } from "../features/alarms/schema.js";
 import type { PickyAgentSession } from "../protocol.js";
 import type { RemoteAutoRetry } from "../remote/protocol.js";
 import {
@@ -32,10 +35,11 @@ import { errorMessage, logGateway } from "./log.js";
 
 /**
  * The Host link registers for the session projections, for the Host's Pickle folder list, where a phone's new Pickle records its
- * folder, and for the Host's repository queries, which answer the phone's Git summary. The folder snapshots the Host then sends
- * are not needed here (the phone's folder list comes from the app) and are ignored.
+ * folder, for the Host's repository queries, which answer the phone's Git summary, and for the inbox, whose arrivals a messenger
+ * forwards (docs/remote-messenger-plan.md, "알림"). The folder and inbox snapshots the Host then sends are not needed here (the
+ * phone's folder list comes from the app; only arrivals are forwarded) and are ignored; nothing of the inbox reaches a phone.
  */
-const HOST_LINK_CAPABILITIES = ["sessionProjectionV2", "pickleFolders", "repository"] as const;
+const HOST_LINK_CAPABILITIES = ["sessionProjectionV2", "pickleFolders", "repository", "inbox"] as const;
 
 export interface HostEndpoint {
   token: string;
@@ -59,6 +63,10 @@ export interface DaemonPoolListener {
   /** Projection content changed in a way the room list may care about. */
   onSessionsChanged: () => void;
   onMainEvent: (event: DaemonEvent) => void;
+  /** An item reached the inbox (`inboxItemArrived`). */
+  onInboxArrival: (item: InboxItem) => void;
+  /** The Host's alarm list, sent on registration and after every change, ringing included (`alarmsUpdated`). */
+  onAlarms: (alarms: Alarm[]) => void;
   /**
    * A session's live retry state changed (`sessionAutoRetryUpdated`); undefined once the model makes
    * progress, the turn ends, or the state is dropped with its session or the link.
@@ -257,6 +265,13 @@ export class DaemonPool {
     if (link !== this.link) return;
     if (MAIN_EVENT_TYPES.has(event.type)) this.listener.onMainEvent(event);
     else if (event.type === "sessionAutoRetryUpdated") this.handleAutoRetry(event);
+    else if (event.type === "inboxItemArrived") {
+      const item = InboxItemSchema.safeParse(event.item);
+      if (item.success) this.listener.onInboxArrival(item.data);
+    } else if (event.type === "alarmsUpdated") {
+      const alarms = z.array(AlarmSchema).safeParse(event.alarms);
+      if (alarms.success) this.listener.onAlarms(alarms.data);
+    }
   }
 
   private handleAutoRetry(event: DaemonEvent): void {

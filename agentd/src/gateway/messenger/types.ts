@@ -28,8 +28,24 @@ export interface MessengerSender {
 export type MessengerAttachment =
   /** `ref` is the adapter's own handle (Telegram `file_id`); only the adapter can resolve it. */
   | { kind: "photo"; ref: string; bytes?: number }
-  | { kind: "voice" }
+  /** A voice memo (Telegram `voice`, OGG Opus). Other audio and round videos are `other`. */
+  | { kind: "voice"; ref: string; durationSeconds?: number; bytes?: number }
   | { kind: "other" };
+
+/** An attachment the adapter can download. */
+export type MessengerDownloadable = Extract<MessengerAttachment, { kind: "photo" | "voice" }>;
+
+/** One command in the messenger's own command menu (Telegram `setMyCommands`). */
+export interface MessengerMenuCommand {
+  name: string;
+  description: string;
+}
+
+/** The menu in one language; no `language` is the default every other language falls back to. */
+export interface MessengerCommandMenu {
+  language?: string;
+  commands: MessengerMenuCommand[];
+}
 
 interface InboundBase {
   /** Unique per platform event; the common layer drops a repeat. */
@@ -109,6 +125,8 @@ export interface MessengerAdapterHost {
   writeCursor(cursor: string): Promise<void>;
   /** One event. The adapter awaits it, so events reach the common layer in platform order. */
   receive(event: MessengerInbound): Promise<void>;
+  /** The commands to list in the platform's command menu, where it has one. */
+  commandMenu(): MessengerCommandMenu[];
 }
 
 export interface MessengerDownload {
@@ -128,5 +146,5 @@ export interface MessengerAdapter {
   /** Acknowledges a button press; `notice` is a short toast where the platform has one. */
   answerButton(callbackId: string, notice?: string): Promise<void>;
   sendTyping(chatId: string): Promise<void>;
-  download(attachment: Extract<MessengerAttachment, { kind: "photo" }>, maxBytes: number): Promise<MessengerDownload>;
+  download(attachment: MessengerDownloadable, maxBytes: number): Promise<MessengerDownload>;
 }

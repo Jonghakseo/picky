@@ -23,6 +23,8 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
         var submit: (PickyAgentSubmission) async throws -> Void
         var cancelMainTurn: (PickyMainTurnCancellationSource) async -> Bool
         var answerQuestion: (String, JSONValue) async -> Error?
+        /// New conversation: whether one was started, with the error the app shows if there is one.
+        var startNewConversation: () async -> (started: Bool, error: String?) = { (false, nil) }
     }
 
     private let host: () -> Host?
@@ -56,7 +58,13 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
                 // The same closure the question panel's own answer button runs,
                 // so the command bookkeeping and the pending-question clear stay
                 // in one place.
-                answerQuestion: { await companion.mainQuestionPanelManager.onAnswer($0, $1) }
+                answerQuestion: { await companion.mainQuestionPanelManager.onAnswer($0, $1) },
+                // The same steps as `picky main-new` (`PickyAppControlResponder`): a reset already
+                // running makes `resetMainAgentSession` return false with no error of its own.
+                startNewConversation: {
+                    if companion.isResettingMainAgentSession { return (false, nil) }
+                    return (await companion.resetMainAgentSession(), companion.directMessageError)
+                }
             )
         })
     }
@@ -93,6 +101,17 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
             throw PickyRemoteHubError(
                 code: PickyRemoteHubErrorCode.failed,
                 message: error.localizedDescription
+            )
+        }
+    }
+
+    func startNewMainConversationFromRemote() async throws {
+        let host = try requireHost()
+        let result = await host.startNewConversation()
+        guard result.started else {
+            throw PickyRemoteHubError(
+                code: PickyRemoteHubErrorCode.failed,
+                message: result.error ?? L10n.t("settings.remote.error.newConversationFailed")
             )
         }
     }

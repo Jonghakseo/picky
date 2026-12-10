@@ -3,8 +3,8 @@
  *
  * It answers the calls the adapter makes the way Telegram documents them
  * (`getMe`, long-polling `getUpdates` with `offset`, `sendMessage`,
- * `editMessageText`, `answerCallbackQuery`, `sendChatAction`, `getFile`, file
- * downloads) and records every call. Failures are queued per method. Nothing
+ * `editMessageText`, `answerCallbackQuery`, `sendChatAction`, `setMyCommands`,
+ * `getFile`, file downloads) and records every call. Failures are queued per method. Nothing
  * here touches the network.
  */
 import type { TelegramFetch, TelegramUpdate } from "../telegram/bot-api.js";
@@ -106,6 +106,12 @@ export class FakeTelegram {
     });
   }
 
+  /** A voice memo from `from`: an OGG file Telegram holds as `fileId`, `duration` seconds long. */
+  voice(from: FakeUser, fileId: string, bytes: Buffer, duration = 4, extra: Record<string, unknown> = {}): number {
+    this.addFile(fileId, `voice/${fileId}.oga`, bytes);
+    return this.message(from, undefined, { voice: { file_id: fileId, duration, mime_type: "audio/ogg", file_size: bytes.byteLength }, ...extra });
+  }
+
   edited(from: FakeUser, text: string): number {
     return this.push({ edited_message: { message_id: this.nextMessageId++, from: { is_bot: false, ...from }, chat: { id: from.id, type: "private" }, date: 0, text } });
   }
@@ -173,6 +179,7 @@ export class FakeTelegram {
       case "editMessageText":
       case "answerCallbackQuery":
       case "sendChatAction":
+      case "setMyCommands":
         return true;
       case "getFile": {
         const file = this.files.get(String(params.file_id));

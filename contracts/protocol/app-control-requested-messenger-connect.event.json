@@ -1,0 +1,9 @@
+{
+  "id": "event-app-control-requested-messenger-connect",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-10T00:00:00.000Z",
+  "type": "appControlRequested",
+  "requestId": "app-control-7",
+  "action": "messengerConnect",
+  "messenger": { "channel": "telegram", "tokenFromClipboard": true }
+}

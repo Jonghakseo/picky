@@ -44,6 +44,13 @@ struct PickyRemoteProtocolTests {
                 #expect(deviceId == "messenger:telegram")
                 #expect(contextId.flatMap(PickyRemoteMainAgentAdapter.validatedContextID) == contextId)
                 #expect(contextId != nil)
+            case ("request-dictation-messenger.json", .request(_, let deviceId, .dictationTranscribe(let filePath, let mime))):
+                // A Telegram voice memo: the transcriber opens the OGG file the gateway saved.
+                #expect(deviceId == "messenger:telegram")
+                #expect(filePath.hasSuffix(".ogg"))
+                #expect(mime == "audio/ogg")
+            case ("request-main-new.json", .request(_, let deviceId, .mainNew)):
+                #expect(deviceId == "messenger:telegram")
             case (let name, .request(_, let deviceId, let request)) where name.hasPrefix("request-"):
                 #expect(Self.requestName(request) == name)
                 // The gateway asks about the Mac for itself, not for a phone.
@@ -66,6 +73,11 @@ struct PickyRemoteProtocolTests {
             case ("messenger-approval.json", .messengerApproval(let channel, let result)):
                 #expect(channel == .telegram)
                 #expect(result == .wrongCode)
+            case ("messenger-owner-link.json", .messengerOwnerLink(let channel, .link(let link))):
+                #expect(channel == .telegram)
+                #expect(link.url.hasPrefix("https://t.me/my_picky_bot?start=pk_"))
+            case ("messenger-owner-link-unavailable.json", .messengerOwnerLink(_, let answer)):
+                #expect(answer == .unavailable(.hasOwner))
             default:
                 Issue.record("\(url.lastPathComponent) decoded into an unexpected case: \(decoded)")
             }
@@ -144,6 +156,7 @@ struct PickyRemoteProtocolTests {
         case .mainSend(_, nil): "request-main-send.json"
         case .mainSend: "request-main-send-messenger.json"
         case .mainAbort: "request-main-abort.json"
+        case .mainNew: "request-main-new.json"
         case .mainAnswer: "request-main-answer.json"
         case .dictationTranscribe: "request-dictation.json"
         case .macPresence: "request-mac-presence.json"

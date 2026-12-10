@@ -19,6 +19,10 @@ struct PickyAppControlResponderTests {
         var pickles: [String: PickyAppControlPickleState] = [:]
         var stopSucceeds = true
         var newConversation: (started: Bool, error: String?) = (true, nil)
+        var messengerOperations: [PickyAppControlMessengerOperation] = []
+        var messengerResult: Result<PickyAppControlMessengerSnapshot, PickyAppControlFailure> = .success(
+            PickyAppControlMessengerSnapshot(channel: "telegram", enabled: false, tokenSaved: false, state: .off)
+        )
         private let replies: AsyncStream<PickyCommandEnvelope>
         private let continuation: AsyncStream<PickyCommandEnvelope>.Continuation
         private(set) var responder: PickyAppControlResponder!
@@ -38,20 +42,28 @@ struct PickyAppControlResponderTests {
                     startNewMainConversation: { [unowned self] in
                         self.calls.append("newMainConversation")
                         return self.newConversation
+                    },
+                    messenger: { [unowned self] in
+                        self.messengerOperations.append($0)
+                        return self.messengerResult
                     }
                 ),
                 send: { [continuation] in continuation.yield($0) }
             )
         }
 
-        func answer(_ action: String, target: String? = nil) async throws -> PickyCommandEnvelope {
+        func answer(_ action: String, target: String? = nil, messenger: [String: Any]? = nil) async throws -> PickyCommandEnvelope {
             var json: [String: Any] = [
                 "id": "event-1", "protocolVersion": "2026-08-25", "timestamp": "2026-11-26T00:00:00.000Z",
                 "type": "appControlRequested", "requestId": "app-control-1", "action": action,
             ]
             json["target"] = target
-            let envelope = try JSONDecoder.pickyAgentProtocolDecoder()
-                .decode(PickyEventEnvelope.self, from: JSONSerialization.data(withJSONObject: json))
+            json["messenger"] = messenger
+            return try await answer(JSONSerialization.data(withJSONObject: json))
+        }
+
+        func answer(_ event: Data) async throws -> PickyCommandEnvelope {
+            let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: event)
             guard case .appControlRequested(let request) = envelope.event else {
                 throw CocoaError(.coderReadCorrupt)
             }
@@ -59,7 +71,7 @@ struct PickyAppControlResponderTests {
             var iterator = replies.makeAsyncIterator()
             let reply = try #require(await iterator.next())
             #expect(reply.type == .completeAppControl)
-            #expect(reply.requestId == "app-control-1")
+            #expect(reply.requestId.map { $0.hasPrefix("app-control-") } == true)
             return reply
         }
     }
@@ -130,5 +142,48 @@ struct PickyAppControlResponderTests {
         let newReply = try await rig.answer("newMainConversation")
         #expect(newReply.errorCode == "APP_CONTROL_FAILED")
         #expect(newReply.errorMessage == "The daemon is not connected.")
+    }
+
+    /// `picky telegram-connect`: the request the daemon sends and the answer the app gives are the shared fixtures.
+    @Test func aMessengerActionAnswersWithTheChannelsSnapshotInTheFixturesShape() async throws {
+        let urls = try fixtureURLs(in: "contracts/protocol")
+        func fixture(_ name: String) throws -> Data { try Data(contentsOf: #require(urls.first { $0.lastPathComponent == name })) }
+        let expected = try #require(
+            JSONSerialization.jsonObject(with: fixture("complete-app-control-messenger.request.json")) as? [String: Any]
+        )
+        let rig = Rig()
+        let decoded = try JSONDecoder.pickyAgentProtocolDecoder()
+            .decode(PickyCommandEnvelope.self, from: fixture("complete-app-control-messenger.request.json"))
+        rig.messengerResult = .success(try #require(decoded.messenger))
+
+        let reply = try await rig.answer(fixture("app-control-requested-messenger-connect.event.json"))
+        #expect(rig.messengerOperations == [.connect(token: nil, fromClipboard: true)])
+        #expect(reply.requestId == expected["requestId"] as? String)
+        #expect(reply.errorCode == nil)
+        let encoded = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder.pickyAgentProtocolEncoder().encode(reply)) as? [String: Any]
+        )
+        #expect((encoded["messenger"] as? NSDictionary) == (expected["messenger"] as? NSDictionary))
+    }
+
+    @Test func eachMessengerActionReachesTheChannelAndABadRequestIsRefusedWithoutIt() async throws {
+        let rig = Rig()
+        _ = try await rig.answer("messengerStatus", messenger: ["channel": "telegram"])
+        _ = try await rig.answer("messengerConnect", messenger: ["channel": "telegram", "token": "123:abc"])
+        _ = try await rig.answer("messengerOwnerLink", messenger: ["channel": "telegram"])
+        _ = try await rig.answer("messengerOff", messenger: ["channel": "telegram"])
+        #expect(rig.messengerOperations == [.status, .connect(token: "123:abc", fromClipboard: false), .ownerLink, .off])
+
+        let both = try await rig.answer("messengerConnect", messenger: ["channel": "telegram", "token": "123:abc", "tokenFromClipboard": true])
+        #expect(both.errorCode == "MESSENGER_TOKEN_SOURCE")
+        #expect(both.errorMessage?.contains("123:abc") == false)
+        #expect(try await rig.answer("messengerStatus", messenger: ["channel": "slack"]).errorCode == "MESSENGER_CHANNEL_UNKNOWN")
+        #expect(try await rig.answer("messengerStatus").errorCode == "APP_CONTROL_MESSENGER_REQUIRED")
+        #expect(rig.messengerOperations.count == 4)
+
+        rig.messengerResult = .failure(PickyAppControlFailure(code: "MESSENGER_NOT_CONFIRMED", message: "The user did not turn Telegram on."))
+        let declined = try await rig.answer("messengerConnect", messenger: ["channel": "telegram", "tokenFromClipboard": true])
+        #expect(declined.errorCode == "MESSENGER_NOT_CONFIRMED")
+        #expect(declined.messenger == nil)
     }
 }

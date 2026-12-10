@@ -23,6 +23,7 @@ function quietListener(): HubLinkListener {
     onMessengerConfig: () => {},
     onMessengerApprove: () => {},
     onMessengerResetOwner: () => {},
+    onMessengerOwnerLink: () => {},
     onConnectionChange: () => {},
   };
 }

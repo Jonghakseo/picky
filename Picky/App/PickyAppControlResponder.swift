@@ -2,10 +2,11 @@
 //  PickyAppControlResponder.swift
 //  Picky
 //
-//  `picky open`, `picky stop`, and `picky main-new` reach the app as
-//  `appControlRequested`. Each one does what the matching control in Picky's
-//  windows does: a clicked `picky://` link, the Stop pill, New conversation.
-//  The answer goes back to the CLI, which is why its messages are plain English.
+//  `picky open`, `picky stop`, `picky main-new`, and `picky telegram-*` reach
+//  the app as `appControlRequested`. Each one does what the matching control in
+//  Picky's windows does: a clicked `picky://` link, the Stop pill, New
+//  conversation, the Telegram row of Hub > Remote access. The answer goes back
+//  to the CLI, which is why its messages are plain English.
 //
 
 import Foundation
@@ -45,7 +46,21 @@ struct PickyAppControlFailure: Error, Equatable {
     let code: String
     let message: String
 
+    static let messengerUnavailable = PickyAppControlFailure(
+        code: "APP_CONTROL_UNAVAILABLE",
+        message: "Remote access is not available in this Picky."
+    )
+
     static let targetForms = "picky://hub, picky://hub/<page>, picky://settings/<section>, picky://inbox/<id>, picky://meeting/<id>, picky://panel/<tab>, or picky://pickle/<session id>"
+}
+
+/// What `picky telegram-*` asks of the Telegram channel. `connect` may carry the bot token, a secret: never log it.
+enum PickyAppControlMessengerOperation: Equatable {
+    case status
+    /// `token` as given, else the clipboard when `fromClipboard`, else the token already saved.
+    case connect(token: String?, fromClipboard: Bool)
+    case ownerLink
+    case off
 }
 
 /// Answers `appControlRequested` with `completeAppControl`: nothing on
@@ -61,6 +76,10 @@ final class PickyAppControlResponder {
         var stopMain: () async -> Bool
         /// New conversation. False when none was started, with the error the app shows if there is one.
         var startNewMainConversation: () async -> (started: Bool, error: String?)
+        /// The Telegram row of Hub > Remote access: the channel's snapshot after the operation, or why it failed.
+        var messenger: (PickyAppControlMessengerOperation) async -> Result<PickyAppControlMessengerSnapshot, PickyAppControlFailure> = { _ in
+            .failure(PickyAppControlFailure.messengerUnavailable)
+        }
     }
 
     private let actions: Actions
@@ -74,7 +93,10 @@ final class PickyAppControlResponder {
     func answer(_ request: PickyAppControlRequest) {
         Task { @MainActor in
             var reply = PickyCommandEnvelope(type: .completeAppControl, requestId: request.requestId)
-            if let failure = await perform(request) {
+            switch await perform(request) {
+            case .success(let snapshot):
+                reply.messenger = snapshot
+            case .failure(let failure):
                 reply.errorCode = failure.code
                 reply.errorMessage = failure.message
             }
@@ -90,32 +112,69 @@ final class PickyAppControlResponder {
         }
     }
 
-    private func perform(_ request: PickyAppControlRequest) async -> PickyAppControlFailure? {
+    /// Success carries the messenger snapshot for a messenger action, nothing for the others.
+    private func perform(_ request: PickyAppControlRequest) async -> Result<PickyAppControlMessengerSnapshot?, PickyAppControlFailure> {
         switch request.action {
         case .open:
-            return open(request.target)
+            return open(request.target).map { .failure($0) } ?? .success(nil)
         case .stopMain:
             guard await actions.stopMain() else {
-                return PickyAppControlFailure(
+                return .failure(PickyAppControlFailure(
                     code: "APP_CONTROL_FAILED",
                     message: "Picky could not stop the main agent."
-                )
+                ))
             }
-            return nil
+            return .success(nil)
         case .newMainConversation:
             let result = await actions.startNewMainConversation()
             guard result.started else {
-                return PickyAppControlFailure(
+                return .failure(PickyAppControlFailure(
                     code: "APP_CONTROL_FAILED",
                     message: result.error ?? "Picky could not start a new main conversation."
-                )
+                ))
             }
-            return nil
+            return .success(nil)
+        case .messengerStatus, .messengerConnect, .messengerOwnerLink, .messengerOff:
+            switch messengerOperation(request) {
+            case .success(let operation):
+                return await actions.messenger(operation).map { Optional($0) }
+            case .failure(let failure):
+                return .failure(failure)
+            }
         case .unknown(let action):
-            return PickyAppControlFailure(
+            return .failure(PickyAppControlFailure(
                 code: "APP_CONTROL_ACTION_UNKNOWN",
                 message: "This version of Picky cannot do \(action). Update Picky and try again."
-            )
+            ))
+        }
+    }
+
+    private func messengerOperation(_ request: PickyAppControlRequest) -> Result<PickyAppControlMessengerOperation, PickyAppControlFailure> {
+        guard let messenger = request.messenger else {
+            return .failure(PickyAppControlFailure(code: "APP_CONTROL_MESSENGER_REQUIRED", message: "Name the messenger channel."))
+        }
+        guard messenger.channel == PickyRemoteMessengerChannel.telegram.rawValue else {
+            return .failure(PickyAppControlFailure(
+                code: "MESSENGER_CHANNEL_UNKNOWN",
+                message: "This version of Picky cannot connect \(messenger.channel). Update Picky and try again."
+            ))
+        }
+        switch request.action {
+        case .messengerConnect:
+            let fromClipboard = messenger.tokenFromClipboard == true
+            if messenger.token != nil, fromClipboard {
+                return .failure(PickyAppControlFailure(
+                    code: "MESSENGER_TOKEN_SOURCE",
+                    message: "Give the token or read it from the clipboard, not both."
+                ))
+            }
+            return .success(.connect(token: messenger.token, fromClipboard: fromClipboard))
+        case .messengerOwnerLink:
+            return .success(.ownerLink)
+        case .messengerOff:
+            return .success(.off)
+        default:
+            return .success(.status)
         }
     }
 

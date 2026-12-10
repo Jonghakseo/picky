@@ -105,6 +105,30 @@ enum PickyRemoteMessengerApprovalResult: String, Decodable, Equatable {
     }
 }
 
+/// Why the gateway made no owner link: the channel already has an owner, or it is not running with a known bot.
+/// An unknown reason from a newer gateway reads as `notConnected`.
+enum PickyRemoteMessengerOwnerLinkUnavailable: String, Decodable, Equatable {
+    case hasOwner
+    case notConnected
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = PickyRemoteMessengerOwnerLinkUnavailable(rawValue: raw) ?? .notConnected
+    }
+}
+
+/// A one-time `https://t.me/<bot>?start=<code>` link: whoever opens it and presses Start becomes the owner.
+struct PickyRemoteMessengerOwnerLink: Decodable, Equatable {
+    var url: String
+    var expiresAt: Date
+}
+
+/// The gateway's answer to `hub.messenger.ownerLink`.
+enum PickyRemoteMessengerOwnerLinkAnswer: Equatable {
+    case link(PickyRemoteMessengerOwnerLink)
+    case unavailable(PickyRemoteMessengerOwnerLinkUnavailable)
+}
+
 // MARK: - Shared payloads
 
 struct PickyRemoteDictationAvailability: Equatable, Codable {
@@ -238,6 +262,8 @@ enum PickyHubToGatewayMessage: Equatable {
     case messengerConfig(PickyRemoteMessengerConfig)
     case messengerApprove(channel: PickyRemoteMessengerChannel, code: String)
     case messengerResetOwner(channel: PickyRemoteMessengerChannel)
+    /// Asks for a one-time owner link (`gateway.messenger.ownerLink`).
+    case messengerOwnerLink(channel: PickyRemoteMessengerChannel)
     case response(PickyRemoteHubResponse)
 
     var type: String {
@@ -254,6 +280,7 @@ enum PickyHubToGatewayMessage: Equatable {
         case .messengerConfig: "hub.messenger.config"
         case .messengerApprove: "hub.messenger.approve"
         case .messengerResetOwner: "hub.messenger.resetOwner"
+        case .messengerOwnerLink: "hub.messenger.ownerLink"
         case .response: "hub.response"
         }
     }
@@ -340,6 +367,8 @@ extension PickyHubToGatewayMessage: Codable {
             )
         case "hub.messenger.resetOwner":
             self = .messengerResetOwner(channel: try container.decode(PickyRemoteMessengerChannel.self, forKey: .channel))
+        case "hub.messenger.ownerLink":
+            self = .messengerOwnerLink(channel: try container.decode(PickyRemoteMessengerChannel.self, forKey: .channel))
         case "hub.response":
             let requestId = try container.decode(String.self, forKey: .requestId)
             if try container.decode(Bool.self, forKey: .ok) {
@@ -397,7 +426,7 @@ extension PickyHubToGatewayMessage: Codable {
         case .messengerApprove(let channel, let code):
             try container.encode(channel, forKey: .channel)
             try container.encode(code, forKey: .code)
-        case .messengerResetOwner(let channel):
+        case .messengerResetOwner(let channel), .messengerOwnerLink(let channel):
             try container.encode(channel, forKey: .channel)
         case .response(.ok(let requestId, let data)):
             try container.encode(requestId, forKey: .requestId)
@@ -421,6 +450,8 @@ enum PickyRemoteHubRequest: Equatable {
     case mainAbort
     case mainAnswer(requestId: String, value: JSONValue)
     case dictationTranscribe(filePath: String, mime: String)
+    /// Starts a new main conversation, as the app's New conversation control does (a messenger's `/new`).
+    case mainNew
     /// Whether someone is using this Mac, asked by the gateway itself before a Pickle push.
     case macPresence
 }
@@ -441,6 +472,8 @@ extension PickyRemoteHubRequest: Decodable {
             )
         case "main.abort":
             self = .mainAbort
+        case "main.new":
+            self = .mainNew
         case "main.answer":
             self = .mainAnswer(
                 requestId: try container.decode(String.self, forKey: .requestId),
@@ -480,6 +513,7 @@ enum PickyGatewayToHubMessage: Equatable {
     case request(requestId: String, deviceId: String?, request: PickyRemoteHubRequest)
     case messengerStatus(PickyRemoteMessengerStatus)
     case messengerApproval(channel: PickyRemoteMessengerChannel, result: PickyRemoteMessengerApprovalResult)
+    case messengerOwnerLink(channel: PickyRemoteMessengerChannel, answer: PickyRemoteMessengerOwnerLinkAnswer)
 }
 
 extension PickyGatewayToHubMessage: Decodable {
@@ -487,7 +521,7 @@ extension PickyGatewayToHubMessage: Decodable {
         case type, protocolVersion, version, port
         case code, expiresAt, url, reason, deviceName
         case devices, requestId, deviceId, request
-        case status, channel, result
+        case status, channel, result, link, unavailable
     }
 
     init(from decoder: Decoder) throws {
@@ -528,6 +562,16 @@ extension PickyGatewayToHubMessage: Decodable {
                 channel: try container.decode(PickyRemoteMessengerChannel.self, forKey: .channel),
                 result: try container.decode(PickyRemoteMessengerApprovalResult.self, forKey: .result)
             )
+        case "gateway.messenger.ownerLink":
+            let channel = try container.decode(PickyRemoteMessengerChannel.self, forKey: .channel)
+            if let link = try container.decodeIfPresent(PickyRemoteMessengerOwnerLink.self, forKey: .link) {
+                self = .messengerOwnerLink(channel: channel, answer: .link(link))
+            } else {
+                self = .messengerOwnerLink(
+                    channel: channel,
+                    answer: .unavailable(try container.decode(PickyRemoteMessengerOwnerLinkUnavailable.self, forKey: .unavailable))
+                )
+            }
         default:
             throw DecodingError.dataCorrupted(.init(
                 codingPath: decoder.codingPath,

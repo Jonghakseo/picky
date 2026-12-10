@@ -50,6 +50,8 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         self.quitCommands = quitCommands
         super.init()
         contextMenu.delegate = self
+        // Items keep the enabled state they are built with (the quit choices wait while the background Host stops).
+        contextMenu.autoenablesItems = false
         createStatusItem()
         themeCancellable = NotificationCenter.default.publisher(for: .pickyThemeDidChange)
             .sink { [weak self] _ in
@@ -198,6 +200,8 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
             let menuItem = NSMenuItem(title: L10n.t(item.titleKey), action: #selector(performQuitItem(_:)), keyEquivalent: index == 0 ? "q" : "")
             menuItem.target = self
             menuItem.representedObject = item.rawValue
+            // Stopping or restarting the background Host takes a few seconds; the quit choices wait for it.
+            menuItem.isEnabled = !quitCommands.isBusy
             contextMenu.addItem(menuItem)
         }
     }

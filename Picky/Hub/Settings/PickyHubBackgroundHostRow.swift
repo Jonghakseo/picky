@@ -137,6 +137,9 @@ struct PickyHubBackgroundHostRow: View {
                 note(Text(l10n: "settings.general.backgroundHost.restartNote"), color: PickyHubTheme.Colors.textSecondary)
             }
         }
+        if controller.stopFailed {
+            note(Text(l10n: "hub.menu.stopBackgroundFailed.title"), color: PickyHubTheme.Colors.danger)
+        }
         if let error = controller.lastError {
             note(Text(L10n.t("settings.general.backgroundHost.error", error)), color: PickyHubTheme.Colors.danger)
         }
@@ -151,7 +154,8 @@ struct PickyHubBackgroundHostRow: View {
     }
 
     private func hasFollowUp(_ presentation: PickyBackgroundHostRowPresentation) -> Bool {
-        presentation.statusKey != nil || presentation.showsOpenLoginItems || presentation.showsRestart || controller.lastError != nil
+        presentation.statusKey != nil || presentation.showsOpenLoginItems || presentation.showsRestart
+            || controller.lastError != nil || controller.stopFailed
     }
 
     private func change(to isOn: Bool, presentation: PickyBackgroundHostRowPresentation) {

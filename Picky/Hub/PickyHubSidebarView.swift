@@ -269,7 +269,10 @@ struct PickyHubSidebarFooter: View {
                     systemImage: requiresRestart ? "arrow.clockwise" : "power",
                     title: LocalizedStringKey(requiresRestart ? "common.restart" : "common.quit"),
                     foreground: requiresRestart ? PickyHubTheme.Colors.warning : PickyHubTheme.Colors.danger.opacity(0.85),
-                    focusID: "quit"
+                    focusID: "quit",
+                    // Stopping or restarting the background Host takes a few seconds; the quit choices wait for it.
+                    isEnabled: !backgroundHost.isBusy,
+                    isBusy: backgroundHost.isBusy
                 ) {
                     isQuitConfirmationPresented = true
                 }

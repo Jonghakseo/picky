@@ -31,6 +31,8 @@ protocol PickyBackgroundHostLink: AnyObject {
     /// (`stopHost`, exit 0, so launchd does not start it again either), and waits until it is gone. True when no Host of this
     /// app is left running.
     func stopBackgroundHost() async -> Bool
+    /// Lets go of the Host without stopping it, so the launcher's watch does not start it again.
+    func stop()
     /// Attaches again, waking the Host through launchd.
     func start()
     /// For the rest of this run the Host is the app's own child.
@@ -102,7 +104,10 @@ final class PickyBackgroundHostController: ObservableObject {
     @Published private(set) var hostRunsInBackground = false
     /// A turn-off or restart is waiting for the Host.
     @Published private(set) var isBusy = false
+    /// A registration macOS refused.
     @Published private(set) var lastError: String?
+    /// The background Host did not stop when turning off or restarting asked it to.
+    @Published private(set) var stopFailed = false
     /// True once the launcher asked for this run's mode. Until a launcher can attach to a
     /// background Host, the switch stays hidden: turning it on would register a Host the app
     /// never uses.
@@ -170,6 +175,14 @@ final class PickyBackgroundHostController: ObservableObject {
         hostRunsInBackground = false
     }
 
+    /// The switch is on, but this run's Host still ends with the app and a restart would move it to launchd.
+    /// The quit button then reads Restart (`PickyRestartRequirement`).
+    var needsRestartToRunInBackground: Bool {
+        PickyBackgroundHostRestartPolicy.needsRestart(
+            settingEnabled: isEnabled, availability: availability, agentStatus: agentStatus, hostRunsInBackground: hostRunsInBackground
+        )
+    }
+
     /// At launch: a release whose setting is off removes a registration left from an
     /// earlier run, so launchd never starts a Host the user turned off.
     func applyLaunchPolicy() {
@@ -212,6 +225,7 @@ final class PickyBackgroundHostController: ObservableObject {
     func setEnabled(_ enabled: Bool) async {
         guard isAvailable, !isBusy, enabled != isEnabled else { return }
         lastError = nil
+        stopFailed = false
         if enabled {
             do {
                 try service.register()
@@ -226,16 +240,17 @@ final class PickyBackgroundHostController: ObservableObject {
         defer { isBusy = false }
         save(enabled: false)
         let wasBackground = hostRunsInBackground
-        if wasBackground, await host?.stopBackgroundHost() == false {
-            lastError = L10n.t("hub.menu.stopBackgroundFailed.title")
-        }
-        hostRunsInBackground = false
+        // Let go first (the launcher's watch would start the Host again), then remove the agent before the slow stop: if
+        // Picky ends during the stop, launchd still never starts a Host the user turned off.
+        if wasBackground { host?.stop() }
         do {
             if service.status != .notRegistered { try service.unregister() }
         } catch {
             lastError = error.localizedDescription
         }
         refresh()
+        if wasBackground, await host?.stopBackgroundHost() == false { stopFailed = true }
+        hostRunsInBackground = false
         // The rest of this run starts the Host as the app's child; later runs choose it from the setting.
         if wasBackground { host?.continueAsAppChild() }
     }
@@ -247,10 +262,9 @@ final class PickyBackgroundHostController: ObservableObject {
         isBusy = true
         defer { isBusy = false }
         lastError = nil
+        stopFailed = false
         guard let host else { return }
-        if await host.stopBackgroundHost() == false {
-            lastError = L10n.t("hub.menu.stopBackgroundFailed.title")
-        }
+        if await host.stopBackgroundHost() == false { stopFailed = true }
         // The launcher attaches again: no Host runs, so it wakes the LaunchAgent (or runs its own if launchd will not).
         host.start()
     }
@@ -259,7 +273,7 @@ final class PickyBackgroundHostController: ObservableObject {
     /// running. True when nothing is left running (also when this run's Host ends with
     /// the app anyway); false when the Host did not stop in time.
     func stopBackgroundHostForQuit() async -> Bool {
-        guard hostRunsInBackground, let host else { return true }
+        guard hostRunsInBackground, !isBusy, let host else { return true }
         isBusy = true
         defer { isBusy = false }
         return await host.stopBackgroundHost()

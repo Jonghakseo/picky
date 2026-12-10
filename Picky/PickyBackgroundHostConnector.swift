@@ -140,6 +140,8 @@ final class PickyBackgroundHostConnector {
         var holderGrace: TimeInterval = 3
         /// The same for a Host launchd starts, whose exit the app does not see: from the wake on.
         var launchAgentHolderGrace: TimeInterval = 10
+        /// How long a stop waits for a Host launchd may start again: its throttle after an unsuccessful exit is 10 s.
+        var launchAgentRespawnWait: TimeInterval = 11
     }
 
     let appSupportRoot: URL
@@ -325,11 +327,25 @@ final class PickyBackgroundHostConnector {
 
     /// Lets go of the attached Host and stops it: `stopHost` with its run id, then signals after the grace. True when this
     /// app's Host is gone (or none ran).
+    ///
+    /// A Host launchd runs may not have written its connection file yet (just woken), or may be about to come back (it
+    /// crashed, and KeepAlive starts it again after its 10 s throttle). With the LaunchAgent, a Host only in `host.pid` is
+    /// signalled (SIGTERM is the Host's `stopHost`: exit 0, which launchd leaves stopped), and when none runs the stop waits
+    /// out the throttle for one to show.
     func stopRunningHost() async -> Bool {
         stopWatching()
-        guard let record = readRecord(), record.token == token, processes.isRunningHost(pid: record.pid) else { return true }
-        await stopper.stop(record)
-        return !processes.isAlive(pid: record.pid)
+        let deadline = Date().addingTimeInterval(wakeLaunchAgent == nil ? 0 : timing.launchAgentRespawnWait)
+        repeat {
+            if let record = readRecord(), record.token == token, processes.isRunningHost(pid: record.pid) {
+                await stopper.stop(record)
+                return !processes.isAlive(pid: record.pid)
+            }
+            if wakeLaunchAgent != nil, let pid = hostPidFilePid(), processes.isRunningHost(pid: pid) {
+                return await stopper.signal(pid: pid)
+            }
+            guard Date() < deadline, !Task.isCancelled else { return true }
+            await sleep(timing.readinessPollInterval)
+        } while true
     }
 
     /// Calls `onLost` once, when the attached Host's process is gone. Replaces an earlier watch.
@@ -368,6 +384,12 @@ final class PickyBackgroundHostConnector {
             if !waitSynchronously(whileAlive: group, seconds: timing.stopGrace) { processes.signal(processGroup: group, SIGKILL) }
             startingProcessGroup = nil
         }
+        // A Host launchd started that has not written its connection file yet.
+        if readRecord() == nil, wakeLaunchAgent != nil, let pid = hostPidFilePid(), processes.isRunningHost(pid: pid) {
+            processes.signal(pid: pid, SIGTERM)
+            if !waitSynchronously(whileAlive: pid, seconds: timing.stopGrace) { processes.signal(pid: pid, SIGKILL) }
+            return
+        }
         // Only this app's Host: another Picky's (another token) and a pid that is no Host now are left alone.
         guard let record = readRecord(), record.token == token, processes.isRunningHost(pid: record.pid) else { return }
         pickyBackgroundHostLog("stopping host before relaunch pid=\(record.pid)")
@@ -397,10 +419,13 @@ final class PickyBackgroundHostConnector {
     /// `<support>/Host/host.pid` names a live Host process (agentd's lock): a Host that took the folder and has not written its
     /// connection file yet.
     private func hostPidFileNamesRunningHost() -> Bool {
+        hostPidFilePid().map(processes.isRunningHost(pid:)) ?? false
+    }
+
+    private func hostPidFilePid() -> Int32? {
         let url = appSupportRoot.appendingPathComponent("Host/host.pid")
-        guard let text = fileManager.contents(atPath: url.path).flatMap({ String(data: $0, encoding: .utf8) }),
-              let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
-        return processes.isRunningHost(pid: pid)
+        guard let text = fileManager.contents(atPath: url.path).flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
+        return Int32(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private func readRecord() -> PickyHostConnectionRecord? {
@@ -419,6 +444,13 @@ struct PickyRunningHostStopper {
     func stop(_ record: PickyHostConnectionRecord) async {
         try? await querier.stop(endpoint: record.endpoint, token: record.token, runId: record.hostRunId)
         await waitForExit(pid: record.pid)
+    }
+
+    /// A Host that cannot be asked yet (no connection file): SIGTERM, which the Host handles as `stopHost`. True once it is gone.
+    func signal(pid: Int32) async -> Bool {
+        processes.signal(pid: pid, SIGTERM)
+        await waitForExit(pid: pid)
+        return !processes.isAlive(pid: pid)
     }
 
     /// Escalates only when the Host outlived its grace. A cancelled wait (the app is quitting) just stops waiting: the Host was

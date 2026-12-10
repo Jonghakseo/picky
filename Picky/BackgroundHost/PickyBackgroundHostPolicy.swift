@@ -79,3 +79,18 @@ enum PickyBackgroundHostWakeAction: Equatable {
         }
     }
 }
+
+/// Whether a restart would move this run's Host to launchd: the switch is on in a release, macOS would run the agent, and this
+/// run's Host is still the app's child (it started before the switch was turned on, it fell back, or the switch was turned
+/// off and on again). Waiting for approval is no reason: a restart would not change it.
+enum PickyBackgroundHostRestartPolicy {
+    static func needsRestart(
+        settingEnabled: Bool,
+        availability: PickyBackgroundHostAvailability,
+        agentStatus: PickyBackgroundHostAgentStatus,
+        hostRunsInBackground: Bool
+    ) -> Bool {
+        guard settingEnabled, availability == .available, !hostRunsInBackground else { return false }
+        return agentStatus == .enabled || agentStatus == .notRegistered
+    }
+}

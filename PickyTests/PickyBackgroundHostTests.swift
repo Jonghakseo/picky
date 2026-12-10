@@ -179,6 +179,7 @@ private struct Harness {
         timing.watchInterval = 0.01
         timing.holderGrace = 0.05
         timing.launchAgentHolderGrace = 0.05
+        timing.launchAgentRespawnWait = 0.3
         let port = port
         let connector = PickyBackgroundHostConnector(
             appSupportRoot: fixture.root,
@@ -986,5 +987,37 @@ struct PickyLaunchAgentHostLauncherTests {
         try await Task.sleep(nanoseconds: 100_000_000)
         #expect(harness.launcher.state == .stopped)
         #expect(harness.spawner.spawns.isEmpty)
+    }
+
+    @Test func stoppingWaitsForAHostLaunchdIsStartingAndStopsItThroughItsPidFile() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        harness.launcher.useLaunchAgent { .starting }
+        // launchd started a Host that took the folder but has not written its connection file.
+        let hostDir = fixture.root.appendingPathComponent("Host", isDirectory: true)
+        try FileManager.default.createDirectory(at: hostDir, withIntermediateDirectories: true)
+        try "8200\n".write(to: hostDir.appendingPathComponent("host.pid"), atomically: true, encoding: .utf8)
+        harness.processes.alive = [8200]
+
+        #expect(await harness.launcher.stopBackgroundHost())
+        #expect(harness.processes.signals.first.map { [$0.pid, $0.signal] } == [8200, SIGTERM])
+        #expect(!harness.processes.alive.contains(8200))
+    }
+
+    @Test func stoppingRightAfterACrashWaitsForTheHostLaunchdStartsAgain() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        harness.launcher.useLaunchAgent { .starting }
+        harness.querier.onStop = { [processes = harness.processes] _ in processes.alive.remove(8300) }
+        // No Host now; launchd brings one back a moment later (KeepAlive after the crash).
+        Task { [processes = harness.processes, querier = harness.querier] in
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            processes.alive.insert(8300)
+            querier.statuses[19100] = fixture.status(pid: 8300)
+            try? fixture.writeRecord(pid: 8300, port: 19100)
+        }
+
+        #expect(await harness.launcher.stopBackgroundHost())
+        #expect(harness.querier.stopRunIds == ["run-8300"])
     }
 }

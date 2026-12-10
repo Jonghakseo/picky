@@ -73,7 +73,11 @@ final class PickyQuitCommands {
         PickyQuitMenuItem.items(requiresRestart: requiresRestart, hostRunsInBackground: backgroundHost.hostRunsInBackground)
     }
 
+    /// While the background Host is being stopped or restarted, the quit choices wait.
+    var isBusy: Bool { backgroundHost.isBusy }
+
     func perform(_ item: PickyQuitMenuItem) {
+        guard !backgroundHost.isBusy else { return }
         switch item {
         case .quit, .quitKeepingBackground:
             terminate()

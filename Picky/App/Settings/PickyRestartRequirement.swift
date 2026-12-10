@@ -12,9 +12,6 @@ import Foundation
 
 struct PickyAppliedRestartSettingsSnapshot: Equatable {
     var piCodingAgentDirPath: String
-    /// `backgroundHost.enabled` as this run started. Turning it on moves the Host to
-    /// launchd at the next start; turning it off applies at once.
-    var backgroundHostEnabled = false
 }
 
 struct PickyRestartRequirement: Equatable {
@@ -45,8 +42,7 @@ enum PickyRestartRequirementDetector {
             fileManager: fileManager
         )
         return PickyAppliedRestartSettingsSnapshot(
-            piCodingAgentDirPath: standardizedPath(resolved.codingAgentDirURL.path),
-            backgroundHostEnabled: settings.backgroundHost.enabled
+            piCodingAgentDirPath: standardizedPath(resolved.codingAgentDirURL.path)
         )
     }
 
@@ -71,10 +67,6 @@ enum PickyRestartRequirementDetector {
                 appliedPath: snapshot.piCodingAgentDirPath
             ))
         }
-        if desired.backgroundHostEnabled, !snapshot.backgroundHostEnabled {
-            reasons.append(.backgroundHostTurnedOn)
-        }
-
         return PickyRestartRequirement(reasons: reasons)
     }
 
@@ -92,8 +84,15 @@ enum PickyRestartSettingsSnapshotStore {
         appliedSnapshot = PickyRestartRequirementDetector.snapshot(from: settings)
     }
 
+    /// Whether a restart would move this run's Host to launchd. The settings alone cannot tell: the run may have fallen back
+    /// to an app-child Host, or the switch may have been turned off and on again. The app sets it to its
+    /// `PickyBackgroundHostController.needsRestartToRunInBackground`.
+    static var backgroundHostNeedsRestart: () -> Bool = { false }
+
     static func requirement(for settings: PickySettings) -> PickyRestartRequirement {
         let snapshot = appliedSnapshot ?? PickyRestartRequirementDetector.snapshot(from: settings)
-        return PickyRestartRequirementDetector.requirement(for: settings, applied: snapshot)
+        var requirement = PickyRestartRequirementDetector.requirement(for: settings, applied: snapshot)
+        if backgroundHostNeedsRestart() { requirement.reasons.append(.backgroundHostTurnedOn) }
+        return requirement
     }
 }

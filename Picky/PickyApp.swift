@@ -141,6 +141,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         let launcher = PickyAgentDaemonLauncher(configuration: daemonConfiguration)
         let backgroundHost = backgroundHostController
         backgroundHost.connect(launcher)
+        PickyRestartSettingsSnapshotStore.backgroundHostNeedsRestart = { [weak backgroundHost] in
+            backgroundHost?.needsRestartToRunInBackground ?? false
+        }
         // A token file that cannot be written leaves the launcher in appChild whatever the mode said.
         if launcher.hostLifetime == .appChild { backgroundHost.hostFellBackToAppChild() }
         launcher.onContinueAsAppChild = { [weak backgroundHost] in backgroundHost?.hostFellBackToAppChild() }

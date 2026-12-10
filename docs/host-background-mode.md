@@ -197,12 +197,14 @@ plist의 키와 이유:
 
 | 행동 | 결과 |
 |---|---|
-| 설정 > 일반 "Picky를 종료해도 계속 실행" 켜기 | 바로 등록한다(macOS 알림·승인이 스위치 옆에서 나온다). 이번 실행의 Host는 앱 자식 그대로라 일하던 것이 끊기지 않고, 다음 시작부터 launchd Host를 쓴다. 그때까지 `PickyRestartRequirement`의 `backgroundHostTurnedOn` 때문에 종료 버튼이 **재시작**이 되고, 행은 "다음에 Picky를 시작할 때부터 적용돼요"를 보인다. 등록 시 RunAtLoad로 뜬 Host는 이미 Host가 있으니 종료 코드 0으로 끝난다(계약 3절) |
-| 끄기 | 이번 실행의 Host가 백그라운드면 확인 뒤 **런처를 먼저 놓고**(U2 런처는 1초마다 Host를 보다 사라지면 다시 띄운다) `stopHost { runId }`를 보내 끝나기를 기다린 다음(`PickyRunningHostStopper`: 5초 뒤 SIGTERM, 다시 2초 뒤 SIGKILL) 등록을 해제한다. 순서가 반대면 해제 중에 launchd가 Host를 되살릴 수 있다. 그다음 런처는 그 실행의 남은 동안 앱 자식 Host를 띄운다(`continueAsAppChild`) |
+| 설정 > 일반 "Picky를 종료해도 계속 실행" 켜기 | 바로 등록한다(macOS 알림·승인이 스위치 옆에서 나온다). 이번 실행의 Host는 앱 자식 그대로라 일하던 것이 끊기지 않고, 다음 시작부터 launchd Host를 쓴다. 그때까지 종료 버튼이 **재시작**이 되고(`PickyRestartRequirement`의 `backgroundHostTurnedOn`), 행은 "다음에 Picky를 시작할 때부터 적용돼요"를 보인다. 재시작이 필요한지는 설정값이 아니라 이번 실행의 실제 상태로 정한다(`PickyBackgroundHostRestartPolicy`): 스위치가 켜져 있고, macOS가 agent를 돌려 줄 수 있고(승인 대기는 재시작해도 그대로라 뺀다), 이번 실행의 Host가 앱 자식일 때다. 그래서 껐다 다시 켰을 때와 앱 자식으로 물러난 실행에서도 **재시작**이 나온다. 등록 시 RunAtLoad로 뜬 Host는 이미 Host가 있으니 종료 코드 0으로 끝난다(계약 3절) |
+| 끄기 | 이번 실행의 Host가 백그라운드면 확인 뒤 **런처를 먼저 놓고**(U2 런처는 1초마다 Host를 보다 사라지면 다시 띄운다), 등록을 해제한 다음 `stopHost { runId }`를 보내 끝나기를 기다린다(`PickyRunningHostStopper`: 5초 뒤 SIGTERM, 다시 2초 뒤 SIGKILL). 해제를 느린 멈춤보다 먼저 하므로, 그사이 Picky가 끝나도 launchd가 사용자가 끈 Host를 다음 로그인에 띄우지 않는다. 그다음 런처는 그 실행의 남은 동안 앱 자식 Host를 띄운다(`continueAsAppChild`). Host가 멈추지 않으면 행에 "백그라운드 작업을 멈추지 못했어요"를 따로 보인다(등록 오류 문구와 섞지 않는다) |
 | 백그라운드 작업 다시 시작 | 확인 뒤 같은 순서로 멈추고 런처를 다시 시작한다. Host가 없으니 런처가 LaunchAgent를 깨운다(대개 kickstart). Pi 폴더처럼 Host·primary가 시작할 때만 읽는 설정을 반영한다(계약 5절) |
-| 메뉴 막대·Hub 사이드바의 종료 | 이번 실행의 Host가 백그라운드면 둘로 나뉜다. "Picky 종료"는 Host를 남기고, "백그라운드 작업까지 종료"는 런처를 놓고 `stopHost` 뒤 종료한다. Host가 멈추지 않으면 Picky를 닫지 않고 그렇다고 알린다. 재시작이 필요하면 그 사이에 **재시작**이 더해지고, 재시작은 Host를 먼저 내린 뒤 다시 연다(설정 화면 위쪽의 재시작 안내도 같은 길). "Picky 종료"는 재시작이 필요할 때도 남는다(계약 5절: 백그라운드 Host를 자동으로 내리지 않는다) |
+| 메뉴 막대·Hub 사이드바의 종료 | 이번 실행의 Host가 백그라운드면 둘로 나뉜다. "Picky 종료"는 Host를 남기고, "백그라운드 작업까지 종료"는 런처를 놓고 `stopHost` 뒤 종료한다. Host가 멈추지 않으면 Picky를 닫지 않고 그렇다고 알린다. 끄기·다시 시작·이 종료가 Host를 멈추는 동안(수 초)은 메뉴 막대와 사이드바의 종료 항목이 꺼진다. 다시 시작 도중의 종료가 launchd가 막 다시 띄운 Host를 남기지 않게 하려는 것이다. 재시작이 필요하면 그 사이에 **재시작**이 더해지고, 재시작은 Host를 먼저 내린 뒤 다시 연다(설정 화면 위쪽의 재시작 안내도 같은 길). "Picky 종료"는 재시작이 필요할 때도 남는다(계약 5절: 백그라운드 Host를 자동으로 내리지 않는다) |
 | 앱 시작 때 설정이 꺼져 있는데 등록이 남아 있음 | 해제한다(`applyLaunchPolicy`). 사용자가 끈 Host를 launchd가 띄우지 않게. `PICKY_BACKGROUND_HOST`가 있으면 그 실행만 정하고 등록은 건드리지 않는다 |
 | 시스템 설정 > 로그인 항목에서 Picky를 끔 | 상태가 `requiresApproval`이 되고, 다음 실행은 앱 자식 Host. 행이 이유와 **로그인 항목 열기**를 보인다 |
+
+**launchd가 띄우는 중이거나 다시 띄울 Host.** 멈출 때(`PickyBackgroundHostConnector.stopRunningHost`) 연결 파일에 Host가 없어도, LaunchAgent를 쓰는 실행이면 두 경우를 더 본다. 막 깨워 아직 연결 파일을 쓰지 않은 Host는 `Host/host.pid`로 찾아 SIGTERM을 보낸다(Host가 `stopHost`와 같이 처리하고 0으로 끝나 launchd가 다시 띄우지 않는다). Host가 아예 없으면(크래시 직후) launchd가 KeepAlive로 다시 띄울 수 있으므로 throttle(10초)을 넘는 11초 동안 나타나는 Host를 기다렸다가 멈춘다. 업데이트 직전의 정지도 `host.pid`만 있는 Host를 멈춘다.
 
 Sparkle 업데이트 직전은 U2의 `stopHostAndWaitForExit`(SIGTERM, 종료 코드 0이라 launchd가 다시 띄우지 않음) 그대로다. 새 앱이 켜지면 Host가 없으니 LaunchAgent를 깨운다. U4가 이 자리를 교체로 바꾼다.
 

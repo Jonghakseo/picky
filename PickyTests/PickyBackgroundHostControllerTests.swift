@@ -22,6 +22,8 @@ private final class FakeHostAgent: PickyBackgroundHostAgentService {
     var hostRunning = false
     /// False for a Host that does not stop in time.
     var stopSucceeds = true
+    /// How long the Host takes to stop.
+    var stopDelay: TimeInterval = 0
     var failure: Error?
     var startFailure: Error?
     var events: [String] = []
@@ -65,11 +67,13 @@ private final class FakeLauncher: PickyBackgroundHostLink {
     func stopBackgroundHost() async -> Bool {
         guard let agent else { return true }
         agent.events.append("stopHost")
+        if agent.stopDelay > 0 { try? await Task.sleep(nanoseconds: UInt64(agent.stopDelay * 1_000_000_000)) }
         guard agent.stopSucceeds else { return false }
         agent.hostRunning = false
         return true
     }
 
+    func stop() { agent?.events.append("letGo") }
     func start() { agent?.events.append("attach") }
     func continueAsAppChild() { agent?.events.append("appChild") }
 }
@@ -212,11 +216,35 @@ struct PickyBackgroundHostControllerTests {
         #expect(!controller.hostRunsInBackground)
         #expect(PickyQuitCommands(backgroundHost: controller).items(requiresRestart: false) == [.quit])
 
-        var settings = PickySettings.defaults(seedDefaultWorkspace: false)
-        let applied = PickyRestartRequirementDetector.snapshot(from: settings)
-        settings.backgroundHost.enabled = true
-        let requirement = PickyRestartRequirementDetector.requirement(for: settings, applied: applied)
-        #expect(requirement.reasons == [.backgroundHostTurnedOn])
+        // The quit button reads Restart: a restart moves the Host to launchd.
+        #expect(controller.needsRestartToRunInBackground)
+    }
+
+    @Test func aRestartIsOfferedWheneverItWouldMoveThisRunsHostToLaunchd() async {
+        // Turned off and on again while the Host ran in the background: this run's Host is the app's child now.
+        let agent = FakeHostAgent(status: .enabled)
+        agent.hostRunning = true
+        let controller = makeController(agent, isEnabled: true)
+        _ = controller.resolveLaunchMode()
+        #expect(!controller.needsRestartToRunInBackground)
+        await controller.setEnabled(false)
+        #expect(!controller.needsRestartToRunInBackground)
+        await controller.setEnabled(true)
+        #expect(controller.needsRestartToRunInBackground)
+
+        // A run that fell back, with launchd able to run the agent next time.
+        let fellBack = makeController(FakeHostAgent(status: .enabled), isEnabled: true)
+        _ = fellBack.resolveLaunchMode()
+        fellBack.hostFellBackToAppChild()
+        #expect(fellBack.needsRestartToRunInBackground)
+
+        // Waiting for approval: a restart would not change anything.
+        #expect(!PickyBackgroundHostRestartPolicy.needsRestart(
+            settingEnabled: true, availability: .available, agentStatus: .requiresApproval, hostRunsInBackground: false
+        ))
+        #expect(!PickyBackgroundHostRestartPolicy.needsRestart(
+            settingEnabled: true, availability: .developmentBuild, agentStatus: .enabled, hostRunsInBackground: false
+        ))
     }
 
     @Test func aRegistrationMacOSRefusesLeavesTheSwitchOff() async {
@@ -242,13 +270,25 @@ struct PickyBackgroundHostControllerTests {
 
         await controller.setEnabled(false)
 
-        // stopHost ends with exit 0, so launchd does not start it again while the agent is removed.
-        #expect(agent.events == ["stopHost", "unregister", "appChild"])
+        // Let go of it, remove the agent before the slow stop (so a Picky that ends meanwhile leaves nothing registered),
+        // stop it, then run an app-child Host for the rest of this run.
+        #expect(agent.events == ["letGo", "unregister", "stopHost", "appChild"])
         #expect(!agent.hostRunning)
         #expect(saved == [false])
         #expect(!controller.hostRunsInBackground)
         #expect(controller.agentStatus == .notRegistered)
         #expect(PickyQuitCommands(backgroundHost: controller).items(requiresRestart: false) == [.quit])
+    }
+
+    @Test func aHostThatWillNotStopIsReportedApartFromRegistrationErrors() async {
+        let agent = FakeHostAgent(status: .enabled)
+        agent.stopSucceeds = false
+        let controller = makeController(agent, isEnabled: true)
+        _ = controller.resolveLaunchMode()
+        await controller.setEnabled(false)
+        #expect(controller.stopFailed)
+        #expect(controller.lastError == nil)
+        #expect(!controller.isEnabled)
     }
 
     @Test func aFallbackToTheAppsOwnHostEndsTheBackgroundQuitChoices() {
@@ -294,6 +334,7 @@ struct PickyBackgroundHostControllerTests {
 
         #expect(agent.events == ["stopHost", "attach"])
         #expect(controller.lastError == nil)
+        #expect(!controller.stopFailed)
     }
 
     @Test func quitChoicesLeaveOrStopTheBackgroundHost() async throws {
@@ -324,6 +365,25 @@ struct PickyBackgroundHostControllerTests {
         commands.perform(.restart)
         try await waitUntil { relaunched == 1 }
         #expect(agent.events == ["stopHost", "stopHost"])
+    }
+
+    @Test func quitChoicesWaitWhileTheBackgroundHostIsRestarting() async throws {
+        let agent = FakeHostAgent(status: .enabled)
+        agent.stopDelay = 0.3
+        let controller = makeController(agent, isEnabled: true)
+        _ = controller.resolveLaunchMode()
+        var terminated = 0
+        let commands = PickyQuitCommands(backgroundHost: controller, terminate: { terminated += 1 }, relaunch: {})
+
+        let restart = Task { await controller.restartHost() }
+        try await waitUntil { controller.isBusy }
+        #expect(commands.isBusy)
+        // Neither quit acts mid-restart: one would leave the Host launchd is about to start again.
+        commands.perform(.quitStoppingBackground)
+        commands.perform(.quitKeepingBackground)
+        await restart.value
+        #expect(terminated == 0)
+        #expect(agent.events == ["stopHost", "attach"])
     }
 
     @Test func aHostThatDoesNotStopKeepsPickyOpenAndSaysSo() async throws {

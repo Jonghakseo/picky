@@ -80676,22 +80676,6 @@
         }
       }
     },
-    "hud.review.overall.placeholder": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Overall comment (optional)"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "전체 의견 (선택)"
-          }
-        }
-      }
-    },
     "daemonHealth.action.switchNow": {
       "localizations": {
         "en": {

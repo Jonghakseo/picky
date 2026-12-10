@@ -132,8 +132,16 @@ describe("AcceptedWork", () => {
 });
 
 describe("lingering daemons", () => {
-  it("keeps only drops whose process still runs a daemon, and stops one that does not end by itself in time", async () => {
-    const { lingeringEntries, settleLingering } = await import("./lingering-daemons.js");
+  it("keeps only drops whose process still runs one of our daemon entries", async () => {
+    const { lingeringEntries, runsOurDaemonEntry } = await import("./lingering-daemons.js");
+    const places = { daemonEntry: "/work/picky/agentd/src/index.ts", supportDir: "/Users/u/Library/Application Support/Picky" };
+    expect(runsOurDaemonEntry("node --import tsx /work/picky/agentd/src/index.ts", places)).toBe(true);
+    expect(runsOurDaemonEntry("/Users/u/Library/Application Support/Picky/Runtime/0.20+a/agentd-runtime/bin/node /Users/u/Library/Application Support/Picky/Runtime/0.20+a/agentd/dist/index.js", places)).toBe(true);
+    expect(runsOurDaemonEntry("/Applications/Picky.app/Contents/Resources/agentd-runtime/bin/node /Applications/Picky.app/Contents/Resources/agentd/dist/index.js", places)).toBe(true);
+    // Another program that took a recorded pid: an MCP server or a project's dev server of the same shape.
+    expect(runsOurDaemonEntry("node /Users/u/project/dist/index.js", places)).toBe(false);
+    expect(runsOurDaemonEntry("node /Users/u/Library/Application Support/Picky/Runtime/x/other/dist/index.js", places)).toBe(false);
+
     const primary = { role: "primary" as const, pid: 10, ready: true };
     const child = { role: "child" as const, pid: 11, sessionId: "s", cwd: "/", generation: 1 };
     const gone = { role: "child" as const, pid: 12, sessionId: "t", cwd: "/", generation: 1 };
@@ -145,14 +153,32 @@ describe("lingering daemons", () => {
       { action: "drop", entry: gone, reason: "other-build" },
       { action: "drop", entry: recycled, reason: "other-app" },
       { action: "adopt", entry: { ...child, pid: 14, port: 1 } },
-    ], { isPidAlive: (pid) => alive.has(pid), isAnyDaemonProcess: (pid) => pid !== 13 });
+    ], { isPidAlive: (pid) => alive.has(pid), isOurDaemon: (pid) => pid !== 13 });
     expect(entries.map((entry) => entry.pid)).toEqual([10, 11]);
+  });
 
+  it("waits for a daemon to end by itself, stops one that outlives the wait, and hands every waited one over when the Host stops", async () => {
+    const { LingeringDaemons } = await import("./lingering-daemons.js");
+    const alive = new Set([20, 21, 22, 23]);
     const terminated: number[] = [];
-    const effects = { isPidAlive: (pid: number) => alive.has(pid), terminate: async (entry: { pid: number }) => { terminated.push(entry.pid); alive.delete(entry.pid); }, sleep: async () => {} };
-    // One ends by itself while it is waited for; the other outlives the wait and is stopped.
-    setTimeout(() => alive.delete(11), 5);
-    await Promise.all([settleLingering(child, 2_000, { ...effects, sleep: () => new Promise((done) => setTimeout(done, 1)) }, 1), settleLingering(primary, 0, effects)]);
-    expect(terminated).toEqual([10]);
+    const lingering = new LingeringDaemons({
+      isPidAlive: (pid) => alive.has(pid),
+      isOurDaemon: (pid) => pid !== 23,
+      terminate: async (entry) => { terminated.push(entry.pid); alive.delete(entry.pid); },
+      sleep: () => new Promise((done) => setTimeout(done, 1)),
+    }, 1);
+    const entry = (pid: number) => ({ role: "child" as const, pid, sessionId: `s${pid}`, cwd: "/", generation: 1 });
+    setTimeout(() => alive.delete(20), 5);
+    await Promise.all([lingering.settle(entry(20), 5_000), lingering.settle(entry(21), 0)]);
+    expect(terminated).toEqual([21]);
+
+    // The Host stops while one is still waited for: it is stopped at once, not left running. A pid that is no daemon of ours by now
+    // (reused while it was waited for) is never signalled.
+    const waited = lingering.settle(entry(22), 60_000);
+    const reused = lingering.settle(entry(23), 60_000);
+    lingering.stopNow();
+    expect(terminated).toEqual([21, 22]);
+    await Promise.all([waited, reused]);
+    expect(terminated).toEqual([21, 22]);
   });
 });

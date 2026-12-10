@@ -4,7 +4,7 @@
 //
 //  The runtime copy a background Host runs from (docs/host-background-mode.md, "U4: version handover"). The app copies its
 //  Node and agentd out of the bundle to `<app support>/Runtime/<build id>/`, points `Runtime/current` at it, and removes the
-//  copies no process runs from any more. The bundle's `agentd/host-entry/picky-host` starts the Host from `current`, so a Host
+//  copies no process runs from any more. The LaunchAgent's `Contents/Helpers/picky-host` starts the Host from `current`, so a Host
 //  keeps running while Sparkle replaces the app bundle, and falls back to the bundle when the copy is missing or broken.
 //
 //  On APFS the copy is a clone: about 335 MB and 25,000 files in the 2026-12 build, made in about 4 s, taking almost no space
@@ -54,7 +54,7 @@ nonisolated struct PickyHostRuntimeInstaller {
         return buildId.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || "._+-".unicodeScalars.contains($0) }
     }
 
-    /// Whether a copy can run: finished, with its Node and the Host entry in place. The entry script also starts Node once.
+    /// Whether a copy can run: finished, with its Node and the Host entry in place. The launcher also starts its Node once.
     func isUsableCopy(_ copy: URL) -> Bool {
         let node = copy.appendingPathComponent("agentd-runtime/bin/node").path
         var isDirectory: ObjCBool = false
@@ -65,7 +65,7 @@ nonisolated struct PickyHostRuntimeInstaller {
     }
 
     /// The whole step the app takes at launch in background mode: copy this build if it is not there, point `current` at it,
-    /// and remove copies nothing runs from. When this build cannot be copied, `current` is removed so the entry script starts
+    /// and remove copies nothing runs from. When this build cannot be copied, `current` is removed so the launcher starts
     /// this bundle, not the previous build's copy (a Host already running from that copy keeps running: it runs from the copy's
     /// own folder). The app retires a Host of another build only after this returned `.ready` for its own build.
     func prepare(bundleResourceURL: URL) -> Outcome {

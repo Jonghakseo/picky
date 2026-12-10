@@ -53,6 +53,13 @@ struct PickyDaemonHealthPresentation: Equatable {
 
     var allActions: [PickyDaemonHealthAction] { (primaryAction.map { [$0] } ?? []) + secondaryActions }
 
+    /// Whether a notice the user closed is still the one shown. The version handover's wait changes only its count of work left
+    /// every few seconds; that is the same notice, so it stays closed. A new step (another title) is a new notice.
+    func isSameNotice(as other: PickyDaemonHealthPresentation) -> Bool {
+        guard kind == .switchingVersion, other.kind == .switchingVersion else { return self == other }
+        return title == other.title
+    }
+
     static let downloadPageURL = URL(string: "https://picky.day")!
 
     /// The first restart usually completes within a second, so showing it only

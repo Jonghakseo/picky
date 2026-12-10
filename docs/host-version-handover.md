@@ -84,6 +84,10 @@ Host(`agentd/src/host/host-retirement.ts`):
 
 serving으로 돌아가는 전이는 없다. 교체를 부탁받은 Host에 머물라고 하는 명령은 없다.
 
+U4 전 빌드의 Host는 `retireHost idle`에 `notSupported`로 답한다. 그런 Host는 먼저 끝낼 수 없으므로 앱은 곧바로 `retireHost now`를 보낸다. 예전 앱이 다른 빌드의 Host에 하던 것(멈추고 새로 띄우기)과 같은 결과다.
+
+교체 대기 알림을 닫으면, 남은 일 수만 바뀌는 동안은 다시 뜨지 않는다. "연결 중"처럼 단계가 바뀌면 다시 뜬다.
+
 앱(`Picky/HostHandover/PickyHostHandoverCoordinator.swift`, 런처 `PickyAgentDaemonLauncher`의 background 경로가 만든다): 커넥터가 빌드가 다른 background Host를 찾고 이 빌드의 복사본이 준비되었으면 멈추지 않고 `handoverNeeded`를 돌려준다. 런처는 교체 대기를 시작하고, 그동안 다시 띄우지 않는다. 단계는 `PickyAgentDaemonLauncher.hostHandover`로 내보내고, `PickyDaemonHealthStore`가 HUD 알림과 Hub 카드에 보인다. 복사본이 준비되지 않았으면(개발 빌드, 복사 실패) 예전처럼 멈추고 새로 띄운다. 그때 교체를 기다리면 launchd가 이전 빌드를 다시 띄우기 때문이다.
 
 | 단계 | 화면(HUD 알림, Hub 대시보드 카드) | 다음 |
@@ -115,5 +119,5 @@ Host가 죽은 뒤 다른 빌드의 Host가 뜨면, 이어받지 않은 옛 데�
 - 기다림에는 시간 상한이 없다. 보고 없이 `waiting`에 남은 Task, 저장된 상태가 `running`으로 남은 Pickle이 있으면 "지금 바꾸기"를 누를 때까지 기다린다.
 - Host가 데몬에 전한 Cron 작업이나 생성 명령은 그 데몬 연결이 끊겨도 답이 오거나 보낸 연결이 닫힐 때까지 남은 일로 남는다.
 - 회의 녹음과 가상 회의는 남은 일에 들어가지 않는다. 녹음 중에 Host가 바뀌면 그 회의는 앱의 복구 흐름을 따른다. 남은 일에 넣으려면 `hostStatus.work`의 모양을 바꿔야 한다(계약 변경 제안).
-- 빌드가 다른 Host가 남긴 데몬(Host가 오류로 죽은 경우)은 새 Host가 이어받지도 내리지도 않는다. 데몬의 고아 규칙이 정리한다.
+- 빌드가 다른 Host가 남긴 데몬(Host가 오류로 죽은 경우)은 새 Host가 이어받지 않고, 10초 안에 스스로 끝나지 않으면 내린다(5절). 명령줄이 이 지원 폴더의 데몬 진입점일 때만 내리고, 그 사이 새 Host가 멈추면 그 자리에서 내린다.
 - 지원 폴더의 `picky`, `picky-pi` 래퍼(`installInternalPickyCli`, `installBundledPiCli`)는 그것을 쓴 데몬의 Node 경로를 담는다. 데몬이 시작할 때마다 다시 쓰므로 새 Host의 primary가 뜨면 새 복사본을 가리킨다. 옛 Host가 끝나고 새 primary가 뜨기 전의 짧은 사이에는 옛 경로를 가리키지만, 앱은 새 Host에 붙은 뒤에 옛 복사본을 지우므로 그 사이에 깨지지 않는다. 앱이 붙기 전에 꺼지면 옛 복사본은 다음 실행 때 지운다.

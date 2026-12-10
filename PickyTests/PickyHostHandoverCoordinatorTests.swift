@@ -19,6 +19,8 @@ private final class FakeOldHost: PickyHostHandoverControlling {
     var retiring = false
     /// The old Host exited and launchd started the next one, not retiring, on the same port.
     var nextRun = false
+    /// A Host built before the version handover.
+    var idleNotSupported = false
 
     func hostStatus() async throws -> PickyHostStatusEvent {
         guard alive else { throw PickyHostClientError.notConnected("gone") }
@@ -28,6 +30,7 @@ private final class FakeOldHost: PickyHostHandoverControlling {
     func retireHost(when: PickyHostRetireWhen, runId: String?) async throws {
         // The real Host refuses another run's id.
         if runId != status().runId { throw PickyHostClientError.host(code: .unknown("hostRunMismatch"), message: "another run") }
+        if when == .idle, idleNotSupported { throw PickyHostClientError.host(code: .unknown("notSupported"), message: "too old") }
         retires.append(when)
         retiring = true
         if when == .now { alive = false }
@@ -146,5 +149,34 @@ struct PickyHostHandoverNextHostTests {
         coordinator.switchNow()
         for _ in 0..<20 { await Task.yield() }
         #expect(host.retires == [.idle])
+    }
+}
+
+@MainActor
+struct PickyHostHandoverOlderHostTests {
+    /// A Host built before the version handover answers `idle` with `notSupported`: it is retired now, as the app did before,
+    /// instead of being asked again forever.
+    @Test func aHostTooOldToFinishFirstIsRetiredNow() async {
+        let host = FakeOldHost()
+        host.idleNotSupported = true
+        var attached = 0
+        let coordinator = PickyHostHandoverCoordinator(host: host, isHostAlive: { host.alive }, attach: { attached += 1 }, sleep: { _ in await Task.yield() })
+        coordinator.begin(found: host.status(), appBuildId: "0.21.0+new")
+        for _ in 0..<40 { await Task.yield() }
+        #expect(host.retires == [.now])
+        #expect(attached == 1)
+    }
+}
+
+struct PickyHostHandoverNoticeTests {
+    /// A closed wait notice stays closed while only its count of work left changes; the next step (attaching) is a new notice.
+    @Test func aClosedWaitStaysClosedWhileOnlyTheCountChanges() {
+        let three = PickyDaemonHealthPresentation.handover(.waiting(remaining: 3, switchingNow: false))
+        let two = PickyDaemonHealthPresentation.handover(.waiting(remaining: 2, switchingNow: false))
+        let unknown = PickyDaemonHealthPresentation.handover(.waiting(remaining: nil, switchingNow: false))
+        let attaching = PickyDaemonHealthPresentation.handover(.attaching)
+        #expect(two.isSameNotice(as: three))
+        #expect(three.isSameNotice(as: unknown))
+        #expect(!attaching.isSameNotice(as: three))
     }
 }

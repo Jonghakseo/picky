@@ -82,17 +82,14 @@ export function isHostProcess(pid: number): boolean {
 
 const HOST_ENTRY = /[/\\]host[/\\]index\.(?:js|ts)(?:\s|$)/;
 
-/** Whether a live pid runs a daemon entry of any build or copy: `dist/index.js` (built) or `src/index.ts` (tsx). */
-export function isAnyDaemonProcess(pid: number): boolean {
+/** The command line of a live pid, or undefined. */
+export function processCommand(pid: number): string | undefined {
   try {
-    const command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 3_000, stdio: ["ignore", "pipe", "ignore"] });
-    return DAEMON_ENTRY.test(command);
+    return execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 3_000, stdio: ["ignore", "pipe", "ignore"] });
   } catch {
-    return false;
+    return undefined;
   }
 }
-
-const DAEMON_ENTRY = /[/\\](?:dist[/\\]index\.js|src[/\\]index\.ts)(?:\s|$)/;
 
 function sendSignal(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
   try {

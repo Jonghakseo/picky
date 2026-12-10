@@ -58,6 +58,8 @@ final class PickyHostHandoverCoordinator {
     /// never asked to retire.
     private var retiringRunId: String?
     private var appBuildId: String?
+    /// The old Host is older than the version handover: it answers `idle` with `notSupported` and can only stop.
+    private var idleUnsupported = false
 
     init(
         host: PickyHostHandoverControlling,
@@ -108,13 +110,7 @@ final class PickyHostHandoverCoordinator {
     }
 
     private func handOver(alreadyRetiring: Bool) async {
-        if !alreadyRetiring {
-            do {
-                try await host.retireHost(when: .idle, runId: retiringRunId)
-            } catch {
-                pickyHostHandoverLog("retireHost idle failed: \(error)")
-            }
-        }
+        if !alreadyRetiring { await askToRetireWhenIdle() }
         while !Task.isCancelled {
             do {
                 let status = try await host.hostStatus()
@@ -123,8 +119,8 @@ final class PickyHostHandoverCoordinator {
                 if case .waiting(_, let switchingNow) = phase {
                     phase = .waiting(remaining: status.work.remaining, switchingNow: switchingNow)
                 }
-                // A Host that did not take the request (it was still starting, or an older one) is asked again.
-                if !status.retiring { try? await host.retireHost(when: .idle, runId: retiringRunId) }
+                // A Host that did not take the request (it was still starting) is asked again; one too old to finish first is not.
+                if !status.retiring, !idleUnsupported { await askToRetireWhenIdle() }
             } catch {
                 if !isHostAlive() { break }
             }
@@ -137,6 +133,27 @@ final class PickyHostHandoverCoordinator {
         guard !Task.isCancelled else { return }
         run = nil
         phase = nil
+    }
+}
+
+extension PickyHostHandoverCoordinator {
+    /// `retireHost idle`. A Host built before the version handover answers `notSupported`: it cannot finish first, so it is retired
+    /// now, which is what the app did with such a Host before (stop it, start this build's; the restart recovery picks up the work).
+    fileprivate func askToRetireWhenIdle() async {
+        do {
+            try await host.retireHost(when: .idle, runId: retiringRunId)
+        } catch let PickyHostClientError.host(code, _, _, _) where code == .unknown("notSupported") {
+            pickyHostHandoverLog("the old Host cannot finish its work first; retiring it now")
+            idleUnsupported = true
+            if case .waiting(let remaining, _) = phase { phase = .waiting(remaining: remaining, switchingNow: true) }
+            do {
+                try await host.retireHost(when: .now, runId: retiringRunId)
+            } catch {
+                pickyHostHandoverLog("retireHost now failed: \(error)")
+            }
+        } catch {
+            pickyHostHandoverLog("retireHost idle failed: \(error)")
+        }
     }
 }
 

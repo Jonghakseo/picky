@@ -39,8 +39,8 @@ import { SessionCommands } from "./session-commands.js";
 import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
-import { isAnyDaemonProcess, isDaemonProcess, isHostProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
-import { DEFAULT_LINGERING_WAIT_MS, lingeringEntries, settleLingering } from "./lingering-daemons.js";
+import { isDaemonProcess, isHostProcess, isPidAlive, NodeDaemonLauncher, processCommand } from "./process.js";
+import { DEFAULT_LINGERING_WAIT_MS, LingeringDaemons, lingeringEntries, runsOurDaemonEntry } from "./lingering-daemons.js";
 import { writeLastExit } from "./last-exit.js";
 import { acquireHostLock, describeHostHolder, formatHostAlreadyRunningLine, HOST_ALREADY_RUNNING_EXIT_CODE, HOST_LIFETIME_ENV, isPortFree, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
 import { buildBackgroundLaunchEnvironment, DEFAULT_HOST_PORT, readAppLaunchSettings } from "./background-environment.js";
@@ -215,6 +215,15 @@ const supervisor: HostSupervisor = new HostSupervisor({
 // which sessions already have a child.
 // Retiring for a newer build (`retireHost`, host-retirement.ts): new work is refused, and the Host exits 75 once nothing runs. A primary
 // that is not there (yet, or any more) has no main work; one that is there and does not answer is not taken for idle.
+// Unadopted daemons that still run: waited for during adoption, handed to the supervisor at once when the Host stops meanwhile.
+const lingering = new LingeringDaemons({
+  isPidAlive,
+  isOurDaemon,
+  terminate: (entry) => supervisor.terminateUnadopted(entry),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  log: logHost,
+});
+
 const acceptedWork = new AcceptedWork();
 const retirement = new HostRetirement({
   readWork: async () => {
@@ -519,6 +528,12 @@ async function adoptRecordedDaemons(): Promise<void> {
   }
 }
 
+/** A pid runs a daemon entry of this support folder (lingering-daemons.ts), not another program that took a recorded pid. */
+function isOurDaemon(pid: number): boolean {
+  const command = processCommand(pid);
+  return command !== undefined && runsOurDaemonEntry(command, { daemonEntry, supportDir: appSupportDir });
+}
+
 async function adoptRecorded(): Promise<void> {
   if (!recorded) return;
   const decisions = await planAdoption(recorded, { parentPid, ...(lifetime === "background" ? { backgroundBuildId: build.buildId } : {}) }, {
@@ -546,14 +561,9 @@ async function adoptRecorded(): Promise<void> {
   }
   // Daemons it did not adopt that still run end before anything new starts beside them (lingering-daemons.ts).
   const lingeringWaitMs = Number(env.PICKY_HOST_LINGERING_WAIT_MS) >= 0 && env.PICKY_HOST_LINGERING_WAIT_MS?.trim() ? Number(env.PICKY_HOST_LINGERING_WAIT_MS) : DEFAULT_LINGERING_WAIT_MS;
-  for (const entry of lingeringEntries(decisions, { isPidAlive, isAnyDaemonProcess })) {
+  for (const entry of lingeringEntries(decisions, { isPidAlive, isOurDaemon })) {
     logHost("lingering daemon found", { role: entry.role, pid: entry.pid });
-    terminations.push(settleLingering(entry, lingeringWaitMs, {
-      isPidAlive,
-      terminate: (lingering) => supervisor.terminateUnadopted(lingering),
-      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-      log: logHost,
-    }));
+    terminations.push(lingering.settle(entry, lingeringWaitMs));
   }
   // Every decision is applied: a shutdown may go on now. The daemons being stopped are in the supervisor's list, whose shutdown gives
   // them its own short grace and waits for them.
@@ -669,6 +679,8 @@ async function shutdown(exitCode = 0): Promise<void> {
   clearTimeout(forceExit);
   await Promise.race([adoptionPlanned, new Promise<void>((resolve) => setTimeout(resolve, ADOPTION_PLAN_WAIT_MS).unref())]);
   forceExit = armForceExit();
+  // A lingering daemon still waited for is in the supervisor's list before its shutdown starts (lingering-daemons.ts).
+  lingering.stopNow();
   await supervisor.shutdown();
   pickyDatabase?.close();
   await repositoryStopped;

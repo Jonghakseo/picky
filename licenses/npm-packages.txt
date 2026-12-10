@@ -523,24 +523,24 @@ Apache License
 
 ------------------------------------------------------------------------------
 [5] Applies to:
-    @earendil-works/pi-agent-core@1.9.0
-    @earendil-works/pi-ai@1.9.0
-    @earendil-works/pi-codemode@1.9.0
-    @earendil-works/pi-coding-agent@1.9.0
-    @earendil-works/pi-mcp@1.9.0
-    @earendil-works/pi-schema@1.9.0
-    @earendil-works/pi-telemetry@1.9.0
-    @earendil-works/pi-tui@1.9.0
+    @earendil-works/pi-agent-core@1.9.1
+    @earendil-works/pi-ai@1.9.1
+    @earendil-works/pi-codemode@1.9.1
+    @earendil-works/pi-coding-agent@1.9.1
+    @earendil-works/pi-mcp@1.9.1
+    @earendil-works/pi-schema@1.9.1
+    @earendil-works/pi-telemetry@1.9.1
+    @earendil-works/pi-tui@1.9.1
 
 No license file in the published package; the text below comes from:
-    @earendil-works/pi-agent-core@1.9.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-ai@1.9.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-codemode@1.9.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-coding-agent@1.9.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-mcp@1.9.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-schema@1.9.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-telemetry@1.9.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-tui@1.9.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-agent-core@1.9.1: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-ai@1.9.1: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-codemode@1.9.1: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-coding-agent@1.9.1: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-mcp@1.9.1: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-schema@1.9.1: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-telemetry@1.9.1: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-tui@1.9.1: the LICENSE of the upstream repository github.com/earendil-works/pi
 
 
 MIT License

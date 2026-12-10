@@ -385,6 +385,30 @@ struct PickyIMETextViewTests {
         #expect(submitCount == 1)
     }
 
+    /// An input method that commits on Return and forwards the newline: in a paragraph box Return commits and starts the
+    /// line, as in a plain text view, and Command-Return only commits.
+    @Test func aParagraphBoxCommitsCompositionOnReturnWithoutSending() throws {
+        let textView = PickyIMENSTextView()
+        textView.routesMarkedTextReturnToReturnHandler = true
+        var submitCount = 0
+        let keys = PickyFormFieldKeys(onSubmit: { submitCount += 1 }, returnStartsLine: true)
+        textView.onReturn = { [weak textView] modifiers in keys.handleReturn(modifiers, in: textView) }
+        let commitAndForwardNewline: (NSEvent) -> Bool = { _ in
+            textView.unmarkText()
+            textView.insertNewline(nil)
+            return true
+        }
+
+        textView.setMarkedText("줘", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: 0, length: 0))
+        #expect(textView.handleMarkedTextReturn(Self.returnKeyEvent(), using: commitAndForwardNewline))
+        #expect(textView.string == "줘\n")
+
+        textView.setMarkedText("가", selectedRange: NSRange(location: 1, length: 0), replacementRange: textView.selectedRange())
+        #expect(textView.handleMarkedTextReturn(Self.returnKeyEvent(modifiers: .command), using: commitAndForwardNewline))
+        #expect(textView.string == "줘\n가")
+        #expect(submitCount == 0)
+    }
+
     @Test func shiftReturnFallsThroughToNativeNewlineInsertion() throws {
         let textView = PickyIMENSTextView()
         textView.string = "first"

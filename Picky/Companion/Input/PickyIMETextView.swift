@@ -401,8 +401,12 @@ struct PickyFormFieldKeys {
     /// True when the key is taken; false leaves it to the text view, which starts a line.
     func handleReturn(_ modifiers: NSEvent.ModifierFlags, in textView: NSTextView?) -> Bool {
         let action = Self.returnAction(modifiers, returnStartsLine: returnStartsLine)
-        // A paragraph box leaves a composing input method alone: the key commits, it does not send.
-        if returnStartsLine, action != .newLine, textView?.hasMarkedText() == true { return false }
+        // A paragraph box leaves a composing input method alone: the key commits (and Return also starts the line, as in a
+        // plain text view), it never sends.
+        if returnStartsLine, action != .newLine {
+            if textView?.hasMarkedText() == true { return false }
+            if (textView as? PickyIMENSTextView)?.isRoutingMarkedTextReturn == true { return true }
+        }
         switch action {
         case .newLine: return !allowsNewLine
         case .nothing: return true
@@ -801,11 +805,17 @@ final class PickyIMENSTextView: NSTextView {
               let onReturn
         else { return handledByInputContext }
 
+        isRoutingMarkedTextReturn = true
+        defer { isRoutingMarkedTextReturn = false }
         if onReturn(completedState.modifiers) != true {
             super.insertNewline(nil)
         }
         return true
     }
+
+    /// True while the Return handler runs for a key that committed an input method's text, so a handler can tell that
+    /// key from one pressed after the text was committed.
+    private(set) var isRoutingMarkedTextReturn = false
 
     override func insertNewline(_ sender: Any?) {
         if markedTextReturnState != nil {

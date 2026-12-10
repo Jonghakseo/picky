@@ -725,7 +725,8 @@ struct PickyReviewSendBar: View {
                 .foregroundColor(DS.Colors.textSecondary)
                 .lineLimit(1)
         case .failed(let message):
-            // The sheet may have been closed while the send was on its way, so the failure stays here until the next send.
+            // The sheet may have been closed while the send was on its way, so the failure stays here until the next send
+            // or until nothing is left to send.
             let text = L10n.t("hud.review.send.failed", message)
             Label(text, systemImage: "exclamationmark.circle")
                 .font(PickyHUDTypography.supportingMedium)
@@ -817,7 +818,9 @@ struct PickyReviewSendSheet: View {
             Text(L10n.t("hud.review.send.confirm.overallHeading"))
                 .font(PickyHUDTypography.labelSemibold)
                 .foregroundColor(DS.Colors.textSecondary)
+            // Locked while a send is on its way: words added then would stay pending with the sent ones and go out twice.
             noteEditor
+                .disabled(store.sendState == .sending)
             DisclosureGroup(isExpanded: $showsMessage) {
                 ScrollView {
                     // Built only while open: the message follows the note as it is typed.

@@ -1161,8 +1161,8 @@ struct PickyReviewStoreTests {
         #expect(persistence.load("pickle") == nil)
     }
 
-    /// The sheet can be closed while a send is on its way and opened again to write on. The delivered note clears, but words
-    /// typed after the send started stay in the box and stay pending.
+    /// The sheet locks its box while a send is on its way, but the note can still change under it (the sheet closed with
+    /// typing not yet pushed). The delivered note clears; words that are newer than the send stay in the box and pending.
     @Test func typingInTheSheetDuringASendStaysPendingWhenTheSentNoteIsCleared() async throws {
         let gate = GatedSender()
         let store = makeStore(

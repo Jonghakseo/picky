@@ -37,7 +37,7 @@ struct PickyGrowingTextEditor: View {
     /// Escape, for a box that has something of its own to cancel. Without it Escape goes on to what encloses the box.
     var onCancel: (() -> Void)? = nil
     /// For paragraphs: Return starts a line and Command-Return calls `onSubmit`, as in the review window's comment
-    /// editor. While an input method composes, Return and Command-Return only commit.
+    /// editor. While an input method composes, Return commits and starts the line, and Command-Return only commits.
     var returnStartsLine = false
 
     /// Read only to make SwiftUI ask the editor's size again after its text wrapped differently at a new width.
@@ -63,7 +63,7 @@ struct PickyGrowingTextEditor: View {
             selectionOverride: $selection,
             onMeasuredContentHeight: { measuredHeight = $0 },
             fittingHeight: (lineHeight * CGFloat(lines.lowerBound))...(lineHeight * CGFloat(lines.upperBound)),
-            routesMarkedTextReturnToReturnHandler: !returnStartsLine,
+            routesMarkedTextReturnToReturnHandler: true,
             formFieldKeys: PickyFormFieldKeys(onSubmit: onSubmit, allowsNewLine: lines.upperBound > 1, returnStartsLine: returnStartsLine),
             onEscape: {
                 guard let onCancel else { return false }

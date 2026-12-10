@@ -15,7 +15,8 @@ struct PickyReviewSendBarPresentation: Equatable {
         case hint
         /// What a send would deliver, such as "2 comments + overall comment".
         case summary(String)
-        /// The last send failed and what it carried is still pending. Stays after the sheet is closed.
+        /// The last send failed and something is still pending. Stays after the sheet is closed, until the next send or
+        /// until nothing is left to send.
         case failed(String)
     }
 

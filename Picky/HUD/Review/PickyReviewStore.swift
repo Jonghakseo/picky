@@ -1304,7 +1304,7 @@ final class PickyReviewStore: ObservableObject {
         rebuildRows()
     }
 
-    /// A failed send is about what it carried; once all of that is deleted, the failure says nothing about what is pending.
+    /// The failure stays while anything is pending, so a retry is in view; with nothing pending it says nothing any more.
     private func forgetFailureOfNothing() {
         if case .failed = sendState, pendingCommentCount == 0, !hasOverallComment { sendState = .idle }
     }
@@ -1380,6 +1380,7 @@ final class PickyReviewStore: ObservableObject {
             rebuildRows()
         } catch {
             sendState = .failed(error.localizedDescription)
+            forgetFailureOfNothing() // everything was deleted while it was on its way
         }
     }
 

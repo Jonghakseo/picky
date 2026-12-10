@@ -635,7 +635,8 @@ describe("picky cli", () => {
     expect(jsonConflict.stderr).toContain("--json cannot be combined with --raw-json");
   });
 
-  describe("pickle-list totals and paging", () => {
+  // Most of these walk every page with one runCli per page.
+  describe("pickle-list totals and paging", { timeout: CLI_SEQUENCE_TIMEOUT_MS }, () => {
     // 30 active + 5 archived Pickles. createdAt descends with the index, so
     // the creation order is active-01, active-02, ... Like the app, the
     // snapshot is sorted by updatedAt desc, and updatedAt changes on every

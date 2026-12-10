@@ -12,7 +12,7 @@ import SwiftUI
 /// The row above a hunk, and the one after a file's last hunk. Where the diff
 /// hides unchanged lines it holds the buttons that reveal them, in the gutter
 /// where the `•••` mark sits otherwise; the hunk header stays on the code column.
-final class PickyReviewHunkCell: PickyReviewInteractiveCell {
+final class PickyReviewHunkCell: PickyReviewInteractiveCell<PickyReviewExpandDirection> {
     private var header = ""
     private var hiddenLines: PickyReviewHiddenLines?
     private var buttons: PickyReviewExpandButtons?
@@ -50,13 +50,13 @@ final class PickyReviewHunkCell: PickyReviewInteractiveCell {
         }
     }
 
-    private static func actions(for buttons: PickyReviewExpandButtons?) -> [(id: String, direction: PickyReviewExpandDirection, symbol: String)] {
+    private static func actions(for buttons: PickyReviewExpandButtons?) -> [(direction: PickyReviewExpandDirection, symbol: String)] {
         switch buttons {
         case nil: []
-        case .all: [("all", .all, "arrow.up.and.down")]
-        case .up: [("up", .up, "arrow.up.to.line.compact")]
-        case .down: [("down", .down, "arrow.down.to.line.compact")]
-        case .upAndDown: [("down", .down, "arrow.down.to.line.compact"), ("up", .up, "arrow.up.to.line.compact")]
+        case .all: [(.all, "arrow.up.and.down")]
+        case .up: [(.up, "arrow.up.to.line.compact")]
+        case .down: [(.down, "arrow.down.to.line.compact")]
+        case .upAndDown: [(.down, "arrow.down.to.line.compact"), (.up, "arrow.up.to.line.compact")]
         }
     }
 
@@ -77,13 +77,13 @@ final class PickyReviewHunkCell: PickyReviewInteractiveCell {
             var x = PickyReviewDiffGutter.numberWidth * 2 - total - DS.Spacing.space1
             for action in actions {
                 let rect = NSRect(x: x, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
-                let isHovered = hoveredRegionID == action.id
+                let isHovered = hoveredRegionID == action.direction
                 (isHovered ? PickyReviewPalette.accentSubtle : PickyReviewPalette.surfaceHover).setFill()
                 NSBezierPath(roundedRect: rect, xRadius: DS.CornerRadius.compact, yRadius: DS.CornerRadius.compact).fill()
                 pickyReviewSymbol(action.symbol, pointSize: PickyHUDTypography.Size.meta, weight: .semibold,
                                   color: isHovered ? PickyReviewPalette.accentText : PickyReviewPalette.textSecondary)?
                     .draw(in: rect.insetBy(dx: 7, dy: 4))
-                addRegion(action.id, rect)
+                addRegion(action.direction, rect)
                 addToolTip(rect, owner: Self.title(for: action.direction) as NSString, userData: nil)
                 x += size.width + gap
             }
@@ -96,13 +96,20 @@ final class PickyReviewHunkCell: PickyReviewInteractiveCell {
         (header as NSString).draw(at: NSPoint(x: textX, y: y), withAttributes: [.font: font, .foregroundColor: PickyReviewPalette.textTertiary])
     }
 
-    override func handleClick(region: String?, event: NSEvent) {
-        guard let region, let action = Self.actions(for: buttons).first(where: { $0.id == region }) else { return }
-        onExpand?(action.direction)
+    override func handleClick(region: PickyReviewExpandDirection?, event: NSEvent) {
+        guard let region else { return }
+        onExpand?(region)
     }
 }
 
-final class PickyReviewFileHeaderCell: PickyReviewInteractiveCell {
+nonisolated enum PickyReviewFileHeaderRegion: Hashable {
+    case viewed
+    case open
+    case markdownCode
+    case markdownPreview
+}
+
+final class PickyReviewFileHeaderCell: PickyReviewInteractiveCell<PickyReviewFileHeaderRegion> {
     private var file: PickyReviewFileDiff?
     private var isCollapsed = false
     private var isViewed = false
@@ -159,7 +166,7 @@ final class PickyReviewFileHeaderCell: PickyReviewInteractiveCell {
             attributes: [.font: PickyReviewFonts.label, .foregroundColor: PickyReviewPalette.textSecondary]
         )
         let viewedRect = NSRect(x: right - viewedLabel.size().width - DS.Spacing.space6 - DS.Spacing.space1, y: midY - 11, width: viewedLabel.size().width + DS.Spacing.space6 + DS.Spacing.space1, height: 22)
-        drawHoverBackground(for: "viewed", rect: viewedRect)
+        drawHoverBackground(for: .viewed, rect: viewedRect)
         let box = NSRect(x: viewedRect.minX + DS.Spacing.space1, y: midY - 7, width: 14, height: 14)
         let boxPath = NSBezierPath(roundedRect: box, xRadius: 3.5, yRadius: 3.5)
         if isViewed {
@@ -172,22 +179,22 @@ final class PickyReviewFileHeaderCell: PickyReviewInteractiveCell {
             boxPath.stroke()
         }
         viewedLabel.draw(at: NSPoint(x: box.maxX + DS.Spacing.space1 + 2, y: midY - viewedLabel.size().height / 2))
-        addRegion("viewed", viewedRect)
+        addRegion(.viewed, viewedRect)
         right = viewedRect.minX - DS.Spacing.space2
 
         // Open the whole file in the file viewer.
         if !file.isBinary, file.status != .deleted {
             let openRect = NSRect(x: right - 24, y: midY - 12, width: 24, height: 24)
-            drawHoverBackground(for: "open", rect: openRect)
+            drawHoverBackground(for: .open, rect: openRect)
             pickyReviewSymbol("doc.text", pointSize: PickyHUDTypography.Size.supporting, color: PickyReviewPalette.textSecondary)?
                 .draw(in: openRect.insetBy(dx: 5, dy: 5))
-            addRegion("open", openRect)
+            addRegion(.open, openRect)
             right = openRect.minX - DS.Spacing.space2
         }
 
         // Code or rendered, for Markdown files: the toolbar's segmented-control grammar, drawn.
         if let markdownPreview {
-            let segments = [("markdown.code", L10n.t("hud.review.markdown.code"), false), ("markdown.preview", L10n.t("hud.review.markdown.preview"), true)]
+            let segments: [(PickyReviewFileHeaderRegion, String, Bool)] = [(.markdownCode, L10n.t("hud.review.markdown.code"), false), (.markdownPreview, L10n.t("hud.review.markdown.preview"), true)]
             let font = PickyReviewFonts.label
             let inset: CGFloat = 2 // design-token-exception: 2pt track inset, as in PickyReviewSegmentedControl
             let widths = segments.map { ($0.1 as NSString).size(withAttributes: [.font: font]).width + DS.Spacing.space3 * 2 }
@@ -261,13 +268,14 @@ final class PickyReviewFileHeaderCell: PickyReviewInteractiveCell {
         )
     }
 
-    override func handleClick(region: String?, event: NSEvent) {
+    override func handleClick(region: PickyReviewFileHeaderRegion?, event: NSEvent) {
         switch region {
-        case "viewed": onToggleViewed?()
-        case "open": onOpenFile?()
-        case "markdown.code": if markdownPreview == true { onSetMarkdownPreview?(false) }
-        case "markdown.preview": if markdownPreview == false { onSetMarkdownPreview?(true) }
-        default: onToggleCollapsed?()
+        case .viewed: onToggleViewed?()
+        case .open: onOpenFile?()
+        case .markdownCode: if markdownPreview == true { onSetMarkdownPreview?(false) }
+        case .markdownPreview: if markdownPreview == false { onSetMarkdownPreview?(true) }
+        // Anywhere else on the header folds or unfolds the file.
+        case nil: onToggleCollapsed?()
         }
     }
 }
@@ -285,7 +293,11 @@ enum PickyReviewStatusSymbol {
 
 /// Body row of a file that shows no lines. Uses the hunk-row grammar: icon in
 /// the gutter, text on the code column, action on the header's trailing edge.
-final class PickyReviewNoticeCell: PickyReviewInteractiveCell {
+nonisolated enum PickyReviewNoticeRegion: Hashable {
+    case expand
+}
+
+final class PickyReviewNoticeCell: PickyReviewInteractiveCell<PickyReviewNoticeRegion> {
     private var message = ""
     private var detail = ""
     private var isExpandable = false
@@ -317,7 +329,7 @@ final class PickyReviewNoticeCell: PickyReviewInteractiveCell {
             let width = title.size().width + DS.Spacing.space8
             let button = NSRect(x: bounds.maxX - DS.Spacing.space3 - width, y: midY - 11, width: width, height: 22)
             let path = NSBezierPath(roundedRect: button, xRadius: DS.CornerRadius.compact, yRadius: DS.CornerRadius.compact)
-            (hoveredRegionID == "expand" ? PickyReviewPalette.surfaceHover : PickyReviewPalette.surface).setFill()
+            (hoveredRegionID == .expand ? PickyReviewPalette.surfaceHover : PickyReviewPalette.surface).setFill()
             path.fill()
             PickyReviewPalette.separatorStrong.setStroke()
             path.lineWidth = 1
@@ -325,13 +337,14 @@ final class PickyReviewNoticeCell: PickyReviewInteractiveCell {
             pickyReviewSymbol("chevron.down", pointSize: 9, weight: .semibold, color: PickyReviewPalette.textSecondary)?
                 .draw(in: NSRect(x: button.minX + DS.Spacing.space3, y: midY - 4, width: 10, height: 8))
             title.draw(at: NSPoint(x: button.minX + DS.Spacing.space3 + 14, y: midY - title.size().height / 2))
-            addRegion("expand", button)
+            addRegion(.expand, button)
         }
         PickyReviewPalette.separator.setFill()
         NSRect(x: dirtyRect.minX, y: bounds.maxY - 1, width: dirtyRect.width, height: 1).fill()
     }
 
-    override func handleClick(region: String?, event: NSEvent) {
+    /// The whole row expands the file; the button only shows where to look.
+    override func handleClick(region: PickyReviewNoticeRegion?, event: NSEvent) {
         if isExpandable { onExpand?() }
     }
 }

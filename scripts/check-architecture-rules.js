@@ -2183,6 +2183,125 @@ function checkRowHeightNoteBoundary() {
   }
 }
 
+// A view that draws its own controls has no subviews for AppKit to hit-test: it
+// records where each control is and looks the pointer up itself. The review
+// window's comment card recorded the whole card (a double-click edits) after
+// its Edit and Delete buttons and took the region recorded last, so one click
+// on either button did nothing (2026-12). PickyDrawnHitRegions gives the click
+// to the smallest region under the pointer, whatever the order, and names the
+// regions no click can reach. Three things keep that true for new views:
+// a view that draws and takes mouse-down or mouse-up uses the type; nothing
+// picks "the first or last recorded rect under the point" by hand; and every
+// view that records drawn regions is drawn in the test that checks each of its
+// controls can be clicked.
+const drawnHitRegionsOwner = "Picky/App/PickyDrawnHitRegions.swift";
+const drawnHitRegionsTest = "PickyTests/PickyDrawnHitRegionsTests.swift";
+
+function drawsAndTakesClicksWithoutHitRegions(source) {
+  const stripped = stripSwiftCommentsAndStrings(source);
+  return (
+    /\boverride\s+func\s+draw\s*\(/.test(stripped) &&
+    /\boverride\s+func\s+mouse(?:Down|Up)\s*\(/.test(stripped) &&
+    !/\bPickyDrawnHitRegions\b/.test(stripped)
+  );
+}
+
+function orderedRectLookups(source) {
+  const stripped = stripSwiftCommentsAndStrings(source);
+  const pattern = /\.(?:first|last)(?:Index)?\s*(?:\(\s*where\s*:\s*)?\{[^{}]*\.rect\.contains\s*\(/g;
+  return [...stripped.matchAll(pattern)].map((match) => stripped.slice(0, match.index).split("\n").length);
+}
+
+// Classes that record drawn regions: one that holds a PickyDrawnHitRegions, and
+// every class that inherits from such a class, in any file.
+function drawnHitRegionHosts(sources) {
+  const classes = [];
+  for (const source of sources) {
+    const stripped = stripSwiftCommentsAndStrings(source);
+    const declarations = [...stripped.matchAll(/\bclass\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>{]*>)?\s*(?::\s*([^{]*))?\{/g)];
+    declarations.forEach((match, index) => {
+      const end = index + 1 < declarations.length ? declarations[index + 1].index : stripped.length;
+      const supertypes = (match[2] || "").split(",").map((entry) => entry.trim().replace(/<.*$/s, "").trim());
+      classes.push({ name: match[1], supertypes, holds: /\bPickyDrawnHitRegions\s*</.test(stripped.slice(match.index, end)) });
+    });
+  }
+  const hosts = new Set(classes.filter((entry) => entry.holds).map((entry) => entry.name));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const entry of classes) {
+      if (!hosts.has(entry.name) && entry.supertypes.some((name) => hosts.has(name))) {
+        hosts.add(entry.name);
+        grew = true;
+      }
+    }
+  }
+  return [...hosts].sort();
+}
+
+function checkDrawnHitRegionBoundary() {
+  const files = walk("Picky", (candidate) => candidate.endsWith(".swift"));
+  const sources = [];
+  for (const file of files) {
+    const source = fs.readFileSync(file, "utf8");
+    sources.push(source);
+    if (rel(file) === drawnHitRegionsOwner) continue;
+    if (drawsAndTakesClicksWithoutHitRegions(source)) {
+      addError(
+        `${rel(file)}: a view that draws itself and takes mouse-down or mouse-up finds its click targets through ` +
+          `PickyDrawnHitRegions, so a control drawn on a larger clickable area still gets its click (see ${drawnHitRegionsOwner}).`,
+      );
+    }
+    for (const line of orderedRectLookups(source)) {
+      addError(
+        `${rel(file)}:${line}: the first or last recorded rect under a point depends on the order of drawing, and a ` +
+          `large region hides the controls on it; record the rects in PickyDrawnHitRegions and ask it (see ${drawnHitRegionsOwner}).`,
+      );
+    }
+  }
+  const test = exists(drawnHitRegionsTest) ? stripSwiftCommentsAndStrings(read(drawnHitRegionsTest)) : "";
+  for (const host of drawnHitRegionHosts(sources)) {
+    if (!new RegExp(`\\b${host}\\b`).test(test)) {
+      addError(
+        `${host} records drawn click regions but ${drawnHitRegionsTest} never draws it; add it there, so a control ` +
+          `no click can reach fails a test (unreachableRegions).`,
+      );
+    }
+  }
+
+  const drawn = "final class Row: NSView { override func draw(_ dirtyRect: NSRect) {} override func mouseDown(with event: NSEvent) {} }";
+  const blockedViews = [drawn, drawn.replace("mouseDown", "mouseUp")];
+  const allowedViews = [
+    drawn.replace("{ override func draw", "{ var regions = PickyDrawnHitRegions<Target>(); override func draw"),
+    "final class Row: NSView { override func draw(_ dirtyRect: NSRect) {} }",
+    "final class Row: NSView { override func mouseDown(with event: NSEvent) {} }",
+    "// override func draw(_ dirtyRect: NSRect) {}\nfinal class Row: NSView { override func mouseDown(with event: NSEvent) {} }",
+  ];
+  const blockedLookups = [
+    "regions.last { $0.rect.contains(point) }?.id",
+    "let hit = targets.first(where: { $0.rect.contains(location) })",
+    "buttons.firstIndex { button in button.rect.contains(point) }",
+  ];
+  const allowedLookups = [
+    "NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }",
+    "// regions.last { $0.rect.contains(point) }",
+    "hitRegions.id(at: point)",
+    "for region in regions where region.rect.contains(point) { consider(region) }",
+  ];
+  const hosts = drawnHitRegionHosts([
+    "class Base<Region: Hashable>: NSView { private var hitRegions = PickyDrawnHitRegions<Region>() }\nfinal class Plain: NSView {}",
+    "final class Card: Base<CardRegion> {}\nfinal class Deeper: Other {}\nclass Other: Card {}\n// final class Ghost: Base<X> {}",
+  ]);
+  if (
+    blockedViews.some((sample) => !drawsAndTakesClicksWithoutHitRegions(sample)) ||
+    allowedViews.some(drawsAndTakesClicksWithoutHitRegions) ||
+    blockedLookups.some((sample) => orderedRectLookups(sample).length === 0) ||
+    allowedLookups.some((sample) => orderedRectLookups(sample).length > 0) ||
+    hosts.join(",") !== "Base,Card,Deeper,Other"
+  ) {
+    addError("drawn hit region boundary self-test failed.");
+  }
+}
+
 // A dashed stroke that takes part in hit testing turns every dash into a piece
 // of the view's hit shape. In a window with a full-size content view (the Hub,
 // the report and tool-history viewers) AppKit unions those pieces into the
@@ -2487,6 +2606,11 @@ function main() {
     finish();
     return;
   }
+  if (process.argv.includes("--self-test=drawn-hit-regions")) {
+    checkDrawnHitRegionBoundary();
+    finish();
+    return;
+  }
   if (process.argv.includes("--self-test=app-storage")) {
     checkAppStorageBoundary();
     finish();
@@ -2552,6 +2676,7 @@ function main() {
     checkAppRunsNoGit();
     checkCursorRectBoundary();
     checkRowHeightNoteBoundary();
+    checkDrawnHitRegionBoundary();
     checkDashedStrokeHitTesting();
     checkTestTextRecognitionBoundary();
     checkGlobalPointerMonitorBoundary();

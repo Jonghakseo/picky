@@ -43,7 +43,7 @@ struct PickyReviewDiffTableTests {
             .filter { !$0.visibleRect.isEmpty && !$0.regions.isEmpty }
         #expect(headers.contains { !$0.isDescendant(of: table) }, "a sticky header is showing")
         for header in headers {
-            #expect(header.regions.contains { $0.id == "viewed" })
+            #expect(header.regions.contains { $0.id == .viewed })
             for region in header.regions {
                 let onScreen = header.convert(region.rect, to: scrollView)
                 #expect(onScreen.minX >= 0 && onScreen.maxX <= scrollView.contentSize.width, "\(region.id) at \(onScreen) is off screen")
@@ -193,7 +193,7 @@ struct PickyReviewDiffTableTests {
             #expect(try #require(table.codeScroll).maximum > 0, "the code still overflows at sidebar \(sidebar)")
             let sticky = try #require(Self.descendants(of: scrollView, as: PickyReviewFileHeaderCell.self)
                 .first { !$0.isDescendant(of: table) && !$0.regions.isEmpty }, "a sticky header is showing")
-            let viewed = try #require(sticky.regions.first { $0.id == "viewed" })
+            let viewed = try #require(sticky.regions.first { $0.id == .viewed })
             let onScreen = sticky.convert(viewed.rect, to: scrollView)
             #expect(abs(onScreen.maxX - (edge - DS.Spacing.space3)) < 1, "Viewed ends at \(onScreen.maxX), viewer edge \(edge), sidebar \(sidebar)")
         }
@@ -497,16 +497,16 @@ struct PickyReviewDiffTableTests {
             ))
             cell.handleClick(region: cell.region(at: point), event: event)
         }
-        func center(of id: String) throws -> NSPoint {
+        func center(of id: PickyReviewCommentRegion) throws -> NSPoint {
             let rect = try #require(cell.regions.first { $0.id == id }).rect
             return NSPoint(x: rect.midX, y: rect.midY)
         }
-        let card = try #require(cell.regions.first { $0.id == "card" }).rect
+        let card = try #require(cell.regions.first { $0.id == .card }).rect
         let body = NSPoint(x: card.minX + 20, y: card.maxY - 10)
 
-        try click(center(of: "edit"))
+        try click(center(of: .edit))
         #expect(clicked == ["edit"])
-        try click(center(of: "delete"))
+        try click(center(of: .delete))
         #expect(clicked == ["edit", "delete"])
         try click(body)
         #expect(clicked == ["edit", "delete"], "one click on the comment's text does nothing")

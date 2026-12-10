@@ -66,10 +66,14 @@ protocol PickyProcessProbing {
     func signal(pid: Int32, _ signal: Int32)
     /// Signals every process in the group `processGroup` leads.
     func signal(processGroup: Int32, _ signal: Int32)
+    /// The process's executable (`proc_pidpath`), for telling a Host on the runtime copy from one on the app bundle.
+    func executablePath(pid: Int32) -> String?
 }
 
 extension PickyProcessProbing {
     func isRunningHost(pid: Int32) -> Bool { isAlive(pid: pid) && isHostProcess(pid: pid) }
+    /// Fakes that do not care: unknown, which the callers treat as "on the bundle".
+    func executablePath(pid: Int32) -> String? { nil }
 }
 
 struct PickyDarwinProcessProbe: PickyProcessProbing {
@@ -94,6 +98,13 @@ struct PickyDarwinProcessProbe: PickyProcessProbing {
     func signal(processGroup: Int32, _ signal: Int32) {
         guard processGroup > 1 else { return }
         _ = Darwin.killpg(processGroup, signal)
+    }
+
+    func executablePath(pid: Int32) -> String? {
+        guard pid > 0 else { return nil }
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        return length > 0 ? String(cString: buffer) : nil
     }
 
     static func isHostEntry(_ argument: String) -> Bool {

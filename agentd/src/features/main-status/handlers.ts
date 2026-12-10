@@ -14,6 +14,8 @@ export interface MainStatusFeatureContext {
   };
   /** Absent on a daemon that runs no Tasks (a child, or the mock runtime). */
   mainTasks?: { snapshot(): MainTasksSnapshot };
+  /** Runs of the scheduled-job and meeting Task stores in flight. Absent on a daemon that runs no Tasks. */
+  otherTaskRuns?: () => number;
   send: (socket: WebSocket, event: EventPayload) => void;
 }
 
@@ -38,6 +40,7 @@ export function mainStatusCommandHandlers(ctx: MainStatusFeatureContext): Comman
         } : {}),
         tasks,
         decisions,
+        ...(ctx.otherTaskRuns ? { otherTaskRuns: ctx.otherTaskRuns() } : {}),
       });
     },
   };

@@ -3,10 +3,11 @@
 //  Picky
 //
 //  The app's side of a background Host (docs/host-background-mode.md, U2): finds the Host that is already running through
-//  `agentd-connection.json`, its process, and `hostStatus`; attaches to it when it runs this app's build; replaces it when
-//  it runs another (until the version handover exists); and starts one apart from the app when none runs. While attached it
-//  watches the Host's process, so the launcher can decide again once the Host is gone. The launcher keeps the restart
-//  backoff and the failure classification it has for a Host it starts as its child.
+//  `agentd-connection.json`, its process, and `hostStatus`; attaches to it when it runs this app's build; when it runs another,
+//  has it retire once its work is done (docs/host-version-handover.md, release builds) or replaces it (development builds); and
+//  starts one apart from the app when none runs. While attached it watches the Host's process, so the launcher can decide again
+//  once the Host is gone. The launcher keeps the restart backoff and the failure classification it has for a Host it starts as
+//  its child.
 //
 
 import Darwin
@@ -39,6 +40,9 @@ enum PickyBackgroundHostError: Error, Equatable {
     /// launchd did not run the Host: the agent needs the user's approval, `launchctl kickstart` failed, or no Host showed up
     /// in time. The launcher runs a Host of its own for the rest of this run.
     case launchAgentUnavailable(String)
+    /// A Host of another build runs, and this build's runtime copy is in place (docs/host-version-handover.md): the launcher asks
+    /// it to retire once its work is done and attaches to the Host launchd starts from the copy after it.
+    case handoverNeeded(PickyHostConnectionRecord, PickyHostStatusEvent)
 
     var diagnosticsKind: String {
         switch self {
@@ -50,6 +54,7 @@ enum PickyBackgroundHostError: Error, Equatable {
         case .otherHostRunning: "otherHostRunning"
         case .portInUse: "portConflict"
         case .launchAgentUnavailable: "launchAgentUnavailable"
+        case .handoverNeeded: "hostHandover"
         }
     }
 }
@@ -162,6 +167,10 @@ final class PickyBackgroundHostConnector {
     /// Release builds (docs/host-background-mode.md, U3): launchd starts the Host from the registered LaunchAgent, and this
     /// wakes it. Without it the connector starts the Host itself, detached (development builds).
     var wakeLaunchAgent: (() async -> PickyBackgroundHostWakeResult)?
+    /// Release builds (docs/host-version-handover.md): puts this build's runtime copy in place and points `Runtime/current` at it, so
+    /// launchd starts the Host from outside the bundle. True when the copy of this build is in place. Without it (development builds)
+    /// a Host of another build is stopped and replaced, as before the version handover.
+    var prepareRuntime: (() async -> Bool)?
 
     init(
         appSupportRoot: URL,
@@ -197,11 +206,19 @@ final class PickyBackgroundHostConnector {
         preflight: () throws -> Void,
         launch: () -> (executableURL: URL, arguments: [String], environment: [String: String], workingDirectory: URL)
     ) async -> Result<PickyBackgroundHostAttachment, PickyBackgroundHostError> {
+        // Before any Host starts: launchd runs whatever `Runtime/current` names.
+        let runtimeReady = await prepareRuntime?() ?? false
         let record = readRecord()
         let alive = record.map { processes.isRunningHost(pid: $0.pid) } ?? false
         var status: PickyHostStatusEvent?
         if let record, alive, record.token == token {
             status = try? await querier.status(endpoint: record.endpoint, token: token)
+            // A Host still adopting its daemons does not know their work yet: nothing is decided about it until it does.
+            let deadline = Date().addingTimeInterval(timing.readinessTimeout)
+            while status?.adopting == true, Date() < deadline, !Task.isCancelled {
+                await sleep(timing.readinessPollInterval)
+                status = try? await querier.status(endpoint: record.endpoint, token: token)
+            }
         }
         let decision = PickyBackgroundHostDecision.decide(record: record, processAlive: alive, appToken: token, status: status, appBuildId: appBuildId)
         pickyBackgroundHostLog("decision=\(decision) pid=\(record.map { String($0.pid) } ?? "none") hostBuild=\(status?.buildId ?? "unknown") appBuild=\(appBuildId)")
@@ -213,8 +230,10 @@ final class PickyBackgroundHostConnector {
         switch decision {
         case .attach:
             break
-        case .replace:
+        case .replace(let reason):
             guard let record else { break }
+            // A Host of another build finishes its work first, then launchd starts this build's copy in its place.
+            if case .otherBuild = reason, runtimeReady, let status { return .failure(.handoverNeeded(record, status)) }
             await stopper.stop(record)
             // Its file may stay until the new Host writes its own; only the new Host's counts.
             replacedPid = record.pid
@@ -270,7 +289,7 @@ final class PickyBackgroundHostConnector {
             if let code = exit.code, code != 0 {
                 return .failure(.exitedBeforeReady(exitCode: code))
             }
-            if exit.code == 0, let record = readRecord(), record.token != token, processes.isRunningHost(pid: record.pid) {
+            if exit.code == 0, let record = folderHost().anotherPickys(token: token) {
                 return .failure(.otherHostRunning(record))
             }
             if exit.code == 0 {
@@ -278,7 +297,7 @@ final class PickyBackgroundHostConnector {
                 // port (agentd host/main.ts). Wait for a starting Host only while its pid file names one.
                 let since = exitedAt ?? Date()
                 exitedAt = since
-                if Date().timeIntervalSince(since) >= timing.holderGrace, !hostPidFileNamesRunningHost() {
+                if Date().timeIntervalSince(since) >= timing.holderGrace, folderHost().pidFileHost == nil {
                     if portIsInUse(hostPort) { return .failure(.portInUse(port: hostPort)) }
                     return .failure(.notReady(seconds: Date().timeIntervalSince(since)))
                 }
@@ -290,7 +309,7 @@ final class PickyBackgroundHostConnector {
 
     /// The Host this connector started (or woke), once it wrote its connection file and answered.
     private func startedHost(replacedPid: Int32?) async -> Result<PickyBackgroundHostAttachment, PickyBackgroundHostError>? {
-        guard let record = readRecord(), record.pid != replacedPid, record.token == token, processes.isRunningHost(pid: record.pid),
+        guard let record = folderHost().ours(token: token), record.pid != replacedPid,
               let status = try? await querier.status(endpoint: record.endpoint, token: token) else { return nil }
         guard status.lifetime == .background, PickyHostBuildIdentity.matches(appBuildId: appBuildId, hostBuildId: status.buildId) else {
             return .failure(.buildMismatchAfterLaunch(hostBuildId: status.buildId))
@@ -314,10 +333,10 @@ final class PickyBackgroundHostConnector {
         let since = Date()
         while Date().timeIntervalSince(since) < timing.readinessTimeout, !Task.isCancelled {
             if let ready = await startedHost(replacedPid: replacedPid) { return ready }
-            if let record = readRecord(), record.token != token, processes.isRunningHost(pid: record.pid) {
+            if let record = folderHost().anotherPickys(token: token) {
                 return .failure(.otherHostRunning(record))
             }
-            if Date().timeIntervalSince(since) >= timing.launchAgentHolderGrace, !hostPidFileNamesRunningHost(), portIsInUse(hostPort) {
+            if Date().timeIntervalSince(since) >= timing.launchAgentHolderGrace, folderHost().pidFileHost == nil, portIsInUse(hostPort) {
                 return .failure(.portInUse(port: hostPort))
             }
             await sleep(timing.readinessPollInterval)
@@ -336,18 +355,36 @@ final class PickyBackgroundHostConnector {
         stopWatching()
         let deadline = Date().addingTimeInterval(wakeLaunchAgent == nil ? 0 : timing.launchAgentRespawnWait)
         repeat {
-            if let record = readRecord(), record.token == token, processes.isRunningHost(pid: record.pid) {
+            let folder = folderHost()
+            if let record = folder.ours(token: token) {
                 await stopper.stop(record)
                 return !processes.isAlive(pid: record.pid)
             }
             // Not another Picky's Host that holds the folder (a development build's own, with another token in its file).
-            if wakeLaunchAgent != nil, let pid = hostPidFilePid(), processes.isRunningHost(pid: pid),
-               readRecord().map({ $0.token == token || $0.pid != pid }) ?? true {
+            if wakeLaunchAgent != nil, let pid = folder.unannouncedHost(token: token) {
                 return await stopper.signal(pid: pid)
             }
             guard Date() < deadline, !Task.isCancelled else { return true }
             await sleep(timing.readinessPollInterval)
         } while true
+    }
+
+    /// Whether the attached Host runs outside `bundlePath` (from the runtime copy), so replacing the bundle does not touch it.
+    /// False when it cannot be told: the caller then stops the Host before the bundle goes.
+    func attachedHostRunsOutside(bundlePath: String) -> Bool {
+        guard let record = folderHost().ours(token: token),
+              let executable = processes.executablePath(pid: record.pid) else { return false }
+        let bundle = URL(fileURLWithPath: bundlePath).resolvingSymlinksInPath().path
+        return !URL(fileURLWithPath: executable).resolvingSymlinksInPath().path.hasPrefix(bundle + "/")
+    }
+
+    /// How the run the app was attached to ended, when it ended on request (agentd `host/last-exit.ts`); nil after a crash.
+    func lastExitCode(ofRun runId: String) -> Int32? {
+        struct LastExit: Decodable { var runId: String; var exitCode: Int32 }
+        let url = appSupportRoot.appendingPathComponent("Host/last-exit.json")
+        guard let data = fileManager.contents(atPath: url.path),
+              let exit = try? JSONDecoder().decode(LastExit.self, from: data), exit.runId == runId else { return nil }
+        return exit.exitCode
     }
 
     /// Calls `onLost` once, when the attached Host's process is gone. Replaces an earlier watch.
@@ -387,13 +424,13 @@ final class PickyBackgroundHostConnector {
             startingProcessGroup = nil
         }
         // A Host launchd started that has not written its connection file yet.
-        if readRecord() == nil, wakeLaunchAgent != nil, let pid = hostPidFilePid(), processes.isRunningHost(pid: pid) {
+        if readRecord() == nil, wakeLaunchAgent != nil, let pid = folderHost().pidFileHost {
             processes.signal(pid: pid, SIGTERM)
             if !waitSynchronously(whileAlive: pid, seconds: timing.stopGrace) { processes.signal(pid: pid, SIGKILL) }
             return
         }
         // Only this app's Host: another Picky's (another token) and a pid that is no Host now are left alone.
-        guard let record = readRecord(), record.token == token, processes.isRunningHost(pid: record.pid) else { return }
+        guard let record = folderHost().ours(token: token) else { return }
         pickyBackgroundHostLog("stopping host before relaunch pid=\(record.pid)")
         processes.signal(pid: record.pid, SIGTERM)
         if waitSynchronously(whileAlive: record.pid, seconds: timing.stopGrace) { return }
@@ -418,16 +455,8 @@ final class PickyBackgroundHostConnector {
         appSupportRoot.appendingPathComponent("Logs", isDirectory: true).appendingPathComponent(name)
     }
 
-    /// `<support>/Host/host.pid` names a live Host process (agentd's lock): a Host that took the folder and has not written its
-    /// connection file yet.
-    private func hostPidFileNamesRunningHost() -> Bool {
-        hostPidFilePid().map(processes.isRunningHost(pid:)) ?? false
-    }
-
-    private func hostPidFilePid() -> Int32? {
-        let url = appSupportRoot.appendingPathComponent("Host/host.pid")
-        guard let text = fileManager.contents(atPath: url.path).flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
-        return Int32(text.trimmingCharacters(in: .whitespacesAndNewlines))
+    private func folderHost() -> PickySupportFolderHost {
+        PickySupportFolderHost.current(appSupportRoot: appSupportRoot, fileManager: fileManager, processes: processes)
     }
 
     private func readRecord() -> PickyHostConnectionRecord? {

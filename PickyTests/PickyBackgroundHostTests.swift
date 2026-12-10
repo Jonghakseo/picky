@@ -25,6 +25,10 @@ private final class FakeProcesses: PickyProcessProbing {
     /// Alive processes that are something else than a Host (a pid a crashed Host left, used by another program now).
     var notHosts: Set<Int32> = []
 
+    /// What `proc_pidpath` answers, for the Hosts a test places on the runtime copy or the bundle.
+    var executables: [Int32: String] = [:]
+    func executablePath(pid: Int32) -> String? { executables[pid] }
+
     func isAlive(pid: Int32) -> Bool { alive.contains(pid) }
     func isHostProcess(pid: Int32) -> Bool { alive.contains(pid) && !notHosts.contains(pid) }
     func signal(pid: Int32, _ signal: Int32) {
@@ -168,7 +172,7 @@ private struct Harness {
 
     final class PortState { var inUse = false }
 
-    init(fixture: BackgroundFixture, maxRestartAttempts: Int = 5) {
+    init(fixture: BackgroundFixture, maxRestartAttempts: Int = 5, handoverHost: ((PickyHostConnectionRecord, String) -> PickyHostHandoverControlling)? = nil) {
         self.fixture = fixture
         var timing = PickyBackgroundHostConnector.Timing()
         timing.readinessTimeout = 1
@@ -202,7 +206,8 @@ private struct Harness {
             restartSleep: { _ in try? await Task.sleep(nanoseconds: 5_000_000) },
             backgroundConnector: connector,
             processProbe: processes,
-            otherHostSettle: 0.2
+            otherHostSettle: 0.2,
+            handoverHost: handoverHost
         )
     }
 
@@ -1036,5 +1041,174 @@ struct PickyLaunchAgentHostLauncherTests {
         #expect(harness.processes.signals.isEmpty)
         #expect(harness.querier.stopRequests.isEmpty)
         #expect(harness.processes.alive == [8400])
+    }
+}
+
+// MARK: - Version handover (U4)
+
+/// The old Host as the launcher's handover sees it over `/host`: it retires once asked, and its process ends when the test says so.
+@MainActor
+private final class FakeRetiringHost: PickyHostHandoverControlling {
+    var status: PickyHostStatusEvent
+    private(set) var retires: [(when: PickyHostRetireWhen, runId: String?)] = []
+    var onRetire: ((PickyHostRetireWhen) -> Void)?
+
+    init(status: PickyHostStatusEvent) { self.status = status }
+
+    func hostStatus() async throws -> PickyHostStatusEvent { status }
+
+    func retireHost(when: PickyHostRetireWhen, runId: String?) async throws {
+        retires.append((when, runId))
+        status.retiring = true
+        onRetire?(when)
+    }
+
+    func stop() {}
+}
+
+@MainActor
+struct PickyHostHandoverLauncherTests {
+    private func handoverHarness(_ fixture: BackgroundFixture, old: FakeRetiringHost) -> Harness {
+        Harness(fixture: fixture, handoverHost: { _, _ in old })
+    }
+
+    /// After an update the app finds the previous build's Host: with this build's runtime copy in place it is never stopped. It is
+    /// asked to retire once idle, the wait shows how much is left, and the app attaches to the Host launchd starts next.
+    @Test func aHostOfThePreviousBuildFinishesItsWorkAndTheAppAttachesToTheNextOne() async throws {
+        let fixture = try BackgroundFixture()
+        let oldStatus = PickyHostStatusEvent(
+            commandId: "c", buildId: "0.29.0+old", lifetime: .background, pid: 600, runId: "run-600",
+            work: PickyHostWork(runningPickles: 2, mainTurnRunning: false, runningTasks: 0)
+        )
+        let old = FakeRetiringHost(status: oldStatus)
+        let harness = handoverHarness(fixture, old: old)
+        harness.launcher.useRuntimeCopy { true }
+        try fixture.writeRecord(pid: 600, port: 19100, build: "0.29.0+old")
+        harness.processes.alive = [600]
+        harness.querier.statuses[19100] = oldStatus
+        harness.launcher.useLaunchAgent { [processes = harness.processes, querier = harness.querier] in
+            // launchd starts the Host of this build from the copy.
+            processes.alive.insert(700)
+            querier.statuses[19100] = fixture.status(pid: 700)
+            try? fixture.writeRecord(pid: 700, port: 19100)
+            return .starting
+        }
+
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.hostHandover == .waiting(remaining: 2, switchingNow: false) }
+        #expect(old.retires.map(\.when) == [.idle])
+        #expect(old.retires.map(\.runId) == ["run-600"])
+        #expect(harness.querier.stopRequests.isEmpty, "the previous build's Host is not stopped")
+        #expect(harness.processes.signals.isEmpty)
+
+        // Its work ends and it exits 75; launchd starts this build's Host.
+        harness.processes.alive.remove(600)
+        fixture.removeRecord()
+        try await waitUntil(timeout: 6) { harness.launcher.state == .running && harness.launcher.hostHandover == nil }
+        let attached = try PickyHostConnectionRecordReader.read(appSupportRoot: fixture.root).get()
+        #expect(attached.pid == 700)
+    }
+
+    @Test func switchNowRetiresTheOldHostAtOnce() async throws {
+        let fixture = try BackgroundFixture()
+        let old = FakeRetiringHost(status: PickyHostStatusEvent(
+            commandId: "c", buildId: "0.29.0+old", lifetime: .background, pid: 600, runId: "run-600",
+            work: PickyHostWork(runningPickles: 1, mainTurnRunning: false, runningTasks: 0)
+        ))
+        let harness = handoverHarness(fixture, old: old)
+        harness.launcher.useRuntimeCopy { true }
+        try fixture.writeRecord(pid: 600, port: 19100, build: "0.29.0+old")
+        harness.processes.alive = [600]
+        harness.querier.statuses[19100] = old.status
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.hostHandover == .waiting(remaining: 1, switchingNow: false) }
+
+        harness.launcher.switchHostNow()
+        try await waitUntil { old.retires.map(\.when) == [.idle, .now] }
+        #expect(harness.launcher.hostHandover == .waiting(remaining: 1, switchingNow: true))
+    }
+
+    /// Without this build's copy (a development build, or a copy that failed) launchd would start the previous build again, so
+    /// the Host is replaced as before.
+    @Test func withoutThisBuildsCopyTheOldHostIsReplacedAsBefore() async throws {
+        let fixture = try BackgroundFixture()
+        let old = FakeRetiringHost(status: fixture.status(pid: 600, build: "0.29.0+old"))
+        let harness = handoverHarness(fixture, old: old)
+        harness.launcher.useRuntimeCopy { false }
+        try fixture.writeRecord(pid: 600, port: 19100, build: "0.29.0+old")
+        harness.processes.alive = [600]
+        harness.querier.statuses[19100] = old.status
+        harness.querier.onStop = { [processes = harness.processes, querier = harness.querier] port in
+            processes.alive.remove(600)
+            querier.statuses[port] = nil
+            fixture.removeRecord()
+        }
+        harness.hostStarts(port: 19100)
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+        #expect(harness.querier.stopRequests == [19100])
+        #expect(old.retires.isEmpty)
+    }
+
+    /// A Host still adopting its daemons counts no work yet: the app asks again before it decides anything about it.
+    @Test func aHostStillAdoptingIsAskedAgainBeforeItIsJudged() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        try fixture.writeRecord(pid: 501, port: 19100)
+        harness.processes.alive = [501]
+        var adopting = fixture.status(pid: 501)
+        adopting.adopting = true
+        harness.querier.statuses[19100] = adopting
+        harness.launcher.start()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(harness.launcher.state == .starting)
+        harness.querier.statuses[19100] = fixture.status(pid: 501)
+        try await waitUntil { harness.launcher.state == .running }
+        #expect(harness.spawner.spawns.isEmpty)
+    }
+
+    /// A Host stopped on request (`stopHost` from the CLI or another app's "stop that work") is not started again behind the
+    /// user's back; a crash is.
+    @Test func anAttachedHostStoppedOnRequestIsNotStartedAgain() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        try fixture.writeRecord(pid: 501, port: 19100)
+        harness.processes.alive = [501]
+        harness.querier.statuses[19100] = fixture.status(pid: 501)
+        harness.hostStarts(port: 19100)
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+
+        try FileManager.default.createDirectory(at: fixture.root.appendingPathComponent("Host"), withIntermediateDirectories: true)
+        try #"{"runId":"run-501","exitCode":0,"at":"2026-12-10T00:00:00Z"}"#.write(
+            to: fixture.root.appendingPathComponent("Host/last-exit.json"), atomically: true, encoding: .utf8)
+        harness.processes.alive.remove(501)
+        fixture.removeRecord()
+        try await waitUntil { harness.launcher.terminalFailure?.cause == .hostStopped }
+        #expect(harness.spawner.spawns.isEmpty)
+    }
+
+    /// Before an update: a Host on the runtime copy outside the bundle keeps running; one on the bundle is stopped.
+    @Test func beforeAnUpdateAHostOnItsCopyIsLeftRunning() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        try fixture.writeRecord(pid: 501, port: 19100)
+        harness.processes.alive = [501]
+        harness.processes.executables[501] = fixture.root.appendingPathComponent("Runtime/0.30.0+aaa/agentd-runtime/bin/node").path
+        harness.querier.statuses[19100] = fixture.status(pid: 501)
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+
+        let bundle = fixture.root.appendingPathComponent("Picky.app").path
+        harness.launcher.stopHostAndWaitForExit(bundlePath: bundle)
+        #expect(harness.processes.signals.isEmpty)
+        #expect(harness.processes.alive == [501])
+        #expect(harness.launcher.state == .stopped)
+
+        harness.processes.executables[501] = "\(bundle)/Contents/Resources/agentd-runtime/bin/node"
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+        harness.launcher.stopHostAndWaitForExit(bundlePath: bundle)
+        #expect(harness.processes.signals.map(\.signal) == [SIGTERM])
     }
 }

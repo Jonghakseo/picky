@@ -150,6 +150,15 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // A release wakes the LaunchAgent's Host; a development build starts its own detached.
         if backgroundHost.hostStart == .launchAgent {
             launcher.useLaunchAgent { [weak backgroundHost] in await backgroundHost?.wakeHost() ?? .failed("no controller") }
+            // launchd runs the Host from this build's copy outside the bundle (docs/host-version-handover.md).
+            let appSupportRoot = launcher.configuration.appSupportRoot
+            let appBuildId = launcher.configuration.expectedHostBuildId
+            launcher.useRuntimeCopy {
+                guard let resources = Bundle.main.resourceURL else { return false }
+                let outcome = await PickyHostRuntimeMaintenance.shared.prepare(appSupportRoot: appSupportRoot, bundleResourceURL: resources)
+                guard case .ready(let buildId, _, _) = outcome else { return false }
+                return buildId == appBuildId
+            }
         }
         return launcher
     }()
@@ -164,8 +173,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         controller.willRelaunchApplication = { [weak self] in
             // Sparkle is about to swap the .app bundle. Stopping the Host stops every daemon it
             // started (it signals them all and kills what is left after 1.5 s, inside the 2 s the
-            // launcher gives it), so their Node processes don't crash on cwd. A background Host runs
-            // from the bundle too until the version handover, so it stops here as well.
+            // launcher gives it), so their Node processes don't crash on cwd. A background Host on
+            // its runtime copy outside the bundle stays and keeps working; the updated app has it
+            // retire once its work is done (docs/host-version-handover.md).
             self?.daemonLauncher.stopHostAndWaitForExit()
             self?.lifecycleDiagnosticsStore.markCurrentRunClean(reason: .update)
         }
@@ -703,7 +713,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             modalHost: hubModalHost,
             trigger: trigger,
             impact: PickyUpdateRestartPolicy.impact(
-                of: hudSessionViewModel.sessions.map { (status: $0.status, hasPendingQuestion: $0.pendingExtensionUiRequest != nil) }
+                of: hudSessionViewModel.sessions.map { (status: $0.status, hasPendingQuestion: $0.pendingExtensionUiRequest != nil) },
+                hostOutlivesApp: daemonLauncher.hostOutlivesAppUpdate
             )
         )
     }
@@ -1240,6 +1251,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             statusItemController?.showFeedback()
         case .stopOtherHostAndStart:
             confirmStoppingOtherHost()
+        case .switchNow:
+            daemonLauncher.switchHostNow()
         case .viewLogs:
             let logs = daemonConfiguration.appSupportRoot.appendingPathComponent("Logs", isDirectory: true)
             let stderrLog = logs.appendingPathComponent("agentd.stderr.log")

@@ -1,0 +1,8 @@
+{
+  "id": "host-event-3",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-10T07:00:00.000Z",
+  "type": "hostRetiring",
+  "commandId": "cmd-retire-host-1",
+  "when": "idle"
+}

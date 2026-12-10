@@ -172,7 +172,7 @@ describe("a background Host", () => {
     expect((await control.request({ type: "hostStatus" })).work).toMatchObject({ runningPickles: 1 });
   }, 300_000);
 
-  it("leaves daemons of another build alone and starts its own primary", async () => {
+  it("adopts nothing of another build, and stops its daemons that still run before it starts its own primary", async () => {
     const supportDir = await supportFolder();
     const first = await startHost(supportDir);
     const child = await createPickle(first, supportDir, "pickle-1");
@@ -187,13 +187,15 @@ describe("a background Host", () => {
     writeFileSync(registryPath(supportDir), JSON.stringify(recorded));
     cleanups.push(() => { killIfDaemon(primary); killIfDaemon(child); });
 
-    const second = await startHost(supportDir, {}, first.port);
+    // A crash after a version change: the other build's primary would otherwise share the store with this Host's.
+    const second = await startHost(supportDir, { PICKY_HOST_LINGERING_WAIT_MS: "500" }, first.port);
 
     const control = await open(second, supportDir, "/host");
     const listed = await control.request({ type: "listPickleDaemons" });
     expect(listed.children).toEqual([]);
     expect((listed.primary as { pid: number }).pid).not.toBe(primary);
-    expect([isPidAlive(primary), isPidAlive(child)]).toEqual([true, true]);
+    expect([isPidAlive(primary), isPidAlive(child)]).toEqual([false, false]);
+    expect(logText(supportDir)).toContain("lingering daemon stopped");
   }, 300_000);
 
   it("lets a second Host exit with 0 without touching the first one's daemons or files", async () => {
@@ -280,7 +282,6 @@ describe("a background Host", () => {
     const host = await startHost(supportDir);
     const child = await createPickle(host, supportDir, "pickle-1");
     const control = await open(host, supportDir, "/host");
-    expect(await control.requestRaw({ type: "retireHost", when: "idle" })).toMatchObject({ type: "error", code: "notSupported" });
 
     // A command meant for another run of the Host is refused; the right run is accepted.
     expect(await control.requestRaw({ type: "stopHost", runId: "an-earlier-run" })).toMatchObject({ type: "error", code: "hostRunMismatch" });

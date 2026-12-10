@@ -248,6 +248,19 @@ enum PickyUpdateRestartPolicy {
     /// that waits for the user's answer. Idle, blocked, and finished Pickles,
     /// including a new Pickle that waits for its first message, resume from
     /// their saved conversation.
+    /// With a background Host the relaunch stops no response: the Host runs from its own copy outside the app, keeps working
+    /// through the update, and makes way for the new build once its work is done (`PickyHostHandoverCoordinator`). A question
+    /// that waits for the user's answer does not hold that switch (the updated app cannot show it meanwhile), so it is still
+    /// cancelled and still counted.
+    static func impact(
+        of sessions: [(status: PickySessionStatus, hasPendingQuestion: Bool)],
+        hostOutlivesApp: Bool
+    ) -> PickyUpdateRestartImpact {
+        guard hostOutlivesApp else { return impact(of: sessions) }
+        let waitingQuestions = sessions.count { $0.status == .waiting_for_input && $0.hasPendingQuestion }
+        return PickyUpdateRestartImpact(interruptedPickleCount: waitingQuestions, waitingQuestionCount: waitingQuestions)
+    }
+
     static func impact(of sessions: [(status: PickySessionStatus, hasPendingQuestion: Bool)]) -> PickyUpdateRestartImpact {
         let responding = sessions.count { $0.status == .running || $0.status == .queued }
         let waitingQuestions = sessions.count { $0.status == .waiting_for_input && $0.hasPendingQuestion }

@@ -238,6 +238,13 @@ final class PickyHostClient {
         _ = try await request(.stopHost(runId: runId), timeout: configuration.stopTimeout, answeredByDrop: true)
     }
 
+    /// Asks the Host to make way for this build: once its work is done (`idle`), or at once (`now`); it exits 75 afterwards.
+    /// `runId` (from `hostStatus`) makes the next Host, started on the same port meanwhile, refuse it with `hostRunMismatch`.
+    /// A Host built before the version handover answers `idle` with `notSupported`, which throws.
+    func retireHost(when: PickyHostRetireWhen, runId: String?) async throws {
+        _ = try await request(.retireHost(when: when, runId: runId), timeout: configuration.stopTimeout, answeredByDrop: when == .now)
+    }
+
     private func request(_ command: PickyHostCommand, timeout: TimeInterval, answeredByDrop: Bool = false) async throws -> PickyHostEvent {
         let name = Self.name(of: command)
         try await waitUntilConnected(command: name)

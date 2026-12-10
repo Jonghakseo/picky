@@ -27,9 +27,7 @@ enum PickyAppChildHostGuard {
         fileManager: FileManager = .default,
         processes: PickyProcessProbing
     ) -> PickyHostConnectionRecord? {
-        guard let record = try? PickyHostConnectionRecordReader.read(appSupportRoot: appSupportRoot, fileManager: fileManager).get(),
-              processes.isRunningHost(pid: record.pid) else { return nil }
-        return record
+        PickySupportFolderHost.current(appSupportRoot: appSupportRoot, fileManager: fileManager, processes: processes).record
     }
 
     /// The holder a `picky-host-already-running {json}` line names, among `stderr`'s lines.
@@ -62,4 +60,41 @@ struct PickyHostHolder: Decodable, Equatable {
     }
 
     var isBackground: Bool { lifetime == PickyHostLifetimeMode.background.hostLifetimeValue }
+}
+
+/// Who holds the support folder now, read once from its two files: the connection file (`agentd-connection.json`) and the Host's lock
+/// (`Host/host.pid`). The one place the app answers "is a Host running here, and is it this app's": the app-child guard, the
+/// background connector's readiness waits, its stops, and the update's check all read it.
+struct PickySupportFolderHost: Equatable {
+    /// The connection file, when the pid it names runs a Host. A file whose pid is gone, or runs something else now, was left by a
+    /// Host that crashed and holds nothing.
+    var record: PickyHostConnectionRecord?
+    /// `host.pid`, when that pid runs a Host: a Host that took the folder may not have written its connection file yet.
+    var pidFileHost: Int32?
+
+    static func current(appSupportRoot: URL, fileManager: FileManager = .default, processes: PickyProcessProbing) -> Self {
+        let record = (try? PickyHostConnectionRecordReader.read(appSupportRoot: appSupportRoot, fileManager: fileManager).get())
+            .flatMap { processes.isRunningHost(pid: $0.pid) ? $0 : nil }
+        let url = appSupportRoot.appendingPathComponent("Host/host.pid")
+        let pid = fileManager.contents(atPath: url.path)
+            .flatMap { String(data: $0, encoding: .utf8) }
+            .flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return PickySupportFolderHost(record: record, pidFileHost: pid.flatMap { processes.isRunningHost(pid: $0) ? $0 : nil })
+    }
+
+    /// The running Host is this app's: it holds `token`.
+    func ours(token: String) -> PickyHostConnectionRecord? {
+        record.flatMap { $0.token == token ? $0 : nil }
+    }
+
+    /// The running Host is another Picky's: it holds another token.
+    func anotherPickys(token: String) -> PickyHostConnectionRecord? {
+        record.flatMap { $0.token != token ? $0 : nil }
+    }
+
+    /// A Host that only its lock names, and that is not another Picky's announced Host: this app's, just started by launchd.
+    func unannouncedHost(token: String) -> Int32? {
+        guard let pidFileHost, anotherPickys(token: token)?.pid != pidFileHost else { return nil }
+        return pidFileHost
+    }
 }

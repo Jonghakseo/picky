@@ -31,5 +31,7 @@ export const mainStatusEventSchemas = [
     /** The main agent's Tasks and its open questions about handing work to a Pickle. Empty on a daemon that runs no Tasks. */
     tasks: z.array(MainTaskSchema),
     decisions: z.array(MainDelegationDecisionSchema),
+    /** Tasks the primary runs outside the main conversation (scheduled jobs' and meetings' runs), for the Host's work count. */
+    otherTaskRuns: z.number().int().nonnegative().optional(),
   }),
 ] as const;

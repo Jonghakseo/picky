@@ -9,7 +9,7 @@
 | U1 | 수명 모드, Host 토큰과 신원, Host 하나만, 이어받기와 데몬 수명(고아 규칙), 실행 환경, 로그, 생명주기 명령 | 구현됨(2026-12) |
 | U2 | 앱 런처의 실행 모드(`appChild`, `background`), 붙기, 상태 표시 | 구현됨(2026-12) |
 | U3 | LaunchAgent 등록과 끄는 길 | 구현됨(2026-12) |
-| U4 | 실행본 복사(`<app support>/Runtime/<buildId>/`)와 버전 교체(`retireHost idle`) | 계획 |
+| U4 | 실행본 복사(`<app support>/Runtime/<buildId>/`)와 버전 교체(`retireHost idle`) | 구현됨, 자세한 내용은 [host-version-handover.md](host-version-handover.md) |
 | U5 | 앱이 없는 동안의 기능 점검, 잠자기 방지, 기본값 켜기 | 계획 |
 | U6 | Host가 띄우는 원격 게이트웨이 | 계획 |
 
@@ -84,10 +84,10 @@ background 모드에서는 앱이 데몬 출력 파이프를 쥐지 않는다(`a
 
 | 명령 | 응답 | 동작 |
 | --- | --- | --- |
-| `hostStatus` | `hostStatusReport { buildId, lifetime, pid, runId, retiring, work: { runningPickles, mainTurnRunning, runningTasks } }` | 아래 "남은 일" 참고. `retiring`은 U4 전까지 늘 `false` |
+| `hostStatus` | `hostStatusReport { buildId, lifetime, pid, runId, retiring, work: { runningPickles, mainTurnRunning, runningTasks }, adopting? }` | 아래 "남은 일" 참고. `adopting`(U4에서 더함)은 Host가 기록된 데몬을 아직 이어받는 중이라 `work`가 그 Pickle을 셀 수 없다는 뜻이다. 읽는 쪽은 다시 묻는다. 없는 필드는 `false`로 읽는다 |
 | `stopHost { runId? }` | `hostStopping` | 답을 보낸 뒤 지금의 종료 절차(모든 데몬에 신호, 1.5초 뒤 강제)로 끝나고 **종료 코드 0** |
 | `retireHost { when: "now", runId? }` | `hostRetiring { when }` | `stopHost`와 같지만 **종료 코드 75**(launchd가 다시 띄운다) |
-| `retireHost { when: "idle" }` | `error { code: "notSupported" }` | U4가 구현한다. 생명주기의 `error`는 `code`가 열린 문자열이다. 모르는 코드는 그 명령의 실패로 읽는다 |
+| `retireHost { when: "idle" }` | `hostRetiring { when: "idle" }` | 하던 일을 마치고 끝난다. 새 일은 `hostRetiring` 오류로 거절하고, `work`가 두 번 연속 0이면 데몬을 모두 내리고 75로 끝난다([host-version-handover.md](host-version-handover.md)). U4 전 빌드의 Host는 `error { code: "notSupported" }`로 답한다. 생명주기의 `error`는 `code`가 열린 문자열이다. 모르는 코드는 그 명령의 실패로 읽는다 |
 
 `runId`(선택)는 보내는 쪽이 뜻하는 Host 실행(`hostStatus.runId`, 연결 파일의 `hostRunId`)이다. 값이 있고 이 Host의 실행과 다르면 `error { code: "hostRunMismatch" }`로 거절한다. 그사이 다시 뜬 Host가 옛 실행에 보낸 교체·중지 명령을 받지 않게 하려는 것이다.
 
@@ -96,7 +96,7 @@ background 모드에서는 앱이 데몬 출력 파이프를 쥐지 않는다(`a
 - `runningPickles`: 살아 있는 child 중 저장된 상태가 `running`이나 `queued`인 Pickle, 그리고 Host가 아직 시작하고 있는 child(답하지 않은 생성이나 깨우기). 사용자 답을 기다리는 Pickle(`waiting_for_input`)은 세지 않는다.
 - `mainTurnRunning`: primary의 `getMainAgentStatus`. 2초 안에 답이 없으면 `false`.
 - `runningTasks`: 끝나지 않은 메인 Task(같은 응답, 답이 없으면 0)와, Host가 primary에 맡기고 아직 답을 기다리는 요청(회의 요약, 브리핑, 자료 읽기, 가상 회의 답).
-- 아직 세지 않는 것(U4가 채운다): Cron 예약 실행 Task와 회의 Task. primary의 `getMainAgentStatus`가 이 둘을 알리지 않는다. primary의 고아 규칙은 이 둘도 일로 본다.
+- U4가 더한 것: Cron 예약 실행 Task와 회의 Task(primary의 `getMainAgentStatus`가 `otherTaskRuns`로 알린다), Host가 받았지만 아직 답하지 않은 생성 명령과 `runScheduledJob`(`host-retirement.ts`의 `AcceptedWork`). 마무리 중인 Host는 primary가 답하지 않은 읽기를 0으로 치지 않는다.
 
 fixture는 **버전을 넘어 고정**이다. 다른 `protocolVersion`으로 보낸 `hostStatus`와 `retireHost`도 fixture로 고정했다. 위치는 `contracts/host/`가 아닌 `contracts/host-lifecycle/`이고, U2에서도 옮기지 않았다. 다른 버전의 메시지가 들어 있어 `contracts/host/`의 계약 테스트(같은 버전만 읽음)와 섞지 않는다. agentd 쪽 테스트와 Swift 쪽 `PickyHostLifecycleContractTests`가 같은 폴더를 읽고, Swift 쪽은 폴더의 파일을 하나도 빠짐없이 다룬다. 응답 이벤트 이름은 `hostStatusReport`, `hostStopping`, `hostRetiring`이다(지휘 세션의 제안 `hostStatus`, `hostStopAccepted { kind }`와 다르다).
 
@@ -110,10 +110,10 @@ fixture는 **버전을 넘어 고정**이다. 다른 `protocolVersion`으로 보
   - 연결 파일(0600이 아니면 믿지 않음)의 pid가 살아 있고 **그 프로세스가 Host 진입점(`…/host/index.js|ts`)을 실행 중일 때만** Host가 있다고 본다. 인자는 `KERN_PROCARGS2`로 읽으며 agentd의 `isHostProcess`와 같은 규칙이다. 크래시한 Host가 남긴 파일의 pid를 다른 프로그램이 쓰고 있으면 Host가 없는 것이고, 그 프로그램에는 신호를 보내지 않는다.
   - 토큰이 다르면 다른 Picky의 Host다(예: 개발 빌드가 띄운 app 모드 Host). **멈추지 않고** 아래 실패 상태로 끝난다.
   - `hostStatus`가 `background`이고 빌드가 같으면 붙는다(`hostEndpoint`를 내면 기존 `PickyHostClient`와 세션 연결이 그대로 따라온다).
-  - `app` 모드 Host이거나 빌드가 다르면 `stopHost { runId }`로 멈추고 새로 띄운다. **U4 전까지의 임시 처리다**(계약 8절). 응답이 없으면 5초 뒤 SIGTERM, 다시 2초 뒤 SIGKILL을 보낸다. 앱이 끝나면서 기다림이 취소되면 신호로 넘어가지 않고 기다림만 그만둔다(Host가 자기 종료 절차를 끝내게).
+  - `app` 모드 Host이면 `stopHost { runId }`로 멈추고 새로 띄운다. 빌드가 다르면 릴리즈 빌드는 이 빌드의 실행본 복사가 준비된 뒤 `retireHost idle`로 교체하고([host-version-handover.md](host-version-handover.md)), 복사본이 없는 개발 빌드는 예전처럼 `stopHost` 뒤 새로 띄운다. 응답이 없으면 5초 뒤 SIGTERM, 다시 2초 뒤 SIGKILL을 보낸다. 앱이 끝나면서 기다림이 취소되면 신호로 넘어가지 않고 기다림만 그만둔다(Host가 자기 종료 절차를 끝내게). `hostStatus`가 `adopting`이면 판단하기 전에 다시 묻는다.
   - Host가 없으면 개발용 분리 실행으로 띄운다(`PickyDetachedHostSpawner`): `posix_spawn`의 `SETSID`와 `CLOEXEC_DEFAULT`, 표준 입력은 `/dev/null`, 표준 출력과 오류는 `Logs/agentd.stdout.log`·`agentd.stderr.log`에 덧붙임(Host가 자기 로그로 돌리기 전에 쓰는 줄, 예를 들어 Node가 너무 오래됐다는 줄도 남게), `PICKY_HOST_LIFETIME=background`, 앱 PID 없음. 앱이 도는 동안은 앱이 거두고, 앱이 끝나면 launchd가 거둔다. 그 Host가 연결 파일을 쓰고 `hostStatus`에 답할 때까지(최대 45초) 기다린다. 띄운 Host가 0으로 끝났는데 3초 안에 `Host/host.pid`나 연결 파일로 다른 Host가 보이지 않으면, 포트를 Host 아닌 프로그램이 쥔 것이다. 그때는 기다리지 않고 포트 충돌로 분류한다(재시작 한도 뒤 지금의 포트 충돌 안내). 릴리즈 빌드는 이 자리에서 LaunchAgent를 깨운다(아래 U3 절).
   - 붙은 뒤에는 Host 프로세스를 1초마다 본다. 사라지면 기존 재시작 백오프를 거쳐 위 판단을 처음부터 다시 한다. `/host` 연결이 끊기면 `PickyHostClient`가 지금처럼 다시 붙는다.
-  - 앱 종료(`applicationWillTerminate`)는 Host를 내리지 않는다. Sparkle 업데이트 직전(`willRelaunchApplication`)에는 토큰이 이 앱의 것이고 프로세스가 Host일 때만 SIGTERM을 보내고 끝나기를 기다린다(5초 뒤 SIGKILL). 막 띄워 아직 연결 파일이 없는 Host는 띄운 프로세스의 그룹 전체에 같은 신호를 보낸다. Host는 SIGTERM에 `stopHost`와 같은 종료 절차를 밟고 0으로 끝난다. 메인 액터를 막고 있는 자리라 WebSocket 답을 기다릴 수 없어 신호를 쓴다. U4가 이 자리를 바꾼다.
+  - 앱 종료(`applicationWillTerminate`)는 Host를 내리지 않는다. Sparkle 업데이트 직전(`willRelaunchApplication`)에는 토큰이 이 앱의 것이고 프로세스가 Host일 때만 SIGTERM을 보내고 끝나기를 기다린다(5초 뒤 SIGKILL). 막 띄워 아직 연결 파일이 없는 Host는 띄운 프로세스의 그룹 전체에 같은 신호를 보낸다. Host는 SIGTERM에 `stopHost`와 같은 종료 절차를 밟고 0으로 끝난다. 메인 액터를 막고 있는 자리라 WebSocket 답을 기다릴 수 없어 신호를 쓴다. U4부터는 Host가 번들 밖 실행본 복사본에서 돌면(실행 파일 경로로 판단) 내리지 않고 그대로 둔다. 번들에서 도는 Host만 멈춘다.
   - 앱은 `agentd.*.log`를 쓰지 않는다(Host가 쓴다). "로그 보기"는 같은 파일을 연다. Node가 너무 오래됐다는 줄이나 포트 충돌은 Host가 쓴 stderr 로그에서 이번 실행이 더한 부분만 읽어 지금과 같은 실패로 분류한다. OSC 52 클립보드 가로채기는 background에는 없다(U5).
 - **빌드 비교.** 앱이 기대하는 빌드 ID는 **앱이 띄울 agentd의 것**이다. 번들 agentd면 Info.plist `PickyBuildId`, 없으면 번들의 `dist/build-info.json`, 그것도 없으면 `dev`. `PICKY_AGENTD_ROOT`가 컴파일된 agentd를 가리키면 그 `dist/build-info.json`, 소스(tsx)면 `dev`. 비교는 완전 일치이되, **`dev`로 시작하는 값끼리는 일치로 본다.** 로컬 컴파일마다 ID가 바뀌므로(`dev-<버전>+<sha>.<시각>`) 그대로 두면 개발자가 다시 빌드할 때마다 도는 Host와 Pickle을 끊게 된다. 새 코드를 쓰려면 Host를 직접 멈춘다. 릴리즈 ID와 `dev` 값은 서로 맞지 않는다.
 
@@ -145,7 +145,7 @@ primary의 실행 환경은 두 곳이 만든다. 앱이 띄우는 Host에는 Sw
 
 ### U2에서 남긴 것
 
-- U4 전까지 `background` 앱은 빌드가 다른 background Host를 묻지 않고 멈춘다. 개발 빌드를 `PICKY_BACKGROUND_HOST=1`로 켜면 릴리즈 Host의 작업이 끊길 수 있다. 빌드가 다른 `background` 앱 둘이 함께 열려 있으면 서로의 Host를 바꿔 띄운다.
+- (U4에서 바뀜: 릴리즈 빌드는 교체를 기다린다.) U4 전까지 `background` 앱은 빌드가 다른 background Host를 묻지 않고 멈춘다. 개발 빌드를 `PICKY_BACKGROUND_HOST=1`로 켜면 릴리즈 Host의 작업이 끊길 수 있다. 빌드가 다른 `background` 앱 둘이 함께 열려 있으면 서로의 Host를 바꿔 띄운다.
 - `background` 앱은 붙어 있던 Host가 사라진 이유를 모른다. 다른 곳에서 `stopHost`로 멈춰도 다시 띄운다. U3의 끄는 길은 런처를 먼저 놓는다(`stopBackgroundHost`).
 - 그 Host를 띄운 `background` 앱이 아직 열려 있으면, 사용자가 멈춘 뒤 그 앱이 다시 띄운다. 그러면 이 앱은 다시 같은 실패를 보인다. 두 앱이 함께 열려 있을 때의 정리는 U3의 끄는 길과 U4의 교체가 정한다.
 - 확인한 뒤 그 Host를 멈추고 다시 띄우는 동안 상태는 `시작 중`이라 상태 패널에 따로 진행 표시가 없다.
@@ -169,7 +169,7 @@ plist의 키와 이유:
 | 키 | 값 | 이유 |
 |---|---|---|
 | `Label` | `com.jonghakseo.picky.host` | 번들 ID 네임스페이스. 바꾸면 설치된 등록과 어긋난다 |
-| `BundleProgram` | `Contents/Helpers/picky-host` | 번들 안 상대 경로. U4가 이 진입점이 `Runtime/current`를 실행하도록 바꾼다 |
+| `BundleProgram` | `Contents/Helpers/picky-host` | 번들 안 상대 경로. U4부터 이 진입점이 `Runtime/current`의 복사본(이 번들의 빌드일 때)을 실행하고, 아니면 번들에서 실행한다 |
 | `RunAtLoad` | `true` | 등록하는 순간 Host가 뜬다 |
 | `KeepAlive` | `{SuccessfulExit: false}` | 종료 코드 0(`stopHost`, 두 번째 Host, 고칠 수 없는 설치 문제)은 다시 띄우지 않고, 그 밖(오류, `retireHost`의 75)은 다시 띄운다 |
 | `AbandonProcessGroup` | `true` | Host가 끝나도 launchd가 데몬들을 함께 죽이지 않는다(계약 4절) |
@@ -206,7 +206,7 @@ plist의 키와 이유:
 
 **launchd가 띄우는 중이거나 다시 띄울 Host.** 멈출 때(`PickyBackgroundHostConnector.stopRunningHost`) 연결 파일에 Host가 없어도, LaunchAgent를 쓰는 실행이면 두 경우를 더 본다. 막 깨워 아직 연결 파일을 쓰지 않은 Host는 `Host/host.pid`로 찾아 SIGTERM을 보낸다(Host가 `stopHost`와 같이 처리하고 0으로 끝나 launchd가 다시 띄우지 않는다). Host가 아예 없으면(크래시 직후) launchd가 KeepAlive로 다시 띄울 수 있으므로 throttle(10초)을 넘는 11초 동안 나타나는 Host를 기다렸다가 멈춘다. 업데이트 직전의 정지도 `host.pid`만 있는 Host를 멈춘다.
 
-Sparkle 업데이트 직전은 U2의 `stopHostAndWaitForExit`(SIGTERM, 종료 코드 0이라 launchd가 다시 띄우지 않음) 그대로다. 새 앱이 켜지면 Host가 없으니 LaunchAgent를 깨운다. U4가 이 자리를 교체로 바꾼다.
+Sparkle 업데이트 직전: 복사본에서 도는 Host는 그대로 두고, 새 앱이 켜지면 마무리 교체를 한다(U4). 번들에서 도는 Host만 U2의 `stopHostAndWaitForExit`(SIGTERM, 종료 코드 0)로 멈춘다.
 
 ### 포트를 Host가 아닌 프로그램이 쥐었을 때
 
@@ -223,6 +223,10 @@ launchd가 `picky-host`를 실행하면 `execv`로 같은 PID가 `node …/Resou
 - 실행 중인 job에 `unregister()`를 했을 때 launchd가 Host에 SIGTERM을 보내는지. 끄기는 `stopHost`를 먼저 하므로 영향이 없지만, 시작 때 설정이 꺼져 있는데 등록이 남은 경우(`applyLaunchPolicy`)에는 돌던 Host가 확인 없이 끝날 수 있다.
 - `stopHost`가 5초 안에 끝나지 않아 SIGKILL로 넘어가면 launchd는 비정상 종료로 보고 Host를 다시 띄운다. "백그라운드 작업까지 종료"와 끄기에서 그런 Host는 앱이 닫힌 뒤에도 남을 수 있다(끄기는 이어서 등록을 해제하므로 해제가 그 Host를 끝내는지에 달렸다).
 
+## 버전 교체 (U4)
+
+구현됨. 실행본 복사, LaunchAgent 런처의 실행본 선택, `retireHost idle`의 마무리 교체, 교체 대기 화면, 업데이트 직전 처리, 이어받지 않은 데몬 정리, 요청으로 멈춘 Host를 다시 띄우지 않는 규칙은 [host-version-handover.md](host-version-handover.md)에 있다.
+
 ## 검증
 
 `agentd/src/host/host-background-e2e.test.ts`가 임시 지원 폴더와 임의 포트로 실제 Host(mock runtime)를 띄워 확인한다: 앱 클라이언트가 끊기고 부모로 준 PID가 사라져도 Host·primary·child가 남는다. Host만 SIGKILL하고 다시 띄우면 같은 빌드의 primary·child를 이어받고 일하던 Pickle이 그대로 일한다. 빌드가 다른 엔트리는 이어받지 않고 프로세스도 건드리지 않는다. 두 번째 Host는 0으로 끝나고 데몬과 파일을 건드리지 않는다. Host가 없어진 뒤 쉬는 child와 primary는 고아 시간 뒤 끝나고 일하는 child는 일이 끝난 뒤 끝난다. `stopHost`는 0, `retireHost now`는 75로 끝난다. `app` 모드의 기존 e2e는 그대로 통과한다.
@@ -233,4 +237,4 @@ launchd가 `picky-host`를 실행하면 `execv`로 같은 PID가 `node …/Resou
 - **U2 전 릴리즈.** U1만 나간 빌드의 앱은 73을 모르므로, 다른 Host가 폴더를 계속 쥐고 있는 경우 재시작 다섯 번 뒤 일반 크래시로 보였다. U2부터는 "다른 Picky가 실행 중" 실패로 분류한다.
 - **pid 파일과 PID 재사용.** 남은 `host.pid`의 PID를 다른 지원 폴더의 Host가 재사용하면 그 Host가 폴더를 쥔 것으로 본다(명령줄만 확인한다). 드물지만 파일을 지우기 전까지 풀리지 않는다.
 - 같은 빌드라도 background Host가 죽은 뒤 app 모드 Host가 뜨면 background 데몬을 이어받지 않으므로(`other-app`), 고아 규칙으로 끝날 때까지 아래와 같은 겹침이 생길 수 있다.
-- **이어받지 않은 데몬과 겹치기.** 옛 Host가 죽은 뒤 다른 빌드의 Host가 뜨면(개발 빌드는 컴파일마다 빌드 ID가 바뀌어 흔하다), 이어받지 않은 옛 데몬은 고아 규칙으로 끝날 때까지(10분, 일하는 중이면 일이 끝날 때까지) 남는다. 그동안 새 Host가 자기 primary를 띄우므로 primary 둘이 같은 저장소에 붙고, 앱이 그 Pickle에 메시지를 보내거나 예약 메시지가 깨우면 같은 세션 홈에 child가 하나 더 뜰 수 있다. 같은 빌드라도 3초 안에 `hello`에 답하지 못한 child(`unverified`)는 같은 길을 탄다. 새 Host가 레지스트리를 다시 쓰면 이 엔트리는 사라진다. 정상 흐름에서는 옛 Host가 살아 있어 U4의 교체를 거친다. 이 겹침을 막는 일(레지스트리에 남겨 두기, 그 세션의 child와 primary 시작 미루기)은 U4에서 정한다.
+- **이어받지 않은 데몬과 겹치기(U4에서 처리).** 새 Host는 이어받지 않은 데몬 중 아직 데몬으로 도는 것(다른 빌드, 다른 앱 실행, `unverified`, `instance-mismatch`)을 찾으면, 명령과 primary 시작을 붙잡은 채 스스로 끝나기를 10초(`PICKY_HOST_LINGERING_WAIT_MS`) 기다리고 그래도 살아 있으면 시작하다 만 데몬처럼 SIGTERM, 유예 뒤 SIGKILL로 내린다(`host/lingering-daemons.ts`). 그래서 primary 둘이나 같은 세션의 child 둘이 겹치지 않는다. 끊긴 Pickle은 재시작 복구로 이어 간다. 정상 교체(`retireHost`)는 데몬을 모두 내리고 끝나므로 이 겹침은 Host가 죽은 뒤에만 생긴다. 남은 한계: 이 기다림은 레지스트리에 남기지 않으므로, 기다리는 중에 새 Host마저 죽으면 다음 Host는 그 데몬을 모른다.

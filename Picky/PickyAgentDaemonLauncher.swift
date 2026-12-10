@@ -9,63 +9,6 @@ import Combine
 import Darwin
 import Foundation
 
-/// Where the Host (`picky-host listening on 127.0.0.1:<port>`) accepts its control socket. The
-/// launcher publishes it once the Host prints that line; the Host client connects to it.
-struct PickyHostEndpoint: Equatable {
-    var host = "127.0.0.1"
-    var port: Int
-
-    /// The Host lifecycle protocol (spawn and release Pickle daemons).
-    var controlURL: URL { url(path: "/host") }
-
-    /// The session endpoint: behaves like one agentd daemon (docs/multi-platform-plan.md 6.3).
-    var sessionURL: URL { url(path: "/") }
-
-    private func url(path: String) -> URL {
-        var components = URLComponents()
-        components.scheme = "ws"
-        components.host = host
-        components.port = port
-        components.path = path
-        return components.url!
-    }
-
-    /// Parses the Host's readiness line. The primary's own `picky-agentd listening` line is not one.
-    static func parse(line: String) -> PickyHostEndpoint? {
-        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        let prefix = "picky-host listening on "
-        guard trimmed.hasPrefix(prefix) else { return nil }
-        let endpoint = trimmed.dropFirst(prefix.count)
-        guard let colonIndex = endpoint.lastIndex(of: ":"),
-              let port = Int(endpoint[endpoint.index(after: colonIndex)...]),
-              port > 0, port <= 65_535 else { return nil }
-        return PickyHostEndpoint(host: String(endpoint[..<colonIndex]), port: port)
-    }
-}
-
-enum PickyResolvedNodeExecutable: Equatable {
-    /// Spawn an executable by absolute path, bypassing `/usr/bin/env` and PATH lookup.
-    case absolute(URL, source: Source)
-    /// Preserve the historical launch path where `/usr/bin/env` finds `node` on PATH.
-    case viaEnv
-
-    enum Source: String, Equatable {
-        case override
-        case bundled
-    }
-}
-
-enum PickyNodeSource: String, Codable, Equatable {
-    /// PICKY_NODE_PATH override.
-    case override
-    /// app Resources/agentd-runtime/bin/node.
-    case bundled
-    /// `/usr/bin/env` resolves node from PATH.
-    case external
-    /// Node is not the direct executable for this launch path (for example pnpm source mode).
-    case absent
-}
-
 struct PickyAgentDaemonConfiguration: Equatable {
     var port: Int
     var token: String
@@ -472,29 +415,6 @@ struct PickyAgentDaemonConfiguration: Equatable {
     }
 }
 
-protocol PickyProcessRunning: AnyObject {
-    var terminationHandler: ((Int32) -> Void)? { get set }
-    /// PID of the running child, or `nil` when no process is alive. Used
-    /// purely for diagnostics (the launcher writes it into
-    /// `agentd.status.json` so a stalled handshake can be correlated with a
-    /// concrete agentd process). Test doubles can rely on the default `nil`
-    /// implementation below.
-    var processIdentifier: Int32? { get }
-    func launch(configuration: PickyAgentDaemonConfiguration, stdout: @escaping (Data) -> Void, stderr: @escaping (Data) -> Void) throws
-    /// Requests termination and returns immediately. Escalation to SIGKILL
-    /// happens off the caller's thread, so stopping a Pickle daemon never
-    /// freezes the main thread while Node finishes its shutdown.
-    func terminate()
-    /// Blocks until the process has exited. Reserved for app quit and update
-    /// relaunch, where the caller must not continue while Node is still alive.
-    func terminateAndWaitForExit()
-}
-
-extension PickyProcessRunning {
-    var processIdentifier: Int32? { nil }
-    func terminateAndWaitForExit() { terminate() }
-}
-
 @MainActor
 final class PickyAgentDaemonLauncher: ObservableObject {
     @Published private(set) var state: PickyDaemonLifecycleState = .stopped
@@ -507,6 +427,9 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     /// Cleared at every launch and when the process goes away, so an observer never connects to
     /// the port of a Host that is gone. The primary's own readiness line is separate.
     @Published private(set) var hostEndpoint: PickyHostEndpoint?
+    /// Set while a Host of the previous build finishes its work after an update (docs/host-version-handover.md); the HUD notice and
+    /// the Hub card show it with "Switch now".
+    @Published private(set) var hostHandover: PickyHostHandoverPhase?
 
     /// Background mode becomes `appChild` for the rest of the run when the LaunchAgent cannot run the Host (`continueAsAppChild`).
     private(set) var configuration: PickyAgentDaemonConfiguration
@@ -598,7 +521,16 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     func useLaunchAgent(_ wake: @escaping () async -> PickyBackgroundHostWakeResult) {
         backgroundConnector?.wakeLaunchAgent = wake
     }
+    /// Release builds put this build's runtime copy in place before a Host starts (`PickyHostRuntimeMaintenance`), which also lets
+    /// a Host of another build finish its work instead of being stopped.
+    func useRuntimeCopy(_ prepare: @escaping () async -> Bool) {
+        backgroundConnector?.prepareRuntime = prepare
+    }
     private var backgroundTask: Task<Void, Never>?
+    private var handoverCoordinator: PickyHostHandoverCoordinator?
+    private var handoverClient: PickyHostHandoverControlling?
+    /// The `/host` connection to a Host of another build (`PickyHostClient`); tests stand in for it.
+    private let makeHandoverHost: (PickyHostConnectionRecord, String) -> PickyHostHandoverControlling
     /// The background Host this launcher is attached to, for the status snapshot.
     private var backgroundAttachment: PickyBackgroundHostAttachment?
     /// App-child mode: finds another Picky's background Host and stops it once the user confirmed it.
@@ -639,8 +571,14 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         processProbe: PickyProcessProbing = PickyDarwinProcessProbe(),
         hostLifecycleQuerier: PickyHostLifecycleQuerying = PickyHostClientLifecycleQuerier(),
         hostStopTiming: PickyBackgroundHostConnector.Timing = PickyBackgroundHostConnector.Timing(),
-        otherHostSettle: TimeInterval = 5
+        otherHostSettle: TimeInterval = 5,
+        handoverHost: ((PickyHostConnectionRecord, String) -> PickyHostHandoverControlling)? = nil
     ) {
+        self.makeHandoverHost = handoverHost ?? { record, token in
+            let client = PickyHostClient(configuration: PickyHostClient.Configuration(token: token))
+            client.setEndpoint(record.endpoint)
+            return client
+        }
         self.configuration = configuration
         self.runner = runner
         self.logDirectory = logDirectory ?? configuration.appSupportRoot.appendingPathComponent("Logs", isDirectory: true)
@@ -718,10 +656,16 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         updateState(.stopped)
     }
 
-    /// For the moment before the app's bundle is replaced: the Host stops in either mode, and this returns once its process
-    /// is gone. A background Host is stopped too until the version handover lets it finish on its own copy.
-    func stopHostAndWaitForExit() {
+    /// For the moment before the app's bundle is replaced: the Host stops, and this returns once its process is gone. A background
+    /// Host that runs from the runtime copy outside the bundle stays (docs/host-version-handover.md): the update does not touch it,
+    /// and the updated app has it retire once its work is done. One on the bundle (no copy could be made, a development build) stops.
+    func stopHostAndWaitForExit(bundlePath: String = Bundle.main.bundlePath) {
         guard let backgroundConnector else {
+            stopAndWaitForExit()
+            return
+        }
+        if backgroundConnector.attachedHostRunsOutside(bundlePath: bundlePath) {
+            pickyDaemonLog("host runs from its runtime copy; leaving it running for the update")
             stopAndWaitForExit()
             return
         }
@@ -842,7 +786,19 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         failTerminally(.otherHostRunning(holder))
     }
 
+    /// The attached background Host runs from its copy outside the bundle, so an update's relaunch leaves it running
+    /// (`stopHostAndWaitForExit`) and interrupts no Pickle.
+    var hostOutlivesAppUpdate: Bool {
+        backgroundConnector?.attachedHostRunsOutside(bundlePath: Bundle.main.bundlePath) ?? false
+    }
+
+    /// "Switch now" while a Host of the previous build finishes: it stops that work and exits at once.
+    func switchHostNow() {
+        handoverCoordinator?.switchNow()
+    }
+
     private func prepareForIntentionalStop() {
+        endHandover()
         otherHostSettleTask?.cancel()
         otherHostSettleTask = nil
         otherHostStopTask?.cancel()
@@ -1047,17 +1003,69 @@ final class PickyAgentDaemonLauncher: ObservableObject {
                 scheduleRestart(afterExitCode: -1)
             case .launchAgentUnavailable:
                 continueAsAppChild()
+            case .handoverNeeded(let record, let status):
+                beginHandover(record: record, status: status, generation: generation)
             case .spawnFailed, .notReady, .buildMismatchAfterLaunch:
                 scheduleRestart(afterExitCode: -1)
             }
         }
     }
 
-    /// The attached Host's process is gone (it crashed, or something stopped it): decide again after the backoff.
+    /// A Host of another build runs: it is asked to retire once its work is done, and this launcher attaches to the Host launchd
+    /// starts from this build's copy after it. Nothing restarts meanwhile; the phase drives what the HUD and the Hub show.
+    private func beginHandover(record: PickyHostConnectionRecord, status: PickyHostStatusEvent, generation: Int) {
+        endHandover()
+        pickyDaemonLog("handing over from host build=\(status.buildId) pid=\(record.pid) to build=\(configuration.expectedHostBuildId)")
+        let client = makeHandoverHost(record, configuration.token)
+        let processes = processProbe
+        let coordinator = PickyHostHandoverCoordinator(
+            host: client,
+            isHostAlive: { processes.isRunningHost(pid: record.pid) },
+            attach: { [weak self] in await self?.attachAfterHandover(generation: generation) }
+        )
+        coordinator.onPhaseChange = { [weak self] phase in self?.hostHandover = phase }
+        handoverClient = client
+        handoverCoordinator = coordinator
+        coordinator.begin(found: status, appBuildId: configuration.expectedHostBuildId)
+    }
+
+    /// The previous build's Host is gone: attach to the next one as at launch, then remove the copy nothing runs any more.
+    private func attachAfterHandover(generation: Int) async {
+        guard generation == launchGeneration, !intentionallyStopped else { return }
+        handoverClient?.stop()
+        handoverClient = nil
+        attempts = 0
+        launch()
+        await backgroundTask?.value
+        _ = await backgroundConnector?.prepareRuntime?()
+    }
+
+    private func endHandover() {
+        handoverCoordinator?.cancel()
+        handoverCoordinator = nil
+        handoverClient?.stop()
+        handoverClient = nil
+        hostHandover = nil
+    }
+
+    /// The attached Host's process is gone (it crashed, or something stopped it): decide again after the backoff. A run that ended
+    /// on request with 0 (`stopHost` from the CLI or another app, a signal) is not started again, as an app-child Host that exited 0
+    /// is not: the user starts it from the notice.
     private func backgroundHostLost(generation: Int) {
         guard generation == launchGeneration, !intentionallyStopped else { return }
+        let lostRun = backgroundAttachment?.status.runId
         hostEndpoint = nil
         backgroundAttachment = nil
+        if let lostRun, backgroundConnector?.lastExitCode(ofRun: lostRun) == Self.hostStoppedExitCode {
+            pickyDaemonLog("background host was stopped on request; not starting it again")
+            recordLastFailure(kind: "hostStopped")
+            failTerminally(PickyDaemonTerminalFailure(
+                cause: .hostStopped,
+                message: "The background Host was asked to stop, so Picky did not start it again.",
+                restartAttempts: attempts
+            ))
+            return
+        }
         recordLastFailure(kind: "hostGone")
         updateState(.crashed(exitCode: -1))
         if let lastRunningAt, now().timeIntervalSince(lastRunningAt) >= Self.restartBackoffResetUptime {

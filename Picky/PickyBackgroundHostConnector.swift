@@ -340,7 +340,9 @@ final class PickyBackgroundHostConnector {
                 await stopper.stop(record)
                 return !processes.isAlive(pid: record.pid)
             }
-            if wakeLaunchAgent != nil, let pid = hostPidFilePid(), processes.isRunningHost(pid: pid) {
+            // Not another Picky's Host that holds the folder (a development build's own, with another token in its file).
+            if wakeLaunchAgent != nil, let pid = hostPidFilePid(), processes.isRunningHost(pid: pid),
+               readRecord().map({ $0.token == token || $0.pid != pid }) ?? true {
                 return await stopper.signal(pid: pid)
             }
             guard Date() < deadline, !Task.isCancelled else { return true }

@@ -1020,4 +1020,21 @@ struct PickyLaunchAgentHostLauncherTests {
         #expect(await harness.launcher.stopBackgroundHost())
         #expect(harness.querier.stopRunIds == ["run-8300"])
     }
+
+    @Test func anotherPickysHostThatHoldsTheFolderIsNeverSignalled() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        harness.launcher.useLaunchAgent { .starting }
+        // A development build's own Host holds the folder: its pid file and its file with another token.
+        let hostDir = fixture.root.appendingPathComponent("Host", isDirectory: true)
+        try FileManager.default.createDirectory(at: hostDir, withIntermediateDirectories: true)
+        try "8400\n".write(to: hostDir.appendingPathComponent("host.pid"), atomically: true, encoding: .utf8)
+        try fixture.writeRecord(pid: 8400, port: 19100, token: "another-picky", lifetime: "app")
+        harness.processes.alive = [8400]
+
+        #expect(await harness.launcher.stopBackgroundHost())
+        #expect(harness.processes.signals.isEmpty)
+        #expect(harness.querier.stopRequests.isEmpty)
+        #expect(harness.processes.alive == [8400])
+    }
 }

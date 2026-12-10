@@ -1,6 +1,6 @@
 # Hub component rules
 
-Applies only to the Hub window: Conversation, Inbox, Meetings, Dashboard, Guides, Statistics, Plugins, Integrations, Memory, Calendar, Web access, Settings, sidebar, and Hub dialogs. Pickle HUD, Dock, cursor overlays, standalone Companion settings, and shared conversation/bubble implementations retain their standalone appearance. Embedded shared UI opts into Hub typography through `pickyHubTypographyEnabled`; that environment defaults to false.
+Applies only to the Hub window: Conversation, Inbox, Meetings, Dashboard, Guides, Statistics, Plugins, Integrations, Memory, Calendar, Remote access, Settings, sidebar, and Hub dialogs. Pickle HUD, Dock, cursor overlays, standalone Companion settings, and shared conversation/bubble implementations retain their standalone appearance. Embedded shared UI opts into Hub typography through `pickyHubTypographyEnabled`; that environment defaults to false.
 
 ## Decision
 

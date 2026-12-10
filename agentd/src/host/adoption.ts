@@ -37,6 +37,8 @@ export interface AdoptionContext {
    * is considered; any other is left alone, whatever its state (`docs/host-background-mode.md`).
    */
   backgroundBuildId?: string | undefined;
+  /** How the Host that wrote the registry lived. A background Host takes nothing an app-run Host recorded: those daemons end with that app. */
+  recordedHostLifetime?: "app" | "background" | undefined;
 }
 
 /**
@@ -53,6 +55,7 @@ export interface AdoptionContext {
  */
 export function decideAdoption(entry: RegistryEntry, probe: AdoptionProbe, context: AdoptionContext): AdoptionDecision {
   if (context.backgroundBuildId !== undefined) {
+    if (context.recordedHostLifetime !== "background") return { action: "drop", entry, reason: "other-app" };
     if (entry.buildId !== context.backgroundBuildId) return { action: "drop", entry, reason: "other-build" };
   } else if (context.parentPid !== context.recordedParentPid) {
     return { action: "drop", entry, reason: "other-app" };
@@ -88,7 +91,7 @@ export async function planAdoption(
   effects: AdoptionEffects,
 ): Promise<AdoptionDecision[]> {
   const decisions = registryEntries(state).map(async (entry) => {
-    const decisionContext: AdoptionContext = { parentPid: context.parentPid, recordedParentPid: state.parentPid, backgroundBuildId: context.backgroundBuildId };
+    const decisionContext: AdoptionContext = { parentPid: context.parentPid, recordedParentPid: state.parentPid, backgroundBuildId: context.backgroundBuildId, recordedHostLifetime: state.hostLifetime };
     // Not worth a connection when the answer is already no.
     if (isOtherOwner(entry, decisionContext)) {
       return decideAdoption(entry, { pidAlive: false }, decisionContext);
@@ -105,5 +108,7 @@ export async function planAdoption(
 }
 
 function isOtherOwner(entry: RegistryEntry, context: AdoptionContext): boolean {
-  return context.backgroundBuildId !== undefined ? entry.buildId !== context.backgroundBuildId : context.parentPid !== context.recordedParentPid;
+  return context.backgroundBuildId !== undefined
+    ? context.recordedHostLifetime !== "background" || entry.buildId !== context.backgroundBuildId
+    : context.parentPid !== context.recordedParentPid;
 }

@@ -73,7 +73,7 @@ export interface BackgroundLaunchInput {
 }
 
 /** The app's defaults where the settings file names nothing (`PickySettings.defaults`). */
-const DEFAULT_HOST_PORT = "17631";
+export const DEFAULT_HOST_PORT = "17631";
 const DEFAULT_MAIN_THINKING_LEVEL = "off";
 const DEFAULT_MAIN_AGENT_NAME = "Picky";
 

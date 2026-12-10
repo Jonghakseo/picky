@@ -42,18 +42,25 @@
 
 ## Host 하나만
 
-지원 폴더 하나에 Host 하나만 돈다. background Host는 무엇보다 먼저 `<app support>/Host/host.pid`를 배타적으로 만든다. 파일이 있고 그 PID가 살아 있는 Host 프로세스(명령줄이 `host/index.js` 또는 `host/index.ts`)면, 두 번째 Host는 데이터베이스도 파일도 데몬도 건드리지 않고 `host already running`을 로그에 남긴 뒤 **종료 코드 0**으로 끝난다. launchd의 `KeepAlive={SuccessfulExit=false}`가 다시 띄우지 않게 하려는 것이다. 죽은 Host가 남긴 파일은 바꿔 쓴다. 듣는 포트(기본 17631)가 마지막 잠금이다. 같은 순간 둘이 오래된 파일을 가져가도 포트를 둘이 열 수는 없고, 포트가 이미 쓰이면(`EADDRINUSE`) 역시 0으로 끝난다. Host가 끝날 때 파일이 자기 PID면 지운다.
+지원 폴더 하나에 Host 하나만 돈다. 두 수명 모두, Host는 데이터베이스·연결 파일·로그·데몬 등 무엇이든 열거나 쓰기 전에 두 가지를 확인한다(`agentd/src/host/lifetime.ts`, `host/main.ts` 맨 앞).
 
-`app` 모드는 이 잠금을 쓰지 않는다. 앱의 런처가 지금처럼 Host의 종료 코드로 실패를 분류한다.
+1. `<app support>/Host/host.pid`를 배타적으로 만든다(임시 파일에 다 쓴 뒤 `link`). 파일이 있고 그 PID가 살아 있는 Host 프로세스(명령줄이 `host/index.js` 또는 `host/index.ts`)면 다른 Host가 폴더를 쥐고 있다. 죽은 Host가 남긴 파일은 바꿔 쓴다. Host가 끝날 때 파일이 자기 PID면 지운다.
+2. 들을 포트(background는 기본 17631)를 잠깐 열어 본다. pid 파일을 쓰지 않는 Host(이 변경 전 빌드)가 포트를 쥐고 있을 수 있다. 같은 순간 둘이 오래된 pid 파일을 가져가도 포트를 둘이 열 수는 없으므로, 실제 listen의 `EADDRINUSE`도 같은 경우로 본다.
+
+다른 Host가 폴더를 쥐고 있으면 아무것도 열지 않고 끝난다.
+
+- background Host: `host already running`을 로그 파일에 남기고 **종료 코드 0**. launchd의 `KeepAlive={SuccessfulExit=false}`가 다시 띄우지 않게 하려는 것이다.
+- app 모드 Host: **종료 코드 73**(`HOST_ALREADY_RUNNING_EXIT_CODE`)과 stderr 한 줄 `picky-host-already-running <JSON>`을 남긴다. 앱은 이것을 크래시가 아니라 "다른 Picky Host가 이미 실행 중"으로 분류한다(앱 쪽 처리는 U2). JSON은 `{ "pid"?, "lifetime"?, "buildId"? }`다. `pid`는 pid 파일이 이름을 댄 Host이고, 포트만 알려 준 경우에는 없을 수 있다. `lifetime`과 `buildId`는 그 Host가 쓴 `agentd-connection.json`이 같은 PID를 가리킬 때만 채우며, `buildId`는 background Host일 때만 넣는다. 읽는 함수는 `parseHostAlreadyRunningLine`이다. 예: `picky-host-already-running {"pid":4242,"lifetime":"background","buildId":"0.21.0+beta.812-abc1234-20261210T070000Z"}`.
 
 ## 이어받기와 데몬 수명
 
 - **레지스트리.** `Host/daemons.json`의 데몬마다 `buildId`(그 데몬을 띄운 Host의 빌드)를 기록하고, 파일 머리에 `hostLifetime`과 `hostBuildId`를 둔다.
-- **이어받기.** background Host는 앱 PID 비교(`other-app`) 대신, 레지스트리 엔트리의 `buildId`가 자기 빌드와 같고 데몬의 `hello.instance`가 기록과 맞을 때만 이어받는다(`host/adoption.ts`). 빌드가 다르거나 빌드가 기록되지 않은 데몬은 이어받지 않고 신호도 보내지 않는다(`other-build`). 이런 데몬은 버전 교체(U4)가 다루며, 아무 Host도 붙지 않으면 아래 고아 규칙으로 스스로 끝난다. 새 Host는 레지스트리를 다시 쓰므로 그 엔트리는 레지스트리에서 사라진다.
+- **이어받기.** background Host는 앱 PID 비교 대신, background Host가 쓴 레지스트리에서 엔트리의 `buildId`가 자기 빌드와 같고 데몬의 `hello.instance`가 기록과 맞을 때만 이어받는다(`host/adoption.ts`). app 모드 Host가 쓴 레지스트리의 데몬은 빌드가 같아도 이어받지 않는다(`other-app`): 그 데몬은 앱과 함께 끝난다. 빌드가 다르거나 빌드가 기록되지 않은 데몬은 이어받지 않고 신호도 보내지 않는다(`other-build`). 이런 데몬은 버전 교체(U4)가 다루며, 아무 Host도 붙지 않으면 아래 고아 규칙으로 스스로 끝난다. 새 Host는 레지스트리를 다시 쓰므로 그 엔트리는 레지스트리에서 사라진다.
 - **child 재시작 기록.** `app` 모드는 지금처럼 `PICKY_APP_RUN_ID`로 묶는다(`respawnRecordsFor`). background 모드는 같은 빌드의 background Host가 쓴 기록만 쓴다(`backgroundRespawnRecords`).
 - **데몬 환경.** background Host가 띄우는 데몬은 `PICKY_AGENTD_PARENT_PID` 대신 `PICKY_AGENTD_HOST_PID`(Host PID)를 받는다(`HostSupervisor.daemonEnvironment`). Host가 죽어도 데몬은 남는다. launchd가 Host를 다시 띄울 때 데몬이 함께 죽지 않도록 U3의 plist는 `AbandonProcessGroup=true`를 쓴다.
-- **고아 규칙**(`agentd/src/application/orphan-exit.ts`). `PICKY_AGENTD_HOST_PID`를 받은 데몬은 그 PID가 살아 있지 않고 어떤 Host도 완료 링크(`pickleCompletion`)를 쥐고 있지 않은 상태가 10분(`PICKY_AGENTD_ORPHAN_EXIT_MS`, 테스트용) 이어지면, 쉬고 있을 때 스스로 끝난다. 일하는 중이면 기다렸다가 같은 판단을 다시 한다. 새 Host가 링크를 붙이면 시계는 처음으로 돌아간다.
-  - child: `child-idle-eligibility.ts`의 `orphanExitBlocker`. 쉬는 Pickle 내려놓기와 같은 규칙에서 두 가지만 뺐다. 비동기 추적을 하지 않는 Pickle도 저장된 상태로 판단하고, Pi 세션 파일이 있는지는 보지 않는다. 턴 실행, 대기 중인 질문, 대기열과 예약 메시지, 보내는 중인 완료는 그대로 남게 한다.
+- **primary가 끝나면.** Host는 지금처럼 primary의 종료 코드로 끝나되, background Host는 primary가 0으로 끝나도(신호) 1로 끝난다. 묻지 않은 primary 종료는 오류이므로 launchd가 다시 띄운다.
+- **고아 규칙**(`agentd/src/application/orphan-exit.ts`). `PICKY_AGENTD_HOST_PID`를 받은 데몬은 그 PID가 더는 Host 프로세스가 아니고(재사용된 PID는 Host로 치지 않는다) 어떤 Host도 완료 링크(`pickleCompletion`)를 쥐고 있지 않은 상태가 10분(`PICKY_AGENTD_ORPHAN_EXIT_MS`, 테스트용) 이어지면, 쉬고 있을 때 스스로 끝난다. 일하는 중이면 기다렸다가 같은 판단을 다시 한다. 새 Host가 링크를 붙이면 시계는 처음으로 돌아간다.
+  - child: `child-idle-eligibility.ts`의 `orphanExitBlocker`. 쉬는 Pickle 내려놓기와 같은 규칙에서 세 가지를 뺐다. 비동기 추적을 하지 않는 Pickle도 저장된 상태로 판단하고, Pi 세션 파일이 있는지와 보관됐는지는 보지 않는다(보관된 Pickle의 child는 app 모드에서 앱과 함께 끝났다). 턴 실행, 대기 중인 질문, 대기열과 예약 메시지, 보내는 중인 완료는 그대로 남게 한다.
   - primary: 메인 턴이 돌거나 끝나지 않은 Task(메인 Task, 예약 실행, 회의 Task)가 있으면 남는다.
 
 ## 실행 환경
@@ -76,10 +83,10 @@ background 모드에서는 앱이 데몬 출력 파이프를 쥐지 않는다(`a
 
 | 명령 | 응답 | 동작 |
 | --- | --- | --- |
-| `hostStatus` | `hostStatusReport { buildId, lifetime, pid, runId, retiring, work: { runningPickles, mainTurnRunning, runningTasks } }` | `runningPickles`는 살아 있는 child 중 저장된 상태가 `running`이나 `queued`인 수다. 메인 값은 primary의 `getMainAgentStatus`이며 2초 안에 답이 없으면 `false`, `0`이다. `retiring`은 U4 전까지 늘 `false` |
+| `hostStatus` | `hostStatusReport { buildId, lifetime, pid, runId, retiring, work: { runningPickles, mainTurnRunning, runningTasks } }` | `runningPickles`는 살아 있는 child 중 저장된 상태가 `running`이나 `queued`인 수다. 메인 값은 primary의 `getMainAgentStatus`이며 2초 안에 답이 없으면 `false`, `0`이다. `runningTasks`는 메인 Task만 센다(예약 실행과 회의 Task는 빠진다. primary의 고아 규칙은 셋 다 본다). `retiring`은 U4 전까지 늘 `false` |
 | `stopHost` | `hostStopping` | 답을 보낸 뒤 지금의 종료 절차(모든 데몬에 신호, 1.5초 뒤 강제)로 끝나고 **종료 코드 0** |
 | `retireHost { when: "now" }` | `hostRetiring` | `stopHost`와 같지만 **종료 코드 75**(launchd가 다시 띄운다) |
-| `retireHost { when: "idle" }` | `error` `notSupported` | U4가 구현한다 |
+| `retireHost { when: "idle" }` | `error { code: "notSupported" }` | U4가 구현한다. 생명주기의 `error`는 `code`가 열린 문자열이다. 모르는 코드는 그 명령의 실패로 읽는다 |
 
 앱의 디코딩 모델(`PickyHostProtocolContractTests`)은 U2가 단다. 그래서 fixture를 `contracts/host/`가 아닌 `contracts/host-lifecycle/`에 두었다.
 
@@ -90,4 +97,4 @@ background 모드에서는 앱이 데몬 출력 파이프를 쥐지 않는다(`a
 ## 확인하지 못한 것
 
 - launchd가 띄운 Host(U3)와 실제 앱의 붙기(U2)는 이 단위에서 돌려 보지 않았다.
-- 빌드가 다른 primary가 살아 있는 채로 새 Host가 자기 primary를 띄우면, 고아 규칙으로 옛 primary가 끝날 때까지(최대 10분과 그 일이 끝날 때까지) primary 둘이 같은 저장소에 붙어 있다. 정상 흐름에서는 옛 Host가 살아 있어 U4의 교체를 거치므로 이 상황은 옛 Host가 죽은 뒤 다른 빌드가 뜰 때만 생긴다. U4에서 다룬다.
+- **이어받지 않은 데몬과 겹치기.** 옛 Host가 죽은 뒤 다른 빌드의 Host가 뜨면(개발 빌드는 컴파일마다 빌드 ID가 바뀌어 흔하다), 이어받지 않은 옛 데몬은 고아 규칙으로 끝날 때까지(10분, 일하는 중이면 일이 끝날 때까지) 남는다. 그동안 새 Host가 자기 primary를 띄우므로 primary 둘이 같은 저장소에 붙고, 앱이 그 Pickle에 메시지를 보내거나 예약 메시지가 깨우면 같은 세션 홈에 child가 하나 더 뜰 수 있다. 같은 빌드라도 3초 안에 `hello`에 답하지 못한 child(`unverified`)는 같은 길을 탄다. 새 Host가 레지스트리를 다시 쓰면 이 엔트리는 사라진다. 정상 흐름에서는 옛 Host가 살아 있어 U4의 교체를 거친다. 이 겹침을 막는 일(레지스트리에 남겨 두기, 그 세션의 child와 primary 시작 미루기)은 U4에서 정한다.

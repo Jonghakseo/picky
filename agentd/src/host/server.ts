@@ -220,7 +220,7 @@ export class HostServer {
       }
       case "retireHost": {
         if (command.when === "idle") {
-          this.send(ws, { type: "error", code: "notSupported", message: "This Host cannot finish its work before it retires; retire it now instead.", commandId: command.id });
+          this.sendLifecycle(ws, { type: "error", code: "notSupported", message: "This Host cannot finish its work before it retires; retire it now instead.", commandId: command.id });
           return;
         }
         logHost("retire requested", { when: command.when });

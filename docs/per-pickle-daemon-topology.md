@@ -129,15 +129,16 @@ When the primary exits, the Host exits with the same code and leaves children
 running, so the app's launcher restart and failure handling apply as before. A
 restarted Host binds its port first, then adopts a recorded daemon only when its
 `hello.instance` matches the recorded pid, mode, and session, terminates one that never
-became ready, and leaves anything it cannot verify alone. If the port is taken, the Host
-exits before adopting anything and the launcher's restart backoff retries; a daemon left
+became ready, and leaves anything it cannot verify alone. If another Host holds the support
+folder (`Host/host.pid`) or the port is taken, the Host exits with 73 and a
+`picky-host-already-running` line on stderr before opening anything, and the launcher's restart backoff retries; a daemon left
 by an earlier app exits on its own once that app's pid is gone. On SIGTERM (app quit, update relaunch) it signals
 every daemon at once and kills what is left after 1.5 s.
 
 A background Host (`PICKY_HOST_LIFETIME=background`, [Host background mode](./host-background-mode.md)) changes
 three of these: it opens the log files itself and hands them to its daemons, it adopts a recorded daemon only when the
 daemon's recorded build matches its own (not by the app pid), and a second Host for the same support folder exits
-with 0 before touching anything. Its daemons get `PICKY_AGENTD_HOST_PID` and end by themselves only after no Host has
+with 0 (not 73) before touching anything. Its daemons get `PICKY_AGENTD_HOST_PID` and end by themselves only after no Host has
 owned them for 10 minutes and they are idle.
 
 ### Legacy flat Pickles move into child homes

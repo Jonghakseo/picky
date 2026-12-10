@@ -21,6 +21,8 @@ export interface OrphanExitDeps {
   hostPid: number;
   orphanMs: number;
   isPidAlive: (pid: number) => boolean;
+  /** Whether the live pid still runs a Host, so a pid the system gave to another process does not keep the daemon up. */
+  isHostProcess: (pid: number) => boolean;
   /** A Host holds this daemon's completion link now. */
   hostLinked: () => boolean;
   /** The first reason the daemon is not idle, or undefined. */
@@ -57,7 +59,7 @@ export class OrphanExitWatch {
   check(): void {
     if (this.done) return;
     const now = this.deps.now?.() ?? Date.now();
-    if (this.deps.isPidAlive(this.deps.hostPid) || this.deps.hostLinked()) {
+    if (this.deps.hostLinked() || (this.deps.isPidAlive(this.deps.hostPid) && this.deps.isHostProcess(this.deps.hostPid))) {
       if (this.aloneSince !== undefined) this.log("orphan clock stopped", {});
       this.aloneSince = undefined;
       this.lastBlocker = undefined;

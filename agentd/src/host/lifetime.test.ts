@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { acquireHostLock, hostPidPath, hostTokenPath, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
+import { acquireHostLock, describeHostHolder, formatHostAlreadyRunningLine, parseHostAlreadyRunningLine, hostPidPath, hostTokenPath, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
 
 const supportDir = () => mkdtempSync(join(tmpdir(), "picky-host-lifetime-"));
 
@@ -63,5 +63,32 @@ describe("the build id", () => {
     expect(readBuildInfo(dir)).toEqual({ buildId: "0.21.0+812.abc1234", appVersion: "0.21.0" });
     writeFileSync(join(dir, "build-info.json"), "{");
     expect(readBuildInfo(dir)).toEqual({ buildId: "dev" });
+  });
+});
+
+describe("the marker of a Host that found another one", () => {
+  const effects = { isPidAlive: (pid: number) => pid === 100, isHostProcess: (pid: number) => pid === 100 };
+  const connection = (dir: string, fields: Record<string, unknown>) => writeFileSync(join(dir, "agentd-connection.json"), JSON.stringify(fields));
+
+  it("names a background holder's pid and build, read from its own connection file", () => {
+    const dir = supportDir();
+    connection(dir, { pid: 100, hostLifetime: "background", hostBuildId: "0.21.0+812" });
+    const holder = describeHostHolder(dir, 100, effects);
+    expect(holder).toEqual({ pid: 100, lifetime: "background", buildId: "0.21.0+812" });
+    expect(parseHostAlreadyRunningLine(formatHostAlreadyRunningLine(holder))).toEqual(holder);
+  });
+
+  it("gives no build for an app-lifetime holder, and nothing from a file another Host left", () => {
+    const dir = supportDir();
+    connection(dir, { pid: 100, hostLifetime: "app", hostBuildId: "dev" });
+    expect(describeHostHolder(dir, 100, effects)).toEqual({ pid: 100, lifetime: "app" });
+    expect(describeHostHolder(dir, 200, effects)).toEqual({ pid: 200 });
+    connection(dir, { pid: 300, hostLifetime: "background", hostBuildId: "old" });
+    expect(describeHostHolder(dir, undefined, effects)).toEqual({});
+  });
+
+  it("is one line with a fixed first word", () => {
+    expect(formatHostAlreadyRunningLine({ pid: 1 })).toBe('picky-host-already-running {"pid":1}');
+    expect(parseHostAlreadyRunningLine("something else")).toBeUndefined();
   });
 });

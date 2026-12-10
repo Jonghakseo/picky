@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HostLifecycleCommandSchema, HostLifecycleEventSchema } from "./lifecycle-protocol.js";
-import { HostCommandEnvelopeSchema, HostEventEnvelopeSchema } from "./protocol.js";
+import { HostCommandEnvelopeSchema } from "./protocol.js";
 
 const lifecycleContracts = join(process.cwd(), "..", "contracts", "host-lifecycle");
 
@@ -22,17 +22,17 @@ describe("Host lifecycle contract fixtures", () => {
 
   it("parses every event, and every event type has a fixture", () => {
     const events = fixtures(".event.json");
-    for (const { name, json } of events) {
-      const schema = json.type === "error" ? HostEventEnvelopeSchema : HostLifecycleEventSchema;
-      expect(schema.safeParse(json).success, name).toBe(true);
-    }
+    for (const { name, json } of events) expect(HostLifecycleEventSchema.safeParse(json).success, name).toBe(true);
     const types = HostLifecycleEventSchema.options.map((option) => option.shape.type.value);
-    expect(new Set(events.map(({ json }) => json.type).filter((type) => type !== "error"))).toEqual(new Set(types));
+    expect(new Set(events.map(({ json }) => json.type))).toEqual(new Set(types));
   });
 
-  it("accepts a lifecycle command from an app of any protocol version", () => {
+  it("reads a lifecycle command and its reply of any protocol version", () => {
     for (const { json } of fixtures(".command.json")) {
       expect(HostLifecycleCommandSchema.safeParse({ ...json, protocolVersion: "2099-01-01" }).success).toBe(true);
+    }
+    for (const { json } of fixtures(".event.json")) {
+      expect(HostLifecycleEventSchema.safeParse({ ...json, protocolVersion: "2020-01-01" }).success).toBe(true);
     }
   });
 

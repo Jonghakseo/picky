@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EventBaseSchema } from "../protocol-base.js";
+import { isoTimestamp } from "../protocol-base.js";
 
 /**
  * The Host's lifecycle commands on `/host` (docs/host-background-mode.md, "Lifecycle commands"). A new app sends them to whatever Host is
@@ -47,11 +47,19 @@ export const HostStatusSchema = z.object({
 });
 export type HostStatus = z.infer<typeof HostStatusSchema>;
 
+/** Like the command side: a reply of any protocol version is read, so a newer client still reads an older Host's answer. */
+const AnyVersionEventSchema = z.object({ id: z.string(), protocolVersion: z.string(), timestamp: isoTimestamp });
+
 export const HostLifecycleEventSchema = z.discriminatedUnion("type", [
-  EventBaseSchema.extend({ type: z.literal("hostStatusReport"), commandId: z.string() }).merge(HostStatusSchema),
+  AnyVersionEventSchema.extend({ type: z.literal("hostStatusReport"), commandId: z.string() }).merge(HostStatusSchema),
   /** Sent before the Host stops its daemons; the connection closes when it exits. */
-  EventBaseSchema.extend({ type: z.literal("hostStopping"), commandId: z.string() }),
-  EventBaseSchema.extend({ type: z.literal("hostRetiring"), commandId: z.string(), when: z.enum(["idle", "now"]) }),
+  AnyVersionEventSchema.extend({ type: z.literal("hostStopping"), commandId: z.string() }),
+  AnyVersionEventSchema.extend({ type: z.literal("hostRetiring"), commandId: z.string(), when: z.enum(["idle", "now"]) }),
+  /**
+   * A lifecycle command the Host knows but cannot carry out. `code` is open: `notSupported` for `retireHost` with `idle` until the version
+   * change implements it; a reader treats a code it does not know as a failure of that command.
+   */
+  AnyVersionEventSchema.extend({ type: z.literal("error"), commandId: z.string(), code: z.string().min(1), message: z.string() }),
 ]);
 export type HostLifecycleEvent = z.infer<typeof HostLifecycleEventSchema>;
 export type HostLifecycleEventBody = HostLifecycleEvent extends infer E

@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { contextPacket, Peer } from "./__tests__/real-host.js";
 import { HOST_RETIRE_EXIT_CODE } from "./lifecycle-protocol.js";
-import { hostTokenPath } from "./lifetime.js";
+import { HOST_ALREADY_RUNNING_EXIT_CODE, hostTokenPath, parseHostAlreadyRunningLine } from "./lifetime.js";
 import { isPidAlive } from "./process.js";
 import { registryPath } from "./registry.js";
 
@@ -212,6 +212,47 @@ describe("a background Host", () => {
     expect(logText(supportDir)).toContain("picky-host host already running");
   }, 300_000);
 
+  it("makes an app-lifetime Host beside it exit with its own code and a marker line, without opening anything", async () => {
+    const supportDir = await supportFolder();
+    const host = await startHost(supportDir);
+    const connectionBefore = readFileSync(join(supportDir, "agentd-connection.json"), "utf8");
+    const registryBefore = readFileSync(registryPath(supportDir), "utf8");
+
+    const beside = await runAppHost(supportDir, await freePort());
+    expect(beside.code).toBe(HOST_ALREADY_RUNNING_EXIT_CODE);
+    expect(beside.stdout).toBe("");
+    expect(beside.stderr.split("\n").map(parseHostAlreadyRunningLine).find(Boolean)).toEqual({ pid: host.process.pid, lifetime: "background", buildId: "dev" });
+    expect(readFileSync(join(supportDir, "agentd-connection.json"), "utf8")).toBe(connectionBefore);
+    expect(readFileSync(registryPath(supportDir), "utf8")).toBe(registryBefore);
+    expect(readFileSync(join(supportDir, "Host", "host.pid"), "utf8").trim()).toBe(String(host.process.pid));
+
+    // Only the port tells (a Host of an older build takes no pid file): the same exit, and still nothing opened.
+    const fresh = await supportFolder();
+    const port = await freePort();
+    const holder = createServer();
+    await new Promise<void>((done) => holder.listen(port, "127.0.0.1", () => done()));
+    cleanups.push(() => new Promise<void>((done) => holder.close(() => done())));
+    const portOnly = await runAppHost(fresh, port);
+    expect(portOnly.code).toBe(HOST_ALREADY_RUNNING_EXIT_CODE);
+    expect(portOnly.stderr.split("\n").map(parseHostAlreadyRunningLine).find(Boolean)).toEqual({});
+    expect(existsSync(join(fresh, "Host", "picky.db"))).toBe(false);
+    expect(existsSync(join(fresh, "Host", "host.pid"))).toBe(false);
+  }, 300_000);
+
+  it("exits with 0 before opening anything when another process holds its port", async () => {
+    const supportDir = await supportFolder();
+    const port = await freePort();
+    // A Host that takes no pid file (the app's own, or another build's) listens there.
+    const holder = createServer();
+    await new Promise<void>((done) => holder.listen(port, "127.0.0.1", () => done()));
+    cleanups.push(() => new Promise<void>((done) => holder.close(() => done())));
+
+    expect(await Promise.race([launch(supportDir, port).exitCode, delay(60_000).then(() => "still running")])).toBe(0);
+    expect(existsSync(join(supportDir, "Host", "picky.db"))).toBe(false);
+    expect(existsSync(join(supportDir, "Host", "host.pid"))).toBe(false);
+    expect(existsSync(registryPath(supportDir))).toBe(false);
+  }, 120_000);
+
   it("ends an idle daemon once no Host has owned it for the orphan time, and a working one only when its work ends", async () => {
     const supportDir = await supportFolder();
     const host = await startHost(supportDir, { PICKY_AGENTD_ORPHAN_EXIT_MS: "2000" });
@@ -253,6 +294,35 @@ describe("a background Host", () => {
     expect(await next.exitCode).toBe(HOST_RETIRE_EXIT_CODE);
   }, 300_000);
 });
+
+/** An app-lifetime Host, as the app starts it; resolves with its exit code and output once it exits (or is killed after 60 s). */
+async function runAppHost(supportDir: string, port: number): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  const child = spawn("node", ["--import", "tsx", join(packageRoot, "src", "host", "index.ts")], {
+    cwd: packageRoot,
+    env: {
+      ...withoutPickyIdentity(process.env),
+      NODE_ENV: "development",
+      PICKY_AGENTD_RUNTIME: "mock",
+      PICKY_AGENTD_PORT: String(port),
+      PICKY_AGENTD_TOKEN: "app-host-token-0123456789abcdef",
+      PICKY_AGENTD_PARENT_PID: String(process.pid),
+      PICKY_APP_RUN_ID: "app-run",
+      PICKY_APP_SUPPORT_DIR: supportDir,
+      PICKY_DEFAULT_CWD: supportDir,
+      PI_CODING_AGENT_DIR: join(supportDir, "pi-agent"),
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  cleanups.push(() => { if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); });
+  let stdout = "";
+  let stderr = "";
+  child.stdout?.on("data", (chunk: Buffer) => { stdout += chunk.toString(); });
+  child.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+  const timer = setTimeout(() => child.kill("SIGKILL"), 60_000);
+  const code = await new Promise<number | null>((done) => child.once("close", (exitCode) => done(exitCode)));
+  clearTimeout(timer);
+  return { code, stdout, stderr };
+}
 
 function logText(supportDir: string): string {
   try {

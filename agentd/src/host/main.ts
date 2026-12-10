@@ -40,11 +40,11 @@ import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
 import { isDaemonProcess, isHostProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
-import { acquireHostLock, HOST_LIFETIME_ENV, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
-import { buildBackgroundLaunchEnvironment, readAppLaunchSettings } from "./background-environment.js";
+import { acquireHostLock, describeHostHolder, formatHostAlreadyRunningLine, HOST_ALREADY_RUNNING_EXIT_CODE, HOST_LIFETIME_ENV, isPortFree, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
+import { buildBackgroundLaunchEnvironment, DEFAULT_HOST_PORT, readAppLaunchSettings } from "./background-environment.js";
 import { AGENTD_STDOUT_LOG, HostLogFiles, logsDir } from "./log-files.js";
 import { collectHostWork, isTurnStatus, MAIN_AGENT_WORK_TIMEOUT_MS } from "./host-status.js";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeSync } from "node:fs";
 import { ChildLifecycle } from "./child-lifecycle.js";
 import { CompletionLinks } from "./completion-links.js";
 import { CompletionRouter } from "./completion-router.js";
@@ -89,11 +89,13 @@ const appSupportDir = env.PICKY_APP_SUPPORT_DIR ?? defaultPickyAppSupportDir({ e
 const build = readBuildInfo(join(dirname(fileURLToPath(import.meta.url)), ".."));
 const hostRunId = randomUUID();
 let logFiles: HostLogFiles | undefined;
+// Before anything else, in both lifetimes: a second Host must not open the database, write the files, or touch a daemon. One Host per
+// support folder (its `host.pid`), and the port it would listen on, which a Host of an older build may hold without a pid file.
+const lock = acquireHostLock(appSupportDir, process.pid, { isPidAlive, isHostProcess });
+if (!lock.acquired) exitBesideRunningHost(lock.holderPid);
+else process.on("exit", lock.release);
+if (!(await isPortFree(resolveHostPort(lifetime === "background" ? { ...env, PICKY_AGENTD_PORT: env.PICKY_AGENTD_PORT?.trim() || DEFAULT_HOST_PORT } : env)))) exitBesideRunningHost(undefined);
 if (lifetime === "background") {
-  // Before anything else: a second Host must not open the database, write the files, or touch a daemon.
-  const lock = acquireHostLock(appSupportDir, process.pid, { isPidAlive, isHostProcess });
-  if (!lock.acquired) exitBesideRunningHost(lock.holderPid);
-  else process.on("exit", lock.release);
   logFiles = HostLogFiles.open(appSupportDir);
   logFiles.redirectProcessOutput();
   logFiles.startRotation();
@@ -196,7 +198,8 @@ const supervisor: HostSupervisor = new HostSupervisor({
   onPrimaryExited: (exit) => {
     // Children stay up and stay registered. Exiting with the primary's own code lets the Swift
     // launcher's restart, backoff, and failure classification apply as they do today.
-    const exitCode = exit.code ?? 1;
+    // A background Host whose primary went away unasked is in error even when the primary exited cleanly (a signal): launchd starts it again.
+    const exitCode = lifetime === "background" && exit.code === 0 ? 1 : exit.code ?? 1;
     logHost("primary exited, host exiting", { exitCode });
     // The repository worker's git processes would outlive the Host, so they end first (bounded).
     void (connectionFile?.remove() ?? Promise.resolve()).then(() => cronSessionDelegates.stop()).then(() => server?.stop()).then(() => repositoryWorker.shutdown()).finally(() => process.exit(exitCode));
@@ -422,7 +425,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => vo
 
 const boundPort = await server.start().catch((error: unknown) => {
   // The port is the last lock: a Host that took a stale `host.pid` at the same moment as another one still cannot bind beside it.
-  if (lifetime === "background" && (error as NodeJS.ErrnoException).code === "EADDRINUSE") exitBesideRunningHost(undefined);
+  if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") exitBesideRunningHost(undefined);
   throw error;
 });
 hostUrl = `ws://127.0.0.1:${boundPort}`;
@@ -510,13 +513,24 @@ function repositoryWorkerTuning(environment: NodeJS.ProcessEnv): { idleMs?: numb
 }
 
 /**
- * Another Host already runs for this support folder (`holderPid`, when the pid file named it). Exit 0 without touching anything, so
- * launchd's KeepAlive (`SuccessfulExit=false`) does not start this one again. Only a background Host gets here.
+ * Another Host already holds this support folder (`holderPid`, when the pid file named it). Nothing was opened. A background Host exits
+ * 0, so launchd's KeepAlive (`SuccessfulExit=false`) does not start it again, and notes it in the log file. An app-lifetime Host exits
+ * `HOST_ALREADY_RUNNING_EXIT_CODE` with one marker line on stderr naming the holder, which the app reads instead of a crash.
  */
 function exitBesideRunningHost(holderPid: number | undefined): never {
+  const holder = describeHostHolder(appSupportDir, holderPid, { isPidAlive, isHostProcess });
+  if (lifetime === "app") {
+    // Written straight to fd 2: a pipe's stream write is asynchronous on macOS, and nothing after this call may run.
+    try {
+      writeSync(2, `${formatHostAlreadyRunningLine(holder)}\n`);
+    } catch {
+      // Nobody reads stderr; the exit code still says it.
+    }
+    process.exit(HOST_ALREADY_RUNNING_EXIT_CODE);
+  }
   try {
     mkdirSync(logsDir(appSupportDir), { recursive: true });
-    appendFileSync(join(logsDir(appSupportDir), AGENTD_STDOUT_LOG), `${formatHostLogLine("host already running", { holderPid, pid: process.pid }, new Date())}\n`);
+    appendFileSync(join(logsDir(appSupportDir), AGENTD_STDOUT_LOG), `${formatHostLogLine("host already running", { holderPid: holder.pid, holderLifetime: holder.lifetime, holderBuildId: holder.buildId, pid: process.pid }, new Date())}\n`);
   } catch {
     // Nothing to report to.
   }

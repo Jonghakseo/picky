@@ -34,8 +34,6 @@ export const HostErrorCodeSchema = z.enum([
   "pickleDaemonGenerationMismatch",
   "pickleDaemonSpawnTimeout",
   "pickleDaemonSpawnFailed",
-  /** A lifecycle command this Host knows but cannot carry out (`retireHost` with `idle`, until the version change implements it). */
-  "notSupported",
 ]);
 export type HostErrorCode = z.infer<typeof HostErrorCodeSchema>;
 

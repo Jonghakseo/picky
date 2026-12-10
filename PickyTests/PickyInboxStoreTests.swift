@@ -96,6 +96,21 @@ struct PickyInboxStoreTests {
         #expect(attempts.commands.map(\.itemId) == ["a", "a"])
     }
 
+    /// The Host got the mark but could not save it (an `error` answer, no new snapshot): the item is still new, so the next
+    /// selection sends the mark again.
+    @Test func anOpenedMarkTheHostRefusedIsSentOnTheNextSelection() async throws {
+        let (store, sent) = makeStore()
+        store.apply(snapshot(1, [item("a", .new)]))
+        store.select("a")
+        await store.settleForTesting()
+        let first = try #require(sent.commands.first { $0.type == .markInboxItemOpened })
+        #expect(store.handleError(commandID: first.id, code: "inboxWriteFailed", message: "disk full"))
+        store.select(nil)
+        store.select("a")
+        await store.settleForTesting()
+        #expect(sent.commands.filter { $0.type == .markInboxItemOpened }.map(\.itemId) == ["a", "a"])
+    }
+
     @Test func selectingAnItemThatIsNotNewOnlyLoadsIt() async {
         let (store, sent) = makeStore()
         store.apply(snapshot(1, [item("a", .pending), item("b", .scheduled)]))

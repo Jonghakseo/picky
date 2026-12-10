@@ -67,6 +67,8 @@ final class PickyInboxStore: ObservableObject {
     private let environment: Environment
     private var lastRevision = -1
     private var sentOpened: Set<String> = []
+    /// "Opened" marks not answered yet, item id by command id: a refusal takes the item's mark back.
+    private var openCommands: [String: String] = [:]
     /// Commands whose answer carries the body of an item we asked for, by command id.
     private var loadCommands: [String: String] = [:]
     /// Commands whose refusal the user has no use for: the item was probably deleted from somewhere else meanwhile.
@@ -154,6 +156,7 @@ final class PickyInboxStore: ObservableObject {
         loadCommands = [:]
         quietCommands = []
         sentOpened = []
+        openCommands = [:]
         lastRevision = -1
         changeFailed = false
     }
@@ -188,6 +191,7 @@ final class PickyInboxStore: ObservableObject {
             loadedItems[item.id] = item
         }
         loadCommands[result.commandId] = nil
+        openCommands[result.commandId] = nil
         quietCommands.remove(result.commandId)
     }
 
@@ -196,6 +200,7 @@ final class PickyInboxStore: ObservableObject {
         guard PickyInboxCommandID.owns(commandID), let commandID else { return false }
         environment.log("inbox command refused code=\(code) command=\(commandID)")
         loadCommands[commandID] = nil
+        if let id = openCommands.removeValue(forKey: commandID) { sentOpened.remove(id) }
         if quietCommands.remove(commandID) == nil { changeFailed = true }
         return true
     }
@@ -209,7 +214,11 @@ final class PickyInboxStore: ObservableObject {
         if summary.state == .new, sentOpened.insert(id).inserted {
             let command = PickyCommandEnvelope.markInboxItemOpened(id)
             quietCommands.insert(command.id)
-            send(command, label: "mark opened") { [weak self] in self?.sentOpened.remove(id) }
+            openCommands[command.id] = id
+            send(command, label: "mark opened") { [weak self] in
+                self?.sentOpened.remove(id)
+                self?.openCommands[command.id] = nil
+            }
         }
         loadBodyIfNeeded()
     }

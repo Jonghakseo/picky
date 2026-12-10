@@ -8,13 +8,13 @@ order: 23
 
 # 폰에서 이어가기
 
-웹 접속을 켜고 폰을 연결해 두면 Mac과 같은 대화를 이어갈 수 있어요. Mac이 깨어 있고 Picky가 실행 중이어야 해요.
+원격 접속에서 웹 앱을 켜고 폰을 연결해 두면 Mac과 같은 대화를 이어갈 수 있어요. Mac이 깨어 있고 Picky가 실행 중이어야 해요.
 
 ## 1
 
-Hub의 웹 접속에서 ‘웹 접속 사용’을 켜고 ‘접속 방법’을 골라요. Tailscale Serve를 쓰려면 Mac과 폰을 같은 테일넷에 연결하고 Mac에서 ‘Serve 켜기’를 눌러요. Cloudflare Tunnel은 ‘내 도메인’을 골라 직접 운영하는 주소를 넣거나, cloudflared를 설치하고 ‘임시 주소’를 골라요. 임시 주소는 Cloudflare 계정 없이 쓸 수 있어요. ‘잠자기 방지’를 켜면 Mac의 자동 잠자기를 막지만, 덮개를 닫으면 여전히 잠자기에 들어가요.
+Hub의 원격 접속에서 ‘웹 앱 사용’을 켜고, ‘다른 기기에서’의 ‘접속 방법’을 골라요. Tailscale Serve를 쓰려면 Mac과 폰을 같은 테일넷에 연결하고 Mac에서 ‘Serve 켜기’를 눌러요. Cloudflare Tunnel은 ‘내 도메인’을 골라 직접 운영하는 주소를 넣거나, cloudflared를 설치하고 ‘임시 주소’를 골라요. 임시 주소는 Cloudflare 계정 없이 쓸 수 있어요. ‘잠자기 방지’를 켜면 Mac의 자동 잠자기를 막지만, 덮개를 닫으면 여전히 잠자기에 들어가요.
 
-![Hub의 웹 접속 설정 화면](../../../Picky/Resources/HubGuides/guide-phone-access-1-ko.png)
+![Hub의 원격 접속 설정 화면](../../../Picky/Resources/HubGuides/guide-phone-access-1-ko.png)
 
 ## 2
 

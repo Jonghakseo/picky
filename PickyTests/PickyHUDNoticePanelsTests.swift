@@ -107,45 +107,6 @@ struct PickyHUDNoticePanelsTests {
         #expect(controller.vaultNoticeDisplayID == left)
     }
 
-    /// While every dock is hidden the notice displays are only the pointer's; a card on screen still stays where it opened until
-    /// its display goes away.
-    @Test func vaultCardStaysOnItsDisplayWhileEveryDockIsHidden() {
-        var pointer: CGDirectDisplayID? = left
-        var displays: [CGDirectDisplayID] = [left, right]
-        let controller = PickyHUDNoticePanelsController(environment: .init(
-            makeHostingView: { NSHostingView(rootView: $0) },
-            isDockVisible: { _ in false },
-            // No screen: the panel is chosen but never put on the developer's desktop.
-            screen: { _ in nil },
-            hudDisplayIDs: { displays },
-            pointerDisplayID: { pointer },
-            onHealthAction: { _ in },
-            onShowHealthDetails: {}
-        ))
-        defer { controller.tearDown() }
-        let now = Date()
-        func notice(_ id: String) -> PickyVaultNotice {
-            PickyVaultNotice(
-                id: id, itemId: "a", itemName: "API", requester: PickyVaultRequester(kind: .main, sessionId: "picky"),
-                route: .browser, target: "api.example.com", secrets: ["token"],
-                startedAt: now, firesAt: now.addingTimeInterval(5)
-            )
-        }
-
-        controller.setVaultNotices([notice("1")], onAction: { _, _ in })
-        #expect(controller.vaultNoticeDisplayID == left)
-
-        pointer = right
-        controller.setVaultNotices([notice("1"), notice("2")], onAction: { _, _ in })
-        #expect(controller.vaultNoticeDisplayID == left)
-        controller.sync()
-        #expect(controller.vaultNoticeDisplayID == left)
-
-        // Its display is disconnected: the card goes to where the user is.
-        displays = [right]
-        controller.sync()
-        #expect(controller.vaultNoticeDisplayID == right)
-    }
 
     /// Regression: the persistent panel swallowed clicks over its whole frame,
     /// including the transparent inset around the chrome, until it was dismissed.

@@ -165,6 +165,15 @@ export function SettingsScreen({
             <span class="settings-label">{t("remote.settings.mac.connection")}</span>
             <span class={`settings-state ${mac.connected ? "is-completed" : "is-failed"}`}>{t(mac.connected ? "remote.settings.mac.connected" : "remote.settings.mac.disconnected")}</span>
           </div>
+          {mac.connected && mac.app === false && (
+            <>
+              <div class="settings-row">
+                <span class="settings-label">{t("remote.settings.mac.app")}</span>
+                <span class="settings-value">{t("remote.settings.mac.app.closed")}</span>
+              </div>
+              <div class="settings-note">{t("remote.settings.mac.app.closed.note")}</div>
+            </>
+          )}
           {mac.appVersion && (
             <div class="settings-row">
               <span class="settings-label">{t("remote.settings.mac.version")}</span>

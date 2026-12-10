@@ -27,6 +27,14 @@ export interface GatewayConfig {
    */
   webEnabled: boolean;
   parentPid?: number;
+  /**
+   * The Host's session endpoint and token, set when the Host started this gateway (background lifetime,
+   * docs/host-background-mode.md U6). The gateway then links to the Host itself and keeps working while no app is
+   * connected; without it the hub's `hub.host` says where the Host is, as before.
+   */
+  host?: { url: string; token: string };
+  /** `Remote/host-remote-access.json`, where that Host writes the address it knows without the app. */
+  hostStateFile?: string;
 }
 
 export interface GatewayConfigInput {
@@ -55,6 +63,17 @@ export function parseGatewayConfig({ env, entryDir }: GatewayConfigInput): Gatew
     // Absent means on, so the dev harness, tests, and an app from before messengers keep the web.
     webEnabled: env.PICKY_GATEWAY_WEB?.trim() !== "0",
     parentPid: parseParentPidValue(env.PICKY_AGENTD_PARENT_PID),
+    ...hostLink(env),
+  };
+}
+
+function hostLink(env: NodeJS.ProcessEnv): Pick<GatewayConfig, "host" | "hostStateFile"> {
+  const url = env.PICKY_GATEWAY_HOST_URL?.trim();
+  const token = env.PICKY_GATEWAY_HOST_TOKEN?.trim();
+  const stateFile = env.PICKY_GATEWAY_HOST_STATE_FILE?.trim();
+  return {
+    ...(url && token ? { host: { url: url.replace(/\/$/, ""), token } } : {}),
+    ...(stateFile ? { hostStateFile: stateFile } : {}),
   };
 }
 

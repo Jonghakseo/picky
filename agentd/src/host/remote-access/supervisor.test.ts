@@ -1,0 +1,354 @@
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hostRemoteAccessStatePath, hostRemoteHubTokenPath, hostRemoteRestartRequestPath, parseHostRemoteAccessState } from "../../remote/host-remote-access.js";
+import { appSettingsPath, readRemoteAccessSettings } from "./settings.js";
+import { GATEWAY_PORT_IN_USE_EXIT_STATUS, HostRemoteAccess } from "./supervisor.js";
+import type { RemoteProcess, RemoteProcessSpec } from "./processes.js";
+
+/** A process the test drives: lines in, exit when told. */
+class FakeProcess implements RemoteProcess {
+  readonly pid: number;
+  terminated = false;
+  private finish!: (exit: { code: number | null; signal: NodeJS.Signals | null }) => void;
+  readonly exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => { this.finish = resolve; });
+
+  constructor(readonly spec: RemoteProcessSpec, pid: number) {
+    this.pid = pid;
+  }
+
+  line(stream: "stdout" | "stderr", line: string): void {
+    this.spec.onLine(stream, line);
+  }
+
+  exit(code: number | null): void {
+    this.finish({ code, signal: null });
+  }
+
+  terminate = async (): Promise<void> => {
+    this.terminated = true;
+    this.exit(null);
+  };
+}
+
+let appSupportDir: string;
+let spawned: FakeProcess[];
+let keepAwake: boolean[];
+let cloudflared: string | undefined;
+let remote: HostRemoteAccess | undefined;
+let settingsWrites = 0;
+/** Any file that exists stands for the gateway entry; a missing one is "not built". */
+const gatewayEntry = fileURLToPath(import.meta.url);
+
+function writeSettings(remoteAccess: Record<string, unknown>): void {
+  const path = appSettingsPath(appSupportDir);
+  mkdirSync(join(appSupportDir, "Settings"), { recursive: true });
+  writeFileSync(path, JSON.stringify({ remoteAccess }));
+  // A second write within the same millisecond must still look like a change.
+  settingsWrites += 1;
+  const next = new Date(Date.UTC(2026, 0, 1) + settingsWrites * 1000);
+  utimesSync(path, next, next);
+}
+
+function state() {
+  return parseHostRemoteAccessState(JSON.parse(readFileSync(hostRemoteAccessStatePath(appSupportDir), "utf8")));
+}
+
+function gateways(): FakeProcess[] {
+  return spawned.filter((process) => process.spec.command === "node");
+}
+
+function tunnels(): FakeProcess[] {
+  return spawned.filter((process) => process.spec.command === "/fake/cloudflared");
+}
+
+function start(): HostRemoteAccess {
+  remote = new HostRemoteAccess({
+    appSupportDir,
+    hostPid: 4242,
+    gateway: { command: "node", args: [gatewayEntry], env: { PICKY_GATEWAY_HOST_URL: "ws://127.0.0.1:1" } },
+    spawn: (spec) => {
+      const process = new FakeProcess(spec, 1000 + spawned.length);
+      spawned.push(process);
+      return process;
+    },
+    readSettings: () => readRemoteAccessSettings(appSupportDir),
+    locateCloudflared: () => cloudflared,
+    stopLeftoverTunnel: () => {},
+    keepAwake: (wanted) => keepAwake.push(wanted),
+    pollIntervalMs: 60_000,
+  });
+  remote.start();
+  return remote;
+}
+
+/** Waits for the supervisor's promise chains (terminate, then start) to reach a condition. Works under fake timers. */
+async function waitUntil(condition: () => boolean): Promise<void> {
+  for (let index = 0; index < 100 && !condition(); index += 1) await Promise.resolve();
+  expect(condition()).toBe(true);
+}
+
+beforeEach(() => {
+  appSupportDir = mkdtempSync(join(tmpdir(), "picky-host-remote-"));
+  spawned = [];
+  keepAwake = [];
+  cloudflared = undefined;
+});
+
+afterEach(async () => {
+  await remote?.stop();
+  remote = undefined;
+  vi.useRealTimers();
+  rmSync(appSupportDir, { recursive: true, force: true });
+});
+
+describe("HostRemoteAccess", () => {
+  it("runs nothing while remote access is off, and says so in the state file", () => {
+    writeSettings({ enabled: false });
+    start();
+    expect(spawned).toHaveLength(0);
+    expect(state()?.gateway).toEqual({ state: "stopped" });
+    expect(state()?.hostPid).toBe(4242);
+  });
+
+  it("starts the gateway on the configured port with a kept hub token, and reports it running once it listens", () => {
+    writeSettings({ enabled: true, port: 18_000, keepAwake: true });
+    start();
+    const [gateway] = gateways();
+    expect(gateway?.spec.env.PICKY_GATEWAY_PORT).toBe("18000");
+    const token = readFileSync(hostRemoteHubTokenPath(appSupportDir), "utf8").trim();
+    expect(gateway?.spec.env.PICKY_GATEWAY_HUB_TOKEN).toBe(token);
+    expect(gateway?.spec.env.PICKY_GATEWAY_HOST_URL).toBe("ws://127.0.0.1:1");
+    expect((statSync(hostRemoteHubTokenPath(appSupportDir)).mode & 0o777).toString(8)).toBe("600");
+    expect(state()?.gateway).toEqual({ state: "starting", port: 18_000 });
+
+    gateway?.line("stdout", "picky-gateway listening on 127.0.0.1:18000");
+    expect(state()?.gateway).toEqual({ state: "running", port: 18_000 });
+    // Remote access with keep-awake on holds the Host's keep-awake reason.
+    expect(keepAwake.at(-1)).toBe(true);
+  });
+
+  it("keeps the same hub token across Host restarts so the app's hub still connects", async () => {
+    writeSettings({ enabled: true });
+    start();
+    const first = remote?.hubToken;
+    await remote?.stop();
+    start();
+    expect(remote?.hubToken).toBe(first);
+  });
+
+  it("stops the gateway and the tunnel when the user turns remote access off", async () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick", keepAwake: true });
+    start();
+    gateways()[0]?.line("stdout", "picky-gateway listening on 127.0.0.1:17640");
+    expect(tunnels()).toHaveLength(1);
+
+    writeSettings({ enabled: false, entrance: "cloudflare", cloudflareMode: "quick", keepAwake: true });
+    remote?.poll();
+    await waitUntil(() => gateways()[0]?.terminated === true && tunnels()[0]?.terminated === true);
+    expect(state()?.gateway).toEqual({ state: "stopped" });
+    expect(state()?.quickTunnel).toEqual({ state: "stopped" });
+    expect(keepAwake.at(-1)).toBe(false);
+  });
+
+  it("starts a new gateway on a new port", async () => {
+    writeSettings({ enabled: true, port: 18_001 });
+    start();
+    writeSettings({ enabled: true, port: 18_002 });
+    remote?.poll();
+    await waitUntil(() => gateways().length === 2);
+    expect(gateways().map((process) => process.spec.env.PICKY_GATEWAY_PORT)).toEqual(["18001", "18002"]);
+    expect(gateways()[0]?.terminated).toBe(true);
+  });
+
+  it("restarts a gateway that exited, with backoff", async () => {
+    vi.useFakeTimers();
+    writeSettings({ enabled: true });
+    start();
+    gateways()[0]?.exit(1);
+    await waitUntil(() => state()?.gateway.state === "failed");
+    expect(state()?.gateway).toMatchObject({ state: "failed", reason: "exited", exitStatus: 1 });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(gateways()).toHaveLength(2);
+  });
+
+  it("keeps trying a busy port, so the Host takes over once the app's own gateway lets it go", async () => {
+    vi.useFakeTimers();
+    writeSettings({ enabled: true });
+    start();
+    writeSettings({ enabled: true, keepAwake: true });
+    remote?.poll();
+    for (let attempt = 0; attempt < 7; attempt += 1) {
+      gateways().at(-1)?.exit(GATEWAY_PORT_IN_USE_EXIT_STATUS);
+      await waitUntil(() => state()?.gateway.state === "failed");
+      await vi.advanceTimersByTimeAsync(60_000);
+      // Each try keeps saying the port is busy, and holds no keep-awake for a gateway that is not there.
+      expect(state()?.gateway).toMatchObject({ state: "failed", reason: "portInUse" });
+    }
+    expect(gateways()).toHaveLength(8);
+    expect(keepAwake.filter((wanted) => wanted).length).toBe(1);
+    gateways().at(-1)?.line("stdout", "picky-gateway listening on 127.0.0.1:17640");
+    expect(state()?.gateway).toEqual({ state: "running", port: 17_640 });
+  });
+
+  it("starts a failed gateway now when the app asks to try again", async () => {
+    vi.useFakeTimers();
+    writeSettings({ enabled: true });
+    start();
+    gateways()[0]?.exit(GATEWAY_PORT_IN_USE_EXIT_STATUS);
+    await waitUntil(() => state()?.gateway.state === "failed");
+    writeFileSync(hostRemoteRestartRequestPath(appSupportDir), `${Date.now()}\n`);
+    remote?.poll();
+    await waitUntil(() => gateways().length === 2);
+  });
+
+  it("keeps running when the settings file cannot be read for a moment", async () => {
+    writeSettings({ enabled: true });
+    start();
+    writeFileSync(appSettingsPath(appSupportDir), "{ half-written");
+    remote?.poll();
+    expect(gateways()[0]?.terminated).toBe(false);
+    expect(state()?.gateway.state).toBe("starting");
+  });
+
+  it("gives cloudflared no Picky credential", () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    remote = new HostRemoteAccess({
+      appSupportDir,
+      hostPid: 4242,
+      gateway: { command: "node", args: [], env: { PATH: "/usr/bin", HOME: "/Users/me", PICKY_GATEWAY_HOST_TOKEN: "secret", PICKY_AGENTD_TOKEN: "secret", PICKY_GATEWAY_HOST_URL: "ws://127.0.0.1:1" } },
+      spawn: (spec) => {
+        const process = new FakeProcess(spec, 2000 + spawned.length);
+        spawned.push(process);
+        return process;
+      },
+      locateCloudflared: () => cloudflared,
+      stopLeftoverTunnel: () => {},
+      pollIntervalMs: 60_000,
+    });
+    remote.start();
+    expect(tunnels()[0]?.spec.env).toEqual({ PATH: "/usr/bin", HOME: "/Users/me" });
+    // The gateway itself still links to the Host.
+    expect(gateways()[0]?.spec.env.PICKY_GATEWAY_HOST_TOKEN).toBe("secret");
+  });
+
+  it("runs cloudflared for a temporary address and publishes the address once the edge registers it", () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick", port: 18_100 });
+    start();
+    const [tunnel] = tunnels();
+    expect(tunnel?.spec.args).toContain("http://127.0.0.1:18100");
+    expect(readFileSync(join(appSupportDir, "Remote", "cloudflared.pid"), "utf8").trim()).toBe(String(tunnel?.pid));
+
+    tunnel?.line("stderr", "2026-12-10T00:00:00Z INF |  https://Calm-River-Words.trycloudflare.com  |");
+    expect(state()?.quickTunnel).toEqual({ state: "starting" });
+    expect(state()?.publicUrl).toBeUndefined();
+    tunnel?.line("stderr", "2026-12-10T00:00:01Z INF Registered tunnel connection connIndex=0");
+    expect(state()?.quickTunnel).toEqual({ state: "running", url: "https://calm-river-words.trycloudflare.com" });
+    expect(state()?.publicUrl).toBe("https://calm-river-words.trycloudflare.com");
+  });
+
+  it("keeps the tunnel and its address when only the gateway restarts", async () => {
+    vi.useFakeTimers();
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    start();
+    gateways()[0]?.exit(1);
+    await waitUntil(() => state()?.gateway.state === "failed");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(gateways()).toHaveLength(2);
+    expect(tunnels()).toHaveLength(1);
+    expect(tunnels()[0]?.terminated).toBe(false);
+  });
+
+  it("starts a tunnel Cloudflare deleted again, for a new address", async () => {
+    vi.useFakeTimers();
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    start();
+    tunnels()[0]?.line("stderr", "2026-12-10T00:00:00Z ERR Register tunnel error from server side error=\"Unauthorized: Tunnel not found\"");
+    await waitUntil(() => tunnels()[0]?.terminated === true);
+    expect(state()?.quickTunnel.state).toBe("failed");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(tunnels()).toHaveLength(2);
+  });
+
+  it("says cloudflared is missing and finds it once it is installed", async () => {
+    vi.useFakeTimers();
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    start();
+    expect(state()?.quickTunnel).toEqual({ state: "notInstalled" });
+    cloudflared = "/fake/cloudflared";
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(tunnels()).toHaveLength(1);
+  });
+
+  it("publishes the user's own Cloudflare address without running a tunnel", () => {
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "custom", cloudflareURL: "picky.example.com/" });
+    start();
+    expect(tunnels()).toHaveLength(0);
+    expect(state()?.publicUrl).toBe("https://picky.example.com");
+  });
+
+  it("does not bring back a tunnel the settings turned off while the old one was still stopping", async () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick", port: 18_201 });
+    start();
+    // A slow stop: the first tunnel exits only when the test says so.
+    const first = tunnels()[0];
+    if (!first) throw new Error("no tunnel");
+    let release!: () => void;
+    first.terminate = () => { first.terminated = true; return new Promise<void>((done) => { release = done; }); };
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick", port: 18_202 });
+    remote?.poll();
+    writeSettings({ enabled: false, entrance: "cloudflare", cloudflareMode: "quick", port: 18_202 });
+    remote?.poll();
+    release();
+    await waitUntil(() => first.terminated);
+    for (let index = 0; index < 20; index += 1) await Promise.resolve();
+    expect(tunnels()).toHaveLength(1);
+    expect(state()?.quickTunnel).toEqual({ state: "stopped" });
+  });
+
+  it("keeps running when the tunnel's pid file cannot be written", () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    // A folder where the pid file would go: the write fails.
+    mkdirSync(join(appSupportDir, "Remote", "cloudflared.pid"), { recursive: true });
+    expect(() => start()).not.toThrow();
+    expect(tunnels()).toHaveLength(1);
+  });
+
+  it("says the gateway is not built instead of retrying a missing entry", () => {
+    writeSettings({ enabled: true });
+    remote = new HostRemoteAccess({
+      appSupportDir,
+      hostPid: 4242,
+      gateway: { command: "node", args: [join(appSupportDir, "missing", "main.js")], env: {} },
+      spawn: (spec) => {
+        const process = new FakeProcess(spec, 3000);
+        spawned.push(process);
+        return process;
+      },
+      pollIntervalMs: 60_000,
+    });
+    remote.start();
+    expect(spawned).toHaveLength(0);
+    expect(state()?.gateway).toMatchObject({ state: "failed", reason: "notBuilt" });
+  });
+
+  it("removes the state file and stops everything when the Host stops", async () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    start();
+    await remote?.stop();
+    expect(gateways()[0]?.terminated).toBe(true);
+    expect(tunnels()[0]?.terminated).toBe(true);
+    expect(existsSync(hostRemoteAccessStatePath(appSupportDir))).toBe(false);
+    expect(existsSync(hostRemoteHubTokenPath(appSupportDir))).toBe(true);
+  });
+});

@@ -103,6 +103,10 @@ export interface MessengerChannelDeps {
   audit: AuditLog;
   /** Builds the adapter for a credential, or says the credential cannot be right. */
   createAdapter: (credential: string) => MessengerAdapter | { invalid: true };
+  /**
+   * The main conversation can be reached: Picky.app's hub is connected, or, with the app closed, the Host that started this
+   * gateway is linked (`GatewayCore.mainRequest`). Voice memos still need the app; their request fails with `appClosed`.
+   */
   hubConnected: () => boolean;
   /** The gateway's link to the Host, which carries the main conversation's events; without it a reply could not be seen. */
   hostConnected: () => boolean;
@@ -1368,6 +1372,8 @@ function voiceFailureLine(error: unknown, copy: MessengerCopy): string {
     case "macPermission": return copy.voiceMacPermission;
     case "macService": return copy.voiceMacService;
     case "macUnavailable": return copy.voiceMacUnavailable;
+    // Picky.app is closed while the Host keeps the Mac reachable (main-requests.ts): only the app transcribes.
+    case "appClosed": return copy.voiceAppClosed;
     case "noSpeech": return copy.voiceNoSpeech;
     case "macOffline": return copy.macOffline;
     default: return copy.voiceFailed;

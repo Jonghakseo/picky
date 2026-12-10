@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "hostPid": 4242,
+  "updatedAt": "2026-12-10T00:00:00.000Z",
+  "gateway": { "state": "failed", "port": 17640, "reason": "portInUse" },
+  "quickTunnel": { "state": "notInstalled" }
+}

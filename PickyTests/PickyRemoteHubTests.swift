@@ -55,10 +55,12 @@ private final class FakeHubTransport: PickyRemoteHubTransport {
     var onConnectedChange: ((Bool) -> Void)?
     private(set) var sent: [PickyHubToGatewayMessage] = []
     private(set) var connectedURLs: [URL] = []
+    private(set) var connectedTokens: [String] = []
     private(set) var disconnectCount = 0
 
     func connect(url: URL, token: String) {
         connectedURLs.append(url)
+        connectedTokens.append(token)
     }
 
     func disconnect() {
@@ -1652,6 +1654,184 @@ struct PickyRemoteHostEndpointProviderTests {
         launcherEndpoint.send(PickyHostEndpoint(port: 53211))
         launcherEndpoint.send(nil)
         #expect(published.map(\.url) == [nil, "ws://127.0.0.1:53211/", nil])
+    }
+}
+
+// MARK: - Remote access the Host runs
+
+/// The background Host runs the gateway and the tunnel (docs/host-background-mode.md U6). The app
+/// starts neither: it follows `Remote/host-remote-access.json` and connects with the Host's token.
+@MainActor
+struct PickyHostRemoteAccessControllerTests {
+    private final class Fixture {
+        let root: URL
+        let files: PickyHostRemoteAccessFiles
+        init() throws {
+            root = FileManager.default.temporaryDirectory.appendingPathComponent("PickyHostRemote-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("Remote"), withIntermediateDirectories: true)
+            files = PickyHostRemoteAccessFiles(appSupportRoot: root)
+        }
+        deinit { try? FileManager.default.removeItem(at: root) }
+
+        func writeState(gateway: String, quickTunnel: String, hostPid: Int32 = ProcessInfo.processInfo.processIdentifier) throws {
+            try """
+            {"version":1,"hostPid":\(hostPid),"updatedAt":"2026-12-10T00:00:00Z","gateway":\(gateway),"quickTunnel":\(quickTunnel)}
+            """.write(to: files.stateURL, atomically: true, encoding: .utf8)
+        }
+    }
+
+    private func make(_ fixture: Fixture, transport: FakeHubTransport, monitor: PickyHostRemoteAccessMonitor, port: Int = PickyRemoteAccessSettings.defaultPort) -> PickyRemoteAccessController {
+        PickyRemoteAccessController(
+            settings: PickyRemoteAccessSettings(enabled: true, entrance: .cloudflare, cloudflareMode: .quick, port: port, keepAwake: true),
+            gateway: PickyHostRemoteGateway(monitor: monitor),
+            transport: transport,
+            overlaySource: FakeOverlaySource(),
+            hostEndpointSource: FakeHostEndpointSource(),
+            requestHandler: PickyRemoteHubRequestHandler(mainAgent: FakeRemoteMainAgent(), dictation: nil),
+            dictationReadiness: { .ready },
+            tailscale: PickyTailscaleService(executableURL: nil),
+            quickTunnel: PickyHostQuickTunnel(monitor: monitor),
+            quickTunnelAddressMemory: PickyQuickTunnelAddressMemory(load: { nil }, save: { _ in }),
+            appSupportRoot: fixture.root,
+            appVersion: "1.2.3",
+            macName: "Test Mac",
+            tokenFactory: { "app-made-token" },
+            openURL: { _ in },
+            hostRunsGateway: { true }
+        )
+    }
+
+    @Test func theHubConnectsToTheHostsGatewayWithTheHostsTokenAndAddress() throws {
+        let fixture = try Fixture()
+        try "host-token\n".write(to: fixture.files.hubTokenURL, atomically: true, encoding: .utf8)
+        try fixture.writeState(
+            gateway: #"{"state":"running","port":18123}"#,
+            quickTunnel: #"{"state":"running","url":"https://calm-river.trycloudflare.com"}"#
+        )
+        let transport = FakeHubTransport()
+        let monitor = PickyHostRemoteAccessMonitor(files: fixture.files)
+        let controller = make(fixture, transport: transport, monitor: monitor, port: 18123)
+
+        #expect(controller.gatewayState == .running(port: 18123))
+        #expect(transport.connectedURLs == [URL(string: "ws://127.0.0.1:18123/hub")!])
+        #expect(transport.connectedTokens == ["host-token"])
+        transport.simulateConnected()
+        #expect(transport.lastConfig()?.publicUrl == "https://calm-river.trycloudflare.com")
+
+        // Quitting the app leaves the Host's processes alone: nothing to stop, the file says what runs.
+        controller.stopForAppTermination()
+        #expect(fixture.files.readState()?.gateway.state == "running")
+    }
+
+    @Test func tryAgainAsksTheHostThroughTheRestartRequest() throws {
+        let fixture = try Fixture()
+        try fixture.writeState(gateway: #"{"state":"failed","port":18124,"reason":"portInUse"}"#, quickTunnel: #"{"state":"notInstalled"}"#)
+        let monitor = PickyHostRemoteAccessMonitor(files: fixture.files)
+        let controller = make(fixture, transport: FakeHubTransport(), monitor: monitor, port: 18124)
+        #expect(controller.gatewayState == .failed(L10n.t("settings.remote.error.portInUse", "18124")))
+        #expect(controller.quickTunnelState == .notInstalled)
+
+        // Composing the controller may already have asked; only the button's request is under test.
+        try? FileManager.default.removeItem(at: fixture.files.restartRequestURL)
+        controller.apply(settings: PickyRemoteAccessSettings(enabled: true, entrance: .cloudflare, cloudflareMode: .quick, port: 18124, keepAwake: false))
+        // Saving an unrelated setting is not "try again": the Host's backoff is left alone.
+        #expect(FileManager.default.fileExists(atPath: fixture.files.restartRequestURL.path) == false)
+
+        controller.restartGateway()
+        #expect(FileManager.default.fileExists(atPath: fixture.files.restartRequestURL.path))
+        try FileManager.default.removeItem(at: fixture.files.restartRequestURL)
+        controller.restartQuickTunnel()
+        #expect(FileManager.default.fileExists(atPath: fixture.files.restartRequestURL.path))
+    }
+
+    /// The app and a background Host never both run a gateway: the side follows the launch's Host lifetime at every
+    /// start, and a launch that falls back to its own child Host (or back) moves the gateway and the tunnel over
+    /// when the Host endpoint changes.
+    @Test func theGatewayAndTunnelFollowTheHostLifetime() async throws {
+        var background = true
+        let appGateway = FakeGateway()
+        let hostGateway = FakeGateway()
+        let appTunnel = FakeQuickTunnel()
+        let hostTunnel = FakeQuickTunnel()
+        let endpoints = FakeHostEndpointSource()
+        let controller = PickyRemoteAccessController(
+            settings: PickyRemoteAccessSettings(enabled: true, entrance: .cloudflare, cloudflareMode: .quick),
+            gateway: PickyRemoteGatewaySwitch(app: appGateway, host: hostGateway, hostRunsGateway: { background }),
+            transport: FakeHubTransport(),
+            overlaySource: FakeOverlaySource(),
+            hostEndpointSource: endpoints,
+            requestHandler: PickyRemoteHubRequestHandler(mainAgent: FakeRemoteMainAgent(), dictation: nil),
+            dictationReadiness: { .ready },
+            tailscale: PickyTailscaleService(executableURL: nil),
+            quickTunnel: PickyQuickTunnelSwitch(app: appTunnel, host: hostTunnel, hostRunsGateway: { background }),
+            quickTunnelAddressMemory: PickyQuickTunnelAddressMemory(load: { nil }, save: { _ in }),
+            appSupportRoot: FileManager.default.temporaryDirectory,
+            tokenFactory: { "token" },
+            openURL: { _ in },
+            hostRunsGateway: { background }
+        )
+        #expect(hostGateway.startCalls.count == 1)
+        #expect(appGateway.startCalls.isEmpty)
+        #expect(hostTunnel.startPorts.count == 1)
+        #expect(appTunnel.startPorts.isEmpty)
+        #expect(controller.isRunByBackgroundHost)
+
+        // The same Host again: nothing restarts.
+        endpoints.subject.send(endpoints.endpoint)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(hostGateway.startCalls.count == 1)
+
+        // The launch fell back to its own child Host: the app runs both now.
+        background = false
+        endpoints.subject.send(PickyRemoteHostEndpoint(token: "tok", url: "ws://127.0.0.1:17631/"))
+        // The endpoint arrives on the main queue.
+        for _ in 0..<100 where appGateway.startCalls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(hostGateway.stopCount >= 1)
+        #expect(appGateway.startCalls.count == 1)
+        #expect(appTunnel.startPorts.count == 1)
+        #expect(hostTunnel.stopCount >= 1)
+        #expect(controller.isRunByBackgroundHost == false)
+    }
+
+    /// A Host that never writes its state (one from before U6, being replaced after an update) does not leave the
+    /// page saying "starting" forever.
+    @Test func aHostThatNeverAnswersShowsAFailureInsteadOfStartingForever() async throws {
+        let fixture = try Fixture()
+        let monitor = PickyHostRemoteAccessMonitor(files: fixture.files, silenceLimit: .milliseconds(50))
+        let gateway = PickyHostRemoteGateway(monitor: monitor)
+        let tunnel = PickyHostQuickTunnel(monitor: monitor)
+        gateway.start(port: 18_126, hubToken: "unused", appSupportRoot: fixture.root, webEnabled: true)
+        tunnel.start(port: 18_126)
+        #expect(gateway.state == .starting)
+        #expect(tunnel.state == .starting)
+        try await Task.sleep(for: .milliseconds(400))
+        // Both lines say the Host is not serving, not a spinner for the tunnel.
+        #expect(gateway.state == .failed(L10n.t("settings.remote.error.hostNotServing")))
+        #expect(tunnel.state == .failed(L10n.t("settings.remote.error.hostNotServing")))
+    }
+
+    /// Right after a port change the Host's file still names the old gateway; the page says "starting", not "running" on a
+    /// port nothing listens on yet.
+    @Test func aStateForAnotherPortReadsAsStarting() throws {
+        let fixture = try Fixture()
+        try fixture.writeState(gateway: #"{"state":"running","port":18127}"#, quickTunnel: #"{"state":"stopped"}"#)
+        let gateway = PickyHostRemoteGateway(monitor: PickyHostRemoteAccessMonitor(files: fixture.files))
+        gateway.start(port: 18_128, hubToken: "unused", appSupportRoot: fixture.root, webEnabled: true)
+        #expect(gateway.state == .starting)
+        try fixture.writeState(gateway: #"{"state":"running","port":18128}"#, quickTunnel: #"{"state":"stopped"}"#)
+        gateway.stop()
+        gateway.start(port: 18_128, hubToken: "unused", appSupportRoot: fixture.root, webEnabled: true)
+        #expect(gateway.state == .running(port: 18_128))
+    }
+
+    /// A file a Host left behind when it died describes nothing.
+    @Test func aStateFileWhoseHostIsGoneIsIgnored() throws {
+        let fixture = try Fixture()
+        try fixture.writeState(gateway: #"{"state":"running","port":18125}"#, quickTunnel: #"{"state":"stopped"}"#, hostPid: 999_999)
+        let transport = FakeHubTransport()
+        let controller = make(fixture, transport: transport, monitor: PickyHostRemoteAccessMonitor(files: fixture.files))
+        #expect(controller.gatewayState == .starting)
+        #expect(transport.connectedURLs.isEmpty)
     }
 }
 

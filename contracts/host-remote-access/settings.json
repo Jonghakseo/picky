@@ -1,0 +1,15 @@
+{
+  "remoteAccess": {
+    "cloudflareMode": "quick",
+    "cloudflareURL": "",
+    "enabled": true,
+    "entrance": "cloudflare",
+    "keepAwake": true,
+    "port": 17640,
+    "telegram": {
+      "enabled": true,
+      "notifyPickles": true,
+      "notifyWhileMacInUse": false
+    }
+  }
+}

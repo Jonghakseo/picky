@@ -9,9 +9,9 @@ import type { PlatformFacts } from "../app/platform";
 import type { AppStore } from "../app/store";
 import type { DemoOptions } from "./demo-transport";
 
-export type DemoScenario = "unpaired" | "install" | "revoked" | "offline" | "empty" | "ios";
+export type DemoScenario = "unpaired" | "install" | "revoked" | "offline" | "empty" | "ios" | "appClosed";
 
-const SCENARIOS = new Set<string>(["unpaired", "install", "revoked", "offline", "empty", "ios"]);
+const SCENARIOS = new Set<string>(["unpaired", "install", "revoked", "offline", "empty", "ios", "appClosed"]);
 
 export function readScenario(value: string | null): DemoScenario | undefined {
   return value && SCENARIOS.has(value) ? (value as DemoScenario) : undefined;
@@ -21,6 +21,8 @@ export function readScenario(value: string | null): DemoScenario | undefined {
 export function scenarioTransportOptions(scenario: DemoScenario | undefined): DemoOptions {
   return {
     macConnected: scenario !== "offline",
+    // Picky.app quit while the background Host keeps the Mac reachable (docs/host-background-mode.md U6).
+    appClosed: scenario === "appClosed",
     noPickles: scenario === "empty",
   };
 }

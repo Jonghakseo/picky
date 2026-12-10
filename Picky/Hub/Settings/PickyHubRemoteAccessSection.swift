@@ -70,6 +70,10 @@ private struct PickyHubRemoteAccessControls: View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             // The access server as a whole: it runs while the web or a messenger is on.
             overallLine
+            // Quitting Picky no longer closes it (docs/host-background-mode.md U6): say so where it is turned on.
+            if remote.needsGateway, controller.isRunByBackgroundHost {
+                PickyHubSettingsNotice(text: "settings.remote.backgroundNotice")
+            }
             PickyHubSettingsList {
                 keepAwakeRow
             }

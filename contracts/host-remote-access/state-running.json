@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "hostPid": 4242,
+  "updatedAt": "2026-12-10T00:00:00.000Z",
+  "gateway": { "state": "running", "port": 17640 },
+  "quickTunnel": { "state": "running", "url": "https://calm-river-words.trycloudflare.com" },
+  "publicUrl": "https://calm-river-words.trycloudflare.com"
+}

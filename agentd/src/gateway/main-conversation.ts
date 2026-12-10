@@ -100,6 +100,10 @@ export class MainConversation {
     return this.pendingQuestion !== undefined;
   }
 
+  get pendingQuestionRequest(): PickyExtensionUiRequest | undefined {
+    return this.pendingQuestion;
+  }
+
   /** Counted from the full snapshot, not the trimmed view the phone receives. */
   get activeTaskCount(): number {
     return activeMainTaskCount(this.tasks);

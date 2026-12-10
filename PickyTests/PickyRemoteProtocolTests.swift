@@ -40,10 +40,32 @@ struct PickyRemoteProtocolTests {
                 #expect(name != nil)
             case ("pairing-ended-expired.json", .pairingEnded(let reason, _)):
                 #expect(reason == .expired)
+            case ("request-main-send-messenger.json", .request(_, let deviceId, .mainSend(_, let contextId))):
+                #expect(deviceId == "messenger:telegram")
+                #expect(contextId.flatMap(PickyRemoteMainAgentAdapter.validatedContextID) == contextId)
+                #expect(contextId != nil)
             case (let name, .request(_, let deviceId, let request)) where name.hasPrefix("request-"):
                 #expect(Self.requestName(request) == name)
                 // The gateway asks about the Mac for itself, not for a phone.
                 #expect((deviceId == nil) == (request == .macPresence))
+            case ("messenger-status-connected.json", .messengerStatus(let status)):
+                #expect(status.state == .connected)
+                #expect(status.owner?.name == "종학")
+                #expect(status.account?.username == "my_picky_bot")
+            case ("messenger-status-awaiting-owner.json", .messengerStatus(let status)):
+                #expect(status.state == .awaitingOwner)
+                #expect(status.candidates.map(\.name) == ["종학", "Someone"])
+                #expect(status.candidates[1].username == nil)
+            case ("messenger-status-reconnecting.json", .messengerStatus(let status)):
+                #expect(status.state == .reconnecting)
+                #expect(status.failure?.code == .rateLimited)
+                #expect(status.failure?.retryAt != nil)
+            case ("messenger-status-failed.json", .messengerStatus(let status)):
+                #expect(status.state == .failed)
+                #expect(status.failure?.code == .unauthorized)
+            case ("messenger-approval.json", .messengerApproval(let channel, let result)):
+                #expect(channel == .telegram)
+                #expect(result == .wrongCode)
             default:
                 Issue.record("\(url.lastPathComponent) decoded into an unexpected case: \(decoded)")
             }
@@ -64,6 +86,14 @@ struct PickyRemoteProtocolTests {
                 "\(url.lastPathComponent) did not round-trip"
             )
         }
+    }
+
+    @Test func aContextIdIsKeptOnlyInTheGatewaysShape() {
+        let kept = PickyRemoteMainAgentAdapter.remoteContext(transcript: "hi", id: "context-3f2b8c1e-9d4a")
+        #expect(kept.id == "context-3f2b8c1e-9d4a")
+        let replaced = PickyRemoteMainAgentAdapter.remoteContext(transcript: "hi", id: "../etc/passwd")
+        #expect(replaced.id != "../etc/passwd")
+        #expect(replaced.id.hasPrefix("context-"))
     }
 
     @Test func unknownMessageTypesAreRejected() {
@@ -102,7 +132,8 @@ struct PickyRemoteProtocolTests {
 
     private static func requestName(_ request: PickyRemoteHubRequest) -> String {
         switch request {
-        case .mainSend: "request-main-send.json"
+        case .mainSend(_, nil): "request-main-send.json"
+        case .mainSend: "request-main-send-messenger.json"
         case .mainAbort: "request-main-abort.json"
         case .mainAnswer: "request-main-answer.json"
         case .dictationTranscribe: "request-dictation.json"

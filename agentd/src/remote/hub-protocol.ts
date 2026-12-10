@@ -12,7 +12,8 @@
  */
 import { z } from "zod";
 
-export const HUB_PROTOCOL_VERSION = 2;
+/** 3: messenger channels (`hub.messenger.*`, `gateway.messenger.*`) and `main.send.contextId`. */
+export const HUB_PROTOCOL_VERSION = 3;
 
 const IdSchema = z.string().min(1).max(200);
 const PathSchema = z.string().min(1).max(4096);
@@ -26,6 +27,19 @@ export const HubCronScheduleSchema = z.object({
   schedule: z.string().max(200).optional(),
   once: z.boolean().optional(),
 });
+
+/**
+ * Messenger channels the gateway knows (docs/remote-messenger-plan.md). A new adapter adds its name here,
+ * in `MessengerChannelId` (gateway/messenger/types.ts) and in the Swift mirror.
+ */
+export const MessengerChannelIdSchema = z.enum(["telegram"]);
+export type MessengerChannelIdWire = z.infer<typeof MessengerChannelIdSchema>;
+
+/**
+ * The gateway's own context id for a main message it sends, so it can match the daemon's `quickReply` and
+ * `mainTurnSettled` to the request that started the turn. The app uses it as the context packet's id.
+ */
+export const MAIN_CONTEXT_ID_PATTERN = /^context-[A-Za-z0-9-]{8,80}$/;
 
 export const HubDictationAvailabilitySchema = z.discriminatedUnion("available", [
   z.object({ available: z.literal(true) }),
@@ -108,6 +122,26 @@ const HubEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hub.localOpen.start") }),
   z.object({ type: z.literal("hub.devices.revoke"), deviceId: IdSchema }),
   z.object({ type: z.literal("hub.devices.rename"), deviceId: IdSchema, name: z.string().min(1).max(60) }),
+  /**
+   * One messenger channel's settings, sent on connect and on every change. `credential` is the bot token the app
+   * keeps in the Keychain; the gateway holds it in memory only and never writes or logs it. Absent means none saved.
+   */
+  z.object({
+    type: z.literal("hub.messenger.config"),
+    channel: MessengerChannelIdSchema,
+    enabled: z.boolean(),
+    credential: z.string().min(1).max(512).optional(),
+    notifications: z.object({
+      /** Pickle completed, failed, or waiting for an answer. */
+      pickles: z.boolean(),
+      /** Also while someone uses the Mac; off means only while nobody does (the web push rule). */
+      whileMacInUse: z.boolean(),
+    }),
+  }),
+  /** The code the messenger sent the would-be owner, typed into the Hub. The gateway answers with `gateway.messenger.approval`. */
+  z.object({ type: z.literal("hub.messenger.approve"), channel: MessengerChannelIdSchema, code: z.string().min(1).max(40) }),
+  /** Disconnects the owner. Only the Mac can do this; the channel goes back to waiting for an owner. */
+  z.object({ type: z.literal("hub.messenger.resetOwner"), channel: MessengerChannelIdSchema }),
 ]);
 
 export const HubToGatewayMessageSchema = z.union([HubEventSchema, HubResponseSchema]);
@@ -127,7 +161,12 @@ export const HubRequestSchema = z.discriminatedUnion("type", [
    * context as remote-owned first so the Mac shows no cursor bubble and does
    * not speak the reply. `text` already contains attachment paths.
    */
-  z.object({ type: z.literal("main.send"), text: z.string().min(1).max(100_000) }),
+  z.object({
+    type: z.literal("main.send"),
+    text: z.string().min(1).max(100_000),
+    /** Set by a messenger channel so it can tell its turn's reply from any other (`MAIN_CONTEXT_ID_PATTERN`). */
+    contextId: z.string().regex(MAIN_CONTEXT_ID_PATTERN).optional(),
+  }),
   z.object({ type: z.literal("main.abort") }),
   z.object({ type: z.literal("main.answer"), requestId: IdSchema, value: z.unknown() }),
   /**
@@ -165,6 +204,36 @@ export interface HubDevice {
   local?: boolean;
 }
 
+export type MessengerChannelState =
+  | "off"
+  | "tokenRequired"
+  | "connecting"
+  | "awaitingOwner"
+  | "connected"
+  | "reconnecting"
+  | "failed";
+
+/** Why a channel is reconnecting or failed. Never carries the token or a URL that holds it. */
+export type MessengerFailureCode = "unauthorized" | "conflict" | "rateLimited" | "network" | "invalidCredential" | "failed";
+
+export interface MessengerPerson {
+  name: string;
+  username?: string;
+}
+
+export interface MessengerChannelStatus {
+  channel: MessengerChannelIdWire;
+  state: MessengerChannelState;
+  /** The bot, once the messenger confirmed the token. */
+  account?: MessengerPerson;
+  owner?: MessengerPerson & { approvedAt: string };
+  /** People the bot sent a connection code to, waiting for the Mac. The codes themselves stay in the gateway. */
+  candidates: Array<MessengerPerson & { expiresAt: string }>;
+  failure?: { code: MessengerFailureCode; retryAt?: string };
+}
+
+export type MessengerApprovalResult = "approved" | "wrongCode" | "expired" | "exhausted" | "noCandidate" | "unavailable";
+
 export type GatewayToHubMessage =
   | { type: "gateway.hello"; protocolVersion: number; version: string; port: number }
   | { type: "gateway.pairing"; code: string; expiresAt: string; url?: string }
@@ -173,4 +242,7 @@ export type GatewayToHubMessage =
   /** One-time `http://127.0.0.1:<port>/api/local-open?token=...`, valid for a minute. */
   | { type: "gateway.localOpen"; url: string }
   /** `deviceId` names the phone the request runs for; absent for the gateway's own questions (`mac.presence`). */
-  | { type: "gateway.request"; requestId: string; deviceId?: string; request: HubRequest };
+  | { type: "gateway.request"; requestId: string; deviceId?: string; request: HubRequest }
+  /** Sent whenever a channel's state, account, owner, or candidates change, and once after the hub connects. */
+  | { type: "gateway.messenger.status"; status: MessengerChannelStatus }
+  | { type: "gateway.messenger.approval"; channel: MessengerChannelIdWire; result: MessengerApprovalResult };

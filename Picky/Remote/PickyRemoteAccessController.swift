@@ -389,6 +389,9 @@ final class PickyRemoteAccessController: ObservableObject {
                 let response = await requestHandler.handle(requestId: requestId, request: request)
                 transport.send(.response(response))
             }
+        case .messengerStatus, .messengerApproval:
+            // This app turns no messenger on yet (it sends no `hub.messenger.config`), so these do not arrive.
+            break
         }
     }
 

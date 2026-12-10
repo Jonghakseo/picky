@@ -1,0 +1,6 @@
+{
+  "type": "hub.messenger.config",
+  "channel": "telegram",
+  "enabled": false,
+  "notifications": { "pickles": false, "whileMacInUse": true }
+}

@@ -166,6 +166,20 @@ struct PickyDashboardUpdateStateTests {
         #expect(PickyUpdateRestartPolicy.impact(of: [(status: .completed, hasPendingQuestion: false)]).interruptedPickleCount == 0)
     }
 
+    /// A background Host keeps running through the update from its copy outside the app, so a relaunch stops no response
+    /// and the user who pressed "Update and Restart" is not asked again. A question waiting for an answer is still cancelled
+    /// by the switch, so it is still counted.
+    @Test func aHostThatOutlivesTheAppMakesTheRelaunchStopNoResponse() {
+        let working: [(status: PickySessionStatus, hasPendingQuestion: Bool)] = [(status: .running, hasPendingQuestion: false), (status: .queued, hasPendingQuestion: false)]
+        let impact = PickyUpdateRestartPolicy.impact(of: working, hostOutlivesApp: true)
+        #expect(impact.interruptedPickleCount == 0)
+        #expect(!PickyUpdateRestartPolicy.requiresConfirmation(trigger: .userPressedInstall, impact: impact))
+        #expect(PickyUpdateRestartPolicy.impact(of: working, hostOutlivesApp: false).interruptedPickleCount == 2)
+
+        let asking = PickyUpdateRestartPolicy.impact(of: working + [(status: .waiting_for_input, hasPendingQuestion: true)], hostOutlivesApp: true)
+        #expect(asking == PickyUpdateRestartImpact(interruptedPickleCount: 1, waitingQuestionCount: 1))
+    }
+
     /// A relaunch cancels a question waiting for the user's answer, so that
     /// Pickle counts and the confirmation says so. A new Pickle that waits for
     /// its first message loses nothing and is not counted.

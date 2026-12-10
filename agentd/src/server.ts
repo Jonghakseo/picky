@@ -150,6 +150,8 @@ export interface AgentdServerOptions {
   newPickleNotificationDefaults?: { main: boolean; macOS: boolean } | undefined;
   /** Primary-only main-agent Tasks and Pickle delegation decisions; absent with the mock runtime. */
   mainTasks?: MainTasksPort;
+  /** Runs of the scheduled-job and meeting Task stores in flight (`getMainAgentStatus`). */
+  otherTaskRuns?: () => number;
   /** Primary daemon with Tasks only: the per-tier model settings and what automatic means. */
   mainTaskModels?: MainTaskModelsPort;
   /** Primary daemon only: alarms that ring on the daemon's clock. */
@@ -963,7 +965,7 @@ export class AgentdServer {
         mainAgent: { stop: () => this.options.supervisor.abortMainAgent(), startNewConversation: () => this.resetMainAgent() },
         send: (socket, event) => { this.send(socket, event); },
       }),
-      ...mainStatusCommandHandlers({ socket: ws, mainAgent: this.options.supervisor, mainTasks: this.options.mainTasks, send: (socket, event) => { this.send(socket, event); } }),
+      ...mainStatusCommandHandlers({ socket: ws, mainAgent: this.options.supervisor, mainTasks: this.options.mainTasks, ...(this.options.otherTaskRuns ? { otherTaskRuns: this.options.otherTaskRuns } : {}), send: (socket, event) => { this.send(socket, event); } }),
       completeExternalEntryRequest: (cmd) => this.completePendingExternalEntry(cmd),
       duplicatePickleSession: (cmd) => {
         this.requireOwnNamedPickleSessionId(cmd.sessionId);

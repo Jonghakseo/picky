@@ -1,0 +1,9 @@
+{
+  "id": "host-event-error-retiring-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:00.000Z",
+  "type": "error",
+  "code": "hostRetiring",
+  "message": "Picky is switching to its updated version after the work already running finishes, so it is not starting new work now.",
+  "commandId": "cmd-spawn"
+}

@@ -21,11 +21,14 @@ final class PickyDaemonHealthStore: ObservableObject {
     var actionHandler: ((PickyDaemonHealthAction) -> Void)?
 
     private var cancellable: AnyCancellable?
+    private var handoverCancellable: AnyCancellable?
     private let portOwnerLookup: PortOwnerLookup
     private var lastState: PickyDaemonLifecycleState = .stopped
     private var lastFailure: PickyDaemonTerminalFailure?
     private var portOwner: (port: Int, owner: PickyPortOwner)?
     private var lookupTask: Task<Void, Never>?
+    /// A Host of another build making way for this one; shown instead of the launcher's state while it lasts.
+    private var handover: PickyHostHandoverPhase?
     private let nodeSource: PickyNodeSource
     private let bundleShipsNodeRuntime: Bool
 
@@ -39,6 +42,8 @@ final class PickyDaemonHealthStore: ObservableObject {
             .sink { [weak self, weak launcher] state in
                 self?.update(state: state, failure: launcher?.terminalFailure)
             }
+        handoverCancellable = launcher.$hostHandover
+            .sink { [weak self] phase in self?.setHandover(phase) }
     }
 
     /// Test and preview seam.
@@ -47,6 +52,12 @@ final class PickyDaemonHealthStore: ObservableObject {
         bundleShipsNodeRuntime = true
         portOwnerLookup = { _ in nil }
         self.presentation = presentation
+    }
+
+    /// Set by the owner from `PickyHostHandoverCoordinator.onPhaseChange`.
+    func setHandover(_ phase: PickyHostHandoverPhase?) {
+        handover = phase
+        recompute()
     }
 
     func perform(_ action: PickyDaemonHealthAction) {
@@ -72,6 +83,11 @@ final class PickyDaemonHealthStore: ObservableObject {
     }
 
     private func recompute() {
+        if let handover {
+            let next = PickyDaemonHealthPresentation.handover(handover)
+            if next != presentation { presentation = next }
+            return
+        }
         let owner = portOwner.flatMap { $0.port == lastFailure?.port ? $0.owner : nil }
         let next = PickyDaemonHealthPresentation.make(
             state: lastState, terminalFailure: lastFailure, nodeSource: nodeSource,

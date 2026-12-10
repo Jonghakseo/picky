@@ -249,8 +249,10 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
       noOk: true,
       parse: (frame) => {
         if (typeof frame.working !== "boolean" || !Array.isArray(frame.tasks)) return undefined;
-        const runningTasks = frame.tasks.filter((task: unknown) => typeof task === "object" && task !== null && isUnfinishedMainTaskStatus(String((task as { status?: unknown }).status))).length;
-        return { mainTurnRunning: frame.working, runningTasks };
+        const mainTasks = frame.tasks.filter((task: unknown) => typeof task === "object" && task !== null && isUnfinishedMainTaskStatus(String((task as { status?: unknown }).status))).length;
+        // Scheduled jobs' and meetings' Tasks run in stores of their own; a primary older than the field reports none.
+        const otherTaskRuns = typeof frame.otherTaskRuns === "number" && frame.otherTaskRuns > 0 ? frame.otherTaskRuns : 0;
+        return { mainTurnRunning: frame.working, runningTasks: mainTasks + otherTaskRuns };
       },
     });
   }

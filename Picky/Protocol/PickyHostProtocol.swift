@@ -23,7 +23,8 @@ enum PickyHostCommand: Equatable {
     /// The Host answers `hostStopping`, then stops every daemon and exits with code 0. `runId` (from `hostStatus`) makes a Host
     /// that restarted meanwhile refuse it with `hostRunMismatch`.
     case stopHost(runId: String?)
-    /// `now`: like `stopHost` but exits with 75, which launchd restarts. `idle` is answered `notSupported` until the version change.
+    /// `now`: like `stopHost` but exits with 75, which launchd restarts. `idle`: the Host finishes its running work first, refusing new
+    /// work, then exits 75 (docs/host-version-handover.md); a Host built before that answers `notSupported`.
     case retireHost(when: PickyHostRetireWhen, runId: String?)
 }
 
@@ -114,6 +115,8 @@ struct PickyHostCommandEnvelope: Codable, Equatable {
 enum PickyHostErrorCode: nonisolated Equatable {
     case invalidCommand
     case hostShuttingDown
+    /// The Host retires for a newer build and starts nothing new.
+    case hostRetiring
     case pickleDaemonAlreadyRunning
     case pickleDaemonNotRunning
     case pickleDaemonGenerationMismatch
@@ -126,6 +129,7 @@ enum PickyHostErrorCode: nonisolated Equatable {
         switch rawValue {
         case "invalidCommand": self = .invalidCommand
         case "hostShuttingDown": self = .hostShuttingDown
+        case "hostRetiring": self = .hostRetiring
         case "pickleDaemonAlreadyRunning": self = .pickleDaemonAlreadyRunning
         case "pickleDaemonNotRunning": self = .pickleDaemonNotRunning
         case "pickleDaemonGenerationMismatch": self = .pickleDaemonGenerationMismatch
@@ -200,6 +204,9 @@ struct PickyHostWork: Decodable, Equatable {
     var runningTasks: Int
 
     static let none = PickyHostWork(runningPickles: 0, mainTurnRunning: false, runningTasks: 0)
+
+    /// The number the app shows while a retiring Host finishes.
+    var remaining: Int { runningPickles + (mainTurnRunning ? 1 : 0) + runningTasks }
 }
 
 /// The answer to `hostStatus` (`hostStatusReport` on the wire). Its shape is fixed across versions, like the command.
@@ -212,10 +219,16 @@ struct PickyHostStatusEvent: Decodable, Equatable {
     var runId: String
     var retiring: Bool
     var work: PickyHostWork
+    /// The Host is still deciding which recorded daemons it adopts, so `work` may miss their Pickles: ask again before judging it idle.
+    /// Absent from a Host older than the field.
+    var adopting: Bool
 
-    private enum CodingKeys: String, CodingKey { case commandId, buildId, lifetime, pid, runId, retiring, work }
+    private enum CodingKeys: String, CodingKey { case commandId, buildId, lifetime, pid, runId, retiring, work, adopting }
 
-    init(commandId: String, buildId: String, lifetime: PickyHostLifetime, pid: Int, runId: String, retiring: Bool = false, work: PickyHostWork = .none) {
+    init(
+        commandId: String, buildId: String, lifetime: PickyHostLifetime, pid: Int, runId: String, retiring: Bool = false,
+        work: PickyHostWork = .none, adopting: Bool = false
+    ) {
         self.commandId = commandId
         self.buildId = buildId
         self.lifetime = lifetime
@@ -223,6 +236,7 @@ struct PickyHostStatusEvent: Decodable, Equatable {
         self.runId = runId
         self.retiring = retiring
         self.work = work
+        self.adopting = adopting
     }
 
     init(from decoder: Decoder) throws {
@@ -234,6 +248,7 @@ struct PickyHostStatusEvent: Decodable, Equatable {
         runId = try container.decode(String.self, forKey: .runId)
         retiring = try container.decodeIfPresent(Bool.self, forKey: .retiring) ?? false
         work = try container.decodeIfPresent(PickyHostWork.self, forKey: .work) ?? .none
+        adopting = try container.decodeIfPresent(Bool.self, forKey: .adopting) ?? false
     }
 }
 

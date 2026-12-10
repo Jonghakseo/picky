@@ -519,22 +519,27 @@ rm -rf "${step_license_dst}/licenses"
 # run there (the watchdog's recovery dialog would never show, and launchd
 # could not start picky-host).
 HELPER_MIN_OS="$(read_project_setting MACOSX_DEPLOYMENT_TARGET)"
+# build_helper <out> <source.swift>...
 build_helper() {
-  local src="$1" out="$2"
+  local out="$1"
+  shift
   mkdir -p "$(dirname "${out}")"
-  /usr/bin/xcrun swiftc -O -target "arm64-apple-macos${HELPER_MIN_OS}" "${src}" -o "${out}"
+  /usr/bin/xcrun swiftc -O -target "arm64-apple-macos${HELPER_MIN_OS}" "$@" -o "${out}"
 }
 
 WATCHDOG_HELPER_SRC="${ROOT_DIR}/Picky/Watchdog/PickyWatchdogAlertHelper/main.swift"
 if [[ -f "${WATCHDOG_HELPER_SRC}" ]]; then
-  build_helper "${WATCHDOG_HELPER_SRC}" "${PACKAGED_APP}/Contents/Helpers/picky-watchdog-alert"
+  build_helper "${PACKAGED_APP}/Contents/Helpers/picky-watchdog-alert" "${WATCHDOG_HELPER_SRC}"
 fi
 
 # Bundle the Host launcher, the BundleProgram of the background Host's
 # LaunchAgent (Contents/Library/LaunchAgents/com.jonghakseo.picky.host.plist,
-# copied by Xcode). It execs the bundled Node with the Host entry point;
-# docs/host-background-mode.md, section U3.
-build_helper "${ROOT_DIR}/Picky/BackgroundHost/PickyHostLauncher/main.swift" "${PACKAGED_APP}/Contents/Helpers/picky-host"
+# copied by Xcode). It execs Node with the Host entry point, from the runtime
+# copy outside the bundle when there is one of this build, otherwise from the
+# bundle; docs/host-background-mode.md section U3, docs/host-version-handover.md.
+build_helper "${PACKAGED_APP}/Contents/Helpers/picky-host" \
+  "${ROOT_DIR}/Picky/BackgroundHost/PickyHostLauncher/main.swift" \
+  "${ROOT_DIR}/Picky/BackgroundHost/PickyHostLauncher/PickyHostRuntimeChoice.swift"
 
 step_end
 

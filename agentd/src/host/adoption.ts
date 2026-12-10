@@ -49,9 +49,9 @@ export interface AdoptionContext {
  *   with no port or one that never reported ready and does not answer on it) and its process is
  *   verifiably one of our daemons. Nobody knows it, and a second primary must not run on the same
  *   store next to the one this Host starts.
- * - drop: everything else. The process is left alone: a pid we cannot verify may belong to
- *   something unrelated by now, and a daemon of another build is the business of the version
- *   change (it ends by its own orphan rule when no Host takes it).
+ * - drop: everything else. This decision signals nothing: a pid we cannot verify may belong to
+ *   something unrelated by now. A dropped pid that still runs a daemon entry of this support folder
+ *   is given a short wait and then stopped before anything new starts (`lingering-daemons.ts`).
  */
 export function decideAdoption(entry: RegistryEntry, probe: AdoptionProbe, context: AdoptionContext): AdoptionDecision {
   if (context.backgroundBuildId !== undefined) {

@@ -839,8 +839,13 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     currentDefaultCwd,
     sessionIdFactory,
     pickleClassifier,
-    ...mainTaskOptions, ...detachedTaskRunners(mainTaskBundle),
+    ...mainTaskOptions, ...otherTaskRunsOption(mainTaskBundle), ...detachedTaskRunners(mainTaskBundle),
   };
+}
+
+/** The Host counts these as work (`hostStatus.work.runningTasks`), so a retiring Host does not cut a scheduled job's or a meeting's run. */
+function otherTaskRunsOption(mainTasks: MainTaskBundle | undefined): { otherTaskRuns?: () => number } {
+  return mainTasks ? { otherTaskRuns: () => mainTasks.scheduled.activeRunCount() + mainTasks.meetings.activeRunCount() } : {};
 }
 
 /** A composed daemon with an injected main runtime is a test; it never installs packages on the machine. */

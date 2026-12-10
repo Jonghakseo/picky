@@ -35,6 +35,8 @@ export interface RealHost {
   output(): string;
   /** Asks the Host to shut down the way the app does (SIGTERM) and resolves once it has exited, leaving the support directory in place for `stop`. */
   terminate(): Promise<void>;
+  /** Settles when the Host process exits, with its exit code (or the signal that ended it). */
+  exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
 }
 
 export interface AsyncOwner {
@@ -122,10 +124,12 @@ export interface StartRealHostOptions {
   env?: Record<string, string>;
   /** Runs in the empty support directory before the Host starts: files the primary loads at start (a Pickle of its own home, for example). */
   seed?: (supportDir: string) => Promise<void>;
+  /** Starts in this support directory instead of a new one, as a Host that follows an earlier one does. */
+  supportDir?: string;
 }
 
 export async function startRealHost(options: StartRealHostOptions = {}): Promise<RealHost> {
-  const supportDir = await mkdtemp(join(tmpdir(), "picky-real-host-"));
+  const supportDir = options.supportDir ?? await mkdtemp(join(tmpdir(), "picky-real-host-"));
   await options.seed?.(supportDir);
   const token = randomBytes(24).toString("base64url");
   const configuredPort = await freePort();
@@ -151,6 +155,7 @@ export async function startRealHost(options: StartRealHostOptions = {}): Promise
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((done) => child.once("exit", (code, signal) => done({ code, signal })));
   const lines: string[] = [];
   let buffer = "";
   child.stdout?.setEncoding("utf8");
@@ -201,6 +206,7 @@ export async function startRealHost(options: StartRealHostOptions = {}): Promise
       child.kill("SIGTERM");
       await Promise.race([exited, delay(20_000)]);
     },
+    exited,
     port: hostPort,
     supportDir,
     token,

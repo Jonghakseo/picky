@@ -26,6 +26,8 @@ private let lifecycleEventFixtures = [
     "host-retiring.event.json",
     "error-not-supported.event.json",
     "error-host-run-mismatch.event.json",
+    "host-status-report-retiring.event.json",
+    "retire-host-idle-accepted.event.json",
 ]
 
 struct PickyHostLifecycleContractTests {
@@ -71,6 +73,13 @@ struct PickyHostLifecycleContractTests {
             runId: "5d0c7b2e-3f1a-4c8e-9a51-1b2c3d4e5f60", retiring: false,
             work: PickyHostWork(runningPickles: 2, mainTurnRunning: false, runningTasks: 1)
         )))
+        // A Host that finishes its work before it retires reports so, and whether it still adopts its daemons (added for U4).
+        #expect(try envelope("host-status-report-retiring.event.json").event == .hostStatus(PickyHostStatusEvent(
+            commandId: "cmd-host-status-2", buildId: "0.21.0+812.abc1234", lifetime: .background, pid: 4242,
+            runId: "5d0c7b2e-3f1a-4c8e-9a51-1b2c3d4e5f60", retiring: true,
+            work: PickyHostWork(runningPickles: 1, mainTurnRunning: false, runningTasks: 2), adopting: false
+        )))
+        #expect(try envelope("retire-host-idle-accepted.event.json").event == .hostRetiring(commandId: "cmd-retire-host-1", when: .idle))
         #expect(try envelope("host-stopping.event.json").event == .hostStopping(commandId: "cmd-stop-host-1"))
         #expect(try envelope("host-retiring.event.json").event == .hostRetiring(commandId: "cmd-retire-host-1", when: .now))
         // A lifecycle error's code is an open string: a code this app does not know still fails the command it answers.

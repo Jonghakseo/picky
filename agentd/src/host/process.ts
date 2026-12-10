@@ -82,6 +82,15 @@ export function isHostProcess(pid: number): boolean {
 
 const HOST_ENTRY = /[/\\]host[/\\]index\.(?:js|ts)(?:\s|$)/;
 
+/** The command line of a live pid, or undefined. */
+export function processCommand(pid: number): string | undefined {
+  try {
+    return execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 3_000, stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return undefined;
+  }
+}
+
 function sendSignal(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
   try {
     process.kill(pid, signal);

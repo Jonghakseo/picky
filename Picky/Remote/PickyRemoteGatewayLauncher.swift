@@ -251,6 +251,12 @@ final class PickyRemoteGatewayLauncher {
     /// Set from the gateway's own stderr marker. Cleared on every `start`, so a
     /// settings change is what lets the launcher try again.
     private var reportedPortConflict: Int?
+    /// A process told to stop that has not exited yet. It still holds the port,
+    /// so a new launch waits for it instead of failing with "port in use".
+    private var exitingProcess: Process?
+    /// Set while a launch waits for `exitingProcess`; it launches anyway once the
+    /// SIGTERM grace period and the SIGKILL that follows it should be over.
+    private var exitWaitTask: Task<Void, Never>?
 
     init(
         appSupportRoot: URL = PickyAppSupport.defaultRoot(),
@@ -293,8 +299,14 @@ final class PickyRemoteGatewayLauncher {
         desiredAppSupportRoot = nil
         restartTask?.cancel()
         restartTask = nil
+        exitWaitTask?.cancel()
+        exitWaitTask = nil
         launchGeneration &+= 1
         terminateProcess(waitForExit: waitForExit)
+        if waitForExit, let exiting = exitingProcess {
+            exitingProcess = nil
+            if exiting.isRunning { Self.escalateTermination(of: exiting) }
+        }
         state = .stopped
     }
 
@@ -308,13 +320,49 @@ final class PickyRemoteGatewayLauncher {
         let running = process
         self.process = nil
         guard let running, running.isRunning else { return }
-        running.terminationHandler = nil
-        running.terminate()
         if waitForExit {
+            running.terminationHandler = nil
+            running.terminate()
             Self.escalateTermination(of: running)
-        } else {
-            DispatchQueue.global(qos: .utility).async { Self.escalateTermination(of: running) }
+            return
         }
+        let id = ObjectIdentifier(running)
+        running.terminationHandler = { _ in
+            Task { @MainActor [weak self] in self?.exitingProcessDidExit(id) }
+        }
+        exitingProcess = running
+        running.terminate()
+        DispatchQueue.global(qos: .utility).async { Self.escalateTermination(of: running) }
+    }
+
+    private func exitingProcessDidExit(_ id: ObjectIdentifier) {
+        guard let exitingProcess, ObjectIdentifier(exitingProcess) == id else { return }
+        self.exitingProcess = nil
+        guard let exitWaitTask else { return }
+        exitWaitTask.cancel()
+        self.exitWaitTask = nil
+        launch()
+    }
+
+    /// True when the launch has to wait for the previous process to let go of the port.
+    /// The wait is bounded: the escalation kills that process after the grace period,
+    /// and a launch after the bound is no worse than one without the wait.
+    private func deferLaunchUntilPreviousExit() -> Bool {
+        guard let exiting = exitingProcess else { return false }
+        guard exiting.isRunning else {
+            exitingProcess = nil
+            return false
+        }
+        guard exitWaitTask == nil else { return true }
+        let bound = PickyRemoteGatewayTermination.gracePeriod + 1
+        exitWaitTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(bound * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            self.exitWaitTask = nil
+            self.exitingProcess = nil
+            self.launch()
+        }
+        return true
     }
 
     /// Blocks the calling thread, so the non-waiting path runs it off-main.
@@ -327,9 +375,10 @@ final class PickyRemoteGatewayLauncher {
     private func launch() {
         guard let port = desiredPort, let token = desiredToken, let appSupportRoot = desiredAppSupportRoot else { return }
         terminateProcess()
+        state = .starting
+        if deferLaunchUntilPreviousExit() { return }
         stdoutBuffer.removeAll(keepingCapacity: true)
         stderrBuffer.removeAll(keepingCapacity: true)
-        state = .starting
 
         let command: PickyRemoteGatewayCommand
         do {

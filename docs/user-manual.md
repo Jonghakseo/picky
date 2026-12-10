@@ -1879,7 +1879,7 @@ Under **Messengers** on the **Remote access** page, a Telegram bot carries the P
 4. In Telegram, send your bot any message (for example `/start`). The bot answers with an 8-character connection code that works for 10 minutes.
 5. Under **Connect an account**, enter that code and press **Connect**. Five wrong codes cancel every code the bot sent; message the bot again for a new one.
 
-From then on the bot answers only that account, and only in its private chat with the bot; messages from other people, groups, channels, and forwarded messages are ignored. **Disconnect** on the Mac removes the account; nobody can change it from Telegram.
+From then on the bot answers only that account, and only in its private chat with the bot; messages from other people, groups, channels, and forwarded messages are ignored. **Disconnect** on the Mac removes the account; nobody can change it from Telegram. Turning Telegram off keeps the connected account, so turning it on again lets that account in without a new code. To take access away from an account, press **Disconnect** while Telegram is on, or revoke the bot's token in @BotFather.
 
 In the chat:
 

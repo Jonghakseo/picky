@@ -65,6 +65,34 @@ enum PickyTelegramBotToken {
     }
 }
 
+/// What the Hub sends for the connection code the bot showed. People paste the bot's
+/// whole message, so a `XXXX-XXXX` code inside it is picked out; the gateway reads at
+/// most 40 characters and drops anything longer without an answer.
+enum PickyTelegramConnectionCode {
+    static let maxLength = 40
+
+    enum Input: Equatable {
+        case send(String)
+        case empty
+        /// Too long to be a code and no code inside it.
+        case unreadable
+    }
+
+    static func read(_ raw: String) -> Input {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .empty }
+        if let code = embeddedCode(in: trimmed) { return .send(code) }
+        return trimmed.utf16.count > maxLength ? .unreadable : .send(trimmed)
+    }
+
+    /// The first run of four letters or digits, a dash, and four more that is not part of a longer word.
+    private static func embeddedCode(in text: String) -> String? {
+        let pattern = #"(?<![A-Za-z0-9])[A-Za-z0-9]{4}-[A-Za-z0-9]{4}(?![A-Za-z0-9])"#
+        guard let range = text.range(of: pattern, options: .regularExpression) else { return nil }
+        return String(text[range]).uppercased()
+    }
+}
+
 @MainActor
 final class PickyRemoteAccessController: ObservableObject {
     /// What the "폰 연결" sheet shows. `ended` stays until the user dismisses
@@ -124,6 +152,7 @@ final class PickyRemoteAccessController: ObservableObject {
     private let tokenFactory: () -> String
     private let openURL: (URL) -> Void
     private let secretStore: PickySecretStoring
+    private let messengerApprovalTimeout: TimeInterval
     private var openBrowserTimeout: Task<Void, Never>?
     private var approvalTimeout: Task<Void, Never>?
 
@@ -150,7 +179,8 @@ final class PickyRemoteAccessController: ObservableObject {
         macName: String = PickyRemoteAccessController.localMacName(),
         tokenFactory: @escaping () -> String = PickyRemoteGatewayCommandResolver.randomHubToken,
         openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
-        secretStore: PickySecretStoring = PickySecretStore.shared
+        secretStore: PickySecretStoring = PickySecretStore.shared,
+        messengerApprovalTimeout: TimeInterval = 5
     ) {
         self.settings = settings
         self.gateway = gateway
@@ -169,6 +199,7 @@ final class PickyRemoteAccessController: ObservableObject {
         self.tokenFactory = tokenFactory
         self.openURL = openURL
         self.secretStore = secretStore
+        self.messengerApprovalTimeout = messengerApprovalTimeout
         self.hasTelegramToken = secretStore.secret(for: .telegramBotToken) != nil
         self.tailscaleSetup = PickyTailscaleSetupState.resolve(isInstalled: tailscale.isInstalled, status: nil)
         wire()
@@ -225,6 +256,11 @@ final class PickyRemoteAccessController: ObservableObject {
         let previous = settings
         settings = updated
         defer { reconcileQuickTunnel() }
+        if previous.telegram.enabled, !updated.telegram.enabled {
+            // An answer to a code typed while the channel was on means nothing once it is off.
+            telegramApproval = nil
+            finishApproving()
+        }
         if updated.entrance == .tailscale, previous.entrance != .tailscale {
             Task { await refreshTailscaleStatus() }
         }
@@ -313,6 +349,7 @@ final class PickyRemoteAccessController: ObservableObject {
         lastSentOverlay = nil
         lastSentHostEndpoint = nil
         telegramStatus = nil
+        telegramApproval = nil
         finishApproving()
         releaseKeepAwake()
     }
@@ -524,6 +561,7 @@ final class PickyRemoteAccessController: ObservableObject {
         guard PickyTelegramBotToken.isPlausible(token) else { return false }
         guard secretStore.setSecret(token, for: .telegramBotToken) else { return false }
         hasTelegramToken = true
+        telegramApproval = nil
         sendMessengerConfig()
         return true
     }
@@ -531,22 +569,39 @@ final class PickyRemoteAccessController: ObservableObject {
     func removeTelegramToken() {
         secretStore.setSecret("", for: .telegramBotToken)
         hasTelegramToken = secretStore.secret(for: .telegramBotToken) != nil
+        telegramApproval = nil
         sendMessengerConfig()
     }
 
-    /// Sends the code the bot showed in Telegram. The answer arrives as `gateway.messenger.approval`.
-    func approveTelegram(code: String) {
-        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, isHubConnected, !isApprovingTelegram else { return }
+    /// Sends the code the bot showed in Telegram, or the code found in its pasted message.
+    /// The answer arrives as `gateway.messenger.approval`. Returns whether the code was
+    /// sent, so the field keeps what the user typed when it was not.
+    @discardableResult
+    func approveTelegram(code: String) -> Bool {
+        guard isHubConnected, !isApprovingTelegram else { return false }
+        let sent: String
+        switch PickyTelegramConnectionCode.read(code) {
+        case .empty:
+            return false
+        case .unreadable:
+            telegramApproval = .wrongCode
+            return false
+        case .send(let value):
+            sent = value
+        }
         telegramApproval = nil
         isApprovingTelegram = true
-        transport.send(.messengerApprove(channel: .telegram, code: trimmed))
+        transport.send(.messengerApprove(channel: .telegram, code: sent))
         approvalTimeout?.cancel()
+        let timeout = messengerApprovalTimeout
         approvalTimeout = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
-            guard !Task.isCancelled else { return }
-            self?.finishApproving()
+            try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            // No answer means the gateway could not check the code; saying nothing reads as success.
+            telegramApproval = .unavailable
+            finishApproving()
         }
+        return true
     }
 
     func dismissTelegramApproval() {
@@ -555,6 +610,8 @@ final class PickyRemoteAccessController: ObservableObject {
 
     /// Disconnects the Telegram owner. Only the Mac can do this.
     func resetTelegramOwner() {
+        // The socket drops messages while it is down, so the owner would silently stay.
+        guard isHubConnected else { return }
         telegramApproval = nil
         transport.send(.messengerResetOwner(channel: .telegram))
     }

@@ -114,34 +114,15 @@ git push -u origin "$BRANCH"
    - 바뀐 장면만 고른다. 라이트/다크가 다르게 보이는 변경이면 둘 다 넣는다.
    - 실제 사용자 데이터가 아니라 fixture로 렌더한다. 개인 프로젝트명, 경로, 계정, 대화 내용이 보이는 이미지는 올리지 않는다.
 2. 올리기 전에 각 PNG를 `read`로 열어 직접 본다. 바뀐 부분이 보이는지, 잘리거나 빈 이미지가 아닌지 확인한다.
-3. 올린다. `gh`에는 이미지 업로드가 없고, PNG를 PR 브랜치에 커밋하면 스쿼시 병합으로 main에 들어간다. 그래서 이미지 전용 브랜치 `pr-screenshots`에 올리고 커밋 SHA로 고정한 주소를 쓴다. 이 브랜치는 이미지만 담으므로 push에 `--no-verify`를 쓴다(3절의 `--no-verify` 금지는 코드 브랜치에 대한 규칙이다).
-
-   ```bash
-   SHOTS="$(mktemp -d /private/tmp/picky-pr-shots.XXXXXX)"
-   if git ls-remote --exit-code --heads origin pr-screenshots >/dev/null; then
-     git fetch origin pr-screenshots
-     git worktree add --detach "$SHOTS" origin/pr-screenshots
-   else
-     git worktree add --detach "$SHOTS" origin/main
-     git -C "$SHOTS" switch --orphan pr-screenshots
-   fi
-   mkdir -p "$SHOTS/$BRANCH"
-   cp <렌더한 PNG>... "$SHOTS/$BRANCH/"   # 이름은 before-dark.png, after-dark.png처럼 무엇인지 알 수 있게
-   git -C "$SHOTS" add "$BRANCH"
-   git -C "$SHOTS" commit -m "chore: screenshots for $BRANCH" --no-verify
-   git -C "$SHOTS" push --no-verify origin HEAD:pr-screenshots
-   SHOT_SHA="$(git -C "$SHOTS" rev-parse HEAD)"
-   git worktree remove --force "$SHOTS"
-   ```
-
-   push가 non-fast-forward로 거절되면 다른 세션이 먼저 올린 것이다. `git -C "$SHOTS" pull --rebase origin pr-screenshots` 뒤 다시 push한다.
-4. 본문에 넣는다. 저장소가 비공개라 저장소 권한이 있는 사람에게만 보인다.
+3. 본문에 넣는다. PNG는 PR 브랜치에 커밋하지 않는다(스쿼시 병합으로 main에 들어간다). `gh pr create`/`gh pr edit`의 `--attach`(gh 2.99 이상)로 GitHub에 올린다. 본문에 로컬 경로로 이미지를 적어 두면 `gh`가 업로드한 주소로 바꿔 준다. 경로는 `--body-file` 파일이 있는 폴더 기준으로 먼저 찾으므로 절대 경로로 적는다. 올린 이미지는 저장소 권한이 있는 사람에게만 보인다.
 
    ```markdown
    | 수정 전 | 수정 후 |
    | --- | --- |
-   | ![수정 전, 다크](https://github.com/Jonghakseo/picky/blob/<SHOT_SHA>/<BRANCH>/before-dark.png?raw=true) | ![수정 후, 다크](https://github.com/Jonghakseo/picky/blob/<SHOT_SHA>/<BRANCH>/after-dark.png?raw=true) |
+   | ![수정 전, 다크](/abs/path/before-dark.png) | ![수정 후, 다크](/abs/path/after-dark.png) |
    ```
+
+   본문에 적은 이미지마다 같은 경로로 `--attach`를 붙인다(아래 "열기"). 본문에서 참조하지 않은 `--attach` 파일은 본문 끝에 덧붙으므로, 넣을 자리를 본문에 먼저 적는다.
 
    이미지 아래에 렌더한 명령이나 장면 이름을 한 줄 적는다. 렌더가 증명하지 못하는 것(hover, 드래그, 팝오버 위치, 애니메이션)은 "확인하지 못한 것"에 쓴다.
 
@@ -154,14 +135,15 @@ git push -u origin "$BRANCH"
 ```bash
 BODY="$(mktemp /private/tmp/picky-pr-body.XXXXXX)"
 # BODY 파일에 본문을 쓴다
-gh pr create --base main --head "$BRANCH" --title "<제목>" --body-file "$BODY"
+gh pr create --base main --head "$BRANCH" --title "<제목>" --body-file "$BODY" \
+  --attach /abs/path/before-dark.png --attach /abs/path/after-dark.png   # UI 변경이 있을 때만
 rm -f "$BODY"
 ```
 
 ## 5. 열린 PR 갱신
 
 - 리뷰 반영은 같은 브랜치에 새 커밋으로 올리고 `git push`한다(3절과 같은 규칙). 이미 push한 커밋을 다시 쓰는 rebase와 force push는 사용자가 요청할 때만 하고, 그때도 `--force-with-lease`를 쓴다.
-- 리뷰 반영 커밋이 화면을 다시 바꿨으면 4절 "화면 스크린샷"대로 다시 렌더해 올리고 "화면" 섹션의 이미지를 바꾼다.
+- 리뷰 반영 커밋이 화면을 다시 바꿨으면 4절 "화면 스크린샷"대로 다시 렌더하고, 본문의 이미지 자리를 새 로컬 경로로 바꾼 뒤 `gh pr edit <N> --body-file <파일> --attach <PNG>...`로 갱신한다.
 - 결정이나 검증 내용이 바뀌었으면 본문을 고쳐 `gh pr edit <N> --body-file <파일>`로 갱신한다.
 - push로는 AI 리뷰가 다시 돌지 않는다. 다시 받으려면 PR에 `/review`(처음부터는 `/review full`) 코멘트를 단다. 사용자가 요청할 때만 `gh pr comment <N> --body "/review"`를 실행한다.
 - draft를 리뷰 받을 상태로 바꾸는 `gh pr ready <N>`도 사용자가 요청할 때만 실행한다.

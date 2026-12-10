@@ -18,10 +18,17 @@ import SystemConfiguration
 protocol PickyRemoteGatewayControlling: AnyObject {
     var state: PickyRemoteGatewayState { get }
     var onStateChange: ((PickyRemoteGatewayState) -> Void)? { get set }
+    /// The token the hub presents on `/hub`. Nil means the one passed to `start`; a gateway
+    /// the Host runs has its own (`PickyHostRemoteGateway`).
+    var hubToken: String? { get }
     /// `webEnabled` false starts the gateway for the messenger channels alone: no web routes.
     func start(port: Int, hubToken: String, appSupportRoot: URL, webEnabled: Bool)
     func stop()
     func stopAndWaitForExit()
+}
+
+extension PickyRemoteGatewayControlling {
+    var hubToken: String? { nil }
 }
 
 extension PickyRemoteGatewayLauncher: PickyRemoteGatewayControlling {}
@@ -163,6 +170,16 @@ final class PickyRemoteAccessController: ObservableObject {
     private let applicationForURL: (URL) -> URL?
     private let secretStore: PickySecretStoring
     private let messengerApprovalTimeout: TimeInterval
+    /// The Host runs the gateway and the tunnel (background lifetime, docs/host-background-mode.md U6): the
+    /// Host also keeps the Mac awake for them, so the app holds no activity of its own. Read at every start,
+    /// because a launch that cannot keep a background Host falls back to its own child Host.
+    private let hostRunsGateway: () -> Bool
+    /// Who ran the gateway at its last start, so a change of Host lifetime restarts it on the right side.
+    private var gatewayRunByHost: Bool? {
+        didSet { isRunByBackgroundHost = gatewayRunByHost == true }
+    }
+    /// The background Host runs remote access: it stays open after Picky quits (the Hub says so).
+    @Published private(set) var isRunByBackgroundHost = false
     private var openBrowserTimeout: Task<Void, Never>?
     private var approvalTimeout: Task<Void, Never>?
     private var ownerLinkTimeout: Task<Void, Never>?
@@ -209,7 +226,8 @@ final class PickyRemoteAccessController: ObservableObject {
         showRemoteAccessPage: @escaping () -> Void = {},
         readClipboard: @escaping () -> String? = { NSPasteboard.general.string(forType: .string) },
         messengerControlTimeouts: PickyRemoteMessengerControlTimeouts = .standard,
-        messengerApprovalTimeout: TimeInterval = 5
+        messengerApprovalTimeout: TimeInterval = 5,
+        hostRunsGateway: @escaping () -> Bool = { false }
     ) {
         self.settings = settings
         self.gateway = gateway
@@ -235,6 +253,7 @@ final class PickyRemoteAccessController: ObservableObject {
         self.messengerControlTimeouts = messengerControlTimeouts
         self.messengerApprovalTimeout = messengerApprovalTimeout
         self.hasTelegramToken = secretStore.secret(for: .telegramBotToken) != nil
+        self.hostRunsGateway = hostRunsGateway
         self.tailscaleSetup = PickyTailscaleSetupState.resolve(isInstalled: tailscale.isInstalled, status: nil)
         wire()
     }
@@ -378,6 +397,7 @@ final class PickyRemoteAccessController: ObservableObject {
     }
 
     private func startGateway() {
+        gatewayRunByHost = hostRunsGateway()
         let token = tokenFactory()
         hubToken = token
         gateway.start(port: settings.port, hubToken: token, appSupportRoot: appSupportRoot, webEnabled: settings.enabled)
@@ -405,7 +425,7 @@ final class PickyRemoteAccessController: ObservableObject {
             guard let self else { return }
             gatewayState = state
             updateKeepAwake()
-            if case .running(let port) = state, let token = hubToken {
+            if case .running(let port) = state, let token = gateway.hubToken ?? hubToken {
                 transport.connect(url: URL(string: "ws://127.0.0.1:\(port)/hub")!, token: token)
             }
         }
@@ -429,10 +449,21 @@ final class PickyRemoteAccessController: ObservableObject {
         hostEndpointSource?.remoteHostEndpointPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] endpoint in
+                self?.followHostLifetime()
                 self?.sendHost(endpoint)
             }
             .store(in: &cancellables)
         if settings.needsGateway { startGateway() }
+        reconcileQuickTunnel()
+    }
+
+    /// The Host came back (or changed): when this launch fell back from a background Host to its own child Host, or the other
+    /// way round, the gateway and the tunnel move to the side that runs them now. Otherwise nothing restarts.
+    private func followHostLifetime() {
+        guard settings.needsGateway, let ranOnHost = gatewayRunByHost, ranOnHost != hostRunsGateway() else { return }
+        stopGateway()
+        startGateway()
+        quickTunnel.stop()
         reconcileQuickTunnel()
     }
 
@@ -894,7 +925,7 @@ final class PickyRemoteAccessController: ObservableObject {
     /// Idle sleep only. Closing the lid still sleeps the Mac, and the settings
     /// copy says so.
     private func updateKeepAwake() {
-        guard settings.needsGateway, settings.keepAwake, gatewayState.isActive else {
+        guard gatewayRunByHost != true, settings.needsGateway, settings.keepAwake, gatewayState.isActive else {
             releaseKeepAwake()
             return
         }

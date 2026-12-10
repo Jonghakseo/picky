@@ -37147,6 +37147,22 @@
         }
       }
     },
+    "settings.remote.backgroundNotice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote access stays open in the background after Picky quits. To close it too, turn it off here or choose Quit and Stop Background Work."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky를 종료해도 원격 접속은 백그라운드에서 계속 열려 있어요. 함께 닫으려면 여기서 끄거나 백그라운드 작업까지 종료를 고르세요."
+          }
+        }
+      }
+    },
     "settings.remote.cloudflare.url": {
       "localizations": {
         "en": {
@@ -37497,6 +37513,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tailscale Serve"
+          }
+        }
+      }
+    },
+    "settings.remote.error.hostNotServing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background work hasn't opened remote access. Try Restart Background Work."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드 작업이 원격 접속을 열지 않았어요. 백그라운드 작업 다시 시작을 눌러 보세요."
           }
         }
       }

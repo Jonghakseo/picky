@@ -131,6 +131,8 @@ final class PickyRemoteAccessController: ObservableObject {
     private let appVersion: String
     private let tokenFactory: () -> String
     private let openURL: (URL) -> Void
+    /// The app that opens a URL, if any; the CLI's owner link opens only in an app that handles `tg://`.
+    private let applicationForURL: (URL) -> URL?
     private let secretStore: PickySecretStoring
     private var openBrowserTimeout: Task<Void, Never>?
     private var approvalTimeout: Task<Void, Never>?
@@ -172,6 +174,7 @@ final class PickyRemoteAccessController: ObservableObject {
         macName: String = PickyRemoteAccessController.localMacName(),
         tokenFactory: @escaping () -> String = PickyRemoteGatewayCommandResolver.randomHubToken,
         openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
+        applicationForURL: @escaping (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) },
         secretStore: PickySecretStoring = PickySecretStore.shared,
         setTelegramEnabled: ((Bool) -> Void)? = nil,
         showRemoteAccessPage: @escaping () -> Void = {},
@@ -194,6 +197,7 @@ final class PickyRemoteAccessController: ObservableObject {
         self.macName = macName
         self.tokenFactory = tokenFactory
         self.openURL = openURL
+        self.applicationForURL = applicationForURL
         self.secretStore = secretStore
         self.setTelegramEnabled = setTelegramEnabled
         self.showRemoteAccessPage = showRemoteAccessPage
@@ -642,6 +646,34 @@ final class PickyRemoteAccessController: ObservableObject {
         guard let link = telegramOwnerLink, let url = URL(string: link.url), url.scheme == "https", url.host == "t.me" else { return false }
         openURL(url)
         return true
+    }
+
+    /// Opens the owner link in the Telegram app on this Mac, as `tg://resolve`, for `picky telegram-link --open-here`.
+    /// Never the https link: a browser tab is a page an agent could read. False when there was no link or no app
+    /// handles `tg://`; then nothing is opened.
+    func openTelegramOwnerLinkInTelegramApp() -> Bool {
+        guard let link = telegramOwnerLink,
+              let url = Self.telegramAppURL(forOwnerLink: link.url),
+              applicationForURL(url) != nil
+        else { return false }
+        openURL(url)
+        return true
+    }
+
+    /// `https://t.me/<bot>?start=<code>` as `tg://resolve?domain=<bot>&start=<code>`; nil for anything else.
+    static func telegramAppURL(forOwnerLink link: String) -> URL? {
+        guard let components = URLComponents(string: link), components.scheme == "https", components.host == "t.me" else { return nil }
+        let bot = String(components.path.dropFirst())
+        guard let code = components.queryItems?.first(where: { $0.name == "start" })?.value else { return nil }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+        guard !bot.isEmpty, !code.isEmpty,
+              bot.unicodeScalars.allSatisfy(allowed.contains), code.unicodeScalars.allSatisfy(allowed.contains)
+        else { return nil }
+        var app = URLComponents()
+        app.scheme = "tg"
+        app.host = "resolve"
+        app.queryItems = [URLQueryItem(name: "domain", value: bot), URLQueryItem(name: "start", value: code)]
+        return app.url
     }
 
     private func finishRequestingOwnerLink() {

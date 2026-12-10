@@ -43,6 +43,8 @@ export class FakeTelegram {
   readonly hanging = new Set<string>();
   /** When set, getUpdates ignores `offset` and hands everything over again, as a confused server would. */
   redeliver = false;
+  /** Runs before a call is answered; a promise it returns holds the answer until it settles. */
+  beforeAnswer?: (call: FakeCall) => Promise<void> | void;
   private updates: TelegramUpdate[] = [];
   private nextUpdateId = 500;
   private nextMessageId = 1;
@@ -76,6 +78,9 @@ export class FakeTelegram {
         ...(failure.retryAfter !== undefined ? { parameters: { retry_after: failure.retryAfter } } : {}),
       });
     }
+    // Only a held call waits: an extra tick on every call would change the order other tests rely on.
+    const held = this.beforeAnswer?.(call);
+    if (held) await held;
     const result = await this.answer(method, params, init.signal);
     if (method === "sendMessage") call.sentMessageId = (result as { message_id: number }).message_id;
     return reply(200, { ok: true, result });

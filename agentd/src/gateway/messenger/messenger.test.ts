@@ -1147,6 +1147,28 @@ describe("voice memos", () => {
     expect(mainSends(harness)[0].text).toBe("새로 보낸 글");
   });
 
+  it("drops a voice memo whose transcript is being quoted back when the owner sends /stop", async () => {
+    const harness = await connected();
+    harness.hubAnswer.value = async (request) => (request.type === "dictation.transcribe" ? { text: "인용 중에 멈춘 받아쓰기" } : undefined);
+    let releaseEcho = () => {};
+    const echoHeld = new Promise<void>((resolve) => {
+      releaseEcho = resolve;
+    });
+    let echoSeen = false;
+    harness.telegram.beforeAnswer = (call) => {
+      if (call.method !== "sendMessage" || !String(call.params.text).includes("인용 중에 멈춘 받아쓰기")) return undefined;
+      echoSeen = true;
+      return echoHeld;
+    };
+    harness.telegram.voice(OWNER, "voice-8", OGG);
+    await until(() => echoSeen, "quoting the transcript");
+    harness.telegram.message(OWNER, "/stop");
+    await until(() => sentTexts(harness).some((text) => text.includes("기다리던 메시지 1개를 보내지 않았어요")), "stop counts the memo");
+    releaseEcho();
+    await sleep(80);
+    expect(mainSends(harness)).toHaveLength(0);
+  });
+
   it("drops a voice memo still being transcribed when the Mac lets the owner go", async () => {
     const harness = await connected();
     const release = holdTranscripts(harness, "주인이 바뀐 뒤의 받아쓰기");

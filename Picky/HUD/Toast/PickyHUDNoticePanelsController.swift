@@ -499,8 +499,14 @@ final class PickyHUDNoticePanelsController {
     /// The display of the Vault card panel, nil while it has none.
     var vaultNoticeDisplayID: CGDirectDisplayID? { vaultNoticePanel?.displayID }
 
+    /// While no dock is visible anywhere the notice displays are only the pointer's, so a card on screen keeps its display as long as
+    /// that display is connected instead of following the pointer.
     private func cardDisplay(current: CGDirectDisplayID?) -> CGDirectDisplayID? {
-        PickyHUDNoticeDisplayPolicy.cardDisplay(
+        let displays = environment.hudDisplayIDs()
+        if let current, displays.contains(current), !displays.contains(where: environment.isDockVisible) {
+            return current
+        }
+        return PickyHUDNoticeDisplayPolicy.cardDisplay(
             current: current, preferredDisplayID: environment.pointerDisplayID(), noticeDisplays: noticeDisplayIDs()
         )
     }

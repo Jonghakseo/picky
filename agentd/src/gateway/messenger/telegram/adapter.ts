@@ -25,6 +25,8 @@ export const TELEGRAM_MAX_TEXT = 4096;
 export const TELEGRAM_BACKOFF_START_MS = 1_000;
 export const TELEGRAM_BACKOFF_MAX_MS = 30_000;
 export const TELEGRAM_SEND_ATTEMPTS = 5;
+/** A long poll gets this long past its own `timeout` before it counts as a stuck connection (a half-open socket after sleep). */
+export const TELEGRAM_POLL_GRACE_MS = 10_000;
 /** Telegram bots may download files up to 20 MB. */
 export const TELEGRAM_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -37,6 +39,8 @@ export interface TelegramAdapterOptions {
   backoffStartMs?: number;
   backoffMaxMs?: number;
   pollTimeoutSeconds?: number;
+  pollGraceMs?: number;
+  callTimeoutMs?: number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   now?: () => number;
 }
@@ -61,6 +65,8 @@ export class TelegramAdapter implements MessengerAdapter {
   private readonly backoffStartMs: number;
   private readonly backoffMaxMs: number;
   private readonly pollTimeoutSeconds: number;
+  private readonly pollGraceMs: number;
+  private readonly callTimeoutMs: number;
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   private readonly now: () => number;
   /** A send waiting out a rate limit says so in the Hub; the next success clears it. */
@@ -71,6 +77,8 @@ export class TelegramAdapter implements MessengerAdapter {
     this.backoffStartMs = options.backoffStartMs ?? TELEGRAM_BACKOFF_START_MS;
     this.backoffMaxMs = options.backoffMaxMs ?? TELEGRAM_BACKOFF_MAX_MS;
     this.pollTimeoutSeconds = options.pollTimeoutSeconds ?? TELEGRAM_POLL_TIMEOUT_SECONDS;
+    this.pollGraceMs = options.pollGraceMs ?? TELEGRAM_POLL_GRACE_MS;
+    this.callTimeoutMs = options.callTimeoutMs ?? TELEGRAM_CALL_TIMEOUT_MS;
     this.sleep = options.sleep ?? abortableSleep;
     this.now = options.now ?? (() => Date.now());
   }
@@ -92,12 +100,17 @@ export class TelegramAdapter implements MessengerAdapter {
 
   /** A send, edit, or download ends when the adapter stops, and on its own after `TELEGRAM_CALL_TIMEOUT_MS`. */
   private callSignal(): AbortSignal {
-    return AbortSignal.any([this.abort.signal, AbortSignal.timeout(TELEGRAM_CALL_TIMEOUT_MS)]);
+    return AbortSignal.any([this.abort.signal, AbortSignal.timeout(this.callTimeoutMs)]);
+  }
+
+  /** A long poll ends when the adapter stops, and as a network failure once it outlives its own timeout by `pollGraceMs`. */
+  private pollSignal(): AbortSignal {
+    return AbortSignal.any([this.abort.signal, AbortSignal.timeout(this.pollTimeoutSeconds * 1000 + this.pollGraceMs)]);
   }
 
   private async run(host: MessengerAdapterHost): Promise<void> {
     host.connection({ state: "connecting" });
-    const me = await this.untilSuccess(host, () => this.api.call<TelegramUser>("getMe", {}, this.abort.signal));
+    const me = await this.untilSuccess(host, () => this.api.call<TelegramUser>("getMe", {}, this.callSignal()));
     if (!me || this.stopped) return;
     await host.account({ id: String(me.id), name: displayName(me), ...(me.username ? { username: me.username } : {}) });
     let offset = parseCursor(host.readCursor());
@@ -111,7 +124,7 @@ export class TelegramAdapter implements MessengerAdapter {
           ...(offset !== undefined ? { offset } : {}),
           timeout: this.pollTimeoutSeconds,
           allowed_updates: ["message", "edited_message", "callback_query", "channel_post"],
-        }, this.abort.signal);
+        }, this.pollSignal());
       } catch (error) {
         if (this.stopped || !(await this.waitAfterPollFailure(host, error, backoff))) return;
         failing = true;
@@ -130,13 +143,8 @@ export class TelegramAdapter implements MessengerAdapter {
       if (updates.length === 0) continue;
       const next = Math.max(...updates.map((update) => update.update_id)) + 1;
       // Saved before handing anything over: a crash after this point loses these updates instead of running them twice.
-      try {
-        await host.writeCursor(String(next));
-      } catch {
-        // Without a saved position a restart would run these again; stop instead of risking it.
-        host.connection({ state: "failed", reason: "failed" });
-        return;
-      }
+      // Nothing is handed over until the position is saved, so trying again cannot run an update twice.
+      if (!(await this.saveCursor(host, String(next)))) return;
       offset = next;
       for (const update of updates.sort((left, right) => left.update_id - right.update_id)) {
         if (this.stopped) return;
@@ -144,6 +152,26 @@ export class TelegramAdapter implements MessengerAdapter {
         if (event) await host.receive(event).catch(() => {});
       }
     }
+  }
+
+  /** Saves where receiving left off, trying again with backoff until it works or the adapter stops. */
+  private async saveCursor(host: MessengerAdapterHost, cursor: string): Promise<boolean> {
+    let backoff = this.backoffStartMs;
+    let failed = false;
+    while (!this.stopped) {
+      try {
+        await host.writeCursor(cursor);
+        if (failed) host.connection({ state: "connected" });
+        return true;
+      } catch {
+        if (this.stopped) return false;
+        failed = true;
+        host.connection({ state: "reconnecting", reason: "failed", retryAt: new Date(this.now() + backoff).toISOString() });
+        await this.sleep(backoff, this.abort.signal).catch(() => {});
+        backoff = Math.min(backoff * 2, this.backoffMaxMs);
+      }
+    }
+    return false;
   }
 
   /** Says why polling stopped working and waits before the next try. False when trying again cannot help. */

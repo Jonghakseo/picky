@@ -78,6 +78,8 @@ export interface MessengerChannelDeps {
   /** Builds the adapter for a credential, or says the credential cannot be right. */
   createAdapter: (credential: string) => MessengerAdapter | { invalid: true };
   hubConnected: () => boolean;
+  /** The gateway's link to the Host, which carries the main conversation's events; without it a reply could not be seen. */
+  hostConnected: () => boolean;
   hubRequest: (deviceId: string, request: HubRequest) => Promise<unknown>;
   pendingMainQuestion: () => PickyExtensionUiRequest | undefined;
   mainAgentName: () => string;
@@ -368,7 +370,7 @@ export class MessengerChannel {
   /** The last words of a stopping adapter: the open question closes, and messages that will not be sent are counted. */
   private async farewell(adapter: MessengerAdapter, open: OpenQuestion | undefined, unsent: number): Promise<void> {
     const owner = this.store.owner;
-    const closing = open ? this.editQuestionWith(adapter, open, { text: messengerCopy(open.language).questionClosed, format: "plain", buttons: [] }) : Promise.resolve();
+    const closing = open ? this.editQuestionWith(adapter, open, this.questionEnding(open, messengerCopy(open.language).questionClosed)) : Promise.resolve();
     const notice = owner && unsent > 0
       ? adapter.sendText(owner.chatId, { text: this.copy().messengerRestarted(unsent), format: "plain" }).catch((error: unknown) => {
         logGateway("messenger send failed", { channel: this.channel, error: errorMessage(error) });
@@ -612,7 +614,8 @@ export class MessengerChannel {
 
   private dispatchBlocked(): "running" | "busy" | "settling" | undefined {
     if (this.dispatching || this.running) return "running";
-    if (!this.deps.hubConnected() || !this.watcher.isIdle() || this.deps.pendingMainQuestion() !== undefined) return "busy";
+    // Without the Host link the main conversation may still be working, and its reply could not be seen.
+    if (!this.deps.hubConnected() || !this.deps.hostConnected() || !this.watcher.isIdle() || this.deps.pendingMainQuestion() !== undefined) return "busy";
     if (this.settleTimer) return "settling";
     return undefined;
   }
@@ -656,6 +659,8 @@ export class MessengerChannel {
         void this.say(request.chatId, messengerCopy(request.language).sendUnconfirmed);
       } else if (this.running === running) {
         this.finishRunning();
+        // The Mac refused it, so no turn of it will come: the next message need not wait for one.
+        this.watcher.abandon();
         this.deps.onMainSettled();
         const copy = messengerCopy(request.language);
         void this.say(request.chatId, this.deps.hubConnected() ? copy.sendFailed : copy.macOffline);
@@ -851,12 +856,19 @@ export class MessengerChannel {
     const open: OpenQuestion = { session: new QuestionSession(request, this.questionSerial, copy), chatId: owner.chatId, language };
     this.question = open;
     const adapter = this.adapter;
+    let shown = false;
     open.shown = adapter.sendText(owner.chatId, open.session.render()).then((sent) => {
       open.messageId = sent.messageId;
+      shown = true;
     }, (error: unknown) => {
       logGateway("messenger question send failed", { channel: this.channel, error: errorMessage(error) });
     });
     await open.shown;
+    // A question the owner never saw must not take their next message as its answer or hold it back.
+    if (shown || this.question !== open) return;
+    this.question = undefined;
+    await this.say(owner.chatId, copy.questionUnsupported);
+    this.pump();
   }
 
   /**
@@ -908,7 +920,7 @@ export class MessengerChannel {
             // The daemon closed it meanwhile: there is nothing left to answer.
             if (callbackId) await adapter.answerButton(callbackId);
             if (this.question === open) this.question = undefined;
-            await this.showQuestion(open, { text: copy.questionClosed, format: "plain", buttons: [] });
+            await this.showQuestion(open, this.questionEnding(open, copy.questionClosed));
             this.pump();
             return;
           }
@@ -919,11 +931,17 @@ export class MessengerChannel {
         }
         if (callbackId) await adapter.answerButton(callbackId);
         if (this.question === open) this.question = undefined;
-        await this.showQuestion(open, { text: effect.skipped ? copy.questionSkipped : copy.questionAnswered(effect.summary), format: "plain", buttons: [] });
+        await this.showQuestion(open, this.questionEnding(open, effect.skipped ? copy.questionSkipped : copy.questionAnswered(effect.summary)));
         this.pump();
         return;
       }
     }
+  }
+
+  /** The last state of a question's message: what was asked, then how it ended. */
+  private questionEnding(open: OpenQuestion, line: string): MessengerOutbound {
+    const title = open.session.title;
+    return { text: title ? `${title}\n${line}` : line, format: "plain", buttons: [] };
   }
 
   /** Replaces the question's message where the platform can edit; sends a new one where it cannot. */
@@ -961,14 +979,14 @@ export class MessengerChannel {
       return;
     }
     this.question = undefined;
-    void this.showQuestion(open, { text: messengerCopy(open.language).questionClosed, format: "plain", buttons: [] });
+    void this.showQuestion(open, this.questionEnding(open, messengerCopy(open.language).questionClosed));
   }
 
   private closeQuestion(): void {
     const open = this.question;
     if (!open) return;
     this.question = undefined;
-    if (open.messageId || open.shown) void this.showQuestion(open, { text: messengerCopy(open.language).questionClosed, format: "plain", buttons: [] });
+    if (open.messageId || open.shown) void this.showQuestion(open, this.questionEnding(open, messengerCopy(open.language).questionClosed));
   }
 
   /* --------------------------------------------------------------- */

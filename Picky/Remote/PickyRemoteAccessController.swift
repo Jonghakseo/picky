@@ -390,7 +390,7 @@ final class PickyRemoteAccessController: ObservableObject {
                 transport.send(.response(response))
             }
         case .messengerStatus, .messengerApproval:
-            // This app turns no messenger on yet (it sends no `hub.messenger.config`), so these do not arrive.
+            // The gateway sends each channel's status ("off" until configured) on every hub connect; this app shows no messenger yet.
             break
         }
     }

@@ -137,6 +137,56 @@ struct PickyHostClientTests {
         #expect(answer.primary == nil)
     }
 
+    @Test func hostStatusDecodesTheBuildLifetimeAndWork() async throws {
+        let factory = FakeHostSocketFactory()
+        let client = makeClient(factory: factory)
+        client.setEndpoint(PickyHostEndpoint(port: 51234))
+        let socket = try #require(factory.sockets.first)
+        socket.deliver(HostJSON.hello)
+
+        let status = Task { try await client.hostStatus() }
+        try await waitUntil { socket.sent.count == 1 }
+        let command = try #require(try socket.sentCommands().first)
+        #expect(command.command == .hostStatus)
+        socket.deliver(HostJSON.event("hostStatusReport", #""commandId":"\#(command.id)","buildId":"0.30.0+abc","lifetime":"background","pid":4242,"runId":"run-1","retiring":false,"work":{"runningPickles":2,"mainTurnRunning":true,"runningTasks":1}"#))
+        let answer = try await status.value
+        #expect(answer == PickyHostStatusEvent(
+            commandId: command.id, buildId: "0.30.0+abc", lifetime: .background, pid: 4242, runId: "run-1",
+            retiring: false, work: PickyHostWork(runningPickles: 2, mainTurnRunning: true, runningTasks: 1)
+        ))
+    }
+
+    /// A Host that is exiting may close the socket before it answers `stopHost`; that still means the command went through.
+    @Test func stopHostCompletesWhenTheHostClosesTheConnectionInsteadOfAnswering() async throws {
+        let factory = FakeHostSocketFactory()
+        let client = makeClient(factory: factory)
+        client.setEndpoint(PickyHostEndpoint(port: 51234))
+        let socket = try #require(factory.sockets.first)
+        socket.deliver(HostJSON.hello)
+
+        let stop = Task { try await client.stopHost(runId: "run-7") }
+        try await waitUntil { socket.sent.count == 1 }
+        #expect(try socket.sentCommands().first?.command == .stopHost(runId: "run-7"))
+        socket.drop()
+        try await stop.value
+    }
+
+    /// A newer Host may answer a lifecycle command with an event type this app does not know; its `commandId` still answers.
+    @Test func anAnswerOfAnUnknownTypeStillCompletesItsCommand() async throws {
+        let factory = FakeHostSocketFactory()
+        let client = makeClient(factory: factory)
+        client.setEndpoint(PickyHostEndpoint(port: 51234))
+        let socket = try #require(factory.sockets.first)
+        socket.deliver(HostJSON.hello)
+
+        let stop = Task { try await client.stopHost() }
+        try await waitUntil { socket.sent.count == 1 }
+        let command = try #require(try socket.sentCommands().first)
+        socket.deliver(HostJSON.event("hostStoppingLater", #""commandId":"\#(command.id)""#))
+        try await stop.value
+        #expect(!socket.cancelled)
+    }
+
     @Test func aHostErrorReplyKeepsItsCode() async throws {
         let factory = FakeHostSocketFactory()
         let client = makeClient(factory: factory)

@@ -1,0 +1,72 @@
+{
+  "description": "The launch environment of the primary, built by the app for a Host it starts (Picky/PickyAgentDaemonLauncher.swift) and by a background Host for itself (agentd/src/host/background-environment.ts). Both tests read these cases (PickyTests/PickyHostLaunchEnvironmentContractTests.swift, agentd/src/host/background-environment.test.ts). ${HOME} is a temporary home folder and ${SUPPORT} a temporary support folder; `env` is the environment the process starts with (HOME is set to ${HOME}); `settings` is written to ${SUPPORT}/Settings/settings.json; every path in `executables` is created as an executable file. `expected` lists the variables that must have these values; a null value must be absent. The default Pickle folder of a settings file without `defaultCwd` is not a case: the app takes it from its own support folder, which a test cannot point elsewhere.",
+  "cases": [
+    {
+      "name": "the settings name every value",
+      "env": { "PATH": "/usr/bin:/bin:/usr/sbin:/sbin" },
+      "settings": {
+        "defaultCwd": "${HOME}/work",
+        "mainAgentCwd": "${HOME}/main",
+        "piCodingAgentDir": "${HOME}/custom-pi",
+        "mainAgentThinkingLevel": "high",
+        "mainAgentModelPattern": " opus ",
+        "pickleAgentModelPattern": "sonnet",
+        "pickleAgentThinkingLevel": "low",
+        "mainAgentDisplayName": "Jun",
+        "archivedPickleAutoDeleteEnabled": false
+      },
+      "executables": ["${HOME}/custom-pi/bin/pi"],
+      "expected": {
+        "PATH": "${HOME}/custom-pi/bin:/usr/bin:/bin:/usr/sbin:/sbin:${HOME}/Library/pnpm:/opt/homebrew/bin:/usr/local/bin",
+        "PI_CODING_AGENT_DIR": "${HOME}/custom-pi",
+        "PICKY_PI_BINARY_PATH": "${HOME}/custom-pi/bin/pi",
+        "PICKY_AGENTD_MODE": "primary",
+        "PICKY_APP_SUPPORT_DIR": "${SUPPORT}",
+        "PICKY_DEFAULT_CWD": "${HOME}/work",
+        "PICKY_MAIN_AGENT_CWD": "${HOME}/main",
+        "PICKY_MAIN_AGENT_THINKING_LEVEL": "high",
+        "PICKY_MAIN_AGENT_MODEL": "opus",
+        "PICKY_PICKLE_MODEL": "sonnet",
+        "PICKY_PICKLE_THINKING_LEVEL": "low",
+        "PICKY_MAIN_AGENT_DISPLAY_NAME": "Jun",
+        "PICKY_ARCHIVED_PICKLE_AUTO_DELETE": "0"
+      }
+    },
+    {
+      "name": "the app's defaults fill what the settings leave out",
+      "env": { "PATH": "/opt/homebrew/bin:/usr/bin", "PNPM_HOME": "${HOME}/pnpm-home" },
+      "settings": { "defaultCwd": "${HOME}/work", "piCodingAgentDir": "${HOME}/pi" },
+      "executables": ["${HOME}/pi/bin/pi"],
+      "expected": {
+        "PATH": "${HOME}/pi/bin:/opt/homebrew/bin:/usr/bin:${HOME}/Library/pnpm:${HOME}/pnpm-home:/usr/local/bin:/bin:/usr/sbin:/sbin",
+        "PI_CODING_AGENT_DIR": "${HOME}/pi",
+        "PICKY_PI_BINARY_PATH": "${HOME}/pi/bin/pi",
+        "PICKY_DEFAULT_CWD": "${HOME}/work",
+        "PICKY_MAIN_AGENT_CWD": "${HOME}/work",
+        "PICKY_MAIN_AGENT_THINKING_LEVEL": "off",
+        "PICKY_MAIN_AGENT_MODEL": null,
+        "PICKY_PICKLE_MODEL": null,
+        "PICKY_PICKLE_THINKING_LEVEL": null,
+        "PICKY_MAIN_AGENT_DISPLAY_NAME": "Picky",
+        "PICKY_ARCHIVED_PICKLE_AUTO_DELETE": "1"
+      }
+    },
+    {
+      "name": "a Pi executable the user named, and automatic thinking for Pickles",
+      "env": { "PATH": "/usr/bin:/bin" },
+      "settings": {
+        "defaultCwd": "${HOME}/work",
+        "piBinaryPath": "${HOME}/tools/pi",
+        "piCodingAgentDir": "${HOME}/pi",
+        "pickleAgentThinkingLevel": "automatic"
+      },
+      "executables": ["${HOME}/tools/pi"],
+      "expected": {
+        "PATH": "${HOME}/pi/bin:/usr/bin:/bin:${HOME}/Library/pnpm:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/sbin",
+        "PI_CODING_AGENT_DIR": "${HOME}/pi",
+        "PICKY_PI_BINARY_PATH": "${HOME}/tools/pi",
+        "PICKY_PICKLE_THINKING_LEVEL": null
+      }
+    }
+  ]
+}

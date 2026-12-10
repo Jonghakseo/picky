@@ -167,6 +167,85 @@ private final class IntegrationArchiveStore: PickySessionArchiveStoring {
 @MainActor
 @Suite(.serialized)
 struct PickyHostIntegrationTests {
+    /// Background mode against the real Host (docs/host-background-mode.md, U2): the launcher starts a detached background Host when
+    /// none runs, attaches once it answers `hostStatus`, and leaves it running when it stops (app quit). A second launcher, as the next
+    /// app run, attaches to that same Host without starting another; a client then stops it with `stopHost`.
+    @Test(.enabled(if: HostIntegrationSwitch.isEnabled), .timeLimit(.minutes(3)))
+    func aBackgroundHostOutlivesTheLauncherAndTheNextRunAttachesToIt() async throws {
+        let agentdRoot = HostIntegrationSupport.repositoryRoot().appendingPathComponent("agentd", isDirectory: true)
+        try #require(FileManager.default.fileExists(atPath: agentdRoot.appendingPathComponent("src/host/index.ts").path))
+        let port = try #require(HostIntegrationSupport.freeLoopbackPort(), "No free loopback port")
+        let appSupportRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("picky-host-background-\(UUID().uuidString)", isDirectory: true)
+        let piAgentDir = appSupportRoot.appendingPathComponent("pi-agent", isDirectory: true)
+        let workspace = appSupportRoot.appendingPathComponent("workspace", isDirectory: true)
+        for directory in [appSupportRoot, piAgentDir, workspace] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        var environment = ProcessInfo.processInfo.environment
+        environment["PICKY_AGENTD_ROOT"] = agentdRoot.path
+        environment["PICKY_AGENTD_RUNTIME"] = "mock"
+        environment.removeValue(forKey: "PICKY_HOST_PORT")
+        environment["PATH"] = PickyAgentDaemonConfiguration.augmentedExecutablePATH(from: environment)
+        var development = PickyAgentDaemonConfiguration.development(
+            port: port,
+            appSupportRoot: appSupportRoot,
+            defaultCwd: workspace.path,
+            mainAgentCwd: workspace.path,
+            piCodingAgentDir: piAgentDir.path,
+            environment: environment,
+            bundleResourceURL: nil
+        )
+        development.baseEnvironment = environment
+        let configuration = development.applyingHostLifetime(.background, environment: environment, bundleResourceURL: nil)
+        #expect(configuration.hostLifetime == .background)
+        #expect(configuration.expectedHostBuildId == "dev")
+
+        var hostPid: Int32?
+        defer {
+            if let hostPid, HostIntegrationSupport.isAlive(Int(hostPid)) { kill(hostPid, SIGKILL) }
+            if let processes = HostIntegrationSupport.recordedProcesses(appSupportRoot: appSupportRoot) {
+                for pid in (processes.primary.map { [$0] } ?? []) + Array(processes.children.values) where HostIntegrationSupport.isAlive(pid) {
+                    kill(pid_t(pid), SIGKILL)
+                }
+            }
+            try? FileManager.default.removeItem(at: appSupportRoot)
+        }
+
+        // 1. No Host runs: the launcher starts one apart from itself and attaches once it answers.
+        let first = PickyAgentDaemonLauncher(configuration: configuration)
+        first.start()
+        try await waitUntil("the launcher attaches to the Host it started", timeout: 120) { first.state == .running }
+        #expect(first.hostEndpoint == PickyHostEndpoint(port: port))
+        let record = try PickyHostConnectionRecordReader.read(appSupportRoot: appSupportRoot).get()
+        hostPid = record.pid
+        #expect(record.hostLifetime == "background")
+        #expect(record.token == configuration.token, "the Host took the token the app wrote first")
+        #expect(PickyDarwinProcessProbe().isHostProcess(pid: record.pid))
+        // Its own session: not in this test's process group, so it does not end with it.
+        #expect(getpgid(record.pid) != getpgrp())
+
+        // 2. App quit: the launcher lets go, the Host stays and still answers.
+        first.stopAndWaitForExit()
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        #expect(HostIntegrationSupport.isAlive(Int(record.pid)))
+        let status = try await PickyHostClientLifecycleQuerier().status(endpoint: record.endpoint, token: configuration.token)
+        #expect(status.lifetime == .background)
+        #expect(status.pid == Int(record.pid))
+        #expect(status.buildId == "dev")
+
+        // 3. The next app run attaches to that Host instead of starting one.
+        let second = PickyAgentDaemonLauncher(configuration: configuration)
+        second.start()
+        try await waitUntil("the next run attaches", timeout: 30) { second.state == .running }
+        #expect(try PickyHostConnectionRecordReader.read(appSupportRoot: appSupportRoot).get().pid == record.pid)
+        second.stopAndWaitForExit()
+
+        // 4. stopHost ends it (exit 0 for launchd), meant for this run.
+        try await PickyHostClientLifecycleQuerier().stop(endpoint: record.endpoint, token: configuration.token, runId: record.hostRunId)
+        try await waitUntil("the Host exits after stopHost", timeout: 30) { !HostIntegrationSupport.isAlive(Int(record.pid)) }
+    }
+
     @Test(.enabled(if: HostIntegrationSwitch.isEnabled), .timeLimit(.minutes(3)))
     func theAppTalksOnlyToTheHostWhichRoutesCreationFollowUpReleaseAndRespawnAndLeavesNothingBehind() async throws {
         let agentdRoot = HostIntegrationSupport.repositoryRoot().appendingPathComponent("agentd", isDirectory: true)

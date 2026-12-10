@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { appSettingsPath, buildBackgroundLaunchEnvironment, readAppLaunchSettings } from "./background-environment.js";
 
@@ -73,5 +74,42 @@ describe("reading the app's settings", () => {
     mkdirSync(join(dir, "Settings"));
     writeFileSync(appSettingsPath(dir), JSON.stringify({ defaultCwd: "/w", mainAgentThinkingLevel: "loud", pickleAgentThinkingLevel: "automatic", archivedPickleAutoDeleteEnabled: "no", piBinaryPath: 3, ttsEnabled: true }));
     expect(readAppLaunchSettings(dir)).toEqual({ defaultCwd: "/w", pickleAgentThinkingLevel: "automatic" });
+  });
+});
+
+/**
+ * The cases the app's launcher is held to as well (PickyTests/PickyHostLaunchEnvironmentContractTests.swift): a rule changed on one side
+ * only fails one of the two tests. Both make real files for the executables and the settings.
+ */
+describe("the launch environment the app and a background Host share", () => {
+  const fixture = join(dirname(fileURLToPath(import.meta.url)), "../../../contracts/host-environment/launch-environment.json");
+  const { cases } = JSON.parse(readFileSync(fixture, "utf8")) as {
+    cases: { name: string; env: Record<string, string>; settings: Record<string, unknown>; executables: string[]; expected: Record<string, string | null> }[];
+  };
+
+  it.each(cases.map((testCase) => [testCase.name, testCase] as const))("%s", (_name, testCase) => {
+    const root = mkdtempSync(join(tmpdir(), "picky-launch-env-"));
+    try {
+      const home = join(root, "home");
+      const support = join(root, "support");
+      const fill = (text: string) => text.replaceAll("${HOME}", home).replaceAll("${SUPPORT}", support);
+      for (const executable of testCase.executables.map(fill)) {
+        mkdirSync(dirname(executable), { recursive: true });
+        writeFileSync(executable, "#!/bin/sh\n");
+        chmodSync(executable, 0o755);
+      }
+      mkdirSync(join(support, "Settings"), { recursive: true });
+      const settings = Object.fromEntries(Object.entries(testCase.settings).map(([key, value]) => [key, typeof value === "string" ? fill(value) : value]));
+      writeFileSync(appSettingsPath(support), JSON.stringify(settings));
+      const env = buildBackgroundLaunchEnvironment({
+        env: { ...Object.fromEntries(Object.entries(testCase.env).map(([key, value]) => [key, fill(value)])), HOME: home },
+        appSupportDir: support, token: "t".repeat(43), settings: readAppLaunchSettings(support), build: { buildId: "dev" }, homeDir: home, platform: "darwin",
+      });
+      for (const [key, value] of Object.entries(testCase.expected)) {
+        expect(env[key], key).toBe(value === null ? undefined : fill(value));
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

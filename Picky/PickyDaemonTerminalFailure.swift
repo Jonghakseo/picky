@@ -23,6 +23,10 @@ enum PickyDaemonFailureCause: String, Equatable {
     case agentdMissing
     /// The process could not be launched for another reason.
     case launchFailed
+    /// Another Picky's background Host holds the support folder (`PickyAppChildHostGuard`). Nothing is retried on its own.
+    case otherHostRunning
+    /// The Host the app started was asked to stop (`stopHost`, a signal). It is not started again on its own.
+    case hostStopped
 }
 
 struct PickyDaemonTerminalFailure: Equatable {
@@ -34,6 +38,16 @@ struct PickyDaemonTerminalFailure: Equatable {
     var lastExitCode: Int32?
     /// Restarts attempted before giving up. `0` for failures found before any restart.
     var restartAttempts: Int = 0
+    /// Set when `cause == .otherHostRunning`: what is known of the Host that holds the support folder.
+    var otherHost: PickyHostHolder?
+
+    static func otherHostRunning(_ holder: PickyHostHolder?) -> PickyDaemonTerminalFailure {
+        PickyDaemonTerminalFailure(
+            cause: .otherHostRunning,
+            message: "Another Picky's Host (pid \(holder?.pid.map { String($0) } ?? "unknown"), lifetime \(holder?.lifetime ?? "unknown"), build \(holder?.buildId ?? "unknown")) holds the application support folder, so this app's Host was not started.",
+            otherHost: holder
+        )
+    }
 
     /// Classifies a crash loop from what the last run reported (`lastFailureKind` is the
     /// launcher's diagnostics kind, for example `portConflict`).
@@ -56,6 +70,20 @@ struct PickyDaemonTerminalFailure: Equatable {
             return PickyDaemonTerminalFailure(
                 cause: .launchFailed,
                 message: "picky-agentd could not be launched after \(attempts) restart attempts. See the Picky agentd launcher log for the error.",
+                restartAttempts: attempts
+            )
+        }
+        if lastFailureKind == "hostNotReady" {
+            return PickyDaemonTerminalFailure(
+                cause: .launchFailed,
+                message: "The background picky-agentd Host did not answer after \(attempts) restart attempts. See agentd.stderr.log for the cause.",
+                restartAttempts: attempts
+            )
+        }
+        if lastFailureKind == "hostBuildMismatch" {
+            return PickyDaemonTerminalFailure(
+                cause: .launchFailed,
+                message: "The background picky-agentd Host that started runs another build than this app after \(attempts) restart attempts. Reinstall Picky.",
                 restartAttempts: attempts
             )
         }

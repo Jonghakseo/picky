@@ -67,6 +67,8 @@ final class PickyInboxStore: ObservableObject {
     private let environment: Environment
     private var lastRevision = -1
     private var sentOpened: Set<String> = []
+    /// "Opened" marks not answered yet, item id by command id: a refusal takes the item's mark back.
+    private var openCommands: [String: String] = [:]
     /// Commands whose answer carries the body of an item we asked for, by command id.
     private var loadCommands: [String: String] = [:]
     /// Commands whose refusal the user has no use for: the item was probably deleted from somewhere else meanwhile.
@@ -154,6 +156,7 @@ final class PickyInboxStore: ObservableObject {
         loadCommands = [:]
         quietCommands = []
         sentOpened = []
+        openCommands = [:]
         lastRevision = -1
         changeFailed = false
     }
@@ -175,7 +178,10 @@ final class PickyInboxStore: ObservableObject {
         changeFailed = false
         let known = Set(snapshot.items.map(\.id))
         loadedItems = loadedItems.filter { known.contains($0.key) }
-        sentOpened.formIntersection(known)
+        // A mark stands only while the Host still shows the item new. Once it is not (opened, or put back on the schedule
+        // with "remind me again"), its next arrival is new again and has to be opened again.
+        let stillNew = Set(snapshot.items.filter { $0.state == .new }.map(\.id))
+        sentOpened.formIntersection(stillNew)
         if let pending = pendingRemoval, !known.contains(pending.id) { cancelPendingRemoval() }
         loadBodyIfNeeded()
     }
@@ -185,6 +191,7 @@ final class PickyInboxStore: ObservableObject {
             loadedItems[item.id] = item
         }
         loadCommands[result.commandId] = nil
+        openCommands[result.commandId] = nil
         quietCommands.remove(result.commandId)
     }
 
@@ -193,6 +200,7 @@ final class PickyInboxStore: ObservableObject {
         guard PickyInboxCommandID.owns(commandID), let commandID else { return false }
         environment.log("inbox command refused code=\(code) command=\(commandID)")
         loadCommands[commandID] = nil
+        if let id = openCommands.removeValue(forKey: commandID) { sentOpened.remove(id) }
         if quietCommands.remove(commandID) == nil { changeFailed = true }
         return true
     }
@@ -206,7 +214,11 @@ final class PickyInboxStore: ObservableObject {
         if summary.state == .new, sentOpened.insert(id).inserted {
             let command = PickyCommandEnvelope.markInboxItemOpened(id)
             quietCommands.insert(command.id)
-            send(command, label: "mark opened")
+            openCommands[command.id] = id
+            send(command, label: "mark opened") { [weak self] in
+                self?.sentOpened.remove(id)
+                self?.openCommands[command.id] = nil
+            }
         }
         loadBodyIfNeeded()
     }
@@ -271,7 +283,7 @@ final class PickyInboxStore: ObservableObject {
 
     // MARK: - Sending
 
-    private func send(_ command: PickyCommandEnvelope, label: String) {
+    private func send(_ command: PickyCommandEnvelope, label: String, onFailure: (() -> Void)? = nil) {
         let previous = sendTail
         let work = Task { @MainActor [send = environment.send] in
             await previous.value
@@ -285,6 +297,7 @@ final class PickyInboxStore: ObservableObject {
                 guard let self else { return }
                 self.environment.log("inbox \(label) not sent: \(error)")
                 self.loadCommands[command.id] = nil
+                onFailure?()
                 if self.quietCommands.remove(command.id) == nil { self.changeFailed = true }
             }
         }

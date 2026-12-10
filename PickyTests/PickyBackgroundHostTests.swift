@@ -22,7 +22,11 @@ private final class FakeProcesses: PickyProcessProbing {
     /// Processes that end when they receive SIGTERM.
     var endOnTerm = true
 
+    /// Alive processes that are something else than a Host (a pid a crashed Host left, used by another program now).
+    var notHosts: Set<Int32> = []
+
     func isAlive(pid: Int32) -> Bool { alive.contains(pid) }
+    func isHostProcess(pid: Int32) -> Bool { alive.contains(pid) && !notHosts.contains(pid) }
     func signal(pid: Int32, _ signal: Int32) {
         signals.append((pid, signal))
         if signal == SIGKILL || (signal == SIGTERM && endOnTerm) { alive.remove(pid) }
@@ -68,9 +72,14 @@ private final class UnusedRunner: PickyProcessRunning {
     var terminationHandler: ((Int32) -> Void)?
     private(set) var launches = 0
     private(set) var terminations = 0
-    func launch(configuration: PickyAgentDaemonConfiguration, stdout: @escaping (Data) -> Void, stderr: @escaping (Data) -> Void) throws { launches += 1 }
+    func launch(configuration: PickyAgentDaemonConfiguration, stdout: @escaping (Data) -> Void, stderr: @escaping (Data) -> Void) throws {
+        launches += 1
+        self.stderr = stderr
+    }
+    private var stderr: ((Data) -> Void)?
     func terminate() { terminations += 1 }
     func exit(code: Int32) { terminationHandler?(code) }
+    func emitStderr(_ text: String) { stderr?(Data(text.utf8)) }
 }
 
 private struct NodeOnPath: PickyExecutableChecking {
@@ -111,9 +120,9 @@ private struct BackgroundFixture {
     }
 
     /// What a Host writes once it listens.
-    func writeRecord(pid: Int32, port: Int, token: String? = nil, build: String? = nil, mode: Int = 0o600) throws {
+    func writeRecord(pid: Int32, port: Int, token: String? = nil, build: String? = nil, lifetime: String = "background", mode: Int = 0o600) throws {
         let url = PickyHostConnectionRecord.url(appSupportRoot: root)
-        let json = #"{"protocolVersion":"x","url":"ws://127.0.0.1:\#(port)","token":"\#(token ?? self.token)","port":\#(port),"pid":\#(pid),"hostBuildId":"\#(build ?? appBuild)","hostLifetime":"background","hostRunId":"run-\#(pid)"}"#
+        let json = #"{"protocolVersion":"x","url":"ws://127.0.0.1:\#(port)","token":"\#(token ?? self.token)","port":\#(port),"pid":\#(pid),"hostBuildId":"\#(build ?? appBuild)","hostLifetime":"\#(lifetime)","hostRunId":"run-\#(pid)"}"#
         try json.write(to: url, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
     }
@@ -290,7 +299,7 @@ struct PickyHostLifetimeModeTests {
         #expect(decide(nil, status: nil) == .launch)
         #expect(decide(record, alive: false, status: same) == .launch)
         #expect(decide(record, status: same) == .attach)
-        #expect(decide(record, token: "other", status: nil) == .terminateUnreachable)
+        #expect(decide(record, token: "other", status: nil) == .otherPickysHost)
         #expect(decide(record, status: nil) == .launch)
         var other = same
         other.buildId = "b2"
@@ -444,6 +453,63 @@ struct PickyBackgroundHostLauncherTests {
         #expect(harness.launcher.terminalFailure?.message.contains("v20.1.0") == true)
     }
 
+    /// Another Picky's own Host (another token, a development build's child, for example) is never stopped by this app.
+    @Test func anotherPickysHostIsLeftRunningAndShownToTheUser() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        try fixture.writeRecord(pid: 900, port: 19100, token: "their-per-run-token", build: "dev", lifetime: "app")
+        harness.processes.alive = [900]
+
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state.isFailedToStart }
+        #expect(harness.launcher.terminalFailure?.cause == .otherHostRunning)
+        #expect(harness.launcher.terminalFailure?.otherHost?.lifetime == "app")
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(harness.processes.signals.isEmpty)
+        #expect(harness.querier.stopRequests.isEmpty)
+        #expect(harness.spawner.spawns.isEmpty)
+        let presentation = try #require(PickyDaemonHealthPresentation.make(
+            state: harness.launcher.state, terminalFailure: harness.launcher.terminalFailure, nodeSource: .bundled
+        ))
+        // That Host ends with its app: quitting that app, then trying again, is the way out.
+        #expect(presentation.primaryAction == .retry)
+        #expect(!presentation.allActions.contains(.stopOtherHostAndStart))
+    }
+
+    /// A crashed Host's file whose pid another program uses now holds nothing, and that program is not signalled.
+    @Test func aFileWhosePidIsNoHostNowIsTreatedAsNoHost() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        try fixture.writeRecord(pid: 901, port: 19100, token: "stale-token", lifetime: "app")
+        harness.processes.alive = [901]
+        harness.processes.notHosts = [901]
+        harness.hostStarts(port: 19101)
+
+        harness.launcher.start()
+        try await waitUntil { harness.launcher.state == .running }
+        #expect(harness.launcher.hostEndpoint == PickyHostEndpoint(port: 19101))
+        #expect(harness.processes.signals.isEmpty)
+        #expect(harness.processes.alive.contains(901))
+    }
+
+    /// Quitting while another build's Host is being replaced: that Host was asked to stop and finishes its own shutdown,
+    /// stopping its daemons, instead of being killed in the middle of it.
+    @Test func quittingDuringAReplacementDoesNotKillTheOldHost() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = Harness(fixture: fixture)
+        try fixture.writeRecord(pid: 600, port: 19100, build: "0.29.0+old")
+        harness.processes.alive = [600]
+        harness.processes.endOnTerm = false
+        harness.querier.statuses[19100] = fixture.status(pid: 600, build: "0.29.0+old")
+
+        harness.launcher.start()
+        try await waitUntil { harness.querier.stopRequests == [19100] }
+        harness.launcher.stopAndWaitForExit()
+        try await Task.sleep(nanoseconds: 600_000_000)
+        #expect(harness.processes.signals.isEmpty)
+        #expect(harness.spawner.spawns.isEmpty)
+    }
+
     @Test func beforeAnUpdateTheAttachedHostIsStopped() async throws {
         let fixture = try BackgroundFixture()
         let harness = Harness(fixture: fixture)
@@ -539,7 +605,7 @@ struct PickyAppChildNextToBackgroundHostTests {
         harness.launcher.start()
         #expect(harness.launcher.state.isFailedToStart)
         #expect(harness.launcher.terminalFailure?.cause == .otherHostRunning)
-        #expect(harness.launcher.terminalFailure?.otherHostBuildId == "0.31.0+release")
+        #expect(harness.launcher.terminalFailure?.otherHost?.buildId == "0.31.0+release")
         #expect(harness.runner.launches == 0)
         try await Task.sleep(nanoseconds: 50_000_000)
         #expect(harness.querier.stopRequests.isEmpty)
@@ -583,9 +649,58 @@ struct PickyAppChildNextToBackgroundHostTests {
         harness.runner.exit(code: PickyAppChildHostGuard.supportFolderBusyExitCode)
         try await waitUntil { harness.launcher.state.isFailedToStart }
         #expect(harness.launcher.terminalFailure?.cause == .otherHostRunning)
-        #expect(harness.launcher.terminalFailure?.otherHostPid == 801)
+        #expect(harness.launcher.terminalFailure?.otherHost?.pid == 801)
         try await Task.sleep(nanoseconds: 50_000_000)
         #expect(harness.runner.launches == 1)
+    }
+}
+
+extension PickyAppChildNextToBackgroundHostTests {
+    @Test func aFileLeftByACrashedHostDoesNotKeepThisAppsHostFromStarting() throws {
+        let fixture = try BackgroundFixture()
+        let harness = ChildHarness(fixture: fixture)
+        try fixture.writeRecord(pid: 802, port: 19100)
+        harness.processes.alive = [802]
+        harness.processes.notHosts = [802]
+
+        harness.launcher.start()
+        #expect(harness.launcher.state == .running)
+        #expect(harness.runner.launches == 1)
+    }
+
+    /// Two apps that both start their own Host: the other one's ends with that app, so it is not offered to be stopped.
+    @Test func anotherAppsOwnHostIsNamedFromTheMarkerAndNotOfferedToBeStopped() async throws {
+        let fixture = try BackgroundFixture()
+        let harness = ChildHarness(fixture: fixture)
+        harness.launcher.start()
+        harness.runner.emitStderr(#"picky-host-already-running {"pid":4321,"lifetime":"app"}"# + "\n")
+        try await Task.sleep(nanoseconds: 50_000_000)
+        harness.runner.exit(code: PickyAppChildHostGuard.supportFolderBusyExitCode)
+        try await waitUntil { harness.launcher.state.isFailedToStart }
+        #expect(harness.launcher.terminalFailure?.otherHost == PickyHostHolder(pid: 4321, lifetime: "app"))
+        let presentation = try #require(PickyDaemonHealthPresentation.make(
+            state: harness.launcher.state, terminalFailure: harness.launcher.terminalFailure, nodeSource: .bundled
+        ))
+        #expect(presentation.primaryAction == .retry)
+
+        harness.launcher.stopOtherHostAndStart()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(harness.runner.launches == 1)
+        #expect(harness.querier.stopRequests.isEmpty)
+    }
+}
+
+struct PickyHostProcessIdentityTests {
+    @Test func onlyTheHostEntryCountsAsAHost() throws {
+        #expect(PickyDarwinProcessProbe.isHostEntry("/Applications/Picky.app/Contents/Resources/agentd/dist/host/index.js"))
+        #expect(PickyDarwinProcessProbe.isHostEntry("src/host/index.ts"))
+        #expect(!PickyDarwinProcessProbe.isHostEntry("/Applications/Picky.app/Contents/Resources/agentd/dist/index.js"))
+        #expect(!PickyDarwinProcessProbe.isHostEntry("/tmp/host/index.json"))
+        // This test process: its arguments are readable, and it is no Host.
+        let arguments = try #require(PickyDarwinProcessProbe.arguments(of: getpid()))
+        #expect(!arguments.isEmpty)
+        #expect(!PickyDarwinProcessProbe().isHostProcess(pid: getpid()))
+        #expect(!PickyDarwinProcessProbe().isHostProcess(pid: 1))
     }
 }
 

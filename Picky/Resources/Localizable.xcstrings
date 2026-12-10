@@ -79140,6 +79140,38 @@
           }
         }
       }
+    },
+    "daemonHealth.otherApp.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Picky is running"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 Picky가 실행 중이에요"
+          }
+        }
+      }
+    },
+    "daemonHealth.otherApp.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Picky running on this Mac is using the local service, so this Picky couldn't start it. Quit that Picky, then try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에서 실행 중인 다른 Picky가 로컬 서비스를 쓰고 있어서 시작하지 못했어요. 그 Picky를 종료한 뒤 다시 시도해 주세요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

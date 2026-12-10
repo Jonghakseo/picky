@@ -195,7 +195,7 @@ struct PickyHostWork: Decodable, Equatable {
     static let none = PickyHostWork(runningPickles: 0, mainTurnRunning: false, runningTasks: 0)
 }
 
-/// The answer to `hostStatus`. Its shape is fixed across versions, like the command.
+/// The answer to `hostStatus` (`hostStatusReport` on the wire). Its shape is fixed across versions, like the command.
 struct PickyHostStatusEvent: Decodable, Equatable {
     var commandId: String
     /// Compared as an exact string with the app's own build id.
@@ -325,7 +325,7 @@ struct PickyHostEventEnvelope: Decodable, Equatable {
         case "allPickleDaemonsReleased": event = .allPickleDaemonsReleased(try PickyHostAllReleasedEvent(from: decoder))
         case "pickleDaemonList": event = .pickleDaemonList(try PickyHostDaemonListEvent(from: decoder))
         case "pickleDaemonExited": event = .pickleDaemonExited(try PickyHostDaemonExitedEvent(from: decoder))
-        case "hostStatus": event = .hostStatus(try PickyHostStatusEvent(from: decoder))
+        case "hostStatusReport": event = .hostStatus(try PickyHostStatusEvent(from: decoder))
         case "error": event = .error(try PickyHostErrorEvent(from: decoder))
         default: event = .unknown(type: type)
         }

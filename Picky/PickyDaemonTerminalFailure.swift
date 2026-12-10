@@ -36,16 +36,14 @@ struct PickyDaemonTerminalFailure: Equatable {
     var lastExitCode: Int32?
     /// Restarts attempted before giving up. `0` for failures found before any restart.
     var restartAttempts: Int = 0
-    /// Set when `cause == .otherHostRunning` and its connection file could be read: that Host's process and build.
-    var otherHostPid: Int32?
-    var otherHostBuildId: String?
+    /// Set when `cause == .otherHostRunning`: what is known of the Host that holds the support folder.
+    var otherHost: PickyHostHolder?
 
-    static func otherHostRunning(_ record: PickyHostConnectionRecord?) -> PickyDaemonTerminalFailure {
+    static func otherHostRunning(_ holder: PickyHostHolder?) -> PickyDaemonTerminalFailure {
         PickyDaemonTerminalFailure(
             cause: .otherHostRunning,
-            message: "Another Picky's background Host (pid \(record.map { String($0.pid) } ?? "unknown"), build \(record?.hostBuildId ?? "unknown")) holds the application support folder, so this app's Host was not started.",
-            otherHostPid: record?.pid,
-            otherHostBuildId: record?.hostBuildId
+            message: "Another Picky's Host (pid \(holder?.pid.map { String($0) } ?? "unknown"), lifetime \(holder?.lifetime ?? "unknown"), build \(holder?.buildId ?? "unknown")) holds the application support folder, so this app's Host was not started.",
+            otherHost: holder
         )
     }
 
@@ -87,7 +85,7 @@ struct PickyDaemonTerminalFailure: Equatable {
                 restartAttempts: attempts
             )
         }
-                let exitDetail = lastExitCode.map { " (last exit code \($0))" } ?? ""
+        let exitDetail = lastExitCode.map { " (last exit code \($0))" } ?? ""
         return PickyDaemonTerminalFailure(
             cause: .repeatedCrash,
             message: "picky-agentd kept exiting right after it started and was not restarted again after \(attempts) attempts\(exitDetail). See agentd.stderr.log for the cause.",

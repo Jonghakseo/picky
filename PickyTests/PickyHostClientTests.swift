@@ -148,7 +148,7 @@ struct PickyHostClientTests {
         try await waitUntil { socket.sent.count == 1 }
         let command = try #require(try socket.sentCommands().first)
         #expect(command.command == .hostStatus)
-        socket.deliver(HostJSON.event("hostStatus", #""commandId":"\#(command.id)","buildId":"0.30.0+abc","lifetime":"background","pid":4242,"runId":"run-1","retiring":false,"work":{"runningPickles":2,"mainTurnRunning":true,"runningTasks":1}"#))
+        socket.deliver(HostJSON.event("hostStatusReport", #""commandId":"\#(command.id)","buildId":"0.30.0+abc","lifetime":"background","pid":4242,"runId":"run-1","retiring":false,"work":{"runningPickles":2,"mainTurnRunning":true,"runningTasks":1}"#))
         let answer = try await status.value
         #expect(answer == PickyHostStatusEvent(
             commandId: command.id, buildId: "0.30.0+abc", lifetime: .background, pid: 4242, runId: "run-1",

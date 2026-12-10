@@ -779,10 +779,12 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     }
 
     /// The user confirmed stopping another Picky's background Host that kept this app's Host from starting: stop it (its
-    /// running Pickles stop with it), then start. Does nothing unless the launcher ended in that failure.
+    /// running Pickles stop with it), then start. Does nothing unless the launcher ended in that failure. Another app's own
+    /// Host is never stopped from here: that app would start it again, and quitting that app is the way out.
     func stopOtherHostAndStart() {
-        guard case .failedToStart = state, terminalFailure?.cause == .otherHostRunning, otherHostStopTask == nil else { return }
-        let record = runningBackgroundHost()
+        guard case .failedToStart = state, terminalFailure?.cause == .otherHostRunning,
+              terminalFailure?.otherHost?.isBackground == true, otherHostStopTask == nil else { return }
+        let record = runningHost().flatMap { PickyHostHolder($0).isBackground ? $0 : nil }
         pickyDaemonLog("stopping another background host pid=\(record.map { String($0.pid) } ?? "none")")
         terminalFailure = nil
         updateState(.starting)
@@ -796,14 +798,14 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         }
     }
 
-    private func runningBackgroundHost() -> PickyHostConnectionRecord? {
-        PickyAppChildHostGuard.runningBackgroundHost(appSupportRoot: configuration.appSupportRoot, fileManager: fileManager, processes: processProbe)
+    private func runningHost() -> PickyHostConnectionRecord? {
+        PickyAppChildHostGuard.runningHost(appSupportRoot: configuration.appSupportRoot, fileManager: fileManager, processes: processProbe)
     }
 
-    private func failBecauseAnotherHostRuns(_ record: PickyHostConnectionRecord?) {
+    private func failBecauseAnotherHostRuns(_ holder: PickyHostHolder?) {
         recordLastFailure(kind: "otherHostRunning")
-        pickyDaemonLog("another background host holds the support folder pid=\(record.map { String($0.pid) } ?? "unknown")")
-        failTerminally(.otherHostRunning(record))
+        pickyDaemonLog("another host holds the support folder pid=\(holder?.pid.map { String($0) } ?? "unknown") lifetime=\(holder?.lifetime ?? "unknown")")
+        failTerminally(.otherHostRunning(holder))
     }
 
     private func prepareForIntentionalStop() {
@@ -843,8 +845,8 @@ final class PickyAgentDaemonLauncher: ObservableObject {
             try fileManager.createDirectory(at: logDirectory, withIntermediateDirectories: true)
             try preflightConfiguration()
             // Never next to another Picky's background Host: stopping it would cut the user's running work.
-            if let other = runningBackgroundHost() {
-                failBecauseAnotherHostRuns(other)
+            if let other = runningHost() {
+                failBecauseAnotherHostRuns(PickyHostHolder(other))
                 return
             }
             // The runner reads pipes on a background queue. The relay is the only thing those
@@ -1000,6 +1002,8 @@ final class PickyAgentDaemonLauncher: ObservableObject {
                 if classifyBackgroundHostStderr(since: stderrOffset) { return }
                 updateState(.crashed(exitCode: exitCode))
                 scheduleRestart(afterExitCode: exitCode)
+            case .otherHostRunning(let record):
+                failBecauseAnotherHostRuns(PickyHostHolder(record))
             case .spawnFailed, .notReady, .buildMismatchAfterLaunch:
                 scheduleRestart(afterExitCode: -1)
             }
@@ -1060,7 +1064,9 @@ final class PickyAgentDaemonLauncher: ObservableObject {
         pickyDaemonLog("terminated exitCode=\(exitCode)")
         // Another Host came up between the check before the launch and the Host's own start: restarting finds it again.
         if exitCode == PickyAppChildHostGuard.supportFolderBusyExitCode {
-            failBecauseAnotherHostRuns(runningBackgroundHost())
+            failBecauseAnotherHostRuns(
+                PickyAppChildHostGuard.holder(fromStderr: stderrDiagnosticBuffer) ?? runningHost().map(PickyHostHolder.init)
+            )
             return
         }
         if let terminalLaunchFailureMessage {

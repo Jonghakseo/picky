@@ -141,14 +141,27 @@ struct PickyDaemonHealthPresentation: Equatable {
             )
         case .otherHostRunning:
             // Never retried on its own: the other Host runs the user's Pickles, so only the user decides to stop it.
+            let holder = failure.otherHost
+            let technicalDetail = join(
+                holder?.buildId.map { L10n.t("daemonHealth.meta.hostBuild", $0) },
+                holder?.pid.map { L10n.t("daemonHealth.meta.pid", String($0)) }
+            )
+            guard holder?.isBackground == true else {
+                // Another app's own Host ends with that app; stopping it here would only have that app start it again.
+                return PickyDaemonHealthPresentation(
+                    kind: .failed,
+                    title: L10n.t("daemonHealth.otherApp.title"),
+                    detail: L10n.t("daemonHealth.otherApp.detail"),
+                    technicalDetail: technicalDetail,
+                    primaryAction: .retry,
+                    secondaryActions: [.viewLogs]
+                )
+            }
             return PickyDaemonHealthPresentation(
                 kind: .failed,
                 title: L10n.t("daemonHealth.otherHost.title"),
                 detail: L10n.t("daemonHealth.otherHost.detail"),
-                technicalDetail: join(
-                    failure.otherHostBuildId.map { L10n.t("daemonHealth.meta.hostBuild", $0) },
-                    failure.otherHostPid.map { L10n.t("daemonHealth.meta.pid", String($0)) }
-                ),
+                technicalDetail: technicalDetail,
                 primaryAction: .stopOtherHostAndStart,
                 secondaryActions: [.viewLogs]
             )

@@ -57,10 +57,17 @@ enum PickyHostConnectionRecordReader {
     }
 }
 
-/// Whether a process still exists. A seam so tests decide which Host is alive.
+/// Whether a process still exists, and whether it is a Host. A seam so tests decide which Host is alive.
 protocol PickyProcessProbing {
     func isAlive(pid: Int32) -> Bool
+    /// The process runs the Host's entry (`.../host/index.js` or `.ts`). A connection file a crashed Host left names a pid that another
+    /// process may use now; nothing is decided, and nothing is signalled, on the pid alone.
+    func isHostProcess(pid: Int32) -> Bool
     func signal(pid: Int32, _ signal: Int32)
+}
+
+extension PickyProcessProbing {
+    func isRunningHost(pid: Int32) -> Bool { isAlive(pid: pid) && isHostProcess(pid: pid) }
 }
 
 struct PickyDarwinProcessProbe: PickyProcessProbing {
@@ -70,8 +77,42 @@ struct PickyDarwinProcessProbe: PickyProcessProbing {
         return Darwin.kill(pid, 0) == 0 || errno == EPERM
     }
 
+    /// Reads the process's arguments (`KERN_PROCARGS2`), which only works for this user's processes: another user's is never a Host
+    /// of this app. The same rule as agentd's `isHostProcess`.
+    func isHostProcess(pid: Int32) -> Bool {
+        guard let arguments = Self.arguments(of: pid) else { return false }
+        return arguments.dropFirst().contains { Self.isHostEntry($0) }
+    }
+
     func signal(pid: Int32, _ signal: Int32) {
         guard pid > 0 else { return }
         _ = Darwin.kill(pid, signal)
+    }
+
+    static func isHostEntry(_ argument: String) -> Bool {
+        argument.range(of: #"[/\\]host[/\\]index\.(js|ts)$"#, options: .regularExpression) != nil
+    }
+
+    /// argv of `pid`: `KERN_PROCARGS2` is argc, the executable path, padding, then argc strings (and the environment after them).
+    static func arguments(of pid: Int32) -> [String]? {
+        guard pid > 0 else { return nil }
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
+        let argc = buffer.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) }
+        var index = MemoryLayout<Int32>.size
+        // The executable path, then the NUL padding before argv[0].
+        while index < size, buffer[index] != 0 { index += 1 }
+        while index < size, buffer[index] == 0 { index += 1 }
+        var arguments: [String] = []
+        while index < size, arguments.count < argc {
+            let start = index
+            while index < size, buffer[index] != 0 { index += 1 }
+            arguments.append(String(decoding: buffer[start..<index], as: UTF8.self))
+            index += 1
+        }
+        return arguments
     }
 }

@@ -9,6 +9,10 @@
  * `{ value: { allow: "allow" } }` for Gmail, and `{ cancelled: true }` (a denial) for "Don't allow".
  * An unknown code, or a known code whose question is not the one radio question it should be, returns
  * undefined and the messenger points to the Mac as before.
+ *
+ * Two things differ from the Mac on purpose: a Vault approval offers no "Always allow" here (that stays a
+ * choice made at the Mac), and the whole message goes out as plain text, because the item, the target,
+ * and the Gmail fields come from the agent or a web page and must not turn into links or formatting.
  */
 import type { PickyExtensionUiRequest } from "../../protocol.js";
 import type { MessengerLanguage } from "./copy.js";
@@ -24,6 +28,9 @@ export interface MessengerConfirmation {
   /** A line under the question, such as the time limit. */
   note?: string;
 }
+
+/** The Vault scope the messenger never offers (decision in docs/remote-messenger-plan.md, "질문 브리지"). */
+const MAC_ONLY_SCOPE = "always";
 
 const ko = {
   allow: "허용",
@@ -60,6 +67,7 @@ const ko = {
   scopeOnce: "이번만 허용",
   scopeSession: "이 대화에서 허용",
   scopeAlways: "항상 허용",
+  alwaysOnMac: "항상 허용은 Mac에서 할 수 있어요.",
   deadline: (seconds: number) => `답이 없으면 ${seconds}초 뒤 거절돼요.`,
 };
 
@@ -100,6 +108,7 @@ const en: ConfirmationCopy = {
   scopeOnce: "Allow once",
   scopeSession: "Allow in this conversation",
   scopeAlways: "Always allow",
+  alwaysOnMac: "You can choose Always allow on the Mac.",
   deadline: (seconds) => `Denied if there's no answer within ${seconds} seconds.`,
 };
 
@@ -113,11 +122,17 @@ export function messengerConfirmation(request: PickyExtensionUiRequest, language
   if (presentation.code === "vaultUseApproval") {
     if (question.id !== "scope") return undefined;
     const { title, detail } = vaultText(presentation.params, copy);
-    const options = question.options.map((option) => ({ ...option, label: scopeLabel(option.value, copy) ?? option.label }));
+    const offered = question.options.filter((option) => option.value !== MAC_ONLY_SCOPE);
+    if (offered.length === 0) return undefined;
+    const options = offered.map((option) => ({ ...option, label: scopeLabel(option.value, copy) ?? option.label }));
+    const notes = [
+      ...(offered.length < question.options.length ? [copy.alwaysOnMac] : []),
+      ...(presentation.params.timeoutSeconds !== undefined ? [copy.deadline(presentation.params.timeoutSeconds)] : []),
+    ];
     return {
       request: { ...request, title, description: detail, questions: [{ ...question, prompt: title, options }] },
       skipLabel: copy.deny,
-      ...(presentation.params.timeoutSeconds !== undefined ? { note: copy.deadline(presentation.params.timeoutSeconds) } : {}),
+      ...(notes.length > 0 ? { note: notes.join("\n") } : {}),
     };
   }
   if (question.id !== "allow") return undefined;

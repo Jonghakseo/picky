@@ -71,6 +71,8 @@ export interface QuestionDisplay {
   skipLabel?: string | false;
   /** A line under the instruction. */
   note?: string;
+  /** Sends the question as plain text, so nothing in it becomes a link or formatting (Picky's own confirmations). */
+  plain?: boolean;
 }
 
 /** The session for `request` in `language`: Picky's own confirmations get their messenger wording first. */
@@ -81,6 +83,7 @@ export function questionSession(request: PickyExtensionUiRequest, serial: number
   return new QuestionSession(confirmation.request, serial, copy, {
     skipLabel: confirmation.skipLabel ?? false,
     ...(confirmation.note ? { note: confirmation.note } : {}),
+    plain: true,
   });
 }
 
@@ -114,7 +117,7 @@ export class QuestionSession {
 
   /** The current step as a message. */
   render(): MessengerOutbound {
-    return { text: this.lines().join("\n\n"), format: "markdown", buttons: this.buttons() };
+    return { text: this.lines().join("\n\n"), format: this.display.plain ? "plain" : "markdown", buttons: this.buttons() };
   }
 
   private currentFormQuestion(): FormQuestion | undefined {

@@ -45,7 +45,7 @@ import type { CommandContext } from "./command-executor.js";
 import type { FileReferenceSource } from "./file-references.js";
 import { GATEWAY_LOOPBACK_HOST, type GatewayConfig } from "./config.js";
 import type { PushFetch } from "./push/sender.js";
-import type { InboxItem } from "../domain/inbox.js";
+import type { InboxItemSummary } from "../domain/inbox.js";
 import type { Alarm } from "../features/alarms/schema.js";
 
 export const ROOM_REBUILD_DEBOUNCE_MS = 150;
@@ -613,7 +613,7 @@ export class GatewayCore {
       },
       onSessionsChanged: () => this.scheduleRoomRebuild(),
       onMainEvent: (event: { type: string; [key: string]: unknown }) => this.handleMainEvent(event),
-      onInboxArrival: (item: InboxItem) => this.messenger.notifyInboxArrival(item),
+      onInboxArrival: (item: InboxItemSummary) => this.messenger.notifyInboxArrival(item),
       onAlarms: (alarms: readonly Alarm[]) => this.messenger.notifyAlarms(alarms),
       onAutoRetry: (sessionId: string, retry: RemoteAutoRetry | undefined) => {
         for (const client of this.clients) {

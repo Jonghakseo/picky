@@ -79144,13 +79144,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue the main conversation through a Telegram bot and get Pickle notifications. It uses only outgoing connections from the Mac, so there's no address to set up."
+            "value": "Continue the main conversation through a Telegram bot and get notifications. It uses only outgoing connections from the Mac, so there's no address to set up."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Telegram 봇으로 메인 대화를 이어가고 피클 알림을 받아요. Mac에서 밖으로 나가는 연결만 써서 접속 방법을 설정하지 않아도 돼요."
+            "value": "Telegram 봇으로 메인 대화를 이어가고 알림을 받아요. Mac에서 밖으로 나가는 연결만 써서 접속 방법을 설정하지 않아도 돼요."
           }
         }
       }
@@ -79768,13 +79768,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle notifications"
+            "value": "Telegram notifications"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클 알림"
+            "value": "Telegram 알림"
           }
         }
       }
@@ -79784,13 +79784,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tells you in Telegram when a Pickle finishes, stops, or waits for an answer."
+            "value": "Tells you in Telegram when a Pickle finishes, stops, or waits for an answer, and when an inbox item or an alarm arrives. Only titles are sent, not what's inside."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클이 끝나거나, 멈추거나, 답을 기다리면 Telegram으로 알려요."
+            "value": "피클이 끝나거나 멈추거나 답을 기다릴 때, 수신함 항목이나 알람이 올 때 Telegram으로 알려요. 내용은 빼고 제목만 보내요."
           }
         }
       }
@@ -80063,6 +80063,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "새 대화를 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.replaceBot.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the Telegram bot?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 봇을 바꿀까요?"
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.replaceBot.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky will use the bot of the new token instead of the current one. If it's a different bot, the connected Telegram account is disconnected, and you connect it again in the new bot.\n\nThe account you approve there uses Picky with the same permissions as typing on the Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 봇 대신 새 토큰의 봇을 써요. 다른 봇이면 연결된 Telegram 계정이 끊기고, 새 봇에서 다시 연결해야 해요.\n\n새 봇에서 승인한 계정은 Mac에서 직접 입력할 때와 같은 권한으로 Picky를 써요."
+          }
+        }
+      }
+    },
+    "settings.remote.telegram.replaceBot.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꾸기"
           }
         }
       }

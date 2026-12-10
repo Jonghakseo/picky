@@ -46,7 +46,7 @@ describe("the CLI's app control through the Host", () => {
     const connecting = cli.requestRaw({ type: "runAppControl", action: "messengerConnect", messenger: { channel: "telegram", tokenFromClipboard: true } });
     const askedConnect = await app.waitFor((frame) => frame.type === "appControlRequested", messengerFrom, 30_000);
     expect(askedConnect).toMatchObject({ action: "messengerConnect", messenger: { channel: "telegram", tokenFromClipboard: true } });
-    const snapshot = { channel: "telegram", enabled: true, tokenSaved: true, state: "awaitingOwner", ownerLink: { url: "https://t.me/my_picky_bot?start=pk_x", expiresAt: "2026-12-10T09:32:00.000Z" } };
+    const snapshot = { channel: "telegram", enabled: true, tokenSaved: true, state: "awaitingOwner", ownerLink: { expiresAt: "2026-12-10T09:32:00.000Z", openedOnMac: false } };
     app.fire({ type: "completeAppControl", requestId: askedConnect.requestId, messenger: snapshot });
     expect(await connecting).toMatchObject({ type: "appControlResult", action: "messengerConnect", handledBy: "app", messenger: snapshot });
   }, 300_000);

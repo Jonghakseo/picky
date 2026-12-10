@@ -78,6 +78,8 @@ nonisolated struct PickyAppControlMessengerRequest: Decodable, Equatable {
     let token: String?
     /// Read the bot token from the Mac's clipboard, so it never passes through the CLI's arguments.
     let tokenFromClipboard: Bool?
+    /// Only on `messengerConnect` and `messengerOwnerLink`: also open the owner link in Telegram on this Mac.
+    var openLinkOnMac: Bool? = nil
 }
 
 /// The channel as the Hub's Telegram row shows it: the setting, the Keychain, and the gateway's last report.
@@ -103,9 +105,11 @@ nonisolated struct PickyAppControlMessengerSnapshot: Codable, Equatable {
         var retryAt: Date?
     }
 
+    /// The link itself never leaves the app: the Hub shows it as a QR code, and the CLI hears only
+    /// until when it is good and whether it was also opened in Telegram on this Mac.
     nonisolated struct OwnerLink: Codable, Equatable {
-        var url: String
         var expiresAt: Date
+        var openedOnMac: Bool
     }
 
     var channel: String

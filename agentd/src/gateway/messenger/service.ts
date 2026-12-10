@@ -5,7 +5,7 @@
  * Adding Slack means one more entry in `ADAPTER_FACTORIES` (and in the hub
  * protocol's channel list); nothing here changes per platform.
  */
-import type { InboxItem } from "../../domain/inbox.js";
+import type { InboxItemSummary } from "../../domain/inbox.js";
 import type { Alarm } from "../../features/alarms/schema.js";
 import type { HubRequest, MessengerApprovalResult, MessengerChannelStatus, MessengerOwnerLinkAnswer } from "../../remote/hub-protocol.js";
 import type { PickyExtensionUiRequest } from "../../protocol.js";
@@ -111,7 +111,7 @@ export class MessengerService {
     for (const channel of this.channels.values()) channel.connectionChanged(connected);
   }
 
-  notifyInboxArrival(item: InboxItem): void {
+  notifyInboxArrival(item: InboxItemSummary): void {
     for (const channel of this.channels.values()) void channel.notifyInboxArrival(item);
   }
 

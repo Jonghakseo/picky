@@ -109,9 +109,9 @@ final class PickyRemoteAccessController: ObservableObject {
     /// Why the last owner link request got no link.
     @Published private(set) var telegramOwnerLinkUnavailable: PickyRemoteMessengerOwnerLinkUnavailable?
     @Published private(set) var isRequestingTelegramOwnerLink = false
-    /// Set while `picky telegram-connect` waits for the user to turn Telegram on in the Hub;
-    /// the Telegram row shows its turn-on confirmation for it.
-    @Published private(set) var telegramEnableRequest: UUID?
+    /// Set while `picky telegram-connect` waits for the user to turn Telegram on, or to replace its bot,
+    /// in the Hub; the Telegram row shows the matching confirmation for it.
+    @Published private(set) var telegramEnableRequest: PickyTelegramConfirmationRequest?
 
     let macName: String
 
@@ -138,6 +138,8 @@ final class PickyRemoteAccessController: ObservableObject {
     private var ownerLinkExpiry: Task<Void, Never>?
     private var telegramEnableContinuation: CheckedContinuation<PickyTelegramEnableAnswer, Never>?
     private var telegramEnableTimeout: Task<Void, Never>?
+    /// The bot token `picky telegram-connect` brought, saved only once the user confirms. A secret: never logged.
+    private var telegramPendingToken: String?
     /// The Hub's Telegram switch, written the way the switch itself writes it (`PickyApp` wires
     /// the Hub's settings model), so the Hub never shows a stale value. Nil: the CLI cannot turn it on or off.
     let setTelegramEnabled: ((Bool) -> Void)?
@@ -581,6 +583,11 @@ final class PickyRemoteAccessController: ObservableObject {
         return true
     }
 
+    /// Whether `token` is the bot token already in the Keychain, without handing the saved value out.
+    func isSavedTelegramToken(_ token: String) -> Bool {
+        secretStore.secret(for: .telegramBotToken) == token
+    }
+
     func removeTelegramToken() {
         clearTelegramOwnerLink()
         secretStore.setSecret("", for: .telegramBotToken)
@@ -629,9 +636,12 @@ final class PickyRemoteAccessController: ObservableObject {
     }
 
     /// Opens the owner link here, for Telegram Desktop on this Mac (or the browser, which hands it to Telegram).
-    func openTelegramOwnerLinkOnThisMac() {
-        guard let link = telegramOwnerLink, let url = URL(string: link.url), url.scheme == "https", url.host == "t.me" else { return }
+    /// Only a `https://t.me/` link is opened; false when there was none to open.
+    @discardableResult
+    func openTelegramOwnerLinkOnThisMac() -> Bool {
+        guard let link = telegramOwnerLink, let url = URL(string: link.url), url.scheme == "https", url.host == "t.me" else { return false }
         openURL(url)
+        return true
     }
 
     private func finishRequestingOwnerLink() {
@@ -659,14 +669,19 @@ final class PickyRemoteAccessController: ObservableObject {
 
     // MARK: - Turning Telegram on for the CLI
 
-    /// Shows the Telegram row's turn-on confirmation for `picky telegram-connect` and waits for the answer.
-    /// Only one request waits at a time; a second gets `nil`.
-    func askToTurnOnTelegram(timeout: Duration) async -> PickyTelegramEnableAnswer? {
-        if settings.telegram.enabled { return .confirmed }
+    /// Shows the Telegram row's confirmation for `picky telegram-connect` and waits for the answer.
+    /// `token`, when given, is saved to the Keychain only after the user confirms; a decline or no answer
+    /// leaves the saved token and the settings as they were. Only one request waits at a time; a second gets `nil`.
+    func askToConfirmTelegram(
+        _ kind: PickyTelegramConfirmationRequest.Kind,
+        token: String?,
+        timeout: Duration
+    ) async -> PickyTelegramEnableAnswer? {
         guard telegramEnableRequest == nil else { return nil }
         return await withCheckedContinuation { continuation in
             telegramEnableContinuation = continuation
-            telegramEnableRequest = UUID()
+            telegramPendingToken = token
+            telegramEnableRequest = PickyTelegramConfirmationRequest(id: UUID(), kind: kind)
             telegramEnableTimeout = Task { [weak self] in
                 try? await Task.sleep(for: timeout)
                 guard !Task.isCancelled else { return }
@@ -675,16 +690,26 @@ final class PickyRemoteAccessController: ObservableObject {
         }
     }
 
-    /// The confirmation's answer. Turning on writes the switch the way the switch does.
+    /// The confirmation's answer. Confirming saves the token that came with the request, then
+    /// turning on writes the switch the way the switch does.
     func answerTelegramEnableRequest(confirmed: Bool) {
-        guard telegramEnableRequest != nil else { return }
-        if confirmed { setTelegramEnabled?(true) }
-        finishTelegramEnableRequest(confirmed ? .confirmed : .declined)
+        guard let request = telegramEnableRequest else { return }
+        guard confirmed else {
+            finishTelegramEnableRequest(.declined)
+            return
+        }
+        if let token = telegramPendingToken, !saveTelegramToken(token) {
+            finishTelegramEnableRequest(.saveFailed)
+            return
+        }
+        if request.kind == .turnOn { setTelegramEnabled?(true) }
+        finishTelegramEnableRequest(.confirmed)
     }
 
     private func finishTelegramEnableRequest(_ answer: PickyTelegramEnableAnswer) {
         guard let continuation = telegramEnableContinuation else { return }
         telegramEnableContinuation = nil
+        telegramPendingToken = nil
         telegramEnableRequest = nil
         telegramEnableTimeout?.cancel()
         telegramEnableTimeout = nil

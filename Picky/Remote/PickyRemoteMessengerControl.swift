@@ -4,19 +4,34 @@
 //
 //  `picky telegram-*` as the app runs it (docs/remote-messenger-plan.md,
 //  decision 14): the same steps as the Telegram row of Hub > Remote access.
-//  Consent stays on the Mac: turning Telegram on still needs the user to
-//  confirm the row's own dialog in the Hub. The bot token is a secret here as
+//  Consent stays on the Mac: turning Telegram on, or replacing its bot, needs
+//  the user to confirm a dialog in the Hub. The bot token is a secret here as
 //  everywhere: it goes to the Keychain and the hub socket, never to a log or
-//  an error message.
+//  an error message. The owner link stays in the app too: the CLI hears only
+//  until when it is good, so it never reaches a model.
 //
 
 import Foundation
 
-/// How the turn-on confirmation asked for by `picky telegram-connect` ended.
+/// What `picky telegram-connect` asks the user to confirm in the Hub: turning Telegram on, or, while it is
+/// on, replacing its bot with the one of a new token (docs/remote-messenger-plan.md, decision 14).
+struct PickyTelegramConfirmationRequest: Equatable {
+    enum Kind: Equatable {
+        case turnOn
+        case replaceBot
+    }
+
+    let id: UUID
+    let kind: Kind
+}
+
+/// How the confirmation asked for by `picky telegram-connect` ended.
 enum PickyTelegramEnableAnswer: Equatable {
     case confirmed
     case declined
     case timedOut
+    /// Confirmed, but the Keychain refused the token; nothing else changed.
+    case saveFailed
 }
 
 /// How long each step of a CLI messenger action waits. The daemon gives `messengerConnect`
@@ -49,8 +64,8 @@ extension PickyRemoteAccessController {
         switch operation {
         case .status:
             return .success(telegramControlSnapshot())
-        case .ownerLink:
-            return .success(telegramControlSnapshot(ownerLink: await fetchTelegramOwnerLink()))
+        case .ownerLink(let openLinkOnMac):
+            return .success(await telegramOwnerLinkSnapshot(openLinkOnMac: openLinkOnMac))
         case .off:
             guard let setTelegramEnabled else { return .failure(PickyAppControlFailure.messengerUnavailable) }
             if settings.telegram.enabled {
@@ -58,14 +73,15 @@ extension PickyRemoteAccessController {
                 await waitForMessenger(messengerControlTimeouts.settings) { !$0.settings.telegram.enabled }
             }
             return .success(telegramControlSnapshot())
-        case .connect(let token, let fromClipboard):
-            return await connectTelegram(token: token, fromClipboard: fromClipboard)
+        case .connect(let token, let fromClipboard, let openLinkOnMac):
+            return await connectTelegram(token: token, fromClipboard: fromClipboard, openLinkOnMac: openLinkOnMac)
         }
     }
 
     private func connectTelegram(
         token given: String?,
-        fromClipboard: Bool
+        fromClipboard: Bool,
+        openLinkOnMac: Bool
     ) async -> Result<PickyAppControlMessengerSnapshot, PickyAppControlFailure> {
         let token: String?
         if let given {
@@ -90,30 +106,40 @@ extension PickyRemoteAccessController {
                 ))
             }
         }
-        if let token, !saveTelegramToken(token) {
-            return .failure(PickyAppControlFailure(
-                code: "MESSENGER_TOKEN_SAVE_FAILED",
-                message: "Picky could not save the token in the Keychain. Try again."
-            ))
-        }
 
+        // Every change the CLI makes waits for a click on the Mac: turning Telegram on, and while it is on,
+        // a token other than the saved one. The token reaches the Keychain only once the user confirms.
+        let confirmation: PickyTelegramConfirmationRequest.Kind?
         if !settings.telegram.enabled {
             guard setTelegramEnabled != nil else { return .failure(PickyAppControlFailure.messengerUnavailable) }
+            confirmation = .turnOn
+        } else if let token, !isSavedTelegramToken(token) {
+            confirmation = .replaceBot
+        } else {
+            confirmation = nil
+        }
+        if let confirmation {
             showRemoteAccessPage()
-            switch await askToTurnOnTelegram(timeout: messengerControlTimeouts.confirmation) {
+            let subject = confirmation == .turnOn ? "turn Telegram on" : "replace the Telegram bot"
+            switch await askToConfirmTelegram(confirmation, token: token, timeout: messengerControlTimeouts.confirmation) {
             case .confirmed:
                 break
             case .declined:
-                return .failure(PickyAppControlFailure(code: "MESSENGER_NOT_CONFIRMED", message: "The user did not turn Telegram on."))
+                return .failure(PickyAppControlFailure(code: "MESSENGER_NOT_CONFIRMED", message: "The user did not \(subject)."))
             case .timedOut:
                 return .failure(PickyAppControlFailure(
                     code: "MESSENGER_CONFIRM_TIMEOUT",
-                    message: "Nobody answered the Turn on Telegram dialog in Picky's Hub within 5 minutes."
+                    message: "Nobody answered the Telegram confirmation in Picky's Hub within 5 minutes, so Picky did not \(subject)."
+                ))
+            case .saveFailed:
+                return .failure(PickyAppControlFailure(
+                    code: "MESSENGER_TOKEN_SAVE_FAILED",
+                    message: "Picky could not save the token in the Keychain. Try again."
                 ))
             case nil:
                 return .failure(PickyAppControlFailure(
                     code: "MESSENGER_BUSY",
-                    message: "Picky is already waiting for the user to turn Telegram on."
+                    message: "Picky is already waiting for the user to confirm Telegram in the Hub."
                 ))
             }
         }
@@ -123,7 +149,16 @@ extension PickyRemoteAccessController {
             [.awaitingOwner, .connected, .failed].contains($0.telegramControlSnapshot().state)
         }
         guard telegramControlSnapshot().state == .awaitingOwner else { return .success(telegramControlSnapshot()) }
-        return .success(telegramControlSnapshot(ownerLink: await fetchTelegramOwnerLink()))
+        return .success(await telegramOwnerLinkSnapshot(openLinkOnMac: openLinkOnMac))
+    }
+
+    /// Asks the gateway for an owner link and shows it where it may be read: the Hub's Telegram row (as a QR
+    /// code) and, when asked, Telegram on this Mac. The snapshot says only until when it is good.
+    private func telegramOwnerLinkSnapshot(openLinkOnMac: Bool) async -> PickyAppControlMessengerSnapshot {
+        guard let link = await fetchTelegramOwnerLink() else { return telegramControlSnapshot() }
+        showRemoteAccessPage()
+        let openedOnMac = openLinkOnMac && openTelegramOwnerLinkOnThisMac()
+        return telegramControlSnapshot(ownerLink: link, openedOnMac: openedOnMac)
     }
 
     /// A fresh owner link, or nil when the gateway made none (the snapshot's state says why).
@@ -144,7 +179,10 @@ extension PickyRemoteAccessController {
 
     /// The channel as the Hub's Telegram row reads it. With no gateway report yet, the state is the
     /// one the settings and the Keychain imply. `ownerLink` is attached only while the bot waits for its owner.
-    func telegramControlSnapshot(ownerLink: PickyRemoteMessengerOwnerLink? = nil) -> PickyAppControlMessengerSnapshot {
+    func telegramControlSnapshot(
+        ownerLink: PickyRemoteMessengerOwnerLink? = nil,
+        openedOnMac: Bool = false
+    ) -> PickyAppControlMessengerSnapshot {
         let enabled = settings.telegram.enabled
         let status = telegramStatus
         var snapshot = PickyAppControlMessengerSnapshot(
@@ -186,7 +224,7 @@ extension PickyRemoteAccessController {
             }
         }
         if snapshot.state == .awaitingOwner, let ownerLink, ownerLink.expiresAt > Date() {
-            snapshot.ownerLink = PickyAppControlMessengerSnapshot.OwnerLink(url: ownerLink.url, expiresAt: ownerLink.expiresAt)
+            snapshot.ownerLink = PickyAppControlMessengerSnapshot.OwnerLink(expiresAt: ownerLink.expiresAt, openedOnMac: openedOnMac)
         }
         return snapshot
     }

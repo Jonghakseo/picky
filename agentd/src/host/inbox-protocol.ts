@@ -9,11 +9,16 @@ import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContext
  * after every change, and `inboxItemArrived` when an item reaches the mailbox. The Host removes the capability name before it passes
  * the registration on.
  *
+ * A client that names `inboxArrivals` instead (the gateway, which forwards arrivals to a messenger) is sent only `inboxItemArrived`
+ * for items that arrive while it is registered: no snapshot, and no replay of what arrived while the app was away, which stays for
+ * the app. It does not count as the app for holding arrivals.
+ *
  * Agents do not use these commands: their tools run inside the daemon that owns the session and reach the Host over its own link
  * (`inboxRequested`, see `completion-links.ts`), so their source needs no proof.
  */
 
 export const INBOX_CAPABILITY = "inbox";
+export const INBOX_ARRIVALS_CAPABILITY = "inboxArrivals";
 
 export {
   InboxAttachmentSchema,

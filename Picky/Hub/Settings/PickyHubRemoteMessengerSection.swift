@@ -165,23 +165,38 @@ private struct PickyHubRemoteTelegramCard: View {
         }
     }
 
-    /// `picky telegram-connect` asks the user here, with the same dialog the switch shows.
-    private func followEnableRequest(_ request: UUID?) {
-        guard request != nil else {
+    /// `picky telegram-connect` asks the user here: turning on with the same dialog the switch shows,
+    /// replacing the bot of a channel that is on with its own.
+    private func followEnableRequest(_ request: PickyTelegramConfirmationRequest?) {
+        guard let request else {
             modalHost.dismiss(ifPresenting: enableRequestPresentation)
             enableRequestPresentation = nil
             return
         }
         guard enableRequestPresentation == nil || modalHost.presentationID != enableRequestPresentation else { return }
+        let copy: (title: String, message: String, action: String) = switch request.kind {
+        case .turnOn:
+            (
+                L10n.t("settings.remote.telegram.confirm.title"),
+                L10n.t("settings.remote.telegram.confirm.message"),
+                "settings.remote.telegram.confirm.action"
+            )
+        case .replaceBot:
+            (
+                L10n.t("settings.remote.telegram.replaceBot.title"),
+                L10n.t("settings.remote.telegram.replaceBot.message"),
+                "settings.remote.telegram.replaceBot.action"
+            )
+        }
         enableRequestPresentation = modalHost.present(
             width: 460,
-            accessibilityLabel: L10n.t("settings.remote.telegram.confirm.title"),
+            accessibilityLabel: copy.title,
             onDismiss: { controller.answerTelegramEnableRequest(confirmed: false) }
         ) {
             PickyHubConfirmDialog(
-                title: L10n.t("settings.remote.telegram.confirm.title"),
-                message: L10n.t("settings.remote.telegram.confirm.message"),
-                confirmTitle: "settings.remote.telegram.confirm.action",
+                title: copy.title,
+                message: copy.message,
+                confirmTitle: copy.action,
                 confirmRole: .primary,
                 onCancel: {
                     controller.answerTelegramEnableRequest(confirmed: false)

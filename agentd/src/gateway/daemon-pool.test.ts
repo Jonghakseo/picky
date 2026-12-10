@@ -11,6 +11,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { PickyAgentSession } from "../protocol.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
+import { InboxItemArrivedEventSchema } from "../host/inbox-protocol.js";
+import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { DaemonPool, type DaemonPoolListener } from "./daemon-pool.js";
 import { buildRoomList } from "./rooms.js";
 
@@ -20,7 +22,7 @@ interface FakeHost {
   sessions: Map<string, PickyAgentSession>;
   epoch: string;
   /** Commands the gateway sent, in order. */
-  commands: Array<{ id: string; type: string; sessionId?: string }>;
+  commands: Array<{ id: string; type: string; sessionId?: string; capabilities?: string[] }>;
   /** Overrides the id the next completion answers (default: the registration's id). */
   completeAs?: string;
   /** Marks the next completions partial, as a Host that could not hear from every daemon does. */
@@ -78,8 +80,8 @@ async function startFakeHost(sessions: PickyAgentSession[], epoch = "host-1"): P
   server.on("connection", (socket) => {
     socket.send(JSON.stringify({ type: "hello" }));
     socket.on("message", (data) => {
-      const message = JSON.parse(data.toString()) as { id: string; type: string; sessionId?: string; requestId?: string };
-      host.commands.push({ id: message.id, type: message.type, ...(message.sessionId ? { sessionId: message.sessionId } : {}) });
+      const message = JSON.parse(data.toString()) as { id: string; type: string; sessionId?: string; requestId?: string; capabilities?: string[] };
+      host.commands.push({ id: message.id, type: message.type, ...(message.sessionId ? { sessionId: message.sessionId } : {}), ...(message.capabilities ? { capabilities: message.capabilities } : {}) });
       if (host.failCommand?.type === message.type) {
         socket.send(JSON.stringify({ type: "error", commandId: message.id, code: host.failCommand.code, message: host.failCommand.message }));
         return;
@@ -125,6 +127,7 @@ function session(id: string, title: string, logs: string[] = []): PickyAgentSess
 }
 
 interface Recorder {
+  inboxArrivals: unknown[];
   resets: string[];
   autoRetries: Array<[string, unknown]>;
   sessionsChanged: number;
@@ -141,7 +144,9 @@ function listener(recorder: Recorder): DaemonPoolListener {
       recorder.sessionsChanged += 1;
     },
     onMainEvent: () => {},
-    onInboxArrival: () => {},
+    onInboxArrival: (item) => {
+      recorder.inboxArrivals.push(item);
+    },
     onAlarms: () => {},
     onAutoRetry: (sessionId, retry) => {
       recorder.autoRetries.push([sessionId, retry]);
@@ -179,7 +184,7 @@ function roomIds(pool: DaemonPool): string[] {
 
 async function connect(sessions: PickyAgentSession[]): Promise<{ host: FakeHost; pool: DaemonPool; recorder: Recorder }> {
   const host = await startFakeHost(sessions);
-  const recorder: Recorder = { resets: [], autoRetries: [], sessionsChanged: 0, linkConnected: 0 };
+  const recorder: Recorder = { inboxArrivals: [], resets: [], autoRetries: [], sessionsChanged: 0, linkConnected: 0 };
   const pool = new DaemonPool(listener(recorder));
   cleanups.push(async () => {
     pool.stop();
@@ -404,7 +409,7 @@ describe("keeping the fold honest", () => {
   it("applies the transaction that continues the held revision and forwards it", async () => {
     const recorderFrames: number[] = [];
     const host = await startFakeHost([session("s1", "one", ["first"])]);
-    const recorder: Recorder = { resets: [], autoRetries: [], sessionsChanged: 0, linkConnected: 0 };
+    const recorder: Recorder = { inboxArrivals: [], resets: [], autoRetries: [], sessionsChanged: 0, linkConnected: 0 };
     const pool = new DaemonPool({ ...listener(recorder), onSessionTransaction: (frame) => recorderFrames.push(frame.revision) });
     cleanups.push(async () => {
       pool.stop();
@@ -454,5 +459,36 @@ describe("keeping the fold honest", () => {
     });
     await until(() => snapshotRequests() > snapshotRequestsBefore, "the old-epoch straggler was not repaired");
     expect(pool.projection("s1")?.logs).toEqual(["new"]);
+  });
+});
+
+function eventBase(): { id: string; protocolVersion: typeof PROTOCOL_VERSION; timestamp: string } {
+  return { id: "event-1", protocolVersion: PROTOCOL_VERSION, timestamp: "2026-12-10T09:00:00.000Z" };
+}
+
+describe("inbox arrivals", () => {
+  it("registers for live arrivals only and hands on the summary the Host sends", async () => {
+    const { host, recorder } = await connect([]);
+    const registration = host.commands.find((command) => command.type === "registerAppCapabilities");
+    // `inbox` would take the snapshot and the arrivals the Host keeps for the app while it is quit.
+    expect(registration?.capabilities).toContain("inboxArrivals");
+    expect(registration?.capabilities).not.toContain("inbox");
+
+    // The frame the Host's relay sends (`inboxItemArrived` with `InboxItemSummary`): no body, no files.
+    const summary = {
+      id: "inbox-1",
+      title: "오늘 배포 결과",
+      source: { kind: "main", sessionId: "picky" },
+      state: "new",
+      createdAt: "2026-12-10T09:00:00.000Z",
+      updatedAt: "2026-12-10T09:00:00.000Z",
+      deliveredAt: "2026-12-10T09:00:00.000Z",
+      attachmentCount: 2,
+      updates: 0,
+    };
+    expect(InboxItemArrivedEventSchema.safeParse({ type: "inboxItemArrived", ...eventBase(), item: summary }).success).toBe(true);
+    host.broadcast({ type: "inboxItemArrived", ...eventBase(), item: summary });
+    await until(() => recorder.inboxArrivals.length === 1, "the arrival never reached the listener");
+    expect(recorder.inboxArrivals[0]).toEqual(summary);
   });
 });

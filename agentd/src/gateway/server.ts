@@ -13,7 +13,7 @@ import { REMOTE_LIMITS } from "../remote/constants.js";
 import { ApiRouter } from "./api-routes.js";
 import { ClientConnection } from "./client-connection.js";
 import { GATEWAY_LOOPBACK_HOST, type GatewayConfig } from "./config.js";
-import { GatewayCore } from "./core.js";
+import { GatewayCore, type GatewayCoreOptions } from "./core.js";
 import { HUB_PROTOCOL_VERSION } from "../remote/hub-protocol.js";
 import { checkSameOrigin, deviceTokenOf, isLoopbackPeer, requestFacts } from "./http/request-context.js";
 import { remoteError, sendError } from "./http/responses.js";
@@ -25,6 +25,7 @@ import type { PushFetch } from "./push/sender.js";
 export interface GatewayServerOptions {
   config: GatewayConfig;
   pushFetch?: PushFetch;
+  messenger?: GatewayCoreOptions["messenger"];
 }
 
 /** Stderr marker the Swift launcher matches to stop its restart loop. */
@@ -67,6 +68,7 @@ export class GatewayServer {
     this.core = new GatewayCore({
       config: options.config,
       ...(options.pushFetch ? { pushFetch: options.pushFetch } : {}),
+      ...(options.messenger ? { messenger: options.messenger } : {}),
     });
     this.api = new ApiRouter(this.core);
     this.site = new StaticSite(options.config.webRoot);
@@ -103,6 +105,7 @@ export class GatewayServer {
   }
 
   async stop(): Promise<void> {
+    await this.core.messenger.stop();
     this.core.stop();
     for (const socket of this.clientSockets.clients) socket.terminate();
     for (const socket of this.hubSockets.clients) socket.terminate();
@@ -113,6 +116,11 @@ export class GatewayServer {
   private async handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const facts = requestFacts(request);
     try {
+      if (!this.options.config.webEnabled) {
+        // Only a messenger is on: there is no web app, no pairing, and no API to reach.
+        sendError(response, remoteError("notFound", "Unknown endpoint."));
+        return;
+      }
       if (facts.path.startsWith("/api/")) {
         await this.api.handle(request, response, facts);
         return;
@@ -134,7 +142,7 @@ export class GatewayServer {
       this.upgradeHub(request, socket, head);
       return;
     }
-    if (facts.path !== "/api/ws") {
+    if (facts.path !== "/api/ws" || !this.options.config.webEnabled) {
       rejectUpgrade(socket, 404, "Not Found");
       return;
     }

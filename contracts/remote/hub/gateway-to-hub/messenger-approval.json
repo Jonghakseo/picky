@@ -1,0 +1,5 @@
+{
+  "type": "gateway.messenger.approval",
+  "channel": "telegram",
+  "result": "wrongCode"
+}

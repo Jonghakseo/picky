@@ -1,0 +1,4 @@
+{
+  "type": "hub.messenger.resetOwner",
+  "channel": "telegram"
+}

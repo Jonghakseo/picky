@@ -1,0 +1,10 @@
+{
+  "type": "gateway.messenger.status",
+  "status": {
+    "channel": "telegram",
+    "state": "reconnecting",
+    "account": { "name": "Picky Bot", "username": "my_picky_bot" },
+    "candidates": [],
+    "failure": { "code": "rateLimited", "retryAt": "2026-12-10T09:13:05.000Z" }
+  }
+}

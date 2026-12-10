@@ -238,7 +238,7 @@ HUD는 SwiftUI, PWA는 웹이라 공유하는 화면 코드가 없다. 그대로
 - 방 목록은 목업 검수에서 기본안(Picky 방 고정, 최근 활동 순, 그룹 필터, 읽음 공유)으로 확정했다. 이후 2026-10-06에 Dock 순서와 접는 그룹 섹션으로 바꿨다.
 - PWA는 Preact와 `@preact/signals`로 만들었다(`docs/remote-pwa-implementation.md` 4절).
 - 알림에서 바로 답하기는 넣지 않는다(2026-10-05 결정). Android Chrome에서만 되고 iOS Safari는 알림 버튼(`actions`)을 지원하지 않는다([MDN](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration/showNotification#browser_compatibility)). 알림을 누르면 그 방이 열리는 동작만 둔다.
-- 텔레그램 원격 계획은 진행하지 않기로 하고 문서를 지웠다(2026-10-05). 원격 감독은 이 PWA로 한다.
+- 텔레그램 원격 계획은 진행하지 않기로 하고 문서를 지웠다(2026-10-05). 2026-12-10에 사용자가 이 결정을 뒤집었다: Hub의 '웹 접속'을 '원격 접속'으로 바꾸고, 웹(이 PWA)과 나란히 메신저 채널을 두며 Telegram을 먼저 붙인다. 메신저는 같은 gateway 안에서 돈다. 결정과 계약은 `docs/remote-messenger-plan.md`에 있다.
 
 ## HUD와 남은 차이 (2026-11-10 감사)
 

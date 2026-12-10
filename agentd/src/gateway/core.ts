@@ -8,7 +8,7 @@
 import { AuditLog } from "./audit.js";
 import { DeviceStore } from "./device-store.js";
 import { DaemonPool } from "./daemon-pool.js";
-import { HubLink, type HubConfig, type HubHost, type HubHello, type HubOverlay } from "./hub-link.js";
+import { HubLink, type HubConfig, type HubHost, type HubHello, type HubMessengerChannel, type HubMessengerConfig, type HubOverlay } from "./hub-link.js";
 import { LocalOpenTokens } from "./local-open.js";
 import { LockoutTracker } from "./lockout.js";
 import { MainConversation } from "./main-conversation.js";
@@ -28,6 +28,7 @@ import {
   type RoomPushState,
 } from "./push/triggers.js";
 import { UploadStore } from "./uploads.js";
+import { MessengerService, type MessengerServiceDeps } from "./messenger/service.js";
 import { WebBundleInfo } from "./web-bundle.js";
 import { CommandDeduplicator } from "./command-dedupe.js";
 import { mainAgentDisplayName } from "../domain/main-agent-name.js";
@@ -72,6 +73,8 @@ export interface ClientHandle {
 export interface GatewayCoreOptions {
   config: GatewayConfig;
   pushFetch?: PushFetch;
+  /** Tests replace the messenger platforms (a fake Bot API) and the clock. */
+  messenger?: Pick<MessengerServiceDeps, "adapterFactories" | "telegram" | "now" | "timing">;
 }
 
 export class GatewayCore {
@@ -88,6 +91,8 @@ export class GatewayCore {
   readonly hub: HubLink;
   readonly daemons: DaemonPool;
   readonly main: MainConversation;
+  /** Messenger channels (docs/remote-messenger-plan.md): Telegram today. */
+  readonly messenger: MessengerService;
   /** The PWA build this gateway serves, sent in `welcome`. */
   readonly webBundle: WebBundleInfo;
   readonly clients = new Set<ClientHandle>();
@@ -145,11 +150,35 @@ export class GatewayCore {
     });
     this.hub = new HubLink(this.hubListener());
     this.daemons = new DaemonPool(this.daemonListener());
+    this.messenger = new MessengerService({
+      dataDir: this.config.dataDir,
+      audit: this.audit,
+      hubConnected: () => this.hub.connected,
+      hostConnected: () => this.daemons.host() !== undefined,
+      hubRequest: (deviceId, request) => this.hub.request(deviceId, request),
+      pendingMainQuestion: () => this.main.pendingQuestionRequest,
+      mainAgentName: () => this.mainRoomTitle(),
+      rooms: () => this.roomsResult.rooms,
+      macPresence: () => this.macPresence(),
+      saveUpload: async (bytes, name, mime) => {
+        const saved = await this.uploads.save(bytes, name, mime);
+        const path = await this.uploads.pathFor(saved.uploadId);
+        if (!path) throw new Error("upload vanished");
+        return { path };
+      },
+      publishStatus: (status) => {
+        if (this.hub.connected) this.hub.send({ type: "gateway.messenger.status", status });
+      },
+      onMainSend: () => this.main.markTurnStarted(),
+      onMainSettled: () => this.main.markTurnSettled(),
+      ...options.messenger,
+    });
   }
 
   async start(): Promise<void> {
     await this.devices.load();
     await this.push.init();
+    await this.messenger.start();
     await this.runMaintenance();
     if (!this.maintenanceTimer) {
       this.maintenanceTimer = setInterval(() => void this.runMaintenance(), MAINTENANCE_INTERVAL_MS);
@@ -166,6 +195,7 @@ export class GatewayCore {
   }
 
   stop(): void {
+    void this.messenger.stop();
     if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
     if (this.maintenanceTimer) clearInterval(this.maintenanceTimer);
     this.maintenanceTimer = undefined;
@@ -335,6 +365,7 @@ export class GatewayCore {
     const states = rooms.map(roomPushState);
     const events = diffRoomPushEvents(this.lastRoomStates, states);
     this.lastRoomStates = new Map(states.map((state) => [state.id, state]));
+    this.messenger.notifyRoomEvents(events);
     if (!this.push.enabled || events.length === 0) return;
 
     const badge = badgeCount(states);
@@ -491,13 +522,15 @@ export class GatewayCore {
         logGateway("hub connected", { appVersion: hello.appVersion });
         this.broadcast({ type: "mac", mac: this.macState() });
         this.publishDevices();
+        this.messenger.publishAll();
       },
       onHost: (host: HubHost) => {
         this.daemons.setHost({ token: host.token, ...(host.url ? { url: normalizeHostUrl(host.url) } : {}) });
       },
       onOverlay: (_overlay: HubOverlay) => this.scheduleRoomRebuild(),
       onConfig: (config: HubConfig) => {
-        this.push.setSubject(config.publicUrl);
+        // With the web off there is no app for a push to open (every route is 404), so Web Push stays off too.
+        this.push.setSubject(this.config.webEnabled ? config.publicUrl : undefined);
         this.broadcast({ type: "mac", mac: this.macState() });
         // HubLink has already replaced `hub.config`, so comparing it with `config` would always
         // say "unchanged". Compare with what the room list shows instead. Until a list exists the
@@ -525,7 +558,27 @@ export class GatewayCore {
       },
       onRevoke: (deviceId: string) => void this.revokeDevice(deviceId, "hub"),
       onRename: (deviceId: string, name: string) => void this.devices.rename(deviceId, name).then(() => this.publishDevices()),
+      onMessengerConfig: (config: HubMessengerConfig) => {
+        void this.messenger.configure(config.channel, {
+          enabled: config.enabled,
+          ...(config.credential ? { credential: config.credential } : {}),
+          notifications: config.notifications,
+        }).catch((error: unknown) => logGateway("messenger configure failed", { channel: config.channel, error: errorMessage(error) }));
+      },
+      onMessengerApprove: (channel: HubMessengerChannel, code: string) => {
+        void this.messenger.approve(channel, code).catch((error: unknown) => {
+          // A failed owner write must neither end the gateway nor leave the Hub waiting for an answer.
+          logGateway("messenger approve failed", { channel, error: errorMessage(error) });
+          return "unavailable" as const;
+        }).then((result) => this.hub.send({ type: "gateway.messenger.approval", channel, result }));
+      },
+      onMessengerResetOwner: (channel: HubMessengerChannel) => {
+        void this.messenger.resetOwner(channel).catch((error: unknown) => {
+          logGateway("messenger owner reset failed", { channel, error: errorMessage(error) });
+        });
+      },
       onConnectionChange: (connected: boolean) => {
+        this.messenger.connectionChanged(connected);
         this.broadcast({ type: "mac", mac: this.macState() });
         if (connected) this.publishDevices();
         // Without the app there is no Host endpoint to hold. The link stops; the projections stay
@@ -561,17 +614,24 @@ export class GatewayCore {
         }
       },
       onSessionsChanged: () => this.scheduleRoomRebuild(),
-      onMainEvent: (event: { type: string; [key: string]: unknown }) => {
-        this.main.handleEvent(event);
-      },
+      onMainEvent: (event: { type: string; [key: string]: unknown }) => this.handleMainEvent(event),
       onAutoRetry: (sessionId: string, retry: RemoteAutoRetry | undefined) => {
         for (const client of this.clients) {
           if (client.openRooms.has(sessionId)) client.send({ type: "session.autoRetry", sessionId, ...(retry ? { retry } : {}) });
         }
       },
       onLinkConnected: () => void this.loadMainMessages(),
-      onConnectionChange: () => this.broadcast({ type: "mac", mac: this.macState() }),
+      onConnectionChange: () => {
+        this.messenger.connectionChanged(this.daemons.host() !== undefined);
+        this.broadcast({ type: "mac", mac: this.macState() });
+      },
     };
+  }
+
+  /** A main-agent event from the Host link: the Picky room folds it, then every messenger channel reads it. */
+  handleMainEvent(event: { type: string; [key: string]: unknown }): void {
+    this.main.handleEvent(event);
+    this.messenger.handleMainEvent(event);
   }
 
   private async loadMainMessages(): Promise<void> {

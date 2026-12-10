@@ -946,6 +946,29 @@ struct PickyRemoteAccessControllerTests {
         #expect(!host.isPresenting)
     }
 
+    /// Esc or a click outside the confirmation declines it, as Cancel does, and the dialog does not come back.
+    @Test func escapeOnTheConnectConfirmationDeclinesIt() async throws {
+        let harness = Harness()
+        // A dialog that kept coming back would end only at this bound, as a timeout instead of a decline.
+        let controller = make(harness, settings: .defaults, timeouts: PickyRemoteMessengerControlTimeouts(
+            confirmation: .seconds(2), channel: .seconds(1), ownerLink: .seconds(1), settings: .seconds(1), poll: .milliseconds(10)
+        ))
+        let host = PickyHubModalHost()
+        let presenter = PickyHubTelegramConfirmationPresenter(modalHost: host, controller: controller)
+        let connect = Task { await controller.runMessengerControl(.connect(token: Self.token, fromClipboard: false)) }
+        let title = L10n.t("settings.remote.telegram.confirm.title")
+        try await waitUntil { host.presentation?.accessibilityLabel == title }
+
+        host.requestDismiss()
+        #expect(await connect.value.failureCode == "MESSENGER_NOT_CONFIRMED")
+        try await waitUntil { !host.isPresenting }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!host.isPresenting)
+        #expect(controller.telegramEnableRequest == nil)
+        #expect(harness.secrets.secret(for: .telegramBotToken) == nil)
+        _ = presenter
+    }
+
     /// While Telegram is on, a token other than the saved one replaces the bot, so it waits for the Hub too:
     /// declining or no answer leaves the old token, the owner, and the gateway's bot as they were.
     @Test func aNewTokenOnAChannelThatIsOnWaitsForTheHubAndADeclineKeepsTheOldBot() async throws {

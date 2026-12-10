@@ -86,7 +86,13 @@ final class PickyHubTelegramConfirmationPresenter: ObservableObject {
         presentationID = modalHost.present(
             width: 460,
             accessibilityLabel: copy.title,
-            onDismiss: { controller.answerTelegramEnableRequest(confirmed: false) }
+            onDismiss: { controller.answerTelegramEnableRequest(confirmed: false) },
+            // Esc and a click outside decline first, as Cancel does: answered at once, the request is gone before
+            // `follow()` sees the dialog leave, so it is not shown again.
+            onRequestDismiss: {
+                controller.answerTelegramEnableRequest(confirmed: false)
+                modalHost.dismiss()
+            }
         ) {
             PickyHubConfirmDialog(
                 title: copy.title,

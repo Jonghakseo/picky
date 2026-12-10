@@ -1113,6 +1113,81 @@ struct PickyReviewStoreTests {
         }
     }
 
+    // MARK: The overall note in the send sheet
+
+    /// The overall note is written in the send sheet. What is typed there is in the message at once, reaches the saved draft
+    /// when the sheet closes, survives a restart, comes back when the sheet opens again, and is gone from both after delivery.
+    @Test func anOverallNoteWrittenInTheSendSheetIsSentSavedAndClearedAfterDelivery() async throws {
+        let suiteName = "PickyReviewDraftTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let persistence = PickyReviewDraftPersistence.userDefaults(defaults)
+        let sent = SentMessages()
+        func store() -> PickyReviewStore {
+            PickyReviewStore(
+                context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { sent.append($0) }),
+                loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+                draftPersistence: persistence
+            )
+        }
+
+        let first = store()
+        await first.open(.changes(.uncommitted)).value
+        let sheet = PickyReviewOverallNoteEditor(store: first)
+        #expect(!sheet.canSend)
+
+        sheet.text = "Ship it\nafter the tests pass"
+        #expect(sheet.canSend)
+        #expect(sheet.message?.contains("Ship it\nafter the tests pass") == true)
+        // Keystrokes stay in the sheet; the window behind it does not redraw for each one.
+        #expect(first.overallComment.isEmpty)
+
+        sheet.push() // the sheet closes
+        #expect(first.overallComment == "Ship it\nafter the tests pass")
+        first.flushDraft() // quit
+        #expect(persistence.load("pickle")?.overallComment == "Ship it\nafter the tests pass")
+
+        let afterRestart = store()
+        await afterRestart.open(.changes(.uncommitted)).value
+        let reopened = PickyReviewOverallNoteEditor(store: afterRestart)
+        #expect(reopened.text == "Ship it\nafter the tests pass")
+
+        await reopened.send()
+
+        #expect(sent.messages.count == 1)
+        #expect(sent.messages.first?.contains("Ship it\nafter the tests pass") == true)
+        #expect(reopened.text.isEmpty)
+        #expect(afterRestart.overallComment.isEmpty)
+        #expect(persistence.load("pickle") == nil)
+    }
+
+    /// The sheet can be closed while a send is on its way and opened again to write on. The delivered note clears, but words
+    /// typed after the send started stay in the box and stay pending.
+    @Test func typingInTheSheetDuringASendStaysPendingWhenTheSentNoteIsCleared() async throws {
+        let gate = GatedSender()
+        let store = makeStore(
+            loader: FakeReviewLoader(repository: Self.repository, diffs: [.uncommitted: [Self.changedFile]]),
+            send: { await gate.send($0) }
+        )
+        await store.open(.changes(.uncommitted)).value
+        let sheet = PickyReviewOverallNoteEditor(store: store)
+        sheet.text = "First thought"
+
+        let sending = Task { await sheet.send() }
+        try await waitUntil { gate.isWaiting }
+        #expect(!sheet.canSend)
+        sheet.text = "First thought, and a second"
+        gate.finish()
+        await sending.value
+
+        #expect(gate.messages.first?.contains("First thought") == true)
+        #expect(gate.messages.first?.contains("a second") == false)
+        #expect(sheet.text == "First thought, and a second")
+        sheet.push()
+        #expect(store.overallComment == "First thought, and a second")
+        #expect(store.canSend)
+    }
+
     // MARK: Sending while writing
 
     @Test func aSendCountsOnlyWhatItCarriedWhileTheReviewerKeepsWriting() async throws {

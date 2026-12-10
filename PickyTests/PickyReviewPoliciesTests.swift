@@ -319,6 +319,28 @@ struct PickyReviewPoliciesTests {
         #expect(!PickyReviewDeliveryPolicy.isRunning(nil))
     }
 
+    // MARK: Send bar
+
+    /// The bar is one row: how to start and a quiet way to write an overall comment while nothing is pending, otherwise what
+    /// will be sent and the send control, and a failure in the summary's place for as long as what failed is still pending.
+    @Test func theSendBarShowsWhatIsPendingOrHowToStartAndKeepsAFailureVisible() {
+        typealias Bar = PickyReviewSendBarPresentation
+
+        #expect(Bar.make(pendingCount: 0, hasOverallComment: false, sendState: .idle) == Bar(status: .hint, action: .writeOverallComment))
+        #expect(Bar.make(pendingCount: 2, hasOverallComment: false, sendState: .idle)
+            == Bar(status: .summary(L10n.t("hud.review.send.summary.comments", Int64(2))), action: .send(isEnabled: true)))
+        #expect(Bar.make(pendingCount: 0, hasOverallComment: true, sendState: .idle)
+            == Bar(status: .summary(L10n.t("hud.review.send.summary.overallOnly")), action: .send(isEnabled: true)))
+        #expect(Bar.make(pendingCount: 2, hasOverallComment: true, sendState: .idle)
+            == Bar(status: .summary(L10n.t("hud.review.send.summary.commentsAndOverall", Int64(2))), action: .send(isEnabled: true)))
+        #expect(Bar.make(pendingCount: 2, hasOverallComment: true, sendState: .sending)
+            == Bar(status: .summary(L10n.t("hud.review.send.summary.commentsAndOverall", Int64(2))), action: .send(isEnabled: false)))
+        #expect(Bar.make(pendingCount: 1, hasOverallComment: false, sendState: .failed("offline"))
+            == Bar(status: .failed("offline"), action: .send(isEnabled: true)))
+        // Everything that failed was deleted afterwards: the failure is about nothing any more.
+        #expect(Bar.make(pendingCount: 0, hasOverallComment: false, sendState: .failed("offline")) == Bar(status: .hint, action: .writeOverallComment))
+    }
+
     // MARK: Message
 
     @Test func nothingIsSentWithoutCommentsOrAnOverallNote() {

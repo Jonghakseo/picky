@@ -266,7 +266,7 @@ final class PickyReviewStore: ObservableObject {
     /// Unsent comments in the order they were written, wherever they are.
     var pendingComments: [PickyReviewComment] { comments.filter { !$0.isSent } }
     var hasOverallComment: Bool { !overallComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    var canSend: Bool { (pendingCommentCount > 0 || hasOverallComment) && sendState != .sending }
+    var canSend: Bool { canSend(overallComment: overallComment) }
     var isPickleRunning: Bool { context.isRunning() }
     var hasUnsavedDraftText: Bool {
         draft != nil && !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1338,12 +1338,13 @@ final class PickyReviewStore: ObservableObject {
         PickyReviewPromptBuilder.summary(pendingCount: pendingCommentCount, hasOverallComment: hasOverallComment)
     }
 
-    func pendingMessage() -> String? {
+    /// The message a send would deliver; `overallComment` is the note the send sheet holds before the store has it.
+    func pendingMessage(overallComment note: String? = nil) -> String? {
         PickyReviewPromptBuilder.message(
             scopeDescription: scopeDescription(scope),
             scope: scope,
             comments: comments,
-            overallComment: overallComment,
+            overallComment: note ?? overallComment,
             shortHash: shortHash
         )
     }

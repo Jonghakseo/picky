@@ -362,6 +362,29 @@ struct PickyIMETextViewTests {
         #expect(textView.string == "줘\n")
     }
 
+    /// A paragraph box (the review send sheet's overall comment): Return starts a line, Command-Return submits, and neither
+    /// submits while an input method composes.
+    @Test func aParagraphBoxStartsALineOnReturnAndSubmitsOnlyOnCommandReturnOutsideComposition() throws {
+        let textView = PickyIMENSTextView()
+        textView.string = "first"
+        textView.selectedRange = NSRange(location: textView.string.count, length: 0)
+        var submitCount = 0
+        let keys = PickyFormFieldKeys(onSubmit: { submitCount += 1 }, returnStartsLine: true)
+        textView.onReturn = { [weak textView] modifiers in keys.handleReturn(modifiers, in: textView) }
+
+        textView.keyDown(with: Self.returnKeyEvent())
+        #expect(textView.string == "first\n")
+        #expect(submitCount == 0)
+
+        textView.keyDown(with: Self.returnKeyEvent(modifiers: .command))
+        #expect(submitCount == 1)
+        #expect(textView.string == "first\n")
+
+        textView.setMarkedText("줘", selectedRange: NSRange(location: 1, length: 0), replacementRange: textView.selectedRange())
+        #expect(!keys.handleReturn(.command, in: textView))
+        #expect(submitCount == 1)
+    }
+
     @Test func shiftReturnFallsThroughToNativeNewlineInsertion() throws {
         let textView = PickyIMENSTextView()
         textView.string = "first"

@@ -365,6 +365,9 @@ struct PickyFormFieldKeys {
     var onSubmit: (() -> Void)? = nil
     /// False for a box of one line, where Option-Return starts no line either.
     var allowsNewLine = true
+    /// True for a box meant for paragraphs, where Return starts a line and Command-Return submits, as in the review
+    /// window's comment editor. It never submits while an input method is composing.
+    var returnStartsLine = false
 
     enum ReturnAction: Equatable {
         /// The box's own submit, or the form's default button when it has none.
@@ -377,18 +380,28 @@ struct PickyFormFieldKeys {
 
     /// Return by itself (the keypad's Enter too) submits and Option-Return starts a line. Shift-Return submits a box that has a
     /// submit of its own and does nothing in one that has not; any other modifier does nothing. All as in a text field.
-    static func returnAction(_ modifiers: NSEvent.ModifierFlags) -> ReturnAction {
-        switch modifiers.intersection([.option, .shift, .command, .control]) {
-        case []: .submit
-        case .shift: .submitWithoutDefaultButton
-        case .option: .newLine
-        default: .nothing
+    static func returnAction(_ modifiers: NSEvent.ModifierFlags, returnStartsLine: Bool = false) -> ReturnAction {
+        let modifiers = modifiers.intersection([.option, .shift, .command, .control])
+        if returnStartsLine {
+            switch modifiers {
+            case [], .shift, .option: return .newLine
+            case .command: return .submit
+            default: return .nothing
+            }
+        }
+        switch modifiers {
+        case []: return .submit
+        case .shift: return .submitWithoutDefaultButton
+        case .option: return .newLine
+        default: return .nothing
         }
     }
 
     /// True when the key is taken; false leaves it to the text view, which starts a line.
     func handleReturn(_ modifiers: NSEvent.ModifierFlags, in textView: NSTextView?) -> Bool {
-        let action = Self.returnAction(modifiers)
+        let action = Self.returnAction(modifiers, returnStartsLine: returnStartsLine)
+        // A paragraph box leaves a composing input method alone: the key commits, it does not send.
+        if returnStartsLine, action != .newLine, textView?.hasMarkedText() == true { return false }
         switch action {
         case .newLine: return !allowsNewLine
         case .nothing: return true

@@ -99,6 +99,8 @@ struct PickyMarkdownDocumentView: View {
     /// Bold, italics, code, and links inside a line, as Markdown reads them; the raw text when it does not parse.
     private func inline(_ text: String) -> Text {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return Text((try? AttributedString(markdown: text, options: options)) ?? AttributedString(text))
+        guard var parsed = try? AttributedString(markdown: text, options: options) else { return Text(AttributedString(text)) }
+        PickyInlineMarkdownSource.boundBareLinks(in: &parsed, source: text)
+        return Text(parsed)
     }
 }

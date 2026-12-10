@@ -3,9 +3,11 @@
 //  Picky
 //
 //  "Keep running after Picky quits" (`backgroundHost` in settings.json, docs/host-background-mode.md).
-//  Off by default until the background Host ships on by default (decision D6). The file records the user's own
-//  choice only, as `{ "enabled": Bool, "userChose": true }`: a user who never touched the switch follows the
-//  build's default, and a user who turned it off stays off when that default changes.
+//  On by default (decision D6), including for every user whose settings were written before this default: the
+//  file records the user's own choice only, as `{ "enabled": Bool, "userChose": true }`, so a user who never
+//  touched the switch follows the default and a user who turned it off stays off. Only an installed release
+//  build acts on it (`PickyBackgroundHostAvailability`); development builds, the unit test host, and the VM UI
+//  gate stay in `appChild` whatever it says (`PickyHostLifetimeMode.resolve`).
 //
 
 import Foundation
@@ -20,8 +22,8 @@ struct PickyBackgroundHostSettings: Codable, Equatable {
         set { choice = newValue }
     }
 
-    /// Off in every build for now (decision D6).
-    static let buildDefault = false
+    /// On (decision D6). Development builds never act on it: they are not `.available`.
+    static let buildDefault = true
 
     static let defaults = PickyBackgroundHostSettings()
 

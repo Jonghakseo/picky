@@ -86,7 +86,8 @@ final class PickyToolCallRouter {
         )
         model.onOpenCall = { [weak self] toolCallID in
             guard let self else { return }
-            present(sessionID: sessionID, scope: currentTurn(sessionID), selecting: toolCallID)
+            // Opened inside the panel: the call stacks on the work process, and Back returns to it.
+            present(sessionID: sessionID, scope: currentTurn(sessionID), selecting: toolCallID, origin: .panel)
         }
         model.onOpenHistoryWindow = { [weak self] in
             guard let self else { return }
@@ -104,7 +105,8 @@ final class PickyToolCallRouter {
 
     /// Side panel first, the tool history window when the card has no room beside it.
     /// Opening the call the panel already shows closes the panel.
-    private func present(sessionID: String, scope: PickyToolHistoryScope, selecting toolCallID: String) {
+    private func present(sessionID: String, scope: PickyToolHistoryScope, selecting toolCallID: String,
+                         origin: PickyReportSidePanelOrigin = .outside) {
         let documentID = PickyReportDocumentID.toolCall(sessionID: sessionID, toolCallID: toolCallID)
         if PickyReportSidePanelState.shared.presentedDocumentID == documentID {
             sidePanelHost()?.dismissReport()
@@ -123,7 +125,7 @@ final class PickyToolCallRouter {
         let model = PickyToolCallPanelModel(sessionID: sessionID, history: history, selectedID: toolCallID)
         model.onOpenHistoryWindow = { [weak self] in self?.openHistory(sessionID: sessionID, scope: scope) }
         pickySessionLog("open tool call panel session=\(sessionID) tool=\(toolCallID)")
-        switch host.presentToolCalls(model) {
+        switch host.presentToolCalls(model, origin: origin) {
         case .presented:
             return
         case .noRoom, .noCard:

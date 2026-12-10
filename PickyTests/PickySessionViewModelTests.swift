@@ -180,7 +180,7 @@ private final class FakeReportSidePanelHost: PickyReportSidePanelHosting {
     private(set) var dismissCount = 0
     private(set) var presentedReportDocumentID: String?
 
-    func presentReport(_ document: PickyReportDocument) -> PickyReportSidePanelOutcome {
+    func presentReport(_ document: PickyReportDocument, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome {
         guard outcome == .presented else { return outcome }
         presented.append(document)
         presentedReportDocumentID = document.id
@@ -189,14 +189,14 @@ private final class FakeReportSidePanelHost: PickyReportSidePanelHosting {
 
     private(set) var presentedToolCalls: [PickyToolCallPanelModel] = []
 
-    func presentToolCalls(_ model: PickyToolCallPanelModel) -> PickyReportSidePanelOutcome {
+    func presentToolCalls(_ model: PickyToolCallPanelModel, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome {
         guard outcome == .presented else { return outcome }
         presentedToolCalls.append(model)
         presentedReportDocumentID = nil
         return .presented
     }
 
-    func presentWorkProcess(_ model: PickyWorkProcessPanelModel) -> PickyReportSidePanelOutcome { outcome }
+    func presentWorkProcess(_ model: PickyWorkProcessPanelModel, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome { outcome }
 
     func dismissReport() {
         dismissCount += 1

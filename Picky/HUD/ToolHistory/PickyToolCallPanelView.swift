@@ -71,6 +71,7 @@ private struct PickyToolCallPanelHeader: View {
 
     var body: some View {
         HStack(spacing: DS.Spacing.space2) {
+            PickyReportSidePanelBackButton()
             Image(systemName: failed ? "xmark.circle" : icon)
                 .font(PickyHUDTypography.bodySemibold)
                 .foregroundStyle(failed ? DS.Colors.destructiveText : DS.Colors.textSecondary)

@@ -920,6 +920,53 @@ system messages는 `0.86`~`0.99.0`에서 이미 들어왔다. 세션 파일 버�
   (`async-task-host.integration.test.ts`)를 vendored provider를 대상으로 SDK 1.8.0에서 돌려 기대 동작이 그대로임을
   확인했다(`PICKY_TEST_EXTENSION_ROOT=agentd/vendor/async-task-providers`, `-t "with picky SDK"`).
 
+### 1.8.0 -> 1.9.0
+
+2026-12-10. 공식 근거: [Pi CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md)의
+1.9.0. `pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린다. Breaking 항목은 없다. 사용자가 고른 새 기능인 Google AI Ultra
+plan(`google-ai-ultra`, [#12614](https://github.com/earendil-works/pi/pull/12614))을 Picky 계정 연결까지 반영했다.
+
+- Google AI Ultra plan: `pi-ai`의 `googleAiUltraProvider(client)`는 `builtinProviders()`에 들지 않고,
+  `pi-coding-agent`의 `ModelRuntime.create()`가 Pi의 Google OAuth 클라이언트(`core/client-identity.js`의
+  `PI_GOOGLE_AI_ULTRA_CLIENT`)로 직접 더한다. Picky의 모든 `ModelRuntime`(세션, OAuth 서비스, 사용량 자격 증명)이 같은
+  경로로 이 provider를 갖는다. Pi 주석은 "Google approved this client for pi only. Forks and other apps must register their
+  own client"라고 적는다. Picky는 Pi SDK 런타임 그대로 요청하므로 이 클라이언트를 쓰지만, Google이 Picky를 별도 앱으로
+  볼지는 확인하지 않았다. 자체 클라이언트가 필요해지면 `ModelRuntime` 밖에서 `googleAiUltraProvider(client)`를 등록해야 한다.
+- Picky 반영: `ACCOUNT_PROVIDER_IDS`와 `PiOAuthProviderIdSchema`에 `google-ai-ultra`를 더해 Claude·ChatGPT와 같은 계정
+  여러 개·전환 규칙을 쓴다. 계정 식별은 Google OpenID userinfo(`sub`, email)를 읽는다(`provider-account-identity.ts`).
+  자격 증명은 `{ access, refresh, expires, dpopKey, dpopNonce? }`이고 `isOAuthCredential`이 그대로 받아들인다.
+  refresh token은 이 기기에서 만든 DPoP 키에 묶이며 Google이 7일 뒤 끝낸다(`invalid_grant` -> "Run /login").
+  `picky account-list`·`account-switch`가 `google-ai-ultra`(`google`, `gemini`, `ultra`)를 받는다. 모델 목록은
+  `getAvailable()`로 Gemini 4 Hydrogen·Neon·Carbon, Gemini 3.5 Flash-Lite가 로그인 뒤 그대로 나온다.
+- 오류: `api/google-interactions-errors.js`의 문구(적격 요금제 없음, Pi에서 사용 불가, `Run /login to sign in again.`, 월
+  한도)는 `failed-turn-presentation.ts`가 `googleAiUltra*` 코드로 바꿔 앱·PWA가 Picky 문장으로 보여 준다. Pi 문구는
+  `errorMessage`와 `params.detail`에 그대로 남고, 월 한도의 초기화 시각만 detail에서 읽는다. 전달 전 거절
+  (`Authentication failed for "google-ai-ultra"`)은 전처럼 `providerAuthRequired`다.
+- 반영하지 않음: 사용량 카드와 `picky usage`. Google은 Ultra 요금제의 남은 한도를 읽을 API를 두지 않고 한도 초과 429에만
+  초기화 시각을 실어 보낸다. 모델 묶음(`model-bundles.ts`)과 Task 기본 프리셋(`runtime/task/routing/config.ts`)에 Gemini를
+  넣는 일은 어떤 모델이 어느 단계에 맞는지의 제품 결정이라 하지 않았다. Ultra로만 시작하면 모델은 자동으로 남고 Pi 기본
+  (`gemini-4-hydrogen`)을 쓰며, Task는 부모 모델을 단계별 thinking으로 다시 쓴다. 온보딩 계정 단계에는 넣지 않았다
+  (약관 안내와 Pro 미지원 설명이 있는 설정의 계정 연결에서 연결한다).
+- codemode: 연결된 MCP 서버가 `mcp_servers` 섹션에서 새 `codemode` 섹션으로 옮겨 가고(`extensions/mcp/index.js`), 연결 전
+  첫 턴이 지난 세션은 다음 턴에 섹션 변경 한 건을 대화에 덧붙인다. 머리는 그대로라 프롬프트 캐시를 다시 쓰지 않는다. 두
+  섹션 모두 `mcpServerSummary(entry.config.description, instructions)`를 읽으므로 `mcp-server-summaries.ts`의 요약 기억은
+  계속 유효하다. `mcp-server-summaries.integration.test.ts`를 새 섹션 모양에 맞췄다(덧붙는 업데이트 1건과 그 안의 같은
+  요약을 확인한다). `codemode.inlineBudget` 기본값 0, `api()` 조회, 설명 축소는 Pi 기본 동작으로 상속한다.
+- T3/T4 결합 지점: `pi-agent-core` dist는 1.8.0과 바이트 단위로 같다. `agent-session.js`는 `getAllTools()`의
+  `outputSchema` 한 줄뿐이고 이벤트 종류·필드는 그대로다. `picky-mcp.ts`가 읽는 내부 모듈(`extensions/mcp/config.js`,
+  `extensions/mcp/cli.js`, `core/mcp-servers.js`, `core/auth-storage.js`)은 1.8.0과 바이트 단위로 같다. Anthropic,
+  OpenAI Codex, Google 카탈로그는 바뀌지 않았다.
+- 그대로 상속: MCP `direct` 도구의 거부되는 파라미터 이름(`$vectorSearch`) 때문에 모든 요청이 실패하던 문제, stdio MCP
+  서버의 helper 프로세스가 남던 문제, MCP OAuth 콜백 서버의 잘못된 요청 처리, `/model` label·rank(Picky는 UI를 쓰지 않음).
+- 패치: `dist/core/tools/bash.js`, `dist/core/auth-storage.js`, `dist/extensions/mcp/cli.js`, `cli.d.ts`가 1.8.0과 바이트
+  단위로 같아 hunk를 그대로 옮겼다. 번들 청크는 `chunk-BSQJW2T4.js`로 이름이 바뀌었고 `auth.json` 경로는 같은 네
+  곳이다. 설치 뒤 원본 tarball과 다른 파일이 이 다섯 개뿐임을 확인했다(`patches/pi-coding-agent@1.9.0.patch`). 세 문제
+  모두 upstream에 그대로다.
+- `claudeCodeVersion`은 `2.1.322` 그대로라 `CLAUDE_USER_AGENT`를 바꾸지 않는다.
+- lockfile 변화는 Pi 계열 패키지 8개(`pi-telemetry` 포함)뿐이고 새 transitive 의존성은 없다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.9.0`으로 바꾼다. `pi-agent-core`가 바이트 단위로 같아 기대 동작은 1.8.0과
+  같다.
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

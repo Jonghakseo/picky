@@ -14,7 +14,7 @@
  * Pure rules only. The file work is in `runtime/provider-account-store.ts`.
  */
 
-export const ACCOUNT_PROVIDER_IDS = ["anthropic", "openai-codex"] as const;
+export const ACCOUNT_PROVIDER_IDS = ["anthropic", "openai-codex", "google-ai-ultra"] as const;
 export type AccountProviderId = (typeof ACCOUNT_PROVIDER_IDS)[number];
 
 export function isAccountProviderId(value: string): value is AccountProviderId {
@@ -194,6 +194,18 @@ export function codexAccountIdentity(accessToken: string): AccountIdentity | und
   if (!userKey) return undefined;
   const workspaceKey = text(auth?.chatgpt_account_id) ?? "";
   return { identity: `${userKey}:${workspaceKey}`, ...(email ? { label: email } : {}) };
+}
+
+/**
+ * A Google AI Ultra plan sign-in belongs to one Google account. The sign-in asks for the `openid email` scopes,
+ * so Google's OpenID userinfo answers with the account's stable `sub` and its address.
+ */
+export function googleAccountIdentity(userinfo: unknown): AccountIdentity | undefined {
+  const body = record(userinfo);
+  const subject = text(body?.sub);
+  if (!subject) return undefined;
+  const email = text(body?.email);
+  return { identity: subject, ...(email ? { label: email } : {}) };
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {

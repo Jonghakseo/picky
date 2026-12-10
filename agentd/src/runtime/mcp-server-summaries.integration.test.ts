@@ -10,7 +10,9 @@ import { PiSdkRuntime } from "./pi-sdk-runtime.js";
 import type { RuntimeSessionHandle } from "./types.js";
 
 // Real Pi sessions in PiSdkRuntime with a real stdio MCP server that is slow to connect, as a remote server is
-// after a daemon starts. What the provider is sent must not depend on whether the server has connected yet.
+// after a daemon starts. The head of what the provider is sent must not depend on whether the server has connected
+// yet. Since Pi 1.9.0 a connected server moves from the `mcp_servers` section to the `codemode` section, which Pi
+// appends to the conversation once; the summary it carries is the one the head already had.
 
 const echoServer = fileURLToPath(new URL("./fixtures/mcp-echo-server.mjs", import.meta.url));
 const INSTRUCTIONS = "Docs server: search and read the team handbook.\nSecond line the summary leaves out.";
@@ -44,8 +46,8 @@ async function home(servers: Record<string, unknown>) {
 
 /** One Pickle on its own daemon: a new runtime, as after Picky restarts or a sleeping Pickle wakes. */
 async function pickle(at: { root: string; agentDir: string }, sessionId: string) {
-  /** The system prompt at the head of each request, and how many later system messages followed it. */
-  const requests: Array<{ head: string; later: number }> = [];
+  /** The system prompt at the head of each request, and the later system messages that followed it. */
+  const requests: Array<{ head: string; later: string[] }> = [];
   let session!: AgentSession;
   const runtime = new PiSdkRuntime({
     agentDir: at.agentDir,
@@ -58,7 +60,7 @@ async function pickle(at: { root: string; agentDir: string }, sessionId: string)
     resourceLoaderOptions: { noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi) => {
       pi.registerProvider("mcp-offline", { baseUrl: "http://127.0.0.1:1", apiKey: "offline", api: "mcp-offline", models: [{ id: "finite", name: "Finite", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000 }], streamSimple(model, context) {
         const system = context.messages.flatMap((message) => (message.role === "system" ? [getSystemMessageText(message)] : []));
-        requests.push({ head: system[0] ?? "", later: system.length - 1 });
+        requests.push({ head: system[0] ?? "", later: system.slice(1) });
         const stream = createAssistantMessageEventStream();
         const message: AssistantMessage = { role: "assistant", content: [{ type: "text", text: "Finite reply" }], api: model.api, provider: model.provider, model: model.id, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "stop", timestamp: Date.now() };
         queueMicrotask(() => {
@@ -109,8 +111,9 @@ it("gives a later session the same system prompt before and after a slow MCP ser
   await second.connected("mcp__docs__echo");
   const afterConnect = await second.turn("two");
   expect(afterConnect.head).toBe(beforeConnect.head);
-  // Nothing was appended to the conversation about the servers either.
-  expect(afterConnect.later).toBe(0);
+  // The one appended update lists the connected server in the codemode section with the same summary.
+  expect(afterConnect.later).toHaveLength(1);
+  expect(afterConnect.later[0]).toContain("- mcp__docs: Docs server: search and read the team handbook.\n");
 }, 60_000);
 
 it("leaves an entry with its own description alone, and forgets a summary when the entry points elsewhere", async () => {
@@ -122,8 +125,9 @@ it("leaves an entry with its own description alone, and forgets a summary when t
   await first.connected("mcp__docs__echo");
   await first.connected("mcp__wiki__echo");
   const listed = await first.turn("one");
-  expect(listed.head).toContain("- mcp__docs (codemode): The handbook, in my words.\n");
-  expect(listed.head).toContain("- mcp__wiki (codemode): Wiki server: pages and history.\n");
+  // Both servers connected before the first turn, so the codemode section lists them.
+  expect(listed.head).toContain("- mcp__docs: The handbook, in my words.\n");
+  expect(listed.head).toContain("- mcp__wiki: Wiki server: pages and history.\n");
   const remembered = JSON.parse(await readFile(mcpServerSummariesPath(at.agentDir), "utf8")) as { servers: Record<string, unknown> };
   expect(Object.keys(remembered.servers)).toEqual(["wiki"]);
   await first.handle.dispose?.();

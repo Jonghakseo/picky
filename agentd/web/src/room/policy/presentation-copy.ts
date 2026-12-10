@@ -31,6 +31,18 @@ export function localizedPresentationText(message: Pick<PickySessionMessage, "pr
     case "providerAuthRequired":
       // Pi's own text asks for `/login`, which Picky does not offer.
       return t("hud.message.providerAuthRequired");
+    case "googleAiUltraNotEligible":
+      return t("hud.message.googleAiUltra.notEligible");
+    case "googleAiUltraUnavailable":
+      return t("hud.message.googleAiUltra.unavailable");
+    case "googleAiUltraSignInRequired":
+      return t("hud.message.googleAiUltra.signInRequired");
+    case "googleAiUltraAllowanceReached": {
+      // Pi's text ends in hints for its terminal; only the reset time Google sent is taken from it.
+      const sentence = t("hud.message.googleAiUltra.allowanceReached");
+      const resetsIn = googleAiUltraResetsIn(presentation.params.detail);
+      return resetsIn ? `${sentence} ${t("hud.message.googleAiUltra.resetsIn", resetsIn)}` : sentence;
+    }
     case "sessionInterruptedByRestart": {
       const sentence = t("hud.message.interruptedByRestart");
       const unsent = presentation.params?.detail.trim() ?? "";
@@ -57,6 +69,16 @@ export function localizedPresentationText(message: Pick<PickySessionMessage, "pr
     default:
       return null;
   }
+}
+
+/** "12d 4h" from Pi's "resets in 12d 4h" (or Google's "Resets in 5h 18m"), in the phone's language. */
+export function googleAiUltraResetsIn(detail: string): string | null {
+  const match = /[Rr]esets in ((?:\d+[dhm] ?)+)/.exec(detail);
+  if (!match) return null;
+  const units = { d: "day", h: "hour", m: "minute" } as const;
+  const parts = [...match[1]!.matchAll(/(\d+)([dhm])/g)].map(([, value, unit]) =>
+    new Intl.NumberFormat(locale(), { style: "unit", unit: units[unit as keyof typeof units], unitDisplay: "short" }).format(Number(value)));
+  return parts.length > 0 ? parts.join(" ") : null;
 }
 
 /** What a bubble draws for a message's body: Picky's own sentence first, then the daemon's text. */

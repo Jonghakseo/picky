@@ -43,6 +43,9 @@ describe("Picky's own sentences", () => {
       "hud.question.gmail.search.detail",
       "hud.question.allow",
       "hud.question.deny",
+      "hud.message.googleAiUltra.notEligible",
+      "hud.message.googleAiUltra.allowanceReached",
+      "hud.message.googleAiUltra.resetsIn",
     ]);
   });
 
@@ -53,6 +56,19 @@ describe("Picky's own sentences", () => {
     expect(localizedPresentationText(message({ presentation: { code: "userBashFailed", params: { detail: "exit 2" } } }))).toBe(
       "Bash 실행에 실패했어요: exit 2",
     );
+  });
+
+  it("explains a Google AI Ultra plan failure without Pi's terminal hints, keeping the reset time Google sent", () => {
+    const notEligible = localizedPresentationText(message({
+      presentation: { code: "googleAiUltraNotEligible", params: { detail: "403 Forbidden. Your Google account does not have an eligible Google AI Ultra plan. Upgrade at https://ai.dev/ultra, or use a Gemini API key." } },
+    }));
+    expect(notEligible).toContain("Google AI Pro 요금제는 지원하지 않아요");
+    const allowance = localizedPresentationText(message({
+      presentation: { code: "googleAiUltraAllowanceReached", params: { detail: "429 Exhausted. Monthly Google AI Ultra allowance reached (resets in 12d 4h). Use a Gemini API key until then." } },
+    }));
+    expect(allowance).toMatch(/^Google AI Ultra 요금제의 이번 달 사용 한도를 다 써서/);
+    expect(allowance).toContain("12일 4시간 뒤에 초기화돼요.");
+    expect(allowance).not.toContain("/login");
   });
 
   it("falls back to the daemon's text when there is no code", () => {

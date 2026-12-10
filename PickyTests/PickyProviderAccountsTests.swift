@@ -207,6 +207,23 @@ struct PickyProviderAccountsTests {
 
         let duringSwitch = PickyOAuthAccountRowPresentation(account: Self.work, limits: nil, accountCount: 2, isSwitching: true, isBusy: false)
         #expect(!duringSwitch.canSwitch)
+        #expect(expired.showsSignInAgain && !waiting.showsSignInAgain)
+    }
+
+    // Google reports no limits for the AI Ultra plan, so Picky cannot tell that its 7-day sign-in ended. Each row keeps
+    // its own sign-in-again button, and the account can still be chosen.
+    @Test func anAccountWhoseLimitsPickyCannotReadAlwaysOffersSignInAgain() {
+        let ultra = PickyOAuthAccountRowPresentation(account: Self.work, limits: nil, readsLimits: false, accountCount: 2, isSwitching: false, isBusy: false)
+        #expect(ultra.showsSignInAgain && !ultra.needsLogin && ultra.canSwitch)
+        #expect(PickyPiOAuthLoginProvider.googleAIUltra.usageProvider == nil)
+    }
+
+    @Test func connectedAccountsFixAnEndedUltraSignInOrAnAccountWithoutThePlan() {
+        #expect(PickyMessagePresentationCode.providerAuthRequired.isFixedByConnectingAnAccount)
+        #expect(PickyMessagePresentationCode.googleAiUltraSignInRequired.isFixedByConnectingAnAccount)
+        #expect(PickyMessagePresentationCode.googleAiUltraNotEligible.isFixedByConnectingAnAccount)
+        #expect(!PickyMessagePresentationCode.googleAiUltraAllowanceReached.isFixedByConnectingAnAccount)
+        #expect(!PickyMessagePresentationCode.googleAiUltraUnavailable.isFixedByConnectingAnAccount)
     }
 
     @Test func disconnectingTheAccountInUseWarnsThatTheNextOneTakesOver() {

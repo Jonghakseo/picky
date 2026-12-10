@@ -165,8 +165,13 @@ export class ProviderAccountStore {
     return this.transact((tx) => {
       const records = tx.records(provider);
       const identity = options.identity ?? identityOfCredential(provider, credential);
+      // The account the user chose to sign in again is replaced when the provider cannot say who signed in, and
+      // also when that account was stored before anyone could (a Google sign-in whose userinfo lookup failed): it
+      // then learns its identity here, since nothing else asks Google later.
       const existing = (identity ? records.find((entry) => entry.identity === identity.identity) : undefined)
-        ?? (!identity && options.replaceAccountId ? records.find((entry) => entry.id === options.replaceAccountId) : undefined);
+        ?? (options.replaceAccountId
+          ? records.find((entry) => entry.id === options.replaceAccountId && (!identity || !entry.identity))
+          : undefined);
       if (existing) {
         const key = tx.keyOf(provider, existing.id) ?? accountSlotKey(provider, existing.id);
         tx.credentials[key] = credential;

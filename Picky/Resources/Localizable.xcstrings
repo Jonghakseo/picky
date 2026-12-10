@@ -45159,22 +45159,6 @@
         }
       }
     },
-    "hud.review.overall.placeholder": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Overall comment (optional)"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "전체 의견 (선택)"
-          }
-        }
-      }
-    },
     "hud.review.send": {
       "localizations": {
         "en": {
@@ -45203,6 +45187,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "⇧⌘↩"
+          }
+        }
+      }
+    },
+    "hud.review.send.overallOnly": {
+      "comment": "Bottom bar of the review window when nothing is pending. Opens the send sheet to write an overall comment.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send Overall Comment Only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전체 의견만 보내기"
           }
         }
       }
@@ -46060,18 +46061,18 @@
       }
     },
     "hud.review.send.confirm.overallHeading": {
-      "comment": "Send sheet, above the overall comment that is sent with the review.",
+      "comment": "Send sheet, above the box where the overall comment sent with the review is written.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Overall comment"
+            "value": "Overall comment (optional)"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전체 의견"
+            "value": "전체 의견 (선택)"
           }
         }
       }

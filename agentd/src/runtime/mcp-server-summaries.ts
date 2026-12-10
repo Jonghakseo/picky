@@ -24,6 +24,10 @@ import type { LoadedMcpConfig, McpServerConfig } from "@earendil-works/pi-coding
  *   same name that points elsewhere starts without one.
  * - A session keeps the summary it loaded. A server that changes its instructions shows the new line in sessions
  *   started afterwards.
+ *
+ * Since Pi 1.9.0 a server with codemode tools moves from `mcp_servers` to the `codemode` section once it has
+ * connected, and Pi appends that change to the conversation once. Both sections read the same entry `description`,
+ * so the head of the prompt still stays the same and the appended update carries the summary the head already had.
  */
 export const MCP_SERVER_SUMMARIES_FILE = "picky-mcp-server-summaries.json";
 

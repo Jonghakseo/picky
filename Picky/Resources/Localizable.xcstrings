@@ -80675,6 +80675,118 @@
           }
         }
       }
+    },
+    "daemonHealth.action.switchNow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 바꾸기"
+          }
+        }
+      }
+    },
+    "hostHandover.waiting.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching to the updated Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트한 Picky로 바꾸고 있어요"
+          }
+        }
+      }
+    },
+    "hostHandover.waiting.detailCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky switches when the work still running finishes (%1$lld left). New work waits until then. Switching now stops that work; you can continue it after the switch."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "하던 일이 끝나면 바뀌어요(남은 일 %1$lld개). 그동안 새 일은 시작되지 않아요. 지금 바꾸면 하던 일이 멈추고, 바뀐 뒤 이어서 할 수 있어요."
+          }
+        }
+      }
+    },
+    "hostHandover.waiting.detailFinishing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky switches when the work still running finishes. New work waits until then."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "하던 일이 끝나면 바뀌어요. 그동안 새 일은 시작되지 않아요."
+          }
+        }
+      }
+    },
+    "hostHandover.switchingNow.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopping the work that was running and switching. Stopped Pickles can continue after the switch."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "하던 일을 멈추고 바꾸는 중이에요. 멈춘 피클은 바뀐 뒤 이어서 할 수 있어요."
+          }
+        }
+      }
+    },
+    "hostHandover.attaching.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to the updated Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트한 Picky에 연결하고 있어요"
+          }
+        }
+      }
+    },
+    "hostHandover.attaching.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The previous version finished. This takes a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 버전이 끝났어요. 잠시면 돼요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

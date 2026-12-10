@@ -26,6 +26,8 @@ enum PickyDaemonHealthAction: String, Equatable, CaseIterable {
     case viewLogs
     /// Another Picky's background Host holds the support folder: stop it (after the user confirms) and start this app's.
     case stopOtherHostAndStart
+    /// A Host of the previous build is finishing its work: stop that work and switch to this build at once.
+    case switchNow
 
     var titleKey: String { "daemonHealth.action.\(rawValue)" }
 }
@@ -36,6 +38,9 @@ struct PickyDaemonHealthPresentation: Equatable {
         case restarting
         /// Final. The launcher stopped trying until the user acts.
         case failed
+        /// Informational. After an update the Host of the previous build finishes its work before this build's Host
+        /// takes over (`PickyHostHandoverCoordinator`); "Switch now" is offered.
+        case switchingVersion
     }
 
     let kind: Kind
@@ -47,6 +52,13 @@ struct PickyDaemonHealthPresentation: Equatable {
     let secondaryActions: [PickyDaemonHealthAction]
 
     var allActions: [PickyDaemonHealthAction] { (primaryAction.map { [$0] } ?? []) + secondaryActions }
+
+    /// Whether a notice the user closed is still the one shown. The version handover's wait changes only its count of work left
+    /// every few seconds; that is the same notice, so it stays closed. A new step (another title) is a new notice.
+    func isSameNotice(as other: PickyDaemonHealthPresentation) -> Bool {
+        guard kind == .switchingVersion, other.kind == .switchingVersion else { return self == other }
+        return title == other.title
+    }
 
     static let downloadPageURL = URL(string: "https://picky.day")!
 

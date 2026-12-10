@@ -39,11 +39,15 @@ import { SessionCommands } from "./session-commands.js";
 import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
-import { isDaemonProcess, isHostProcess, isPidAlive, NodeDaemonLauncher } from "./process.js";
+import { isDaemonProcess, isHostProcess, isPidAlive, NodeDaemonLauncher, processCommand } from "./process.js";
+import { DEFAULT_LINGERING_WAIT_MS, LingeringDaemons, lingeringEntries, runsOurDaemonEntry } from "./lingering-daemons.js";
+import { writeLastExit } from "./last-exit.js";
 import { acquireHostLock, describeHostHolder, formatHostAlreadyRunningLine, HOST_ALREADY_RUNNING_EXIT_CODE, HOST_LIFETIME_ENV, isPortFree, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
 import { buildBackgroundLaunchEnvironment, DEFAULT_HOST_PORT, readAppLaunchSettings } from "./background-environment.js";
 import { AGENTD_STDOUT_LOG, HostLogFiles, logsDir } from "./log-files.js";
 import { collectHostWork, isTurnStatus, MAIN_AGENT_WORK_TIMEOUT_MS } from "./host-status.js";
+import { AcceptedWork, HOST_RETIRING_MESSAGE, HostRetirement } from "./host-retirement.js";
+import { HOST_RETIRE_EXIT_CODE } from "./lifecycle-protocol.js";
 import { appendFileSync, mkdirSync, writeSync } from "node:fs";
 import { ChildLifecycle } from "./child-lifecycle.js";
 import { CompletionLinks } from "./completion-links.js";
@@ -129,7 +133,8 @@ let defaultPickleCwd = env.PICKY_DEFAULT_CWD?.trim() || homedir();
 const pickleAgentSettings: PrimaryClientLink = new PrimaryClientLink({
   connector,
   primaryPort: () => supervisor.primaryPort(),
-  createPickle: (request) => pickleCreator.create(request),
+  // A retiring Host starts no new Pickle, whoever asks: the main agent, the CLI through the primary, a handoff.
+  createPickle: (request) => (retirement.retiring ? Promise.reject(new Error(HOST_RETIRING_MESSAGE)) : pickleCreator.create(request)),
   // The default Pickle folder in the connection file follows the user's setting.
   onDefaultCwd: (cwd) => {
     defaultPickleCwd = cwd;
@@ -208,8 +213,31 @@ const supervisor: HostSupervisor = new HostSupervisor({
 });
 // Commands wait for this: until recorded daemons are adopted (or terminated), the Host does not know
 // which sessions already have a child.
+// Retiring for a newer build (`retireHost`, host-retirement.ts): new work is refused, and the Host exits 75 once nothing runs. A primary
+// that is not there (yet, or any more) has no main work; one that is there and does not answer is not taken for idle.
+// Unadopted daemons that still run: waited for during adoption, handed to the supervisor at once when the Host stops meanwhile.
+const lingering = new LingeringDaemons({
+  isPidAlive,
+  isOurDaemon,
+  terminate: (entry) => supervisor.terminateUnadopted(entry),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  log: logHost,
+});
+
+const acceptedWork = new AcceptedWork();
+const retirement = new HostRetirement({
+  readWork: async () => {
+    // Adoption decides which daemons' work counts: until then nothing is known.
+    if (adopting) throw new Error("the Host is still adopting its daemons");
+    return await readWork({ strict: supervisor.primaryPort() !== undefined });
+  },
+  exit: () => void shutdown(HOST_RETIRE_EXIT_CODE),
+  ...(Number(env.PICKY_HOST_RETIRE_POLL_MS) > 0 ? { pollMs: Number(env.PICKY_HOST_RETIRE_POLL_MS) } : {}),
+  log: logHost,
+});
 let finishAdoption!: () => void;
-const adoptionDone = new Promise<void>((resolve) => { finishAdoption = resolve; });
+let adopting = true;
+const adoptionDone = new Promise<void>((resolve) => { finishAdoption = resolve; }).then(() => { adopting = false; });
 // Settles once every recorded daemon is decided (adopted, stopped, or left). A shutdown waits for it, so a daemon this Host would have
 // adopted is stopped with the others instead of being dropped from the registry while still running.
 let finishAdoptionPlan!: () => void;
@@ -280,6 +308,7 @@ try {
     pickles: {
       defaultCwd: () => defaultPickleCwd,
       create: async ({ title, instructions, cwd }) => {
+        if (retirement.retiring) throw new Error(HOST_RETIRING_MESSAGE);
         const settings = pickleAgentSettings.current();
         const created = await pickleCreator.create({
           context: { id: `context-meeting-${randomUUID()}`, source: "system", capturedAt: new Date().toISOString(), cwd, screenshots: [], inkMarks: [], warnings: [] },
@@ -396,7 +425,18 @@ githubFollow.start();
 if (githubFollowStore.listFollowed().length > 0) void github.service.refresh();
 // A client's PR badge that finds an open pull request lets the follow service link that Pickle now, not on its next round.
 const clientRepository = observingPullRequestAnswers(repositoryWorker, (cwd, branch, ref) => githubFollow?.pullRequestSeen(cwd, branch, ref));
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), retiring: () => retirement.retiring, acceptedWork, log: logHost });
+/** What runs under this Host: `hostStatus.work`, and what a retiring Host waits for. */
+function readWork(options: { strict?: boolean } = {}): ReturnType<typeof collectHostWork> {
+  return collectHostWork({
+    liveChildSessionIds: () => supervisor.liveChildren().map((child) => child.sessionId),
+    startingChildren: () => supervisor.startingChildCount(),
+    pendingPrimaryRequests: () => pickleAgentSettings.pendingRequests(),
+    acceptedWork: () => acceptedWork.counts(),
+    isPickleRunning: async (sessionId) => isTurnStatus(await readStoredSessionStatus(appSupportDir, sessionId)),
+    mainAgentWork: () => pickleAgentSettings.mainAgentWork(MAIN_AGENT_WORK_TIMEOUT_MS),
+  }, options);
+}
 // The app's spawn request goes through the lifecycle, so a session that already has a child home is lent before its child starts.
 server = new HostServer({
   port: hostPort,
@@ -411,17 +451,14 @@ server = new HostServer({
       lifetime,
       pid: process.pid,
       runId: hostRunId,
-      retiring: false,
-      work: await collectHostWork({
-        liveChildSessionIds: () => supervisor.liveChildren().map((child) => child.sessionId),
-        startingChildren: () => supervisor.startingChildCount(),
-        pendingPrimaryRequests: () => pickleAgentSettings.pendingRequests(),
-        isPickleRunning: async (sessionId) => isTurnStatus(await readStoredSessionStatus(appSupportDir, sessionId)),
-        mainAgentWork: () => pickleAgentSettings.mainAgentWork(MAIN_AGENT_WORK_TIMEOUT_MS),
-      }),
+      retiring: retirement.retiring,
+      work: await readWork(),
+      adopting,
     }),
     runId: hostRunId,
     stop: (exitCode) => void shutdown(exitCode),
+    retire: (when) => retirement.retire(when),
+    retiring: () => retirement.retiring,
   },
 });
 
@@ -491,6 +528,12 @@ async function adoptRecordedDaemons(): Promise<void> {
   }
 }
 
+/** A pid runs a daemon entry of this support folder (lingering-daemons.ts), not another program that took a recorded pid. */
+function isOurDaemon(pid: number): boolean {
+  const command = processCommand(pid);
+  return command !== undefined && runsOurDaemonEntry(command, { daemonEntry, supportDir: appSupportDir });
+}
+
 async function adoptRecorded(): Promise<void> {
   if (!recorded) return;
   const decisions = await planAdoption(recorded, { parentPid, ...(lifetime === "background" ? { backgroundBuildId: build.buildId } : {}) }, {
@@ -515,6 +558,12 @@ async function adoptRecorded(): Promise<void> {
     }
     if (decision.entry.role === "primary") supervisor.adoptPrimary(decision.entry);
     else supervisor.adoptChild(decision.entry);
+  }
+  // Daemons it did not adopt that still run end before anything new starts beside them (lingering-daemons.ts).
+  const lingeringWaitMs = Number(env.PICKY_HOST_LINGERING_WAIT_MS) >= 0 && env.PICKY_HOST_LINGERING_WAIT_MS?.trim() ? Number(env.PICKY_HOST_LINGERING_WAIT_MS) : DEFAULT_LINGERING_WAIT_MS;
+  for (const entry of lingeringEntries(decisions, { isPidAlive, isOurDaemon })) {
+    logHost("lingering daemon found", { role: entry.role, pid: entry.pid });
+    terminations.push(lingering.settle(entry, lingeringWaitMs));
   }
   // Every decision is applied: a shutdown may go on now. The daemons being stopped are in the supervisor's list, whose shutdown gives
   // them its own short grace and waits for them.
@@ -591,8 +640,11 @@ function replaceEnvironment(target: NodeJS.ProcessEnv, next: NodeJS.ProcessEnv):
  * the Host again.
  */
 async function shutdown(exitCode = 0): Promise<void> {
+  retirement.stop();
   if (shuttingDown) return;
   shuttingDown = true;
+  // First: the app reads it once this Host's process is gone (last-exit.ts).
+  writeLastExit(appSupportDir, { runId: hostRunId, exitCode, at: new Date().toISOString() });
   parentWatcher?.stop();
   // Every daemon is signalled at once and killed after 1.5 s (see HostSupervisor.shutdown), so the
   // update that replaces this bundle finds nothing running from it.
@@ -627,6 +679,8 @@ async function shutdown(exitCode = 0): Promise<void> {
   clearTimeout(forceExit);
   await Promise.race([adoptionPlanned, new Promise<void>((resolve) => setTimeout(resolve, ADOPTION_PLAN_WAIT_MS).unref())]);
   forceExit = armForceExit();
+  // A lingering daemon still waited for is in the supervisor's list before its shutdown starts (lingering-daemons.ts).
+  lingering.stopNow();
   await supervisor.shutdown();
   pickyDatabase?.close();
   await repositoryStopped;

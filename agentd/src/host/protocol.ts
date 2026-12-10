@@ -29,6 +29,8 @@ export type HostCommandEnvelope = z.infer<typeof HostCommandEnvelopeSchema>;
 export const HostErrorCodeSchema = z.enum([
   "invalidCommand",
   "hostShuttingDown",
+  /** The Host retires for a newer build and starts no new daemon (`host-retirement.ts`). */
+  "hostRetiring",
   "pickleDaemonAlreadyRunning",
   "pickleDaemonNotRunning",
   "pickleDaemonGenerationMismatch",

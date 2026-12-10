@@ -16,6 +16,7 @@ import { SessionDirectory, type SessionTopology } from "./session-directory.js";
 import type { PickleCompletionNotice } from "./completion-router.js";
 import type { RepositoryQueryRunner } from "./repository/repository-worker-host.js";
 import { SessionRelay, type RelayClient, type RelayTiming } from "./session-relay.js";
+import { retiringRefusal, type AcceptedWork } from "./host-retirement.js";
 import type { UpstreamConnector } from "./upstream-link.js";
 
 /**
@@ -24,6 +25,8 @@ import type { UpstreamConnector } from "./upstream-link.js";
  * protocol lives on `HOST_CONTROL_PATH`.
  */
 export const SESSION_ENDPOINT_PATH = "/";
+/** Every command type `AcceptedWork` keeps contains one of these (the creations and `runScheduledJob`). */
+const WORK_COMMAND_HINT = /"(create[A-Za-z]*|duplicatePickleSession|runScheduledJob)"/;
 export const HOST_CONTROL_PATH = "/host";
 const HOST_STOPPING_CLOSE_CODE = 1001;
 
@@ -64,6 +67,10 @@ export interface SessionEndpointOptions {
   onClientBootstrapped?: (send: (notice: PickleCompletionNotice) => boolean) => void;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
+  /** The Host is retiring: every connection refuses commands that start new work (`host-retirement.ts`). */
+  retiring?: () => boolean;
+  /** Where the commands that start work are kept until they are answered (`AcceptedWork`). */
+  acceptedWork?: AcceptedWork;
 }
 
 export interface SessionConnection {
@@ -120,7 +127,14 @@ export class SessionEndpoint {
   }
 
   /** Accepts a client: it gets the daemon `hello` at once, and its relay opens once the Host is ready. */
-  connect(client: RelayClient): SessionConnection {
+  connect(rawClient: RelayClient): SessionConnection {
+    const accepted = this.options.acceptedWork;
+    const key = {};
+    const client: RelayClient = accepted ? {
+      send: (text) => { accepted.noteSent(key, text); rawClient.send(text); },
+      close: (code, reason) => rawClient.close(code, reason),
+      bufferedAmount: () => rawClient.bufferedAmount(),
+    } : rawClient;
     client.send(JSON.stringify({
       id: `event-${randomUUID()}`,
       protocolVersion: PROTOCOL_VERSION,
@@ -143,16 +157,45 @@ export class SessionEndpoint {
     else open();
     return {
       receive: (text) => {
+        if (this.refuseWhileRetiring(client, text, key)) return;
         if (relay) relay.handleClientMessage(text);
         else early.push(text);
       },
       closed: () => {
         closed = true;
+        accepted?.closed(key);
         if (!relay) return;
         relay.stop();
         this.relays.delete(relay);
       },
     };
+  }
+
+  /**
+   * A retiring Host answers a command that starts new work itself (`host-retirement.ts`); any other command goes on, and one
+   * that starts work is kept in `acceptedWork` until it is answered. Returns whether the command was answered here.
+   */
+  private refuseWhileRetiring(client: RelayClient, text: string, key: object): boolean {
+    // Most frames are neither refused nor kept: only those are parsed here (the relay parses every frame itself).
+    if (!this.options.retiring?.() && !(this.options.acceptedWork && WORK_COMMAND_HINT.test(text))) return false;
+    let frame: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return false;
+      frame = parsed as Record<string, unknown>;
+    } catch {
+      return false;
+    }
+    const refusal = retiringRefusal(frame, this.options.retiring);
+    if (!refusal) {
+      this.options.acceptedWork?.noteCommand(key, frame);
+      return false;
+    }
+    client.send(JSON.stringify({
+      id: `event-${randomUUID()}`, protocolVersion: PROTOCOL_VERSION, timestamp: new Date().toISOString(),
+      type: "error", code: refusal.code, message: refusal.message, ...(typeof frame.id === "string" ? { commandId: frame.id } : {}),
+    }));
+    return true;
   }
 
   /** Whether any client's reload to every daemon is still waiting for one of them. The lifecycle does not let a child leave meanwhile. */

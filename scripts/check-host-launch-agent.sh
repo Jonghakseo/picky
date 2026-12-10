@@ -63,7 +63,10 @@ if [[ "${REQUIRE_PROGRAM}" == "--require-program" ]]; then
       [[ "${program_min}" == "${lowest}" || "${program_min}" == "${app_min}" ]] \
         || fail "BundleProgram needs macOS ${program_min:-unknown}, the app supports ${app_min}"
     fi
-    dry_run="$(PICKY_HOST_LAUNCHER_DRY_RUN=1 "${PROGRAM}" 2>&1 || true)"
+    # An empty support folder: the build Mac's own runtime copy must not decide what the bundle would run.
+    empty_support="$(mktemp -d)"
+    dry_run="$(PICKY_APP_SUPPORT_DIR="${empty_support}" PICKY_HOST_LAUNCHER_DRY_RUN=1 "${PROGRAM}" 2>&1 || true)"
+    rm -rf "${empty_support}"
     resources="$(cd "${APP}/Contents/Resources" && pwd -P)"
     grep -qx "entry=${resources}/agentd/dist/host/index.js" <<<"${dry_run}" \
       || fail "BundleProgram would not start the bundled Host: ${dry_run}"

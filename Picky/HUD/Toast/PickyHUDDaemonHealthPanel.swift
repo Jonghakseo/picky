@@ -40,22 +40,31 @@ struct PickyHUDDaemonHealthPanelView: View {
     let onDismiss: () -> Void
 
     private var isRestarting: Bool { presentation.kind == .restarting }
+    private var isFailure: Bool { presentation.kind == .failed }
 
     var body: some View {
         PickyHUDNoticeCard(
-            tone: isRestarting ? .neutral : .warning,
-            glyph: isRestarting ? .progress : .symbol("exclamationmark.triangle.fill"),
+            tone: isFailure ? .warning : .neutral,
+            glyph: isFailure ? .symbol("exclamationmark.triangle.fill") : .progress,
             title: Text(verbatim: presentation.title),
             detail: Text(verbatim: presentation.detail),
-            emphasized: !isRestarting,
+            emphasized: isFailure,
             buttons: buttons,
             onDismiss: isRestarting ? nil : onDismiss
         )
     }
 
-    /// Details first, the recovery action last as the one prominent button.
+    /// Details first, the recovery action last as the one prominent button. Switching now stops running work, so it is
+    /// offered but not prominent.
     private var buttons: [PickyHUDNoticeButton] {
         guard !isRestarting else { return [] }
+        if presentation.kind == .switchingVersion {
+            var buttons = [PickyHUDNoticeButton(L10n.t("daemonHealth.action.details"), perform: onShowDetails)]
+            for action in presentation.allActions {
+                buttons.append(PickyHUDNoticeButton(L10n.t(action.titleKey)) { onAction(action) })
+            }
+            return buttons
+        }
         var buttons = [PickyHUDNoticeButton(L10n.t("daemonHealth.action.details"), perform: onShowDetails)]
         if let primary = presentation.primaryAction {
             buttons.append(PickyHUDNoticeButton(L10n.t(primary.titleKey), prominent: true) { onAction(primary) })

@@ -1,0 +1,18 @@
+{
+  "id": "host-event-2",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-10T07:00:00.000Z",
+  "type": "hostStatusReport",
+  "commandId": "cmd-host-status-2",
+  "buildId": "0.21.0+812.abc1234",
+  "lifetime": "background",
+  "pid": 4242,
+  "runId": "5d0c7b2e-3f1a-4c8e-9a51-1b2c3d4e5f60",
+  "retiring": true,
+  "work": {
+    "runningPickles": 1,
+    "mainTurnRunning": false,
+    "runningTasks": 2
+  },
+  "adopting": false
+}

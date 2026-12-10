@@ -190,7 +190,8 @@ final class PickyHUDNoticePanelsController {
     }
 
     private var visibleHealthPresentation: PickyDaemonHealthPresentation? {
-        guard let healthPresentation, healthPresentation != dismissedHealthPresentation else { return nil }
+        guard let healthPresentation else { return nil }
+        if let dismissedHealthPresentation, healthPresentation.isSameNotice(as: dismissedHealthPresentation) { return nil }
         return healthPresentation
     }
 

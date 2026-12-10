@@ -125,6 +125,11 @@ export class MeetingTaskRunner {
     return this.waiters.size > 0;
   }
 
+  /** How many runs are in flight: the Host's work count (`hostStatus.work.runningTasks`). */
+  activeRunCount(): number {
+    return this.waiters.size;
+  }
+
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;

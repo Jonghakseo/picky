@@ -12,7 +12,8 @@ import {
   type HostEventBody,
 } from "./protocol.js";
 import { HostError, type ChildExitEvent, type HostSupervisor } from "./supervisor.js";
-import { HOST_RETIRE_EXIT_CODE, HostLifecycleCommandSchema, HostLifecycleEventSchema, type HostLifecycleCommand, type HostLifecycleEventBody, type HostStatus } from "./lifecycle-protocol.js";
+import { HOST_RETIRING_MESSAGE } from "./host-retirement.js";
+import { HostLifecycleCommandSchema, HostLifecycleEventSchema, type HostLifecycleCommand, type HostLifecycleEventBody, type HostStatus } from "./lifecycle-protocol.js";
 
 /** What the lifecycle commands (`lifecycle-protocol.ts`) act on. */
 export interface HostLifecycleHandler {
@@ -21,6 +22,10 @@ export interface HostLifecycleHandler {
   runId: string;
   /** Stops every daemon and exits the Host with this code. Called once the reply has been written. */
   stop(exitCode: number): void;
+  /** `retireHost`: `now` stops with 75 at once, `idle` first finishes the running work (`host-retirement.ts`). Called once the reply has been written. */
+  retire(when: "idle" | "now"): void;
+  /** New work is refused: `retireHost` arrived. */
+  retiring(): boolean;
 }
 
 export interface HostServerOptions {
@@ -183,6 +188,8 @@ export class HostServer {
     const { supervisor } = this.options;
     switch (command.type) {
       case "spawnPickleDaemon": {
+        // A child started now would only be stopped with the retiring Host.
+        if (this.options.lifecycle?.retiring()) throw new HostError("hostRetiring", HOST_RETIRING_MESSAGE);
         const { generation, port } = await supervisor.spawnPickleDaemon({ sessionId: command.sessionId, cwd: command.cwd });
         this.send(ws, { type: "pickleDaemonSpawned", commandId: command.id, sessionId: command.sessionId, generation, port });
         return;
@@ -223,12 +230,8 @@ export class HostServer {
       }
       case "retireHost": {
         if (this.refuseOtherRun(ws, command.id, command.runId, lifecycle.runId)) return;
-        if (command.when === "idle") {
-          this.sendLifecycle(ws, { type: "error", code: "notSupported", message: "This Host cannot finish its work before it retires; retire it now instead.", commandId: command.id });
-          return;
-        }
         logHost("retire requested", { when: command.when });
-        this.sendLifecycle(ws, { type: "hostRetiring", commandId: command.id, when: command.when }, () => lifecycle.stop(HOST_RETIRE_EXIT_CODE));
+        this.sendLifecycle(ws, { type: "hostRetiring", commandId: command.id, when: command.when }, () => lifecycle.retire(command.when));
         return;
       }
     }

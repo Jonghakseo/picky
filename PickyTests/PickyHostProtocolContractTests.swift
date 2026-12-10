@@ -28,6 +28,7 @@ private let hostEventFixtures = [
     "error.event.json",
     "error-spawn-failed.event.json",
     "error-spawn-timeout.event.json",
+    "error-host-retiring.event.json",
 ]
 
 struct PickyHostProtocolContractTests {
@@ -151,6 +152,7 @@ struct PickyHostProtocolContractTests {
             ("error.event.json", "host-cmd-release-001"),
             ("error-spawn-failed.event.json", "host-cmd-spawn-001"),
             ("error-spawn-timeout.event.json", "host-cmd-spawn-001"),
+            ("error-host-retiring.event.json", "cmd-spawn"),
         ]
         for (name, commandId) in answered {
             #expect(try decoder.decode(PickyHostEventEnvelope.self, from: fixtureData(name)).event.commandId == commandId, "\(name)")

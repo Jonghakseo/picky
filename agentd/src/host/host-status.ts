@@ -15,21 +15,27 @@ export interface HostWorkSources {
   startingChildren(): number;
   /** Requests the Host handed to the primary and still waits on. */
   pendingPrimaryRequests(): number;
+  /** Commands the Host took and has not answered that start work no other source sees yet (`AcceptedWork`). */
+  acceptedWork?(): { pickles: number; tasks: number };
   /** Whether the stored session says the Pickle is busy; undefined when it cannot be read. */
   isPickleRunning(sessionId: string): Promise<boolean | undefined>;
   /** The primary's answer; rejects when it is not reachable or slow. */
   mainAgentWork(): Promise<{ mainTurnRunning: boolean; runningTasks: number }>;
 }
 
-/** The work running under this Host, for `hostStatus`. A primary that does not answer counts as idle: the Pickles are still counted. */
-export async function collectHostWork(sources: HostWorkSources): Promise<HostWork> {
+/**
+ * The work running under this Host, for `hostStatus`. A primary that does not answer counts as idle: the Pickles are still counted.
+ * `strict` (a retiring Host deciding whether it may exit) rejects instead, so a primary that is slow to answer is never taken for idle.
+ */
+export async function collectHostWork(sources: HostWorkSources, options: { strict?: boolean } = {}): Promise<HostWork> {
   const [pickles, main] = await Promise.all([
     Promise.all(sources.liveChildSessionIds().map((sessionId) => sources.isPickleRunning(sessionId).catch(() => undefined))),
-    sources.mainAgentWork().catch(() => ({ mainTurnRunning: false, runningTasks: 0 })),
+    options.strict ? sources.mainAgentWork() : sources.mainAgentWork().catch(() => ({ mainTurnRunning: false, runningTasks: 0 })),
   ]);
+  const accepted = sources.acceptedWork?.() ?? { pickles: 0, tasks: 0 };
   return {
-    runningPickles: pickles.filter((running) => running === true).length + sources.startingChildren(),
+    runningPickles: pickles.filter((running) => running === true).length + sources.startingChildren() + accepted.pickles,
     mainTurnRunning: main.mainTurnRunning,
-    runningTasks: main.runningTasks + sources.pendingPrimaryRequests(),
+    runningTasks: main.runningTasks + sources.pendingPrimaryRequests() + accepted.tasks,
   };
 }

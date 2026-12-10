@@ -21,6 +21,7 @@ export interface MessengerServiceDeps {
   dataDir: string;
   audit: AuditLog;
   hubConnected: () => boolean;
+  hostConnected: () => boolean;
   hubRequest: (deviceId: string, request: HubRequest) => Promise<unknown>;
   pendingMainQuestion: () => PickyExtensionUiRequest | undefined;
   mainAgentName: () => string;
@@ -52,6 +53,7 @@ export class MessengerService {
         audit: deps.audit,
         createAdapter,
         hubConnected: deps.hubConnected,
+        hostConnected: deps.hostConnected,
         hubRequest: deps.hubRequest,
         pendingMainQuestion: deps.pendingMainQuestion,
         mainAgentName: deps.mainAgentName,

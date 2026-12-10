@@ -18,6 +18,13 @@ import type { MessengerButton, MessengerOutbound } from "./types.js";
 export const MAX_QUESTIONS = 20;
 export const MAX_OPTIONS = 20;
 const MAX_BUTTON_LABEL = 60;
+/**
+ * The longest a title, prompt, or step prompt is shown, and a description. Together with the heading and
+ * instruction they stay under 3,500 characters, so a question fits one Telegram message (4,096) even after
+ * Markdown becomes HTML.
+ */
+const MAX_QUESTION_LINE = 500;
+const MAX_QUESTION_DESCRIPTION = 1_500;
 
 export const CANCELLED_ANSWER = { cancelled: true } as const;
 
@@ -60,8 +67,13 @@ function questionKey(question: FormQuestion, index: number): string {
 }
 
 function buttonLabel(label: string): string {
-  const characters = [...label.replace(/\s+/g, " ").trim()];
-  return characters.length <= MAX_BUTTON_LABEL ? characters.join("") : `${characters.slice(0, MAX_BUTTON_LABEL - 1).join("")}…`;
+  return clip(label.replace(/\s+/g, " ").trim(), MAX_BUTTON_LABEL);
+}
+
+/** `text` cut to `max` characters, the last one an ellipsis when it was cut. */
+function clip(text: string, max: number): string {
+  const characters = [...text];
+  return characters.length <= max ? text : `${characters.slice(0, max - 1).join("")}…`;
 }
 
 export class QuestionSession {
@@ -91,6 +103,15 @@ export class QuestionSession {
     return this.finished;
   }
 
+  /** What the question asks, in one line, kept above the line that says how it ended. */
+  get title(): string | undefined {
+    const request = this.request;
+    const questions = request.questions ?? [];
+    const only = questions.length === 1 ? questions[0].prompt ?? questions[0].label : undefined;
+    const title = (request.title ?? request.prompt ?? only)?.trim();
+    return title ? clip(title, MAX_QUESTION_LINE) : undefined;
+  }
+
   /** The current step as a message. */
   render(): MessengerOutbound {
     return { text: this.lines().join("\n\n"), format: "markdown", buttons: this.buttons() };
@@ -107,11 +128,11 @@ export class QuestionSession {
     const current = this.currentFormQuestion();
     const heading = this.heading(current);
     const lines = [`❓ ${this.copy.questionHeading}${stepped ? ` ${this.copy.questionStep(this.step + 1, questions.length)}` : ""}`];
-    if (heading) lines.push(heading);
-    if (request.prompt && request.prompt !== heading) lines.push(request.prompt);
-    if (request.description && this.step === 0) lines.push(request.description);
+    if (heading) lines.push(clip(heading, MAX_QUESTION_LINE));
+    if (request.prompt && request.prompt !== heading) lines.push(clip(request.prompt, MAX_QUESTION_LINE));
+    if (request.description && this.step === 0) lines.push(clip(request.description, MAX_QUESTION_DESCRIPTION));
     const stepPrompt = stepped ? current?.prompt ?? current?.label : undefined;
-    if (stepPrompt && stepPrompt !== heading) lines.push(`**${stepPrompt}**`);
+    if (stepPrompt && stepPrompt !== heading) lines.push(`**${clip(stepPrompt, MAX_QUESTION_LINE)}**`);
     const instruction = this.instruction(current);
     if (instruction) lines.push(instruction);
     return lines;

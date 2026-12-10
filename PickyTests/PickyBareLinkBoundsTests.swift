@@ -21,8 +21,9 @@ struct PickyBareLinkBoundsTests {
         var testDescription: String { markdown }
     }
 
-    /// Accepted limit: a path ending in a word that is also a particle, after `/` or a digit (`…/wiki/도`,
-    /// `…/search/종로3가`), loses that word, since its characters match `…/repo/를` or `…/pull/123에서`.
+    /// Accepted limit: a path or query ending in a word that is also a particle, after `/`, a digit, or a letter
+    /// (`…/wiki/도`, `…/search/종로3가`, `…/w/LG도`, `?q=AI는`), loses that word, since its characters match
+    /// `…/repo/를` or `…/pull/123에서`.
     static let cases: [Case] = [
         // The reported inbox body.
         Case(markdown: "Claude 사용량 설정(https://claude.ai/new#settings/usage)의 **주간 초기화**가 만료돼요.",
@@ -65,6 +66,8 @@ struct PickyBareLinkBoundsTests {
         Case(markdown: "[https://a.com/b_](https://a.com/b_)", links: ["https://a.com/b_"]),
         // Code is not a link at all.
         Case(markdown: "`https://example.com/a)의`", links: []),
+        // Two bare links cut in one paragraph.
+        Case(markdown: "설정(https://a.com/x)의 값과 https://b.com/y에서 본 값", links: ["https://a.com/x", "https://b.com/y"]),
     ]
 
     @Test(arguments: cases)

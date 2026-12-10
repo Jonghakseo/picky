@@ -52,9 +52,9 @@ extension PickyInlineMarkdownSource {
     /// - A non-ASCII closing bracket or quote (`”`, `’`, `）`, `」`): `“https://picky.day”에서`.
     /// - A Korean particle or ending making up everything after the last ASCII-to-non-ASCII step, unless the
     ///   ASCII character before it opens a value (`=`, `#`, `?`, `&`, `_`, `-`, `+`, `(`, `~`, `%`, `:`, `@`):
-    ///   `https://picky.day에서`, `…/wiki/Foo_(bar)의`, `…/repo/를`. A path that ends in a word which is also a
-    ///   particle after `/` or a digit (`…/wiki/도`, `…/search/종로3가`) is cut too: the characters cannot tell
-    ///   it from `…/repo/를` or `…/pull/123에서`.
+    ///   `https://picky.day에서`, `…/wiki/Foo_(bar)의`, `…/repo/를`. A path or query that ends in a word which is also a
+    ///   particle, after any ASCII character other than those (`…/wiki/도`, `…/search/종로3가`, `…/w/LG도`,
+    ///   `?q=AI는`), is cut too: the characters cannot tell it from `…/repo/를` or `…/pull/123에서`.
     ///
     /// Then GFM's own trimming: trailing punctuation, and a trailing `)` that has no `(` to close, along with
     /// the joiner `prepared` puts between a URL and `**`.

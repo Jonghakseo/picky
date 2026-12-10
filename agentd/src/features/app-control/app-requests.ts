@@ -1,5 +1,6 @@
 import type { WebSocket } from "ws";
 import { HolderRequestBroker } from "../../application/holder-request-broker.js";
+import type { MessengerControlSnapshot } from "./schema.js";
 
 export const APP_PUSH_TO_TALK_CONTROL_UNAVAILABLE = "Picky app push-to-talk control unavailable";
 const APP_PUSH_TO_TALK_CONTROL_TIMEOUT = "Picky app push-to-talk control timed out";
@@ -8,6 +9,8 @@ const PUSH_TO_TALK_CONTROL_TIMEOUT_MS = 2_000;
 export const APP_CONTROL_UNAVAILABLE = "Picky app is not connected, so there is no window to open";
 export const APP_CONTROL_TIMEOUT = "Picky app did not answer in time";
 export const APP_CONTROL_STOPPING = "Picky is stopping";
+/** The messenger actions run in the app, which keeps the token and runs the gateway; the daemon cannot stand in. */
+export const APP_CONTROL_MESSENGER_UNAVAILABLE = "Picky app is not connected";
 /** A new main conversation waits for the daemon to start the next session before the app answers. */
 const APP_CONTROL_TIMEOUT_MS = 20_000;
 
@@ -27,6 +30,7 @@ interface AppRequestsOptions {
   label: string;
   unavailable: string;
   timeout: string;
+  /** How long the app has to answer, unless a request says otherwise. */
   timeoutMs: number;
   /**
    * The failure of a request pending or made after `stop()`, when it must not read as "no app" (which the caller would answer
@@ -40,12 +44,12 @@ interface AppRequestsOptions {
  * request id. A request fails at once when no app is connected: unlike the Host's own link, which reconnects by itself, a
  * missing app means nobody is at a screen. Only the app that was asked can answer, and its requests fail when it leaves.
  */
-export class AppRequests {
-  private readonly broker: HolderRequestBroker<WebSocket, void>;
+export class AppRequests<Result = void> {
+  private readonly broker: HolderRequestBroker<WebSocket, Result | undefined>;
   private stopped = false;
 
   constructor(private readonly options: AppRequestsOptions) {
-    this.broker = new HolderRequestBroker<WebSocket, void>({
+    this.broker = new HolderRequestBroker<WebSocket, Result | undefined>({
       findHolder: options.findApp,
       idPrefix: options.idPrefix,
       label: options.label,
@@ -58,21 +62,24 @@ export class AppRequests {
     return this.options.findApp() !== undefined;
   }
 
-  /** `send` puts the request event on the app's socket. Rejects with the `unavailable` or `timeout` message, or the app's own failure. */
-  async request(send: (app: WebSocket, requestId: string) => void): Promise<void> {
+  /**
+   * `send` puts the request event on the app's socket. Resolves with what the app answered, and rejects with the `unavailable` or
+   * `timeout` message, or the app's own failure. `timeoutMs` replaces the default for a request that waits on the user.
+   */
+  async request(send: (app: WebSocket, requestId: string) => void, options: { timeoutMs?: number } = {}): Promise<Result | undefined> {
     const stopping = this.options.stopping;
     if (this.stopped && stopping) throw stopping();
     if (!this.hasApp) throw new Error(this.options.unavailable);
     try {
-      await this.broker.request(Date.now() + this.options.timeoutMs, send);
+      return await this.broker.request(Date.now() + (options.timeoutMs ?? this.options.timeoutMs), send);
     } catch (error) {
       if (this.stopped && stopping) throw stopping();
       throw error;
     }
   }
 
-  complete(app: WebSocket, requestId: string, failure?: Error): void {
-    this.broker.settle(app, requestId, failure ? { error: failure } : { result: undefined });
+  complete(app: WebSocket, requestId: string, failure?: Error, result?: Result): void {
+    this.broker.settle(app, requestId, failure ? { error: failure } : { result });
   }
 
   appLeft(app: WebSocket): void {
@@ -85,8 +92,11 @@ export class AppRequests {
   }
 }
 
-/** The two request lines of this slice: `picky ptt` and `picky open | stop | main-new`. */
-export function createAppControlRequests(findApp: (capability: "pushToTalkControl" | "appControl") => WebSocket | undefined): { pushToTalk: AppRequests; appControl: AppRequests } {
+/**
+ * The two request lines of this slice: `picky ptt` and `picky open | stop | main-new | telegram-*`. An app-control answer carries
+ * the messenger snapshot for a messenger action, and nothing for the others.
+ */
+export function createAppControlRequests(findApp: (capability: "pushToTalkControl" | "appControl") => WebSocket | undefined): { pushToTalk: AppRequests; appControl: AppRequests<MessengerControlSnapshot> } {
   return {
     pushToTalk: new AppRequests({
       findApp: () => findApp("pushToTalkControl"),
@@ -96,7 +106,7 @@ export function createAppControlRequests(findApp: (capability: "pushToTalkContro
       timeout: APP_PUSH_TO_TALK_CONTROL_TIMEOUT,
       timeoutMs: PUSH_TO_TALK_CONTROL_TIMEOUT_MS,
     }),
-    appControl: new AppRequests({
+    appControl: new AppRequests<MessengerControlSnapshot>({
       findApp: () => findApp("appControl"),
       idPrefix: "app-control",
       label: "app control",

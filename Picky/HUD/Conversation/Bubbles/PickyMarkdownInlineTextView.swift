@@ -419,7 +419,7 @@ extension PickyMarkdownInlineTextView {
         let text = PickyMarkdownLineBreakTag.normalizedInline(text)
         let attributed: AttributedString
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        if let parsed = try? AttributedString(markdown: PickyInlineMarkdownSource.prepared(text), options: options) {
+        if let parsed = PickyInlineMarkdownSource.parsed(text, options: options) {
             attributed = parsed
         } else {
             attributed = AttributedString(text)

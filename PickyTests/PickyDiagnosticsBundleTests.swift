@@ -158,6 +158,7 @@ struct PickyDiagnosticsBundleTests {
         2026-12-11T03:35:01.000Z picky-gateway client connected deviceId="dev_private"
         2026-12-11T03:35:02.000Z picky-gateway telegram call failed method="getMe" kind="network" detail="ETIMEDOUT [ETIMEDOUT 149.154.166.110:443, EHOSTUNREACH 2001:67c:4e8:f004::9:443]" inARow=1 retryInMs=1000
         2026-12-11T03:35:03.000Z picky-gateway messenger send failed channel="telegram" error="telegram sendMessage failed at https://api.telegram.org/bot123456789:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/sendMessage"
+        2026-12-11T03:35:04.000Z picky-gateway telegram receive loop ended error="request to https://api.telegram.org/bot123456789:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB/getMe failed"
         an unstructured line
         """
         try gatewayStdout.write(to: logsDir.appendingPathComponent("gateway.stdout.log"), atomically: true, encoding: .utf8)
@@ -181,6 +182,9 @@ struct PickyDiagnosticsBundleTests {
         #expect(!events.contains("an unstructured line"))
         #expect(!events.contains("somebody"))
         #expect(!events.contains("AAAAAAAAAAAAAAAAAAAA"))
+        // A kept telegram line with a token in its error text keeps the line and loses the token.
+        #expect(events.contains("telegram receive loop ended error=\"request to https://api.telegram.org/<redacted>/getMe failed\""))
+        #expect(!events.contains("BBBBBBBBBBBBBBBBBBBB"))
     }
 
     @Test func stdoutRawContentIsNotBundledButToolNamesAreSummarized() throws {

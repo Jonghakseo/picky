@@ -16,8 +16,11 @@ import net from "node:net";
 
 export const GATEWAY_FAMILY_ATTEMPT_TIMEOUT_MS = 2_500;
 
-/** The flags that choose the attempt timeout or turn address selection off; plain `--network-family-autoselection` does neither. */
-const FLAG = /--(network-family-autoselection-attempt-timeout|no-network-family-autoselection)\b/;
+/**
+ * The flags that choose the attempt timeout or turn address selection off; plain `--network-family-autoselection` does
+ * neither. Node takes `-` and `_` alike between the words of an option name.
+ */
+const FLAG = /--(network[-_]family[-_]autoselection[-_]attempt[-_]timeout|no[-_]network[-_]family[-_]autoselection)\b/;
 
 export interface NetworkDefaultsResult {
   attemptTimeoutMs: number;

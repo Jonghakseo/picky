@@ -225,6 +225,22 @@ state owners and receive only Hub-local framing.
 
 이들은 panel chrome과 typography를 공유하되, terminal/code surface에는 monospace와 별도 밀도 예외를 허용한다.
 
+### Report side panel
+
+주요 구현:
+
+- `Picky/HUD/Artifacts/PickyReportSidePanelController.swift` (경로와 모델 수명)
+- `Picky/HUD/Artifacts/PickyReportSidePanelPath.swift` (페이지, 여는 곳, 뒤로 버튼)
+
+HUD 카드 옆에 붙어 보고서, 활동 블록의 도구 호출, 이번 요청의 작업 과정을 보여 주는 패널이다. 경로 계약([PRINCIPLES.md](./PRINCIPLES.md) 11):
+
+- 문서를 열 때 여는 곳(`PickyReportSidePanelOrigin`)을 알린다. 패널 안의 문서에서 연 것(`.panel`, 예: 작업 과정의 도구 호출 행)은 같은 Pickle이면 그 위에 쌓고, 바깥에서 연 것(`.outside`, 대화의 활동 블록, 보고서 버튼, 상태줄)은 경로를 새로 시작한다.
+- 경로에 두 장 이상 쌓이면 머리줄 맨 앞에 뒤로 버튼(`chevron.left`, 도움말 "뒤로: <이전 문서> (⌘[)")이 나온다. 각 머리줄은 `PickyReportSidePanelBackButton`을 한 번 두기만 하고, 보일지는 패널이 정한다. `⌘[`도 같은 동작이다.
+- 아래에 깔린 문서는 닫지 않고 숨긴 채 계속 갱신하며 뷰도 유지한다. 뒤로 가면 지금 상태와 스크롤 위치 그대로 돌아온다. 뒤로 가며 떠난 문서는 그때 닫는다(읽기·구독 중단).
+- 닫기(×, `⌘W`, Escape)는 경로 전체를 닫고 모든 문서를 닫는다. 다시 열면 빈 경로에서 시작한다.
+- 패널이 보여 주는 문서를 바깥에서 다시 열면 패널을 닫는 토글은 그대로다(맨 위 문서 기준).
+- 창으로 열기는 맨 위 문서를 창으로 옮기고 패널을 닫는다.
+
 ## Conversation content
 
 ### User bubble

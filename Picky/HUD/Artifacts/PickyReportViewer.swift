@@ -904,6 +904,7 @@ struct PickyReportViewerWindowView: View {
 
     private func sidePanelHeader(_ panel: PickyReportSidePanelChrome, outline: [PickyReportOutlineEntry]) -> some View {
         HStack(spacing: 8) {
+            PickyReportSidePanelBackButton()
             Text(panel.title)
                 .pickyFont(size: 13, weight: .semibold)
                 .foregroundStyle(DS.Colors.textPrimary)

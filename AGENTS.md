@@ -303,5 +303,6 @@ Expected: `picky-host listening on 127.0.0.1:17631`, then the primary's `picky-a
 - Do not assert on OCR of rendered images in `PickyTests` (`VNRecognizeTextRequest`, `import Vision`; guard-enforced). Vision reads the same offscreen render differently between runs, so such tests fail at random. Assert on presentation values, real view geometry, or localization keys; keep render galleries for human review.
 - Keep context packets neutral: transcript, app/window, browser URL/title/selection, screenshots, cwd, selected session.
 - Follow-up routing must be explicit and predictable; avoid surprising session capture.
+- A screen that replaces its own content gives a way back (`design/PRINCIPLES.md` section 11, navigation continuity).
 - Extension UI and confirmation flows should remain visible in the HUD, not hidden in logs.
 - Before any commit, read `.agents/skills/picky-commit/SKILL.md`. It is the single source for commit scope, message format (including the required origin paragraph), hooks, and temp-worktree commits; do not restate those rules elsewhere. The one rule kept here as well is when to commit ("Autonomous execution" above), because the skill is read only after the decision to commit.

@@ -48,3 +48,17 @@ verdict:
 # against the code).
 rereview:
   mustSettlement: agent
+
+# Repository rules the built-in `ui` reviewer adds to its own (it runs when the
+# orchestrator sees screens, copy, or interaction change). The navigation rule
+# is design/PRINCIPLES.md section 11; it came from the HUD side panel, where a
+# tool call opened from the work process replaced it with no way back
+# (2026-12-11).
+agents:
+  ui:
+    instructions: |
+      화면 이동이 바뀌면 들어가기 → 상세 → 돌아오기 경로를 따라가 본다 (design/PRINCIPLES.md 11).
+      - 같은 창이나 패널 안에서 내용을 통째로 바꾸는 이동인데 원래 화면으로 돌아갈 길(뒤로 버튼, ⌘[)이 없으면 지적한다. 새 창으로 여는 이동은 원래 화면이 남아 있으므로 해당하지 않는다.
+      - 돌아왔을 때 원래 내용이 닫혀 갱신이 끊기거나 스크롤 위치를 잃으면 지적한다.
+      - 닫기(×, ⌘W, Escape)와 뒤로의 의미가 섞이면 지적한다. 닫기는 표면 전체를 닫고, 뒤로는 한 단계만 돌아간다.
+      - HUD 사이드 패널에 문서를 여는 코드는 여는 곳(PickyReportSidePanelOrigin)을 밝힌다. 패널 안에서 연 것을 `.outside`로 열어 경로를 끊으면 지적한다.

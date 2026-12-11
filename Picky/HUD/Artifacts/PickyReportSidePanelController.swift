@@ -44,15 +44,29 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
     var onDetach: ((PickyReportDocument) -> Void)?
     private(set) var panel: PickyHUDPanel?
     private var content: PickyReportSidePanelContent?
-    private(set) var presented: PickyReportDocument?
-    /// Tool calls on screen instead of a report. One panel shows one of them at a time.
-    private(set) var presentedToolCalls: PickyToolCallPanelModel?
-    /// The current request's work process instead of a report or tool calls.
-    private(set) var presentedWorkProcess: PickyWorkProcessPanelModel?
+    /// What the panel shows, oldest first. A document opened from the one on top
+    /// stacks on it; anything opened from outside the panel starts the path again.
+    /// Pages under the top keep their models running, so Back returns them as they are now.
+    private(set) var path: [PickyReportSidePanelPage] = []
 
-    private var presentedSessionID: String? {
-        presented?.sessionID ?? presentedToolCalls?.sessionID ?? presentedWorkProcess?.sessionID
+    /// The message on screen, when the top page is a report.
+    var presented: PickyReportDocument? {
+        if case .report(let document) = path.last { document } else { nil }
     }
+    /// Tool calls on screen instead of a report. One panel shows one of them at a time.
+    var presentedToolCalls: PickyToolCallPanelModel? {
+        if case .toolCalls(let model) = path.last { model } else { nil }
+    }
+    /// The current request's work process instead of a report or tool calls.
+    var presentedWorkProcess: PickyWorkProcessPanelModel? {
+        if case .workProcess(let model) = path.last { model } else { nil }
+    }
+    /// Whether the panel has a page to go back to.
+    var canGoBack: Bool { path.count > 1 }
+    /// What the panel's headers and Cmd-[ go back with; nil while the path has one page.
+    var backAction: PickyReportSidePanelBackAction? { content?.back }
+
+    private var presentedSessionID: String? { path.last?.sessionID }
 
     init(environment: Environment, state: PickyReportSidePanelState? = nil) {
         self.environment = environment
@@ -63,44 +77,73 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
 
     var presentedReportDocumentID: String? { presented?.id }
 
-    func presentReport(_ document: PickyReportDocument) -> PickyReportSidePanelOutcome {
-        guard let frame = placement(for: document.sessionID) else { return outcomeWithoutPanel(document.sessionID) }
-        let panel = ensurePanel()
-        if content?.viewer == nil { content?.attach(viewer: environment.makeViewerModel(document)) }
-        content?.show(document)
-        replaceToolCalls(with: nil)
-        replaceWorkProcess(with: nil)
-        presented = document
-        state.setPresented(document)
-        reveal(panel, at: frame)
-        return .presented
+    func presentReport(_ document: PickyReportDocument, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome {
+        present(.report(document), origin: origin)
     }
 
-    func presentToolCalls(_ model: PickyToolCallPanelModel) -> PickyReportSidePanelOutcome {
-        guard let frame = placement(for: model.sessionID) else { return outcomeWithoutPanel(model.sessionID) }
+    func presentToolCalls(_ model: PickyToolCallPanelModel, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome {
+        present(.toolCalls(model), origin: origin)
+    }
+
+    func presentWorkProcess(_ model: PickyWorkProcessPanelModel, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome {
+        present(.workProcess(model), origin: origin)
+    }
+
+    /// Returns to the page under the top one, as it is now. The page left behind stops its reads.
+    func goBack() {
+        guard canGoBack else { return }
+        let left = path.removeLast()
+        close(left)
+        showPath()
+    }
+
+    private func present(_ page: PickyReportSidePanelPage, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome {
+        guard let frame = placement(for: page.sessionID) else { return outcomeWithoutPanel(page.sessionID) }
         let panel = ensurePanel()
-        replaceToolCalls(with: model)
-        replaceWorkProcess(with: nil)
-        content?.show(model)
-        presented = nil
-        state.setPresented(sessionID: model.sessionID, documentID: model.documentID)
-        model.onSelectionChange = { [weak state] documentID in
-            state?.setPresented(sessionID: model.sessionID, documentID: documentID)
+        if case .report(let document) = page, content?.viewer == nil {
+            content?.attach(viewer: environment.makeViewerModel(document))
         }
+        if origin == .panel, let top = path.last, top.sessionID == page.sessionID, !top.isSame(as: page) {
+            path.append(page)
+        } else {
+            for previous in path where !previous.isSame(as: page) { close(previous) }
+            path = [page]
+        }
+        if case .toolCalls(let model) = page {
+            model.onSelectionChange = { [weak self] _ in self?.syncState() }
+        }
+        showPath()
         reveal(panel, at: frame)
         return .presented
     }
 
-    func presentWorkProcess(_ model: PickyWorkProcessPanelModel) -> PickyReportSidePanelOutcome {
-        guard let frame = placement(for: model.sessionID) else { return outcomeWithoutPanel(model.sessionID) }
-        let panel = ensurePanel()
-        replaceToolCalls(with: nil)
-        replaceWorkProcess(with: model)
-        content?.show(model)
-        presented = nil
-        state.setPresented(sessionID: model.sessionID, documentID: model.documentID)
-        reveal(panel, at: frame)
-        return .presented
+    private func showPath() {
+        content?.show(path: path, back: canGoBack ? PickyReportSidePanelBackAction(
+            destinationTitle: path[path.count - 2].backTitle,
+            perform: { [weak self] in self?.goBack() }
+        ) : nil)
+        syncState()
+    }
+
+    private func syncState() {
+        guard let top = path.last else {
+            state.setPresented(nil)
+            return
+        }
+        state.setPresented(sessionID: top.sessionID, documentID: top.documentID)
+    }
+
+    /// Stops the reads and session updates of a page the panel no longer keeps.
+    private func close(_ page: PickyReportSidePanelPage) {
+        switch page {
+        case .report:
+            break
+        case .toolCalls(let model):
+            model.onSelectionChange = nil
+            model.close()
+        case .workProcess(let model):
+            model.close()
+        }
     }
 
     private func placement(for sessionID: String) -> CGRect? {
@@ -111,21 +154,6 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
     private func outcomeWithoutPanel(_ sessionID: String) -> PickyReportSidePanelOutcome {
         if case .visible = environment.anchor(sessionID) { return .noRoom }
         return .noCard
-    }
-
-    /// Stops the reads of the tool calls the panel showed before `model`.
-    private func replaceToolCalls(with model: PickyToolCallPanelModel?) {
-        if let previous = presentedToolCalls, previous !== model {
-            previous.onSelectionChange = nil
-            previous.close()
-        }
-        presentedToolCalls = model
-    }
-
-    /// Stops following the session for the work process the panel showed before `model`.
-    private func replaceWorkProcess(with model: PickyWorkProcessPanelModel?) {
-        if let previous = presentedWorkProcess, previous !== model { previous.close() }
-        presentedWorkProcess = model
     }
 
     private func reveal(_ panel: PickyHUDPanel, at frame: CGRect) {
@@ -150,10 +178,10 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
     }
 
     func dismissReport() {
-        guard presented != nil || presentedToolCalls != nil || presentedWorkProcess != nil || panel?.isVisible == true else { return }
-        presented = nil
-        replaceToolCalls(with: nil)
-        replaceWorkProcess(with: nil)
+        guard !path.isEmpty || panel?.isVisible == true else { return }
+        let closing = path
+        path = []
+        closing.forEach(close)
         // A hidden panel stops observing the calls it showed.
         content?.clearToolCalls()
         state.setPresented(nil)
@@ -254,44 +282,46 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
     }
 }
 
-/// What the side panel currently shows: a message's report, or tool calls.
+/// What the side panel currently shows: its path of reports, tool calls, and work processes.
 @MainActor
 final class PickyReportSidePanelContent: ObservableObject {
-    @Published private(set) var document: PickyReportDocument?
-    @Published private(set) var toolCalls: PickyToolCallPanelModel?
-    @Published private(set) var workProcess: PickyWorkProcessPanelModel?
+    /// The panel's path, oldest first; the last page is the one on screen.
+    @Published private(set) var pages: [PickyReportSidePanelPage] = []
+    /// Back to the page under the top one, while there is one.
+    @Published private(set) var back: PickyReportSidePanelBackAction?
+    /// The last report shown. It stays mounted while the panel is hidden, so reopening keeps the reader in place.
+    private(set) var document: PickyReportDocument?
     /// Built for the first report the panel shows and kept, so reopening keeps the reader's zoom.
     private(set) var viewer: PickyReportViewerModel?
 
     init(document: PickyReportDocument?, viewer: PickyReportViewerModel?) {
         self.document = document
         self.viewer = viewer
+        if let document { pages = [.report(document)] }
     }
 
     func attach(viewer: PickyReportViewerModel) {
         self.viewer = viewer
     }
 
+    /// Shows `document` alone, starting a new path.
     func show(_ document: PickyReportDocument) {
-        toolCalls = nil
-        workProcess = nil
-        self.document = document
-        viewer?.update(title: document.tabTitle, fileURL: document.fileURL, markdown: document.markdown)
+        show(path: [.report(document)], back: nil)
     }
 
-    func show(_ toolCalls: PickyToolCallPanelModel) {
-        workProcess = nil
-        self.toolCalls = toolCalls
+    func show(path: [PickyReportSidePanelPage], back: PickyReportSidePanelBackAction?) {
+        if case .report(let document) = path.last {
+            self.document = document
+            viewer?.update(title: document.tabTitle, fileURL: document.fileURL, markdown: document.markdown)
+        }
+        self.back = back
+        pages = path
     }
 
-    func show(_ workProcess: PickyWorkProcessPanelModel) {
-        toolCalls = nil
-        self.workProcess = workProcess
-    }
-
+    /// Leaves only the last report mounted once the panel hides.
     func clearToolCalls() {
-        toolCalls = nil
-        workProcess = nil
+        back = nil
+        pages = document.map { [.report($0)] } ?? []
     }
 }
 
@@ -302,12 +332,37 @@ struct PickyReportSidePanelRootView: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.panel, style: .continuous)
-        Group {
-            if let workProcess = content.workProcess {
-                PickyWorkProcessPanelView(model: workProcess, onDetach: onDetach, onClose: onClose)
-            } else if let toolCalls = content.toolCalls {
-                PickyToolCallPanelView(model: toolCalls, onDetach: onDetach, onClose: onClose)
-            } else if let viewer = content.viewer, let document = content.document {
+        let pages = content.pages
+        // Pages under the top stay mounted, hidden and disabled, so Back returns
+        // them with their scroll position and unfolded rows. The one report viewer
+        // is drawn only on top.
+        ZStack {
+            ForEach(Array(pages.enumerated()), id: \.element.viewID) { index, page in
+                let isTop = index == pages.count - 1
+                if isTop || !page.isReport {
+                    pageView(page)
+                        .opacity(isTop ? 1 : 0)
+                        .allowsHitTesting(isTop)
+                        .disabled(!isTop)
+                        .accessibilityHidden(!isTop)
+                        .environment(\.pickyReportSidePanelBack, isTop ? content.back : nil)
+                }
+            }
+        }
+        .background(backShortcut)
+        .background(DS.Colors.surface1)
+        .clipShape(shape)
+        .overlay(shape.stroke(DS.Colors.borderSubtle, lineWidth: 0.8))
+    }
+
+    @ViewBuilder private func pageView(_ page: PickyReportSidePanelPage) -> some View {
+        switch page {
+        case .workProcess(let workProcess):
+            PickyWorkProcessPanelView(model: workProcess, onDetach: onDetach, onClose: onClose)
+        case .toolCalls(let toolCalls):
+            PickyToolCallPanelView(model: toolCalls, onDetach: onDetach, onClose: onClose)
+        case .report(let document):
+            if let viewer = content.viewer {
                 PickyReportViewerWindowView(
                     model: viewer,
                     chrome: .sidePanel(PickyReportSidePanelChrome(
@@ -318,8 +373,16 @@ struct PickyReportSidePanelRootView: View {
                 )
             }
         }
-        .background(DS.Colors.surface1)
-        .clipShape(shape)
-        .overlay(shape.stroke(DS.Colors.borderSubtle, lineWidth: 0.8))
+    }
+
+    /// Cmd-[ goes back, as in Safari and Finder. Hidden, so it takes no room.
+    @ViewBuilder private var backShortcut: some View {
+        if let back = content.back {
+            Button(L10n.t("hud.report.sidePanel.back"), action: back.perform)
+                .keyboardShortcut("[", modifiers: .command)
+                .opacity(0)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        }
     }
 }

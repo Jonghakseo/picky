@@ -10,7 +10,7 @@
 import AppKit
 import SwiftUI
 
-private final class PickyGuideStepPillPanel: PickySecureSurfacePanel, PickyScreenCaptureExcludedWindow {
+private final class PickyGuideStepPillPanel: PickySecureSurfacePanel, PickyScreenRecordingOverlayWindow {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
@@ -159,7 +159,7 @@ final class PickyGuideStepPillPanelManager {
         panel.isMovableByWindowBackground = false
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
-        panel.sharingType = .none
+        panel.sharingType = PickyOverlayScreenRecordingPolicy.currentSharingType
         panel.contentView = host
         self.panel = panel
     }

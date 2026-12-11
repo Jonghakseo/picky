@@ -54,7 +54,7 @@ struct PickyDeviceControlRingView: View {
     }
 }
 
-private final class PickyDeviceControlRingWindow: PickySecureSurfacePanel, PickyScreenCaptureExcludedWindow {
+private final class PickyDeviceControlRingWindow: PickySecureSurfacePanel, PickyScreenRecordingOverlayWindow {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
@@ -67,7 +67,7 @@ private final class PickyDeviceControlRingWindow: PickySecureSurfacePanel, Picky
         hasShadow = false
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
-        sharingType = .none
+        sharingType = PickyOverlayScreenRecordingPolicy.currentSharingType
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
         let hosting = NSHostingView(rootView: PickyDeviceControlRingView(model: model))
         hosting.frame = CGRect(origin: .zero, size: frame.size)

@@ -123,6 +123,10 @@ struct CompanionPanelSettingsView: View {
             guard owns(.overlayBubbles) else { return }
             saveImmediately(for: .overlayAndNotifications)
         }
+        .onChange(of: viewModel.settings.showOverlayInScreenRecordings) { _, _ in
+            guard owns(.overlayInScreenRecordings) else { return }
+            saveImmediately(for: .overlayAndNotifications)
+        }
         .onChange(of: viewModel.settings.ttsEnabled) { _, _ in
             guard owns(.ttsEnabled) else { return }
             // Only the voice owner may fold its private drafts into settings.
@@ -239,6 +243,15 @@ struct CompanionPanelSettingsView: View {
                     isOn: $viewModel.settings.overlayBubbles.showPickyResponseBubble
                 )
                 responseBubbleTextSizeRow
+            }
+
+            PickyHubSettingsCard("settings.overlayAndNotifications.subgroup.recording") {
+                toggleRow(
+                    "settings.overlay.toggle.showInScreenRecordings",
+                    detail: "settings.overlay.toggle.showInScreenRecordings.detail",
+                    isOn: $viewModel.settings.showOverlayInScreenRecordings,
+                    showsDivider: false
+                )
             }
 
             if presentation.includesOverlayNotificationControls {

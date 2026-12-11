@@ -378,6 +378,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // language. Subsequent in-app switches go through the same
         // `apply(_:)` path from the settings UI.
         LocaleManager.shared.apply(launchSettings.appLanguage)
+        // Before any overlay window exists, so each one starts with the chosen sharing type.
+        PickyOverlayScreenRecordingPolicy.apply(showsOverlayInScreenRecordings: launchSettings.showOverlayInScreenRecordings)
         // Before any SwiftUI host draws, so no selectable text stays upside down.
         PickyFlippedTextLayerRepair.installForSwiftUIDrawingLayers()
 
@@ -438,6 +440,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 // keeps the language in sync when the settings JSON is edited
                 // externally (tests, debug tooling).
                 LocaleManager.shared.apply(updated.appLanguage)
+                PickyOverlayScreenRecordingPolicy.apply(showsOverlayInScreenRecordings: updated.showOverlayInScreenRecordings)
             }
         }
 

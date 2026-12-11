@@ -19246,6 +19246,57 @@
       },
       "comment": "Subgroup header inside Overlay & Notifications: cursor visuals (show, smooth follow, idle)."
     },
+    "settings.overlayAndNotifications.subgroup.recording": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 녹화"
+          }
+        }
+      },
+      "comment": "Subgroup header inside Screen and overlays: whether Picky's overlay shows in other apps' recordings."
+    },
+    "settings.overlay.toggle.showInScreenRecordings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show overlay in recordings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹화에 오버레이 표시"
+          }
+        }
+      },
+      "comment": "Toggle: let screen recordings, screenshots, and screen sharing by other apps capture Picky's cursor, bubbles, and highlights."
+    },
+    "settings.overlay.toggle.showInScreenRecordings.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, the Picky cursor, bubbles, and highlights show in screen recordings, screenshots, and screen sharing. Screenshot's window selection may pick a clear Picky window."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜면 화면 녹화·스크린샷·화면 공유에 Picky 커서, 말풍선, 표시가 보여요. 스크린샷 앱에서 창을 고를 때 투명한 Picky 창이 잡힐 수 있어요."
+          }
+        }
+      },
+      "comment": "Detail under the show-overlay-in-recordings toggle: what appears, and the Screenshot window-selection side effect."
+    },
     "settings.pickle.archiveAutoDelete.note": {
       "comment": "Pickle settings: explains when automatic deletion of old archived Pickles runs and that it cannot be undone.",
       "localizations": {

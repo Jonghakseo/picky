@@ -39,7 +39,7 @@ struct PickyMainQuestionPanelAnswerError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-private final class PickyMainQuestionKeyablePanel: PickySecureSurfacePanel, PickyScreenCaptureExcludedWindow {
+private final class PickyMainQuestionKeyablePanel: PickySecureSurfacePanel, PickyScreenRecordingOverlayWindow {
     var onEscape: (() -> Void)?
     var onOptionNumber: ((Int) -> Void)?
     var onReturn: (() -> Void)?
@@ -294,7 +294,7 @@ final class PickyMainQuestionPanelManager {
         questionPanel.isMovableByWindowBackground = true
         questionPanel.titleVisibility = .hidden
         questionPanel.titlebarAppearsTransparent = true
-        questionPanel.sharingType = .none
+        questionPanel.sharingType = PickyOverlayScreenRecordingPolicy.currentSharingType
         questionPanel.contentView = hostingView
         questionPanel.onEscape = { [weak viewModel] in viewModel?.cancel() }
         questionPanel.onOptionNumber = { [weak viewModel] number in viewModel?.applyNumberKey(number) }

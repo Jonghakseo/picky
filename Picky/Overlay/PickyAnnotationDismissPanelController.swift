@@ -50,7 +50,7 @@ enum PickyAnnotationDismissPanelLayout {
     }
 }
 
-private final class PickyAnnotationDismissPanel: PickySecureSurfacePanel, PickyScreenCaptureExcludedWindow {
+private final class PickyAnnotationDismissPanel: PickySecureSurfacePanel, PickyScreenRecordingOverlayWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
@@ -133,7 +133,7 @@ final class PickyAnnotationDismissPanelController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
-        panel.sharingType = .none
+        panel.sharingType = PickyOverlayScreenRecordingPolicy.currentSharingType
 
         let host = NSHostingController(rootView: LocalizedHostingRoot {
             PickyAnnotationDismissButton(onDismiss: onDismiss)

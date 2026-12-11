@@ -1,0 +1,59 @@
+name: Bug report / 버그 신고
+description: Report a problem in Picky. / Picky의 문제를 알려 주세요.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **The fastest way to report a bug is in-app feedback**: **Send feedback** (the bug button at the bottom of the Hub sidebar), or `picky feedback "<message>"`. It can attach masked diagnostics.
+        가장 빠른 방법은 앱 안의 **피드백 보내기**(Hub 사이드바 아래 벌레 버튼)나 `picky feedback "<내용>"`이에요. 민감한 값을 가린 진단 정보를 함께 보낼 수 있어요.
+
+        **Issues are public. Do not attach personal data.** Before pasting logs or screenshots, remove or mask API keys, tokens, passwords, email addresses, names, file paths with your user name, conversation text, and anything else on screen you would not want everyone to see.
+        **이슈는 공개돼요. 개인정보를 붙이지 마세요.** 로그나 스크린샷을 올리기 전에 API 키, 토큰, 비밀번호, 이메일 주소, 이름, 사용자 이름이 들어간 경로, 대화 내용 등 누구에게나 보여도 되지 않는 것은 지우거나 가려 주세요.
+
+        Security vulnerabilities go to [private vulnerability reporting](https://github.com/Jonghakseo/picky/security/advisories/new), not here. / 보안 취약점은 여기 말고 [비공개 취약점 신고](https://github.com/Jonghakseo/picky/security/advisories/new)로 보내 주세요.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened? / 무슨 일이 있었나요?
+      description: What you expected, and what happened instead. / 기대한 동작과 실제 동작을 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 재현 방법
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: input
+    id: picky-version
+    attributes:
+      label: Picky version / Picky 버전
+      description: Get Info on Picky.app in Finder. / Finder에서 Picky.app의 정보 가져오기.
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version / macOS 버전
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots / 로그나 스크린샷 (optional / 선택)
+      description: |
+        Mask personal data first (see above). Logs are in `~/Library/Application Support/Picky/Logs/`.
+        먼저 개인정보를 가려 주세요(위 안내 참고). 로그는 `~/Library/Application Support/Picky/Logs/`에 있어요.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy / 개인정보
+      options:
+        - label: I removed or masked personal data, keys, and tokens from this report. / 이 신고에서 개인정보, 키, 토큰을 지우거나 가렸어요.
+          required: true

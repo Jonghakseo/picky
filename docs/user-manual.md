@@ -1208,7 +1208,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The links 
 | General | App language, **Open Picky at login**, **Keep running after quitting**, appearance, text sizes, and **Updates**. |
 | Accounts and agents | **Connected accounts**, **Main agent** (name, working folder, `AGENTS.md`), and **Models** (preset, main agent, new Pickles, Task models, and the background-work models for memory cleanup, meeting notes, Meeting with Picky, Pickle names, and Message auto delivery). |
 | Voice and input | **Speech recognition**, **Meeting transcription**, **Meeting helpers**, **Spoken replies**, **Shortcuts**, and **Sending to a working Pickle**. |
-| Screen and overlays | **Screen capture**, **Cursor**, and **Bubbles**. |
+| Screen and overlays | **Screen capture**, **Cursor**, **Bubbles**, and **Recording and sharing**. |
 | Pickles and workspace | **Work folders** and **Archive**. |
 | Notifications, permissions, and privacy | **Alerts**, **Permissions**, and **Data** (optional AI work classification and the local-data notice). |
 | Advanced and diagnostics | **Pi runtime** (Pi paths and built-in tools), **Operate apps** (shown while that tool is on), and **Diagnostics**. |
@@ -1408,7 +1408,7 @@ ElevenLabs TTS fields (when Speech playback service = ElevenLabs):
 
 ### 13.7 Screen, overlays, notifications, and privacy
 
-**Hub → Settings → Screen and overlays** holds the **Screen capture**, **Cursor**, and **Bubbles** cards. **Hub → Settings → Notifications, permissions, and privacy** holds **Alerts**, **Permissions**, and **Data**.
+**Hub → Settings → Screen and overlays** holds the **Screen capture**, **Cursor**, **Bubbles**, and **Recording and sharing** cards. **Hub → Settings → Notifications, permissions, and privacy** holds **Alerts**, **Permissions**, and **Data**.
 
 **Screen capture**
 
@@ -1437,6 +1437,12 @@ While the Mac App Store is the frontmost app, Picky temporarily hides its floati
 | Recognized speech text | On | Shows the bubble with the speech Picky recognized. |
 | Main agent reply text | On | Shows the main agent's reply bubble. |
 | Reply text size | Default | **Small**, **Default**, **Large**, or **Extra large** text in the reply bubble next to the cursor, with a preview. The bubble widens with the text so lines wrap in the same places. |
+
+**Recording and sharing**
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Show overlay in recordings and sharing | Off | When on, other apps' screen recordings, screenshots, and screen sharing (for example the Screenshot app, Command-Shift-5, or a video call) show Picky's cursor, its bubbles with what you said and the replies, your highlights, the capture border, and the stop and guide pills. When off, those apps leave them out. While it is on, capturing a single window with Screenshot may pick an empty Picky window. The screenshots Picky sends to the model leave the overlay out either way, and drawings Picky makes on screen (boxes and targets) show in recordings either way. |
 
 **Alerts**
 

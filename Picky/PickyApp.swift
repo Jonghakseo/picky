@@ -420,6 +420,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // Touch the lazy property so Sparkle starts checking on launch when
         // the build channel allows it. Updater stays inert on alpha builds.
         _ = updaterController
+        PickyOverlayScreenRecordingPolicy.follow(settingsStore, launchSettings: launchSettings)
         settingsSaveObserver = NotificationCenter.default.addObserver(
             forName: .pickySettingsDidSave,
             object: nil,

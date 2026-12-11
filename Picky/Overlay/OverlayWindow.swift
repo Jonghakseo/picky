@@ -17,7 +17,7 @@ extension NSWindow.Level {
     static let pickyCursorOverlay = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue - 1)
 }
 
-class OverlayWindow: PickySecureSurfacePanel, PickyScreenCaptureExcludedWindow {
+class OverlayWindow: PickySecureSurfacePanel, PickyScreenRecordingOverlayWindow {
     init(screen: NSScreen) {
         // Create a non-activating panel covering the entire screen. A plain
         // NSWindow can interfere with command-key keyDown dispatch while the
@@ -41,8 +41,9 @@ class OverlayWindow: PickySecureSurfacePanel, PickyScreenCaptureExcludedWindow {
         // Keep the always-on cursor chrome out of macOS' built-in window
         // capture target. Without this, Screenshot's "selected window" mode can
         // choose the transparent full-screen panel and save a black image with
-        // only the Picky cursor.
-        self.sharingType = .none
+        // only the Picky cursor. "Show overlay in screen recordings" turns
+        // sharing on (PickyOverlayScreenRecordingPolicy).
+        self.sharingType = PickyOverlayScreenRecordingPolicy.currentSharingType
 
         // Important: Allow the window to appear even when app is not active
         self.hidesOnDeactivate = false

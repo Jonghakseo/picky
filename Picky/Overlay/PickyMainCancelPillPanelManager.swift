@@ -10,7 +10,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-private final class PickyMainCancelPillPanel: PickySecureSurfacePanel, PickyScreenCaptureExcludedWindow {
+private final class PickyMainCancelPillPanel: PickySecureSurfacePanel, PickyScreenRecordingOverlayWindow {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
@@ -205,6 +205,7 @@ final class PickyMainCancelPillPanelManager {
             refreshReplyControl()
         }
         dismissGeneration += 1
+        if PickyOverlayScreenRecordingPolicy.shouldReplaceHiddenPanel(panel) { panel?.contentView = nil; panel = nil }
         if panel == nil { createPanel() }
         positionPanelOnCursorScreen()
         panel?.alphaValue = 1
@@ -252,7 +253,7 @@ final class PickyMainCancelPillPanelManager {
         panel.isMovableByWindowBackground = false
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
-        panel.sharingType = .none
+        panel.sharingType = PickyOverlayScreenRecordingPolicy.currentSharingType
         panel.contentView = host
         appearanceFollower.apply(to: panel)
         self.panel = panel

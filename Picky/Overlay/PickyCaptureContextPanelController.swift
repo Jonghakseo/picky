@@ -24,7 +24,7 @@ enum PickyCaptureContextControlPanelLayout {
     }
 }
 
-private final class PickyCaptureContextControlPanel: PickySecureSurfacePanel, PickyScreenCaptureExcludedWindow {
+private final class PickyCaptureContextControlPanel: PickySecureSurfacePanel, PickyScreenRecordingOverlayWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
@@ -227,7 +227,7 @@ final class PickyCaptureContextPanelController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
-        panel.sharingType = .none
+        panel.sharingType = PickyOverlayScreenRecordingPolicy.currentSharingType
 
         let viewModel = PickyCaptureContextControlViewModel()
         let host = PickyCaptureContextControlHostingView(

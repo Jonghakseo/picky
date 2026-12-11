@@ -600,6 +600,8 @@ struct PickySettingsPolishTests {
         #expect(settings.overlayBubbles.showUserSpeechRecognitionBubble)
         #expect(settings.overlayBubbles.showPickyResponseBubble)
         #expect(settings.overlayBubbles.responseTextSize == .standard)
+        // A file from before the recording setting keeps the overlay out of other apps' recordings.
+        #expect(settings.showOverlayInScreenRecordings == false)
     }
 
     // A text size step this build does not know (written by a newer build) must not
@@ -825,8 +827,11 @@ struct PickySettingsPolishTests {
             showPickyResponseBubble: true,
             responseTextSize: .extraLarge
         )
+        settings.showOverlayInScreenRecordings = true
 
         try store.save(settings)
+
+        #expect(store.load().showOverlayInScreenRecordings == true)
 
         #expect(store.load().overlayBubbles.showUserSpeechRecognitionBubble == false)
         #expect(store.load().overlayBubbles.showPickyResponseBubble == true)

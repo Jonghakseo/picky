@@ -49,6 +49,7 @@ enum CompanionPanelSettingsObservedSetting: Hashable {
     case notifications
     case cursor
     case overlayBubbles
+    case overlayInScreenRecordings
     case ttsEnabled
     case disabledBuiltinTools
 }
@@ -79,7 +80,7 @@ enum CompanionPanelSettingsOwnership {
         switch observedSetting {
         case .notifications:
             route == .overlayAndNotifications && presentation.includesOverlayNotificationControls
-        case .cursor, .overlayBubbles:
+        case .cursor, .overlayBubbles, .overlayInScreenRecordings:
             route == .overlayAndNotifications
         case .ttsEnabled:
             route == .voice

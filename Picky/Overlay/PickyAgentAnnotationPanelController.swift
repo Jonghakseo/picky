@@ -4,7 +4,8 @@
 //
 //  Agent annotations (the main agent's on-screen drawings) in their own panels.
 //
-//  The cursor overlay (`OverlayWindow`) uses `sharingType = .none` so its transparent,
+//  The cursor overlay (`OverlayWindow`) uses `sharingType = .none` by default (until
+//  "Show overlay in recordings" is on, `PickyOverlayScreenRecordingPolicy`) so its transparent,
 //  full-screen window cannot be picked by Screenshot's window mode and saved as a black
 //  image. That also hid annotations from every screenshot and recording. These panels keep
 //  the default sharing type and are sized to the drawn region only, so annotations show up

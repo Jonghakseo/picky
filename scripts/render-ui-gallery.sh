@@ -73,8 +73,11 @@ fi
 if [ "$TARGET" = "markdown-reading" ]; then
   OUTPUT="${PICKY_GALLERY_OUTPUT:-$ROOT/build/render-gallery/markdown-reading}"
   REQUEST_FILE="$ROOT/build/render-gallery/.markdown-reading-output-path"
-  rm -rf "$OUTPUT"
-  mkdir -p "$OUTPUT"
+  # The output may be a folder the caller already uses: remove only this gallery's files, and pass the
+  # test an absolute path (it resolves the request against its own working directory).
+  mkdir -p "$OUTPUT" "$(dirname "$REQUEST_FILE")"
+  OUTPUT="$(cd "$OUTPUT" && pwd)"
+  rm -f "$OUTPUT/manifest.json" "$OUTPUT"/{bubble,hub-conversation,compact,hub-inbox}-{light,dark}.png
   printf '%s\n' "$OUTPUT" > "$REQUEST_FILE"
   trap 'rm -f "$REQUEST_FILE"' EXIT
 

@@ -95,12 +95,16 @@ async function boot(): Promise<void> {
   if (savedBy && store.pairing.value === "unknown") store.pairing.value = "paired";
 
   const apply = async (result: MeAnswer, afterLockout = false): Promise<void> => {
+    // The pairing screen stays usable during a lockout, so the phone may have paired
+    // while the check after it was on its way; that answer is then out of date.
+    if (afterLockout && store.pairing.value !== "unpaired") return;
     if (result.kind === "me") {
       const me = result.me;
       store.pairLockedUntil.value = undefined;
       store.insecure.value = me.insecure;
       if (me.device) store.device.value = me.device;
       if (!me.paired || (savedBy && me.device && me.device.id !== savedBy)) await offline?.forget();
+      if (afterLockout && store.pairing.value !== "unpaired") return;
       store.pairing.value = me.paired ? "paired" : "unpaired";
       if (me.paired) store.start();
     } else if (result.kind === "locked") {
@@ -114,10 +118,11 @@ async function boot(): Promise<void> {
         if (store.pairing.value !== "unpaired") return;
         void askMe(transport).then((next) => apply(next, true));
       }, Math.max(0, untilMs - Date.now()) + 1_000);
-    } else if (afterLockout) {
-      // The pairing screen is already up; keep it rather than guess this phone is paired.
+    } else if (afterLockout && !savedBy) {
+      // The pairing screen is already up and nothing says this phone was paired: keep it.
       store.pairLockedUntil.value = undefined;
     } else {
+      store.pairLockedUntil.value = undefined;
       // The gateway is unreachable (airplane mode, Mac asleep). Treat it as
       // paired: the shell shows its reconnecting banner instead of asking the
       // user to pair again, which would be wrong and alarming.

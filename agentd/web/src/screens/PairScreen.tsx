@@ -4,7 +4,7 @@
  * cookie and the app connects.
  */
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 import type { JSX } from "preact";
 import { t } from "../app/i18n";
 import { formatPairingCode, isCompletePairingCode, lockMinutesLeft, lockedUntilMs, normalizePairingCode } from "../app/pairing";
@@ -63,6 +63,11 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
   }, [lockedUntil]);
   const lockMinutes = lockedUntil === undefined ? 0 : lockMinutesLeft(lockedUntil, now.value);
   const locked = lockMinutes > 0;
+  // Fixed per lockout: what a screen reader hears once when the notice appears.
+  const lockAnnouncement = useMemo(
+    () => (lockedUntil === undefined ? "" : t("remote.pair.error.locked", lockMinutesLeft(lockedUntil, Date.now()))),
+    [lockedUntil],
+  );
 
   async function submit(value: string): Promise<void> {
     if (busy.value || !isCompletePairingCode(value)) return;
@@ -167,11 +172,15 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
             />
           </div>
 
-          {locked ? (
-            <div class="notice error" role="alert">{t("remote.pair.error.locked", lockMinutes)}</div>
-          ) : (
-            error.value && <div class="notice error" role="alert">{error.value}</div>
+          {/* The minutes recount every minute; only the first wording is announced, so a
+              screen reader does not read the notice again each time the number changes. */}
+          {locked && (
+            <div class="notice error">
+              <span class="sr-only" role="alert">{lockAnnouncement}</span>
+              <span aria-hidden="true">{t("remote.pair.error.locked", lockMinutes)}</span>
+            </div>
           )}
+          {error.value && <div class="notice error" role="alert">{error.value}</div>}
 
           <button class="primary-button" type="button" disabled={busy.value || !isCompletePairingCode(code.value)} onClick={() => void submit(code.value)}>
             {t(busy.value ? "remote.pair.connecting" : "remote.pair.submit")}

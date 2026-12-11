@@ -37,6 +37,12 @@ export class GatewayTransport implements Transport {
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private pingTimer?: ReturnType<typeof setInterval>;
   private stopped = false;
+  /**
+   * `/api/me` and `/api/pair` run one at a time. A `/api/me` sent with a stale cookie
+   * answers with a header that clears it; if that answer landed after a pairing's
+   * new cookie, it would clear the new one.
+   */
+  private cookieRequests: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: GatewayTransportOptions) {}
 
@@ -125,10 +131,20 @@ export class GatewayTransport implements Transport {
   /* ---- REST ---------------------------------------------------------- */
 
   async me(): Promise<RemoteMeResponse> {
-    return await requestJson<RemoteMeResponse>("/api/me", { method: "GET" });
+    return await this.oneAtATime(() => requestJson<RemoteMeResponse>("/api/me", { method: "GET" }));
   }
 
   async pair(code: string, deviceName: string): Promise<PairOutcome> {
+    return await this.oneAtATime(() => this.sendPair(code, deviceName));
+  }
+
+  private oneAtATime<Value>(request: () => Promise<Value>): Promise<Value> {
+    const next = this.cookieRequests.then(request, request);
+    this.cookieRequests = next.catch(() => undefined);
+    return next;
+  }
+
+  private async sendPair(code: string, deviceName: string): Promise<PairOutcome> {
     const response = await fetch("/api/pair", {
       method: "POST",
       headers: { "content-type": "application/json" },

@@ -100,10 +100,12 @@ function wrongCodeFor(code: string): string {
 describe("pairing with a stale cookie from another Mac", () => {
   it("does not lock the phone out when the app opens a few times and one code is mistyped", async () => {
     const ip = "203.0.113.10";
+    // The code comes first: a new code clears the lockout, so showing it after the
+    // launches would hide whether the stale cookie was counted once or four times.
+    const code = await showCodeOnMac();
     for (let launch = 0; launch < LOCKOUT_THRESHOLD - 1; launch += 1) {
       expect((await me(ip, STALE_COOKIE)).status).toBe(200);
     }
-    const code = await showCodeOnMac();
     expect((await pair(ip, wrongCodeFor(code))).status).toBe(400);
     const paired = await pair(ip, code);
     expect(paired.status).toBe(200);

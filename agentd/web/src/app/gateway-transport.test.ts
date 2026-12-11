@@ -56,3 +56,36 @@ describe("the launch question", () => {
     expect(await askMe(transport())).toEqual({ kind: "unreachable" });
   });
 });
+
+describe("requests that touch the device cookie", () => {
+  it("waits for a launch check to finish before pairing, so its cookie clearing cannot land after the new cookie", async () => {
+    const order: string[] = [];
+    let finishMe: (() => void) | undefined;
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+      order.push(`start ${path}`);
+      if (path === "/api/me") await new Promise<void>((resolve) => (finishMe = resolve));
+      order.push(`end ${path}`);
+      return new Response(JSON.stringify(path === "/api/me" ? { paired: false, insecure: false } : { paired: true }), { status: 200 });
+    }));
+    const gateway = transport();
+    const checking = gateway.me();
+    const pairing = gateway.pair("K4M9TR2X", "iPhone");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(order).toEqual(["start /api/me"]);
+    finishMe?.();
+    await Promise.all([checking, pairing]);
+    expect(order).toEqual(["start /api/me", "end /api/me", "start /api/pair", "end /api/pair"]);
+  });
+
+  it("still pairs after a launch check that failed", async () => {
+    let call = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      call += 1;
+      if (call === 1) throw new TypeError("network down");
+      return new Response("{}", { status: 200 });
+    }));
+    const gateway = transport();
+    await expect(gateway.me()).rejects.toThrow();
+    expect(await gateway.pair("K4M9TR2X", "iPhone")).toEqual({ ok: true });
+  });
+});

@@ -598,6 +598,9 @@ export class GatewayCore {
       },
       onPairingStart: () => {
         const code = this.pairing.start();
+        // The person at the Mac asked for a fresh try; a phone locked out by stale
+        // cookies or typos must not wait out the block (remote-pwa-implementation.md 2.3).
+        this.lockout.clear();
         this.hub.send({
           type: "gateway.pairing",
           code: code.display,

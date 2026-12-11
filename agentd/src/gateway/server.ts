@@ -12,6 +12,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { REMOTE_LIMITS } from "../remote/constants.js";
 import { ApiRouter } from "./api-routes.js";
 import { ClientConnection } from "./client-connection.js";
+import { hashDeviceToken } from "./device-store.js";
 import { GATEWAY_LOOPBACK_HOST, type GatewayConfig } from "./config.js";
 import { GatewayCore, type GatewayCoreOptions } from "./core.js";
 import { HUB_PROTOCOL_VERSION } from "../remote/hub-protocol.js";
@@ -151,8 +152,9 @@ export class GatewayServer {
 
   private upgradeClient(request: IncomingMessage, socket: Duplex, head: Buffer): void {
     const facts = requestFacts(request);
-    if (this.core.lockout.isBlocked(facts.clientIp)) {
-      rejectUpgrade(socket, 429, "Too Many Requests");
+    const retryAfterSeconds = this.core.lockout.retryAfterSeconds(facts.clientIp);
+    if (retryAfterSeconds !== undefined) {
+      rejectUpgrade(socket, 429, "Too Many Requests", { "Retry-After": String(retryAfterSeconds) });
       return;
     }
     if (!checkSameOrigin(request).ok) {
@@ -162,7 +164,12 @@ export class GatewayServer {
     const token = deviceTokenOf(request);
     const device = token ? this.core.devices.findByToken(token) : undefined;
     if (!device) {
-      this.core.lockout.recordFailure(facts.clientIp);
+      // Same rule as `/api`: a stale cookie counts once per window, however
+      // often the app reconnects with it. The app drops it through `/api/me`.
+      if (token) {
+        const blockedUntil = this.core.lockout.recordFailure(facts.clientIp, hashDeviceToken(token));
+        if (blockedUntil) this.core.audit.record({ action: "lockout", ip: facts.clientIp, untilMs: blockedUntil });
+      }
       rejectUpgrade(socket, 401, "Unauthorized");
       return;
     }
@@ -202,7 +209,8 @@ function matchesHubToken(header: string | undefined, hubToken: string): boolean 
   return provided.byteLength === expected.byteLength && timingSafeEqual(provided, expected);
 }
 
-function rejectUpgrade(socket: Duplex, status: number, reason: string): void {
-  socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`);
+function rejectUpgrade(socket: Duplex, status: number, reason: string, headers: Record<string, string> = {}): void {
+  const extra = Object.entries(headers).map(([name, value]) => `${name}: ${value}\r\n`).join("");
+  socket.write(`HTTP/1.1 ${status} ${reason}\r\n${extra}Connection: close\r\n\r\n`);
   socket.destroy();
 }

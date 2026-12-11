@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { rm } from "node:fs/promises";
 import { readFile } from "node:fs/promises";
-import type { DeviceRecord } from "./device-store.js";
+import { hashDeviceToken, type DeviceRecord } from "./device-store.js";
 import type { GatewayCore } from "./core.js";
 import { REMOTE_LIMITS } from "../remote/constants.js";
 import {
@@ -47,8 +47,9 @@ export class ApiRouter {
   constructor(private readonly core: GatewayCore) {}
 
   async handle(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): Promise<void> {
-    if (this.core.lockout.isBlocked(facts.clientIp)) {
-      sendError(response, remoteError("rateLimited", "Too many failed attempts. Try again later."));
+    const retryAfterSeconds = this.core.lockout.retryAfterSeconds(facts.clientIp);
+    if (retryAfterSeconds !== undefined) {
+      sendRateLimited(response, retryAfterSeconds);
       return;
     }
     if (facts.method !== "GET" && facts.method !== "HEAD") {
@@ -108,27 +109,42 @@ export class ApiRouter {
   /* Auth                                                             */
   /* --------------------------------------------------------------- */
 
-  /** A cookie that matches no device counts as a guess, like a wrong code. */
   private authenticate(request: IncomingMessage, facts: RequestFacts): DeviceRecord | undefined {
+    return this.checkCookie(request, facts).device;
+  }
+
+  /**
+   * A cookie that matches no device counts as a guess, like a wrong code, but
+   * the same cookie counts once per lockout window: a phone left with a cookie
+   * from another Mac (or a revoked pairing) sends it on every request, and that
+   * is not a new guess. `stale` tells the caller to clear it.
+   */
+  private checkCookie(request: IncomingMessage, facts: RequestFacts): { device?: DeviceRecord; stale: boolean } {
     const token = deviceTokenOf(request);
-    if (!token) return undefined;
+    if (!token) return { stale: false };
     const device = this.core.devices.findByToken(token);
+    if (device) return { device, stale: false };
+    this.recordFailure(facts.clientIp, hashDeviceToken(token));
+    return { stale: true };
+  }
+
+  private requireDevice(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): DeviceRecord | undefined {
+    const { device, stale } = this.checkCookie(request, facts);
     if (!device) {
-      this.recordFailure(facts.clientIp);
-      return undefined;
+      sendError(
+        response,
+        remoteError("unauthorized", "This phone is not paired with Picky."),
+        stale ? { "Set-Cookie": clearedDeviceCookie(facts.secure) } : {},
+      );
     }
     return device;
   }
 
-  private requireDevice(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): DeviceRecord | undefined {
-    const device = this.authenticate(request, facts);
-    if (!device) sendError(response, remoteError("unauthorized", "This phone is not paired with Picky."));
-    return device;
-  }
-
-  private recordFailure(ip: string): void {
-    const blockedUntil = this.core.lockout.recordFailure(ip);
+  /** Returns the block expiry when this failure started a block. */
+  private recordFailure(ip: string, key?: string): number | undefined {
+    const blockedUntil = this.core.lockout.recordFailure(ip, key);
     if (blockedUntil) this.core.audit.record({ action: "lockout", ip, untilMs: blockedUntil });
+    return blockedUntil;
   }
 
   /* --------------------------------------------------------------- */
@@ -136,7 +152,7 @@ export class ApiRouter {
   /* --------------------------------------------------------------- */
 
   private me(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): void {
-    const device = this.authenticate(request, facts);
+    const { device, stale } = this.checkCookie(request, facts);
     // The Mac name often contains the owner's name; only paired devices see it.
     const macName = device ? this.core.hub.hello?.macName : undefined;
     const body: RemoteMeResponse = {
@@ -145,7 +161,9 @@ export class ApiRouter {
       ...(macName ? { macName } : {}),
       insecure: !facts.secure,
     };
-    sendJson(response, 200, body);
+    // A cookie no device matches (another Mac, a revoked pairing) is dropped, so
+    // the next launch does not send it again.
+    sendJson(response, 200, body, stale ? { "Set-Cookie": clearedDeviceCookie(facts.secure) } : {});
   }
 
   private async pair(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): Promise<void> {
@@ -157,10 +175,22 @@ export class ApiRouter {
     }
     const check = this.core.pairing.check(parsed.data.code);
     if (!check.ok) {
-      this.recordFailure(facts.clientIp);
+      // Only a wrong code is a guess. With no code showing (none started, or it
+      // expired) nothing can match, so the attempt reveals nothing and costs
+      // the IP nothing; the per-code limit still ends a code after five misses.
+      const guessed = check.reason === "wrong" || check.reason === "exhausted";
+      const blockedUntil = guessed ? this.recordFailure(facts.clientIp) : undefined;
       this.core.audit.record({ action: "pair.attempt", ip: facts.clientIp, ok: false, reason: check.reason, deviceName: parsed.data.deviceName });
       if (check.reason === "exhausted") this.core.hub.send({ type: "gateway.pairing.ended", reason: "exhausted" });
-      sendError(response, remoteError(check.reason === "wrong" ? "invalid" : "rejected", pairingFailureMessage(check.reason)));
+      const retryAfterSeconds = blockedUntil !== undefined ? this.core.lockout.retryAfterSeconds(facts.clientIp) : undefined;
+      if (retryAfterSeconds !== undefined) {
+        sendRateLimited(response, retryAfterSeconds);
+        return;
+      }
+      sendError(response, {
+        ...remoteError(check.reason === "wrong" ? "invalid" : "rejected", pairingFailureMessage(check.reason)),
+        reason: check.reason,
+      });
       return;
     }
 
@@ -429,6 +459,15 @@ export class ApiRouter {
     });
     sendJson(response, 200, { delivered });
   }
+}
+
+/** 429 with how long the block lasts, as `Retry-After` and in the body for the web app. */
+function sendRateLimited(response: ServerResponse, retryAfterSeconds: number): void {
+  sendError(
+    response,
+    { ...remoteError("rateLimited", "Too many failed attempts. Try again later."), retryAfterSeconds },
+    { "Retry-After": String(retryAfterSeconds) },
+  );
 }
 
 function pairingFailureMessage(reason: "noCode" | "expired" | "wrong" | "exhausted"): string {

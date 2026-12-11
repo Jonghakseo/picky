@@ -135,9 +135,12 @@ export class GatewayTransport implements Transport {
       body: JSON.stringify({ code, deviceName }),
     });
     if (response.ok) return { ok: true };
-    if (response.status === 429) return { ok: false, reason: "locked" };
+    if (response.status === 429) {
+      const retryAfterSeconds = await readRetryAfterSeconds(response);
+      return { ok: false, reason: "locked", ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}) };
+    }
     if (response.status === 503) return { ok: false, reason: "macOffline" };
-    if (response.status === 401 || response.status === 403 || response.status === 404 || response.status === 400) {
+    if ([400, 401, 403, 404, 409].includes(response.status)) {
       const reason = await readPairReason(response);
       return { ok: false, reason };
     }
@@ -213,12 +216,15 @@ export class GatewayTransport implements Transport {
   }
 }
 
-async function readPairReason(response: Response): Promise<"invalid" | "expired" | "macOffline" | "failed"> {
+async function readPairReason(response: Response): Promise<"invalid" | "expired" | "exhausted" | "macOffline" | "failed"> {
   try {
-    const body = (await response.json()) as { error?: { code?: string; message?: string } };
+    const body = (await response.json()) as { error?: { code?: string; message?: string; reason?: string } };
     const code = body.error?.code ?? "";
+    const reason = body.error?.reason ?? "";
     if (code === "macOffline") return "macOffline";
-    if (code === "expired" || code === "notFound") return "expired";
+    if (reason === "exhausted") return "exhausted";
+    // `rejected` (409) is a code that expired, or none showing on the Mac: either way, show a new one.
+    if (reason === "expired" || reason === "noCode" || code === "rejected" || code === "notFound") return "expired";
     return "invalid";
   } catch {
     return "invalid";
@@ -227,7 +233,28 @@ async function readPairReason(response: Response): Promise<"invalid" | "expired"
 
 async function requestJson<Value>(path: string, init: RequestInit): Promise<Value> {
   const response = await fetch(path, { ...init, credentials: "same-origin" });
-  if (!response.ok) throw new TransportError(`${init.method ?? "GET"} ${path} failed`, response.status);
+  if (!response.ok) {
+    const retryAfterSeconds = response.status === 429 ? await readRetryAfterSeconds(response) : undefined;
+    throw new TransportError(`${init.method ?? "GET"} ${path} failed`, response.status, retryAfterSeconds);
+  }
   if (response.status === 204) return undefined as Value;
   return (await response.json()) as Value;
+}
+
+/**
+ * How long the gateway's lockout has left: the body's `retryAfterSeconds`,
+ * else the `Retry-After` header. Undefined from an older gateway that sends neither.
+ */
+export async function readRetryAfterSeconds(response: Response): Promise<number | undefined> {
+  const fromHeader = positiveSeconds(Number(response.headers.get("retry-after")));
+  try {
+    const body = (await response.json()) as { error?: { retryAfterSeconds?: unknown } };
+    return positiveSeconds(body.error?.retryAfterSeconds) ?? fromHeader;
+  } catch {
+    return fromHeader;
+  }
+}
+
+function positiveSeconds(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.ceil(value) : undefined;
 }

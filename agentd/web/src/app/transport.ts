@@ -23,7 +23,9 @@ export interface TransportHandlers {
 
 export type PairOutcome =
   | { ok: true }
-  | { ok: false; reason: "invalid" | "expired" | "locked" | "macOffline" | "failed" };
+  | { ok: false; reason: "invalid" | "expired" | "exhausted" | "macOffline" | "failed" }
+  /** The gateway's per-IP lockout; `retryAfterSeconds` is how long it has left, when the gateway said. */
+  | { ok: false; reason: "locked"; retryAfterSeconds?: number };
 
 export interface Transport {
   /** Opens the socket and keeps it open (reconnecting) until `stop`. */
@@ -53,7 +55,12 @@ export interface Transport {
 }
 
 export class TransportError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(
+    message: string,
+    readonly status: number,
+    /** On a 429 from the gateway's lockout: seconds until it lifts. */
+    readonly retryAfterSeconds?: number,
+  ) {
     super(message);
     this.name = "TransportError";
   }

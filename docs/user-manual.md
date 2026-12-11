@@ -1834,7 +1834,7 @@ The Mac has to be awake for the phone to connect. When Picky keeps running in th
 2. On the phone, open the address in Safari, tap Share, choose **Add to Home Screen**, and open Picky from the Home Screen.
 3. Inside that app, scan the QR code with **Scan QR** or type the code.
 
-Pair inside the Home Screen app, not in Safari: iOS keeps the Home Screen app's login separate from Safari, so a pairing made in Safari does not carry over. After repeated failed attempts from the same address, pairing is blocked for 15 minutes.
+Pair inside the Home Screen app, not in Safari: iOS keeps the Home Screen app's login separate from Safari, so a pairing made in Safari does not carry over. After repeated wrong codes from the same address, pairing is blocked for up to 15 minutes; the phone shows how many minutes are left. A new code on the Mac (**Connect a device**, or **Create a new code** after a code ends) lifts the block right away.
 
 ### 15.3 Using it on the phone
 

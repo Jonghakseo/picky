@@ -112,6 +112,7 @@ final class PickyGuideStepPillPanelManager {
         // Unit tests never put windows on the desktop.
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
         dismissGeneration += 1
+        if PickyOverlayScreenRecordingPolicy.shouldReplaceHiddenPanel(panel) { panel?.contentView = nil; panel = nil }
         if panel == nil { createPanel() }
         position()
         guard let panel else { return }

@@ -205,6 +205,7 @@ final class PickyMainCancelPillPanelManager {
             refreshReplyControl()
         }
         dismissGeneration += 1
+        if PickyOverlayScreenRecordingPolicy.shouldReplaceHiddenPanel(panel) { panel?.contentView = nil; panel = nil }
         if panel == nil { createPanel() }
         positionPanelOnCursorScreen()
         panel?.alphaValue = 1

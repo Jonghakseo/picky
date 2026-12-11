@@ -19285,13 +19285,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When on, other apps' screen recordings, screenshots, and screen sharing show the Picky cursor, its bubbles (what you said and the replies), and your highlights. Capturing a single window with Screenshot may pick an empty Picky window. Drawings Picky makes on screen show either way."
+            "value": "When on, other apps' screen recordings, screenshots, and screen sharing show the Picky cursor, its bubbles (what you said and the replies), and your highlights. Capturing a single window with Screenshot may pick an empty Picky window. Boxes and targets Picky draws on screen show either way."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "켜면 다른 앱의 화면 녹화·스크린샷·화면 공유에 Picky 커서, 말풍선(내가 한 말과 답변), 내가 그린 표시가 보여요. 스크린샷 앱으로 창 하나를 찍을 때 빈 Picky 창이 골라질 수 있어요. Picky가 화면에 그린 표시는 이 설정과 관계없이 보여요."
+            "value": "켜면 다른 앱의 화면 녹화·스크린샷·화면 공유에 Picky 커서, 말풍선(내가 한 말과 답변), 내가 그린 표시가 보여요. 스크린샷 앱으로 창 하나를 찍을 때 빈 Picky 창이 골라질 수 있어요. Picky가 화면에 그린 상자와 표적은 이 설정과 관계없이 보여요."
           }
         }
       },

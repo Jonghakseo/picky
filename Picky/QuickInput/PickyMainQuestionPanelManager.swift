@@ -203,9 +203,16 @@ final class PickyMainQuestionPanelManager {
 
     private func show(request: PickyExtensionUiRequest) {
         let isNewRequest = viewModel.request?.id != request.id
+        let replacesPanel = PickyOverlayScreenRecordingPolicy.shouldReplaceHiddenPanel(panel)
+        if replacesPanel {
+            if let panelMoveObserver { NotificationCenter.default.removeObserver(panelMoveObserver) }
+            panelMoveObserver = nil
+            panel?.contentView = nil
+            panel = nil
+        }
         if panel == nil { createPanel() }
         viewModel.configure(request: request)
-        if isNewRequest {
+        if isNewRequest || replacesPanel {
             hasUserMovedPanel = false
             positionPanelCentered(on: NSEvent.mouseLocation)
         }

@@ -166,6 +166,7 @@ class OverlayWindowManager {
                 guard let self, let companionManager = self.currentCompanionManager,
                       self.overlayWindows.contains(where: PickyOverlayScreenRecordingPolicy.needsRecreation) else { return }
                 self.rebuildOverlayWindows(onScreens: NSScreen.screens, companionManager: companionManager)
+                self.captureContextControlPanelController.refreshScreens(NSScreen.screens)
             }
         }
         screenParametersObserver = NotificationCenter.default.addObserver(

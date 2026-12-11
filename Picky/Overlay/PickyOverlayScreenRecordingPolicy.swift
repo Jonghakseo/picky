@@ -86,4 +86,11 @@ enum PickyOverlayScreenRecordingPolicy {
     static func needsRecreation(_ window: NSWindow) -> Bool {
         window.sharingType != currentSharingType
     }
+
+    /// A kept panel that is hidden and still differs from the setting; its owner drops it and
+    /// creates a new one at the next show, so nothing on screen is lost.
+    static func shouldReplaceHiddenPanel(_ window: NSWindow?) -> Bool {
+        guard let window else { return false }
+        return !window.isVisible && needsRecreation(window)
+    }
 }

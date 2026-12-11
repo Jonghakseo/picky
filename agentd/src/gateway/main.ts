@@ -11,9 +11,12 @@ import { parseGatewayConfig } from "./config.js";
 import { GATEWAY_PORT_IN_USE_EXIT_CODE, GatewayPortInUseError, GatewayServer } from "./server.js";
 import { startParentExitWatcher } from "../parent-watchdog.js";
 import { logGateway } from "./log.js";
+import { applyGatewayNetworkDefaults } from "./network-defaults.js";
 
 const entryDir = dirname(fileURLToPath(import.meta.url));
 const config = parseGatewayConfig({ env: process.env, entryDir });
+// Before any outgoing connection: Telegram's long poll and Web Push both go through it.
+const network = applyGatewayNetworkDefaults();
 
 logGateway("startup", {
   port: config.port,
@@ -21,6 +24,7 @@ logGateway("startup", {
   webRoot: config.webRoot,
   web: config.webEnabled,
   parentPid: config.parentPid ?? null,
+  familyAttemptTimeoutMs: network.attemptTimeoutMs,
 });
 
 const server = new GatewayServer({ config });

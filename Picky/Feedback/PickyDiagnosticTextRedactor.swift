@@ -25,6 +25,8 @@ enum PickyDiagnosticTextRedactor {
         try! NSRegularExpression(pattern: #"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]+"#),
         // Common OpenAI-style API keys.
         try! NSRegularExpression(pattern: #"sk-[A-Za-z0-9_-]{20,}"#),
+        // Telegram bot tokens (`<bot id>:<secret>`), with or without the `bot` prefix of a Bot API URL.
+        try! NSRegularExpression(pattern: #"\b(?:bot)?\d{6,20}:[A-Za-z0-9_-]{30,}"#),
         // JWT-like values.
         try! NSRegularExpression(pattern: #"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"#),
         // macOS user home paths. Once the daemon launcher and session UI log

@@ -27,6 +27,15 @@ struct PickyDiagnosticTextRedactorTests {
         #expect(!redacted.contains("sk-abcdefghijkl"))
     }
 
+    @Test func redactsTelegramBotTokensWithAndWithoutTheBotPrefix() {
+        let text = "url=https://api.telegram.org/bot123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw/getMe raw 987654321:AAFzqTcvCH1vGWJxfSeofSAs0K5PALDsaw at 2026-12-11T03:35:00.000Z"
+        let redacted = PickyDiagnosticTextRedactor.redact(text)
+        #expect(!redacted.contains("AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw"))
+        #expect(!redacted.contains("AAFzqTcvCH1vGWJxfSeofSAs0K5PALDsaw"))
+        #expect(redacted.contains("https://api.telegram.org/<redacted>/getMe"))
+        #expect(redacted.contains("2026-12-11T03:35:00.000Z"))
+    }
+
     @Test func redactsQuotedAndEscapedJSONSecretPairsWithoutRemovingCrashContext() {
         let text = #"{"incident":"useful-crash-id","apiKey":"super-secret","nested":{"password":"hunter2","token":"abc123"},"authorization":"Bearer private"} escaped=\"apiKey\":\"escaped-secret\""#
         let redacted = PickyDiagnosticTextRedactor.redact(text)

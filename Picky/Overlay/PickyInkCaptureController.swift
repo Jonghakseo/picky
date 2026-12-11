@@ -87,13 +87,15 @@ final class PickyInkCaptureController {
         strokeWidth: CGFloat = 8,
         strokeOpacity: Double = 0.34,
         eventSource: EventSource = .system,
-        warpSystemCursor: @escaping (CGPoint) -> Void = PickyInkCaptureController.warpLiveSystemCursor(toQuartzPoint:)
+        warpSystemCursor: ((CGPoint) -> Void)? = nil
     ) {
         self.minimumPointDistance = minimumPointDistance
         self.strokeWidth = strokeWidth
         self.strokeOpacity = strokeOpacity
         self.eventSource = eventSource
-        self.warpSystemCursor = warpSystemCursor
+        // Resolved here rather than as a default argument, which is evaluated
+        // outside the main actor.
+        self.warpSystemCursor = warpSystemCursor ?? Self.warpLiveSystemCursor(toQuartzPoint:)
     }
 
     deinit {
@@ -196,7 +198,7 @@ final class PickyInkCaptureController {
     /// re-associates mouse and cursor so the motion right after the warp is
     /// not swallowed by the post-warp suppression interval. Both calls apply
     /// synchronously, unlike posting a positioned `mouseMoved`.
-    static func warpLiveSystemCursor(toQuartzPoint point: CGPoint) {
+    nonisolated static func warpLiveSystemCursor(toQuartzPoint point: CGPoint) {
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
         CGWarpMouseCursorPosition(point)
         CGAssociateMouseAndMouseCursorPosition(1)
@@ -289,10 +291,7 @@ final class PickyInkCaptureController {
             if let eventTap {
                 CGEvent.tapEnable(tap: eventTap, enable: true)
             }
-            // The suppression window was interrupted; abandon any in-flight
-            // gesture so a half-captured drag can neither leak nor draw a stray
-            // stroke once the tap comes back.
-            invalidateActiveGesture()
+            handleTapInterruption()
             return nil
         }
 
@@ -358,6 +357,22 @@ final class PickyInkCaptureController {
         case .mouseMoved: return .moved
         default: return .other
         }
+    }
+
+    /// The tap was disabled (timeout or secure input) and is being re-enabled.
+    /// Internal so tests can drive a `.simulated` controller through it.
+    func handleTapInterruption() {
+        // While the tap was off, motion reached the app and macOS published the
+        // cursor itself; a warp point recorded before would now pull the
+        // pointer back to where it was.
+        if var current = session {
+            current.pendingCursorWarpQuartzPoint = nil
+            session = current
+        }
+        // The suppression window was interrupted; abandon any in-flight
+        // gesture so a half-captured drag can neither leak nor draw a stray
+        // stroke once the tap comes back.
+        invalidateActiveGesture()
     }
 
     private func invalidateActiveGesture() {

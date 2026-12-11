@@ -75,6 +75,20 @@ struct PickyInkCaptureControllerTests {
         #expect(!log.effects.contains { if case .warp = $0 { true } else { false } })
     }
 
+    @Test func aTapInterruptionForgetsTheSuppressedPoint() {
+        // While the tap is off, motion reaches the app and macOS moves the
+        // cursor itself; warping to the point recorded before would pull it back.
+        let log = EffectLog()
+        let controller = makeController(log: log)
+        #expect(controller.begin(source: .voice, origin: CGPoint(x: 100, y: 900)))
+        move(controller, toQuartz: CGPoint(x: 340, y: 260))
+        controller.handleTapInterruption()
+
+        _ = controller.finish(warpSystemCursor: true)
+
+        #expect(!log.effects.contains { if case .warp = $0 { true } else { false } })
+    }
+
     @Test func finishWithoutWarpLeavesTheCursorAlone() {
         let log = EffectLog()
         let controller = makeController(log: log)

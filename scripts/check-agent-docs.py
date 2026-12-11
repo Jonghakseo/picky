@@ -12,8 +12,10 @@ Rules (each one replaced a paragraph of prose in AGENTS.md):
    or AGENTS.md.
 3. Every Markdown file under docs/, design/, runbook/, and .agents/skills/ is
    referenced by some other tracked file. A doc nobody links is never opened.
-4. AGENTS.md stays within AGENTS_MD_BUDGET_BYTES. It is a router loaded into
-   every session; feature write-ups belong in code, tests, or a linked doc.
+4. AGENTS.md stays within AGENTS_MD_BUDGET_BYTES. It is loaded into every
+   session; a blinded ablation (2026-12-11) found that a 14 KB router with a
+   feature index scored no better than a 3-line root file, so feature write-ups
+   belong in code, tests, or a linked doc.
 
 Run: python3 scripts/check-agent-docs.py
 """
@@ -27,7 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-AGENTS_MD_BUDGET_BYTES = 24_000
+AGENTS_MD_BUDGET_BYTES = 7_000
 
 # Docs that predate this check: plans and prototypes that still hold unfinished work
 # with no GitHub issue yet (kept on the owner's decision, 2026-12-11), and decision

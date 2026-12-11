@@ -9,9 +9,9 @@ import type { PlatformFacts } from "../app/platform";
 import type { AppStore } from "../app/store";
 import type { DemoOptions } from "./demo-transport";
 
-export type DemoScenario = "unpaired" | "install" | "revoked" | "offline" | "empty" | "ios" | "appClosed";
+export type DemoScenario = "unpaired" | "locked" | "install" | "revoked" | "offline" | "empty" | "ios" | "appClosed";
 
-const SCENARIOS = new Set<string>(["unpaired", "install", "revoked", "offline", "empty", "ios", "appClosed"]);
+const SCENARIOS = new Set<string>(["unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed"]);
 
 export function readScenario(value: string | null): DemoScenario | undefined {
   return value && SCENARIOS.has(value) ? (value as DemoScenario) : undefined;
@@ -35,7 +35,12 @@ export function scenarioPlatform(scenario: DemoScenario | undefined, platform: P
 
 /** Where the shell starts: paired unless the scenario is about getting paired. */
 export function scenarioPairing(scenario: DemoScenario | undefined): AppStore["pairing"]["value"] {
-  if (scenario === "unpaired" || scenario === "install") return "unpaired";
+  if (scenario === "unpaired" || scenario === "locked" || scenario === "install") return "unpaired";
   if (scenario === "revoked") return "revoked";
   return "paired";
+}
+
+/** `locked`: the gateway's per-IP lockout with 7 minutes left, as the pairing screen counts it down. */
+export function scenarioPairLockedUntil(scenario: DemoScenario | undefined, nowMs: number): number | undefined {
+  return scenario === "locked" ? nowMs + 7 * 60_000 - 1_000 : undefined;
 }

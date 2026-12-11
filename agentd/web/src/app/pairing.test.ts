@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPairingCode, isCompletePairingCode, normalizePairingCode, parsePairingPayload } from "./pairing";
+import { formatPairingCode, isCompletePairingCode, lockMinutesLeft, lockedUntilMs, normalizePairingCode, parsePairingPayload } from "./pairing";
 
 describe("normalizePairingCode", () => {
   it("accepts the code as it is shown on the Mac", () => {
@@ -57,5 +57,19 @@ describe("parsePairingPayload", () => {
 
   it("does not turn a long word into a code by dropping letters", () => {
     expect(parsePairingPayload("UNSUBSCRIBE-NOW-PLEASE")).toBeUndefined();
+  });
+});
+
+describe("lockout countdown", () => {
+  it("counts the minutes the gateway said, rounded up so the phone never promises too early", () => {
+    const until = lockedUntilMs(61, 0);
+    expect(lockMinutesLeft(until, 0)).toBe(2);
+    expect(lockMinutesLeft(until, 1_000)).toBe(1);
+    expect(lockMinutesLeft(until, 60_500)).toBe(1);
+    expect(lockMinutesLeft(until, 61_000)).toBe(0);
+  });
+
+  it("assumes the full fifteen minutes when an older gateway does not say", () => {
+    expect(lockMinutesLeft(lockedUntilMs(undefined, 0), 0)).toBe(15);
   });
 });

@@ -93,6 +93,11 @@ export class AppStore {
   /** The PWA build the gateway serves (`welcome.webBuildId`); differs from the running one after a Picky update. */
   readonly webBuildId = signal<string | undefined>(undefined);
   readonly insecure = signal(false);
+  /**
+   * When the gateway's per-IP lockout lifts (epoch ms on this phone's clock), while one
+   * is known. The pairing screen counts it down instead of letting codes fail.
+   */
+  readonly pairLockedUntil = signal<number | undefined>(undefined);
   /** True once a `rooms` message has arrived, so the list can tell empty from not-yet-loaded. */
   readonly roomsLoaded = signal(false);
   /**

@@ -936,7 +936,7 @@ final class PickyAgentDaemonLauncher: ObservableObject {
     private func missingNodeExecutableMessage() -> String {
         switch configuration.nodeSource {
         case .override:
-            return "PICKY_NODE_PATH=\(configuration.executableURL.path) is not executable. Unset the variable or point it to a Node 22.x binary."
+            return "PICKY_NODE_PATH=\(configuration.executableURL.path) is not executable. Unset the variable or point it to a Node 22.19.0 or newer binary."
         case .bundled:
             return "Bundled Node at \(configuration.executableURL.path) is missing or not executable. Reinstall Picky."
         case .external, .absent:

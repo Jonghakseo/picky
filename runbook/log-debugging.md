@@ -6,7 +6,7 @@ Picky 세션 hang/crash를 조사할 때 로그를 어떻게 읽을지에 대한
 
 - agentd stdout: `~/Library/Application Support/Picky/Logs/agentd.stdout.log`
 - agentd stderr: `~/Library/Application Support/Picky/Logs/agentd.stderr.log`
-- 커밋 `6155a06` 이후 모든 라인이 `<ISO8601> picky-agentd <event> ...` 포맷. 그 이전 빌드 로그는 timestamp가 없으므로 시점 비교는 fs mtime으로 근사한다.
+- 데몬 줄은 `<ISO8601> picky-agentd <event> k=v`(`agentd/src/local-log.ts`), Host 줄은 `<ISO8601> picky-host <event> k=v`(`agentd/src/host/log.ts`) 포맷이고 같은 `agentd.stdout.log`에 섞인다. background 수명의 Host는 이 파일을 직접 열고 자기가 띄우는 데몬에게도 넘긴다(`agentd/src/host/log-files.ts`). appChild 수명에서는 앱이 Host의 출력을 받아 같은 파일에 쓴다.
 - pi 세션 저널(완전한 메시지/툴 결과): `~/.pi/agent/sessions/<encoded-cwd>/<timestamp>_<sessionFileId>.jsonl`. agentd 로그의 `pi runtime resume sessionId="..." cwd="..." sessionFilePath="..."` 라인이 매핑을 알려준다.
 
 ## 사용자가 가리키는 세션 정확히 식별
@@ -24,8 +24,8 @@ Picky 세션 hang/crash를 조사할 때 로그를 어떻게 읽을지에 대한
 - `pi abort sessionId="..."` — 실제로 pi 런타임에 abort가 도달.
 - `session status sessionId="..." status="..."` — 권위적인 상태 전이. 멈춘 세션은 마지막 status=running인데 그 뒤로 messageAppended/Replaced가 끊긴 것.
 - `tool activity sessionId="..." tool="..." status="<running|succeeded|failed>"` — 툴 호출. `(late running ignored)`는 stale 이벤트 무시 메시지로 보통 정상.
-- `event sent ...`(per client) + `event broadcast type=... clients=N bytes=K`(`6155a06` 이후, fanout당 1회) — 페이로드 크기 추적용. step disclosure freeze 가설 검증 시 bytes가 메가 단위면 SwiftUI 측 mount가 원인일 가능성이 크다.
-- `pi runtime create|resume`, `pi session file`, `pickle started` — 세션 라이프사이클 시작점.
+- `event sent ...`(per client) + `event broadcast type=... clients=N bytes=K`(fanout당 1회) — 페이로드 크기 추적용. step disclosure freeze 가설 검증 시 bytes가 메가 단위면 SwiftUI 측 mount가 원인일 가능성이 크다.
+- `pi runtime create|resume|prewarm`, `pi session file`, `session queued`, `pickle session create requested`, Host의 `child start for creation|lease` — 세션 라이프사이클 시작점.
 
 ## 자주 빠지는 함정
 

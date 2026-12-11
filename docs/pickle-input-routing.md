@@ -32,8 +32,8 @@ stop leaves "Cancelled by user".
 
 ## Rules
 
-Pi 1.6.0 facts the rules rest on (`pi-agent-core/dist/agent-loop.js`, `pi-coding-agent/dist/core/agent-session.js`): the
-steering queue gives one message at a turn boundary and one right after the messages that start a run; `abort()` empties no
+Pi 1.6.0 facts, rechecked on 1.9.1, the rules rest on (`pi-agent-core/dist/agent-loop.js`,
+`pi-coding-agent/dist/core/agent-session.js`): the steering queue gives one message at a turn boundary and one right after the messages that start a run; `abort()` empties no
 queue; a turn stopped while tools run still ends its batch and takes one steer before it ends; a stopped run does not go on
 with what is queued; follow-ups are taken only when a run would otherwise end.
 

@@ -1,7 +1,7 @@
 ------------------------- MODULE PickleInputRoute -------------------------
 (* Auto delivery of a message sent to a working Pickle: agentd/src/application/pickle-input-router.ts with
-   SessionSupervisor.interruptForInput, against Pi 1.6.0's queues. Not product code; docs/pickle-input-routing.md says what
-   each rule is for. Change a rule in the router and here together, then run run.sh.
+   SessionSupervisor.interruptForInput, against Pi 1.6.0's queues (rechecked on 1.9.1). Not product code;
+   docs/pickle-input-routing.md says what each rule is for. Change a rule in the router and here together, then run run.sh.
 
    Pi, as read from pi-agent-core's agent-loop.js and pi-coding-agent's agent-session.js:
    - The steering queue gives one message at a turn boundary (after a tool batch, or after a reply without tool calls) and

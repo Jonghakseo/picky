@@ -601,9 +601,7 @@ struct PickySettings: Codable, Equatable {
     var notifications: PickyNotificationPreferences
     var cursor: PickyCursorPreferences
     var overlayBubbles: PickyOverlayBubblePreferences
-    /// Whether Picky's screen overlay (cursor, bubbles, highlighter, pills) shows in
-    /// other apps' screen recordings and screenshots. Off keeps `sharingType = .none`.
-    var showOverlayInScreenRecordings: Bool
+    var showOverlayInScreenRecordings: Bool // Overlay in other apps' recordings (PickyOverlayScreenRecordingPolicy).
     var fontScales: PickyFontScales
     /// The colors Picky draws with instead of its own (`picky ui-theme-apply`). Nil is Picky's own look.
     var uiTheme: PickyThemeDocument?
@@ -1311,8 +1309,7 @@ struct PickySettings: Codable, Equatable {
         notifications = try container.decodeIfPresent(PickyNotificationPreferences.self, forKey: .notifications) ?? defaults.notifications
         cursor = try container.decodeIfPresent(PickyCursorPreferences.self, forKey: .cursor) ?? defaults.cursor
         overlayBubbles = try container.decodeIfPresent(PickyOverlayBubblePreferences.self, forKey: .overlayBubbles) ?? defaults.overlayBubbles
-        showOverlayInScreenRecordings = try container.decodeIfPresent(Bool.self, forKey: .showOverlayInScreenRecordings)
-            ?? defaults.showOverlayInScreenRecordings
+        showOverlayInScreenRecordings = try container.decodeIfPresent(Bool.self, forKey: .showOverlayInScreenRecordings) ?? false
         mainAgentModelPattern = try container.decodeIfPresent(String.self, forKey: .mainAgentModelPattern) ?? defaults.mainAgentModelPattern
         mainAgentThinkingLevel = try container.decodeIfPresent(PickyMainAgentThinkingLevel.self, forKey: .mainAgentThinkingLevel) ?? defaults.mainAgentThinkingLevel
         mainAgentFastMode = try container.decodeIfPresent(Bool.self, forKey: .mainAgentFastMode) ?? defaults.mainAgentFastMode

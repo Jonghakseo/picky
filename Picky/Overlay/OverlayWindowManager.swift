@@ -21,6 +21,7 @@ class OverlayWindowManager {
     private var overlayWindows: [OverlayWindow] = []
     private weak var currentCompanionManager: CompanionManager?
     private var screenParametersObserver: NSObjectProtocol?
+    private var screenRecordingSettingObserver: NSObjectProtocol?
     private var annotationDismissObservation: AnyCancellable?
     private let annotationDismissPanelController = PickyAnnotationDismissPanelController()
     private let captureContextControlPanelController = PickyCaptureContextPanelController()
@@ -154,6 +155,19 @@ class OverlayWindowManager {
 
     private func startScreenParametersObserverIfNeeded() {
         guard screenParametersObserver == nil else { return }
+        // Without Screen Recording permission macOS keeps an open `.none` window out of recordings
+        // when the setting turns on, while a new window follows it; rebuild the overlay then.
+        screenRecordingSettingObserver = NotificationCenter.default.addObserver(
+            forName: .pickyOverlayScreenRecordingDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, let companionManager = self.currentCompanionManager,
+                      self.overlayWindows.contains(where: PickyOverlayScreenRecordingPolicy.needsRecreation) else { return }
+                self.rebuildOverlayWindows(onScreens: NSScreen.screens, companionManager: companionManager)
+            }
+        }
         screenParametersObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -172,6 +186,10 @@ class OverlayWindowManager {
         if let screenParametersObserver {
             NotificationCenter.default.removeObserver(screenParametersObserver)
         }
+        if let screenRecordingSettingObserver {
+            NotificationCenter.default.removeObserver(screenRecordingSettingObserver)
+        }
         screenParametersObserver = nil
+        screenRecordingSettingObserver = nil
     }
 }

@@ -19251,13 +19251,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Screen recording"
+            "value": "Recording and sharing"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "화면 녹화"
+            "value": "녹화와 화면 공유"
           }
         }
       },
@@ -19268,13 +19268,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show overlay in recordings"
+            "value": "Show overlay in recordings and sharing"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "녹화에 오버레이 표시"
+            "value": "녹화·화면 공유에 오버레이 표시"
           }
         }
       },
@@ -19285,13 +19285,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When on, the Picky cursor, bubbles, and highlights show in screen recordings, screenshots, and screen sharing. Screenshot's window selection may pick a clear Picky window."
+            "value": "When on, other apps' screen recordings, screenshots, and screen sharing show the Picky cursor, its bubbles (what you said and the replies), and your highlights. Capturing a single window with Screenshot may pick an empty Picky window. Drawings Picky makes on screen show either way."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "켜면 화면 녹화·스크린샷·화면 공유에 Picky 커서, 말풍선, 표시가 보여요. 스크린샷 앱에서 창을 고를 때 투명한 Picky 창이 잡힐 수 있어요."
+            "value": "켜면 다른 앱의 화면 녹화·스크린샷·화면 공유에 Picky 커서, 말풍선(내가 한 말과 답변), 내가 그린 표시가 보여요. 스크린샷 앱으로 창 하나를 찍을 때 빈 Picky 창이 골라질 수 있어요. Picky가 화면에 그린 표시는 이 설정과 관계없이 보여요."
           }
         }
       },

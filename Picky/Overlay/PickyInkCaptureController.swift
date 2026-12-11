@@ -13,6 +13,14 @@ import Foundation
 import QuartzCore
 
 final class PickyInkCaptureController {
+    /// How the controller receives mouse events. `.system` installs the shared
+    /// suppressing session tap; `.simulated` arms sessions without one so tests
+    /// can feed events through `handleMouseEvent` and never touch the desktop.
+    enum EventSource {
+        case system
+        case simulated
+    }
+
     var onStateChange: (PickyInkOverlayState) -> Void = { _ in }
     var shouldPassThroughMouseEvent: (_ point: CGPoint, _ source: PickyInkCaptureSource) -> Bool = { _, _ in false }
 
@@ -36,11 +44,21 @@ final class PickyInkCaptureController {
         var didCrossThreshold = false
         var thresholdFeedbackPoint: CGPoint?
         var lastAcceptedPoint: CGPoint?
+        /// Quartz location of the latest suppressed event, cleared again by any
+        /// event that reaches the app. Swallowing hardware motion freezes the
+        /// position macOS publishes (`NSEvent.mouseLocation`) at the press
+        /// point while it keeps the motion internally, so a non-nil value means
+        /// the published cursor lags the virtual one and must be warped there
+        /// when the session ends.
+        var pendingCursorWarpQuartzPoint: CGPoint?
     }
 
     private let minimumPointDistance: CGFloat
     private let strokeWidth: CGFloat
     private let strokeOpacity: Double
+    private let eventSource: EventSource
+    /// Moves the system cursor to a Quartz (top-left origin) global point.
+    private let warpSystemCursor: (CGPoint) -> Void
     private var session: Session?
     private var eventTap: CFMachPort?
     private var eventTapRunLoopSource: CFRunLoopSource?
@@ -67,11 +85,15 @@ final class PickyInkCaptureController {
     init(
         minimumPointDistance: CGFloat = 3,
         strokeWidth: CGFloat = 8,
-        strokeOpacity: Double = 0.34
+        strokeOpacity: Double = 0.34,
+        eventSource: EventSource = .system,
+        warpSystemCursor: @escaping (CGPoint) -> Void = PickyInkCaptureController.warpLiveSystemCursor(toQuartzPoint:)
     ) {
         self.minimumPointDistance = minimumPointDistance
         self.strokeWidth = strokeWidth
         self.strokeOpacity = strokeOpacity
+        self.eventSource = eventSource
+        self.warpSystemCursor = warpSystemCursor
     }
 
     deinit {
@@ -119,17 +141,26 @@ final class PickyInkCaptureController {
     /// in-flight capture is abandoned first.
     func teardownEventTap() {
         cancelWatchdog()
+        let abandonedSession = session
         session = nil
         stopEventTap()
+        if let abandonedSession {
+            releaseFrozenCursor(of: abandonedSession)
+        }
         publishState()
     }
 
+    /// Ends the session and returns its ink. With `warpSystemCursor`, a system
+    /// cursor frozen by suppressed motion is moved to where the virtual cursor
+    /// ended before the inactive state is published, so everything that reads
+    /// `NSEvent.mouseLocation` next (overlay, bubbles, screen context) already
+    /// sees the release point instead of the press point.
     func finish(warpSystemCursor: Bool = false) -> PickyInkCapture? {
         guard let finishedSession = session else { return nil }
         session = nil
         cancelWatchdog()
         if warpSystemCursor {
-            warpSystemCursorToAppKitPoint(finishedSession.virtualCursor)
+            releaseFrozenCursor(of: finishedSession)
         }
         publishState()
 
@@ -144,11 +175,31 @@ final class PickyInkCaptureController {
         )
     }
 
+    /// Abandons the session without returning ink. The cursor is still
+    /// released: a cancelled capture froze it exactly like a finished one, and
+    /// leaving it would snap the pointer back to the press point until the
+    /// next physical move.
     func cancel() {
-        guard session != nil else { return }
+        guard let cancelledSession = session else { return }
         session = nil
         cancelWatchdog()
+        releaseFrozenCursor(of: cancelledSession)
         publishState()
+    }
+
+    private func releaseFrozenCursor(of endedSession: Session) {
+        guard let point = endedSession.pendingCursorWarpQuartzPoint else { return }
+        warpSystemCursor(point)
+    }
+
+    /// Moves the live system cursor without posting an event, then
+    /// re-associates mouse and cursor so the motion right after the warp is
+    /// not swallowed by the post-warp suppression interval. Both calls apply
+    /// synchronously, unlike posting a positioned `mouseMoved`.
+    static func warpLiveSystemCursor(toQuartzPoint point: CGPoint) {
+        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        CGWarpMouseCursorPosition(point)
+        CGAssociateMouseAndMouseCursorPosition(1)
     }
 
     private func scheduleWatchdogIfNeeded(for source: PickyInkCaptureSource) {
@@ -169,6 +220,7 @@ final class PickyInkCaptureController {
     }
 
     private func startEventTapIfNeeded() -> Bool {
+        if eventSource == .simulated { return true }
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return false }
         guard eventTap == nil else { return true }
         let eventTypes: [CGEventType] = [
@@ -246,9 +298,28 @@ final class PickyInkCaptureController {
 
         // Fast path: no capture armed — the app underneath owns every event.
         // Keeps the always-installed tap cheap while ink is idle.
-        guard var currentSession = session else { return Unmanaged.passUnretained(event) }
+        guard session != nil else { return Unmanaged.passUnretained(event) }
 
-        let point = appKitPoint(for: event) ?? NSEvent.mouseLocation
+        let quartzPoint = event.location
+        let point = appKitPoint(forQuartzPoint: quartzPoint) ?? NSEvent.mouseLocation
+        switch handleMouseEvent(eventType: eventType, quartzPoint: quartzPoint, appKitPoint: point) {
+        case .passThrough:
+            return Unmanaged.passUnretained(event)
+        case .suppress:
+            return nil
+        }
+    }
+
+    /// Applies one mouse event to the armed session and says whether the app
+    /// underneath should receive it. Internal so tests can drive a
+    /// `.simulated` controller without a live tap.
+    @discardableResult
+    func handleMouseEvent(
+        eventType: CGEventType,
+        quartzPoint: CGPoint,
+        appKitPoint point: CGPoint
+    ) -> PickyInkGestureAction {
+        guard var currentSession = session else { return .passThrough }
         let input = Self.gestureInput(for: eventType)
         let overPassThrough = shouldPassThroughMouseEvent(point, currentSession.source)
         let decision = PickyInkGesturePolicy.decide(
@@ -257,6 +328,12 @@ final class PickyInkCaptureController {
             isOverPassThroughRegion: overPassThrough
         )
         currentSession.gesture = decision.phase
+        switch decision.action {
+        case .passThrough:
+            currentSession.pendingCursorWarpQuartzPoint = nil
+        case .suppress:
+            currentSession.pendingCursorWarpQuartzPoint = quartzPoint
+        }
         session = currentSession
 
         switch decision.strokeCommand {
@@ -270,12 +347,7 @@ final class PickyInkCaptureController {
             moveVirtualCursor(to: point)
         }
 
-        switch decision.action {
-        case .passThrough:
-            return Unmanaged.passUnretained(event)
-        case .suppress:
-            return nil
-        }
+        return decision.action
     }
 
     private static func gestureInput(for eventType: CGEventType) -> PickyInkGestureInput {
@@ -300,8 +372,7 @@ final class PickyInkCaptureController {
         publishState()
     }
 
-    private func appKitPoint(for event: CGEvent) -> CGPoint? {
-        let quartzPoint = event.location
+    private func appKitPoint(forQuartzPoint quartzPoint: CGPoint) -> CGPoint? {
         for screen in NSScreen.screens {
             guard let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else {
                 continue
@@ -452,12 +523,5 @@ final class PickyInkCaptureController {
             pointLists.append(session.activeStrokePoints)
         }
         return pointLists
-    }
-
-    private func warpSystemCursorToAppKitPoint(_ point: CGPoint) {
-        // The live system cursor usually continues tracking even while its
-        // events are suppressed. Avoid coordinate-system surprises by only
-        // warping when a caller explicitly opts in.
-        _ = point
     }
 }

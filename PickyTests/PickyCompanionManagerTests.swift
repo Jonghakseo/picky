@@ -213,6 +213,7 @@ private final class FakeInkCaptureCoordinator: PickyInkCaptureCoordinating {
     var shouldPassThroughMouseEvent: (CGPoint, PickyInkCaptureSource) -> Bool = { _, _ in false }
     private(set) var beginCalls: [BeginCall] = []
     private(set) var finishCallCount = 0
+    private(set) var finishWarpRequests: [Bool] = []
     var capturesToFinish: [PickyInkCapture?] = []
 
     func begin(source: PickyInkCaptureSource, origin: CGPoint) -> Bool {
@@ -231,6 +232,7 @@ private final class FakeInkCaptureCoordinator: PickyInkCaptureCoordinating {
 
     func finish(warpSystemCursor: Bool) -> PickyInkCapture? {
         finishCallCount += 1
+        finishWarpRequests.append(warpSystemCursor)
         isActive = false
         guard !capturesToFinish.isEmpty else { return nil }
         return capturesToFinish.removeFirst()
@@ -1059,6 +1061,25 @@ struct PickyCompanionManagerTests {
         manager.handleShortcutTransition(.released)
         #expect(meeting.holds == [true, false])
         #expect(!manager.isPushToTalkShortcutHeld)
+    }
+
+    @Test func releasingPushToTalkMovesTheFrozenCursorToWhereTheInkCaptureEnded() {
+        // The capture swallows mouse motion, which pins the system cursor to the
+        // press point; the release must ask for the warp so the bubble, the
+        // mascot, and the screen context follow the release point.
+        let ink = FakeInkCaptureCoordinator()
+        let manager = CompanionManager(
+            agentClient: FakeVoiceClient(),
+            selectionStore: FakeVoiceSelectionStore(),
+            inkCaptureCoordinator: ink
+        )
+        defer { manager.stop() }
+
+        manager.handleShortcutTransition(.pressed)
+        #expect(ink.beginCalls.map(\.source) == [.voice])
+        manager.handleShortcutTransition(.released)
+
+        #expect(ink.finishWarpRequests == [true])
     }
 
     @Test func aShortcutResetReleasesTheKeyTheVirtualMeetingHadSoTheNextPressGoesToTheMainPicky() {
@@ -2467,6 +2488,8 @@ struct PickyCompanionManagerTests {
         try await waitUntil { client.submissions.count == 2 }
 
         #expect(ink.finishCallCount == 2)
+        // Each send moves the cursor frozen by the capture to where it ended.
+        #expect(ink.finishWarpRequests == [true, true])
         #expect(preparedInkCaptures == [submittedCapture, combinedCapture])
         manager.stop()
     }

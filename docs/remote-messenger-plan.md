@@ -203,6 +203,8 @@ Hub의 '웹 접속'을 **'원격 접속'**으로 바꾸고, 그 아래에 웹(PW
 - 앱이 종료되거나 죽어 gateway가 함께 끝나면 "보내지 못한 메시지가 N개 있어요" 알림을 보낼 수 없다. 그때 줄에 있던 메시지는 알림 없이 사라진다.
 - Mac이 잠들거나 Picky가 꺼지면 동작하지 않는다. Telegram은 받지 못한 메시지를 24시간까지만 들고 있다.
 - 메신저는 메인 대화만 다룬다. Pickle 방은 웹에서 본다.
+- Hub는 재연결 이유를 "네트워크" 하나로만 보여 준다. 실제 원인(오류 코드와 시도한 주소, 예: `ETIMEDOUT [ETIMEDOUT 149.154.166.110:443, EHOSTUNREACH 2001:67c:…]`)은 gateway 로그의 `telegram call failed` 줄에 남고(처음, 이유가 바뀔 때, 연속 20번마다), 진단 번들의 `gateway.messenger-events.txt`에는 gateway 시작 줄과 `telegram ...` 줄만 들어간다. 오류 문장에 보낸 답의 일부가 섞일 수 있는 `messenger ... failed` 줄과 토큰은 들어가지 않는다.
+- gateway는 Node의 주소별 연결 시도 제한(Happy Eyeballs, 번들 Node 24는 250ms)을 2.5초로 늘려 둔다(`agentd/src/gateway/network-defaults.ts`). Tailscale처럼 IPv6 주소만 있고 밖으로 나가는 IPv6 경로가 없는 Mac에서 한국처럼 Telegram 서버(암스테르담)까지 250ms가 넘게 걸리면, IPv4 연결이 중간에 끊겨 curl은 되는데 Telegram만 계속 재연결 중이었다(0.23.18 피드백). 시스템 프록시와 `HTTPS_PROXY`, 키체인에만 있는 루트 인증서는 아직 따르지 않는다.
 - 음성 메모는 Mac이 OGG Opus를 `AVAudioFile`로 열 수 있어야 받아쓴다. macOS 27.2.1에서만 확인했다. 더 오래된 macOS에서 열지 못하면 사용자는 "이 Mac에서 음성 메모를 받아쓰지 못했어요. 글로 보내 주세요." 줄을 받는다.
 - 받아쓰는 동안 뒤에 보낸 글과 사진은 기다린다. 받아쓰기가 오래 걸리면(최대 hub 받아쓰기 시간) 그만큼 늦게 나간다.
 - 링크로 연결할 때, 링크를 연 사람이 소유자가 된다. 링크가 새어 나가면 Hub 코드와 달리 Mac에서 막을 단계가 없다. 그래서 10분 유효·한 번만·새로 받으면 앞의 것은 무효로 두고, 링크는 Hub의 QR과 이 Mac의 Telegram에만 보이며 모델과 CLI 출력에는 나오지 않고, Hub가 "다른 사람에게 보내지 마세요"라고 적는다.

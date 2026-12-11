@@ -467,6 +467,17 @@ enum PickyDiagnosticsBundleBuilder {
         )
         try? sessionIdentity.write(to: sessionIdentityPath, atomically: true, encoding: .utf8)
 
+        // The remote gateway's Telegram and messenger lines: why a messenger keeps reconnecting.
+        let gatewayMessengerEvents = PickyGatewayMessengerEventSummarizer.summarize(
+            from: logsDir.appendingPathComponent("gateway.stdout.log"),
+            fileManager: fileManager
+        )
+        try? gatewayMessengerEvents.write(
+            to: stagingRoot.appendingPathComponent("gateway.messenger-events.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+
         let lifecycleEventsPath = stagingRoot.appendingPathComponent("agentd.lifecycle-events.txt")
         let lifecycleEvents = PickyAgentdLifecycleEventSummarizer.summarize(
             from: stdoutLogURL,

@@ -5,7 +5,9 @@
  * so nothing here lets a URL escape: errors carry the method name, the HTTP
  * status, Telegram's `error_code`, its `description` (Telegram never echoes the
  * token there, and `redactToken` removes it anyway) and `retry_after`, never
- * the request URL or the underlying fetch error's message.
+ * the request URL or the underlying fetch error's message. A failed fetch keeps
+ * only its error codes and the addresses it tried (`detail`), so a log can tell
+ * a DNS failure from a refused, timed-out, or intercepted connection.
  */
 import type { MessengerFailureCode } from "../../../remote/hub-protocol.js";
 
@@ -32,8 +34,10 @@ export class TelegramApiError extends Error {
     readonly status: number | undefined,
     readonly description: string,
     readonly retryAfterSeconds?: number,
+    /** Why a fetch failed, from error codes and addresses only (`fetchFailureDetail`): never a message, so never the URL. */
+    readonly detail?: string,
   ) {
-    super(`telegram ${method} failed: ${kind}${status ? ` ${status}` : ""}${description ? ` (${description})` : ""}`);
+    super(`telegram ${method} failed: ${kind}${status ? ` ${status}` : ""}${description ? ` (${description})` : ""}${detail ? ` [${detail}]` : ""}`);
     this.name = "TelegramApiError";
   }
 
@@ -145,8 +149,8 @@ export class TelegramBotApi {
         signal,
       });
     } catch (error) {
-      // The fetch error message can quote the URL, which holds the token. Only its kind leaves.
-      throw new TelegramApiError(method, fetchFailureKind(signal, error), undefined, "");
+      // The fetch error message can quote the URL, which holds the token. Only its kind and codes leave.
+      throw new TelegramApiError(method, fetchFailureKind(signal, error), undefined, "", undefined, fetchFailureDetail(signal, error));
     }
     let body: { ok?: boolean; result?: unknown; error_code?: number; description?: string; parameters?: { retry_after?: number } } | undefined;
     try {
@@ -166,7 +170,7 @@ export class TelegramBotApi {
     try {
       response = await this.fetchImpl(`${this.origin}/file/bot${this.token}/${filePath}`, { method: "GET", signal });
     } catch (error) {
-      throw new TelegramApiError("downloadFile", fetchFailureKind(signal, error), undefined, "");
+      throw new TelegramApiError("downloadFile", fetchFailureKind(signal, error), undefined, "", undefined, fetchFailureDetail(signal, error));
     }
     if (!response.ok) throw new TelegramApiError("downloadFile", errorKind(response.status), response.status, "");
     const bytes = Buffer.from(await response.arrayBuffer());
@@ -181,6 +185,50 @@ function fetchFailureKind(signal: AbortSignal, error: unknown): TelegramErrorKin
   if (signal.aborted && reason instanceof Error && reason.name === "TimeoutError") return "network";
   if (signal.aborted || (error instanceof Error && error.name === "AbortError")) return "aborted";
   return "network";
+}
+
+const ERROR_CODE = /^[A-Z][A-Z0-9_]{1,63}$/;
+const ERROR_NAME = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
+const MAX_ATTEMPTS_LISTED = 4;
+
+/**
+ * What made a fetch fail, built only from `code`, `name`, `address`, and `port` fields, which never hold the URL:
+ * `timeout` for the call's own deadline, `ECONNREFUSED 149.154.166.110:443`, `UND_ERR_CONNECT_TIMEOUT`,
+ * `ETIMEDOUT [ETIMEDOUT 149.154.166.110:443, EHOSTUNREACH 2001:67c:4e8:f004::9:443]` (Node trying each address in turn),
+ * `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`, or the error's name when it has no code.
+ */
+export function fetchFailureDetail(signal: AbortSignal | undefined, error: unknown): string | undefined {
+  const reason: unknown = signal?.reason;
+  if (signal?.aborted && reason instanceof Error && reason.name === "TimeoutError") return "timeout";
+  // undici wraps the real reason as `TypeError("fetch failed", { cause })`.
+  const cause = error instanceof Error && error.cause !== undefined ? error.cause : error;
+  return describeFailure(cause) ?? describeFailure(error);
+}
+
+function describeFailure(value: unknown): string | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const fields = value as { code?: unknown; name?: unknown; errors?: unknown };
+  const label = typeof fields.code === "string" && ERROR_CODE.test(fields.code)
+    ? fields.code
+    : typeof fields.name === "string" && ERROR_NAME.test(fields.name) ? fields.name : undefined;
+  if (!label) return undefined;
+  if (Array.isArray(fields.errors) && fields.errors.length > 0) {
+    const attempts = fields.errors.slice(0, MAX_ATTEMPTS_LISTED).map((attempt) => describeAttempt(attempt)).filter((text): text is string => text !== undefined);
+    if (attempts.length > 0) return `${label} [${attempts.join(", ")}${fields.errors.length > MAX_ATTEMPTS_LISTED ? ", ..." : ""}]`;
+  }
+  return describeAttempt(value) ?? label;
+}
+
+function describeAttempt(value: unknown): string | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const fields = value as { code?: unknown; name?: unknown; address?: unknown; port?: unknown };
+  const label = typeof fields.code === "string" && ERROR_CODE.test(fields.code)
+    ? fields.code
+    : typeof fields.name === "string" && ERROR_NAME.test(fields.name) ? fields.name : undefined;
+  if (!label) return undefined;
+  const address = typeof fields.address === "string" && /^[0-9A-Fa-f.:]{2,45}$/.test(fields.address) ? fields.address : undefined;
+  const port = typeof fields.port === "number" && Number.isInteger(fields.port) ? fields.port : undefined;
+  return address ? `${label} ${address}${port !== undefined ? `:${port}` : ""}` : label;
 }
 
 function errorKind(status: number): TelegramErrorKind {

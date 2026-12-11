@@ -6,7 +6,7 @@
  * over in order; who may talk, what a message means, and what to answer are
  * the common layer's (`MessengerChannel`).
  */
-import { TELEGRAM_CALL_TIMEOUT_MS, TelegramApiError, TelegramBotApi, type TelegramCallbackQuery, type TelegramChat, type TelegramFetch, type TelegramMessage, type TelegramUpdate, type TelegramUser } from "./bot-api.js";
+import { TELEGRAM_CALL_TIMEOUT_MS, TelegramApiError, TelegramBotApi, fetchFailureDetail, type TelegramCallbackQuery, type TelegramChat, type TelegramFetch, type TelegramMessage, type TelegramUpdate, type TelegramUser } from "./bot-api.js";
 import { markdownToTelegramHtml } from "./format.js";
 import { errorMessage, logGateway } from "../../log.js";
 import type {
@@ -31,6 +31,8 @@ export const TELEGRAM_SEND_ATTEMPTS = 5;
 export const TELEGRAM_POLL_GRACE_MS = 10_000;
 /** Telegram bots may download files up to 20 MB. */
 export const TELEGRAM_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024;
+/** The same connection failure in a row is logged again after this many tries (about 10 minutes at the 30 s backoff). */
+export const TELEGRAM_FAILURE_LOG_EVERY = 20;
 
 export interface TelegramAdapterOptions {
   token: string;
@@ -45,6 +47,8 @@ export interface TelegramAdapterOptions {
   callTimeoutMs?: number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   now?: () => number;
+  /** Tests read the connection log here. */
+  log?: typeof logGateway;
 }
 
 export class TelegramAdapter implements MessengerAdapter {
@@ -71,8 +75,11 @@ export class TelegramAdapter implements MessengerAdapter {
   private readonly callTimeoutMs: number;
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   private readonly now: () => number;
+  private readonly log: typeof logGateway;
   /** A send waiting out a rate limit says so in the Hub; the next success clears it. */
   private sendLimited = false;
+  /** The connection failure logged last and how many times in a row it happened, so a stuck loop logs once, not every 30 s. */
+  private failureStreak?: { signature: string; count: number };
 
   constructor(options: TelegramAdapterOptions) {
     this.api = new TelegramBotApi(options.token, options.fetch, options.apiOrigin);
@@ -83,12 +90,16 @@ export class TelegramAdapter implements MessengerAdapter {
     this.callTimeoutMs = options.callTimeoutMs ?? TELEGRAM_CALL_TIMEOUT_MS;
     this.sleep = options.sleep ?? abortableSleep;
     this.now = options.now ?? (() => Date.now());
+    this.log = options.log ?? logGateway;
   }
 
   start(host: MessengerAdapterHost): void {
     if (this.loop) return;
     this.host = host;
-    this.loop = this.run(host).catch(() => {});
+    this.loop = this.run(host).catch((error: unknown) => {
+      // Only a failing host callback (saving the bot account) gets here; the Hub stays on its last state.
+      this.log("telegram receive loop ended", { error: errorMessage(error) });
+    });
   }
 
   async stop(): Promise<void> {
@@ -114,6 +125,7 @@ export class TelegramAdapter implements MessengerAdapter {
     host.connection({ state: "connecting" });
     const me = await this.untilSuccess(host, () => this.api.call<TelegramUser>("getMe", {}, this.callSignal()));
     if (!me || this.stopped) return;
+    this.noteRecovered("getMe");
     await host.account({ id: String(me.id), name: displayName(me), ...(me.username ? { username: me.username } : {}) });
     if (this.stopped) return;
     void this.setCommandMenu(host);
@@ -138,6 +150,7 @@ export class TelegramAdapter implements MessengerAdapter {
       if (failing) {
         failing = false;
         backoff = this.backoffStartMs;
+        this.noteRecovered("getUpdates");
         host.connection({ state: "connected" });
       }
       if (!Array.isArray(updates)) continue;
@@ -169,7 +182,7 @@ export class TelegramAdapter implements MessengerAdapter {
         }, this.callSignal());
       } catch (error) {
         // TelegramApiError never carries the token or the URL.
-        logGateway("messenger command menu failed", { channel: this.channel, ...(menu.language ? { language: menu.language } : {}), error: errorMessage(error) });
+        this.log("messenger command menu failed", { channel: this.channel, ...(menu.language ? { language: menu.language } : {}), error: errorMessage(error) });
       }
     }
   }
@@ -196,12 +209,13 @@ export class TelegramAdapter implements MessengerAdapter {
 
   /** Says why polling stopped working and waits before the next try. False when trying again cannot help. */
   private async waitAfterPollFailure(host: MessengerAdapterHost, error: unknown, backoff: number): Promise<boolean> {
-    const failure = error instanceof TelegramApiError ? error : new TelegramApiError("getUpdates", "network", undefined, "");
+    const failure = asTelegramError("getUpdates", error);
+    const waitMs = failure.kind === "rateLimited" && failure.retryAfterSeconds !== undefined ? failure.retryAfterSeconds * 1000 : backoff;
+    this.noteFailure(failure, failure.kind === "unauthorized" ? undefined : waitMs);
     if (failure.kind === "unauthorized") {
       host.connection({ state: "failed", reason: "unauthorized" });
       return false;
     }
-    const waitMs = failure.kind === "rateLimited" && failure.retryAfterSeconds !== undefined ? failure.retryAfterSeconds * 1000 : backoff;
     host.connection({ state: "reconnecting", reason: failure.failureCode, retryAt: new Date(this.now() + waitMs).toISOString() });
     await this.sleep(waitMs, this.abort.signal).catch(() => {});
     return !this.stopped;
@@ -215,12 +229,14 @@ export class TelegramAdapter implements MessengerAdapter {
         return await call();
       } catch (error) {
         if (this.stopped) return undefined;
-        const failure = error instanceof TelegramApiError ? error : new TelegramApiError("getMe", "network", undefined, "");
-        if (failure.kind === "unauthorized" || failure.kind === "badRequest") {
+        const failure = asTelegramError("getMe", error);
+        const gaveUp = failure.kind === "unauthorized" || failure.kind === "badRequest";
+        const waitMs = failure.kind === "rateLimited" && failure.retryAfterSeconds !== undefined ? failure.retryAfterSeconds * 1000 : backoff;
+        this.noteFailure(failure, gaveUp ? undefined : waitMs);
+        if (gaveUp) {
           host.connection({ state: "failed", reason: failure.failureCode });
           return undefined;
         }
-        const waitMs = failure.kind === "rateLimited" && failure.retryAfterSeconds !== undefined ? failure.retryAfterSeconds * 1000 : backoff;
         host.connection({ state: "reconnecting", reason: failure.failureCode, retryAt: new Date(this.now() + waitMs).toISOString() });
         await this.sleep(waitMs, this.abort.signal).catch(() => {});
         backoff = Math.min(backoff * 2, this.backoffMaxMs);
@@ -241,7 +257,7 @@ export class TelegramAdapter implements MessengerAdapter {
         }
         return result;
       } catch (error) {
-        const failure = error instanceof TelegramApiError ? error : new TelegramApiError(method, "network", undefined, "");
+        const failure = asTelegramError(method, error);
         if (!failure.isTransient || attempt >= TELEGRAM_SEND_ATTEMPTS || this.stopped) throw failure;
         const waitMs = failure.kind === "rateLimited" && failure.retryAfterSeconds !== undefined ? failure.retryAfterSeconds * 1000 : backoff;
         if (failure.kind === "rateLimited") {
@@ -252,6 +268,36 @@ export class TelegramAdapter implements MessengerAdapter {
         backoff = Math.min(backoff * 2, this.backoffMaxMs);
       }
     }
+  }
+
+  /**
+   * Logs why getMe or getUpdates failed: the first time, whenever the reason changes, and every
+   * `TELEGRAM_FAILURE_LOG_EVERY` tries in a row. The Hub only says "network"; this line says which network failure.
+   */
+  private noteFailure(failure: TelegramApiError, retryInMs: number | undefined): void {
+    // Codes only: the addresses tried and a rate limit's seconds change from try to try without the reason changing.
+    const signature = [failure.method, failure.kind, failure.status ?? "", (failure.detail ?? "").replace(/ [0-9A-Fa-f.:]+:\d+/g, ""), failure.kind === "rateLimited" ? "" : failure.description].join("|");
+    const streak = this.failureStreak?.signature === signature ? this.failureStreak : { signature, count: 0 };
+    streak.count += 1;
+    this.failureStreak = streak;
+    if (streak.count !== 1 && streak.count % TELEGRAM_FAILURE_LOG_EVERY !== 0) return;
+    this.log("telegram call failed", {
+      method: failure.method,
+      kind: failure.kind,
+      status: failure.status,
+      detail: failure.detail,
+      description: failure.description || undefined,
+      inARow: streak.count,
+      retryInMs,
+    });
+  }
+
+  /** Logs that Telegram answered again after logged failures. */
+  private noteRecovered(method: string): void {
+    const streak = this.failureStreak;
+    if (!streak) return;
+    this.failureStreak = undefined;
+    this.log("telegram reachable again", { method, failedInARow: streak.count });
   }
 
   async sendText(chatId: string, message: MessengerOutbound): Promise<{ messageId: string }> {
@@ -311,6 +357,12 @@ export class TelegramAdapter implements MessengerAdapter {
     const name = file.file_path.split("/").pop();
     return { bytes, ...(name ? { name } : {}), mime: attachment.kind === "voice" ? "audio/ogg" : mimeFor(file.file_path) };
   }
+}
+
+/** A failure that is not a `TelegramApiError` (a bug, not the network) still retries as network, but keeps its name or code. */
+function asTelegramError(method: string, error: unknown): TelegramApiError {
+  if (error instanceof TelegramApiError) return error;
+  return new TelegramApiError(method, "network", undefined, "", undefined, `unexpected ${fetchFailureDetail(undefined, error) ?? typeof error}`);
 }
 
 export function normalizeUpdate(update: TelegramUpdate): MessengerInbound | undefined {

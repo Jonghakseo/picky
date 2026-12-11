@@ -17,6 +17,13 @@ utun, so turning Tailscale on is enough (same report: nodejs/undici#4184, macOS 
 the IPv4 attempt running (RFC 8305), so it connects. A Mac without IPv6 gets only the A record and Node makes a
 single connection with no 250 ms limit, which is why this does not show on most machines.
 
+## Fix
+
+`agentd/src/gateway/network-defaults.ts` raises the gateway's per-address attempt timeout to 2.5 s, and a failed
+Telegram call now keeps its error codes and the addresses tried (`TelegramApiError.detail`), which the gateway logs
+as `telegram call failed` and the diagnostics bundle carries in `gateway.messenger-events.txt`.
+`GATEWAY_DEFAULTS=1` runs `live-adapter.ts` with the fix applied.
+
 ## Files
 
 - `happy-eyeballs-fetch.mjs`: plain `fetch` to api.telegram.org with `dns.lookup` answering like such a Mac
@@ -26,8 +33,8 @@ single connection with no 250 ms limit, which is why this does not show on most 
   state with timestamps (a working network ends in `failed unauthorized`).
 - `setter-check.mjs`: the fix direction, `net.setDefaultAutoSelectFamilyAttemptTimeout(2000)`.
 - `connect-proxy.py`: logging CONNECT proxy for the HTTPS_PROXY experiment.
-- `agentd/src/gateway/messenger/telegram/reconnecting-repro.test.ts`: fake-fetch characterization of how every
-  failure becomes `network` with the cause dropped, and the retry schedule.
+- `agentd/src/gateway/messenger/telegram/bot-api-failures.test.ts`: what each fetch failure keeps as detail, and the
+  retry schedule.
 
 ```bash
 N=/Applications/Picky.app/Contents/Resources/agentd-runtime/bin/node
@@ -50,7 +57,7 @@ cd agentd && TG_DNS=v4first WRAP_FETCH=1 $N --import ../tools/telegram-reconnect
 | HTTPS_PROXY set | curl uses it, Node fetch ignores it (uses it only with `NODE_USE_ENV_PROXY=1`) | whatever the direct path gives | - |
 | TLS interception (self-signed) | fails in about 50 ms | `DEPTH_ZERO_SELF_SIGNED_CERT` / `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` | 30 s |
 
-All of them show the same `reconnecting (network)` and nothing in `gateway.*.log`.
+Before the fix, all of them showed the same `reconnecting (network)` and nothing in `gateway.*.log`.
 
 ## What to ask the user
 

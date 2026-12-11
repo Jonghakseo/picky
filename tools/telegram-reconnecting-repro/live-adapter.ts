@@ -5,11 +5,14 @@
  *
  *   cd agentd && node --import ../tools/telegram-reconnecting-repro/dns-shim.mjs --import tsx \
  *     ../tools/telegram-reconnecting-repro/live-adapter.ts
- * Env: TG_DNS=off|v4first|v6first, TG_SECOND=<address>, RUN_SECONDS (default 150), WRAP_FETCH=1 logs each fetch's cause.
+ * Env: TG_DNS=off|v4first|v6first, TG_SECOND=<address>, RUN_SECONDS (default 150), WRAP_FETCH=1 logs each fetch's cause,
+ * GATEWAY_DEFAULTS=1 applies the gateway's network defaults first (the fix).
  */
+import { applyGatewayNetworkDefaults } from "../../agentd/src/gateway/network-defaults.js";
 import { TelegramAdapter } from "../../agentd/src/gateway/messenger/telegram/adapter.js";
 import type { TelegramFetch } from "../../agentd/src/gateway/messenger/telegram/bot-api.js";
 
+if (process.env.GATEWAY_DEFAULTS === "1") console.log("gateway network defaults", applyGatewayNetworkDefaults());
 const started = Date.now();
 const at = () => `${((Date.now() - started) / 1000).toFixed(1).padStart(6)}s`;
 const wrapped: TelegramFetch | undefined = process.env.WRAP_FETCH === "1"

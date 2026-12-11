@@ -149,6 +149,40 @@ struct PickyDiagnosticsBundleTests {
         #expect(!stderrTail.contains(String(repeating: "a", count: 12)))
     }
 
+    @Test func gatewayTelegramLinesAreBundledWithoutTheRestOfTheGatewayLog() throws {
+        let fixture = try makeFixture(scope: .logsOnly)
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        let logsDir = fixture.appendingPathComponent("Logs", isDirectory: true)
+        let gatewayStdout = """
+        2026-12-11T03:35:00.000Z picky-gateway startup port=17640 dataDir="/Users/somebody/Library/Application Support/Picky/Remote" web=true
+        2026-12-11T03:35:01.000Z picky-gateway client connected deviceId="dev_private"
+        2026-12-11T03:35:02.000Z picky-gateway telegram call failed method="getMe" kind="network" detail="ETIMEDOUT [ETIMEDOUT 149.154.166.110:443, EHOSTUNREACH 2001:67c:4e8:f004::9:443]" inARow=1 retryInMs=1000
+        2026-12-11T03:35:03.000Z picky-gateway messenger send failed channel="telegram" error="telegram sendMessage failed at https://api.telegram.org/bot123456789:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/sendMessage"
+        an unstructured line
+        """
+        try gatewayStdout.write(to: logsDir.appendingPathComponent("gateway.stdout.log"), atomically: true, encoding: .utf8)
+
+        let bundle = try PickyDiagnosticsBundleBuilder.build(
+            scope: .logsOnly,
+            metadata: makeMetadata(),
+            appSupportRoot: fixture,
+            oslogProvider: { "" },
+            ipsReportsRoot: fixture.appendingPathComponent("DiagnosticReports", isDirectory: true)
+        )
+        defer { try? FileManager.default.removeItem(at: bundle.zipURL.deletingLastPathComponent()) }
+
+        let names = try inspectZipEntryNames(at: bundle.zipURL)
+        #expect(!names.contains("gateway.stdout.log"))
+        let events = try extractZipEntryText(named: "gateway.messenger-events.txt", from: bundle.zipURL)
+        #expect(events.contains("detail=\"ETIMEDOUT [ETIMEDOUT 149.154.166.110:443, EHOSTUNREACH 2001:67c:4e8:f004::9:443]\""))
+        #expect(events.contains("picky-gateway startup port=17640"))
+        #expect(!events.contains("messenger send failed"))
+        #expect(!events.contains("dev_private"))
+        #expect(!events.contains("an unstructured line"))
+        #expect(!events.contains("somebody"))
+        #expect(!events.contains("AAAAAAAAAAAAAAAAAAAA"))
+    }
+
     @Test func stdoutRawContentIsNotBundledButToolNamesAreSummarized() throws {
         let fixture = try makeFixture(scope: .logsOnly)
         defer { try? FileManager.default.removeItem(at: fixture) }

@@ -2,18 +2,18 @@ import { z } from "zod";
 
 /**
  * The dock layout and the rules that change it (docs/multi-platform-plan.md 5.2, step 2e). A port of the persisted
- * model in `Picky/Sessions/Dock/PickyDockLayout.swift` and the group operations of
- * `Picky/Sessions/PickySessionDockLayoutController.swift`, as pure functions on immutable values: every function
- * returns a new layout and never touches the one it was given. The store (`dock-layout-store.ts`) decides what to
- * persist and when.
+ * model in `Picky/Sessions/Dock/PickyDockLayout.swift` and of the group operations the app ran itself until c5d550df
+ * made the Host the only writer (that commit removed `PickySessionDockLayoutController.swift`), as pure functions on
+ * immutable values: every function returns a new layout and never touches the one it was given. The store
+ * (`dock-layout-store.ts`) decides what to persist and when.
  *
  * The JSON shape is the one the Mac app writes today under the `dockLayout` key of its `settings.json`, pinned by the
  * fixtures in `contracts/dock-layout/` (this module's schema and `PickyDockLayoutContractTests.swift` both read them).
  * Note the property names: a group's colour is the integer `colorRaw`, and its members are `memberSessionIDs`.
  *
- * Two families of moves live here. The index-based ones are the Swift primitives, kept so the port can be compared
- * line by line. The id-anchored ones ("before this sibling", "after this member", "at the end") are what a client
- * should send: an index measured on an older snapshot lands in the wrong slot once the Host can change the layout
+ * Two families of moves live here. The index-based ones are ports of the Swift primitives the app had until c5d550df,
+ * kept as they were ported. The id-anchored ones ("before this sibling", "after this member", "at the end") are what
+ * a client should send: an index measured on an older snapshot lands in the wrong slot once the Host can change the layout
  * under a client, while an anchor still names the intended neighbour.
  */
 

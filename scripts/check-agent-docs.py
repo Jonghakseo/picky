@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Keep agent-facing docs small, reachable, and pointing at files that exist.
+
+Rules (each one replaced a paragraph of prose in AGENTS.md):
+
+1. No new plan, PRD, archive, or prototype files. Git history is the archive and
+   GitHub issues hold unfinished work. The few decision records that predate this
+   check are listed in LEGACY_PLAN_DOCS; the list may only shrink.
+2. Every repository path written in a tracked file under a docs root
+   (`docs/`, `design/`, `runbook/`, `.agents/`) must exist. A deleted or renamed
+   doc fails here instead of leaving a dangling pointer in code comments, skills,
+   or AGENTS.md.
+3. Every Markdown file under docs/, design/, runbook/, and .agents/skills/ is
+   referenced by some other tracked file. A doc nobody links is never opened.
+4. AGENTS.md stays within AGENTS_MD_BUDGET_BYTES. It is a router loaded into
+   every session; feature write-ups belong in code, tests, or a linked doc.
+
+Run: python3 scripts/check-agent-docs.py
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+AGENTS_MD_BUDGET_BYTES = 24_000
+
+# Docs that predate this check: plans and prototypes that still hold unfinished work
+# with no GitHub issue yet (kept on the owner's decision, 2026-12-11), and decision
+# records with a plan-like name. They are exempt from rules 1-3. Shrink only; never add.
+LEGACY_DOCS = frozenset({
+    ".agents/skills/picky-swift-ui-mockup/references/quick-input-bubble/README.md",
+    ".agents/skills/picky-swift-ui-mockup/references/thinking-panel/README.md",
+    ".agents/skills/picky-swift-ui-mockup/references/vault/README.md",
+    "design/proposals/meeting-ux-2026-11.md",
+    "design/proposals/messenger-ux-2026-10.md",
+    "docs/account-services-plan.md",
+    "docs/archive/cross-daemon-session-ownership.md",
+    "docs/archive/curated-plugins-expansion-plan.md",
+    "docs/archive/design/AUDIT-findings-2026-07-14.md",
+    "docs/archive/design/AUDIT-findings-2026-07-18.md",
+    "docs/archive/visual-narration-segment-plan.md",
+    "docs/armed-pickle-response-presentation-plan.md",
+    "docs/device-control-design.md",
+    "docs/device-control-plan.md",
+    "docs/docky-rename-plan.md",
+    "docs/github-connector-plan.md",
+    "docs/harness-upgrade-plan.md",
+    "docs/i18n-remediation-plan.md",
+    "docs/inbox-plan.md",
+    "docs/local-macos-vm-ideas.md",
+    "docs/main-agent-name-design.md",
+    "docs/meeting-mode-implementation.md",
+    "docs/meeting-mode-plan.md",
+    "docs/memory-dreaming-archive-plan.md",
+    "docs/multi-platform-plan.md",
+    "docs/multi-terminal-control-plan.md",
+    "docs/picky-b-messenger-ux-spec.md",
+    "docs/picky-grok-bot-port-prd-b.md",
+    "docs/picky-local-computer-design.md",
+    "docs/picky-task-routing-plan.md",
+    "docs/prototypes/picky-ask-question/README.md",
+    "docs/prototypes/picky-b-messenger/README.md",
+    "docs/prototypes/picky-design-review/README.md",
+    "docs/prototypes/picky-remote-pwa/README.md",
+    "docs/prototypes/picky-remote-pwa/new-strings.md",
+    "docs/prototypes/picky-update-card/README.md",
+    "docs/release-readiness-checklist.md",
+    "docs/remote-messenger-plan.md",
+    "docs/remote-pwa-implementation.md",
+    "docs/remote-pwa-plan.md",
+    "docs/super-harness-plan.md",
+    "docs/ui-customization-plan.md",
+    "docs/vault-implementation.md",
+    "docs/vault-plan.md",
+    "docs/virtual-meeting-implementation.md",
+    "docs/virtual-meeting-plan.md",
+})
+
+LEGACY_DOCS_CEILING = 46  # lower it when a legacy doc goes; the list may never grow
+
+PLAN_PATH = re.compile(
+    r"(^|/)(archive|archives|prototypes?|plans?|proposals)/"
+    r"|(^|/)[^/]*(-plan|-prd|-prd-[a-z]|-spec|-implementation|-design|-checklist)\.md$"
+    r"|(^|/)(prd|plan)-[^/]*\.md$",
+    re.IGNORECASE,
+)
+
+# Product content, legal text, and generated fixtures are not agent instructions.
+PLAN_EXEMPT = re.compile(
+    r"^(docs/guides/|picky-day/src/content/|PickyTests/Fixtures/|licenses/|agentd/vendor/"
+    r"|tools/launch-video/studio/|contracts/|e2e/scenarios/)"
+)
+
+DOC_ROOTS = ("docs/", "design/", "runbook/", ".agents/")
+REACHABILITY_EXEMPT = re.compile(r"^(docs/guides/|docs/user-manual\.md$)")
+
+# A token that names a doc: a known doc root followed by a path ending in .md.
+DOC_REF = re.compile(r"(?<![\w./-])((?:docs|design|runbook|\.agents)/[A-Za-z0-9_./-]+?\.md)(?![\w/-])")
+
+
+COMMENT_LINE = re.compile(r"^\s*(//|#(\s|$)|\*|/\*|<!--|-- )")
+
+
+def normpath(path: str) -> str:
+    parts: list[str] = []
+    for part in path.split("/"):
+        if part in ("", "."):
+            continue
+        if part == ".." and parts:
+            parts.pop()
+        else:
+            parts.append(part)
+    return "/".join(parts)
+
+
+def ancestors(directory: str) -> list[str]:
+    parts = directory.split("/") if directory else []
+    return ["/".join(parts[:i]) for i in range(len(parts), 0, -1)]
+
+
+def tracked_files(root: Path = ROOT) -> list[str]:
+    out = subprocess.run(
+        ["git", "-c", "core.quotepath=off", "ls-files", "-z"],
+        cwd=root, check=True, capture_output=True,
+    ).stdout.decode("utf-8")
+    return [p for p in out.split("\0") if p]
+
+
+def is_text(path: str) -> bool:
+    return path.endswith((
+        ".md", ".mdc", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".swift", ".sh", ".py",
+        ".json", ".yml", ".yaml", ".astro", ".txt", ".xcconfig", ".toml", ".css", ".html",
+    ))
+
+
+def read(root: Path, path: str) -> str:
+    try:
+        return (root / path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def plan_violations(files: list[str], legacy: frozenset[str] = LEGACY_DOCS) -> list[str]:
+    errors = []
+    for path in files:
+        if not path.endswith(".md") or PLAN_EXEMPT.match(path):
+            continue
+        if PLAN_PATH.search(path) and path not in legacy:
+            errors.append(
+                f"{path}: plan/PRD/archive/prototype docs are not tracked. Put unfinished work in a GitHub issue, "
+                "decisions in the commit message or a short decision record, and behavior in code and tests."
+            )
+    if len(legacy) > LEGACY_DOCS_CEILING:
+        errors.append(f"LEGACY_DOCS has {len(legacy)} entries, above its ceiling of {LEGACY_DOCS_CEILING}; it may only shrink.")
+    for path in sorted(legacy - set(files)):
+        errors.append(f"{path}: listed in LEGACY_DOCS but gone; remove it from the list.")
+    return errors
+
+
+def dangling_doc_refs(files: list[str], root: Path = ROOT, legacy: frozenset[str] = LEGACY_DOCS) -> list[str]:
+    existing = set(files)
+    errors = []
+    for path in files:
+        if path in legacy or not is_text(path) or path.startswith(("agentd/vendor/", "picky-day/src/content/")):
+            continue
+        text = read(root, path)
+        if not any(r in text for r in DOC_ROOTS):
+            continue
+        is_markdown = path.endswith((".md", ".mdc"))
+        base = path.rsplit("/", 1)[0] if "/" in path else ""
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            # In code, only comments point at docs; string literals are often test data.
+            if not is_markdown and not COMMENT_LINE.match(line):
+                continue
+            for match in DOC_REF.finditer(line):
+                ref = match.group(1).rstrip(".")
+                if any(ch in ref for ch in "*<>{}$"):
+                    continue
+                if ref in existing or any(normpath(f"{d}/{ref}") in existing for d in ancestors(base)):
+                    continue
+                errors.append(f"{path}:{line_no}: points to {ref}, which does not exist.")
+    return errors
+
+
+def unreferenced_docs(files: list[str], root: Path = ROOT, legacy: frozenset[str] = LEGACY_DOCS) -> list[str]:
+    candidates = [
+        p for p in files
+        if p.endswith(".md") and p.startswith(DOC_ROOTS) and not REACHABILITY_EXEMPT.match(p) and p not in legacy
+    ]
+    corpus = {p: read(root, p) for p in files if is_text(p) and not p.startswith("agentd/vendor/")}
+    errors = []
+    for doc in candidates:
+        keys = {doc}
+        parts = doc.split("/")
+        # A skill names its own files relative to the skill folder (`references/x.md`).
+        if doc.startswith(".agents/skills/") and len(parts) > 3:
+            keys.add("/".join(parts[3:]))
+            if parts[-1] == "SKILL.md":
+                keys.add(parts[2])
+        # A folder's README is reached through any link into the folder.
+        if parts[-1] == "README.md" and len(parts) > 1:
+            keys.add("/".join(parts[:-1]) + "/")
+        if any(k in text for other, text in corpus.items() if other != doc for k in keys):
+            continue
+        errors.append(f"{doc}: no tracked file links to it. Link it from AGENTS.md or the doc that owns the topic, or delete it.")
+    return errors
+
+
+def budget_violations(root: Path = ROOT, budget: int = AGENTS_MD_BUDGET_BYTES) -> list[str]:
+    size = len(read(root, "AGENTS.md").encode("utf-8"))
+    if size > budget:
+        return [
+            f"AGENTS.md: {size} bytes, over the {budget}-byte budget. It is a router loaded in every session: "
+            "point to the code, test, or doc that owns the topic instead of describing it here."
+        ]
+    return []
+
+
+def main() -> int:
+    files = tracked_files()
+    errors = plan_violations(files) + dangling_doc_refs(files) + unreferenced_docs(files) + budget_violations()
+    for error in errors:
+        print(f"error: {error}", file=sys.stderr)
+    if errors:
+        print(f"Agent docs check failed with {len(errors)} error(s).", file=sys.stderr)
+        return 1
+    print("Agent docs check passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

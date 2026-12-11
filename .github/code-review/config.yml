@@ -1,7 +1,7 @@
 # Settings of the AI code review (.github/workflows/code-review.yml).
 # They are read from a pull request's base branch, never from the pull request.
 # Anything not written here keeps its default. All options are described in
-# docs/guide/configuration.md of Jonghakseo/code-review-action.
+# Jonghakseo/code-review-action/docs/guide/configuration.md.
 version: 1
 
 # The account that posts the reviews: the GitHub App jonghakseo-code-review.

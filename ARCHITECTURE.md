@@ -502,8 +502,8 @@ fanning out, stop slicing rather than adding more `features/` directories.
 Before changing Pi SDK/runtime/extension behavior, resolve the installed `@earendil-works/pi-coding-agent` package location and read the relevant official docs:
 
 - `README.md`
-- `docs/sdk.md`
-- `docs/rpc.md`
-- `docs/extensions.md`
-- `docs/session-format.md`
+- `<pi-package>/docs/sdk.md`
+- `<pi-package>/docs/rpc.md`
+- `<pi-package>/docs/extensions.md`
+- `<pi-package>/docs/session-format.md`
 - `examples/sdk/`

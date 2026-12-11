@@ -151,7 +151,7 @@ When bumping pi (`agentd/package.json` `@earendil-works/pi-coding-agent`):
    guards the most recent race; new pi-related regressions should land
    alongside an equivalent guard.
 4. **Build the app** with the pinned Xcode 16.3 toolchain and the shared agent
-   DerivedData path (see `AGENTS.md`, "Build, test, package"):
+   DerivedData path (see `docs/build-and-test.md`):
    `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild
    -project Picky.xcodeproj -scheme Picky
    -destination "platform=macOS,arch=$(uname -m)"

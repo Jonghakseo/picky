@@ -17,6 +17,15 @@ set -euo pipefail
 #   PICKY_BUNDLE_ID="com.example.picky.dev" ./scripts/run-dev-signed-app.sh
 #   PICKY_SKIP_LAUNCH=1 ./scripts/run-dev-signed-app.sh
 #   PICKY_ALLOW_ADHOC=1 ./scripts/run-dev-signed-app.sh  # not recommended for TCC stability
+#   PICKY_BACKGROUND_HOST=0 ./scripts/run-dev-signed-app.sh  # Host ends with the app
+#
+# Like a release build, the launched app keeps its Host (and every running
+# Pickle) alive across quit and relaunch: PICKY_BACKGROUND_HOST defaults to 1
+# and is passed to the app. A development build ignores the backgroundHost
+# setting, so without the variable it stays in appChild mode and a relaunch
+# stops all Pickles. A development build makes no runtime copy for the
+# version handover, so relaunching a different build (every rebuild gets a new
+# build id) still stops the old Host and its Pickles.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -35,6 +44,7 @@ CREATE_ZIP="${PICKY_CREATE_ZIP:-0}"
 CLEAN="${PICKY_CLEAN:-0}"
 SKIP_QUIT="${PICKY_SKIP_QUIT:-0}"
 SKIP_LAUNCH="${PICKY_SKIP_LAUNCH:-0}"
+BACKGROUND_HOST="${PICKY_BACKGROUND_HOST:-1}"
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   cat <<'EOF'
@@ -51,6 +61,8 @@ Useful overrides:
   PICKY_SKIP_LAUNCH=1
   PICKY_SKIP_QUIT=1
   PICKY_CLEAN=1
+  PICKY_BACKGROUND_HOST=0   (default 1: the Host outlives the app;
+                             a new build still replaces it)
 EOF
   exit 0
 fi
@@ -230,8 +242,8 @@ if [[ "${SKIP_LAUNCH}" == "1" ]]; then
   exit 0
 fi
 
-echo "🚀 Launching ${PACKAGED_APP}"
-/usr/bin/open "${PACKAGED_APP}"
+echo "🚀 Launching ${PACKAGED_APP} (PICKY_BACKGROUND_HOST=${BACKGROUND_HOST})"
+/usr/bin/open --env "PICKY_BACKGROUND_HOST=${BACKGROUND_HOST}" "${PACKAGED_APP}"
 sleep 1
 
 if /usr/bin/pgrep -x "${APP_NAME}" >/dev/null 2>&1; then

@@ -967,6 +967,43 @@ plan(`google-ai-ultra`, [#12614](https://github.com/earendil-works/pi/pull/12614
 - async task 특성 테스트의 SDK 버전 가드를 `1.9.0`으로 바꾼다. `pi-agent-core`가 바이트 단위로 같아 기대 동작은 1.8.0과
   같다.
 
+### 1.9.0 -> 1.9.1
+
+2026-12-11. 공식 근거: [Pi 1.9.1 릴리스](https://github.com/earendil-works/pi/releases/tag/v1.9.1)와
+[CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md)의 1.9.1. 패치 릴리스이고
+Breaking 항목은 없다. `pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린다.
+
+- `model` 섹션: Pi가 시스템 프롬프트에 요청이 가는 모델을 `model` 섹션(`You are powered by the model ...`)으로 넣고, 모델을
+  바꾸면 따라 바꾼다(`core/system-prompt.js`의 `renderModel`, `agent-session.js`의 `_promptModel`). Picky의 섹션 이름
+  (`picky_main_agent`, `vault`, `memory_layer`, `docs`, `task_worker`)과 겹치지 않는다. Pi 기본 섹션이라 다른 섹션과
+  같은 길을 탄다: 모델을 바꾸면 머리는 그대로이고 섹션 변경 한 건이 대화에 덧붙는다(`system_changed`가 아니다). 이미
+  있던 세션은 1.9.1에서 첫 턴에 `model` 섹션 추가 한 건을 덧붙인다. `prompt-sections.integration.test.ts`에 모델 전환
+  케이스를 더했다. Picky 런타임 계약·Task 워커 지시·가상 회의 프롬프트에는 모델 이름을 적는 곳이 없어 정리할 중복이
+  없다. 캐시 만료 알림(`prompt-cache-lifetime.ts`)은 요청 시각과 TTL만 보므로 영향이 없다.
+- 그대로 상속: stdio MCP 서버의 launcher가 끝나고 다른 프로세스가 출력을 붙든 채 남으면 종료·`/reload`·서버 끄기가 멈추던
+  문제([#12749](https://github.com/earendil-works/pi/issues/12749)). `pi-mcp`의 `transports/stdio.js`(번들 청크에도 같은
+  코드)가 SIGKILL 시점에 stdout/stderr를 닫아 약 2.5초 안에 끝난다. Picky가 MCP를 켜고 끄는 길은 `mcp.json` 변경 ->
+  `mcpServersChanged` -> `reloadPlugins` -> `ResourceReloadScheduler`의 Pi `reload()`라 코드 변경 없이 들어온다. 이 문제만을
+  위한 우회 코드는 없었다. `RESOURCE_RELOAD_TIMEOUT_MS`(30초)는 서드파티 확장 시작 코드도 감싸므로 유지한다. 데몬
+  종료(`main.ts`)는 세션 dispose를 기다리지 않고 `shutdown-policy.ts`의 한도로 끝나므로 바뀌는 것이 없다. Notion 커넥터는
+  HTTP MCP, Google은 REST라 이 수정과 무관하다. 같은 이슈의 Windows wrapper 정리, `/export` 토큰 집계, 긴 transcript
+  리사이즈, Bun `pi update`는 Picky가 쓰지 않는 경로다.
+- 해당 없음: Radius 멤버십(`radius` provider)과 기본 모델 변경(`balanced` -> `deepseek-v4.1-flash`). 저장소에 `radius`
+  provider 참조가 없고, `balanced`는 Picky Task 단계 이름일 뿐 Radius 가상 모델과 무관하다. provider 추가는 하지 않았다.
+- 카탈로그: GitHub Copilot·Hugging Face·OpenCode·OpenRouter·Radius에서 빠진 모델 ID를 Picky 코드가 쓰지 않는다. Anthropic,
+  OpenAI Codex, Google 카탈로그는 바뀌지 않았다.
+- T3/T4 결합 지점: `pi-agent-core` dist는 1.9.0과 바이트 단위로 같다. `agent-session.js`의 차이는 `model` 섹션뿐이고 이벤트
+  종류·필드는 그대로다. `picky-mcp.ts`가 읽는 내부 모듈(`extensions/mcp/config.js`, `extensions/mcp/cli.js`,
+  `core/mcp-servers.js`, `core/auth-storage.js`)과 `pi-mcp`의 `dist/naming.js`는 바이트 단위로 같다.
+- 패치: `dist/core/tools/bash.js`, `dist/core/auth-storage.js`, `dist/extensions/mcp/cli.js`, `cli.d.ts`가 1.9.0과 바이트
+  단위로 같아 hunk를 그대로 옮겼다. 번들 청크는 `chunk-5I3ZKBC3.js`로 이름이 바뀌었고(stdio 종료 수정이 들어간 같은 청크),
+  패치가 고치는 첫 줄과 끝은 그대로라 hunk가 그대로 맞는다. 설치 뒤 원본 tarball과 다른 파일이 이 다섯 개뿐임을
+  확인했다(`patches/pi-coding-agent@1.9.1.patch`). 세 문제 모두 upstream에 그대로다.
+- `claudeCodeVersion`은 `2.1.322` 그대로라 `CLAUDE_USER_AGENT`를 바꾸지 않는다.
+- lockfile 변화는 Pi 계열 패키지뿐이고 새 transitive 의존성은 없다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.9.1`로 바꾼다. `pi-agent-core`가 바이트 단위로 같고 `agent-session.js`의
+  큐·이벤트 경로가 그대로라 기대 동작은 1.9.0과 같다.
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

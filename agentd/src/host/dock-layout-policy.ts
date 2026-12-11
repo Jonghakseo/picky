@@ -7,7 +7,8 @@ import { z } from "zod";
  * immutable values: every function returns a new layout and never touches the one it was given. The store
  * (`dock-layout-store.ts`) decides what to persist and when.
  *
- * The JSON shape is the one the Mac app writes today under the `dockLayout` key of its `settings.json`, pinned by the
+ * The JSON shape is the one the Mac app wrote under the `dockLayout` key of its `settings.json` before the Host kept the
+ * layout; the app hands that copy over once to seed `Host/dock-layout.json` (`dock-layout-store.ts`). It is pinned by the
  * fixtures in `contracts/dock-layout/` (this module's schema and `PickyDockLayoutContractTests.swift` both read them).
  * Note the property names: a group's colour is the integer `colorRaw`, and its members are `memberSessionIDs`.
  *

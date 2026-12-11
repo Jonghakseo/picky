@@ -88,7 +88,7 @@ protocol PickyDeviceControlWindowIndicatorPanelling: AnyObject {
     func orderOut(_ sender: Any?)
 }
 
-final class PickyDeviceControlWindowIndicatorPanel: PickySecureSurfacePanel, PickyScreenCaptureExcludedWindow, PickyDeviceControlWindowIndicatorPanelling {
+final class PickyDeviceControlWindowIndicatorPanel: PickySecureSurfacePanel, PickyScreenRecordingOverlayWindow, PickyDeviceControlWindowIndicatorPanelling {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
@@ -116,8 +116,9 @@ final class PickyDeviceControlWindowIndicatorPanel: PickySecureSurfacePanel, Pic
         level = .normal
         collectionBehavior = Self.normalBehavior
         // The panel spans the whole target window. With sharing on, Screenshot's window mode would pick this clear
-        // panel instead of the window under it (the cursor overlay's reason too).
-        sharingType = .none
+        // panel instead of the window under it (the cursor overlay's reason too). Sharing follows
+        // "Show overlay in screen recordings" (PickyOverlayScreenRecordingPolicy).
+        sharingType = PickyOverlayScreenRecordingPolicy.currentSharingType
         let hosting = NSHostingView(rootView: LocalizedHostingRoot { PickyDeviceControlWindowIndicatorView(model: model) })
         hosting.sizingOptions = []
         contentView = hosting

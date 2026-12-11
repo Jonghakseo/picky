@@ -305,6 +305,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "core-pending",
     reason: "Mirror of the core setting meetingNotes.model, which the primary daemon already owns and meeting notes read (docs/meeting-mode-plan.md). The settings.json copy goes with the other core mirrors (taskModelPresets) when step 1c drops them.",
   }],
+  ["settings:showOverlayInScreenRecordings", {
+    owner: "mac-app",
+    reason: "Whether this Mac's overlay windows (cursor, bubbles, pills) use sharingType .readOnly so other apps' screen recordings show them; only the Mac app draws those windows.",
+  }],
   ["settings:loginItemDefaultRegistrationPending", {
     owner: "mac-app",
     reason: "Whether a fresh install still owes its default open-at-login registration (SMAppService on this Mac), applied when the switch is first shown; it belongs with loginItemChoiceRecorded.",

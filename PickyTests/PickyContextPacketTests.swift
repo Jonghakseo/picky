@@ -211,6 +211,53 @@ struct PickyContextPacketTests {
         #expect(CompanionScreenCaptureUtility.shouldExcludeWindowFromContextCapture(markedChrome))
     }
 
+    /// "Show overlay in recordings" changes what other apps' recorders see, and
+    /// only that: Picky's own screenshots for the model keep leaving the overlay out.
+    @MainActor
+    @Test func overlayRecordingSettingChangesSharingButKeepsOverlayOutOfContextCapture() throws {
+        let screen = try #require(NSScreen.main ?? NSScreen.screens.first)
+        PickyOverlayScreenRecordingPolicy.apply(showsOverlayInScreenRecordings: false, to: [])
+        defer { PickyOverlayScreenRecordingPolicy.apply(showsOverlayInScreenRecordings: false, to: []) }
+
+        let overlayOpenedWhileOff = OverlayWindow(screen: screen)
+        let hub = PickyHubWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: false)
+        hub.isReleasedWhenClosed = false
+        var overlayOpenedWhileOn: OverlayWindow?
+        defer {
+            overlayOpenedWhileOff.close()
+            hub.close()
+            overlayOpenedWhileOn?.close()
+        }
+
+        // Off: other apps' recordings and Screenshot's window mode skip the overlay.
+        #expect(overlayOpenedWhileOff.sharingType == .none)
+        let hubSharingType = hub.sharingType
+
+        // On: an overlay opened from now on is recorded; other Picky windows keep their own sharing.
+        PickyOverlayScreenRecordingPolicy.apply(showsOverlayInScreenRecordings: true, to: [overlayOpenedWhileOff, hub])
+        let recordedOverlay = OverlayWindow(screen: screen)
+        overlayOpenedWhileOn = recordedOverlay
+        #expect(recordedOverlay.sharingType == .readOnly)
+        #expect(hub.sharingType == hubSharingType)
+        // macOS lets a window that was `.none` become shareable again only when the app may record
+        // the screen (the unit test host may not), so the open overlay is checked only then.
+        if CGPreflightScreenCaptureAccess() {
+            #expect(overlayOpenedWhileOff.sharingType == .readOnly)
+        }
+        let overlayIDs: Set<CGWindowID> = [
+            CGWindowID(overlayOpenedWhileOff.windowNumber),
+            CGWindowID(recordedOverlay.windowNumber),
+        ]
+        let windows: [NSWindow] = [overlayOpenedWhileOff, recordedOverlay, hub]
+        #expect(recordedOverlay.windowNumber > 0)
+        #expect(CompanionScreenCaptureUtility.contextCaptureExcludedWindowIDs(in: windows) == overlayIDs)
+
+        // Off again: an open recorded overlay leaves recordings at once, and stays out of Picky's capture.
+        PickyOverlayScreenRecordingPolicy.apply(showsOverlayInScreenRecordings: false, to: windows)
+        #expect(recordedOverlay.sharingType == .none)
+        #expect(CompanionScreenCaptureUtility.contextCaptureExcludedWindowIDs(in: windows) == overlayIDs)
+    }
+
     @Test func assemblesNeutralVoiceContextPacketAndStoresScreenshots() async throws {
         let screenshotsRoot = FileManager.default.temporaryDirectory.appendingPathComponent("picky-context-\(UUID().uuidString)", isDirectory: true)
         let fingerprint = try #require(PickyAnnotationSceneFingerprint(

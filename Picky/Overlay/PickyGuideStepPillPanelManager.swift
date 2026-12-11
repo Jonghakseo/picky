@@ -10,7 +10,7 @@
 import AppKit
 import SwiftUI
 
-private final class PickyGuideStepPillPanel: PickySecureSurfacePanel, PickyScreenCaptureExcludedWindow {
+private final class PickyGuideStepPillPanel: PickySecureSurfacePanel, PickyScreenRecordingOverlayWindow {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
@@ -112,6 +112,7 @@ final class PickyGuideStepPillPanelManager {
         // Unit tests never put windows on the desktop.
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
         dismissGeneration += 1
+        if PickyOverlayScreenRecordingPolicy.shouldReplaceHiddenPanel(panel) { panel?.contentView = nil; panel = nil }
         if panel == nil { createPanel() }
         position()
         guard let panel else { return }
@@ -159,7 +160,7 @@ final class PickyGuideStepPillPanelManager {
         panel.isMovableByWindowBackground = false
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
-        panel.sharingType = .none
+        panel.sharingType = PickyOverlayScreenRecordingPolicy.currentSharingType
         panel.contentView = host
         self.panel = panel
     }

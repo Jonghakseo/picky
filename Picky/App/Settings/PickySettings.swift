@@ -601,6 +601,7 @@ struct PickySettings: Codable, Equatable {
     var notifications: PickyNotificationPreferences
     var cursor: PickyCursorPreferences
     var overlayBubbles: PickyOverlayBubblePreferences
+    var showOverlayInScreenRecordings: Bool // Overlay in other apps' recordings (PickyOverlayScreenRecordingPolicy).
     var fontScales: PickyFontScales
     /// The colors Picky draws with instead of its own (`picky ui-theme-apply`). Nil is Picky's own look.
     var uiTheme: PickyThemeDocument?
@@ -825,6 +826,7 @@ struct PickySettings: Codable, Equatable {
         notifications: PickyNotificationPreferences = .defaults,
         cursor: PickyCursorPreferences = .defaults,
         overlayBubbles: PickyOverlayBubblePreferences = .defaults,
+        showOverlayInScreenRecordings: Bool = false,
         fontScales: PickyFontScales = .defaults,
         uiTheme: PickyThemeDocument? = nil,
         mainAgentModelPattern: String = "",
@@ -922,6 +924,7 @@ struct PickySettings: Codable, Equatable {
         self.notifications = notifications
         self.cursor = cursor
         self.overlayBubbles = overlayBubbles
+        self.showOverlayInScreenRecordings = showOverlayInScreenRecordings
         self.fontScales = fontScales
         self.uiTheme = uiTheme
         self.mainAgentModelPattern = mainAgentModelPattern
@@ -1187,6 +1190,7 @@ struct PickySettings: Codable, Equatable {
         case notifications
         case cursor
         case overlayBubbles
+        case showOverlayInScreenRecordings
         case fontScales
         case uiTheme
         case mainAgentModelPattern
@@ -1305,6 +1309,7 @@ struct PickySettings: Codable, Equatable {
         notifications = try container.decodeIfPresent(PickyNotificationPreferences.self, forKey: .notifications) ?? defaults.notifications
         cursor = try container.decodeIfPresent(PickyCursorPreferences.self, forKey: .cursor) ?? defaults.cursor
         overlayBubbles = try container.decodeIfPresent(PickyOverlayBubblePreferences.self, forKey: .overlayBubbles) ?? defaults.overlayBubbles
+        showOverlayInScreenRecordings = try container.decodeIfPresent(Bool.self, forKey: .showOverlayInScreenRecordings) ?? false
         mainAgentModelPattern = try container.decodeIfPresent(String.self, forKey: .mainAgentModelPattern) ?? defaults.mainAgentModelPattern
         mainAgentThinkingLevel = try container.decodeIfPresent(PickyMainAgentThinkingLevel.self, forKey: .mainAgentThinkingLevel) ?? defaults.mainAgentThinkingLevel
         mainAgentFastMode = try container.decodeIfPresent(Bool.self, forKey: .mainAgentFastMode) ?? defaults.mainAgentFastMode

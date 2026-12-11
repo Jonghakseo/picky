@@ -29,17 +29,21 @@ enum PickyReadingBlock: Equatable {
     }
 }
 
-/// Sizes and colors of a document. Each preset matches the SwiftUI view the surface drew before.
+/// Sizes and colors of a document. The long-form presets (`hubReading`, `compact`) scale the Pickle bubble's
+/// rhythm (`PickyMarkdownRhythm`) to their body size; the report keeps its own wider rhythm.
 struct PickyReadingStyle: Equatable {
-    enum Spacing: Equatable {
-        case uniform(CGFloat)
-        /// `PickyMarkdownBlockSpacing.report`: a heading stands off the section above it.
-        case report
+    /// How far apart the lines of one paragraph sit.
+    enum Leading: Equatable {
+        /// A multiple of the font's natural line height, as the Pickle bubble draws
+        /// (`PickyMarkdownRhythm.lineHeightMultiple`), so the gap grows with the type.
+        case multiple(CGFloat)
+        /// Points added under every line, unscaled by the type size.
+        case extra(CGFloat)
     }
 
     var bodySize: CGFloat
     var bodyWeight: NSFont.Weight = .regular
-    var lineSpacing: CGFloat
+    var leading: Leading
     var textColor: Color
     var emphasisColor: Color
     var bulletColor: Color
@@ -53,7 +57,8 @@ struct PickyReadingStyle: Equatable {
     /// Level 1, then every other level.
     var headingWeights: [NSFont.Weight] = [.semibold]
     var headingRounded = false
-    var spacing: Spacing
+    /// Gaps between blocks, keyed on the pair of blocks they separate.
+    var spacing: PickyMarkdownBlockSpacing.Metrics
     var labelSize: CGFloat = PickyHubTheme.Typography.caption
     var labelGap: CGFloat = 18
     var labelToContent: CGFloat = 0
@@ -101,37 +106,45 @@ struct PickyReadingStyle: Equatable {
         }
     }
 
-    /// `PickyMainAgentMarkdownText` at `.reading`: the Hub conversation, inbox, and meeting notes.
+    /// `PickyMainAgentMarkdownText` at `.reading`: the Hub conversation, inbox, and meeting notes. The Pickle
+    /// bubble's rhythm (`PickyMarkdownRhythm`) at a 14 pt body, in the Hub's colors.
     static var hubReading: Self {
-        Self(
-            bodySize: 14, lineSpacing: 4, textColor: PickyHubTheme.Colors.textPrimary, emphasisColor: PickyHubTheme.Colors.textPrimary,
-            bulletColor: PickyHubTheme.Colors.textTertiary, linkColor: PickyHubTheme.Colors.link, chrome: .hub,
-            headingSizes: [16, 15, 14.5], spacing: .uniform(10),
+        let body: CGFloat = 14
+        return Self(
+            bodySize: body, leading: .multiple(PickyMarkdownRhythm.lineHeightMultiple),
+            textColor: PickyHubTheme.Colors.textBody, emphasisColor: PickyHubTheme.Colors.textPrimary,
+            bulletColor: PickyHubTheme.Colors.textSecondary, inlineCodeColor: PickyHubTheme.Colors.codeText,
+            linkColor: PickyHubTheme.Colors.link, chrome: .hub,
+            headingSizes: PickyMarkdownRhythm.headingSizes(forBody: body), spacing: PickyMarkdownRhythm.blockSpacing(forBody: body),
             bulletIndent: 16, codeSize: 12, codePadding: 10, tableSize: 12.5)
     }
 
-    /// `PickyMainAgentMarkdownText` at `.compact`: the Messages panel, Quick Input, and the meeting card.
+    /// `PickyMainAgentMarkdownText` at `.compact`: the Messages panel, Quick Input, and the meeting card. The
+    /// Pickle bubble's rhythm at an 11.5 pt body.
     static func compact(hubTypography: Bool) -> Self {
-        Self(
-            bodySize: 11.5, bodyWeight: hubTypography ? .regular : .medium, lineSpacing: 1.5,
-            textColor: DS.Colors.textPrimary, emphasisColor: DS.Colors.textPrimary, bulletColor: DS.Colors.textSecondary,
-            headingSizes: [13.5, 12.5, 12], spacing: .uniform(5), labelSize: 10.5, labelGap: 10,
+        let body: CGFloat = 11.5
+        return Self(
+            bodySize: body, bodyWeight: hubTypography ? .regular : .medium, leading: .multiple(PickyMarkdownRhythm.lineHeightMultiple),
+            textColor: DS.Colors.textBody, emphasisColor: DS.Colors.textPrimary, bulletColor: DS.Colors.textSecondary,
+            inlineCodeColor: DS.Colors.codeText,
+            headingSizes: PickyMarkdownRhythm.headingSizes(forBody: body), spacing: PickyMarkdownRhythm.blockSpacing(forBody: body),
+            labelSize: 10.5, labelGap: 10,
             bulletIndent: 12, codeSize: 10.5, codePadding: 8, tableSize: 10.5, tableCellPadding: CGSize(width: 6, height: 5))
     }
 
     /// `PickyMarkdownReportView`.
     static var report: Self {
         Self(
-            bodySize: 15, lineSpacing: 6, textColor: DS.Colors.textBody, emphasisColor: DS.Colors.textPrimary,
+            bodySize: 15, leading: .extra(6), textColor: DS.Colors.textBody, emphasisColor: DS.Colors.textPrimary,
             bulletColor: DS.Colors.textSecondary, inlineCodeColor: DS.Colors.codeText, headingSizes: [26, 20, 17, 15.5],
-            headingWeights: [.semibold, .medium], headingRounded: true, spacing: .report, bulletIndent: 18,
+            headingWeights: [.semibold, .medium], headingRounded: true, spacing: PickyMarkdownBlockSpacing.report, bulletIndent: 18,
             codeSize: 14, codePadding: 12, tableSize: 14, tableCellPadding: CGSize(width: 10, height: 8), reportTable: true, quoteBar: true)
     }
 
     /// The Hub task details: caption lines under caption labels.
     static var taskDetails: Self {
         Self(
-            bodySize: PickyHubTheme.Typography.caption, lineSpacing: 0, textColor: PickyHubTheme.Colors.textSecondary,
+            bodySize: PickyHubTheme.Typography.caption, leading: .extra(0), textColor: PickyHubTheme.Colors.textSecondary,
             emphasisColor: PickyHubTheme.Colors.textSecondary, bulletColor: PickyHubTheme.Colors.textTertiary,
             linkColor: PickyHubTheme.Colors.link, chrome: .hub,
             headingSizes: [13], spacing: .uniform(2), labelGap: PickyHubTheme.Spacing.related, labelToContent: 2,
@@ -212,10 +225,7 @@ enum PickyReadingDocumentBuilder {
         guard let previous else { return 0 }
         if case .sectionLabel = block { return style.labelGap }
         if case .sectionLabel = previous { return style.labelToContent }
-        switch style.spacing {
-        case .uniform(let value): return value
-        case .report: return PickyMarkdownBlockSpacing.gap(from: spacingKind(previous), to: spacingKind(block), metrics: PickyMarkdownBlockSpacing.report)
-        }
+        return PickyMarkdownBlockSpacing.gap(from: spacingKind(previous), to: spacingKind(block), metrics: style.spacing)
     }
 
     private static func headingFont(level: Int, style: PickyReadingStyle, scale: CGFloat) -> NSFont {
@@ -229,7 +239,10 @@ enum PickyReadingDocumentBuilder {
     private static func paragraphStyle(_ gap: CGFloat, style: PickyReadingStyle, scale: CGFloat, headIndent: CGFloat = 0) -> NSMutableParagraphStyle {
         let paragraph = NSMutableParagraphStyle()
         paragraph.paragraphSpacingBefore = gap
-        paragraph.lineSpacing = style.lineSpacing * scale
+        switch style.leading {
+        case .multiple(let multiple): paragraph.lineHeightMultiple = multiple
+        case .extra(let points): paragraph.lineSpacing = points * scale
+        }
         paragraph.headIndent = headIndent
         paragraph.lineBreakStrategy = .hangulWordPriority
         return paragraph
@@ -374,16 +387,26 @@ enum PickyReadingDocumentBuilder {
             var runFont = font
             var runColor = color
             if intent.contains(.code) {
-                runFont = .monospacedSystemFont(ofSize: font.pointSize * 0.93, weight: .regular)
+                runFont = .monospacedSystemFont(ofSize: font.pointSize * PickyMarkdownRhythm.inlineCodeRatio, weight: .regular)
                 if let code = style.inlineCodeColor { runColor = NSColor(code) }
             } else {
-                var traits = font.fontDescriptor.symbolicTraits
+                var base = font
                 if intent.contains(.stronglyEmphasized) {
-                    traits.insert(.bold)
+                    // The bold trait finds no heavier face for a medium system font (the compact HUD body),
+                    // so bold drew as body text; fall back to the bold weight itself.
+                    let traited = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.bold)), size: font.pointSize)
+                    if let traited, NSFontManager.shared.weight(of: traited) > NSFontManager.shared.weight(of: font) {
+                        base = traited
+                    } else {
+                        base = .systemFont(ofSize: font.pointSize, weight: .bold)
+                    }
                     runColor = NSColor(style.emphasisColor)
                 }
-                if intent.contains(.emphasized) { traits.insert(.italic) }
-                runFont = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(traits), size: font.pointSize) ?? font
+                if intent.contains(.emphasized) {
+                    let italic = base.fontDescriptor.withSymbolicTraits(base.fontDescriptor.symbolicTraits.union(.italic))
+                    base = NSFont(descriptor: italic, size: base.pointSize) ?? base
+                }
+                runFont = base
             }
             var attributes: [NSAttributedString.Key: Any] = [.font: runFont, .foregroundColor: runColor]
             if let link = run.link {

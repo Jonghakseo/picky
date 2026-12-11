@@ -38,7 +38,7 @@ nonisolated enum PickyColorToken: Int, CaseIterable, Sendable {
     // `PickyHubTheme.Colors`
     case hubAction, hubActionHover, hubActionTint, hubBrand, hubCanvas, hubSurface
     case hubNavHighlight, hubModal, hubModalBackdrop, hubBorder, hubBorderSoft
-    case hubTextPrimary, hubTextSecondary, hubTextTertiary, hubMuted, hubTextOnAction
+    case hubTextPrimary, hubTextBody, hubTextSecondary, hubTextTertiary, hubMuted, hubTextOnAction
     case hubSuccess, hubSuccessBackground, hubDanger, hubDangerTint, hubWarning, hubCodeText, hubBadgeText, hubBarTrack
     case hubSidebarBackground, hubCardBackground, hubLink, hubButtonBackground
 
@@ -338,6 +338,7 @@ nonisolated extension PickyColorToken {
         .init(.hubBorder, "hub.border", .hub, .fixed(light: "#DCDFE6", dark: "#2F343B"), .border, "Hub borders"),
         .init(.hubBorderSoft, "hub.borderSoft", .hub, .fixed(light: "#EAEBF0", dark: "#272B31"), .border, "Soft Hub dividers"),
         .init(.hubTextPrimary, "hub.textPrimary", .hub, .fixed(light: "#131419", dark: "#F1F2F4"), .text(.body, in: .hub), "Hub titles and primary text"),
+        .init(.hubTextBody, "hub.textBody", .hub, .fixed(light: "#2C2E33", dark: "#D9DBDF"), .text(.body, in: .hub), "Long-form prose in Hub documents: the conversation, inbox items, and meeting notes"),
         .init(.hubTextSecondary, "hub.textSecondary", .hub, .fixed(light: "#404040", dark: "#C5C9CF"), .text(.body, in: .hub), "Hub descriptions"),
         .init(.hubTextTertiary, "hub.textTertiary", .hub, .fixed(light: "#808080", dark: "#8E949C"), .text(.quiet, in: .hub), "Hub metadata and placeholders"),
         .init(.hubMuted, "hub.muted", .hub, .fixed(light: "#8D8D97", dark: "#4B515A"), .fill, "Placeholder thumbnails and disabled fills in the Hub"),
@@ -347,7 +348,7 @@ nonisolated extension PickyColorToken {
         .init(.hubDanger, "hub.danger", .hub, .fixed(light: "#CC2329", dark: "#FF6369"), .text(.body, in: .hub), "Hub error and destructive text and marks"),
         .init(.hubDangerTint, "hub.dangerTint", .hub, .fixed(light: "#FFF8F8", dark: "#33201F"), .background(in: .hub, over: .hubCanvas), "Tint behind destructive rows in the Hub"),
         .init(.hubWarning, "hub.warning", .hub, .fixed(light: "#B45309", dark: "#F1A10D"), .text(.body, in: .hub), "Hub warning text and marks"),
-        .init(.hubCodeText, "hub.codeText", .hub, .fixed(light: "#1D4ED8", dark: "#9DC2FF"), .text(.body, in: .hub), "Code blocks in Hub documents: the conversation, inbox items, and meeting notes"),
+        .init(.hubCodeText, "hub.codeText", .hub, .fixed(light: "#1D4ED8", dark: "#9DC2FF"), .text(.body, in: .hub), "Code blocks and inline code in Hub documents: the conversation, inbox items, and meeting notes"),
         .init(.hubBadgeText, "hub.badgeText", .hub, .fixed(light: "#595959", dark: "#B8BDC4"), .text(.quiet, in: .hub), "Neutral badge text in the Hub"),
         .init(.hubBarTrack, "hub.barTrack", .hub, .fixed(light: "#E6E9F2", dark: "#2B3038"), .fill, "Chart bar track in the Hub"),
         .init(.hubSidebarBackground, "hub.sidebar.background", .hub, .following(.hubSurface), .background(in: .hub, over: .hubCanvas), "Fill of the Hub sidebar"),

@@ -23,7 +23,7 @@ enum PickyHUDTypography {
     private static var scale: CGFloat { PickyAppFontScaleStore.staticCGScale }
 
     private enum BaseSize {
-        static let body: CGFloat = 13
+        static let body: CGFloat = PickyMarkdownRhythm.bubbleBodySize
         static let bodyCompact: CGFloat = 12.5
         static let label: CGFloat = 11.5
         static let meta: CGFloat = 10.5
@@ -36,10 +36,11 @@ enum PickyHUDTypography {
         // Markdown heading ladder. Previously 15/14/13.5 against a 13pt body,
         // which is a 1.08x step at h2 — too small to register as hierarchy, so
         // headings had to rely entirely on weight. Widened to a ~1.15x step so
-        // a section break is legible while scrolling.
-        static var heading1: CGFloat { 17 * scale }
-        static var heading2: CGFloat { 15.5 * scale }
-        static var heading3: CGFloat { 14 * scale }
+        // a section break is legible while scrolling. The ladder lives in
+        // `PickyMarkdownRhythm` so the Hub's documents scale the same one.
+        static var heading1: CGFloat { PickyMarkdownRhythm.bubbleHeadingSizes[0] * scale }
+        static var heading2: CGFloat { PickyMarkdownRhythm.bubbleHeadingSizes[1] * scale }
+        static var heading3: CGFloat { PickyMarkdownRhythm.bubbleHeadingSizes[2] * scale }
         static var body: CGFloat { BaseSize.body * scale }
         static var bodyCompact: CGFloat { BaseSize.bodyCompact * scale }
         static var supporting: CGFloat { 12 * scale }

@@ -507,7 +507,7 @@ extension PickyMarkdownInlineTextView {
     /// more room between lines without changing font sizes or block gaps.
     /// The cursor reply bubble reads with the same rhythm (see
     /// `PickyCursorResponseBubbleLayout.Metrics`).
-    static let bubbleLineHeightMultiple: CGFloat = 1.30
+    static let bubbleLineHeightMultiple: CGFloat = PickyMarkdownRhythm.lineHeightMultiple
 
     /// Break Hangul at spaces, the way Korean is read, instead of between any
     /// two syllables ("한곳에/서"). `boundingRect` honors this strategy, so the

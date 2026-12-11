@@ -16,6 +16,9 @@ import Testing
 struct PickyMarkdownBlockSpacingTests {
     private let bubble = PickyMarkdownBlockSpacing.bubble
     private let report = PickyMarkdownBlockSpacing.report
+    /// The Hub's documents and the compact Messages panel scale the bubble's gaps to their body size. Rounding
+    /// to the half point must not collapse any relationship below, at the smallest body (11.5) or the Hub's (14).
+    private let scaled = [PickyMarkdownRhythm.blockSpacing(forBody: 11.5), PickyMarkdownRhythm.blockSpacing(forBody: 14)]
 
     @Test func firstBlockHasNoGapAbove() {
         #expect(PickyMarkdownBlockSpacing.gap(from: nil, to: .paragraph, metrics: bubble) == 0)
@@ -23,7 +26,7 @@ struct PickyMarkdownBlockSpacingTests {
     }
 
     @Test func headingDetachesFromWhatPrecedesAndBindsToWhatFollows() {
-        for metrics in [bubble, report] {
+        for metrics in [bubble, report] + scaled {
             let above = PickyMarkdownBlockSpacing.gap(from: .paragraph, to: .heading, metrics: metrics)
             let below = PickyMarkdownBlockSpacing.gap(from: .heading, to: .paragraph, metrics: metrics)
             let betweenParagraphs = PickyMarkdownBlockSpacing.gap(
@@ -49,7 +52,7 @@ struct PickyMarkdownBlockSpacingTests {
     }
 
     @Test func consecutiveBulletsPackTighterThanTheProseAroundThem() {
-        for metrics in [bubble, report] {
+        for metrics in [bubble, report] + scaled {
             let betweenBullets = PickyMarkdownBlockSpacing.gap(from: .bullet, to: .bullet, metrics: metrics)
             let intoList = PickyMarkdownBlockSpacing.gap(from: .paragraph, to: .bullet, metrics: metrics)
             let outOfList = PickyMarkdownBlockSpacing.gap(from: .bullet, to: .paragraph, metrics: metrics)
@@ -80,5 +83,12 @@ struct PickyMarkdownBlockSpacingTests {
         #expect(report.headingLeading > bubble.headingLeading)
         #expect(report.bullet > bubble.bullet)
         #expect(report.embedded > bubble.embedded)
+    }
+
+    @Test func scaledGapsGrowWithTheBodyAndKeepTheBubbleAtItsOwnSize() {
+        #expect(PickyMarkdownRhythm.blockSpacing(forBody: PickyMarkdownRhythm.bubbleBodySize) == bubble)
+        let compact = PickyMarkdownRhythm.blockSpacing(forBody: 11.5), hub = PickyMarkdownRhythm.blockSpacing(forBody: 14)
+        #expect(compact.paragraph < bubble.paragraph && bubble.paragraph < hub.paragraph)
+        #expect(compact.headingLeading < bubble.headingLeading && bubble.headingLeading < hub.headingLeading)
     }
 }

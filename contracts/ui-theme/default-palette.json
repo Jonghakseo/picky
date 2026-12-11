@@ -221,6 +221,10 @@
       "light": "#131419FF",
       "dark": "#F1F2F4FF"
     },
+    "hub.textBody": {
+      "light": "#2C2E33FF",
+      "dark": "#D9DBDFFF"
+    },
     "hub.textSecondary": {
       "light": "#404040FF",
       "dark": "#C5C9CFFF"

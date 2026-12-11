@@ -53,6 +53,14 @@ This target writes twenty 2× Korean scenes under `build/render-gallery/conversa
 
 This target writes four 2× Korean scenes under `build/render-gallery/conversation-activity/`: collapsed and expanded tool activity summaries in dark and light appearance. `PickyActivitySummaryRenderGalleryTests` renders the production `PickyActivitySummaryView` with deterministic counts and a fixed turn duration (collapsed label `2분 5초 동안 완료`); the expanded detail grid leaves out todo activity. Inspect the PNGs directly; the gallery validates file structure and dimensions but does not prove hover, disclosure animation, or tool-history navigation.
 
+## Markdown reading gallery
+
+```bash
+./scripts/render-ui-gallery.sh markdown-reading
+```
+
+This target writes eight 2x Korean scenes under `build/render-gallery/markdown-reading/` (set `PICKY_GALLERY_OUTPUT` to write elsewhere, for example to keep a before set): one long markdown answer with headings, bold, inline code, a list, a table, and a code block, drawn in light and dark appearance by the Pickle bubble (`PickyBubbleMarkdownContentView`, the reference rhythm), the Hub conversation (`PickyMainAgentMarkdownText` at `.reading`), the compact Messages panel (`.compact`), and the Hub inbox detail (`PickyHubInboxDetail`). `PickyMarkdownReadingRenderGalleryTests` renders the production views. Use it when a change touches `PickyMarkdownRhythm`, `PickyMarkdownBlockSpacing`, or `PickyReadingStyle`. It does not prove selection, link clicks, or scrolling.
+
 ## Messenger UX gallery
 
 ```bash

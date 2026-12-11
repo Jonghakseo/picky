@@ -38,6 +38,8 @@ enum PickyHubTheme {
 
         /// Mockup `--ink`.
         static var textPrimary: Color { .themed(.hubTextPrimary) }
+        /// Long-form prose in Hub documents, a step softer than `textPrimary` so bold and headings stand out.
+        static var textBody: Color { .themed(.hubTextBody) }
         static var textSecondary: Color { .themed(.hubTextSecondary) }
         static var textTertiary: Color { .themed(.hubTextTertiary) }
         /// Placeholder thumbnails and disabled fills. Mockup `--muted`.
@@ -51,7 +53,7 @@ enum PickyHubTheme {
         static var danger: Color { .themed(.hubDanger) }
         static var dangerTint: Color { .themed(.hubDangerTint) }
         static var warning: Color { .themed(.hubWarning) }
-        /// Code blocks in Hub documents.
+        /// Code blocks and inline code in Hub documents.
         static var codeText: Color { .themed(.hubCodeText) }
 
         /// Neutral pill used for installed badges and neutral status chips.
@@ -119,6 +121,9 @@ enum PickyHubTheme {
         static let defaultWindowSize = CGSize(width: 1020, height: 760)
         /// Main column measure. Content is centered and never wider than this.
         static let contentMaxWidth: CGFloat = 780
+        /// Measure of a long markdown text in a wide pane (an inbox item's body): about forty Hangul
+        /// syllables at the 14 pt reading body, close to the conversation's 560 pt column.
+        static let readingMaxWidth: CGFloat = 600
         /// Long statistics tables scroll locally so offscreen interactive cells
         /// are not all mounted in the Hub's window responder tree.
         static let tableViewportMaxHeight: CGFloat = 480

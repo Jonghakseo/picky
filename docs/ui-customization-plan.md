@@ -260,10 +260,10 @@ scripts/vm-theme-e2e/run.sh     # 필요할 때. pre-push와 릴리즈 게이트
 | `hud` 독·대화·팝오버·리뷰 창 | `textPrimary`, `textBody`, `textSecondary`, `accentText`, `destructiveText`, `successText`, `warningText`, `codeText` (본문), `textTertiary`, `info`, `cautionText`, `floatingGradientPurple` (조용) | `surface1`~`surface4`, `accentSubtle`, 독 셸 |
 | `code` 리뷰 창의 코드 줄 | `textBody`, `destructiveText`, `successText` (본문), `textTertiary`, `syntax.*` 7개 (조용) | `surface1`, `diffAdditionBackground`, `diffDeletionBackground` |
 | `codeEmphasis` diff 줄의 바뀐 단어 | `textBody` (본문), `syntax.*` (조용) | `diffAdditionEmphasis`, `diffDeletionEmphasis` |
-| `hub` Hub 창 | `hub.textPrimary`, `hub.textSecondary`, `hub.success`, `hub.danger`, `hub.warning`, `hub.codeText` (본문), `hub.textTertiary`, `hub.action`, `hub.badgeText` (조용) | `hub.canvas`, `hub.surface`, `hub.modal`, `hub.navHighlight`, `hub.actionTint`, `hub.successBackground`, `hub.dangerTint` |
+| `hub` Hub 창 | `hub.textPrimary`, `hub.textBody`, `hub.textSecondary`, `hub.success`, `hub.danger`, `hub.warning`, `hub.codeText` (본문), `hub.textTertiary`, `hub.action`, `hub.badgeText` (조용) | `hub.canvas`, `hub.surface`, `hub.modal`, `hub.navHighlight`, `hub.actionTint`, `hub.successBackground`, `hub.dangerTint` |
 | 채움 위 글자 | `textOnAccent`, `notificationText`, `hub.textOnAction` (조용) | `accent`·`accentHover`, `notification`, `hub.action`·`hub.actionHover` |
 
-지금 쌍은 221개다. 어느 글자가 어느 바탕과 묶이는지는 `picky ui-theme-tokens --json`의 `readOn`과 `carries`가 알려 준다.
+쌍은 토큰 표에서 만들어진다(`PickyColorToken.readingPairs`). 2026-12 `hub.textBody`가 Hub 바탕 9개와의 쌍을 더했다. 어느 글자가 어느 바탕과 묶이는지는 `picky ui-theme-tokens --json`의 `readOn`과 `carries`가 알려 준다.
 
 - 반투명 표면은 그 아래 표면 위에 합성한 뒤 잰다. Hub의 표면은 Hub 캔버스 위에 놓인다.
 - 맨 아래 표면이 비치면(독 셸, 반투명한 `surface1`이나 Hub 캔버스) 그 밑에는 무엇이든 올 수 있다. `background`는 표면 밑에 깔리지 않으므로(12.5절) 검사에서 뺐다. 검정과 흰색 두 끝만 재면 틀린다. 회색 글자는 두 끝에서 3:1을 넘고 같은 밝기의 회색 바탕에서 1:1이 된다. 그래서 밝기 0부터 1까지 33단계의 바탕 전부에서 재고 가장 나쁜 값을 쓴다. Picky의 기본 글자색이면 독 셸은 불투명도 약 55% 위에서 통과한다.
@@ -607,6 +607,7 @@ B안으로 진행한다(2026-11-16 결정). 기본 모습의 작은 변화도 �
 | 3 | 내 말풍선, 에이전트 말풍선, 코드 블록 | `bubble.user.background`, `bubble.user.text`, `bubble.user.textStrong`, `bubble.user.textQuiet`, `bubble.user.link`, `bubble.user.code`, `bubble.agent.background`, `bubble.agent.border`, `codeBlock.background`, `codeBlock.border`, `codeBlock.text`, `codeBlock.footer` | 내 말풍선의 글머리표와 펼치기 버튼이 `textSecondary`에서 말풍선 글자색(`textBody`)으로. 갤러리에는 해당 장면이 없다 | 테마 없음: 차이 0장(흔들리는 장면 3장 제외). 탐침 테마: 대화 장면 차이 0장 |
 | 4 | 독 행, 대화 카드, 피클 상태 색 | `dock.row.hover`, `dock.row.selected`, `dock.row.dragging`, `card.background`, `status.running`, `status.waiting`, `status.blocked`, `status.completed`, `status.failed` | 독에서 실행 중인 피클의 색이 테마 밖 고정 파랑(`#3380FF`)에서 `status.running`(`info`: 라이트 `#2563EB`, 다크 `#70B8FF`)으로. 카드와 대화 머리는 원래 `info`였다 | 테마 없음: 독 장면 136장과 회의 독 줄 12장, 모두 실행 중 표시의 파랑만. 탐침 테마: 같은 장면, 같은 자리 |
 | 5 | Hub 사이드바, 카드, 링크, 주 버튼 | `hub.sidebar.background`, `hub.card.background`, `hub.link`, `hub.button.background` | 없음 | 테마 없음: 차이 0장. 탐침 테마: 실행마다 달라지는 장면 4장(경과 시간, 시계를 읽는 인사말)만 |
+| 6 | Hub 읽기 문서의 본문 글자 (2026-12, 장문 마크다운을 피클 말풍선 리듬에 맞춤) | `hub.textBody` | Hub 대화·수신함·회의 노트의 본문 글자가 `hub.textPrimary`(`#131419`/`#F1F2F4`)에서 한 단계 부드러운 `hub.textBody`로. `hub.textBody`는 `hub.textPrimary`를 89% 불투명도로 따라가므로(기본값 `#131419E3`/`#F1F2F4E3`, `hub.canvas` 위에서 `#2C2E33`/`#D9DBDF` 근처), 이 토큰이 생기기 전에 저장된 테마도 Hub 글자색을 그대로 지킨다. 굵은 글씨와 제목은 `hub.textPrimary` 그대로. 인라인 코드가 `hub.codeText`로 칠해진다 | 하지 않음. 팔레트 기록 테스트와 실시간 다시 그리기 테스트가 새 토큰을 지킨다. 바뀐 장면은 `./scripts/render-ui-gallery.sh markdown-reading` |
 
 2단계에서 정한 것:
 

@@ -36,7 +36,9 @@ enum PickyHUDTypography {
         // Markdown heading ladder. Previously 15/14/13.5 against a 13pt body,
         // which is a 1.08x step at h2 — too small to register as hierarchy, so
         // headings had to rely entirely on weight. Widened to a ~1.15x step so
-        // a section break is legible while scrolling.
+        // a section break is legible while scrolling. The Hub's documents scale
+        // the same ladder from `PickyMarkdownRhythm`; a test keeps the two equal.
+        // Keep these literals: the remote PWA token extractor reads them.
         static var heading1: CGFloat { 17 * scale }
         static var heading2: CGFloat { 15.5 * scale }
         static var heading3: CGFloat { 14 * scale }

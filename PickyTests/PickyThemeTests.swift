@@ -334,6 +334,19 @@ struct PickyThemeTests {
         #expect(set.color(.diffAdditionBackground, dark: true).hex == "#11223344")
     }
 
+    /// Hub prose got its own color after themes existed; a theme that only set the Hub's text color still
+    /// colors it, slightly faded, until the theme names `hub.textBody` itself.
+    @Test func hubProseFollowsTheHubTextColorOfOlderThemes() {
+        let older = PickyThemePalette(document: PickyThemeDocument(colors: ["hub.textPrimary": .uniform("#204080")]))
+        #expect(older.color(.hubTextBody, dark: false).hex == "#204080E3")
+        #expect(older.color(.hubTextBody, dark: true).hex == "#204080E3")
+
+        let own = PickyThemePalette(document: PickyThemeDocument(colors: [
+            "hub.textPrimary": .uniform("#204080"), "hub.textBody": .uniform("#303030"),
+        ]))
+        #expect(own.color(.hubTextBody, dark: true).hex == "#303030")
+    }
+
     /// A part that got a color of its own draws what it drew before: the general color it used, in each
     /// appearance, at the opacity it applied itself. So a theme that only knows the general colors still
     /// recolors the part.

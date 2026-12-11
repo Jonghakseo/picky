@@ -39,4 +39,27 @@ struct PickyHubInboxLayoutTests {
             }
         }
     }
+
+    /// 2026-12: in a wide Hub window an item's body ran past 700 pt a line, too long to follow back to the next
+    /// line. The body keeps a reading measure however wide the pane is.
+    @Test func theBodyKeepsAReadingMeasureInAWidePane() throws {
+        let item = PickyInboxItemSummary(
+            id: "wide", title: "배포 전 점검 결과", source: PickyInboxSource(kind: .pickle, label: "결제 웹훅"), state: .new,
+            createdAt: Date(timeIntervalSince1970: 1_800_000_000), deliveredAt: Date(timeIntervalSince1970: 1_800_000_000))
+        let body = String(repeating: "결론부터 말하면 오늘 배포는 가능하지만 재시도 간격은 직접 지켜봐야 합니다. ", count: 8)
+        let detail = PickyHubInboxDetail(
+            item: item, topicItems: [item], content: PickyInboxItem(summary: item, body: body),
+            sourceLabel: "피클 · 결제 웹훅", continueTarget: "Picky", canOpenSource: true, meetingPost: nil,
+            draft: .constant(""), isSending: false, sendFailed: false,
+            actions: .init(markDone: {}, markPending: {}, remind: { _ in }, receiveNow: {}, openSource: {}, copyLink: {}, delete: {}, send: {}, openItem: { _ in }))
+        let host = NSHostingView(rootView: detail.frame(width: 1100, height: 700).background(PickyHubTheme.Colors.canvas))
+        host.frame = NSRect(x: 0, y: 0, width: 1100, height: 700)
+        host.layoutSubtreeIfNeeded()
+        func readingViews(in view: NSView) -> [PickyReadingTextView] {
+            view.subviews.flatMap { ($0 as? PickyReadingTextView).map { [$0] } ?? readingViews(in: $0) }
+        }
+        let text = try #require(readingViews(in: host).first, "the body is not drawn")
+        #expect(text.frame.width > 0)
+        #expect(text.frame.width <= PickyHubTheme.Layout.readingMaxWidth, "body is \(text.frame.width) pt wide")
+    }
 }

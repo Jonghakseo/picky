@@ -15,7 +15,9 @@ import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry } from "./app
 import { startAppBadge } from "./app/app-badge";
 import { GatewayTransport } from "./app/gateway-transport";
 import { resolveLocale, setLocale } from "./app/i18n";
+import { askMe, type MeAnswer } from "./app/me-answer";
 import { openOfflineCache } from "./app/offline-cache";
+import { lockedUntilMs } from "./app/pairing";
 import { OfflineCopy } from "./app/offline-copy";
 import { currentPlatform } from "./app/platform";
 import { dismissSplashWhen, showSplashStatus } from "./app/splash";
@@ -55,6 +57,7 @@ async function boot(): Promise<void> {
     platform = scenarios.scenarioPlatform(scenario, platform);
     const store = new AppStore(new DemoTransport(scenarios.scenarioTransportOptions(scenario)));
     store.pairing.value = scenarios.scenarioPairing(scenario);
+    store.pairLockedUntil.value = scenarios.scenarioPairLockedUntil(scenario, Date.now());
     if (store.pairing.value === "paired") store.start();
     mount(store);
     // Screenshots capture the screen right away; `&splash=1` keeps the splash up for review.
@@ -85,30 +88,49 @@ async function boot(): Promise<void> {
   });
 
   // Asked first and read later: a Mac that is asleep behind Tailscale can take a long time to fail.
-  const answer = transport.me().then(
-    (me) => ({ ok: true as const, me }),
-    () => ({ ok: false as const }),
-  );
+  const answer = askMe(transport);
   // A saved copy exists only on a phone that was paired and not revoked, so it can be read
   // while the Mac is still being asked; the copy's own device must match the answer.
   const savedBy = await offline?.restore().catch(() => undefined);
   if (savedBy && store.pairing.value === "unknown") store.pairing.value = "paired";
 
-  const result = await answer;
-  if (result.ok) {
-    const me = result.me;
-    store.insecure.value = me.insecure;
-    if (me.device) store.device.value = me.device;
-    if (!me.paired || (savedBy && me.device && me.device.id !== savedBy)) await offline?.forget();
-    store.pairing.value = me.paired ? "paired" : "unpaired";
-    if (me.paired) store.start();
-  } else {
-    // The gateway is unreachable (airplane mode, Mac asleep). Treat it as
-    // paired: the shell shows its reconnecting banner instead of asking the
-    // user to pair again, which would be wrong and alarming.
-    store.pairing.value = "paired";
-    store.start();
-  }
+  const apply = async (result: MeAnswer, afterLockout = false): Promise<void> => {
+    // The pairing screen stays usable during a lockout, so the phone may have paired
+    // while the check after it was on its way; that answer is then out of date.
+    if (afterLockout && store.pairing.value !== "unpaired") return;
+    if (result.kind === "me") {
+      const me = result.me;
+      store.pairLockedUntil.value = undefined;
+      store.insecure.value = me.insecure;
+      if (me.device) store.device.value = me.device;
+      if (!me.paired || (savedBy && me.device && me.device.id !== savedBy)) await offline?.forget();
+      if (afterLockout && store.pairing.value !== "unpaired") return;
+      store.pairing.value = me.paired ? "paired" : "unpaired";
+      if (me.paired) store.start();
+    } else if (result.kind === "locked") {
+      // The gateway's lockout answers every request from this address with 429, so it is
+      // not "unreachable": reconnecting would only fail again. Show the pairing screen with
+      // the time left, keep the saved copy, and ask again once the block lifts.
+      const untilMs = lockedUntilMs(result.retryAfterSeconds, Date.now());
+      store.pairLockedUntil.value = untilMs;
+      store.pairing.value = "unpaired";
+      setTimeout(() => {
+        if (store.pairing.value !== "unpaired") return;
+        void askMe(transport).then((next) => apply(next, true));
+      }, Math.max(0, untilMs - Date.now()) + 1_000);
+    } else if (afterLockout && !savedBy) {
+      // The pairing screen is already up and nothing says this phone was paired: keep it.
+      store.pairLockedUntil.value = undefined;
+    } else {
+      store.pairLockedUntil.value = undefined;
+      // The gateway is unreachable (airplane mode, Mac asleep). Treat it as
+      // paired: the shell shows its reconnecting banner instead of asking the
+      // user to pair again, which would be wrong and alarming.
+      store.pairing.value = "paired";
+      store.start();
+    }
+  };
+  await apply(await answer);
 
   void navigator.serviceWorker?.register("/sw.js", { scope: "/" }).catch(() => {
     // No service worker means no offline shell and no push; everything else works.

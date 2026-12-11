@@ -59,3 +59,21 @@ function safeDecode(value: string): string {
     return value;
   }
 }
+
+/**
+ * The gateway's per-IP lockout when the phone is told to wait: `retryAfterSeconds`
+ * from a 429, turned into the moment it lifts on this phone's clock. A gateway
+ * too old to say falls back to the longest block, 15 minutes.
+ */
+export const LOCKOUT_FALLBACK_SECONDS = 15 * 60;
+
+export function lockedUntilMs(retryAfterSeconds: number | undefined, nowMs: number): number {
+  return nowMs + (retryAfterSeconds ?? LOCKOUT_FALLBACK_SECONDS) * 1000;
+}
+
+/** Whole minutes left on the lockout as the phone says it, never less than 1 while it lasts; 0 once it lifted. */
+export function lockMinutesLeft(untilMs: number, nowMs: number): number {
+  const left = untilMs - nowMs;
+  if (left <= 0) return 0;
+  return Math.max(1, Math.ceil(left / 60_000));
+}

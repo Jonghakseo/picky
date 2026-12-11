@@ -4,10 +4,10 @@
  * cookie and the app connects.
  */
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 import type { JSX } from "preact";
 import { t } from "../app/i18n";
-import { formatPairingCode, isCompletePairingCode, normalizePairingCode } from "../app/pairing";
+import { formatPairingCode, isCompletePairingCode, lockMinutesLeft, lockedUntilMs, normalizePairingCode } from "../app/pairing";
 import type { PlatformFacts } from "../app/platform";
 import type { ScannerHandle } from "../app/qr-scanner";
 import type { Transport } from "../app/transport";
@@ -17,20 +17,29 @@ import { CameraIcon, PickleGlyph } from "../ui/icons";
 const PAIR_ERROR_KEY = {
   invalid: "remote.pair.error.invalid",
   expired: "remote.pair.error.expired",
-  locked: "remote.pair.error.locked",
+  exhausted: "remote.pair.error.exhausted",
   macOffline: "remote.pair.error.macOffline",
   failed: "remote.pair.error.failed",
 } as const;
+
+/** How often the lockout notice recounts its minutes. */
+const LOCK_TICK_MS = 15_000;
 
 export interface PairScreenProps {
   transport: Transport;
   platform: PlatformFacts;
   /** Code from `#pair=…`, already normalized. */
   initialCode?: string;
+  /**
+   * When the gateway's lockout lifts (epoch ms), while one is known. The screen
+   * still lets a code be sent: a new code on the Mac lifts the block early.
+   */
+  lockedUntil?: number;
+  onLockChange(untilMs: number | undefined): void;
   onPaired(): void;
 }
 
-export function PairScreen({ transport, platform, initialCode, onPaired }: PairScreenProps): JSX.Element {
+export function PairScreen({ transport, platform, initialCode, lockedUntil, onLockChange, onPaired }: PairScreenProps): JSX.Element {
   const code = useSignal(initialCode ?? "");
   const deviceName = useSignal(platform.deviceName);
   const error = useSignal<string | undefined>(undefined);
@@ -41,6 +50,25 @@ export function PairScreen({ transport, platform, initialCode, onPaired }: PairS
 
   useEffect(() => () => handle.current?.stop(), []);
 
+  // Recount the lockout's minutes while it lasts; the notice goes away by itself once it lifts.
+  const now = useSignal(Date.now());
+  useEffect(() => {
+    if (lockedUntil === undefined) return;
+    now.value = Date.now();
+    const timer = setInterval(() => {
+      now.value = Date.now();
+      if (now.value >= lockedUntil) clearInterval(timer);
+    }, LOCK_TICK_MS);
+    return () => clearInterval(timer);
+  }, [lockedUntil]);
+  const lockMinutes = lockedUntil === undefined ? 0 : lockMinutesLeft(lockedUntil, now.value);
+  const locked = lockMinutes > 0;
+  // Fixed per lockout: what a screen reader hears once when the notice appears.
+  const lockAnnouncement = useMemo(
+    () => (lockedUntil === undefined ? "" : t("remote.pair.error.locked", lockMinutesLeft(lockedUntil, Date.now()))),
+    [lockedUntil],
+  );
+
   async function submit(value: string): Promise<void> {
     if (busy.value || !isCompletePairingCode(value)) return;
     busy.value = true;
@@ -48,9 +76,16 @@ export function PairScreen({ transport, platform, initialCode, onPaired }: PairS
     const result = await transport.pair(normalizePairingCode(value), deviceName.value.trim() || platform.deviceName);
     busy.value = false;
     if (result.ok) {
+      onLockChange(undefined);
       onPaired();
       return;
     }
+    if (result.reason === "locked") {
+      onLockChange(lockedUntilMs(result.retryAfterSeconds, Date.now()));
+      return;
+    }
+    // The gateway looked at the code, so whatever block the phone knew of is gone.
+    onLockChange(undefined);
     error.value = t(PAIR_ERROR_KEY[result.reason]);
   }
 
@@ -137,6 +172,14 @@ export function PairScreen({ transport, platform, initialCode, onPaired }: PairS
             />
           </div>
 
+          {/* The minutes recount every minute; only the first wording is announced, so a
+              screen reader does not read the notice again each time the number changes. */}
+          {locked && (
+            <div class="notice error">
+              <span class="sr-only" role="alert">{lockAnnouncement}</span>
+              <span aria-hidden="true">{t("remote.pair.error.locked", lockMinutes)}</span>
+            </div>
+          )}
           {error.value && <div class="notice error" role="alert">{error.value}</div>}
 
           <button class="primary-button" type="button" disabled={busy.value || !isCompletePairingCode(code.value)} onClick={() => void submit(code.value)}>

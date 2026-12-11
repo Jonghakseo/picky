@@ -49,6 +49,7 @@ const SHOTS = [
     // The pairing alphabet has no 0/1/I/O; the demo Mac only accepts PCKY-2345.
     steps: [{ type: ["#pair-code", "ABCD-2345"] }, { click: ".primary-button" }, { wait: 400 }, { scrollToBottom: ".app-scroll" }],
   },
+  { name: "pair-locked", url: "/?demo=1&state=locked" },
   { name: "settings", url: "/settings?demo=1" },
   { name: "settings-push-blocked", url: "/settings?demo=1&state=ios" },
   { name: "settings-app-closed", url: "/settings?demo=1&state=appClosed" },

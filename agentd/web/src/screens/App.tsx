@@ -79,6 +79,8 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
               transport={store.transport}
               platform={platform}
               initialCode={pairCode}
+              lockedUntil={store.pairLockedUntil.value}
+              onLockChange={(untilMs) => (store.pairLockedUntil.value = untilMs)}
               onPaired={() => {
                 store.pairing.value = "paired";
                 store.start();

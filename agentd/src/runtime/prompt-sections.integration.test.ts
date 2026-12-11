@@ -64,7 +64,7 @@ async function fixture() {
           event.systemPromptOptions.sections.servers = world.servers;
           return world.replacePrompt ? { systemPrompt: `${event.systemPrompt}\n\nOne more line.` } : undefined;
         });
-        pi.registerProvider("sections-offline", { baseUrl: "http://127.0.0.1:1", apiKey: "offline", api: "sections-offline", models: [{ id: "finite", name: "Finite", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000 }], streamSimple(model, context) {
+        pi.registerProvider("sections-offline", { baseUrl: "http://127.0.0.1:1", apiKey: "offline", api: "sections-offline", models: ["finite", "steady"].map((id) => ({ id, name: id === "finite" ? "Finite" : "Steady", reasoning: false, input: ["text" as const], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000 })), streamSimple(model, context) {
           const [head, ...later] = context.messages.filter((message) => message.role === "system");
           requests.push({ head: head ? getSystemMessageText(head) : "", updates: later.map(renderSystemMessageUpdate) });
           const stream = createAssistantMessageEventStream();
@@ -138,6 +138,20 @@ it("keeps the head of the request the same while the prompt changes, and appends
   const fifth = await f.turn(resumed, "five");
   expect(fifth.head).toBe(first.head);
   expect(fifth.updates).toEqual([second.updates[0], 'Removed system prompt section "vault".']);
+});
+
+it("tells a model switch as a change of Pi's model section, leaving the head and Picky's sections as they were", async () => {
+  // Since Pi 1.9.1 the prompt names the model it is sent to, in a `model` section that follows model switches.
+  const f = await fixture();
+  const handle = await f.open(await f.runtime.prewarm({ cwd: f.root, sessionId: "picky" }));
+  const first = await f.turn(handle, "one");
+  expect(first.head).toContain("<model>\nYou are powered by the model Finite (id: finite, provider: sections-offline).\n</model>");
+  expect(first.head).toContain("<picky_main_agent>\nRules: answer in one line.\n</picky_main_agent>");
+
+  await handle.setModel!("sections-offline/steady");
+  const second = await f.turn(handle, "two");
+  expect(second.head).toBe(first.head);
+  expect(second.updates).toEqual(['Updated system prompt section "model":\n\n<model>\nYou are powered by the model Steady (id: steady, provider: sections-offline).\n</model>']);
 });
 
 it("starts from the current prompt after a compaction, with nothing left to append", async () => {

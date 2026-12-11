@@ -197,6 +197,7 @@ When the user asks about a feature, start here before broad searching:
 - Tests for Swift UI/session/voice: `PickyTests/PickySessionViewModelTests.swift`, `PickyTests/PickyCompanionManagerTests.swift`, `PickyTests/PickyAgentClientTests.swift`
 - Tests for agentd/session/runtime: `agentd/src/*.test.ts`, especially `session-supervisor.test.ts`, `runtime/pi-sdk-runtime.test.ts`
 - Bulk test audit / removing unnecessary tests (searcher -> reviewer -> worker pipeline): `.agents/skills/picky-test-audit/SKILL.md`; the per-case judgment criteria live in `.agents/skills/test-writing-guidelines/references/unnecessary-test-audit.md`
+- Bulk stale-docs audit (guidance, docs, skills, and code comments that no longer match the code; searcher -> verifier -> Pickle pipeline): `.agents/skills/picky-stale-docs-audit/SKILL.md`
 
 ## Fast investigation workflow
 

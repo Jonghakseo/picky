@@ -107,12 +107,29 @@ protocol PickyReportSidePanelHosting: AnyObject {
     var presentedReportDocumentID: String? { get }
     /// Shows `document` beside the visible card of its Pickle. Anything but
     /// `.presented` makes the caller fall back to the report window.
-    func presentReport(_ document: PickyReportDocument) -> PickyReportSidePanelOutcome
-    /// Shows tool calls of an activity block in the same panel, replacing a report.
-    func presentToolCalls(_ model: PickyToolCallPanelModel) -> PickyReportSidePanelOutcome
+    /// `origin` says whether it stacks on the panel's document (Back returns) or starts a new path.
+    func presentReport(_ document: PickyReportDocument, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome
+    /// Shows tool calls of an activity block in the same panel.
+    func presentToolCalls(_ model: PickyToolCallPanelModel, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome
     /// Shows the current request's thinking and tool calls in the same panel.
-    func presentWorkProcess(_ model: PickyWorkProcessPanelModel) -> PickyReportSidePanelOutcome
+    func presentWorkProcess(_ model: PickyWorkProcessPanelModel, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome
+    /// Closes the panel and its whole path.
     func dismissReport()
+}
+
+extension PickyReportSidePanelHosting {
+    /// Opened from outside the panel: a new path.
+    func presentReport(_ document: PickyReportDocument) -> PickyReportSidePanelOutcome {
+        presentReport(document, origin: .outside)
+    }
+
+    func presentToolCalls(_ model: PickyToolCallPanelModel) -> PickyReportSidePanelOutcome {
+        presentToolCalls(model, origin: .outside)
+    }
+
+    func presentWorkProcess(_ model: PickyWorkProcessPanelModel) -> PickyReportSidePanelOutcome {
+        presentWorkProcess(model, origin: .outside)
+    }
 }
 
 /// What happened when a report asked for the side panel.

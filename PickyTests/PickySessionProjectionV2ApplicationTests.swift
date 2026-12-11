@@ -3,6 +3,7 @@
 //  PickyTests
 //
 
+import AppKit
 import Combine
 import Foundation
 import Observation
@@ -93,6 +94,65 @@ struct PickySessionProjectionV2ApplicationTests {
         viewModel.openWorkProcessForCurrentTurn(sessionID: "calls")
         #expect(host.workProcesses.count == 1)
         #expect(presenter.model?.entries.map(\.id) == ["call-1", "call-2", "call-3"], "Without room beside the card the window opens")
+    }
+
+    @Test func callOpenedFromTheWorkProcessGoesBackToItAndACallFromTheConversationStartsANewPath() throws {
+        let controller = PickyReportSidePanelController(
+            environment: .init(
+                anchor: { _ in .visible(cardFrame: CGRect(x: 700, y: 50, width: 584, height: 700),
+                                         visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900), dockSide: .right) },
+                makeHostingView: { _ in NSView() },
+                makeViewerModel: { PickyReportViewerModel(title: $0.title, fileURL: $0.fileURL, markdown: $0.markdown) },
+                orderFront: { _ in }
+            ),
+            state: PickyReportSidePanelState()
+        )
+        defer { controller.tearDown() }
+        let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: PickyRegistrySessionProjectionStorage(),
+                                      toolHistoryPresenter: ToolHistoryCapturePresenter())
+        viewModel.reportSidePanelHost = controller
+        let messages = #"[{"id":"u1","kind":"user_text","createdAt":"2026-08-25T00:00:01.000Z","text":"Look into it"},{"id":"th1","kind":"agent_thinking","createdAt":"2026-08-25T00:00:02.000Z","text":"Check the chip first"},{"id":"a1","kind":"agent_activity","createdAt":"2026-08-25T00:00:04.000Z"}]"#
+        let tools = #"[{"toolCallId":"call-1","name":"read","status":"succeeded","startedAt":"2026-08-25T00:00:02.500Z"},{"toolCallId":"call-2","name":"bash","status":"running","startedAt":"2026-08-25T00:00:03.000Z"}]"#
+        apply(snapshot(sessionID: "calls", title: "Calls", status: .running, revision: 1,
+                       extraProjectionFields: #","piSessionFilePath":"/tmp/calls.jsonl","messages":\#(messages),"tools":\#(tools)"#), to: viewModel)
+
+        // The work process alone has nowhere to go back to.
+        viewModel.openWorkProcessForCurrentTurn(sessionID: "calls")
+        let workProcess = try #require(controller.presentedWorkProcess)
+        #expect(controller.backAction == nil)
+
+        // A tool line inside it opens the call on top, with a way back named after the work process.
+        workProcess.openCall("call-1")
+        #expect(controller.presentedToolCalls?.selectedID == "call-1")
+        let back = try #require(controller.backAction)
+        #expect(back.destinationTitle == L10n.t("hud.workProcess.title"))
+
+        // The session moves on while the call is on top; going back shows the work process as it is now.
+        apply(transaction(sessionID: "calls", baseRevision: 1, revision: 2,
+                          mutations: #"[{"type":"toolsSet","tools":[{"toolCallId":"call-1","name":"read","status":"succeeded","startedAt":"2026-08-25T00:00:02.500Z"},{"toolCallId":"call-2","name":"bash","status":"succeeded","startedAt":"2026-08-25T00:00:03.000Z"},{"toolCallId":"call-3","name":"bash","status":"running","startedAt":"2026-08-25T00:00:03.500Z"}]}]"#), to: viewModel)
+        back.perform()
+        #expect(controller.presentedWorkProcess === workProcess)
+        #expect(controller.presentedToolCalls == nil)
+        #expect(controller.backAction == nil, "Back disappears once the path has one page")
+        #expect(workProcess.timeline.toolCount == 3, "The kept work process followed the session while the call was on top")
+
+        // A call opened from the conversation's activity block starts a new path: no way back.
+        workProcess.openCall("call-2")
+        #expect(controller.backAction != nil)
+        viewModel.openToolCall(sessionID: "calls", messageID: "a1", toolCallID: "call-1")
+        #expect(controller.presentedToolCalls?.selectedID == "call-1")
+        #expect(controller.backAction == nil)
+        #expect(controller.path.count == 1)
+
+        // Closing ends the whole path; opening again starts from an empty one.
+        viewModel.openWorkProcessForCurrentTurn(sessionID: "calls")
+        try #require(controller.presentedWorkProcess).openCall("call-1")
+        #expect(controller.path.count == 2)
+        controller.dismissReport()
+        #expect(controller.path.isEmpty)
+        viewModel.openWorkProcessForCurrentTurn(sessionID: "calls")
+        #expect(controller.path.count == 1)
+        #expect(controller.backAction == nil)
     }
 
     @Test func activityAfterASummaryAndASlashCommandListsAndOpensOnlyTheCallsAfterTheSummary() throws {
@@ -1777,14 +1837,14 @@ private final class ToolCallPanelHostDouble: PickyReportSidePanelHosting {
     var outcome: PickyReportSidePanelOutcome = .presented
     private(set) var models: [PickyToolCallPanelModel] = []
     var presentedReportDocumentID: String? { nil }
-    func presentReport(_ document: PickyReportDocument) -> PickyReportSidePanelOutcome { outcome }
-    func presentToolCalls(_ model: PickyToolCallPanelModel) -> PickyReportSidePanelOutcome {
+    func presentReport(_ document: PickyReportDocument, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome { outcome }
+    func presentToolCalls(_ model: PickyToolCallPanelModel, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome {
         guard outcome == .presented else { return outcome }
         models.append(model)
         return .presented
     }
     private(set) var workProcesses: [PickyWorkProcessPanelModel] = []
-    func presentWorkProcess(_ model: PickyWorkProcessPanelModel) -> PickyReportSidePanelOutcome {
+    func presentWorkProcess(_ model: PickyWorkProcessPanelModel, origin: PickyReportSidePanelOrigin) -> PickyReportSidePanelOutcome {
         guard outcome == .presented else { return outcome }
         workProcesses.append(model)
         return .presented

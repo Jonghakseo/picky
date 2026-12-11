@@ -46729,6 +46729,74 @@
         }
       }
     },
+    "hud.report.sidePanel.back": {
+      "comment": "Side panel: accessibility label of the back button when the page to return to has no name; also the hidden Cmd-[ command.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "뒤로"
+          }
+        }
+      }
+    },
+    "hud.report.sidePanel.backHelp": {
+      "comment": "Side panel: help of the back button when the page to return to has no name, with its shortcut.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back (⌘[)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "뒤로 (⌘[)"
+          }
+        }
+      }
+    },
+    "hud.report.sidePanel.backTo": {
+      "comment": "Side panel: accessibility label of the back button. %@ is the page it returns to, such as Work Process.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "뒤로: %@"
+          }
+        }
+      }
+    },
+    "hud.report.sidePanel.backToHelp": {
+      "comment": "Side panel: help of the back button, with its shortcut. %@ is the page it returns to, such as Work Process.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to %@ (⌘[)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "뒤로: %@ (⌘[)"
+          }
+        }
+      }
+    },
     "hud.message.openReportPanel.help": {
       "comment": "Help for the bubble button that opens the message in the report panel beside the HUD card.",
       "localizations": {

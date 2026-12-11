@@ -67,6 +67,7 @@
 - rest, hover, pressed, disabled, selected 상태가 정의됐는가? 별도 focus 시각화는 필요한 컴포넌트에만 선택적으로 적용됐는가?
 - keyboard와 pointer 사용이 모두 가능한가? custom focus 효과가 기존 layout이나 component shape를 깨지 않는가?
 - destructive 또는 irreversible action이 충분히 구분되는가?
+- 같은 자리에서 내용을 바꾸는 이동마다 돌아올 길이 있는가? 어디서 들어오는지, 뒤로(`⌘[`)가 어디로 돌아가며 원래 위치를 복원하는지, 닫기가 무엇을 닫는지가 서로 구분되는가? ([PRINCIPLES.md](./PRINCIPLES.md) 11)
 
 ### 6. Appearance and accessibility
 

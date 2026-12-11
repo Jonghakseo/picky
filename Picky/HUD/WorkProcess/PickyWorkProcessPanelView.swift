@@ -37,6 +37,7 @@ struct PickyWorkProcessPanelView: View {
 
     private var header: some View {
         HStack(spacing: DS.Spacing.space2) {
+            PickyReportSidePanelBackButton()
             Image(systemName: "list.bullet.rectangle")
                 .font(PickyHUDTypography.bodySemibold)
                 .foregroundStyle(DS.Colors.textSecondary)

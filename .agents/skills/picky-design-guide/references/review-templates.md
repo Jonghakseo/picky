@@ -27,6 +27,7 @@
   - Material/elevation:
   - Motion:
 - Native macOS behavior:
+- 진입·이탈 경로 (어디서 들어오는지, 뒤로 가면 어디로 어떤 위치로 돌아가는지, 닫기가 무엇을 닫는지; 같은 자리에서 내용을 바꾸면 뒤로 가기 필수, `design/PRINCIPLES.md` 11):
 - Accessibility/appearance:
 - 유지할 기존 동작:
 - 리스크와 검증:
@@ -57,7 +58,7 @@
 | Action/status semantics | 0–2 | |
 | Token consistency | 0–2 | |
 | Density/spacing | 0–2 | |
-| Interaction completeness | 0–2 | |
+| Interaction completeness | 0–2 | 진입·뒤로·닫기 경로 포함 |
 | Appearance/accessibility | 0–2 | |
 | Material/elevation/motion | 0–2 | |
 | Product invariants | 0–2 | |

@@ -27,7 +27,6 @@ git rev-parse --show-toplevel
 | `<repo-root>/runbook/swift-ui-mockup.md` | Swift 1:1 목업·상태별 렌더·갤러리 실행 절차. 로컬 `picky-swift-ui-mockup` 스킬을 함께 사용 |
 | `<repo-root>/docs/render-gallery.md` | production gallery target 목록·지원 scene·오프스크린 제약 |
 | `<repo-root>/design/references/APPLE-HIG.md` | macOS platform behavior, accessibility, material, control 가정 확인 |
-| `<repo-root>/design/references/DESIGN-apple.md` | Apple 웹 시각 언어와 비교할 때만. 규범이 아니라 참고 자료 |
 
 ## Related engineering guidance
 

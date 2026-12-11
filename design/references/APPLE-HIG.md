@@ -1,6 +1,6 @@
 # Apple Platform Design References
 
-이 문서는 Picky 디자인 시스템을 검토할 때 우선 확인할 Apple 공식 자료를 모은 인덱스다. `DESIGN-apple.md`의 웹사이트 분석보다 공식 Human Interface Guidelines를 우선한다.
+이 문서는 Picky 디자인 시스템을 검토할 때 우선 확인할 Apple 공식 자료를 모은 인덱스다.
 
 ## Core macOS guidance
 

@@ -3,7 +3,8 @@
 //  Picky
 //
 //  Vertical rhythm policy for rendered markdown, shared by the conversation
-//  bubble and the report viewer.
+//  bubble, the report viewer, and the reading documents (`PickyReadingStyle`),
+//  which scale the bubble metrics through `PickyMarkdownRhythm`.
 //
 //  Both renderers previously used a single constant for every block
 //  transition, which made the gap between two paragraphs identical to the gap
@@ -35,6 +36,20 @@ enum PickyMarkdownBlockSpacing {
         let headingLeading: CGFloat
         let headingTrailing: CGFloat
         let embedded: CGFloat
+
+        /// Every gap multiplied by `factor` and rounded to the half point, so a surface with a larger or smaller
+        /// body keeps the bubble's proportions instead of borrowing its absolute numbers.
+        func scaled(by factor: CGFloat) -> Metrics {
+            func half(_ value: CGFloat) -> CGFloat { (value * factor * 2).rounded() / 2 }
+            return Metrics(
+                paragraph: half(paragraph), bullet: half(bullet), listLeading: half(listLeading),
+                headingLeading: half(headingLeading), headingTrailing: half(headingTrailing), embedded: half(embedded))
+        }
+
+        /// One gap for every transition: a field list that has no prose rhythm.
+        static func uniform(_ value: CGFloat) -> Metrics {
+            Metrics(paragraph: value, bullet: value, listLeading: value, headingLeading: value, headingTrailing: value, embedded: value)
+        }
     }
 
     /// Conversation bubble at 13pt body in a narrow column.

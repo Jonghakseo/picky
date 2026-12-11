@@ -271,6 +271,10 @@
     }
   },
   "followers": {
+    "hub.textBody": {
+      "light": "#131419E3",
+      "dark": "#F1F2F4E3"
+    },
     "dockShellScrim": {
       "light": "#FFFFFFF0",
       "dark": "#171918F0"

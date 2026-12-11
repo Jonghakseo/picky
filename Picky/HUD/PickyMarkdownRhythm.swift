@@ -4,9 +4,11 @@
 //
 //  The Pickle bubble's reading rhythm, the one users found easiest to read, as the source every other
 //  long markdown surface scales from its own body size: the Hub conversation, the inbox, meeting notes,
-//  the Messages panel, and the meeting card (`PickyReadingStyle`). The bubble itself reads these values
-//  (`PickyMarkdownInlineTextView`, `PickyHUDTypography.Size.heading1...3`), so changing one here changes
-//  every surface together.
+//  the Messages panel, and the meeting card (`PickyReadingStyle`). The bubble reads `lineHeightMultiple`
+//  through `PickyMarkdownInlineTextView.bubbleLineHeightMultiple`. Its type sizes stay literals in
+//  `PickyHUDTypography` (the remote PWA token extractor reads them), and a test keeps them equal to
+//  `bubbleBodySize` and `bubbleHeadingSizes`: change both together. `inlineCodeRatio` is the bubble's
+//  measured 12/13 and is not read by the bubble.
 //
 
 import CoreGraphics

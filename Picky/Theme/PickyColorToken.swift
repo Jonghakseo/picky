@@ -338,7 +338,7 @@ nonisolated extension PickyColorToken {
         .init(.hubBorder, "hub.border", .hub, .fixed(light: "#DCDFE6", dark: "#2F343B"), .border, "Hub borders"),
         .init(.hubBorderSoft, "hub.borderSoft", .hub, .fixed(light: "#EAEBF0", dark: "#272B31"), .border, "Soft Hub dividers"),
         .init(.hubTextPrimary, "hub.textPrimary", .hub, .fixed(light: "#131419", dark: "#F1F2F4"), .text(.body, in: .hub), "Hub titles and primary text"),
-        .init(.hubTextBody, "hub.textBody", .hub, .fixed(light: "#2C2E33", dark: "#D9DBDF"), .text(.body, in: .hub), "Long-form prose in Hub documents: the conversation, inbox items, and meeting notes"),
+        .init(.hubTextBody, "hub.textBody", .hub, .following(.hubTextPrimary, alpha: 0.89), .text(.body, in: .hub), "Long-form prose in Hub documents: the conversation, inbox items, and meeting notes"),
         .init(.hubTextSecondary, "hub.textSecondary", .hub, .fixed(light: "#404040", dark: "#C5C9CF"), .text(.body, in: .hub), "Hub descriptions"),
         .init(.hubTextTertiary, "hub.textTertiary", .hub, .fixed(light: "#808080", dark: "#8E949C"), .text(.quiet, in: .hub), "Hub metadata and placeholders"),
         .init(.hubMuted, "hub.muted", .hub, .fixed(light: "#8D8D97", dark: "#4B515A"), .fill, "Placeholder thumbnails and disabled fills in the Hub"),

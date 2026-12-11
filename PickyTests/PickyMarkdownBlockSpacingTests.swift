@@ -91,4 +91,19 @@ struct PickyMarkdownBlockSpacingTests {
         #expect(compact.paragraph < bubble.paragraph && bubble.paragraph < hub.paragraph)
         #expect(compact.headingLeading < bubble.headingLeading && bubble.headingLeading < hub.headingLeading)
     }
+
+    /// The bubble keeps its heading and body sizes as literals (the remote PWA token extractor reads them), and
+    /// the Hub's documents scale `PickyMarkdownRhythm`'s ladder. The two have to stay the same ladder; ratios
+    /// to the body, so the app font scale cancels out.
+    @Test func theBubbleTypographyIsTheRhythmLadder() {
+        let typography = [
+            PickyHUDTypography.Size.heading1, PickyHUDTypography.Size.heading2, PickyHUDTypography.Size.heading3,
+        ]
+        #expect(PickyMarkdownRhythm.bubbleHeadingSizes.count == typography.count)
+        for (rhythm, bubble) in zip(PickyMarkdownRhythm.bubbleHeadingSizes, typography) {
+            let rhythmRatio = rhythm / PickyMarkdownRhythm.bubbleBodySize
+            let bubbleRatio = bubble / PickyHUDTypography.Size.body
+            #expect(abs(rhythmRatio - bubbleRatio) < 0.001, "rhythm \(rhythm) vs bubble \(bubble)")
+        }
+    }
 }

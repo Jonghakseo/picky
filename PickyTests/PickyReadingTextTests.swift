@@ -127,12 +127,13 @@ struct PickyReadingTextTests {
 
         // Bold and inline code are told apart from the running text by color, not only by weight or face.
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            // RGBA: Hub prose is the Hub text color at 89% opacity (`hub.textBody` follows `hub.textPrimary`).
             func resolved(_ piece: String) throws -> [CGFloat] {
                 let color = try color(piece)
                 var components: [CGFloat] = []
                 try #require(NSAppearance(named: appearance)).performAsCurrentDrawingAppearance {
                     let rgb = color.usingColorSpace(.sRGB)
-                    components = [rgb?.redComponent ?? -1, rgb?.greenComponent ?? -1, rgb?.blueComponent ?? -1]
+                    components = [rgb?.redComponent ?? -1, rgb?.greenComponent ?? -1, rgb?.blueComponent ?? -1, rgb?.alphaComponent ?? -1]
                 }
                 return components
             }
@@ -142,6 +143,24 @@ struct PickyReadingTextTests {
         }
         #expect(try font("payments-webhook").fontDescriptor.symbolicTraits.contains(.monoSpace))
         #expect(try NSFontManager.shared.weight(of: font("배포 가능")) > NSFontManager.shared.weight(of: font("결론은")), "bold draws at the body weight")
+    }
+
+    /// Bold inside a report's rounded level-1 heading stays in the heading's rounded face and reads heavier.
+    @Test func boldInARoundedReportHeadingKeepsTheRoundedFace() throws {
+        let markdown = """
+        # **굵은 제목**
+
+        # 보통 제목
+        """
+        let text = PickyReadingDocumentBuilder.build(PickyReadingBlock.blocks(markdown: markdown), style: .report, scale: 1).text
+        let string = text.string as NSString
+        func font(_ piece: String) throws -> NSFont {
+            try #require(text.attributes(at: string.range(of: piece).location, effectiveRange: nil)[.font] as? NSFont)
+        }
+        let bold = try font("굵은 제목"), plain = try font("보통 제목")
+        #expect(plain.fontName.localizedCaseInsensitiveContains("Rounded"), "plain heading \(plain.fontName)")
+        #expect(bold.fontName.localizedCaseInsensitiveContains("Rounded"), "bold heading \(bold.fontName)")
+        #expect(NSFontManager.shared.weight(of: bold) > NSFontManager.shared.weight(of: plain))
     }
 
     /// Lines drawn at the bubble's pitch must not collapse the code boxes and tables that share the text.

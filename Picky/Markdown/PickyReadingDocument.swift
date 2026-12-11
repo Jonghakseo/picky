@@ -399,6 +399,11 @@ enum PickyReadingDocumentBuilder {
                         base = traited
                     } else {
                         base = .systemFont(ofSize: font.pointSize, weight: .bold)
+                        // Keep the rounded face of the report's level-1 headings.
+                        if font.fontName.range(of: "Rounded", options: .caseInsensitive) != nil,
+                           let rounded = base.fontDescriptor.withDesign(.rounded) {
+                            base = NSFont(descriptor: rounded, size: font.pointSize) ?? base
+                        }
                     }
                     runColor = NSColor(style.emphasisColor)
                 }

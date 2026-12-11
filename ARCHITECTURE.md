@@ -1,6 +1,6 @@
 # Picky Current Architecture
 
-_Last updated: 2026-11-04_
+_Last updated: 2026-12-11_
 
 ## 1. Product shape
 
@@ -31,7 +31,7 @@ Pi interprets intent and chooses skills, extensions, MCPs, and tools.
 ```text
 Picky.app (SwiftUI/AppKit)
   - menu bar app, push-to-talk, context capture, HUD, settings
-  - WebSocket client + Host launcher
+  - WebSocket client + Host launcher (or attaches to a background Host)
         |
         | local WebSocket protocol, default 127.0.0.1:17631
         v
@@ -51,7 +51,7 @@ local Pi environment
   - ~/.pi/agent settings, skills, extensions, MCP bridge, tools, memory
 ```
 
-`picky-agentd` runs under the Host, which `Picky.app` launches. The Host owns the fixed port. The primary daemon owns the main agent and its Task service. Each Task runs in a Picky-owned RPC worker using the bundled Pi CLI; it is not a Pickle or a separate daemon. Each manual Pickle can additionally run in its own child daemon bound to the Pickle's cwd. The Host decides which daemon owns each session and sends every command to it (`agentd/src/host/session-directory.ts`, `command-routing.ts`); see `docs/per-pickle-daemon-topology.md`. The Host writes connection info with its own endpoint under Picky app support (`agentd/src/host/connection-file.ts`) so Pi extensions and the CLI can discover it; a primary no Host started writes it itself.
+`picky-agentd` runs under the Host, which runs in one of two lifetimes ([Host background mode](docs/host-background-mode.md)). In `appChild` the Host is the app's child and ends with the app. In `background`, the default for an installed release build, the LaunchAgent `com.jonghakseo.picky.host` runs it and the app attaches to it; Pickles, the main agent, and Tasks keep running after the app quits. The Host owns the fixed port. The primary daemon owns the main agent and its Task service. Each Task runs in a Picky-owned RPC worker using the bundled Pi CLI; it is not a Pickle or a separate daemon. Each manual Pickle can additionally run in its own child daemon bound to the Pickle's cwd. The Host decides which daemon owns each session and sends every command to it (`agentd/src/host/session-directory.ts`, `command-routing.ts`); see `docs/per-pickle-daemon-topology.md`. The Host writes connection info with its own endpoint under Picky app support (`agentd/src/host/connection-file.ts`) so Pi extensions and the CLI can discover it; a primary no Host started writes it itself.
 
 ### Optional remote control surface
 
@@ -63,7 +63,7 @@ Phone PWA
        -> Picky.app remote hub: app-owned actions and desktop metadata
 ```
 
-The app starts the gateway only when remote access is enabled. The gateway serves the PWA, authenticates paired devices, routes commands, and publishes session updates. It is the network-facing boundary, not the owner of agent execution. The app still owns daemon lifecycle and desktop integration; Pi still interprets requests and performs work.
+The gateway runs only when remote access is enabled. With a background Host (the release default) the Host starts the gateway and the temporary Cloudflare tunnel, so Pickles and the main conversation stay reachable from the phone after the app quits; with an `appChild` Host the app starts them. Only app-owned actions such as dictation and pairing wait for the app. The gateway serves the PWA, authenticates paired devices, routes commands, and publishes session updates. It is the network-facing boundary, not the owner of agent execution. The Host owns daemon lifecycle and the app owns desktop integration; Pi still interprets requests and performs work.
 
 Remote access is optional. Turning it off leaves local Picky use intact. The PWA and gateway ship with the Mac app rather than as an independently operated web service. Product decisions and detailed contracts live in [the remote plan](docs/remote-pwa-plan.md) and [implementation guide](docs/remote-pwa-implementation.md).
 
@@ -94,7 +94,7 @@ The Worker runs at `https://api.picky.day` with Google sign-in and self-service 
 ### Phone interaction
 
 - The gateway reads session projections from the owning daemons and routes session commands back to them. The PWA renders that state rather than maintaining a second authoritative session store.
-- App-owned actions, including Pickle creation, main-agent input, archive, and dictation, pass through the remote hub. Unread is a session field the owning daemon keeps, so the phone reads and clears it there. Creating a Pickle uses the Mac's existing child-daemon lifecycle.
+- While the app is connected, app-owned actions, including Pickle creation, main-agent input, archive, and dictation, pass through the remote hub. With the app closed, a gateway the background Host started sends main-agent input through the Host to the primary daemon, and dictation waits for the app. Unread is a session field the owning daemon keeps, so the phone reads and clears it there. Either way the Host creates the new Pickle's child daemon (`agentd/src/host/pickle-creator.ts`); see [the remote implementation guide](docs/remote-pwa-implementation.md) section 2.5.
 - Remote input does not implicitly capture the Mac screen, select a Mac conversation, speak a reply, show a cursor bubble, or open a system permission prompt. These desktop effects are separate from controlling the session.
 - The phone follows the same meaning for session status, questions, follow-up, steering, and stopping, with touch controls in place of desktop interactions. Screen capture and the embedded terminal remain Mac surfaces.
 
@@ -130,7 +130,7 @@ Picky/
     Picky*Protocol.swift                 projection, async task, package, MCP, CLI, narration, settings
 
   App/
-    MenuBarPanelManager.swift            menu bar panel lifecycle
+    PickyStatusItemController.swift      menu bar status item and menu (the Hub window replaced the old panel)
     PickyAnalytics.swift                 local logging/analytics shim
     PickyExtensionInstaller.swift        opt-in bundled Pi extension installer
     PickySkillInstaller.swift            opt-in bundled Picky skill installer
@@ -197,7 +197,7 @@ Picky/
     OverlayWindowManager.swift           multi-display overlay lifecycle
     BlueCursorView.swift                 cursor/bubble SwiftUI rendering
     BubbleLayout.swift                   pure bubble layout calculations
-    CompanionResponseOverlay.swift       transient response overlay
+    PickyCursorResponseBubbleView.swift  reply card that follows the cursor
     Pointer/                             pointer overlay coordinate validation/resolution
 
   Sessions/
@@ -220,7 +220,7 @@ agentd/src/
   server.ts                             WebSocket transport + command dispatch
   protocol.ts                           zod protocol schemas and shared types
   auth.ts                               local auth/token helpers
-  connection-info-store.ts              daemon discovery file
+  connection-info-store.ts              discovery file of a primary no Host started (host/connection-file.ts writes it otherwise)
   debug-cli.ts                          local input-state inspection and explicit debug controls
   session-supervisor.ts                 app-facing session facade
   session-store.ts                      persisted session metadata
@@ -245,7 +245,19 @@ agentd/src/
     extension-ui-request-mapper.ts      pure request mapping
     pickle-terminal-waiter.ts           CLI --wait replies from projection commits
 
-  features/                             schema/handler slices and narrow service ports
+  host/                                 the Host process (no Pi SDK)
+    main.ts, supervisor.ts, adoption.ts  starting, recording, and adopting the primary and Pickle children
+    session-directory.ts, command-routing.ts  which daemon owns a session, and where each command goes
+    child-lifecycle.ts, pickle-creator.ts  Pickle child lifecycle, creation, and idle release
+    connection-file.ts                  agentd-connection.json with the Host's endpoint
+    lifetime.ts, lifecycle-protocol.ts  app and background lifetimes, hostStatus/stopHost/retireHost
+    picky-db.ts                         the Host's SQLite file: inbox, alarms, Vault, meetings
+    inbox-*, alarm-*, vault-*, meeting-*  Host-owned services on picky.db
+    dock-layout-*, pickle-folders-*     dock layout and Pickle folders, applied by the Host
+    repository/                         git queries for the review window, HUD chip, and PR badge
+    remote-access/                      gateway and tunnel a background Host starts
+
+  features/                             schema/handler slices and narrow service ports (examples; more in AGENTS.md index)
     settings/, package/, pi-oauth/, hub/  original Hub-side pilot slices
     main-tasks/, usage-limits/           Task controls/settings and provider usage-limit requests
     core-settings/                       settings the primary daemon owns (docs/multi-platform-plan.md 5.3)
@@ -370,7 +382,7 @@ Runtime smoke for a packaged app requires explicit user permission to launch or 
 PICKY_AGENTD_RUNTIME=mock PICKY_AGENTD_ROOT="$PWD/agentd" build/package/export/Picky.app/Contents/MacOS/Picky
 ```
 
-Expected: `picky-host listening on 127.0.0.1:17631`, then the primary's `picky-agentd listening on 127.0.0.1:<random port>`; quitting the app closes the Host, its daemons, and the port.
+Expected: `picky-host listening on 127.0.0.1:17631`, then the primary's `picky-agentd listening on 127.0.0.1:<random port>`; quitting the app closes the Host, its daemons, and the port. That holds because `PICKY_AGENTD_ROOT` makes this a development run, where the Host is the app's child. A release build in background mode (the default, [docs/host-background-mode.md](docs/host-background-mode.md)) leaves the Host, its daemons, and the port up after the app quits; **Quit and Stop Background Work** stops them.
 
 ## 11. Maintenance and refactoring rules
 

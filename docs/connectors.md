@@ -1,10 +1,10 @@
 # 서비스 연결 (Notion, Google Workspace, Gmail)
 
-_마지막 수정: 2026-11-07 (Gmail을 사용자 자신의 OAuth 클라이언트로 쓰는 별도 커넥터로 분리)_
+_마지막 수정: 2026-12-11 (GitHub와 Vault 상태 갱신. 예약 작업 worker의 Gmail 읽기 도구는 2026-12-05)_
 
-GitHub 카드는 기획 단계다: [GitHub 연결과 PR 지켜보기 기획서](github-connector-plan.md).
+GitHub 연결은 1단계와 2단계를 구현했다(`agentd/src/runtime/picky-github-extension.ts`). 결정과 남은 범위는 [GitHub 연결과 PR 지켜보기 기획서](github-connector-plan.md)에 있다.
 
-사용자가 고른 임의의 서비스의 인증 정보를 보관하고 에이전트가 값을 받지 않고 쓰게 하는 Vault도 기획 단계다: [Vault (인증 정보) 기획서](vault-plan.md). 그 문서 3.2절이 이 문서의 토큰 저장과 `getConnectorAccess`에서 먼저 막을 곳을 적는다.
+사용자가 고른 임의의 서비스의 인증 정보를 보관하고 에이전트가 값을 받지 않고 쓰게 하는 Vault는 구현됐다: [Vault (인증 정보) 기획서](vault-plan.md), [Vault 구현 문서](vault-implementation.md). 그 문서 3.2절이 이 문서의 토큰 저장과 `getConnectorAccess`에서 먼저 막을 곳을 적는다.
 
 Hub > 통합 페이지의 "서비스" 카드가 쓰는 연결이다(같은 페이지 아래에 MCP 서버 목록이 있고, Notion 서버는 카드가 관리하므로 그 목록에서 뺀다). 사용자는 [연결]을 누르고 브라우저에서 로그인만 한다. 에이전트가 두 서비스를 쓰는 길은 다르다.
 

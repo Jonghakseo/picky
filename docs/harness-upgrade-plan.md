@@ -1,6 +1,6 @@
 # Picky 하네스 고도화 전략: 일정 엔진, 트리거, 작업 보드, Recall
 
-_상태: 설계(제안) · 작성일: 2026-11-04 · 코드 조사 기준: `main` `1d9da8b08`_
+_상태: 설계(제안). 일부 구현: 4.5 A2(U1~U6), 5.3.1, 5.7 절 끝의 필수 Cron · 작성일: 2026-11-04 · 코드 조사 기준: `main` `1d9da8b08`_
 
 사용자가 요청한 네 가지를 하나의 전략으로 묶는다.
 
@@ -182,9 +182,9 @@ Host에 시계 서비스 하나를 둔다(`host/clock/`).
 
 ### 4.5 Host를 앱과 따로 켜 두기
 
-> 진행 상태(2026-12): 구현 계약과 단위별 상태는 [Host 백그라운드 모드](./host-background-mode.md)에 있다. U1(agentd 코어: `PICKY_HOST_LIFETIME=background`, Host 토큰과 빌드 ID, Host 하나만, 같은 빌드 이어받기, 데몬의 고아 규칙, Host가 만드는 PATH와 실행 환경, Host가 쓰는 로그, 버전과 상관없는 생명주기 명령)이 구현됐다. 백그라운드 모드는 U5 전까지 기본 꺼짐이다. 아래 "이어받기는 부모 PID 대신 Host의 버전과 실행 기록으로 판단한다"는 빌드 ID 완전 일치와 `hello.instance` 일치로 구현했다.
+> 진행 상태(2026-12): 구현 계약과 단위별 상태는 [Host 백그라운드 모드](./host-background-mode.md)에 있다. U1(agentd 코어: `PICKY_HOST_LIFETIME=background`, Host 토큰과 빌드 ID, Host 하나만, 같은 빌드 이어받기, 데몬의 고아 규칙, Host가 만드는 PATH와 실행 환경, Host가 쓰는 로그, 버전과 상관없는 생명주기 명령)부터 U6(Host가 띄우는 원격 게이트웨이)까지 구현됐다. 백그라운드 모드는 설치된 릴리즈 빌드에서 U5부터 기본 켜짐이고(결정 D6), 개발 빌드는 기본 꺼짐이다. 아래 "이어받기는 부모 PID 대신 Host의 버전과 실행 기록으로 판단한다"는 빌드 ID 완전 일치와 `hello.instance` 일치로 구현했다.
 
-지금 Host는 앱이 띄우고 앱과 함께 끝난다. 부모 프로세스 감시(`agentd/src/parent-watchdog.ts`)가 앱 종료를 보고 Host를 내리고, 새로 뜬 앱의 Host는 이전 Host가 띄운 데몬을 이어받지 않는다(`host/adoption.ts`의 `other-app`). 그래서 앱이 다시 시작되면(업데이트 포함) 실행 중이던 Pickle은 막힘으로 남고, 사용자가 메시지를 보내야 이어진다(`session-store.ts`의 `ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY`).
+(작성 당시) 지금 Host는 앱이 띄우고 앱과 함께 끝난다. 부모 프로세스 감시(`agentd/src/parent-watchdog.ts`)가 앱 종료를 보고 Host를 내리고, 새로 뜬 앱의 Host는 이전 Host가 띄운 데몬을 이어받지 않는다(`host/adoption.ts`의 `other-app`). 그래서 앱이 다시 시작되면(업데이트 포함) 실행 중이던 Pickle은 막힘으로 남고, 사용자가 메시지를 보내야 이어진다(`session-store.ts`의 `ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY`).
 
 Cron을 Host 안으로 옮기면 이 수명이 예약에도 걸린다. 사용자 가이드는 지금 "예약은 Picky를 닫아도 유지되고 Mac의 백그라운드 서비스가 실행해요"라고 약속한다(`docs/guides/ko/scheduled-jobs.md`). 이 약속을 지키려면 Host가 앱 없이 돌아야 한다. 2026-11-04 사용자도 이 방향을 정했다. Host를 앱과 따로 켜 두면 나중에 Host를 클라우드나 사용자가 고른 환경으로 옮겨 원격으로만 동작하는 구성도 할 수 있다는 이유다.
 

@@ -104,8 +104,8 @@ GTM에 태그를 추가하는 일은 사이트 코드를 고치지 않아도 수
 1. en(`src/content/docs/blog/<slug>.mdx`)과 ko(`src/content/docs/ko/blog/<slug>.mdx`)를 함께 쓰고 `draft: true`로 둔다. `pnpm dev`에서만 보이고 운영 빌드에서는 빠진다.
 2. 다른 제품에 관한 문장은 그 제품의 공식 문서나 직접 찍은 화면으로 확인하고, 문서는 글 끝 출처 목록에 남긴다. 확인한 날짜는 frontmatter `lastUpdated`와 캡처의 `capturedOn`에 쓰고 본문에는 쓰지 않는다. 비교 글의 관점과 금지 표현은 picky-blog 스킬을 따른다.
 3. Picky에 관한 문장은 사용 설명서와 [UX Writing Guide](../design/UX_WRITING.md)가 허용하는 범위만 쓴다. 버튼·메뉴 이름은 `Localizable.xcstrings`와 맞춘다.
-4. 사용자가 검토를 마치고 `촬영 필요` 자리를 모두 채우면 두 파일에서 `draft`를 지운다. 첫 글이면 `blog/index.mdx` 두 개에서도 지운다. 랜딩 상단·하단 메뉴와 사이드바의 블로그 링크는 이때 운영 빌드에 나타난다(`src/blog-status.mjs`). 그다음 2절 절차대로 점검하고 배포한다.
-5. 공개 배포 뒤 새 글 URL을 [리치 결과 테스트](https://search.google.com/test/rich-results)에 넣어 BlogPosting, BreadcrumbList, FAQPage가 오류 없이 읽히는지 본다. 그다음 Search Console URL 검사에서 색인 생성을 요청한다. 첫 공개 때는 RSS(`/blog/rss.xml`, `/ko/blog/rss.xml`)가 200으로 열리는지도 5절 명령에 더해 확인한다.
+4. 사용자가 검토를 마치고 `촬영 필요` 자리를 모두 채우면 그 글의 en·ko 두 파일에서 `draft`를 지운다. 블로그는 2026-10-28에 공개됐으므로 `blog/index.mdx`는 건드리지 않는다. index를 다시 `draft`로 두면 `src/blog-status.mjs`가 운영 빌드에서 랜딩 메뉴와 사이드바의 블로그 링크를 숨긴다. 그다음 2절 절차대로 점검하고 배포한다.
+5. 공개 배포 뒤 새 글 URL을 [리치 결과 테스트](https://search.google.com/test/rich-results)에 넣어 BlogPosting, BreadcrumbList, FAQPage가 오류 없이 읽히는지 본다. 그다음 Search Console URL 검사에서 색인 생성을 요청한다. RSS(`/blog/rss.xml`, `/ko/blog/rss.xml`)에 새 글이 들어갔는지도 본다.
 6. 비교 글은 월 1회 정기 점검(6절) 때 출처를 다시 확인한다. 상대 제품 기능이 바뀌었으면 본문과 `lastUpdated`를 고친다.
 
 ### 3.7 페이지 이동·삭제

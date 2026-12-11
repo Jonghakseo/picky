@@ -141,7 +141,7 @@
 - [x] `docs/i18n-remediation-plan.md` 현행화 `d20ca4d4f`
 
 **성능**
-- [ ] 완료된 Pickle 자식 데몬의 RSS를 측정하고, 유휴 자식을 내리는 정책을 검토
+- [x] 완료된 Pickle 자식 데몬의 RSS를 측정하고, 유휴 자식을 내리는 정책을 검토 `70db3ade` (유휴 child 125~205MB, 턴 뒤 10분·보기만 했으면 3분 뒤 스스로 내려감, [per-pickle-daemon-topology.md "Idle children sleep"](per-pickle-daemon-topology.md#idle-children-sleep))
 - [x] 툴 이미지 버블 body에서 파일 `stat` 제거 `ad3ac14fa`
 - [x] 첨부 썸네일 캐시 상한 `ad3ac14fa` (NSCache 64개)
 - [x] 로그 파일 핸들 유지, 자식 stdout 줄 단위 Task 생성 제거 `601f3fca3`

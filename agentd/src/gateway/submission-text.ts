@@ -1,6 +1,6 @@
 /**
- * TypeScript port of `PickyConversationComposerView.submissionText`
- * (`Picky/HUD/Conversation/PickyConversationComposerView+Policy.swift`).
+ * TypeScript port of `PickyComposerPolicy.submissionText`
+ * (`Picky/HUD/Conversation/PickyComposerPolicy.swift`).
  *
  * The phone's uploads land on the Mac as files, so a message with attachments
  * is the draft followed by their paths. A draft starting with `!` is the

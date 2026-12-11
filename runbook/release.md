@@ -239,5 +239,5 @@ curl -fsSL https://dl.picky.day/appcast.xml | grep -c "<sparkle:version>"
 - **설치 게이트**: Sparkle 바이너리 배포본에는 명령줄 업데이터가 없어서, 앱의 `Package.resolved`에 고정된 Sparkle 태그(커밋까지 확인)로 `sparkle-cli`를 한 번 빌드해 `~/Library/Caches/Picky/sparkle-cli/<버전>/`에 캐시한다. 기준 앱은 `https://dl.picky.day/appcast.xml`에서 같은 채널의, 새 build보다 낮은 최신 항목이다. 임시 폴더의 앱 사본만 바꾸고, Sparkle이 남기는 `SULastCheckTime`은 원래 값으로 되돌린다.
 - **동시 실행 금지**: 스크립트가 `$TMPDIR/picky-release-local.lock`으로 막는다. appcast는 통째로 읽고 다시 쓰므로 두 릴리즈가 겹치면 한쪽 항목이 사라진다.
 - **롤백·회수**: 문제 릴리즈의 appcast 항목 제거와 핫픽스 절차는 `runbook/rollback.md`를 따른다.
-- **alpha 채널은 Sparkle 비활성**: `AppBundleConfiguration.swift`에서 `releaseChannel == "alpha"`면 `SPUUpdater` 시작 자체를 안 함(sideload 전용).
+- **alpha 채널은 Sparkle 비활성**: `Picky/Updates/PickyUpdaterController.swift`가 `releaseChannel == "alpha"`면 `SPUUpdater` 시작 자체를 안 함(sideload 전용). 채널 값은 `AppBundleConfiguration.swift`가 읽는다.
 - **서명 키**: public 키는 `Picky/Info.plist#SUPublicEDKey`, private 키 정본은 릴리즈 Mac의 login Keychain(계정 `ed25519`)이다. `PICKY_SPARKLE_ED_PRIVATE_KEY`는 옛 CI에 저장했던 사본이며 현재 파이프라인의 입력이나 검증된 복구 수단으로 간주하지 않는다. 평소 진단에서 키 파일을 만들거나 새 키를 생성하지 않는다. 확인·이전 절차는 `docs/auto-update.md`를 따른다.

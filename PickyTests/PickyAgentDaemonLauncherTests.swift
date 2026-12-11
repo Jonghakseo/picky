@@ -1493,7 +1493,7 @@ struct PickyAgentDaemonLauncherTests {
         launcher.start()
 
         if case .failedToStart(let message) = launcher.state {
-            #expect(message == "PICKY_NODE_PATH=\(missingNode.path) is not executable. Unset the variable or point it to a Node 22.x binary.")
+            #expect(message == "PICKY_NODE_PATH=\(missingNode.path) is not executable. Unset the variable or point it to a Node 22.19.0 or newer binary.")
         } else {
             Issue.record("Expected friendly failedToStart state")
         }

@@ -591,7 +591,8 @@ function MainRows({ main, send, actions, now, onReuseText }: MessageListProps & 
     rows.push(
       <QuestionBubble
         key={`question-${request.id}`}
-        request={withoutMacOnlyChoices(request)}
+        // Picky's own confirmations read in the catalog's words, as in a Pickle's room.
+        request={withoutMacOnlyChoices(localizedForDisplay(request))}
         active
         onAnswer={(value) => send({ type: "main.answer", requestId: request.id, value })}
         onOpenExternal={actions.openExternal}

@@ -122,11 +122,18 @@ describe("the lockout table's size", () => {
     expect(tracker.size).toBe(1);
   });
 
+  it("counts each Tailscale (private) IPv6 address on its own, so one tailnet device cannot lock out the rest", () => {
+    const tracker = new LockoutTracker(() => 0);
+    for (let attempt = 0; attempt < LOCKOUT_THRESHOLD; attempt += 1) tracker.recordFailure("fd7a:115c:a1e0::1");
+    expect(tracker.isBlocked("fd7a:115c:a1e0::1")).toBe(true);
+    expect(tracker.isBlocked("fd7a:115c:a1e0::2")).toBe(false);
+  });
+
   it("keys IPv4, IPv4-mapped, and unparsable text as they are", () => {
     expect(lockoutKey("203.0.113.5")).toBe("203.0.113.5");
     expect(lockoutKey("::ffff:203.0.113.5")).toBe("203.0.113.5");
     expect(lockoutKey("[2001:db8::1]")).toBe("2001:db8:0:0::/64");
-    expect(lockoutKey("fe80::1%en0")).toBe("fe80:0:0:0::/64");
+    expect(lockoutKey("fe80::1%en0")).toBe("fe80:0:0:0:0:0:0:1");
     expect(lockoutKey("unknown")).toBe("unknown");
     expect(lockoutKey("1:2:3")).toBe("1:2:3");
   });

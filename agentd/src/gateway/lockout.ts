@@ -7,12 +7,13 @@
  * counts once per window, because a phone that sends the same stale cookie
  * again is not guessing anything new.
  *
- * An IPv6 client counts by its /64: one home network or phone gets a whole /64,
- * so counting single addresses would let it pick a fresh one per guess.
+ * A public IPv6 client counts by its /64: one home network or phone gets a whole
+ * /64, so counting single addresses would let it pick a fresh one per guess
+ * (private and link-local addresses count whole, see `lockoutKey`).
  *
  * Behind a public tunnel anyone can add entries, so the table is bounded: entries
- * with nothing left to count are swept (on each new address and by the gateway's
- * maintenance), and past `LOCKOUT_MAX_ENTRIES` the least recently failed address
+ * with nothing left to count are swept (when a new address finds the table full,
+ * and by the gateway's maintenance), and past `LOCKOUT_MAX_ENTRIES` the least recently failed address
  * that is not blocked makes room. A block in force is never dropped to make room;
  * when every entry is a block, a new address goes uncounted until one lifts.
  */
@@ -140,8 +141,10 @@ function isStale(state: IpState, now: number): boolean {
 }
 
 /**
- * What the table counts by: an IPv4 address as it is (an IPv4-mapped IPv6 address too), an IPv6 address by its first
- * 64 bits, written `a:b:c:d::/64`. Anything that does not parse is counted as the text it is.
+ * What the table counts by: an IPv4 address as it is (an IPv4-mapped IPv6 address too), a public IPv6 address by its
+ * first 64 bits, written `a:b:c:d::/64`. A private (ULA, `fc00::/7`) or link-local (`fe80::/10`) IPv6 address counts
+ * whole: Tailscale gives every node of a tailnet an address in one `fd7a:115c:a1e0::/48`, so grouping it by /64 would let
+ * one device's failures lock every device in the tailnet out. Anything that does not parse is counted as the text it is.
  */
 export function lockoutKey(ip: string): string {
   const address = ip.trim().replace(/^\[|\]$/g, "").split("%")[0]!.toLowerCase();
@@ -149,7 +152,10 @@ export function lockoutKey(ip: string): string {
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(address);
   if (mapped) return mapped[1]!;
   const groups = ipv6Groups(address);
-  return groups ? `${groups.slice(0, 4).join(":")}::/64` : address;
+  if (!groups) return address;
+  const first = parseInt(groups[0]!, 16);
+  const privateOrLinkLocal = (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80;
+  return privateOrLinkLocal ? groups.join(":") : `${groups.slice(0, 4).join(":")}::/64`;
 }
 
 /** The eight groups of an IPv6 address without leading zeros, or undefined when it is not one. */

@@ -20,8 +20,10 @@ describe("moving between rooms with Option-arrows", () => {
 });
 
 describe("one column or the list beside the room", () => {
-  /** A window filling its screen, as an installed app or a phone browser is. */
-  const device = (width: number, height: number) => ({ viewportWidth: width, screenWidth: width, screenHeight: height });
+  /** A touch device whose window fills its screen, as an installed app or a phone browser does. */
+  const device = (width: number, height: number) => ({ viewportWidth: width, screenWidth: width, screenHeight: height, finePointer: false });
+  /** A browser on a computer, with a mouse or trackpad. */
+  const computer = (viewportWidth: number, screenWidth: number, screenHeight: number) => ({ viewportWidth, screenWidth, screenHeight, finePointer: true });
 
   it("keeps one column on a phone, upright or turned sideways", () => {
     expect(isWideLayout(device(390, 844))).toBe(false);
@@ -40,13 +42,18 @@ describe("one column or the list beside the room", () => {
 
   it("splits a tablet and a laptop browser window, even a short one", () => {
     expect(isWideLayout(device(1024, 768))).toBe(true);
-    expect(isWideLayout({ viewportWidth: 1280, screenWidth: 1440, screenHeight: 900 })).toBe(true);
-    expect(isWideLayout({ viewportWidth: 1100, screenWidth: 1440, screenHeight: 900 })).toBe(true);
+    expect(isWideLayout(computer(1280, 1440, 900))).toBe(true);
+    expect(isWideLayout(computer(1100, 1440, 900))).toBe(true);
+  });
+
+  it("splits a computer whose display scaling makes the screen small in CSS px", () => {
+    // 1280x800 at 150%: the short side reads 533.
+    expect(isWideLayout(computer(853, 853, 533))).toBe(true);
   });
 
   it("keeps one column in a browser window too narrow for the list and a room", () => {
-    expect(isWideLayout({ viewportWidth: 640, screenWidth: 1440, screenHeight: 900 })).toBe(false);
+    expect(isWideLayout(computer(640, 1440, 900))).toBe(false);
     // iPad Split View: a third of the screen.
-    expect(isWideLayout({ viewportWidth: 320, screenWidth: 1024, screenHeight: 1366 })).toBe(false);
+    expect(isWideLayout({ viewportWidth: 320, screenWidth: 1024, screenHeight: 1366, finePointer: false })).toBe(false);
   });
 });

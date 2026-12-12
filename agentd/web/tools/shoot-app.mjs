@@ -142,6 +142,7 @@ const SHOTS = [
     steps: [{ wait: 300 }, { type: [".composer-editor", "보관 정책은 그대로 두고\n오래된 항목만 먼저 정리해 줘\n끝나면 요약해 줘"] }, { wait: 200 }],
   },
   { name: "room-code-block", url: "/room/s-archive?demo=1", steps: [{ wait: 300 }, { scrollTo: ".md pre" }] },
+  { name: "room-mermaid-fallback", url: "/room/s-i18n?demo=1", steps: [{ wait: 600 }] },
   { name: "room-list-push-prompt", url: "/?demo=1&state=pushPrompt" },
   { name: "room-list-install-prompt", url: "/?demo=1&state=ios" },
   // Layout sizes (app/layout.ts): a phone turned sideways keeps one column; an unfolded

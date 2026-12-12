@@ -521,6 +521,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       {rewindOpen ? (
         <RewindSheet
           sessionId={roomId}
+          picky={isMain}
           session={vm.session}
           actions={actions}
           onDismiss={() => setRewindOpen(false)}

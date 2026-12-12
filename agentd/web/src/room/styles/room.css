@@ -574,18 +574,23 @@
   text-overflow: ellipsis;
 }
 
-/* Link-sized like a bubble's Copy; the tap target grows to 44pt around it. */
+/* Link-sized like a bubble's Copy; the tap target grows to 44pt around it.
+ * Upward it stops at the block's own edge (the bar's 4px padding and the
+ * block's 8px margin), so it never takes taps from the paragraph above; the
+ * rest of the 44pt reaches down over the first line of code, which has
+ * nothing to tap: 12 + 14 + 18 = 44. */
 .md-code-copy {
   position: relative;
   flex: none;
   font: var(--hud-type-status-medium);
+  line-height: 14px;
   color: var(--ds-color-accent-text);
 }
 
 .md-code-copy::after {
   content: "";
   position: absolute;
-  inset: -15px -12px;
+  inset: -12px -12px -18px;
 }
 
 .md pre {

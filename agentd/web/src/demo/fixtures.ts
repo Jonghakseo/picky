@@ -533,7 +533,16 @@ const archivedCompleted = session({
   lastSummary: "중복 키 18개 합침",
   archived: true,
   archivedAt: at(2_800),
-  messages: [message({ id: "i1", kind: "agent_text", text: "중복 키 18개를 합치고 사용되지 않는 키 6개를 지웠어요.", createdAt: at(2_900) })],
+  messages: [
+    message({ id: "i1", kind: "agent_text", text: "중복 키 18개를 합치고 사용되지 않는 키 6개를 지웠어요.", createdAt: at(2_910) }),
+    // A pie chart is not a kind the phone draws, so its source shows as a framed code block.
+    message({
+      id: "i2",
+      kind: "agent_text",
+      text: "남은 키를 화면별로 나누면 이래요.\n\n\`\`\`mermaid\npie title 화면별 키\n  \"HUD\": 412\n  \"Hub\": 268\n  \"폰\": 101\n\`\`\`",
+      createdAt: at(2_900),
+    }),
+  ],
 });
 
 export const demoSessions: PickyAgentSession[] = [

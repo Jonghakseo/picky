@@ -42,6 +42,8 @@ const PAGES = [
   "/room/s-queue-migration?demo=1",
   "/room/s-release?demo=1",
   "/room/main?demo=1",
+  // A diagram the phone cannot draw: its source block and copy button.
+  "/room/s-i18n?demo=1",
 ];
 
 const MIME = {

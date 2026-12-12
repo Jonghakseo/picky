@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { PushEnvironment } from "./push-policy";
+import { turnOnPush } from "./push";
 import { pushPrompt, readPushPromptDismissed, rememberPushPromptDismissed } from "./push-prompt";
+import type { Transport } from "./transport";
 
 /** An Android Chrome over https with push set up on the Mac and the permission not asked yet. */
 const ready: PushEnvironment = {
@@ -74,5 +76,29 @@ describe("the room list's notification card", () => {
     };
     expect(() => rememberPushPromptDismissed(broken)).not.toThrow();
     expect(readPushPromptDismissed(broken)).toBe(false);
+  });
+});
+
+describe("turning notifications on spends the card's offer", () => {
+  const memory = () => {
+    const values = new Map<string, string>();
+    return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value) };
+  };
+  const transport = {} as Transport;
+
+  it("keeps the card away after notifications were turned on and then off in settings", async () => {
+    const storage = memory();
+    const result = await turnOnPush(transport, "key", false, { enable: async () => "enabled", storage });
+    expect(result.enabled).toBe(true);
+    // Turned off later: no subscription any more, and the card must not offer again.
+    expect(pushPrompt({ environment: ready, subscribed: false, dismissed: readPushPromptDismissed(storage) })).toBe("hidden");
+  });
+
+  it("leaves the offer when turning on did not work", async () => {
+    for (const outcome of ["dismissed", "failed"] as const) {
+      const storage = memory();
+      await turnOnPush(transport, "key", false, { enable: async () => outcome, storage });
+      expect(readPushPromptDismissed(storage)).toBe(false);
+    }
   });
 });

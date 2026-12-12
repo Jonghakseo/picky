@@ -5,6 +5,7 @@ sources, and the committed tokens.css), changes a Swift source the way a Mac des
 reads what the guard reports.
 """
 
+import re
 import shutil
 import subprocess
 import sys
@@ -43,11 +44,12 @@ class ExtractWebTokensTests(unittest.TestCase):
             check=False,
         )
 
-    def edit(self, relative: str, old: str, new: str) -> None:
+    def edit(self, relative: str, pattern: str, replacement: str) -> None:
+        """Rewrite the first match of a shape (not a current value), so a Mac design change keeps this test valid."""
         path = self.root / relative
-        text = path.read_text()
-        self.assertIn(old, text)
-        path.write_text(text.replace(old, new, 1))
+        text, count = re.subn(pattern, replacement, path.read_text(), count=1)
+        self.assertEqual(count, 1, pattern)
+        path.write_text(text)
 
     def test_committed_tokens_match_the_swift_sources(self) -> None:
         result = self.run_script("--check")
@@ -57,8 +59,8 @@ class ExtractWebTokensTests(unittest.TestCase):
     def test_a_changed_swift_color_fails_the_check_and_names_the_fix(self) -> None:
         self.edit(
             "Picky/Theme/PickyColorToken.swift",
-            '.init(.accentText, "accentText", .action, .fixed(light: "#1D4ED8", dark: "#60A5FA")',
-            '.init(.accentText, "accentText", .action, .fixed(light: "#123456", dark: "#60A5FA")',
+            r'(\.init\(\.accentText,[^\n]*?\.fixed\(light: ")#[0-9A-Fa-f]{6}',
+            r"\g<1>#123456",
         )
 
         result = self.run_script("--check")
@@ -71,7 +73,7 @@ class ExtractWebTokensTests(unittest.TestCase):
         self.assertIn("+  --ds-color-user-bubble-link: #123456;", result.stderr)
 
     def test_regenerating_after_a_swift_change_makes_the_check_pass(self) -> None:
-        self.edit("Picky/DesignSystem.swift", "static let space1: CGFloat = 4", "static let space1: CGFloat = 5")
+        self.edit("Picky/DesignSystem.swift", r"static let space1: CGFloat = [\d.]+", "static let space1: CGFloat = 5")
 
         self.assertEqual(self.run_script().returncode, 0)
 
@@ -81,8 +83,8 @@ class ExtractWebTokensTests(unittest.TestCase):
     def test_a_token_without_a_css_value_fails_both_modes_and_leaves_the_file(self) -> None:
         self.edit(
             "Picky/DesignSystem.swift",
-            "static let overlayCursorBlue",
-            "static var mystery: Color { Color(nsColor: .systemRed) }\n        static let overlayCursorBlue",
+            r"(\n\s*)static let overlayCursorBlue",
+            r"\g<1>static var mystery: Color { Color(nsColor: .systemRed) }\g<0>",
         )
         before = (self.root / TOKENS).read_text()
 
@@ -93,17 +95,23 @@ class ExtractWebTokensTests(unittest.TestCase):
             self.assertIn("EXCLUDED", result.stderr)
         self.assertEqual((self.root / TOKENS).read_text(), before)
 
-    def test_a_theme_token_the_script_cannot_read_fails_the_check(self) -> None:
-        self.edit(
-            "Picky/Theme/PickyColorToken.swift",
-            ".following(.accentText), .text(.body, in: .hud)",
-            ".blended(.accentText, .surface1), .text(.body, in: .hud)",
-        )
+    def test_a_theme_default_the_script_cannot_reproduce_fails_the_check(self) -> None:
+        cases = {
+            "unknown default": (r'(\.init\(\.link, "link", \.\w+, )\.following\([^)]*\)', r"\g<1>.blended(.accentText, .surface1)"),
+            "unknown following argument": (r'(\.init\(\.link, "link", \.\w+, )\.following\([^)]*\)', r"\g<1>.following(.accentText, mix: 0.3)"),
+            "hex with alpha": (r'(\.init\(\.link, "link", \.\w+, )\.following\([^)]*\)', r'\g<1>.fixed(light: "#3B82F62E", dark: "#3B82F62E")'),
+        }
+        original = (self.root / SOURCES[1]).read_text()
+        for name, (pattern, replacement) in cases.items():
+            with self.subTest(name):
+                (self.root / SOURCES[1]).write_text(original)
+                self.edit(SOURCES[1], pattern, replacement)
 
-        result = self.run_script("--check")
+                result = self.run_script("--check")
 
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("link", result.stderr)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("link", result.stderr)
+                self.assertIn("EXCLUDED", result.stderr)
 
 
 if __name__ == "__main__":

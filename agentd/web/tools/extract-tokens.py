@@ -166,6 +166,9 @@ def theme_defaults(source: str) -> dict[str, Pair]:
     `.following(...)` forms, which take another token's value (per appearance) at an opacity."""
 
     def rgba(hex_value: str, alpha: float) -> RGBA:
+        # Swift also takes #RRGGBBAA; read only the form this script can reproduce exactly.
+        if not re.fullmatch(r"[0-9A-Fa-f]{6}", hex_value):
+            raise ValueError(f"hex {hex_value!r} is not #RRGGBB")
         return (int(hex_value[0:2], 16), int(hex_value[2:4], 16), int(hex_value[4:6], 16), round(alpha, 4))
 
     def argument(arguments: str, label: str, default: str | None = None) -> str:
@@ -198,16 +201,19 @@ def theme_defaults(source: str) -> dict[str, Pair]:
             if split:
                 following[case] = ((split.group(1), 1.0), (split.group(2), 1.0))
                 continue
-            same = re.fullmatch(r"\s*\.(\w+)\s*(?:,(.*))?", arguments)
+            # Exactly the forms PickyColorTokenDefault declares; any other argument fails.
+            same = re.fullmatch(
+                r"\s*\.(\w+)\s*(?:,\s*alpha:\s*([\d.]+)|,\s*lightAlpha:\s*([\d.]+),\s*darkAlpha:\s*([\d.]+))?\s*",
+                arguments,
+            )
             if not same:
                 raise ValueError(f"unknown following form {arguments!r}")
-            extra = same.group(2) or ""
-            if re.search(r"\blightAlpha:", extra):
-                alphas = (float(argument(extra, "lightAlpha")), float(argument(extra, "darkAlpha")))
+            token, alpha, light_alpha, dark_alpha = same.groups()
+            if light_alpha is not None:
+                alphas = (float(light_alpha), float(dark_alpha))
             else:
-                alpha = float(argument(extra, "alpha", "1"))
-                alphas = (alpha, alpha)
-            following[case] = ((same.group(1), alphas[0]), (same.group(1), alphas[1]))
+                alphas = (float(alpha or "1"),) * 2
+            following[case] = ((token, alphas[0]), (token, alphas[1]))
         except ValueError as error:
             problem(f"PickyColorToken.swift: {case} could not be read ({error})")
 
@@ -456,7 +462,7 @@ def report_unhandled(statements: list[Statement]) -> None:
     for st in statements:
         if not st.path or st.path[0] != "DS":
             continue
-        if is_color(st) or (len(st.path) == 2 and st.path[1] in SCALAR_PREFIXES) or is_excluded(st.key):
+        if (is_color(st) and len(st.path) >= 2) or (len(st.path) == 2 and st.path[1] in SCALAR_PREFIXES) or is_excluded(st.key):
             continue
         problem(f"DesignSystem.swift:{st.line} DS.{st.key} ({st.type or 'untyped'}) has no CSS form")
 

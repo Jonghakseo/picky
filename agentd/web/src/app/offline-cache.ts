@@ -84,8 +84,8 @@ export interface OfflineCache {
 }
 
 const DATABASE = "picky-offline";
-/** 2 added the `savedAt` index on `sessions`. */
-const VERSION = 2;
+/** 2 added the `savedAt` index on `sessions`; 3 removed the tool previews rooms saved before (`sessionForCache`). */
+const VERSION = 3;
 /** Single records under fixed keys: "rooms" and "main". */
 const STATE = "state";
 /** One record per Pickle room, keyed by `roomId`. */
@@ -100,13 +100,24 @@ export function openOfflineCache(factory: IDBFactory | undefined = globalThis.in
   const database = (): Promise<IDBDatabase> => {
     opened ??= new Promise<IDBDatabase>((resolve, reject) => {
       const request = factory.open(DATABASE, VERSION);
-      request.onupgradeneeded = () => {
+      request.onupgradeneeded = (event: IDBVersionChangeEvent) => {
         const db = request.result;
         if (!db.objectStoreNames.contains(STATE)) db.createObjectStore(STATE);
         const sessions = db.objectStoreNames.contains(SESSIONS)
           ? request.transaction?.objectStore(SESSIONS)
           : db.createObjectStore(SESSIONS, { keyPath: "roomId" });
         if (sessions && !sessions.indexNames.contains(SAVED_AT)) sessions.createIndex(SAVED_AT, "savedAt");
+        // Rooms saved by an earlier version kept their tools' argument and output previews: rewritten without them.
+        if (sessions && event.oldVersion > 0 && event.oldVersion < 3) {
+          const walk = sessions.openCursor();
+          walk.onsuccess = () => {
+            const cursor = walk.result;
+            if (!cursor) return;
+            const entry = cursor.value as CachedSession;
+            cursor.update({ ...entry, session: sessionForCache(entry.session) });
+            cursor.continue();
+          };
+        }
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));

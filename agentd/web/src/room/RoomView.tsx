@@ -697,6 +697,8 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       ) : null}
       {toolHistory && !isMain ? (
         <ToolHistorySheetLoader
+          // Another block (the wide drawer leaves the conversation tappable) is a new sheet: its list starts loading, nothing selected.
+          key={toolHistory.kind === "activity" ? `${toolHistory.range.start ?? ""}|${toolHistory.range.end ?? ""}` : "currentTurn"}
           sessionId={roomId}
           session={vm.session}
           request={toolHistory}

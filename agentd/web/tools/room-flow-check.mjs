@@ -305,6 +305,30 @@ async function main() {
     })()`);
     expect("closed: the sheet is gone and no tool text is in localStorage or the caches", stored.closed && !stored.local && !stored.cached, stored);
 
+    // A room an earlier version saved with its tools' previews loses them when the saved copy is opened again.
+    const upgraded = await run(`(async () => {
+      await new Promise((done) => { const drop = indexedDB.deleteDatabase("picky-offline"); drop.onsuccess = drop.onerror = drop.onblocked = done; });
+      await new Promise((done, fail) => {
+        const open = indexedDB.open("picky-offline", 2);
+        open.onupgradeneeded = () => {
+          const db = open.result;
+          db.createObjectStore("state");
+          db.createObjectStore("sessions", { keyPath: "roomId" }).createIndex("savedAt", "savedAt");
+        };
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction("sessions", "readwrite");
+          tx.objectStore("sessions").put({ roomId: "p-old", deviceId: "demo-device", savedAt: 1, session: { id: "p-old", messages: [], tools: [{ toolCallId: "t1", name: "bash", status: "succeeded", argsPreview: "old-secret-args", resultPreview: "old-secret-output" }] } });
+          tx.oncomplete = () => { db.close(); done(); };
+          tx.onerror = () => fail(tx.error);
+        };
+        open.onerror = () => fail(open.error);
+      });
+      const saved = await globalThis.__pickyDemo.openOfflineCache().loadSession("p-old");
+      return JSON.stringify(saved?.session.tools ?? null);
+    })()`);
+    expect("an earlier version's saved room: tool previews removed on upgrade, names kept", upgraded.includes('"name":"bash"') && !upgraded.includes("old-secret"), upgraded);
+
     // The running request: the presence row opens the same sheet, its elapsed time always shown.
     await go("/room/s-archive?demo=1");
     const presence = await run(`(() => { const row = document.querySelector(".presence--opens"); return row ? { tag: row.tagName, elapsed: getComputedStyle(row.querySelector(".presence-elapsed")).opacity } : null; })()`);

@@ -65,13 +65,15 @@ type ListState = { kind: "loading" } | { kind: "ready"; history: ParsedToolHisto
 
 export function ToolHistorySheet({ sessionId, session, request, actions, online, macConnected, onDismiss }: ToolHistorySheetProps): JSX.Element {
   const [list, setList] = useState<ListState>({ kind: "loading" });
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The open call as it was last listed: a newer list without it (the next request started) keeps it on screen.
+  const [selection, setSelection] = useState<ToolHistoryRow | null>(null);
+  const selectedId = selection?.id ?? null;
   // Esc on a call goes back to the list first, as a sub-page of the other sheets does; on the list it closes the sheet.
   const dialog = useDialog<HTMLDivElement>({ onDismiss: () => (selectedId ? back() : onDismiss()) });
   const returnTo = useRef<string | null>(null);
   const back = (): void => {
     returnTo.current = selectedId;
-    setSelectedId(null);
+    setSelection(null);
   };
   // A call opens with focus on its back button (the row that had it is gone); back on the list, focus goes to the call
   // that was open, so a keyboard keeps its place.
@@ -100,6 +102,9 @@ export function ToolHistorySheet({ sessionId, session, request, actions, online,
   latest.current = { actions, sessionId, range, online };
   const lastAsked = useRef(0);
   const inFlight = useRef(false);
+  // Bumped when the phone comes back online: a question sent on the socket that dropped may never be answered (the store
+  // waits 30 s for it), so it no longer holds the next one back and its late answer is dropped.
+  const generation = useRef(0);
   const again = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alive = useRef(true);
@@ -125,10 +130,11 @@ export function ToolHistorySheet({ sessionId, session, request, actions, online,
       }
       inFlight.current = true;
       lastAsked.current = Date.now();
+      const mine = generation.current;
       const query: RemoteQuery = { type: "session.toolHistory", sessionId: room, ...(asked.start ? { start: asked.start } : {}), ...(asked.end ? { end: asked.end } : {}) };
       const result = await current.query(query);
+      if (!alive.current || mine !== generation.current) return;
       inFlight.current = false;
-      if (!alive.current) return;
       if (result.ok) setList({ kind: "ready", history: parseToolHistory(result.data) });
       // A list already on screen stays; the next change asks again.
       else setList((held) => (held.kind === "ready" ? held : { kind: "failed", reason: result.error.code === "timeout" && !latest.current.online ? "deviceOffline" : "failed" }));
@@ -145,8 +151,16 @@ export function ToolHistorySheet({ sessionId, session, request, actions, online,
     schedule();
   }, [signature, online]);
 
+  useEffect(() => {
+    if (!online) return;
+    generation.current += 1;
+    inFlight.current = false;
+    again.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online]);
+
   const rows = list.kind === "ready" ? list.history.rows : [];
-  const selected = selectedId ? rows.find((row) => row.id === selectedId) : undefined;
+  const selected = selection ? (rows.find((row) => row.id === selection.id) ?? selection) : undefined;
   const heading = live ? t("hud.workProcess.title") : t("remote.room.toolHistory.title");
 
   return (
@@ -177,7 +191,7 @@ export function ToolHistorySheet({ sessionId, session, request, actions, online,
           {selected ? (
             <ToolCallDetail key={selected.id} sessionId={sessionId} row={selected} cwd={list.kind === "ready" ? list.history.cwd : undefined} actions={actions} online={online} macConnected={macConnected} />
           ) : (
-            <ToolList state={list} request={request} onSelect={setSelectedId} />
+            <ToolList state={list} request={request} onSelect={setSelection} />
           )}
         </div>
       </div>
@@ -185,13 +199,17 @@ export function ToolHistorySheet({ sessionId, session, request, actions, online,
   );
 }
 
-function ToolList({ state, request, onSelect }: { state: ListState; request: ToolHistoryRequest; onSelect: (id: string) => void }): JSX.Element {
+function ToolList({ state, request, onSelect }: { state: ListState; request: ToolHistoryRequest; onSelect: (row: ToolHistoryRow) => void }): JSX.Element {
   if (state.kind === "loading") return <div class="tool-note">{t("remote.room.loading")}</div>;
   if (state.kind === "failed") {
     return <div class="tool-note is-error" role="alert">{t(state.reason === "deviceOffline" ? "remote.room.toolHistory.deviceOffline" : "remote.room.toolHistory.failed")}</div>;
   }
   const { rows, omitted } = state.history;
-  const summary = [request.kind === "activity" ? request.label : t("hud.workProcess.thisRequest"), t("hud.activity.summary.toolCount", rows.length + omitted)].join(" · ");
+  const count = rows.length + omitted;
+  const summary = [
+    request.kind === "activity" ? request.label : t("hud.workProcess.thisRequest"),
+    t(count === 1 ? "hud.activity.summary.toolCount.one" : "hud.activity.summary.toolCount.other", count),
+  ].join(" · ");
   return (
     <div class="tool-list">
       <div class="tool-summary">{summary}</div>
@@ -200,7 +218,7 @@ function ToolList({ state, request, onSelect }: { state: ListState; request: Too
       <ul class="tool-rows">
         {rows.map((row) => (
           <li key={row.id}>
-            <button class="tool-row" type="button" data-tool-id={row.id} onClick={() => onSelect(row.id)}>
+            <button class="tool-row" type="button" data-tool-id={row.id} onClick={() => onSelect(row)}>
               <StatusIcon status={row.status} />
               <span class="tool-row-name" title={row.name}>
                 {row.displayName}
@@ -289,8 +307,11 @@ function ToolCallDetail({
     let cancelled = false;
     const read = async (part: Part, attempt: number): Promise<void> => {
       if (!hasOriginal) return setPart(part, { kind: "note", note: "unsupported" });
-      if (!online) return setPart(part, { kind: "note", note: "deviceOffline" });
-      if (!macConnected) return setPart(part, { kind: "note", note: "macOffline" });
+      // A part already read stays while the connection drops; only a part not read yet says why it cannot be.
+      if (!online || !macConnected) {
+        const note = !online ? "deviceOffline" : "macOffline";
+        return setParts((held) => (held[part].kind === "ready" ? held : { ...held, [part]: { kind: "note", note } }));
+      }
       const state = detailState(await actions.query({ type: "session.toolDetail", sessionId, toolCallId: row.id, part }));
       if (cancelled) return;
       // A finished call's result can be a moment behind it in the session file: asked again a few times, as on the Mac.

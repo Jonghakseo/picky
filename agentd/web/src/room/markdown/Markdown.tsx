@@ -14,6 +14,7 @@ import type { Tokens, TokensList, Token } from "marked";
 import type { ComponentChildren, JSX } from "preact";
 
 import { classifyLink } from "../policy/links";
+import { CodeBlock } from "./CodeBlock";
 import { MermaidBlock } from "./MermaidBlock";
 
 export interface MarkdownProps {
@@ -103,12 +104,7 @@ function renderBlock(token: Token, context: RenderContext, key: number): Compone
     case "code": {
       const code = token as Tokens.Code;
       if (isMermaidFence(code.lang)) return <MermaidBlock key={key} source={code.text} />;
-      return (
-        // Long lines scroll sideways; a keyboard can only scroll what it can focus.
-        <pre key={key} tabIndex={0}>
-          <code>{code.text}</code>
-        </pre>
-      );
+      return <CodeBlock key={key} text={code.text} lang={code.lang} />;
     }
     case "blockquote": {
       const quote = token as Tokens.Blockquote;

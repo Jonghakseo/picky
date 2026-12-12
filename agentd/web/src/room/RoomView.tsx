@@ -400,6 +400,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     <div class={`room-view${wide ? " is-wide" : ""}`} ref={root}>
       <Header
         title={vm.room.title}
+        picky={isMain}
         status={vm.room.status}
         contextUsage={vm.session?.contextUsage ? { percent: vm.session.contextUsage.percent } : undefined}
         showArchive={!isMain}

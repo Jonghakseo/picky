@@ -9,7 +9,7 @@ import { connectionNotice, type ConnectionNotice } from "../app/connection-notic
 import { formatRoomTime } from "../app/format";
 import { t } from "../app/i18n";
 import { neighbourRoom, useWideLayout } from "../app/layout";
-import { currentLocation, navigate, startNavigation } from "../app/navigation";
+import { currentLocation, goBack, navigate, startNavigation } from "../app/navigation";
 import { normalizePairingCode } from "../app/pairing";
 import type { PlatformFacts } from "../app/platform";
 import type { Route } from "../app/router";
@@ -34,6 +34,8 @@ export interface AppProps {
 export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
   const forcePair = useSignal(false);
   const wide = useWideLayout();
+  // The Home Screen guide is a route, so the back swipe closes it like its own button.
+  const showInstallGuide = (): void => navigate({ name: "install" });
 
   useEffect(() => startNavigation(), []);
 
@@ -74,7 +76,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
         {pairing === "revoked" && <RevokedNotice />}
         <main class="app-main">
           {onHomeScreenHint ? (
-            <InstallScreen onContinueAnyway={() => (forcePair.value = true)} />
+            <InstallScreen action={{ label: t("remote.install.continueAnyway"), run: () => (forcePair.value = true) }} />
           ) : (
             <PairScreen
               transport={store.transport}
@@ -94,12 +96,23 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
     );
   }
 
+  if (location.route.name === "install") {
+    return (
+      <>
+        <IconSprite />
+        <main class="app-main">
+          <InstallScreen action={{ label: t("common.close"), run: () => goBack() }} />
+        </main>
+      </>
+    );
+  }
+
   return (
     <>
       <IconSprite />
       <ConnectionBanner store={store} roomId={location.route.name === "room" || location.route.name === "preview" ? location.route.roomId : undefined} />
       {wide && location.route.name !== "pair" ? (
-        <WideShell store={store} route={location.route}>
+        <WideShell store={store} platform={platform} route={location.route} onShowInstallGuide={showInstallGuide}>
           {renderWideMain(location.route)}
         </WideShell>
       ) : (
@@ -119,6 +132,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
       case "preview":
         return <FilePreviewScreen store={store} roomId={route.roomId} path={route.path} />;
       case "pair":
+      case "install":
       case "rooms":
         return <WideEmpty />;
     }
@@ -133,8 +147,9 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
       case "preview":
         return <FilePreviewScreen store={store} roomId={location.route.roomId} path={location.route.path} />;
       case "pair":
+      case "install":
       case "rooms":
-        return <RoomListScreen store={store} />;
+        return <RoomListScreen store={store} platform={platform} onShowInstallGuide={showInstallGuide} />;
     }
   }
 }
@@ -143,7 +158,19 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
  * List and open room side by side. The list stays mounted while rooms change,
  * so its filter, scroll position and archive section stay as they were.
  */
-function WideShell({ store, route, children }: { store: AppStore; route: Route; children: JSX.Element }): JSX.Element {
+function WideShell({
+  store,
+  platform,
+  route,
+  onShowInstallGuide,
+  children,
+}: {
+  store: AppStore;
+  platform: PlatformFacts;
+  route: Route;
+  onShowInstallGuide: () => void;
+  children: JSX.Element;
+}): JSX.Element {
   const selected = route.name === "room" || route.name === "preview" ? route.roomId : undefined;
 
   useEffect(() => {
@@ -166,7 +193,13 @@ function WideShell({ store, route, children }: { store: AppStore; route: Route; 
   return (
     <div class="wide-shell">
       <nav class="wide-list" aria-label={t("messages.title")}>
-        <RoomListScreen store={store} selectedRoomId={selected} sidebar={route.name !== "rooms" && route.name !== "pair"} />
+        <RoomListScreen
+          store={store}
+          platform={platform}
+          onShowInstallGuide={onShowInstallGuide}
+          selectedRoomId={selected}
+          sidebar={route.name !== "rooms" && route.name !== "pair"}
+        />
       </nav>
       <main class="wide-main">{children}</main>
     </div>

@@ -1,0 +1,55 @@
+/* ---- phone layer (web only) ----------------------------------------------
+ * tokens.css is generated from the Mac and stays as is (as with a11y.css). This
+ * layer holds what a touch screen needs on top of the HUD's sizes.
+ *
+ * Text entry grows where people type with their thumbs: single-line fields to
+ * 16px, since iOS zooms the page into any field under 16px when it takes focus,
+ * and the composer to 14px, which the user chose over 16px as reading better in
+ * the conversation (so iOS still zooms into it). Only the fields grow: the global
+ * --hud-font-scale stays 1, so the rest of the room is the HUD card as it is.
+ * The wide layout on a computer (a fine pointer that can hover) keeps the Mac's
+ * sizes. An unfolded foldable or a tablet is wide too but typed on by touch, so
+ * it keeps the larger sizes.
+ *
+ * main.tsx imports this file after every other stylesheet, room styles
+ * included, so these rules win over the same selectors there.
+ */
+:root {
+  --entry-min-font-size: 16px;
+  --composer-min-font-size: 14px;
+  --composer-line-height: 20px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .wide-shell {
+    --entry-min-font-size: 0px;
+    --composer-min-font-size: 0px;
+    --composer-line-height: 18px;
+  }
+}
+
+/* The composer: 14px on 20px lines (the HUD's 12.5 on 18). It still grows
+ * through four lines and then scrolls (PickyComposerEditorHeightPolicy: 78 =
+ * four 18pt lines + 6), so 4 x 20 + 6 = 86 on a phone and 78 on a computer.
+ * Composer.tsx reads the max-height from here when it grows the field. */
+textarea.composer-editor {
+  font-size: max(var(--composer-min-font-size), var(--hud-size-body-compact));
+  line-height: var(--composer-line-height);
+  max-height: calc(4 * var(--composer-line-height) + 6px);
+}
+
+/* Single-line fields, each from its own HUD size: pairing code and device name,
+ * rename, question answers and the send-time picker, model search. */
+.text-field,
+.rename-input,
+.q-field {
+  font-size: max(var(--entry-min-font-size), var(--hud-size-body));
+}
+
+.model-search {
+  font-size: max(var(--entry-min-font-size), var(--hud-size-status));
+}
+
+.code-field {
+  font-size: max(var(--entry-min-font-size), var(--hud-size-title));
+}

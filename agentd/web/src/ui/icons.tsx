@@ -102,6 +102,28 @@ export function StatusGlyph({ status, size = 10 }: { status: RemoteRoomStatus; s
   );
 }
 
+/**
+ * Picky's own face: two eyes over a check-mark smile. The Mac draws Picky, the main agent and the app, with
+ * this mark (`PickyImageSlot.cursorNormal`, Picky/Assets.xcassets/PickyCursorNormal.imageset): the minimized
+ * dock, the reply bubble beside the pointer, the menu bar icon. The Pickle glyph is for Pickles only.
+ */
+export function PickyMark({ class: className, size }: { class?: string; size?: number }): JSX.Element {
+  return (
+    <svg class={className} width={size} height={size} viewBox="0 0 512 512" aria-hidden="true" focusable="false" data-glyph="picky">
+      <polyline
+        points="102.5 245.67 193.23 367.37 425.04 214.01"
+        fill="none"
+        stroke="currentColor"
+        stroke-width={80}
+        stroke-linecap="round"
+        stroke-miterlimit={10}
+      />
+      <ellipse cx="187.47" cy="158.58" rx="40" ry="50" fill="currentColor" />
+      <ellipse cx="295.91" cy="158.58" rx="40" ry="50" fill="currentColor" />
+    </svg>
+  );
+}
+
 export function PickleGlyph({ class: className }: { class?: string }): JSX.Element {
   return (
     <svg class={className} viewBox="0 0 512 512" aria-hidden="true">

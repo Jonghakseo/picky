@@ -141,6 +141,19 @@
   color: var(--status);
 }
 
+/* The Picky room: Picky's face (cursorNormal) in Action Blue, as the Mac draws Picky, not the
+ * Pickle glyph in a status color. The face is drawn 15.5pt like the header's armed badge. */
+.pi-badge.is-picky .pi-badge-tile {
+  border-color: color-mix(in srgb, var(--ds-color-accent-text) 38%, transparent);
+  background: var(--ds-color-accent-subtle);
+}
+
+.pi-badge.is-picky .pi-glyph {
+  width: 15.5px;
+  height: 15.5px;
+  color: var(--ds-color-accent-text);
+}
+
 /* statusCornerIndicator (PickyConversationHeaderView.swift:535). Since 8361c7b8d a running
  * session shows no corner mark; only waiting/blocked (!) and failed (x) do. */
 .pi-badge-corner {
@@ -532,15 +545,53 @@
 }
 
 /* Fenced code. PickyBubbleMarkdownContentView.swift:421-422 padding 8,
- * cornerRadius 7; fill surface2 with a borderSubtle stroke (line 526-528). */
-.md pre {
+ * cornerRadius 7; fill surface2 with a borderSubtle stroke (line 526-528).
+ * The frame holds a web-only bar above the code: the fence's language and a
+ * copy button (markdown/CodeBlock.tsx). */
+.md-code {
   max-width: 100%;
-  overflow-x: auto;
   margin: 8px 0 0; /* embedded */
-  padding: 8px;
   border-radius: 7px;
   background: var(--ds-color-surface2);
   box-shadow: inset 0 0 0 1px var(--ds-color-border-subtle);
+}
+
+.md-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+  padding: 4px 8px 0;
+  font: var(--hud-type-meta);
+  color: var(--ds-color-text-tertiary);
+}
+
+.md-code-lang {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--hud-font-family-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Link-sized like a bubble's Copy; the tap target grows to 44pt around it. */
+.md-code-copy {
+  position: relative;
+  flex: none;
+  font: var(--hud-type-status-medium);
+  color: var(--ds-color-accent-text);
+}
+
+.md-code-copy::after {
+  content: "";
+  position: absolute;
+  inset: -15px -12px;
+}
+
+.md pre {
+  max-width: 100%;
+  margin: 0;
+  padding: 4px 8px 8px;
   overflow-x: auto;
   /* code block text: supporting monospaced in codeText:
    * PickyBubbleMarkdownContentView.swift:449-450 */

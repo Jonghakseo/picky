@@ -226,7 +226,11 @@
   background: var(--ds-color-accent-subtle);
 }
 
+/* Picky's face, not the Pickle glyph: the Mac's minimized dock draws it 21pt in a 32pt tile,
+ * kept proportional at 44pt. */
 .avatar.picky .avatar-glyph {
+  width: 28px;
+  height: 28px;
   color: var(--ds-color-accent-text);
 }
 
@@ -534,4 +538,61 @@
 
 .folder-row[aria-busy="true"] {
   opacity: 0.5;
+}
+
+/* ---- notification card (screens/PushPromptCard.tsx) ----------------------
+ * Above the rows until notifications are on or "Later" was chosen. A quiet
+ * surface2 card like the info notice, with the two choices side by side. */
+.push-prompt {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-3);
+  margin: var(--ds-space-2) var(--ds-space-3) var(--ds-space-3);
+  padding: var(--ds-space-3);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-color-surface2);
+}
+
+.push-prompt-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ds-radius-circle);
+  background: var(--ds-color-accent-subtle);
+  color: var(--ds-color-accent-text);
+}
+
+.push-prompt-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  min-width: 0;
+}
+
+.push-prompt-title {
+  margin: 0;
+  font: var(--hud-type-body-semibold);
+  color: var(--ds-color-text-primary);
+}
+
+.push-prompt-body {
+  margin: 0;
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+}
+
+.push-prompt-actions {
+  display: flex;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-2);
+}
+
+.push-prompt-actions > button {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
 }

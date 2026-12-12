@@ -97,6 +97,11 @@ export class AppStore {
   readonly folders = signal<RemoteFolders>({ pinned: [], recent: [] });
   readonly main = signal<RemoteMainState>(emptyMain);
   readonly vapidPublicKey = signal<string | undefined>(undefined);
+  /**
+   * Whether this browser holds a push subscription; undefined until asked. One value for the
+   * settings switch and the room list's card, which are on screen together in the wide layout.
+   */
+  readonly pushSubscribed = signal<boolean | undefined>(undefined);
   /** The PWA build the gateway serves (`welcome.webBuildId`); differs from the running one after a Picky update. */
   readonly webBuildId = signal<string | undefined>(undefined);
   readonly insecure = signal(false);

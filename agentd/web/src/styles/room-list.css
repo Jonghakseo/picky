@@ -696,6 +696,7 @@
   margin: 0;
   font: var(--hud-type-status-semibold);
   color: var(--ds-color-warning-text);
+  overflow-wrap: anywhere;
 }
 
 .alarm-row-message {

@@ -466,10 +466,13 @@ export class GatewayCore {
     const events = diffRoomPushEvents(this.lastRoomStates, states);
     this.lastRoomStates = new Map(states.map((state) => [state.id, state]));
     this.messenger.notifyRoomEvents(events);
-    if (!this.push.enabled || events.length === 0 || !this.alertRoutes().web) return;
+    if (!this.push.enabled || events.length === 0) return;
 
     const badge = badgeCount(states);
+    const toWeb = this.alertRoutes().web;
     for (const event of events) {
+      // A messenger tells Pickle events only: the Picky room's question goes to the phone whatever the user chose.
+      if (!toWeb && event.roomId !== MAIN_ROOM_ID) continue;
       if (!this.throttle.allow(event.roomId)) continue;
       const deviceIds = event.roomId === MAIN_ROOM_ID ? this.devicesToNotify(event.roomId) : await this.pickleDevicesToNotify(event.roomId);
       this.sendPush(deviceIds, { ...event, badge });
@@ -477,8 +480,8 @@ export class GatewayCore {
   }
 
   /**
-   * Which channels send a Pickle notification now: the user's choice in the Mac's remote access settings, which only counts
-   * while the phone app and a messenger could both send it.
+   * Which channels send a Pickle notification now (Pickle events, inbox items, alarms: what both channels tell): the user's
+   * choice in the Mac's remote access settings, which only counts while the phone app and a messenger could both send it.
    */
   alertRoutes(): { web: boolean; messenger: boolean } {
     const web = this.push.enabled && this.devices.list().some((device) => device.pushSubscriptions.length > 0);
@@ -533,8 +536,9 @@ export class GatewayCore {
     return this.ringingAlarms;
   }
 
+  /** Not routed (`alertRoutes`): a messenger never tells a reply to a request the phone sent, so only the phone can. */
   private notifyMainReply(): void {
-    if (!this.push.enabled || !this.alertRoutes().web) return;
+    if (!this.push.enabled) return;
     const badge = badgeCount([...this.lastRoomStates.values()]);
     const deviceIds = this.devicesToNotify(MAIN_ROOM_ID)
       .filter((deviceId) => isWithinMainReplyWindow(this.lastMainSendAt.get(deviceId)));

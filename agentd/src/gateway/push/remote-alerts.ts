@@ -47,7 +47,9 @@ export type RemoteNotificationChannel = "both" | "web" | "telegram";
 
 /**
  * Which channels send a notification now. The setting only splits them while both would send: with one channel able to,
- * that one sends whatever the setting says, so a notification is never lost to a choice made for two channels.
+ * that one sends whatever the setting says. A send the chosen channel fails is not retried on the other one. Only what both
+ * channels tell is routed (Pickle events, inbox items, alarms): the Picky room's questions and replies to the phone's own
+ * requests reach the phone either way, because a messenger does not tell them.
  */
 export function alertRoutes(
   channel: RemoteNotificationChannel,

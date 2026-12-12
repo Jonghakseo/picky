@@ -125,6 +125,11 @@ async function finishPickle(id: string): Promise<void> {
   await settle(0);
 }
 
+/** What the command path records when a phone sends to the Picky room. */
+function executeOnMainSend(deviceId: string): void {
+  core.commandContext().onMainSend(deviceId);
+}
+
 function phonePage(deviceId: string): ClientHandle & { received: RemoteServerMessage[] } {
   const received: RemoteServerMessage[] = [];
   const client = { deviceId, visible: false, openRooms: new Set<string>(), send: (message: RemoteServerMessage) => received.push(message), close: () => {}, received };
@@ -216,6 +221,28 @@ describe("where Pickle notifications go with Telegram on too", () => {
     await everyKind();
     await until(() => telegramTexts().length === 3, "telegram got all three");
     expect(pushes).toEqual([]);
+  });
+
+  it("leave the Picky room's questions on the phone when Telegram is chosen, since Telegram does not tell them", async () => {
+    await chooseChannel("telegram");
+    await startCore({ telegram: true });
+    core.rebuildRooms();
+    await settle(0);
+    vi.spyOn(core.main, "hasPendingQuestion", "get").mockReturnValue(true);
+    core.rebuildRooms();
+    await settle(0);
+    expect(pushes.map((push) => push.notification.kind)).toEqual(["question"]);
+  });
+
+  it("leave replies to the phone's own requests on the phone, unread mark included, when Telegram is chosen", async () => {
+    await chooseChannel("telegram");
+    await startCore({ telegram: true });
+    executeOnMainSend(quietPhone);
+    core.main.handleEvent({ type: "mainMessageAppended", message: { role: "assistant", text: "Done", createdAt: new Date().toISOString() } });
+    core.rebuildRooms();
+    await settle(0);
+    expect(pushes.map((push) => [push.notification.kind, push.deviceIds])).toEqual([["reply", [quietPhone]]]);
+    expect(core.rooms().rooms.find((room) => room.id === "main")?.unread).toBe(true);
   });
 
   it("still reach the phone when Telegram is chosen but cannot send", async () => {

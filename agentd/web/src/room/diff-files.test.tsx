@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { ComponentChildren, VNode } from "preact";
 
 import { DiffFileView } from "./DiffFiles";
-import { clampDrawerWidth, readDrawerWidth } from "./DrawerResize";
+import { clampDrawerWidth, draggedWidth, readDrawerWidth } from "./DrawerResize";
 import type { DiffFile } from "./policy/diff";
 
 const file: DiffFile = {
@@ -67,6 +67,19 @@ describe("the drawer's width", () => {
     expect(clampDrawerWidth(900, 1100, true)).toBe(740);
     expect(clampDrawerWidth(900, 900, false)).toBe(852);
     expect(clampDrawerWidth(200, 1100, true)).toBe(320);
+  });
+
+  it("saves nothing for a press without a sideways move, so the window's default keeps applying", () => {
+    const start = { width: 440, room: 1120, column: true };
+    expect(draggedWidth(start, 900, undefined)).toBeUndefined();
+    expect(draggedWidth(start, 900, 900)).toBeUndefined();
+  });
+
+  it("saves where a drag ends, wider to the left", () => {
+    const start = { width: 440, room: 1120, column: true };
+    expect(draggedWidth(start, 900, 800)).toBe(540);
+    expect(draggedWidth(start, 900, 1000)).toBe(340);
+    expect(draggedWidth(start, 900, 100)).toBe(760);
   });
 
   it("reads back only a stored width it could use", () => {

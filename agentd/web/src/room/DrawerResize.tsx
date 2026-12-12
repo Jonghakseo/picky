@@ -28,6 +28,11 @@ export function readDrawerWidth(stored: string | null | undefined): number | und
  * A dragged width, kept between the minimum and what leaves the room its share: the HUD card's minimum beside a column,
  * a strip of the dimmed conversation beside an overlay.
  */
+/** The width a drag ends at, or nothing when the pointer never moved sideways: a press is not a resize. */
+export function draggedWidth(start: { width: number; room: number; column: boolean }, startX: number, lastX: number | undefined): number | undefined {
+  return lastX === undefined || lastX === startX ? undefined : clampDrawerWidth(start.width + (startX - lastX), start.room, start.column);
+}
+
 export function clampDrawerWidth(width: number, roomWidth: number, column: boolean): number {
   const max = roomWidth - (column ? DRAWER_ROOM_MIN_WIDTH : DRAWER_OVERLAY_GAP);
   return Math.round(Math.max(DRAWER_MIN_WIDTH, Math.min(width, max)));
@@ -96,19 +101,27 @@ export function DrawerResizeHandle(): JSX.Element {
         const room = handle.closest<HTMLElement>(".room-view");
         const start = measure(handle);
         const startX = event.clientX;
-        let width = start.width;
+        // Unset until the pointer moves: a press alone (or a click to focus the handle for the arrow keys) saves nothing,
+        // so the window's own default (360px, 440px from 1440px) keeps applying.
+        let width: number | undefined;
+        const paint = (value: number | undefined): void => {
+          if (value === undefined) room?.style.removeProperty("--drawer-width");
+          else room?.style.setProperty("--drawer-width", `${value}px`);
+        };
         handle.setPointerCapture(event.pointerId);
         event.preventDefault();
         // While dragging only the room's CSS variable moves; the room renders once, when the drag ends.
         const move = (next: PointerEvent): void => {
-          width = clampDrawerWidth(start.width + (startX - next.clientX), start.room, start.column);
-          room?.style.setProperty("--drawer-width", `${width}px`);
+          width = draggedWidth(start, startX, next.clientX);
+          paint(width);
         };
         const end = (): void => {
           handle.removeEventListener("pointermove", move);
           handle.removeEventListener("pointerup", end);
           handle.removeEventListener("pointercancel", end);
-          save(Math.round(width));
+          if (width !== undefined) save(width);
+          // Back where it started: the room shows what is saved, or the window's default.
+          else paint(drawerWidth.value);
           sync();
         };
         handle.addEventListener("pointermove", move);

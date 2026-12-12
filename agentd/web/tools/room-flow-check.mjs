@@ -582,6 +582,29 @@ async function main() {
     );
     const drawerWidth = await run(`Math.round(document.querySelector(".work-sheet .sheet-panel").getBoundingClientRect().width)`);
     expect("1440: the drawer opens wider by default", Math.abs(drawerWidth - 440) <= 1, drawerWidth);
+    // A press on the resize handle without a move saves nothing: the 1440 default stays, and a narrower window gets its own.
+    const handleAt = await run(`(() => { const box = document.querySelector(".work-sheet .drawer-resize").getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }; })()`);
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: handleAt.x, y: handleAt.y });
+    await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x: handleAt.x, y: handleAt.y, button: "left", clickCount: 1 });
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: handleAt.x, y: handleAt.y, button: "left", clickCount: 1 });
+    await sleep(200);
+    const pressed = await run(`({ stored: localStorage.getItem("picky.drawerWidth"), width: Math.round(document.querySelector(".work-sheet .sheet-panel").getBoundingClientRect().width) })`);
+    await tab.send("Emulation.setDeviceMetricsOverride", DESKTOP);
+    await sleep(300);
+    const narrowed = await run(`Math.round(document.querySelector(".work-sheet .sheet-panel").getBoundingClientRect().width)`);
+    expect("drawer handle pressed without a move: nothing saved, 1280 gets its 360 default", pressed.stored === null && Math.abs(pressed.width - 440) <= 1 && Math.abs(narrowed - 360) <= 1, { pressed, narrowed });
+    await tab.send("Emulation.setDeviceMetricsOverride", WIDE_1440);
+    await sleep(300);
+    const dragFrom = await run(`(() => { const box = document.querySelector(".work-sheet .drawer-resize").getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }; })()`);
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: dragFrom.x, y: dragFrom.y });
+    await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x: dragFrom.x, y: dragFrom.y, button: "left", clickCount: 1 });
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: dragFrom.x - 60, y: dragFrom.y, button: "left", buttons: 1 });
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: dragFrom.x - 100, y: dragFrom.y, button: "left", buttons: 1 });
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: dragFrom.x - 100, y: dragFrom.y, button: "left", clickCount: 1 });
+    await sleep(300);
+    const dragged = await run(`({ stored: localStorage.getItem("picky.drawerWidth"), width: Math.round(document.querySelector(".work-sheet .sheet-panel").getBoundingClientRect().width) })`);
+    expect("drawer handle dragged: the new width is drawn and saved", dragged.stored !== null && Math.abs(Number(dragged.stored) - 540) <= 2 && Math.abs(dragged.width - Number(dragged.stored)) <= 2, dragged);
+    await run(`localStorage.removeItem("picky.drawerWidth")`);
     await run(`[...document.querySelectorAll(".diff-index-row")].find((row) => row.textContent.includes("pnpm-lock.yaml")).click()`);
     await sleep(400);
     const jumped = await run(`(() => {

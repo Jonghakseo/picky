@@ -176,6 +176,14 @@ async function main() {
     await press("Enter");
     expect("Stop choice: focus starts on Cancel", await focusIs(".stop-alert-action.is-cancel"));
     await dialog("New Pickle", "/", ".list-new", ".sheet");
+    await dialog("Tool history", "/room/s-release", ".activity-head", ".tool-sheet .sheet-panel", async () => {
+      // A call is a sub-page: Esc there goes back to the list and to the row that opened it.
+      await evaluate(`document.querySelector('.tool-sheet .tool-row')?.focus()`);
+      await press("Enter");
+      expect("Tool history: a call keeps focus inside", (await focusInside(".tool-sheet .sheet-panel")) && (await isOpen(".tool-sheet .tool-detail")));
+      await press("Escape");
+      expect("Tool history: Esc on a call goes back to the list and its row", (await isOpen(".tool-sheet .tool-row")) && (await focusIs(".tool-sheet .tool-row")));
+    });
 
     for (const path of ["/", "/room/s-archive", "/settings", "/?state=unpaired"]) {
       const structure = await (async () => {

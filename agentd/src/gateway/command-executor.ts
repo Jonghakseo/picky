@@ -14,7 +14,8 @@ import type { HubRequest } from "../remote/hub-protocol.js";
 import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteSessionQuery } from "../remote/protocol.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
 import { remoteAnswerNeedsMac, VAULT_SCOPE_MAC_ONLY_REASON } from "../remote/vault-approval.js";
-import type { PickyExtensionUiRequest } from "../protocol.js";
+import type { PickyAgentSession, PickyExtensionUiRequest } from "../protocol.js";
+import { remoteToolDetail, remoteToolHistory } from "./tool-history.js";
 import { planCommand, roomIdForCommand, type CommandPlan } from "./command-router.js";
 import { DaemonCommandError, type DaemonCommand, type DaemonEvent, type DaemonLink } from "./daemon-link.js";
 import { logGateway } from "./log.js";
@@ -80,6 +81,18 @@ export interface CommandContext {
    * know, an object without `cwd` for one that has no folder. A query never takes its folder from the phone.
    */
   sessionFolder: (sessionId: string) => { cwd?: string } | undefined;
+  /**
+   * The projection the gateway holds for a Pickle (log lines left out), for the tool history. `undefined` for a session it
+   * does not know; a context that leaves it out knows none, and the tool history queries answer `notFound`.
+   */
+  sessionProjection?: (sessionId: string) => PickyAgentSession | undefined;
+  /**
+   * Whether the gateway holds the session's whole tool list (`SessionProjectionEntry.toolsComplete`: a large session's
+   * snapshot leaves it out, and single calls arriving after that do not make it whole). Missing: whole.
+   */
+  sessionToolsComplete?: (sessionId: string) => boolean;
+  /** Whether a list question gets an audit line (`ToolListAuditThrottle`). Missing: every question is logged. */
+  recordsToolListQuery?: (deviceId: string, sessionId: string) => boolean;
   /**
    * Whether the New Pickle sheet can (un)pin this folder: for `pinned` true a folder listed as recent or frequent, for false a
    * pinned one. A context that leaves it out lists nothing, so every pin is refused.
@@ -415,7 +428,15 @@ function recordCommandAudit(context: CommandContext, deviceId: string, command: 
   });
 }
 
-export async function executeQuery(context: CommandContext, query: RemoteSessionQuery): Promise<unknown> {
+type ToolHistoryQuery = Extract<RemoteSessionQuery, { type: "session.toolHistory" | "session.toolDetail" }>;
+
+export async function executeQuery(context: CommandContext, query: RemoteSessionQuery, deviceId?: string): Promise<unknown> {
+  if (query.type === "session.toolHistory" || query.type === "session.toolDetail") return await toolHistoryQuery(context, deviceId, query);
+  return await ownerQuery(context, query);
+}
+
+/** The queries one daemon or the Host's repository service answers about a room. */
+async function ownerQuery(context: CommandContext, query: Exclude<RemoteSessionQuery, ToolHistoryQuery>): Promise<unknown> {
   const owner = context.daemon();
   if (!owner) throw new RemoteCommandError("macOffline", "Picky on the Mac is not reachable right now.");
   refuseWakingQuery(context, query);
@@ -500,6 +521,59 @@ export async function executeQuery(context: CommandContext, query: RemoteSession
   if (query.type === "session.commits") return await sessionCommits(context, query.sessionId);
   if (query.type === "session.commitDiff") return await sessionCommitDiff(context, query.sessionId, query.hash);
   return await sessionDiff(context, query.sessionId, query.scope);
+}
+
+/**
+ * The list is answered from what the gateway holds, so it works while the Host link is down, as the room's own content
+ * does; one call's text is read by the session's owner.
+ */
+async function toolHistoryQuery(context: CommandContext, deviceId: string | undefined, query: ToolHistoryQuery): Promise<unknown> {
+  if (query.type === "session.toolDetail") return await toolDetail(context, deviceId, query);
+  const session = knownToolSession(context, query.sessionId);
+  if (deviceId && context.recordsToolListQuery?.(deviceId, query.sessionId) !== false) auditToolQuery(context, deviceId, query.type, query.sessionId);
+  return remoteToolHistory(session, { start: query.start, end: query.end }, context.sessionToolsComplete?.(query.sessionId) !== false);
+}
+
+/** A Pickle the gateway holds; the Picky room and a session it does not know have no tool history to show. */
+function knownToolSession(context: CommandContext, sessionId: string): PickyAgentSession {
+  const session = sessionId === MAIN_ROOM_ID ? undefined : context.sessionProjection?.(sessionId);
+  if (!session) throw new RemoteCommandError("notFound", "This Pickle is not known.");
+  return session;
+}
+
+function auditToolQuery(context: CommandContext, deviceId: string | undefined, type: "session.toolHistory" | "session.toolDetail", sessionId: string): void {
+  if (deviceId) context.audit.record({ action: "query", deviceId, type, sessionId });
+}
+
+/**
+ * One part of one call, read by the session's owner from the Pi session file (`getToolHistoryDetail`, as the Mac's
+ * `PickyToolHistorySource.load`). The gateway names the file from the projection it holds, so the phone never sends a
+ * path, and asks only about a call that projection lists. The Host answers where the session is and never starts a child
+ * for it (`neverHeld`), so an idle or archived Pickle is read without waking it.
+ */
+async function toolDetail(
+  context: CommandContext,
+  deviceId: string | undefined,
+  query: Extract<RemoteSessionQuery, { type: "session.toolDetail" }>,
+): Promise<unknown> {
+  const session = knownToolSession(context, query.sessionId);
+  if (!(session.tools ?? []).some((tool) => tool.toolCallId === query.toolCallId)) {
+    throw new RemoteCommandError("notFound", "This call is not in the Pickle's history.");
+  }
+  auditToolQuery(context, deviceId, query.type, query.sessionId);
+  const expectedSessionFile = session.piSessionFilePath?.trim();
+  if (!expectedSessionFile) return { status: "unavailable", reason: "noSessionFile" };
+  const owner = context.daemon();
+  if (!owner || !owner.connected) throw new RemoteCommandError("macOffline", "Picky on the Mac is not reachable right now.");
+  let commandId = "";
+  const event = await owner.request(
+    (id) => {
+      commandId = id;
+      return { type: "getToolHistoryDetail", sessionId: query.sessionId, toolCallId: query.toolCallId, expectedSessionFile, part: query.part };
+    },
+    (candidate) => candidate.type === "toolHistoryDetailResult" && candidate.sessionId === query.sessionId && candidate.requestId === commandId,
+  ).catch(rethrowAsRemote);
+  return remoteToolDetail(event);
 }
 
 /** The daemon echoes the draft revision and fingerprint; the phone checks staleness itself, so these carry no meaning. */

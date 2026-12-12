@@ -30,7 +30,8 @@ const siteDir = join(tmpdir(), "picky-web-hittest");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 /**
- * Screens to check. Sheets and menus are covered by their own screens, not underneath: `{ url, click }` opens one first,
+ * Screens to check. Sheets and menus are covered by their own screens, not underneath: `{ url, click }` opens one first
+ * (a list of selectors is clicked in turn),
  * `type: [selector, text]` fills a field, `wait` gives a timed state (a demo notice) time to show, and `scope` checks only
  * the controls inside one element that covers the screen on purpose.
  */
@@ -60,6 +61,9 @@ const PAGES = [
   { url: "/room/s-archive?demo=1&state=attention", wait: 1300, scope: ".attention-notice" },
   // A touch screen (`pointer: coarse`): the code block's bar is the copy button's 44pt target, and the code below is free.
   { url: "/room/s-archive?demo=1", touch: true },
+  // The tool history sheet: its rows, then one call with its file link and the copy buttons of its input and output.
+  { url: "/room/s-release?demo=1", click: ".activity-head", wait: 400, scope: ".tool-sheet .sheet-panel" },
+  { url: "/room/s-release?demo=1", click: [".activity-head", ".tool-sheet .tool-row"], wait: 400, scope: ".tool-sheet .sheet-panel" },
 ];
 
 const MIME = {
@@ -202,8 +206,8 @@ async function main() {
         if (!ok) failures += 1;
         console.log(`${ok ? "ok  " : "FAIL"} ${page} as a touch screen: pointer coarse ${isCoarse}, copy button heights ${copy.join(", ")}`);
       }
-      if (click) {
-        await tab.send("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(click)})?.click()` });
+      for (const selector of click === undefined ? [] : [].concat(click)) {
+        await tab.send("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(selector)})?.click()` });
         await sleep(400);
       }
       if (type) {

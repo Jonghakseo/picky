@@ -489,6 +489,11 @@ export interface ActivitySummaryProps {
   /** "19분 동안 완료" style label, or plain "완료" when the turn has no leading user message. */
   label: string;
   counts: Array<{ category: ActivityCategory; count: number }>;
+  /**
+   * Opens the block's tool history, as a click does on the Mac. Missing where the gateway cannot answer it (an older one):
+   * a tap then folds out the count grid, as before.
+   */
+  onOpen?: (() => void) | undefined;
 }
 
 // Literal keys let the PWA build include these shared catalog strings.
@@ -502,9 +507,19 @@ const ACTIVITY_LABEL_KEY = {
   other: "hud.activity.category.other",
 } satisfies Record<ActivityCategory, string>;
 
-/** Collapsed by default; a tap expands the per-category grid, as hovering does on the Mac. */
-export function ActivitySummary({ label, counts }: ActivitySummaryProps): JSX.Element {
+/** Collapsed by default; a tap expands the per-category grid, as hovering does on the Mac, or opens the tool history. */
+export function ActivitySummary({ label, counts, onOpen }: ActivitySummaryProps): JSX.Element {
   const [expanded, setExpanded] = useState(false);
+  if (onOpen) {
+    return (
+      <div class="activity activity--opens">
+        <button class="activity-head" type="button" aria-haspopup="dialog" title={t("hud.toolHistory.open")} onClick={onOpen}>
+          <span class="activity-title">{label}</span>
+          <ChevronRight size={10} />
+        </button>
+      </div>
+    );
+  }
   return (
     <div class={`activity${expanded ? " activity--expanded" : ""}`}>
       <button class="activity-head" type="button" onClick={() => setExpanded((value) => !value)}>
@@ -528,23 +543,31 @@ export function ActivitySummary({ label, counts }: ActivitySummaryProps): JSX.El
 export interface PresenceRowProps {
   presence: Presence;
   now: number;
+  /**
+   * Opens the current request's tool history, as the Mac's work process panel. With it the elapsed time shows at all
+   * times (the tap now opens the sheet); without it (an older gateway) a tap shows the elapsed time, as before.
+   */
+  onOpen?: (() => void) | undefined;
 }
 
-export function PresenceRow({ presence, now }: PresenceRowProps): JSX.Element {
+export function PresenceRow({ presence, now, onOpen }: PresenceRowProps): JSX.Element {
   const [tapped, setTapped] = useState(false);
   const elapsed = elapsedText(presence.startedAt, now);
   const waiting = presence.phase === "waitingForInput";
+  const Row = onOpen ? "button" : "div";
   return (
-    <div
-      class={`presence${waiting ? " presence--waiting" : ""}${tapped ? " presence--tapped" : ""}`}
-      onClick={() => setTapped((value) => !value)}
+    <Row
+      {...(onOpen ? { type: "button" as const, "aria-haspopup": "dialog" as const, title: t("hud.toolHistory.open") } : {})}
+      class={`presence${waiting ? " presence--waiting" : ""}${tapped ? " presence--tapped" : ""}${onOpen ? " presence--opens" : ""}`}
+      onClick={onOpen ?? (() => setTapped((value) => !value))}
     >
-      <div class="presence-dots" aria-hidden="true">
+      {/* Spans only: the row can be a button, which takes phrasing content. Both are flex boxes in room.css. */}
+      <span class="presence-dots" aria-hidden="true">
         <i />
         <i />
         <i />
-      </div>
-      <div class="presence-text">
+      </span>
+      <span class="presence-text">
         <span class="presence-title">{presenceTitle(presence)}</span>
         {presence.detail ? (
           <>
@@ -556,9 +579,9 @@ export function PresenceRow({ presence, now }: PresenceRowProps): JSX.Element {
             </span>
           </>
         ) : null}
-      </div>
+      </span>
       {waiting ? null : <span class="presence-elapsed">{elapsed ?? ""}</span>}
-    </div>
+    </Row>
   );
 }
 

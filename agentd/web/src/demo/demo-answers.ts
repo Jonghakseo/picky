@@ -6,6 +6,7 @@
  * small diff for the work panel, and the bytes of a tool image.
  */
 import type { RemoteGatewayDiagnostics, RemoteQuery } from "../../../src/remote/protocol";
+import { demoToolDetail, demoToolHistory } from "./demo-tool-history";
 
 export const IMAGE_PATH = /\.(png|jpe?g|gif|webp)$/i;
 
@@ -66,6 +67,10 @@ export function demoQueryResult(query: RemoteQuery): unknown {
   switch (query.type) {
     case "gateway.diagnostics":
       return DEMO_GATEWAY_DIAGNOSTICS;
+    case "session.toolHistory":
+      return demoToolHistory(query);
+    case "session.toolDetail":
+      return demoToolDetail(query);
     case "session.runtimeOptions":
       return {
         models: [

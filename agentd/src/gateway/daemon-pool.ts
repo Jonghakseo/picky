@@ -84,6 +84,12 @@ export interface SessionProjectionEntry {
    * something read from the session (its file references) is keyed by. Unique across sessions and epochs.
    */
   contentVersion: number;
+  /**
+   * The gateway holds the session's whole tool list. False after a snapshot that left `tools` out (a session too large for
+   * one frame): the shared reducer then loads the section with the first `toolUpsert`, which holds only that call. Only a
+   * snapshot that carries the list or a `toolsSet` makes it whole again. Read by the phone's tool history.
+   */
+  toolsComplete: boolean;
 }
 
 export interface DaemonPoolListener {
@@ -245,6 +251,7 @@ export class DaemonPool {
       // onto state a complete one already filled in.
       complete: frame.complete || (continues ? previous.complete : false),
       contentVersion: ++this.lastContentVersion,
+      toolsComplete: !frame.omittedFields.includes("tools"),
     });
     this.listener.onSessionReset(frame.sessionId);
     this.listener.onSessionsChanged();
@@ -272,6 +279,8 @@ export class DaemonPool {
       state,
       revision: frame.revision,
       contentVersion: logOnly ? previous.contentVersion : ++this.lastContentVersion,
+      // A `toolsSet` restates the whole list; a `toolUpsert` adds one call to whatever was held.
+      toolsComplete: previous.toolsComplete || mutations.some((mutation) => mutation.type === "toolsSet"),
     });
     this.listener.onSessionTransaction(frame, logOnly);
     // The room list reads no log line, and a frame with none left changed nothing it shows.

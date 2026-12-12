@@ -191,6 +191,28 @@ const SHOTS = [
     viewport: { width: 1280, height: 720, mobile: false, scale: 1 },
     steps: [{ wait: 300 }, { type: [".list-search-input", "정리"] }, { wait: 200 }],
   },
+  // Tool history (room/ToolHistorySheet.tsx): an activity summary's calls, one call whose output holds HTML (shown as
+  // text), a long output the phone cut, the running request from the presence row, the wide layout's drawer, and the
+  // count grid an older gateway still shows.
+  { name: "tool-history-list", url: "/room/s-release?demo=1", steps: [{ wait: 300 }, { click: ".activity-head" }, { wait: 600 }] },
+  {
+    name: "tool-history-detail",
+    url: "/room/s-release?demo=1",
+    steps: [{ wait: 300 }, { click: ".activity-head" }, { wait: 600 }, { click: ".tool-row[data-tool-id='rel-4']" }, { wait: 400 }],
+  },
+  {
+    name: "tool-history-detail-cut",
+    url: "/room/s-release?demo=1",
+    steps: [{ wait: 300 }, { click: ".activity-head" }, { wait: 600 }, { click: ".tool-row[data-tool-id='rel-7']" }, { wait: 400 }, { scrollToBottom: ".tool-body" }],
+  },
+  { name: "tool-history-running", url: "/room/s-archive?demo=1", steps: [{ wait: 300 }, { click: ".presence--opens" }, { wait: 900 }] },
+  {
+    name: "tool-history-desktop",
+    url: "/room/s-release?demo=1",
+    viewport: { width: 1280, height: 720, mobile: false, scale: 1 },
+    steps: [{ wait: 300 }, { click: ".activity-head" }, { wait: 600 }, { click: ".tool-row[data-tool-id='rel-6']" }, { wait: 400 }],
+  },
+  { name: "tool-history-old-gateway", url: "/room/s-release?demo=1&state=oldGateway", steps: [{ wait: 300 }, { click: ".activity-head" }, { wait: 300 }] },
 ];
 
 const PHONE = { width: 390, height: 844, mobile: true, scale: 2 };

@@ -5,12 +5,12 @@
  */
 import type { JSX } from "preact";
 
-interface IconProps {
+export interface IconProps {
   size?: number;
   class?: string;
 }
 
-function svgProps(symbol: string, size: number, className: string | undefined): JSX.SVGAttributes<SVGSVGElement> {
+export function svgProps(symbol: string, size: number, className: string | undefined): JSX.SVGAttributes<SVGSVGElement> {
   return {
     width: size,
     height: size,
@@ -404,3 +404,4 @@ export function InfoCircleFill({ size = 14, class: className }: IconProps): JSX.
     </svg>
   );
 }
+

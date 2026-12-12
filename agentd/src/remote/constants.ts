@@ -46,4 +46,18 @@ export const REMOTE_LIMITS = {
   mainTaskTextChars: 2_000,
   /** Rows per list inside one Task (blockers, artifacts). */
   mainTaskListItems: 10,
+  /**
+   * Calls in one `session.toolHistory` answer; a longer slice keeps its newest calls and says how many it left out. A
+   * long Pickle turn runs a few dozen; the whole-session scope is the Mac's tool history window, which the phone does not open.
+   */
+  toolHistoryEntries: 200,
+  /** Each preview of a listed call (arguments, result), as the daemon already cuts them (500 characters and "..."). */
+  toolHistoryPreviewChars: 600,
+  /** One `session.toolHistory` answer as JSON; older calls drop off first until it fits (a phone frame stays well under 1 MB). */
+  toolHistoryBytes: 256 * 1024,
+  /**
+   * The text of one `session.toolDetail` answer (a call's arguments or its output). Half of the daemon's 32,768-unit page:
+   * several hundred lines on a phone screen, and at most about 48 KB of UTF-8. The rest is on the Mac.
+   */
+  toolDetailChars: 16_384,
 } as const;

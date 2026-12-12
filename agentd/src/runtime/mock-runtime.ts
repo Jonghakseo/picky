@@ -1,6 +1,6 @@
 import type { TurnStopReason } from "../domain/turn-stop-marker.js";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { buildRewindTargets } from "../domain/rewind-targets.js";
@@ -73,6 +73,7 @@ export class MockRuntime implements AgentRuntime, RuntimeTextCompleter {
     mkdirSync(dir, { recursive: true });
     const path = join(dir, `${options.sessionId}.jsonl`);
     writeFileSync(path, "", { flag: "a" });
+    handle.piSessionFile = path;
     handle.reportOnFirstSubscription({ type: "log", line: `pi session: ${path}` });
     this.reportCronSessionDelegate(handle, options, path);
   }
@@ -133,6 +134,15 @@ function mockCategory(input: string): "fix" | "research" | "create" | "review" {
 /** An input that contains this asks the user one question (a `confirm`), as an extension does, and its turn waits for the answer. */
 export const MOCK_ASK_MARKER = "[mock:ask]";
 
+/**
+ * An input that contains this runs one `bash` call, `MOCK_TOOL_COMMAND`, whose output is `MOCK_TOOL_OUTPUT`, and ends its turn:
+ * the call is reported as Pi reports it and, with a stand-in Pi session file, saved there as Pi saves it, so the tool history
+ * reads it back (`PiToolHistoryReader`).
+ */
+export const MOCK_TOOL_MARKER = "[mock:tool]";
+export const MOCK_TOOL_COMMAND = "printf '<script>alert(1)</script>'";
+export const MOCK_TOOL_OUTPUT = "<script>alert(1)</script>\n<b>not bold</b>";
+
 interface MockTreeEntry {
   entryId: string;
   role: "user" | "assistant";
@@ -143,6 +153,9 @@ interface MockTreeEntry {
 
 export class MockRuntimeSession implements RuntimeSessionHandle {
   cronSessionDelegate?: () => CronSessionDelegateInfo | undefined;
+  /** The stand-in Pi session file, when the runtime keeps one (`piSessionFileDir`). */
+  piSessionFile?: string;
+  private toolSequence = 0;
   /** The Picky session this runtime belongs to, named by the question it asks. */
   pickySessionId?: string;
   private pendingQuestionId?: string;
@@ -206,7 +219,37 @@ export class MockRuntimeSession implements RuntimeSessionHandle {
     this.emitQueueUpdate();
     this.emit({ type: "log", line: `follow-up queued (${prompt.text.length} chars)` });
     this.emit({ type: "status", status: "running", summary: "Follow-up queued" });
+    if (this.runToolIfScripted(prompt.text)) return;
     if (!this.askIfScripted(prompt.text, true)) this.completeTurnSoon({ userText: prompt.text, assistantText });
+  }
+
+  /** `MOCK_TOOL_MARKER`: the follow-up is delivered, runs one `bash` call, and its turn ends. Returns whether it ran. */
+  runToolIfScripted(text: string): boolean {
+    if (!text.includes(MOCK_TOOL_MARKER)) return false;
+    const toolCallId = `mock-tool-${++this.toolSequence}`;
+    const args = { command: MOCK_TOOL_COMMAND };
+    const aborts = this.abortCount;
+    const timer = setTimeout(() => {
+      if (this.disposed || aborts !== this.abortCount) return;
+      this.followUpQueue = this.followUpQueue.filter((queued) => queued !== text);
+      this.emitQueueUpdate();
+      this.emit({ type: "input_delivery", role: "user", text, originatedBy: "user", queueKind: "followUp" });
+      this.emit({ type: "assistant_turn_start" });
+      const argsPreview = JSON.stringify(args);
+      this.emit({ type: "tool", toolCallId, name: "bash", status: "running", preview: argsPreview, argsPreview });
+      if (this.piSessionFile) {
+        const at = new Date().toISOString();
+        appendFileSync(this.piSessionFile, [
+          { type: "message", timestamp: at, message: { role: "assistant", content: [{ type: "toolCall", id: toolCallId, name: "bash", arguments: args }] } },
+          { type: "message", timestamp: at, message: { role: "toolResult", toolCallId, toolName: "bash", content: [{ type: "text", text: MOCK_TOOL_OUTPUT }], isError: false } },
+        ].map((record) => `${JSON.stringify(record)}\n`).join(""));
+      }
+      this.emit({ type: "tool", toolCallId, name: "bash", status: "succeeded", preview: MOCK_TOOL_OUTPUT, resultPreview: MOCK_TOOL_OUTPUT, durationMs: 12 });
+      this.emit({ type: "assistant_delta", delta: "Mock ran a command." });
+      this.emit({ type: "status", status: "completed", summary: "Mock turn complete" });
+    }, 50);
+    timer.unref?.();
+    return true;
   }
 
   /**

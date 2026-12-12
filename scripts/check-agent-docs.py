@@ -4,12 +4,15 @@
 Rules (each one replaced a paragraph of prose in AGENTS.md):
 
 1. No new plan, PRD, archive, or prototype files. Git history is the archive and
-   GitHub issues hold unfinished work. The few decision records that predate this
-   check are listed in LEGACY_PLAN_DOCS; the list may only shrink.
-2. Every repository path written in a tracked file under a docs root
-   (`docs/`, `design/`, `runbook/`, `.agents/`) must exist. A deleted or renamed
-   doc fails here instead of leaving a dangling pointer in code comments, skills,
-   or AGENTS.md.
+   GitHub issues hold unfinished work. Docs that predate this check are listed
+   in LEGACY_DOCS; the list may only shrink, and its entries are exempt from
+   rules 1 and 3 only.
+2. Links point at things that exist. In every tracked Markdown file and in code
+   comments, a path under a docs root (`docs/`, `design/`, `runbook/`,
+   `.agents/`) must exist. In Markdown, every local link target (`[x](../a.md)`,
+   resolved from the file's folder) must exist, and a `#heading` anchor into a
+   Markdown file must name one of its headings. A deleted or renamed doc or
+   section fails here instead of leaving a dangling pointer.
 3. Every Markdown file under docs/, design/, runbook/, and .agents/skills/ is
    referenced by some other tracked file. A doc nobody links is never opened.
 4. AGENTS.md stays within AGENTS_MD_BUDGET_BYTES. It is loaded into every
@@ -105,6 +108,12 @@ REACHABILITY_EXEMPT = re.compile(r"^(docs/guides/|docs/user-manual\.md$)")
 DOC_REF = re.compile(r"(?<![\w./-])((?:docs|design|runbook|\.agents)/[A-Za-z0-9_./-]+?\.md)(?![\w/-])")
 
 
+# A Markdown link or image: `[text](target)` or `[text](target "title")`.
+MARKDOWN_LINK = re.compile(r"(?<!\])!?\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+EXTERNAL_TARGET = re.compile(r"^([a-z][a-z0-9+.-]*:|/|\{|\$|%)", re.IGNORECASE)
+HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$")
+FENCE = re.compile(r"^ {0,3}(```|~~~)")
+
 COMMENT_LINE = re.compile(r"^\s*(//|#(\s|$)|\*|/\*|<!--|-- )")
 
 
@@ -123,6 +132,40 @@ def normpath(path: str) -> str:
 def ancestors(directory: str) -> list[str]:
     parts = directory.split("/") if directory else []
     return ["/".join(parts[:i]) for i in range(len(parts), 0, -1)]
+
+
+def github_slug(heading: str) -> str:
+    text = re.sub(r"`([^`]*)`", r"\1", heading)
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"<[^>]+>", "", text).strip().lower()
+    text = "".join(ch for ch in text if ch.isalnum() or ch in " -_")
+    return text.replace(" ", "-")
+
+
+def markdown_lines(text: str):
+    """Yield (line number, line) outside fenced code blocks, with inline code removed."""
+    in_fence = False
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        if FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if not in_fence:
+            yield line_no, re.sub(r"`[^`]*`", "", line)
+
+
+def heading_anchors(text: str) -> set[str]:
+    anchors: set[str] = set()
+    counts: dict[str, int] = {}
+    for _, line in markdown_lines(text):
+        match = HEADING.match(line)
+        if not match:
+            continue
+        slug = github_slug(match.group(1))
+        seen = counts.get(slug, 0)
+        anchors.add(slug if seen == 0 else f"{slug}-{seen}")
+        counts[slug] = seen + 1
+    anchors.update(re.findall(r'<a\s+(?:name|id)="([^"]+)"', text))
+    return anchors
 
 
 def tracked_files(root: Path = ROOT) -> list[str]:
@@ -164,11 +207,38 @@ def plan_violations(files: list[str], legacy: frozenset[str] = LEGACY_DOCS) -> l
     return errors
 
 
-def dangling_doc_refs(files: list[str], root: Path = ROOT, legacy: frozenset[str] = LEGACY_DOCS) -> list[str]:
+def broken_markdown_links(files: list[str], root: Path = ROOT) -> list[str]:
+    existing = set(files)
+    directories = {"/".join(f.split("/")[:i]) for f in files for i in range(1, f.count("/") + 1)}
+    anchor_cache: dict[str, set[str]] = {}
+    errors = []
+    for path in files:
+        if not path.endswith(".md") or path.startswith(("agentd/vendor/", "picky-day/src/content/")):
+            continue
+        base = path.rsplit("/", 1)[0] if "/" in path else ""
+        for line_no, line in markdown_lines(read(root, path)):
+            for match in MARKDOWN_LINK.finditer(line):
+                target = match.group(1)
+                if EXTERNAL_TARGET.match(target):
+                    continue
+                file_part, _, anchor = target.partition("#")
+                file_part = file_part.split("?", 1)[0]
+                resolved = normpath(f"{base}/{file_part}") if file_part else path
+                if file_part and resolved not in existing and resolved.rstrip("/") not in directories:
+                    errors.append(f"{path}:{line_no}: links to {target}, which does not exist.")
+                    continue
+                if anchor and resolved.endswith(".md") and resolved in existing:
+                    anchors = anchor_cache.setdefault(resolved, heading_anchors(read(root, resolved)))
+                    if anchor.lower() not in anchors:
+                        errors.append(f"{path}:{line_no}: links to {target}, but {resolved} has no heading #{anchor}.")
+    return errors
+
+
+def dangling_doc_refs(files: list[str], root: Path = ROOT) -> list[str]:
     existing = set(files)
     errors = []
     for path in files:
-        if path in legacy or not is_text(path) or path.startswith(("agentd/vendor/", "picky-day/src/content/")):
+        if not is_text(path) or path.startswith(("agentd/vendor/", "picky-day/src/content/")):
             continue
         text = read(root, path)
         if not any(r in text for r in DOC_ROOTS):
@@ -200,10 +270,11 @@ def unreferenced_docs(files: list[str], root: Path = ROOT, legacy: frozenset[str
         keys = {doc}
         parts = doc.split("/")
         # A skill names its own files relative to the skill folder (`references/x.md`).
+        # A skill's SKILL.md is found by its folder, not by a link, so it is not checked here.
+        if doc.startswith(".agents/skills/") and parts[-1] == "SKILL.md":
+            continue
         if doc.startswith(".agents/skills/") and len(parts) > 3:
             keys.add("/".join(parts[3:]))
-            if parts[-1] == "SKILL.md":
-                keys.add(parts[2])
         # A folder's README is reached through any link into the folder.
         if parts[-1] == "README.md" and len(parts) > 1:
             keys.add("/".join(parts[:-1]) + "/")
@@ -225,7 +296,7 @@ def budget_violations(root: Path = ROOT, budget: int = AGENTS_MD_BUDGET_BYTES) -
 
 def main() -> int:
     files = tracked_files()
-    errors = plan_violations(files) + dangling_doc_refs(files) + unreferenced_docs(files) + budget_violations()
+    errors = plan_violations(files) + dangling_doc_refs(files) + broken_markdown_links(files) + unreferenced_docs(files) + budget_violations()
     for error in errors:
         print(f"error: {error}", file=sys.stderr)
     if errors:

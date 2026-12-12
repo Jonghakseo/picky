@@ -417,5 +417,5 @@ Task 추적·제어가 없는 상태에서 정책부터 바꾸어 출시하지 �
 - [Task 0.0.1 원본 배포물, 소스·README·라이선스 포함](https://registry.npmjs.org/@ryan_nookpi/pi-extension-task/-/pi-extension-task-0.0.1.tgz)
 - [Task 0.0.1 npm 배포 정보](https://registry.npmjs.org/@ryan_nookpi%2fpi-extension-task/0.0.1)
 - [Pi RPC 공식 문서](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md)
-- [기존 Pickle 비동기 작업 설계](./archive/pickle-async-tasks-design.md), [구현 계획](./archive/pickle-async-tasks-implementation-plan.md)
+- 기존 Pickle 비동기 작업 설계와 구현 계획(`docs/archive/pickle-async-tasks-*`, 2026-12 삭제, git 이력에 있음)
 - [Picky 리팩터링 원칙](./refactoring-principles.md), [디자인 원칙](../design/PRINCIPLES.md), [제품 문구 기준](../design/UX_WRITING.md)

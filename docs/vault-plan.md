@@ -182,7 +182,7 @@ Vault를 얹기 전에 지금 구조의 두 곳이 "에이전트에게 값을 �
 
 ### 6.4 MCP 서버 값
 
-지금 `mcp.json`의 `env`와 `headers`는 평문이고 편집 화면에서만 가린다. Pi는 값 자리에 `${NAME}` 환경 변수와 `!command`(값 전체가 명령)를 받는다(Pi `docs/mcp.md`). `mcp.json`은 Pi CLI와 함께 쓰는 파일이라 Pi가 읽을 수 있는 형식이어야 한다.
+지금 `mcp.json`의 `env`와 `headers`는 평문이고 편집 화면에서만 가린다. Pi는 값 자리에 `${NAME}` 환경 변수와 `!command`(값 전체가 명령)를 받는다(Pi `<pi-package>/docs/mcp.md`). `mcp.json`은 Pi CLI와 함께 쓰는 파일이라 Pi가 읽을 수 있는 형식이어야 한다.
 
 `"!picky vault ..."`를 쓰면 Pi CLI와 호환된다. 대신 값을 stdout으로 내는 명령이 필요해져 2절의 "값을 돌려주는 명령은 없다"와 부딪힌다. 이 경로의 형식은 [12절](#12-정해야-할-것)에 남긴다.
 

@@ -32,8 +32,8 @@ searcher 하나가 끝까지 읽을 수 있게 나눈다. 기본 분할(7개)은
 
 | # | 영역 | 특히 볼 것 |
 | --- | --- | --- |
-| 1 | `AGENTS.md` 앞부분(아키텍처, 내비게이션 인덱스 전반) | 경로·심볼 존재, 기본값·상태 주장("off by default until", "in progress") |
-| 2 | `AGENTS.md` 뒷부분(내비게이션 후반, 빌드, Implementation guidance) | "guard-enforced"가 `scripts/check-architecture-rules.js`에 실제로 있는지, Xcode 핀과 `scripts/lib/pinned-toolchain.sh` |
+| 1 | `AGENTS.md`(Working rules, Validation, Architecture invariants, Checks) | 경로·심볼·명령 존재, 불변식이 지금 코드와 맞는지, 검사 이름이 `scripts/pre-push-checks.sh`에 있는지 |
+| 2 | `docs/build-and-test.md`, `scripts/check-architecture-rules.js`의 오류 메시지 | Xcode 핀과 `scripts/lib/pinned-toolchain.sh`, DerivedData 경로, 가드 메시지가 가리키는 파일·심볼이 있는지 |
 | 3 | `ARCHITECTURE.md`, `README*`, `CONTRIBUTING*`, `SECURITY.md`, `picky-backend/README.md` | 프로세스 구조, 포트, Host와 primary의 역할, 파일 지도 |
 | 4 | `runbook/*.md`, `.agents/skills/**/SKILL.md` | 스크립트·플래그·훅·커밋 해시가 실제로 있는지 |
 | 5 | 진행 상태 문서(`docs/host-*`, `per-pickle-daemon-topology`, `multi-platform-plan`, `harness-upgrade-plan`, `test-desktop-isolation`, `perf-profiling`, `release-readiness-checklist` 등) | 상태 표, 헤더의 "상태/갱신", 체크리스트 |

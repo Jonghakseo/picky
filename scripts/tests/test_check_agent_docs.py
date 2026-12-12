@@ -54,13 +54,13 @@ class PlanFiles(RepoFixture):
 class DanglingReferences(RepoFixture):
     def test_a_comment_pointing_at_a_missing_doc_fails(self):
         self.write("agentd/src/a.ts", "// see docs/removed.md section 2\nexport const a = 1;\n")
-        errors = check.dangling_doc_refs(self.files(), self.root, legacy=frozenset())
+        errors = check.dangling_doc_refs(self.files(), self.root)
         self.assertEqual(errors, ["agentd/src/a.ts:1: points to docs/removed.md, which does not exist."])
 
     def test_markdown_links_to_missing_docs_fail_and_existing_ones_pass(self):
         self.write("docs/kept.md", "# kept\n")
         self.write("AGENTS.md", "- `docs/kept.md`\n- `docs/missing.md`\n")
-        errors = check.dangling_doc_refs(self.files(), self.root, legacy=frozenset())
+        errors = check.dangling_doc_refs(self.files(), self.root)
         self.assertEqual(errors, ["AGENTS.md:2: points to docs/missing.md, which does not exist."])
 
     def test_string_literals_placeholders_and_paths_relative_to_a_parent_folder_pass(self):
@@ -68,7 +68,33 @@ class DanglingReferences(RepoFixture):
         self.write("tools/video/docs/films.md", "# films\n")
         self.write("tools/video/src/scenes.ts", "// timings from docs/films.md\n")
         self.write("runbook/x.md", "Read `<pi-package>/docs/sdk.md` and `docs/*.md`.\n")
-        self.assertEqual(check.dangling_doc_refs(self.files(), self.root, legacy=frozenset()), [])
+        self.assertEqual(check.dangling_doc_refs(self.files(), self.root), [])
+
+
+class MarkdownLinks(RepoFixture):
+    def test_a_relative_link_to_a_missing_file_fails(self):
+        self.write("design/UX.md", "See [the table](../docs/archive/table.md) and [tokens](./TOKENS.md).\n")
+        self.write("design/TOKENS.md", "# Tokens\n")
+        errors = check.broken_markdown_links(self.files(), self.root)
+        self.assertEqual(errors, ["design/UX.md:1: links to ../docs/archive/table.md, which does not exist."])
+
+    def test_a_link_to_a_heading_that_is_gone_fails(self):
+        self.write("docs/build.md", "# Building\n\n## Shared DerivedData\n")
+        self.write("ARCHITECTURE.md", "[ok](docs/build.md#shared-deriveddata) [gone](docs/build.md#build-test-package)\n")
+        errors = check.broken_markdown_links(self.files(), self.root)
+        self.assertEqual(errors, ["ARCHITECTURE.md:1: links to docs/build.md#build-test-package, but docs/build.md has no heading #build-test-package."])
+
+    def test_external_links_reference_links_folders_and_code_examples_pass(self):
+        self.write("tools/x/run.sh", "echo\n")
+        self.write("docs/a.md", "\n".join([
+            "[site](https://example.com/docs/x.md) [mail](mailto:a@b.c) [route](/guides/x/)",
+            "[Driver][cua](MIT) [tool folder](../tools/x/)",
+            "```markdown",
+            "[example](missing.md)",
+            "```",
+            "Inline `[example](missing.md)` stays out too.",
+        ]) + "\n")
+        self.assertEqual(check.broken_markdown_links(self.files(), self.root), [])
 
 
 class UnreferencedDocs(RepoFixture):
@@ -78,6 +104,13 @@ class UnreferencedDocs(RepoFixture):
         self.write("AGENTS.md", "See `docs/linked.md`.\n")
         errors = check.unreferenced_docs(self.files(), self.root, legacy=frozenset())
         self.assertEqual([e.split(":")[0] for e in errors], ["docs/lonely.md"])
+
+    def test_a_skill_reference_nobody_links_fails_but_skill_md_is_found_by_its_folder(self):
+        self.write(".agents/skills/demo/SKILL.md", "# demo\n")
+        self.write(".agents/skills/demo/references/stale.md", "# stale\n")
+        self.write("AGENTS.md", "Mentions SKILL.md generically.\n")
+        errors = check.unreferenced_docs(self.files(), self.root, legacy=frozenset())
+        self.assertEqual([e.split(":")[0] for e in errors], [".agents/skills/demo/references/stale.md"])
 
     def test_skill_files_linked_from_their_skill_and_readmes_of_linked_folders_pass(self):
         self.write(".agents/skills/demo/SKILL.md", "Read [the guide](references/guide.md).\n")

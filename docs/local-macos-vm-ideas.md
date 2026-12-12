@@ -18,7 +18,7 @@ Apple Virtualization으로 이 Mac 안에 별도의 macOS 게스트를 띄우면
 | 결과로 판정 | 스크린샷과 좌표뿐이고 AX 조회가 없다. [E2E 매뉴얼](../e2e/README.md)은 클릭 좌표를 기대 결과로 쓰지 않는다 | |
 | 한국어 입력 | `keyboardSetUnicodeString`이 IME를 건너뛰어 marked text 경로를 지나지 않는다 | `type` 액션 |
 | 계약마다 새 호스트 | snapshot·clone이 없고, Setup Assistant와 게스트 권한 허용을 손으로 한다 | README "One-time guest setup" |
-| 성숙도 | 2026-11-02 첫 커밋 이후 8커밋, 자체 서명. 실제 게스트 검증이 끝나지 않았다고 스스로 적었다 | `docs/VALIDATION.md` |
+| 성숙도 | 2026-11-02 첫 커밋 이후 8커밋, 자체 서명. 실제 게스트 검증이 끝나지 않았다고 스스로 적었다 | 그 저장소의 `<repo>/docs/VALIDATION.md` |
 
 MIT 라이선스에 약 2.5k줄이라 읽고 차용하기는 쉽다. 가져올 만한 것은 두 가지다.
 

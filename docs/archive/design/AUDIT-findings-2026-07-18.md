@@ -6,7 +6,7 @@
 범위: Conversation Card/Composer/Bubbles, HUD Dock, Quick Input, Companion/Settings/Shortcuts,
 Auxiliary panels, Overlays(신규 annotation/pointer 포함), Foundation
 방법: surface별 5개 병렬 감사 후 P1 전 항목 직접 코드 크로스체크. 리뷰 전용(코드 미수정).
-이전 감사: `AUDIT-findings-2026-07-14.md`, `UX-improvements-2026-07-14.md` (94 커밋 경과)
+이전 감사: `AUDIT-findings-2026-07-14.md`, `UX-improvements-2026-07-14.md`(2026-12 삭제, git 이력에 있음) (94 커밋 경과)
 
 총평: 토큰·모션 규율은 7-14 이후 뚜렷하게 개선됐다. 현재 최대 문제는 장식이 아니라 **침묵**이다 —
 `blocked`가 attention 시스템에서 빠져 있고, 상태 구분이 색에 기대는 지점이 남았으며, 신규

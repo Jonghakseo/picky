@@ -133,7 +133,7 @@ when the keychain has no key, that command creates one. Moving release machines
 means importing the existing key, not replacing the public key in the app.
 
 Sparkle's resolved artifact supplies both `generate_keys` and `sign_update`.
-Agent builds use the shared DerivedData path from [AGENTS.md](../AGENTS.md#build-test-package):
+Agent builds use the shared DerivedData path from [docs/build-and-test.md](build-and-test.md):
 
 ```bash
 SPARKLE_BIN="$HOME/Library/Caches/Picky/AgentDD/SourcePackages/artifacts/sparkle/Sparkle/bin"

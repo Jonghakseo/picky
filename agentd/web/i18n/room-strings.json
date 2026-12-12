@@ -24,6 +24,7 @@
 
   "remote.room.attachment.uploading": { "ko": "올리는 중", "en": "Uploading" },
   "remote.room.attachment.failed": { "ko": "올리지 못했어요", "en": "Upload failed" },
+  "remote.room.attachment.retry": { "ko": "다시 올리기", "en": "Upload again" },
   "remote.room.attachment.remove": { "ko": "첨부 빼기", "en": "Remove attachment" },
 
   "remote.room.voice.cancel": { "ko": "녹음 취소", "en": "Cancel recording" },

@@ -277,7 +277,7 @@ export class ApiRouter {
       return;
     }
     try {
-      const upload = await this.core.uploads.saveAttachment(body, headerOf(request, "x-file-name"));
+      const upload = await this.core.uploads.saveAttachment(body, decodedFileName(headerOf(request, "x-file-name")));
       this.core.audit.record({ action: "upload", deviceId: device.id, uploadId: upload.uploadId, bytes: upload.size, mime: upload.mime });
       sendJson(response, 200, upload);
     } catch (error) {
@@ -534,6 +534,16 @@ function extensionForAudio(mime: string): string {
   if (mime.includes("mpeg") || mime.includes("mp3")) return "mp3";
   if (mime.includes("ogg") || mime.includes("opus")) return "ogg";
   return "bin";
+}
+
+/** The phone sends the name percent-encoded (headers are Latin-1); a name that does not decode is kept as sent. */
+export function decodedFileName(name: string | undefined): string | undefined {
+  if (name === undefined) return undefined;
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
 }
 
 function headerOf(request: IncomingMessage, name: string): string | undefined {

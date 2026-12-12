@@ -111,9 +111,20 @@ export class HistoryLayers {
    * entry (their sheets unmount with the screen).
    */
   leave(): void {
-    const count = this.entries.length;
-    for (const layer of this.entries.splice(0)) layer.detached = true;
+    const count = this.detachAll();
     if (count > 0) this.whenSettled(() => this.traverse(-count));
+  }
+
+  /**
+   * Before the app steps history itself past the open layers (`backToList`, `goBack`): their entries go with that step,
+   * so a sheet closing in the same tap must not step again, and the step's `popstate` is the screen's to read. With
+   * `close`, the sheets still open are told to close, as a back press would.
+   */
+  detachAll(close = false): number {
+    const gone = this.entries.splice(0);
+    for (const layer of gone) layer.detached = true;
+    if (close) for (const layer of gone.reverse()) if (!layer.closed) layer.onBack();
+    return gone.length;
   }
 
   /**

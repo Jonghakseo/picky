@@ -74,6 +74,11 @@ describe("attachments from the phone", () => {
     }
   });
 
+  it("reads the name the phone percent-encodes", async () => {
+    const { body } = await upload(Buffer.from("hello\n"), encodeURIComponent("meeting notes.md"));
+    expect(body.name).toBe("meeting notes.md");
+  });
+
   it("goes by the bytes, not the name or the declared type", async () => {
     const pdfAsText = await upload(PDF, "scan.txt", "text/plain");
     expect(pdfAsText).toMatchObject({ status: 200, body: { mime: "application/pdf", name: "scan.txt.pdf" } });

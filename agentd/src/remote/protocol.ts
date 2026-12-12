@@ -610,7 +610,10 @@ export const RemotePairRequestSchema = z.object({
   deviceName: z.string().min(1).max(60),
 });
 
-/** POST /api/uploads (raw image body, `Content-Type: image/*`, header `X-File-Name`) */
+/**
+ * POST /api/uploads: raw body of an image, a PDF or a text file (the kind is read from the bytes, gateway/uploads.ts),
+ * header `X-File-Name` percent-encoded. `mime` is what the gateway found.
+ */
 export interface RemoteUploadResponse {
   uploadId: string;
   name: string;

@@ -243,6 +243,23 @@ describe("the phone's back with a sheet open", () => {
     expect(nav.currentLocation.value.route).toEqual({ name: "rooms" });
   });
 
+  it("shows the list after a menu action that closes the menu and goes back to the list in the same tap", async () => {
+    // Deleting an archived Pickle from its room menu: the menu closes and the room goes back to the list.
+    const { nav, history, path } = await openAt("/");
+    nav.navigate({ name: "room", roomId: "a" });
+    await settle();
+    const menu = sheet(nav);
+    await settle();
+
+    nav.backToList();
+    menu.closeByItself();
+    await settle();
+
+    expect(path()).toBe("/");
+    expect(history.index).toBe(0);
+    expect(nav.currentLocation.value.route).toEqual({ name: "rooms" });
+  });
+
   it("goes back from a file preview opened under a sheet without stopping at the sheet's entry", async () => {
     const { nav, history, path } = await openAt("/");
     nav.navigate({ name: "room", roomId: "a" });

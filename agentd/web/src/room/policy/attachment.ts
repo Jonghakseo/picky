@@ -36,11 +36,19 @@ export function isImageFile(file: { type: string; name: string }): boolean {
 
 export type AttachmentFailure = "unsupported" | "tooLarge" | "other";
 
-/** Over its kind's limit before any upload (a text file is read whole by the agent, so its limit is lower). */
+/**
+ * Over its kind's limit, checked on what would be sent (a large photo after the phone shrank it). Text's lower limit
+ * applies only to what is surely text; anything the browser could not type is held to the upload limit and the gateway
+ * decides by its bytes.
+ */
 export function tooLargeToSend(file: { type: string; name: string; size: number }): boolean {
-  const pdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-  const limit = isImageFile(file) || pdf ? REMOTE_LIMITS.uploadBytes : REMOTE_LIMITS.uploadTextBytes;
+  const limit = isSurelyText(file) ? REMOTE_LIMITS.uploadTextBytes : REMOTE_LIMITS.uploadBytes;
   return file.size > limit;
+}
+
+function isSurelyText(file: { type: string; name: string }): boolean {
+  if (file.type.startsWith("text/") || file.type === "application/json") return true;
+  return file.type === "" && /\.(txt|md|markdown|log|json|csv|tsv)$/i.test(file.name);
 }
 
 /** The gateway's refusal, by status: 415 a kind it does not keep, 413 over the limit. */

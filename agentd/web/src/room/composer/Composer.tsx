@@ -15,7 +15,7 @@ import type { RemoteCommand, RemoteDictationAvailability } from "../../../../src
 import { formatBytes } from "../../app/format";
 import { currentPlatform } from "../../app/platform";
 import type { RoomActions } from "../contract";
-import { ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, Photo, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
+import { ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, Photo, PlayFill, Refresh, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
 import { CameraIcon, DocumentIcon } from "../../ui/icons";
 import { useDialog } from "../../ui/use-dialog";
 import { TransportError } from "../../app/transport";
@@ -70,7 +70,9 @@ export interface Attachment {
   previewUrl?: string;
   /** Bytes sent: the shrunk copy's size when the phone made one (`policy/upload-image.ts`). */
   size?: number;
-  failed?: AttachmentFailure;
+  failed?: AttachmentFailure | undefined;
+  /** Kept so a failed upload can be tried again (a shared file has no other copy on the phone). */
+  file?: File;
 }
 
 export interface ComposerProps {
@@ -352,24 +354,30 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     for (const { file, name } of Array.from(files)) {
       const key = `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const previewUrl = isImageFile(file) ? URL.createObjectURL(file) : undefined;
-      // A size the gateway refuses for sure is not sent at all.
-      if (tooLargeToSend(file)) {
-        setAttachments((list) => [...list, { key, name, previewUrl, size: file.size, failed: "tooLarge" }]);
-        continue;
+      setAttachments((list) => [...list, { key, name, previewUrl, file }]);
+      await upload(key, file, name);
+    }
+  }
+
+  /** One chip's upload; a failed one can be tried again from its chip while the file is still here. */
+  async function upload(key: string, file: File, name: string): Promise<void> {
+    setAttachments((list) => list.map((item) => (item.key === key ? { ...item, failed: undefined } : item)));
+    try {
+      // A large camera photo goes as a smaller JPEG; anything else, or a failure, as it is.
+      const prepared = await prepareUploadImage(file, name, browserImageCodec());
+      setAttachments((list) => list.map((item) => (item.key === key ? { ...item, name: prepared.name, size: prepared.blob.size } : item)));
+      // A size the gateway refuses for sure is not sent at all; a photo is measured after it was shrunk.
+      if (tooLargeToSend({ type: prepared.blob.type || file.type, name: prepared.name, size: prepared.blob.size })) {
+        setAttachments((list) => list.map((item) => (item.key === key ? { ...item, failed: "tooLarge" } : item)));
+        return;
       }
-      setAttachments((list) => [...list, { key, name, previewUrl }]);
-      try {
-        // A large camera photo goes as a smaller JPEG; anything else, or a failure, as it is.
-        const prepared = await prepareUploadImage(file, name, browserImageCodec());
-        setAttachments((list) => list.map((item) => (item.key === key ? { ...item, name: prepared.name, size: prepared.blob.size } : item)));
-        const response = await actions.upload(prepared.blob, prepared.name);
-        setAttachments((list) =>
-          list.map((item) => (item.key === key ? { ...item, uploadId: response.uploadId } : item)),
-        );
-      } catch (error) {
-        const failed = uploadFailure(error instanceof TransportError ? error.status : undefined);
-        setAttachments((list) => list.map((item) => (item.key === key ? { ...item, failed } : item)));
-      }
+      const response = await actions.upload(prepared.blob, prepared.name);
+      setAttachments((list) =>
+        list.map((item) => (item.key === key ? { ...item, uploadId: response.uploadId } : item)),
+      );
+    } catch (error) {
+      const failed = uploadFailure(error instanceof TransportError ? error.status : undefined);
+      setAttachments((list) => list.map((item) => (item.key === key ? { ...item, failed } : item)));
     }
   }
 
@@ -388,9 +396,10 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   }
 
   function pickAttach(choice: AttachChoice): void {
-    setAttachMenuOpen(false);
     const input = choice === "camera" ? cameraInput : choice === "photos" ? photosInput : fileInput;
+    // The picker opens inside the tap, before the menu closes and its history entry is stepped back.
     input.current?.click();
+    setAttachMenuOpen(false);
   }
 
   const onPicked = (event: JSX.TargetedEvent<HTMLInputElement>): void => {
@@ -487,6 +496,16 @@ function ComposerBody(props: ComposerProps): JSX.Element {
                   </span>
                   <span class="attachment-name">{item.name}</span>
                   {item.size !== undefined ? <span class="attachment-size">{formatBytes(item.size, locale())}</span> : null}
+                  {item.failed === "other" && item.file ? (
+                    <button
+                      class="attachment-remove attachment-retry"
+                      type="button"
+                      aria-label={t("remote.room.attachment.retry")}
+                      onClick={() => void upload(item.key, item.file!, item.name)}
+                    >
+                      <Refresh />
+                    </button>
+                  ) : null}
                   <button
                     class="attachment-remove"
                     type="button"

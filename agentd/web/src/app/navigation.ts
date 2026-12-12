@@ -78,8 +78,10 @@ export function backToList(): void {
     const depth = inAppDepth();
     const listDepth = listEntryDepth();
     if (listDepth !== undefined && listDepth < depth) {
-      // Open sheets' entries sit above the room's own.
-      history.go(listDepth - depth - layerLevel(history.state));
+      // Open sheets' entries sit above the room's own and go with this step.
+      const layers = layerLevel(history.state);
+      historyLayers.detachAll(true);
+      history.go(listDepth - depth - layers);
       return;
     }
     navigate({ name: "rooms" }, { replace: true });
@@ -106,7 +108,9 @@ function listEntryDepth(): number | undefined {
 export function goBack(fallback: Route = { name: "rooms" }): void {
   historyLayers.whenSettled(() => {
     if (inAppDepth() > 0) {
-      history.go(-1 - layerLevel(history.state));
+      const layers = layerLevel(history.state);
+      historyLayers.detachAll(true);
+      history.go(-1 - layers);
       return;
     }
     navigate(fallback, { replace: true });

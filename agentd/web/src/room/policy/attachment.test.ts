@@ -31,6 +31,8 @@ describe("an attachment before it is sent", () => {
     expect(tooLargeToSend({ type: "application/pdf", name: "a.pdf", size: REMOTE_LIMITS.uploadBytes + 1 })).toBe(true);
     expect(tooLargeToSend({ type: "text/plain", name: "a.log", size: REMOTE_LIMITS.uploadTextBytes + 1 })).toBe(true);
     expect(tooLargeToSend({ type: "", name: "a.log", size: REMOTE_LIMITS.uploadTextBytes })).toBe(false);
+    // No type and no telling name: the gateway decides by the bytes, under the upload limit.
+    expect(tooLargeToSend({ type: "", name: "scan", size: REMOTE_LIMITS.uploadTextBytes + 1 })).toBe(false);
   });
 
   it("names the gateway's refusal so the composer can say why", () => {

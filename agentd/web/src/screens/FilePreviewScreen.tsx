@@ -60,11 +60,19 @@ export function FilePreviewScreen({
   const held = state.value;
   const title = held.kind === "loaded" ? held.meta.name : fileName(path);
   const [shareFailed, setShareFailed] = useState(false);
+  // While the file comes from the Mac for the share sheet: the button says so and takes no second tap.
+  const [sharing, setSharing] = useState(false);
+  useEffect(() => {
+    setShareFailed(false);
+    setSharing(false);
+  }, [roomId, path]);
   const plan = held.kind === "loaded" ? sharePlan(held.meta) : null;
 
   /** The file as the preview got it (the same reference check and audit line as opening it), handed to the share sheet. */
   async function share(meta: RemoteFileMetaResponse, how: "file" | "text"): Promise<void> {
+    if (sharing) return;
     setShareFailed(false);
+    setSharing(true);
     let outcome: Awaited<ReturnType<typeof shareOut>>;
     if (how === "text") {
       outcome = await shareOut({ title: meta.name, text: meta.text ?? "" });
@@ -73,12 +81,20 @@ export function FilePreviewScreen({
       const blob = response?.ok ? await response.blob().catch(() => undefined) : undefined;
       outcome = blob ? await shareOut({ title: meta.name, files: [new File([blob], meta.name, { type: previewShareType(meta.kind, meta.name) })] }) : "failed";
     }
+    setSharing(false);
     setShareFailed(outcome === "failed");
   }
 
   const shareButton = held.kind === "loaded" && plan ? (
-    <button class="icon-button preview-share" type="button" aria-label={t("remote.share")} onClick={() => void share(held.meta, plan)}>
-      <ShareIcon size={16} />
+    <button
+      class="icon-button preview-share"
+      type="button"
+      aria-label={t("remote.share")}
+      aria-busy={sharing}
+      disabled={sharing}
+      onClick={() => void share(held.meta, plan)}
+    >
+      {sharing ? <Spinner /> : <ShareIcon size={16} />}
     </button>
   ) : null;
 

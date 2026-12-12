@@ -91,6 +91,16 @@ describe("what is kept from a share", () => {
     expect([...cache.entries.keys()].map((url) => new URL(url).pathname)).toEqual(["/__picky_share/new/meta"]);
     expect(await loadShare(storage, "old", SHARE_TTL_MS + 1)).toBeUndefined();
   });
+
+  it("keeps the files of a share still being saved when another share sweeps", async () => {
+    const { storage, cache } = fakeStorage();
+    // A share whose files are written and whose record is not yet: what a second share's sweep can meet.
+    await cache.put("/__picky_share/busy/file/0?t=1000", new Response("x"));
+    await pruneShares(storage, 2_000);
+    expect(cache.entries.size).toBe(1);
+    await pruneShares(storage, 1_000 + SHARE_TTL_MS + 1);
+    expect(cache.entries.size).toBe(0);
+  });
 });
 
 describe("the composer text a share becomes", () => {

@@ -66,8 +66,9 @@ function metaKey(id: string): string {
   return `${KEY_PREFIX}${encodeURIComponent(id)}/meta`;
 }
 
-function fileKey(id: string, index: number): string {
-  return `${KEY_PREFIX}${encodeURIComponent(id)}/file/${index}`;
+/** A file carries its share's time, so a sweep can tell a share still being saved (no record yet) from a leftover. */
+function fileKey(id: string, index: number, savedAt: number): string {
+  return `${KEY_PREFIX}${encodeURIComponent(id)}/file/${index}?t=${savedAt}`;
 }
 
 export async function saveShare(storage: CacheStorage, id: string, form: ReturnType<typeof readSharedForm>, now: number): Promise<void> {
@@ -81,7 +82,7 @@ export async function saveShare(storage: CacheStorage, id: string, form: ReturnT
     files: form.files.map((file) => ({ name: file.name, type: file.type, size: file.size })),
     skipped: form.skipped,
   };
-  await Promise.all(form.files.map((file, index) => cache.put(fileKey(id, index), new Response(file, { headers: { "content-type": file.type || "application/octet-stream" } }))));
+  await Promise.all(form.files.map((file, index) => cache.put(fileKey(id, index, now), new Response(file, { headers: { "content-type": file.type || "application/octet-stream" } }))));
   await cache.put(metaKey(id), new Response(JSON.stringify(item), { headers: { "content-type": "application/json" } }));
 }
 
@@ -97,7 +98,7 @@ export async function loadShare(storage: CacheStorage, id: string, now: number):
   }
   const files: File[] = [];
   for (const [index, info] of item.files.entries()) {
-    const response = await cache.match(fileKey(id, index));
+    const response = await cache.match(fileKey(id, index, item.savedAt));
     if (!response) continue;
     files.push(new File([await response.blob()], info.name, { type: info.type }));
   }
@@ -112,7 +113,10 @@ export async function deleteShare(storage: CacheStorage, id: string): Promise<vo
   }
 }
 
-/** Removes every share older than `SHARE_TTL_MS`, and files whose share record is gone. */
+/**
+ * Removes every share older than `SHARE_TTL_MS`, and files left without their record once they are that old too. A share
+ * being saved meanwhile (another share arriving, its files written before its record) keeps its files.
+ */
 export async function pruneShares(storage: CacheStorage, now: number): Promise<void> {
   const cache = await storage.open(SHARE_CACHE);
   const keys = await cache.keys();
@@ -125,10 +129,12 @@ export async function pruneShares(storage: CacheStorage, now: number): Promise<v
     else await cache.delete(request);
   }
   for (const request of keys) {
-    const path = new URL(request.url).pathname;
-    if (path.endsWith("/meta")) continue;
-    const owner = path.replace(/file\/\d+$/, "");
-    if (!alive.has(owner)) await cache.delete(request);
+    const url = new URL(request.url);
+    if (url.pathname.endsWith("/meta")) continue;
+    const owner = url.pathname.replace(/file\/\d+$/, "");
+    const savedAt = Number(url.searchParams.get("t"));
+    const expired = !Number.isFinite(savedAt) || now - savedAt > SHARE_TTL_MS;
+    if (!alive.has(owner) && expired) await cache.delete(request);
   }
 }
 

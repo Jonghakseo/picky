@@ -50,7 +50,7 @@ async function upload(bytes: Buffer, name: string, type = "application/octet-str
   const response = await fetch(`${origin}/api/uploads`, {
     method: "POST",
     headers: { cookie, origin, "content-type": type, "x-file-name": name },
-    body: bytes,
+    body: new Uint8Array(bytes),
   });
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }

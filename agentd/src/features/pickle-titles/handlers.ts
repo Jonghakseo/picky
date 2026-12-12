@@ -29,7 +29,7 @@ export function pickleTitlesCommandHandlers(ctx: PickleTitlesFeatureContext): Co
       const timer = setTimeout(() => abort.abort(), PICKLE_TITLE_TIMEOUT_MS);
       timer.unref?.();
       try {
-        const suggestion = await ctx.pickleTitles.suggest(command.message, abort.signal);
+        const suggestion = await ctx.pickleTitles.suggest(command.message, abort.signal, command.earlier ?? []);
         ctx.send(ctx.socket, { type: "pickleTitleResult", commandId: command.id, ok: true, ...suggestion });
       } catch (error) {
         ctx.send(ctx.socket, fail(abort.signal.aborted ? "The model did not name the Pickle in time." : error instanceof Error && error.message ? error.message : String(error)));

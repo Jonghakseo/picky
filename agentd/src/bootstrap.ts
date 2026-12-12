@@ -55,7 +55,7 @@ import { loadBuiltinSubagentRoles } from "./features/subagents/builtin-roles.js"
 import { subagentAgentsDir, subagentDisabledFile, subagentRolesFile } from "./features/subagents/paths.js";
 import { SubagentRolesService } from "./features/subagents/service.js";
 import { SubagentRolesStore } from "./features/subagents/store.js";
-import type { PickleTitleSource } from "./domain/pickle-title.js";
+import { PICKLE_TITLE_MAX_TOKENS, type PickleTitleSource } from "./domain/pickle-title.js";
 import type { ConnectorsService } from "./features/connectors/connectors-service.js";
 import { PiSubscriptionCredentials } from "./runtime/pi-subscription-credentials.js";
 import { UsageLimitsService } from "./application/usage-limits-service.js";
@@ -93,6 +93,7 @@ import { MainQuestionQueue } from "./application/main-question-queue.js";
 import { createMainTaskTool, createPickleDelegationTool, MAIN_TASK_TOOL } from "./runtime/main-task-tools.js";
 import { createMainDirectWorkExtension } from "./runtime/main-direct-work-extension.js";
 import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
+import { hostTextLanguage } from "./host/app-language.js";
 import { CHILD_RESUME_ENV, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV, NEW_PICKLE_NOTIFY_MACOS_ENV, NEW_PICKLE_NOTIFY_MAIN_ENV } from "./host/environment.js";
 import { CHILD_IDLE_RELEASE_ENV, CHILD_IDLE_RELEASE_MS, CHILD_VIEW_IDLE_RELEASE_ENV, CHILD_VIEW_IDLE_RELEASE_MS, ChildIdleRelease, parseIdleReleaseMs } from "./application/child-idle-release.js";
 import { idleReleaseBlocker, orphanExitBlocker, piSessionFileExists } from "./application/child-idle-eligibility.js";
@@ -511,9 +512,11 @@ function createPickleTitles(config: AgentdConfig, coreSettings: CoreSettingsStor
     completer: new PiTextCompleter({
       cwd: config.mainAgentCwd,
       modelSelection: () => pickleTitleModel(coreSettings, mainTasks),
+      maxTokensCap: PICKLE_TITLE_MAX_TOKENS,
       onUsage: memoryCleanupUsageRecorder(memoryCleanupUsageJournalPath(config.appSupportDir)),
     }),
     enabled: () => coreSettings?.snapshot().settings["pickleAgent.autoName"] ?? true,
+    language: () => hostTextLanguage(config.appSupportDir),
   });
 }
 

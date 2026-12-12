@@ -4,7 +4,7 @@ import { applyFastModeToPayload, isFastModeSupported } from "./fast-mode-policy.
 describe("fast mode policy", () => {
   it("supports only OpenAI Codex subscription models", () => {
     const supported = [
-      ["openai-codex", "gpt-5.4"], ["openai-codex", "gpt-5.5"], ["openai-codex", "gpt-5.6-sol"], ["openai-codex", "gpt-6-astra"], ["openai-codex", "gpt-6.1-sol"],
+      ["openai-codex", "gpt-5.4"], ["openai-codex", "gpt-5.5"], ["openai-codex", "gpt-5.6-sol"], ["openai-codex", "gpt-6-astra"], ["openai-codex", "gpt-6.1-sol"], ["openai-codex", "gpt-6.3-astra"],
     ];
     const unsupported = [
       ["openai-codex", "gpt-5.3-codex-spark"], ["openai-codex", "gpt-5.1"], ["openai", "gpt-5.5"], ["azure", "gpt-6-sol"], ["openrouter", "gpt-5.5"],

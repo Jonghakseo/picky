@@ -29,7 +29,7 @@ describe("Task models the user chose in settings", () => {
     }).presets;
     // A model without a thinking choice keeps the level's automatic thinking.
     expect(presets.fast).toEqual({ provider: "anthropic", model: "claude-haiku-5-5", thinking: "low" });
-    expect(presets.balanced).toEqual({ provider: "openai-codex", model: "gpt-6.1-sol", thinking: "medium" });
-    expect(presets.powerful).toEqual({ provider: "openai-codex", model: "gpt-6-astra", thinking: "xhigh" });
+    expect(presets.balanced).toEqual({ provider: "openai-codex", model: "gpt-6.3-astra", thinking: "medium" });
+    expect(presets.powerful).toEqual({ provider: "openai-codex", model: "gpt-6.3-astra", thinking: "xhigh" });
   });
 });

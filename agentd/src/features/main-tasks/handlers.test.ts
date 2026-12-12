@@ -48,7 +48,7 @@ describe("main task commands", () => {
 
 describe("Task model settings", () => {
   const sol = { provider: "openai-codex", model: "gpt-6-sol", thinking: "medium" } as const;
-  const automatic = { fast: { ...sol, model: "gpt-6-luna", thinking: "low" }, balanced: sol, powerful: { ...sol, model: "gpt-6-astra", thinking: "high" } } as const;
+  const automatic = { fast: { ...sol, model: "gpt-6-luna", thinking: "low" }, balanced: sol, powerful: { ...sol, model: "gpt-6.3-astra", thinking: "high" } } as const;
 
   it("hands the saved choices to the Task models and answers what automatic means", async () => {
     const mainTaskModels = models(automatic);

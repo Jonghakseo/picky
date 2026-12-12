@@ -154,6 +154,20 @@ it("tells a model switch as a change of Pi's model section, leaving the head and
   expect(second.updates).toEqual(['Updated system prompt section "model":\n\n<model>\nYou are powered by the model Steady (id: steady, provider: sections-offline).\n</model>']);
 });
 
+it("names the new model after a switch when a user's extension replaces the prompt", async () => {
+  // Until Pi 1.10.0 `before_agent_start` saw the model of the last reload, so a replaced prompt sent the old name to the new model.
+  const f = await fixture();
+  f.world.replacePrompt = true;
+  const handle = await f.open(await f.runtime.prewarm({ cwd: f.root, sessionId: "picky" }));
+  await f.turn(handle, "one");
+
+  await handle.setModel!("sections-offline/steady");
+  const second = await f.turn(handle, "two");
+  expect(second.head).toContain("You are powered by the model Steady (id: steady, provider: sections-offline).");
+  expect(second.head).not.toContain("model Finite");
+  expect(second.head).toContain("<picky_main_agent>\nRules: answer in one line.\n</picky_main_agent>");
+});
+
 it("starts from the current prompt after a compaction, with nothing left to append", async () => {
   const f = await fixture();
   const handle = await f.open(await f.runtime.prewarm({ cwd: f.root, sessionId: "picky" }));

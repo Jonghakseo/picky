@@ -22,9 +22,9 @@ export class RemotePickleTitles implements PickleTitleSource {
     this.send = options.send ?? sendCommand;
   }
 
-  async suggest(message: string): Promise<PickleTitleSuggestion> {
+  async suggest(message: string, _signal?: AbortSignal, earlier: readonly string[] = []): Promise<PickleTitleSuggestion> {
     const connection = await this.loadConnection(this.options.appSupportDir);
-    const event = await this.send(connection, { type: "generatePickleTitle", message }, {
+    const event = await this.send(connection, { type: "generatePickleTitle", message, ...(earlier.length > 0 ? { earlier: [...earlier] } : {}) }, {
       matchEvent: (candidate, commandId) => (candidate.type === "pickleTitleResult" && candidate.commandId === commandId ? candidate : null),
       // The primary gives up first and says why.
       timeoutMs: PICKLE_TITLE_TIMEOUT_MS + 5_000,
@@ -41,9 +41,9 @@ export class RemotePickleTitles implements PickleTitleSource {
 export class LazyPickleTitles implements PickleTitleSource {
   constructor(private readonly current: () => PickleTitleSource | undefined) {}
 
-  suggest(message: string, signal?: AbortSignal): Promise<PickleTitleSuggestion> {
+  suggest(message: string, signal?: AbortSignal, earlier?: readonly string[]): Promise<PickleTitleSuggestion> {
     const source = this.current();
     if (!source) return Promise.reject(new Error("Pickle names are not ready yet."));
-    return source.suggest(message, signal);
+    return source.suggest(message, signal, earlier);
   }
 }

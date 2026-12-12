@@ -33,10 +33,13 @@ function load(source: PickleTitleSource, initialName?: string) {
 
 function source(answers: Array<PickleTitleSuggestion | Error>) {
   const asked: string[] = [];
+  const context: Array<readonly string[]> = [];
   return {
     asked,
-    suggest: vi.fn(async (message: string) => {
+    context,
+    suggest: vi.fn(async (message: string, _signal?: AbortSignal, earlier: readonly string[] = []) => {
       asked.push(message);
+      context.push(earlier);
       const next = answers.shift() ?? { skipped: "disabled" as const };
       if (next instanceof Error) throw next;
       return next;
@@ -91,6 +94,23 @@ describe("Picky's own Pickle naming", () => {
       expect(session.name()).toBe("Release notes");
     });
     expect(titles.suggest).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("a first message that does not say the work yet", () => {
+  it("asks again on the next turn with the earlier messages, and names the Pickle from them", async () => {
+    const titles = source([{ skipped: "unclear" }, { title: "Telegram adapter review" }]);
+    const session = load(titles);
+
+    session.startTurn("You know the Hermes agent?");
+    await vi.waitFor(() => expect(titles.suggest).toHaveBeenCalledTimes(1));
+    expect(session.name()).toBeUndefined();
+
+    await vi.waitFor(() => {
+      session.startTurn("Review adding a Telegram adapter like it");
+      expect(session.name()).toBe("Telegram adapter review");
+    });
+    expect(titles.context.at(-1)).toEqual(["You know the Hermes agent?"]);
   });
 });
 

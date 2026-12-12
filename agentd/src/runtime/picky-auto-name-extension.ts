@@ -1,5 +1,5 @@
 import type { InlineExtension } from "@earendil-works/pi-coding-agent";
-import type { PickleTitleSource } from "../domain/pickle-title.js";
+import { PICKLE_TITLE_MAX_EARLIER_MESSAGES, type PickleTitleSource } from "../domain/pickle-title.js";
 import { logAgentd } from "../local-log.js";
 
 export const PICKY_AUTO_NAME_EXTENSION_NAME = "picky-auto-name";
@@ -7,6 +7,7 @@ export const PICKY_AUTO_NAME_EXTENSION_NAME = "picky-auto-name";
 /**
  * Names an unnamed Pickle from the message that starts its first turn (Settings > Pickle names). It replaces the user-installed
  * auto-name extension inside Picky: the primary owns the on/off setting and the model, so the name comes from there.
+ * When that message does not say what the work is yet ("hi", "you know X?"), the next user turn asks again with it as context.
  *
  * It only sets the Pi session's name. Picky's title follows that name through the session-info event, which already leaves a
  * title the user gave alone. A session that already has a name (a handoff title, `/name`, an earlier answer) is never asked
@@ -14,6 +15,8 @@ export const PICKY_AUTO_NAME_EXTENSION_NAME = "picky-auto-name";
  */
 export function createPickyAutoNameExtension(source: PickleTitleSource, sessionId: string): InlineExtension {
   let inFlight = false;
+  /** User messages already asked about that gave no name, oldest first. */
+  let earlier: string[] = [];
   return {
     name: PICKY_AUTO_NAME_EXTENSION_NAME,
     hidden: true,
@@ -24,15 +27,24 @@ export function createPickyAutoNameExtension(source: PickleTitleSource, sessionI
         const message = event.prompt.trim();
         if (!message) return undefined;
         inFlight = true;
+        const context = earlier;
+        const remember = (): void => { earlier = [...context, message].slice(-PICKLE_TITLE_MAX_EARLIER_MESSAGES); };
         // The turn does not wait for a name.
-        void source.suggest(message).then(
+        void source.suggest(message, undefined, context).then(
           (suggestion) => {
-            if (!("title" in suggestion)) return;
+            if (!("title" in suggestion)) {
+              if (suggestion.skipped === "unclear") {
+                remember();
+                logAgentd("pickle auto name deferred", { sessionId, earlierMessages: context.length + 1 });
+              }
+              return;
+            }
             if (pi.getSessionName()) return; // named while the model was writing (`/name`, a rename)
             pi.setSessionName(suggestion.title);
             logAgentd("pickle auto name applied", { sessionId, titleChars: suggestion.title.length });
           },
           (error: unknown) => {
+            remember();
             logAgentd("pickle auto name failed", { sessionId, error: error instanceof Error ? error.message : String(error) });
           },
         ).finally(() => { inFlight = false; });

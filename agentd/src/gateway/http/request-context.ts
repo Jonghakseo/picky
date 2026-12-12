@@ -7,6 +7,7 @@
  * a non-local host counts as https even without `X-Forwarded-Proto`.
  */
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
+import type { GatewayIngress } from "../ingress.js";
 
 export const DEVICE_COOKIE_NAME = "picky_remote";
 export const DEVICE_COOKIE_MAX_AGE_SECONDS = 31_536_000;
@@ -35,10 +36,19 @@ function headerValue(headers: IncomingHttpHeaders, name: string): string | undef
  * and Tailscale Serve appends the address it saw to `X-Forwarded-For`. Earlier
  * entries come from the client and can be forged, so they must not key the
  * lockout.
+ *
+ * `CF-Connecting-IP` is believed only behind Cloudflare. Through Tailscale (or
+ * on this Mac alone) nothing overwrites it, so another device in the tailnet
+ * could name any address and dodge its lockout. An unknown entrance (no
+ * setting to read) keeps the old reading: behind Cloudflare without it, every
+ * phone would share the tunnel's address and one person's typos would lock
+ * everyone out.
  */
-export function clientIpOf(request: IncomingMessage): string {
-  const cloudflare = headerValue(request.headers, "cf-connecting-ip")?.trim();
-  if (cloudflare) return cloudflare;
+export function clientIpOf(request: IncomingMessage, ingress?: GatewayIngress): string {
+  if (ingress === undefined || ingress === "cloudflare") {
+    const cloudflare = headerValue(request.headers, "cf-connecting-ip")?.trim();
+    if (cloudflare) return cloudflare;
+  }
   const forwarded = headerValue(request.headers, "x-forwarded-for");
   const last = forwarded?.split(",").map((entry) => entry.trim()).filter(Boolean).at(-1);
   if (last) return last;
@@ -61,7 +71,7 @@ export function isSecureRequest(request: IncomingMessage): boolean {
   return !isLocalHost(requestHostOf(request));
 }
 
-export function requestFacts(request: IncomingMessage): RequestFacts {
+export function requestFacts(request: IncomingMessage, ingress?: GatewayIngress): RequestFacts {
   const host = requestHostOf(request);
   const url = new URL(request.url ?? "/", `http://${host || "127.0.0.1"}`);
   return {
@@ -70,7 +80,7 @@ export function requestFacts(request: IncomingMessage): RequestFacts {
     url,
     host,
     secure: isSecureRequest(request),
-    clientIp: clientIpOf(request),
+    clientIp: clientIpOf(request, ingress),
     headers: request.headers,
   };
 }

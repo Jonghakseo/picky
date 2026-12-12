@@ -12,6 +12,9 @@ import type { AuditLog } from "./audit.js";
 import { HubRequestError } from "./hub-link.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
 import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from "../remote/protocol.js";
+import { MAIN_ROOM_ID } from "../remote/constants.js";
+import { remoteAnswerNeedsMac, VAULT_SCOPE_MAC_ONLY_REASON } from "../remote/vault-approval.js";
+import type { PickyExtensionUiRequest } from "../protocol.js";
 import { planCommand, roomIdForCommand, type CommandPlan } from "./command-router.js";
 import { DaemonCommandError, type DaemonCommand, type DaemonEvent, type DaemonLink } from "./daemon-link.js";
 import { logGateway } from "./log.js";
@@ -70,6 +73,12 @@ export interface CommandContext {
    * know, an object without `cwd` for one that has no folder. A query never takes its folder from the phone.
    */
   sessionFolder: (sessionId: string) => { cwd?: string } | undefined;
+  /**
+   * The question the gateway holds open for a room: a Pickle's `pendingExtensionUiRequest`, or the main conversation's
+   * (`sessionId` undefined). An answer is checked against it (`remoteAnswerNeedsMac`); a context that leaves it out holds
+   * nothing, so an answer choosing the Mac-only Vault scope is refused.
+   */
+  pendingQuestion?: (sessionId: string | undefined) => PickyExtensionUiRequest | undefined;
   /** One question to the Host's repository service (`repository-client.ts`); rejects with `RepositoryClientError`. */
   queryRepository: (cwd: string, query: RepositoryQuery) => Promise<RepositoryQueryResult>;
   /**
@@ -105,7 +114,7 @@ export async function executeCommand(
 ): Promise<unknown> {
   if (!(context.roomsReachable ?? context.hubConnected)) throw new RemoteCommandError("macOffline", "Picky on the Mac is not connected.");
 
-  refuseUnsafeCommand(context, command);
+  refuseUnsafeCommand(context, deviceId, command);
 
   const text = await buildCommandText(context, command);
   recordCommandAudit(context, deviceId, command, text, commandId);
@@ -142,6 +151,8 @@ export async function executeCommand(
  *   Pickle's child first, and an archived Pickle's child is never idle-released.
  * - A deletion of a Pickle that is not known to be archived: the daemon refuses that too, but only the Mac's own list says what is
  *   archived, so a state not known yet never deletes anything for good.
+ * - An answer that would "always allow" a Vault item: that choice is made only at the Mac (plan decision 15), whatever the
+ *   page offered. Nothing reaches the daemon, so the question stays open for another answer.
  */
 const ARCHIVED_SESSION_QUERY_REFUSAL = "This Pickle is archived. Restore it first.";
 const WAKING_QUERIES: ReadonlySet<RemoteQuery["type"]> = new Set([
@@ -159,14 +170,24 @@ function refuseWakingQuery(context: CommandContext, query: RemoteQuery): void {
   }
 }
 
-function refuseUnsafeCommand(context: CommandContext, command: RemoteCommand): void {
+function refuseUnsafeCommand(context: CommandContext, deviceId: string, command: RemoteCommand): void {
   if ((command.type === "session.send" || command.type === "session.schedule") && context.pickleArchivedState?.(command.sessionId) === true) {
     throw new RemoteCommandError("rejected", ARCHIVED_SESSION_REFUSAL);
   }
   if (command.type === "session.delete" && context.pickleArchivedState?.(command.sessionId) !== true) {
     throw new RemoteCommandError("rejected", NOT_ARCHIVED_DELETE_REFUSAL);
   }
+  if (command.type === "session.answer" || command.type === "main.answer") {
+    const pending = context.pendingQuestion?.(command.type === "session.answer" ? command.sessionId : undefined);
+    if (remoteAnswerNeedsMac(pending, command.requestId, command.value)) {
+      // The page never offers this answer, so it came from an old page or a script: worth a line in the audit log.
+      context.audit.record({ action: "command.refused", deviceId, type: command.type, sessionId: roomIdForCommand(command) ?? MAIN_ROOM_ID, reason: VAULT_SCOPE_MAC_ONLY_REASON });
+      throw new RemoteCommandError("rejected", VAULT_ALWAYS_REFUSAL, VAULT_SCOPE_MAC_ONLY_REASON);
+    }
+  }
 }
+
+export const VAULT_ALWAYS_REFUSAL = "Always allow can be chosen only on the Mac.";
 
 /**
  * The Pickle is named here and created by the Host, which starts its child: the same command the Mac app sends. The id comes from

@@ -17,8 +17,14 @@ export type AuditEvent =
   | { action: "pair.attempt"; ip: string; ok: boolean; reason?: string; deviceName?: string }
   | { action: "pair.success"; ip: string; deviceId: string; deviceName: string }
   | { action: "localOpen"; ip: string; ok: boolean; deviceId?: string; deviceName?: string }
-  | { action: "device.revoke"; deviceId: string; by: "hub" | "device" }
+  /** `inactivity`: the gateway revoked a device not seen for `DEVICE_INACTIVITY_REVOKE_MS`; `lastSeenAt` says when it was. */
+  | { action: "device.revoke"; deviceId: string; by: "hub" | "device" | "inactivity"; lastSeenAt?: string }
   | { action: "command"; deviceId: string; type: string; sessionId?: string; textChars?: number; shellCommand?: string; shellCommandChars?: number; gitAction?: "push" | "pull"; createdSessionId?: string }
+  /**
+   * A command the gateway refused before it reached the Mac because the answer could not have come from Picky's own page
+   * (today: a Vault answer choosing "always", reason `vaultScopeMacOnly`). The answer itself is not logged.
+   */
+  | { action: "command.refused"; deviceId: string; type: string; sessionId: string; reason: string }
   | { action: "file.read"; deviceId: string; sessionId: string; path: string; ok: boolean; reason?: string }
   | { action: "upload"; deviceId: string; uploadId: string; bytes: number; mime: string }
   | { action: "dictation"; deviceId: string; bytes: number; ok: boolean; reason?: string }

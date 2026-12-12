@@ -230,7 +230,9 @@ export interface RemoteError {
   /**
    * The daemon's own code for a refusal it coded (`runtimeRestarting`, `runtimeUnavailable`, `delayedActionUnavailable`),
    * so the phone can say why in its own words like the Mac's composer does. `POST /api/pair` also sets it
-   * to the pairing check's reason (`wrong`, `expired`, `noCode`, `exhausted`). Absent for every other failure.
+   * to the pairing check's reason (`wrong`, `expired`, `noCode`, `exhausted`), and the gateway sets `vaultScopeMacOnly`
+   * when it refuses an answer that would "always allow" a Vault item (`remote/vault-approval.ts`). Absent for every other
+   * failure.
    */
   reason?: string;
   /** On `rateLimited` from the per-IP lockout: seconds until the block lifts (also sent as `Retry-After`). */

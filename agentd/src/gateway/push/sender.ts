@@ -34,14 +34,37 @@ export type PushDelivery =
   | { ok: true; status: number }
   | { ok: false; status: number; gone: boolean; reason: string };
 
-export type PushFetch = (url: string, init: { method: string; headers: Record<string, string>; body: Buffer }) => Promise<{ status: number }>;
+export type PushFetch = (
+  url: string,
+  init: { method: string; headers: Record<string, string>; body: Buffer; signal?: AbortSignal },
+) => Promise<{ status: number }>;
+
+/** RFC 8030 `Urgency`: a push service may hold back `normal` on a phone saving battery, never `high`. */
+export type PushUrgency = "high" | "normal";
+
+/** How long the push service keeps one push for a phone that is off, and how urgently it hands it over. */
+export interface PushDeliveryClass {
+  ttlSeconds: number;
+  urgency: PushUrgency;
+}
+
+/** A question waiting for an answer, or an alarm: worth waking the phone for, and still worth seeing after hours off. */
+export const URGENT_PUSH: PushDeliveryClass = { ttlSeconds: 24 * 60 * 60, urgency: "high" };
+/** A report (finished, failed, a reply): old news an hour later, and nothing that has to wake the phone. */
+export const REPORT_PUSH: PushDeliveryClass = { ttlSeconds: 60 * 60, urgency: "normal" };
+/** An inbox item: kept as long as an urgent push, because it was written to be read later, but it does not wake the phone. */
+export const INBOX_PUSH: PushDeliveryClass = { ttlSeconds: 24 * 60 * 60, urgency: "normal" };
+
+/** One push service request gets this long; a service that does not answer must not hold up the other phones. */
+export const PUSH_REQUEST_TIMEOUT_MS = 10_000;
 
 export interface PushSenderOptions {
   keys: VapidKeyPair;
   /** `hub.config.publicUrl`; without it the gateway does not push at all. */
   subject: string;
   fetchImpl?: PushFetch;
-  ttlSeconds?: number;
+  /** Tests shorten it. */
+  requestTimeoutMs?: number;
 }
 
 export class PushSender {
@@ -51,7 +74,7 @@ export class PushSender {
     this.fetchImpl = options.fetchImpl ?? defaultPushFetch;
   }
 
-  async send(subscription: RemotePushSubscription, payload: RemotePushPayload): Promise<PushDelivery> {
+  async send(subscription: RemotePushSubscription, payload: RemotePushPayload, delivery: PushDeliveryClass = REPORT_PUSH): Promise<PushDelivery> {
     if (!isAllowedPushEndpoint(subscription.endpoint)) {
       return { ok: false, status: 0, gone: true, reason: "endpointNotAllowed" };
     }
@@ -63,18 +86,34 @@ export class PushSender {
     });
     const token = signVapidToken(vapidClaims(subscription.endpoint, this.options.subject), this.options.keys.privateJwk);
 
-    const response = await this.fetchImpl(subscription.endpoint, {
+    const timeoutMs = this.options.requestTimeoutMs ?? PUSH_REQUEST_TIMEOUT_MS;
+    const abort = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
+    const timedOut = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => {
+        abort.abort();
+        resolve("timeout");
+      }, timeoutMs);
+      timer.unref?.();
+    });
+    const request = this.fetchImpl(subscription.endpoint, {
       method: "POST",
       headers: {
         Authorization: vapidAuthorizationHeader(token, this.options.keys.publicKey),
         "Content-Encoding": "aes128gcm",
         "Content-Type": "application/octet-stream",
         "Content-Length": String(encrypted.body.byteLength),
-        TTL: String(this.options.ttlSeconds ?? 3600),
-        Urgency: "high",
+        TTL: String(delivery.ttlSeconds),
+        Urgency: delivery.urgency,
       },
       body: encrypted.body,
+      signal: abort.signal,
     });
+    // A fetch that ignores the signal still loses the race; its late rejection must not surface as unhandled.
+    request.catch(() => {});
+    const response = await Promise.race([request, timedOut]).finally(() => clearTimeout(timer));
+    // Not gone: a slow push service says nothing about whether the phone still holds the subscription.
+    if (response === "timeout") return { ok: false, status: 0, gone: false, reason: "timeout" };
 
     if (response.status >= 200 && response.status < 300) return { ok: true, status: response.status };
     // 404/410 mean the browser dropped the subscription; keeping it would retry forever.
@@ -84,6 +123,6 @@ export class PushSender {
 }
 
 const defaultPushFetch: PushFetch = async (url, init) => {
-  const response = await fetch(url, { method: init.method, headers: init.headers, body: new Uint8Array(init.body) });
+  const response = await fetch(url, { method: init.method, headers: init.headers, body: new Uint8Array(init.body), ...(init.signal ? { signal: init.signal } : {}) });
   return { status: response.status };
 };

@@ -19,6 +19,7 @@ import { buildRoomSections } from "../app/room-sections";
 import type { AppStore } from "../app/store";
 import {
   ArchiveIcon,
+  BellSlashIcon,
   ChevronRightIcon,
   GearIcon,
   MacOfflineIcon,
@@ -31,6 +32,7 @@ import {
 } from "../ui/icons";
 import { NewPickleSheet } from "./NewPickleSheet";
 import { PushPromptCard } from "./PushPromptCard";
+import { AlarmStrip } from "./AlarmStrip";
 import { memo } from "../ui/memo";
 import { groupClass } from "../ui/group-color";
 
@@ -66,7 +68,7 @@ export function RoomListScreen({
   const collapsed = store.collapsedGroups.value;
   // Rows are memoized, so the labels they share have to keep their identity between renders.
   const times = useMemo(() => roomTimeLabels(), []);
-  const rowProps = { now: now.value, locale: store.locale, times };
+  const rowProps = { now: now.value, locale: store.locale, times, muted: store.mutedRooms.value };
 
   return (
     <div class="app-shell">
@@ -89,6 +91,7 @@ export function RoomListScreen({
       <div class="app-scroll app-side-inset">
         {/* Only while the gateway answers: with the socket down the connection banner says what is known. */}
         {store.connection.value === "open" && !store.mac.value.connected && <MacOfflineBanner />}
+        <AlarmStrip store={store} />
         <PushPromptCard store={store} platform={platform} onShowInstallGuide={onShowInstallGuide} />
 
         <div class="list-rows">
@@ -144,7 +147,8 @@ export function RoomListScreen({
   );
 }
 
-type RowProps = { now: Date; locale: "ko" | "en"; times: RoomTimeLabels };
+/** `muted`: the rooms whose pushes this device turned off; one set for every row, so an unchanged row keeps its props. */
+type RowProps = { now: Date; locale: "ko" | "en"; times: RoomTimeLabels; muted: ReadonlySet<string> };
 
 /**
  * One thin header for both states: chevron, group color swatch, name and member count.
@@ -246,7 +250,7 @@ function MacOfflineBanner(): JSX.Element {
  * Memoized: an update to one room redraws that row only. The open archive lists hundreds of rows,
  * and the list changes whenever any Pickle's status or latest message does.
  */
-const RoomRow = memo(function RoomRow({ room, now, locale, times, selected }: RowProps & { room: RemoteRoom; selected: boolean }): JSX.Element {
+const RoomRow = memo(function RoomRow({ room, now, locale, times, muted, selected }: RowProps & { room: RemoteRoom; selected: boolean }): JSX.Element {
   const isMain = room.id === MAIN_ROOM_ID;
   const classes = ["room-row", statusClass(room.status)];
   if (selected) classes.push("is-selected");
@@ -279,6 +283,12 @@ const RoomRow = memo(function RoomRow({ room, now, locale, times, selected }: Ro
               </svg>
               <span class="sr-only">{t("remote.roomList.pinned")}</span>
             </>
+          )}
+          {muted.has(room.id) && (
+            <span class="row-muted">
+              <BellSlashIcon size={11} />
+              <span class="sr-only">{t("remote.roomList.muted")}</span>
+            </span>
           )}
           <span class="row-time">{formatRoomTime(room.updatedAt, now, locale, times)}</span>
         </span>

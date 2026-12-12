@@ -105,6 +105,54 @@ describe("main Task commands from a paired device", () => {
   });
 });
 
+describe("a new main conversation from a phone", () => {
+  it("goes to the hub as Telegram's /new does, and is logged", async () => {
+    const { context, hub, audit } = harness();
+    context.mainConversationBusy = () => false;
+    await execute(context, { type: "main.new" });
+    expect(hub).toEqual([{ type: "main.new" }]);
+    expect(audit).toEqual([{ action: "command", deviceId: DEVICE, type: "main.new", sessionId: "main" }]);
+  });
+
+  it("is refused while something of the main conversation is under way, with a reason the phone words itself", async () => {
+    const { context, hub } = harness();
+    context.mainConversationBusy = () => true;
+    const error = await execute(context, { type: "main.new" }).catch((caught: unknown) => caught);
+    expect((error as RemoteCommandError).toRemoteError()).toMatchObject({ code: "rejected", reason: "mainBusy" });
+    expect(hub).toEqual([]);
+  });
+});
+
+describe("a ringing alarm from a phone", () => {
+  it("is dismissed or snoozed by the Host's alarm commands, as the Mac's alarm card does, and logged with the alarm", async () => {
+    const { context, sent, hub, audit } = harness();
+    await execute(context, { type: "alarm.dismiss", alarmId: "a1" });
+    await execute(context, { type: "alarm.snooze", alarmId: "a2" });
+    expect(sent).toEqual([{ type: "removeAlarm", alarmId: "a1" }, { type: "snoozeAlarm", alarmId: "a2", minutes: 5 }]);
+    // The Host changes its own list; nothing goes through the app's screen.
+    expect(hub).toEqual([]);
+    expect(audit).toEqual([
+      { action: "command", deviceId: DEVICE, type: "alarm.dismiss", alarmId: "a1" },
+      { action: "command", deviceId: DEVICE, type: "alarm.snooze", alarmId: "a2" },
+    ]);
+  });
+});
+
+describe("turning a room's notifications off on a phone", () => {
+  it("is kept by the gateway even while the Mac is away, and logged", async () => {
+    const { context, sent, hub, audit } = harness({ primary: false });
+    context.hubConnected = false;
+    const muted: Array<[string, string, boolean]> = [];
+    context.setRoomMuted = async (deviceId, roomId, value) => {
+      muted.push([deviceId, roomId, value]);
+    };
+    await execute(context, { type: "push.mute", roomId: "s1", muted: true });
+    expect(muted).toEqual([[DEVICE, "s1", true]]);
+    expect([...sent, ...hub]).toEqual([]);
+    expect(audit).toEqual([{ action: "push.mute", deviceId: DEVICE, roomId: "s1", muted: true }]);
+  });
+});
+
 describe("a scheduled message with attachments", () => {
   it("is scheduled with the attachment paths written into its text, as the Mac does", async () => {
     const { context, sent } = harness();

@@ -31,7 +31,8 @@ struct PickyHostRemoteAccessContractTests {
             cloudflareURL: "",
             port: 17640,
             keepAwake: true,
-            telegram: PickyRemoteMessengerSettings(enabled: true, notifyPickles: true, notifyWhileMacInUse: false)
+            telegram: PickyRemoteMessengerSettings(enabled: true, notifyPickles: true, notifyWhileMacInUse: false),
+            notificationChannel: .web
         )
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? NSDictionary
         let fixture = try JSONSerialization.jsonObject(with: Data(contentsOf: fixtureDirectory().appendingPathComponent("settings.json"))) as? NSDictionary

@@ -26,6 +26,11 @@ export interface RoomMenuProps {
   marksUnread: boolean;
   /** The Mac is not reachable, so no item would do anything. */
   disabled: boolean;
+  /** This device's pushes for the room are off. Missing when the gateway cannot turn them off: no item then. */
+  pushMuted?: boolean;
+  /** The phone has no connection to the gateway, which keeps the muted rooms. */
+  offline: boolean;
+  onTogglePushMuted: () => void;
   onRename: () => void;
   onDuplicate: () => void;
   onRewind: () => void;
@@ -51,6 +56,7 @@ export function RoomMenu(props: RoomMenuProps): JSX.Element {
               <ToggleRow title={t("hud.menu.notifyMainOnCompletion")} on={props.notifyMain} disabled={disabled} onToggle={() => props.onToggleNotify("main", !props.notifyMain)} />
               <ToggleRow title={t("hud.menu.notifyMacOSOnCompletion")} on={props.notifyMacOS} disabled={disabled} onToggle={() => props.onToggleNotify("macos", !props.notifyMacOS)} />
               <ToggleRow title={t("hud.menu.marksUnreadOnCompletion")} on={props.marksUnread} disabled={disabled} onToggle={() => props.onToggleNotify("marksUnread", !props.marksUnread)} />
+              {props.pushMuted === undefined ? null : <PushMuteRow muted={props.pushMuted} disabled={props.offline} onPress={props.onTogglePushMuted} />}
               <div class="settings-divider" role="separator" />
             </>
           )}
@@ -69,6 +75,61 @@ export function RoomMenu(props: RoomMenuProps): JSX.Element {
         </div>
       </div>
     </div>
+  );
+}
+
+export interface MainRoomMenuProps {
+  /** Offer "New conversation" (the gateway takes `main.new`). */
+  newConversation: boolean;
+  /** See `RoomMenuProps.pushMuted`. */
+  pushMuted?: boolean;
+  /** The Mac is not reachable: a new conversation could not start. */
+  disabled: boolean;
+  offline: boolean;
+  onNewConversation: () => void;
+  onTogglePushMuted: () => void;
+  onDismiss: () => void;
+}
+
+/**
+ * The Picky room's menu: only what the phone can do for the main conversation, as Telegram's `/new` and this device's pushes.
+ * The Mac's conversation menu (Picky/Hub/Pages/PickyHubConversationPage.swift) also renames Picky and copies a Pi command, which
+ * are the Mac's.
+ */
+export function MainRoomMenu(props: MainRoomMenuProps): JSX.Element {
+  const dialog = useDialog<HTMLDivElement>({ onDismiss: props.onDismiss });
+  return (
+    <div class="sheet-backdrop is-top" onClick={props.onDismiss}>
+      <div class="room-menu-anchor" onClick={stopInsideMenu}>
+        <div class="room-menu" role="dialog" aria-modal="true" aria-label={t("hud.header.menu.accessibilityLabel")} ref={dialog}>
+          {props.pushMuted === undefined ? null : (
+            <>
+              <div class="settings-section">{t("hud.menu.section.settings")}</div>
+              <PushMuteRow muted={props.pushMuted} disabled={props.offline} onPress={props.onTogglePushMuted} />
+            </>
+          )}
+          {props.newConversation ? (
+            <>
+              {props.pushMuted === undefined ? null : <div class="settings-divider" role="separator" />}
+              <div class="settings-section">{t("hud.menu.section.session")}</div>
+              <ActionRow title={t("messages.newSession")} disabled={props.disabled} onPress={props.onNewConversation} />
+            </>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** This device's pushes for the room: says what a press does, and that it is this device only. */
+function PushMuteRow({ muted, disabled, onPress }: { muted: boolean; disabled: boolean; onPress: () => void }): JSX.Element {
+  return (
+    <ActionRow
+      title={t(muted ? "remote.room.menu.pushUnmute" : "remote.room.menu.pushMute")}
+      detail={t("remote.room.menu.pushMute.detail")}
+      disabled={disabled}
+      onPress={onPress}
+    />
   );
 }
 

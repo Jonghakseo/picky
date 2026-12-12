@@ -14,9 +14,11 @@ export type DemoScenario =
   /** The gateway out of reach (Mac asleep or tunnel down), and this device without a network. */
   | "unreachable" | "deviceOffline"
   /** Push set up on the Mac and this browser able to receive it, notifications not on yet. */
-  | "pushPrompt";
+  | "pushPrompt"
+  /** An alarm ringing on the Mac, and one Pickle's notifications off on this phone. */
+  | "alarm";
 
-const SCENARIOS = new Set<string>(["unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "pushPrompt"]);
+const SCENARIOS = new Set<string>(["unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "pushPrompt", "alarm"]);
 
 export function readScenario(value: string | null): DemoScenario | undefined {
   return value && SCENARIOS.has(value) ? (value as DemoScenario) : undefined;
@@ -32,6 +34,7 @@ export function scenarioTransportOptions(scenario: DemoScenario | undefined): De
     dropSocket: scenario === "unreachable" || scenario === "deviceOffline",
     // `ios` too: the Home Screen card shows only where push is set up on the Mac.
     pushConfigured: scenario === "pushPrompt" || scenario === "ios",
+    alarmRinging: scenario === "alarm",
   };
 }
 

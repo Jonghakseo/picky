@@ -7,7 +7,7 @@
  */
 import type { RemoteRoom, RemoteRoomKind, RemoteRoomStatus } from "../../remote/protocol.js";
 import { dockUnreadBadgeCount } from "../../remote/status-presentation.js";
-import type { PushKind } from "./push-copy.js";
+import type { RoomPushKind } from "./push-copy.js";
 
 export const PUSH_THROTTLE_MS = 10_000;
 /** A main reply only notifies when the user asked recently from that device. */
@@ -27,7 +27,7 @@ export interface RoomPushState {
 export interface PushEvent {
   roomId: string;
   roomTitle: string;
-  kind: PushKind;
+  kind: RoomPushKind;
 }
 
 export function roomPushState(room: RemoteRoom): RoomPushState {

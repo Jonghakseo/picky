@@ -39,11 +39,24 @@ export interface DeviceRecord {
    * Absent means off: the Mac's dock already shows what the push would say.
    */
   pushWhileMacInUse?: boolean;
+  /**
+   * Rooms this device turned pushes off for (the room menu's "turn off notifications"): no push about them reaches it, questions
+   * included. Absent means none. Unread marks and the badge still count them.
+   */
+  mutedRoomIds?: string[];
 }
+
+/** A device keeps at most this many muted rooms; muting one more lets the oldest go. */
+export const MAX_MUTED_ROOMS_PER_DEVICE = 500;
 
 interface DevicesFile {
   version: 1;
   devices: DeviceRecord[];
+}
+
+function withMutedRooms(device: DeviceRecord, roomIds: string[]): DeviceRecord {
+  const { mutedRoomIds: _previous, ...rest } = device;
+  return roomIds.length > 0 ? { ...rest, mutedRoomIds: roomIds.slice(-MAX_MUTED_ROOMS_PER_DEVICE) } : rest;
 }
 
 export function hashDeviceToken(token: string): string {
@@ -147,6 +160,20 @@ export class DeviceStore {
       const { pushWhileMacInUse: _previous, ...rest } = device;
       return enabled ? { ...rest, pushWhileMacInUse: true } : rest;
     });
+  }
+
+  /** Turns this device's pushes for one room off or on again. False for an unknown device. */
+  async setRoomMuted(deviceId: string, roomId: string, muted: boolean): Promise<boolean> {
+    return this.update(deviceId, (device) => withMutedRooms(device, [...(device.mutedRoomIds ?? []).filter((id) => id !== roomId), ...(muted ? [roomId] : [])]));
+  }
+
+  /** A room that no longer exists leaves every device's muted list. Returns the devices whose list changed. */
+  async forgetMutedRoom(roomId: string): Promise<string[]> {
+    const changed = this.devices.filter((device) => device.mutedRoomIds?.includes(roomId)).map((device) => device.id);
+    for (const deviceId of changed) {
+      await this.update(deviceId, (device) => withMutedRooms(device, (device.mutedRoomIds ?? []).filter((id) => id !== roomId)));
+    }
+    return changed;
   }
 
   async removeSubscription(deviceId: string, endpoint: string): Promise<boolean> {

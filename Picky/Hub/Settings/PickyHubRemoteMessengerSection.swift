@@ -39,7 +39,8 @@ private struct PickyHubRemoteTelegramCard: View {
         _confirmation = StateObject(wrappedValue: PickyHubTelegramConfirmationPresenter(modalHost: modalHost, controller: controller))
     }
 
-    private var telegram: PickyRemoteMessengerSettings { settingsViewModel.settings.remoteAccess.telegram }
+    private var remote: PickyRemoteAccessSettings { settingsViewModel.settings.remoteAccess }
+    private var telegram: PickyRemoteMessengerSettings { remote.telegram }
 
     private var line: PickyHubRemoteMessengerLine {
         PickyHubRemoteMessengerLine.resolve(
@@ -140,7 +141,7 @@ private struct PickyHubRemoteTelegramCard: View {
             PickyHubSettingsRow(
                 title: "settings.remote.telegram.notifyWhileMacInUse",
                 detail: "settings.remote.telegram.notifyWhileMacInUse.detail",
-                showsDivider: false
+                showsDivider: remote.offersNotificationChannel
             ) {
                 Toggle(L10n.t("settings.remote.telegram.notifyWhileMacInUse"), isOn: Binding(
                     get: { telegram.notifyWhileMacInUse },
@@ -149,6 +150,29 @@ private struct PickyHubRemoteTelegramCard: View {
                 .labelsHidden()
                 .toggleStyle(.pickySwitch(.hub))
                 .disabled(!telegram.notifyPickles)
+            }
+            // Only while both the web and Telegram would send: with one of them, it gets everything anyway.
+            if remote.offersNotificationChannel {
+                PickyHubSettingsRow(
+                    title: "settings.remote.notificationChannel",
+                    detail: "settings.remote.notificationChannel.detail",
+                    showsDivider: false
+                ) {
+                    PickyHubMenuPicker(
+                        title: L10n.t("settings.remote.notificationChannel"),
+                        selection: Binding(
+                            get: { remote.notificationChannel },
+                            set: { channel in
+                                settingsViewModel.settings.remoteAccess.notificationChannel = channel
+                                settingsViewModel.save()
+                            }
+                        ),
+                        options: PickyRemoteNotificationChannel.allCases.map {
+                            PickyNativeMenuOption(value: $0, title: L10n.t($0.titleKey))
+                        }
+                    )
+                    .frame(width: PickyHubRemoteLayout.menuWidth)
+                }
             }
         }
     }

@@ -4,14 +4,25 @@
  * Reviewed against `.agents/skills/picky-ux-writing/SKILL.md`: 해요체, no
  * exclamation marks, and the body says what happened rather than instructing
  * the user. The title is the room title so a glance at the lock screen already
- * says which Pickle it was.
+ * says which Pickle it was. An inbox item shows its title only and an alarm its
+ * one line, the same lines Telegram gets (`messenger/copy.ts`).
  */
+import { MAIN_ROOM_ID } from "../../remote/constants.js";
 import type { RemotePushPayload } from "../../remote/protocol.js";
 
 export type PushKind = RemotePushPayload["kind"];
+export type RoomPushKind = Exclude<PushKind, "inbox" | "alarm">;
 export type PushLocale = "ko" | "en";
 
-const COPY: Record<PushLocale, Record<PushKind, string>> = {
+/** What one push says, before the device's language is known. */
+export type PushNotification =
+  | { kind: RoomPushKind; roomId: string; roomTitle: string; badge: number }
+  /** An inbox item: its title only, never its body or files. */
+  | { kind: "inbox"; itemId: string; title: string; badge: number }
+  /** A ringing alarm: its line as the Mac's card shows it (`label: message`). */
+  | { kind: "alarm"; alarmId: string; text: string; badge: number };
+
+const ROOM_COPY: Record<PushLocale, Record<RoomPushKind, string>> = {
   ko: {
     question: "답을 기다리고 있어요",
     completed: "작업을 마쳤어요",
@@ -26,26 +37,36 @@ const COPY: Record<PushLocale, Record<PushKind, string>> = {
   },
 };
 
+const OTHER_COPY: Record<PushLocale, { inboxBody: string; alarmTitle: string }> = {
+  ko: { inboxBody: "Picky 수신함에 왔어요. Picky에게 읽어 달라고 할 수 있어요.", alarmTitle: "알람이 울리고 있어요" },
+  en: { inboxBody: "It's in Picky's inbox. Ask Picky to read it to you.", alarmTitle: "Alarm ringing" },
+};
+
 export function pushLocaleOf(locale: string | undefined): PushLocale {
   return locale?.toLowerCase().startsWith("ko") ? "ko" : "en";
 }
 
-export function pushBody(kind: PushKind, locale: PushLocale): string {
-  return COPY[locale][kind];
+export function pushBody(kind: RoomPushKind, locale: PushLocale): string {
+  return ROOM_COPY[locale][kind];
 }
 
-export function buildPushPayload(options: {
-  roomId: string;
-  roomTitle: string;
-  kind: PushKind;
-  locale: PushLocale;
-  badge: number;
-}): RemotePushPayload {
-  return {
-    title: options.roomTitle,
-    body: pushBody(options.kind, options.locale),
-    roomId: options.roomId,
-    kind: options.kind,
-    badge: options.badge,
-  };
+export function buildPushPayload(notification: PushNotification, locale: PushLocale): RemotePushPayload {
+  switch (notification.kind) {
+    case "inbox":
+      // The Picky room opens: the phone has no inbox screen, and Picky can read the item there.
+      return { title: notification.title, body: OTHER_COPY[locale].inboxBody, roomId: MAIN_ROOM_ID, kind: "inbox", badge: notification.badge, tag: `inbox:${notification.itemId}` };
+    case "alarm":
+      // An older service worker opens `roomId`: the Picky room is the closest place to the list it does not know.
+      return { title: OTHER_COPY[locale].alarmTitle, body: notification.text, roomId: MAIN_ROOM_ID, kind: "alarm", badge: notification.badge, tag: `alarm:${notification.alarmId}`, open: "rooms" };
+    case "question":
+    case "completed":
+    case "failed":
+    case "reply":
+      return { title: notification.roomTitle, body: pushBody(notification.kind, locale), roomId: notification.roomId, kind: notification.kind, badge: notification.badge };
+  }
+}
+
+/** The room a push is about, for a device's muted rooms. Inbox items and alarms belong to no room. */
+export function pushRoomId(notification: PushNotification): string | undefined {
+  return notification.kind === "inbox" || notification.kind === "alarm" ? undefined : notification.roomId;
 }

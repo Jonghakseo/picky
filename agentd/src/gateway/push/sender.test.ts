@@ -85,6 +85,7 @@ describe("delivering one push", () => {
     expect(call.headers.Authorization).toMatch(/^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/);
     expect(call.headers["Content-Length"]).toBe(String(call.body.byteLength));
     expect(call.headers.TTL).toBe("3600");
+    expect(call.headers.Urgency).toBe("normal");
     // Header is salt(16) + record size(4) + key length(1) + public key(65).
     expect(call.body.byteLength).toBeGreaterThan(86);
     expect(call.body.readUInt32BE(16)).toBe(4096);
@@ -111,6 +112,18 @@ describe("delivering one push", () => {
       gone: false,
       reason: "pushServiceError",
     });
+  });
+});
+
+describe("a push service that does not answer", () => {
+  it("is given up on after the time limit, and the request is aborted", async () => {
+    let aborted = false;
+    const hanging: PushFetch = (_url, init) => new Promise(() => {
+      init.signal?.addEventListener("abort", () => { aborted = true; });
+    });
+    const sending = new PushSender({ keys, subject: "https://mac.tail1234.ts.net", fetchImpl: hanging, requestTimeoutMs: 20 });
+    expect(await sending.send(subscription(), payload())).toEqual({ ok: false, status: 0, gone: false, reason: "timeout" });
+    expect(aborted).toBe(true);
   });
 });
 

@@ -30,6 +30,8 @@ import {
   type MacPresence,
   type RoomPushState,
 } from "./push/triggers.js";
+import { AlarmRingTracker, alarmLine, alertRoutes, NotificationChannelReader } from "./push/remote-alerts.js";
+import { pushRoomId, type PushNotification } from "./push/push-copy.js";
 import { UploadStore } from "./uploads.js";
 import { MessengerService, type MessengerServiceDeps } from "./messenger/service.js";
 import { WebBundleInfo } from "./web-bundle.js";
@@ -42,7 +44,7 @@ import { errorMessage, logGateway } from "./log.js";
 import { dataPath, pruneOlderThan } from "./storage.js";
 import { MAIN_ROOM_ID, REMOTE_CLIENT_IDLE_TIMEOUT_MS } from "../remote/constants.js";
 import type { PickyAgentSession, PickySessionProjectionMutation } from "../protocol.js";
-import type { RemoteAutoRetry, RemoteMacState, RemoteRoom, RemoteServerMessage } from "../remote/protocol.js";
+import type { RemoteAlarm, RemoteAutoRetry, RemoteGatewayFeature, RemoteMacState, RemoteRoom, RemoteServerMessage } from "../remote/protocol.js";
 import { HubMacPresenceSchema, type HubRequest } from "../remote/hub-protocol.js";
 import type { RepositoryQuery } from "../host/repository/repository-types.js";
 import type { CommandContext } from "./command-executor.js";
@@ -64,6 +66,9 @@ export const TEMPORARY_FILE_MAX_AGE_MS = 60 * 60 * 1000;
 export const MAC_PRESENCE_TIMEOUT_MS = 1_000;
 /** One answer serves a burst of pushes, such as several Pickles finishing together. */
 export const MAC_PRESENCE_CACHE_MS = 5_000;
+
+/** What this gateway offers beyond the first protocol (`welcome.features`). */
+export const GATEWAY_FEATURES: readonly RemoteGatewayFeature[] = ["main.new", "alarms", "push.mute"];
 
 export interface ClientHandle {
   readonly deviceId: string;
@@ -146,11 +151,17 @@ export class GatewayCore {
   });
   /** The phone's address for pairing links and the Web Push subject, with or without the app. */
   readonly publicAddress: PublicAddress;
+  /** Where Pickle notifications go while the phone app and Telegram could both send them (`alertRoutes`). */
+  readonly notificationChannel: NotificationChannelReader;
+  /** The alarms ringing on the Mac, as the phones' room lists show them. */
+  private ringingAlarms: RemoteAlarm[] = [];
+  private readonly alarmRings = new AlarmRingTracker();
 
   constructor(options: GatewayCoreOptions) {
     this.config = options.config;
     this.devices = new DeviceStore(this.config.dataDir);
     this.ingress = IngressReader.forAppSupport(this.config.appSupportDir);
+    this.notificationChannel = NotificationChannelReader.forAppSupport(this.config.appSupportDir);
     this.audit = new AuditLog(this.config.dataDir);
     this.uploads = new UploadStore(this.config.dataDir);
     this.webBundle = new WebBundleInfo(this.config.webRoot);
@@ -162,7 +173,7 @@ export class GatewayCore {
     this.main = new MainConversation({
       onMessage: (message) => {
         this.broadcast({ type: "main.message", message });
-        if (message.role === "assistant") this.notifyMainReply(message.text);
+        if (message.role === "assistant") this.notifyMainReply();
         this.scheduleRoomRebuild();
       },
       onActivity: (activity, busy) => {
@@ -201,6 +212,7 @@ export class GatewayCore {
       mainAgentName: () => this.mainRoomTitle(),
       rooms: () => this.roomsResult.rooms,
       macPresence: () => this.macPresence(),
+      notificationsRoutedHere: () => this.alertRoutes().messenger,
       saveUpload: async (bytes, name, mime) => {
         const saved = await this.uploads.save(bytes, name, mime);
         const path = await this.uploads.pathFor(saved.uploadId);
@@ -454,33 +466,81 @@ export class GatewayCore {
     const events = diffRoomPushEvents(this.lastRoomStates, states);
     this.lastRoomStates = new Map(states.map((state) => [state.id, state]));
     this.messenger.notifyRoomEvents(events);
-    if (!this.push.enabled || events.length === 0) return;
+    if (!this.push.enabled || events.length === 0 || !this.alertRoutes().web) return;
 
     const badge = badgeCount(states);
     for (const event of events) {
       if (!this.throttle.allow(event.roomId)) continue;
       const deviceIds = event.roomId === MAIN_ROOM_ID ? this.devicesToNotify(event.roomId) : await this.pickleDevicesToNotify(event.roomId);
-      if (deviceIds.length === 0) continue;
-      await this.push.notify(deviceIds, { ...event, badge }).catch((error: unknown) => {
-        logGateway("push notify failed", { roomId: event.roomId, error: errorMessage(error) });
-        return 0;
-      });
+      this.sendPush(deviceIds, { ...event, badge });
     }
   }
 
-  private notifyMainReply(text: string): void {
-    if (!this.push.enabled) return;
+  /**
+   * Which channels send a Pickle notification now: the user's choice in the Mac's remote access settings, which only counts
+   * while the phone app and a messenger could both send it.
+   */
+  alertRoutes(): { web: boolean; messenger: boolean } {
+    const web = this.push.enabled && this.devices.list().some((device) => device.pushSubscriptions.length > 0);
+    return alertRoutes(this.notificationChannel.current(), { web, messenger: this.messenger.sendsNotifications() });
+  }
+
+  /** Sends one push to these devices, minus the ones that turned its room off, off the caller's path. */
+  private sendPush(deviceIds: readonly string[], notification: PushNotification): void {
+    const roomId = pushRoomId(notification);
+    const targets = roomId === undefined ? deviceIds : deviceIds.filter((deviceId) => !this.devices.get(deviceId)?.mutedRoomIds?.includes(roomId));
+    if (targets.length === 0) return;
+    void this.push.notify(targets, notification).catch((error: unknown) => {
+      logGateway("push notify failed", { kind: notification.kind, ...(roomId ? { roomId } : {}), error: errorMessage(error) });
+      return 0;
+    });
+  }
+
+  /**
+   * An inbox item arrived (`inboxItemArrived` from the Host link): every messenger channel, and the phones with its title only,
+   * under the rule Pickle pushes follow while someone uses the Mac, as Telegram's `notifyInboxArrival` does. A press opens the
+   * Picky room, which can read it.
+   */
+  async handleInboxArrival(item: InboxItemSummary): Promise<void> {
+    this.messenger.notifyInboxArrival(item);
+    if (!this.push.enabled || !this.alertRoutes().web) return;
+    const deviceIds = await this.devicesOutsideMacUse(this.devices.list().filter((device) => device.pushSubscriptions.length > 0).map((device) => device.id));
+    this.sendPush(deviceIds, { kind: "inbox", itemId: item.id, title: item.title, badge: badgeCount([...this.lastRoomStates.values()]) });
+  }
+
+  /**
+   * The Host's alarm list (`alarmsUpdated` from the Host link): phones get the ringing ones for their room list, and each alarm
+   * that just started ringing is pushed once, under the same rules as Telegram (`AlarmRingTracker`, the Mac-in-use rule).
+   */
+  async handleAlarms(alarms: readonly Alarm[]): Promise<void> {
+    this.messenger.notifyAlarms(alarms);
+    const ringing = alarms
+      .filter((alarm) => alarm.state === "ringing" && alarm.firedAt !== undefined)
+      .map((alarm): RemoteAlarm => ({ id: alarm.id, message: alarm.message, ...(alarm.label ? { label: alarm.label } : {}), firedAt: alarm.firedAt ?? "" }));
+    if (JSON.stringify(ringing) !== JSON.stringify(this.ringingAlarms)) {
+      this.ringingAlarms = ringing;
+      this.broadcast({ type: "alarms", alarms: ringing });
+    }
+    const fresh = this.alarmRings.fresh(alarms, Date.now());
+    if (fresh.length === 0 || !this.push.enabled || !this.alertRoutes().web) return;
+    const deviceIds = await this.devicesOutsideMacUse(this.devices.list().filter((device) => device.pushSubscriptions.length > 0).map((device) => device.id));
+    const badge = badgeCount([...this.lastRoomStates.values()]);
+    for (const alarm of fresh) this.sendPush(deviceIds, { kind: "alarm", alarmId: alarm.id, text: alarmLine(alarm), badge });
+  }
+
+  /** The alarms ringing now, for a phone that just said `hello`. */
+  alarms(): RemoteAlarm[] {
+    return this.ringingAlarms;
+  }
+
+  private notifyMainReply(): void {
+    if (!this.push.enabled || !this.alertRoutes().web) return;
     const badge = badgeCount([...this.lastRoomStates.values()]);
     const deviceIds = this.devicesToNotify(MAIN_ROOM_ID)
       .filter((deviceId) => isWithinMainReplyWindow(this.lastMainSendAt.get(deviceId)));
     for (const deviceId of deviceIds) this.mainUnread.add(deviceId);
     if (deviceIds.length === 0 || !this.throttle.allow(MAIN_ROOM_ID)) return;
-    void this.push
-      .notify(deviceIds, { roomId: MAIN_ROOM_ID, roomTitle: this.mainRoomTitle(), kind: "reply", badge })
-      .catch((error: unknown) => {
-        logGateway("push notify failed", { roomId: MAIN_ROOM_ID, error: errorMessage(error), textChars: text.length });
-        return 0;
-      });
+    this.sendPush(deviceIds, { roomId: MAIN_ROOM_ID, roomTitle: this.mainRoomTitle(), kind: "reply", badge });
   }
 
   /**
@@ -489,9 +549,13 @@ export class GatewayCore {
    * often follow a request sent from the phone, which the Mac deliberately does not show.
    */
   private async pickleDevicesToNotify(roomId: string): Promise<string[]> {
-    const deviceIds = this.devicesToNotify(roomId);
+    return this.devicesOutsideMacUse(this.devicesToNotify(roomId));
+  }
+
+  /** These devices, minus the ones that keep pushes off while someone uses the Mac (`shouldNotifyWhileMacInUse`) when someone does. */
+  private async devicesOutsideMacUse(deviceIds: readonly string[]): Promise<string[]> {
     const preference = (deviceId: string) => this.devices.get(deviceId)?.pushWhileMacInUse;
-    if (deviceIds.every((deviceId) => preference(deviceId) === true)) return deviceIds;
+    if (deviceIds.every((deviceId) => preference(deviceId) === true)) return [...deviceIds];
     const macInUse = isMacInUse(await this.macPresence());
     return deviceIds.filter((deviceId) => shouldNotifyWhileMacInUse({ pushWhileMacInUse: preference(deviceId), macInUse }));
   }
@@ -526,6 +590,30 @@ export class GatewayCore {
         roomId,
       })))
       .map((device) => device.id);
+  }
+
+  /** Turns a device's pushes for one room off or on, and tells that device's open pages. */
+  async setRoomMuted(deviceId: string, roomId: string, muted: boolean): Promise<void> {
+    await this.devices.setRoomMuted(deviceId, roomId, muted);
+    this.publishMutedRooms(deviceId);
+  }
+
+  mutedRooms(deviceId: string): string[] {
+    return [...(this.devices.get(deviceId)?.mutedRoomIds ?? [])];
+  }
+
+  private publishMutedRooms(deviceId: string): void {
+    const roomIds = this.mutedRooms(deviceId);
+    for (const client of this.clientsFor(deviceId)) client.send({ type: "push.muted", roomIds });
+  }
+
+  /** The Host says a Pickle is gone (deleted, or missing from a complete bootstrap): it leaves every device's muted list. */
+  async forgetRoom(roomId: string): Promise<void> {
+    const changed = await this.devices.forgetMutedRoom(roomId).catch((error: unknown) => {
+      logGateway("muted room cleanup failed", { roomId, error: errorMessage(error) });
+      return [];
+    });
+    for (const deviceId of changed) this.publishMutedRooms(deviceId);
   }
 
   markRoomViewed(deviceId: string, roomId: string): void {
@@ -568,6 +656,8 @@ export class GatewayCore {
         return runRepositoryRemote(host, cwd, action);
       },
       audit: this.audit,
+      mainConversationBusy: () => this.main.busy || this.main.hasPendingQuestion,
+      setRoomMuted: (deviceId: string, roomId: string, muted: boolean) => this.setRoomMuted(deviceId, roomId, muted),
       onMainSend: (deviceId: string) => {
         this.lastMainSendAt.set(deviceId, Date.now());
         this.main.markTurnStarted();
@@ -750,8 +840,9 @@ export class GatewayCore {
       },
       onSessionsChanged: () => this.scheduleRoomRebuild(),
       onMainEvent: (event: { type: string; [key: string]: unknown }) => this.handleMainEvent(event),
-      onInboxArrival: (item: InboxItemSummary) => this.messenger.notifyInboxArrival(item),
-      onAlarms: (alarms: readonly Alarm[]) => this.messenger.notifyAlarms(alarms),
+      onInboxArrival: (item: InboxItemSummary) => void this.handleInboxArrival(item),
+      onAlarms: (alarms: readonly Alarm[]) => void this.handleAlarms(alarms),
+      onSessionGone: (sessionId: string) => void this.forgetRoom(sessionId),
       onAutoRetry: (sessionId: string, retry: RemoteAutoRetry | undefined) => {
         for (const client of this.clients) {
           if (client.openRooms.has(sessionId)) client.send({ type: "session.autoRetry", sessionId, ...(retry ? { retry } : {}) });

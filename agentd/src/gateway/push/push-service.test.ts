@@ -139,4 +139,71 @@ describe("push service", () => {
       expect(openPush(body)).toEqual({ title: "Pickle", body: "작업을 마쳤어요", roomId: "s1", kind: "completed", badge: 2 });
     }
   });
+
+  it("writes only an inbox item's title, and opens the Picky room with its own tag", async () => {
+    await devices.touch(deviceId, "ko-KR");
+    const sent: Buffer[] = [];
+    const push = service(async (_url, init) => { sent.push(init.body); return { status: 201 }; });
+    await push.init();
+    push.setSubject("https://mac.tail1234.ts.net");
+    await push.notify([deviceId], { kind: "inbox", itemId: "inbox-1", title: "배포 결과", badge: 0 });
+    expect(openPush(sent[0] ?? Buffer.alloc(0))).toEqual({
+      title: "배포 결과",
+      body: "Picky 수신함에 왔어요. Picky에게 읽어 달라고 할 수 있어요.",
+      roomId: "main",
+      kind: "inbox",
+      badge: 0,
+      tag: "inbox:inbox-1",
+    });
+  });
+
+  it("writes an alarm's line and opens the room list", async () => {
+    const sent: Buffer[] = [];
+    const push = service(async (_url, init) => { sent.push(init.body); return { status: 201 }; });
+    await push.init();
+    push.setSubject("https://mac.tail1234.ts.net");
+    await push.notify([deviceId], { kind: "alarm", alarmId: "a1", text: "Meeting: Leave now", badge: 1 });
+    expect(openPush(sent[0] ?? Buffer.alloc(0))).toEqual({ title: "Alarm ringing", body: "Meeting: Leave now", roomId: "main", kind: "alarm", badge: 1, tag: "alarm:a1", open: "rooms" });
+  });
+
+  it.each([
+    ["question", "high", "86400"],
+    ["alarm", "high", "86400"],
+    ["completed", "normal", "3600"],
+    ["failed", "normal", "3600"],
+    ["reply", "normal", "3600"],
+  ] as const)("sends a %s push with Urgency %s and a TTL of %s seconds", async (kind, urgency, ttl) => {
+    const headers: Array<Record<string, string>> = [];
+    const push = service(async (_url, init) => { headers.push(init.headers); return { status: 201 }; });
+    await push.init();
+    push.setSubject("https://mac.tail1234.ts.net");
+    await push.notify([deviceId], kind === "alarm" ? { kind, alarmId: "a1", text: "Leave", badge: 0 } : { ...notification, kind });
+    expect(headers.map((sent) => [sent.Urgency, sent.TTL])).toEqual([[urgency, ttl], [urgency, ttl]]);
+  });
+
+  it("delivers to every other subscription within the time limit while one push service never answers", async () => {
+    const other = await devices.add("Pixel");
+    const PIXEL = "https://fcm.googleapis.com/fcm/send/pixel";
+    await devices.addSubscription(other.device.id, subscription(PIXEL));
+    const answered: string[] = [];
+    // The Apple endpoint hangs; it is also the first subscription of the first device, so a one-by-one fan-out would wait on it.
+    const push = new PushService({
+      dataDir: root,
+      devices,
+      requestTimeoutMs: 50,
+      fetchImpl: (url) => {
+        if (url === APPLE) return new Promise(() => {});
+        answered.push(url);
+        return Promise.resolve({ status: 201 });
+      },
+    });
+    await push.init();
+    push.setSubject("https://mac.tail1234.ts.net");
+    const started = Date.now();
+    expect(await push.notify([deviceId, other.device.id], notification)).toBe(2);
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(answered.sort()).toEqual([FCM, PIXEL].sort());
+    // A push service that timed out says nothing about the phone: its subscription stays.
+    expect(devices.get(deviceId)?.pushSubscriptions).toHaveLength(2);
+  });
 });

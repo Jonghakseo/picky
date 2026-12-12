@@ -101,3 +101,59 @@ describe("retry state of an open Pickle room", () => {
     expect(store.runtime("s1").value.autoRetry).toBeUndefined();
   });
 });
+
+describe("alarms, muted rooms and what the gateway offers", () => {
+  function connect(): { store: AppStore; handlers: TransportHandlers; sent: unknown[] } {
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+    let handlers!: TransportHandlers;
+    const sent: unknown[] = [];
+    const transport: Transport = {
+      start: (value) => { handlers = value; },
+      stop: vi.fn(), send: (message) => { sent.push(message); }, me: vi.fn(), pair: vi.fn(), unpair: vi.fn(),
+      upload: vi.fn(), uploadUrl: vi.fn(), dictate: vi.fn(),
+      fileMeta: vi.fn(), fileUrl: vi.fn(), pushSubscribe: vi.fn(),
+      pushUnsubscribe: vi.fn(), pushTest: vi.fn(),
+    };
+    const store = new AppStore(transport);
+    store.start();
+    handlers.status("open");
+    return { store, handlers, sent };
+  }
+
+  const welcome = { type: "welcome", protocolVersion: 1, device: { id: "d1", name: "Phone" }, mac: { connected: true, dictation: { available: true } }, serverTime: "2026-12-12T00:00:00Z" } as const;
+
+  it("offers nothing new on an older gateway, which names no features and sends no alarms", () => {
+    const { store, handlers } = connect();
+    handlers.message(welcome);
+    expect(store.features.value.size).toBe(0);
+    expect(store.alarms.value).toEqual([]);
+    expect(store.mutedRooms.value.size).toBe(0);
+  });
+
+  it("shows the ringing alarms and this phone's muted rooms the gateway sends, and drops them on the next connection", () => {
+    const { store, handlers } = connect();
+    handlers.message({ ...welcome, features: ["main.new", "alarms", "push.mute"] });
+    handlers.message({ type: "alarms", alarms: [{ id: "a1", message: "Leave", firedAt: "2026-12-12T00:00:00Z" }] });
+    handlers.message({ type: "push.muted", roomIds: ["s1"] });
+    expect([...store.features.value]).toEqual(["main.new", "alarms", "push.mute"]);
+    expect(store.alarms.value.map((alarm) => alarm.id)).toEqual(["a1"]);
+    expect([...store.mutedRooms.value]).toEqual(["s1"]);
+
+    // A reconnect to a gateway that no longer has them must not keep showing what the last one sent.
+    handlers.message(welcome);
+    expect(store.alarms.value).toEqual([]);
+    expect(store.mutedRooms.value.size).toBe(0);
+  });
+
+  it("marks a room muted at once and takes the mark back when the gateway refuses", async () => {
+    const { store, handlers, sent } = connect();
+    handlers.message({ ...welcome, features: ["push.mute"] });
+    const muting = store.setRoomMuted("s1", true);
+    expect(store.mutedRooms.value.has("s1")).toBe(true);
+    const command = sent.at(-1) as { commandId: string; command: unknown };
+    expect(command.command).toEqual({ type: "push.mute", roomId: "s1", muted: true });
+    handlers.message({ type: "command.result", commandId: command.commandId, ok: false, error: { code: "unsupported", message: "no" } });
+    expect((await muting).ok).toBe(false);
+    expect(store.mutedRooms.value.has("s1")).toBe(false);
+  });
+});

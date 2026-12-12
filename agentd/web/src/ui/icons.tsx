@@ -206,6 +206,17 @@ export const BellIcon = (props: IconProps): JSX.Element =>
     props,
     1.4,
   );
+/** SF Symbols `bell.slash`: this device's notifications for a room are off. */
+export const BellSlashIcon = (props: IconProps): JSX.Element =>
+  stroke(
+    <g>
+      <path d="M4.2 7a3.8 3.8 0 0 1 7.6 0c0 3 1.2 4 1.2 4H3s1.2-1 1.2-4z" />
+      <path d="M6.6 13.2a1.6 1.6 0 0 0 2.8 0" />
+      <path d="M2.2 2.2l11.6 11.6" />
+    </g>,
+    props,
+    1.4,
+  );
 export const MacOfflineIcon = (props: IconProps): JSX.Element =>
   stroke(
     <g>

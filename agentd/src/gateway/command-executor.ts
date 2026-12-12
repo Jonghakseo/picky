@@ -42,6 +42,10 @@ export const ARCHIVED_SESSION_REFUSAL = "Cannot send input to an archived sessio
 /** The daemon's own refusal text for a deletion of a Pickle that is not archived (`SessionSupervisor.deleteSession`). */
 export const NOT_ARCHIVED_DELETE_REFUSAL = "Cannot delete a session that is not archived";
 
+/** Why `main.new` is refused while the main conversation is busy: the phone shows its own words for this reason. */
+export const MAIN_BUSY_REASON = "mainBusy";
+export const MAIN_BUSY_REFUSAL = "Something is still in progress in the main conversation.";
+
 /** The phone pins only a folder its sheet lists, and unpins only a pinned one: it never names a new folder on the Mac. */
 export const UNLISTED_FOLDER_REFUSAL = "This folder is not in the New Pickle list";
 
@@ -95,6 +99,13 @@ export interface CommandContext {
    */
   runRepositoryRemote?: (cwd: string, action: "push" | "pull") => Promise<RepositoryRemoteOutcome>;
   audit: AuditLog;
+  /**
+   * A turn, a question, or anything else of the main conversation is under way, which is when Telegram's `/new` refuses too. A
+   * context that leaves it out refuses every new conversation.
+   */
+  mainConversationBusy?: () => boolean;
+  /** Turns this device's pushes for a room off or on (`push.mute`). A context without it cannot, and the command is refused. */
+  setRoomMuted?: (deviceId: string, roomId: string, muted: boolean) => Promise<void>;
   onMainSend: (deviceId: string) => void;
   /** The main turn ended without a daemon event: aborted, or the submit failed. */
   onMainSettled: () => void;
@@ -120,9 +131,12 @@ export async function executeCommand(
   /** The phone's id for this command: a retry carries the same one, which is what makes a creation repeatable. */
   commandId: string,
 ): Promise<unknown> {
+  // The device's own choice, kept here: it needs no Mac.
+  if (command.type === "push.mute") return await muteRoom(context, deviceId, command.roomId, command.muted);
   if (!(context.roomsReachable ?? context.hubConnected)) throw new RemoteCommandError("macOffline", "Picky on the Mac is not connected.");
 
   refuseUnsafeCommand(context, deviceId, command);
+  refuseNewConversationWhileBusy(context, command);
 
   const text = await buildCommandText(context, command);
   recordCommandAudit(context, deviceId, command, text, commandId);
@@ -150,7 +164,23 @@ export async function executeCommand(
       return createPickle(context, derivePickleSessionId(deviceId, commandId), plan);
     case "pickleDuplicate":
       return duplicatePickle(context, derivePickleSessionId(deviceId, commandId), plan.sourceSessionId);
+    case "pushMute":
+      return await muteRoom(context, deviceId, plan.roomId, plan.muted);
   }
+}
+
+/** Telegram's `/new` refuses the same way (`MessengerChannel.newCommand`): a new conversation would cut what is under way. */
+function refuseNewConversationWhileBusy(context: CommandContext, command: RemoteCommand): void {
+  if (command.type === "main.new" && context.mainConversationBusy?.() !== false) {
+    throw new RemoteCommandError("rejected", MAIN_BUSY_REFUSAL, MAIN_BUSY_REASON);
+  }
+}
+
+async function muteRoom(context: CommandContext, deviceId: string, roomId: string, muted: boolean): Promise<undefined> {
+  if (!context.setRoomMuted) throw new RemoteCommandError("unsupported", "This gateway cannot turn a room's notifications off.");
+  context.audit.record({ action: "push.mute", deviceId, roomId, muted });
+  await context.setRoomMuted(deviceId, roomId, muted);
+  return undefined;
 }
 
 /**
@@ -378,6 +408,8 @@ function recordCommandAudit(context: CommandContext, deviceId: string, command: 
     // A new worktree adds a branch and a folder on the Mac; a pin changes the Mac's list. Which one, not the path.
     ...(command.type === "pickle.create" && command.newWorktree === true ? { newWorktree: true as const } : {}),
     ...(command.type === "pickle.folder.pin" ? { folderPin: command.pinned ? "pin" as const : "unpin" as const } : {}),
+    // Which alarm the phone stopped or snoozed on the Mac.
+    ...(command.type === "alarm.dismiss" || command.type === "alarm.snooze" ? { alarmId: command.alarmId } : {}),
     // A copy is a new Pickle too: the log names it next to the Pickle it was made from.
     ...(command.type === "session.duplicate" ? { createdSessionId: derivePickleSessionId(deviceId, commandId) } : {}),
   });

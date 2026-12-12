@@ -50,6 +50,10 @@ interface PushPayload {
   roomId: string;
   kind: string;
   badge: number;
+  /** An inbox item or an alarm has its own tag, so it does not replace the room's notification. */
+  tag?: string;
+  /** `rooms`: a press opens the room list (an alarm), not `roomId`. */
+  open?: "rooms";
 }
 
 self.addEventListener("push", (event) => {
@@ -60,9 +64,9 @@ self.addEventListener("push", (event) => {
       await self.registration.showNotification(payload.title, {
         body: payload.body,
         // One notification per room: a new one replaces the room's previous.
-        tag: payload.roomId,
+        tag: payload.tag ?? payload.roomId,
         renotify: true,
-        data: { roomId: payload.roomId },
+        data: { roomId: payload.roomId, ...(payload.open ? { open: payload.open } : {}) },
         icon: "/icons/icon-192.png",
         // Android draws the badge from its alpha channel: a white glyph on transparency.
         badge: "/icons/badge-96.png",
@@ -74,20 +78,26 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const roomId = (event.notification.data as { roomId?: string } | undefined)?.roomId;
+  const data = event.notification.data as { roomId?: string; open?: string } | undefined;
+  if (data?.open === "rooms") {
+    event.waitUntil(openApp({ type: "open-rooms" }, "/"));
+    return;
+  }
+  const roomId = data?.roomId;
   if (!roomId) return;
-  event.waitUntil(openRoom(roomId));
+  event.waitUntil(openApp({ type: "open-room", roomId }, `/room/${encodeURIComponent(roomId)}`));
 });
 
-async function openRoom(roomId: string): Promise<void> {
+/** Tells an open app where to go, or opens the app there. */
+async function openApp(message: { type: "open-room"; roomId: string } | { type: "open-rooms" }, path: string): Promise<void> {
   const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   const existing = clients[0];
   if (existing) {
-    existing.postMessage({ type: "open-room", roomId });
+    existing.postMessage(message);
     await existing.focus();
     return;
   }
-  await self.clients.openWindow(`/room/${encodeURIComponent(roomId)}`);
+  await self.clients.openWindow(path);
 }
 
 function readPayload(data: PushMessageData | null): PushPayload | undefined {
@@ -101,6 +111,8 @@ function readPayload(data: PushMessageData | null): PushPayload | undefined {
       roomId: parsed.roomId,
       kind: typeof parsed.kind === "string" ? parsed.kind : "reply",
       badge: typeof parsed.badge === "number" ? parsed.badge : 0,
+      ...(typeof parsed.tag === "string" && parsed.tag ? { tag: parsed.tag } : {}),
+      ...(parsed.open === "rooms" ? { open: "rooms" as const } : {}),
     };
   } catch {
     return undefined;

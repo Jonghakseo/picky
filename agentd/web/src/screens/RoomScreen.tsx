@@ -37,6 +37,8 @@ export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; r
     dictation: store.mac.value.dictation,
     locale: store.locale,
     layout: wide ? "wide" : "phone",
+    ...(store.features.value.has("push.mute") ? { pushMuted: store.mutedRooms.value.has(roomId) } : {}),
+    ...(roomId === MAIN_ROOM_ID && store.features.value.has("main.new") ? { newConversation: true } : {}),
   };
 
   // Built once per room: the transcript's rows hold these callbacks, and a new set on every
@@ -75,6 +77,7 @@ function roomActions(store: AppStore, roomId: string): RoomActions {
     offerArchiveUndo: (sessionId, title) => {
       offerArchiveUndo(sessionId, title);
     },
+    setPushMuted: (muted) => store.setRoomMuted(roomId, muted),
     loadDraft: () => store.loadDraft(roomId),
     saveDraft: (text) => store.saveDraft(roomId, text),
     holdReload: () => store.holdReload(),

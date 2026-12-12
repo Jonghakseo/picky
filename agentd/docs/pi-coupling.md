@@ -1004,6 +1004,53 @@ Breaking 항목은 없다. `pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린
 - async task 특성 테스트의 SDK 버전 가드를 `1.9.1`로 바꾼다. `pi-agent-core`가 바이트 단위로 같고 `agent-session.js`의
   큐·이벤트 경로가 그대로라 기대 동작은 1.9.0과 같다.
 
+### 1.9.1 -> 1.10.0
+
+2026-12-12. 공식 근거: [Pi 1.10.0 릴리스](https://github.com/earendil-works/pi/releases/tag/v1.10.0)와
+[CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md)의 1.10.0. `pi-ai`,
+`pi-coding-agent`, `pi-tui`만 함께 올린다. 사용자가 Task Powerful 기본 프리셋을 GPT-6.3 Astra로 올리기로 정했다.
+
+- Breaking(`codemode`의 `reachesTools`가 도구를 돌려주지 않음): 영향 없음. Picky와 vendored async-task provider 어디에도
+  `reachesTools`를 읽거나 `tool_call` 처리기에서 도구를 늦게 등록하는 코드가 없다. `pi.registerPendingNamespace()`도 쓰지
+  않는다. MCP 서버는 Pi의 MCP 확장이 직접 pending namespace로 등록한다.
+- MCP 연결 중 표시: `codemode`·`deferred` 도구를 가진 서버는 연결되기 전부터 `codemode` 섹션에
+  `- mcp__docs (connecting: its tools are not listed yet; a call to one by name waits for it)`로 나오고, 연결되면 표시가
+  빠진 줄로 섹션 변경 한 건이 대화에 덧붙는다(`mcp_servers` 섹션에는 실패·로그인 필요 서버만 남는다). 연결 중 줄도
+  `mcpServerSummary(entry.config.description, ...)`를 읽어 `mcp-server-summaries.ts`가 넘긴 요약이 붙으므로 머리는 연결
+  전후로 같다. `mcp-server-summaries.integration.test.ts`의 기대 문자열을 연결 중 줄로 바꿨다(머리 동일, 덧붙는 업데이트
+  1건과 같은 요약 확인은 그대로).
+- 모델 전환 뒤 `before_agent_start`(`event.systemPrompt`, `systemPromptOptions`)가 예전 모델 이름을 보던 문제: 그대로 상속.
+  `agent-session.js`의 `_currentBaseSystemPromptOptions()`가 같은 `_baseSystemPromptOptions` 객체의 `model`만 고쳐 넘기므로
+  `setPromptSection`이 고치는 `sections`도 같은 객체다. 사용자 확장이 프롬프트를 바꾸는 세션에서 모델을 바꾸면 새 모델
+  이름이 머리에 들어가는지 `prompt-sections.integration.test.ts`에 케이스를 더했다(1.9.1에서는 이전 모델 이름).
+- GPT-6.3 Astra(`gpt-6.3-astra`, `openai`·`openai-codex`): Task Powerful 기본 프리셋(`runtime/task/routing/config.ts`)을
+  `gpt-6-astra`에서 옮겼다. 모델 묶음(`model-bundles.ts`)은 Astra를 쓰지 않아(ChatGPT 묶음의 Powerful은 `gpt-6.1-sol`)
+  바꾸지 않았다. 이 모델은 `thinkingLevelMap.off`·`minimal`이 `null`이라(`openai-codex`는 `minimal`을 `low`로 보낸다)
+  thinking off가 없다. 세션 경로(메인 에이전트, Pickle, Task RPC 워커의 `set_thinking_level`)는 Pi의
+  `clampThinkingLevel`이 `off`를 가장 낮은 단계로 올린다. 세션 없이 부르는 `PiTextCompleter.complete`는 `off`를
+  `reasoning` 생략으로 보내 provider 기본값을 받았으므로, `PiTextStreamer`의 규칙(`reasoningFor`, off가 없는 모델은
+  `minimal`을 요청해 Pi가 가장 낮은 단계로 올림)을 함께 쓰게 했다. `pi-contract.test.ts`가 실제 카탈로그의 GPT-6.3 Astra로
+  메인 에이전트의 `off`가 `minimal`로 올라가는지, `pi-text-completer.test.ts`가 completer 요청을 확인한다.
+- `claudeCodeToolNames`: `pi-ai`의 Anthropic 옵션(`anthropicProvider(settings)`, `anthropicMessagesStreams`)이 새로 생겼다.
+  기본값 `true`가 1.9.1 동작(OAuth 요청에서 도구를 Claude Code 이름으로 보냄)과 같다. Picky는 설정하지 않으므로 Claude
+  구독 요청 모양은 그대로다.
+- 그대로 상속: 캐시 미스 알림이 반환 모델 ID가 다른 provider에서 모델 전환을 탓하던 문제, 심링크로 같은 `AGENTS.md`가
+  두 번 들어가던 문제, Qwen Token Plan thinking 토글. 해당 없음: llama.cpp thinking 단계, 긴 transcript 렌더링(`pi-tui`),
+  Pi -> Radius 안내 제거.
+- 카탈로그: OpenRouter·Vercel AI Gateway에서 빠진 모델 ID(`openai/o3` 등)를 Picky 코드가 쓰지 않는다. Anthropic과 OpenAI
+  Codex 카탈로그는 `gpt-6.3-astra` 추가뿐이다.
+- T3/T4 결합 지점: `pi-agent-core` dist는 1.9.1과 바이트 단위로 같다. `agent-session.js`의 차이는 위의 프롬프트 옵션뿐이고
+  이벤트 종류·필드는 그대로다. `picky-mcp.ts`가 읽는 내부 모듈(`extensions/mcp/config.js`, `extensions/mcp/cli.js`,
+  `core/mcp-servers.js`, `core/auth-storage.js`)과 `pi-mcp`의 `dist/naming.js`, `core/system-prompt.js`는 바이트 단위로 같다.
+- 패치: `dist/core/tools/bash.js`, `dist/core/auth-storage.js`, `dist/extensions/mcp/cli.js`, `cli.d.ts`가 1.9.1과 바이트
+  단위로 같아 hunk를 그대로 옮겼다. 번들 청크는 `chunk-SZMATOSV.js`로 이름이 바뀌었고(첫 줄 import 포함) `auth.json`
+  경로는 같은 네 곳이라 같은 치환으로 hunk를 다시 만들었다. 설치 뒤 원본 tarball과 다른 파일이 이 다섯 개뿐임을
+  확인했다(`patches/pi-coding-agent@1.10.0.patch`). 세 문제 모두 upstream에 그대로다.
+- `claudeCodeVersion`은 `2.1.322` 그대로라 `CLAUDE_USER_AGENT`를 바꾸지 않는다.
+- lockfile 변화는 Pi 계열 패키지뿐이고 새 transitive 의존성은 없다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.10.0`으로 바꾼다. `pi-agent-core`가 바이트 단위로 같고 `agent-session.js`의
+  큐·이벤트 경로가 그대로라 기대 동작은 1.9.1과 같다.
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

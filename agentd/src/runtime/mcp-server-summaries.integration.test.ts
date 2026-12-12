@@ -11,13 +11,15 @@ import type { RuntimeSessionHandle } from "./types.js";
 
 // Real Pi sessions in PiSdkRuntime with a real stdio MCP server that is slow to connect, as a remote server is
 // after a daemon starts. The head of what the provider is sent must not depend on whether the server has connected
-// yet. Since Pi 1.9.0 a connected server moves from the `mcp_servers` section to the `codemode` section, which Pi
-// appends to the conversation once; the summary it carries is the one the head already had.
+// yet. Since Pi 1.10.0 a connecting server is a pending namespace, listed as connecting in the `codemode` section; once
+// it has connected the line loses that mark, and Pi appends the changed section to the conversation once. The summary
+// it carries is the one the head already had.
 
 const echoServer = fileURLToPath(new URL("./fixtures/mcp-echo-server.mjs", import.meta.url));
 const INSTRUCTIONS = "Docs server: search and read the team handbook.\nSecond line the summary leaves out.";
-const BARE = "- mcp__docs (codemode)\n";
-const SUMMARIZED = "- mcp__docs (codemode): Docs server: search and read the team handbook.\n";
+const CONNECTING = "(connecting: its tools are not listed yet; a call to one by name waits for it)";
+const BARE = `- mcp__docs ${CONNECTING}\n`;
+const SUMMARIZED = `- mcp__docs ${CONNECTING}: Docs server: search and read the team handbook.\n`;
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -111,7 +113,7 @@ it("gives a later session the same system prompt before and after a slow MCP ser
   await second.connected("mcp__docs__echo");
   const afterConnect = await second.turn("two");
   expect(afterConnect.head).toBe(beforeConnect.head);
-  // The one appended update lists the connected server in the codemode section with the same summary.
+  // The one appended update lists the connected server, no longer connecting, with the same summary.
   expect(afterConnect.later).toHaveLength(1);
   expect(afterConnect.later[0]).toContain("- mcp__docs: Docs server: search and read the team handbook.\n");
 }, 60_000);
@@ -136,5 +138,5 @@ it("leaves an entry with its own description alone, and forgets a summary when t
   const wikiGate = await connectGate("wiki");
   await writeFile(join(at.agentDir, "mcp.json"), JSON.stringify({ mcpServers: { wiki: { command: process.execPath, args: [echoServer, "wiki", "Another server altogether.", wikiGate] } } }));
   const second = await pickle(at, "pickle-2");
-  expect((await second.turn("one")).head).toContain("- mcp__wiki (codemode)\n");
+  expect((await second.turn("one")).head).toContain(`- mcp__wiki ${CONNECTING}\n`);
 }, 60_000);

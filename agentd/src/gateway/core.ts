@@ -36,6 +36,9 @@ import { UploadStore } from "./uploads.js";
 import { MessengerService, type MessengerServiceDeps } from "./messenger/service.js";
 import { WebBundleInfo } from "./web-bundle.js";
 import { CommandDeduplicator } from "./command-dedupe.js";
+import { GatewayDiagnostics, type ConnectionTally } from "./diagnostics.js";
+import { FileReferenceCache } from "./file-reference-cache.js";
+import type { FileAccessResult } from "./file-service.js";
 import { mainAgentDisplayName } from "../domain/main-agent-name.js";
 import { RepositoryFolders } from "./repository-folders.js";
 import { buildRoomList, diffRoomList, pickleArchivedState, type PublishedRoomList, type RoomListResult } from "./rooms.js";
@@ -44,7 +47,15 @@ import { errorMessage, logGateway } from "./log.js";
 import { dataPath, pruneOlderThan } from "./storage.js";
 import { MAIN_ROOM_ID, REMOTE_CLIENT_IDLE_TIMEOUT_MS } from "../remote/constants.js";
 import type { PickyAgentSession, PickySessionProjectionMutation } from "../protocol.js";
-import type { RemoteAlarm, RemoteAutoRetry, RemoteGatewayFeature, RemoteMacState, RemoteRoom, RemoteServerMessage } from "../remote/protocol.js";
+import type {
+  RemoteAlarm,
+  RemoteAutoRetry,
+  RemoteGatewayDiagnostics,
+  RemoteGatewayFeature,
+  RemoteMacState,
+  RemoteRoom,
+  RemoteServerMessage,
+} from "../remote/protocol.js";
 import { HubMacPresenceSchema, type HubRequest } from "../remote/hub-protocol.js";
 import type { RepositoryQuery } from "../host/repository/repository-types.js";
 import type { CommandContext } from "./command-executor.js";
@@ -68,7 +79,7 @@ export const MAC_PRESENCE_TIMEOUT_MS = 1_000;
 export const MAC_PRESENCE_CACHE_MS = 5_000;
 
 /** What this gateway offers beyond the first protocol (`welcome.features`). */
-export const GATEWAY_FEATURES: readonly RemoteGatewayFeature[] = ["main.new", "alarms", "push.mute"];
+export const GATEWAY_FEATURES: readonly RemoteGatewayFeature[] = ["main.new", "alarms", "push.mute", "diagnostics"];
 
 export interface ClientHandle {
   readonly deviceId: string;
@@ -126,6 +137,10 @@ export class GatewayCore {
   readonly clients = new Set<ClientHandle>();
   /** Per-device command history so a retry after a dropped socket is not a resend. */
   readonly dedupe = new CommandDeduplicator<unknown>();
+  /** Counters for the phone's "Connection diagnostics" (`diagnostics.ts`). */
+  readonly diagnostics = new GatewayDiagnostics();
+  /** What each room lets `/api/files/*` open, per state of its conversation. */
+  readonly fileReferences = new FileReferenceCache();
 
   private rebuildTimer?: NodeJS.Timeout;
   private maintenanceTimer?: NodeJS.Timeout;
@@ -247,6 +262,7 @@ export class GatewayCore {
     // A hint older than its interval no longer throttles anything, so the room's entry is not worth keeping.
     for (const [sessionId, hintedAt] of this.warmHintAt) if (now - hintedAt >= WARM_HINT_INTERVAL_MS) this.warmHintAt.delete(sessionId);
     this.lockout.prune(now);
+    logGateway("gateway diagnostics", this.diagnostics.summary(this.diagnosticsFacts()));
     await this.revokeInactiveDevices(now).catch(() => {});
     await this.uploads.pruneExpired(now).catch(() => 0);
     await pruneOlderThan(dataPath(this.config.dataDir, "tmp"), TEMPORARY_FILE_MAX_AGE_MS, now).catch(() => 0);
@@ -356,6 +372,25 @@ export class GatewayCore {
     return this.session(roomId);
   }
 
+  /**
+   * Whether a room's conversation lets the phone open `requestedPath`, judged against the room as it is now
+   * (`file-reference-cache.ts`). Undefined when the room is not known.
+   */
+  async resolveRoomFile(roomId: string, requestedPath: string): Promise<FileAccessResult | undefined> {
+    const version = roomId === MAIN_ROOM_ID ? `main:${this.main.fileReferenceVersion()}` : this.daemons.entry(roomId)?.contentVersion;
+    if (version === undefined) return undefined;
+    return await this.fileReferences.resolve(roomId, String(version), () => this.fileReferenceSource(roomId), requestedPath);
+  }
+
+  /** The gateway's counters for a phone's diagnostics; `self` marks the connection that asked. */
+  diagnosticsReport(self?: ConnectionTally): RemoteGatewayDiagnostics {
+    return this.diagnostics.report(self, this.diagnosticsFacts());
+  }
+
+  private diagnosticsFacts(): { projections: number; rooms: number; fileReferenceIndexes: number } {
+    return { projections: this.daemons.sessionIds().length, rooms: this.roomsResult.rooms.length, fileReferenceIndexes: this.fileReferences.builds };
+  }
+
   /* --------------------------------------------------------------- */
   /* Rooms                                                            */
   /* --------------------------------------------------------------- */
@@ -370,6 +405,7 @@ export class GatewayCore {
   }
 
   rebuildRooms(): void {
+    const started = performance.now();
     const sessions = new Map<string, PickyAgentSession>();
     for (const sessionId of this.daemons.sessionIds()) {
       const session = this.daemons.projection(sessionId);
@@ -402,6 +438,7 @@ export class GatewayCore {
     this.publishRooms();
     void this.evaluatePush(this.roomsResult.rooms);
     this.markViewedRoomsRead();
+    this.diagnostics.recordRoomRebuild(performance.now() - started);
   }
 
   /**
@@ -828,7 +865,8 @@ export class GatewayCore {
           if (client.openRooms.has(sessionId)) this.sendSessionSnapshot(client, sessionId);
         }
       },
-      onSessionTransaction: (frame: { sessionId: string; epoch: string; baseRevision: number; revision: number; mutations: PickySessionProjectionMutation[] }) => {
+      onSessionTransaction: (frame: { sessionId: string; epoch: string; baseRevision: number; revision: number; mutations: PickySessionProjectionMutation[] }, logOnly: boolean) => {
+        this.diagnostics.recordTransaction(logOnly);
         let mutations: PickySessionProjectionMutation[] | undefined;
         for (const client of this.clients) {
           if (!client.openRooms.has(frame.sessionId)) continue;

@@ -78,6 +78,8 @@ export class MainConversation {
   private tasks: MainTask[] = [];
   private decisions: MainDelegationDecision[] = [];
   private tasksView: RemoteMainTasksView = { tasks: [], decisions: [] };
+  /** Moves whenever what `fileReferences` reads changes (messages or images), for the file reference cache. */
+  private referenceVersion = 0;
 
   constructor(private readonly listener: MainConversationListener) {}
 
@@ -124,6 +126,11 @@ export class MainConversation {
     return this.messages.at(-1)?.createdAt;
   }
 
+  /** Moves whenever what `fileReferences` reads changes, so the file reference cache knows the room changed. */
+  fileReferenceVersion(): number {
+    return this.referenceVersion;
+  }
+
   /**
    * What the Picky room mentions, for the file API: link targets in the
    * replies and the images it read. Same rule as a Pickle room: the phone opens
@@ -141,6 +148,7 @@ export class MainConversation {
 
   replaceMessages(messages: readonly PickyMainAgentMessage[]): void {
     this.messages = remoteMainMessages(messages);
+    this.referenceVersion += 1;
     this.listener.onStateReplaced(this.state());
   }
 
@@ -170,6 +178,7 @@ export class MainConversation {
     this.tasks = [];
     this.decisions = [];
     this.tasksView = { tasks: [], decisions: [] };
+    this.referenceVersion += 1;
     this.listener.onStateReplaced(this.state());
   }
 
@@ -183,6 +192,7 @@ export class MainConversation {
         if (!message) return true;
         const remote = remoteMainMessage(message, this.messages.length);
         this.messages = [...this.messages, remote];
+        this.referenceVersion += 1;
         this.listener.onMessage(remote);
         return true;
       }
@@ -238,6 +248,7 @@ export class MainConversation {
       },
     };
     this.images = [...this.images, message].slice(-MAIN_IMAGE_RETENTION);
+    this.referenceVersion += 1;
     this.listener.onMessage(message);
   }
 }

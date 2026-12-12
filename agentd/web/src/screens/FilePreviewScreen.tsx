@@ -114,7 +114,7 @@ function PreviewBody({
         </>
       );
     case "image":
-      return <img class="preview-image" src={url} alt={meta.name} />;
+      return <img class="preview-image" src={url} alt={meta.name} decoding="async" />;
     case "pdf":
       return <iframe class="preview-frame" src={url} title={meta.name} />;
     case "html":

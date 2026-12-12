@@ -133,7 +133,7 @@ export class GatewayServer {
         sendError(response, remoteError("notFound", "Unknown endpoint."));
         return;
       }
-      await this.site.serve(response, facts.path, facts.host, facts.method);
+      await this.site.serve(response, facts.path, facts.host, facts.method, request.headers);
     } catch (error) {
       logGateway("request failed", { path: facts.path, error: errorMessage(error) });
       if (!response.writableEnded) sendError(response, remoteError("internal", "The gateway could not handle this request."));

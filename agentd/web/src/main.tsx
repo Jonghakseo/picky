@@ -13,6 +13,7 @@ import "./styles/a11y.css";
 import "./styles/splash.css";
 import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry } from "./app/app-update";
 import { startAppBadge } from "./app/app-badge";
+import { phoneDiagnostics } from "./app/diagnostics";
 import { GatewayTransport } from "./app/gateway-transport";
 import { resolveLocale, setLocale } from "./app/i18n";
 import { askMe, type MeAnswer } from "./app/me-answer";
@@ -34,6 +35,9 @@ declare const __PICKY_DEMO__: boolean;
 const runningBuild = documentBuildId(document.querySelector<HTMLMetaElement>('meta[name="picky-build"]')?.content);
 /** The build this tab already reloaded for, so a stale shell cannot make it reload in a loop. */
 const RELOADED_FOR_KEY = "picky.reloadedForBuild";
+
+// When the bundle started running, for settings' "Connection diagnostics".
+phoneDiagnostics.mark("script");
 
 const params = new URLSearchParams(location.search);
 const demo = __PICKY_DEMO__ && params.get("demo") === "1";
@@ -102,6 +106,7 @@ async function boot(): Promise<void> {
 
   // Asked first and read later: a Mac that is asleep behind Tailscale can take a long time to fail.
   const answer = askMe(transport);
+  void answer.then(() => phoneDiagnostics.mark("me"));
   // A saved copy exists only on a phone that was paired and not revoked, so it can be read
   // while the Mac is still being asked; the copy's own device must match the answer.
   const savedBy = await offline?.restore().catch(() => undefined);

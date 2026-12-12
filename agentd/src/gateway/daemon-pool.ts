@@ -12,6 +12,13 @@
  * the socket because membership changed, must not blank the rooms a phone has
  * open. The next bootstrap replaces what changed and its completion prunes
  * what is gone.
+ *
+ * Log lines are not kept. Nothing in the gateway reads them (the room list, file
+ * references, commands and messengers read other sections) and the phone is told
+ * they are omitted (`remote-projection.ts`), yet a Pickle whose extension logs
+ * every second would grow them for as long as it runs. A frame that only adds
+ * log lines still moves the revision and is still forwarded, so the phone's
+ * revision chain holds, but it does not ask for a room list rebuild.
  */
 import {
   applySessionProjectionSnapshot,
@@ -32,6 +39,7 @@ import {
   type DaemonTransactionFrame,
 } from "./daemon-link.js";
 import { errorMessage, logGateway } from "./log.js";
+import { nonLogMutations } from "./remote-projection.js";
 import type { DockLayout } from "../host/dock-layout-policy.js";
 import { DockLayoutSnapshotEventSchema } from "../host/dock-layout-protocol.js";
 import { PickleFoldersSnapshotEventSchema } from "../host/pickle-folders-protocol.js";
@@ -71,13 +79,18 @@ export interface SessionProjectionEntry {
   revision: number;
   /** False while the newest snapshot omitted fields: a room open must refresh first. */
   complete: boolean;
+  /**
+   * Moves on every snapshot and every transaction that changed more than log lines, never otherwise: what a cache of
+   * something read from the session (its file references) is keyed by. Unique across sessions and epochs.
+   */
+  contentVersion: number;
 }
 
 export interface DaemonPoolListener {
   /** A session's folded state was replaced or dropped; open rooms need a fresh snapshot. */
   onSessionReset: (sessionId: string) => void;
-  /** A transaction the gateway accepted, ready to forward verbatim. */
-  onSessionTransaction: (frame: DaemonTransactionFrame) => void;
+  /** A transaction the gateway accepted, ready to forward verbatim. `logOnly`: it changed nothing but log lines. */
+  onSessionTransaction: (frame: DaemonTransactionFrame, logOnly: boolean) => void;
   /** Projection content changed in a way the room list may care about. */
   onSessionsChanged: () => void;
   onMainEvent: (event: DaemonEvent) => void;
@@ -128,6 +141,7 @@ export class DaemonPool {
    */
   private hostDockLayout?: HostDockLayout;
   private hostFolders?: HostPickleFolders;
+  private lastContentVersion = 0;
 
   constructor(private readonly listener: DaemonPoolListener) {}
 
@@ -219,8 +233,9 @@ export class DaemonPool {
     const state = applySessionProjectionSnapshot(continues ? previous.state : undefined, {
       sessionId: frame.sessionId,
       revision: frame.revision,
-      omittedFields: frame.omittedFields,
-      projection: frame.projection,
+      // The gateway drops log lines (see the file comment); "omitted" leaves the section unavailable, so none is held.
+      omittedFields: [...frame.omittedFields, "logs"],
+      projection: { ...frame.projection, logs: [] },
     });
     this.projections.set(frame.sessionId, {
       state,
@@ -229,6 +244,7 @@ export class DaemonPool {
       // Completeness is sticky within an epoch: a later partial snapshot layers
       // onto state a complete one already filled in.
       complete: frame.complete || (continues ? previous.complete : false),
+      contentVersion: ++this.lastContentVersion,
     });
     this.listener.onSessionReset(frame.sessionId);
     this.listener.onSessionsChanged();
@@ -243,15 +259,23 @@ export class DaemonPool {
       void this.recoverFrom(frame.sessionId, previous ? "gap" : "unknown-session");
       return;
     }
+    const mutations = nonLogMutations(frame.mutations);
     const state = applySessionProjectionTransaction(previous.state, {
       sessionId: frame.sessionId,
       revision: frame.revision,
-      mutations: frame.mutations,
+      mutations,
     });
     if (!state) return;
-    this.projections.set(frame.sessionId, { ...previous, state, revision: frame.revision });
-    this.listener.onSessionTransaction(frame);
-    this.listener.onSessionsChanged();
+    const logOnly = mutations.length === 0;
+    this.projections.set(frame.sessionId, {
+      ...previous,
+      state,
+      revision: frame.revision,
+      contentVersion: logOnly ? previous.contentVersion : ++this.lastContentVersion,
+    });
+    this.listener.onSessionTransaction(frame, logOnly);
+    // The room list reads no log line, and a frame with none left changed nothing it shows.
+    if (!logOnly) this.listener.onSessionsChanged();
   }
 
   /**

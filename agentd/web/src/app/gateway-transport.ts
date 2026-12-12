@@ -14,6 +14,7 @@ import type {
   RemoteServerMessage,
   RemoteUploadResponse,
 } from "../../../src/remote/protocol";
+import { phoneDiagnostics, type PhoneDiagnostics } from "./diagnostics";
 import type { PairOutcome, Transport, TransportHandlers } from "./transport";
 import { TransportError } from "./transport";
 
@@ -46,6 +47,8 @@ export interface GatewayTransportOptions {
   onRevoked(): void;
   /** Where the browser's `online` event fires: `window` by default. */
   connectivity?: EventTarget;
+  /** Where connection numbers go (settings' "Connection diagnostics"); the page's own by default. */
+  diagnostics?: PhoneDiagnostics;
 }
 
 export class GatewayTransport implements Transport {
@@ -70,6 +73,10 @@ export class GatewayTransport implements Transport {
   private cookieRequests: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: GatewayTransportOptions) {}
+
+  private get diagnostics(): PhoneDiagnostics {
+    return this.options.diagnostics ?? phoneDiagnostics;
+  }
 
   private get connectivity(): EventTarget | undefined {
     return this.options.connectivity ?? (typeof window === "undefined" ? undefined : window);
@@ -118,6 +125,7 @@ export class GatewayTransport implements Transport {
       if (this.socket !== socket) return;
       clearTimeout(this.connectTimer);
       this.reconnectDelay = RECONNECT_MIN_MS;
+      this.diagnostics.socketOpened();
       this.send({
         type: "hello",
         protocolVersion: REMOTE_PROTOCOL_VERSION,
@@ -135,13 +143,17 @@ export class GatewayTransport implements Transport {
       if (this.socket !== socket) return;
       this.heard = true;
       if (typeof event.data !== "string") return;
+      const received = performance.now();
       let parsed: RemoteServerMessage;
       try {
         parsed = JSON.parse(event.data) as RemoteServerMessage;
       } catch {
         return;
       }
+      const parsedAt = performance.now();
+      if (parsed.type === "pong") this.diagnostics.roundTrip(Date.now() - parsed.t);
       this.handlers?.message(parsed);
+      this.diagnostics.receivedMessage(parsed.type, event.data, parsedAt - received, performance.now() - parsedAt);
     });
 
     socket.addEventListener("close", (event) => {

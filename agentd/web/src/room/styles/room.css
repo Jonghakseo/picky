@@ -966,6 +966,14 @@
   object-fit: contain;
 }
 
+/* A tool image this page has not seen load yet: the 280 x 175 sample box holds its place, so the lazily loaded image
+ * does not push the transcript when it arrives. Its size is remembered after that (web/src/room/image-box.ts). */
+.tool-image-thumb.is-loading {
+  width: var(--tool-image-max-width);
+  max-width: 100%;
+  aspect-ratio: 16 / 10;
+}
+
 /* missingPlaceholder: labelMedium, textTertiary, padding space3 x space2, surface2
  * agent bubble shape. */
 .tool-image-missing {
@@ -1029,6 +1037,11 @@
   height: auto;
   max-height: 120px;
   object-fit: cover;
+}
+
+/* A screenshot whose journal entry has no pixel size: some height to hold its place until it loads. */
+.screen-context-thumb img.is-unsized {
+  min-height: 64px;
 }
 
 .screen-context-info {
@@ -2631,6 +2644,14 @@
   max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What the upload weighs once the phone shrank a large photo. */
+.attachment-size {
+  flex: none;
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
   white-space: nowrap;
 }
 

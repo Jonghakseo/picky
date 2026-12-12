@@ -15,6 +15,7 @@ import type { PickyInboxItemReference } from "../../../../src/protocol-inbox-ite
 import type { PickyMeetingReference } from "../../../../src/protocol-meeting-reference";
 import { Markdown } from "../markdown/Markdown";
 import { fileName } from "../format";
+import { knownImageBox, rememberImageBox } from "../image-box";
 import { locale, t } from "../i18n";
 import type { ActivityCategory } from "../policy/message";
 import { isTruncated, truncatedMarkdown } from "../policy/message";
@@ -187,12 +188,22 @@ export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: Scre
     <div class="row row--user screen-context">
       <div class="screen-context-body">
         <div class="screen-context-thumbs">
-          {shots.map((shot, index) => (
+          {shots.map((shot, index) => {
+            const src = fileUrl(shot.path);
+            const box = knownImageBox(src, { width: shot.widthInPixels, height: shot.heightInPixels });
+            return (
             <div class="screen-context-cell" key={shot.path}>
               <button class={`screen-context-thumb${multi ? " is-multi" : ""}`} type="button" onClick={() => onOpen(shot.path)}>
+                {/* Lazy, with the screenshot's own size reserved, so a long room does not fetch every image at once. */}
                 <img
-                  src={fileUrl(shot.path)}
+                  src={src}
                   alt=""
+                  loading="lazy"
+                  decoding="async"
+                  width={box?.width}
+                  height={box?.height}
+                  class={box ? undefined : "is-unsized"}
+                  onLoad={(event) => rememberImageBox(src, event.currentTarget)}
                   onError={() => setMissing((held) => new Set([...held, shot.path]))}
                 />
                 <span class="sr-only">{t("hud.screenContext.thumbnail.accessibilityLabel", screenName(shot))}</span>
@@ -209,7 +220,8 @@ export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: Scre
                 </button>
               ) : null}
             </div>
-          ))}
+            );
+          })}
         </div>
         {showsDetails ? (
           <div class="screen-context-details">
@@ -559,6 +571,8 @@ export interface ToolImageBubbleProps {
 
 export function ToolImageBubble({ toolImage, src, onOpen }: ToolImageBubbleProps): JSX.Element {
   const [missing, setMissing] = useState(false);
+  // An image this page has not seen yet holds a placeholder until it loads (`image-box.ts`).
+  const [box, setBox] = useState(() => knownImageBox(src));
   const name = fileName(toolImage.path);
   return (
     <div class="row row--agent">
@@ -573,8 +587,20 @@ export function ToolImageBubble({ toolImage, src, onOpen }: ToolImageBubbleProps
             <span>{t("hud.toolImage.missing")}</span>
           </div>
         ) : (
-          <button class="tool-image-thumb" type="button" onClick={onOpen}>
-            <img src={src} alt="" onError={() => setMissing(true)} />
+          <button class={`tool-image-thumb${box ? "" : " is-loading"}`} type="button" onClick={onOpen}>
+            <img
+              src={src}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              width={box?.width}
+              height={box?.height}
+              onLoad={(event) => {
+                rememberImageBox(src, event.currentTarget);
+                setBox(knownImageBox(src));
+              }}
+              onError={() => setMissing(true)}
+            />
             <span class="sr-only">{t("hud.toolImage.accessibilityLabel", name)}</span>
           </button>
         )}

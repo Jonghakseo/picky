@@ -128,6 +128,53 @@ const SHOTS = [
     url: "/room/s-release?demo=1",
     steps: [{ wait: 300 }, { click: ".hdr-work" }, { wait: 200 }, { click: ".panel-tabs .panel-tab:nth-child(2)" }, { wait: 300 }],
   },
+  // The diff reader (room/DiffFiles.tsx): the whole branch, its file list, a folded lockfile and the files past the line budget.
+  {
+    name: "room-work-changes-branch",
+    url: "/room/s-release?demo=1",
+    steps: [{ wait: 300 }, { click: ".hdr-work" }, { wait: 300 }, { click: ".panel-tabs .panel-tab:nth-child(2)" }, { wait: 300 }, { click: ".panel-list > .panel-tabs .panel-tab:nth-child(2)" }, { wait: 400 }],
+  },
+  {
+    name: "room-work-changes-folded",
+    url: "/room/s-release?demo=1",
+    steps: [{ wait: 300 }, { click: ".hdr-work" }, { wait: 300 }, { click: ".panel-tabs .panel-tab:nth-child(2)" }, { wait: 300 }, { click: ".panel-list > .panel-tabs .panel-tab:nth-child(2)" }, { wait: 400 }, { scrollTo: "#diff-file-6" }],
+  },
+  // A computer's browser (docs/remote-pwa-plan.md "폰에서 바뀌는 것"): hover, keyboard sheets, a preview beside the room, the drawer's diff.
+  { name: "desktop-bubble-hover", url: "/room/s-release?demo=1", viewport: { width: 1280, height: 800, mobile: false, scale: 1 }, steps: [{ wait: 400 }, { hover: ".bubble-unit:has(.bubble--agent)" }, { wait: 200 }] },
+  { name: "desktop-bubble-hover-user", url: "/room/s-release?demo=1", viewport: { width: 1440, height: 900, mobile: false, scale: 1 }, steps: [{ wait: 400 }, { hover: ".bubble-unit:has(.bubble--user)" }, { wait: 200 }] },
+  {
+    name: "desktop-quick-switch",
+    url: "/room/s-release?demo=1",
+    viewport: { width: 1280, height: 800, mobile: false, scale: 1 },
+    steps: [{ wait: 400 }, { key: { key: "k", code: "KeyK", keyCode: 75, meta: true } }, { wait: 500 }],
+  },
+  {
+    name: "desktop-quick-switch-search",
+    url: "/room/s-release?demo=1",
+    viewport: { width: 1440, height: 900, mobile: false, scale: 1 },
+    steps: [{ wait: 400 }, { key: { key: "k", code: "KeyK", keyCode: 75, meta: true } }, { wait: 500 }, { type: [".quick-switch .list-search-input", "배포"] }, { wait: 200 }],
+  },
+  {
+    name: "desktop-shortcut-help",
+    url: "/room/s-release?demo=1",
+    viewport: { width: 1280, height: 800, mobile: false, scale: 1 },
+    steps: [{ wait: 400 }, { key: { key: "?", code: "Slash", keyCode: 191, shift: true, text: "?" } }, { wait: 500 }],
+  },
+  { name: "desktop-settings-shortcuts", url: "/settings?demo=1", viewport: { width: 1280, height: 800, mobile: false, scale: 1 }, steps: [{ wait: 300 }, { scrollTo: ".settings-section:nth-last-of-type(2)" }, { wait: 200 }] },
+  { name: "desktop-preview-beside", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/agentd/src/server.ts&demo=1", viewport: { width: 1280, height: 800, mobile: false, scale: 1 }, steps: [{ wait: 500 }] },
+  { name: "desktop-preview-beside-wide", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/docs/report.md&demo=1", viewport: { width: 1440, height: 900, mobile: false, scale: 1 }, steps: [{ wait: 500 }] },
+  {
+    name: "desktop-diff",
+    url: "/room/s-release?demo=1",
+    viewport: { width: 1440, height: 900, mobile: false, scale: 1 },
+    steps: [{ wait: 300 }, { click: ".hdr-work" }, { wait: 300 }, { click: ".panel-tabs .panel-tab:nth-child(2)" }, { wait: 300 }, { click: ".panel-list > .panel-tabs .panel-tab:nth-child(2)" }, { wait: 400 }, { click: ".diff-index li:nth-child(2) .diff-index-row" }, { wait: 300 }],
+  },
+  {
+    name: "desktop-diff-wrap",
+    url: "/room/s-release?demo=1",
+    viewport: { width: 1280, height: 800, mobile: false, scale: 1 },
+    steps: [{ wait: 300 }, { click: ".hdr-work" }, { wait: 300 }, { click: ".panel-tabs .panel-tab:nth-child(2)" }, { wait: 300 }, { click: ".panel-list > .panel-tabs .panel-tab:nth-child(2)" }, { wait: 400 }, { clickIfPresent: '.diff-tools .panel-tab[aria-pressed="false"]' }, { click: ".diff-index li:nth-child(2) .diff-index-row" }, { wait: 300 }],
+  },
   {
     name: "room-settings-sheet",
     url: "/room/s-archive?demo=1",
@@ -343,6 +390,10 @@ function stepScript(step) {
       if (!el) throw new Error("no element for ${step.scrollToBottom}");
       el.scrollTop = el.scrollHeight; return true; })()`;
   }
+  if (step.clickIfPresent) {
+    // A toggle this browser profile may already have on from the other theme's shot.
+    return `(() => { document.querySelector(${JSON.stringify(step.clickIfPresent)})?.click(); return true; })()`;
+  }
   if (step.click) {
     return `(() => { const el = document.querySelector(${JSON.stringify(step.click)});
       if (!el) throw new Error("no element for ${step.click}");
@@ -357,6 +408,23 @@ function stepScript(step) {
     const setter = Object.getOwnPropertyDescriptor(proto, "value").set;
     setter.call(el, ${JSON.stringify(text)});
     el.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`;
+}
+
+/** Moves the real pointer onto the last element matching `selector`, so `:hover` rules apply as they do for a mouse. */
+async function hover(tab, selector) {
+  const point = await tab.evaluate(`(() => { const all = document.querySelectorAll(${JSON.stringify(selector)});
+    const el = all[all.length - 1]; if (!el) throw new Error("no element for ${selector}");
+    el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 20) }; })()`);
+  await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y });
+}
+
+/** A real key press through the browser's input pipeline: `{ key, code, keyCode, meta, ctrl, shift, text }`. */
+async function pressKey(tab, key) {
+  const modifiers = (key.alt ? 1 : 0) | (key.ctrl ? 2 : 0) | (key.meta ? 4 : 0) | (key.shift ? 8 : 0);
+  const base = { key: key.key, code: key.code, windowsVirtualKeyCode: key.keyCode, modifiers };
+  await tab.send("Input.dispatchKeyEvent", { type: key.text ? "keyDown" : "rawKeyDown", ...base, ...(key.text ? { text: key.text } : {}) });
+  await tab.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
 }
 
 async function main() {
@@ -392,6 +460,8 @@ async function main() {
         await sleep(700);
         for (const step of shot.steps ?? []) {
           if (step.wait) await sleep(step.wait);
+          else if (step.hover) await hover(tab, step.hover);
+          else if (step.key) await pressKey(tab, step.key);
           else await tab.evaluate(stepScript(step));
         }
         if (shot.steps) await sleep(350);

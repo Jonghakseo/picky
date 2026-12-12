@@ -6,6 +6,7 @@ import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import type { JSX } from "preact";
 import { t } from "../app/i18n";
+import { keyboardSheet, setSingleKeyShortcuts, singleKeyShortcuts } from "../app/keyboard-prefs";
 import { goBack } from "../app/navigation";
 import type { PlatformFacts } from "../app/platform";
 import { disablePush, readPushAvailability, refreshPushSubscribed, turnOnPush } from "../app/push";
@@ -178,6 +179,21 @@ export function SettingsScreen({
             </div>
           )}
         </div>
+
+        {/* A computer's keyboard: the shortcut list, and the single-key shortcuts that WCAG 2.1.4 asks to be able to turn off. */}
+        {wide ? (
+          <div class="settings-section">
+            <div class="settings-section-title">{t("settings.section.shortcuts.title")}</div>
+            <button class="settings-row" type="button" onClick={() => (keyboardSheet.value = "help")}>
+              <span class="settings-label">{t("remote.shortcuts.help")}</span>
+            </button>
+            <button class="settings-row" type="button" aria-pressed={singleKeyShortcuts.value} onClick={() => setSingleKeyShortcuts(!singleKeyShortcuts.value)}>
+              <span class="settings-label">{t("remote.settings.shortcuts.singleKey")}</span>
+              <span class="settings-action">{t(singleKeyShortcuts.value ? "remote.settings.shortcuts.turnOff" : "remote.settings.shortcuts.turnOn")}</span>
+            </button>
+            <div class="settings-note">{t("remote.settings.shortcuts.singleKey.note")}</div>
+          </div>
+        ) : null}
 
         <DiagnosticsSection store={store} buildId={buildId} />
 

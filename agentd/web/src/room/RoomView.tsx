@@ -43,10 +43,14 @@ import type { RewindUndoNotice } from "./policy/rewind";
 import { RuntimeRecoveryBanner } from "./RuntimeRecoveryBanner";
 import { TodoProgress } from "./TodoProgress";
 import type { ToolHistoryRequest, ToolHistorySheetProps } from "./ToolHistorySheet";
-import { WorkPanel } from "./WorkPanel";
+import type { WorkPanelProps } from "./WorkPanel";
+import { lazyComponent } from "../ui/lazy";
+import { drawerWidthStyle } from "./DrawerResize";
 import "./styles/room.css";
 import "./styles/chrome-parity.css";
 import "./styles/tool-history.css";
+// The work panel is loaded on first use (`WorkPanel` below); the build links only the entry's stylesheet.
+import "./styles/work-parity.css";
 
 /** Commands that put input into the Pickle: the daemon refuses a rewind undo after any of them. */
 const ENDS_REWIND_UNDO: ReadonlySet<RemoteCommand["type"]> = new Set([
@@ -285,8 +289,25 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     [roomId],
   );
 
+  // One side column at a time (contract `filePreviewOpen`): a preview opening beside the room closes the panel and the
+  // sheet, and either of them opening closes the preview.
+  const filePreviewOpen = vm.filePreviewOpen === true;
+  const closePreview = useRef<(() => void) | undefined>(undefined);
+  closePreview.current = filePreviewOpen ? actions.closeFilePreview : undefined;
+  useEffect(() => {
+    if (!filePreviewOpen) return;
+    setWorkOpen(false);
+    setToolHistory(null);
+  }, [filePreviewOpen]);
+  const openWork = (): void => {
+    closePreview.current?.();
+    setToolHistory(null);
+    setWorkOpen(true);
+  };
+
   // Stable, so the transcript's rows keep their memo; the work panel and the sheet take the same place, one at a time.
   const openToolHistory = useCallback((request: ToolHistoryRequest) => {
+    closePreview.current?.();
     setWorkOpen(false);
     setToolHistory(request);
   }, []);
@@ -560,7 +581,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const wide = vm.layout === "wide";
   const usage = vm.session?.contextUsage ? contextUsageDetail(vm.session.contextUsage) : undefined;
   return (
-    <div class={`room-view${wide ? " is-wide" : ""}`} ref={root}>
+    <div class={`room-view${wide ? " is-wide" : ""}`} ref={root} style={wide ? drawerWidthStyle() : undefined}>
       <Header
         title={vm.room.title}
         picky={isMain}
@@ -574,15 +595,12 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         showBack={!wide}
         otherAttention={vm.otherRoomsAttention}
         onBack={actions.back}
-        onWork={() => {
-          setToolHistory(null);
-          setWorkOpen(true);
-        }}
+        onWork={openWork}
         onArchive={() => void toggleArchive()}
         onMenu={() => setMenuOpen(true)}
         onContext={usage ? () => setUsageOpen(true) : undefined}
       />
-      {line ? <ContextLine line={line} onOpen={() => setWorkOpen(true)} /> : null}
+      {line ? <ContextLine line={line} onOpen={openWork} /> : null}
       {progress ? <TodoProgress progress={progress} running={status === "running"} /> : null}
       <div
         class="room-scroll"
@@ -693,7 +711,18 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         )}
       </div>
       {workOpen ? (
-        <WorkPanel sessionId={vm.room.id} session={vm.session} actions={actions} onDismiss={() => setWorkOpen(false)} />
+        <WorkPanel
+          sessionId={vm.room.id}
+          session={vm.session}
+          actions={actions}
+          onDismiss={() => setWorkOpen(false)}
+          resizable={wide}
+          onLoadFailed={() => {
+            setWorkOpen(false);
+            setFailure(t("remote.room.work.openFailed"));
+            actions.feedback?.("error");
+          }}
+        />
       ) : null}
       {toolHistory && !isMain ? (
         <ToolHistorySheetLoader
@@ -705,6 +734,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           actions={actions}
           online={vm.online}
           macConnected={vm.macConnected}
+          resizable={wide}
           onDismiss={() => setToolHistory(null)}
           onLoadFailed={() => {
             setToolHistory(null);
@@ -779,6 +809,9 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     </div>
   );
 }
+
+/** The work panel (and its diff reader) arrives on first use; the service worker precaches the chunk. */
+const WorkPanel = lazyComponent<WorkPanelProps>(() => import("./WorkPanel").then((module) => module.WorkPanel));
 
 type ToolHistorySheetModule = typeof import("./ToolHistorySheet");
 let toolHistorySheet: Promise<ToolHistorySheetModule> | undefined;

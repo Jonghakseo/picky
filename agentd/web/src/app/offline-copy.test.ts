@@ -156,6 +156,30 @@ describe("saving and forgetting", () => {
     expect(state.sessions.get("p1")?.deviceId).toBe("dev_1");
   });
 
+  it("saves nothing of a tool history the room asked for", async () => {
+    vi.useFakeTimers();
+    const { state, cache } = memoryCache();
+    const { store, handlers } = phone();
+    const copy = new OfflineCopy(store, cache);
+    copy.start();
+    store.device.value = { id: "dev_1", name: "iPhone" };
+    handlers().status("open");
+    handlers().message({ type: "rooms", rooms: [pickleRoom("p1", "Live")], groups: [], folders });
+    handlers().message({ type: "session.snapshot", sessionId: "p1", epoch: "e1", revision: 1, complete: true, omittedFields: [], projection: session("p1", ["one"]) });
+
+    const output = "<script>alert('tool output')</script>";
+    const list = store.query({ type: "session.toolHistory", sessionId: "p1" });
+    const detail = store.query({ type: "session.toolDetail", sessionId: "p1", toolCallId: "t1", part: "result" });
+    handlers().message({ type: "query.result", queryId: "q_1", ok: true, data: { entries: [{ toolCallId: "t1", name: "bash", status: "succeeded", argsPreview: output, resultPreview: output }] } });
+    handlers().message({ type: "query.result", queryId: "q_2", ok: true, data: { status: "ready", text: output } });
+    expect(await list).toMatchObject({ ok: true });
+    expect(await detail).toEqual({ ok: true, data: { status: "ready", text: output } });
+    await vi.advanceTimersByTimeAsync(SAVE_INTERVAL_MS);
+
+    expect(state.sessions.get("p1")?.session.messages.map((message) => message.text)).toEqual(["one"]);
+    expect(JSON.stringify([...state.sessions.values(), state.rooms, state.main])).not.toContain("tool output");
+  });
+
   it("removes the copy from the phone and the screen when the phone is no longer paired", async () => {
     const { state, cache } = memoryCache();
     state.rooms = { deviceId: "dev_1", savedAt: 1_000, rooms: [pickleRoom("p1", "Saved")], groups: [], folders };
@@ -177,6 +201,19 @@ describe("how much is kept", () => {
   it("keeps a room's newest messages", () => {
     const saved = sessionForCache(session("p1", ["a", "b", "c", "d"]), 2);
     expect(saved.messages.map((message) => message.text)).toEqual(["c", "d"]);
+  });
+
+  it("keeps a tool call's name and times but never what it read or wrote", () => {
+    const secret = "<script>TOKEN=demo-not-a-secret</script>";
+    const room = {
+      ...session("p1", ["a"]),
+      tools: [
+        { toolCallId: "t1", name: "bash", status: "running" as const, preview: secret, argsPreview: secret, resultPreview: secret, resultJSONPreview: secret, startedAt: "2026-11-09T00:05:00Z" },
+      ],
+    };
+    const saved = sessionForCache(room);
+    expect(saved.tools).toEqual([{ toolCallId: "t1", name: "bash", status: "running", startedAt: "2026-11-09T00:05:00Z" }]);
+    expect(JSON.stringify(saved)).not.toContain("TOKEN");
   });
 
   it("drops the rooms saved longest ago", () => {

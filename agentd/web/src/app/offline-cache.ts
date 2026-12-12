@@ -36,10 +36,26 @@ export interface CachedSession {
   session: PickyAgentSession;
 }
 
-/** A Pickle's session as saved: the newest messages only. */
+/**
+ * A Pickle's session as saved: the newest messages only, and its tool calls without what they read or wrote. A tool's
+ * input and output never reach this phone's storage (docs/remote-pwa-implementation.md 4, "Tool history"): the room
+ * keeps the running calls and the last one for its presence line, and the copy keeps only their names and times.
+ */
 export function sessionForCache(session: PickyAgentSession, limit = CACHED_MESSAGES_LIMIT): PickyAgentSession {
   const messages = session.messages ?? [];
-  return messages.length > limit ? { ...session, messages: messages.slice(-limit) } : session;
+  return {
+    ...session,
+    ...(messages.length > limit ? { messages: messages.slice(-limit) } : {}),
+    tools: (session.tools ?? []).map(({ toolCallId, name, status, startedAt, endedAt, durationMs, subagentSummary }) => ({
+      toolCallId,
+      name,
+      status,
+      ...(startedAt ? { startedAt } : {}),
+      ...(endedAt ? { endedAt } : {}),
+      ...(durationMs !== undefined ? { durationMs } : {}),
+      ...(subagentSummary ? { subagentSummary } : {}),
+    })),
+  };
 }
 
 /** The Picky room as saved: the newest messages only, and nothing in flight. */

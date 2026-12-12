@@ -22,11 +22,13 @@ export type DemoScenario =
   /** The Mac never answers a send, so its "sending" bubble stays; and a send the Mac refuses. */
   | "sending" | "sendFailed"
   /** Every room's snapshot waits for the browser check to release it (a cold start that shows the saved copy first). */
-  | "slowSnapshots";
+  | "slowSnapshots"
+  /** A gateway from before the tool history: activity summaries fold out their count grid. */
+  | "oldGateway";
 
 const SCENARIOS = new Set<string>([
   "unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "pushPrompt", "alarm",
-  "attention", "sending", "sendFailed", "slowSnapshots",
+  "attention", "sending", "sendFailed", "slowSnapshots", "oldGateway",
 ]);
 
 export function readScenario(value: string | null): DemoScenario | undefined {
@@ -46,6 +48,7 @@ export function scenarioTransportOptions(scenario: DemoScenario | undefined): De
     alarmRinging: scenario === "alarm",
     startsWaitingLater: scenario === "attention",
     holdSnapshots: scenario === "slowSnapshots",
+    oldGateway: scenario === "oldGateway",
     ...(scenario === "sending" ? { sendOutcome: "hold" as const } : scenario === "sendFailed" ? { sendOutcome: "refuse" as const } : {}),
   };
 }

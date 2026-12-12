@@ -42,9 +42,11 @@ import { RewindUndoRow } from "./RewindUndoRow";
 import type { RewindUndoNotice } from "./policy/rewind";
 import { RuntimeRecoveryBanner } from "./RuntimeRecoveryBanner";
 import { TodoProgress } from "./TodoProgress";
+import type { ToolHistoryRequest, ToolHistorySheetProps } from "./ToolHistorySheet";
 import { WorkPanel } from "./WorkPanel";
 import "./styles/room.css";
 import "./styles/chrome-parity.css";
+import "./styles/tool-history.css";
 
 /** Commands that put input into the Pickle: the daemon refuses a rewind undo after any of them. */
 const ENDS_REWIND_UNDO: ReadonlySet<RemoteCommand["type"]> = new Set([
@@ -71,6 +73,8 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const edit = editing?.target ?? null;
   const [notice, setNotice] = useState<string | null>(null);
   const [workOpen, setWorkOpen] = useState(false);
+  // What the tool history sheet shows; its calls and their text live in the sheet and go when it closes.
+  const [toolHistory, setToolHistory] = useState<ToolHistoryRequest | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
@@ -96,6 +100,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     setFailure(null);
     setNotice(null);
     setWorkOpen(false);
+    setToolHistory(null);
     setMenuOpen(false);
     setRenameOpen(false);
     setUsageOpen(false);
@@ -279,6 +284,12 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     },
     [roomId],
   );
+
+  // Stable, so the transcript's rows keep their memo; the work panel and the sheet take the same place, one at a time.
+  const openToolHistory = useCallback((request: ToolHistoryRequest) => {
+    setWorkOpen(false);
+    setToolHistory(request);
+  }, []);
 
   // The archive toggle outlives renders (it holds the in-flight request), while `send` is rebuilt with `actions`.
   const latestSend = useRef(send);
@@ -563,7 +574,10 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         showBack={!wide}
         otherAttention={vm.otherRoomsAttention}
         onBack={actions.back}
-        onWork={() => setWorkOpen(true)}
+        onWork={() => {
+          setToolHistory(null);
+          setWorkOpen(true);
+        }}
         onArchive={() => void toggleArchive()}
         onMenu={() => setMenuOpen(true)}
         onContext={usage ? () => setUsageOpen(true) : undefined}
@@ -602,6 +616,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
             now={now}
             onReuseText={onReuseText}
             autoRetry={vm.autoRetry}
+            onOpenToolHistory={vm.toolHistory && !isMain ? openToolHistory : undefined}
           />
         )}
       </div>
@@ -680,6 +695,17 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       {workOpen ? (
         <WorkPanel sessionId={vm.room.id} session={vm.session} actions={actions} onDismiss={() => setWorkOpen(false)} />
       ) : null}
+      {toolHistory && !isMain ? (
+        <ToolHistorySheetLoader
+          sessionId={roomId}
+          session={vm.session}
+          request={toolHistory}
+          actions={actions}
+          online={vm.online}
+          macConnected={vm.macConnected}
+          onDismiss={() => setToolHistory(null)}
+        />
+      ) : null}
       {rewindOpen ? (
         <RewindSheet
           sessionId={roomId}
@@ -745,6 +771,34 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       {stopSheet ? <StopChoiceSheet choice={stopSheet} onStop={(scope) => void abort(scope)} onDismiss={() => setStopSheet(null)} /> : null}
     </div>
   );
+}
+
+type ToolHistorySheetModule = typeof import("./ToolHistorySheet");
+let toolHistorySheet: Promise<ToolHistorySheetModule> | undefined;
+let loadedToolHistorySheet: ToolHistorySheetModule | undefined;
+
+/** The sheet's code arrives on first use, so the first load does not carry it; the service worker precaches the chunk. */
+function ToolHistorySheetLoader(props: ToolHistorySheetProps): JSX.Element | null {
+  const [module, setModule] = useState(loadedToolHistorySheet);
+  useEffect(() => {
+    if (module) return;
+    let cancelled = false;
+    toolHistorySheet ??= import("./ToolHistorySheet").then((loaded) => (loadedToolHistorySheet = loaded));
+    toolHistorySheet.then(
+      (loaded) => {
+        if (!cancelled) setModule(loaded);
+      },
+      () => {
+        // A chunk that could not load (offline before it was ever cached) is asked again on the next tap.
+        toolHistorySheet = undefined;
+        if (!cancelled) props.onDismiss();
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [module]);
+  return module ? <module.ToolHistorySheet {...props} /> : null;
 }
 
 interface Opening {

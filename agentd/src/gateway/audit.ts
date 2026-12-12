@@ -26,6 +26,8 @@ export type AuditEvent =
    */
   | { action: "command.refused"; deviceId: string; type: string; sessionId: string; reason: string }
   | { action: "file.read"; deviceId: string; sessionId: string; path: string; ok: boolean; reason?: string }
+  /** A phone read a Pickle's tool history (`session.toolHistory`, `session.toolDetail`). Which room only: no call, input or output. */
+  | { action: "query"; deviceId: string; type: "session.toolHistory" | "session.toolDetail"; sessionId: string }
   | { action: "upload"; deviceId: string; uploadId: string; bytes: number; mime: string }
   | { action: "dictation"; deviceId: string; bytes: number; ok: boolean; reason?: string }
   | { action: "push.subscribe"; deviceId: string; endpointHost: string }

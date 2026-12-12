@@ -79,7 +79,7 @@ export const MAC_PRESENCE_TIMEOUT_MS = 1_000;
 export const MAC_PRESENCE_CACHE_MS = 5_000;
 
 /** What this gateway offers beyond the first protocol (`welcome.features`). */
-export const GATEWAY_FEATURES: readonly RemoteGatewayFeature[] = ["main.new", "alarms", "push.mute", "diagnostics"];
+export const GATEWAY_FEATURES: readonly RemoteGatewayFeature[] = ["main.new", "alarms", "push.mute", "diagnostics", "toolHistory"];
 
 export interface ClientHandle {
   readonly deviceId: string;
@@ -687,6 +687,7 @@ export class GatewayCore {
         const session = this.daemons.projection(sessionId);
         return session ? { ...(session.cwd ? { cwd: session.cwd } : {}) } : undefined;
       },
+      sessionProjection: (sessionId: string) => this.daemons.projection(sessionId),
       pendingQuestion: (sessionId: string | undefined) =>
         sessionId === undefined ? this.main.pendingQuestionRequest : this.daemons.projection(sessionId)?.pendingExtensionUiRequest,
       queryRepository: (cwd: string, query: RepositoryQuery) => {

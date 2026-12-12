@@ -61,6 +61,11 @@ export interface RoomViewModel {
   /** The Picky room's menu offers "New conversation": the gateway takes `main.new`. */
   newConversation?: boolean;
   /**
+   * The gateway answers the tool history queries (`welcome.features` names `toolHistory`): a Pickle room's activity
+   * summaries and presence row open the tool history sheet. Missing on an older gateway, which keeps the count grid.
+   */
+  toolHistory?: boolean;
+  /**
    * Other rooms that are unread or wait for an answer (app/room-attention.ts), beside the back button. Missing where the
    * room has no back button (the wide layout) or no room list (the gallery).
    */

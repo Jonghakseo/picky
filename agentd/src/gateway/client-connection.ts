@@ -179,7 +179,7 @@ export class ClientConnection implements ClientHandle {
       // The gateway answers this one itself: it is about the connection, not the Mac, and works with the Mac away.
       const data = query.type === "gateway.diagnostics"
         ? this.core.diagnosticsReport(this.tally)
-        : await executeQuery(this.core.commandContext(), query);
+        : await executeQuery(this.core.commandContext(), query, this.deviceId);
       this.send({ type: "query.result", queryId, ok: true, data });
     } catch (error) {
       this.send({ type: "query.result", queryId, ok: false, error: toRemoteError(error) });

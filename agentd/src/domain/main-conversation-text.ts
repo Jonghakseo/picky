@@ -54,7 +54,7 @@ export function mainUserMessageText(text: string): { role: "user" | "notice"; te
 
 /**
  * The transcript inside `buildMainAgentPrompt`'s `## User request` section, without the source
- * line. The transcript may hold its own `##` headings (a handoff's source session, pasted
+ * and channel lines. The transcript may hold its own `##` headings (a handoff's source session, pasted
  * markdown), so it ends only where `appendContext` begins: the last `## Captured context`.
  */
 function pickyTurnUserRequest(text: string): string | undefined {
@@ -64,7 +64,7 @@ function pickyTurnUserRequest(text: string): string | undefined {
   const contextIndex = text.lastIndexOf(CAPTURED_CONTEXT_HEADING);
   const section = text.slice(headingIndex + heading.length, contextIndex > headingIndex ? contextIndex : undefined);
   const lines = section.split("\n");
-  while (lines.length > 0 && (lines[0]!.trim() === "" || lines[0]!.trim().startsWith("- Source:"))) lines.shift();
+  while (lines.length > 0 && (lines[0]!.trim() === "" || lines[0]!.trim().startsWith("- Source:") || lines[0]!.trim().startsWith("- Channel:"))) lines.shift();
   const request = lines.join("\n").trim();
   return request && request !== "(no transcript provided)" ? request : undefined;
 }

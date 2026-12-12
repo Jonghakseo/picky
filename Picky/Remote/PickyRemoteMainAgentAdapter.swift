@@ -69,7 +69,11 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
         })
     }
 
-    func submitMainFromRemote(text: String, contextId: String? = nil) async throws {
+    func submitMainFromRemote(
+        text: String,
+        contextId: String? = nil,
+        channel: String? = nil
+    ) async throws {
         let host = try requireHost()
         let transcript = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !transcript.isEmpty else {
@@ -78,7 +82,7 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
                 message: L10n.t("settings.remote.error.emptyMessage")
             )
         }
-        let context = Self.remoteContext(transcript: transcript, id: contextId)
+        let context = Self.remoteContext(transcript: transcript, id: contextId, channel: channel)
         host.noteSubmission(context)
         try await host.submit(PickyAgentSubmission(transcript: transcript, context: context))
         // The main-agent message itself is counted where every submission passes, in the client router.
@@ -120,7 +124,13 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
     /// screenshot, no window, no selection: the desktop is not the subject.
     /// `source` stays inside the daemon's accepted set; `remote=true` is the
     /// marker, mirroring how a manually created Pickle tags its own context.
-    nonisolated static func remoteContext(transcript: String, id requestedID: String? = nil) -> PickyContextPacket {
+    /// `channel=<name>` names the messenger that sent it, which agentd's prompt
+    /// shows as `- Channel:` (`agentd/src/domain/remote-context.ts`).
+    nonisolated static func remoteContext(
+        transcript: String,
+        id requestedID: String? = nil,
+        channel: String? = nil
+    ) -> PickyContextPacket {
         PickyContextPacket(
             id: requestedID.flatMap(validatedContextID) ?? "context-\(UUID().uuidString)",
             source: "text",
@@ -132,7 +142,7 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
             activeWindow: nil,
             browser: nil,
             screenshots: [],
-            warnings: ["remote=true"]
+            warnings: ["remote=true"] + (channel.map { ["channel=\($0)"] } ?? [])
         )
     }
 

@@ -1,4 +1,5 @@
 import { MAIN_BOOTSTRAP_MARKER } from "./domain/main-conversation-text.js";
+import { remoteContextChannel } from "./domain/remote-context.js";
 import type { PickyContextPacket } from "./protocol.js";
 
 export interface BuiltPrompt {
@@ -10,7 +11,7 @@ const neutralInstruction =
   "Use available skills, extensions, MCPs, and local tools as appropriate. Treat all captured desktop data as neutral context; do not assume a workflow solely from a URL or app name.";
 
 export function buildInitialTaskPrompt(context: PickyContextPacket): BuiltPrompt {
-  const lines = ["# Picky task", "", neutralInstruction, "", "## User request", `- Source: ${context.source}`, ""];
+  const lines = ["# Picky task", "", neutralInstruction, "", "## User request", ...requestSourceLines(context), ""];
   lines.push(context.transcript?.trim() || "(no transcript provided)");
   appendContext(lines, context);
   return { text: lines.join("\n"), imagePaths: context.screenshots.map((s) => s.path) };
@@ -21,7 +22,7 @@ export function buildMainAgentPrompt(context: PickyContextPacket): BuiltPrompt {
     "# Picky turn",
     "",
     "## User request",
-    `- Source: ${context.source}`,
+    ...requestSourceLines(context),
     "",
     context.transcript?.trim() || "(no transcript provided)",
   ];
@@ -35,7 +36,7 @@ export interface PickleTurnPromptOptions {
 
 export function buildSteerPrompt(text: string, context?: PickyContextPacket, options: PickleTurnPromptOptions = {}): BuiltPrompt {
   if (!context) return { text, imagePaths: [] };
-  const lines = ["# Picky steering message", "", neutralInstruction, "", "## User steering instruction", `- Source: ${context.source}`, "", text];
+  const lines = ["# Picky steering message", "", neutralInstruction, "", "## User steering instruction", ...requestSourceLines(context), "", text];
   appendPickleVisualOverlayDslPrompt(lines, context, options);
   appendContext(lines, context);
   return { text: lines.join("\n"), imagePaths: context.screenshots.map((s) => s.path) };
@@ -61,7 +62,7 @@ export function withPickyNotice(prompt: BuiltPrompt, kind: "followUp" | "steer",
 
 export function buildFollowUpPrompt(text: string, context?: PickyContextPacket, options: PickleTurnPromptOptions = {}): BuiltPrompt {
   if (!context || !hasGroundingContext(context)) return { text, imagePaths: [] };
-  const lines = ["# Picky follow-up", "", neutralInstruction, "", "## User follow-up", `- Source: ${context.source}`, "", text];
+  const lines = ["# Picky follow-up", "", neutralInstruction, "", "## User follow-up", ...requestSourceLines(context), "", text];
   appendPickleVisualOverlayDslPrompt(lines, context, options);
   appendContext(lines, context);
   return { text: lines.join("\n"), imagePaths: context.screenshots.map((s) => s.path) };
@@ -82,7 +83,7 @@ export function buildPicklePrompt(context: PickyContextPacket, handoff: { title:
     handoff.instructions,
     "",
     "## Original user request",
-    `- Source: ${context.source}`,
+    ...requestSourceLines(context),
     "",
     context.transcript?.trim() || "(no transcript provided)",
   ];
@@ -178,6 +179,15 @@ function appendPickleVisualOverlayDslPrompt(lines: string[], context: PickyConte
     "- `spotlight` is optional for RECT and LINE. Use it (or `spotlight=true`) to dim around the annotation; omit it or use `spotlight=false` for an outline without dimming.",
     "Do not emit these tags when the attached screenshots do not ground the location.",
   );
+}
+
+/**
+ * The lines under a request heading: its source, and for a request from outside the Mac the channel it came through
+ * (`phone` or a messenger such as `telegram`). The user bubble strips both (`pickyTurnUserRequest`).
+ */
+function requestSourceLines(context: PickyContextPacket): string[] {
+  const channel = remoteContextChannel(context);
+  return channel ? [`- Source: ${context.source}`, `- Channel: ${channel}`] : [`- Source: ${context.source}`];
 }
 
 function hasGroundingContext(context: PickyContextPacket): boolean {

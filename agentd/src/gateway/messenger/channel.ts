@@ -892,7 +892,7 @@ export class MessengerChannel {
     this.deps.onMainSend();
     this.deps.audit.record({ action: "messenger.command", channel: this.channel, type: "main.send", textChars: request.text.length });
     try {
-      await this.deps.hubRequest(this.deviceId(), { type: "main.send", text: request.text, contextId });
+      await this.deps.hubRequest(this.deviceId(), { type: "main.send", text: request.text, contextId, channel: this.channel });
     } catch (error) {
       logGateway("messenger main send failed", { channel: this.channel, error: errorMessage(error) });
       if (this.running === running && error instanceof HubRequestError && error.code === "timeout") {

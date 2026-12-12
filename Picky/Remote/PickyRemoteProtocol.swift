@@ -445,8 +445,10 @@ extension PickyHubToGatewayMessage: Codable {
 /// App-owned actions the gateway asks the hub to run for a paired device. A new Pickle, archive, and restore are not among
 /// them: the gateway sends those to the Host.
 enum PickyRemoteHubRequest: Equatable {
-    /// `contextId` is set by a messenger channel so it can match the reply to its request.
-    case mainSend(text: String, contextId: String?)
+    /// `contextId` is set by a messenger channel so it can match the reply to its request, and `channel` names
+    /// that channel for the main agent's prompt. A phone sends neither. The name passes through as is, so a
+    /// messenger this app does not know yet is still named; agentd checks its shape (`remote-context.ts`).
+    case mainSend(text: String, contextId: String?, channel: String? = nil)
     case mainAbort
     case mainAnswer(requestId: String, value: JSONValue)
     case dictationTranscribe(filePath: String, mime: String)
@@ -458,7 +460,7 @@ enum PickyRemoteHubRequest: Equatable {
 
 extension PickyRemoteHubRequest: Decodable {
     private enum Key: String, CodingKey {
-        case type, text, requestId, value, filePath, mime, contextId
+        case type, text, requestId, value, filePath, mime, contextId, channel
     }
 
     init(from decoder: Decoder) throws {
@@ -468,7 +470,8 @@ extension PickyRemoteHubRequest: Decodable {
         case "main.send":
             self = .mainSend(
                 text: try container.decode(String.self, forKey: .text),
-                contextId: try container.decodeIfPresent(String.self, forKey: .contextId)
+                contextId: try container.decodeIfPresent(String.self, forKey: .contextId),
+                channel: try container.decodeIfPresent(String.self, forKey: .channel)
             )
         case "main.abort":
             self = .mainAbort

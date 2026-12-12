@@ -42,6 +42,12 @@ describe("the main conversation with Picky.app closed", () => {
     ]);
   });
 
+  it("marks a messenger's message with its channel, which the main agent's prompt names", async () => {
+    const host = fakeHost();
+    await mainRequestWithoutApp(host.link, { type: "main.send", text: "hi", contextId: "context-3f2b8c1e-9d4a", channel: "telegram" });
+    expect(host.sent[0]).toMatchObject({ type: "routeTask", context: { id: "context-3f2b8c1e-9d4a", warnings: ["remote=true", "channel=telegram"] } });
+  });
+
   it("leaves dictation to the app and says why", async () => {
     const host = fakeHost();
     await expect(mainRequestWithoutApp(host.link, { type: "dictation.transcribe", filePath: "/tmp/a.ogg", mime: "audio/ogg" }))

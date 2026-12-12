@@ -21,6 +21,7 @@ import {
 import { createPickleWorktree, findPickleWorktree, removePickleWorktree, type PickleWorktree, type PickleWorktreeRequest } from "./pickle-worktree.js";
 import { PickleNotCreatedError } from "../domain/pickle-creation-outcome.js";
 import { buildContextSnapshot, type TaskRequestContext } from "../runtime/task/context.js";
+import { REMOTE_CONTEXT_WARNING } from "../domain/remote-context.js";
 import { TaskManager } from "../runtime/task/manager.js";
 import { TaskStore, writePrivateJson } from "../runtime/task/store.js";
 import type { EvaluationResult, TaskContextSnapshot, TaskOrigin, TaskRecord, TaskTier, WorkerFactory } from "../runtime/task/types.js";
@@ -735,8 +736,6 @@ function requireWorkingFolder(cwd: string): string {
   return cwd;
 }
 
-/** The marker the Mac app puts on a context a paired phone submitted (`PickyRemoteMainAgentAdapter`). */
-export const REMOTE_CONTEXT_WARNING = "remote=true";
 
 function originFromContext(context: PickyContextPacket | undefined): TaskOrigin | undefined {
   if (!context) return undefined;

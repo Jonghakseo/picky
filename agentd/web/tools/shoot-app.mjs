@@ -154,6 +154,12 @@ const SHOTS = [
   { name: "layout-fold-open", url: "/room/main?demo=1", viewport: { width: 750, height: 832, mobile: true }, steps: [{ wait: 300 }] },
   { name: "layout-fold-open-landscape", url: "/room/main?demo=1", viewport: { width: 832, height: 750, mobile: true }, steps: [{ wait: 300 }] },
   { name: "layout-desktop", url: "/room/main?demo=1", viewport: { width: 1280, height: 720, mobile: false, scale: 1 }, steps: [{ wait: 300 }] },
+  // The room header's menu: this phone's notifications for the room, and the Picky room's new conversation.
+  { name: "room-menu", url: "/room/s-archive?demo=1", steps: [{ wait: 300 }, { click: ".hdr-menu" }, { wait: 200 }] },
+  { name: "room-main-menu", url: "/room/main?demo=1", steps: [{ wait: 300 }, { click: ".hdr-menu" }, { wait: 200 }] },
+  // An alarm ringing on the Mac on top of the list, and a Pickle whose notifications are off on this phone.
+  { name: "room-list-alarm", url: "/?demo=1&state=alarm" },
+  { name: "room-list-alarm-desktop", url: "/?demo=1&state=alarm", viewport: { width: 1280, height: 720, mobile: false, scale: 1 } },
 ];
 
 const PHONE = { width: 390, height: 844, mobile: true, scale: 2 };

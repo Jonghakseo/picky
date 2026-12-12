@@ -52,6 +52,27 @@ enum PickyRemoteCloudflareMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Where Pickle notifications go while the phone app and Telegram could both send
+/// them (docs/remote-pwa-plan.md "알림"). The gateway reads it from this file,
+/// so a background Host follows it with the app closed. With only one channel
+/// able to send, that one sends whatever this says.
+enum PickyRemoteNotificationChannel: String, Codable, CaseIterable, Identifiable {
+    case both
+    /// The phone app's Web Push.
+    case web
+    case telegram
+
+    var id: String { rawValue }
+
+    var titleKey: String {
+        switch self {
+        case .both: "settings.remote.notificationChannel.both"
+        case .web: "settings.remote.notificationChannel.web"
+        case .telegram: "settings.remote.notificationChannel.telegram"
+        }
+    }
+}
+
 /// A messenger channel's settings (docs/remote-messenger-plan.md). The bot token
 /// is not here: it lives in the Keychain (`PickySecretAccount.telegramBotToken`).
 struct PickyRemoteMessengerSettings: Codable, Equatable {
@@ -98,6 +119,8 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
     var keepAwake: Bool
     /// The Telegram channel (docs/remote-messenger-plan.md).
     var telegram: PickyRemoteMessengerSettings
+    /// Where Pickle notifications go while the web and Telegram are both on.
+    var notificationChannel: PickyRemoteNotificationChannel
 
     static let defaultPort = 17640
     static let portRange: ClosedRange<Int> = 1024...65535
@@ -109,7 +132,8 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         cloudflareURL: "",
         port: defaultPort,
         keepAwake: false,
-        telegram: .defaults
+        telegram: .defaults,
+        notificationChannel: .both
     )
 
     /// A saved tunnel address means the user already runs their own tunnel;
@@ -125,7 +149,8 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         cloudflareURL: String = "",
         port: Int = PickyRemoteAccessSettings.defaultPort,
         keepAwake: Bool = false,
-        telegram: PickyRemoteMessengerSettings = .defaults
+        telegram: PickyRemoteMessengerSettings = .defaults,
+        notificationChannel: PickyRemoteNotificationChannel = .both
     ) {
         self.enabled = enabled
         self.entrance = entrance
@@ -134,10 +159,11 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         self.port = PickyRemoteAccessSettings.clampedPort(port)
         self.keepAwake = keepAwake
         self.telegram = telegram
+        self.notificationChannel = notificationChannel
     }
 
     enum CodingKeys: String, CodingKey {
-        case enabled, entrance, cloudflareMode, cloudflareURL, port, keepAwake, telegram
+        case enabled, entrance, cloudflareMode, cloudflareURL, port, keepAwake, telegram, notificationChannel
     }
 
     init(from decoder: Decoder) throws {
@@ -154,6 +180,13 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         keepAwake = try container.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? defaults.keepAwake
         // A damaged messenger entry must not cost the user the rest of remote access.
         telegram = (try? container.decodeIfPresent(PickyRemoteMessengerSettings.self, forKey: .telegram)) ?? defaults.telegram
+        // An unknown value (a newer build's) is the default, as the gateway reads it.
+        notificationChannel = (try? container.decodeIfPresent(PickyRemoteNotificationChannel.self, forKey: .notificationChannel)) ?? defaults.notificationChannel
+    }
+
+    /// Both channels could send Pickle notifications, so the user picks where they go.
+    var offersNotificationChannel: Bool {
+        enabled && telegram.enabled && telegram.notifyPickles
     }
 
     /// Whether the gateway process has to run: for the web, a messenger, or both.

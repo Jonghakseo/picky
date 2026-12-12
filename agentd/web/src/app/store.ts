@@ -17,11 +17,13 @@ import {
 } from "../../../src/domain/session-projection-reducer";
 import type { PickyAgentSession } from "../../../src/protocol";
 import type {
+  RemoteAlarm,
   RemoteAutoRetry,
   RemoteCommand,
   RemoteDockGroup,
   RemoteError,
   RemoteFolders,
+  RemoteGatewayFeature,
   RemoteMacState,
   RemoteMainState,
   RemoteQuery,
@@ -102,6 +104,12 @@ export class AppStore {
    * settings switch and the room list's card, which are on screen together in the wide layout.
    */
   readonly pushSubscribed = signal<boolean | undefined>(undefined);
+  /** What this gateway can do beyond the first protocol (`welcome.features`): an older one offers none of these controls. */
+  readonly features = signal<ReadonlySet<RemoteGatewayFeature>>(new Set());
+  /** The alarms ringing on the Mac, for the row on top of the room list. */
+  readonly alarms = signal<RemoteAlarm[]>([]);
+  /** Rooms whose pushes this device turned off. */
+  readonly mutedRooms = signal<ReadonlySet<string>>(new Set());
   /** The PWA build the gateway serves (`welcome.webBuildId`); differs from the running one after a Picky update. */
   readonly webBuildId = signal<string | undefined>(undefined);
   readonly insecure = signal(false);
@@ -287,6 +295,18 @@ export class AppStore {
     });
   }
 
+  /** Turns this device's pushes for a room off or on. The mark changes at once and goes back if the gateway refuses. */
+  async setRoomMuted(roomId: string, muted: boolean): Promise<CommandResult> {
+    const before = this.mutedRooms.value;
+    const next = new Set(before);
+    if (muted) next.add(roomId);
+    else next.delete(roomId);
+    this.mutedRooms.value = next;
+    const result = await this.command({ type: "push.mute", roomId, muted });
+    if (!result.ok && this.mutedRooms.value === next) this.mutedRooms.value = before;
+    return result;
+  }
+
   /* ---- reloads for a new version (app-update.ts) --------------------- */
 
   /** The room holds something a reload would drop (an upload, a recording, an edit). Returns the release. */
@@ -359,6 +379,16 @@ export class AppStore {
         this.mac.value = message.mac;
         this.vapidPublicKey.value = message.vapidPublicKey;
         this.webBuildId.value = message.webBuildId;
+        this.features.value = new Set(message.features ?? []);
+        // The gateway sends both again after `hello`; an older one never does, and then there is nothing to show.
+        this.alarms.value = [];
+        this.mutedRooms.value = new Set();
+        break;
+      case "alarms":
+        this.alarms.value = message.alarms;
+        break;
+      case "push.muted":
+        this.mutedRooms.value = new Set(message.roomIds);
         break;
       case "mac":
         this.mac.value = message.mac;

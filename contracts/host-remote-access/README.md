@@ -8,7 +8,7 @@ remove, or retype one. agentd's `agentd/src/host/remote-access/contracts.test.ts
 
 | File | Written by | Read by |
 |---|---|---|
-| `settings.json` | the app (`PickySettings.remoteAccess`) | the Host (`host/remote-access/settings.ts`), read only |
+| `settings.json` | the app (`PickySettings.remoteAccess`) | the Host (`host/remote-access/settings.ts`), and the gateway for `notificationChannel` (`gateway/push/remote-alerts.ts`), read only |
 | `state-*.json` (`Remote/host-remote-access.json`) | the Host (`HostRemoteAccess`) | the app (`PickyHostRemoteAccessState`), the gateway (`public-address.ts`) |
 | `hub-token` (`Remote/hub-token`, mode 0600) | the Host, once | the app's hub |
 | `restart-request` (`Remote/restart-request`) | the app's "try again" | the Host; only a change of its size or modification time counts, the content is not read |

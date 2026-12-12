@@ -80475,6 +80475,86 @@
         }
       }
     },
+    "settings.remote.notificationChannel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where Pickle notifications go"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 알림을 받을 곳"
+          }
+        }
+      }
+    },
+    "settings.remote.notificationChannel.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick one so the same notification doesn't arrive twice while the phone app and Telegram are both on. Inbox items and alarms follow it too. Picky's questions and replies to requests sent from the phone always go to the phone app."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폰 앱과 Telegram이 모두 켜져 있을 때 같은 알림이 두 번 오지 않게 한쪽을 고를 수 있어요. 수신함 항목과 알람도 여기로 가요. Picky의 질문과 폰에서 보낸 요청의 답은 항상 폰 앱으로 가요."
+          }
+        }
+      }
+    },
+    "settings.remote.notificationChannel.both": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "둘 다"
+          }
+        }
+      }
+    },
+    "settings.remote.notificationChannel.web": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phone app"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폰 앱"
+          }
+        }
+      }
+    },
+    "settings.remote.notificationChannel.telegram": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram"
+          }
+        }
+      }
+    },
     "settings.remote.telegram.confirm.title": {
       "localizations": {
         "en": {

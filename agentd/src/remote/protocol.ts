@@ -222,6 +222,23 @@ export interface RemoteMainState {
   decisions: RemoteMainDelegation[];
 }
 
+/**
+ * An alarm ringing on the Mac (the Host's `alarmsUpdated`, `state: "ringing"` only), for the row on top of the room list. Only
+ * what the Mac's alarm card shows: the message, its label, and when it started ringing.
+ */
+export interface RemoteAlarm {
+  id: string;
+  message: string;
+  label?: string;
+  firedAt: string;
+}
+
+/**
+ * What this gateway can do beyond the first remote protocol, in `welcome.features`. A page shows the controls for a feature only
+ * when its gateway names it, so a newer page on an older gateway (a version handover) offers nothing that would time out.
+ */
+export type RemoteGatewayFeature = "main.new" | "alarms" | "push.mute";
+
 export type RemoteErrorCode =
   | "invalid"
   | "unauthorized"
@@ -297,8 +314,14 @@ export type RemoteServerMessage =
        * (`agentd/web/src/app/app-update.ts`). Absent when the gateway has no bundle.
        */
       webBuildId?: string;
+      /** Absent from an older gateway, which has none of these. */
+      features?: RemoteGatewayFeature[];
     }
   | { type: "mac"; mac: RemoteMacState }
+  /** The alarms ringing on the Mac, after `hello` and on every change; an empty list once none rings. */
+  | { type: "alarms"; alarms: RemoteAlarm[] }
+  /** The rooms whose pushes this device turned off (`push.mute`), after `hello` and on every change. */
+  | { type: "push.muted"; roomIds: string[] }
   | { type: "rooms"; rooms: RemoteRoom[]; groups: RemoteDockGroup[]; folders: RemoteFolders }
   /**
    * Rooms whose content changed since the last `rooms` or `rooms.update`, while ids, order, groups
@@ -387,6 +410,16 @@ export const RemoteCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("main.send"), text: MessageTextSchema, uploadIds: UploadIdsSchema }),
   z.object({ type: z.literal("main.abort") }),
   z.object({ type: z.literal("main.answer"), requestId: IdSchema, value: z.unknown() }),
+  /** A new main conversation, as Telegram's `/new`: refused while a turn or a question is under way. */
+  z.object({ type: z.literal("main.new") }),
+  /**
+   * A ringing alarm on the Mac, as its alarm card's buttons: `alarm.dismiss` is the Host's `removeAlarm`, `alarm.snooze` its
+   * `snoozeAlarm` for the card's five minutes. They change the Host's alarm list, which stops the Mac's ringing too.
+   */
+  z.object({ type: z.literal("alarm.dismiss"), alarmId: IdSchema }),
+  z.object({ type: z.literal("alarm.snooze"), alarmId: IdSchema }),
+  /** This device's pushes for one room, off (`muted`) or on again. Kept by the gateway; nothing reaches the Mac. */
+  z.object({ type: z.literal("push.mute"), roomId: IdSchema, muted: z.boolean() }),
   // Main Tasks. These go to the primary daemon, which owns Task state; the
   // phone never starts a Task itself, it only stops, resumes, or answers a
   // delegation decision the main agent already raised.
@@ -532,7 +565,12 @@ export interface RemotePushPayload {
   body: string;
   /** Room to open on click; also the notification tag so one room keeps one notification. */
   roomId: string;
-  kind: "question" | "completed" | "failed" | "reply";
+  /** `inbox`: an item reached Picky's inbox (opens the Picky room). `alarm`: an alarm rings on the Mac (opens the room list). */
+  kind: "question" | "completed" | "failed" | "reply" | "inbox" | "alarm";
   /** Rooms waiting for the user, for the home screen badge. */
   badge: number;
+  /** The notification's tag when it is not the room's (an inbox item, an alarm), so it does not replace the room's own. */
+  tag?: string;
+  /** `rooms`: a press opens the room list instead of `roomId` (an older service worker opens `roomId`). */
+  open?: "rooms";
 }

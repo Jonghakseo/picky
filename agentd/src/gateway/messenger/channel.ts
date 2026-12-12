@@ -21,6 +21,7 @@ import { HubRequestError } from "../hub-link.js";
 import { errorMessage, logGateway } from "../log.js";
 import { dataPath, ensureDirectory, writeFileAtomic } from "../storage.js";
 import { isMacInUse, isWithinMainReplyWindow, PushThrottle, type MacPresence, type PushEvent } from "../push/triggers.js";
+import { AlarmRingTracker, alarmLine } from "../push/remote-alerts.js";
 import { submissionTextWithAttachments } from "../submission-text.js";
 import { messengerCopy, messengerLanguage, type MessengerCopy, type MessengerLanguage } from "./copy.js";
 import { MainTurnWatcher, type MainTurnOutcome } from "./main-turns.js";
@@ -75,8 +76,7 @@ export const VOICE_MAX_SECONDS = 10 * 60;
 export const VOICE_MAX_BYTES = 20 * 1024 * 1024;
 /** The transcript quoted back to the owner is cut here; the main agent gets all of it. */
 export const VOICE_ECHO_MAX_CHARS = 300;
-/** A ringing alarm older than this when the gateway first hears of it rang while nobody could be told. */
-export const ALARM_FORWARD_WINDOW_MS = 2 * 60 * 1000;
+export { ALARM_FORWARD_WINDOW_MS } from "../push/remote-alerts.js";
 const DEDUPE_LIMIT = 1_000;
 const CANCELLED_UNSHOWN_LIMIT = 50;
 const PHOTO_MAX_BYTES = 20 * 1024 * 1024;
@@ -115,6 +115,11 @@ export interface MessengerChannelDeps {
   mainAgentName: () => string;
   rooms: () => readonly RemoteRoom[];
   macPresence: () => Promise<MacPresence | undefined>;
+  /**
+   * False while the user sends Pickle notifications (Pickle events, inbox items, alarms) to the phone app only
+   * (`alertRoutes`). Replies to the owner's own messages are not notifications and always come here.
+   */
+  notificationsRoutedHere?: () => boolean;
   saveUpload: (bytes: Buffer, name: string | undefined, mime: string) => Promise<{ path: string }>;
   publishStatus: (status: MessengerChannelStatus) => void;
   /** The main room shows "busy" while the request runs, as for a web send. */
@@ -216,8 +221,8 @@ export class MessengerChannel {
    * (transcribing, a photo downloading) then drops its result instead of quoting or sending it.
    */
   private intakeGeneration = 0;
-  /** Alarm rings (`id@firedAt`) already forwarded, so a list sent again does not ring twice. */
-  private readonly forwardedRings = new Set<string>();
+  /** Alarm rings already forwarded, so a list sent again does not ring twice. */
+  private readonly alarmRings = new AlarmRingTracker();
   private readonly timing: MessengerTiming;
 
   constructor(private readonly deps: MessengerChannelDeps) {
@@ -762,11 +767,19 @@ export class MessengerChannel {
     }
   }
 
+  /**
+   * Something of this channel is still on its way into the main conversation or out of it: a request running or being sent,
+   * messages waiting, a voice memo or photo still coming in, a question shown here, or a turn the watcher has not seen end.
+   * `/new` waits for it, and so does a new conversation from the phone (`GatewayCore.commandContext`).
+   */
+  get workUnderWay(): boolean {
+    return this.running !== undefined || this.dispatching || this.queue.length > 0 || this.intakePending > 0 || this.question !== undefined
+      || !this.watcher.isIdle();
+  }
+
   /** Starts a new main conversation, only while nothing from here or the Mac is under way. */
   private async newCommand(chatId: string, copy: MessengerCopy): Promise<void> {
-    const busy = this.running !== undefined || this.dispatching || this.queue.length > 0 || this.intakePending > 0 || this.question !== undefined
-      || this.deps.pendingMainQuestion() !== undefined || !this.watcher.isIdle();
-    if (busy) {
+    if (this.workUnderWay || this.deps.pendingMainQuestion() !== undefined) {
       await this.say(chatId, copy.newBusy);
       return;
     }
@@ -1240,7 +1253,7 @@ export class MessengerChannel {
   /** Pickle transitions the web push also judged (`diffRoomPushEvents`). */
   async notifyRoomEvents(events: readonly PushEvent[]): Promise<void> {
     const owner = this.store.owner;
-    if (!owner || !this.adapter || !this.config.enabled || !this.config.notifications.pickles) return;
+    if (!owner || !this.sendsNotifications || this.deps.notificationsRoutedHere?.() === false) return;
     const pickleEvents = events.filter((event) => event.roomId !== MAIN_ROOM_ID);
     if (pickleEvents.length === 0) return;
     if (!this.config.notifications.whileMacInUse && isMacInUse(await this.deps.macPresence())) return;
@@ -1267,28 +1280,26 @@ export class MessengerChannel {
     await this.say(owner.chatId, `${head.join("\n")}\n\n${copy.inboxWhere}`, "plain");
   }
 
-  /** The alarm list (`alarmsUpdated`); each alarm that has just started ringing is sent once. */
+  /** The alarm list (`alarmsUpdated`); each alarm that has just started ringing is sent once (`AlarmRingTracker`). */
   async notifyAlarms(alarms: readonly Alarm[]): Promise<void> {
-    const nowMs = this.now();
-    const ringing = alarms.filter((alarm) => alarm.state === "ringing" && alarm.firedAt !== undefined);
-    const keys = new Set(ringing.map((alarm) => `${alarm.id}@${alarm.firedAt}`));
-    // A ring the list no longer shows (dismissed, snoozed) is forgotten; a later ring has a new `firedAt` anyway.
-    for (const key of [...this.forwardedRings]) if (!keys.has(key)) this.forwardedRings.delete(key);
-    const fresh = ringing.filter((alarm) => {
-      const key = `${alarm.id}@${alarm.firedAt}`;
-      if (this.forwardedRings.has(key)) return false;
-      this.forwardedRings.add(key);
-      return nowMs - Date.parse(alarm.firedAt ?? "") <= ALARM_FORWARD_WINDOW_MS;
-    });
+    const fresh = this.alarmRings.fresh(alarms, this.now());
     const owner = this.store.owner;
     if (fresh.length === 0 || !owner || !(await this.mayNotify())) return;
     const copy = messengerCopy(this.ownerLanguage);
-    for (const alarm of fresh) await this.say(owner.chatId, copy.alarmRang(alarm.label ? `${alarm.label}: ${alarm.message}` : alarm.message));
+    for (const alarm of fresh) await this.say(owner.chatId, copy.alarmRang(alarmLine(alarm)));
+  }
+
+  /**
+   * This channel would send Pickle notifications now: on, connected to its owner, and the Hub's switch on. The gateway reads it
+   * to know whether two channels could tell the same thing (`alertRoutes`).
+   */
+  get sendsNotifications(): boolean {
+    return this.store.owner !== undefined && this.adapter !== undefined && this.config.enabled && this.config.notifications.pickles;
   }
 
   /** Notifications are on, and the Mac is not in use unless the Hub says to send anyway. */
   private async mayNotify(): Promise<boolean> {
-    if (!this.store.owner || !this.adapter || !this.config.enabled || !this.config.notifications.pickles) return false;
+    if (!this.sendsNotifications || this.deps.notificationsRoutedHere?.() === false) return false;
     if (this.config.notifications.whileMacInUse) return true;
     return !isMacInUse(await this.deps.macPresence().catch(() => undefined));
   }

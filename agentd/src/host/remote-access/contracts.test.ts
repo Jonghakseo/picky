@@ -8,6 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { hostRemoteAccessStatePath, hostRemoteHubTokenPath, parseHostRemoteAccessState } from "../../remote/host-remote-access.js";
+import { readRemoteNotificationChannel } from "../../gateway/push/remote-alerts.js";
 import { parseRemoteAccessSettings } from "./settings.js";
 import { ensureHubToken, HostRemoteAccess } from "./supervisor.js";
 
@@ -36,6 +37,13 @@ describe("remote access files shared with the app", () => {
       keepAwake: true,
       telegramEnabled: true,
     });
+  });
+
+  it("reads where the app sends Pickle notifications, as the gateway does without the app", () => {
+    const dir = tempDir();
+    mkdirSync(join(dir, "Settings"), { recursive: true });
+    copyFileSync(join(fixtures, "settings.json"), join(dir, "Settings", "settings.json"));
+    expect(readRemoteNotificationChannel(dir)).toBe("web");
   });
 
   it("reads every state fixture", () => {

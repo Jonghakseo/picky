@@ -142,6 +142,19 @@ const CASES: Record<RemoteCommand["type"], () => void> = {
     expect(plan({ type: "main.answer", requestId: "r1", value: true }))
       .toEqual({ target: "hub", request: { type: "main.answer", requestId: "r1", value: true } });
   },
+  "main.new": () => {
+    expect(plan({ type: "main.new" })).toEqual({ target: "hub", request: { type: "main.new" } });
+  },
+  "alarm.dismiss": () => {
+    // The Host keeps the alarms: the Mac card's "OK" is its `removeAlarm`.
+    expect(plan({ type: "alarm.dismiss", alarmId: "a1" })).toEqual({ target: "primaryDaemon", command: { type: "removeAlarm", alarmId: "a1" } });
+  },
+  "alarm.snooze": () => {
+    expect(plan({ type: "alarm.snooze", alarmId: "a1" })).toEqual({ target: "primaryDaemon", command: { type: "snoozeAlarm", alarmId: "a1", minutes: 5 } });
+  },
+  "push.mute": () => {
+    expect(plan({ type: "push.mute", roomId: "main", muted: true })).toEqual({ target: "pushMute", roomId: "main", muted: true });
+  },
   "main.task.control": () => {
     // Task state lives in the primary daemon; routing it through the app would
     // add a desktop side effect for a phone tap.

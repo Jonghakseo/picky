@@ -45,7 +45,14 @@ export interface DemoOptions {
   dropSocket?: boolean;
   /** true sends a VAPID key, so push counts as set up and the room list offers to turn notifications on. */
   pushConfigured?: boolean;
+  /** true has an alarm ringing on the Mac and one Pickle's notifications off on this phone. */
+  alarmRinging?: boolean;
 }
+
+/** The alarm the `alarm` scenario rings. */
+const DEMO_ALARM = { id: "demo-alarm", label: "회의", message: "3시 디자인 리뷰에 들어가기", firedAt: new Date().toISOString() };
+/** The Pickle the `alarm` scenario shows with its notifications off. */
+const DEMO_MUTED_ROOM = "s-pipeline";
 
 /** Any other code is refused, which is how the pairing error state is reviewed. */
 export const DEMO_PAIRING_CODE = "PCKY2345";
@@ -60,12 +67,19 @@ export class DemoTransport implements Transport {
   private counter = 0;
   private readonly imageUrls = new Map<string, string>();
 
+  private alarms: typeof DEMO_ALARM[] = [];
+  private readonly muted = new Set<string>();
+
   /** The New Pickle sheet's folders; pinning moves one between the lists, as the Host does. */
   private folders: RemoteFolders = demoFolders;
 
   constructor(private readonly options: DemoOptions = {}) {
     const rooms = demoRooms();
     this.rooms = options.noPickles ? rooms.filter((room) => room.id === MAIN_ROOM_ID) : rooms;
+    if (options.alarmRinging) {
+      this.alarms = [DEMO_ALARM];
+      this.muted.add(DEMO_MUTED_ROOM);
+    }
   }
 
   start(handlers: TransportHandlers): void {
@@ -83,8 +97,11 @@ export class DemoTransport implements Transport {
         serverTime: new Date().toISOString(),
         // Any key will do: the demo never subscribes, it only lets the screens treat push as set up.
         vapidPublicKey: this.options.pushConfigured ? "BDemoKeyForScreenshotsOnly" : undefined,
+        features: ["main.new", "alarms", "push.mute"],
       });
       this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: this.folders });
+      this.emit({ type: "alarms", alarms: this.alarms });
+      this.emit({ type: "push.muted", roomIds: [...this.muted] });
       if (this.options.dropSocket) {
         handlers.status("offline");
         handlers.status("connecting");
@@ -431,6 +448,28 @@ export class DemoTransport implements Transport {
         this.emit({ type: "command.result", commandId, ok: true, data: { sessionId } });
         return;
       }
+      case "push.mute":
+        if (command.muted) this.muted.add(command.roomId);
+        else this.muted.delete(command.roomId);
+        this.emit({ type: "push.muted", roomIds: [...this.muted] });
+        this.ok(commandId);
+        return;
+      case "alarm.dismiss":
+      case "alarm.snooze":
+        this.alarms = this.alarms.filter((alarm) => alarm.id !== command.alarmId);
+        this.emit({ type: "alarms", alarms: this.alarms });
+        this.ok(commandId);
+        return;
+      case "main.new":
+        // As the gateway: a new conversation waits until the current turn is over.
+        if (this.main.busy || this.main.pendingQuestion) {
+          this.emit({ type: "command.result", commandId, ok: false, error: { code: "rejected", message: "demo", reason: "mainBusy" } });
+          return;
+        }
+        this.main = { ...this.main, messages: [] };
+        this.emit({ type: "main.state", state: this.main });
+        this.ok(commandId);
+        return;
       case "pickle.folder.pin": {
         const { pinned, recent, frequent } = this.folders;
         this.folders = command.pinned

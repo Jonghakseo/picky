@@ -16,7 +16,7 @@ import {
   type RemoteServerMessage,
 } from "../remote/protocol.js";
 import { executeCommand, executeQuery, RemoteCommandError } from "./command-executor.js";
-import type { ClientHandle, GatewayCore } from "./core.js";
+import { GATEWAY_FEATURES, type ClientHandle, type GatewayCore } from "./core.js";
 import { errorMessage, logGateway } from "./log.js";
 
 export class ClientConnection implements ClientHandle {
@@ -56,6 +56,7 @@ export class ClientConnection implements ClientHandle {
       serverTime: new Date().toISOString(),
       ...(core.push.publicKey ? { vapidPublicKey: core.push.publicKey } : {}),
       ...(webBuildId ? { webBuildId } : {}),
+      features: [...GATEWAY_FEATURES],
     });
     core.publishDevices();
   }
@@ -112,6 +113,9 @@ export class ClientConnection implements ClientHandle {
         // whatever the phone held from an earlier connection or its saved copy.
         this.roomUpdates = message.roomUpdates === true;
         this.send({ type: "rooms", ...this.core.rooms() });
+        // An older page ignores both: it has no alarm row and no muted rooms.
+        this.send({ type: "alarms", alarms: this.core.alarms() });
+        this.send({ type: "push.muted", roomIds: this.core.mutedRooms(this.deviceId) });
         // Folder checks wait for someone on screen (`repository-folders.ts`): a rebuild now starts them.
         if (message.visible) this.core.scheduleRoomRebuild();
         return;

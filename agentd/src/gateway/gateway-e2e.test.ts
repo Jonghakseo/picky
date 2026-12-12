@@ -396,7 +396,7 @@ describe("renaming the main agent while a phone is connected", () => {
 
       const notifications: Array<{ roomId: string; roomTitle: string }> = [];
       vi.spyOn(gateway.core.push, "notify").mockImplementation(async (_deviceIds, notification) => {
-        notifications.push({ roomId: notification.roomId, roomTitle: notification.roomTitle });
+        if ("roomTitle" in notification) notifications.push({ roomId: notification.roomId, roomTitle: notification.roomTitle });
         return 1;
       });
 

@@ -1,9 +1,11 @@
 /**
  * How the phone reads the gateway's pairing and lockout answers
- * (docs/remote-pwa-implementation.md 2.3), with `fetch` answering as the gateway does.
+ * (docs/remote-pwa-implementation.md 2.3), with `fetch` answering as the gateway does, and how it
+ * notices a socket that died without closing.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { GatewayTransport } from "./gateway-transport";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { REMOTE_PING_INTERVAL_MS } from "../../../src/remote/constants";
+import { CONNECT_TIMEOUT_MS, FOREGROUND_CHECK_TIMEOUT_MS, GatewayTransport, PONG_TIMEOUT_MS } from "./gateway-transport";
 import { askMe } from "./me-answer";
 
 function answer(status: number, body: unknown, headers: Record<string, string> = {}): void {
@@ -87,5 +89,164 @@ describe("requests that touch the device cookie", () => {
     const gateway = transport();
     await expect(gateway.me()).rejects.toThrow();
     expect(await gateway.pair("K4M9TR2X", "iPhone")).toEqual({ ok: true });
+  });
+});
+
+/** A browser WebSocket the test drives: it opens, speaks and closes when told to. */
+class FakeSocket extends EventTarget {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSING = 2;
+  static readonly CLOSED = 3;
+  static all: FakeSocket[] = [];
+  readyState = FakeSocket.CONNECTING;
+  readonly sent: Array<{ type: string }> = [];
+  closeCalls = 0;
+  constructor(readonly url: URL) {
+    super();
+    FakeSocket.all.push(this);
+  }
+  send(data: string): void {
+    this.sent.push(JSON.parse(data) as { type: string });
+  }
+  /** A dead network: the close handshake never finishes, so no `close` event follows. */
+  close(): void {
+    this.closeCalls += 1;
+    this.readyState = FakeSocket.CLOSING;
+  }
+  serverOpens(): void {
+    this.readyState = FakeSocket.OPEN;
+    this.dispatchEvent(new Event("open"));
+  }
+  serverSays(message: object): void {
+    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(message) }));
+  }
+  pings(): number {
+    return this.sent.filter((message) => message.type === "ping").length;
+  }
+}
+
+describe("keeping the socket alive", () => {
+  let connectivity: EventTarget;
+  let statuses: string[];
+
+  function connected(): { gateway: GatewayTransport; socket: FakeSocket } {
+    const gateway = new GatewayTransport({ locale: "ko", isVisible: () => true, onRevoked: () => {}, connectivity });
+    gateway.start({ message: () => {}, status: (status) => statuses.push(status) });
+    const socket = FakeSocket.all.at(-1)!;
+    socket.serverOpens();
+    return { gateway, socket };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeSocket.all = [];
+    statuses = [];
+    connectivity = new EventTarget();
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.stubGlobal("location", new URL("https://mac.example/"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("keeps a socket that answers its pings", () => {
+    const { socket } = connected();
+    for (let ping = 0; ping < 4; ping += 1) {
+      vi.advanceTimersByTime(REMOTE_PING_INTERVAL_MS);
+      socket.serverSays({ type: "pong", t: Date.now() });
+    }
+    vi.advanceTimersByTime(PONG_TIMEOUT_MS);
+    expect(socket.pings()).toBe(4);
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(socket.closeCalls).toBe(0);
+  });
+
+  it("closes a socket that stops answering and connects again", () => {
+    const { socket } = connected();
+    vi.advanceTimersByTime(REMOTE_PING_INTERVAL_MS);
+    expect(socket.pings()).toBe(1);
+    vi.advanceTimersByTime(PONG_TIMEOUT_MS);
+    expect(socket.closeCalls).toBe(1);
+    expect(FakeSocket.all).toHaveLength(2);
+    expect(statuses.slice(-2)).toEqual(["offline", "connecting"]);
+  });
+
+  it("replaces a dead socket at once when asked to reconnect now", () => {
+    const { gateway, socket } = connected();
+    gateway.reconnectNow();
+    expect(socket.pings()).toBe(1);
+    vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
+    expect(socket.closeCalls).toBe(1);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("keeps a live socket when asked to reconnect now", () => {
+    const { gateway, socket } = connected();
+    gateway.reconnectNow();
+    socket.serverSays({ type: "pong", t: Date.now() });
+    vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
+    expect(socket.closeCalls).toBe(0);
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("checks the socket when the browser comes back online", () => {
+    const { socket } = connected();
+    connectivity.dispatchEvent(new Event("online"));
+    expect(socket.pings()).toBe(1);
+    vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("connects right away when the browser comes back online without a socket", () => {
+    const { socket } = connected();
+    socket.readyState = FakeSocket.CLOSED;
+    socket.dispatchEvent(new CloseEvent("close", { code: 1006 }));
+    expect(FakeSocket.all).toHaveLength(1);
+    connectivity.dispatchEvent(new Event("online"));
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("checks again when asked to reconnect after the last ping was already answered", () => {
+    const { gateway, socket } = connected();
+    vi.advanceTimersByTime(REMOTE_PING_INTERVAL_MS);
+    socket.serverSays({ type: "pong", t: Date.now() });
+    vi.advanceTimersByTime(7_000);
+    gateway.reconnectNow();
+    vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
+    expect(socket.closeCalls).toBe(1);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("gives up on an attempt that never opens and retries with the backoff", () => {
+    const gateway = new GatewayTransport({ locale: "ko", isVisible: () => true, onRevoked: () => {}, connectivity });
+    gateway.start({ message: () => {}, status: (status) => statuses.push(status) });
+    const stuck = FakeSocket.all[0]!;
+    vi.advanceTimersByTime(CONNECT_TIMEOUT_MS);
+    expect(stuck.closeCalls).toBe(1);
+    expect(statuses).toEqual(["connecting", "offline"]);
+    vi.advanceTimersByTime(1_000);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("ignores a replaced socket that speaks or closes late", () => {
+    const { gateway, socket: old } = connected();
+    gateway.reconnectNow();
+    vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
+    const fresh = FakeSocket.all[1]!;
+    fresh.serverOpens();
+    const statusesBefore = [...statuses];
+
+    // The new socket's own check: only an answer on the new socket may keep it.
+    gateway.reconnectNow();
+    old.serverSays({ type: "pong", t: Date.now() });
+    old.readyState = FakeSocket.CLOSED;
+    old.dispatchEvent(new CloseEvent("close", { code: 1006 }));
+    expect(statuses).toEqual(statusesBefore);
+
+    vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
+    expect(fresh.closeCalls).toBe(1);
+    expect(FakeSocket.all).toHaveLength(3);
   });
 });

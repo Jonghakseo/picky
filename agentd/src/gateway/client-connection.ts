@@ -6,7 +6,7 @@
  * the Mac turns into a daemon command.
  */
 import type { WebSocket } from "ws";
-import { REMOTE_PROTOCOL_VERSION, MAIN_ROOM_ID } from "../remote/constants.js";
+import { REMOTE_CLIENT_IDLE_TIMEOUT_MS, REMOTE_PROTOCOL_VERSION, MAIN_ROOM_ID } from "../remote/constants.js";
 import {
   RemoteClientMessageSchema,
   type RemoteClientMessage,
@@ -24,6 +24,9 @@ export class ClientConnection implements ClientHandle {
   locale?: string;
   roomUpdates = false;
   readonly openRooms = new Set<string>();
+  /** When the phone last sent anything; it pings every `REMOTE_PING_INTERVAL_MS`. */
+  lastHeardAt = Date.now();
+  private idleTimer?: NodeJS.Timeout;
 
   constructor(
     private readonly socket: WebSocket,
@@ -31,14 +34,19 @@ export class ClientConnection implements ClientHandle {
     readonly deviceName: string,
     private readonly core: GatewayCore,
   ) {
-    socket.on("message", (data) => this.handleMessage(data.toString()));
+    socket.on("message", (data) => {
+      this.lastHeardAt = Date.now();
+      this.handleMessage(data.toString());
+    });
     socket.on("close", () => {
+      clearTimeout(this.idleTimer);
       this.core.removeClient(this);
       this.core.publishDevices();
     });
     socket.on("error", (error) => logGateway("client socket error", { deviceId, error: errorMessage(error) }));
 
     core.addClient(this);
+    this.watchIdle();
     const webBuildId = core.webBundle.buildId();
     this.send({
       type: "welcome",
@@ -59,6 +67,22 @@ export class ClientConnection implements ClientHandle {
 
   close(code: number, reason: string): void {
     this.socket.close(code, reason);
+  }
+
+  /**
+   * Drops a phone that went silent: a network that died with the screen on leaves the socket open on
+   * this side, still "looking at" its room. `terminate` rather than `close`, since nobody is there to
+   * answer a closing handshake.
+   */
+  private watchIdle(): void {
+    const left = REMOTE_CLIENT_IDLE_TIMEOUT_MS - (Date.now() - this.lastHeardAt);
+    if (left > 0) {
+      this.idleTimer = setTimeout(() => this.watchIdle(), left);
+      this.idleTimer.unref?.();
+      return;
+    }
+    logGateway("client silent, dropping", { deviceId: this.deviceId, silentMs: Date.now() - this.lastHeardAt });
+    this.socket.terminate();
   }
 
   private handleMessage(raw: string): void {

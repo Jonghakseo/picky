@@ -58,6 +58,7 @@ async function boot(): Promise<void> {
     const store = new AppStore(new DemoTransport(scenarios.scenarioTransportOptions(scenario)));
     store.pairing.value = scenarios.scenarioPairing(scenario);
     store.pairLockedUntil.value = scenarios.scenarioPairLockedUntil(scenario, Date.now());
+    store.deviceOnline.value = scenarios.scenarioDeviceOnline(scenario);
     if (store.pairing.value === "paired") store.start();
     mount(store);
     // Screenshots capture the screen right away; `&splash=1` keeps the splash up for review.
@@ -79,9 +80,16 @@ async function boot(): Promise<void> {
   dismissSplashWhen(() => store.pairing.value !== "unknown");
   const updater = startAppUpdater(store);
 
+  // The banner tells "this device is offline" from "the Mac is out of reach"; the transport reconnects on `online` itself.
+  const readOnline = () => (store.deviceOnline.value = navigator.onLine !== false);
+  readOnline();
+  window.addEventListener("online", readOnline);
+  window.addEventListener("offline", readOnline);
+
   document.addEventListener("visibilitychange", () => {
     const visible = document.visibilityState === "visible";
     transport.send({ type: "visibility", visible });
+    // Checks a socket held from before too: one that died in the background still looks open.
     if (visible) transport.reconnectNow();
     else offline?.flush();
     updater?.check();

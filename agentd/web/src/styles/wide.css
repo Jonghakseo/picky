@@ -1,7 +1,10 @@
-/* ---- wide layout (768px and up) ------------------------------------------
- * The room list sits beside the open room, like a desktop messenger. The phone
- * layout below 768px is untouched; every rule here is scoped to .wide-shell or
- * to a room rendered with layout "wide" (.room-view.is-wide). */
+/* ---- wide layout ----------------------------------------------------------
+ * The room list sits beside the open room, like a desktop messenger. Whether the
+ * window gets it is decided in one place, app/layout.ts (`isWideLayout`), so
+ * every rule here is scoped to what the shell renders from that decision:
+ * .wide-shell, or a room rendered with layout "wide" (.room-view.is-wide). A
+ * width query here would split a phone turned sideways. The min-width tiers
+ * below only resize columns inside the wide shell. */
 
 .wide-shell {
   display: flex;
@@ -145,19 +148,18 @@
   }
 }
 
-/* New Pickle and other full sheets: a centred dialog instead of a bottom sheet. */
-@media (min-width: 768px) {
+/* New Pickle and other full sheets: a centred dialog instead of a bottom sheet.
+ * Both open inside the wide shell (the list's New Pickle, settings' unpair). */
+.wide-shell .sheet-scrim {
   /* Above the right pane, which is positioned and comes later in the page. */
-  .sheet-scrim {
-    z-index: 20;
-    align-items: center;
-    justify-content: center;
-    padding: var(--ds-space-6);
-  }
+  z-index: 20;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ds-space-6);
+}
 
-  .sheet-scrim > .sheet {
-    width: min(480px, 100%);
-    border-radius: var(--ds-radius-panel);
-    padding-bottom: 0;
-  }
+.wide-shell .sheet-scrim > .sheet {
+  width: min(480px, 100%);
+  border-radius: var(--ds-radius-panel);
+  padding-bottom: 0;
 }

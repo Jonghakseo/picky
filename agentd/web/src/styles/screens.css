@@ -38,6 +38,13 @@
   color: var(--ds-color-accent-text);
 }
 
+/* The app itself is Picky's face, as on the Mac's menu bar and minimized dock (21pt in 32pt). */
+.page-brand .avatar-glyph {
+  width: 36px;
+  height: 36px;
+  color: inherit;
+}
+
 /* ---- onboarding steps ----------------------------------------------------- */
 .steps {
   display: flex;

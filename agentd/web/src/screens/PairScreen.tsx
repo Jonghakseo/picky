@@ -11,7 +11,7 @@ import { formatPairingCode, isCompletePairingCode, lockMinutesLeft, lockedUntilM
 import type { PlatformFacts } from "../app/platform";
 import type { ScannerHandle } from "../app/qr-scanner";
 import type { Transport } from "../app/transport";
-import { CameraIcon, PickleGlyph } from "../ui/icons";
+import { CameraIcon, PickyMark } from "../ui/icons";
 
 /** Written out so the build's key scanner sees every string the screen can show. */
 const PAIR_ERROR_KEY = {
@@ -123,7 +123,7 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
       <div class="app-scroll app-side-inset">
         <div class="page">
           <span class="page-brand">
-            <PickleGlyph class="avatar-glyph" />
+            <PickyMark class="avatar-glyph" />
           </span>
           <h1 class="page-title">{t("remote.pair.title")}</h1>
           <p class="page-body">{t("remote.pair.body")}</p>

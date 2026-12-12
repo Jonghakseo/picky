@@ -42,6 +42,8 @@ export interface DemoOptions {
   noPickles?: boolean;
   /** true loses the socket after the first data and fails the next attempt, so the connection banner shows. */
   dropSocket?: boolean;
+  /** true sends a VAPID key, so push counts as set up and the room list offers to turn notifications on. */
+  pushConfigured?: boolean;
 }
 
 /** Any other code is refused, which is how the pairing error state is reviewed. */
@@ -75,7 +77,8 @@ export class DemoTransport implements Transport {
           ? { ...demoMac, connected: true, app: false, dictation: { available: false, reason: "appClosed" } }
           : { ...demoMac, connected: this.options.macConnected ?? true },
         serverTime: new Date().toISOString(),
-        vapidPublicKey: undefined,
+        // Any key will do: the demo never subscribes, it only lets the screens treat push as set up.
+        vapidPublicKey: this.options.pushConfigured ? "BDemoKeyForScreenshotsOnly" : undefined,
       });
       this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: demoFolders });
       if (this.options.dropSocket) {

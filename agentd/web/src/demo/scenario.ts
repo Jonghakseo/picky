@@ -12,9 +12,11 @@ import type { DemoOptions } from "./demo-transport";
 export type DemoScenario =
   | "unpaired" | "locked" | "install" | "revoked" | "offline" | "empty" | "ios" | "appClosed"
   /** The gateway out of reach (Mac asleep or tunnel down), and this device without a network. */
-  | "unreachable" | "deviceOffline";
+  | "unreachable" | "deviceOffline"
+  /** Push set up on the Mac and this browser able to receive it, notifications not on yet. */
+  | "pushPrompt";
 
-const SCENARIOS = new Set<string>(["unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline"]);
+const SCENARIOS = new Set<string>(["unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "pushPrompt"]);
 
 export function readScenario(value: string | null): DemoScenario | undefined {
   return value && SCENARIOS.has(value) ? (value as DemoScenario) : undefined;
@@ -28,6 +30,7 @@ export function scenarioTransportOptions(scenario: DemoScenario | undefined): De
     appClosed: scenario === "appClosed",
     noPickles: scenario === "empty",
     dropSocket: scenario === "unreachable" || scenario === "deviceOffline",
+    pushConfigured: scenario === "pushPrompt",
   };
 }
 

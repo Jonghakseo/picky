@@ -9,6 +9,7 @@
 import type { JSX } from "preact";
 
 import type { RemoteRoomStatus } from "../../../src/remote/protocol";
+import { PickyMark } from "../ui/icons";
 import { ArchiveBox, ChevronLeft, Ellipsis, ListBullet, PickleGlyph } from "./icons";
 import { t } from "./i18n";
 
@@ -19,6 +20,8 @@ export interface ContextUsage {
 
 export interface HeaderProps {
   title: string;
+  /** The Picky room: Picky's face in Action Blue instead of the Pickle glyph in its status color. */
+  picky?: boolean;
   status: RemoteRoomStatus;
   contextUsage?: ContextUsage;
   /** Hidden for the main room, which cannot be archived from here. */
@@ -116,10 +119,8 @@ export function Header(props: HeaderProps): JSX.Element {
           <span class="sr-only">{t("remote.room.back")}</span>
         </button>
       )}
-      <span class="pi-badge">
-        <span class="pi-badge-tile">
-          <PickleGlyph class="pi-glyph" />
-        </span>
+      <span class={`pi-badge${props.picky ? " is-picky" : ""}`}>
+        <span class="pi-badge-tile">{props.picky ? <PickyMark class="pi-glyph" /> : <PickleGlyph class="pi-glyph" />}</span>
         {corner ? <span class="pi-badge-corner attention">{corner}</span> : null}
         {status === "idle" ? null : <span class="sr-only">{t("hud.header.target.accessibilityLabel", statusLabel)}</span>}
       </span>

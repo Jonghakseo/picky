@@ -8,7 +8,7 @@ import type { JSX } from "preact";
 import { t } from "../app/i18n";
 import { goBack } from "../app/navigation";
 import type { PlatformFacts } from "../app/platform";
-import { disablePush, enablePush, isSubscribed, readPushAvailability } from "../app/push";
+import { disablePush, isSubscribed, readPushAvailability, turnOnPush } from "../app/push";
 import { pushBlockedKey } from "../app/push-policy";
 import type { AppStore } from "../app/store";
 import { BellIcon, ChevronLeftIcon, Spinner } from "../ui/icons";
@@ -57,11 +57,9 @@ export function SettingsScreen({
       await disablePush(store.transport);
       subscribed.value = false;
     } else {
-      const result = await enablePush(store.transport, store.vapidPublicKey.value ?? "");
-      subscribed.value = result === "enabled";
-      if (result === "denied") message.value = t(pushBlockedKey("denied", platform.ios));
-      if (result === "dismissed") message.value = t("remote.settings.notifications.dismissed");
-      if (result === "failed") message.value = t("remote.settings.notifications.failed");
+      const result = await turnOnPush(store.transport, store.vapidPublicKey.value, platform.ios);
+      subscribed.value = result.enabled;
+      if (result.messageKey) message.value = t(result.messageKey);
     }
     busy.value = false;
   }

@@ -173,12 +173,14 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   holdReload.current = actions.holdReload;
   useEffect(() => (holdsUnsavedWork ? holdReload.current?.() : undefined), [holdsUnsavedWork]);
 
-  // The textarea grows with the text, up to the HUD's four-line canvas.
+  // The textarea grows with the text, up to the HUD's four-line canvas. Its line height differs
+  // by device (styles/phone.css), so the four-line limit is the field's own max-height.
   useEffect(() => {
     const node = editor.current;
     if (!node) return;
     node.style.height = "auto";
-    node.style.height = `${Math.min(node.scrollHeight, 78)}px`;
+    const limit = Number.parseFloat(getComputedStyle(node).maxHeight);
+    node.style.height = `${Number.isFinite(limit) ? Math.min(node.scrollHeight, limit) : node.scrollHeight}px`;
     // Accepting a suggestion rewrites the draft; put the caret after "/name ".
     if (pendingCaret.current !== null) {
       node.setSelectionRange(pendingCaret.current, pendingCaret.current);

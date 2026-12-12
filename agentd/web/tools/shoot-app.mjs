@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Screenshot sweep of the PWA shell in demo mode, iPhone 14 size (390x844, 2x),
- * light and dark.
+ * light and dark. A shot may name another `viewport` (a phone turned sideways,
+ * an unfolded foldable, a desktop window).
  *
  *   node web/tools/shoot-app.mjs                 build, serve, shoot everything
  *   node web/tools/shoot-app.mjs room-list pair  only those shots
@@ -134,7 +135,24 @@ const SHOTS = [
     url: "/room/s-pipeline?demo=1",
     steps: [{ wait: 300 }, { click: ".toolbar-icon.is-stop" }, { wait: 200 }],
   },
+  // The composer at phone width with three lines typed, to see the text size and the growth.
+  {
+    name: "room-composer-typed",
+    url: "/room/s-archive?demo=1",
+    steps: [{ wait: 300 }, { type: [".composer-editor", "보관 정책은 그대로 두고\n오래된 항목만 먼저 정리해 줘\n끝나면 요약해 줘"] }, { wait: 200 }],
+  },
+  { name: "room-code-block", url: "/room/s-archive?demo=1", steps: [{ wait: 300 }, { scrollTo: ".md pre" }] },
+  { name: "room-list-push-prompt", url: "/?demo=1&state=pushPrompt" },
+  { name: "room-list-install-prompt", url: "/?demo=1&state=ios" },
+  // Layout sizes (app/layout.ts): a phone turned sideways keeps one column; an unfolded
+  // Galaxy Z Fold and a small laptop window show the list beside the room.
+  { name: "layout-phone-landscape", url: "/room/main?demo=1", viewport: { width: 844, height: 390, mobile: true }, steps: [{ wait: 300 }] },
+  { name: "layout-fold-open", url: "/room/main?demo=1", viewport: { width: 750, height: 832, mobile: true }, steps: [{ wait: 300 }] },
+  { name: "layout-fold-open-landscape", url: "/room/main?demo=1", viewport: { width: 832, height: 750, mobile: true }, steps: [{ wait: 300 }] },
+  { name: "layout-desktop", url: "/room/main?demo=1", viewport: { width: 1280, height: 720, mobile: false, scale: 1 }, steps: [{ wait: 300 }] },
 ];
+
+const PHONE = { width: 390, height: 844, mobile: true, scale: 2 };
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -247,6 +265,11 @@ function stepScript(step) {
     return `(() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = ${Number(step.seekAnimations)}; }
       return true; })()`;
   }
+  if (step.scrollTo) {
+    return `(() => { const el = document.querySelector(${JSON.stringify(step.scrollTo)});
+      if (!el) throw new Error("no element for ${step.scrollTo}");
+      el.scrollIntoView({ block: "center" }); return true; })()`;
+  }
   if (step.scrollTop) {
     return `(() => { const el = document.querySelector(${JSON.stringify(step.scrollTop)});
       if (!el) throw new Error("no element for ${step.scrollTop}");
@@ -286,17 +309,18 @@ async function main() {
   const tab = await Tab.open(debugPort);
   await tab.send("Page.enable");
   await tab.send("Runtime.enable");
-  await tab.send("Emulation.setDeviceMetricsOverride", {
-    width: 390,
-    height: 844,
-    deviceScaleFactor: 2,
-    mobile: true,
-    screenWidth: 390,
-    screenHeight: 844,
-  });
-
   try {
     for (const shot of shots) {
+      // The screen matches the viewport, as on a phone: the layout reads the screen's short side.
+      const viewport = { ...PHONE, ...shot.viewport };
+      await tab.send("Emulation.setDeviceMetricsOverride", {
+        width: viewport.width,
+        height: viewport.height,
+        deviceScaleFactor: viewport.scale ?? 2,
+        mobile: viewport.mobile,
+        screenWidth: viewport.width,
+        screenHeight: viewport.height,
+      });
       for (const theme of ["light", "dark"]) {
         const url = `http://127.0.0.1:${port}${shot.url}${shot.url.includes("?") ? "&" : "?"}theme=${theme}`;
         await tab.send("Page.navigate", { url });

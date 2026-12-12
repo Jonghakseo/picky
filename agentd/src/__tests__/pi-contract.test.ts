@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import * as pi from "@earendil-works/pi-coding-agent";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
+import { getModel } from "@earendil-works/pi-ai/compat";
 
 const HARD_PACKAGE_EXPORTS = [
   // Session factories that PiSdkRuntime calls in every path.
@@ -134,6 +135,23 @@ describe("pi-coding-agent contract", () => {
     const state = session.state;
     expect(state, "AgentSession.state must exist").toBeDefined();
     expect(Array.isArray(state.messages), "AgentSession.state.messages must be an array").toBe(true);
+  });
+});
+
+describe("thinking off on a model that cannot turn it off", () => {
+  // The main agent's reasoning stays `off` in the model bundles (`model-bundles.ts`), and Picky relies on Pi to raise it to the
+  // model's lowest level. GPT-6.3 Astra rejects reasoning effort none and minimal, so `off` must never reach its request.
+  it("raises the main agent's off to the lowest level GPT-6.3 Astra has, on start and on a later change", async () => {
+    const astra = getModel("openai-codex", "gpt-6.3-astra");
+    expect(astra.thinkingLevelMap?.off, "Pi now lets GPT-6.3 Astra turn thinking off; revisit reasoningFor in pi-text-completer.ts").toBeNull();
+    const cwd = await mkdtemp(join(tmpdir(), "picky-pi-contract-cwd-"));
+    const agentDir = await mkdtemp(join(tmpdir(), "picky-pi-contract-agent-"));
+    const { session } = await pi.createAgentSession({ cwd, agentDir, model: astra, thinkingLevel: "off", sessionManager: pi.SessionManager.inMemory(cwd) });
+    expect(session.getAvailableThinkingLevels()).not.toContain("off");
+    expect(session.thinkingLevel).toBe("minimal");
+    session.setThinkingLevel("off");
+    expect(session.thinkingLevel).toBe("minimal");
+    session.dispose();
   });
 });
 

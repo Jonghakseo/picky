@@ -150,13 +150,13 @@ describe("MainTaskEvaluationContext", () => {
     evaluation.update(mainContext());
     await expect(evaluation.evaluate(record(), { brief: "", entries: [] }, signal)).resolves.toEqual({
       tier: "balanced",
-      selection: { provider: "openai-codex", model: "gpt-6.1-sol", thinking: "medium" },
+      selection: { provider: "openai-codex", model: "gpt-6.3-astra", thinking: "medium" },
     });
   });
 
   it("names the level to fix when its model is signed out, instead of running on another model", async () => {
     const evaluation = new MainTaskEvaluationContext();
-    evaluation.update(mainContext(undefined, ["openai-codex/gpt-6-astra"]));
+    evaluation.update(mainContext(undefined, ["openai-codex/gpt-6.3-astra"]));
     await expect(evaluation.evaluate(record({ tier: "powerful" }), { brief: "", entries: [] }, signal)).rejects.toThrow(
       /tier "powerful".*no configured credentials/s,
     );

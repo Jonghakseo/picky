@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
+import { clampThinkingLevel, getModel } from "@earendil-works/pi-ai/compat";
 import { lowCostAuthenticatedModelFromServices, PiTextCompleter, selectLowCostAuthenticatedModel } from "./pi-text-completer.js";
 
 const resolveNoScopedModels = async () => [];
@@ -83,6 +84,28 @@ describe("PiTextCompleter with a model Picky chose", () => {
     expect(await completer.complete({ system: "s", prompt: "p", maxTokens: 8_000 })).toBe("ok");
     expect(completeSimple.mock.calls[0]?.[0]).toMatchObject({ provider: "anthropic", id: "authenticated-low-cost" });
     expect(completeSimple.mock.calls[0]?.[2]).toMatchObject({ maxTokens: 8_000, reasoning: "low" });
+  });
+
+  it("asks a model that cannot turn thinking off for its lowest level instead of leaving it to the provider's default", async () => {
+    // GPT-6.3 Astra rejects reasoning effort none and minimal (Pi 1.10.0): leaving reasoning out gets the server's default.
+    const astra = getModel("openai-codex", "gpt-6.3-astra");
+    expect(astra.thinkingLevelMap?.off).toBeNull();
+    const reasoningOf = async (thinking: "off" | undefined) => {
+      const completeSimple = vi.fn().mockResolvedValue({ content: [{ type: "text", text: "ok" }], stopReason: "stop" });
+      const completer = new PiTextCompleter({
+        createServices: async () => ({
+          settingsManager: { getEnabledModels: () => undefined },
+          modelRuntime: { getAvailable: vi.fn().mockResolvedValue([astra, ...models]), hasConfiguredAuth: () => true, completeSimple },
+        }) as unknown as AgentSessionServices,
+        agentDir: "/tmp/agent",
+        modelSelection: () => ({ pattern: "openai-codex/gpt-6.3-astra", ...(thinking ? { thinking } : {}) }),
+      });
+      await completer.complete({ system: "s", prompt: "p" });
+      return completeSimple.mock.calls[0]?.[2]?.reasoning;
+    };
+    expect(await reasoningOf("off")).toBe("minimal");
+    expect(await reasoningOf(undefined)).toBe("minimal");
+    expect(clampThinkingLevel(astra, "minimal")).not.toBe("off");
   });
 
   it("reports the tokens of a reply, including one that failed", async () => {

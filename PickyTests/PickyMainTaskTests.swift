@@ -174,11 +174,11 @@ struct PickyMainTaskProtocolTests {
 
         choices = PickyModelBundle.openAISubscription.choices!
         #expect(choices.bundle == .openAISubscription)
-        #expect(choices.mainModelPattern == "openai-codex/gpt-6.1-sol")
+        #expect(choices.mainModelPattern == "openai-codex/gpt-6.3-astra")
         #expect(choices.taskModels.wirePresets == PickyMainTaskModelPresets(
             fast: PickyMainTaskModelPreset(model: .init(provider: "openai-codex", id: "gpt-6-luna"), thinking: .high),
-            balanced: PickyMainTaskModelPreset(model: .init(provider: "openai-codex", id: "gpt-6.1-sol"), thinking: .medium),
-            powerful: PickyMainTaskModelPreset(model: .init(provider: "openai-codex", id: "gpt-6.1-sol"), thinking: .high)
+            balanced: PickyMainTaskModelPreset(model: .init(provider: "openai-codex", id: "gpt-6.3-astra"), thinking: .medium),
+            powerful: PickyMainTaskModelPreset(model: .init(provider: "openai-codex", id: "gpt-6.3-astra"), thinking: .high)
         ))
 
         choices.pickleThinkingLevel = .xhigh

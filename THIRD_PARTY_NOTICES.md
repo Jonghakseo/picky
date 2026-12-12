@@ -144,14 +144,14 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | @aws-sdk/xml-builder | 3.972.40 | Apache-2.0 | agentd runtime |
 | @aws/lambda-invoke-store | 0.3.0 | Apache-2.0 | agentd runtime |
 | @babel/runtime | 7.29.7 | MIT | agentd runtime |
-| @earendil-works/pi-agent-core | 1.9.1 | MIT | agentd runtime |
-| @earendil-works/pi-ai | 1.9.1 | MIT | agentd runtime |
-| @earendil-works/pi-codemode | 1.9.1 | MIT | agentd runtime |
-| @earendil-works/pi-coding-agent | 1.9.1 | MIT | agentd runtime |
-| @earendil-works/pi-mcp | 1.9.1 | MIT | agentd runtime |
-| @earendil-works/pi-schema | 1.9.1 | MIT | agentd runtime |
-| @earendil-works/pi-telemetry | 1.9.1 | MIT | agentd runtime |
-| @earendil-works/pi-tui | 1.9.1 | MIT | agentd runtime |
+| @earendil-works/pi-agent-core | 1.10.0 | MIT | agentd runtime |
+| @earendil-works/pi-ai | 1.10.0 | MIT | agentd runtime |
+| @earendil-works/pi-codemode | 1.10.0 | MIT | agentd runtime |
+| @earendil-works/pi-coding-agent | 1.10.0 | MIT | agentd runtime |
+| @earendil-works/pi-mcp | 1.10.0 | MIT | agentd runtime |
+| @earendil-works/pi-schema | 1.10.0 | MIT | agentd runtime |
+| @earendil-works/pi-telemetry | 1.10.0 | MIT | agentd runtime |
+| @earendil-works/pi-tui | 1.10.0 | MIT | agentd runtime |
 | @google/genai | 3.6.1 | Apache-2.0 | agentd runtime |
 | @isaacs/nonrecursive-glob-match | 1.1.0 | BlueOak-1.0.0 | agentd runtime |
 | @preact/signals-core | 1.14.4 | MIT | phone web app bundle |

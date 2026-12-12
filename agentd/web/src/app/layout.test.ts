@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { isWideLayout, neighbourRoom } from "./layout";
+import { readFileSync } from "node:fs";
+
+import { PREVIEW_BESIDE_ROOM_MIN_WIDTH, SIDE_COLUMN_MIN_WIDTH, isWideLayout, neighbourRoom, previewBesideRoom } from "./layout";
 
 describe("moving between rooms with Option-arrows", () => {
   const order = ["main", "s1", "s2"];
@@ -55,5 +57,29 @@ describe("one column or the list beside the room", () => {
     expect(isWideLayout(computer(640, 1440, 900))).toBe(false);
     // iPad Split View: a third of the screen.
     expect(isWideLayout({ viewportWidth: 320, screenWidth: 1024, screenHeight: 1366, finePointer: false })).toBe(false);
+  });
+});
+
+describe("a file preview beside the room or in its place", () => {
+  it("opens beside the room from a 1200px window, so the conversation stays on screen", () => {
+    expect(PREVIEW_BESIDE_ROOM_MIN_WIDTH).toBe(1200);
+    expect(previewBesideRoom(1200, true)).toBe(true);
+    expect(previewBesideRoom(1440, true)).toBe(true);
+  });
+
+  it("takes the room's place on a narrower wide window and on one column", () => {
+    expect(previewBesideRoom(1199, true)).toBe(false);
+    expect(previewBesideRoom(1024, true)).toBe(false);
+    // A phone turned sideways is wider than 1200 on some tablets' one-column cases, but one column never splits.
+    expect(previewBesideRoom(1366, false)).toBe(false);
+  });
+});
+
+describe("the side column's width in code and in CSS", () => {
+  it("is the one wide.css turns the drawer into a column at", () => {
+    const css = readFileSync(new URL("../styles/wide.css", import.meta.url), "utf8");
+    const columns = [...css.matchAll(/@media \(min-width: (\d+)px\)/g)].map((match) => Number(match[1]));
+    expect(columns).toContain(SIDE_COLUMN_MIN_WIDTH);
+    expect(css).toMatch(new RegExp(`third column from ${SIDE_COLUMN_MIN_WIDTH}px[^]*?@media \\(min-width: ${SIDE_COLUMN_MIN_WIDTH}px\\)`));
   });
 });

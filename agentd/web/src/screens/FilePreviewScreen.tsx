@@ -22,7 +22,21 @@ type LoadState =
   | { kind: "loaded"; meta: RemoteFileMetaResponse }
   | { kind: "error"; title: string; help: string };
 
-export function FilePreviewScreen({ store, roomId, path }: { store: AppStore; roomId: string; path: string }): JSX.Element {
+/**
+ * `onClose` makes it the column beside the room (a wide window, App.tsx `WideRoom`): a close button instead of back,
+ * and the room keeps the page's heading.
+ */
+export function FilePreviewScreen({
+  store,
+  roomId,
+  path,
+  onClose,
+}: {
+  store: AppStore;
+  roomId: string;
+  path: string;
+  onClose?: () => void;
+}): JSX.Element {
   const state = useSignal<LoadState>({ kind: "loading" });
 
   useEffect(() => {
@@ -48,10 +62,21 @@ export function FilePreviewScreen({ store, roomId, path }: { store: AppStore; ro
   return (
     <div class="app-shell">
       <div class="app-topbar bordered app-side-inset">
-        <button class="icon-button" type="button" aria-label={t("remote.room.back")} onClick={() => goBack()}>
-          <ChevronLeftIcon size={17} />
-        </button>
-        <h1 class="app-topbar-title">{title}</h1>
+        {onClose ? (
+          <>
+            <h2 class="app-topbar-title">{title}</h2>
+            <button class="icon-button" type="button" aria-label={t("common.close")} onClick={onClose}>
+              <span aria-hidden="true">✕</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <button class="icon-button" type="button" aria-label={t("remote.room.back")} onClick={() => goBack()}>
+              <ChevronLeftIcon size={17} />
+            </button>
+            <h1 class="app-topbar-title">{title}</h1>
+          </>
+        )}
       </div>
 
       <div class="app-scroll app-side-inset">

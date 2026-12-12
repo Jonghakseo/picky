@@ -65,10 +65,42 @@ function currentWide(): boolean {
   return facts ? isWideLayout(facts) : false;
 }
 
-export function useWideLayout(): boolean {
-  const [wide, setWide] = useState(currentWide);
+/**
+ * `SIDE_COLUMN_MIN_WIDTH`: from this window width the room's drawer is a column beside the conversation, and the page's
+ * keys stay the page's while it is open. styles/wide.css repeats it in `@media (min-width: 1200px)`, which cannot read a
+ * constant; layout.test.ts fails when the two differ.
+ *
+ * From this window width a file preview opens as a third column beside the room instead of in its place, so the
+ * conversation stays readable while the file is open. 1200 leaves the 320px list, a preview of at least 400px and a
+ * room of 480px, more than the HUD card's 446pt default width. It is the width the work panel already turns from an
+ * overlaid drawer into a column (styles/wide.css).
+ */
+export const SIDE_COLUMN_MIN_WIDTH = 1200;
+export const PREVIEW_BESIDE_ROOM_MIN_WIDTH = SIDE_COLUMN_MIN_WIDTH;
+
+export interface LayoutState {
+  wide: boolean;
+  /** A file preview opens beside the room (`PREVIEW_BESIDE_ROOM_MIN_WIDTH`). Never on one column. */
+  previewBesideRoom: boolean;
+}
+
+export function previewBesideRoom(viewportWidth: number, wide: boolean): boolean {
+  return wide && viewportWidth >= PREVIEW_BESIDE_ROOM_MIN_WIDTH;
+}
+
+function currentLayout(): LayoutState {
+  const wide = currentWide();
+  return { wide, previewBesideRoom: previewBesideRoom(globalThis.innerWidth ?? 0, wide) };
+}
+
+export function useWideLayout(): LayoutState {
+  const [layout, setLayout] = useState(currentLayout);
   useEffect(() => {
-    const update = (): void => setWide(currentWide());
+    const update = (): void =>
+      setLayout((held) => {
+        const next = currentLayout();
+        return next.wide === held.wide && next.previewBesideRoom === held.previewBesideRoom ? held : next;
+      });
     update();
     // Rotating, folding and unfolding resize the window too; `orientationchange` is for
     // browsers that report the new screen only after the resize.
@@ -79,7 +111,7 @@ export function useWideLayout(): boolean {
       globalThis.removeEventListener("orientationchange", update);
     };
   }, []);
-  return wide;
+  return layout;
 }
 
 /**

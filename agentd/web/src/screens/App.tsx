@@ -3,18 +3,23 @@
  * its own scroll area so the list keeps its position when a room is opened.
  */
 import { useSignal } from "@preact/signals";
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { connectionNotice, type ConnectionNotice } from "../app/connection-notice";
 import { formatRoomTime } from "../app/format";
 import { t } from "../app/i18n";
-import { neighbourRoom, useWideLayout } from "../app/layout";
+import { keyboardSheet, singleKeyShortcuts } from "../app/keyboard-prefs";
+import { SIDE_COLUMN_MIN_WIDTH, neighbourRoom, useWideLayout } from "../app/layout";
+import { restorePreviewOpener } from "../app/preview-opener";
+import { isTextEntry } from "../app/app-update";
+import { isApplePlatform, shortcutFor } from "../app/shortcuts";
 import { currentLocation, goBack, navigate, backToList, startNavigation } from "../app/navigation";
 import { normalizePairingCode } from "../app/pairing";
 import type { PlatformFacts } from "../app/platform";
 import type { Route } from "../app/router";
 import type { AppStore } from "../app/store";
 import { IconSprite, Spinner } from "../ui/icons";
+import { lazyComponent } from "../ui/lazy";
 import { ArchiveUndoToast } from "./ArchiveUndoToast";
 import { FilePreviewScreen } from "./FilePreviewScreen";
 import { InstallScreen } from "./InstallScreen";
@@ -23,6 +28,10 @@ import { RoomAttentionNotice } from "./RoomAttentionNotice";
 import { RoomListScreen, roomTimeLabels } from "./RoomListScreen";
 import { RoomScreen } from "./RoomScreen";
 import { SettingsScreen } from "./SettingsScreen";
+import type { KeyboardSheetProps } from "./KeyboardSheets";
+
+/** The quick switcher and the shortcut list, loaded the first time one opens. */
+const KeyboardSheet = lazyComponent<KeyboardSheetProps>(() => import("./KeyboardSheets").then((module) => module.KeyboardSheet));
 
 export interface AppProps {
   store: AppStore;
@@ -34,7 +43,7 @@ export interface AppProps {
 
 export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
   const forcePair = useSignal(false);
-  const wide = useWideLayout();
+  const { wide, previewBesideRoom } = useWideLayout();
   // The Home Screen guide is a route, so the back swipe closes it like its own button.
   const showInstallGuide = (): void => navigate({ name: "install" });
 
@@ -115,7 +124,13 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
       <IconSprite />
       <ConnectionBanner store={store} roomId={location.route.name === "room" || location.route.name === "preview" ? location.route.roomId : undefined} />
       {wide && location.route.name !== "pair" ? (
-        <WideShell store={store} platform={platform} route={location.route} onShowInstallGuide={showInstallGuide}>
+        <WideShell
+          store={store}
+          platform={platform}
+          route={location.route}
+          previewBesideRoom={previewBesideRoom}
+          onShowInstallGuide={showInstallGuide}
+        >
           {renderWideMain(location.route)}
         </WideShell>
       ) : (
@@ -130,11 +145,16 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
   function renderWideMain(route: Route): JSX.Element {
     switch (route.name) {
       case "room":
-        return <RoomScreen store={store} roomId={route.roomId} wide />;
+        return <WideRoom store={store} roomId={route.roomId} />;
       case "settings":
         return <SettingsScreen store={store} platform={platform} buildId={buildId} wide />;
       case "preview":
-        return <FilePreviewScreen store={store} roomId={route.roomId} path={route.path} />;
+        // A window wide enough keeps the room beside the file; a narrower one gives the file the room's place.
+        return previewBesideRoom ? (
+          <WideRoom store={store} roomId={route.roomId} previewPath={route.path} />
+        ) : (
+          <FilePreviewScreen store={store} roomId={route.roomId} path={route.path} />
+        );
       case "pair":
       case "install":
       case "rooms":
@@ -166,33 +186,80 @@ function WideShell({
   store,
   platform,
   route,
+  previewBesideRoom,
   onShowInstallGuide,
   children,
 }: {
   store: AppStore;
   platform: PlatformFacts;
   route: Route;
+  previewBesideRoom: boolean;
   onShowInstallGuide: () => void;
   children: JSX.Element;
 }): JSX.Element {
   const selected = route.name === "room" || route.name === "preview" ? route.roomId : undefined;
+  const sheet = keyboardSheet.value;
+  const setSheet = (kind: typeof sheet): void => {
+    keyboardSheet.value = kind;
+  };
+  // A sheet whose code could not be fetched (offline before it was ever cached) says so for a moment, as the work panel does.
+  const [loadFailed, setLoadFailed] = useState(false);
+  useEffect(() => {
+    if (!loadFailed) return;
+    const timer = setTimeout(() => setLoadFailed(false), 4_000);
+    return () => clearTimeout(timer);
+  }, [loadFailed]);
+  const apple = isApplePlatform(globalThis.navigator?.platform ?? "", globalThis.navigator?.userAgent ?? "");
+  const previewBeside = previewBesideRoom && route.name === "preview" ? route : undefined;
 
+  // The wide layout's shortcuts (app/shortcuts.ts). A key that is not one of them is left alone, never prevented.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.isComposing) return;
-      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-      const order = [...document.querySelectorAll<HTMLElement>(".wide-list .room-row[data-room-id]")]
-        .map((row) => row.dataset.roomId ?? "")
-        .filter((id) => id.length > 0);
-      const next = neighbourRoom(order, selected, event.key === "ArrowDown" ? 1 : -1);
-      event.preventDefault();
-      if (!next) return;
-      navigate({ name: "room", roomId: next });
-      document.querySelector(`.wide-list .room-row[data-room-id="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest" });
+      if (event.defaultPrevented) return;
+      const active = document.activeElement;
+      const typing = isTextEntry(active as HTMLInputElement | null);
+      // The room's drawer is a column beside the conversation from SIDE_COLUMN_MIN_WIDTH (styles/wide.css): the keys stay the
+      // page's then, as ⌥↑/⌥↓ always did. An overlaid drawer, a sheet or the switcher keeps them.
+      const column = globalThis.innerWidth >= SIDE_COLUMN_MIN_WIDTH;
+      const dialogOpen = [...document.querySelectorAll("[aria-modal='true']")].some((dialog) => !(column && dialog.closest(".work-sheet")));
+      // Esc closes the preview beside the room, unless it is closing something else or typing is under way.
+      if (event.key === "Escape" && previewBeside && !dialogOpen && !typing && !event.isComposing) {
+        event.preventDefault();
+        closePreviewBeside(previewBeside.roomId);
+        return;
+      }
+      const action = shortcutFor(event, { apple, typing, dialogOpen, singleKeys: singleKeyShortcuts.value });
+      switch (action) {
+        case null:
+          return;
+        case "quickSwitch":
+        case "help":
+          event.preventDefault();
+          setSheet(action);
+          return;
+        case "focusComposer": {
+          const composer = document.querySelector<HTMLTextAreaElement>(".wide-main .composer-editor:not(:disabled)");
+          if (!composer) return;
+          event.preventDefault();
+          composer.focus();
+          return;
+        }
+        case "previousRoom":
+        case "nextRoom": {
+          const order = [...document.querySelectorAll<HTMLElement>(".wide-list .room-row[data-room-id]")]
+            .map((row) => row.dataset.roomId ?? "")
+            .filter((id) => id.length > 0);
+          const next = neighbourRoom(order, selected, action === "nextRoom" ? 1 : -1);
+          event.preventDefault();
+          if (!next) return;
+          navigate({ name: "room", roomId: next });
+          document.querySelector(`.wide-list .room-row[data-room-id="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest" });
+        }
+      }
     };
     globalThis.addEventListener("keydown", onKey);
     return () => globalThis.removeEventListener("keydown", onKey);
-  }, [selected]);
+  }, [selected, apple, previewBeside?.roomId]);
 
   return (
     <div class="wide-shell">
@@ -206,6 +273,48 @@ function WideShell({
         />
       </nav>
       <main class="wide-main">{children}</main>
+      {sheet ? (
+        <KeyboardSheet
+          kind={sheet}
+          store={store}
+          apple={apple}
+          singleKeys={singleKeyShortcuts.value}
+          onClose={() => setSheet(null)}
+          onLoadFailed={() => {
+            setSheet(null);
+            setLoadFailed(true);
+          }}
+        />
+      ) : null}
+      {loadFailed ? (
+        <div class="notice error wide-shell-notice" role="alert">
+          <span class="notice-text">{t("remote.shortcuts.openFailed")}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Closes the preview beside the room (its ✕ or Esc) and gives focus back to the link that opened it. */
+function closePreviewBeside(roomId: string): void {
+  // The room stays mounted, so the link can take focus before history moves; the preview's ✕ then unmounts unfocused.
+  restorePreviewOpener();
+  goBack({ name: "room", roomId });
+}
+
+/**
+ * The open room, with a file preview beside it on a window wide enough (`previewBesideRoom`, app/layout.ts). Both the
+ * room and the preview route draw this, so the room stays mounted, scrolled where it was, while a file opens and closes.
+ */
+function WideRoom({ store, roomId, previewPath }: { store: AppStore; roomId: string; previewPath?: string }): JSX.Element {
+  return (
+    <div class="wide-room">
+      <RoomScreen store={store} roomId={roomId} wide filePreviewOpen={previewPath !== undefined} />
+      {previewPath !== undefined ? (
+        <aside class="wide-preview">
+          <FilePreviewScreen store={store} roomId={roomId} path={previewPath} onClose={() => closePreviewBeside(roomId)} />
+        </aside>
+      ) : null}
     </div>
   );
 }

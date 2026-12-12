@@ -20,6 +20,7 @@ import type { PickyAgentSession } from "../../../src/protocol";
 import type { RemoteQuery } from "../../../src/remote/protocol";
 import type { RoomActions } from "./contract";
 import { CodeBlock } from "./markdown/CodeBlock";
+import { DrawerResizeHandle } from "./DrawerResize";
 import { t } from "./i18n";
 import { Checkmark, ChevronLeft, ChevronRight, QuestionCircle, Terminal } from "./icons";
 import { DocText, EllipsisCircle, Globe, MagnifyingGlass, Pencil, Wrench, XmarkCircle } from "./tool-icons";
@@ -59,11 +60,13 @@ export interface ToolHistorySheetProps {
   /** The Mac is connected to the gateway. */
   macConnected: boolean;
   onDismiss: () => void;
+  /** The wide layout's drawer, whose left edge sets its width (DrawerResize.tsx). */
+  resizable?: boolean;
 }
 
 type ListState = { kind: "loading" } | { kind: "ready"; history: ParsedToolHistory } | { kind: "failed"; reason: "deviceOffline" | "failed" };
 
-export function ToolHistorySheet({ sessionId, session, request, actions, online, macConnected, onDismiss }: ToolHistorySheetProps): JSX.Element {
+export function ToolHistorySheet({ sessionId, session, request, actions, online, macConnected, onDismiss, resizable = false }: ToolHistorySheetProps): JSX.Element {
   const [list, setList] = useState<ListState>({ kind: "loading" });
   // "Retry" after a failed list asks again at once.
   const [retries, setRetries] = useState(0);
@@ -204,6 +207,8 @@ export function ToolHistorySheet({ sessionId, session, request, actions, online,
             />
           )}
         </div>
+        {/* Last, so a sheet opening puts focus on its own first control. */}
+        {resizable ? <DrawerResizeHandle /> : null}
       </div>
     </div>
   );

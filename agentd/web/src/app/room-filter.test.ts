@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
-import { NO_FILTER, filterRooms, isFiltering, needsAnswerCount, searchTerms, type RoomFilter } from "./room-filter";
+import { NO_FILTER, filterRooms, isFiltering, needsAnswerCount, quickSwitchRooms, searchTerms, type RoomFilter } from "./room-filter";
 import { buildRoomSections } from "./room-sections";
 
 function room(id: string, overrides: Partial<RemoteRoom> = {}): RemoteRoom {
@@ -106,5 +106,31 @@ describe("the needs-answer chip", () => {
     ]);
     const none = buildRoomSections(run({ query: "문서" }).active, groups);
     expect(none.some((entry) => entry.kind === "group")).toBe(false);
+  });
+});
+
+describe("the quick switcher (⌘K)", () => {
+  const shown = (query: string, composing = false) =>
+    quickSwitchRooms(rooms, groups, query, composing).map(({ room: found, archived }) => (archived ? `${found.id} (archived)` : found.id));
+
+  it("lists every room that is not archived in the list's drawn order: Picky first, a group's members together", () => {
+    // s-logs is in the group s-deploy opened, so it follows s-deploy as the list draws it.
+    expect(shown("")).toEqual(["main", "s-deploy", "s-logs", "s-docs", "s-flags"]);
+  });
+
+  it("finds rooms with the list's own search, archived matches last and marked", () => {
+    expect(shown("배포")).toEqual(["s-deploy", "s-old (archived)"]);
+    expect(shown("infra")).toEqual(["s-deploy", "s-logs"]);
+  });
+
+  it("keeps the main room first even when the gateway sends it later", () => {
+    const later = [...rooms.slice(1), rooms[0]!];
+    expect(quickSwitchRooms(later, groups, "").map(({ room: found }) => found.id)[0]).toBe("main");
+  });
+
+  it("leaves a Korean syllable still being composed out of the search", () => {
+    // "문섳" while typing "문서": only "문" is settled, which also finds the archived catalogue room.
+    expect(shown("문섳", true)).toEqual(["s-docs", "s-i18n (archived)"]);
+    expect(shown("문섳", false)).toEqual([]);
   });
 });

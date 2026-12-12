@@ -21,6 +21,29 @@ const DEMO_NOTES_HUNK = {
   lines: [" # 변경 기록", " ", " - 재시도 간격을 지수형으로 바꿨어요", "+- 큐 길이에 상한을 뒀어요"],
 };
 
+const DEMO_RETRY_HUNKS = [
+  {
+    header: "@@ -3,6 +3,7 @@ import { clock } from \"./clock\";",
+    lines: [" ", " export const BASE_DELAY_MS = 500;", "-export const MAX_DELAY_MS = 30_000;", "+export const MAX_DELAY_MS = 60_000;", "+export const JITTER = 0.2;", " ", " export interface RetryState {"],
+  },
+  {
+    header: "@@ -41,5 +42,5 @@ export function nextDelay(state: RetryState): number {",
+    lines: [
+      "   const exponent = Math.min(state.attempts, 10);",
+      "-  return Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** exponent);",
+      "+  return Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** exponent * (1 + (clock.random() * 2 - 1) * JITTER)); // spread retries so a fleet that failed together does not come back together",
+      " }",
+      " ",
+    ],
+  },
+];
+
+/** A long added file: with the ones around it, past the line budget the Changes tab opens at first. */
+const addedLines = (count: number, line: (index: number) => string) => ({
+  header: `@@ -0,0 +1,${count} @@`,
+  lines: Array.from({ length: count }, (_, index) => `+${line(index)}`),
+});
+
 const demoFile = (path: string, status: string, additions: number, deletions: number, hunk: { header: string; lines: string[] }) => ({
   path,
   status,
@@ -150,7 +173,11 @@ export function demoQueryResult(query: RemoteQuery): unknown {
           query.scope === "branch"
             ? [
                 demoFile("agentd/src/queue/schedule.ts", "modified", 4, 1, DEMO_SCHEDULE_HUNK),
+                { ...demoFile("agentd/src/queue/retry.ts", "modified", 3, 2, DEMO_RETRY_HUNKS[0]!), hunks: DEMO_RETRY_HUNKS },
                 demoFile("docs/release-notes.md", "added", 1, 0, DEMO_NOTES_HUNK),
+                demoFile("pnpm-lock.yaml", "modified", 40, 12, addedLines(40, (index) => `  /pkg-${index}@1.0.${index}:`)),
+                demoFile("agentd/src/queue/schedule.test.ts", "added", 600, 0, addedLines(600, (index) => `it("keeps case ${index}", () => expect(schedule(at(${index}))).toBeDefined());`)),
+                demoFile("agentd/src/queue/replay.test.ts", "added", 500, 0, addedLines(500, (index) => `it("replays case ${index}", () => expect(replay(${index})).toBe(true));`)),
                 demoFile("CHANGELOG.md", "modified", 1, 0, DEMO_NOTES_HUNK),
               ]
             : [demoFile("agentd/src/queue/schedule.ts", "modified", 4, 1, DEMO_SCHEDULE_HUNK), demoFile("docs/release-notes.md", "added", 1, 0, DEMO_NOTES_HUNK)],

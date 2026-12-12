@@ -14,10 +14,22 @@ import type { RoomActions, RoomViewModel } from "../room/contract";
 import { offerArchiveUndo } from "../app/archive-undo";
 import { otherRoomsAttentionCount } from "../app/room-attention";
 import { t } from "../app/i18n";
-import { backToList, navigate } from "../app/navigation";
+import { backToList, currentLocation, goBack, navigate } from "../app/navigation";
+import { rememberPreviewOpener } from "../app/preview-opener";
 import type { AppStore } from "../app/store";
 
-export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; roomId: string; wide?: boolean }): JSX.Element {
+export function RoomScreen({
+  store,
+  roomId,
+  wide = false,
+  filePreviewOpen = false,
+}: {
+  store: AppStore;
+  roomId: string;
+  wide?: boolean;
+  /** A file preview is open beside this room (App.tsx `WideRoom`). */
+  filePreviewOpen?: boolean;
+}): JSX.Element {
   useEffect(() => {
     store.openRoom(roomId);
     return () => store.closeRoom(roomId);
@@ -44,6 +56,7 @@ export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; r
     // Beside the back button; the wide layout has the list itself on screen.
     ...(wide ? {} : { otherRoomsAttention: otherRoomsAttentionCount(store.rooms.value, roomId) }),
     ...(runtime.awaitingLive ? { live: false } : {}),
+    ...(filePreviewOpen ? { filePreviewOpen: true } : {}),
   };
 
   // Built once per room: the transcript's rows hold these callbacks, and a new set on every
@@ -73,7 +86,12 @@ function roomActions(store: AppStore, roomId: string): RoomActions {
     dictate: (audio) => store.transport.dictate(audio),
     fileMeta: (path) => store.transport.fileMeta(roomId, path),
     fileUrl: (path) => store.transport.fileUrl(roomId, path),
-    openFile: (path) => navigate({ name: "preview", roomId, path }),
+    // A file opened while another is open beside the room takes its place in history, so closing it returns to the room.
+    openFile: (path) => {
+      rememberPreviewOpener();
+      navigate({ name: "preview", roomId, path }, { replace: currentLocation.value.route.name === "preview" });
+    },
+    closeFilePreview: () => goBack({ name: "room", roomId }),
     openExternal: (url) => {
       globalThis.open(url, "_blank", "noopener,noreferrer");
     },

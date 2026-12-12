@@ -6,8 +6,10 @@
  * moves a room above another. Everything runs on the list the phone already holds; no query goes to the Mac, and only
  * what the list carries is searched (title, the one-line preview, the working folder), not conversations.
  */
-import type { RemoteRoom } from "../../../src/remote/protocol";
+import { MAIN_ROOM_ID } from "../../../src/remote/constants";
+import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
 import { waitsForAnswer } from "./room-attention";
+import { buildRoomSections } from "./room-sections";
 
 export interface RoomFilter {
   /** What is typed in the search field, as typed. */
@@ -69,4 +71,22 @@ export function filterRooms(rooms: readonly RemoteRoom[], filter: RoomFilter, te
 /** The number on the "needs answer" chip: every room waiting, whatever is typed. */
 export function needsAnswerCount(rooms: readonly RemoteRoom[]): number {
   return rooms.filter(waitsForAnswer).length;
+}
+
+/**
+ * The quick switcher's rows (⌘K in the wide layout): the list's own search, in the order the list draws it (the Picky
+ * room first, then the dock order folded into groups), and archived matches after, marked. With nothing typed it lists
+ * every room that is not archived, so the arrows alone can walk the list.
+ */
+export function quickSwitchRooms(
+  rooms: readonly RemoteRoom[],
+  groups: readonly RemoteDockGroup[],
+  query: string,
+  composing = false,
+): { room: RemoteRoom; archived: boolean }[] {
+  const terms = searchTerms(query, composing);
+  const ordered = [...rooms.filter((room) => room.id === MAIN_ROOM_ID), ...rooms.filter((room) => room.id !== MAIN_ROOM_ID)];
+  const found = filterRooms(ordered, { query, needsAnswer: false }, terms);
+  const active = buildRoomSections(found.active, groups).flatMap((entry) => (entry.kind === "room" ? [entry.room] : entry.rooms));
+  return [...active.map((room) => ({ room, archived: false })), ...found.archived.map((room) => ({ room, archived: true }))];
 }

@@ -1,6 +1,19 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { changeCounts, defaultCommitHash, diffLineKind, diffStatusLetter, parseCommitsResult, parseDiffResult } from "./diff";
+import {
+  INITIAL_OPEN_LINE_BUDGET,
+  changeCounts,
+  defaultCommitHash,
+  diffCollapseReason,
+  diffLineKind,
+  diffStatusLetter,
+  hunkStarts,
+  initiallyOpenFiles,
+  numberedHunkLines,
+  parseCommitsResult,
+  parseDiffResult,
+  type DiffFile,
+} from "./diff";
 
 interface RecordedDiff {
   name: string;
@@ -147,5 +160,117 @@ describe("the commit list", () => {
     expect(defaultCommitHash(commits([[A, true], [B, false]]))).toBe(B);
     expect(defaultCommitHash(commits([[A, true], [B, true]]))).toBe(A);
     expect(defaultCommitHash([])).toBeUndefined();
+  });
+});
+
+describe("line numbers from the hunk header", () => {
+  const numbers = (header: string, lines: string[]) =>
+    numberedHunkLines({ header, lines }).map((line) => [line.kind, line.oldNumber, line.newNumber, line.text]);
+
+  it("gives a context line both numbers, a removal the old one and an addition the new one", () => {
+    expect(numbers("@@ -18,7 +18,9 @@ export function schedule(at: Date): void {", [" a", "-b", "+c", "+d", " e"])).toEqual([
+      ["context", 18, 18, "a"],
+      ["remove", 19, null, "b"],
+      ["add", null, 19, "c"],
+      ["add", null, 20, "d"],
+      ["context", 20, 21, "e"],
+    ]);
+  });
+
+  it("starts each hunk from its own header", () => {
+    const hunks = [
+      { header: "@@ -1,2 +1,2 @@", lines: ["-old", "+new", " same"] },
+      { header: "@@ -40,2 +40,3 @@", lines: [" keep", "+added", " end"] },
+    ];
+    expect(hunks.flatMap((hunk) => numberedHunkLines(hunk).map((line) => `${line.oldNumber ?? ""}:${line.newNumber ?? ""}`))).toEqual([
+      "1:",
+      ":1",
+      "2:2",
+      "40:40",
+      ":41",
+      "41:42",
+    ]);
+  });
+
+  it("reads headers without counts, a new file and a deleted one", () => {
+    expect(hunkStarts("@@ -5 +5 @@")).toEqual({ oldStart: 5, newStart: 5 });
+    expect(numbers("@@ -0,0 +1,2 @@", ["+one", "+two"])).toEqual([
+      ["add", null, 1, "one"],
+      ["add", null, 2, "two"],
+    ]);
+    expect(numbers("@@ -1,2 +0,0 @@", ["-one", "-two"])).toEqual([
+      ["remove", 1, null, "one"],
+      ["remove", 2, null, "two"],
+    ]);
+  });
+
+  it("keeps a removed line that looks like a header marker a removal, its text without the marker", () => {
+    expect(numbers("@@ -3,1 +3,0 @@", ["--- comment"])).toEqual([["remove", 3, null, "-- comment"]]);
+  });
+
+  it("numbers nothing under a header it cannot read", () => {
+    expect(numbers("@@ something else @@", ["+a", " b"])).toEqual([
+      ["add", null, null, "a"],
+      ["context", null, null, "b"],
+    ]);
+  });
+
+  it("reads the same starts from the Host's recorded headers as the Host sends beside them, and ends where the counts say", () => {
+    let checked = 0;
+    for (const { name, document } of recorded) {
+      for (const sent of document.files ?? []) {
+        const hunks = (sent.hunks ?? []) as Array<{ header: string; oldStart: number; newStart: number; lines: unknown }>;
+        for (const hunk of hunks) {
+          expect(hunkStarts(hunk.header), `${name} ${String(sent.path)}`).toEqual({ oldStart: hunk.oldStart, newStart: hunk.newStart });
+          // Some scenarios pin only a hash of the lines.
+          if (!Array.isArray(hunk.lines) || sent.isTruncated === true) continue;
+          const counts = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(hunk.header);
+          const lines = numberedHunkLines({ header: hunk.header, lines: hunk.lines as string[] });
+          expect(lines.filter((line) => line.oldNumber !== null).length, `${name} ${String(sent.path)}`).toBe(Number(counts?.[1] ?? 1));
+          expect(lines.filter((line) => line.newNumber !== null).length, `${name} ${String(sent.path)}`).toBe(Number(counts?.[2] ?? 1));
+          checked += 1;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(10);
+  });
+});
+
+describe("which files the Changes tab opens at first", () => {
+  const file = (path: string, lines: number, overrides: Partial<DiffFile> = {}): DiffFile => ({
+    path,
+    status: "modified",
+    additions: lines,
+    deletions: 0,
+    isBinary: false,
+    isUnreadable: false,
+    isTruncated: false,
+    hunks: [{ header: `@@ -1,0 +1,${lines} @@`, lines: Array.from({ length: lines }, (_, index) => `+line ${index}`) }],
+    ...overrides,
+  });
+
+  it("opens every file of a small diff", () => {
+    expect([...initiallyOpenFiles([file("a.ts", 10), file("b.ts", 20), file("c.md", 5)])]).toEqual(["a.ts", "b.ts", "c.md"]);
+  });
+
+  it("folds generated and large files as the Mac does, and opens the rest", () => {
+    const files = [file("pnpm-lock.yaml", 40), file("web/dist/app.js", 3), file("huge.ts", 801), file("Generated/Model.swift", 2), file("small.ts", 4)];
+    expect(files.map(diffCollapseReason)).toEqual(["generated", "generated", "large", "generated", null]);
+    expect([...initiallyOpenFiles(files)]).toEqual(["small.ts"]);
+  });
+
+  it("opens files from the top until the lines drawn would pass the budget, then folds the rest", () => {
+    const files = [file("a.ts", 600), file("b.ts", 390), file("c.ts", 50), file("d.ts", 1)];
+    // 601 + 391 = 992 lines drawn; c.ts would pass 1,000, so it and everything after start folded.
+    expect(INITIAL_OPEN_LINE_BUDGET).toBe(1_000);
+    expect([...initiallyOpenFiles(files)]).toEqual(["a.ts", "b.ts"]);
+  });
+
+  it("always opens the first file the Mac would open, however long", () => {
+    expect([...initiallyOpenFiles([file("package-lock.json", 5), file("long.ts", 790), file("next.ts", 300)])]).toEqual(["long.ts"]);
+  });
+
+  it("opens a binary file (there are no lines to draw)", () => {
+    expect([...initiallyOpenFiles([file("icon.png", 0, { isBinary: true, hunks: [] })])]).toEqual(["icon.png"]);
   });
 });

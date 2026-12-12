@@ -76,6 +76,12 @@ export interface RoomViewModel {
    * Missing means current.
    */
   live?: boolean;
+  /**
+   * A file preview is open beside the room (the wide layout from `PREVIEW_BESIDE_ROOM_MIN_WIDTH`, app/layout.ts). One side
+   * column at a time: while it is open the work panel and the tool history close, and opening either closes the preview
+   * (`closeFilePreview`).
+   */
+  filePreviewOpen?: boolean;
 }
 
 export interface RoomActions {
@@ -92,8 +98,10 @@ export interface RoomActions {
   fileMeta(path: string): Promise<RemoteFileMetaResponse>;
   /** URL of the raw bytes of a referenced image/PDF/HTML/SVG (`/api/files/raw`). */
   fileUrl(path: string): string;
-  /** Opens the shell's full-screen file preview for a path referenced in this room. */
+  /** Opens the shell's file preview for a path referenced in this room: full screen, or beside the room on a wide window. */
   openFile(path: string): void;
+  /** Closes the preview beside the room (`filePreviewOpen`). */
+  closeFilePreview?(): void;
   /** Opens an http(s) link outside the app. */
   openExternal(url: string): void;
   /** Navigates back to the room list. */

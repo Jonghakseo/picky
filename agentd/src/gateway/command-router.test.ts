@@ -122,6 +122,14 @@ const CASES: Record<RemoteCommand["type"], () => void> = {
       .toEqual({ target: "pickleCreate", cwd: "/work" });
     expect(plan({ type: "pickle.create", cwd: "/work", text: "start here" }))
       .toEqual({ target: "pickleCreate", cwd: "/work", text: "start here" });
+    expect(plan({ type: "pickle.create", cwd: "/work", newWorktree: true, dockGroupId: "g1" }))
+      .toEqual({ target: "pickleCreate", cwd: "/work", newWorktree: true, dockGroupId: "g1" });
+  },
+  "pickle.folder.pin": () => {
+    expect(plan({ type: "pickle.folder.pin", cwd: "/work", pinned: true }))
+      .toEqual({ target: "primaryDaemon", command: { type: "pinPickleFolder", cwd: "/work" } });
+    expect(plan({ type: "pickle.folder.pin", cwd: "/work", pinned: false }))
+      .toEqual({ target: "primaryDaemon", command: { type: "unpinPickleFolder", cwd: "/work" } });
   },
   "main.send": () => {
     expect(plan({ type: "main.send", text: "hi" }))

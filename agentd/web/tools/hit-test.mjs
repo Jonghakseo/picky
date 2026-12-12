@@ -26,8 +26,10 @@ const webDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const siteDir = join(tmpdir(), "picky-web-hittest");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-/** Screens to check. Sheets and menus are covered by their own screens, not underneath. */
+/** Screens to check. Sheets and menus are covered by their own screens, not underneath: `{ url, click }` opens one first. */
 const PAGES = [
+  // The New Pickle sheet: group choices, and each folder's create, worktree and pin buttons.
+  { url: "/?demo=1", click: ".app-topbar .list-new" },
   "/?demo=1",
   "/?demo=1&state=offline",
   // The notification card above the list, and its Home Screen variant on iOS Safari.
@@ -63,7 +65,9 @@ const PROBE = `(() => {
     const cls = typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).join(".") : "";
     return el.tagName.toLowerCase() + cls;
   };
-  const controls = document.querySelectorAll('button, a[href], input:not([type="hidden"]), textarea, select, [role="button"]');
+  // With a sheet open only its own controls count: the screen underneath is covered on purpose.
+  const scope = document.querySelector('[role="dialog"]') ?? document;
+  const controls = scope.querySelectorAll('button, a[href], input:not([type="hidden"]), textarea, select, [role="button"]');
   const covered = [];
   let checked = 0;
   for (const el of controls) {
@@ -155,13 +159,18 @@ async function main() {
   try {
     await tab.send("Page.enable");
     await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenWidth: 390, screenHeight: 844 });
-    for (const page of PAGES) {
+    for (const entry of PAGES) {
+      const { url: page, click } = typeof entry === "string" ? { url: entry } : entry;
       await tab.send("Page.navigate", { url: `http://127.0.0.1:${port}${page}` });
       await sleep(800);
+      if (click) {
+        await tab.send("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(click)})?.click()` });
+        await sleep(400);
+      }
       const result = await tab.send("Runtime.evaluate", { expression: PROBE, returnByValue: true });
       const { checked, covered } = result.result.value;
       failures += covered.length;
-      console.log(`${covered.length === 0 ? "ok  " : "FAIL"} ${page}  (${checked} controls)`);
+      console.log(`${covered.length === 0 ? "ok  " : "FAIL"} ${page}${click ? ` after ${click}` : ""}  (${checked} controls)`);
       for (const item of covered) console.log(`     ${item.control} "${item.label}" is covered by ${item.coveredBy}`);
     }
   } finally {

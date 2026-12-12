@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { PickyAgentSession } from "../protocol.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
+import type { HostDockLayout, HostPickleFolders } from "./daemon-pool.js";
 import type { HubOverlay } from "./hub-link.js";
 import { buildRoomList, diffRoomList, MAIN_ROOM_TITLE, truncatePreview, type MainRoomInput } from "./rooms.js";
 
@@ -307,5 +308,76 @@ describe("plan progress", () => {
     const { change } = diffRoomList(published, after);
     expect(change.kind).toBe("rooms");
     expect(change.kind === "rooms" ? change.rooms.map((room) => [room.id, room.todo]) : []).toEqual([["a", { done: 1, total: 2 }]]);
+  });
+});
+
+describe("room order, groups and folders from the Host", () => {
+  const seededLayout = (): HostDockLayout => ({
+    seeded: true,
+    layout: {
+      entries: [
+        { kind: "session", id: "a" },
+        { kind: "group", group: { id: "g1", name: "  Release ", colorRaw: 2, memberSessionIDs: ["old", "c", "b"], isCollapsed: true } },
+        { kind: "session", id: "pinned" },
+        { kind: "group", group: { id: "g2", name: "", colorRaw: 99, memberSessionIDs: [], isCollapsed: false } },
+      ],
+    },
+  });
+  const sessions = () => [
+    session("b", { createdAt: "2026-01-01T00:00:01Z" }),
+    session("a", { createdAt: "2026-01-01T00:00:02Z" }),
+    session("c", { createdAt: "2026-01-01T00:00:03Z" }),
+    session("pinned", { pinned: true }),
+    session("fresh", { createdAt: "2026-01-05T00:00:00Z" }),
+    session("old", { archived: true, updatedAt: "2026-01-02T00:00:00Z" }),
+    session("older", { archived: true, updatedAt: "2026-01-01T00:00:00Z" }),
+  ];
+
+  it("lists rooms in the Mac Dock's order with no app: Picky first, pinned up, group members together, unplaced last, archive newest first", () => {
+    const result = buildRoomList({ sessions: new Map(sessions().map((item) => [item.id, item])), main: IDLE_MAIN, hostLayout: seededLayout() });
+    expect(result.rooms.map((room) => room.id)).toEqual([MAIN_ROOM_ID, "pinned", "a", "c", "b", "fresh", "old", "older"]);
+    expect(result.rooms.find((room) => room.id === "old")).toMatchObject({ archived: true, groupIds: ["g1"] });
+    expect(result.rooms.find((room) => room.id === "c")).toMatchObject({ archived: false, groupIds: ["g1"] });
+    expect(result.groups).toEqual([
+      { id: "g1", name: "Release", color: "blue" },
+      { id: "g2", name: "Untitled", color: "gray" },
+    ]);
+  });
+
+  it("takes the Host's order over the app's overlay, and still the app's Cron runs", () => {
+    const cron = { id: "job", name: "Daily", nextRunAt: "2026-01-03T00:00:00Z", schedule: "0 9 * * *" };
+    const result = buildRoomList({
+      sessions: new Map(sessions().map((item) => [item.id, item])),
+      main: IDLE_MAIN,
+      hostLayout: seededLayout(),
+      overlay: overlay({ activeSessionIds: ["fresh", "c", "b", "a"], groups: [], cronSchedules: { a: [cron] } }),
+    });
+    expect(result.rooms.map((room) => room.id).slice(0, 4)).toEqual([MAIN_ROOM_ID, "pinned", "a", "c"]);
+    expect(result.rooms.find((room) => room.id === "a")?.cronRuns).toEqual([cron]);
+  });
+
+  it("uses the app's overlay while the Host has no layout the app handed over", () => {
+    const result = buildRoomList({
+      sessions: new Map([session("a"), session("b")].map((item) => [item.id, item])),
+      main: IDLE_MAIN,
+      hostLayout: { seeded: false, layout: { entries: [] } },
+      overlay: overlay({ activeSessionIds: ["b", "a"] }),
+    });
+    expect(result.rooms.map((room) => room.id)).toEqual([MAIN_ROOM_ID, "b", "a"]);
+  });
+
+  it("gives the New Pickle sheet the Host's folders, and marks the ones that are git checkouts", () => {
+    const hostFolders: HostPickleFolders = { seeded: true, pinned: ["/p"], recent: ["/r", "/repo"], frequent: ["/f"] };
+    const result = buildRoomList({
+      sessions: new Map(),
+      main: IDLE_MAIN,
+      hostFolders,
+      overlay: overlay({ folders: { pinned: ["/app"], recent: [] } }),
+      isRepository: (cwd) => cwd === "/repo" || cwd === "/p",
+    });
+    // The Host's own lists can be pinned from the phone; the app's copy cannot.
+    expect(result.folders).toEqual({ pinned: ["/p"], recent: ["/r", "/repo"], frequent: ["/f"], pinnable: true, repositories: ["/p", "/repo"] });
+    const unseeded = buildRoomList({ sessions: new Map(), main: IDLE_MAIN, hostFolders: { ...hostFolders, seeded: false }, overlay: overlay({ folders: { pinned: ["/app"], recent: [] } }) });
+    expect(unseeded.folders).toEqual({ pinned: ["/app"], recent: [] });
   });
 });

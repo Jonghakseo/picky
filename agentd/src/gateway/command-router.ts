@@ -19,7 +19,7 @@ export type CommandPlan =
   | { target: "primaryDaemon"; command: DaemonCommand; timeoutMs?: number }
   | { target: "hub"; request: HubRequest }
   /** Two steps: the Host creates the Pickle (the executor names it), then the owning daemon gets the text. */
-  | { target: "pickleCreate"; cwd: string; text?: string }
+  | { target: "pickleCreate"; cwd: string; text?: string; newWorktree?: boolean; dockGroupId?: string }
   /** The Host creates the copy (the executor names it); the copy's own child builds it from the source's stored record. */
   | { target: "pickleDuplicate"; sourceSessionId: string }
   /** `git push` / `git pull` in the room's own folder, run by the Host's repository service rather than a daemon. */
@@ -89,8 +89,16 @@ const PLANNERS: CommandPlanners = {
   "session.archive": (command) => daemon(command.sessionId, { type: "setPickleArchived", sessionId: command.sessionId, archived: command.archived }, ARCHIVE_COMMAND_TIMEOUT_MS),
   "pickle.create": (command, text) => {
     const prompt = text ?? command.text;
-    return { target: "pickleCreate", cwd: command.cwd, ...(prompt ? { text: prompt } : {}) };
+    return {
+      target: "pickleCreate",
+      cwd: command.cwd,
+      ...(prompt ? { text: prompt } : {}),
+      ...(command.newWorktree === true ? { newWorktree: true } : {}),
+      ...(command.dockGroupId ? { dockGroupId: command.dockGroupId } : {}),
+    };
   },
+  // The Host keeps the folder lists and answers these itself (`pickle-folders-protocol.ts`); no daemon sees them.
+  "pickle.folder.pin": (command) => primaryDaemon({ type: command.pinned ? "pinPickleFolder" : "unpinPickleFolder", cwd: command.cwd }),
   "main.send": (command, text) => ({ target: "hub", request: { type: "main.send", text: text ?? command.text } }),
   "main.abort": () => ({ target: "hub", request: { type: "main.abort" } }),
   "main.answer": (command) => ({ target: "hub", request: { type: "main.answer", requestId: command.requestId, value: command.value } }),

@@ -1,0 +1,12 @@
+{
+  "description": "Ungrouped Pickles keep the dock's top-to-bottom order, whatever order the caller lists them in.",
+  "layout": {
+    "entries": [
+      { "kind": "session", "id": "session-c" },
+      { "kind": "session", "id": "session-a" },
+      { "kind": "session", "id": "session-b" }
+    ]
+  },
+  "activeSessionIds": ["session-a", "session-b", "session-c"],
+  "cycleSessionIds": ["session-c", "session-a", "session-b"]
+}

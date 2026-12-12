@@ -1,0 +1,23 @@
+{
+  "description": "A group's members follow each other in their stored member order where the group sits; a collapsed group and an empty group change nothing.",
+  "layout": {
+    "entries": [
+      { "kind": "session", "id": "session-1" },
+      {
+        "kind": "group",
+        "group": { "id": "group-release", "name": "Release", "colorRaw": 2, "memberSessionIDs": ["session-3", "session-2"], "isCollapsed": false }
+      },
+      {
+        "kind": "group",
+        "group": { "id": "group-empty", "name": "", "colorRaw": 6, "memberSessionIDs": [], "isCollapsed": false }
+      },
+      { "kind": "session", "id": "session-4" },
+      {
+        "kind": "group",
+        "group": { "id": "group-lab", "name": "Lab", "colorRaw": 1, "memberSessionIDs": ["session-5", "session-6"], "isCollapsed": true }
+      }
+    ]
+  },
+  "activeSessionIds": ["session-6", "session-5", "session-4", "session-3", "session-2", "session-1"],
+  "cycleSessionIds": ["session-1", "session-3", "session-2", "session-4", "session-5", "session-6"]
+}

@@ -3,6 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildFollowUpPrompt, buildInitialTaskPrompt, buildMainAgentBootstrapPair, buildMainAgentPickleCompletionPrompt, buildMainAgentPrompt, buildPicklePrompt, buildSteerPrompt } from "./prompt-builder.js";
 import { PickyContextPacketSchema } from "./protocol.js";
+import { mainUserMessageText } from "./domain/main-conversation-text.js";
+import { extractPickyPromptUserInstruction } from "./domain/queue-policy.js";
+import { remoteMainContext } from "./gateway/main-requests.js";
 
 const root = join(process.cwd(), "..", "contracts");
 const readJson = (path: string) => JSON.parse(readFileSync(join(root, path), "utf8"));
@@ -96,6 +99,21 @@ describe("neutral prompt builder", () => {
     });
 
     expect(buildMainAgentPrompt(context).text).toContain("- Source: text");
+  });
+
+  it("names the channel a request from outside the Mac came through, and only such a request", () => {
+    const now = new Date("2026-12-12T00:00:00.000Z");
+    const telegram = buildMainAgentPrompt(remoteMainContext("오늘 일정 알려줘", undefined, now, "telegram")).text;
+    expect(telegram).toContain("## User request\n- Source: text\n- Channel: telegram\n\n오늘 일정 알려줘");
+    expect(buildMainAgentPrompt(remoteMainContext("hi", undefined, now)).text).toContain("- Source: text\n- Channel: phone\n");
+    const mac = PickyContextPacketSchema.parse({ ...readJson("context/plain-text.context.json"), source: "text", transcript: "hi" });
+    expect(buildMainAgentPrompt(mac).text).not.toContain("- Channel:");
+
+    // The conversation shows only what the user wrote, never the channel line.
+    expect(mainUserMessageText(telegram)).toEqual({ role: "user", text: "오늘 일정 알려줘" });
+    const steer = buildSteerPrompt("그거 말고", remoteMainContext("그거 말고", undefined, now, "telegram")).text;
+    expect(steer).toContain("- Channel: telegram");
+    expect(extractPickyPromptUserInstruction(steer)).toBe("그거 말고");
   });
 
   it("keeps standing runtime rules out of the bootstrap message so compaction cannot drop them", () => {

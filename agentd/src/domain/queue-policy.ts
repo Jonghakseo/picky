@@ -271,6 +271,7 @@ export function extractPickyPromptUserInstruction(text: string): string | undefi
 
   if (extracted[0]?.trim().startsWith("- Source:")) {
     extracted.shift();
+    if (extracted[0]?.trim().startsWith("- Channel:")) extracted.shift();
     if (extracted[0]?.trim().length === 0) extracted.shift();
   }
 

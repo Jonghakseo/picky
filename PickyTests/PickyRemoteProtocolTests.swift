@@ -40,8 +40,9 @@ struct PickyRemoteProtocolTests {
                 #expect(name != nil)
             case ("pairing-ended-expired.json", .pairingEnded(let reason, _)):
                 #expect(reason == .expired)
-            case ("request-main-send-messenger.json", .request(_, let deviceId, .mainSend(_, let contextId))):
+            case ("request-main-send-messenger.json", .request(_, let deviceId, .mainSend(_, let contextId, let channel))):
                 #expect(deviceId == "messenger:telegram")
+                #expect(channel == "telegram")
                 #expect(contextId.flatMap(PickyRemoteMainAgentAdapter.validatedContextID) == contextId)
                 #expect(contextId != nil)
             case ("request-dictation-messenger.json", .request(_, let deviceId, .dictationTranscribe(let filePath, let mime))):
@@ -117,6 +118,17 @@ struct PickyRemoteProtocolTests {
         #expect(replaced.id.hasPrefix("context-"))
     }
 
+    /// A messenger the gateway added before this app learned its name is still named in the prompt, not shown as the phone.
+    @Test func aMessengerThisAppDoesNotKnowKeepsItsChannelName() throws {
+        let message = Data(#"{"type":"gateway.request","requestId":"r1","deviceId":"messenger:line","request":{"type":"main.send","text":"hi","channel":"line"}}"#.utf8)
+        guard case .request(_, _, .mainSend(_, _, let channel)) = try PickyRemoteProtocolCodec.decodeGatewayMessage(message) else {
+            Issue.record("expected a main.send request")
+            return
+        }
+        #expect(channel == "line")
+        #expect(PickyRemoteMainAgentAdapter.remoteContext(transcript: "hi", channel: channel).warnings == ["remote=true", "channel=line"])
+    }
+
     @Test func unknownMessageTypesAreRejected() {
         let gateway = Data(#"{"type":"gateway.somethingNew"}"#.utf8)
         #expect(throws: DecodingError.self) { try PickyRemoteProtocolCodec.decodeGatewayMessage(gateway) }
@@ -153,7 +165,7 @@ struct PickyRemoteProtocolTests {
 
     private static func requestName(_ request: PickyRemoteHubRequest) -> String {
         switch request {
-        case .mainSend(_, nil): "request-main-send.json"
+        case .mainSend(_, nil, _): "request-main-send.json"
         case .mainSend: "request-main-send-messenger.json"
         case .mainAbort: "request-main-abort.json"
         case .mainNew: "request-main-new.json"

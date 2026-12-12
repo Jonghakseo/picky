@@ -171,6 +171,8 @@ export const HubRequestSchema = z.discriminatedUnion("type", [
     text: z.string().min(1).max(100_000),
     /** Set by a messenger channel so it can tell its turn's reply from any other (`MAIN_CONTEXT_ID_PATTERN`). */
     contextId: z.string().regex(MAIN_CONTEXT_ID_PATTERN).optional(),
+    /** The messenger channel that sent it, so the main agent's prompt can name it (`- Channel:`). A phone sends none. */
+    channel: MessengerChannelIdSchema.optional(),
   }),
   z.object({ type: z.literal("main.abort") }),
   /** Starts a new main conversation, as the app's New conversation control does. Reply: ok with no data, or an error. */

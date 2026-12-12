@@ -55,4 +55,10 @@ describe("a new conversation from the phone", () => {
     await expect(newConversation()).rejects.toMatchObject({ code: "rejected", reason: "mainBusy" });
     expect(hubRequests).toEqual([]);
   });
+
+  it("is refused while a messenger channel still has work on its way, as /new is", async () => {
+    vi.spyOn(core.messenger, "workUnderWay").mockReturnValue(true);
+    await expect(newConversation()).rejects.toMatchObject({ code: "rejected", reason: "mainBusy" });
+    expect(hubRequests).toEqual([]);
+  });
 });

@@ -124,6 +124,11 @@ export class MessengerService {
     for (const channel of this.channels.values()) void channel.notifyAlarms(alarms);
   }
 
+  /** Some channel has work of its own on the way through the main conversation (`MessengerChannel.workUnderWay`). */
+  workUnderWay(): boolean {
+    return [...this.channels.values()].some((channel) => channel.workUnderWay);
+  }
+
   /** Some channel would send Pickle notifications now (`MessengerChannel.sendsNotifications`). */
   sendsNotifications(): boolean {
     return [...this.channels.values()].some((channel) => channel.sendsNotifications);

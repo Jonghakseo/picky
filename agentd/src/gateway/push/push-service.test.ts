@@ -168,7 +168,7 @@ describe("push service", () => {
 
   it.each([
     ["question", "high", "86400"],
-    ["alarm", "high", "86400"],
+    ["alarm", "high", "3600"],
     ["completed", "normal", "3600"],
     ["failed", "normal", "3600"],
     ["reply", "normal", "3600"],

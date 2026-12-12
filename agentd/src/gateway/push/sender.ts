@@ -48,8 +48,10 @@ export interface PushDeliveryClass {
   urgency: PushUrgency;
 }
 
-/** A question waiting for an answer, or an alarm: worth waking the phone for, and still worth seeing after hours off. */
+/** A question waiting for an answer: worth waking the phone for, and still worth seeing after hours off. */
 export const URGENT_PUSH: PushDeliveryClass = { ttlSeconds: 24 * 60 * 60, urgency: "high" };
+/** An alarm: worth waking the phone for, but a phone back after an hour would hear of a ring long since dismissed. */
+export const ALARM_PUSH: PushDeliveryClass = { ttlSeconds: 60 * 60, urgency: "high" };
 /** A report (finished, failed, a reply): old news an hour later, and nothing that has to wake the phone. */
 export const REPORT_PUSH: PushDeliveryClass = { ttlSeconds: 60 * 60, urgency: "normal" };
 /** An inbox item: kept as long as an urgent push, because it was written to be read later, but it does not wake the phone. */

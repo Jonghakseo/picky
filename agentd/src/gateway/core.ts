@@ -611,7 +611,10 @@ export class GatewayCore {
     for (const client of this.clientsFor(deviceId)) client.send({ type: "push.muted", roomIds });
   }
 
-  /** The Host says a Pickle is gone (deleted, or missing from a complete bootstrap): it leaves every device's muted list. */
+  /**
+   * The Host says a Pickle was deleted: it leaves every device's muted list. A Pickle a bootstrap leaves out keeps its place (it
+   * may come back after a Host restart); the per-device cap bounds what is left over.
+   */
   async forgetRoom(roomId: string): Promise<void> {
     const changed = await this.devices.forgetMutedRoom(roomId).catch((error: unknown) => {
       logGateway("muted room cleanup failed", { roomId, error: errorMessage(error) });
@@ -660,7 +663,8 @@ export class GatewayCore {
         return runRepositoryRemote(host, cwd, action);
       },
       audit: this.audit,
-      mainConversationBusy: () => this.main.busy || this.main.hasPendingQuestion,
+      // What Telegram's `/new` waits for, its own channel's work included (a voice memo still being transcribed would land in the new conversation).
+      mainConversationBusy: () => this.main.busy || this.main.hasPendingQuestion || this.messenger.workUnderWay(),
       setRoomMuted: (deviceId: string, roomId: string, muted: boolean) => this.setRoomMuted(deviceId, roomId, muted),
       onMainSend: (deviceId: string) => {
         this.lastMainSendAt.set(deviceId, Date.now());

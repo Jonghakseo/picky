@@ -80496,13 +80496,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pick one so the same notification doesn't arrive twice while the phone app and Telegram are both on. Inbox items and alarms follow it too."
+            "value": "Pick one so the same notification doesn't arrive twice while the phone app and Telegram are both on. Inbox items and alarms follow it too. Picky's questions and replies to requests sent from the phone always go to the phone app."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "폰 앱과 Telegram이 모두 켜져 있을 때 같은 알림이 두 번 오지 않게 한쪽을 고를 수 있어요. 수신함 항목과 알람도 여기로 가요."
+            "value": "폰 앱과 Telegram이 모두 켜져 있을 때 같은 알림이 두 번 오지 않게 한쪽을 고를 수 있어요. 수신함 항목과 알람도 여기로 가요. Picky의 질문과 폰에서 보낸 요청의 답은 항상 폰 앱으로 가요."
           }
         }
       }

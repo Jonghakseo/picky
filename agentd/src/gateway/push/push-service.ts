@@ -11,7 +11,7 @@
 import type { DeviceRecord, DeviceStore } from "../device-store.js";
 import { errorMessage, logGateway } from "../log.js";
 import { buildPushPayload, pushLocaleOf, type PushKind, type PushNotification } from "./push-copy.js";
-import { INBOX_PUSH, PushSender, REPORT_PUSH, URGENT_PUSH, type PushDeliveryClass, type PushFetch } from "./sender.js";
+import { ALARM_PUSH, INBOX_PUSH, PushSender, REPORT_PUSH, URGENT_PUSH, type PushDeliveryClass, type PushFetch } from "./sender.js";
 import { loadOrCreateVapidKeys, type VapidKeyPair } from "./vapid.js";
 
 export type { PushNotification } from "./push-copy.js";
@@ -28,8 +28,9 @@ export interface PushServiceOptions {
 export function pushDeliveryClass(kind: PushKind): PushDeliveryClass {
   switch (kind) {
     case "question":
-    case "alarm":
       return URGENT_PUSH;
+    case "alarm":
+      return ALARM_PUSH;
     case "inbox":
       return INBOX_PUSH;
     case "completed":

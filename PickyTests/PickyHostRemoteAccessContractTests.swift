@@ -39,6 +39,17 @@ struct PickyHostRemoteAccessContractTests {
         #expect(encoded == fixture?["remoteAccess"] as? NSDictionary)
     }
 
+    /// A value a newer build wrote reads as the default, as the gateway reads it (`readRemoteNotificationChannel`).
+    @Test @MainActor func anUnknownNotificationChannelReadsAsBoth() throws {
+        let json = #"{"enabled":true,"notificationChannel":"pager","telegram":{"enabled":true}}"#
+        let settings = try JSONDecoder().decode(PickyRemoteAccessSettings.self, from: Data(json.utf8))
+        #expect(settings.notificationChannel == .both)
+        #expect(settings.enabled)
+        #expect(settings.telegram.enabled)
+        let missing = try JSONDecoder().decode(PickyRemoteAccessSettings.self, from: Data(#"{"enabled":true}"#.utf8))
+        #expect(missing.notificationChannel == .both)
+    }
+
     @Test func theAppReadsEveryStateTheHostWrites() throws {
         let directory = try fixtureDirectory()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("PickyRemoteContract-\(UUID().uuidString)")

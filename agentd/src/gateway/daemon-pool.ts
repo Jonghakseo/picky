@@ -90,7 +90,10 @@ export interface DaemonPoolListener {
    * progress, the turn ends, or the state is dropped with its session or the link.
    */
   onAutoRetry: (sessionId: string, retry: RemoteAutoRetry | undefined) => void;
-  /** The Host said a session no longer exists (deleted here or elsewhere, or missing from a complete bootstrap). */
+  /**
+   * The Host said a session was deleted (`sessionProjectionRemoved`, or this gateway's own deletion). Not for one a bootstrap
+   * merely leaves out: a restarted Host can miss a child's sessions for a while, and they come back.
+   */
   onSessionGone?: (sessionId: string) => void;
   /** The link registered with the Host; its bootstrap is on its way or done. */
   onLinkConnected: () => void;
@@ -271,7 +274,6 @@ export class DaemonPool {
       this.setAutoRetry(sessionId, undefined);
       removed = true;
       this.listener.onSessionReset(sessionId);
-      this.listener.onSessionGone?.(sessionId);
     }
     if (removed) this.listener.onSessionsChanged();
   }

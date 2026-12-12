@@ -1131,6 +1131,23 @@ describe("voice memos", () => {
     expect(await readdir(join(harness.dataDir, "tmp"))).toEqual([]);
   });
 
+  it("counts a voice memo still being transcribed as work under way, which a new conversation from the phone waits for", async () => {
+    const harness = await connected();
+    expect(harness.service.workUnderWay()).toBe(false);
+    let finish!: () => void;
+    const transcribing = new Promise<void>((done) => { finish = done; });
+    harness.hubAnswer.value = async (request) => {
+      if (request.type !== "dictation.transcribe") return undefined;
+      await transcribing;
+      return { text: "정리해 줘" };
+    };
+    harness.telegram.voice(OWNER, "voice-busy", OGG);
+    await until(() => transcribes(harness).length === 1, "transcribing");
+    expect(harness.service.workUnderWay()).toBe(true);
+    finish();
+    await until(() => mainSends(harness).length === 1, "main.send");
+  });
+
   it("says why a voice memo was not transcribed and sends nothing to the main conversation", async () => {
     const harness = await connected();
     harness.hubAnswer.value = async (request) => {

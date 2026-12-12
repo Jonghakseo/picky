@@ -767,11 +767,19 @@ export class MessengerChannel {
     }
   }
 
+  /**
+   * Something of this channel is still on its way into the main conversation or out of it: a request running or being sent,
+   * messages waiting, a voice memo or photo still coming in, a question shown here, or a turn the watcher has not seen end.
+   * `/new` waits for it, and so does a new conversation from the phone (`GatewayCore.commandContext`).
+   */
+  get workUnderWay(): boolean {
+    return this.running !== undefined || this.dispatching || this.queue.length > 0 || this.intakePending > 0 || this.question !== undefined
+      || !this.watcher.isIdle();
+  }
+
   /** Starts a new main conversation, only while nothing from here or the Mac is under way. */
   private async newCommand(chatId: string, copy: MessengerCopy): Promise<void> {
-    const busy = this.running !== undefined || this.dispatching || this.queue.length > 0 || this.intakePending > 0 || this.question !== undefined
-      || this.deps.pendingMainQuestion() !== undefined || !this.watcher.isIdle();
-    if (busy) {
+    if (this.workUnderWay || this.deps.pendingMainQuestion() !== undefined) {
       await this.say(chatId, copy.newBusy);
       return;
     }

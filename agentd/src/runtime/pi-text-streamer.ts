@@ -4,6 +4,7 @@ import type { AssistantMessage, AssistantMessageEvent, Message } from "@earendil
 import type { ThinkingLevel } from "../protocol-base.js";
 import { logAgentd } from "../local-log.js";
 import { modelFromServices } from "./pi-model-resolution.js";
+import { reasoningFor } from "./pi-text-completer.js";
 import type { TextCompletionModelChoice, TextCompletionUsage } from "./pi-text-completer.js";
 import type { RuntimeStreamMessage, RuntimeTextStreamer } from "./types.js";
 
@@ -47,16 +48,6 @@ function contextMessages(model: StreamModel, messages: readonly RuntimeStreamMes
   return messages.map((message): Message => message.role === "assistant"
     ? assistantMessage(model, message.text)
     : { role: "user", content: [{ type: "text", text: message.text }], timestamp: 0 });
-}
-
-/**
- * The reasoning level to ask for. Left out, it means off: the providers then turn thinking off. A model that cannot turn it off
- * (`thinkingLevelMap.off === null`) would instead get its provider's default, so it is asked for `minimal`, which Pi raises to the
- * lowest level the model has.
- */
-function reasoningFor(model: StreamModel, thinking: ThinkingLevel | undefined): Exclude<ThinkingLevel, "off"> | undefined {
-  if (thinking !== undefined && thinking !== "off") return thinking;
-  return model.reasoning && model.thinkingLevelMap?.off === null ? "minimal" : undefined;
 }
 
 type StreamInput = Parameters<RuntimeTextStreamer["stream"]>[0];

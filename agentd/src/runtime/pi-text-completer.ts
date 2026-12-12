@@ -56,6 +56,19 @@ export interface TextCompletionModelChoice {
   thinking?: ThinkingLevel;
 }
 
+/**
+ * The reasoning level to ask for. Left out, it means off: the providers then turn thinking off. A model that cannot turn it off
+ * (`thinkingLevelMap.off === null`, such as GPT-6.3 Astra) would instead get its provider's default, so it is asked for `minimal`,
+ * which Pi raises to the lowest level the model has.
+ */
+export function reasoningFor(
+  model: { reasoning?: boolean; thinkingLevelMap?: Partial<Record<ThinkingLevel, string | null>> },
+  thinking: ThinkingLevel | undefined,
+): Exclude<ThinkingLevel, "off"> | undefined {
+  if (thinking !== undefined && thinking !== "off") return thinking;
+  return model.reasoning && model.thinkingLevelMap?.off === null ? "minimal" : undefined;
+}
+
 interface CompletionInput {
   system: string;
   prompt: string;
@@ -255,15 +268,14 @@ export class PiTextCompleter implements RuntimeTextCompleter {
     if (typeof selection !== "function") {
       const model = await lowCostAuthenticatedModelFromServices(services);
       if (!model) throw new Error("No authenticated text model is available for background classification");
-      return { model, reasoning: undefined };
+      return { model, reasoning: reasoningFor(model, undefined) };
     }
     const choice = selection();
     const model = await modelFromServices(services, choice.pattern);
     if (!model || !services.modelRuntime.hasConfiguredAuth(model.provider)) {
       throw new Error(`The model ${choice.pattern} is not available. Sign in to its provider or choose another model in Settings.`);
     }
-    const reasoning: Exclude<ThinkingLevel, "off"> | undefined = choice.thinking === "off" ? undefined : choice.thinking;
-    return { model, reasoning };
+    return { model, reasoning: reasoningFor(model, choice.thinking) };
   }
 
   private async createServices(): Promise<AgentSessionServices> {

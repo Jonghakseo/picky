@@ -90,6 +90,11 @@ class MarkdownLinks(RepoFixture):
         errors = check.broken_markdown_links(self.files(), self.root)
         self.assertEqual(errors, ["AGENTS.md:1: links to docs/coupling.md#hot-path, but docs/coupling.md has no heading #hot-path."])
 
+    def test_an_anchor_to_a_setext_heading_passes(self):
+        self.write("docs/e.md", "Title Here\n==========\n\nSub part\n--------\n")
+        self.write("AGENTS.md", "[a](docs/e.md#title-here) [b](docs/e.md#sub-part)\n")
+        self.assertEqual(check.broken_markdown_links(self.files(), self.root), [])
+
     def test_external_links_reference_links_folders_and_code_examples_pass(self):
         self.write("tools/x/run.sh", "echo\n")
         self.write("docs/a.md", "\n".join([
@@ -124,6 +129,32 @@ class UnreferencedDocs(RepoFixture):
         self.write("docs/proto/README.md", "# proto\n")
         self.write("web/style.css", "/* ported from docs/proto/base.css */\n")
         self.write("AGENTS.md", "Skill `demo`.\n")
+        self.assertEqual(check.unreferenced_docs(self.files(), self.root, legacy=frozenset()), [])
+
+
+    def test_a_doc_reached_only_through_a_relative_link_passes(self):
+        self.write("docs/a.md", "See [b](b.md) and [c](../design/c.md).\n")
+        self.write("docs/b.md", "# b\n")
+        self.write("design/c.md", "# c\n")
+        self.write("AGENTS.md", "`docs/a.md`\n")
+        self.assertEqual(check.unreferenced_docs(self.files(), self.root, legacy=frozenset()), [])
+
+    def test_a_longer_path_that_starts_with_the_doc_path_does_not_reach_it(self):
+        self.write("docs/c.md", "# c\n")
+        self.write("README.md", "Old copy in docs/c.md.bak.\n")
+        errors = check.unreferenced_docs(self.files(), self.root, legacy=frozenset())
+        self.assertEqual([e.split(":")[0] for e in errors], ["docs/c.md"])
+
+    def test_a_skill_file_is_not_reached_by_the_same_relative_name_outside_its_skill(self):
+        self.write(".agents/skills/demo/SKILL.md", "# demo\n")
+        self.write(".agents/skills/demo/references/x.md", "# x\n")
+        self.write("other/notes.md", "See references/x.md of another tool.\n")
+        errors = check.unreferenced_docs(self.files(), self.root, legacy=frozenset())
+        self.assertEqual([e.split(":")[0] for e in errors], [".agents/skills/demo/references/x.md"])
+
+    def test_a_skill_mentioning_its_file_without_a_link_reaches_it(self):
+        self.write(".agents/skills/demo/SKILL.md", "Read `references/x.md` first.\n")
+        self.write(".agents/skills/demo/references/x.md", "# x\n")
         self.assertEqual(check.unreferenced_docs(self.files(), self.root, legacy=frozenset()), [])
 
 

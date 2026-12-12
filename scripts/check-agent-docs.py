@@ -28,6 +28,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -104,17 +105,51 @@ PLAN_EXEMPT = re.compile(
 DOC_ROOTS = ("docs/", "design/", "runbook/", ".agents/")
 REACHABILITY_EXEMPT = re.compile(r"^(docs/guides/|docs/user-manual\.md$)")
 
-# A token that names a doc: a known doc root followed by a path ending in .md.
-DOC_REF = re.compile(r"(?<![\w./-])((?:docs|design|runbook|\.agents)/[A-Za-z0-9_./-]+?\.md)(?![\w/-])")
-
+# A path under a docs root, written from the repository root or from a parent folder
+# (`tools/video/docs/films.md`). It names a file or a folder; only `.md` names are checked.
+PATH_REF = re.compile(r"(?<![\w./-])((?:docs|design|runbook|\.agents)/[A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?!\.?[\w/-])")
+# Inside a skill folder, a skill names its own files from the skill folder (`references/x.md`).
+SKILL_LOCAL_REF = re.compile(r"(?<![\w./-])([A-Za-z0-9_][A-Za-z0-9_./-]*\.md)(?!\.?[\w/-])")
+SKILL_DIR = re.compile(r"^(\.agents/skills/[^/]+)/")
+SKIPPED_SOURCES = ("agentd/vendor/",)
+UNCHECKED_SOURCES = ("agentd/vendor/", "picky-day/src/content/")
 
 # A Markdown link or image: `[text](target)` or `[text](target "title")`.
 MARKDOWN_LINK = re.compile(r"(?<!\])!?\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 EXTERNAL_TARGET = re.compile(r"^([a-z][a-z0-9+.-]*:|/|\{|\$|%)", re.IGNORECASE)
 HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$")
+SETEXT_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)\s*$")
 FENCE = re.compile(r"^ {0,3}(```|~~~)")
 
 COMMENT_LINE = re.compile(r"^\s*(//|#(\s|$)|\*|/\*|<!--|-- )")
+
+
+@dataclass(frozen=True)
+class DocRef:
+    """One place a file points at another tracked file or folder."""
+    line: int
+    target: str           # as written
+    resolved: str | None  # the tracked file or folder it names, or None when nothing matches
+    anchor: str           # `#heading` of a Markdown link, else ""
+    kind: str             # "link" (Markdown link) or "path" (a path written in text)
+    checked: bool         # whether a missing target is an error
+
+
+@dataclass(frozen=True)
+class Tree:
+    files: frozenset[str]
+    directories: frozenset[str]
+
+    @classmethod
+    def of(cls, files: list[str]) -> "Tree":
+        directories = {"/".join(f.split("/")[:i]) for f in files for i in range(1, f.count("/") + 1)}
+        return cls(frozenset(files), frozenset(directories))
+
+    def find(self, candidate: str) -> str | None:
+        path = normpath(candidate)
+        if path in self.files or path in self.directories:
+            return path
+        return None
 
 
 def normpath(path: str) -> str:
@@ -156,17 +191,66 @@ def markdown_lines(text: str, keep_inline_code: bool = False):
 def heading_anchors(text: str) -> set[str]:
     anchors: set[str] = set()
     counts: dict[str, int] = {}
+    previous: tuple[int, str] | None = None
     # Headings keep their inline code: GitHub builds the slug from the text inside the backticks.
-    for _, line in markdown_lines(text, keep_inline_code=True):
+    for line_no, line in markdown_lines(text, keep_inline_code=True):
+        heading = None
         match = HEADING.match(line)
-        if not match:
+        if match:
+            heading = match.group(1)
+        elif (SETEXT_UNDERLINE.match(line) and previous and previous[0] == line_no - 1
+              and previous[1].strip() and not HEADING.match(previous[1])):
+            heading = previous[1].strip()  # `Title` underlined with `===` or `---`
+        previous = (line_no, line)
+        if heading is None:
             continue
-        slug = github_slug(match.group(1))
+        slug = github_slug(heading)
         seen = counts.get(slug, 0)
         anchors.add(slug if seen == 0 else f"{slug}-{seen}")
         counts[slug] = seen + 1
     anchors.update(re.findall(r'<a\s+(?:name|id)="([^"]+)"', text))
     return anchors
+
+
+def doc_references(path: str, text: str, tree: Tree) -> list[DocRef]:
+    """Every pointer from `path` to a tracked file or folder. The three link rules read only this,
+    so what counts as a link, and how a relative path is resolved, is decided here alone."""
+    refs: list[DocRef] = []
+    base = path.rsplit("/", 1)[0] if "/" in path else ""
+    is_markdown = path.endswith((".md", ".mdc"))
+
+    if path.endswith(".md"):
+        for line_no, line in markdown_lines(text):
+            for match in MARKDOWN_LINK.finditer(line):
+                target = match.group(1)
+                if EXTERNAL_TARGET.match(target):
+                    continue
+                file_part, _, anchor = target.partition("#")
+                file_part = file_part.split("?", 1)[0]
+                resolved = tree.find(f"{base}/{file_part}") if file_part else path
+                refs.append(DocRef(line_no, target, resolved, anchor, "link", True))
+
+    if any(r in text for r in DOC_ROOTS):
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            # In code, only comments point at docs; string literals are often test data.
+            checked = is_markdown or bool(COMMENT_LINE.match(line))
+            for match in PATH_REF.finditer(line):
+                ref = match.group(1)
+                if any(ch in ref for ch in "*<>{}$"):
+                    continue
+                resolved = tree.find(ref) or next(
+                    (found for d in ancestors(base) if (found := tree.find(f"{d}/{ref}"))), None)
+                refs.append(DocRef(line_no, ref, resolved, "", "path", checked and ref.endswith(".md")))
+
+    skill = SKILL_DIR.match(path)
+    if skill:
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            for match in SKILL_LOCAL_REF.finditer(line):
+                ref = match.group(1)
+                resolved = tree.find(f"{skill.group(1)}/{ref}") or tree.find(f"{base}/{ref}")
+                if resolved:
+                    refs.append(DocRef(line_no, ref, resolved, "", "path", False))
+    return refs
 
 
 def tracked_files(root: Path = ROOT) -> list[str]:
@@ -191,6 +275,15 @@ def read(root: Path, path: str) -> str:
         return ""
 
 
+def all_references(files: list[str], root: Path) -> dict[str, list[DocRef]]:
+    tree = Tree.of(files)
+    return {
+        path: doc_references(path, read(root, path), tree)
+        for path in files
+        if is_text(path) and not path.startswith(SKIPPED_SOURCES)
+    }
+
+
 def plan_violations(files: list[str], legacy: frozenset[str] = LEGACY_DOCS) -> list[str]:
     errors = []
     for path in files:
@@ -208,78 +301,62 @@ def plan_violations(files: list[str], legacy: frozenset[str] = LEGACY_DOCS) -> l
     return errors
 
 
-def broken_markdown_links(files: list[str], root: Path = ROOT) -> list[str]:
-    existing = set(files)
-    directories = {"/".join(f.split("/")[:i]) for f in files for i in range(1, f.count("/") + 1)}
+def broken_markdown_links(files: list[str], root: Path = ROOT, refs: dict[str, list[DocRef]] | None = None) -> list[str]:
+    refs = all_references(files, root) if refs is None else refs
     anchor_cache: dict[str, set[str]] = {}
     errors = []
-    for path in files:
-        if not path.endswith(".md") or path.startswith(("agentd/vendor/", "picky-day/src/content/")):
+    for path, found in refs.items():
+        if path.startswith(UNCHECKED_SOURCES):
             continue
-        base = path.rsplit("/", 1)[0] if "/" in path else ""
-        for line_no, line in markdown_lines(read(root, path)):
-            for match in MARKDOWN_LINK.finditer(line):
-                target = match.group(1)
-                if EXTERNAL_TARGET.match(target):
-                    continue
-                file_part, _, anchor = target.partition("#")
-                file_part = file_part.split("?", 1)[0]
-                resolved = normpath(f"{base}/{file_part}") if file_part else path
-                if file_part and resolved not in existing and resolved.rstrip("/") not in directories:
-                    errors.append(f"{path}:{line_no}: links to {target}, which does not exist.")
-                    continue
-                if anchor and resolved.endswith(".md") and resolved in existing:
-                    anchors = anchor_cache.setdefault(resolved, heading_anchors(read(root, resolved)))
-                    if anchor.lower() not in anchors:
-                        errors.append(f"{path}:{line_no}: links to {target}, but {resolved} has no heading #{anchor}.")
-    return errors
-
-
-def dangling_doc_refs(files: list[str], root: Path = ROOT) -> list[str]:
-    existing = set(files)
-    errors = []
-    for path in files:
-        if not is_text(path) or path.startswith(("agentd/vendor/", "picky-day/src/content/")):
-            continue
-        text = read(root, path)
-        if not any(r in text for r in DOC_ROOTS):
-            continue
-        is_markdown = path.endswith((".md", ".mdc"))
-        base = path.rsplit("/", 1)[0] if "/" in path else ""
-        for line_no, line in enumerate(text.splitlines(), start=1):
-            # In code, only comments point at docs; string literals are often test data.
-            if not is_markdown and not COMMENT_LINE.match(line):
+        for ref in found:
+            if ref.kind != "link":
                 continue
-            for match in DOC_REF.finditer(line):
-                ref = match.group(1).rstrip(".")
-                if any(ch in ref for ch in "*<>{}$"):
-                    continue
-                if ref in existing or any(normpath(f"{d}/{ref}") in existing for d in ancestors(base)):
-                    continue
-                errors.append(f"{path}:{line_no}: points to {ref}, which does not exist.")
+            if ref.resolved is None:
+                errors.append(f"{path}:{ref.line}: links to {ref.target}, which does not exist.")
+            elif ref.anchor and ref.resolved.endswith(".md") and ref.resolved in refs:
+                anchors = anchor_cache.setdefault(ref.resolved, heading_anchors(read(root, ref.resolved)))
+                if ref.anchor.lower() not in anchors:
+                    errors.append(f"{path}:{ref.line}: links to {ref.target}, but {ref.resolved} has no heading #{ref.anchor}.")
     return errors
 
 
-def unreferenced_docs(files: list[str], root: Path = ROOT, legacy: frozenset[str] = LEGACY_DOCS) -> list[str]:
+def dangling_doc_refs(files: list[str], root: Path = ROOT, refs: dict[str, list[DocRef]] | None = None) -> list[str]:
+    refs = all_references(files, root) if refs is None else refs
+    return [
+        f"{path}:{ref.line}: points to {ref.target}, which does not exist."
+        for path, found in refs.items() if not path.startswith(UNCHECKED_SOURCES)
+        for ref in found if ref.kind == "path" and ref.checked and ref.resolved is None
+    ]
+
+
+def unreferenced_docs(files: list[str], root: Path = ROOT, legacy: frozenset[str] = LEGACY_DOCS,
+                      refs: dict[str, list[DocRef]] | None = None) -> list[str]:
+    refs = all_references(files, root) if refs is None else refs
+    # What each doc is reached through, from files other than itself.
+    reached: set[str] = set()
+    folders_reached: set[str] = set()
+    for path, found in refs.items():
+        for ref in found:
+            if ref.resolved and ref.resolved != path:
+                reached.add(ref.resolved)
+                folders_reached.update(ancestors(ref.resolved))
+            elif ref.resolved is None and ref.kind == "path":
+                # `ported from docs/proto/base.css`: the file is gone or untracked, the folder still is.
+                folders_reached.update(ancestors(normpath(ref.target).rsplit("/", 1)[0]))
     candidates = [
         p for p in files
         if p.endswith(".md") and p.startswith(DOC_ROOTS) and not REACHABILITY_EXEMPT.match(p) and p not in legacy
     ]
-    corpus = {p: read(root, p) for p in files if is_text(p) and not p.startswith("agentd/vendor/")}
     errors = []
     for doc in candidates:
-        keys = {doc}
         parts = doc.split("/")
-        # A skill names its own files relative to the skill folder (`references/x.md`).
         # A skill's SKILL.md is found by its folder, not by a link, so it is not checked here.
         if doc.startswith(".agents/skills/") and parts[-1] == "SKILL.md":
             continue
-        if doc.startswith(".agents/skills/") and len(parts) > 3:
-            keys.add("/".join(parts[3:]))
+        if doc in reached:
+            continue
         # A folder's README is reached through any link into the folder.
-        if parts[-1] == "README.md" and len(parts) > 1:
-            keys.add("/".join(parts[:-1]) + "/")
-        if any(k in text for other, text in corpus.items() if other != doc for k in keys):
+        if parts[-1] == "README.md" and len(parts) > 1 and "/".join(parts[:-1]) in folders_reached:
             continue
         errors.append(f"{doc}: no tracked file links to it. Link it from AGENTS.md or the doc that owns the topic, or delete it.")
     return errors
@@ -297,7 +374,9 @@ def budget_violations(root: Path = ROOT, budget: int = AGENTS_MD_BUDGET_BYTES) -
 
 def main() -> int:
     files = tracked_files()
-    errors = plan_violations(files) + dangling_doc_refs(files) + broken_markdown_links(files) + unreferenced_docs(files) + budget_violations()
+    refs = all_references(files, ROOT)
+    errors = (plan_violations(files) + dangling_doc_refs(files, refs=refs) + broken_markdown_links(files, refs=refs)
+              + unreferenced_docs(files, refs=refs) + budget_violations())
     for error in errors:
         print(f"error: {error}", file=sys.stderr)
     if errors:

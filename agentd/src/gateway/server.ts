@@ -112,6 +112,9 @@ export class GatewayServer {
     for (const socket of this.hubSockets.clients) socket.terminate();
     await new Promise<void>((resolve) => this.httpServer?.close(() => resolve()) ?? resolve());
     this.httpServer = undefined;
+    // A request answers before its audit line is on disk. Without this the process exits
+    // (main.ts) or the caller removes the data folder while the last lines are still queued.
+    await this.core.audit.flush();
   }
 
   private async handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {

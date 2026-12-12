@@ -40,6 +40,7 @@ export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; r
     layout: wide ? "wide" : "phone",
     ...(store.features.value.has("push.mute") ? { pushMuted: store.mutedRooms.value.has(roomId) } : {}),
     ...(roomId === MAIN_ROOM_ID && store.features.value.has("main.new") ? { newConversation: true } : {}),
+    ...(roomId !== MAIN_ROOM_ID && store.features.value.has("toolHistory") ? { toolHistory: true } : {}),
     // Beside the back button; the wide layout has the list itself on screen.
     ...(wide ? {} : { otherRoomsAttention: otherRoomsAttentionCount(store.rooms.value, roomId) }),
     ...(runtime.awaitingLive ? { live: false } : {}),

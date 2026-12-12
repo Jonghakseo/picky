@@ -75,6 +75,8 @@ import { offersReport, openAsReportMarkdown, reportTitle } from "./policy/report
 import { absoluteDetail, relativeTitle } from "./policy/schedule";
 import { extensionCustomMessagePresentation } from "./policy/system-message";
 import type { PendingSend } from "./policy/pending-send";
+import { activityRange } from "./policy/tool-history-scope";
+import type { ToolHistoryRequest } from "./ToolHistorySheet";
 import { userBubbleContent } from "./policy/user-message";
 import { ReportSheet } from "./ReportSheet";
 import type { ReportDocument } from "./ReportSheet";
@@ -114,6 +116,11 @@ export interface MessageListProps {
   readAnchorId?: string | undefined;
   /** Sends not in the conversation yet (policy/pending-send.ts), drawn after the queued rows as "sending". */
   pendingSends?: readonly PendingSend[];
+  /**
+   * Opens the tool history sheet. Keep it stable between renders. Missing where the gateway cannot answer it (an older
+   * one): the activity summary folds out its count grid and the presence row shows its elapsed time on tap, as before.
+   */
+  onOpenToolHistory?: ((request: ToolHistoryRequest) => void) | undefined;
 }
 
 /**
@@ -134,6 +141,8 @@ interface RowEnvironment {
   /** Opens one message as a report; stable, it reads the Pickle's name when called. */
   openReport: (message: PickySessionMessage) => void;
   onReuseText?: ((text: string) => void) | undefined;
+  /** Opens one activity block's tool history; the range comes from the messages the room draws. */
+  openActivity?: ((messageId: string, label: string) => void) | undefined;
 }
 
 function SessionRows({
@@ -149,6 +158,7 @@ function SessionRows({
   autoRetry,
   readAnchorId,
   pendingSends,
+  onOpenToolHistory,
 }: MessageListProps & { session: PickyAgentSession }): JSX.Element {
   const language = locale();
   // The store keeps `session.messages` as the same list until a message changes (store.ts `materializeSharing`).
@@ -160,9 +170,18 @@ function SessionRows({
     const markdown = openAsReportMarkdown(message);
     if (markdown !== null) setReport({ title: reportTitle(message, pickleTitle.current), markdown });
   }, []);
+  const latestMessages = useRef(messages);
+  latestMessages.current = messages;
+  const openActivity = useMemo(
+    () =>
+      onOpenToolHistory
+        ? (messageId: string, label: string) => onOpenToolHistory({ kind: "activity", range: activityRange(messageId, latestMessages.current), label })
+        : undefined,
+    [onOpenToolHistory],
+  );
   const env = useMemo<RowEnvironment>(
-    () => ({ sessionId, actions, send, openReport, onReuseText }),
-    [sessionId, actions, send, openReport, onReuseText],
+    () => ({ sessionId, actions, send, openReport, onReuseText, openActivity }),
+    [sessionId, actions, send, openReport, onReuseText, openActivity],
   );
   const pending = session.pendingExtensionUiRequest;
   const history = useHistoryWindow(sessionId, messages, pending, readAnchorId);
@@ -305,7 +324,9 @@ function SessionRows({
   for (const entry of timed.sort((left, right) => left.at - right.at)) rows.push(entry.row);
 
   const presence = derivePresence(session, now, autoRetry);
-  if (presence) rows.push(<PresenceRow key="presence" presence={presence} now={now} />);
+  if (presence) {
+    rows.push(<PresenceRow key="presence" presence={presence} now={now} onOpen={onOpenToolHistory && presence.phase !== "waitingForInput" ? () => onOpenToolHistory({ kind: "currentTurn" }) : undefined} />);
+  }
 
   return (
     <div class="msgs">
@@ -395,6 +416,7 @@ export const MessageRow = memo(function MessageRow({
         <ActivitySummary
           label={activityLabel ?? t("hud.activity.summary.completed")}
           counts={visibleActivityCounts(message.activitySnapshot)}
+          onOpen={env.openActivity ? () => env.openActivity?.(message.id, activityLabel ?? t("hud.activity.summary.completed")) : undefined}
         />
       );
     case "toolImage": {

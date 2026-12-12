@@ -74,7 +74,7 @@ beforeEach(async () => {
   await core.devices.load();
   vi.spyOn(core.daemons, "sessionIds").mockImplementation(() => ["pickle-1"]);
   vi.spyOn(core.daemons, "projection").mockImplementation(() => pickle());
-  vi.spyOn(core.daemons, "entry").mockImplementation(() => ({ state: {} as never, epoch: "e1", revision: 3, complete: true, contentVersion: 1 }));
+  vi.spyOn(core.daemons, "entry").mockImplementation(() => ({ state: {} as never, epoch: "e1", revision: 3, complete: true, contentVersion: 1, toolsComplete: true }));
 });
 
 afterEach(async () => {

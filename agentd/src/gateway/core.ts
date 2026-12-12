@@ -41,6 +41,7 @@ import { FileReferenceCache } from "./file-reference-cache.js";
 import type { FileAccessResult } from "./file-service.js";
 import { mainAgentDisplayName } from "../domain/main-agent-name.js";
 import { RepositoryFolders } from "./repository-folders.js";
+import { ToolListAuditThrottle } from "./tool-history.js";
 import { buildRoomList, diffRoomList, pickleArchivedState, type PublishedRoomList, type RoomListResult } from "./rooms.js";
 import { REMOTE_OMITTED_FIELDS, remoteSnapshotProjection, remoteTransactionMutations } from "./remote-projection.js";
 import { errorMessage, logGateway } from "./log.js";
@@ -79,7 +80,7 @@ export const MAC_PRESENCE_TIMEOUT_MS = 1_000;
 export const MAC_PRESENCE_CACHE_MS = 5_000;
 
 /** What this gateway offers beyond the first protocol (`welcome.features`). */
-export const GATEWAY_FEATURES: readonly RemoteGatewayFeature[] = ["main.new", "alarms", "push.mute", "diagnostics"];
+export const GATEWAY_FEATURES: readonly RemoteGatewayFeature[] = ["main.new", "alarms", "push.mute", "diagnostics", "toolHistory"];
 
 export interface ClientHandle {
   readonly deviceId: string;
@@ -155,6 +156,8 @@ export class GatewayCore {
   private readonly markReadInFlight = new Set<string>();
   /** When each Pickle room last sent its sleeping child a warm-up hint, so a reconnect that re-opens every room hints once. */
   private readonly warmHintAt = new Map<string, number>();
+  /** One audit line per device and room for a tool history sheet that keeps asking (`tool-history.ts`). */
+  private readonly toolListAudit = new ToolListAuditThrottle();
   private macPresenceAnswer?: { askedAtMs: number; presence: Promise<MacPresence | undefined> };
   /** The app's last `hub.hello`, kept after it disconnects so the phone still sees the Mac's name. */
   private lastHello?: HubHello;
@@ -687,6 +690,9 @@ export class GatewayCore {
         const session = this.daemons.projection(sessionId);
         return session ? { ...(session.cwd ? { cwd: session.cwd } : {}) } : undefined;
       },
+      sessionProjection: (sessionId: string) => this.daemons.projection(sessionId),
+      sessionToolsComplete: (sessionId: string) => this.daemons.entry(sessionId)?.toolsComplete !== false,
+      recordsToolListQuery: (deviceId: string, sessionId: string) => this.toolListAudit.shouldRecord(deviceId, sessionId),
       pendingQuestion: (sessionId: string | undefined) =>
         sessionId === undefined ? this.main.pendingQuestionRequest : this.daemons.projection(sessionId)?.pendingExtensionUiRequest,
       queryRepository: (cwd: string, query: RepositoryQuery) => {

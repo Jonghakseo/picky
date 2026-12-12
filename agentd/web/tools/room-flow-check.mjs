@@ -14,6 +14,9 @@
  *   read. A reader who scrolled before the snapshot came is left where they are.
  * - Sending bubble (room/policy/pending-send.ts): it shows the moment the text leaves, one bubble becomes one message, and
  *   a refused send takes the bubble away and gives the text back.
+ * - Tool history (room/ToolHistorySheet.tsx): an activity summary and the presence row open the sheet, a call's output that
+ *   holds HTML reads as characters, a long one says it was cut, nothing of it is left in localStorage or the caches, an
+ *   older gateway keeps the count grid, and the wide layout uses the work panel's drawer.
  *
  * Exits 1 and lists every failed expectation. Chrome runs with a throwaway profile and is killed by pid.
  */
@@ -259,6 +262,115 @@ async function main() {
     await sleep(400);
     const refused = await run(`({ pending: document.querySelectorAll(".pending-send").length, draft: document.querySelector(".composer-editor").value, note: document.querySelector(".composer-note.is-error")?.textContent ?? null })`);
     expect("refused: the bubble gone, the text back in the composer, the reason shown", refused.pending === 0 && refused.draft === "거절될 메시지" && refused.note !== null, refused);
+
+    // 6. The tool history sheet (room/ToolHistorySheet.tsx).
+    await reset();
+    await go("/room/s-release?demo=1");
+    await run(`document.querySelector(".activity-head").click()`);
+    await sleep(700);
+    const listed = await run(`({
+      dialog: !!document.querySelector(".tool-sheet [role=dialog]"),
+      rows: [...document.querySelectorAll(".tool-sheet .tool-row")].map((row) => row.querySelector(".tool-row-title").textContent),
+      grid: !!document.querySelector(".activity-grid"),
+    })`);
+    expect("activity summary: the block's calls in a sheet, no count grid", listed.dialog && listed.rows.length === 8 && listed.rows[0] === "CHANGELOG.md" && !listed.grid, listed);
+    await run(`[...document.querySelectorAll(".tool-sheet .tool-row")][3].click()`);
+    await sleep(400);
+    const detail = await run(`(() => {
+      const sheet = document.querySelector(".tool-sheet");
+      const output = [...sheet.querySelectorAll(".tool-section")].at(-1)?.querySelector("code")?.textContent ?? "";
+      return { input: sheet.querySelector(".tool-section code")?.textContent ?? "", output, markup: sheet.querySelectorAll("script, b, h1, head, body").length };
+    })()`);
+    expect(
+      "a call's detail: input and output as plain text, HTML and <script> shown as characters",
+      detail.input === "cat build/reports/preview.html" && detail.output.includes('<script>alert("') && detail.output.includes("<b>") && detail.markup === 0,
+      detail,
+    );
+    await run(`document.querySelector(".tool-sheet .tool-back").click()`);
+    await sleep(200);
+    await run(`[...document.querySelectorAll(".tool-sheet .tool-row")][6].click()`);
+    await sleep(400);
+    const cut = await run(`({ truncated: !!document.querySelector(".tool-sheet .tool-note.is-truncated"), copy: !!document.querySelector(".tool-sheet .md-code-copy") })`);
+    expect("a long output: cut, with the note that the Mac has all of it, and a copy button", cut.truncated && cut.copy, cut);
+    // Esc on a call goes back to the list, and again closes the sheet.
+    for (let press = 0; press < 2; press += 1) {
+      await run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await sleep(200);
+    }
+    const stored = await run(`(async () => {
+      const keys = Object.keys(localStorage).map((key) => localStorage.getItem(key)).join(" ");
+      const cached = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((request) => request.url).join(" ")));
+      const databases = (await indexedDB.databases?.()) ?? [];
+      return { closed: !document.querySelector(".tool-sheet"), local: keys.includes("alert(") || keys.includes("testSection"), cached: cached.join(" ").includes("toolDetail"), databases: databases.map((db) => db.name) };
+    })()`);
+    expect("closed: the sheet is gone and no tool text is in localStorage or the caches", stored.closed && !stored.local && !stored.cached, stored);
+
+    // A room an earlier version saved with its tools' previews loses them when the saved copy is opened again.
+    const upgraded = await run(`(async () => {
+      await new Promise((done) => { const drop = indexedDB.deleteDatabase("picky-offline"); drop.onsuccess = drop.onerror = drop.onblocked = done; });
+      await new Promise((done, fail) => {
+        const open = indexedDB.open("picky-offline", 2);
+        open.onupgradeneeded = () => {
+          const db = open.result;
+          db.createObjectStore("state");
+          db.createObjectStore("sessions", { keyPath: "roomId" }).createIndex("savedAt", "savedAt");
+        };
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction("sessions", "readwrite");
+          tx.objectStore("sessions").put({ roomId: "p-old", deviceId: "demo-device", savedAt: 1, session: { id: "p-old", messages: [], tools: [{ toolCallId: "t1", name: "bash", status: "succeeded", argsPreview: "old-secret-args", resultPreview: "old-secret-output" }] } });
+          // Left open, as an older tab of the app would hold it: the upgrade must not hang the app.
+          tx.oncomplete = () => { globalThis.__heldOldDb = db; done(); };
+          tx.onerror = () => fail(tx.error);
+        };
+        open.onerror = () => fail(open.error);
+      });
+      const blocked = await Promise.race([
+        globalThis.__pickyDemo.openOfflineCache().loadSession("p-old").then(() => "read", () => "refused"),
+        new Promise((done) => setTimeout(() => done("hung"), 3000)),
+      ]);
+      globalThis.__heldOldDb.close();
+      const cache = globalThis.__pickyDemo.openOfflineCache();
+      const saved = await cache.loadSession("p-old");
+      // A newer tab's upgrade is not held up by this one: the app lets its connection go.
+      const newer = await Promise.race([
+        new Promise((done) => {
+          const open = indexedDB.open("picky-offline", 99);
+          open.onblocked = () => done("blocked");
+          open.onsuccess = () => { open.result.close(); done("opened"); };
+          open.onerror = () => done("error");
+        }),
+        new Promise((done) => setTimeout(() => done("hung"), 3000)),
+      ]);
+      await new Promise((done) => { const drop = indexedDB.deleteDatabase("picky-offline"); drop.onsuccess = drop.onerror = drop.onblocked = done; });
+      return { blocked, tools: JSON.stringify(saved?.session.tools ?? null), newer };
+    })()`);
+    expect("an older tab holding the saved copy: the read is refused, not hung", upgraded.blocked === "refused", upgraded);
+    expect("an earlier version's saved room: tool previews removed on upgrade, names kept", upgraded.tools.includes('"name":"bash"') && !upgraded.tools.includes("old-secret"), upgraded);
+    expect("a newer tab's upgrade: this tab lets the saved copy go", upgraded.newer === "opened", upgraded);
+
+    // The running request: the presence row opens the same sheet, its elapsed time always shown.
+    await go("/room/s-archive?demo=1");
+    const presence = await run(`(() => { const row = document.querySelector(".presence--opens"); return row ? { tag: row.tagName, elapsed: getComputedStyle(row.querySelector(".presence-elapsed")).opacity } : null; })()`);
+    expect("running: the presence row is a button and shows its elapsed time", presence?.tag === "BUTTON" && presence.elapsed === "1", presence);
+    await run(`document.querySelector(".presence--opens").click()`);
+    await sleep(2200);
+    const turn = await run(`({ rows: document.querySelectorAll(".tool-sheet .tool-row").length, running: document.querySelectorAll(".tool-sheet .tool-row-running").length })`);
+    expect("running: the current request's calls, the running one marked", turn.rows === 4 && turn.running === 1, turn);
+
+    // An older gateway: the summary folds out its count grid as before, and no sheet opens.
+    await go("/room/s-release?demo=1&state=oldGateway");
+    await run(`document.querySelector(".activity-head").click()`);
+    await sleep(500);
+    const old = await run(`({ grid: !!document.querySelector(".activity-grid"), sheet: !!document.querySelector(".tool-sheet"), presence: document.querySelector(".presence--opens") !== null })`);
+    expect("older gateway: the count grid, no sheet", old.grid && !old.sheet && !old.presence, old);
+
+    // The wide layout: the work panel's drawer.
+    await go("/room/s-release?demo=1", DESKTOP);
+    await run(`document.querySelector(".activity-head").click()`);
+    await sleep(700);
+    const drawer = await run(`(() => { const panel = document.querySelector(".tool-sheet .sheet-panel"); const box = panel?.getBoundingClientRect(); return box ? { width: Math.round(box.width), right: Math.round(box.right), height: Math.round(box.height) } : null; })()`);
+    expect("wide: the sheet is the drawer on the right", Math.abs((drawer?.width ?? 0) - 360) <= 1 && drawer.right === DESKTOP.width && drawer.height === DESKTOP.height, drawer);
   } finally {
     tab.close();
     chrome.kill("SIGTERM");

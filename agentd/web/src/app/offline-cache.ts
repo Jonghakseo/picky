@@ -36,10 +36,26 @@ export interface CachedSession {
   session: PickyAgentSession;
 }
 
-/** A Pickle's session as saved: the newest messages only. */
+/**
+ * A Pickle's session as saved: the newest messages only, and its tool calls without what they read or wrote. A tool's
+ * input and output never reach this phone's storage (docs/remote-pwa-implementation.md 4, "Tool history"): the room
+ * keeps the running calls and the last one for its presence line, and the copy keeps only their names and times.
+ */
 export function sessionForCache(session: PickyAgentSession, limit = CACHED_MESSAGES_LIMIT): PickyAgentSession {
   const messages = session.messages ?? [];
-  return messages.length > limit ? { ...session, messages: messages.slice(-limit) } : session;
+  return {
+    ...session,
+    ...(messages.length > limit ? { messages: messages.slice(-limit) } : {}),
+    tools: (session.tools ?? []).map(({ toolCallId, name, status, startedAt, endedAt, durationMs, subagentSummary }) => ({
+      toolCallId,
+      name,
+      status,
+      ...(startedAt ? { startedAt } : {}),
+      ...(endedAt ? { endedAt } : {}),
+      ...(durationMs !== undefined ? { durationMs } : {}),
+      ...(subagentSummary ? { subagentSummary } : {}),
+    })),
+  };
 }
 
 /** The Picky room as saved: the newest messages only, and nothing in flight. */
@@ -68,8 +84,8 @@ export interface OfflineCache {
 }
 
 const DATABASE = "picky-offline";
-/** 2 added the `savedAt` index on `sessions`. */
-const VERSION = 2;
+/** 2 added the `savedAt` index on `sessions`; 3 removed the tool previews rooms saved before (`sessionForCache`). */
+const VERSION = 3;
 /** Single records under fixed keys: "rooms" and "main". */
 const STATE = "state";
 /** One record per Pickle room, keyed by `roomId`. */
@@ -84,15 +100,47 @@ export function openOfflineCache(factory: IDBFactory | undefined = globalThis.in
   const database = (): Promise<IDBDatabase> => {
     opened ??= new Promise<IDBDatabase>((resolve, reject) => {
       const request = factory.open(DATABASE, VERSION);
-      request.onupgradeneeded = () => {
+      request.onupgradeneeded = (event: IDBVersionChangeEvent) => {
         const db = request.result;
         if (!db.objectStoreNames.contains(STATE)) db.createObjectStore(STATE);
         const sessions = db.objectStoreNames.contains(SESSIONS)
           ? request.transaction?.objectStore(SESSIONS)
           : db.createObjectStore(SESSIONS, { keyPath: "roomId" });
         if (sessions && !sessions.indexNames.contains(SAVED_AT)) sessions.createIndex(SAVED_AT, "savedAt");
+        // Rooms saved by an earlier version kept their tools' argument and output previews: rewritten without them.
+        if (sessions && event.oldVersion > 0 && event.oldVersion < 3) {
+          const walk = sessions.openCursor();
+          walk.onsuccess = () => {
+            const cursor = walk.result;
+            if (!cursor) return;
+            const entry = cursor.value as CachedSession;
+            cursor.update({ ...entry, session: sessionForCache(entry.session) });
+            cursor.continue();
+          };
+        }
       };
-      request.onsuccess = () => resolve(request.result);
+      let blocked = false;
+      request.onsuccess = () => {
+        const db = request.result;
+        // The open this request stood for already failed as blocked; a later attempt opens its own connection.
+        if (blocked) {
+          db.close();
+          return;
+        }
+        // Another tab of this origin opening a newer version waits for this connection: let it go, and open again on the
+        // next read or write (the newer version is that tab's to make).
+        db.onversionchange = () => {
+          db.close();
+          opened = undefined;
+        };
+        resolve(db);
+      };
+      // An older tab of this origin still holds the database open, so the upgrade waits for it. The app does not wait
+      // with it: this read or write fails (as a saved copy that cannot be read does), and the next one tries again.
+      request.onblocked = () => {
+        blocked = true;
+        reject(new Error("IndexedDB upgrade blocked by another tab"));
+      };
       request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));
     }).catch((error: unknown) => {
       // A failed open (private mode, quota) must not stay cached: the next call tries again.

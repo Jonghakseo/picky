@@ -54,6 +54,8 @@ export interface DemoOptions {
   sendOutcome?: "hold" | "refuse";
   /** true keeps every room's snapshot until `control.releaseSnapshots()` (a Mac that answers slowly). */
   holdSnapshots?: boolean;
+  /** true names no `toolHistory` in `welcome.features`, as a gateway from before it. */
+  oldGateway?: boolean;
 }
 
 /**
@@ -162,7 +164,8 @@ export class DemoTransport implements Transport {
         serverTime: new Date().toISOString(),
         // Any key will do: the demo never subscribes, it only lets the screens treat push as set up.
         vapidPublicKey: this.options.pushConfigured ? "BDemoKeyForScreenshotsOnly" : undefined,
-        features: ["main.new", "alarms", "push.mute", "diagnostics"],
+        // `oldGateway`: a gateway from before the tool history, which the room then leaves closed (the count grid stays).
+        features: this.options.oldGateway ? ["main.new", "alarms", "push.mute", "diagnostics"] : ["main.new", "alarms", "push.mute", "diagnostics", "toolHistory"],
       });
       this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: this.folders });
       this.emit({ type: "alarms", alarms: this.alarms });

@@ -237,7 +237,57 @@ export interface RemoteAlarm {
  * What this gateway can do beyond the first remote protocol, in `welcome.features`. A page shows the controls for a feature only
  * when its gateway names it, so a newer page on an older gateway (a version handover) offers nothing that would time out.
  */
-export type RemoteGatewayFeature = "main.new" | "alarms" | "push.mute" | "diagnostics";
+export type RemoteGatewayFeature = "main.new" | "alarms" | "push.mute" | "diagnostics" | "toolHistory";
+
+/**
+ * One call of a `session.toolHistory` answer: what the Mac's tool history list reads of a `PickyToolActivity`, with its
+ * previews cut to `REMOTE_LIMITS.toolHistoryPreviewChars`. A preview is the daemon's own short copy, never the call's full
+ * input or output (`session.toolDetail` reads those).
+ */
+export interface RemoteToolHistoryEntry {
+  toolCallId: string;
+  name: string;
+  status: "running" | "succeeded" | "failed";
+  argsPreview?: string;
+  /** The result preview, or for a finished call without one the activity's own preview (the Mac's fallback). */
+  resultPreview?: string;
+  /** A preview the gateway cut further, or one the daemon already marked as cut. */
+  previewTruncated?: true;
+  subagentAgents?: string[];
+  subagentAction?: string;
+  startedAt?: string;
+  endedAt?: string;
+  durationMs?: number;
+}
+
+/** The answer to `session.toolHistory`: the calls of the asked range in the order they ran, the newest kept when cut. */
+export interface RemoteToolHistory {
+  entries: RemoteToolHistoryEntry[];
+  /** Older calls of the range that did not fit (`REMOTE_LIMITS.toolHistoryEntries`, `toolHistoryBytes`). */
+  omitted?: number;
+  /** The Pickle's working folder, so the phone resolves a relative path the way the Mac's tool history does. */
+  cwd?: string;
+  /**
+   * The gateway does not hold all of this Pickle's calls: its snapshot left them out (a session too large for one frame,
+   * `app-session-snapshot-policy.ts`), and only calls that arrived one at a time since are held. `entries` has those; the
+   * phone says the earlier history (or, with none, the history) is on the Mac rather than that there is none.
+   */
+  toolsIncomplete?: true;
+}
+
+/**
+ * The answer to `session.toolDetail`: the daemon's `toolHistoryDetailResult` for one part of one call, as text only.
+ * `truncated` when the daemon has more pages or the gateway cut the text (`REMOTE_LIMITS.toolDetailChars`); the rest is
+ * read on the Mac. `pending` while a running call's part is not in the session file yet.
+ */
+export interface RemoteToolDetail {
+  status: "ready" | "pending" | "unavailable" | "sourceChanged" | "unsupported";
+  text?: string;
+  truncated?: true;
+  attachmentsOmitted?: true;
+  /** The daemon's code (`notPersisted`, `userBash`, ...), or the gateway's `noSessionFile`. */
+  reason?: string;
+}
 
 /** One kind of message the gateway sent: how many, and their size as JSON text before WebSocket compression. */
 export interface RemoteSentTally {
@@ -494,6 +544,14 @@ export const RemoteQuerySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session.commitDiff"), sessionId: IdSchema, hash: z.string().regex(/^[0-9a-f]{7,64}$/) }),
   /** The rows of the rewind sheet (the daemon's `rewindTargetsSnapshot`). */
   z.object({ type: z.literal("session.rewindTargets"), sessionId: IdSchema }),
+  /**
+   * The Pickle's tool calls that started in `[start, end)` (`PickyToolHistoryScope.dateRange`; an open end on either side),
+   * answered by the gateway from the projection it holds (`RemoteToolHistory`). Only when `welcome.features` names
+   * `toolHistory`.
+   */
+  z.object({ type: z.literal("session.toolHistory"), sessionId: IdSchema, start: z.string().max(64).optional(), end: z.string().max(64).optional() }),
+  /** One part of one call as the session file saved it, relayed to the owner as `getToolHistoryDetail` (`RemoteToolDetail`). */
+  z.object({ type: z.literal("session.toolDetail"), sessionId: IdSchema, toolCallId: IdSchema, part: z.enum(["arguments", "result"]) }),
   /**
    * Pi's composed autocomplete (paths, `@` file mentions, extension triggers) for the composer, relayed to the Pickle's own daemon
    * as `getAutocompleteCapabilities`, `autocompleteQuery` and `autocompleteApply`. They read the draft, never change the session.

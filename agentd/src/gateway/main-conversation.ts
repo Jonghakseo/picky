@@ -126,15 +126,16 @@ export class MainConversation {
     return this.messages.at(-1)?.createdAt;
   }
 
+  /** Moves whenever what `fileReferences` reads changes, so the file reference cache knows the room changed. */
+  fileReferenceVersion(): number {
+    return this.referenceVersion;
+  }
+
   /**
    * What the Picky room mentions, for the file API: link targets in the
    * replies and the images it read. Same rule as a Pickle room: the phone opens
    * a file only because the conversation already points at it.
    */
-  fileReferenceVersion(): number {
-    return this.referenceVersion;
-  }
-
   fileReferences(): FileReferenceSource {
     return {
       messages: this.messages.map((message) => ({

@@ -12,9 +12,13 @@
  * (`web/build.mjs`); the one the browser accepts goes out with `Vary:
  * Accept-Encoding`, because a phone's tunnel (Tailscale Serve) does not
  * compress for it. Files are read once per version (size and modification
- * time) and kept in memory: the bundle is about 1 MB with its copies.
+ * time) and kept in memory: the bundle is about 1 MB with its copies. A copy is
+ * used only after it decodes to the file's own bytes, so one left by another
+ * build, or one whose timestamps a copy or package step reordered, is never sent.
  */
 import { createHash } from "node:crypto";
+import { brotliDecompress, gunzip } from "node:zlib";
+import { promisify } from "node:util";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
@@ -105,10 +109,14 @@ interface CachedFile {
 }
 
 const CODING_SUFFIX: Record<ContentCoding, string> = { br: ".br", gzip: ".gz" };
+const DECODE: Record<ContentCoding, (body: Buffer) => Promise<Buffer>> = { br: promisify(brotliDecompress), gzip: promisify(gunzip) };
 
 export class StaticSite {
+  /** Least recently used first, so the cap drops what an older build left behind. */
   private readonly files = new Map<string, CachedFile>();
   private cachedBytes = 0;
+  /** Reads under way, so requests for the same file at once (a page and its service worker's precache) read it once. */
+  private readonly loading = new Map<string, Promise<CachedFile>>();
 
   constructor(private readonly webRoot: string) {}
 
@@ -158,25 +166,45 @@ export class StaticSite {
   /** The file and its compressed copies, from memory while its size and modification time stay the same. */
   private async load(path: string, size: number, mtimeMs: number): Promise<CachedFile> {
     const held = this.files.get(path);
-    if (held && held.size === size && held.mtimeMs === mtimeMs) return held;
+    if (held && held.size === size && held.mtimeMs === mtimeMs) {
+      this.files.delete(path);
+      this.files.set(path, held);
+      return held;
+    }
+    const key = `${path}\0${size}\0${mtimeMs}`;
+    let pending = this.loading.get(key);
+    if (!pending) {
+      pending = this.read(path, size, mtimeMs).finally(() => this.loading.delete(key));
+      this.loading.set(key, pending);
+    }
+    const file = await pending;
+    // Accounting after the read, against what the map holds now: another request may have stored this path meanwhile.
+    const current = this.files.get(path);
+    if (current === file) return file;
+    if (current) this.cachedBytes -= bytesOf(current);
+    this.files.delete(path);
+    const bytes = bytesOf(file);
+    if (bytes > MAX_CACHED_BYTES) return file;
+    while (this.cachedBytes + bytes > MAX_CACHED_BYTES && this.files.size > 0) {
+      const [oldestPath, oldest] = this.files.entries().next().value as [string, CachedFile];
+      this.files.delete(oldestPath);
+      this.cachedBytes -= bytesOf(oldest);
+    }
+    this.files.set(path, file);
+    this.cachedBytes += bytes;
+    return file;
+  }
 
+  private async read(path: string, size: number, mtimeMs: number): Promise<CachedFile> {
     const body = await readFile(path);
     const tag = createHash("sha256").update(body).digest("base64url").slice(0, 22);
     const file: CachedFile = { size, mtimeMs, identity: { body, etag: `"${tag}"` }, encoded: {} };
     for (const coding of ["br", "gzip"] as const) {
       const copyPath = `${path}${CODING_SUFFIX[coding]}`;
-      const copyStat = await stat(copyPath).catch(() => undefined);
-      // A copy older than its file was left by another build and holds other bytes.
-      if (!copyStat?.isFile() || copyStat.mtimeMs < mtimeMs) continue;
       const copy = await readFile(copyPath).catch(() => undefined);
-      if (copy) file.encoded[coding] = { body: copy, etag: `"${tag}-${coding}"` };
-    }
-
-    if (held) this.cachedBytes -= bytesOf(held);
-    this.files.delete(path);
-    if (this.cachedBytes + bytesOf(file) <= MAX_CACHED_BYTES) {
-      this.files.set(path, file);
-      this.cachedBytes += bytesOf(file);
+      if (!copy) continue;
+      const decoded = await DECODE[coding](copy).catch(() => undefined);
+      if (decoded?.equals(body)) file.encoded[coding] = { body: copy, etag: `"${tag}-${coding}"` };
     }
     return file;
   }

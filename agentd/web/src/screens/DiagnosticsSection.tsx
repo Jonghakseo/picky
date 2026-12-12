@@ -4,12 +4,14 @@
  * gateway's half is asked over the socket this page already holds, and the text leaves the phone only when pasted.
  */
 import { useSignal } from "@preact/signals";
+import { useRef } from "preact/hooks";
 import type { JSX } from "preact";
 import { formatDiagnostics, phoneDiagnostics } from "../app/diagnostics";
 import { t } from "../app/i18n";
 import type { AppStore } from "../app/store";
 import { useCopyFeedback } from "../room/copy";
 import type { RemoteGatewayDiagnostics } from "../../../src/remote/protocol";
+import { Spinner } from "../ui/icons";
 
 /** The gateway answers from memory; a socket that does not answer this fast is the thing being diagnosed. */
 const GATEWAY_WAIT_MS = 5_000;
@@ -28,10 +30,14 @@ export function DiagnosticsSection({ store, buildId }: { store: AppStore; buildI
   const text = useSignal<string | undefined>(undefined);
   const loading = useSignal(false);
   const { copied, copy } = useCopyFeedback();
+  /** Only the newest refresh writes: an older answer arriving late must not replace the text that gets copied. */
+  const latest = useRef(0);
 
   async function refresh(): Promise<void> {
+    const call = (latest.current += 1);
     loading.value = true;
     const gateway = await askGateway(store);
+    if (call !== latest.current) return;
     text.value = formatDiagnostics(phoneDiagnostics.report(), { buildId, at: new Date().toISOString(), gateway });
     loading.value = false;
   }
@@ -51,7 +57,14 @@ export function DiagnosticsSection({ store, buildId }: { store: AppStore; buildI
       {open.value ? (
         <div id="settings-diagnostics">
           <div class="settings-note">{t("remote.settings.diagnostics.note")}</div>
-          <pre class="settings-diagnostics" aria-busy={loading.value}>{text.value ?? ""}</pre>
+          {/* The gateway may take up to GATEWAY_WAIT_MS on the slow connection this screen is for. */}
+          {loading.value && !text.value ? (
+            <div class="settings-diagnostics is-loading" aria-busy="true">
+              <Spinner />
+            </div>
+          ) : (
+            <pre class="settings-diagnostics" aria-busy={loading.value}>{text.value ?? ""}</pre>
+          )}
           <div class="settings-diagnostics-actions">
             <button class="secondary-button" type="button" disabled={loading.value} onClick={() => void refresh()}>
               {t("remote.settings.diagnostics.refresh")}

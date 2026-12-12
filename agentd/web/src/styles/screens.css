@@ -210,6 +210,11 @@
   white-space: pre;
 }
 
+.settings-diagnostics.is-loading {
+  display: flex;
+  justify-content: center;
+}
+
 .settings-diagnostics-actions {
   display: flex;
   gap: var(--ds-space-2);

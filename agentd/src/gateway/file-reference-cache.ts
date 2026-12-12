@@ -22,6 +22,12 @@ import type { FileReferenceSource } from "./file-references.js";
 /** Rooms whose index is kept; a phone shows one room at a time, two in the wide layout. */
 export const FILE_REFERENCE_CACHE_ROOMS = 16;
 export const FILE_REFERENCE_INDEX_TTL_MS = 30_000;
+/**
+ * How long a request waits for its room's list. A reference on a network share that stopped answering can hold a
+ * `realpath` for minutes; the request is refused (404, reason `timeout`) instead of hanging, and the list is dropped so
+ * the next request starts again.
+ */
+export const FILE_REFERENCE_INDEX_WAIT_MS = 5_000;
 
 interface CachedIndex {
   version: string;
@@ -32,18 +38,21 @@ interface CachedIndex {
 export interface FileReferenceCacheOptions {
   now?: () => number;
   home?: string;
+  waitMs?: number;
 }
 
 export class FileReferenceCache {
   private readonly rooms = new Map<string, CachedIndex>();
   private readonly now: () => number;
   private readonly home: string;
+  private readonly waitMs: number;
   /** Indexes built, for tests and diagnostics. */
   builds = 0;
 
   constructor(options: FileReferenceCacheOptions = {}) {
     this.now = options.now ?? Date.now;
     this.home = options.home ?? homedir();
+    this.waitMs = options.waitMs ?? FILE_REFERENCE_INDEX_WAIT_MS;
   }
 
   /**
@@ -76,6 +85,19 @@ export class FileReferenceCache {
     this.rooms.delete(roomId);
     this.rooms.set(roomId, held);
     while (this.rooms.size > FILE_REFERENCE_CACHE_ROOMS) this.rooms.delete(this.rooms.keys().next().value as string);
-    return await (await held.index).resolve(requestedPath);
+    const entry = held;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const index = await Promise.race([
+      entry.index,
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), this.waitMs);
+        timer.unref?.();
+      }),
+    ]).finally(() => clearTimeout(timer));
+    if (!index) {
+      if (this.rooms.get(roomId) === entry) this.rooms.delete(roomId);
+      return { ok: false, reason: "timeout" };
+    }
+    return await index.resolve(requestedPath);
   }
 }

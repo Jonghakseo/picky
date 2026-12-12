@@ -128,7 +128,7 @@ describe("shell revalidation", () => {
     expect(decoded(changed)).toBe(next);
   });
 
-  it("ignores a copy older than its file, which another build left", async () => {
+  it("ignores a copy that does not decode to the file, which another build left", async () => {
     const fresh = `<!doctype html><title>rebuilt without copies</title>${" ".repeat(600)}`;
     await writeFile(join(webRoot, "index.html"), fresh);
     const later = new Date(Date.now() + 10_000);
@@ -136,6 +136,17 @@ describe("shell revalidation", () => {
     const response = await get("/", { "accept-encoding": "br, gzip" });
     expect(response.headers["content-encoding"]).toBeUndefined();
     expect(decoded(response)).toBe(fresh);
+  });
+});
+
+describe("requests at once", () => {
+  it("all get the file's bytes when they arrive together before it is cached", async () => {
+    const name = "assets/app-feedfacecafe.js";
+    const body = `console.log(${JSON.stringify("y".repeat(3_000))});`;
+    await writeWithCopies(join(webRoot, name), body);
+    const responses = await Promise.all(Array.from({ length: 8 }, (_, index) =>
+      get(`/${name}`, index % 2 === 0 ? { "accept-encoding": "br" } : {})));
+    for (const response of responses) expect(decoded(response)).toBe(body);
   });
 });
 

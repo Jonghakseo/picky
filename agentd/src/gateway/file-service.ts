@@ -25,7 +25,7 @@ export interface FileAccessContext {
 
 export type FileAccessResult =
   | { ok: true; path: string }
-  | { ok: false; reason: "unresolved" | "notReferenced" | "missing" };
+  | { ok: false; reason: "unresolved" | "notReferenced" | "missing" | "timeout" };
 
 export function expandHome(path: string, home: string): string {
   if (path === "~") return home;
@@ -71,20 +71,23 @@ export async function indexFileReferences({ session, home = homedir() }: FileAcc
   // A reference to a file that does not exist yet (a report the agent is about to write) is looked up again on a
   // miss, so a request after the file appears is not refused for as long as the index lives.
   let unresolved: string[] = [];
-  const realpaths = await Promise.all([...candidates].map(async (candidate) => [candidate, await realpath(candidate).catch(() => undefined)] as const));
-  for (const [candidate, real] of realpaths) {
-    if (real) resolvedTargets.add(real);
-    else unresolved.push(candidate);
-  }
-  // One look at a time, shared by requests that miss together.
-  let retrying: Promise<void> | undefined;
-  const retryUnresolved = (): Promise<void> => retrying ??= (async () => {
-    const retried = await Promise.all(unresolved.map(async (candidate) => [candidate, await realpath(candidate).catch(() => undefined)] as const));
-    unresolved = [];
-    for (const [candidate, real] of retried) {
+  // One `realpath` at a time, as `repository-folders.ts` checks folders: a path on a network share that stopped answering
+  // then holds one of Node's four file threads, not all of them (the audit log, devices, uploads and the web bundle share
+  // them). A local path resolves in microseconds, so a room's few hundred references cost little in a row.
+  const lookUp = async (paths: readonly string[]): Promise<void> => {
+    for (const candidate of paths) {
+      const real = await realpath(candidate).catch(() => undefined);
       if (real) resolvedTargets.add(real);
       else unresolved.push(candidate);
     }
+  };
+  await lookUp([...candidates]);
+  // One look at a time, shared by requests that miss together.
+  let retrying: Promise<void> | undefined;
+  const retryUnresolved = (): Promise<void> => retrying ??= (async () => {
+    const again = unresolved;
+    unresolved = [];
+    await lookUp(again);
   })().finally(() => {
     retrying = undefined;
   });

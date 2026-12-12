@@ -57,7 +57,10 @@ async function boot(): Promise<void> {
     const [{ DemoTransport }, scenarios] = await Promise.all([import("./demo/demo-transport"), import("./demo/scenario")]);
     const scenario = scenarios.readScenario(params.get("state"));
     platform = scenarios.scenarioPlatform(scenario, platform);
-    const store = new AppStore(new DemoTransport(scenarios.scenarioTransportOptions(scenario)));
+    const transport = new DemoTransport(scenarios.scenarioTransportOptions(scenario));
+    const store = new AppStore(transport);
+    // Demo builds only: the browser checks drive the fake Mac and read the store (web/tools/room-flow-check.mjs).
+    (globalThis as { __pickyDemo?: unknown }).__pickyDemo = { control: transport.control, store };
     store.pairing.value = scenarios.scenarioPairing(scenario);
     store.pairLockedUntil.value = scenarios.scenarioPairLockedUntil(scenario, Date.now());
     store.deviceOnline.value = scenarios.scenarioDeviceOnline(scenario);

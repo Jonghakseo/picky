@@ -730,3 +730,113 @@
   align-self: center;
   color: var(--ds-color-text-tertiary);
 }
+
+/* ---- search and the "needs answer" chip (phone only; app/room-filter.ts) ----
+ * The field reads as the Mac's search fields (Hub meetings, Vault): a filled
+ * rounded box, a magnifying glass, a clear button once something is typed. */
+.list-search {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-3);
+}
+
+.list-search-field {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 40px;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface2);
+  color: var(--ds-color-text-tertiary);
+}
+
+.list-search-icon {
+  position: absolute;
+  left: var(--ds-space-3);
+  pointer-events: none;
+}
+
+.list-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--ds-space-2) 0 calc(var(--ds-space-3) + 14px + var(--ds-space-2));
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--ds-color-text-primary);
+  font: var(--hud-type-body);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.list-search-input::placeholder {
+  color: var(--ds-color-text-tertiary);
+}
+
+.list-search-input:focus-visible {
+  outline: 2px solid var(--ds-color-accent);
+  outline-offset: -1px;
+}
+
+/* The field draws its own clear button. */
+.list-search-input::-webkit-search-cancel-button,
+.list-search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.list-search-clear {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ds-color-text-tertiary);
+}
+
+.list-chip {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-1);
+  height: 32px;
+  padding: 0 var(--ds-space-3);
+  border-radius: var(--ds-radius-pill);
+  box-shadow: inset 0 0 0 1px var(--ds-color-border-subtle);
+  font: var(--hud-type-status-semibold);
+  color: var(--ds-color-warning-text);
+}
+
+.list-chip::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 100%;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+.list-chip[aria-pressed="true"] {
+  box-shadow: none;
+  background: color-mix(in srgb, var(--ds-color-warning) 18%, transparent);
+}
+
+.list-chip-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* An archived room among search results. */
+.row-archived {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-tertiary);
+}

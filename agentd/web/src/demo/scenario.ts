@@ -16,9 +16,18 @@ export type DemoScenario =
   /** Push set up on the Mac and this browser able to receive it, notifications not on yet. */
   | "pushPrompt"
   /** An alarm ringing on the Mac, and one Pickle's notifications off on this phone. */
-  | "alarm";
+  | "alarm"
+  /** A moment after the page opens, another Pickle starts waiting for an answer (the in-app notice). */
+  | "attention"
+  /** The Mac never answers a send, so its "sending" bubble stays; and a send the Mac refuses. */
+  | "sending" | "sendFailed"
+  /** Every room's snapshot waits for the browser check to release it (a cold start that shows the saved copy first). */
+  | "slowSnapshots";
 
-const SCENARIOS = new Set<string>(["unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "pushPrompt", "alarm"]);
+const SCENARIOS = new Set<string>([
+  "unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "pushPrompt", "alarm",
+  "attention", "sending", "sendFailed", "slowSnapshots",
+]);
 
 export function readScenario(value: string | null): DemoScenario | undefined {
   return value && SCENARIOS.has(value) ? (value as DemoScenario) : undefined;
@@ -35,6 +44,9 @@ export function scenarioTransportOptions(scenario: DemoScenario | undefined): De
     // `ios` too: the Home Screen card shows only where push is set up on the Mac.
     pushConfigured: scenario === "pushPrompt" || scenario === "ios",
     alarmRinging: scenario === "alarm",
+    startsWaitingLater: scenario === "attention",
+    holdSnapshots: scenario === "slowSnapshots",
+    ...(scenario === "sending" ? { sendOutcome: "hold" as const } : scenario === "sendFailed" ? { sendOutcome: "refuse" as const } : {}),
   };
 }
 

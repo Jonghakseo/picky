@@ -39,10 +39,12 @@ textarea.composer-editor {
 }
 
 /* Single-line fields, each from its own HUD size: pairing code and device name,
- * rename, question answers and the send-time picker, model search. */
+ * rename, question answers and the send-time picker, the room list's search,
+ * model search. */
 .text-field,
 .rename-input,
-.q-field {
+.q-field,
+.list-search-input {
   font-size: max(var(--entry-min-font-size), var(--hud-size-body));
 }
 

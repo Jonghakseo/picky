@@ -19,6 +19,7 @@ import { ArchiveUndoToast } from "./ArchiveUndoToast";
 import { FilePreviewScreen } from "./FilePreviewScreen";
 import { InstallScreen } from "./InstallScreen";
 import { PairScreen } from "./PairScreen";
+import { RoomAttentionNotice } from "./RoomAttentionNotice";
 import { RoomListScreen, roomTimeLabels } from "./RoomListScreen";
 import { RoomScreen } from "./RoomScreen";
 import { SettingsScreen } from "./SettingsScreen";
@@ -121,6 +122,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
         <main class="app-main">{renderRoute()}</main>
       )}
       <ArchiveUndoToast store={store} />
+      <RoomAttentionNotice store={store} openRoomId={location.route.name === "room" ? location.route.roomId : undefined} wide={wide} />
     </>
   );
 

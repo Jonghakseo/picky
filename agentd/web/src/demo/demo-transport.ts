@@ -47,7 +47,34 @@ export interface DemoOptions {
   pushConfigured?: boolean;
   /** true has an alarm ringing on the Mac and one Pickle's notifications off on this phone. */
   alarmRinging?: boolean;
+  /** true has `DEMO_LATE_WAITING_ROOM` start waiting for an answer a moment after the page opens. */
+  startsWaitingLater?: boolean;
+  /** `hold`: a send never gets an answer (it stays "sending"); `refuse`: the Mac refuses it. Default: the Mac takes it. */
+  sendOutcome?: "hold" | "refuse";
+  /** true keeps every room's snapshot until `control.releaseSnapshots()` (a Mac that answers slowly). */
+  holdSnapshots?: boolean;
 }
+
+/**
+ * What the browser checks (web/tools/room-flow-check.mjs) drive through `globalThis.__pickyDemo`: things a real Mac does
+ * on its own time, which a demo would otherwise do at once.
+ */
+export interface DemoControl {
+  /** The session the demo Mac holds now, as a copy (what a phone saved earlier, for a cold start). */
+  sessionCopy(roomId: string): PickyAgentSession | undefined;
+  /** A reply the Mac journals while the phone has the room closed: no frame goes out, the next snapshot has it. */
+  appendQuietReply(roomId: string, id: string, text: string): void;
+  /** Rooms opened from now on get their snapshot only on `releaseSnapshots`. */
+  holdSnapshots(): void;
+  releaseSnapshots(): void;
+  /** Sends from now on wait for `settleSends`. */
+  holdSends(): void;
+  settleSends(ok: boolean): void;
+}
+
+/** The Pickle the `attention` scenario turns to "waiting for your answer". */
+const DEMO_LATE_WAITING_ROOM = "s-docs";
+const DEMO_LATE_WAITING_DELAY_MS = 900;
 
 /** The alarm the `alarm` scenario rings. */
 const DEMO_ALARM = { id: "demo-alarm", label: "회의", message: "3시 디자인 리뷰에 들어가기", firedAt: new Date().toISOString() };
@@ -68,12 +95,48 @@ export class DemoTransport implements Transport {
   private readonly imageUrls = new Map<string, string>();
 
   private alarms: typeof DEMO_ALARM[] = [];
+  private snapshotsHeld = false;
+  private readonly heldSnapshots = new Set<string>();
+  private sendsHeld = false;
+  private readonly heldSends: Array<{ commandId: string; command: RemoteCommand }> = [];
+
+  readonly control: DemoControl = {
+    sessionCopy: (roomId) => {
+      const session = this.sessions.get(roomId);
+      return session ? structuredClone(session) : undefined;
+    },
+    appendQuietReply: (roomId, id, text) => {
+      const session = this.sessions.get(roomId);
+      if (!session) return;
+      session.messages = [...(session.messages ?? []), { id, kind: "agent_text", text, createdAt: new Date().toISOString() }];
+      this.revisions.set(roomId, (this.revisions.get(roomId) ?? session.revision ?? 1) + 1);
+    },
+    holdSnapshots: () => {
+      this.snapshotsHeld = true;
+    },
+    releaseSnapshots: () => {
+      this.snapshotsHeld = false;
+      for (const roomId of this.heldSnapshots) this.sendRoomState(roomId);
+      this.heldSnapshots.clear();
+    },
+    holdSends: () => {
+      this.sendsHeld = true;
+    },
+    settleSends: (ok) => {
+      this.sendsHeld = false;
+      for (const { commandId, command } of this.heldSends.splice(0)) {
+        if (ok) this.runCommand(commandId, command);
+        else this.emit({ type: "command.result", commandId, ok: false, error: { code: "rejected", message: "demo", reason: "runtimeUnavailable" } });
+      }
+    },
+  };
   private readonly muted = new Set<string>();
 
   /** The New Pickle sheet's folders; pinning moves one between the lists, as the Host does. */
   private folders: RemoteFolders = demoFolders;
 
   constructor(private readonly options: DemoOptions = {}) {
+    this.snapshotsHeld = options.holdSnapshots === true;
     const rooms = demoRooms();
     this.rooms = options.noPickles ? rooms.filter((room) => room.id === MAIN_ROOM_ID) : rooms;
     if (options.alarmRinging) {
@@ -102,6 +165,12 @@ export class DemoTransport implements Transport {
       this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: this.folders });
       this.emit({ type: "alarms", alarms: this.alarms });
       this.emit({ type: "push.muted", roomIds: [...this.muted] });
+      if (this.options.startsWaitingLater) {
+        this.later(
+          () => this.patchRoom(DEMO_LATE_WAITING_ROOM, { status: "waiting_for_input", pendingQuestion: true, unread: true, preview: "배포 전에 확인할 게 있어요. 계속할까요?" }),
+          DEMO_LATE_WAITING_DELAY_MS,
+        );
+      }
       if (this.options.dropSocket) {
         handlers.status("offline");
         handlers.status("connecting");
@@ -120,12 +189,19 @@ export class DemoTransport implements Transport {
       case "room.open":
         // The gateway clears unread for a room a phone is looking at.
         this.later(() => this.patchRoom(message.roomId, { unread: false }), 0);
-        this.later(() => this.sendRoomState(message.roomId), 0);
+        this.later(() => {
+          if (this.snapshotsHeld) this.heldSnapshots.add(message.roomId);
+          else this.sendRoomState(message.roomId);
+        }, 0);
         break;
       case "room.resync":
         this.later(() => this.sendRoomState(message.roomId), 0);
         break;
       case "command":
+        if (this.sendsHeld && (message.command.type === "session.send" || message.command.type === "main.send")) {
+          this.heldSends.push({ commandId: message.commandId, command: message.command });
+          break;
+        }
         this.later(() => this.runCommand(message.commandId, message.command), 120);
         break;
       case "query": {
@@ -273,6 +349,13 @@ export class DemoTransport implements Transport {
   }
 
   private runCommand(commandId: string, command: RemoteCommand): void {
+    if (command.type === "session.send" || command.type === "main.send") {
+      if (this.options.sendOutcome === "hold") return;
+      if (this.options.sendOutcome === "refuse") {
+        this.emit({ type: "command.result", commandId, ok: false, error: { code: "rejected", message: "demo", reason: "runtimeUnavailable" } });
+        return;
+      }
+    }
     switch (command.type) {
       case "session.send":
         this.appendUserMessage(command.sessionId, command.text);

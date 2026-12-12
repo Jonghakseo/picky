@@ -60,6 +60,17 @@ export interface RoomViewModel {
   pushMuted?: boolean;
   /** The Picky room's menu offers "New conversation": the gateway takes `main.new`. */
   newConversation?: boolean;
+  /**
+   * Other rooms that are unread or wait for an answer (app/room-attention.ts), beside the back button. Missing where the
+   * room has no back button (the wide layout) or no room list (the gallery).
+   */
+  otherRoomsAttention?: number;
+  /**
+   * False while the room shows what the phone held from before this opening (a saved copy, or the session as it was
+   * when the room was last closed) and the Mac's current snapshot has not arrived. The reading position waits for it.
+   * Missing means current.
+   */
+  live?: boolean;
 }
 
 export interface RoomActions {
@@ -91,6 +102,12 @@ export interface RoomActions {
   offerArchiveUndo?(sessionId: string, title: string): void;
   /** Turns this device's pushes for the room off or on. */
   setPushMuted?(muted: boolean): Promise<RoomCommandResult>;
+  /**
+   * This device's reading position in a Pickle room (room/policy/read-position.ts): the message id last on screen with
+   * the end in view. Missing where nothing is stored, as in the gallery; the room then opens at its end.
+   */
+  loadReadPosition?(): string | undefined;
+  saveReadPosition?(messageId: string): void;
   /** Per-room draft that survives navigation and reloads. */
   loadDraft(): string;
   saveDraft(text: string): void;

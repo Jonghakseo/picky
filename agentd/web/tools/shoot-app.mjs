@@ -145,6 +145,8 @@ const SHOTS = [
     steps: [{ wait: 300 }, { type: [".composer-editor", "보관 정책은 그대로 두고\n오래된 항목만 먼저 정리해 줘\n끝나면 요약해 줘"] }, { wait: 200 }],
   },
   { name: "room-code-block", url: "/room/s-archive?demo=1", steps: [{ wait: 300 }, { scrollTo: ".md pre" }] },
+  // On a touch screen the code block's bar is the copy button's 44pt target; the code below it is not.
+  { name: "room-code-block-touch", url: "/room/s-archive?demo=1", touch: true, steps: [{ wait: 300 }, { scrollTo: ".md pre" }] },
   { name: "room-mermaid-fallback", url: "/room/s-i18n?demo=1", steps: [{ wait: 600 }] },
   { name: "room-list-push-prompt", url: "/?demo=1&state=pushPrompt" },
   { name: "room-list-install-prompt", url: "/?demo=1&state=ios" },
@@ -160,6 +162,30 @@ const SHOTS = [
   // An alarm ringing on the Mac on top of the list, and a Pickle whose notifications are off on this phone.
   { name: "room-list-alarm", url: "/?demo=1&state=alarm" },
   { name: "room-list-alarm-desktop", url: "/?demo=1&state=alarm", viewport: { width: 1280, height: 720, mobile: false, scale: 1 } },
+  // Room navigation (app/room-attention.ts, app/room-filter.ts, room/policy/pending-send.ts): the other rooms' unread count
+  // by the back button, the notice when another Pickle starts waiting, search with an archived result, no result, the
+  // "needs answer" chip, a send on its way and one the Mac refused, and the wide layout's list column searching.
+  { name: "room-back-count", url: "/room/s-archive?demo=1", steps: [{ wait: 300 }] },
+  { name: "room-attention-notice", url: "/room/s-archive?demo=1&state=attention", steps: [{ wait: 1300 }] },
+  { name: "room-list-search", url: "/?demo=1", steps: [{ type: [".list-search-input", "정리"] }, { wait: 200 }] },
+  { name: "room-list-search-empty", url: "/?demo=1", steps: [{ type: [".list-search-input", "없는 피클"] }, { wait: 200 }] },
+  { name: "room-list-needs-answer", url: "/?demo=1", steps: [{ click: ".list-chip" }, { wait: 200 }] },
+  {
+    name: "room-sending",
+    url: "/room/s-release?demo=1&state=sending",
+    steps: [{ wait: 300 }, { type: [".composer-editor", "체크리스트도 같이 갱신해 줘"] }, { click: ".send-main" }, { wait: 300 }],
+  },
+  {
+    name: "room-send-failed",
+    url: "/room/s-release?demo=1&state=sendFailed",
+    steps: [{ wait: 300 }, { type: [".composer-editor", "체크리스트도 같이 갱신해 줘"] }, { click: ".send-main" }, { wait: 500 }],
+  },
+  {
+    name: "room-list-search-desktop",
+    url: "/room/s-release?demo=1",
+    viewport: { width: 1280, height: 720, mobile: false, scale: 1 },
+    steps: [{ wait: 300 }, { type: [".list-search-input", "정리"] }, { wait: 200 }],
+  },
 ];
 
 const PHONE = { width: 390, height: 844, mobile: true, scale: 2 };
@@ -331,6 +357,8 @@ async function main() {
         screenWidth: viewport.width,
         screenHeight: viewport.height,
       });
+      // `touch: true` makes the page a touch screen (`pointer: coarse`), for rules that only a finger gets.
+      await tab.send("Emulation.setTouchEmulationEnabled", { enabled: shot.touch === true, maxTouchPoints: shot.touch === true ? 5 : 1 });
       for (const theme of ["light", "dark"]) {
         const url = `http://127.0.0.1:${port}${shot.url}${shot.url.includes("?") ? "&" : "?"}theme=${theme}`;
         await tab.send("Page.navigate", { url });

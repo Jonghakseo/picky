@@ -11,6 +11,9 @@
  * parent's ::after) passes every screenshot review but swallows real taps;
  * programmatic `element.click()` in other tools never notices it.
  *
+ * Code blocks get the same check at the right end of their first line, which the
+ * copy button above them once covered.
+ *
  * Exits 1 and lists every covered control when one is found. Chrome runs with
  * a throwaway profile and is killed by pid.
  */
@@ -26,7 +29,11 @@ const webDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const siteDir = join(tmpdir(), "picky-web-hittest");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-/** Screens to check. Sheets and menus are covered by their own screens, not underneath: `{ url, click }` opens one first. */
+/**
+ * Screens to check. Sheets and menus are covered by their own screens, not underneath: `{ url, click }` opens one first,
+ * `type: [selector, text]` fills a field, `wait` gives a timed state (a demo notice) time to show, and `scope` checks only
+ * the controls inside one element that covers the screen on purpose.
+ */
 const PAGES = [
   // The New Pickle sheet: group choices, and each folder's create, worktree and pin buttons.
   { url: "/?demo=1", click: ".app-topbar .list-new" },
@@ -46,6 +53,13 @@ const PAGES = [
   "/room/main?demo=1",
   // A diagram the phone cannot draw: its source block and copy button.
   "/room/s-i18n?demo=1",
+  // Room navigation: the search field with its clear button and the "needs answer" chip, and the notice another room's
+  // question puts above an open room.
+  { url: "/?demo=1", type: [".list-search-input", "정리"] },
+  // The notice floats over the room on purpose, like the archive undo toast: only its own controls are checked.
+  { url: "/room/s-archive?demo=1&state=attention", wait: 1300, scope: ".attention-notice" },
+  // A touch screen (`pointer: coarse`): the code block's bar is the copy button's 44pt target, and the code below is free.
+  { url: "/room/s-archive?demo=1", touch: true },
 ];
 
 const MIME = {
@@ -59,14 +73,14 @@ const MIME = {
 };
 
 /** Runs in the page: returns the controls whose center is covered by something else. */
-const PROBE = `(() => {
+const probe = (scopeSelector) => `(() => {
   const describe = (el) => {
     if (!el) return "nothing";
     const cls = typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).join(".") : "";
     return el.tagName.toLowerCase() + cls;
   };
   // With a sheet open only its own controls count: the screen underneath is covered on purpose.
-  const scope = document.querySelector('[role="dialog"]') ?? document;
+  const scope = ${scopeSelector ? `document.querySelector(${JSON.stringify(scopeSelector)})` : "null"} ?? document.querySelector('[role="dialog"]') ?? document;
   const controls = scope.querySelectorAll('button, a[href], input:not([type="hidden"]), textarea, select, [role="button"]');
   const covered = [];
   let checked = 0;
@@ -83,6 +97,19 @@ const PROBE = `(() => {
     const hit = document.elementFromPoint(x, y);
     if (hit && (hit === el || el.contains(hit))) continue;
     covered.push({ control: describe(el), label: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 40), coveredBy: describe(hit) });
+  }
+  // Code blocks: the first line's right end is text to select and the place a finger swipes a long line sideways.
+  // The copy button's target sits just above it and must not reach over it.
+  for (const pre of scope.querySelectorAll(".md pre")) {
+    const rect = pre.getBoundingClientRect();
+    if (rect.width < 24 || rect.height < 16) continue;
+    const x = rect.right - 8;
+    const y = rect.top + 8;
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+    checked += 1;
+    const hit = document.elementFromPoint(x, y);
+    if (hit && (hit === pre || pre.contains(hit))) continue;
+    covered.push({ control: "pre (first line, right end)", label: (pre.textContent || "").trim().slice(0, 40), coveredBy: describe(hit) });
   }
   return { checked, covered };
 })()`;
@@ -160,17 +187,40 @@ async function main() {
     await tab.send("Page.enable");
     await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenWidth: 390, screenHeight: 844 });
     for (const entry of PAGES) {
-      const { url: page, click } = typeof entry === "string" ? { url: entry } : entry;
+      const { url: page, click, type, wait, scope, touch = false } = typeof entry === "string" ? { url: entry } : entry;
+      await tab.send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
       await tab.send("Page.navigate", { url: `http://127.0.0.1:${port}${page}` });
       await sleep(800);
+      if (touch) {
+        // The touch rules must really apply, or this entry checks the mouse layout a second time.
+        const coarse = await tab.send("Runtime.evaluate", {
+          expression: `({ coarse: matchMedia("(pointer: coarse)").matches, copy: [...document.querySelectorAll(".md-code-copy")].map((el) => Math.round(el.getBoundingClientRect().height)) })`,
+          returnByValue: true,
+        });
+        const { coarse: isCoarse, copy } = coarse.result.value;
+        const ok = isCoarse && copy.length > 0 && copy.every((height) => height >= 44);
+        if (!ok) failures += 1;
+        console.log(`${ok ? "ok  " : "FAIL"} ${page} as a touch screen: pointer coarse ${isCoarse}, copy button heights ${copy.join(", ")}`);
+      }
       if (click) {
         await tab.send("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(click)})?.click()` });
         await sleep(400);
       }
-      const result = await tab.send("Runtime.evaluate", { expression: PROBE, returnByValue: true });
+      if (type) {
+        const [selector, text] = type;
+        // Preact listens for input events: set the value natively and dispatch one.
+        await tab.send("Runtime.evaluate", {
+          expression: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return;
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${JSON.stringify(text)});
+            el.dispatchEvent(new Event("input", { bubbles: true })); })()`,
+        });
+        await sleep(300);
+      }
+      if (wait) await sleep(wait);
+      const result = await tab.send("Runtime.evaluate", { expression: probe(scope), returnByValue: true });
       const { checked, covered } = result.result.value;
       failures += covered.length;
-      console.log(`${covered.length === 0 ? "ok  " : "FAIL"} ${page}${click ? ` after ${click}` : ""}  (${checked} controls)`);
+      console.log(`${covered.length === 0 ? "ok  " : "FAIL"} ${page}${touch ? " (touch)" : ""}${click ? ` after ${click}` : ""}${type ? ` typing in ${type[0]}` : ""}  (${checked} controls)`);
       for (const item of covered) console.log(`     ${item.control} "${item.label}" is covered by ${item.coveredBy}`);
     }
   } finally {

@@ -369,7 +369,7 @@ Hub는 Hub 색만 쓰고(12.10절 2단계), Hub의 글자는 Hub의 모든 표�
 
 - 토큰 표는 기록한 팔레트에서 생성했다. 따라가는 토큰(`diff*`, `dockShellScrim`)은 기록값이 기준 색에 불투명도를 곱한 값과 같은지 생성할 때 확인했다.
 - `PickyHubWindowChrome.backgroundColor()`는 `hub.canvas`의 복사본이었다. 토큰을 읽게 하고, 창이 배경색을 다시 받도록 테마 변경 알림에 다시 넣는다.
-- `docs/prototypes/picky-remote-pwa/tools/extract-tokens.py`는 `DesignSystem.swift`의 색 리터럴을 읽었다. `.themed(.token)`을 만나면 `PickyColorToken.swift`의 표에서 값을 찾게 했고, 생성 결과가 변경 전과 한 글자도 다르지 않은 것을 확인했다.
+- 웹 토큰 추출기(지금은 `agentd/web/tools/extract-tokens.py`)는 `DesignSystem.swift`의 색 리터럴을 읽었다. `.themed(.token)`을 만나면 `PickyColorToken.swift`의 표에서 값을 찾게 했고, 생성 결과가 변경 전과 한 글자도 다르지 않은 것을 확인했다.
 - 앱은 시작할 때 저장된 테마를 첫 창이 뜨기 전에 적용한다. 테스트 호스트는 적용하지 않는다. 이 Mac에 저장된 테마가 테스트의 기본 모습 판정을 흔들지 않게 하려는 것이다.
 
 ## 11. 독립 검토와 반영 (2026-11-15)

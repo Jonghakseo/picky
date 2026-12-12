@@ -6,13 +6,14 @@
 
 ## 구성
 
+시안은 폰 웹 앱의 토큰 파일 `agentd/web/src/styles/tokens.css`를 그대로 링크한다. 이 파일은 `python3 agentd/web/tools/extract-tokens.py`가 Swift 디자인 토큰에서 생성하므로, 시안도 언제나 지금의 Mac 값으로 보인다.
+
 | 파일 | 내용 |
 |---|---|
 | `index.html` | 검수 보드. 파트별 시안(390pt)과 HUD 렌더 갤러리 이미지를 나란히 놓고, 라이트/다크를 함께 바꾼다 |
 | `chat-bubbles`, `presence-and-activity`, `question`, `composer`, `header` | HUD에서 옮긴 파트. 각각 `.html`과 `.css` |
 | `room-list` | 새 디자인인 방 목록 |
 | `room-list-groups` | 방 목록 개정안: 맥 Dock 순서 고정, 접는 그룹 섹션(접힘·펼침 같은 얇은 헤더), 상대 시각. 운영 PWA에 반영됨 |
-| `tokens.css` | `Picky/DesignSystem.swift`와 `Picky/HUD/PickyHUDTypography.swift`에서 생성한 토큰. 손으로 고치지 않는다 |
 | `base.css`, `theme.js` | 페이지 틀. `?theme=light\|dark`, `?scale=1.3`(앱 글꼴 배율)을 처리한다 |
 | `strings.ko.json`, `strings.en.json` | 시안이 쓰는 문구를 `Picky/Resources/Localizable.xcstrings`에서 뽑은 것 |
 | `new-strings.md` | 아직 카탈로그에 없는 문구. UX writing 검수 대상 |
@@ -21,8 +22,6 @@
 ## 명령
 
 ```bash
-python3 tools/extract-tokens.py          # tokens.css 다시 생성
-python3 tools/extract-tokens.py --check  # Swift 토큰과 어긋나면 실패
 python3 tools/l10n.py check              # 화면 문구가 카탈로그 값과 같은지, 새 키가 new-strings.md에 있는지 확인
 python3 tools/l10n.py extract            # strings.*.json 다시 생성
 python3 tools/l10n.py find '<문구 또는 키>'
@@ -48,6 +47,6 @@ HUD 기준 이미지는 저장소에 넣지 않는다. 보드 오른쪽을 채�
 
 ## 규칙
 
-- 색, 간격, 반경, 글꼴은 `tokens.css` 변수만 쓴다. 16진 색상값을 직접 쓰지 않는다.
+- 색, 간격, 반경, 글꼴은 웹 앱 `tokens.css`의 변수만 쓴다. 16진 색상값을 직접 쓰지 않는다.
 - 사용자 문구는 `data-l10n="키"`를 달고 카탈로그의 한국어 값을 그대로 쓴다. 새 문구는 `data-l10n-new`로 표시하고 `new-strings.md`에 모은다.
 - 스크립트는 별도 파일로 두고 인라인 스크립트를 쓰지 않는다. 구현 단계의 CSP 규칙과 맞추기 위해서다.

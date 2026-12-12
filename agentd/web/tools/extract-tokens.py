@@ -1,35 +1,45 @@
 #!/usr/bin/env python3
-"""Generate tokens.css for the remote PWA prototypes from the HUD design system.
+"""Generate the phone web app's tokens.css from the Mac app's design system.
 
 The HUD is the visual source of truth, so this script only reads Swift sources:
 
-  Picky/DesignSystem.swift            DS.Colors, GroupAccent, Integration, Spacing,
-                                      CornerRadius, Elevation, Animation, StateLayer
-  Picky/Theme/PickyColorToken.swift   the values of the themable colors, which DesignSystem.swift
+  Picky/DesignSystem.swift            DS.Colors (and its component enums), GroupAccent, Syntax,
+                                      Integration, Spacing, CornerRadius, Elevation, Animation, StateLayer
+  Picky/Theme/PickyColorToken.swift   the default values of the themable colors, which DesignSystem.swift
                                       reads from the live theme (`.themed(.token)`)
   Picky/HUD/PickyHUDTypography.swift  text sizes and text roles
 
-Usage:
-  python3 tools/extract-tokens.py           write tokens.css
-  python3 tools/extract-tokens.py --check   exit 1 when tokens.css differs from the sources
+and writes agentd/web/src/styles/tokens.css. Phone-only adjustments do not go in that file: they are a
+layer imported after it (see agentd/web/src/main.tsx).
 
-Anything the evaluator cannot read is reported on stderr instead of guessed.
+Usage (from the repository root):
+  python3 agentd/web/tools/extract-tokens.py           write tokens.css
+  python3 agentd/web/tools/extract-tokens.py --check   exit 1 when tokens.css differs from the sources
+
+Every `static` the sources declare in those enums becomes a CSS custom property or is listed in EXCLUDED
+with a reason. Anything the evaluator cannot read fails both modes instead of being skipped or guessed.
 """
 
 from __future__ import annotations
 
 import argparse
+import difflib
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-PROTO = Path(__file__).resolve().parent.parent
-REPO = PROTO.parents[2]
+REPO = Path(__file__).resolve().parents[3]
 DESIGN_SYSTEM = REPO / "Picky/DesignSystem.swift"
 THEME_TOKENS = REPO / "Picky/Theme/PickyColorToken.swift"
 TYPOGRAPHY = REPO / "Picky/HUD/PickyHUDTypography.swift"
-OUTPUT = PROTO / "tokens.css"
+OUTPUT = REPO / "agentd/web/src/styles/tokens.css"
+SCRIPT = "agentd/web/tools/extract-tokens.py"
+
+# Swift tokens left out of tokens.css on purpose, by their path under `DS` or `PickyHUDTypography`
+# ("Colors.overlayCursorBlue"), each with the reason. An entry the sources no longer declare fails the run,
+# so this list cannot outlive the token it names.
+EXCLUDED: dict[str, str] = {}
 
 WEIGHTS = {
     "ultraLight": 100, "thin": 200, "light": 300, "regular": 400, "medium": 500,
@@ -43,11 +53,19 @@ FAMILIES = {
 }
 SYSTEM_COLORS = {"white": (255, 255, 255, 1.0), "black": (0, 0, 0, 1.0), "clear": (0, 0, 0, 0.0)}
 
-warnings: list[str] = []
+problems: list[str] = []
+excluded_seen: set[str] = set()
 
 
-def warn(message: str) -> None:
-    warnings.append(message)
+def problem(message: str) -> None:
+    problems.append(message)
+
+
+def is_excluded(key: str) -> bool:
+    if key in EXCLUDED:
+        excluded_seen.add(key)
+        return True
+    return False
 
 
 def kebab(name: str) -> str:
@@ -78,12 +96,17 @@ def strip_comments(source: str) -> str:
 class Statement:
     path: tuple[str, ...]
     name: str
+    type: str | None
     expr: str
     line: int
 
+    @property
+    def key(self) -> str:
+        return ".".join((*self.path[1:], self.name))
+
 
 def iter_statements(source: str) -> list[Statement]:
-    """Collect `static let NAME = EXPR` and `static var NAME: T { EXPR }` with their enum path."""
+    """Collect `static let NAME[: T] = EXPR` and `static var NAME: T { EXPR }` with their enum path."""
     lines = strip_comments(source).splitlines()
     statements: list[Statement] = []
     enum_stack: list[tuple[str, int]] = []  # (enum name, brace depth inside the enum)
@@ -92,19 +115,19 @@ def iter_statements(source: str) -> list[Statement]:
     while i < len(lines):
         line = lines[i]
         enum_match = re.match(r"\s*(?:private\s+|fileprivate\s+)?enum\s+(\w+)\b[^{]*\{", line)
-        let_match = re.match(r"\s*(?:private\s+)?static\s+let\s+(\w+)\s*(?::\s*[\w.]+)?\s*=\s*(.*)$", line)
-        var_match = re.match(r"\s*(?:private\s+)?static\s+var\s+(\w+)\s*:\s*[\w.]+\s*\{(.*)$", line)
+        let_match = re.match(r"\s*(?:private\s+)?static\s+let\s+(\w+)\s*(?::\s*([\w.]+))?\s*=\s*(.*)$", line)
+        var_match = re.match(r"\s*(?:private\s+)?static\s+var\s+(\w+)\s*:\s*([\w.]+)\s*\{(.*)$", line)
         path = tuple(name for name, _ in enum_stack)
         if let_match:
-            expr = let_match.group(2)
+            expr = let_match.group(3)
             start = i
             while expr.count("(") > expr.count(")") and i + 1 < len(lines):
                 i += 1
                 expr += " " + lines[i].strip()
-            statements.append(Statement(path, let_match.group(1), expr.strip(), start + 1))
+            statements.append(Statement(path, let_match.group(1), let_match.group(2), expr.strip(), start + 1))
             depth += expr.count("{") - expr.count("}")
         elif var_match:
-            body = var_match.group(2)
+            body = var_match.group(3)
             start = i
             balance = 1 + body.count("{") - body.count("}")
             while balance > 0 and i + 1 < len(lines):
@@ -114,7 +137,7 @@ def iter_statements(source: str) -> list[Statement]:
             body = body.strip()
             if body.endswith("}"):
                 body = body[:-1].strip()
-            statements.append(Statement(path, var_match.group(1), body, start + 1))
+            statements.append(Statement(path, var_match.group(1), var_match.group(2), body, start + 1))
         else:
             if enum_match:
                 depth += 1
@@ -134,10 +157,13 @@ def iter_statements(source: str) -> list[Statement]:
 # ---------------------------------------------------------------- colors
 
 RGBA = tuple  # (r, g, b, a)
+Pair = tuple  # (light RGBA, dark RGBA)
 
 
-def theme_defaults(source: str) -> dict[str, tuple[RGBA, RGBA]]:
-    """What each themable token draws without a theme, by Swift case name: the rows of `PickyColorToken.definitions`."""
+def theme_defaults(source: str) -> dict[str, Pair]:
+    """What each themable token draws without a theme, by Swift case name: the rows of
+    `PickyColorToken.definitions`. A row is `.fixed(light:dark:[lightAlpha:darkAlpha:])` or one of the
+    `.following(...)` forms, which take another token's value (per appearance) at an opacity."""
 
     def rgba(hex_value: str, alpha: float) -> RGBA:
         return (int(hex_value[0:2], 16), int(hex_value[2:4], 16), int(hex_value[4:6], 16), round(alpha, 4))
@@ -147,41 +173,80 @@ def theme_defaults(source: str) -> dict[str, tuple[RGBA, RGBA]]:
         if match:
             return match.group(1).strip()
         if default is None:
-            raise ValueError(label)
+            raise ValueError(f"missing {label}:")
         return default
 
-    defaults: dict[str, tuple[RGBA, RGBA]] = {}
-    derived: list[tuple[str, str, float, float]] = []
-    for case, kind, arguments in re.findall(r'\.init\(\.(\w+), "[^"]+", \.\w+, \.(fixed|derived)\(([^)]*)\)', source):
-        try:
-            light_alpha = float(argument(arguments, "lightAlpha", "1"))
-            dark_alpha = float(argument(arguments, "darkAlpha", "1"))
-            if kind == "derived":
-                derived.append((case, argument(arguments, "from").lstrip("."), light_alpha, dark_alpha))
-                continue
-            light = argument(arguments, "light").strip('"').lstrip("#")
-            dark = argument(arguments, "dark").strip('"').lstrip("#")
-            defaults[case] = (rgba(light, light_alpha), rgba(dark, dark_alpha))
-        except ValueError as error:
-            warn(f"PickyColorToken.swift: {case} could not be read ({error})")
-    for case, base, light_alpha, dark_alpha in derived:
-        if base not in defaults:
-            warn(f"PickyColorToken.swift: {case} follows {base}, which has no fixed value")
+    rows = re.findall(r'^\s*\.init\(\.(\w+),\s*"[^"]+",\s*\.\w+,\s*(.*)$', source, re.M)
+    defaults: dict[str, Pair] = {}
+    # case -> ((light base, light alpha), (dark base, dark alpha))
+    following: dict[str, tuple[tuple[str, float], tuple[str, float]]] = {}
+    for case, rest in rows:
+        match = re.match(r"\.(fixed|following)\(([^)]*)\)", rest)
+        if not match:
+            problem(f"PickyColorToken.swift: {case} has a default this script cannot read: {rest[:60]!r}")
             continue
-        (lr, lg, lb, la), (dr, dg, db, da) = defaults[base]
-        defaults[case] = ((lr, lg, lb, round(la * light_alpha, 4)), (dr, dg, db, round(da * dark_alpha, 4)))
+        kind, arguments = match.groups()
+        try:
+            if kind == "fixed":
+                light = argument(arguments, "light").strip('"').lstrip("#")
+                dark = argument(arguments, "dark").strip('"').lstrip("#")
+                light_alpha = float(argument(arguments, "lightAlpha", "1"))
+                dark_alpha = float(argument(arguments, "darkAlpha", "1"))
+                defaults[case] = (rgba(light, light_alpha), rgba(dark, dark_alpha))
+                continue
+            split = re.fullmatch(r"\s*light:\s*\.(\w+),\s*dark:\s*\.(\w+)\s*", arguments)
+            if split:
+                following[case] = ((split.group(1), 1.0), (split.group(2), 1.0))
+                continue
+            same = re.fullmatch(r"\s*\.(\w+)\s*(?:,(.*))?", arguments)
+            if not same:
+                raise ValueError(f"unknown following form {arguments!r}")
+            extra = same.group(2) or ""
+            if re.search(r"\blightAlpha:", extra):
+                alphas = (float(argument(extra, "lightAlpha")), float(argument(extra, "darkAlpha")))
+            else:
+                alpha = float(argument(extra, "alpha", "1"))
+                alphas = (alpha, alpha)
+            following[case] = ((same.group(1), alphas[0]), (same.group(1), alphas[1]))
+        except ValueError as error:
+            problem(f"PickyColorToken.swift: {case} could not be read ({error})")
+
+    def resolve(case: str, appearance: int, seen: tuple[str, ...]) -> RGBA | None:
+        if case in defaults:
+            return defaults[case][appearance]
+        if case not in following:
+            problem(f"PickyColorToken.swift: {' -> '.join(seen)} follows {case}, which has no row")
+            return None
+        if case in seen:
+            problem(f"PickyColorToken.swift: {' -> '.join((*seen, case))} is a cycle")
+            return None
+        base, alpha = following[case][appearance]
+        value = resolve(base, appearance, (*seen, case))
+        if value is None:
+            return None
+        r, g, b, a = value
+        return (r, g, b, round(a * alpha, 4))
+
+    for case in following:
+        light = resolve(case, 0, ())
+        dark = resolve(case, 1, ())
+        if light is not None and dark is not None:
+            defaults[case] = (light, dark)
     return defaults
 
 
 class ColorEvaluator:
     """Evaluates the small Color expression grammar used by DS tokens."""
 
-    def __init__(self) -> None:
-        self.values: dict[str, tuple[RGBA, RGBA]] = {}
-        self.themed = theme_defaults(THEME_TOKENS.read_text()) if THEME_TOKENS.exists() else {}
+    def __init__(self, themed: dict[str, Pair]) -> None:
+        self.values: dict[str, Pair] = {}
+        self.themed = themed
+        self.error = ""
 
-    def lookup(self, ident: str, enum: str) -> tuple[RGBA, RGBA] | None:
-        candidates = [ident] if "." in ident else [f"{enum}.{ident}", ident]
+    def lookup(self, ident: str, enum: str) -> Pair | None:
+        # Swift resolves a bare name in the enclosing enums from the inside out.
+        parts = enum.split(".")
+        candidates = [".".join((*parts[:n], ident)) for n in range(len(parts), 0, -1)] + [ident]
         if ident.startswith("Colors."):
             candidates = [ident]
         for key in candidates:
@@ -189,7 +254,7 @@ class ColorEvaluator:
                 return self.values[key]
         return None
 
-    def evaluate(self, expr: str, enum: str) -> tuple[RGBA, RGBA] | None:
+    def evaluate(self, expr: str, enum: str) -> Pair | None:
         self.text = expr.replace("\n", " ").strip()
         self.pos = 0
         self.enum = enum
@@ -197,9 +262,10 @@ class ColorEvaluator:
             value = self.parse_expr()
             self.skip_ws()
             if self.pos != len(self.text):
-                return None
+                raise ValueError(f"unexpected {self.text[self.pos:]!r}")
             return value
-        except ValueError:
+        except ValueError as error:
+            self.error = str(error)
             return None
 
     # grammar helpers
@@ -238,7 +304,7 @@ class ColorEvaluator:
         self.pos += len(name)
         return name
 
-    def parse_expr(self) -> tuple[RGBA, RGBA]:
+    def parse_expr(self) -> Pair:
         value = self.parse_primary()
         while self.take(".opacity("):
             alpha = self.number()
@@ -246,7 +312,7 @@ class ColorEvaluator:
             value = tuple((r, g, b, round(a * alpha, 4)) for r, g, b, a in value)  # type: ignore[assignment]
         return value
 
-    def parse_primary(self) -> tuple[RGBA, RGBA]:
+    def parse_primary(self) -> Pair:
         if self.take("Color("):
             if self.take("hex:"):
                 self.skip_ws()
@@ -270,7 +336,7 @@ class ColorEvaluator:
             token = self.ident()
             self.expect(")")
             if token not in self.themed:
-                raise ValueError(f"theme token {token}")
+                raise ValueError(f"theme token {token} has no default in PickyColorToken.swift")
             return self.themed[token]
         if self.take("."):
             name = self.ident()
@@ -295,6 +361,15 @@ def css_color(rgba: RGBA) -> str:
 
 # ---------------------------------------------------------------- numbers
 
+SCALAR_PREFIXES = {
+    "Spacing": "--ds-space-",
+    "CornerRadius": "--ds-radius-",
+    "Elevation": "--ds-elevation-",
+    "Animation": "--ds-duration-",
+    "StateLayer": "--ds-state-",
+}
+
+
 def number_value(expr: str) -> float | None:
     expr = expr.strip()
     if expr == ".infinity":
@@ -309,26 +384,25 @@ def fmt(value: float) -> str:
     return text if text else "0"
 
 
+def is_color(st: Statement) -> bool:
+    return st.type == "Color" or (st.type is None and st.expr.startswith("Color("))
+
+
 def scalar_tokens(statements: list[Statement]) -> list[tuple[str, str]]:
     """Spacing, radii, elevation, durations, and state layers as CSS custom properties."""
     out: list[tuple[str, str]] = []
-    prefixes = {
-        "Spacing": "--ds-space-",
-        "CornerRadius": "--ds-radius-",
-        "Elevation": "--ds-elevation-",
-        "Animation": "--ds-duration-",
-        "StateLayer": "--ds-state-",
-    }
 
     def var_name(enum: str, name: str) -> str:
         if enum == "Spacing":
             match = re.fullmatch(r"space(\d+)", name)
             if match:
                 return f"--ds-space-{match.group(1)}"
-        return prefixes[enum] + kebab(name)
+        return SCALAR_PREFIXES[enum] + kebab(name)
 
     for st in statements:
-        if len(st.path) != 2 or st.path[0] != "DS" or st.path[1] not in prefixes:
+        if len(st.path) != 2 or st.path[0] != "DS" or st.path[1] not in SCALAR_PREFIXES or is_color(st):
+            continue
+        if is_excluded(st.key):
             continue
         enum = st.path[1]
         name = var_name(enum, st.name)
@@ -337,7 +411,7 @@ def scalar_tokens(statements: list[Statement]) -> list[tuple[str, str]]:
             if re.fullmatch(r"\w+", st.expr):
                 out.append((name, f"var({var_name(enum, st.expr)})"))
             else:
-                warn(f"DesignSystem.swift:{st.line} DS.{enum}.{st.name} = {st.expr!r} is not a literal")
+                problem(f"DesignSystem.swift:{st.line} DS.{st.key} = {st.expr!r} is not a literal")
             continue
         if enum == "Animation":
             out.append((name, f"{fmt(value * 1000)}ms"))
@@ -350,53 +424,68 @@ def scalar_tokens(statements: list[Statement]) -> list[tuple[str, str]]:
     return out
 
 
-def color_tokens(statements: list[Statement]) -> list[tuple[str, RGBA, RGBA]]:
-    evaluator = ColorEvaluator()
+def color_name(path: tuple[str, ...], name: str) -> str:
+    if path[1] == "Colors":
+        return "--ds-color-" + "-".join(kebab(part) for part in (*path[2:], name))
+    if path[1] == "GroupAccent":
+        return f"--ds-group-{kebab(name)}"
+    return "--ds-" + "-".join(kebab(part) for part in (*path[1:], name))
+
+
+def color_tokens(statements: list[Statement], themed: dict[str, Pair]) -> list[tuple[str, RGBA, RGBA]]:
+    evaluator = ColorEvaluator(themed)
     out: list[tuple[str, RGBA, RGBA]] = []
-    color_enums = {("DS", "Colors"), ("DS", "GroupAccent"), ("DS", "Integration", "GitHub"), ("DS", "Integration", "Sentry")}
     for st in statements:
-        if st.path not in color_enums:
+        if len(st.path) < 2 or st.path[0] != "DS" or not is_color(st):
             continue
         enum_key = ".".join(st.path[1:])
         value = evaluator.evaluate(st.expr, enum_key)
         if value is None:
-            warn(f"DesignSystem.swift:{st.line} DS.{enum_key}.{st.name} = {st.expr!r} could not be evaluated")
+            if not is_excluded(st.key):
+                problem(f"DesignSystem.swift:{st.line} DS.{st.key} = {st.expr!r} could not be evaluated ({evaluator.error})")
             continue
-        evaluator.values[f"{enum_key}.{st.name}"] = value
-        if st.path[1] == "Colors":
-            name = f"--ds-color-{kebab(st.name)}"
-        elif st.path[1] == "GroupAccent":
-            name = f"--ds-group-{kebab(st.name)}"
-        else:
-            name = "--ds-" + "-".join(kebab(part) for part in st.path[1:]) + f"-{kebab(st.name)}"
-        out.append((name, value[0], value[1]))
+        evaluator.values[st.key] = value
+        if is_excluded(st.key):
+            continue
+        out.append((color_name(st.path, st.name), value[0], value[1]))
     return out
+
+
+def report_unhandled(statements: list[Statement]) -> None:
+    """A DS static that is neither a color nor in a scalar enum would vanish silently; name it instead."""
+    for st in statements:
+        if not st.path or st.path[0] != "DS":
+            continue
+        if is_color(st) or (len(st.path) == 2 and st.path[1] in SCALAR_PREFIXES) or is_excluded(st.key):
+            continue
+        problem(f"DesignSystem.swift:{st.line} DS.{st.key} ({st.type or 'untyped'}) has no CSS form")
 
 
 # ---------------------------------------------------------------- typography
 
 def typography_tokens(source: str) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     text = strip_comments(source)
+    statements = iter_statements(text)
     base: dict[str, float] = {}
-    for st in iter_statements(text):
+    for st in statements:
         if st.path[-1:] == ("BaseSize",):
             value = number_value(st.expr)
             if value is None:
-                warn(f"PickyHUDTypography.swift:{st.line} BaseSize.{st.name} is not a literal")
+                problem(f"PickyHUDTypography.swift:{st.line} BaseSize.{st.name} is not a literal")
             else:
                 base[st.name] = value
 
     sizes: list[tuple[str, str]] = []
-    for st in iter_statements(text):
-        if st.path[-1:] != ("Size",):
+    for st in statements:
+        if st.path[-1:] != ("Size",) or is_excluded(f"Size.{st.name}"):
             continue
         match = re.fullmatch(r"(?:BaseSize\.(\w+)|(\d+(?:\.\d+)?))\s*\*\s*scale", st.expr)
         if not match:
-            warn(f"PickyHUDTypography.swift:{st.line} Size.{st.name} = {st.expr!r} could not be read")
+            problem(f"PickyHUDTypography.swift:{st.line} Size.{st.name} = {st.expr!r} could not be read")
             continue
         points = base.get(match.group(1)) if match.group(1) else float(match.group(2))
         if points is None:
-            warn(f"PickyHUDTypography.swift:{st.line} Size.{st.name} references unknown BaseSize")
+            problem(f"PickyHUDTypography.swift:{st.line} Size.{st.name} references unknown BaseSize")
             continue
         sizes.append((f"--hud-size-{kebab(st.name)}", f"calc({fmt(points)}px * var(--hud-font-scale))"))
 
@@ -407,12 +496,12 @@ def typography_tokens(source: str) -> tuple[list[tuple[str, str]], list[tuple[st
     def role_value(size: str, weight: str, design: str | None, where: str) -> str | None:
         size_var = f"--hud-size-{kebab(size)}"
         if size_var not in size_names or weight not in WEIGHTS or design not in FAMILIES:
-            warn(f"PickyHUDTypography.swift {where}: unsupported font {size}/{weight}/{design}")
+            problem(f"PickyHUDTypography.swift {where}: unsupported font {size}/{weight}/{design}")
             return None
         return f"{WEIGHTS[weight]} var({size_var}) {FAMILIES[design]}"
 
-    for st in iter_statements(text):
-        if st.path != ("PickyHUDTypography",):
+    for st in statements:
+        if st.path != ("PickyHUDTypography",) or st.type != "Font" or is_excluded(st.name):
             continue
         match = re.fullmatch(font_pattern, st.expr)
         if match:
@@ -421,6 +510,8 @@ def typography_tokens(source: str) -> tuple[list[tuple[str, str]], list[tuple[st
                 roles.append((f"--hud-type-{kebab(st.name)}", value))
         elif re.fullmatch(r"\w+", st.expr):
             roles.append((f"--hud-type-{kebab(st.name)}", f"var(--hud-type-{kebab(st.expr)})"))
+        else:
+            problem(f"PickyHUDTypography.swift:{st.line} {st.name} = {st.expr!r} could not be read")
     # heading(level:) is a function, not a static var.
     for match in re.finditer(r"case\s+\d+:\s*return\s+" + font_pattern, text):
         value = role_value(match.group(1), match.group(2), match.group(3), "heading(level:)")
@@ -437,14 +528,19 @@ def typography_tokens(source: str) -> tuple[list[tuple[str, str]], list[tuple[st
 
 def render() -> str:
     ds_statements = iter_statements(DESIGN_SYSTEM.read_text())
-    colors = color_tokens(ds_statements)
+    themed = theme_defaults(THEME_TOKENS.read_text())
+    colors = color_tokens(ds_statements, themed)
     scalars = scalar_tokens(ds_statements)
+    report_unhandled(ds_statements)
     sizes, roles = typography_tokens(TYPOGRAPHY.read_text())
+    for key in sorted(set(EXCLUDED) - excluded_seen):
+        problem(f"EXCLUDED names {key}, which the Swift sources no longer declare; remove the entry")
 
     lines = [
-        "/* GENERATED by tools/extract-tokens.py. Do not edit by hand.",
-        " * Sources: Picky/DesignSystem.swift, Picky/HUD/PickyHUDTypography.swift.",
-        " * Regenerate: python3 tools/extract-tokens.py   Verify: python3 tools/extract-tokens.py --check",
+        f"/* GENERATED by {SCRIPT}. Do not edit by hand.",
+        " * Sources: Picky/DesignSystem.swift, Picky/Theme/PickyColorToken.swift, Picky/HUD/PickyHUDTypography.swift.",
+        f" * Regenerate: python3 {SCRIPT}   Verify: python3 {SCRIPT} --check",
+        " * Web-only adjustments belong in a layer imported after this file, not here.",
         " */",
         "",
         ":root {",
@@ -484,20 +580,34 @@ def main() -> int:
     args = parser.parse_args()
 
     generated = render()
-    for message in warnings:
-        print(f"warning: {message}", file=sys.stderr)
+    output = OUTPUT.relative_to(REPO)
+    if problems:
+        for message in problems:
+            print(f"error: {message}", file=sys.stderr)
+        print(
+            f"{SCRIPT}: {len(problems)} Swift token(s) have no CSS value. Teach the extractor the new form, "
+            f"or add the token to EXCLUDED in {SCRIPT} with the reason.",
+            file=sys.stderr,
+        )
+        return 1
 
     if args.check:
         current = OUTPUT.read_text() if OUTPUT.exists() else ""
         if current != generated:
-            print("tokens.css is out of date. Run: python3 tools/extract-tokens.py", file=sys.stderr)
+            diff = list(difflib.unified_diff(
+                current.splitlines(), generated.splitlines(), f"{output} (committed)", f"{output} (from Swift)", n=0, lineterm=""
+            ))
+            for line in diff[:40]:
+                print(line, file=sys.stderr)
+            if len(diff) > 40:
+                print(f"... {len(diff) - 40} more diff lines", file=sys.stderr)
+            print(f"{output} is out of date with the Swift design system. Run: python3 {SCRIPT}", file=sys.stderr)
             return 1
-        print("tokens.css matches the Swift design system.")
+        print(f"{output} matches the Swift design system.")
         return 0
 
     OUTPUT.write_text(generated)
-    count = generated.count(": ") - generated.count("/*")
-    print(f"wrote {OUTPUT.relative_to(REPO)} ({len(generated.splitlines())} lines, {len(warnings)} warnings)")
+    print(f"wrote {output} ({len(generated.splitlines())} lines)")
     return 0
 
 

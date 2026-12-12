@@ -80,7 +80,7 @@ enum PickyHUDTypography {
     static var bodyCompactMedium: Font { .system(size: Size.bodyCompact, weight: .medium) }
     static var bodyCompactSemibold: Font { .system(size: Size.bodyCompact, weight: .semibold) }
     /// No Swift view uses this; the phone web app's `--hud-type-body-compact-monospaced` is generated from it
-    /// (`docs/prototypes/picky-remote-pwa/tools/extract-tokens.py`).
+    /// (`agentd/web/tools/extract-tokens.py`).
     static var bodyCompactMonospaced: Font { .system(size: Size.bodyCompact, weight: .regular, design: .monospaced) }
 
     static var supporting: Font { .system(size: Size.supporting, weight: .regular) }

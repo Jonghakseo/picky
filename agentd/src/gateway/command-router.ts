@@ -23,7 +23,9 @@ export type CommandPlan =
   /** The Host creates the copy (the executor names it); the copy's own child builds it from the source's stored record. */
   | { target: "pickleDuplicate"; sourceSessionId: string }
   /** `git push` / `git pull` in the room's own folder, run by the Host's repository service rather than a daemon. */
-  | { target: "repositoryRemote"; sessionId: string; action: "push" | "pull" };
+  | { target: "repositoryRemote"; sessionId: string; action: "push" | "pull" }
+  /** This device's own push choice, kept by the gateway: nothing reaches the Mac. */
+  | { target: "pushMute"; roomId: string; muted: boolean };
 
 export interface CommandPlanInput {
   command: RemoteCommand;
@@ -36,6 +38,9 @@ const ARCHIVE_COMMAND_TIMEOUT_MS = 60_000;
 
 /** The app waits 30 s for a deletion (`PickySessionArchiveCoordinator.delete`): the owner settles connected work first. */
 const DELETE_COMMAND_TIMEOUT_MS = 30_000;
+
+/** The Mac alarm card's snooze (`PickyAlarmStore.snoozeMinutes`), so "snooze" means the same on both. */
+export const REMOTE_ALARM_SNOOZE_MINUTES = 5;
 
 /** A rewind ends the turn in flight and rewrites the session file; the link's 10 s default is tight for a long session. */
 export const REWIND_COMMAND_TIMEOUT_MS = 30_000;
@@ -102,6 +107,12 @@ const PLANNERS: CommandPlanners = {
   "main.send": (command, text) => ({ target: "hub", request: { type: "main.send", text: text ?? command.text } }),
   "main.abort": () => ({ target: "hub", request: { type: "main.abort" } }),
   "main.answer": (command) => ({ target: "hub", request: { type: "main.answer", requestId: command.requestId, value: command.value } }),
+  // As Telegram's `/new`: the app's hub (or, with the app closed, the primary through the Host) resets the main conversation.
+  "main.new": () => ({ target: "hub", request: { type: "main.new" } }),
+  // The Host keeps the alarms and answers these itself (`host/session-relay-alarms.ts`), as for the Mac's alarm card.
+  "alarm.dismiss": (command) => primaryDaemon({ type: "removeAlarm", alarmId: command.alarmId }),
+  "alarm.snooze": (command) => primaryDaemon({ type: "snoozeAlarm", alarmId: command.alarmId, minutes: REMOTE_ALARM_SNOOZE_MINUTES }),
+  "push.mute": (command) => ({ target: "pushMute", roomId: command.roomId, muted: command.muted }),
   // Task control and the delegation answer are daemon state, not app state: the
   // primary daemon owns both, and routing them through the app would add a
   // desktop side effect the phone must not cause.
@@ -121,6 +132,7 @@ export function planCommand({ command, text }: CommandPlanInput): CommandPlan {
 /** The room a command belongs to, for `macOffline` gating and push suppression. */
 export function roomIdForCommand(command: RemoteCommand): string | undefined {
   if ("sessionId" in command) return command.sessionId;
+  if (command.type === "push.mute") return command.roomId;
   if (command.type.startsWith("main.")) return MAIN_ROOM_ID;
   return undefined;
 }

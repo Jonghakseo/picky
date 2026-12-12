@@ -83,7 +83,7 @@ beforeEach(async () => {
     return presence;
   });
   vi.spyOn(core.push, "notify").mockImplementation(async (deviceIds, notification) => {
-    pushes.push({ roomId: notification.roomId, kind: notification.kind, deviceIds: [...deviceIds] });
+    if ("roomId" in notification) pushes.push({ roomId: notification.roomId, kind: notification.kind, deviceIds: [...deviceIds] });
     return deviceIds.length;
   });
 

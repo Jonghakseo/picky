@@ -11,6 +11,8 @@
   "remote.roomList.group.label.one": { "ko": "%1$@ 그룹, 피클 %2$lld개", "en": "%1$@ group, %2$lld Pickle" },
   "remote.roomList.group.label.other": { "ko": "%1$@ 그룹, 피클 %2$lld개", "en": "%1$@ group, %2$lld Pickles" },
   "remote.roomList.pinned": { "ko": "고정됨", "en": "Pinned" },
+  "remote.roomList.muted": { "ko": "알림 꺼짐", "en": "Notifications off" },
+  "remote.alarm.actionFailed": { "ko": "알람을 바꾸지 못했어요. 다시 시도해 주세요.", "en": "Couldn't change the alarm. Try again." },
   "remote.roomList.empty.title": { "ko": "아직 피클이 없어요", "en": "No Pickles yet" },
 
   "remote.newPickle.pinned": { "ko": "고정한 폴더", "en": "Pinned folders" },

@@ -29,6 +29,8 @@ export interface MessengerServiceDeps {
   mainAgentName: () => string;
   rooms: () => readonly RemoteRoom[];
   macPresence: () => Promise<MacPresence | undefined>;
+  /** See `MessengerChannelDeps.notificationsRoutedHere`. */
+  notificationsRoutedHere?: () => boolean;
   saveUpload: (bytes: Buffer, name: string | undefined, mime: string) => Promise<{ path: string }>;
   publishStatus: (status: MessengerChannelStatus) => void;
   onMainSend: () => void;
@@ -61,6 +63,7 @@ export class MessengerService {
         mainAgentName: deps.mainAgentName,
         rooms: deps.rooms,
         macPresence: deps.macPresence,
+        ...(deps.notificationsRoutedHere ? { notificationsRoutedHere: deps.notificationsRoutedHere } : {}),
         saveUpload: deps.saveUpload,
         publishStatus: deps.publishStatus,
         onMainSend: deps.onMainSend,
@@ -119,6 +122,16 @@ export class MessengerService {
 
   notifyAlarms(alarms: readonly Alarm[]): void {
     for (const channel of this.channels.values()) void channel.notifyAlarms(alarms);
+  }
+
+  /** Some channel has work of its own on the way through the main conversation (`MessengerChannel.workUnderWay`). */
+  workUnderWay(): boolean {
+    return [...this.channels.values()].some((channel) => channel.workUnderWay);
+  }
+
+  /** Some channel would send Pickle notifications now (`MessengerChannel.sendsNotifications`). */
+  sendsNotifications(): boolean {
+    return [...this.channels.values()].some((channel) => channel.sendsNotifications);
   }
 
   notifyRoomEvents(events: readonly PushEvent[]): void {

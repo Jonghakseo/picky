@@ -34,7 +34,7 @@ import { ArrowDown, QuestionCircle } from "./icons";
 import { setLocale, t } from "./i18n";
 import type { QueueEdit } from "./MessageList";
 import { MessageList } from "./MessageList";
-import { RenameSheet, RoomMenu, type NotifyTarget } from "./RoomMenu";
+import { MainRoomMenu, RenameSheet, RoomMenu, type NotifyTarget } from "./RoomMenu";
 import { RewindSheet } from "./RewindSheet";
 import { RewindUndoRow } from "./RewindUndoRow";
 import type { RewindUndoNotice } from "./policy/rewind";
@@ -292,6 +292,35 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const line = isMain ? null : contextLine(gitSummary, folder);
   const progress = isMain ? null : todoProgress(vm.session?.todoState);
 
+  /** This device's pushes for the room; the room list marks a room that is off. */
+  async function togglePushMuted(): Promise<void> {
+    setMenuOpen(false);
+    if (!actions.setPushMuted || vm.pushMuted === undefined) return;
+    const result = await actions.setPushMuted(!vm.pushMuted);
+    if (result.ok) {
+      setFailure(null);
+      actions.feedback?.("success");
+      return;
+    }
+    setFailure(t("remote.room.menu.pushMuteFailed"));
+    actions.feedback?.("error");
+  }
+
+  /** Telegram's `/new` in the Picky room: refused while something is under way, which the phone says in its own words. */
+  async function newConversation(): Promise<void> {
+    setMenuOpen(false);
+    const result = await actions.command({ type: "main.new" });
+    if (result.ok) {
+      setFailure(null);
+      setNotice(t("agent.summary.newConversation"));
+      actions.feedback?.("success");
+      return;
+    }
+    const error = result.error;
+    setFailure(t(error.code === "macOffline" ? "remote.room.composer.macOffline" : error.reason === "mainBusy" ? "remote.room.newConversation.busy" : "settings.remote.error.newConversationFailed"));
+    actions.feedback?.("error");
+  }
+
   async function setNotify(target: NotifyTarget, enabled: boolean): Promise<void> {
     await send({ type: "session.setNotify", sessionId: roomId, target, enabled });
   }
@@ -407,7 +436,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         archived={vm.room.archived}
         archiveBusy={archiveBusy}
         showWork={!isMain}
-        showMenu={!isMain}
+        showMenu={!isMain || vm.newConversation === true || vm.pushMuted !== undefined}
         showBack={!wide}
         onBack={actions.back}
         onWork={() => setWorkOpen(true)}
@@ -537,6 +566,9 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           notifyMacOS={vm.session?.notifyMacOSOnCompletion === true}
           marksUnread={vm.session?.muteCompletionUnread !== true}
           disabled={!vm.online || !vm.macConnected}
+          pushMuted={vm.pushMuted}
+          offline={!vm.online}
+          onTogglePushMuted={() => void togglePushMuted()}
           onRename={() => {
             setMenuOpen(false);
             setRenameOpen(true);
@@ -554,6 +586,17 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           }}
           onToggleNotify={(target, enabled) => void setNotify(target, enabled)}
           onDelete={deleteArchived}
+          onDismiss={() => setMenuOpen(false)}
+        />
+      ) : null}
+      {menuOpen && isMain ? (
+        <MainRoomMenu
+          newConversation={vm.newConversation === true}
+          pushMuted={vm.pushMuted}
+          disabled={!vm.online || !vm.macConnected}
+          offline={!vm.online}
+          onNewConversation={() => void newConversation()}
+          onTogglePushMuted={() => void togglePushMuted()}
           onDismiss={() => setMenuOpen(false)}
         />
       ) : null}

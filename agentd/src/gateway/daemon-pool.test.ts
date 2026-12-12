@@ -7,6 +7,9 @@
  * runs in a child daemon, but the Host hides that, so the gateway only ever
  * sees one stream.
  */
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { PickyAgentSession } from "../protocol.js";
@@ -15,6 +18,8 @@ import { InboxItemArrivedEventSchema } from "../host/inbox-protocol.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { DaemonPool, type DaemonPoolListener } from "./daemon-pool.js";
 import { buildRoomList } from "./rooms.js";
+import { parseGatewayConfig } from "./config.js";
+import { GatewayCore } from "./core.js";
 
 interface FakeHost {
   url: string;
@@ -512,5 +517,43 @@ describe("the Host's dock layout and folders", () => {
     host.dropClients(4000);
     await until(() => pool.host() === undefined, "the link did not notice the close");
     expect(pool.dockLayout()).toEqual({ seeded: true, layout });
+  });
+});
+
+describe("a room's muted pushes when its Pickle leaves the list", () => {
+  async function gatewayOn(host: FakeHost): Promise<{ core: GatewayCore; phone: string }> {
+    const supportDir = await mkdtemp(join(tmpdir(), "picky-pool-mute-"));
+    const core = new GatewayCore({
+      config: parseGatewayConfig({ env: { PICKY_GATEWAY_HUB_TOKEN: "hub-token", PICKY_APP_SUPPORT_DIR: supportDir }, entryDir: join(supportDir, "dist", "gateway") }),
+    });
+    await core.start();
+    cleanups.push(async () => {
+      core.stop();
+      await rm(supportDir, { recursive: true, force: true });
+    });
+    const { device } = await core.devices.add("Phone");
+    await core.setRoomMuted(device.id, "deleted", true);
+    core.daemons.setHost({ token: "t", url: host.url });
+    await until(() => core.daemons.projection("deleted") !== undefined, "the gateway never saw the Pickle");
+    return { core, phone: device.id };
+  }
+
+  it("are forgotten when the Host says the Pickle was deleted", async () => {
+    const host = await startFakeHost([session("kept", "kept"), session("deleted", "deleted")]);
+    cleanups.push(() => host.close());
+    const { core, phone } = await gatewayOn(host);
+    host.broadcast({ type: "sessionProjectionRemoved", sessionId: "deleted" });
+    await until(() => core.mutedRooms(phone).length === 0, "the deleted Pickle stayed muted");
+  });
+
+  it("are kept when a bootstrap only leaves the Pickle out, as a restarted Host can for a while", async () => {
+    const host = await startFakeHost([session("kept", "kept"), session("deleted", "deleted")]);
+    cleanups.push(() => host.close());
+    const { core, phone } = await gatewayOn(host);
+    host.sessions.delete("deleted");
+    host.dropClients();
+    await until(() => core.daemons.projection("deleted") === undefined, "the bootstrap never pruned the Pickle");
+    await delay(50);
+    expect(core.mutedRooms(phone)).toEqual(["deleted"]);
   });
 });

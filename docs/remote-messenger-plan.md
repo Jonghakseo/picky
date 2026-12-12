@@ -161,8 +161,9 @@ Hub의 '웹 접속'을 **'원격 접속'**으로 바꾸고, 그 아래에 웹(PW
 - Mac을 쓰는 중(`mac.presence`, 2분)이면 보내지 않는다. Hub의 "Mac을 쓰는 중에도 받기"를 켜면 보낸다. 알림 자체도 끌 수 있다. Hub의 알림 스위치 하나가 Pickle, 수신함, 알람 알림을 함께 켜고 끄고, 제목과 설명도 그렇게 말한다.
 - 메인 답장 중 Telegram 요청에 속하지 않은 완료 보고(Pickle·Task 완료를 메인이 정리한 보고)는 질문과 같은 규칙으로만 전문을 보낸다: 마지막 Telegram 메시지 뒤 30분 안이고 Mac을 쓰는 사람이 없을 때(Hub의 "Mac을 쓰는 중에도 받기"를 켜면 쓰는 중에도). 그 밖의 Mac 턴 답장은 보내지 않는다.
 - 알림 글에는 제목과 상태만 넣는다. 도구 기록, 파일 내용, 수신함 본문, 화면은 보내지 않는다.
-- 수신함: gateway의 Host 링크가 `inboxArrivals` 능력을 등록한다. `inbox`가 아니다: `inbox`는 목록 스냅숏을 받고, 앱이 꺼진 사이 Host가 앱에 다시 알려 주려고 모아 둔 도착을 가져가 버리며, 등록돼 있는 동안 앱이 없어도 도착을 모아 두지 않게 만든다. `inboxArrivals`는 등록해 있는 동안 도착한 항목의 요약(`InboxItemSummary`, 본문과 첨부 없음)만 받고 앱 몫의 도착에는 손대지 않는다. 항목이 도착하면 소유자에게 평문으로 `📬 제목`, 첨부가 있으면 "첨부 N개", 그리고 "Picky 수신함에 왔어요. 내용은 여기서 Picky에게 읽어 달라고 하면 돼요."를 보낸다(셀프힐링 리뷰, 2026-12-10: Pickle 알림과 같은 "제목과 상태만" 선). Pickle 알림과 같은 스위치와 presence 규칙("Mac을 쓰는 중에도 받기" 포함)을 따른다. 수신함 목록과 도착은 웹 채널(폰)로는 가지 않는다.
-- 알람: Host가 모든 등록 클라이언트에 보내는 알람 목록(`alarmsUpdated`)에서 상태가 `ringing`으로 바뀐 알람(같은 알람의 같은 `firedAt`은 한 번)을 `⏰ 이름: 메시지`로 보낸다. 울린 지 2분(`ALARM_FORWARD_WINDOW_MS`)이 넘은 것(Mac이 잠든 사이 울린 것, gateway가 늦게 들은 것)과 `missed`는 보내지 않는다. 같은 스위치와 presence 규칙을 따른다.
+- 수신함: gateway의 Host 링크가 `inboxArrivals` 능력을 등록한다. `inbox`가 아니다: `inbox`는 목록 스냅숏을 받고, 앱이 꺼진 사이 Host가 앱에 다시 알려 주려고 모아 둔 도착을 가져가 버리며, 등록돼 있는 동안 앱이 없어도 도착을 모아 두지 않게 만든다. `inboxArrivals`는 등록해 있는 동안 도착한 항목의 요약(`InboxItemSummary`, 본문과 첨부 없음)만 받고 앱 몫의 도착에는 손대지 않는다. 항목이 도착하면 소유자에게 평문으로 `📬 제목`, 첨부가 있으면 "첨부 N개", 그리고 "Picky 수신함에 왔어요. 내용은 여기서 Picky에게 읽어 달라고 하면 돼요."를 보낸다(셀프힐링 리뷰, 2026-12-10: Pickle 알림과 같은 "제목과 상태만" 선). Pickle 알림과 같은 스위치와 presence 규칙("Mac을 쓰는 중에도 받기" 포함)을 따른다. 도착은 2026-12-12부터 폰의 Web Push로도 간다(제목만, `docs/remote-pwa-plan.md` "알림"). 수신함 목록은 폰으로 가지 않는다.
+- 알람: Host가 모든 등록 클라이언트에 보내는 알람 목록(`alarmsUpdated`)에서 상태가 `ringing`으로 바뀐 알람(같은 알람의 같은 `firedAt`은 한 번)을 `⏰ 이름: 메시지`로 보낸다. 울린 지 2분(`ALARM_FORWARD_WINDOW_MS`)이 넘은 것(Mac이 잠든 사이 울린 것, gateway가 늦게 들은 것)과 `missed`는 보내지 않는다. 같은 스위치와 presence 규칙을 따른다. 이 판단(`AlarmRingTracker`, `alarmLine`)은 `gateway/push/remote-alerts.ts`에 있고 폰의 Web Push도 같은 것을 쓴다.
+- 폰 앱과 함께 쓸 때: Hub의 "피클 알림을 받을 곳"(`remoteAccess.notificationChannel`, 폰 앱·Telegram·둘 다, 기본 둘 다)이 Pickle·수신함·알람 알림을 한쪽으로만 보낸다. 웹과 Telegram 알림이 모두 켜져 있을 때만 보이고, 한쪽만 보낼 수 있으면 설정과 상관없이 그쪽으로 간다(`alertRoutes`). 소유자가 보낸 메시지에 대한 답과 질문은 알림이 아니라 대화라 이 설정과 상관없이 Telegram으로 간다.
 
 ### 첨부
 

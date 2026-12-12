@@ -53,6 +53,13 @@ export interface RoomViewModel {
    * Missing means "phone".
    */
   layout?: "phone" | "wide";
+  /**
+   * Whether this device turned the room's pushes off. Missing when the gateway cannot (an older one), and then the menu has no
+   * such item.
+   */
+  pushMuted?: boolean;
+  /** The Picky room's menu offers "New conversation": the gateway takes `main.new`. */
+  newConversation?: boolean;
 }
 
 export interface RoomActions {
@@ -82,6 +89,8 @@ export interface RoomActions {
    * by then (`src/app/archive-undo.ts`). Missing where there is no shell, as in the gallery.
    */
   offerArchiveUndo?(sessionId: string, title: string): void;
+  /** Turns this device's pushes for the room off or on. */
+  setPushMuted?(muted: boolean): Promise<RoomCommandResult>;
   /** Per-room draft that survives navigation and reloads. */
   loadDraft(): string;
   saveDraft(text: string): void;

@@ -9,7 +9,7 @@ import { connectionNotice, type ConnectionNotice } from "../app/connection-notic
 import { formatRoomTime } from "../app/format";
 import { t } from "../app/i18n";
 import { neighbourRoom, useWideLayout } from "../app/layout";
-import { currentLocation, goBack, navigate, startNavigation } from "../app/navigation";
+import { currentLocation, goBack, navigate, backToList, startNavigation } from "../app/navigation";
 import { normalizePairingCode } from "../app/pairing";
 import type { PlatformFacts } from "../app/platform";
 import type { Route } from "../app/router";
@@ -45,6 +45,8 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; roomId?: string } | undefined;
       if (data?.type === "open-room" && data.roomId) navigate({ name: "room", roomId: data.roomId });
+      // An alarm: the room list, where the ringing alarm's row is.
+      else if (data?.type === "open-rooms") backToList();
     };
     navigator.serviceWorker?.addEventListener("message", onMessage);
     return () => navigator.serviceWorker?.removeEventListener("message", onMessage);

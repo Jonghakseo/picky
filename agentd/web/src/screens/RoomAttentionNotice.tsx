@@ -60,7 +60,8 @@ export function RoomAttentionNotice({ store, openRoomId, wide }: { store: AppSto
   if (wide || openRoomId === undefined) return null;
   return (
     <div class="attention-live" role="status" aria-live="polite">
-      {notice ? (
+      {/* Checked again on screen: right after a reconnect the muted list arrives after the room list. */}
+      {notice && !store.mutedRooms.value.has(notice.roomId) ? (
         <div class="attention-notice">
           <span class="attention-notice-text">{t("remote.room.attention.waiting", notice.title)}</span>
           <button

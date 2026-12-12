@@ -42,6 +42,7 @@ export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; r
     ...(roomId === MAIN_ROOM_ID && store.features.value.has("main.new") ? { newConversation: true } : {}),
     // Beside the back button; the wide layout has the list itself on screen.
     ...(wide ? {} : { otherRoomsUnread: otherRoomsUnreadCount(store.rooms.value, roomId) }),
+    ...(runtime.awaitingLive ? { live: false } : {}),
   };
 
   // Built once per room: the transcript's rows hold these callbacks, and a new set on every

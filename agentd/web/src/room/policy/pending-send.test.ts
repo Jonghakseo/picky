@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { PickyQueueItem, PickySessionMessage } from "../../../../src/protocol";
 import type { RemoteMainMessage } from "../../../../src/remote/protocol";
-import { ACCEPTED_LINGER_MS, isDelivered, pendingSend, showsPendingBubble, visiblePendingSends, type PendingTarget } from "./pending-send";
+import { ACCEPTED_LINGER_MS, isDelivered, pendingSend, settlePendingSends, showsPendingBubble, visiblePendingSends, type PendingTarget } from "./pending-send";
 
 function user(id: string, text: string): PickySessionMessage {
   return { id, kind: "user_text", text, createdAt: "2026-12-12T09:00:00.000Z" };
@@ -20,7 +20,7 @@ describe("which sends show a sending bubble (PickyComposerAcknowledgementPolicy)
     expect(showsPendingBubble("/skill:review 이 PR 봐 줘", 0, false)).toBe(true);
     expect(showsPendingBubble("!git status", 0, false)).toBe(false);
     expect(showsPendingBubble("/compact", 0, false)).toBe(false);
-    // With images `!` is not a shell command (the gateway adds a space before it).
+    // With images `!` is not a shell command (the gateway puts the image paths before it).
     expect(showsPendingBubble("!중요 이 화면 봐 줘", 1, false)).toBe(true);
     // The Picky room has no shell or slash commands.
     expect(showsPendingBubble("/compact", 0, true)).toBe(true);
@@ -51,6 +51,25 @@ describe("the sending bubble hands over to the conversation", () => {
     expect(isDelivered(sent, { messages: [user("u-new", "이 화면 봐 줘\n/Users/you/Remote/uploads/a.png")] })).toBe(true);
     const textOnly = pendingSend("p2", "이 화면 봐 줘", [], before);
     expect(isDelivered(textOnly, { messages: [user("u-new", "이 화면 봐 줘\n/Users/you/x.png")] })).toBe(false);
+  });
+
+  it("matches a `!` message with images, whose paths the gateway puts first", () => {
+    const sent = pendingSend("p1", "!중요 이 화면 봐 줘", [image], before);
+    expect(isDelivered(sent, { messages: [user("u-new", "/Users/you/Remote/uploads/a.png\n!중요 이 화면 봐 줘")] })).toBe(true);
+  });
+
+  it("hands one row to one bubble, so the same words sent twice keep the second bubble until its row", () => {
+    const first = { ...pendingSend("p1", "계속", [], before), acceptedAt: 1_000 };
+    const second = pendingSend("p2", "계속", [], before);
+    const oneRow: PendingTarget = { messages: [user("u-old", "확인해 줘"), user("u-a", "계속")], queued: [] };
+    expect(visiblePendingSends([first, second], oneRow, 1_500)).toEqual([second]);
+    const twoRows: PendingTarget = { messages: [user("u-old", "확인해 줘"), user("u-a", "계속"), user("u-b", "계속")], queued: [] };
+    expect(visiblePendingSends([first, second], twoRows, 1_500)).toEqual([]);
+    // Once the first bubble is gone, its row is one the second already knew.
+    const settled = settlePendingSends([first, second], oneRow, 1_500);
+    expect(settled.map((sent) => sent.id)).toEqual(["p2"]);
+    expect(visiblePendingSends(settled, oneRow, 1_500).map((sent) => sent.id)).toEqual(["p2"]);
+    expect(visiblePendingSends(settled, twoRows, 1_500)).toEqual([]);
   });
 
   it("hands over in the Picky room to the user message the gateway relays", () => {

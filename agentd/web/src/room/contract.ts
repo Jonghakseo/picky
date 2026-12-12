@@ -65,6 +65,12 @@ export interface RoomViewModel {
    * room has no back button (the wide layout) or no room list (the gallery).
    */
   otherRoomsUnread?: number;
+  /**
+   * False while the room shows what the phone held from before this opening (a saved copy, or the session as it was
+   * when the room was last closed) and the Mac's current snapshot has not arrived. The reading position waits for it.
+   * Missing means current.
+   */
+  live?: boolean;
 }
 
 export interface RoomActions {

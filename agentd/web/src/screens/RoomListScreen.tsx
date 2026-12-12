@@ -129,7 +129,7 @@ export function RoomListScreen({
                 group={entry.group}
                 rooms={entry.rooms}
                 collapsed={collapsed.has(entry.group.id)}
-                onToggle={() => store.toggleGroupCollapsed(entry.group.id)}
+                onToggle={filtering ? undefined : () => store.toggleGroupCollapsed(entry.group.id)}
                 selectedRoomId={selectedRoomId}
                 rowProps={rowProps}
               />
@@ -207,7 +207,8 @@ function GroupSection({
   group: RemoteDockGroup;
   rooms: RemoteRoom[];
   collapsed: boolean;
-  onToggle: () => void;
+  /** Missing while the list is searched or filtered: every group shows its matches open, and folding waits for the end. */
+  onToggle: (() => void) | undefined;
   selectedRoomId?: string;
   rowProps: RowProps;
 }): JSX.Element {
@@ -228,6 +229,7 @@ function GroupSection({
           (attention > 0 ? `, ${t("dock.unread")}` : "") +
           (collapsed && running > 0 ? `, ${t("group.folder.accessibility.running", running)}` : "")
         }
+        disabled={onToggle === undefined}
         onClick={onToggle}
       >
         <span class="group-chevron" style={collapsed ? undefined : "transform:rotate(90deg)"}>

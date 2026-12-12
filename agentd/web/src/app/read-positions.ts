@@ -4,7 +4,7 @@
  * The Mac keeps the same thing per Mac in its user defaults (`PickyUserDefaultsConversationReadPositionStore`): it is how
  * far this screen was read, not session state, so it stays out of the daemon and is not shared between the Mac and the
  * phone. Here it lives in `localStorage` under one key, at most `READ_POSITION_LIMIT` rooms (the least recently read
- * go first, where the Mac keeps every session it knows), and rooms the Mac no longer lists are dropped (`prune`).
+ * go first, where the Mac keeps every session it knows), and rooms the Mac stops listing are dropped (`prune`).
  */
 const KEY = "picky.readPositions";
 
@@ -20,7 +20,13 @@ interface Entry {
 
 type ReadStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+/** How long a room has to be missing from the Mac's list before its position goes. */
+export const PRUNE_GRACE_MS = 10 * 60_000;
+
 export class ReadPositionStore {
+  /** When each stored room was first seen missing from the list (this page only). */
+  private readonly missingSince = new Map<string, number>();
+
   constructor(
     private readonly storage: ReadStorage | undefined,
     private readonly now: () => number = Date.now,
@@ -45,18 +51,27 @@ export class ReadPositionStore {
     this.write(entries);
   }
 
-  /** Drops rooms the Mac no longer has (a deleted Pickle). Archived ones stay: they are still in the list. */
+  /**
+   * Drops rooms the Mac no longer has (a deleted Pickle). Archived ones stay: they are still in the list. A room has to be
+   * missing for `PRUNE_GRACE_MS` first, because a gateway that just started builds its list as each daemon reports in, and
+   * a list without some Pickles is often one still filling in, not one where they were deleted.
+   */
   prune(knownRoomIds: ReadonlySet<string>): void {
+    const now = this.now();
+    for (const id of [...this.missingSince.keys()]) if (knownRoomIds.has(id)) this.missingSince.delete(id);
     const entries = this.read();
-    const ids = Object.keys(entries);
-    const kept = ids.filter((id) => knownRoomIds.has(id));
-    if (kept.length === ids.length) return;
-    const next: Record<string, Entry> = {};
-    for (const id of kept) {
-      const entry = entries[id];
-      if (entry) next[id] = entry;
+    let removed = false;
+    for (const id of Object.keys(entries)) {
+      if (knownRoomIds.has(id)) continue;
+      const since = this.missingSince.get(id);
+      if (since === undefined) this.missingSince.set(id, now);
+      else if (now - since >= PRUNE_GRACE_MS) {
+        delete entries[id];
+        this.missingSince.delete(id);
+        removed = true;
+      }
     }
-    this.write(next);
+    if (removed) this.write(entries);
   }
 
   private read(): Record<string, Entry> {

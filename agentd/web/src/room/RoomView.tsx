@@ -8,7 +8,7 @@
 import type { JSX, RefObject } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { PickyExtensionUiRequest, PickyQueueItem } from "../../../src/protocol";
+import type { PickyExtensionUiRequest, PickyQueueItem, PickySessionMessage } from "../../../src/protocol";
 import type { RemoteCommand, RemoteError } from "../../../src/remote/protocol";
 import { BackgroundWorkFooter } from "./BackgroundWorkFooter";
 import { Composer } from "./composer/Composer";
@@ -21,8 +21,7 @@ import { draftRestoringQueuedInputs } from "./policy/composer";
 import { contextLine, runJustEnded } from "./policy/context-line";
 import { parseGitSummary, type GitSummary } from "./policy/git-summary";
 import { mainTimeline, waitingDecision } from "./policy/main-tasks";
-import { mergeTurnActivitySnapshots } from "./policy/message";
-import { pendingSend, visiblePendingSends, ACCEPTED_LINGER_MS, type PendingImage, type PendingSend, type PendingTarget } from "./policy/pending-send";
+import { pendingSend, settlePendingSends, visiblePendingSends, ACCEPTED_LINGER_MS, type PendingImage, type PendingSend, type PendingTarget } from "./policy/pending-send";
 import { READING_ANCHOR_LEAD_PX, lastDurableMessageId, openingAnchorId } from "./policy/read-position";
 import { answerableMethod } from "./policy/question";
 import { beginEdit, editedRowExists, type EditInProgress } from "./policy/queue-edit";
@@ -237,7 +236,9 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   );
   useEffect(() => {
     if (shownPending.length === roomPending.length) return;
-    setPendingByRoom((all) => withRoomPending(all, roomId, (list) => list.filter((sent) => shownPending.includes(sent))));
+    // On the list as it is when this runs (a bubble may have been added or accepted since this render), against the room
+    // as it is now.
+    setPendingByRoom((all) => withRoomPending(all, roomId, (list) => settlePendingSends(list, latestTarget.current, Date.now())));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownPending]);
   // Your own send returns to the very end, wherever you were reading (`returnsToConversationEnd` on the Mac).
@@ -298,12 +299,15 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     };
   }, []);
 
-  // Where a Pickle's room opens (policy/read-position.ts): decided once per opening, from the first messages the room
-  // shows, and drawn as a marker before that message. The Picky room opens at its end, as before.
-  const messages = useMemo(() => mergeTurnActivitySnapshots(vm.session?.messages ?? []), [vm.session?.messages]);
+  // Where a Pickle's room opens (policy/read-position.ts): decided once per opening, from the Mac's current snapshot (what
+  // the phone held from before has none of what arrived meanwhile), and drawn as a marker before that message. Until then
+  // the room sits at its end and records nothing. The Picky room opens at its end, as before.
+  // The journal as it is, as the Mac reads it: the transcript folds a turn's earlier activity summaries away, and a
+  // position remembered on one of them would be lost the next time the turn grew.
+  const messages = vm.session?.messages ?? NO_MESSAGES;
   const opening = useRef<{ roomId: string; decided: boolean; anchorId?: string; applied: boolean }>({ roomId, decided: false, applied: false });
   if (opening.current.roomId !== roomId) opening.current = { roomId, decided: false, applied: false };
-  if (!opening.current.decided && !vm.loading && (vm.main !== undefined || vm.session !== undefined)) {
+  if (!opening.current.decided && !vm.loading && vm.live !== false && (vm.main !== undefined || vm.session !== undefined)) {
     const anchorId = vm.main ? undefined : openingAnchorId(messages, actions.loadReadPosition?.());
     opening.current = { roomId, decided: true, applied: false, ...(anchorId ? { anchorId } : {}) };
   }
@@ -327,6 +331,9 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         setHasNew(false);
         return;
       }
+      // Opening at the end, as before. Nothing arrived that the reader has not seen yet.
+      if (atBottom) node.scrollTop = node.scrollHeight;
+      return;
     }
     if (atBottom) {
       node.scrollTop = node.scrollHeight;
@@ -334,8 +341,9 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     } else {
       setHasNew(true);
     }
+    // `decided` too: the current snapshot can match what was held, and then the signature does not change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature]);
+  }, [signature, opening.current.decided]);
 
   // The end is on screen, so everything up to the last message has been shown: that is where the room opens next time.
   // Not before the opening position is settled, or opening at the end on the way to it would mark the new reply read.
@@ -727,6 +735,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
 }
 
 const NO_PENDING: readonly PendingSend[] = [];
+const NO_MESSAGES: readonly PickySessionMessage[] = [];
 let pendingCounter = 0;
 
 function withRoomPending(

@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ReadPositionStore } from "./read-positions";
+import { PRUNE_GRACE_MS, ReadPositionStore } from "./read-positions";
 import { AppStore } from "./store";
 import type { Transport, TransportHandlers } from "./transport";
 import type { RemoteRoom } from "../../../src/remote/protocol";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 function memoryStorage() {
   const saved = new Map<string, string>();
@@ -29,16 +32,21 @@ describe("reading positions on this device (PickyConversationReadPositionStore)"
   // userDefaultsStorePersistsAcrossInstancesAndPrunesUnknownSessions
   it("survive a reload and drop rooms the Mac no longer lists", () => {
     const storage = memoryStorage();
-    const store = new ReadPositionStore(storage);
+    let clock = 1_000;
+    const store = new ReadPositionStore(storage, () => clock);
     store.setLastReadMessageId("session-1", "message-3");
     store.setLastReadMessageId("session-2", "message-9");
     store.setLastReadMessageId("session-1", "message-4");
 
-    const reloaded = new ReadPositionStore(storage);
+    const reloaded = new ReadPositionStore(storage, () => clock);
     expect(reloaded.lastReadMessageId("session-1")).toBe("message-4");
     expect(reloaded.lastReadMessageId("session-2")).toBe("message-9");
     expect(reloaded.lastReadMessageId("session-unknown")).toBeUndefined();
 
+    // Missing from one list is not gone yet: a gateway that just started lists Pickles as each daemon reports in.
+    reloaded.prune(new Set(["session-2"]));
+    expect(reloaded.lastReadMessageId("session-1")).toBe("message-4");
+    clock += PRUNE_GRACE_MS;
     reloaded.prune(new Set(["session-2"]));
     expect(reloaded.lastReadMessageId("session-1")).toBeUndefined();
     expect(reloaded.lastReadMessageId("session-2")).toBe("message-9");
@@ -77,6 +85,8 @@ describe("the app's reading positions and the room list", () => {
   }
 
   it("forget a deleted Pickle, keep archived ones, and ignore a list that has not heard from the Mac yet", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
     vi.stubGlobal("localStorage", memoryStorage());
     let handlers!: TransportHandlers;
     const transport = {
@@ -97,9 +107,53 @@ describe("the app's reading positions and the room list", () => {
     handlers.message({ type: "rooms", rooms: [main], groups: [], folders });
     expect(store.readPositions.lastReadMessageId("deleted")).toBe("m3");
 
-    handlers.message({ type: "rooms", rooms: [main, pickle("kept"), pickle("archived", true)], groups: [], folders });
+    const listed = { type: "rooms" as const, rooms: [main, pickle("kept"), pickle("archived", true)], groups: [], folders };
+    handlers.message(listed);
+    // A list still filling in after a gateway restart looks the same at first.
+    expect(store.readPositions.lastReadMessageId("deleted")).toBe("m3");
+    // Back in the list in time: kept.
+    handlers.message({ ...listed, rooms: [...listed.rooms, pickle("deleted")] });
+    vi.setSystemTime(1_000_000 + PRUNE_GRACE_MS);
+    handlers.message(listed);
+    expect(store.readPositions.lastReadMessageId("deleted")).toBe("m3");
+    vi.setSystemTime(1_000_000 + 2 * PRUNE_GRACE_MS);
+    handlers.message(listed);
+    expect(store.readPositions.lastReadMessageId("deleted")).toBeUndefined();
     expect(store.readPositions.lastReadMessageId("kept")).toBe("m1");
     expect(store.readPositions.lastReadMessageId("archived")).toBe("m2");
     expect(store.readPositions.lastReadMessageId("deleted")).toBeUndefined();
+  });
+});
+
+describe("a room's reading position waits for the Mac's current snapshot", () => {
+  it("marks a reopened room as not current until this opening's snapshot arrives, even one with nothing new", () => {
+    vi.stubGlobal("localStorage", memoryStorage());
+    let handlers!: TransportHandlers;
+    const transport = { start: (value: TransportHandlers) => (handlers = value), stop: vi.fn(), send: vi.fn() } as unknown as Transport;
+    const store = new AppStore(transport);
+    store.start();
+    const snapshot = {
+      type: "session.snapshot" as const,
+      sessionId: "s1",
+      epoch: "e1",
+      revision: 3,
+      complete: true,
+      omittedFields: [],
+      projection: { id: "s1", title: "s1", status: "completed", cwd: "/tmp", createdAt: "2026-12-12T09:00:00.000Z", updatedAt: "2026-12-12T09:00:00.000Z", messages: [], revision: 3 },
+    } as unknown as Parameters<TransportHandlers["message"]>[0];
+
+    store.openRoom("s1");
+    expect(store.runtime("s1").value.awaitingLive).toBe(true);
+    handlers.message(snapshot);
+    expect(store.runtime("s1").value.awaitingLive).toBeUndefined();
+    expect(store.runtime("s1").value.session).toBeDefined();
+
+    // Closed and opened again: the session held is the one from before, which got no frames while closed.
+    store.closeRoom("s1");
+    store.openRoom("s1");
+    expect(store.runtime("s1").value.awaitingLive).toBe(true);
+    // The gateway's snapshot has the same revision: what was held is current after all.
+    handlers.message(snapshot);
+    expect(store.runtime("s1").value.awaitingLive).toBeUndefined();
   });
 });

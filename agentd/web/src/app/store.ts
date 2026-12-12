@@ -55,6 +55,11 @@ export interface RoomRuntime {
   autoRetry?: RemoteAutoRetry;
   /** The session shown is this phone's saved copy from this time (ms); the first live snapshot replaces it. */
   savedAt?: number;
+  /**
+   * The room was opened and its snapshot for this opening has not arrived: what is shown is what the phone held from
+   * before (a saved copy, or the session as it was when the room was last closed, which got no frames since).
+   */
+  awaitingLive?: boolean;
 }
 
 /** What `showSavedCopy` puts on screen; records come from `offline-cache.ts`. */
@@ -270,6 +275,10 @@ export class AppStore {
 
   openRoom(roomId: string): void {
     this.openRooms.add(roomId);
+    if (roomId !== MAIN_ROOM_ID) {
+      const held = this.runtime(roomId);
+      held.value = { ...held.value, awaitingLive: true };
+    }
     this.transport.send({ type: "room.open", roomId });
     if (this.connection.value !== "open") this.showSavedSession(roomId);
   }
@@ -411,7 +420,7 @@ export class AppStore {
           this.savedCopyAt.value = undefined;
         });
         // A deleted Pickle leaves the full list (archived ones stay in it). A list with no Pickle at all is a gateway that
-        // has not heard from the Mac yet, not one where every Pickle was deleted.
+        // has not heard from the Mac yet; a list missing some is often one still filling in, which `prune` waits out.
         if (message.rooms.some((room) => room.kind === "pickle")) this.readPositions.prune(new Set(message.rooms.map((room) => room.id)));
         break;
       case "rooms.update":
@@ -425,7 +434,7 @@ export class AppStore {
         break;
       case "session.unavailable": {
         const held = this.runtime(message.sessionId);
-        held.value = { ...held.value, loading: false, unavailable: message.reason };
+        held.value = { ...held.value, loading: false, unavailable: message.reason, awaitingLive: undefined };
         break;
       }
       case "session.autoRetry": {
@@ -491,7 +500,11 @@ export class AppStore {
       current.epoch && current.revision !== undefined ? { epoch: current.epoch, revision: current.revision } : undefined,
       { epoch: message.epoch, revision: message.revision },
     );
-    if (decision === "ignore") return;
+    if (decision === "ignore") {
+      // The snapshot has nothing newer than what is held: what is held is current.
+      if (current.awaitingLive) held.value = { ...current, awaitingLive: undefined };
+      return;
+    }
     // A snapshot from a different epoch replaces the state; the same epoch rehydrates it.
     const previous = current.epoch === message.epoch ? current.projection : undefined;
     const projection = applySessionProjectionSnapshot(previous, {

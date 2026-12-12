@@ -1008,7 +1008,7 @@ Breaking 항목은 없다. `pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린
 
 2026-12-12. 공식 근거: [Pi 1.10.0 릴리스](https://github.com/earendil-works/pi/releases/tag/v1.10.0)와
 [CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md)의 1.10.0. `pi-ai`,
-`pi-coding-agent`, `pi-tui`만 함께 올린다. 사용자가 Task Powerful 기본 프리셋을 GPT-6.3 Astra로 올리기로 정했다.
+`pi-coding-agent`, `pi-tui`만 함께 올린다. 사용자가 ChatGPT 계정의 기본 모델을 GPT-6.3 Astra로 옮기기로 정했다.
 
 - Breaking(`codemode`의 `reachesTools`가 도구를 돌려주지 않음): 영향 없음. Picky와 vendored async-task provider 어디에도
   `reachesTools`를 읽거나 `tool_call` 처리기에서 도구를 늦게 등록하는 코드가 없다. `pi.registerPendingNamespace()`도 쓰지
@@ -1023,9 +1023,10 @@ Breaking 항목은 없다. `pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린
   `agent-session.js`의 `_currentBaseSystemPromptOptions()`가 같은 `_baseSystemPromptOptions` 객체의 `model`만 고쳐 넘기므로
   `setPromptSection`이 고치는 `sections`도 같은 객체다. 사용자 확장이 프롬프트를 바꾸는 세션에서 모델을 바꾸면 새 모델
   이름이 머리에 들어가는지 `prompt-sections.integration.test.ts`에 케이스를 더했다(1.9.1에서는 이전 모델 이름).
-- GPT-6.3 Astra(`gpt-6.3-astra`, `openai`·`openai-codex`): Task Powerful 기본 프리셋(`runtime/task/routing/config.ts`)을
-  `gpt-6-astra`에서 옮겼다. 모델 묶음(`model-bundles.ts`)은 Astra를 쓰지 않아(ChatGPT 묶음의 Powerful은 `gpt-6.1-sol`)
-  바꾸지 않았다. 이 모델은 `thinkingLevelMap.off`·`minimal`이 `null`이라(`openai-codex`는 `minimal`을 `low`로 보낸다)
+- GPT-6.3 Astra(`gpt-6.3-astra`, `openai`·`openai-codex`): Task 자동 프리셋(`runtime/task/routing/config.ts`)의 Powerful을
+  `gpt-6-astra`에서 옮겼고, `openai-codex`의 Balanced(medium)도 `gpt-6.1-sol`에서 옮겼다(`openai` Balanced는 `gpt-6.1-sol`).
+  ChatGPT 모델 묶음(`model-bundles.ts`, Swift `PickyModelBundle`)은 메인 에이전트(off)·새 Pickle(medium)·Task
+  Balanced(medium)·Powerful(high)을 `gpt-6.3-astra`로, Fast와 회의 노트는 `gpt-6-luna`로 둔다. 이 모델은 `thinkingLevelMap.off`·`minimal`이 `null`이라(`openai-codex`는 `minimal`을 `low`로 보낸다)
   thinking off가 없다. 세션 경로(메인 에이전트, Pickle, Task RPC 워커의 `set_thinking_level`)는 Pi의
   `clampThinkingLevel`이 `off`를 가장 낮은 단계로 올린다. 세션 없이 부르는 `PiTextCompleter.complete`는 `off`를
   `reasoning` 생략으로 보내 provider 기본값을 받았으므로, `PiTextStreamer`의 규칙(`reasoningFor`, off가 없는 모델은

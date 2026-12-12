@@ -30,9 +30,9 @@
     }
   },
   "openAISubscription": {
-    "mainAgent.model": "openai-codex/gpt-6.1-sol",
+    "mainAgent.model": "openai-codex/gpt-6.3-astra",
     "mainAgent.thinkingLevel": "off",
-    "pickleAgent.model": "openai-codex/gpt-6.1-sol",
+    "pickleAgent.model": "openai-codex/gpt-6.3-astra",
     "pickleAgent.thinkingLevel": "medium",
     "meetingNotes.model": "openai-codex/gpt-6-luna",
     "mainAgent.taskModelPresets": {
@@ -46,14 +46,14 @@
       "balanced": {
         "model": {
           "provider": "openai-codex",
-          "id": "gpt-6.1-sol"
+          "id": "gpt-6.3-astra"
         },
         "thinking": "medium"
       },
       "powerful": {
         "model": {
           "provider": "openai-codex",
-          "id": "gpt-6.1-sol"
+          "id": "gpt-6.3-astra"
         },
         "thinking": "high"
       }

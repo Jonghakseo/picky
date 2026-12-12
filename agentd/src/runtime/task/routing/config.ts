@@ -60,7 +60,7 @@ export const PRESET_CATALOG: Readonly<Record<string, ProviderPresetEntry>> = {
   "openai-codex": {
     presets: {
       fast: select("openai-codex", "gpt-6-luna", "low"),
-      balanced: select("openai-codex", "gpt-6.1-sol", "medium"),
+      balanced: select("openai-codex", "gpt-6.3-astra", "medium"),
       powerful: select("openai-codex", "gpt-6.3-astra", "high"),
     },
   },

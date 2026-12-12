@@ -101,8 +101,8 @@ enum PickyModelBundle: Hashable, CaseIterable {
             return Self.choices("anthropic", main: "claude-opus-5-5", pickle: "claude-opus-5-5",
                                 fast: "claude-haiku-5-5", balanced: "claude-opus-5-5", powerful: "claude-opus-5-5")
         case .openAISubscription:
-            return Self.choices("openai-codex", main: "gpt-6.1-sol", pickle: "gpt-6.1-sol",
-                                fast: "gpt-6-luna", balanced: "gpt-6.1-sol", powerful: "gpt-6.1-sol")
+            return Self.choices("openai-codex", main: "gpt-6.3-astra", pickle: "gpt-6.3-astra",
+                                fast: "gpt-6-luna", balanced: "gpt-6.3-astra", powerful: "gpt-6.3-astra")
         case .custom:
             return nil
         }

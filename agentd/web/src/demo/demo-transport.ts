@@ -3,6 +3,7 @@
  * gateway, same frame shapes (snapshot then transactions with a revision
  * chain), so the store, the reducer and the room UI run their real code paths.
  */
+import { phoneDiagnostics } from "../app/diagnostics";
 import { IMAGE_PATH, demoQueryResult, drawDemoImage } from "./demo-answers";
 import type {
   PickyAgentSession,
@@ -150,6 +151,7 @@ export class DemoTransport implements Transport {
     handlers.status("connecting");
     this.later(() => {
       handlers.status("open");
+      phoneDiagnostics.socketOpened();
       this.emit({
         type: "welcome",
         protocolVersion: 1,
@@ -160,7 +162,7 @@ export class DemoTransport implements Transport {
         serverTime: new Date().toISOString(),
         // Any key will do: the demo never subscribes, it only lets the screens treat push as set up.
         vapidPublicKey: this.options.pushConfigured ? "BDemoKeyForScreenshotsOnly" : undefined,
-        features: ["main.new", "alarms", "push.mute"],
+        features: ["main.new", "alarms", "push.mute", "diagnostics"],
       });
       this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: this.folders });
       this.emit({ type: "alarms", alarms: this.alarms });
@@ -305,8 +307,12 @@ export class DemoTransport implements Transport {
     this.timers.add(timer);
   }
 
+  /** Counted like the real transport's frames, so settings' "Connection diagnostics" has this page's numbers to show. */
   private emit(message: RemoteServerMessage): void {
+    const text = JSON.stringify(message);
+    const started = performance.now();
     this.handlers?.message(message);
+    phoneDiagnostics.receivedMessage(message.type, text, 0, performance.now() - started);
   }
 
   private sendRoomState(roomId: string): void {

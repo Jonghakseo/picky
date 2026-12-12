@@ -11,7 +11,7 @@ import type { RepositoryQuery } from "../host/repository/repository-types.js";
 import type { AuditLog } from "./audit.js";
 import { HubRequestError } from "./hub-link.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
-import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from "../remote/protocol.js";
+import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteSessionQuery } from "../remote/protocol.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
 import { remoteAnswerNeedsMac, VAULT_SCOPE_MAC_ONLY_REASON } from "../remote/vault-approval.js";
 import type { PickyExtensionUiRequest } from "../protocol.js";
@@ -193,7 +193,7 @@ async function muteRoom(context: CommandContext, deviceId: string, roomId: strin
  *   page offered. Nothing reaches the daemon, so the question stays open for another answer.
  */
 const ARCHIVED_SESSION_QUERY_REFUSAL = "This Pickle is archived. Restore it first.";
-const WAKING_QUERIES: ReadonlySet<RemoteQuery["type"]> = new Set([
+const WAKING_QUERIES: ReadonlySet<RemoteSessionQuery["type"]> = new Set([
   "session.slashCommands",
   "session.rewindTargets",
   "session.autocomplete.capabilities",
@@ -202,7 +202,7 @@ const WAKING_QUERIES: ReadonlySet<RemoteQuery["type"]> = new Set([
 ]);
 
 /** These are runtime commands: the Host would start an archived Pickle's child for them, and that child is never idle-released. */
-function refuseWakingQuery(context: CommandContext, query: RemoteQuery): void {
+function refuseWakingQuery(context: CommandContext, query: RemoteSessionQuery): void {
   if (WAKING_QUERIES.has(query.type) && context.pickleArchivedState?.(query.sessionId) === true) {
     throw new RemoteCommandError("rejected", ARCHIVED_SESSION_QUERY_REFUSAL);
   }
@@ -415,7 +415,7 @@ function recordCommandAudit(context: CommandContext, deviceId: string, command: 
   });
 }
 
-export async function executeQuery(context: CommandContext, query: RemoteQuery): Promise<unknown> {
+export async function executeQuery(context: CommandContext, query: RemoteSessionQuery): Promise<unknown> {
   const owner = context.daemon();
   if (!owner) throw new RemoteCommandError("macOffline", "Picky on the Mac is not reachable right now.");
   refuseWakingQuery(context, query);

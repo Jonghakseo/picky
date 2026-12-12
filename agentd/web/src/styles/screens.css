@@ -197,6 +197,30 @@
   color: var(--ds-color-text-tertiary);
 }
 
+/* Connection diagnostics: the text "Copy" takes, as it is. Wide lines scroll instead of wrapping so columns stay put. */
+.settings-diagnostics {
+  margin: var(--ds-space-2) var(--ds-space-4) 0;
+  padding: var(--ds-space-3);
+  max-height: 360px;
+  overflow: auto;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface2);
+  font: var(--hud-type-meta-monospaced-medium);
+  color: var(--ds-color-text-secondary);
+  white-space: pre;
+}
+
+.settings-diagnostics.is-loading {
+  display: flex;
+  justify-content: center;
+}
+
+.settings-diagnostics-actions {
+  display: flex;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) var(--ds-space-4) 0;
+}
+
 .settings-state {
   display: flex;
   flex: none;

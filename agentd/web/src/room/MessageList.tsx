@@ -651,7 +651,7 @@ function PendingSendRow({ sent }: { sent: PendingSend }): JSX.Element {
               {sent.images.map((image) => (
                 <div class="screen-context-cell" key={image.previewUrl}>
                   <span class={`screen-context-thumb${sent.images.length > 1 ? " is-multi" : ""}`}>
-                    <img src={image.previewUrl} alt={image.name} />
+                    <img src={image.previewUrl} alt={image.name} decoding="async" />
                   </span>
                 </div>
               ))}

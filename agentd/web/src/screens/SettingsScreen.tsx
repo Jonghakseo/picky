@@ -12,6 +12,7 @@ import { disablePush, readPushAvailability, refreshPushSubscribed, turnOnPush } 
 import { pushBlockedKey } from "../app/push-policy";
 import type { AppStore } from "../app/store";
 import { BellIcon, ChevronLeftIcon, Spinner } from "../ui/icons";
+import { DiagnosticsSection } from "./DiagnosticsSection";
 
 export function SettingsScreen({
   store,
@@ -177,6 +178,8 @@ export function SettingsScreen({
             </div>
           )}
         </div>
+
+        <DiagnosticsSection store={store} buildId={buildId} />
 
         <div class="settings-section">
           <button class="settings-row" type="button" onClick={() => (confirming.value = true)}>

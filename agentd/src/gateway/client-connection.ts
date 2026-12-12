@@ -17,6 +17,7 @@ import {
 } from "../remote/protocol.js";
 import { executeCommand, executeQuery, RemoteCommandError } from "./command-executor.js";
 import { GATEWAY_FEATURES, type ClientHandle, type GatewayCore } from "./core.js";
+import type { ConnectionTally } from "./diagnostics.js";
 import { errorMessage, logGateway } from "./log.js";
 
 export class ClientConnection implements ClientHandle {
@@ -27,6 +28,8 @@ export class ClientConnection implements ClientHandle {
   /** When the phone last sent anything; it pings every `REMOTE_PING_INTERVAL_MS`. */
   lastHeardAt = Date.now();
   private idleTimer?: NodeJS.Timeout;
+  /** This connection's sent bytes and messages, for diagnostics. */
+  private readonly tally: ConnectionTally;
 
   constructor(
     private readonly socket: WebSocket,
@@ -34,12 +37,14 @@ export class ClientConnection implements ClientHandle {
     readonly deviceName: string,
     private readonly core: GatewayCore,
   ) {
+    this.tally = core.diagnostics.openConnection();
     socket.on("message", (data) => {
       this.lastHeardAt = Date.now();
       this.handleMessage(data.toString());
     });
     socket.on("close", () => {
       clearTimeout(this.idleTimer);
+      this.core.diagnostics.closeConnection(this.tally);
       this.core.removeClient(this);
       this.core.publishDevices();
     });
@@ -63,7 +68,9 @@ export class ClientConnection implements ClientHandle {
 
   send(message: RemoteServerMessage): void {
     if (this.socket.readyState !== this.socket.OPEN) return;
-    this.socket.send(JSON.stringify(message));
+    const text = JSON.stringify(message);
+    this.socket.send(text);
+    this.core.diagnostics.recordSent(this.tally, message.type, Buffer.byteLength(text), this.socket.bufferedAmount);
   }
 
   close(code: number, reason: string): void {
@@ -169,7 +176,10 @@ export class ClientConnection implements ClientHandle {
 
   private async runQuery(queryId: string, query: RemoteQuery): Promise<void> {
     try {
-      const data = await executeQuery(this.core.commandContext(), query);
+      // The gateway answers this one itself: it is about the connection, not the Mac, and works with the Mac away.
+      const data = query.type === "gateway.diagnostics"
+        ? this.core.diagnosticsReport(this.tally)
+        : await executeQuery(this.core.commandContext(), query);
       this.send({ type: "query.result", queryId, ok: true, data });
     } catch (error) {
       this.send({ type: "query.result", queryId, ok: false, error: toRemoteError(error) });

@@ -23,7 +23,7 @@ beforeEach(async () => {
     config: parseGatewayConfig({ env: { PICKY_GATEWAY_HUB_TOKEN: "hub-token", PICKY_APP_SUPPORT_DIR: supportDir }, entryDir: join(supportDir, "dist", "gateway") }),
   });
   vi.spyOn(core.daemons, "projection").mockImplementation(() => ({ id: "pickle-1", status: "running", logs: [] }) as unknown as PickyAgentSession);
-  vi.spyOn(core.daemons, "entry").mockImplementation(() => ({ state: {} as never, epoch: "e1", revision: 3, complete: true }));
+  vi.spyOn(core.daemons, "entry").mockImplementation(() => ({ state: {} as never, epoch: "e1", revision: 3, complete: true, contentVersion: 1 }));
 });
 
 afterEach(async () => {

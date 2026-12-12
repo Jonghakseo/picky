@@ -4,7 +4,9 @@
  * inside settings, so a phone paired and never set up stayed silent.
  *
  * The card asks; the permission prompt itself only follows a tap on "Turn on"
- * (app/push.ts). "Not now" is kept on this device and the card never returns.
+ * (app/push.ts). "Not now", or turning notifications on from the card or from
+ * settings, is kept on this device and the card never returns, not even after
+ * notifications are turned off again.
  */
 import { pushAvailability, type PushEnvironment } from "./push-policy";
 

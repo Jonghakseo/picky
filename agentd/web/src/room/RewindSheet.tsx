@@ -16,6 +16,7 @@ import type { JSX } from "preact";
 import type { PickyAgentSession } from "../../../src/protocol";
 import type { RoomActions } from "./contract";
 import { locale, t } from "./i18n";
+import { PickyMark } from "../ui/icons";
 import { PickleGlyph } from "./icons";
 import {
   parseRewindOutcome,
@@ -38,6 +39,8 @@ import "./styles/work-parity.css";
 
 export interface RewindSheetProps {
   sessionId: string;
+  /** The Picky room: its replies carry Picky's face instead of the Pickle glyph. */
+  picky?: boolean;
   session?: PickyAgentSession;
   actions: RoomActions;
   onDismiss: () => void;
@@ -49,7 +52,7 @@ export interface RewindSheetProps {
 
 type Loaded = { state: "loading" } | { state: "failed"; offline: boolean } | { state: "ready"; targets: RewindTarget[] };
 
-export function RewindSheet({ sessionId, session, actions, onDismiss, onRestoreText, onRewound }: RewindSheetProps): JSX.Element {
+export function RewindSheet({ sessionId, picky = false, session, actions, onDismiss, onRestoreText, onRewound }: RewindSheetProps): JSX.Element {
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
@@ -162,6 +165,7 @@ export function RewindSheet({ sessionId, session, actions, onDismiss, onRestoreT
                     {divider?.placement === "above" && divider.entryId === target.entryId ? <KeptDivider /> : null}
                     <RewindRow
                       target={target}
+                      picky={picky}
                       state={state}
                       createdAtText={rewindRelativeTime(target.createdAt, now, lang)}
                       onSelect={() => select(target.entryId)}
@@ -217,11 +221,13 @@ function PersonGlyph(): JSX.Element {
 /** One bubble in the list. The label under the text names the speaker too, so the bubble color is never the only cue. */
 function RewindRow({
   target,
+  picky,
   state,
   createdAtText,
   onSelect,
 }: {
   target: RewindTarget;
+  picky: boolean;
   state: RewindRowState;
   createdAtText: string | undefined;
   onSelect: () => void;
@@ -250,7 +256,7 @@ function RewindRow({
       onClick={onSelect}
     >
       <span class="rewind-role" aria-hidden="true">
-        {isUser ? <PersonGlyph /> : <PickleGlyph size={12} />}
+        {isUser ? <PersonGlyph /> : picky ? <PickyMark size={12} /> : <PickleGlyph size={12} />}
       </span>
       <span class="rewind-bubble">
         <span class={`rewind-text${rewindShowsPlaceholder(target) ? " is-placeholder" : ""}`}>{text}</span>

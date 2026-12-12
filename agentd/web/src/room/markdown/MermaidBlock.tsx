@@ -17,6 +17,7 @@ import type { ComponentChildren, JSX } from "preact";
 
 import { t } from "../i18n";
 import type { MermaidCell, MermaidKind, MermaidLayout, MermaidRole, MermaidSpan } from "./mermaid-layout";
+import { CodeBlock } from "./CodeBlock";
 
 type LayoutFunction = (source: string) => MermaidLayout | null;
 
@@ -59,7 +60,7 @@ export function MermaidBlock({ source }: { source: string }): JSX.Element {
   }, [layoutFn]);
 
   const layout = layoutFn ? cachedLayout(layoutFn, source) : null;
-  if (!layout) return <CodeBlock text={source} />;
+  if (!layout) return <MermaidFallback source={source} />;
   return (
     <MermaidFrame
       source={source}
@@ -70,12 +71,12 @@ export function MermaidBlock({ source }: { source: string }): JSX.Element {
   );
 }
 
-function CodeBlock({ text }: { text: string }): JSX.Element {
-  return (
-    <pre tabIndex={0}>
-      <code>{text}</code>
-    </pre>
-  );
+/**
+ * While the engine loads, and for a diagram it cannot draw (an unsupported kind, a parse failure,
+ * a source too long), the source shows as an ordinary code block: framed, with its copy button.
+ */
+export function MermaidFallback({ source }: { source: string }): JSX.Element {
+  return <CodeBlock text={source} lang="mermaid" />;
 }
 
 const KIND_KEYS: Record<MermaidKind, string> = {

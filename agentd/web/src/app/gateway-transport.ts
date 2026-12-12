@@ -31,6 +31,11 @@ export const PONG_TIMEOUT_MS = 10_000;
 export const FOREGROUND_CHECK_TIMEOUT_MS = 3_000;
 /** A connection attempt still not open after this long is replaced when asked to reconnect now. */
 const STALLED_CONNECT_MS = FOREGROUND_CHECK_TIMEOUT_MS;
+/**
+ * A connection attempt still not open after this long counts as failed and is retried with the backoff.
+ * A path that drops packets (a Mac asleep behind Tailscale) can leave the browser connecting for minutes.
+ */
+export const CONNECT_TIMEOUT_MS = 10_000;
 
 /** Device revoked by the Mac: the gateway closes with this code and the cookie is dead. */
 export const CLOSE_REVOKED = 4401;
@@ -49,6 +54,7 @@ export class GatewayTransport implements Transport {
   private reconnectDelay = RECONNECT_MIN_MS;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private pingTimer?: ReturnType<typeof setInterval>;
+  private connectTimer?: ReturnType<typeof setTimeout>;
   /** The pending liveness check of the current socket: when it gives up, and its timer. */
   private check?: { deadline: number; timer: ReturnType<typeof setTimeout> };
   /** The current socket said something since the pending check began. */
@@ -98,10 +104,19 @@ export class GatewayTransport implements Transport {
     const socket = new WebSocket(url);
     this.socket = socket;
     this.connectStartedAt = Date.now();
+    this.connectTimer = setTimeout(() => {
+      if (this.socket !== socket || socket.readyState !== WebSocket.CONNECTING) return;
+      this.forget();
+      socket.close();
+      if (this.stopped) return;
+      this.handlers?.status("offline");
+      this.scheduleReconnect();
+    }, CONNECT_TIMEOUT_MS);
 
     // A socket given up on (`replace`) may still open, speak, or close later; it is ignored.
     socket.addEventListener("open", () => {
       if (this.socket !== socket) return;
+      clearTimeout(this.connectTimer);
       this.reconnectDelay = RECONNECT_MIN_MS;
       this.send({
         type: "hello",
@@ -146,6 +161,7 @@ export class GatewayTransport implements Transport {
   /** Lets go of the current socket and its timers, without closing it. */
   private forget(): void {
     clearInterval(this.pingTimer);
+    clearTimeout(this.connectTimer);
     clearTimeout(this.check?.timer);
     this.check = undefined;
     this.socket = undefined;
@@ -153,13 +169,14 @@ export class GatewayTransport implements Transport {
 
   /**
    * Pings, and replaces the socket when the gateway says nothing within `timeoutMs`. A check already
-   * pending with an earlier deadline stands; a stricter one takes its place.
+   * pending with an earlier deadline stands, unless it was already answered: the socket may have died
+   * since, so this ping needs its own wait. A stricter check takes the pending one's place.
    */
   private checkAlive(timeoutMs: number): void {
     const socket = this.socket;
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
     const deadline = Date.now() + timeoutMs;
-    if (!this.check || deadline < this.check.deadline) {
+    if (!this.check || this.heard || deadline < this.check.deadline) {
       clearTimeout(this.check?.timer);
       this.heard = false;
       const timer = setTimeout(() => {

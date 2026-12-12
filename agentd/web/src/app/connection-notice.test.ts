@@ -56,4 +56,16 @@ describe("the connection banner", () => {
     status("offline");
     expect(shown(store)).toBe("deviceOffline");
   });
+
+  it("does not blame the Mac for attempts made while the device was offline", () => {
+    const { store, status } = storeWithTransport();
+    status("open");
+    store.deviceOnline.value = false;
+    status("offline");
+    status("connecting");
+    status("offline");
+    store.deviceOnline.value = true;
+    status("connecting");
+    expect(shown(store)).toBe("reconnecting");
+  });
 });

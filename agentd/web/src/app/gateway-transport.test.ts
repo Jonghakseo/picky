@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REMOTE_PING_INTERVAL_MS } from "../../../src/remote/constants";
-import { FOREGROUND_CHECK_TIMEOUT_MS, GatewayTransport, PONG_TIMEOUT_MS } from "./gateway-transport";
+import { CONNECT_TIMEOUT_MS, FOREGROUND_CHECK_TIMEOUT_MS, GatewayTransport, PONG_TIMEOUT_MS } from "./gateway-transport";
 import { askMe } from "./me-answer";
 
 function answer(status: number, body: unknown, headers: Record<string, string> = {}): void {
@@ -205,6 +205,28 @@ describe("keeping the socket alive", () => {
     socket.dispatchEvent(new CloseEvent("close", { code: 1006 }));
     expect(FakeSocket.all).toHaveLength(1);
     connectivity.dispatchEvent(new Event("online"));
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("checks again when asked to reconnect after the last ping was already answered", () => {
+    const { gateway, socket } = connected();
+    vi.advanceTimersByTime(REMOTE_PING_INTERVAL_MS);
+    socket.serverSays({ type: "pong", t: Date.now() });
+    vi.advanceTimersByTime(7_000);
+    gateway.reconnectNow();
+    vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
+    expect(socket.closeCalls).toBe(1);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("gives up on an attempt that never opens and retries with the backoff", () => {
+    const gateway = new GatewayTransport({ locale: "ko", isVisible: () => true, onRevoked: () => {}, connectivity });
+    gateway.start({ message: () => {}, status: (status) => statuses.push(status) });
+    const stuck = FakeSocket.all[0]!;
+    vi.advanceTimersByTime(CONNECT_TIMEOUT_MS);
+    expect(stuck.closeCalls).toBe(1);
+    expect(statuses).toEqual(["connecting", "offline"]);
+    vi.advanceTimersByTime(1_000);
     expect(FakeSocket.all).toHaveLength(2);
   });
 });

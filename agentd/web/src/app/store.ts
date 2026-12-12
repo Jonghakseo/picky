@@ -331,7 +331,8 @@ export class AppStore {
   private setStatus(status: ConnectionStatus): void {
     batch(() => {
       if (status === "open") this.failedAttempts.value = 0;
-      else if (status === "offline" && this.connection.value === "connecting") this.failedAttempts.value += 1;
+      // An attempt made without a network says nothing about the Mac; once it is back, only new failures count.
+      else if (status === "offline" && this.connection.value === "connecting" && this.deviceOnline.value) this.failedAttempts.value += 1;
       this.connection.value = status;
     });
     if (status !== "open") return;

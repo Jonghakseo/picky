@@ -2,8 +2,8 @@
  * A phone whose network died with the screen on still has an open socket on the gateway's side,
  * `visible` and with its room open. Once it has been silent for `REMOTE_CLIENT_IDLE_TIMEOUT_MS` it must
  * not count as looking at that room: the room's push goes out, and the Mac's unread mark stays.
- * Driven through the production path: a real `ClientConnection` on a stand-in socket, and a room-list
- * rebuild that sees a Pickle finish.
+ * Driven through the production path: a real `ClientConnection` on a stand-in socket (or a silent
+ * client whose drop has not run yet), and a room-list rebuild that sees a Pickle finish.
  */
 import { EventEmitter } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -16,7 +16,7 @@ import { REMOTE_CLIENT_IDLE_TIMEOUT_MS, REMOTE_PING_INTERVAL_MS, REMOTE_PROTOCOL
 import type { RemoteClientMessage } from "../remote/protocol.js";
 import { ClientConnection } from "./client-connection.js";
 import { parseGatewayConfig } from "./config.js";
-import { GatewayCore } from "./core.js";
+import { GatewayCore, type ClientHandle } from "./core.js";
 import type { DaemonLink } from "./daemon-link.js";
 
 /** The `ws` socket surface `ClientConnection` uses. */
@@ -141,5 +141,21 @@ describe("a phone looking at a Pickle's room", () => {
     await vi.waitFor(() => expect(pushes).toEqual([[phoneId]]));
     expect(marksRead()).toEqual([]);
     expect(socket.terminated).toBe(true);
+  });
+
+  it("gets the push and leaves the room unread when silent but not dropped yet", async () => {
+    // A late idle timer, as right after the Mac wakes: the client is still connected, only silent.
+    const silent: ClientHandle = {
+      deviceId: phoneId,
+      visible: true,
+      openRooms: new Set(["pickle-1"]),
+      lastHeardAt: Date.now() - REMOTE_CLIENT_IDLE_TIMEOUT_MS - 1_000,
+      send: () => {},
+      close: () => {},
+    };
+    core.addClient(silent);
+    finishPickle();
+    await vi.waitFor(() => expect(pushes).toEqual([[phoneId]]));
+    expect(marksRead()).toEqual([]);
   });
 });

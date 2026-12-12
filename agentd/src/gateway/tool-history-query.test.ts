@@ -11,6 +11,7 @@ import type { PickyAgentSession, PickyToolActivity } from "../protocol.js";
 import { REMOTE_LIMITS } from "../remote/constants.js";
 import { RemoteQuerySchema, type RemoteToolDetail, type RemoteToolHistory } from "../remote/protocol.js";
 import { RemoteCommandError } from "./command-executor.js";
+import { TOOL_LIST_AUDIT_QUIET_MS, ToolListAuditThrottle } from "./tool-history.js";
 
 const FILE = "/Users/you/.pi/sessions/pickle.jsonl";
 
@@ -108,6 +109,45 @@ describe("session.toolHistory", () => {
     const { context } = harness({ room1: pickle([]) });
     expect(await refusal(executeQuery(context, { type: "session.toolHistory", sessionId: "other" }))).toBe("notFound");
     expect(await refusal(executeQuery(context, { type: "session.toolHistory", sessionId: "main" }))).toBe("notFound");
+  });
+
+  it("says the calls are on the Mac when the snapshot left the session's tools out, rather than that there are none", async () => {
+    const { context } = harness({ room1: pickle([]) });
+    context.sessionToolsLoaded = () => false;
+    const answer = (await executeQuery(context, { type: "session.toolHistory", sessionId: "room1" })) as RemoteToolHistory;
+    expect(answer).toMatchObject({ entries: [], toolsUnavailable: true });
+    context.sessionToolsLoaded = () => true;
+    expect(await executeQuery(context, { type: "session.toolHistory", sessionId: "room1" })).not.toHaveProperty("toolsUnavailable");
+  });
+
+  it("logs a sheet that keeps asking once a minute per device and room, and every detail read", async () => {
+    let now = 1_000_000;
+    const throttle = new ToolListAuditThrottle(() => now);
+    const { context, audit } = harness({ room1: pickle([tool("call1", "2026-12-12T10:00:00Z")]), room2: pickle([]) }, (_command, id) => [
+      { type: "toolHistoryDetailResult", sessionId: "room1", requestId: id, toolCallId: "call1", status: "ready", text: "x" },
+    ]);
+    context.recordsToolListQuery = (device, room) => throttle.shouldRecord(device, room);
+    const list = (room: string, device = "device1") => executeQuery(context, { type: "session.toolHistory", sessionId: room }, device);
+    for (let tick = 0; tick < 41; tick += 1) {
+      await list("room1");
+      now += 1_500;
+    }
+    await list("room2");
+    await list("room1", "device2");
+    await executeQuery(context, { type: "session.toolDetail", sessionId: "room1", toolCallId: "call1", part: "result" }, "device1");
+    await executeQuery(context, { type: "session.toolDetail", sessionId: "room1", toolCallId: "call1", part: "result" }, "device1");
+    now += TOOL_LIST_AUDIT_QUIET_MS;
+    await list("room1");
+    expect(audit.map((entry) => `${(entry as { deviceId: string }).deviceId}:${(entry as { type: string }).type}:${(entry as { sessionId: string }).sessionId}`)).toEqual([
+      "device1:session.toolHistory:room1",
+      // 41 questions 1.5 s apart span 60 s: only the one a full minute after the first is logged again.
+      "device1:session.toolHistory:room1",
+      "device1:session.toolHistory:room2",
+      "device2:session.toolHistory:room1",
+      "device1:session.toolDetail:room1",
+      "device1:session.toolDetail:room1",
+      "device1:session.toolHistory:room1",
+    ]);
   });
 
   it("answers from what the gateway holds while the Mac is away, without asking the Host", async () => {

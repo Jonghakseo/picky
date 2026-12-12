@@ -45,6 +45,8 @@ export interface ParsedToolHistory {
   rows: ToolHistoryRow[];
   omitted: number;
   cwd?: string;
+  /** The gateway does not hold this Pickle's calls (a large session's snapshot left them out): they are on the Mac. */
+  toolsUnavailable?: true;
 }
 
 /** The gateway's answer as rows; anything malformed is left out rather than drawn wrong. */
@@ -56,6 +58,7 @@ export function parseToolHistory(data: unknown): ParsedToolHistory {
     rows,
     omitted: typeof answer.omitted === "number" && answer.omitted > 0 ? answer.omitted : 0,
     ...(typeof answer.cwd === "string" && answer.cwd ? { cwd: answer.cwd } : {}),
+    ...(answer.toolsUnavailable === true ? { toolsUnavailable: true as const } : {}),
   };
 }
 

@@ -319,15 +319,35 @@ async function main() {
           const db = open.result;
           const tx = db.transaction("sessions", "readwrite");
           tx.objectStore("sessions").put({ roomId: "p-old", deviceId: "demo-device", savedAt: 1, session: { id: "p-old", messages: [], tools: [{ toolCallId: "t1", name: "bash", status: "succeeded", argsPreview: "old-secret-args", resultPreview: "old-secret-output" }] } });
-          tx.oncomplete = () => { db.close(); done(); };
+          // Left open, as an older tab of the app would hold it: the upgrade must not hang the app.
+          tx.oncomplete = () => { globalThis.__heldOldDb = db; done(); };
           tx.onerror = () => fail(tx.error);
         };
         open.onerror = () => fail(open.error);
       });
-      const saved = await globalThis.__pickyDemo.openOfflineCache().loadSession("p-old");
-      return JSON.stringify(saved?.session.tools ?? null);
+      const blocked = await Promise.race([
+        globalThis.__pickyDemo.openOfflineCache().loadSession("p-old").then(() => "read", () => "refused"),
+        new Promise((done) => setTimeout(() => done("hung"), 3000)),
+      ]);
+      globalThis.__heldOldDb.close();
+      const cache = globalThis.__pickyDemo.openOfflineCache();
+      const saved = await cache.loadSession("p-old");
+      // A newer tab's upgrade is not held up by this one: the app lets its connection go.
+      const newer = await Promise.race([
+        new Promise((done) => {
+          const open = indexedDB.open("picky-offline", 99);
+          open.onblocked = () => done("blocked");
+          open.onsuccess = () => { open.result.close(); done("opened"); };
+          open.onerror = () => done("error");
+        }),
+        new Promise((done) => setTimeout(() => done("hung"), 3000)),
+      ]);
+      await new Promise((done) => { const drop = indexedDB.deleteDatabase("picky-offline"); drop.onsuccess = drop.onerror = drop.onblocked = done; });
+      return { blocked, tools: JSON.stringify(saved?.session.tools ?? null), newer };
     })()`);
-    expect("an earlier version's saved room: tool previews removed on upgrade, names kept", upgraded.includes('"name":"bash"') && !upgraded.includes("old-secret"), upgraded);
+    expect("an older tab holding the saved copy: the read is refused, not hung", upgraded.blocked === "refused", upgraded);
+    expect("an earlier version's saved room: tool previews removed on upgrade, names kept", upgraded.tools.includes('"name":"bash"') && !upgraded.tools.includes("old-secret"), upgraded);
+    expect("a newer tab's upgrade: this tab lets the saved copy go", upgraded.newer === "opened", upgraded);
 
     // The running request: the presence row opens the same sheet, its elapsed time always shown.
     await go("/room/s-archive?demo=1");

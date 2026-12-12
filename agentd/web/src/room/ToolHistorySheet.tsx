@@ -65,6 +65,8 @@ type ListState = { kind: "loading" } | { kind: "ready"; history: ParsedToolHisto
 
 export function ToolHistorySheet({ sessionId, session, request, actions, online, macConnected, onDismiss }: ToolHistorySheetProps): JSX.Element {
   const [list, setList] = useState<ListState>({ kind: "loading" });
+  // "Retry" after a failed list asks again at once.
+  const [retries, setRetries] = useState(0);
   // The open call as it was last listed: a newer list without it (the next request started) keeps it on screen.
   const [selection, setSelection] = useState<ToolHistoryRow | null>(null);
   const selectedId = selection?.id ?? null;
@@ -149,7 +151,7 @@ export function ToolHistorySheet({ sessionId, session, request, actions, online,
       timer.current = setTimeout(() => void ask(), wait);
     };
     schedule();
-  }, [signature, online]);
+  }, [signature, online, retries]);
 
   useEffect(() => {
     if (!online) return;
@@ -191,7 +193,15 @@ export function ToolHistorySheet({ sessionId, session, request, actions, online,
           {selected ? (
             <ToolCallDetail key={selected.id} sessionId={sessionId} row={selected} cwd={list.kind === "ready" ? list.history.cwd : undefined} actions={actions} online={online} macConnected={macConnected} />
           ) : (
-            <ToolList state={list} request={request} onSelect={setSelection} />
+            <ToolList
+              state={list}
+              request={request}
+              onSelect={setSelection}
+              onRetry={() => {
+                setList({ kind: "loading" });
+                setRetries((count) => count + 1);
+              }}
+            />
           )}
         </div>
       </div>
@@ -199,11 +209,32 @@ export function ToolHistorySheet({ sessionId, session, request, actions, online,
   );
 }
 
-function ToolList({ state, request, onSelect }: { state: ListState; request: ToolHistoryRequest; onSelect: (row: ToolHistoryRow) => void }): JSX.Element {
-  if (state.kind === "loading") return <div class="tool-note">{t("remote.room.loading")}</div>;
+function ToolList({
+  state,
+  request,
+  onSelect,
+  onRetry,
+}: {
+  state: ListState;
+  request: ToolHistoryRequest;
+  onSelect: (row: ToolHistoryRow) => void;
+  onRetry: () => void;
+}): JSX.Element {
+  if (state.kind === "loading") return <div class="tool-note">{t("remote.room.toolHistory.loading")}</div>;
   if (state.kind === "failed") {
-    return <div class="tool-note is-error" role="alert">{t(state.reason === "deviceOffline" ? "remote.room.toolHistory.deviceOffline" : "remote.room.toolHistory.failed")}</div>;
+    // Offline asks again by itself once the phone is back; a failed answer waits for this button.
+    return state.reason === "deviceOffline" ? (
+      <div class="tool-note is-error" role="alert">{t("remote.room.toolHistory.deviceOffline")}</div>
+    ) : (
+      <div class="tool-failure" role="alert">
+        <span class="tool-note is-error">{t("remote.room.toolHistory.failed")}</span>
+        <button class="tool-retry" type="button" onClick={onRetry}>
+          {t("hud.toolHistory.detail.retry")}
+        </button>
+      </div>
+    );
   }
+  if (state.history.toolsUnavailable) return <div class="tool-note">{t("remote.room.toolHistory.onMac")}</div>;
   const { rows, omitted } = state.history;
   const count = rows.length + omitted;
   const summary = [
@@ -299,6 +330,7 @@ function ToolCallDetail({
   macConnected: boolean;
 }): JSX.Element {
   const [parts, setParts] = useState<Record<Part, DetailState>>({ arguments: LOADING, result: LOADING });
+  const [retries, setRetries] = useState(0);
   // A command typed in the composer (`user-bash-…`) is not in the Pi session file: its preview is all there is.
   const hasOriginal = !row.id.startsWith("user-bash-");
   const running = row.status === "running";
@@ -333,9 +365,16 @@ function ToolCallDetail({
     };
     // The call's status moving on (running to finished) reads its output again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row.id, row.status, online, macConnected]);
+  }, [row.id, row.status, online, macConnected, retries]);
 
   const duration = durationText(row.durationMs);
+  const retry = (): void => {
+    setParts((held) => ({
+      arguments: held.arguments.kind === "note" && held.arguments.note === "failed" ? LOADING : held.arguments,
+      result: held.result.kind === "note" && held.result.note === "failed" ? LOADING : held.result,
+    }));
+    setRetries((count) => count + 1);
+  };
   return (
     <div class="tool-detail">
       <div class="tool-facts">
@@ -353,10 +392,11 @@ function ToolCallDetail({
       ) : cwd && row.icon === "terminal" ? (
         <div class="tool-cwd">{cwd.replace(/^\/Users\/[^/]+(?=\/|$)/, "~")}</div>
       ) : null}
-      <DetailSection label={t("hud.toolHistory.detail.arguments")} state={parts.arguments} preview={row.argsPreview} previewTruncated={row.previewTruncated} format={(text) => inputText(row, text)} />
+      <DetailSection label={t("hud.toolHistory.detail.arguments")} onRetry={retry} state={parts.arguments} preview={row.argsPreview} previewTruncated={row.previewTruncated} format={(text) => inputText(row, text)} />
       <DetailSection
         label={t(row.icon === "read" ? "hud.toolCall.section.content" : row.icon === "terminal" ? "hud.toolCall.section.output" : "hud.toolCall.section.result")}
         state={parts.result}
+        onRetry={retry}
         running={running}
         preview={row.resultPreview}
         previewTruncated={row.previewTruncated}
@@ -383,6 +423,7 @@ function DetailSection({
   label,
   state,
   running = false,
+  onRetry,
   preview,
   previewTruncated,
   format,
@@ -391,6 +432,8 @@ function DetailSection({
   state: DetailState;
   /** The call is still running: an output not saved yet is expected, and its preview so far is shown without a note. */
   running?: boolean;
+  /** Reads the call again after a failed read (the Mac's "Retry"). */
+  onRetry: () => void;
   preview: string | undefined;
   previewTruncated: boolean;
   format: (text: string) => string;
@@ -416,6 +459,11 @@ function DetailSection({
       {quiet ? null : (
         <div class={`tool-note${state.note === "loading" ? "" : " is-muted"}`} role={state.note === "loading" ? undefined : "status"}>
           {t(NOTE_KEY[state.note])}
+          {state.note === "failed" ? (
+            <button class="tool-retry" type="button" onClick={onRetry}>
+              {t("hud.toolHistory.detail.retry")}
+            </button>
+          ) : null}
         </div>
       )}
       {quiet && !showsPreview ? <div class="tool-note is-muted">{t("hud.conversation.status.running")}</div> : null}

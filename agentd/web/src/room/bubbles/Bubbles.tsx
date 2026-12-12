@@ -513,7 +513,7 @@ export function ActivitySummary({ label, counts, onOpen }: ActivitySummaryProps)
   if (onOpen) {
     return (
       <div class="activity activity--opens">
-        <button class="activity-head" type="button" aria-haspopup="dialog" title={t("hud.activity.summary.openHistory")} onClick={onOpen}>
+        <button class="activity-head" type="button" aria-haspopup="dialog" title={t("hud.toolHistory.open")} onClick={onOpen}>
           <span class="activity-title">{label}</span>
           <ChevronRight size={10} />
         </button>
@@ -561,12 +561,13 @@ export function PresenceRow({ presence, now, onOpen }: PresenceRowProps): JSX.El
       class={`presence${waiting ? " presence--waiting" : ""}${tapped ? " presence--tapped" : ""}${onOpen ? " presence--opens" : ""}`}
       onClick={onOpen ?? (() => setTapped((value) => !value))}
     >
-      <div class="presence-dots" aria-hidden="true">
+      {/* Spans only: the row can be a button, which takes phrasing content. Both are flex boxes in room.css. */}
+      <span class="presence-dots" aria-hidden="true">
         <i />
         <i />
         <i />
-      </div>
-      <div class="presence-text">
+      </span>
+      <span class="presence-text">
         <span class="presence-title">{presenceTitle(presence)}</span>
         {presence.detail ? (
           <>
@@ -578,7 +579,7 @@ export function PresenceRow({ presence, now, onOpen }: PresenceRowProps): JSX.El
             </span>
           </>
         ) : null}
-      </div>
+      </span>
       {waiting ? null : <span class="presence-elapsed">{elapsed ?? ""}</span>}
     </Row>
   );

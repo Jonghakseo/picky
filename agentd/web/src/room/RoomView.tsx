@@ -706,6 +706,11 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           online={vm.online}
           macConnected={vm.macConnected}
           onDismiss={() => setToolHistory(null)}
+          onLoadFailed={() => {
+            setToolHistory(null);
+            setFailure(t("remote.room.toolHistory.openFailed"));
+            actions.feedback?.("error");
+          }}
         />
       ) : null}
       {rewindOpen ? (
@@ -780,7 +785,7 @@ let toolHistorySheet: Promise<ToolHistorySheetModule> | undefined;
 let loadedToolHistorySheet: ToolHistorySheetModule | undefined;
 
 /** The sheet's code arrives on first use, so the first load does not carry it; the service worker precaches the chunk. */
-function ToolHistorySheetLoader(props: ToolHistorySheetProps): JSX.Element | null {
+function ToolHistorySheetLoader({ onLoadFailed, ...props }: ToolHistorySheetProps & { onLoadFailed: () => void }): JSX.Element | null {
   const [module, setModule] = useState(loadedToolHistorySheet);
   useEffect(() => {
     if (module) return;
@@ -791,9 +796,9 @@ function ToolHistorySheetLoader(props: ToolHistorySheetProps): JSX.Element | nul
         if (!cancelled) setModule(loaded);
       },
       () => {
-        // A chunk that could not load (offline before it was ever cached) is asked again on the next tap.
+        // A chunk that could not load (offline before it was ever cached) is asked again on the next tap; the room says so.
         toolHistorySheet = undefined;
-        if (!cancelled) props.onDismiss();
+        if (!cancelled) onLoadFailed();
       },
     );
     return () => {

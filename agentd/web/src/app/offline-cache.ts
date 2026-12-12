@@ -119,7 +119,28 @@ export function openOfflineCache(factory: IDBFactory | undefined = globalThis.in
           };
         }
       };
-      request.onsuccess = () => resolve(request.result);
+      let blocked = false;
+      request.onsuccess = () => {
+        const db = request.result;
+        // The open this request stood for already failed as blocked; a later attempt opens its own connection.
+        if (blocked) {
+          db.close();
+          return;
+        }
+        // Another tab of this origin opening a newer version waits for this connection: let it go, and open again on the
+        // next read or write (the newer version is that tab's to make).
+        db.onversionchange = () => {
+          db.close();
+          opened = undefined;
+        };
+        resolve(db);
+      };
+      // An older tab of this origin still holds the database open, so the upgrade waits for it. The app does not wait
+      // with it: this read or write fails (as a saved copy that cannot be read does), and the next one tries again.
+      request.onblocked = () => {
+        blocked = true;
+        reject(new Error("IndexedDB upgrade blocked by another tab"));
+      };
       request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));
     }).catch((error: unknown) => {
       // A failed open (private mode, quota) must not stay cached: the next call tries again.

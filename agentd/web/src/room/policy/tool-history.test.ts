@@ -67,6 +67,8 @@ describe("a call as a row", () => {
     expect(parsed.rows.map((row) => row.id)).toEqual(["read-1"]);
     expect(parsed).toMatchObject({ omitted: 3, cwd: "/w" });
     expect(parseToolHistory(undefined)).toEqual({ rows: [], omitted: 0 });
+    // A session whose snapshot left its calls out: not "no calls", but on the Mac.
+    expect(parseToolHistory({ entries: [], toolsUnavailable: true })).toEqual({ rows: [], omitted: 0, toolsUnavailable: true });
   });
 });
 

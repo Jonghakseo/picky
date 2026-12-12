@@ -41,6 +41,7 @@ import { FileReferenceCache } from "./file-reference-cache.js";
 import type { FileAccessResult } from "./file-service.js";
 import { mainAgentDisplayName } from "../domain/main-agent-name.js";
 import { RepositoryFolders } from "./repository-folders.js";
+import { ToolListAuditThrottle } from "./tool-history.js";
 import { buildRoomList, diffRoomList, pickleArchivedState, type PublishedRoomList, type RoomListResult } from "./rooms.js";
 import { REMOTE_OMITTED_FIELDS, remoteSnapshotProjection, remoteTransactionMutations } from "./remote-projection.js";
 import { errorMessage, logGateway } from "./log.js";
@@ -155,6 +156,8 @@ export class GatewayCore {
   private readonly markReadInFlight = new Set<string>();
   /** When each Pickle room last sent its sleeping child a warm-up hint, so a reconnect that re-opens every room hints once. */
   private readonly warmHintAt = new Map<string, number>();
+  /** One audit line per device and room for a tool history sheet that keeps asking (`tool-history.ts`). */
+  private readonly toolListAudit = new ToolListAuditThrottle();
   private macPresenceAnswer?: { askedAtMs: number; presence: Promise<MacPresence | undefined> };
   /** The app's last `hub.hello`, kept after it disconnects so the phone still sees the Mac's name. */
   private lastHello?: HubHello;
@@ -688,6 +691,8 @@ export class GatewayCore {
         return session ? { ...(session.cwd ? { cwd: session.cwd } : {}) } : undefined;
       },
       sessionProjection: (sessionId: string) => this.daemons.projection(sessionId),
+      sessionToolsLoaded: (sessionId: string) => this.daemons.entry(sessionId)?.state.sections.tools.state === "loaded",
+      recordsToolListQuery: (deviceId: string, sessionId: string) => this.toolListAudit.shouldRecord(deviceId, sessionId),
       pendingQuestion: (sessionId: string | undefined) =>
         sessionId === undefined ? this.main.pendingQuestionRequest : this.daemons.projection(sessionId)?.pendingExtensionUiRequest,
       queryRepository: (cwd: string, query: RepositoryQuery) => {

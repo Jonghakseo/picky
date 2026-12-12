@@ -33,8 +33,13 @@ export function inRange(tool: Pick<PickyToolActivity, "startedAt">, range: ToolH
   return true;
 }
 
-/** The calls of the range in the order they ran, cut to the phone's limits from the oldest end. */
-export function remoteToolHistory(session: Pick<PickyAgentSession, "tools" | "cwd">, range: ToolHistoryRange): RemoteToolHistory {
+/**
+ * The calls of the range in the order they ran, cut to the phone's limits from the oldest end. `toolsLoaded` false: the
+ * projection's tools section was left out of its snapshot, so an empty list would be wrong; the answer says so instead.
+ */
+export function remoteToolHistory(session: Pick<PickyAgentSession, "tools" | "cwd">, range: ToolHistoryRange, toolsLoaded = true): RemoteToolHistory {
+  const cwd = session.cwd?.trim();
+  if (!toolsLoaded) return { entries: [], toolsUnavailable: true, ...(cwd ? { cwd } : {}) };
   const matching = (session.tools ?? []).filter((tool) => inRange(tool, range));
   let entries = matching.slice(-REMOTE_LIMITS.toolHistoryEntries).map(remoteEntry);
   // Older calls go first until the answer fits; the running call (the newest) is the one the reader is after.
@@ -42,7 +47,6 @@ export function remoteToolHistory(session: Pick<PickyAgentSession, "tools" | "cw
     entries = entries.slice(Math.max(1, Math.ceil(entries.length / 10)));
   }
   const omitted = matching.length - entries.length;
-  const cwd = session.cwd?.trim();
   return { entries, ...(omitted > 0 ? { omitted } : {}), ...(cwd ? { cwd } : {}) };
 }
 
@@ -107,4 +111,32 @@ function parseTime(value: string | undefined): number | undefined {
 
 function jsonBytes(value: unknown): number {
   return Buffer.byteLength(JSON.stringify(value), "utf8");
+}
+
+/** How long one device's repeated list questions about one room leave no new audit line. */
+export const TOOL_LIST_AUDIT_QUIET_MS = 60_000;
+const TOOL_LIST_AUDIT_MAX_KEYS = 1_000;
+
+/**
+ * An open sheet on a running Pickle asks for the list again every second or two. Each question is not worth an audit line:
+ * the log is rotated by size, and a sheet left open for an hour would push pairing and revocation lines out. The first list
+ * question of a device about a room is logged, then none for `TOOL_LIST_AUDIT_QUIET_MS` after the last logged one. Detail
+ * reads are always logged (`command-executor.ts`).
+ */
+export class ToolListAuditThrottle {
+  private readonly lastLogged = new Map<string, number>();
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /** Whether this list question gets an audit line, and if so, remembers it. */
+  shouldRecord(deviceId: string, sessionId: string): boolean {
+    const key = `${deviceId}\u0000${sessionId}`;
+    const at = this.now();
+    const last = this.lastLogged.get(key);
+    if (last !== undefined && at - last < TOOL_LIST_AUDIT_QUIET_MS) return false;
+    this.lastLogged.delete(key);
+    this.lastLogged.set(key, at);
+    while (this.lastLogged.size > TOOL_LIST_AUDIT_MAX_KEYS) this.lastLogged.delete(this.lastLogged.keys().next().value!);
+    return true;
+  }
 }

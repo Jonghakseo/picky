@@ -86,6 +86,10 @@ export interface CommandContext {
    * does not know; a context that leaves it out knows none, and the tool history queries answer `notFound`.
    */
   sessionProjection?: (sessionId: string) => PickyAgentSession | undefined;
+  /** Whether the projection's tools section is loaded (a large session's snapshot leaves it out). Missing: loaded. */
+  sessionToolsLoaded?: (sessionId: string) => boolean;
+  /** Whether a list question gets an audit line (`ToolListAuditThrottle`). Missing: every question is logged. */
+  recordsToolListQuery?: (deviceId: string, sessionId: string) => boolean;
   /**
    * Whether the New Pickle sheet can (un)pin this folder: for `pinned` true a folder listed as recent or frequent, for false a
    * pinned one. A context that leaves it out lists nothing, so every pin is refused.
@@ -523,8 +527,8 @@ async function ownerQuery(context: CommandContext, query: Exclude<RemoteSessionQ
 async function toolHistoryQuery(context: CommandContext, deviceId: string | undefined, query: ToolHistoryQuery): Promise<unknown> {
   if (query.type === "session.toolDetail") return await toolDetail(context, deviceId, query);
   const session = knownToolSession(context, query.sessionId);
-  auditToolQuery(context, deviceId, query.type, query.sessionId);
-  return remoteToolHistory(session, { start: query.start, end: query.end });
+  if (deviceId && context.recordsToolListQuery?.(deviceId, query.sessionId) !== false) auditToolQuery(context, deviceId, query.type, query.sessionId);
+  return remoteToolHistory(session, { start: query.start, end: query.end }, context.sessionToolsLoaded?.(query.sessionId) !== false);
 }
 
 /** A Pickle the gateway holds; the Picky room and a session it does not know have no tool history to show. */

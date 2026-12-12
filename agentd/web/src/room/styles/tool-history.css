@@ -59,6 +59,21 @@
   color: var(--ds-color-warning-text);
 }
 
+.tool-failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+/* "Retry" after a failed read: a link-sized control with a 44pt target. */
+.tool-retry {
+  min-height: 44px;
+  padding: 0 var(--ds-space-2);
+  font: var(--hud-type-status-medium);
+  color: var(--ds-color-accent-text);
+}
+
 .tool-rows {
   margin: 0;
   padding: 0;

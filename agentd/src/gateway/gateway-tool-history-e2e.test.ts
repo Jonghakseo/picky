@@ -2,7 +2,7 @@
  * The phone's tool history over real processes: a background Host (mock runtime) runs the gateway and a Pickle's child, the
  * child runs one `bash` call and saves it in its Pi session file as Pi does, and the phone's `session.toolHistory` and
  * `session.toolDetail` bring that call back through the gateway and the Host. The audit log names the queries and the room,
- * never the command or its output.
+ * never the command or its output. A Pickle whose child released itself is read without starting it again.
  *
  * Throwaway Host with its own support folder and free ports; never the user's Picky.
  */
@@ -16,7 +16,7 @@ import { hostRemoteAccessStatePath, parseHostRemoteAccessState } from "../remote
 import { MOCK_TOOL_COMMAND, MOCK_TOOL_MARKER, MOCK_TOOL_OUTPUT } from "../runtime/mock-runtime.js";
 import { hashDeviceToken } from "./device-store.js";
 import { freePort } from "./dev/host-process.js";
-import { runCleanups, startHost, supportFolder } from "../host/__tests__/background-host.js";
+import { open as openHostClient, runCleanups, startHost, supportFolder, type RunningHost } from "../host/__tests__/background-host.js";
 
 const deviceToken = randomBytes(32).toString("base64url");
 const cookie = `picky_remote=${deviceToken}`;
@@ -24,6 +24,7 @@ const cookie = `picky_remote=${deviceToken}`;
 let supportDir: string;
 let gatewayPort = 0;
 let origin = "";
+let runningHost: RunningHost;
 
 beforeAll(async () => {
   supportDir = await supportFolder();
@@ -36,8 +37,16 @@ beforeAll(async () => {
     version: 1,
     devices: [{ id: "device-e2e", name: "E2E Phone", tokenHash: hashDeviceToken(deviceToken), createdAt: new Date().toISOString(), pushSubscriptions: [] }],
   }), { mode: 0o600 });
-  // Every Pickle keeps a stand-in Pi session file, where the mock saves its `bash` call.
-  await startHost(supportDir, { HOME: supportDir, PICKY_AGENTD_MOCK_PI_SESSION_FILES: "1" });
+  // Every Pickle keeps a stand-in Pi session file, where the mock saves its `bash` call. Short idle thresholds (as in
+  // `host/child-idle-release-e2e.test.ts`) let the Pickle's child release itself once its turn is over, so the detail is
+  // also read from a sleeping Pickle.
+  runningHost = await startHost(supportDir, {
+    HOME: supportDir,
+    PICKY_AGENTD_MOCK_PI_SESSION_FILES: "1",
+    PICKY_AGENTD_MOCK_ASYNC_TRACKING: "1",
+    PICKY_CHILD_IDLE_RELEASE_MS: "700",
+    PICKY_CHILD_VIEW_IDLE_RELEASE_MS: "500",
+  });
   await until(async () => {
     try {
       return parseHostRemoteAccessState(JSON.parse(await readFile(hostRemoteAccessStatePath(supportDir), "utf8")))?.gateway.state === "running";
@@ -66,8 +75,12 @@ describe("a phone reading a Pickle's tool history", () => {
       phone.send({ type: "room.open", roomId: sessionId });
       await phone.waitFor((message) => message.type === "session.snapshot" && message.sessionId === sessionId, 30_000);
 
+      const control = await openHostClient(runningHost, supportDir, "/host");
+      const children = async () => ((await control.request({ type: "listPickleDaemons" })).children as Array<{ sessionId: string }>).filter((child) => child.sessionId === sessionId);
       const sent = await phone.command({ type: "session.send", sessionId, text: `${MOCK_TOOL_MARKER} run something`, kind: "followUp" }, 30_000);
       expect(sent.ok).toBe(true);
+      // The turn runs in the Pickle's own child.
+      expect(await children()).toHaveLength(1);
       await phone.waitFor((message) => message.type === "session.transaction" && message.sessionId === sessionId && JSON.stringify(message.mutations).includes('"status":"succeeded"'), 30_000);
 
       const history = await phone.query({ type: "session.toolHistory", sessionId });
@@ -86,6 +99,13 @@ describe("a phone reading a Pickle's tool history", () => {
       const input = await phone.query({ type: "session.toolDetail", sessionId, toolCallId: call!.toolCallId, part: "arguments" });
       expect(input.ok).toBe(true);
       expect(JSON.parse((input.data as { text: string }).text)).toEqual({ command: MOCK_TOOL_COMMAND });
+
+      // The Pickle's child releases itself once the turn is quiet. Reading the call again answers from the session file and
+      // starts no child: the Host never holds `getToolHistoryDetail` for one.
+      await until(async () => (await children()).length === 0 || undefined, "the Pickle's child never released itself", 90_000);
+      const asleep = await phone.query({ type: "session.toolDetail", sessionId, toolCallId: call!.toolCallId, part: "result" });
+      expect(asleep).toMatchObject({ ok: true, data: { status: "ready", text: MOCK_TOOL_OUTPUT } });
+      expect(await children()).toEqual([]);
 
       // A room the gateway does not hold, and a call the room does not list, are not found.
       const other = await phone.query({ type: "session.toolHistory", sessionId: "session-nobody" });

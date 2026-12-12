@@ -42,7 +42,7 @@ struct PickyRemoteProtocolTests {
                 #expect(reason == .expired)
             case ("request-main-send-messenger.json", .request(_, let deviceId, .mainSend(_, let contextId, let channel))):
                 #expect(deviceId == "messenger:telegram")
-                #expect(channel == .telegram)
+                #expect(channel == "telegram")
                 #expect(contextId.flatMap(PickyRemoteMainAgentAdapter.validatedContextID) == contextId)
                 #expect(contextId != nil)
             case ("request-dictation-messenger.json", .request(_, let deviceId, .dictationTranscribe(let filePath, let mime))):
@@ -116,6 +116,17 @@ struct PickyRemoteProtocolTests {
         let replaced = PickyRemoteMainAgentAdapter.remoteContext(transcript: "hi", id: "../etc/passwd")
         #expect(replaced.id != "../etc/passwd")
         #expect(replaced.id.hasPrefix("context-"))
+    }
+
+    /// A messenger the gateway added before this app learned its name is still named in the prompt, not shown as the phone.
+    @Test func aMessengerThisAppDoesNotKnowKeepsItsChannelName() throws {
+        let message = Data(#"{"type":"gateway.request","requestId":"r1","deviceId":"messenger:line","request":{"type":"main.send","text":"hi","channel":"line"}}"#.utf8)
+        guard case .request(_, _, .mainSend(_, _, let channel)) = try PickyRemoteProtocolCodec.decodeGatewayMessage(message) else {
+            Issue.record("expected a main.send request")
+            return
+        }
+        #expect(channel == "line")
+        #expect(PickyRemoteMainAgentAdapter.remoteContext(transcript: "hi", channel: channel).warnings == ["remote=true", "channel=line"])
     }
 
     @Test func unknownMessageTypesAreRejected() {

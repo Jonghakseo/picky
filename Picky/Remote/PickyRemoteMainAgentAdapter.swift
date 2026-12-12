@@ -72,7 +72,7 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
     func submitMainFromRemote(
         text: String,
         contextId: String? = nil,
-        channel: PickyRemoteMessengerChannel? = nil
+        channel: String? = nil
     ) async throws {
         let host = try requireHost()
         let transcript = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -129,7 +129,7 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
     nonisolated static func remoteContext(
         transcript: String,
         id requestedID: String? = nil,
-        channel: PickyRemoteMessengerChannel? = nil
+        channel: String? = nil
     ) -> PickyContextPacket {
         PickyContextPacket(
             id: requestedID.flatMap(validatedContextID) ?? "context-\(UUID().uuidString)",
@@ -142,7 +142,7 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
             activeWindow: nil,
             browser: nil,
             screenshots: [],
-            warnings: ["remote=true"] + (channel.map { ["channel=\($0.rawValue)"] } ?? [])
+            warnings: ["remote=true"] + (channel.map { ["channel=\($0)"] } ?? [])
         )
     }
 

@@ -183,7 +183,7 @@ function appendPickleVisualOverlayDslPrompt(lines: string[], context: PickyConte
 
 /**
  * The lines under a request heading: its source, and for a request from outside the Mac the channel it came through
- * (`phone` or a messenger such as `telegram`). The user bubble strips both (`isRequestSourceLine`).
+ * (`phone` or a messenger such as `telegram`). The user bubble strips both (`pickyTurnUserRequest`).
  */
 function requestSourceLines(context: PickyContextPacket): string[] {
   const channel = remoteContextChannel(context);

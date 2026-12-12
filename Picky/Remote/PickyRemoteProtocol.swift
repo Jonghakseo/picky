@@ -446,8 +446,9 @@ extension PickyHubToGatewayMessage: Codable {
 /// them: the gateway sends those to the Host.
 enum PickyRemoteHubRequest: Equatable {
     /// `contextId` is set by a messenger channel so it can match the reply to its request, and `channel` names
-    /// that channel for the main agent's prompt. A phone sends neither; an unknown channel reads as none.
-    case mainSend(text: String, contextId: String?, channel: PickyRemoteMessengerChannel? = nil)
+    /// that channel for the main agent's prompt. A phone sends neither. The name passes through as is, so a
+    /// messenger this app does not know yet is still named; agentd checks its shape (`remote-context.ts`).
+    case mainSend(text: String, contextId: String?, channel: String? = nil)
     case mainAbort
     case mainAnswer(requestId: String, value: JSONValue)
     case dictationTranscribe(filePath: String, mime: String)
@@ -471,7 +472,6 @@ extension PickyRemoteHubRequest: Decodable {
                 text: try container.decode(String.self, forKey: .text),
                 contextId: try container.decodeIfPresent(String.self, forKey: .contextId),
                 channel: try container.decodeIfPresent(String.self, forKey: .channel)
-                    .flatMap(PickyRemoteMessengerChannel.init(rawValue:))
             )
         case "main.abort":
             self = .mainAbort

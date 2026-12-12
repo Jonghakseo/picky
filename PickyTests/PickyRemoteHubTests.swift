@@ -24,9 +24,9 @@ private final class FakeRemoteMainAgent: PickyRemoteMainAgentActions {
     var sendError: Error?
 
     var sentContextIDs: [String?] = []
-    var sentChannels: [PickyRemoteMessengerChannel?] = []
+    var sentChannels: [String?] = []
 
-    func submitMainFromRemote(text: String, contextId: String?, channel: PickyRemoteMessengerChannel?) async throws {
+    func submitMainFromRemote(text: String, contextId: String?, channel: String?) async throws {
         if let sendError { throw sendError }
         sentText.append(text)
         sentContextIDs.append(contextId)
@@ -242,14 +242,14 @@ struct PickyRemoteHubRequestHandlerTests {
     @Test func everyRequestReachesTheAppActionThatOwnsIt() async throws {
         let (handler, mainAgent, dictation) = make()
 
-        _ = await handler.handle(requestId: "r2", request: .mainSend(text: "hello", contextId: nil, channel: .telegram))
+        _ = await handler.handle(requestId: "r2", request: .mainSend(text: "hello", contextId: nil, channel: "telegram"))
         _ = await handler.handle(requestId: "r3", request: .mainAbort)
         _ = await handler.handle(requestId: "r4", request: .mainAnswer(requestId: "q1", value: .string("yes")))
         // A messenger's `/new`.
         #expect(await handler.handle(requestId: "r5", request: .mainNew) == .ok(requestId: "r5", data: nil))
         #expect(mainAgent.newConversationCount == 1)
         #expect(mainAgent.sentText == ["hello"])
-        #expect(mainAgent.sentChannels == [.telegram])
+        #expect(mainAgent.sentChannels == ["telegram"])
         #expect(mainAgent.abortCount == 1)
         #expect(mainAgent.answers.map(\.0) == ["q1"])
 
@@ -348,7 +348,7 @@ struct PickyRemoteMainAgentAdapterTests {
     /// through from this marker (`- Channel: telegram`).
     @Test func aMessengerSubmissionNamesItsChannel() async throws {
         let recorder = Recorder()
-        try await make(recorder).submitMainFromRemote(text: "status?", contextId: nil, channel: .telegram)
+        try await make(recorder).submitMainFromRemote(text: "status?", contextId: nil, channel: "telegram")
 
         let submission = try #require(recorder.submissions.first)
         #expect(submission.context.warnings == ["remote=true", "channel=telegram"])

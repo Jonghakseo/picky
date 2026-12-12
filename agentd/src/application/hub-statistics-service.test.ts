@@ -19,6 +19,12 @@ function session(id: string, revision: number, overrides: Record<string, unknown
   });
 }
 
+/**
+ * The clock for tests that keep usage in history: history drops samples older than its retention window, so a
+ * fixed sample day read with the real clock fell out of the window once that day was 100 days old.
+ */
+const sampleDayNow = () => Date.parse("2026-09-02T13:00:00.000Z");
+
 function assistantEntry(id: string, overrides: Record<string, unknown> = {}) {
   return {
     type: "message",
@@ -188,14 +194,14 @@ describe("HubStatisticsService", () => {
         return totals;
       };
 
-      const before = await new HubStatisticsService(root, { cronAgentDirs: agentDirs }).snapshot();
+      const before = await new HubStatisticsService(root, { cronAgentDirs: agentDirs, now: sampleDayNow }).snapshot();
       expect(inputByOwner(before)).toEqual({ task: 3, cron: 30, memoryCleanup: 7 });
 
       // Retention removes the Task folder and cron prunes its runs; the totals stay.
       await rm(join(root, "main-tasks"), { recursive: true });
       await rm(join(root, "pi-user"), { recursive: true });
       await rm(join(root, "pi-picky"), { recursive: true });
-      const after = await new HubStatisticsService(root, { cronAgentDirs: agentDirs }).snapshot();
+      const after = await new HubStatisticsService(root, { cronAgentDirs: agentDirs, now: sampleDayNow }).snapshot();
       expect(inputByOwner(after)).toEqual({ task: 3, cron: 30, memoryCleanup: 7 });
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -208,10 +214,10 @@ describe("HubStatisticsService", () => {
       const taskFile = join(root, "main-tasks", "task-1", "session.jsonl");
       await mkdir(join(root, "main-tasks", "task-1"), { recursive: true });
       await writeFile(taskFile, JSON.stringify(assistantEntry("task-answer", { usage: { input: 3, output: 0, cacheRead: 0, cacheWrite: 0 } })));
-      await new HubStatisticsService(root).preserveTaskUsage([taskFile]);
+      await new HubStatisticsService(root, { now: sampleDayNow }).preserveTaskUsage([taskFile]);
       await rm(join(root, "main-tasks"), { recursive: true });
 
-      const snapshot = await new HubStatisticsService(root).snapshot();
+      const snapshot = await new HubStatisticsService(root, { now: sampleDayNow }).snapshot();
 
       expect(snapshot.usageSamples.filter((sample) => sample.owner === "task").map((sample) => sample.inputTokens)).toEqual([3]);
     } finally {

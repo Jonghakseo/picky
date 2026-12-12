@@ -21,6 +21,12 @@ export const REMOTE_PING_INTERVAL_MS = 25_000;
  */
 export const REMOTE_CLIENT_IDLE_TIMEOUT_MS = 2 * REMOTE_PING_INTERVAL_MS + 20_000;
 
+/**
+ * One notice per room per this long: the gateway's pushes (`PUSH_THROTTLE_MS`) and the phone's in-app notice that another
+ * room started waiting for an answer, so the two never tell the same news at different rates.
+ */
+export const REMOTE_ROOM_NOTICE_THROTTLE_MS = 10_000;
+
 /** Limits shared by the gateway (enforcement) and the PWA (early feedback). */
 export const REMOTE_LIMITS = {
   textChars: 100_000,

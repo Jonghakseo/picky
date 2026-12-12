@@ -156,6 +156,26 @@ function stroke(path: JSX.Element, { size = 16, class: className }: IconProps, w
 export const PlusIcon = (props: IconProps): JSX.Element => stroke(<path d="M8 3v10M3 8h10" />, props, 1.8);
 export const ChevronRightIcon = (props: IconProps): JSX.Element => stroke(<path d="M6 3.5L10.5 8 6 12.5" />, props);
 export const ChevronLeftIcon = (props: IconProps): JSX.Element => stroke(<path d="M10 3.5L5.5 8 10 12.5" />, props, 1.8);
+/** SF Symbols `magnifyingglass`: the room list's search field. */
+export const SearchIcon = (props: IconProps): JSX.Element =>
+  stroke(
+    <g>
+      <circle cx="7" cy="7" r="4.6" />
+      <path d="M10.4 10.4L14 14" />
+    </g>,
+    props,
+    1.5,
+  );
+/** SF Symbols `xmark.circle.fill` drawn as a stroke: clears a search field. */
+export const ClearFieldIcon = (props: IconProps): JSX.Element =>
+  stroke(
+    <g>
+      <circle cx="8" cy="8" r="6.4" />
+      <path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" />
+    </g>,
+    props,
+    1.4,
+  );
 /** SF Symbols `gearshape`: an eight-tooth gear with a hole. A circle with rays read as a theme (sun) toggle. */
 export const GearIcon = (props: IconProps): JSX.Element =>
   stroke(

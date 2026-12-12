@@ -35,6 +35,7 @@ import {
   submitStatus,
 } from "../policy/composer";
 import { pastedImageFiles, pastedImageName } from "../policy/composer-extras";
+import { showsPendingBubble, type PendingImage } from "../policy/pending-send";
 import type { HistoryPosition } from "../policy/history";
 import { stepHistory, submittedUserTexts } from "../policy/history";
 import { sendTimingOptions } from "../policy/schedule";
@@ -79,6 +80,12 @@ export interface ComposerProps {
   send: (command: RemoteCommand) => Promise<boolean>;
   /** Ticks once a second while something is live, for the recording timer. */
   now: number;
+  /**
+   * A message is leaving: the room shows it as "sending" until the conversation has it (policy/pending-send.ts). Returns
+   * the bubble's id, which `onSendEnd` settles with the Mac's answer. Not called for sends that get no bubble.
+   */
+  onSendStart?: (text: string, images: readonly PendingImage[]) => string;
+  onSendEnd?: (id: string, ok: boolean) => void;
 }
 
 /**
@@ -291,13 +298,24 @@ function ComposerBody(props: ComposerProps): JSX.Element {
           const command: RemoteCommand = isMain
             ? { type: "main.send", text, uploadIds: uploadIds.length > 0 ? uploadIds : undefined }
             : { type: "session.send", sessionId, text, kind, uploadIds: uploadIds.length > 0 ? uploadIds : undefined };
-          const snapshot = { command, draft, attachments };
+          const images = attachments.filter((item) => item.uploadId).map((item) => ({ name: item.name, previewUrl: item.previewUrl }));
+          // The bubble shows the moment the text leaves, not when the Mac's copy of it comes back.
+          const pendingId = showsPendingBubble(text, images.length, isMain) ? props.onSendStart?.(text, images) : undefined;
+          const snapshot = { command, draft, attachments, pendingId };
           // Clear before the round trip so Return visibly worked.
           onDraft("");
           setAttachments([]);
           return snapshot;
         },
-        send: (snapshot) => send(snapshot.command),
+        send: async (snapshot) => {
+          let ok = false;
+          try {
+            ok = await send(snapshot.command);
+          } finally {
+            if (snapshot.pendingId !== undefined) props.onSendEnd?.(snapshot.pendingId, ok);
+          }
+          return ok;
+        },
         onFailure: (snapshot) => {
           if (!alive.current) {
             // The person has moved to another room: keep the text for this one without touching that room's draft.
@@ -309,7 +327,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
         },
       });
     },
-    [attachments, clear, draft, isMain, onDraft, props.edit, send, sessionId, submitter, uploadIds],
+    [attachments, clear, draft, isMain, onDraft, props, send, sessionId, submitter, uploadIds],
   );
 
   async function attach(files: ArrayLike<{ file: File; name: string }>): Promise<void> {

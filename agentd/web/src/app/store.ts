@@ -34,6 +34,8 @@ import { CommandRegistry, type CommandResult } from "./commands";
 import { shownPickleTitle } from "../../../src/domain/pickle-placeholder-title";
 import { currentLocale, t, type Locale } from "./i18n";
 import { decideSnapshot, decideTransaction } from "./room-sync";
+import { ReadPositionStore } from "./read-positions";
+import { NO_FILTER, type RoomFilter } from "./room-filter";
 import { loadCollapsedGroups, saveCollapsedGroups } from "./room-sections";
 import type { ConnectionStatus, Transport } from "./transport";
 
@@ -53,6 +55,11 @@ export interface RoomRuntime {
   autoRetry?: RemoteAutoRetry;
   /** The session shown is this phone's saved copy from this time (ms); the first live snapshot replaces it. */
   savedAt?: number;
+  /**
+   * The room was opened and its snapshot for this opening has not arrived: what is shown is what the phone held from
+   * before (a saved copy, or the session as it was when the room was last closed, which got no frames since).
+   */
+  awaitingLive?: boolean;
 }
 
 /** What `showSavedCopy` puts on screen; records come from `offline-cache.ts`. */
@@ -127,10 +134,17 @@ export class AppStore {
    */
   readonly collapsedGroups = signal<ReadonlySet<string>>(loadCollapsedGroups(globalThis.localStorage));
   /**
+   * The room list's search and "needs answer" chip. Here rather than in the list screen so that opening a room and coming
+   * back finds the same results; not saved, so a new launch starts with the whole list.
+   */
+  readonly roomFilter = signal<RoomFilter>(NO_FILTER);
+  /**
    * Set while the room list on screen is this phone's saved copy: the time it was saved. Cleared by the first
    * live room list, so it also says whether `rooms` is live (offline-copy.ts saves only live data).
    */
   readonly savedCopyAt = signal<number | undefined>(undefined);
+  /** How far each Pickle room was read on this device (app/read-positions.ts). */
+  readonly readPositions = new ReadPositionStore(globalThis.localStorage);
   /** Each Pickle room's session after a live snapshot or transaction, for the saved copy. */
   onLiveSession?: (roomId: string, session: PickyAgentSession) => void;
 
@@ -240,7 +254,8 @@ export class AppStore {
       (saved) => {
         // A snapshot that arrived while the copy was read is newer; keep it.
         if (!saved || held.value.projection || held.value.session || this.loadSavedSession !== load) return;
-        held.value = { loading: false, awaitingSnapshot: false, session: saved.session, savedAt: saved.savedAt };
+        // Still not the Mac's current state: the opening's snapshot has yet to come.
+        held.value = { loading: false, awaitingSnapshot: false, session: saved.session, savedAt: saved.savedAt, awaitingLive: true };
       },
       () => {
         // An unreadable copy leaves the room loading, as it was before there was a copy.
@@ -261,6 +276,8 @@ export class AppStore {
 
   openRoom(roomId: string): void {
     this.openRooms.add(roomId);
+    // Usually set already (`closeRoom`, a room never opened is still loading); this covers a room the page held otherwise.
+    this.markAwaitingLive(roomId);
     this.transport.send({ type: "room.open", roomId });
     if (this.connection.value !== "open") this.showSavedSession(roomId);
   }
@@ -268,6 +285,15 @@ export class AppStore {
   closeRoom(roomId: string): void {
     this.openRooms.delete(roomId);
     this.transport.send({ type: "room.close", roomId });
+    // A closed room gets no frames, so what it holds goes stale. Marked now, not when it opens again: the room's first
+    // render comes before the opening's effect, and must already know.
+    this.markAwaitingLive(roomId);
+  }
+
+  private markAwaitingLive(roomId: string): void {
+    if (roomId === MAIN_ROOM_ID) return;
+    const held = this.runtime(roomId);
+    if (!held.value.awaitingLive) held.value = { ...held.value, awaitingLive: true };
   }
 
   room(roomId: string): RemoteRoom | undefined {
@@ -401,6 +427,9 @@ export class AppStore {
           this.roomsLoaded.value = true;
           this.savedCopyAt.value = undefined;
         });
+        // A deleted Pickle leaves the full list (archived ones stay in it). A list with no Pickle at all is a gateway that
+        // has not heard from the Mac yet; a list missing some is often one still filling in, which `prune` waits out.
+        if (message.rooms.some((room) => room.kind === "pickle")) this.readPositions.prune(new Set(message.rooms.map((room) => room.id)));
         break;
       case "rooms.update":
         this.applyRoomsUpdate(message.rooms);
@@ -413,7 +442,7 @@ export class AppStore {
         break;
       case "session.unavailable": {
         const held = this.runtime(message.sessionId);
-        held.value = { ...held.value, loading: false, unavailable: message.reason };
+        held.value = { ...held.value, loading: false, unavailable: message.reason, awaitingLive: undefined };
         break;
       }
       case "session.autoRetry": {
@@ -479,7 +508,11 @@ export class AppStore {
       current.epoch && current.revision !== undefined ? { epoch: current.epoch, revision: current.revision } : undefined,
       { epoch: message.epoch, revision: message.revision },
     );
-    if (decision === "ignore") return;
+    if (decision === "ignore") {
+      // The snapshot has nothing newer than what is held: what is held is current.
+      if (current.awaitingLive) held.value = { ...current, awaitingLive: undefined };
+      return;
+    }
     // A snapshot from a different epoch replaces the state; the same epoch rehydrates it.
     const previous = current.epoch === message.epoch ? current.projection : undefined;
     const projection = applySessionProjectionSnapshot(previous, {

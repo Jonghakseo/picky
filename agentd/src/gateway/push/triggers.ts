@@ -6,10 +6,12 @@
  * guard, for a session that flaps between states inside ten seconds.
  */
 import type { RemoteRoom, RemoteRoomKind, RemoteRoomStatus } from "../../remote/protocol.js";
+import { REMOTE_ROOM_NOTICE_THROTTLE_MS } from "../../remote/constants.js";
 import { dockUnreadBadgeCount } from "../../remote/status-presentation.js";
 import type { RoomPushKind } from "./push-copy.js";
 
-export const PUSH_THROTTLE_MS = 10_000;
+/** The phone's in-app "waiting for your answer" notice uses the same interval (web/src/app/room-attention.ts). */
+export const PUSH_THROTTLE_MS = REMOTE_ROOM_NOTICE_THROTTLE_MS;
 /** A main reply only notifies when the user asked recently from that device. */
 export const MAIN_REPLY_WINDOW_MS = 30 * 60 * 1000;
 

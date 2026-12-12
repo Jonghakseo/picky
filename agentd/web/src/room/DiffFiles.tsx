@@ -41,10 +41,10 @@ function saveWrap(wrap: boolean): void {
   }
 }
 
-/** Remounted per scope or commit (its `key`), so a new diff starts from its own first-open rule. */
+/** Mounted per diff (the panel unmounts it while a scope, a commit or a refetch loads), so each starts from the first-open rule. */
 export function DiffFiles({ files }: { files: readonly DiffFile[] }): JSX.Element {
   const initial = useMemo(() => initiallyOpenFiles(files), [files]);
-  // What the reader opened or folded; a refreshed diff keeps it for the files it still has.
+  // What the reader opened or folded; every new diff (a scope, a commit, a refetch) mounts afresh and starts empty.
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [wrap, setWrap] = useState(loadWrap);
   const isOpen = (path: string): boolean => toggled.get(path) ?? initial.has(path);
@@ -83,7 +83,10 @@ export function DiffFiles({ files }: { files: readonly DiffFile[] }): JSX.Elemen
             <li key={file.path}>
               <button class="diff-index-row" type="button" onClick={() => jump(index)}>
                 <span class={`diff-status is-${file.status}`}>{diffStatusLetter(file.status)}</span>
-                <span class="diff-index-path">{file.path}</span>
+                <span class="diff-index-path">
+                  {/* Kept left to right inside the right-to-left ellipsis, so `.gitignore` keeps its dot in front. */}
+                  <bdi dir="ltr">{file.path}</bdi>
+                </span>
                 <DiffCounts file={file} />
               </button>
             </li>

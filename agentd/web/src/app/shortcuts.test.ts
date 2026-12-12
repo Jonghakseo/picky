@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isApplePlatform, isTextEntry, movedIndex, shortcutFor, type ShortcutContext, type ShortcutKey } from "./shortcuts";
+import { isApplePlatform, movedIndex, shortcutFor, type ShortcutContext, type ShortcutKey } from "./shortcuts";
 
 const key = (key: string, modifiers: Partial<ShortcutKey> = {}): ShortcutKey => ({
   key,
@@ -20,6 +20,8 @@ describe("wide layout shortcuts", () => {
     expect(shortcutFor(key("K", { metaKey: true }), { ...mac, typing: true })).toBe("quickSwitch");
     expect(shortcutFor(key("k", { ctrlKey: true }), windows)).toBe("quickSwitch");
     expect(shortcutFor(key("k", { ctrlKey: true }), { ...windows, typing: true })).toBe("quickSwitch");
+    // A Korean input source may report the Hangul letter on the K key.
+    expect(shortcutFor(key("ㅏ", { metaKey: true, code: "KeyK" }), mac)).toBe("quickSwitch");
   });
 
   it("leaves Ctrl+K to a Mac text field and ⌘K-like chords with more modifiers to the browser", () => {
@@ -41,6 +43,8 @@ describe("wide layout shortcuts", () => {
 
   it("moves to the composer with / and shows the list with ?, only outside a field", () => {
     expect(shortcutFor(key("/"), mac)).toBe("focusComposer");
+    // German, Spanish and Nordic layouts type `/` with Shift+7.
+    expect(shortcutFor(key("/", { shiftKey: true }), windows)).toBe("focusComposer");
     expect(shortcutFor(key("?", { shiftKey: true }), mac)).toBe("help");
     expect(shortcutFor(key("/"), { ...mac, typing: true })).toBeNull();
     expect(shortcutFor(key("?", { shiftKey: true }), { ...mac, typing: true })).toBeNull();
@@ -68,20 +72,6 @@ describe("wide layout shortcuts", () => {
     expect(shortcutFor(key("ArrowDown", { altKey: true }), { ...mac, typing: true })).toBe("nextRoom");
     expect(shortcutFor(key("ArrowDown", { altKey: true, shiftKey: true }), mac)).toBeNull();
     expect(shortcutFor(key("ArrowDown"), mac)).toBeNull();
-  });
-});
-
-describe("what counts as typing", () => {
-  it("is a text field, a text area, a select or editable content, not a button or a checkbox", () => {
-    expect(isTextEntry({ tagName: "TEXTAREA" })).toBe(true);
-    expect(isTextEntry({ tagName: "INPUT", type: "search" })).toBe(true);
-    expect(isTextEntry({ tagName: "INPUT", type: "text" })).toBe(true);
-    expect(isTextEntry({ tagName: "SELECT" })).toBe(true);
-    expect(isTextEntry({ tagName: "DIV", isContentEditable: true })).toBe(true);
-    expect(isTextEntry({ tagName: "INPUT", type: "checkbox" })).toBe(false);
-    expect(isTextEntry({ tagName: "BUTTON" })).toBe(false);
-    expect(isTextEntry({ tagName: "BODY", isContentEditable: false })).toBe(false);
-    expect(isTextEntry(null)).toBe(false);
   });
 });
 

@@ -9,7 +9,8 @@ import { connectionNotice, type ConnectionNotice } from "../app/connection-notic
 import { formatRoomTime } from "../app/format";
 import { t } from "../app/i18n";
 import { neighbourRoom, useWideLayout } from "../app/layout";
-import { isApplePlatform, isTextEntry, shortcutFor } from "../app/shortcuts";
+import { isTextEntry } from "../app/app-update";
+import { isApplePlatform, shortcutFor } from "../app/shortcuts";
 import { currentLocation, goBack, navigate, backToList, startNavigation } from "../app/navigation";
 import { normalizePairingCode } from "../app/pairing";
 import type { PlatformFacts } from "../app/platform";
@@ -204,8 +205,11 @@ function WideShell({
     const onKey = (event: KeyboardEvent): void => {
       if (event.defaultPrevented) return;
       const active = document.activeElement;
-      const typing = isTextEntry(active);
-      const dialogOpen = document.querySelector("[aria-modal='true']") !== null;
+      const typing = isTextEntry(active as HTMLInputElement | null);
+      // The room's drawer is a column beside the conversation from 1200px (styles/wide.css): the keys stay the page's then,
+      // as ⌥↑/⌥↓ always did. An overlaid drawer, a sheet or the switcher keeps them.
+      const column = globalThis.innerWidth >= 1200;
+      const dialogOpen = [...document.querySelectorAll("[aria-modal='true']")].some((dialog) => !(column && dialog.closest(".work-sheet")));
       // Esc closes the preview beside the room, unless it is closing something else or typing is under way.
       if (event.key === "Escape" && previewBeside && !dialogOpen && !typing && !event.isComposing) {
         event.preventDefault();

@@ -20,12 +20,14 @@ export interface ShortcutKey {
   isComposing: boolean;
   /** 229 for a keydown an input method handles; Safari reports one after compositionend. */
   keyCode?: number;
+  /** The physical key, for ⌘K while an input source such as Korean reports another letter. */
+  code?: string;
 }
 
 export interface ShortcutContext {
   /** macOS or iPadOS: ⌘ is the command key, and Ctrl+K belongs to text fields (delete to the end of the line). */
   apple: boolean;
-  /** Focus is in a text field, a text area or editable content. */
+  /** Focus is in a text field, a text area or editable content (app/app-update.ts `isTextEntry`, the reload's rule too). */
   typing: boolean;
   /** A sheet, menu or dialog is open; its own keys come first. */
   dialogOpen: boolean;
@@ -35,29 +37,18 @@ export function shortcutFor(event: ShortcutKey, context: ShortcutContext): Short
   if (event.isComposing || event.keyCode === 229) return null;
   if (context.dialogOpen) return null;
   const { metaKey, ctrlKey, altKey, shiftKey } = event;
-  if (event.key.toLowerCase() === "k" && !altKey && !shiftKey && (context.apple ? metaKey && !ctrlKey : ctrlKey && !metaKey)) {
+  if ((event.key.toLowerCase() === "k" || event.code === "KeyK") && !altKey && !shiftKey && (context.apple ? metaKey && !ctrlKey : ctrlKey && !metaKey)) {
     return "quickSwitch";
   }
   if (altKey && !metaKey && !ctrlKey && !shiftKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
     return event.key === "ArrowUp" ? "previousRoom" : "nextRoom";
   }
   if (context.typing || metaKey || ctrlKey || altKey) return null;
-  // `?` is Shift+/ on most layouts, so Shift is allowed; `/` itself comes without it.
-  if (event.key === "/" && !shiftKey) return "focusComposer";
+  // Shift is allowed for both: `?` is Shift+/ on a US layout, and `/` itself is Shift+7 on German and other layouts.
+  if (event.key === "/") return "focusComposer";
   if (event.key === "?") return "help";
   return null;
 }
-
-/** Whether keys typed now go into text: a text field, a text area, a select, or editable content. */
-export function isTextEntry(element: { tagName: string; type?: string; isContentEditable?: boolean } | null): boolean {
-  if (!element) return false;
-  const tag = element.tagName.toUpperCase();
-  if (tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (tag === "INPUT") return !NON_TEXT_INPUTS.has((element.type ?? "text").toLowerCase());
-  return element.isContentEditable === true;
-}
-
-const NON_TEXT_INPUTS = new Set(["button", "checkbox", "radio", "submit", "reset", "range", "color", "file", "image"]);
 
 /** Apple systems, where ⌘ is the command key. iPadOS reports itself as a Mac. */
 export function isApplePlatform(platform: string, userAgent: string): boolean {

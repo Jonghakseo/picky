@@ -82,9 +82,11 @@
     pointer-events: auto;
   }
 
+  /* Centred on the bubble's bottom edge, so it reaches no further than the gap below and never covers the next bubble. */
   .bubble-unit:hover > .bubble-actions:not(.is-open) {
     position: absolute;
     top: 100%;
+    transform: translateY(-50%);
     z-index: 2;
     width: auto;
     height: auto;
@@ -103,6 +105,11 @@
 
   .bubble-unit:hover > .bubble-actions .bubble-action {
     pointer-events: auto;
+  }
+
+  /* A pointer needs no 44pt target; the enlarged one would reach into the next bubble. */
+  .bubble-unit > .bubble-actions:not(.is-open) .bubble-action::after {
+    inset: 0;
   }
 
   .bubble-action:hover {

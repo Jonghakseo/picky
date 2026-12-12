@@ -99,6 +99,29 @@
   color: var(--ds-color-text-secondary);
 }
 
+/* Phone only: the other rooms' unread count beside the chevron, in the unread dot's color
+ * (room list `.avatar-unread`), so the number reads as "waiting elsewhere". */
+.hdr-back.has-count {
+  width: auto;
+  min-width: 24px;
+  gap: 2px;
+  padding-inline-end: 2px;
+}
+
+.hdr-back-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-notification);
+  color: var(--ds-color-notification-text);
+  font: var(--hud-type-meta-semibold);
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .hdr-back::before,
 .hdr-icon::before {
   content: "";
@@ -317,6 +340,13 @@
    widens the whole column and pushes every row under the screen edge. */
 .msgs > * {
   min-width: 0;
+}
+
+/* Where the room opened (policy/read-position.ts): a zero-height marker before that
+ * message's row. The negative margin takes back the gap the marker adds. */
+.read-anchor {
+  height: 0;
+  margin-bottom: calc(-1 * var(--ds-space-2));
 }
 
 /* ---------- date divider ----------
@@ -574,11 +604,12 @@
   text-overflow: ellipsis;
 }
 
-/* Link-sized like a bubble's Copy; the tap target grows to 44pt around it.
- * Upward it stops at the block's own edge (the bar's 4px padding and the
- * block's 8px margin), so it never takes taps from the paragraph above; the
- * rest of the 44pt reaches down over the first line of code, which has
- * nothing to tap: 12 + 14 + 18 = 44. */
+/* Link-sized like a bubble's Copy. Its target never reaches over the code: the
+ * first line is text to select and, when it is long, the place a finger swipes
+ * the block sideways (an earlier target that reached 18px down took both, and a
+ * click there copied the whole block). With a mouse the button takes clicks on
+ * itself only. On a touch screen the bar itself is 44px tall and the button
+ * fills its height, so the 44pt target is the bar, not the code. */
 .md-code-copy {
   position: relative;
   flex: none;
@@ -587,10 +618,22 @@
   color: var(--ds-color-accent-text);
 }
 
-.md-code-copy::after {
-  content: "";
-  position: absolute;
-  inset: -12px -12px -18px;
+@media (pointer: coarse) {
+  .md-code-bar {
+    align-items: stretch;
+    min-height: 44px;
+    padding-top: 0;
+  }
+
+  .md-code-lang {
+    align-self: center;
+  }
+
+  /* To the block's right edge (the bar's 8px padding) and 12px either side of the label. */
+  .md-code-copy {
+    padding: 0 12px;
+    margin-inline-end: -8px;
+  }
 }
 
 .md pre {
@@ -830,6 +873,11 @@
    * PickyPendingSteerBubbleView.swift:36 */
   width: 100%;
   opacity: 0.6; /* dimmedOpacity: PickyPendingSteerBubbleView.swift:40 */
+}
+
+/* A send on its way (MessageList `PendingSendRow`): the user bubble spans the row as a sent one does. */
+.pending-send .bubble-unit {
+  width: 100%;
 }
 
 .steer-links {

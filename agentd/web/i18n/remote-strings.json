@@ -4,6 +4,10 @@
   "remote.room.main.title": { "ko": "Picky", "en": "Picky" },
   "remote.room.status.idle": { "ko": "대기 중", "en": "Idle" },
   "remote.room.back": { "ko": "피클 목록으로 돌아가기", "en": "Back to Pickle list" },
+  "remote.room.back.unread.one": { "ko": "피클 목록으로 돌아가기, 읽지 않은 피클 %lld개", "en": "Back to Pickle list, %lld unread Pickle" },
+  "remote.room.back.unread.other": { "ko": "피클 목록으로 돌아가기, 읽지 않은 피클 %lld개", "en": "Back to Pickle list, %lld unread Pickles" },
+  "remote.room.attention.waiting": { "ko": "%@에서 답을 기다려요", "en": "%@ is waiting for your answer" },
+  "remote.room.attention.open": { "ko": "열기", "en": "Open" },
   "remote.room.unavailable": { "ko": "대화를 아직 불러올 수 없어요", "en": "This conversation isn't available yet" },
 
   "remote.roomList.newPickle": { "ko": "새 피클", "en": "New Pickle" },
@@ -14,6 +18,12 @@
   "remote.roomList.muted": { "ko": "알림 꺼짐", "en": "Notifications off" },
   "remote.alarm.actionFailed": { "ko": "알람을 바꾸지 못했어요. 다시 시도해 주세요.", "en": "Couldn't change the alarm. Try again." },
   "remote.roomList.empty.title": { "ko": "아직 피클이 없어요", "en": "No Pickles yet" },
+  "remote.roomList.search.label": { "ko": "피클 찾기", "en": "Search Pickles" },
+  "remote.roomList.search.placeholder": { "ko": "제목, 요약, 폴더로 찾기", "en": "Search titles, summaries, folders" },
+  "remote.roomList.search.empty": { "ko": "찾는 피클이 없어요", "en": "No matching Pickles" },
+  "remote.roomList.needsAnswer": { "ko": "답 필요", "en": "Needs answer" },
+  "remote.roomList.needsAnswer.empty": { "ko": "답을 기다리는 피클이 없어요", "en": "No Pickle is waiting for an answer" },
+  "remote.roomList.archived": { "ko": "보관됨", "en": "Archived" },
 
   "remote.newPickle.pinned": { "ko": "고정한 폴더", "en": "Pinned folders" },
   "remote.newPickle.frequent": { "ko": "자주 사용한 폴더", "en": "Frequent folders" },

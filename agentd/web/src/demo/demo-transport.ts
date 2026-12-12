@@ -47,7 +47,15 @@ export interface DemoOptions {
   pushConfigured?: boolean;
   /** true has an alarm ringing on the Mac and one Pickle's notifications off on this phone. */
   alarmRinging?: boolean;
+  /** true has `DEMO_LATE_WAITING_ROOM` start waiting for an answer a moment after the page opens. */
+  startsWaitingLater?: boolean;
+  /** `hold`: a send never gets an answer (it stays "sending"); `refuse`: the Mac refuses it. Default: the Mac takes it. */
+  sendOutcome?: "hold" | "refuse";
 }
+
+/** The Pickle the `attention` scenario turns to "waiting for your answer". */
+const DEMO_LATE_WAITING_ROOM = "s-docs";
+const DEMO_LATE_WAITING_DELAY_MS = 900;
 
 /** The alarm the `alarm` scenario rings. */
 const DEMO_ALARM = { id: "demo-alarm", label: "회의", message: "3시 디자인 리뷰에 들어가기", firedAt: new Date().toISOString() };
@@ -102,6 +110,12 @@ export class DemoTransport implements Transport {
       this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: this.folders });
       this.emit({ type: "alarms", alarms: this.alarms });
       this.emit({ type: "push.muted", roomIds: [...this.muted] });
+      if (this.options.startsWaitingLater) {
+        this.later(
+          () => this.patchRoom(DEMO_LATE_WAITING_ROOM, { status: "waiting_for_input", pendingQuestion: true, unread: true, preview: "배포 전에 확인할 게 있어요. 계속할까요?" }),
+          DEMO_LATE_WAITING_DELAY_MS,
+        );
+      }
       if (this.options.dropSocket) {
         handlers.status("offline");
         handlers.status("connecting");
@@ -273,6 +287,13 @@ export class DemoTransport implements Transport {
   }
 
   private runCommand(commandId: string, command: RemoteCommand): void {
+    if (command.type === "session.send" || command.type === "main.send") {
+      if (this.options.sendOutcome === "hold") return;
+      if (this.options.sendOutcome === "refuse") {
+        this.emit({ type: "command.result", commandId, ok: false, error: { code: "rejected", message: "demo", reason: "runtimeUnavailable" } });
+        return;
+      }
+    }
     switch (command.type) {
       case "session.send":
         this.appendUserMessage(command.sessionId, command.text);

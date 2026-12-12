@@ -5,7 +5,7 @@
  * (docs/prototypes/picky-remote-pwa/room-list.html).
  */
 import { useComputed, useSignal } from "@preact/signals";
-import { useEffect, useMemo } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
 import type { RemoteDockGroup, RemoteRoom, RemoteTodoProgress } from "../../../src/remote/protocol";
@@ -16,16 +16,19 @@ import { navigate } from "../app/navigation";
 import type { PlatformFacts } from "../app/platform";
 import { nextSchedule, nextScheduleText } from "../app/schedule-marks";
 import { buildRoomSections } from "../app/room-sections";
+import { filterRooms, isFiltering, needsAnswerCount, searchTerms, type RoomFilter } from "../app/room-filter";
 import type { AppStore } from "../app/store";
 import {
   ArchiveIcon,
   BellSlashIcon,
   ChevronRightIcon,
+  ClearFieldIcon,
   GearIcon,
   MacOfflineIcon,
   PickleGlyph,
   PickyMark,
   PlusIcon,
+  SearchIcon,
   StatusGlyph,
   statusClass,
   statusLabelKey,
@@ -61,11 +64,23 @@ export function RoomListScreen({
   }, []);
 
   const visible = useComputed(() => keepMainFirst(store.rooms.value));
-  const rooms = visible.value.filter((room) => !room.archived);
-  const archived = visible.value.filter((room) => room.archived);
-  const pickles = rooms.filter((room) => room.id !== MAIN_ROOM_ID);
+  const all = visible.value;
+  const filter = store.roomFilter.value;
+  // A Korean or Japanese word still being composed is left out of the search until it is settled (app/room-filter.ts).
+  const [composing, setComposing] = useState(false);
+  const terms = searchTerms(filter.query, composing);
+  const filtering = isFiltering(filter, terms);
+  const found = filterRooms(all, filter, terms);
+  const waitingCount = needsAnswerCount(all);
+  const rooms = filtering ? found.active : all.filter((room) => !room.archived);
+  const archived = all.filter((room) => room.archived);
+  const pickles = all.filter((room) => room.id !== MAIN_ROOM_ID && !room.archived);
   const sections = buildRoomSections(rooms, store.groups.value);
-  const collapsed = store.collapsedGroups.value;
+  // Results inside a folded group show anyway; folding it stays as it was for when the search is cleared.
+  const collapsed = filtering ? NONE_COLLAPSED : store.collapsedGroups.value;
+  const setFilter = (change: Partial<RoomFilter>): void => {
+    store.roomFilter.value = { ...store.roomFilter.value, ...change };
+  };
   // Rows are memoized, so the labels they share have to keep their identity between renders.
   const times = useMemo(() => roomTimeLabels(), []);
   const rowProps = { now: now.value, locale: store.locale, times, muted: store.mutedRooms.value };
@@ -94,6 +109,16 @@ export function RoomListScreen({
         <AlarmStrip store={store} />
         <PushPromptCard store={store} platform={platform} onShowInstallGuide={onShowInstallGuide} />
 
+        {store.roomsLoaded.value && all.some((room) => room.id !== MAIN_ROOM_ID) && (
+          <RoomSearch
+            filter={filter}
+            waitingCount={waitingCount}
+            onQuery={(query) => setFilter({ query })}
+            onComposing={setComposing}
+            onToggleNeedsAnswer={() => setFilter({ needsAnswer: !filter.needsAnswer })}
+          />
+        )}
+
         <div class="list-rows">
           {sections.map((entry) =>
             entry.kind === "room" ? (
@@ -111,7 +136,21 @@ export function RoomListScreen({
             ),
           )}
 
-          {store.roomsLoaded.value && pickles.length === 0 && (
+          {filtering && rooms.length === 0 && found.archived.length === 0 && (
+            <div class="list-empty" role="status">
+              <span class="list-empty-title">
+                {terms.length > 0 ? t("remote.roomList.search.empty") : t("remote.roomList.needsAnswer.empty")}
+              </span>
+            </div>
+          )}
+
+          {/* Archived results follow the active ones, each marked; the archive's own section waits for the search to end. */}
+          {filtering &&
+            found.archived.map((room) => (
+              <RoomRow key={room.id} room={room} selected={room.id === selectedRoomId} archivedMark {...rowProps} />
+            ))}
+
+          {!filtering && store.roomsLoaded.value && pickles.length === 0 && (
             <div class="list-empty">
               <span class="list-empty-title">{t("remote.roomList.empty.title")}</span>
               <button class="list-new" type="button" onClick={() => (sheetOpen.value = true)}>
@@ -121,7 +160,7 @@ export function RoomListScreen({
             </div>
           )}
 
-          {archived.length > 0 && (
+          {!filtering && archived.length > 0 && (
             <>
               <button class="archived-row" type="button" onClick={() => (archiveOpen.value = !archiveOpen.value)} aria-expanded={archiveOpen.value}>
                 <span class="archived-icon">
@@ -250,7 +289,15 @@ function MacOfflineBanner(): JSX.Element {
  * Memoized: an update to one room redraws that row only. The open archive lists hundreds of rows,
  * and the list changes whenever any Pickle's status or latest message does.
  */
-const RoomRow = memo(function RoomRow({ room, now, locale, times, muted, selected }: RowProps & { room: RemoteRoom; selected: boolean }): JSX.Element {
+const RoomRow = memo(function RoomRow({
+  room,
+  now,
+  locale,
+  times,
+  muted,
+  selected,
+  archivedMark = false,
+}: RowProps & { room: RemoteRoom; selected: boolean; archivedMark?: boolean }): JSX.Element {
   const isMain = room.id === MAIN_ROOM_ID;
   const classes = ["room-row", statusClass(room.status)];
   if (selected) classes.push("is-selected");
@@ -283,6 +330,12 @@ const RoomRow = memo(function RoomRow({ room, now, locale, times, muted, selecte
               </svg>
               <span class="sr-only">{t("remote.roomList.pinned")}</span>
             </>
+          )}
+          {archivedMark && (
+            <span class="row-archived">
+              <ArchiveIcon size={11} />
+              <span>{t("remote.roomList.archived")}</span>
+            </span>
           )}
           {muted.has(room.id) && (
             <span class="row-muted">
@@ -368,6 +421,79 @@ function ScheduleClockMark(): JSX.Element {
       <circle cx="5" cy="5" r="4.4" stroke-width="1.1" />
       <path d="M5 5V2.4M5 5h1.9" stroke-width="1.1" stroke-linecap="round" />
     </svg>
+  );
+}
+
+const NONE_COLLAPSED: ReadonlySet<string> = new Set();
+
+/**
+ * Search over the list the phone holds, and the chip that keeps only rooms waiting for an answer. Both hide rows and never
+ * move one (app/room-filter.ts). The chip is there only while a room waits, or while it is on.
+ */
+function RoomSearch({
+  filter,
+  waitingCount,
+  onQuery,
+  onComposing,
+  onToggleNeedsAnswer,
+}: {
+  filter: RoomFilter;
+  waitingCount: number;
+  onQuery: (query: string) => void;
+  onComposing: (composing: boolean) => void;
+  onToggleNeedsAnswer: () => void;
+}): JSX.Element {
+  const field = useRef<HTMLInputElement | null>(null);
+  return (
+    <div class="list-search" role="search">
+      <div class="list-search-field">
+        <SearchIcon size={14} class="list-search-icon" />
+        <input
+          ref={field}
+          class="list-search-input"
+          type="search"
+          value={filter.query}
+          placeholder={t("remote.roomList.search.placeholder")}
+          aria-label={t("remote.roomList.search.label")}
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCorrect="off"
+          spellcheck={false}
+          onInput={(event) => onQuery(event.currentTarget.value)}
+          onCompositionStart={() => onComposing(true)}
+          onCompositionEnd={(event) => {
+            onComposing(false);
+            onQuery(event.currentTarget.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !event.isComposing && filter.query.length > 0) {
+              event.preventDefault();
+              onQuery("");
+            }
+          }}
+        />
+        {filter.query.length > 0 && (
+          <button
+            class="list-search-clear"
+            type="button"
+            aria-label={t("hub.meetings.search.clear")}
+            onClick={() => {
+              onComposing(false);
+              onQuery("");
+              field.current?.focus();
+            }}
+          >
+            <ClearFieldIcon size={15} />
+          </button>
+        )}
+      </div>
+      {(waitingCount > 0 || filter.needsAnswer) && (
+        <button class="list-chip" type="button" aria-pressed={filter.needsAnswer} onClick={onToggleNeedsAnswer}>
+          <span>{t("remote.roomList.needsAnswer")}</span>
+          <span class="list-chip-count">{waitingCount}</span>
+        </button>
+      )}
+    </div>
   );
 }
 

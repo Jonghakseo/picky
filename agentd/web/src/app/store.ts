@@ -34,6 +34,8 @@ import { CommandRegistry, type CommandResult } from "./commands";
 import { shownPickleTitle } from "../../../src/domain/pickle-placeholder-title";
 import { currentLocale, t, type Locale } from "./i18n";
 import { decideSnapshot, decideTransaction } from "./room-sync";
+import { ReadPositionStore } from "./read-positions";
+import { NO_FILTER, type RoomFilter } from "./room-filter";
 import { loadCollapsedGroups, saveCollapsedGroups } from "./room-sections";
 import type { ConnectionStatus, Transport } from "./transport";
 
@@ -127,10 +129,17 @@ export class AppStore {
    */
   readonly collapsedGroups = signal<ReadonlySet<string>>(loadCollapsedGroups(globalThis.localStorage));
   /**
+   * The room list's search and "needs answer" chip. Here rather than in the list screen so that opening a room and coming
+   * back finds the same results; not saved, so a new launch starts with the whole list.
+   */
+  readonly roomFilter = signal<RoomFilter>(NO_FILTER);
+  /**
    * Set while the room list on screen is this phone's saved copy: the time it was saved. Cleared by the first
    * live room list, so it also says whether `rooms` is live (offline-copy.ts saves only live data).
    */
   readonly savedCopyAt = signal<number | undefined>(undefined);
+  /** How far each Pickle room was read on this device (app/read-positions.ts). */
+  readonly readPositions = new ReadPositionStore(globalThis.localStorage);
   /** Each Pickle room's session after a live snapshot or transaction, for the saved copy. */
   onLiveSession?: (roomId: string, session: PickyAgentSession) => void;
 
@@ -401,6 +410,9 @@ export class AppStore {
           this.roomsLoaded.value = true;
           this.savedCopyAt.value = undefined;
         });
+        // A deleted Pickle leaves the full list (archived ones stay in it). A list with no Pickle at all is a gateway that
+        // has not heard from the Mac yet, not one where every Pickle was deleted.
+        if (message.rooms.some((room) => room.kind === "pickle")) this.readPositions.prune(new Set(message.rooms.map((room) => room.id)));
         break;
       case "rooms.update":
         this.applyRoomsUpdate(message.rooms);

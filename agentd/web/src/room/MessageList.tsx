@@ -74,6 +74,7 @@ import { resolveQuestionRequest } from "./policy/question";
 import { offersReport, openAsReportMarkdown, reportTitle } from "./policy/report";
 import { absoluteDetail, relativeTitle } from "./policy/schedule";
 import { extensionCustomMessagePresentation } from "./policy/system-message";
+import type { PendingSend } from "./policy/pending-send";
 import { userBubbleContent } from "./policy/user-message";
 import { ReportSheet } from "./ReportSheet";
 import type { ReportDocument } from "./ReportSheet";
@@ -106,6 +107,13 @@ export interface MessageListProps {
   onReuseText?: (text: string) => void;
   /** Live retry state of this Pickle (`session.autoRetry`); the presence line shows it before anything else. */
   autoRetry?: RemoteAutoRetry;
+  /**
+   * The message the room opened on (policy/read-position.ts). A marker before its row tells the room where to scroll,
+   * and the history window reaches back to include it.
+   */
+  readAnchorId?: string | undefined;
+  /** Sends not in the conversation yet (policy/pending-send.ts), drawn after the queued rows as "sending". */
+  pendingSends?: readonly PendingSend[];
 }
 
 /**
@@ -139,6 +147,8 @@ function SessionRows({
   cronRuns,
   onReuseText,
   autoRetry,
+  readAnchorId,
+  pendingSends,
 }: MessageListProps & { session: PickyAgentSession }): JSX.Element {
   const language = locale();
   // The store keeps `session.messages` as the same list until a message changes (store.ts `materializeSharing`).
@@ -155,7 +165,7 @@ function SessionRows({
     [sessionId, actions, send, openReport, onReuseText],
   );
   const pending = session.pendingExtensionUiRequest;
-  const history = useHistoryWindow(sessionId, messages, pending);
+  const history = useHistoryWindow(sessionId, messages, pending, readAnchorId);
   // Only the newest error of a failed Pickle offers recovery; the rest are history.
   const recoverableId = recoverableErrorId(messages, session.status);
   const firstAt = parseTimestamp(messages[history.start]?.createdAt);
@@ -196,6 +206,7 @@ function SessionRows({
     const kind = bubbleKind(message);
     if (kind === "hidden") continue;
     if (kind === "userText") turnStartedAt = at;
+    if (message.id === readAnchorId) rows.push(<div key="read-anchor" class="read-anchor" data-read-anchor="" aria-hidden="true" />);
     const activityLabel =
       kind !== "activitySummary"
         ? undefined
@@ -261,6 +272,8 @@ function SessionRows({
       />,
     );
   }
+
+  for (const sent of pendingSends ?? []) rows.push(<PendingSendRow key={sent.id} sent={sent} />);
 
   // Timed messages and Cron runs share one time-ordered run, as on the Mac's
   // scheduled line: both are input that reaches this Pickle at a set time.
@@ -471,6 +484,7 @@ function useHistoryWindow(
   sessionId: string,
   messages: readonly PickySessionMessage[],
   pending: PickyExtensionUiRequest | undefined,
+  readAnchorId: string | undefined,
 ): HistoryWindow {
   const anchor = useRef<{ sessionId: string; id: string | null } | null>(null);
   const keepScroll = useRef<{ node: Element; fromBottom: number } | null>(null);
@@ -487,10 +501,12 @@ function useHistoryWindow(
       );
       id = anchorIdIncluding(messages, id, asked);
     }
+    // The message the room opened on, however far back reading stopped.
+    if (readAnchorId !== undefined) id = anchorIdIncluding(messages, id, messages.findIndex((message) => message.id === readAnchorId));
     const start = visibleStartIndex(messages, id) ?? 0;
     const hiddenTurns = hiddenTurnCount(messages, id);
     return { id, start, hiddenTurns, showsTopMarker: showsTopMarker(hiddenTurns, messages.slice(start)) };
-  }, [messages, held, pendingId]);
+  }, [messages, held, pendingId, readAnchorId]);
   // Pinning is what keeps a new turn from trimming the top while the room is open.
   anchor.current.id = drawn.id;
 
@@ -518,7 +534,7 @@ function useHistoryWindow(
  * The main room has no journal projection: the gateway keeps a short transcript
  * and one activity line, which is what the HUD's main card shows too.
  */
-function MainRows({ main, send, actions, now, onReuseText }: MessageListProps & { main: RemoteMainState }): JSX.Element {
+function MainRows({ main, send, actions, now, onReuseText, pendingSends }: MessageListProps & { main: RemoteMainState }): JSX.Element {
   const language = locale();
   let previousDay: number | null = null;
   const rows: JSX.Element[] = [];
@@ -586,6 +602,8 @@ function MainRows({ main, send, actions, now, onReuseText }: MessageListProps & 
     }
   }
 
+  for (const sent of pendingSends ?? []) rows.push(<PendingSendRow key={sent.id} sent={sent} />);
+
   const request = main.pendingQuestion;
   if (request) {
     rows.push(
@@ -616,6 +634,34 @@ function MainRows({ main, send, actions, now, onReuseText }: MessageListProps & 
   }
 
   return <div class="msgs">{rows}</div>;
+}
+
+/**
+ * A send on its way: the user bubble dimmed with the "sending" clock, as the HUD draws its optimistic message, and the
+ * images that went with it from the phone's own copies (the Mac has the uploads; nothing is fetched back).
+ */
+function PendingSendRow({ sent }: { sent: PendingSend }): JSX.Element {
+  return (
+    <div class="steer pending-send">
+      {sent.text.length > 0 ? <UserBubble {...plainUserBody(sent.text)} time={null} pending actionText={null} /> : null}
+      {sent.images.length > 0 ? (
+        <div class="row row--user screen-context pending-send-images">
+          <div class="screen-context-body">
+            <div class="screen-context-thumbs">
+              {sent.images.map((image) => (
+                <div class="screen-context-cell" key={image.previewUrl}>
+                  <span class={`screen-context-thumb${sent.images.length > 1 ? " is-multi" : ""}`}>
+                    <img src={image.previewUrl} alt={image.name} />
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {sent.text.length === 0 ? <span class="sr-only">{t("common.sending")}</span> : null}
+    </div>
+  );
 }
 
 /** One line for what the main agent is doing: a tool name, or its thinking preview. */

@@ -40,11 +40,6 @@ export function groupRunningCount(members: readonly Pick<RemoteRoom, "status">[]
  * neither counts. `PickyHUDDockMinimizedUnreadBadge` over `unreadSessionIDs`; the phone's home screen badge
  * and the push payload's `badge` use the same number.
  */
-export function dockUnreadBadgeCount(
-  rooms: readonly Pick<RemoteRoom, "id" | "kind" | "unread" | "archived">[],
-  exceptRoomId?: string,
-): number {
-  // `exceptRoomId`: the room the phone has open, for the count beside its back button. Opening a room marks it read, but
-  // the room list says so only a moment later, and the room on screen is not news either way.
-  return rooms.filter((room) => room.kind === "pickle" && room.unread && !room.archived && room.id !== exceptRoomId).length;
+export function dockUnreadBadgeCount(rooms: readonly Pick<RemoteRoom, "kind" | "unread" | "archived">[]): number {
+  return rooms.filter((room) => room.kind === "pickle" && room.unread && !room.archived).length;
 }

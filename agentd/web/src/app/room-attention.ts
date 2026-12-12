@@ -4,8 +4,10 @@
  * On a phone the room fills the screen, so the room list's unread dots and the "waiting" rows are out of sight. Two things
  * bring them back without leaving the room:
  *
- * - the count beside the back button: the home screen badge's number (`dockUnreadBadgeCount`, the Mac's minimized dock)
- *   without the open room, so the button and the icon never disagree about the other rooms;
+ * - the count beside the back button: the other rooms that are unread (the home screen badge's rule,
+ *   `dockUnreadBadgeCount`: Pickles not opened since they completed, failed or started waiting) or that still wait for an
+ *   answer (`waitsForAnswer`, the room list's "needs answer" chip), each counted once. A question already looked at
+ *   leaves the badge but still waits, and from inside another room this count is the only place that says so;
  * - a short notice at the top when another room starts waiting for an answer. A push does not help here: the gateway skips
  *   the room on screen only, but a system notification for another room may not show while the app is in front.
  *
@@ -15,16 +17,20 @@
  */
 import { REMOTE_ROOM_NOTICE_THROTTLE_MS } from "../../../src/remote/constants";
 import type { RemoteRoom } from "../../../src/remote/protocol";
-import { dockUnreadBadgeCount } from "../../../src/remote/status-presentation";
 
 /** A question waits for the user in this room (the gateway's `pendingQuestion`, what a question push announces). */
 export function waitsForAnswer(room: Pick<RemoteRoom, "pendingQuestion" | "archived">): boolean {
   return room.pendingQuestion && !room.archived;
 }
 
-/** The number beside the back button: the app badge's count for every room but the open one. */
-export function otherRoomsUnreadCount(rooms: readonly RemoteRoom[], openRoomId: string): number {
-  return dockUnreadBadgeCount(rooms, openRoomId);
+/** Unread by the home screen badge's rule (`dockUnreadBadgeCount`): a Pickle, not archived, not opened since it changed. */
+function unreadPickle(room: Pick<RemoteRoom, "kind" | "unread" | "archived">): boolean {
+  return room.kind === "pickle" && room.unread && !room.archived;
+}
+
+/** The number beside the back button: every other room that is unread or waits for an answer, once each. */
+export function otherRoomsAttentionCount(rooms: readonly RemoteRoom[], openRoomId: string): number {
+  return rooms.filter((room) => room.id !== openRoomId && (unreadPickle(room) || waitsForAnswer(room))).length;
 }
 
 export interface AttentionContext {

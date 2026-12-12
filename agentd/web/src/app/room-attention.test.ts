@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { REMOTE_ROOM_NOTICE_THROTTLE_MS } from "../../../src/remote/constants";
 import type { RemoteRoom } from "../../../src/remote/protocol";
 import { dockUnreadBadgeCount } from "../../../src/remote/status-presentation";
-import { RoomAttentionWatcher, otherRoomsUnreadCount, type AttentionContext } from "./room-attention";
+import { RoomAttentionWatcher, otherRoomsAttentionCount, type AttentionContext } from "./room-attention";
 
 function room(id: string, overrides: Partial<RemoteRoom> = {}): RemoteRoom {
   return {
@@ -28,20 +28,24 @@ function context(overrides: Partial<AttentionContext> = {}): AttentionContext {
 }
 
 describe("the back button's count", () => {
-  it("is the home screen badge without the open room", () => {
+  it("counts the other rooms that are unread or wait for an answer, each once", () => {
     const rooms = [
       room("open", waiting),
       room("a", { unread: true, status: "completed" }),
       room("b", { unread: true, status: "failed" }),
+      // Already looked at, still waiting: the app badge leaves it out, the back button does not.
       room("asked-and-read", { status: "waiting_for_input", pendingQuestion: true }),
-      room("archived", { unread: true, archived: true }),
+      // Unread and waiting: one room, counted once.
+      room("both", waiting),
+      room("archived", { unread: true, archived: true, pendingQuestion: true }),
       room("main", { kind: "main", unread: true, status: "idle" }),
+      room("main-asking", { kind: "main", status: "waiting_for_input", pendingQuestion: true }),
     ];
-    expect(dockUnreadBadgeCount(rooms)).toBe(3);
-    expect(otherRoomsUnreadCount(rooms, "open")).toBe(2);
-    // From a room that is not unread (or the Picky room, which the badge never counts) it is the badge itself.
-    expect(otherRoomsUnreadCount(rooms, "a")).toBe(2);
-    expect(otherRoomsUnreadCount(rooms, "main")).toBe(3);
+    expect(otherRoomsAttentionCount(rooms, "open")).toBe(5);
+    expect(otherRoomsAttentionCount(rooms, "a")).toBe(5);
+    expect(otherRoomsAttentionCount(rooms, "main")).toBe(6);
+    // The home screen badge is unchanged: unread Pickles only.
+    expect(dockUnreadBadgeCount(rooms)).toBe(4);
   });
 });
 

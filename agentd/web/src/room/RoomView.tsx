@@ -21,7 +21,7 @@ import { draftRestoringQueuedInputs } from "./policy/composer";
 import { contextLine, runJustEnded } from "./policy/context-line";
 import { parseGitSummary, type GitSummary } from "./policy/git-summary";
 import { mainTimeline, waitingDecision } from "./policy/main-tasks";
-import { pendingSend, settlePendingSends, visiblePendingSends, ACCEPTED_LINGER_MS, type PendingImage, type PendingSend, type PendingTarget } from "./policy/pending-send";
+import { pendingSend, reconcilePendingSends, settlePendingSends, ACCEPTED_LINGER_MS, type PendingImage, type PendingReconciliation, type PendingSend, type PendingTarget } from "./policy/pending-send";
 import { READING_ANCHOR_LEAD_PX, lastDurableMessageId, openingAnchorId } from "./policy/read-position";
 import { answerableMethod } from "./policy/question";
 import { beginEdit, editedRowExists, type EditInProgress } from "./policy/queue-edit";
@@ -228,19 +228,23 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   latestTarget.current = pendingTarget;
   const roomPending = pendingByRoom.get(roomId) ?? NO_PENDING;
   const [pendingTick, setPendingTick] = useState(0);
-  const shownPending = useMemo(
-    () => (roomPending.length === 0 ? NO_PENDING : visiblePendingSends(roomPending, pendingTarget, Date.now())),
-    // `pendingTick` re-reads the clock when an accepted send's linger ends.
+  const reconciled = useMemo(
+    () => (roomPending.length === 0 ? NO_RECONCILIATION : reconcilePendingSends(roomPending, pendingTarget, Date.now())),
+    // `pendingTick` re-reads the clock when a send's wait (after acceptance, or after its queued row left) ends.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [roomPending, pendingTarget, pendingTick],
   );
+  const shownPending = reconciled.visible;
   useEffect(() => {
-    if (shownPending.length === roomPending.length) return;
+    if (reconciled.kept === roomPending) return;
     // On the list as it is when this runs (a bubble may have been added or accepted since this render), against the room
     // as it is now.
     setPendingByRoom((all) => withRoomPending(all, roomId, (list) => settlePendingSends(list, latestTarget.current, Date.now())));
+    if (reconciled.kept.some((sent) => sent.queueLeftAt !== undefined)) {
+      window.setTimeout(() => setPendingTick((tick) => tick + 1), ACCEPTED_LINGER_MS + 50);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shownPending]);
+  }, [reconciled]);
   // Your own send returns to the very end, wherever you were reading (`returnsToConversationEnd` on the Mac).
   const lastPendingId = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -305,12 +309,16 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   // The journal as it is, as the Mac reads it: the transcript folds a turn's earlier activity summaries away, and a
   // position remembered on one of them would be lost the next time the turn grew.
   const messages = vm.session?.messages ?? NO_MESSAGES;
-  const opening = useRef<{ roomId: string; decided: boolean; anchorId?: string; applied: boolean }>({ roomId, decided: false, applied: false });
-  if (opening.current.roomId !== roomId) opening.current = { roomId, decided: false, applied: false };
+  const opening = useRef<Opening>({ roomId, decided: false, applied: false, readerMoved: false });
+  if (opening.current.roomId !== roomId) opening.current = { roomId, decided: false, applied: false, readerMoved: false };
   if (!opening.current.decided && !vm.loading && vm.live !== false && (vm.main !== undefined || vm.session !== undefined)) {
     const anchorId = vm.main ? undefined : openingAnchorId(messages, actions.loadReadPosition?.());
-    opening.current = { roomId, decided: true, applied: false, ...(anchorId ? { anchorId } : {}) };
+    opening.current = { ...opening.current, decided: true, ...(anchorId ? { anchorId } : {}) };
   }
+  // The reader scrolled before the opening position was known (a slow snapshot): they are reading, so it is not applied.
+  const readerMoves = (): void => {
+    if (!opening.current.applied) opening.current.readerMoved = true;
+  };
   const readAnchorId = opening.current.anchorId;
 
   // Auto-scroll only from the bottom: reading older messages is never interrupted.
@@ -321,6 +329,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     const open = opening.current;
     if (open.decided && !open.applied) {
       open.applied = true;
+      if (open.readerMoved) return;
       const marker = open.anchorId ? node.querySelector<HTMLElement>("[data-read-anchor]") : null;
       if (marker) {
         // The new message's first line a little below the top, the end of the one before it still in view.
@@ -552,7 +561,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         showWork={!isMain}
         showMenu={!isMain || vm.newConversation === true || vm.pushMuted !== undefined}
         showBack={!wide}
-        otherUnread={vm.otherRoomsUnread}
+        otherAttention={vm.otherRoomsAttention}
         onBack={actions.back}
         onWork={() => setWorkOpen(true)}
         onArchive={() => void toggleArchive()}
@@ -564,6 +573,10 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       <div
         class="room-scroll"
         ref={scroll}
+        onWheel={readerMoves}
+        onTouchMove={readerMoves}
+        onPointerDown={readerMoves}
+        onKeyDown={readerMoves}
         onScroll={(event: JSX.TargetedEvent<HTMLDivElement>) => {
           const node = event.currentTarget;
           const bottom = node.scrollHeight - node.scrollTop - node.clientHeight <= NEAR_BOTTOM;
@@ -734,7 +747,18 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   );
 }
 
+interface Opening {
+  roomId: string;
+  /** The opening position is known (from the Mac's current snapshot). */
+  decided: boolean;
+  anchorId?: string;
+  /** The room has scrolled to it, or left it alone; from here on reading is recorded. */
+  applied: boolean;
+  readerMoved: boolean;
+}
+
 const NO_PENDING: readonly PendingSend[] = [];
+const NO_RECONCILIATION: PendingReconciliation = { kept: NO_PENDING, visible: [] };
 const NO_MESSAGES: readonly PickySessionMessage[] = [];
 let pendingCounter = 0;
 

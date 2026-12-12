@@ -58,6 +58,8 @@ const PAGES = [
   { url: "/?demo=1", type: [".list-search-input", "정리"] },
   // The notice floats over the room on purpose, like the archive undo toast: only its own controls are checked.
   { url: "/room/s-archive?demo=1&state=attention", wait: 1300, scope: ".attention-notice" },
+  // A touch screen (`pointer: coarse`): the code block's bar is the copy button's 44pt target, and the code below is free.
+  { url: "/room/s-archive?demo=1", touch: true },
 ];
 
 const MIME = {
@@ -185,9 +187,21 @@ async function main() {
     await tab.send("Page.enable");
     await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenWidth: 390, screenHeight: 844 });
     for (const entry of PAGES) {
-      const { url: page, click, type, wait, scope } = typeof entry === "string" ? { url: entry } : entry;
+      const { url: page, click, type, wait, scope, touch = false } = typeof entry === "string" ? { url: entry } : entry;
+      await tab.send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
       await tab.send("Page.navigate", { url: `http://127.0.0.1:${port}${page}` });
       await sleep(800);
+      if (touch) {
+        // The touch rules must really apply, or this entry checks the mouse layout a second time.
+        const coarse = await tab.send("Runtime.evaluate", {
+          expression: `({ coarse: matchMedia("(pointer: coarse)").matches, copy: [...document.querySelectorAll(".md-code-copy")].map((el) => Math.round(el.getBoundingClientRect().height)) })`,
+          returnByValue: true,
+        });
+        const { coarse: isCoarse, copy } = coarse.result.value;
+        const ok = isCoarse && copy.length > 0 && copy.every((height) => height >= 44);
+        if (!ok) failures += 1;
+        console.log(`${ok ? "ok  " : "FAIL"} ${page} as a touch screen: pointer coarse ${isCoarse}, copy button heights ${copy.join(", ")}`);
+      }
       if (click) {
         await tab.send("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(click)})?.click()` });
         await sleep(400);
@@ -206,7 +220,7 @@ async function main() {
       const result = await tab.send("Runtime.evaluate", { expression: probe(scope), returnByValue: true });
       const { checked, covered } = result.result.value;
       failures += covered.length;
-      console.log(`${covered.length === 0 ? "ok  " : "FAIL"} ${page}${click ? ` after ${click}` : ""}${type ? ` typing in ${type[0]}` : ""}  (${checked} controls)`);
+      console.log(`${covered.length === 0 ? "ok  " : "FAIL"} ${page}${touch ? " (touch)" : ""}${click ? ` after ${click}` : ""}${type ? ` typing in ${type[0]}` : ""}  (${checked} controls)`);
       for (const item of covered) console.log(`     ${item.control} "${item.label}" is covered by ${item.coveredBy}`);
     }
   } finally {

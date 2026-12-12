@@ -61,10 +61,10 @@ export interface RoomViewModel {
   /** The Picky room's menu offers "New conversation": the gateway takes `main.new`. */
   newConversation?: boolean;
   /**
-   * The home screen badge's count without this room (app/room-attention.ts), beside the back button. Missing where the
+   * Other rooms that are unread or wait for an answer (app/room-attention.ts), beside the back button. Missing where the
    * room has no back button (the wide layout) or no room list (the gallery).
    */
-  otherRoomsUnread?: number;
+  otherRoomsAttention?: number;
   /**
    * False while the room shows what the phone held from before this opening (a saved copy, or the session as it was
    * when the room was last closed) and the Mac's current snapshot has not arrived. The reading position waits for it.

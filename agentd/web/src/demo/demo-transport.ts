@@ -51,6 +51,25 @@ export interface DemoOptions {
   startsWaitingLater?: boolean;
   /** `hold`: a send never gets an answer (it stays "sending"); `refuse`: the Mac refuses it. Default: the Mac takes it. */
   sendOutcome?: "hold" | "refuse";
+  /** true keeps every room's snapshot until `control.releaseSnapshots()` (a Mac that answers slowly). */
+  holdSnapshots?: boolean;
+}
+
+/**
+ * What the browser checks (web/tools/room-flow-check.mjs) drive through `globalThis.__pickyDemo`: things a real Mac does
+ * on its own time, which a demo would otherwise do at once.
+ */
+export interface DemoControl {
+  /** The session the demo Mac holds now, as a copy (what a phone saved earlier, for a cold start). */
+  sessionCopy(roomId: string): PickyAgentSession | undefined;
+  /** A reply the Mac journals while the phone has the room closed: no frame goes out, the next snapshot has it. */
+  appendQuietReply(roomId: string, id: string, text: string): void;
+  /** Rooms opened from now on get their snapshot only on `releaseSnapshots`. */
+  holdSnapshots(): void;
+  releaseSnapshots(): void;
+  /** Sends from now on wait for `settleSends`. */
+  holdSends(): void;
+  settleSends(ok: boolean): void;
 }
 
 /** The Pickle the `attention` scenario turns to "waiting for your answer". */
@@ -76,12 +95,48 @@ export class DemoTransport implements Transport {
   private readonly imageUrls = new Map<string, string>();
 
   private alarms: typeof DEMO_ALARM[] = [];
+  private snapshotsHeld = false;
+  private readonly heldSnapshots = new Set<string>();
+  private sendsHeld = false;
+  private readonly heldSends: Array<{ commandId: string; command: RemoteCommand }> = [];
+
+  readonly control: DemoControl = {
+    sessionCopy: (roomId) => {
+      const session = this.sessions.get(roomId);
+      return session ? structuredClone(session) : undefined;
+    },
+    appendQuietReply: (roomId, id, text) => {
+      const session = this.sessions.get(roomId);
+      if (!session) return;
+      session.messages = [...(session.messages ?? []), { id, kind: "agent_text", text, createdAt: new Date().toISOString() }];
+      this.revisions.set(roomId, (this.revisions.get(roomId) ?? session.revision ?? 1) + 1);
+    },
+    holdSnapshots: () => {
+      this.snapshotsHeld = true;
+    },
+    releaseSnapshots: () => {
+      this.snapshotsHeld = false;
+      for (const roomId of this.heldSnapshots) this.sendRoomState(roomId);
+      this.heldSnapshots.clear();
+    },
+    holdSends: () => {
+      this.sendsHeld = true;
+    },
+    settleSends: (ok) => {
+      this.sendsHeld = false;
+      for (const { commandId, command } of this.heldSends.splice(0)) {
+        if (ok) this.runCommand(commandId, command);
+        else this.emit({ type: "command.result", commandId, ok: false, error: { code: "rejected", message: "demo", reason: "runtimeUnavailable" } });
+      }
+    },
+  };
   private readonly muted = new Set<string>();
 
   /** The New Pickle sheet's folders; pinning moves one between the lists, as the Host does. */
   private folders: RemoteFolders = demoFolders;
 
   constructor(private readonly options: DemoOptions = {}) {
+    this.snapshotsHeld = options.holdSnapshots === true;
     const rooms = demoRooms();
     this.rooms = options.noPickles ? rooms.filter((room) => room.id === MAIN_ROOM_ID) : rooms;
     if (options.alarmRinging) {
@@ -134,12 +189,19 @@ export class DemoTransport implements Transport {
       case "room.open":
         // The gateway clears unread for a room a phone is looking at.
         this.later(() => this.patchRoom(message.roomId, { unread: false }), 0);
-        this.later(() => this.sendRoomState(message.roomId), 0);
+        this.later(() => {
+          if (this.snapshotsHeld) this.heldSnapshots.add(message.roomId);
+          else this.sendRoomState(message.roomId);
+        }, 0);
         break;
       case "room.resync":
         this.later(() => this.sendRoomState(message.roomId), 0);
         break;
       case "command":
+        if (this.sendsHeld && (message.command.type === "session.send" || message.command.type === "main.send")) {
+          this.heldSends.push({ commandId: message.commandId, command: message.command });
+          break;
+        }
         this.later(() => this.runCommand(message.commandId, message.command), 120);
         break;
       case "query": {

@@ -148,12 +148,29 @@ describe("a room's reading position waits for the Mac's current snapshot", () =>
     expect(store.runtime("s1").value.awaitingLive).toBeUndefined();
     expect(store.runtime("s1").value.session).toBeDefined();
 
-    // Closed and opened again: the session held is the one from before, which got no frames while closed.
+    // Closed: the session held gets no frames from here, so it is marked before the room can open again (the room's first
+    // render comes before the opening's effect).
     store.closeRoom("s1");
+    expect(store.runtime("s1").value.awaitingLive).toBe(true);
     store.openRoom("s1");
     expect(store.runtime("s1").value.awaitingLive).toBe(true);
     // The gateway's snapshot has the same revision: what was held is current after all.
     handlers.message(snapshot);
     expect(store.runtime("s1").value.awaitingLive).toBeUndefined();
+  });
+});
+
+describe("a cold start's saved copy", () => {
+  it("is shown as not current until the room's snapshot arrives", async () => {
+    vi.stubGlobal("localStorage", memoryStorage());
+    const transport = { start: vi.fn(), stop: vi.fn(), send: vi.fn() } as unknown as Transport;
+    const store = new AppStore(transport);
+    store.openRoom("s1");
+    const session = { id: "s1", title: "s1", status: "completed", cwd: "/tmp", createdAt: "2026-12-12T09:00:00.000Z", updatedAt: "2026-12-12T09:00:00.000Z", messages: [] };
+    store.showSavedCopy({ loadSession: async () => ({ savedAt: 1, session: session as never }) });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(store.runtime("s1").value.session).toBeDefined();
+    expect(store.runtime("s1").value.awaitingLive).toBe(true);
   });
 });

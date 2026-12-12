@@ -35,8 +35,8 @@ export interface HeaderProps {
   showMenu: boolean;
   /** Hidden in the wide layout, where the room list is already on screen. */
   showBack?: boolean;
-  /** Unread Pickles other than this one, beside the back button; nothing is drawn at zero. */
-  otherUnread?: number;
+  /** Other rooms that are unread or wait for an answer, beside the back button; nothing is drawn at zero. */
+  otherAttention?: number;
   onBack: () => void;
   onArchive?: () => void;
   onWork?: () => void;
@@ -113,13 +113,13 @@ export function Header(props: HeaderProps): JSX.Element {
   const statusLabel = t(STATUS_LABEL_KEY[status]);
   const percent = contextUsage?.percent;
   const label = contextLabel(percent);
-  const backCount = Math.max(0, props.otherUnread ?? 0);
+  const backCount = Math.max(0, props.otherAttention ?? 0);
   return (
     <header class={`room-header ${STATUS_CLASS[status]}${props.showBack === false ? " no-back" : ""}`}>
       {props.showBack === false ? null : (
         <button class={`hdr-back${backCount > 0 ? " has-count" : ""}`} type="button" onClick={props.onBack}>
           <ChevronLeft />
-          {/* The home screen badge's number for the other rooms; spoken with the button's name. */}
+          {/* Other rooms unread or waiting for an answer; spoken with the button's name. */}
           {backCount > 0 ? (
             <span class="hdr-back-count" aria-hidden="true">
               {backCount > 99 ? "99+" : backCount}
@@ -128,7 +128,7 @@ export function Header(props: HeaderProps): JSX.Element {
           <span class="sr-only">
             {backCount === 0
               ? t("remote.room.back")
-              : t(backCount === 1 ? "remote.room.back.unread.one" : "remote.room.back.unread.other", backCount)}
+              : t(backCount === 1 ? "remote.room.back.attention.one" : "remote.room.back.attention.other", backCount)}
           </span>
         </button>
       )}

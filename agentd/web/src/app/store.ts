@@ -254,7 +254,8 @@ export class AppStore {
       (saved) => {
         // A snapshot that arrived while the copy was read is newer; keep it.
         if (!saved || held.value.projection || held.value.session || this.loadSavedSession !== load) return;
-        held.value = { loading: false, awaitingSnapshot: false, session: saved.session, savedAt: saved.savedAt };
+        // Still not the Mac's current state: the opening's snapshot has yet to come.
+        held.value = { loading: false, awaitingSnapshot: false, session: saved.session, savedAt: saved.savedAt, awaitingLive: true };
       },
       () => {
         // An unreadable copy leaves the room loading, as it was before there was a copy.
@@ -275,10 +276,8 @@ export class AppStore {
 
   openRoom(roomId: string): void {
     this.openRooms.add(roomId);
-    if (roomId !== MAIN_ROOM_ID) {
-      const held = this.runtime(roomId);
-      held.value = { ...held.value, awaitingLive: true };
-    }
+    // Usually set already (`closeRoom`, a room never opened is still loading); this covers a room the page held otherwise.
+    this.markAwaitingLive(roomId);
     this.transport.send({ type: "room.open", roomId });
     if (this.connection.value !== "open") this.showSavedSession(roomId);
   }
@@ -286,6 +285,15 @@ export class AppStore {
   closeRoom(roomId: string): void {
     this.openRooms.delete(roomId);
     this.transport.send({ type: "room.close", roomId });
+    // A closed room gets no frames, so what it holds goes stale. Marked now, not when it opens again: the room's first
+    // render comes before the opening's effect, and must already know.
+    this.markAwaitingLive(roomId);
+  }
+
+  private markAwaitingLive(roomId: string): void {
+    if (roomId === MAIN_ROOM_ID) return;
+    const held = this.runtime(roomId);
+    if (!held.value.awaitingLive) held.value = { ...held.value, awaitingLive: true };
   }
 
   room(roomId: string): RemoteRoom | undefined {

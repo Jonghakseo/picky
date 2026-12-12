@@ -62,7 +62,7 @@ describe("the sending bubble hands over to the conversation", () => {
     const first = { ...pendingSend("p1", "계속", [], before), acceptedAt: 1_000 };
     const second = pendingSend("p2", "계속", [], before);
     const oneRow: PendingTarget = { messages: [user("u-old", "확인해 줘"), user("u-a", "계속")], queued: [] };
-    expect(visiblePendingSends([first, second], oneRow, 1_500)).toEqual([second]);
+    expect(visiblePendingSends([first, second], oneRow, 1_500).map((sent) => sent.id)).toEqual(["p2"]);
     const twoRows: PendingTarget = { messages: [user("u-old", "확인해 줘"), user("u-a", "계속"), user("u-b", "계속")], queued: [] };
     expect(visiblePendingSends([first, second], twoRows, 1_500)).toEqual([]);
     // Once the first bubble is gone, its row is one the second already knew.
@@ -70,6 +70,38 @@ describe("the sending bubble hands over to the conversation", () => {
     expect(settled.map((sent) => sent.id)).toEqual(["p2"]);
     expect(visiblePendingSends(settled, oneRow, 1_500).map((sent) => sent.id)).toEqual(["p2"]);
     expect(visiblePendingSends(settled, twoRows, 1_500)).toEqual([]);
+  });
+
+  it("keeps a queued send's row through the moment it becomes a message, so a later send of the same words waits for its own", () => {
+    const start: PendingTarget = { messages: [user("u-old", "확인해 줘")], queued: [] };
+    const first = { ...pendingSend("p1", "계속", [], start), acceptedAt: 1_000 };
+    // The first "계속" is queued behind the running turn; the second goes out after it.
+    const queuedFirst: PendingTarget = { messages: start.messages, queued: [queued("q-a", "계속")] };
+    let held = settlePendingSends([first], queuedFirst, 1_100);
+    expect(visiblePendingSends(held, queuedFirst, 1_100)).toEqual([]);
+    held = [...held, pendingSend("p2", "계속", [], queuedFirst)];
+    expect(visiblePendingSends(held, queuedFirst, 1_200).map((sent) => sent.id)).toEqual(["p2"]);
+    held = settlePendingSends(held, queuedFirst, 1_200);
+    // The queued item turns into the first message: it is the first send's, the second bubble stays.
+    const firstJournaled: PendingTarget = { messages: [...(start.messages ?? []), user("u-a", "계속")], queued: [] };
+    expect(visiblePendingSends(held, firstJournaled, 1_300).map((sent) => sent.id)).toEqual(["p2"]);
+    held = settlePendingSends(held, firstJournaled, 1_300);
+    expect(held.map((sent) => sent.id)).toEqual(["p2"]);
+    expect(visiblePendingSends(held, firstJournaled, 1_400).map((sent) => sent.id)).toEqual(["p2"]);
+    // Its own message hands it over.
+    const bothJournaled: PendingTarget = { messages: [...(firstJournaled.messages ?? []), user("u-b", "계속")], queued: [] };
+    expect(settlePendingSends(held, bothJournaled, 1_500)).toEqual([]);
+  });
+
+  it("lets a queued send go a few seconds after its row left the queue without a message (removed from the queue)", () => {
+    const sent = pendingSend("p1", "계속", [], { messages: [], queued: [] });
+    const queuedNow: PendingTarget = { messages: [], queued: [queued("q-a", "계속")] };
+    let held = settlePendingSends([sent], queuedNow, 1_000);
+    const emptied: PendingTarget = { messages: [], queued: [] };
+    held = settlePendingSends(held, emptied, 2_000);
+    expect(held.map((item) => item.id)).toEqual(["p1"]);
+    expect(visiblePendingSends(held, emptied, 2_000)).toEqual([]);
+    expect(settlePendingSends(held, emptied, 2_000 + ACCEPTED_LINGER_MS)).toEqual([]);
   });
 
   it("hands over in the Picky room to the user message the gateway relays", () => {

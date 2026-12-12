@@ -12,7 +12,7 @@ import { MAIN_ROOM_ID } from "../../../src/remote/constants";
 import type { RemoteRoom } from "../../../src/remote/protocol";
 import type { RoomActions, RoomViewModel } from "../room/contract";
 import { offerArchiveUndo } from "../app/archive-undo";
-import { otherRoomsUnreadCount } from "../app/room-attention";
+import { otherRoomsAttentionCount } from "../app/room-attention";
 import { t } from "../app/i18n";
 import { backToList, navigate } from "../app/navigation";
 import type { AppStore } from "../app/store";
@@ -41,7 +41,7 @@ export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; r
     ...(store.features.value.has("push.mute") ? { pushMuted: store.mutedRooms.value.has(roomId) } : {}),
     ...(roomId === MAIN_ROOM_ID && store.features.value.has("main.new") ? { newConversation: true } : {}),
     // Beside the back button; the wide layout has the list itself on screen.
-    ...(wide ? {} : { otherRoomsUnread: otherRoomsUnreadCount(store.rooms.value, roomId) }),
+    ...(wide ? {} : { otherRoomsAttention: otherRoomsAttentionCount(store.rooms.value, roomId) }),
     ...(runtime.awaitingLive ? { live: false } : {}),
   };
 

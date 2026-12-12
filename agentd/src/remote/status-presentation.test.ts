@@ -66,17 +66,4 @@ describe("home screen badge", () => {
     ];
     expect(dockUnreadBadgeCount(rooms)).toBe(1);
   });
-
-  it("counts the other rooms for the back button of an open room, by the same rule", () => {
-    const rooms = [
-      room({ id: "open", unread: true, status: "waiting_for_input", pendingQuestion: true }),
-      room({ id: "b", unread: true, status: "completed" }),
-      room({ id: "c", unread: true, archived: true }),
-      room({ id: "main", kind: "main", unread: true, status: "idle" }),
-    ];
-    expect(dockUnreadBadgeCount(rooms)).toBe(2);
-    expect(dockUnreadBadgeCount(rooms, "open")).toBe(1);
-    expect(dockUnreadBadgeCount(rooms, "b")).toBe(1);
-    expect(dockUnreadBadgeCount(rooms, "main")).toBe(2);
-  });
 });

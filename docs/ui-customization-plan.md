@@ -22,7 +22,7 @@
 
 ## 2. t3code가 실제로 하는 것
 
-1차 자료는 t3code 저장소의 [`docs/user/appearance.md`](https://github.com/pingdotgg/t3code/blob/main/docs/user/appearance.md)와 [PR #35247](https://github.com/pingdotgg/t3code/pull/35247)이다. 2026-11-14 nightly(`v0.1.10-nightly.20261114.4669`)에만 들어 있다.
+1차 자료는 t3code 저장소의 [`t3code/docs/user/appearance.md`](https://github.com/pingdotgg/t3code/blob/main/docs/user/appearance.md)와 [PR #35247](https://github.com/pingdotgg/t3code/pull/35247)이다. 2026-11-14 nightly(`v0.1.10-nightly.20261114.4669`)에만 들어 있다.
 
 | 항목 | t3code |
 | --- | --- |

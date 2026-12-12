@@ -11,7 +11,7 @@
 
 코딩 Pickle은 이미 `gh`로 PR을 만들고, 코멘트를 달고, CI를 확인한다. 빈 곳은 그 뒤다. Pickle이 PR을 올리고 끝나면 리뷰 코멘트나 CI 실패가 와도 아무도 Pickle을 깨우지 않는다. 사용자가 GitHub 알림을 보고, 그 PR을 맡았던 Pickle을 찾아, 코멘트를 옮겨 붙여야 한다. 지금은 일부 사용자가 세션 크론과 guard 스크립트로 이 감시를 손수 만들어 쓴다(`agentd/src/features/cron-jobs/cron-job-store.test.ts`의 `pr6128-watch`처럼 guard 오류가 수백 번 쌓인 고아 잡도 생긴다).
 
-DeepSeek의 super-agent 프로토타입(`deepseek-ai/dsh-superagent-prototype`, `docs/001-domain.md`, `docs/003-execution.md`)은 이 문제를 구독(Subscription)으로 푼다. 작업 단위가 자기 PR 스레드를 구독하고, 사람의 리뷰 코멘트는 끝난 작업도 다시 깨우며, 봇과 CI 메시지는 살아 있는 작업에만 맥락으로 들어간다. 이 문서는 그 구조를 사용자 한 명의 로컬 환경에 맞게 옮긴다. 팀 봇용 권한 모델(허용 목록, admission 테이블, Policy 버전)은 가져오지 않는다.
+DeepSeek의 super-agent 프로토타입(`deepseek-ai/dsh-superagent-prototype`, 그 저장소의 `<repo>/docs/001-domain.md`, `<repo>/docs/003-execution.md`)은 이 문제를 구독(Subscription)으로 푼다. 작업 단위가 자기 PR 스레드를 구독하고, 사람의 리뷰 코멘트는 끝난 작업도 다시 깨우며, 봇과 CI 메시지는 살아 있는 작업에만 맥락으로 들어간다. 이 문서는 그 구조를 사용자 한 명의 로컬 환경에 맞게 옮긴다. 팀 봇용 권한 모델(허용 목록, admission 테이블, Policy 버전)은 가져오지 않는다.
 
 Hub > 통합에는 Notion과 Google Workspace 카드만 있고 GitHub가 없다. GitHub 카드를 두고, 그 카드가 연결되면 PR 지켜보기를 켤 수 있게 한다.
 

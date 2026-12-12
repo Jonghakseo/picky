@@ -8,7 +8,7 @@
 
 이 문서는 사용자와의 설계 검토에서 확정한 결정을 기록한다. 문서 작성은 제품 코드 변경, 앱 재실행, 배포, npm 패키지 삭제를 실행하는 요청이 아니다. 실제 구현은 아래 계약과 검증 기준을 따른다.
 
-기존의 “중장기·비단순 작업은 반드시 Pickle에 자동 위임” 정책을 교체한다. [기획서 A](./picky-pickle-bot-mvp-prd.md)와 [기획서 B](./picky-grok-bot-port-prd-b.md)의 자동 Pickle 생성·배정 설명도 이 문서의 적용 범위에서는 새 정책을 따른다. 기존 코드·주석·지침의 강제 위임 문구는 수정 대상이며, 새 정책을 막는 유지 조건이 아니다. 두 기획서의 메신저·봇·Routine 전체 개편을 이번 구현에 함께 포함하지 않는다.
+기존의 “중장기·비단순 작업은 반드시 Pickle에 자동 위임” 정책을 교체한다. 기획서 A(봇 중심 MVP PRD, 삭제됨: git 이력)와 [기획서 B](./picky-grok-bot-port-prd-b.md)의 자동 Pickle 생성·배정 설명도 이 문서의 적용 범위에서는 새 정책을 따른다. 기존 코드·주석·지침의 강제 위임 문구는 수정 대상이며, 새 정책을 막는 유지 조건이 아니다. 두 기획서의 메신저·봇·Routine 전체 개편을 이번 구현에 함께 포함하지 않는다.
 
 ## 1. 확정한 결정
 
@@ -417,5 +417,5 @@ Task 추적·제어가 없는 상태에서 정책부터 바꾸어 출시하지 �
 - [Task 0.0.1 원본 배포물, 소스·README·라이선스 포함](https://registry.npmjs.org/@ryan_nookpi/pi-extension-task/-/pi-extension-task-0.0.1.tgz)
 - [Task 0.0.1 npm 배포 정보](https://registry.npmjs.org/@ryan_nookpi%2fpi-extension-task/0.0.1)
 - [Pi RPC 공식 문서](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md)
-- [기존 Pickle 비동기 작업 설계](./archive/pickle-async-tasks-design.md), [구현 계획](./archive/pickle-async-tasks-implementation-plan.md)
+- 기존 Pickle 비동기 작업 설계와 구현 계획(`docs/archive/pickle-async-tasks-*`, 2026-12 삭제, git 이력에 있음)
 - [Picky 리팩터링 원칙](./refactoring-principles.md), [디자인 원칙](../design/PRINCIPLES.md), [제품 문구 기준](../design/UX_WRITING.md)

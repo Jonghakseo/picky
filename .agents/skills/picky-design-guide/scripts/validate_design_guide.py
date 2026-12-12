@@ -15,7 +15,6 @@ REQUIRED_DOCS = {
     "design/COMPONENTS.md": ("# Picky Component System",),
     "design/AUDIT.md": ("# Picky Design Audit", "## Criteria", "## Severity"),
     "design/references/APPLE-HIG.md": ("# Apple Platform Design References",),
-    "design/references/DESIGN-apple.md": ("## Overview",),
 }
 
 MARKDOWN_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")

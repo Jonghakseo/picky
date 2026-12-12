@@ -18,7 +18,7 @@ description: Picky UI를 SwiftUI로 1:1 목업하거나, 상태별 화면을 렌
 
 - [링크 렌더 하네스](scripts/render-mockup.sh): 기존 Debug 모듈을 재사용하고 앱·데몬에 연결하지 않는 Swift executable을 실행한다.
 - [갤러리 생성기](scripts/make-gallery.py): PNG 치수를 확인하고 논리 크기로 표시하는 HTML을 만든다. 입력 manifest 계약은 런북에 있다.
-- 산출물은 `build/render-gallery/<작업명>/`에 둔다. 재사용할 소스·설명만 스킬의 `references/`에 보관하고 PNG·manifest·로그·실행 바이너리는 커밋하지 않는다.
+- 산출물과 제안 목업 소스는 `build/render-gallery/<작업명>/`에 두고 커밋하지 않는다. 시안별 README나 목업을 `references/`에 새로 쌓지 않는다. 여러 화면에 다시 쓰는 예제만 `references/`에 두고 이 스킬에서 링크한다.
 
 ## 완료 기준
 

@@ -38,7 +38,7 @@
 판단:
 
 1. **설치 모델은 기존 curated와 같다.** Plugins 화면에서 설치·제거·업데이트하고, agentd가 번들 Pi SDK 패키지 매니저로 사용자 `agentDir`(`PI_CODING_AGENT_DIR`)에 설치하며, 사용자 `settings.json`의 `packages`에 기록된다. 설치된 플러그인은 사용자의 터미널 Pi에서도 똑같이 동작한다. 격리하지 않는다.
-2. **스킬도 npm Pi 패키지로 배포한다.** Pi 패키지는 `pi.skills` 매니페스트로 스킬만 담을 수 있다(Pi `docs/packages.md` "Create a package"). 기존 `PickySkillInstaller`(앱 번들 → `~/.pi/agent/skills` 복사) 방식은 쓰지 않는다. 업데이트가 앱 릴리즈에 묶이고 excalidraw 21MB가 앱 크기에 들어가기 때문이다.
+2. **스킬도 npm Pi 패키지로 배포한다.** Pi 패키지는 `pi.skills` 매니페스트로 스킬만 담을 수 있다(Pi `<pi-package>/docs/packages.md` "Create a package"). 기존 `PickySkillInstaller`(앱 번들 → `~/.pi/agent/skills` 복사) 방식은 쓰지 않는다. 업데이트가 앱 릴리즈에 묶이고 excalidraw 21MB가 앱 크기에 들어가기 때문이다.
 3. **안전의 중심은 "두 벌 로드"를 막는 것이다.** Pi는 로컬 확장 디렉터리와 npm 패키지가 같은 도구를 등록해도 둘 다 로드한다. 이름 충돌은 진단으로만 남고 훅은 양쪽 모두 돈다. Picky는 설치 전에 같은 도구·스킬을 가진 다른 출처를 찾아 설치를 막고 사용자에게 알린다(5장).
 4. **긴급 차단은 기존 보류 목록을 쓴다.** 배포본에 문제가 생기면 `agentd/src/domain/curated-package-safety.ts`의 `heldPackages`에 넣어 설치·업데이트를 닫는다. 새 장치를 만들지 않는다.
 
@@ -65,8 +65,8 @@
 
 - 확장 도구·명령 이름 충돌: 모두 로드하고 `errors`에 `Tool "x" conflicts with …` 진단만 추가한다. 먼저 로드된 쪽의 도구가 쓰인다(`dist/core/resource-loader.js` `addExtensionConflictDiagnostics`).
 - 스킬 이름 충돌: first-found wins, `collision` 진단(`dist/core/skills.js`).
-- 패키지 중복: npm은 패키지 이름으로 식별해 같은 패키지를 두 번 올리지 않는다. 그러나 로컬 디렉터리와 npm 패키지처럼 **출처가 다른 같은 기능은 막지 않는다**(`docs/packages.md` "Understand scope and identity").
-- npm 패키지 설치 시 `dependencies`도 설치한다. `pi-ai`, `pi-agent-core`, `pi-coding-agent`, `pi-tui`, `typebox`는 Pi가 공급하므로 `peerDependencies "*"`로 둔다(`docs/packages.md` "Declare dependencies").
+- 패키지 중복: npm은 패키지 이름으로 식별해 같은 패키지를 두 번 올리지 않는다. 그러나 로컬 디렉터리와 npm 패키지처럼 **출처가 다른 같은 기능은 막지 않는다**(`<pi-package>/docs/packages.md` "Understand scope and identity").
+- npm 패키지 설치 시 `dependencies`도 설치한다. `pi-ai`, `pi-agent-core`, `pi-coding-agent`, `pi-tui`, `typebox`는 Pi가 공급하므로 `peerDependencies "*"`로 둔다(`<pi-package>/docs/packages.md` "Declare dependencies").
 
 ### 2.4 이 PC에서 실제로 충돌하는 것
 

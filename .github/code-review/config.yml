@@ -26,6 +26,12 @@ backends:
     use: claude
     model: claude-opus-5-5
 
+# Review pull requests of up to 20,000 changed lines. The default of 8,000
+# skipped the docs audit pull request (#55, 14,981 lines, almost all of them
+# deleted docs). Larger pull requests are still skipped and should be split.
+gate:
+  maxChangedLines: 20000
+
 # Post an "approve" verdict as the review's state. When the orchestrator
 # decides to approve, the review is submitted as an approval (APPROVE) instead
 # of a comment. An approval still does not go out when only part of the pull

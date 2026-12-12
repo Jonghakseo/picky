@@ -26,7 +26,7 @@
   "remote.connection.deviceOffline": { "ko": "인터넷에 연결되어 있지 않아요", "en": "You're offline" },
   "remote.connection.deviceOffline.body": { "ko": "인터넷이 다시 연결되면 바로 Mac에 연결해요", "en": "Picky reconnects to your Mac as soon as you're back online" },
   "remote.connection.unreachable": { "ko": "Mac에 연결할 수 없어요", "en": "Can't reach your Mac" },
-  "remote.connection.unreachable.body": { "ko": "Mac이 잠자기 상태이거나 원격 접속이 끊겼을 수 있어요. 계속 다시 연결해 볼게요.", "en": "Your Mac may be asleep, or remote access may be down. Picky keeps trying to reconnect." },
+  "remote.connection.unreachable.body": { "ko": "Mac이 잠자기 상태이거나 원격 접속이 끊겼을 수 있어요. 계속 다시 연결해 볼게요", "en": "Your Mac may be asleep, or remote access may be down. Picky keeps trying to reconnect." },
   "remote.connection.retry": { "ko": "지금 다시 시도", "en": "Retry now" },
   "remote.loading": { "ko": "불러오는 중", "en": "Loading" },
   "remote.time.justNow": { "ko": "방금", "en": "Just now" },

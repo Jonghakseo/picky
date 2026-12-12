@@ -229,4 +229,24 @@ describe("keeping the socket alive", () => {
     vi.advanceTimersByTime(1_000);
     expect(FakeSocket.all).toHaveLength(2);
   });
+
+  it("ignores a replaced socket that speaks or closes late", () => {
+    const { gateway, socket: old } = connected();
+    gateway.reconnectNow();
+    vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
+    const fresh = FakeSocket.all[1]!;
+    fresh.serverOpens();
+    const statusesBefore = [...statuses];
+
+    // The new socket's own check: only an answer on the new socket may keep it.
+    gateway.reconnectNow();
+    old.serverSays({ type: "pong", t: Date.now() });
+    old.readyState = FakeSocket.CLOSED;
+    old.dispatchEvent(new CloseEvent("close", { code: 1006 }));
+    expect(statuses).toEqual(statusesBefore);
+
+    vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
+    expect(fresh.closeCalls).toBe(1);
+    expect(FakeSocket.all).toHaveLength(3);
+  });
 });

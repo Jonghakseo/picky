@@ -691,7 +691,7 @@ export class GatewayCore {
         return session ? { ...(session.cwd ? { cwd: session.cwd } : {}) } : undefined;
       },
       sessionProjection: (sessionId: string) => this.daemons.projection(sessionId),
-      sessionToolsLoaded: (sessionId: string) => this.daemons.entry(sessionId)?.state.sections.tools.state === "loaded",
+      sessionToolsComplete: (sessionId: string) => this.daemons.entry(sessionId)?.toolsComplete !== false,
       recordsToolListQuery: (deviceId: string, sessionId: string) => this.toolListAudit.shouldRecord(deviceId, sessionId),
       pendingQuestion: (sessionId: string | undefined) =>
         sessionId === undefined ? this.main.pendingQuestionRequest : this.daemons.projection(sessionId)?.pendingExtensionUiRequest,

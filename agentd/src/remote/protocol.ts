@@ -268,11 +268,11 @@ export interface RemoteToolHistory {
   /** The Pickle's working folder, so the phone resolves a relative path the way the Mac's tool history does. */
   cwd?: string;
   /**
-   * The gateway does not hold this Pickle's calls: its snapshot left them out (a session too large for one frame,
-   * `app-session-snapshot-policy.ts`). `entries` is empty, and the phone says the history is on the Mac rather than that
-   * there is none.
+   * The gateway does not hold all of this Pickle's calls: its snapshot left them out (a session too large for one frame,
+   * `app-session-snapshot-policy.ts`), and only calls that arrived one at a time since are held. `entries` has those; the
+   * phone says the earlier history (or, with none, the history) is on the Mac rather than that there is none.
    */
-  toolsUnavailable?: true;
+  toolsIncomplete?: true;
 }
 
 /**

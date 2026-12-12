@@ -34,12 +34,12 @@ export function inRange(tool: Pick<PickyToolActivity, "startedAt">, range: ToolH
 }
 
 /**
- * The calls of the range in the order they ran, cut to the phone's limits from the oldest end. `toolsLoaded` false: the
- * projection's tools section was left out of its snapshot, so an empty list would be wrong; the answer says so instead.
+ * The calls of the range in the order they ran, cut to the phone's limits from the oldest end. `toolsComplete` false: the
+ * gateway holds only the calls that arrived since a snapshot left the list out (`SessionProjectionEntry.toolsComplete`), so
+ * the answer says the rest is missing instead of letting a short or empty list read as the whole history.
  */
-export function remoteToolHistory(session: Pick<PickyAgentSession, "tools" | "cwd">, range: ToolHistoryRange, toolsLoaded = true): RemoteToolHistory {
+export function remoteToolHistory(session: Pick<PickyAgentSession, "tools" | "cwd">, range: ToolHistoryRange, toolsComplete = true): RemoteToolHistory {
   const cwd = session.cwd?.trim();
-  if (!toolsLoaded) return { entries: [], toolsUnavailable: true, ...(cwd ? { cwd } : {}) };
   const matching = (session.tools ?? []).filter((tool) => inRange(tool, range));
   let entries = matching.slice(-REMOTE_LIMITS.toolHistoryEntries).map(remoteEntry);
   // Older calls go first until the answer fits; the running call (the newest) is the one the reader is after.
@@ -47,7 +47,7 @@ export function remoteToolHistory(session: Pick<PickyAgentSession, "tools" | "cw
     entries = entries.slice(Math.max(1, Math.ceil(entries.length / 10)));
   }
   const omitted = matching.length - entries.length;
-  return { entries, ...(omitted > 0 ? { omitted } : {}), ...(cwd ? { cwd } : {}) };
+  return { entries, ...(omitted > 0 ? { omitted } : {}), ...(cwd ? { cwd } : {}), ...(toolsComplete ? {} : { toolsIncomplete: true as const }) };
 }
 
 function remoteEntry(tool: PickyToolActivity): RemoteToolHistoryEntry {

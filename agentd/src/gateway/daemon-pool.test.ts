@@ -18,6 +18,7 @@ import { InboxItemArrivedEventSchema } from "../host/inbox-protocol.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { DaemonPool, type DaemonPoolListener } from "./daemon-pool.js";
 import { buildRoomList } from "./rooms.js";
+import { remoteToolHistory } from "./tool-history.js";
 import { parseGatewayConfig } from "./config.js";
 import { GatewayCore } from "./core.js";
 
@@ -516,6 +517,42 @@ describe("log lines", () => {
     expect(pool.entry("s1")?.contentVersion).not.toBe(versionBefore);
     expect(pool.projection("s1")?.title).toBe("renamed");
     expect(pool.projection("s1")?.logs).toEqual([]);
+  });
+});
+
+describe("whether the gateway holds a session's whole tool list", () => {
+  it("stays incomplete after a snapshot without tools through single calls, until a full list arrives", async () => {
+    const { host, pool } = await connect([session("s1", "big")]);
+    await until(() => pool.entry("s1") !== undefined, "the snapshot never arrived");
+    expect(pool.entry("s1")?.toolsComplete).toBe(true);
+    const call = (id: string) => ({ toolCallId: id, name: "bash", status: "succeeded", startedAt: "2026-01-01T00:01:00Z" });
+    const frame = (revision: number, frameBody: Record<string, unknown>) => host.broadcast({ sessionId: "s1", epoch: host.epoch, revision, ...frameBody });
+    const answer = () => remoteToolHistory(pool.projection("s1")!, {}, pool.entry("s1")!.toolsComplete);
+
+    // Too large for one frame: the daemon's snapshot leaves the tools out.
+    frame(2, { type: "sessionProjectionSnapshot", complete: false, omittedFields: ["tools"], projection: { ...session("s1", "big"), tools: [] } });
+    await until(() => pool.entry("s1")?.revision === 2, "the snapshot without tools was not applied");
+    expect(pool.entry("s1")?.toolsComplete).toBe(false);
+
+    // A new call arrives on its own: the shared reducer loads the section with it, but the list is still not whole.
+    frame(3, { type: "sessionProjectionTransaction", baseRevision: 2, mutations: [{ type: "toolUpsert", tool: call("late") }] });
+    await until(() => pool.entry("s1")?.revision === 3, "the upsert was not applied");
+    expect(pool.entry("s1")?.state.sections.tools.state).toBe("loaded");
+    expect(pool.entry("s1")?.toolsComplete).toBe(false);
+    expect(answer()).toMatchObject({ toolsIncomplete: true, entries: [{ toolCallId: "late" }] });
+
+    // A full list restated by the daemon makes it whole.
+    frame(4, { type: "sessionProjectionTransaction", baseRevision: 3, mutations: [{ type: "toolsSet", tools: [call("early"), call("late")] }] });
+    await until(() => pool.entry("s1")?.revision === 4, "the full list was not applied");
+    expect(pool.entry("s1")?.toolsComplete).toBe(true);
+    expect(answer()).not.toHaveProperty("toolsIncomplete");
+
+    // So does a snapshot that carries the list, after another one that left it out.
+    frame(5, { type: "sessionProjectionSnapshot", complete: false, omittedFields: ["tools"], projection: { ...session("s1", "big"), tools: [] } });
+    await until(() => pool.entry("s1")?.toolsComplete === false, "the second snapshot without tools was not applied");
+    frame(6, { type: "sessionProjectionSnapshot", complete: true, omittedFields: [], projection: { ...session("s1", "big"), tools: [call("early")] } });
+    await until(() => pool.entry("s1")?.revision === 6, "the full snapshot was not applied");
+    expect(pool.entry("s1")?.toolsComplete).toBe(true);
   });
 });
 

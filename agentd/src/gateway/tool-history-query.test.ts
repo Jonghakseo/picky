@@ -111,13 +111,14 @@ describe("session.toolHistory", () => {
     expect(await refusal(executeQuery(context, { type: "session.toolHistory", sessionId: "main" }))).toBe("notFound");
   });
 
-  it("says the calls are on the Mac when the snapshot left the session's tools out, rather than that there are none", async () => {
-    const { context } = harness({ room1: pickle([]) });
-    context.sessionToolsLoaded = () => false;
+  it("says the history is incomplete when the gateway does not hold the whole list, and still lists what it holds", async () => {
+    const { context } = harness({ room1: pickle([tool("late", "2026-12-12T10:00:00Z")]) });
+    context.sessionToolsComplete = () => false;
     const answer = (await executeQuery(context, { type: "session.toolHistory", sessionId: "room1" })) as RemoteToolHistory;
-    expect(answer).toMatchObject({ entries: [], toolsUnavailable: true });
-    context.sessionToolsLoaded = () => true;
-    expect(await executeQuery(context, { type: "session.toolHistory", sessionId: "room1" })).not.toHaveProperty("toolsUnavailable");
+    expect(answer).toMatchObject({ toolsIncomplete: true });
+    expect(answer.entries.map((entry) => entry.toolCallId)).toEqual(["late"]);
+    context.sessionToolsComplete = () => true;
+    expect(await executeQuery(context, { type: "session.toolHistory", sessionId: "room1" })).not.toHaveProperty("toolsIncomplete");
   });
 
   it("logs a sheet that keeps asking once a minute per device and room, and every detail read", async () => {

@@ -234,8 +234,9 @@ function ToolList({
       </div>
     );
   }
-  if (state.history.toolsUnavailable) return <div class="tool-note">{t("remote.room.toolHistory.onMac")}</div>;
-  const { rows, omitted } = state.history;
+  const { rows, omitted, toolsIncomplete } = state.history;
+  // The gateway holds only the calls since a snapshot left the list out: none of them is "no history".
+  if (toolsIncomplete && rows.length === 0) return <div class="tool-note">{t("remote.room.toolHistory.onMac")}</div>;
   const count = rows.length + omitted;
   const summary = [
     request.kind === "activity" ? request.label : t("hud.workProcess.thisRequest"),
@@ -244,6 +245,7 @@ function ToolList({
   return (
     <div class="tool-list">
       <div class="tool-summary">{summary}</div>
+      {toolsIncomplete ? <div class="tool-note">{t("remote.room.toolHistory.earlierOnMac")}</div> : null}
       {omitted > 0 ? <div class="tool-note">{t(omitted === 1 ? "remote.room.toolHistory.omitted.one" : "remote.room.toolHistory.omitted.other", omitted)}</div> : null}
       {rows.length === 0 ? <div class="tool-note">{t("hud.toolHistory.empty")}</div> : null}
       <ul class="tool-rows">

@@ -86,8 +86,11 @@ export interface CommandContext {
    * does not know; a context that leaves it out knows none, and the tool history queries answer `notFound`.
    */
   sessionProjection?: (sessionId: string) => PickyAgentSession | undefined;
-  /** Whether the projection's tools section is loaded (a large session's snapshot leaves it out). Missing: loaded. */
-  sessionToolsLoaded?: (sessionId: string) => boolean;
+  /**
+   * Whether the gateway holds the session's whole tool list (`SessionProjectionEntry.toolsComplete`: a large session's
+   * snapshot leaves it out, and single calls arriving after that do not make it whole). Missing: whole.
+   */
+  sessionToolsComplete?: (sessionId: string) => boolean;
   /** Whether a list question gets an audit line (`ToolListAuditThrottle`). Missing: every question is logged. */
   recordsToolListQuery?: (deviceId: string, sessionId: string) => boolean;
   /**
@@ -528,7 +531,7 @@ async function toolHistoryQuery(context: CommandContext, deviceId: string | unde
   if (query.type === "session.toolDetail") return await toolDetail(context, deviceId, query);
   const session = knownToolSession(context, query.sessionId);
   if (deviceId && context.recordsToolListQuery?.(deviceId, query.sessionId) !== false) auditToolQuery(context, deviceId, query.type, query.sessionId);
-  return remoteToolHistory(session, { start: query.start, end: query.end }, context.sessionToolsLoaded?.(query.sessionId) !== false);
+  return remoteToolHistory(session, { start: query.start, end: query.end }, context.sessionToolsComplete?.(query.sessionId) !== false);
 }
 
 /** A Pickle the gateway holds; the Picky room and a session it does not know have no tool history to show. */

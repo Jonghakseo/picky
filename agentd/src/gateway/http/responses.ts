@@ -98,6 +98,34 @@ export function sendBytes(
 }
 
 /**
+ * Tells the browser to drop what it cached from this origin's HTTP responses (`Clear-Site-Data`), for a device that is
+ * no longer paired: a Mac file or upload it fetched must not stay readable from the browser's cache. The app removes
+ * its own saved copy (IndexedDB) at the same moments (`app/offline-copy.ts`). Only `"cache"`: cookies are cleared by
+ * `Set-Cookie`, and storage holds the service worker's offline shell.
+ */
+export const CLEAR_CACHE_HEADERS: Readonly<Record<string, string>> = Object.freeze({ "Clear-Site-Data": '"cache"' });
+
+/** A weak validator from what changes when a file is rewritten: inode, size and modification time. */
+export function fileEtag(info: { ino: number; size: number; mtimeMs: number }): string {
+  return `W/"${info.ino.toString(16)}-${info.size.toString(16)}-${Math.floor(info.mtimeMs * 1000).toString(16)}"`;
+}
+
+/** Whether `If-None-Match` names `etag` (weak comparison, RFC 9110 13.1.2), so a 304 can answer. */
+export function matchesIfNoneMatch(header: string | string[] | undefined, etag: string): boolean {
+  const value = Array.isArray(header) ? header.join(",") : header;
+  if (!value) return false;
+  const opaque = (tag: string) => tag.trim().replace(/^W\//, "");
+  const wanted = opaque(etag);
+  return value.split(",").some((candidate) => candidate.trim() === "*" || opaque(candidate) === wanted);
+}
+
+/** 304 with the validators and the headers the full answer carries (cache policy, a preview's CSP), no body. */
+export function sendNotModified(response: ServerResponse, headers: OutgoingHttpHeaders): void {
+  writeHead(response, 304, headers);
+  response.end();
+}
+
+/**
  * Shown when `PICKY_GATEWAY_WEB_ROOT` has no build. Plain text with no markup
  * so it needs no CSP exception, and 503 so a phone's service worker keeps the
  * cached shell instead of overwriting it with this page.

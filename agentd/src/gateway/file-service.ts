@@ -47,21 +47,59 @@ export function resolveSessionPath(raw: string, cwd: string | undefined, home: s
 
 export async function resolveReferencedFile(
   requestedPath: string,
-  { session, home = homedir() }: FileAccessContext,
+  context: FileAccessContext,
 ): Promise<FileAccessResult> {
-  const resolved = resolveSessionPath(requestedPath, session.cwd, home);
-  if (!resolved) return { ok: false, reason: "unresolved" };
+  return await (await indexFileReferences(context)).resolve(requestedPath);
+}
 
-  const realRequested = await realpath(resolved).catch(() => undefined);
-  if (!realRequested) return { ok: false, reason: "missing" };
+/**
+ * The files one state of a conversation points at, resolved once so several requests against that state (a room's
+ * images loading together) do not each walk the conversation and `realpath` every reference again. It answers only
+ * for the session state it was built from: `file-reference-cache.ts` builds a new one whenever the session changes.
+ */
+export interface FileReferenceIndex {
+  resolve(requestedPath: string): Promise<FileAccessResult>;
+}
 
+export async function indexFileReferences({ session, home = homedir() }: FileAccessContext): Promise<FileReferenceIndex> {
+  const candidates = new Set<string>();
   for (const reference of extractFileReferences(session)) {
     const candidate = resolveSessionPath(reference, session.cwd, home);
-    if (!candidate) continue;
-    const realReference = await realpath(candidate).catch(() => undefined);
-    if (realReference && realReference === realRequested) return { ok: true, path: await standardize(realRequested) };
+    if (candidate) candidates.add(candidate);
   }
-  return { ok: false, reason: "notReferenced" };
+  const resolvedTargets = new Set<string>();
+  // A reference to a file that does not exist yet (a report the agent is about to write) is looked up again on a
+  // miss, so a request after the file appears is not refused for as long as the index lives.
+  let unresolved: string[] = [];
+  const realpaths = await Promise.all([...candidates].map(async (candidate) => [candidate, await realpath(candidate).catch(() => undefined)] as const));
+  for (const [candidate, real] of realpaths) {
+    if (real) resolvedTargets.add(real);
+    else unresolved.push(candidate);
+  }
+  // One look at a time, shared by requests that miss together.
+  let retrying: Promise<void> | undefined;
+  const retryUnresolved = (): Promise<void> => retrying ??= (async () => {
+    const retried = await Promise.all(unresolved.map(async (candidate) => [candidate, await realpath(candidate).catch(() => undefined)] as const));
+    unresolved = [];
+    for (const [candidate, real] of retried) {
+      if (real) resolvedTargets.add(real);
+      else unresolved.push(candidate);
+    }
+  })().finally(() => {
+    retrying = undefined;
+  });
+
+  return {
+    async resolve(requestedPath: string): Promise<FileAccessResult> {
+      const resolved = resolveSessionPath(requestedPath, session.cwd, home);
+      if (!resolved) return { ok: false, reason: "unresolved" };
+      const realRequested = await realpath(resolved).catch(() => undefined);
+      if (!realRequested) return { ok: false, reason: "missing" };
+      if (!resolvedTargets.has(realRequested) && unresolved.length > 0) await retryUnresolved();
+      if (!resolvedTargets.has(realRequested)) return { ok: false, reason: "notReferenced" };
+      return { ok: true, path: await standardize(realRequested) };
+    },
+  };
 }
 
 /**

@@ -210,8 +210,8 @@ describe("a Pickle created from the phone into its own child daemon", () => {
         expect(afterRelease.type).toBe("session.snapshot");
         expect(JSON.stringify(afterRelease.projection)).toContain(second);
         // The mock never ran the queued first prompt, so after archiving it survives only as a log
-        // line. The phone does not receive logs; the gateway still holds them for the released child.
-        expect(JSON.stringify(gateway.core.daemons.projection(sessionId))).toContain(probe);
+        // line, which neither the phone nor the gateway keeps.
+        expect(JSON.stringify(gateway.core.daemons.projection(sessionId))).not.toContain(probe);
       } finally {
         reopened.close();
       }

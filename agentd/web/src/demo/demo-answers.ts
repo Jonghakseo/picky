@@ -5,7 +5,7 @@
  * from the daemon is produced here: runtime options for the settings sheet, a
  * small diff for the work panel, and the bytes of a tool image.
  */
-import type { RemoteQuery } from "../../../src/remote/protocol";
+import type { RemoteGatewayDiagnostics, RemoteQuery } from "../../../src/remote/protocol";
 
 export const IMAGE_PATH = /\.(png|jpe?g|gif|webp)$/i;
 
@@ -31,9 +31,41 @@ const demoFile = (path: string, status: string, additions: number, deletions: nu
   deletions,
 });
 
+/** Made-up counters for the settings screenshot; nothing here was measured. */
+const DEMO_GATEWAY_DIAGNOSTICS: RemoteGatewayDiagnostics = {
+  uptimeSeconds: 5_400,
+  memory: { rssBytes: 96 * 1024 * 1024, heapUsedBytes: 41 * 1024 * 1024 },
+  projections: 9,
+  rooms: 10,
+  transactions: { total: 18_420, logOnly: 6_100, perSecondLast10s: 3.4, perSecondLast60s: 2.9, peakPerSecond: 41 },
+  roomRebuilds: { count: 2_210, totalMs: 1_530.4, lastMs: 0.6, maxMs: 7.9 },
+  snapshots: { count: 14, lastBytes: 182_400, maxBytes: 612_300 },
+  fileReferenceIndexes: 6,
+  connections: [
+    {
+      self: true,
+      connectedSeconds: 840,
+      maxBufferedBytes: 0,
+      sent: {
+        "rooms": { count: 2, bytes: 81_200, lastBytes: 40_600, maxBytes: 40_600 },
+        "rooms.update": { count: 96, bytes: 92_100, lastBytes: 960, maxBytes: 2_100 },
+        "session.snapshot": { count: 3, bytes: 401_000, lastBytes: 182_400, maxBytes: 196_000 },
+        "session.transaction": { count: 1_420, bytes: 640_300, lastBytes: 380, maxBytes: 9_800 },
+      },
+    },
+  ],
+  sent: {
+    "rooms": { count: 9, bytes: 365_400, lastBytes: 40_600, maxBytes: 40_600 },
+    "session.snapshot": { count: 14, bytes: 2_310_000, lastBytes: 182_400, maxBytes: 612_300 },
+    "session.transaction": { count: 7_900, bytes: 3_402_000, lastBytes: 380, maxBytes: 9_800 },
+  },
+};
+
 /** `undefined` means "the demo cannot answer this", which the transport reports as unsupported. */
 export function demoQueryResult(query: RemoteQuery): unknown {
   switch (query.type) {
+    case "gateway.diagnostics":
+      return DEMO_GATEWAY_DIAGNOSTICS;
     case "session.runtimeOptions":
       return {
         models: [

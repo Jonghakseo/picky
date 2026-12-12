@@ -11,7 +11,10 @@
 // Steps: generate the string catalog from Picky/Resources/Localizable.xcstrings
 // plus web/i18n/*.json, bundle src/main.tsx (JS + CSS, hashed),
 // bundle src/sw.ts to /sw.js with the precache list, copy web/public, and fill
-// web/index.html with the hashed asset names.
+// web/index.html with the hashed asset names. A production build then writes
+// `.br` and `.gz` beside every text file (the gateway sends the one the browser
+// accepts, src/gateway/http/static-files.ts) and fails when the first load grows
+// past FIRST_LOAD_GZIP_BUDGET_BYTES.
 //
 // PICKY_WEB_ROOM=placeholder builds the shell against the stand-in room view
 // even when src/room/RoomView.tsx exists (used to keep the shell buildable
@@ -21,6 +24,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 
 const webDir = dirname(fileURLToPath(import.meta.url));
 const agentdDir = dirname(webDir);
@@ -203,10 +207,26 @@ async function buildApp() {
     loader: { ".png": "file", ".svg": "file", ".woff2": "file" },
     metafile: true,
   });
-  const outputs = Object.keys(result.metafile.outputs).map((file) => relative(outDir, join(agentdDir, file)).split("\\").join("/"));
+  const toWebPath = (file) => relative(outDir, join(agentdDir, file)).split("\\").join("/");
+  const outputs = Object.keys(result.metafile.outputs).map(toWebPath);
   const js = outputs.find((file) => /^assets\/app(-[A-Z0-9]+)?\.js$/i.test(file));
   const css = outputs.find((file) => /^assets\/app(-[A-Z0-9]+)?\.css$/i.test(file));
-  return { js, css, outputs };
+  return { js, css, outputs, firstLoad: staticImportClosure(result.metafile, toWebPath, js) };
+}
+
+/** The entry chunk and every chunk it imports statically: what a first open downloads before the app runs. */
+function staticImportClosure(metafile, toWebPath, entry) {
+  const byWebPath = new Map(Object.entries(metafile.outputs).map(([file, output]) => [toWebPath(file), output]));
+  const seen = new Set();
+  const visit = (file) => {
+    if (!file || seen.has(file)) return;
+    seen.add(file);
+    for (const imported of byWebPath.get(file)?.imports ?? []) {
+      if (imported.kind === "import-statement" && !imported.external) visit(toWebPath(imported.path));
+    }
+  };
+  visit(entry);
+  return [...seen];
 }
 
 function writeIndex(assets, id) {
@@ -244,6 +264,79 @@ async function buildServiceWorker(assets) {
   });
 }
 
+/** Text files worth compressing; images and fonts are compressed already. */
+const COMPRESSIBLE = /\.(html|js|mjs|css|json|webmanifest|svg|txt|map)$/;
+/** Below this a compressed copy saves less than its headers cost. */
+const COMPRESS_MIN_BYTES = 512;
+
+function walkFiles(root) {
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else files.push(path);
+    }
+  };
+  if (existsSync(root)) walk(root);
+  return files;
+}
+
+/**
+ * Writes `<file>.br` and `<file>.gz` next to each text file, after removing every one a previous build left: a copy
+ * that outlived its file, or a dev build's file served with a production build's copy, would send old code.
+ * Dev builds only remove them, so the gateway sends the plain file.
+ */
+function writeCompressedCopies(compress) {
+  for (const file of walkFiles(outDir)) {
+    if (file.endsWith(".br") || file.endsWith(".gz")) rmSync(file, { force: true });
+  }
+  if (!compress) return;
+  for (const file of walkFiles(outDir)) {
+    if (!COMPRESSIBLE.test(file)) continue;
+    const body = readFileSync(file);
+    if (body.byteLength < COMPRESS_MIN_BYTES) continue;
+    const br = brotliCompressSync(body, {
+      params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: body.byteLength },
+    });
+    const gz = gzipSync(body, { level: 9 });
+    if (br.byteLength < body.byteLength) writeFileSync(`${file}.br`, br);
+    if (gz.byteLength < body.byteLength) writeFileSync(`${file}.gz`, gz);
+  }
+}
+
+/**
+ * What a phone downloads on a first open, gzip-compressed (`gzipSync` level 9, which is what the gateway's `.gz` copy
+ * holds; Brotli is smaller still): `index.html`, the entry chunk with the chunks it imports statically and its
+ * stylesheet, the service worker, and the manifest. Code behind `import()` (QR scanner, Mermaid layout) is not counted.
+ *
+ * Budget: the first load was 161,377 bytes on 2026-12-13 (main after #66, plus connection diagnostics and photo
+ * shrinking); 168,000 leaves about 4% for ordinary growth. Raise it only in a commit that says what grew and why it
+ * has to be in the first load.
+ */
+const FIRST_LOAD_GZIP_BUDGET_BYTES = 168_000;
+
+/** Thrown for a first load over budget: printed without a stack, since the message says everything. */
+class BudgetError extends Error {}
+
+function checkFirstLoadBudget(assets) {
+  const files = ["index.html", ...assets.firstLoad, assets.css, "sw.js", "manifest.webmanifest"].filter(Boolean);
+  const sizes = files.map((file) => ({ file, gzip: gzipSync(readFileSync(join(outDir, file)), { level: 9 }).byteLength }));
+  const total = sizes.reduce((sum, entry) => sum + entry.gzip, 0);
+  const breakdown = sizes.map((entry) => `  ${entry.file.padEnd(36)} ${(entry.gzip / 1024).toFixed(1)} KB`).join("\n");
+  if (total > FIRST_LOAD_GZIP_BUDGET_BYTES) {
+    throw new BudgetError([
+      `web: the first load is ${total} bytes gzip, over its budget of ${FIRST_LOAD_GZIP_BUDGET_BYTES} (FIRST_LOAD_GZIP_BUDGET_BYTES in web/build.mjs).`,
+      breakdown,
+      "Look for what joined the first load: a runtime import from agentd/src/protocol.ts or remote/protocol.ts (zod and every",
+      "schema; use `import type`), a library imported at the top of a screen that only one screen needs (load it with import()),",
+      "or a large string table. `node web/build.mjs --dev` and esbuild's metafile show which module grew.",
+      "Raise the budget only with a reason in the comment above it.",
+    ].join("\n"));
+  }
+  return `first load ${(total / 1024).toFixed(1)} KB gzip of ${(FIRST_LOAD_GZIP_BUDGET_BYTES / 1024).toFixed(1)} KB`;
+}
+
 async function buildAll() {
   const started = Date.now();
   const files = sourceFiles();
@@ -256,9 +349,11 @@ async function buildAll() {
   await buildServiceWorker(assets);
   const sizes = [assets.js, assets.css]
     .filter(Boolean)
-    .map((file) => `${file.split("/").pop()} ${(statSync(join(outDir, file)).size / 1024).toFixed(1)} KB`)
-    .join(", ");
-  console.log(`web: built ${relative(process.cwd(), outDir) || outDir} in ${Date.now() - started} ms (${sizes})`);
+    .map((file) => `${file.split("/").pop()} ${(statSync(join(outDir, file)).size / 1024).toFixed(1)} KB`);
+  // The budget is for what ships: dev and demo builds carry readable code and fixtures.
+  if (!dev && !demo) sizes.push(checkFirstLoadBudget(assets));
+  writeCompressedCopies(!dev);
+  console.log(`web: built ${relative(process.cwd(), outDir) || outDir} in ${Date.now() - started} ms (${sizes.join(", ")})`);
 }
 
 if (watch) {
@@ -268,5 +363,9 @@ if (watch) {
   await watcher.watch();
   console.log("web: watching for changes");
 } else {
-  await buildAll();
+  await buildAll().catch((error) => {
+    if (!(error instanceof BudgetError)) throw error;
+    console.error(error.message);
+    process.exit(1);
+  });
 }

@@ -252,10 +252,10 @@ describe("a phone from pairing to revocation", () => {
       const snapshot = await client.waitFor((message) => message.type === "session.snapshot");
       expect(snapshot.sessionId).toBe(seededSessionId);
       expect((snapshot.projection as { id?: string } | undefined)?.id).toBe(seededSessionId);
-      // The phone gets the conversation without the log lines the gateway still holds,
+      // The phone gets the conversation without log lines (the gateway holds none either),
       // and the snapshot crosses the tunnel compressed.
       expect(client.extensions).toContain("permessage-deflate");
-      expect(gateway.core.daemons.projection(seededSessionId)?.logs.length).toBeGreaterThan(0);
+      expect(gateway.core.daemons.projection(seededSessionId)?.logs).toEqual([]);
       expect(snapshot.omittedFields).toContain("logs");
       expect((snapshot.projection as PickyAgentSession).logs).toEqual([]);
       expect((snapshot.projection as PickyAgentSession).messages?.length).toBeGreaterThan(0);

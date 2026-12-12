@@ -7,8 +7,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
-import { rm } from "node:fs/promises";
-import { readFile } from "node:fs/promises";
+import { readFile, rm, stat } from "node:fs/promises";
 import { hashDeviceToken, type DeviceRecord } from "./device-store.js";
 import type { GatewayCore } from "./core.js";
 import { REMOTE_LIMITS } from "../remote/constants.js";
@@ -20,15 +19,35 @@ import {
   type RemoteMeResponse,
   type RemotePushPreferences,
 } from "../remote/protocol.js";
-import { PREVIEW_DOCUMENT_CSP, PREVIEW_PDF_CSP, remoteError, sendBytes, sendError, sendJson } from "./http/responses.js";
+import {
+  CLEAR_CACHE_HEADERS,
+  fileEtag,
+  matchesIfNoneMatch,
+  PREVIEW_DOCUMENT_CSP,
+  PREVIEW_PDF_CSP,
+  remoteError,
+  sendBytes,
+  sendError,
+  sendJson,
+  sendNotModified,
+} from "./http/responses.js";
 import { checkSameOrigin, deviceCookie, deviceTokenOf, clearedDeviceCookie, isLocalHost, isLoopbackPeer, requestHostOf, type RequestFacts } from "./http/request-context.js";
 import { browserNameOf } from "./local-open.js";
-import { describeFile, PREVIEW_CONTENT_TYPES, resolveReferencedFile, sniffImageMime, MAX_PREVIEW_IMAGE_BYTES } from "./file-service.js";
+import { describeFile, PREVIEW_CONTENT_TYPES, sniffImageMime, MAX_PREVIEW_IMAGE_BYTES } from "./file-service.js";
 import { isAllowedPushEndpoint } from "./push/sender.js";
 import { UploadRejected } from "./uploads.js";
 import { dataPath, ensureDirectory, randomId, writeFileAtomic } from "./storage.js";
 import { errorMessage, logGateway } from "./log.js";
 import { z } from "zod";
+
+/**
+ * How long a phone may reuse a Mac file it fetched before asking again. Short, because the agent may write a new image
+ * to the same path; after that the browser revalidates and a file that did not change costs a 304. Cookie checks still
+ * run on every request that reaches the gateway, and an unpaired device's cache is cleared (`CLEAR_CACHE_HEADERS`).
+ */
+export const FILE_RAW_CACHE_CONTROL = "private, max-age=60";
+/** An upload never changes under its id, and is deleted after `UPLOAD_RETENTION_MS` (7 days). */
+export const UPLOAD_CACHE_CONTROL = "private, max-age=604800, immutable";
 
 /** Body of DELETE /api/push/subscription; optional because the browser may have dropped the subscription already. */
 const PushEndpointBodySchema = z.object({ endpoint: z.string().url().max(2048) });
@@ -131,10 +150,11 @@ export class ApiRouter {
   private requireDevice(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): DeviceRecord | undefined {
     const { device, stale } = this.checkCookie(request, facts);
     if (!device) {
+      // A cookie no device matches is a pairing that ended (revoked, or another Mac's): drop it and what it cached.
       sendError(
         response,
         remoteError("unauthorized", "This phone is not paired with Picky."),
-        stale ? { "Set-Cookie": clearedDeviceCookie(facts.secure) } : {},
+        stale ? { "Set-Cookie": clearedDeviceCookie(facts.secure), ...CLEAR_CACHE_HEADERS } : {},
       );
     }
     return device;
@@ -163,7 +183,7 @@ export class ApiRouter {
     };
     // A cookie no device matches (another Mac, a revoked pairing) is dropped, so
     // the next launch does not send it again.
-    sendJson(response, 200, body, stale ? { "Set-Cookie": clearedDeviceCookie(facts.secure) } : {});
+    sendJson(response, 200, body, stale ? { "Set-Cookie": clearedDeviceCookie(facts.secure), ...CLEAR_CACHE_HEADERS } : {});
   }
 
   private async pair(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): Promise<void> {
@@ -245,7 +265,7 @@ export class ApiRouter {
     const device = this.requireDevice(request, response, facts);
     if (!device) return;
     await this.core.revokeDevice(device.id, "device");
-    sendJson(response, 200, { paired: false }, { "Set-Cookie": clearedDeviceCookie(facts.secure) });
+    sendJson(response, 200, { paired: false }, { "Set-Cookie": clearedDeviceCookie(facts.secure), ...CLEAR_CACHE_HEADERS });
   }
 
   private async upload(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): Promise<void> {
@@ -270,12 +290,23 @@ export class ApiRouter {
     const device = this.requireDevice(request, response, facts);
     if (!device) return;
     const uploadId = facts.path.slice("/api/uploads/".length);
-    const stored = await this.core.uploads.read(uploadId);
-    if (!stored) {
+    const path = await this.core.uploads.pathFor(uploadId);
+    const info = path ? await stat(path).catch(() => undefined) : undefined;
+    if (!path || !info) {
       sendError(response, remoteError("notFound", "That attachment is no longer available."));
       return;
     }
-    sendBytes(response, 200, stored.bytes, sniffImageMime(stored.bytes) ?? "application/octet-stream");
+    const cacheHeaders = { "Cache-Control": UPLOAD_CACHE_CONTROL, ETag: fileEtag(info) };
+    if (matchesIfNoneMatch(request.headers["if-none-match"], cacheHeaders.ETag)) {
+      sendNotModified(response, cacheHeaders);
+      return;
+    }
+    const bytes = await readFile(path).catch(() => undefined);
+    if (!bytes) {
+      sendError(response, remoteError("notFound", "That attachment is no longer available."));
+      return;
+    }
+    sendBytes(response, 200, bytes, sniffImageMime(bytes) ?? "application/octet-stream", cacheHeaders);
   }
 
   private async fileMeta(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): Promise<void> {
@@ -296,17 +327,24 @@ export class ApiRouter {
       sendError(response, remoteError("tooLarge", "This file is too large to preview."));
       return;
     }
-    const bytes = await readFile(resolved.path);
-    const contentType = description.kind === "image"
-      ? sniffImageMime(bytes) ?? "application/octet-stream"
-      : PREVIEW_CONTENT_TYPES[description.kind];
     // HTML and SVG render inside a sandboxed iframe; the policy here is what
-    // stops a report the agent wrote from calling back into the gateway.
-    const headers = description.kind === "html" || description.kind === "svg"
+    // stops a report the agent wrote from calling back into the gateway. A 304
+    // repeats it, so the cached copy is never shown without it.
+    const policy = description.kind === "html" || description.kind === "svg"
       ? { "Content-Security-Policy": PREVIEW_DOCUMENT_CSP }
       : description.kind === "pdf"
         ? { "Content-Security-Policy": PREVIEW_PDF_CSP }
         : {};
+    const info = await stat(resolved.path);
+    const headers = { "Cache-Control": FILE_RAW_CACHE_CONTROL, ETag: fileEtag(info), ...policy };
+    if (matchesIfNoneMatch(request.headers["if-none-match"], headers.ETag)) {
+      sendNotModified(response, headers);
+      return;
+    }
+    const bytes = await readFile(resolved.path);
+    const contentType = description.kind === "image"
+      ? sniffImageMime(bytes) ?? "application/octet-stream"
+      : PREVIEW_CONTENT_TYPES[description.kind];
     sendBytes(response, 200, bytes, contentType, headers);
   }
 
@@ -319,12 +357,11 @@ export class ApiRouter {
     if (!device) return undefined;
     const sessionId = facts.url.searchParams.get("sessionId") ?? "";
     const requestedPath = facts.url.searchParams.get("path") ?? "";
-    const session = this.core.fileReferenceSource(sessionId);
-    if (!session || !requestedPath) {
+    const result = requestedPath ? await this.core.resolveRoomFile(sessionId, requestedPath) : undefined;
+    if (!result) {
       sendError(response, remoteError("notFound", "That file is not part of this conversation."));
       return undefined;
     }
-    const result = await resolveReferencedFile(requestedPath, { session });
     this.core.audit.record({
       action: "file.read",
       deviceId: device.id,

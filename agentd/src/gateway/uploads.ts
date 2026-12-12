@@ -6,7 +6,7 @@
  * path resolution: the id is the only thing a client sends back, and it is
  * matched against the id pattern before it touches the filesystem.
  */
-import { readdir, readFile, rm, stat } from "node:fs/promises";
+import { readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { RemoteUploadResponse } from "../remote/protocol.js";
 import { dataPath, ensureDirectory, randomId, writeFileAtomic } from "./storage.js";
@@ -49,13 +49,6 @@ export class UploadStore {
     const entries = await readdir(directory).catch(() => undefined);
     const fileName = entries?.find((entry) => !entry.startsWith("."));
     return fileName ? join(directory, fileName) : undefined;
-  }
-
-  async read(uploadId: string): Promise<{ path: string; bytes: Buffer } | undefined> {
-    const path = await this.pathFor(uploadId);
-    if (!path) return undefined;
-    const bytes = await readFile(path).catch(() => undefined);
-    return bytes ? { path, bytes } : undefined;
   }
 
   /** Resolves every id or throws, so a message never loses an attachment silently. */

@@ -59,6 +59,11 @@ const SHOTS = [
   { name: "settings", url: "/settings?demo=1" },
   { name: "settings-push-blocked", url: "/settings?demo=1&state=ios" },
   { name: "settings-app-closed", url: "/settings?demo=1&state=appClosed" },
+  {
+    name: "settings-diagnostics",
+    url: "/settings?demo=1",
+    steps: [{ wait: 300 }, { click: "[aria-controls=settings-diagnostics]" }, { wait: 400 }, { scrollToBottom: ".app-scroll" }],
+  },
   { name: "preview-text", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/agentd/src/server.ts&demo=1" },
   { name: "preview-markdown", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/docs/report.md&demo=1" },
   { name: "preview-image", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/shot.png&demo=1" },

@@ -237,7 +237,39 @@ export interface RemoteAlarm {
  * What this gateway can do beyond the first remote protocol, in `welcome.features`. A page shows the controls for a feature only
  * when its gateway names it, so a newer page on an older gateway (a version handover) offers nothing that would time out.
  */
-export type RemoteGatewayFeature = "main.new" | "alarms" | "push.mute";
+export type RemoteGatewayFeature = "main.new" | "alarms" | "push.mute" | "diagnostics";
+
+/** One kind of message the gateway sent: how many, and their size as JSON text before WebSocket compression. */
+export interface RemoteSentTally {
+  count: number;
+  bytes: number;
+  lastBytes: number;
+  maxBytes: number;
+}
+
+/**
+ * The gateway's own counters, answered to the `gateway.diagnostics` query for the phone's "Connection diagnostics"
+ * (docs/remote-pwa-implementation.md 4). Counts, sizes and timings only: no room title, path, device name or message
+ * text. Kept in memory for the gateway's life and never sent anywhere else.
+ */
+export interface RemoteGatewayDiagnostics {
+  uptimeSeconds: number;
+  memory: { rssBytes: number; heapUsedBytes: number };
+  /** Session projections the gateway holds. */
+  projections: number;
+  rooms: number;
+  /** Projection transactions from the Host. `logOnly`: the ones that changed only log lines. */
+  transactions: { total: number; logOnly: number; perSecondLast10s: number; perSecondLast60s: number; peakPerSecond: number };
+  roomRebuilds: { count: number; totalMs: number; lastMs: number; maxMs: number };
+  /** `session.snapshot` messages to every phone since the gateway started. */
+  snapshots: { count: number; lastBytes: number; maxBytes: number };
+  /** File reference lists built for `/api/files/*` (one per room state, `file-reference-cache.ts`). */
+  fileReferenceIndexes: number;
+  /** Open phone connections; `self` is the one that asked. */
+  connections: Array<{ self: boolean; connectedSeconds: number; maxBufferedBytes: number; sent: Record<string, RemoteSentTally> }>;
+  /** Every phone connection since the gateway started, closed ones included. */
+  sent: Record<string, RemoteSentTally>;
+}
 
 export type RemoteErrorCode =
   | "invalid"
@@ -444,6 +476,8 @@ const AutocompleteDraftShape = {
 };
 
 export const RemoteQuerySchema = z.discriminatedUnion("type", [
+  /** The gateway's counters (`RemoteGatewayDiagnostics`); only when `welcome.features` names `diagnostics`. */
+  z.object({ type: z.literal("gateway.diagnostics") }),
   z.object({ type: z.literal("session.runtimeOptions"), sessionId: IdSchema }),
   /**
    * The two scopes of the Mac's review window: the working tree against `HEAD` (untracked files included), and against the
@@ -475,6 +509,8 @@ export const RemoteQuerySchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type RemoteQuery = z.infer<typeof RemoteQuerySchema>;
+/** The queries about one room, which go to the Mac. */
+export type RemoteSessionQuery = Exclude<RemoteQuery, { type: "gateway.diagnostics" }>;
 
 export const RemoteClientMessageSchema = z.discriminatedUnion("type", [
   z.object({

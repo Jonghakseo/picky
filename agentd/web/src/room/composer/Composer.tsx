@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks"
 
 import type { PickyAgentSession, ThinkingLevel } from "../../../../src/protocol";
 import type { RemoteCommand, RemoteDictationAvailability } from "../../../../src/remote/protocol";
+import { formatBytes } from "../../app/format";
 import { currentPlatform } from "../../app/platform";
 import type { RoomActions } from "../contract";
 import { ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
@@ -36,6 +37,7 @@ import {
 } from "../policy/composer";
 import { pastedImageFiles, pastedImageName } from "../policy/composer-extras";
 import { showsPendingBubble, type PendingImage } from "../policy/pending-send";
+import { browserImageCodec, prepareUploadImage } from "../policy/upload-image";
 import type { HistoryPosition } from "../policy/history";
 import { stepHistory, submittedUserTexts } from "../policy/history";
 import { sendTimingOptions } from "../policy/schedule";
@@ -59,6 +61,8 @@ export interface Attachment {
   name: string;
   uploadId?: string;
   previewUrl: string;
+  /** Bytes sent: the shrunk copy's size when the phone made one (`policy/upload-image.ts`). */
+  size?: number;
   failed?: boolean;
 }
 
@@ -336,7 +340,10 @@ function ComposerBody(props: ComposerProps): JSX.Element {
       const previewUrl = URL.createObjectURL(file);
       setAttachments((list) => [...list, { key, name, previewUrl }]);
       try {
-        const response = await actions.upload(file, name);
+        // A large camera photo goes as a smaller JPEG; anything else, or a failure, as it is.
+        const prepared = await prepareUploadImage(file, name, browserImageCodec());
+        setAttachments((list) => list.map((item) => (item.key === key ? { ...item, name: prepared.name, size: prepared.blob.size } : item)));
+        const response = await actions.upload(prepared.blob, prepared.name);
         setAttachments((list) =>
           list.map((item) => (item.key === key ? { ...item, uploadId: response.uploadId } : item)),
         );
@@ -431,9 +438,10 @@ function ComposerBody(props: ComposerProps): JSX.Element {
               {attachments.map((item) => (
                 <div class={`attachment-chip${item.failed ? " is-failed" : ""}`} key={item.key}>
                   <span class="attachment-thumb">
-                    <img src={item.previewUrl} alt="" />
+                    <img src={item.previewUrl} alt="" decoding="async" />
                   </span>
                   <span class="attachment-name">{item.name}</span>
+                  {item.size !== undefined ? <span class="attachment-size">{formatBytes(item.size, locale())}</span> : null}
                   <button
                     class="attachment-remove"
                     type="button"

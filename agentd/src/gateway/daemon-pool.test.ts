@@ -116,13 +116,14 @@ async function startFakeHost(sessions: PickyAgentSession[], epoch = "host-1"): P
   return host;
 }
 
-function session(id: string, title: string, logs: string[] = []): PickyAgentSession {
+function session(id: string, title: string, lastSummary?: string, logs: string[] = []): PickyAgentSession {
   return {
     id,
     title,
     status: "completed",
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
+    ...(lastSummary ? { lastSummary } : {}),
     logs,
     tools: [],
     artifacts: [],
@@ -391,11 +392,11 @@ describe("a bootstrap completion", () => {
 
 describe("keeping the fold honest", () => {
   it("asks for a fresh snapshot when a transaction does not continue the held revision", async () => {
-    const { host, pool } = await connect([session("s1", "one", ["first"])]);
+    const { host, pool } = await connect([session("s1", "one", "first")]);
     expect(pool.entry("s1")?.revision).toBe(1);
 
     // The Host moved on to revision 5 and the gateway missed 2 to 4.
-    host.sessions.set("s1", session("s1", "one", ["first", "second", "third"]));
+    host.sessions.set("s1", session("s1", "one", "third"));
     host.revision = 5;
     host.broadcast({
       type: "sessionProjectionTransaction",
@@ -403,17 +404,17 @@ describe("keeping the fold honest", () => {
       epoch: host.epoch,
       baseRevision: 4,
       revision: 5,
-      mutations: [{ type: "logAppend", line: "third" }],
+      mutations: [{ type: "metaPatch", patch: { lastSummary: "third" } }],
     });
 
     await until(() => pool.entry("s1")?.revision === 5, "the gap was never repaired");
-    expect(pool.projection("s1")?.logs).toEqual(["first", "second", "third"]);
+    expect(pool.projection("s1")?.lastSummary).toBe("third");
     expect(host.commands.some((command) => command.type === "getSessionProjectionSnapshot" && command.sessionId === "s1")).toBe(true);
   });
 
   it("applies the transaction that continues the held revision and forwards it", async () => {
     const recorderFrames: number[] = [];
-    const host = await startFakeHost([session("s1", "one", ["first"])]);
+    const host = await startFakeHost([session("s1", "one", "first")]);
     const recorder: Recorder = { inboxArrivals: [], resets: [], autoRetries: [], sessionsChanged: 0, linkConnected: 0 };
     const pool = new DaemonPool({ ...listener(recorder), onSessionTransaction: (frame) => recorderFrames.push(frame.revision) });
     cleanups.push(async () => {
@@ -429,27 +430,27 @@ describe("keeping the fold honest", () => {
       epoch: host.epoch,
       baseRevision: 1,
       revision: 2,
-      mutations: [{ type: "logAppend", line: "second" }],
+      mutations: [{ type: "metaPatch", patch: { lastSummary: "second" } }],
     });
 
     await until(() => pool.entry("s1")?.revision === 2, "the transaction was not applied");
-    expect(pool.projection("s1")?.logs).toEqual(["first", "second"]);
+    expect(pool.projection("s1")?.lastSummary).toBe("second");
     expect(recorderFrames).toEqual([2]);
   });
 
   it("replaces its state when the Host comes back with a new epoch", async () => {
-    const { host, pool } = await connect([session("s1", "before the restart", ["old"])]);
+    const { host, pool } = await connect([session("s1", "before the restart", "old")]);
     expect(pool.entry("s1")?.epoch).toBe("host-1");
 
     // A restarted Host: new epoch, new content, revisions start over.
     host.epoch = "host-2";
     host.revision = 1;
-    host.sessions.set("s1", session("s1", "after the restart", ["new"]));
+    host.sessions.set("s1", session("s1", "after the restart", "new"));
     host.dropClients();
 
     await until(() => pool.projection("s1")?.title === "after the restart", "the new epoch never replaced the state");
     expect(pool.entry("s1")).toMatchObject({ epoch: "host-2", revision: 1 });
-    expect(pool.projection("s1")?.logs).toEqual(["new"]);
+    expect(pool.projection("s1")?.lastSummary).toBe("new");
 
     // A straggler from the old epoch no longer continues anything and is repaired, not folded.
     const snapshotRequests = () => host.commands.filter((command) => command.type === "getSessionProjectionSnapshot" && command.sessionId === "s1").length;
@@ -460,10 +461,61 @@ describe("keeping the fold honest", () => {
       epoch: "host-1",
       baseRevision: 1,
       revision: 2,
-      mutations: [{ type: "logAppend", line: "stale" }],
+      mutations: [{ type: "metaPatch", patch: { lastSummary: "stale" } }],
     });
     await until(() => snapshotRequests() > snapshotRequestsBefore, "the old-epoch straggler was not repaired");
-    expect(pool.projection("s1")?.logs).toEqual(["new"]);
+    expect(pool.projection("s1")?.lastSummary).toBe("new");
+  });
+});
+
+describe("log lines", () => {
+  it("holds none, and a frame of only log lines moves the revision without asking for a room list rebuild", async () => {
+    const forwarded: Array<{ revision: number; logOnly: boolean }> = [];
+    const host = await startFakeHost([session("s1", "one", undefined, ["from the snapshot"])]);
+    const recorder: Recorder = { inboxArrivals: [], resets: [], autoRetries: [], sessionsChanged: 0, linkConnected: 0 };
+    const pool = new DaemonPool({ ...listener(recorder), onSessionTransaction: (frame, logOnly) => forwarded.push({ revision: frame.revision, logOnly }) });
+    cleanups.push(async () => {
+      pool.stop();
+      await host.close();
+    });
+    pool.setHost({ token: "t", url: host.url });
+    await until(() => pool.entry("s1") !== undefined, "the snapshot never arrived");
+    expect(pool.projection("s1")?.logs).toEqual([]);
+    await delay(50);
+    const changedBefore = recorder.sessionsChanged;
+    const versionBefore = pool.entry("s1")?.contentVersion;
+
+    for (let revision = 2; revision <= 6; revision += 1) {
+      host.broadcast({
+        type: "sessionProjectionTransaction",
+        sessionId: "s1",
+        epoch: host.epoch,
+        baseRevision: revision - 1,
+        revision,
+        mutations: [{ type: "logAppend", line: `tick ${revision}` }],
+      });
+    }
+    await until(() => pool.entry("s1")?.revision === 6, "the log frames were not applied");
+    expect(recorder.sessionsChanged).toBe(changedBefore);
+    expect(pool.entry("s1")?.contentVersion).toBe(versionBefore);
+    expect(pool.projection("s1")?.logs).toEqual([]);
+    // Still forwarded, so an open room's revision chain holds.
+    expect(forwarded).toEqual([2, 3, 4, 5, 6].map((revision) => ({ revision, logOnly: true })));
+
+    // A frame that changes what the list shows asks for a rebuild, log lines in it or not.
+    host.broadcast({
+      type: "sessionProjectionTransaction",
+      sessionId: "s1",
+      epoch: host.epoch,
+      baseRevision: 6,
+      revision: 7,
+      mutations: [{ type: "logAppend", line: "done" }, { type: "metaPatch", patch: { title: "renamed" } }],
+    });
+    await until(() => pool.entry("s1")?.revision === 7, "the title frame was not applied");
+    expect(recorder.sessionsChanged).toBe(changedBefore + 1);
+    expect(pool.entry("s1")?.contentVersion).not.toBe(versionBefore);
+    expect(pool.projection("s1")?.title).toBe("renamed");
+    expect(pool.projection("s1")?.logs).toEqual([]);
   });
 });
 

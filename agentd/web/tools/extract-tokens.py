@@ -16,8 +16,10 @@ Usage (from the repository root):
   python3 agentd/web/tools/extract-tokens.py           write tokens.css
   python3 agentd/web/tools/extract-tokens.py --check   exit 1 when tokens.css differs from the sources
 
-Every `static` the sources declare in those enums becomes a CSS custom property or is listed in EXCLUDED
-with a reason. Anything the evaluator cannot read fails both modes instead of being skipped or guessed.
+Every `static let|var` under `DS` and `PickyHUDTypography`, whatever modifiers or attributes it carries,
+becomes a CSS custom property or is listed in EXCLUDED with a reason. A declaration or value the script
+cannot read (an array or optional type, a getter on the next line) fails both modes instead of being
+skipped or guessed.
 """
 
 from __future__ import annotations
@@ -36,10 +38,17 @@ TYPOGRAPHY = REPO / "Picky/HUD/PickyHUDTypography.swift"
 OUTPUT = REPO / "agentd/web/src/styles/tokens.css"
 SCRIPT = "agentd/web/tools/extract-tokens.py"
 
-# Swift tokens left out of tokens.css on purpose, by their path under `DS` or `PickyHUDTypography`
-# ("Colors.overlayCursorBlue"), each with the reason. An entry the sources no longer declare fails the run,
-# so this list cannot outlive the token it names.
-EXCLUDED: dict[str, str] = {}
+# Swift declarations left out of tokens.css on purpose, each with the reason: by their path under `DS`
+# ("Colors.overlayCursorBlue") or their full path in the typography file ("PickyHUDTypography.Size.badge").
+# An entry the sources no longer declare fails the run, so this list cannot outlive the token it names.
+EXCLUDED: dict[str, str] = {
+    "PickyHUDTypography.scale": "the live app font scale; CSS has its own --hud-font-scale",
+}
+
+# Modifiers and attributes that may come before `static` or `enum`: `public`, `@MainActor`, `private(set)`.
+MODIFIERS = r"\s*(?:@\w+(?:\([^)]*\))?\s+|(?:public|internal|private|fileprivate|open|nonisolated|final)(?:\(set\))?\s+)*"
+# Recorded for a `static let|var` the patterns below cannot read, so it fails instead of vanishing.
+UNREADABLE = "<unreadable declaration>"
 
 WEIGHTS = {
     "ultraLight": 100, "thin": 200, "light": 300, "regular": 400, "medium": 500,
@@ -104,6 +113,10 @@ class Statement:
     def key(self) -> str:
         return ".".join((*self.path[1:], self.name))
 
+    @property
+    def full_key(self) -> str:
+        return ".".join((*self.path, self.name))
+
 
 def iter_statements(source: str) -> list[Statement]:
     """Collect `static let NAME[: T] = EXPR` and `static var NAME: T { EXPR }` with their enum path."""
@@ -114,14 +127,14 @@ def iter_statements(source: str) -> list[Statement]:
     i = 0
     while i < len(lines):
         line = lines[i]
-        enum_match = re.match(r"\s*(?:private\s+|fileprivate\s+)?enum\s+(\w+)\b[^{]*\{", line)
-        let_match = re.match(r"\s*(?:private\s+)?static\s+let\s+(\w+)\s*(?::\s*([\w.]+))?\s*=\s*(.*)$", line)
-        var_match = re.match(r"\s*(?:private\s+)?static\s+var\s+(\w+)\s*:\s*([\w.]+)\s*\{(.*)$", line)
+        enum_match = re.match(MODIFIERS + r"enum\s+(\w+)\b[^{]*\{", line)
+        let_match = re.match(MODIFIERS + r"static\s+(?:nonisolated\s+)?let\s+(\w+)\s*(?::\s*([^=]+?))?\s*=\s*(.*)$", line)
+        var_match = re.match(MODIFIERS + r"static\s+(?:nonisolated\s+)?var\s+(\w+)\s*:\s*([^{=]+?)\s*\{(.*)$", line)
         path = tuple(name for name, _ in enum_stack)
         if let_match:
             expr = let_match.group(3)
             start = i
-            while expr.count("(") > expr.count(")") and i + 1 < len(lines):
+            while (expr.count("(") > expr.count(")") or expr.count("[") > expr.count("]")) and i + 1 < len(lines):
                 i += 1
                 expr += " " + lines[i].strip()
             statements.append(Statement(path, let_match.group(1), let_match.group(2), expr.strip(), start + 1))
@@ -139,6 +152,9 @@ def iter_statements(source: str) -> list[Statement]:
                 body = body[:-1].strip()
             statements.append(Statement(path, var_match.group(1), var_match.group(2), body, start + 1))
         else:
+            unreadable = re.search(r"\bstatic\s+(?:\w+\s+)*(?:let|var)\s+(\w+)", line)
+            if unreadable and not enum_match:
+                statements.append(Statement(path, unreadable.group(1), UNREADABLE, line.strip(), i + 1))
             if enum_match:
                 depth += 1
                 enum_stack.append((enum_match.group(1), depth))
@@ -464,7 +480,10 @@ def report_unhandled(statements: list[Statement]) -> None:
             continue
         if (is_color(st) and len(st.path) >= 2) or (len(st.path) == 2 and st.path[1] in SCALAR_PREFIXES) or is_excluded(st.key):
             continue
-        problem(f"DesignSystem.swift:{st.line} DS.{st.key} ({st.type or 'untyped'}) has no CSS form")
+        if st.type == UNREADABLE:
+            problem(f"DesignSystem.swift:{st.line} DS.{st.key}: the script cannot read {st.expr!r}")
+        else:
+            problem(f"DesignSystem.swift:{st.line} DS.{st.key} ({st.type or 'untyped'}) has no CSS form")
 
 
 # ---------------------------------------------------------------- typography
@@ -474,7 +493,7 @@ def typography_tokens(source: str) -> tuple[list[tuple[str, str]], list[tuple[st
     statements = iter_statements(text)
     base: dict[str, float] = {}
     for st in statements:
-        if st.path[-1:] == ("BaseSize",):
+        if st.path[-1:] == ("BaseSize",) and not is_excluded(st.full_key):
             value = number_value(st.expr)
             if value is None:
                 problem(f"PickyHUDTypography.swift:{st.line} BaseSize.{st.name} is not a literal")
@@ -483,7 +502,7 @@ def typography_tokens(source: str) -> tuple[list[tuple[str, str]], list[tuple[st
 
     sizes: list[tuple[str, str]] = []
     for st in statements:
-        if st.path[-1:] != ("Size",) or is_excluded(f"Size.{st.name}"):
+        if st.path[-1:] != ("Size",) or is_excluded(st.full_key):
             continue
         match = re.fullmatch(r"(?:BaseSize\.(\w+)|(\d+(?:\.\d+)?))\s*\*\s*scale", st.expr)
         if not match:
@@ -507,7 +526,11 @@ def typography_tokens(source: str) -> tuple[list[tuple[str, str]], list[tuple[st
         return f"{WEIGHTS[weight]} var({size_var}) {FAMILIES[design]}"
 
     for st in statements:
-        if st.path != ("PickyHUDTypography",) or st.type != "Font" or is_excluded(st.name):
+        if st.path in {("PickyHUDTypography", "BaseSize"), ("PickyHUDTypography", "Size")} or is_excluded(st.full_key):
+            continue
+        if st.path != ("PickyHUDTypography",) or st.type != "Font":
+            what = "the script cannot read it" if st.type == UNREADABLE else f"{st.type or 'untyped'} has no CSS form"
+            problem(f"PickyHUDTypography.swift:{st.line} {st.full_key}: {what} ({st.expr[:60]!r})")
             continue
         match = re.fullmatch(font_pattern, st.expr)
         if match:

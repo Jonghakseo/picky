@@ -95,6 +95,47 @@ class ExtractWebTokensTests(unittest.TestCase):
             self.assertIn("EXCLUDED", result.stderr)
         self.assertEqual((self.root / TOKENS).read_text(), before)
 
+    def test_declarations_with_modifiers_and_attributes_are_read(self) -> None:
+        self.edit(
+            SOURCES[0],
+            r"(\n\s*)static let overlayCursorBlue",
+            r'\g<1>public static var publicBlue: Color { Color(hex: "#123456") }'
+            r'\g<1>@MainActor static var actorBlue: Color { Color(hex: "#234567") }\g<0>',
+        )
+        self.edit(
+            SOURCES[2],
+            r"(\n\s*)static var body: Font",
+            r"\g<1>public static var publicBody: Font { .system(size: Size.body, weight: .bold) }\g<0>",
+        )
+
+        self.assertEqual(self.run_script().returncode, 0)
+
+        tokens = (self.root / TOKENS).read_text()
+        self.assertIn("--ds-color-public-blue: #123456;", tokens)
+        self.assertIn("--ds-color-actor-blue: #234567;", tokens)
+        self.assertIn("--hud-type-public-body: 700 var(--hud-size-body)", tokens)
+
+    def test_a_static_declaration_the_script_cannot_read_fails_the_check(self) -> None:
+        cases = {
+            "color array": (SOURCES[0], "DS.Colors.ramp", r'static let ramp: [Color] = [Color(hex: "#123456")]'),
+            "optional color": (SOURCES[0], "DS.Colors.maybe", "static var maybe: Color? { nil }"),
+            "getter on the next line": (SOURCES[0], "DS.Colors.split", "static var split: Color\n        { .white }"),
+            "typography of another type": (SOURCES[2], "PickyHUDTypography.tracking", "static var tracking: CGFloat { 0.2 }"),
+        }
+        anchors = {SOURCES[0]: "static let overlayCursorBlue", SOURCES[2]: "static var body: Font"}
+        originals = {path: (self.root / path).read_text() for path in anchors}
+        for name, (path, label, declaration) in cases.items():
+            with self.subTest(name):
+                for original_path, text in originals.items():
+                    (self.root / original_path).write_text(text)
+                self.edit(path, rf"(\n\s*){re.escape(anchors[path])}", rf"\g<1>{declaration}\g<0>")
+
+                result = self.run_script("--check")
+
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(label, result.stderr)
+                self.assertIn("EXCLUDED", result.stderr)
+
     def test_a_theme_default_the_script_cannot_reproduce_fails_the_check(self) -> None:
         cases = {
             "unknown default": (r'(\.init\(\.link, "link", \.\w+, )\.following\([^)]*\)', r"\g<1>.blended(.accentText, .surface1)"),

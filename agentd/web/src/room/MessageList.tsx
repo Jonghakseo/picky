@@ -69,7 +69,7 @@ import {
   visibleActivityCounts,
 } from "./policy/message";
 import { derivePresence } from "./policy/presence";
-import { localizedForDisplay, messageBodyText } from "./policy/presentation-copy";
+import { localizedForDisplay, messageBodyText, withoutMacOnlyChoices } from "./policy/presentation-copy";
 import { resolveQuestionRequest } from "./policy/question";
 import { offersReport, openAsReportMarkdown, reportTitle } from "./policy/report";
 import { absoluteDetail, relativeTitle } from "./policy/schedule";
@@ -352,8 +352,9 @@ const MessageRow = memo(function MessageRow({
       const { request, active } = resolveQuestionRequest(copy, pendingRequest, message.cancelledAt);
       return (
         <QuestionBubble
-          // The Gmail confirmations read in the catalog's words; answers keep the daemon's values.
-          request={localizedForDisplay(request)}
+          // The Gmail confirmations read in the catalog's words; answers keep the daemon's values. An open Vault approval
+          // leaves out "Always allow", which only the Mac offers; an answered one still shows what the Mac chose.
+          request={active ? withoutMacOnlyChoices(localizedForDisplay(request)) : localizedForDisplay(request)}
           active={active}
           {...(message.answerRows ? { answerRows: message.answerRows } : {})}
           {...(message.answerValues ? { answerValues: message.answerValues } : {})}
@@ -590,7 +591,7 @@ function MainRows({ main, send, actions, now, onReuseText }: MessageListProps & 
     rows.push(
       <QuestionBubble
         key={`question-${request.id}`}
-        request={request}
+        request={withoutMacOnlyChoices(request)}
         active
         onAnswer={(value) => send({ type: "main.answer", requestId: request.id, value })}
         onOpenExternal={actions.openExternal}

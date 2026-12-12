@@ -118,7 +118,7 @@ export class GatewayServer {
   }
 
   private async handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const facts = requestFacts(request);
+    const facts = requestFacts(request, this.core.ingress.current());
     try {
       if (!this.options.config.webEnabled) {
         // Only a messenger is on: there is no web app, no pairing, and no API to reach.
@@ -141,7 +141,7 @@ export class GatewayServer {
   }
 
   private handleUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
-    const facts = requestFacts(request);
+    const facts = requestFacts(request, this.core.ingress.current());
     if (facts.path === "/hub") {
       this.upgradeHub(request, socket, head);
       return;
@@ -154,7 +154,7 @@ export class GatewayServer {
   }
 
   private upgradeClient(request: IncomingMessage, socket: Duplex, head: Buffer): void {
-    const facts = requestFacts(request);
+    const facts = requestFacts(request, this.core.ingress.current());
     const retryAfterSeconds = this.core.lockout.retryAfterSeconds(facts.clientIp);
     if (retryAfterSeconds !== undefined) {
       rejectUpgrade(socket, 429, "Too Many Requests", { "Retry-After": String(retryAfterSeconds) });

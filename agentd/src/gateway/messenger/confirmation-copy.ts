@@ -15,6 +15,7 @@
  * and the Gmail fields come from the agent or a web page and must not turn into links or formatting.
  */
 import type { PickyExtensionUiRequest } from "../../protocol.js";
+import { remoteMayOfferVaultScope } from "../../remote/vault-approval.js";
 import type { MessengerLanguage } from "./copy.js";
 
 type Presentation = NonNullable<PickyExtensionUiRequest["presentation"]>;
@@ -28,9 +29,6 @@ export interface MessengerConfirmation {
   /** A line under the question, such as the time limit. */
   note?: string;
 }
-
-/** The Vault scope the messenger never offers (decision in docs/remote-messenger-plan.md, "질문 브리지"). */
-const MAC_ONLY_SCOPE = "always";
 
 const ko = {
   allow: "허용",
@@ -123,7 +121,7 @@ export function messengerConfirmation(request: PickyExtensionUiRequest, language
   if (presentation.code === "vaultUseApproval") {
     if (question.id !== "scope") return undefined;
     const { title, detail } = vaultText(presentation.params, copy);
-    const offered = question.options.filter((option) => option.value !== MAC_ONLY_SCOPE);
+    const offered = question.options.filter((option) => remoteMayOfferVaultScope(option.value));
     if (offered.length === 0) return undefined;
     const options = offered.map((option) => ({ ...option, label: scopeLabel(option.value, copy) ?? option.label }));
     const notes = [

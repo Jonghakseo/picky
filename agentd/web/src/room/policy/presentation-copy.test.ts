@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { PickyExtensionUiRequest, PickySessionMessage } from "../../../../src/protocol";
-import { localizedForDisplay, localizedPresentationText, messageBodyText } from "./presentation-copy";
+import { localizedForDisplay, localizedPresentationText, messageBodyText, withoutMacOnlyChoices } from "./presentation-copy";
 import { setLocale } from "../i18n";
 
 /** Installs the Mac catalog's wording for the keys a test names, so it can read the sentence the phone shows. */
@@ -260,5 +260,45 @@ describe("Vault approval", () => {
     const main = localizedForDisplay(request({ requesterKind: "main", requesterLabel: undefined, scopes: ["once", "always"], item: "my_token*" }));
     expect(main.title).toBe("‘my\\_token\\*’ 토큰을 써도 될까요?");
     expect(main.description).toBe("메인 에이전트가 GET sentry.io/api/0/projects/ 요청에 쓰려고 해요. 값은 대화에 넣지 않고 Picky가 요청에 붙여요.");
+  });
+});
+
+describe("a Vault approval answered from the phone", () => {
+  const approval = (scopes: Array<"once" | "session" | "always">): PickyExtensionUiRequest => ({
+    id: "q3",
+    sessionId: "s1",
+    method: "askUserQuestion",
+    title: "Use the token?",
+    description: "The Pickle wants to use it.",
+    createdAt: "2026-12-12T01:00:00.000Z",
+    presentation: {
+      code: "vaultUseApproval",
+      params: { item: "Sentry API", requesterKind: "pickle", target: "GET sentry.io/", scopes },
+    },
+    questions: [{ id: "scope", type: "radio", prompt: "Use the token?", required: true, options: scopes.map((scope) => ({ value: scope, label: scope })) }],
+  });
+
+  beforeAll(() => {
+    const remote = JSON.parse(readFileSync(new URL("../../../i18n/remote-strings.json", import.meta.url), "utf8")) as Record<string, { ko: string; en: string }>;
+    const key = "remote.room.vault.alwaysOnMac";
+    (globalThis as { __STRINGS__?: unknown }).__STRINGS__ = { ko: { [key]: remote[key]!.ko }, en: { [key]: remote[key]!.en } };
+  });
+
+  it.each([
+    ["ko", "항상 허용은 Mac에서 할 수 있어요."],
+    ["en", "You can choose Always allow on the Mac."],
+  ] as const)("offers no Always allow and says it is chosen on the Mac (%s)", (language, note) => {
+    setLocale(language);
+    const shown = withoutMacOnlyChoices(approval(["once", "session", "always"]));
+    expect(shown.questions?.[0]?.options?.map((option) => option.value)).toEqual(["once", "session"]);
+    expect(shown.description).toBe(`The Pickle wants to use it.\n\n${note}`);
+  });
+
+  it("leaves an approval that offered no Always allow, and any other question, as they were", () => {
+    setLocale("ko");
+    const onceOnly = approval(["once"]);
+    expect(withoutMacOnlyChoices(onceOnly)).toBe(onceOnly);
+    const plain: PickyExtensionUiRequest = { ...approval(["once", "always"]), presentation: undefined };
+    expect(withoutMacOnlyChoices(plain)).toBe(plain);
   });
 });

@@ -16,6 +16,10 @@ describe("the reason a message did not go out", () => {
     expect(sendFailureKey({ code: "rejected", reason: "delayedActionUnavailable" })).toBe("remote.room.composer.scheduleUnavailable");
   });
 
+  it("says Always allow is chosen on the Mac when the gateway refused it", () => {
+    expect(sendFailureKey({ code: "rejected", reason: "vaultScopeMacOnly" })).toBe("remote.room.vault.alwaysRefused");
+  });
+
   it("does not promise a message was lost when no answer came", () => {
     expect(sendFailureKey({ code: "timeout" })).toBe("hud.composer.sendError.unconfirmed");
   });

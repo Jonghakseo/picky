@@ -12,6 +12,7 @@ import { HubLink, type HubConfig, type HubHost, type HubHello, type HubMessenger
 import { LocalOpenTokens } from "./local-open.js";
 import { PublicAddress } from "./public-address.js";
 import { mainRequestWithoutApp } from "./main-requests.js";
+import { IngressReader } from "./ingress.js";
 import { LockoutTracker } from "./lockout.js";
 import { MainConversation } from "./main-conversation.js";
 import { PairingSession } from "./pairing.js";
@@ -101,6 +102,8 @@ export class GatewayCore {
   readonly devices: DeviceStore;
   readonly pairing = new PairingSession();
   readonly lockout = new LockoutTracker();
+  /** The entrance the user chose, which decides whether `CF-Connecting-IP` names the client (`ingress.ts`). */
+  readonly ingress: IngressReader;
   readonly localOpen = new LocalOpenTokens();
   /** The port the gateway actually listens on (the config may say 0 for "any"). Set by the server. */
   boundPort = 0;
@@ -140,6 +143,7 @@ export class GatewayCore {
   constructor(options: GatewayCoreOptions) {
     this.config = options.config;
     this.devices = new DeviceStore(this.config.dataDir);
+    this.ingress = IngressReader.forAppSupport(this.config.appSupportDir);
     this.audit = new AuditLog(this.config.dataDir);
     this.uploads = new UploadStore(this.config.dataDir);
     this.webBundle = new WebBundleInfo(this.config.webRoot);
@@ -219,10 +223,12 @@ export class GatewayCore {
     }
   }
 
-  /** Sweeps expired uploads and orphaned `tmp/` files. Never throws: housekeeping must not take the gateway down. */
+  /** Sweeps expired uploads, orphaned `tmp/` files, stale lockout entries, and devices unused for 90 days. Never throws: housekeeping must not take the gateway down. */
   async runMaintenance(now = Date.now()): Promise<void> {
     // A hint older than its interval no longer throttles anything, so the room's entry is not worth keeping.
     for (const [sessionId, hintedAt] of this.warmHintAt) if (now - hintedAt >= WARM_HINT_INTERVAL_MS) this.warmHintAt.delete(sessionId);
+    this.lockout.prune(now);
+    await this.revokeInactiveDevices(now).catch(() => {});
     await this.uploads.pruneExpired(now).catch(() => 0);
     await pruneOlderThan(dataPath(this.config.dataDir, "tmp"), TEMPORARY_FILE_MAX_AGE_MS, now).catch(() => 0);
   }
@@ -531,6 +537,8 @@ export class GatewayCore {
         const session = this.daemons.projection(sessionId);
         return session ? { ...(session.cwd ? { cwd: session.cwd } : {}) } : undefined;
       },
+      pendingQuestion: (sessionId: string | undefined) =>
+        sessionId === undefined ? this.main.pendingQuestionRequest : this.daemons.projection(sessionId)?.pendingExtensionUiRequest,
       queryRepository: (cwd: string, query: RepositoryQuery) => {
         const host = this.daemons.host();
         if (!host) return Promise.reject(new RepositoryClientError("macOffline", "Picky on the Mac is not reachable right now."));
@@ -563,10 +571,12 @@ export class GatewayCore {
   /* Devices                                                          */
   /* --------------------------------------------------------------- */
 
-  async revokeDevice(deviceId: string, by: "hub" | "device"): Promise<boolean> {
+  async revokeDevice(deviceId: string, by: "hub" | "device" | "inactivity"): Promise<boolean> {
+    const device = by === "inactivity" ? this.devices.get(deviceId) : undefined;
+    const lastSeenAt = device?.lastSeenAt ?? device?.createdAt;
     const removed = await this.devices.remove(deviceId);
     if (!removed) return false;
-    this.audit.record({ action: "device.revoke", deviceId, by });
+    this.audit.record({ action: "device.revoke", deviceId, by, ...(lastSeenAt ? { lastSeenAt } : {}) });
     for (const client of this.clientsFor(deviceId)) {
       client.send({ type: "revoked" });
       client.close(4401, "device revoked");
@@ -574,6 +584,17 @@ export class GatewayCore {
     this.lastMainSendAt.delete(deviceId);
     this.publishDevices();
     return true;
+  }
+
+  /**
+   * Revokes every device not seen for `DEVICE_INACTIVITY_REVOKE_MS`, the way the Mac's "remove" does. A device with a
+   * socket open right now is in use, whatever its last `hello` says, and stays.
+   */
+  async revokeInactiveDevices(now = Date.now()): Promise<void> {
+    for (const device of this.devices.inactive(now)) {
+      if (this.clientsFor(device.id).length > 0) continue;
+      await this.revokeDevice(device.id, "inactivity");
+    }
   }
 
   publishDevices(): void {

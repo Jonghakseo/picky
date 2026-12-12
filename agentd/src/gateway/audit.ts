@@ -17,7 +17,8 @@ export type AuditEvent =
   | { action: "pair.attempt"; ip: string; ok: boolean; reason?: string; deviceName?: string }
   | { action: "pair.success"; ip: string; deviceId: string; deviceName: string }
   | { action: "localOpen"; ip: string; ok: boolean; deviceId?: string; deviceName?: string }
-  | { action: "device.revoke"; deviceId: string; by: "hub" | "device" }
+  /** `inactivity`: the gateway revoked a device not seen for `DEVICE_INACTIVITY_REVOKE_MS`; `lastSeenAt` says when it was. */
+  | { action: "device.revoke"; deviceId: string; by: "hub" | "device" | "inactivity"; lastSeenAt?: string }
   | { action: "command"; deviceId: string; type: string; sessionId?: string; textChars?: number; shellCommand?: string; shellCommandChars?: number; gitAction?: "push" | "pull"; createdSessionId?: string }
   | { action: "file.read"; deviceId: string; sessionId: string; path: string; ok: boolean; reason?: string }
   | { action: "upload"; deviceId: string; uploadId: string; bytes: number; mime: string }

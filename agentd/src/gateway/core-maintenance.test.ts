@@ -2,13 +2,14 @@
  * The gateway can run for weeks, so expired uploads and orphaned dictation
  * recordings must be swept while it runs, not only when it starts.
  */
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseGatewayConfig } from "./config.js";
 import { GatewayCore, MAINTENANCE_INTERVAL_MS, TEMPORARY_FILE_MAX_AGE_MS } from "./core.js";
 import { UPLOAD_RETENTION_MS } from "./uploads.js";
+import type { ClientHandle } from "./core.js";
 
 let supportDir: string;
 let core: GatewayCore;
@@ -76,5 +77,64 @@ describe("gateway housekeeping", () => {
     await vi.advanceTimersByTimeAsync(MAINTENANCE_INTERVAL_MS * 2);
     expect(sweep).not.toHaveBeenCalled();
     expect(await exists()).toBe(true);
+  });
+});
+
+describe("devices nobody has used for 90 days", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const now = Date.parse("2026-12-12T00:00:00.000Z");
+  const daysAgo = (days: number) => new Date(now - days * DAY_MS).toISOString();
+
+  async function pair(devices: Array<{ id: string; createdAt: string; lastSeenAt?: string }>): Promise<void> {
+    await mkdir(join(supportDir, "Remote"), { recursive: true });
+    const records = devices.map((device) => ({ name: device.id, tokenHash: "00".repeat(32), pushSubscriptions: [], ...device }));
+    await writeFile(join(supportDir, "Remote", "devices.json"), JSON.stringify({ version: 1, devices: records }));
+    await core.devices.load();
+  }
+
+  async function auditLines(): Promise<Array<Record<string, unknown>>> {
+    await core.audit.flush();
+    const text = await readFile(join(supportDir, "Remote", "audit.jsonl"), "utf8").catch(() => "");
+    return text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>);
+  }
+
+  it("revokes a device last seen 91 days ago, keeps one seen 89 days ago, and says why in the audit log", async () => {
+    await pair([
+      { id: "dev_old", createdAt: daysAgo(200), lastSeenAt: daysAgo(91) },
+      { id: "dev_recent", createdAt: daysAgo(200), lastSeenAt: daysAgo(89) },
+      // Never connected after pairing: the pairing is when it was last seen.
+      { id: "dev_never", createdAt: daysAgo(91) },
+    ]);
+
+    await core.runMaintenance(now);
+
+    expect(core.devices.list().map((device) => device.id)).toEqual(["dev_recent"]);
+    const revokes = (await auditLines()).filter((line) => line.action === "device.revoke");
+    expect(revokes).toEqual([
+      expect.objectContaining({ deviceId: "dev_old", by: "inactivity", lastSeenAt: daysAgo(91) }),
+      expect.objectContaining({ deviceId: "dev_never", by: "inactivity", lastSeenAt: daysAgo(91) }),
+    ]);
+    // Gone from the store means its cookie no longer matches a device.
+    const stored = JSON.parse(await readFile(join(supportDir, "Remote", "devices.json"), "utf8")) as { devices: Array<{ id: string }> };
+    expect(stored.devices.map((device) => device.id)).toEqual(["dev_recent"]);
+  });
+
+  it("keeps a device whose socket is open right now", async () => {
+    await pair([{ id: "dev_open", createdAt: daysAgo(200), lastSeenAt: daysAgo(120) }]);
+    const client: ClientHandle = { deviceId: "dev_open", visible: true, openRooms: new Set(), send: () => {}, close: () => {} };
+    core.clients.add(client);
+
+    await core.runMaintenance(now);
+
+    expect(core.devices.list().map((device) => device.id)).toEqual(["dev_open"]);
+  });
+
+  it("checks when the gateway starts", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now });
+    await pair([{ id: "dev_old", createdAt: daysAgo(200), lastSeenAt: daysAgo(91) }]);
+
+    await core.start();
+
+    expect(core.devices.list()).toEqual([]);
   });
 });

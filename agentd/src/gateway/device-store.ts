@@ -10,6 +10,13 @@ import type { HubDevice } from "../remote/hub-protocol.js";
 import type { RemotePushSubscription } from "../remote/protocol.js";
 import { dataPath, ensureDirectory, randomId, readJsonFile, writeJsonFileAtomic } from "./storage.js";
 
+/**
+ * A device not seen for this long is revoked by the gateway itself (docs/remote-pwa-plan.md "보안"): a lost phone or a
+ * browser nobody opens any more should not keep a key to the Mac. "Seen" is the last `hello` (`lastSeenAt`), or the
+ * pairing for a device that never connected.
+ */
+export const DEVICE_INACTIVITY_REVOKE_MS = 90 * 24 * 60 * 60 * 1000;
+
 /** At most this many push subscriptions per device (docs 2.8). */
 export const MAX_SUBSCRIPTIONS_PER_DEVICE = 5;
 
@@ -64,6 +71,14 @@ export class DeviceStore {
 
   list(): readonly DeviceRecord[] {
     return this.devices;
+  }
+
+  /** Devices last seen (or paired, if never seen) `DEVICE_INACTIVITY_REVOKE_MS` or more before `nowMs`. A date that does not parse never counts. */
+  inactive(nowMs: number): DeviceRecord[] {
+    return this.devices.filter((device) => {
+      const seenAt = Date.parse(device.lastSeenAt ?? device.createdAt);
+      return Number.isFinite(seenAt) && nowMs - seenAt >= DEVICE_INACTIVITY_REVOKE_MS;
+    });
   }
 
   get(deviceId: string): DeviceRecord | undefined {

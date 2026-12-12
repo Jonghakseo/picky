@@ -226,6 +226,41 @@ export const DocumentIcon = (props: IconProps): JSX.Element =>
     1.4,
   );
 
+/** SF Symbols `arrow.triangle.branch`, the Mac picker's "Start in a New Worktree": a trunk with a branch leaving it. */
+export const BranchIcon = (props: IconProps): JSX.Element =>
+  stroke(
+    <g>
+      <circle cx="4.5" cy="12.5" r="1.6" />
+      <circle cx="4.5" cy="3.5" r="1.6" />
+      <circle cx="11.5" cy="5.5" r="1.6" />
+      <path d="M4.5 5.1v5.8" />
+      <path d="M11.5 7.1c0 2.6-3 3-6.4 4.4" />
+    </g>,
+    props,
+    1.4,
+  );
+/** SF Symbols `pin`: the Mac picker's "Pin folder". */
+export const PinIcon = (props: IconProps): JSX.Element =>
+  stroke(
+    <g>
+      <path d="M5.4 2h5.2l-.8 4.4 2.4 2.4H3.8l2.4-2.4z" />
+      <path d="M8 8.8V14" />
+    </g>,
+    props,
+    1.4,
+  );
+/** SF Symbols `pin.slash`: the Mac picker's "Unpin folder". */
+export const PinSlashIcon = (props: IconProps): JSX.Element =>
+  stroke(
+    <g>
+      <path d="M5.4 2h5.2l-.8 4.4 2.4 2.4H3.8l2.4-2.4z" />
+      <path d="M8 8.8V14" />
+      <path d="M2.2 2.2l11.6 11.6" />
+    </g>,
+    props,
+    1.4,
+  );
+
 export function Spinner(): JSX.Element {
   return <span class="spinner" aria-hidden="true" />;
 }

@@ -42,6 +42,9 @@ export const ARCHIVED_SESSION_REFUSAL = "Cannot send input to an archived sessio
 /** The daemon's own refusal text for a deletion of a Pickle that is not archived (`SessionSupervisor.deleteSession`). */
 export const NOT_ARCHIVED_DELETE_REFUSAL = "Cannot delete a session that is not archived";
 
+/** The phone pins only a folder its sheet lists, and unpins only a pinned one: it never names a new folder on the Mac. */
+export const UNLISTED_FOLDER_REFUSAL = "This folder is not in the New Pickle list";
+
 export interface CommandContext {
   /**
    * The main conversation can be reached: Picky.app's hub is connected, or, with the app closed, the Host that started this
@@ -73,6 +76,11 @@ export interface CommandContext {
    * know, an object without `cwd` for one that has no folder. A query never takes its folder from the phone.
    */
   sessionFolder: (sessionId: string) => { cwd?: string } | undefined;
+  /**
+   * Whether the New Pickle sheet can (un)pin this folder: for `pinned` true a folder listed as recent or frequent, for false a
+   * pinned one. A context that leaves it out lists nothing, so every pin is refused.
+   */
+  listedFolder?: (cwd: string, pinned: boolean) => boolean;
   /**
    * The question the gateway holds open for a room: a Pickle's `pendingExtensionUiRequest`, or the main conversation's
    * (`sessionId` undefined). An answer is checked against it (`remoteAnswerNeedsMac`); a context that leaves it out holds
@@ -139,7 +147,7 @@ export async function executeCommand(
       }
     }
     case "pickleCreate":
-      return createPickle(context, derivePickleSessionId(deviceId, commandId), plan.cwd, plan.text);
+      return createPickle(context, derivePickleSessionId(deviceId, commandId), plan);
     case "pickleDuplicate":
       return duplicatePickle(context, derivePickleSessionId(deviceId, commandId), plan.sourceSessionId);
   }
@@ -174,6 +182,9 @@ function refuseUnsafeCommand(context: CommandContext, deviceId: string, command:
   if ((command.type === "session.send" || command.type === "session.schedule") && context.pickleArchivedState?.(command.sessionId) === true) {
     throw new RemoteCommandError("rejected", ARCHIVED_SESSION_REFUSAL);
   }
+  if (command.type === "pickle.folder.pin" && context.listedFolder?.(command.cwd, command.pinned) !== true) {
+    throw new RemoteCommandError("rejected", UNLISTED_FOLDER_REFUSAL);
+  }
   if (command.type === "session.delete" && context.pickleArchivedState?.(command.sessionId) !== true) {
     throw new RemoteCommandError("rejected", NOT_ARCHIVED_DELETE_REFUSAL);
   }
@@ -197,13 +208,20 @@ export const VAULT_ALWAYS_REFUSAL = "Always allow can be chosen only on the Mac.
 async function createPickle(
   context: CommandContext,
   sessionId: string,
-  cwd: string,
-  text: string | undefined,
+  { cwd, text, newWorktree, dockGroupId }: Extract<CommandPlan, { target: "pickleCreate" }>,
 ): Promise<{ sessionId: string }> {
   const daemon = requireDaemon(context);
   const folder = trimmedPickleFolder(cwd);
+  // As the app sends them (`PickySessionViewModel.createEmptyPickleSession`): the Host makes the worktree and places the Pickle in
+  // the group. A resend with the same id meets `sessionAlreadyExists`, and the Host takes back a worktree it made for it.
   const created = await daemon.send(
-    { type: "createEmptyPickleSession", sessionId, context: neutralPickleContext(sessionId, folder, new Date()) },
+    {
+      type: "createEmptyPickleSession",
+      sessionId,
+      context: neutralPickleContext(sessionId, folder, new Date()),
+      ...(newWorktree ? { newWorktree: true } : {}),
+      ...(dockGroupId ? { dockGroupId } : {}),
+    },
     PICKLE_CREATE_COMMAND_TIMEOUT_MS,
   ).then(() => true, (error: unknown) => {
     if (error instanceof DaemonCommandError && error.code === SESSION_ALREADY_EXISTS_CODE) return false;
@@ -357,6 +375,9 @@ function recordCommandAudit(context: CommandContext, deviceId: string, command: 
     ...(shellCommand ? summarizeShellCommand(shellCommand) : {}),
     // A push or pull leaves the Mac for a remote: the log says which one.
     ...(command.type === "session.gitRemote" ? { gitAction: command.action } : {}),
+    // A new worktree adds a branch and a folder on the Mac; a pin changes the Mac's list. Which one, not the path.
+    ...(command.type === "pickle.create" && command.newWorktree === true ? { newWorktree: true as const } : {}),
+    ...(command.type === "pickle.folder.pin" ? { folderPin: command.pinned ? "pin" as const : "unpin" as const } : {}),
     // A copy is a new Pickle too: the log names it next to the Pickle it was made from.
     ...(command.type === "session.duplicate" ? { createdSessionId: derivePickleSessionId(deviceId, commandId) } : {}),
   });

@@ -1,0 +1,6 @@
+{
+  "description": "With nothing placed yet, the caller's order stands.",
+  "layout": { "entries": [] },
+  "activeSessionIds": ["session-b", "session-a"],
+  "cycleSessionIds": ["session-b", "session-a"]
+}

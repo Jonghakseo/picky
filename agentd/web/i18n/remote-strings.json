@@ -18,6 +18,10 @@
   "remote.newPickle.recent": { "ko": "최근 폴더", "en": "Recent folders" },
   "remote.newPickle.empty": { "ko": "Mac에서 피클을 한 번 만들면 그 폴더가 여기 나와요", "en": "Create a Pickle on your Mac once and its folder appears here" },
   "remote.newPickle.failed": { "ko": "피클을 만들지 못했어요. 잠시 뒤 다시 해 주세요", "en": "Couldn't create the Pickle. Try again in a moment." },
+  "remote.newPickle.group": { "ko": "그룹", "en": "Group" },
+  "remote.newPickle.group.none": { "ko": "그룹 없음", "en": "No group" },
+  "remote.newPickle.worktreeFailed": { "ko": "새 워크트리를 만들지 못했어요. Mac에서 저장소 상태를 확인해 주세요", "en": "Couldn't create the new worktree. Check the repository on your Mac." },
+  "remote.newPickle.pinFailed": { "ko": "폴더 고정을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요", "en": "Couldn't change the pinned folders. Try again in a moment." },
 
   "remote.mac.offline.title": { "ko": "Mac에 연결되어 있지 않아요", "en": "Not connected to your Mac" },
   "remote.mac.offline.body": { "ko": "Mac에서 Picky를 열면 다시 연결돼요", "en": "Open Picky on your Mac to reconnect" },

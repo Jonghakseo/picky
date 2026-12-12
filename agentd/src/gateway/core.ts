@@ -35,6 +35,7 @@ import { MessengerService, type MessengerServiceDeps } from "./messenger/service
 import { WebBundleInfo } from "./web-bundle.js";
 import { CommandDeduplicator } from "./command-dedupe.js";
 import { mainAgentDisplayName } from "../domain/main-agent-name.js";
+import { RepositoryFolders } from "./repository-folders.js";
 import { buildRoomList, diffRoomList, pickleArchivedState, type PublishedRoomList, type RoomListResult } from "./rooms.js";
 import { REMOTE_OMITTED_FIELDS, remoteSnapshotProjection, remoteTransactionMutations } from "./remote-projection.js";
 import { errorMessage, logGateway } from "./log.js";
@@ -137,6 +138,12 @@ export class GatewayCore {
   private macPresenceAnswer?: { askedAtMs: number; presence: Promise<MacPresence | undefined> };
   /** The app's last `hub.hello`, kept after it disconnects so the phone still sees the Mac's name. */
   private lastHello?: HubHello;
+  /** Which New Pickle folders are git checkouts, for the sheet's worktree button. */
+  private readonly repositoryFolders = new RepositoryFolders({
+    onChange: () => this.scheduleRoomRebuild(),
+    // Like the Mac, which looks when its picker opens: only while someone can see the sheet's list.
+    active: () => [...this.clients].some((client) => client.visible && isHeardFrom(client)),
+  });
   /** The phone's address for pairing links and the Web Push subject, with or without the app. */
   readonly publicAddress: PublicAddress;
 
@@ -235,6 +242,7 @@ export class GatewayCore {
 
   stop(): void {
     void this.messenger.stop();
+    this.repositoryFolders.stop();
     if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
     if (this.maintenanceTimer) clearInterval(this.maintenanceTimer);
     this.maintenanceTimer = undefined;
@@ -359,9 +367,14 @@ export class GatewayCore {
     const questionPrompt = mainState.pendingQuestion?.prompt ?? mainState.pendingQuestion?.title;
     const lastAssistantText = this.main.lastAssistantText();
     const mainUpdatedAt = this.main.lastUpdatedAt();
+    const hostLayout = this.daemons.dockLayout();
+    const hostFolders = this.daemons.pickleFolders();
     this.roomsResult = buildRoomList({
       sessions,
       ...(this.hub.overlay ? { overlay: this.hub.overlay } : {}),
+      ...(hostLayout ? { hostLayout } : {}),
+      ...(hostFolders ? { hostFolders } : {}),
+      isRepository: (cwd) => this.repositoryFolders.isRepository(cwd),
       main: {
         title: this.mainRoomTitle(),
         busy: this.main.busy,
@@ -533,6 +546,11 @@ export class GatewayCore {
       waitForSession: (sessionId: string, timeoutMs: number) => this.waitForSession(sessionId, timeoutMs),
       forgetSession: (sessionId: string) => this.daemons.forgetSession(sessionId),
       pickleArchivedState: (sessionId: string) => pickleArchivedState(sessionId, this.daemons.projection(sessionId), this.hub.overlay),
+      listedFolder: (cwd: string, pinned: boolean) => {
+        const { folders } = this.roomsResult;
+        if (folders.pinnable !== true) return false;
+        return pinned ? folders.recent.includes(cwd) || (folders.frequent ?? []).includes(cwd) : folders.pinned.includes(cwd);
+      },
       sessionFolder: (sessionId: string) => {
         const session = this.daemons.projection(sessionId);
         return session ? { ...(session.cwd ? { cwd: session.cwd } : {}) } : undefined;
@@ -694,9 +712,9 @@ export class GatewayCore {
         // what is gone.
         else if (!this.config.host) this.daemons.setHost({ token: "" });
         else {
-          // The Host keeps the Pickles going, but the app's dock is no longer watched: a Pickle made or restored from the
-          // phone would be missing from a stale overlay, or still read as archived. The rooms fall back to the
-          // projections (creation order, the daemon's own archive flag) until the app connects again.
+          // The Host keeps the Pickles going and gives the order, groups and folders itself; what only the app knew (Cron
+          // runs, and its archive list, which would keep a Pickle restored from the phone reading as archived) is stale
+          // now, so it goes until the app connects again.
           this.hub.overlay = undefined;
           this.scheduleRoomRebuild();
         }

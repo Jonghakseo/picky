@@ -38,6 +38,9 @@ const SHOTS = [
   { name: "room-list-unreachable", url: "/?demo=1&state=unreachable" },
   { name: "room-list-device-offline", url: "/?demo=1&state=deviceOffline" },
   { name: "new-pickle-sheet", url: "/?demo=1", steps: [{ click: ".app-topbar .list-new" }] },
+  // A group chosen for the new Pickle; the folder rows keep their worktree and pin buttons.
+  { name: "new-pickle-sheet-group", url: "/?demo=1", steps: [{ click: ".app-topbar .list-new" }, { click: ".group-choice.group-teal" }] },
+  { name: "new-pickle-sheet-desktop", url: "/?demo=1", viewport: { width: 1280, height: 720, mobile: false, scale: 1 }, steps: [{ click: ".list-new" }] },
   { name: "install-guide", url: "/?demo=1&state=install" },
   // Launch splash frames: smile drawing, eyes popping, top of the hop, then
   // looking around while the connection is still being checked.

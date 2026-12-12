@@ -1,0 +1,16 @@
+{
+  "description": "Sessions in the layout that are not active (archived members kept for restore, Pickles gone) are skipped; active Pickles the layout does not know yet go last, in the caller's order; an id the layout lists twice keeps its first place.",
+  "layout": {
+    "entries": [
+      {
+        "kind": "group",
+        "group": { "id": "group-a", "name": "A", "colorRaw": 0, "memberSessionIDs": ["session-archived", "session-1", "session-2"], "isCollapsed": false }
+      },
+      { "kind": "session", "id": "session-gone" },
+      { "kind": "session", "id": "session-1" },
+      { "kind": "session", "id": "session-3" }
+    ]
+  },
+  "activeSessionIds": ["session-new-2", "session-3", "session-new-1", "session-2", "session-1"],
+  "cycleSessionIds": ["session-1", "session-2", "session-3", "session-new-2", "session-new-1"]
+}

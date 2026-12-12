@@ -2,13 +2,15 @@
  * Room list projection (docs/remote-pwa-implementation.md 2.6).
  *
  * Pure on purpose: the list is the phone's whole home screen, and it is built
- * from two independent sources (daemon projections and the HUD overlay) that
- * arrive in any order. Keeping it a function of both makes "what should the
+ * from independent sources (daemon projections, the Host's dock layout and
+ * folders, and the app's overlay) that arrive in any order. Keeping it a function of both makes "what should the
  * list look like right now" directly testable.
  */
 import type { PickyAgentSession } from "../protocol.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
 import type { RemoteCronRun, RemoteDockGroup, RemoteFolders, RemoteRoom, RemoteRoomStatus, RemoteTodoProgress } from "../remote/protocol.js";
+import type { HostDockLayout, HostPickleFolders } from "./daemon-pool.js";
+import { cycleSessionIds, remoteDockGroups } from "./dock-order.js";
 import type { HubOverlay } from "./hub-link.js";
 
 /** The default only. The shown title is the user's main-agent name (`GatewayCore.mainRoomTitle`). */
@@ -34,6 +36,15 @@ export interface RoomListInput {
   sessions: ReadonlyMap<string, PickyAgentSession>;
   overlay?: HubOverlay;
   main: MainRoomInput;
+  /**
+   * The Host's dock layout. Once the app has seeded it, it is the one source of the order and the groups, whether the app is
+   * connected or not; archive state then comes from the projections, as the dock's does.
+   */
+  hostLayout?: HostDockLayout;
+  /** The Host's folder lists. Once seeded they are the New Pickle sheet's folders. */
+  hostFolders?: HostPickleFolders;
+  /** Whether a listed folder is the top of a git checkout, which the sheet offers a new worktree of. */
+  isRepository?: (cwd: string) => boolean;
 }
 
 export interface RoomListResult {
@@ -42,14 +53,57 @@ export interface RoomListResult {
   folders: RemoteFolders;
 }
 
-function groupIndexOf(overlay: HubOverlay | undefined): Map<string, string[]> {
+interface DockView {
+  /** Every Pickle to list, active ones in dock order first. */
+  visible: string[];
+  /** The archived ones; undefined when the projection's own flag decides. */
+  archived?: ReadonlySet<string>;
+  groups: Array<RemoteDockGroup & { memberIds: string[] }>;
+}
+
+function groupIndexOf(groups: DockView["groups"]): Map<string, string[]> {
   const index = new Map<string, string[]>();
-  for (const group of overlay?.groups ?? []) {
+  for (const group of groups) {
     for (const memberId of group.memberIds) {
       index.set(memberId, [...(index.get(memberId) ?? []), group.id]);
     }
   }
   return index;
+}
+
+/**
+ * Where the order and groups come from: the Host's seeded layout first (the Mac Dock's own rules, `dock-order.ts`), then the
+ * app's overlay (a gateway without a Host link, or a Host the app has not seeded yet), then creation order. A Pickle's place
+ * never depends on activity.
+ */
+function dockView(sessions: ReadonlyMap<string, PickyAgentSession>, overlay: HubOverlay | undefined, hostLayout: HostDockLayout | undefined): DockView {
+  if (hostLayout?.seeded) {
+    const byCreation = [...sessions.values()].sort(compareCreation);
+    const active = byCreation.filter((session) => session.archived !== true).map((session) => session.id);
+    const archived = byCreation.filter((session) => session.archived === true).map((session) => session.id);
+    return {
+      visible: [...cycleSessionIds(hostLayout.layout, active), ...archived],
+      groups: remoteDockGroups(hostLayout.layout, new Set(sessions.keys())),
+    };
+  }
+  if (overlay) {
+    return {
+      visible: [...overlay.activeSessionIds, ...overlay.archivedSessionIds],
+      archived: new Set(overlay.archivedSessionIds),
+      groups: overlay.groups,
+    };
+  }
+  return { visible: [...sessions.values()].sort(compareCreation).map((session) => session.id), groups: [] };
+}
+
+/** The New Pickle sheet's folders: the Host's seeded lists, else the app's overlay, else none. */
+function folderLists(overlay: HubOverlay | undefined, hostFolders: HostPickleFolders | undefined, isRepository: ((cwd: string) => boolean) | undefined): RemoteFolders {
+  const lists: RemoteFolders = hostFolders?.seeded
+    ? { pinned: hostFolders.pinned, recent: hostFolders.recent, frequent: hostFolders.frequent }
+    : overlay?.folders ?? { pinned: [], recent: [] };
+  if (!isRepository) return lists;
+  const repositories = [...new Set([...lists.pinned, ...(lists.frequent ?? []), ...lists.recent])].filter(isRepository);
+  return repositories.length > 0 ? { ...lists, repositories } : lists;
 }
 
 /**
@@ -67,27 +121,22 @@ export function pickleArchivedState(
   return undefined;
 }
 
-export function buildRoomList({ sessions, overlay, main }: RoomListInput): RoomListResult {
-  const groupIdsBySession = groupIndexOf(overlay);
-  const archived = new Set(overlay?.archivedSessionIds ?? []);
-  // The overlay carries the Mac Dock order. Before it arrives there is no dock,
-  // so creation order stands in: a Pickle's place never depends on activity.
-  const visible = overlay
-    ? [...overlay.activeSessionIds, ...overlay.archivedSessionIds]
-    : [...sessions.values()].sort(compareCreation).map((session) => session.id);
+export function buildRoomList({ sessions, overlay, main, hostLayout, hostFolders, isRepository }: RoomListInput): RoomListResult {
+  const dock = dockView(sessions, overlay, hostLayout);
+  const groupIdsBySession = groupIndexOf(dock.groups);
 
   const pickleRooms: RemoteRoom[] = [];
   const seen = new Set<string>();
-  for (const sessionId of visible) {
+  for (const sessionId of dock.visible) {
     if (seen.has(sessionId)) continue;
     seen.add(sessionId);
     const session = sessions.get(sessionId);
     if (!session) continue;
-    const isArchived = overlay ? archived.has(sessionId) : session.archived === true;
+    const isArchived = dock.archived ? dock.archived.has(sessionId) : session.archived === true;
     pickleRooms.push(pickleRoom(session, {
       archived: isArchived,
       groupIds: groupIdsBySession.get(sessionId) ?? [],
-      // The Mac dock marks only active Pickles; the app sends runs only for those.
+      // The Mac dock marks only active Pickles; the app sends runs only for those. Only the app reads Cron's jobs.
       cronRuns: isArchived ? [] : overlay?.cronSchedules?.[sessionId] ?? [],
     }));
   }
@@ -95,8 +144,8 @@ export function buildRoomList({ sessions, overlay, main }: RoomListInput): RoomL
 
   return {
     rooms: [mainRoom(main), ...ordered],
-    groups: (overlay?.groups ?? []).map((group) => ({ id: group.id, name: group.name, color: group.color })),
-    folders: overlay?.folders ?? { pinned: [], recent: [] },
+    groups: dock.groups.map((group) => ({ id: group.id, name: group.name, color: group.color })),
+    folders: folderLists(overlay, hostFolders, isRepository),
   };
 }
 

@@ -17,13 +17,15 @@ import { HUB_PROTOCOL_VERSION } from "../remote/hub-protocol.js";
 import { hostRemoteAccessStatePath, hostRemoteHubTokenPath, parseHostRemoteAccessState, type HostRemoteAccessState } from "../remote/host-remote-access.js";
 import { hashDeviceToken } from "./device-store.js";
 import { freePort } from "./dev/host-process.js";
-import { logText, runCleanups, startHost, supportFolder } from "../host/__tests__/background-host.js";
+import { execFileSync } from "node:child_process";
+import { logText, open as openHostClient, runCleanups, startHost, supportFolder, type RunningHost } from "../host/__tests__/background-host.js";
 
 const deviceToken = randomBytes(32).toString("base64url");
 const cookie = `picky_remote=${deviceToken}`;
 
 
 let supportDir: string;
+let runningHost: RunningHost;
 let gatewayPort = 0;
 let origin = "";
 let settingsWrites = 0;
@@ -60,7 +62,8 @@ beforeAll(async () => {
     devices: [{ id: "device-e2e", name: "E2E iPhone", tokenHash: hashDeviceToken(deviceToken), createdAt: new Date().toISOString(), pushSubscriptions: [] }],
   }), { mode: 0o600 });
 
-  await startHost(supportDir);
+  // HOME in the support folder: a Pickle started in a new worktree gets it under `~/.worktrees`, which must not be the user's.
+  runningHost = await startHost(supportDir, { HOME: supportDir });
   await until(async () => (await hostState())?.gateway.state === "running", "the Host did not start the gateway", 60_000);
 }, 180_000);
 
@@ -160,6 +163,82 @@ describe("a phone while Picky.app is closed", () => {
       phone.close();
     }
   }, 60_000);
+
+  it("gives the phone the Mac Dock's groups and order and the New Pickle folders from the Host, and creates and pins with them", async () => {
+    // A git checkout to start a Pickle in a new worktree of, and a plain folder.
+    const repo = join(supportDir, "repo");
+    const plain = join(supportDir, "plain");
+    await mkdir(repo, { recursive: true });
+    await mkdir(plain, { recursive: true });
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+    git("init", "-q", "-b", "main");
+    await writeFile(join(repo, "README.md"), "e2e\n");
+    git("add", "README.md");
+    git("-c", "user.email=e2e@example.com", "-c", "user.name=e2e", "commit", "-q", "-m", "init");
+
+    // The app ran once and handed the Host its dock and folders (what it does at every start), then quit. No hub is connected
+    // from here on: everything the phone gets comes from the Host.
+    const app = await openHostClient(runningHost, supportDir);
+    await app.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders"], profile: "core" });
+    const group = { id: "group-e2e", name: "Release", colorRaw: 2, memberSessionIDs: [phoneSessionId], isCollapsed: false };
+    await app.request({ type: "seedDockLayout", layout: { entries: [{ kind: "group", group }] } });
+    await app.request({ type: "seedPickleFolders", pinned: [], recent: [plain, repo] });
+    app.close();
+
+    const phone = await openSocket();
+    try {
+      phone.send({ type: "hello", protocolVersion: REMOTE_PROTOCOL_VERSION, visible: true, locale: "ko-KR" });
+      type Rooms = { rooms: Array<{ id: string; groupIds: string[]; cwd?: string }>; groups: Array<{ id: string; name: string; color: string }>; folders: { pinned: string[]; recent: string[]; repositories?: string[] } };
+      const listed = await phone.waitFor((message) => message.type === "rooms" && (message as unknown as Rooms).groups.length === 1, 15_000) as unknown as Rooms;
+      expect(listed.groups).toEqual([{ id: "group-e2e", name: "Release", color: "blue" }]);
+      expect(listed.rooms.find((room) => room.id === phoneSessionId)?.groupIds).toEqual(["group-e2e"]);
+      expect(listed.folders).toMatchObject({ pinned: [], recent: [plain, repo], repositories: [repo] });
+
+      const command = async (body: Record<string, unknown>): Promise<Message> => {
+        const commandId = `cmd-${randomBytes(6).toString("hex")}`;
+        phone.send({ type: "command", commandId, command: body });
+        return phone.waitFor((message) => message.type === "command.result" && message.commandId === commandId, 90_000);
+      };
+      // An old page's request: no group, no worktree. The Host puts the Pickle at the bottom of the dock.
+      const plainResult = await command({ type: "pickle.create", cwd: plain });
+      expect(plainResult.ok).toBe(true);
+      const plainId = (plainResult.data as { sessionId: string }).sessionId;
+      // In the group, in a new worktree of the repository.
+      const grouped = await command({ type: "pickle.create", cwd: repo, newWorktree: true, dockGroupId: "group-e2e" });
+      expect(grouped.ok).toBe(true);
+      const groupedId = (grouped.data as { sessionId: string }).sessionId;
+
+      // Dock order, not creation order: the group's members together where the group sits, the ungrouped Pickle after it.
+      const ordered = await phone.waitFor((message) => {
+        if (message.type !== "rooms") return false;
+        const ids = (message as unknown as Rooms).rooms.map((room) => room.id);
+        return ids.includes(plainId) && ids.includes(groupedId);
+      }, 30_000) as unknown as Rooms;
+      // The Host puts a Pickle made in a group at the group's top (`placeNewSession`), as for the Mac's "Create Pickle in group".
+      // Creation order would be the phone's first Pickle, the plain one, then the grouped one; the main agent's own Pickle from
+      // the first test sits between them and is left out here.
+      const ids = ordered.rooms.map((room) => room.id);
+      expect(ids[0]).toBe("main");
+      expect(ids.filter((id) => [phoneSessionId, groupedId, plainId].includes(id))).toEqual([groupedId, phoneSessionId, plainId]);
+      const groupedRoom = ordered.rooms.find((room) => room.id === groupedId);
+      expect(groupedRoom?.groupIds).toEqual(["group-e2e"]);
+      // The Host made the worktree and started the Pickle in it.
+      expect(groupedRoom?.cwd).toBeDefined();
+      expect(groupedRoom?.cwd).not.toBe(repo);
+
+      // Pinning goes to the Host, and the list it sends back reaches the phone.
+      const pinMark = phone.mark();
+      expect((await command({ type: "pickle.folder.pin", cwd: repo, pinned: true })).ok).toBe(true);
+      await phone.waitFor((message) => message.type === "rooms" && (message as unknown as Rooms).folders.pinned.includes(repo), 10_000, pinMark);
+      const unpinMark = phone.mark();
+      expect((await command({ type: "pickle.folder.pin", cwd: repo, pinned: false })).ok).toBe(true);
+      await phone.waitFor((message) => message.type === "rooms" && !(message as unknown as Rooms).folders.pinned.includes(repo), 10_000, unpinMark);
+      // A folder the sheet does not list is refused.
+      expect((await command({ type: "pickle.folder.pin", cwd: "/etc", pinned: true })).ok).toBe(false);
+    } finally {
+      phone.close();
+    }
+  }, 240_000);
 
   it("stops the gateway when the user turns remote access off", async () => {
     await writeRemoteSettings({ enabled: false, entrance: "localOnly", port: gatewayPort });

@@ -92,6 +92,11 @@ export interface RemoteFolders {
   recent: string[];
   /** Most often started in lately first, never pinned. Absent when the Mac app predates it. */
   frequent?: string[];
+  /**
+   * The listed folders that are the top of a git checkout, where the sheet offers "Start in a New Worktree" as the Mac's picker
+   * does (`PickyRecentPickleFolderPolicy.repositoryCwds`). Absent from a gateway that predates it, and when there is none.
+   */
+  repositories?: string[];
 }
 
 /** `appClosed`: Picky.app is not running, so nothing on the Mac can transcribe (the Host runs without it, docs/host-background-mode.md U6). */
@@ -362,7 +367,18 @@ export const RemoteCommandSchema = z.discriminatedUnion("type", [
   // App-owned actions. The gateway forwards these to the hub inside Picky.app.
   z.object({ type: z.literal("session.markRead"), sessionId: IdSchema }),
   z.object({ type: z.literal("session.archive"), sessionId: IdSchema, archived: z.boolean() }),
-  z.object({ type: z.literal("pickle.create"), cwd: z.string().min(1).max(4096), text: TextSchema.optional(), uploadIds: UploadIdsSchema }),
+  z.object({
+    type: z.literal("pickle.create"),
+    cwd: z.string().min(1).max(4096),
+    text: TextSchema.optional(),
+    uploadIds: UploadIdsSchema,
+    /** The Host makes a new worktree of `cwd` (a repository) on a new branch and starts the Pickle there, as the Mac dock's row button. */
+    newWorktree: z.boolean().optional(),
+    /** The dock group the Pickle starts in, as the Mac's "Create Pickle in group". */
+    dockGroupId: IdSchema.optional(),
+  }),
+  /** Pins a folder the New Pickle sheet lists, or unpins a pinned one (the Host's `pinPickleFolder` / `unpinPickleFolder`). */
+  z.object({ type: z.literal("pickle.folder.pin"), cwd: z.string().min(1).max(4096), pinned: z.boolean() }),
   z.object({ type: z.literal("main.send"), text: MessageTextSchema, uploadIds: UploadIdsSchema }),
   z.object({ type: z.literal("main.abort") }),
   z.object({ type: z.literal("main.answer"), requestId: IdSchema, value: z.unknown() }),

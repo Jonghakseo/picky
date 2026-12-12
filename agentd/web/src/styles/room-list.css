@@ -493,14 +493,72 @@
   color: var(--ds-color-text-tertiary);
 }
 
+/* A row is the create button and the Mac picker's row buttons beside it (worktree, then pin), each a 44px target. */
 .folder-row {
   display: flex;
   align-items: center;
-  gap: var(--ds-space-3);
   width: 100%;
+  min-height: 48px;
+  padding-inline-end: var(--ds-space-1);
+}
+
+.folder-create {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-width: 0;
   min-height: 48px;
   padding: var(--ds-space-2) var(--ds-space-3);
   text-align: start;
+}
+
+.folder-action {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ds-color-text-tertiary);
+}
+
+.folder-action:disabled {
+  opacity: 0.4;
+}
+
+/* The group a new Pickle joins: one choice per dock group, as chips that wrap. */
+.new-pickle-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  padding: 0 var(--ds-space-3) var(--ds-space-2);
+}
+
+.group-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 var(--ds-space-3);
+  border-radius: var(--ds-radius-pill);
+  box-shadow: inset 0 0 0 1px var(--ds-color-border-subtle);
+  font: var(--hud-type-status-medium);
+  color: var(--ds-color-text-secondary);
+}
+
+.group-choice[aria-checked="true"] {
+  background: var(--ds-color-accent-subtle);
+  box-shadow: inset 0 0 0 1.5px var(--ds-color-accent);
+  color: var(--ds-color-text-primary);
+}
+
+.group-choice-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .folder-row + .folder-row {

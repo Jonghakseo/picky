@@ -14,6 +14,7 @@ import type {
   RemoteCommand,
   RemoteDictationResponse,
   RemoteFileMetaResponse,
+  RemoteFolders,
   RemoteMainMessage,
   RemoteMainState,
   RemoteMeResponse,
@@ -59,6 +60,9 @@ export class DemoTransport implements Transport {
   private counter = 0;
   private readonly imageUrls = new Map<string, string>();
 
+  /** The New Pickle sheet's folders; pinning moves one between the lists, as the Host does. */
+  private folders: RemoteFolders = demoFolders;
+
   constructor(private readonly options: DemoOptions = {}) {
     const rooms = demoRooms();
     this.rooms = options.noPickles ? rooms.filter((room) => room.id === MAIN_ROOM_ID) : rooms;
@@ -80,7 +84,7 @@ export class DemoTransport implements Transport {
         // Any key will do: the demo never subscribes, it only lets the screens treat push as set up.
         vapidPublicKey: this.options.pushConfigured ? "BDemoKeyForScreenshotsOnly" : undefined,
       });
-      this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: demoFolders });
+      this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: this.folders });
       if (this.options.dropSocket) {
         handlers.status("offline");
         handlers.status("connecting");
@@ -243,7 +247,7 @@ export class DemoTransport implements Transport {
   }
 
   private refreshRooms(): void {
-    this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: demoFolders });
+    this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: this.folders });
   }
 
   private patchRoom(roomId: string, patch: Partial<RemoteRoom>): void {
@@ -416,7 +420,7 @@ export class DemoTransport implements Transport {
             unread: false,
             pinned: false,
             archived: false,
-            groupIds: [],
+            groupIds: command.dockGroupId ? [command.dockGroupId] : [],
             cwd: command.cwd,
             pendingQuestion: false,
             backgroundTasks: 0,
@@ -425,6 +429,15 @@ export class DemoTransport implements Transport {
         ];
         this.refreshRooms();
         this.emit({ type: "command.result", commandId, ok: true, data: { sessionId } });
+        return;
+      }
+      case "pickle.folder.pin": {
+        const { pinned, recent, frequent } = this.folders;
+        this.folders = command.pinned
+          ? { ...this.folders, pinned: [...pinned, command.cwd], recent: recent.filter((path) => path !== command.cwd), frequent: (frequent ?? []).filter((path) => path !== command.cwd) }
+          : { ...this.folders, pinned: pinned.filter((path) => path !== command.cwd), recent: [command.cwd, ...recent] };
+        this.refreshRooms();
+        this.ok(commandId);
         return;
       }
       default:

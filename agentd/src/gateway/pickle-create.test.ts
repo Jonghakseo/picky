@@ -10,7 +10,7 @@ import { executeCommand, PICKLE_CREATE_COMMAND_TIMEOUT_MS, PICKLE_CREATE_SETTLE_
 import { DaemonCommandError, type DaemonCommand, type DaemonLink } from "./daemon-link.js";
 import { derivePickleSessionId } from "./pickle-creation.js";
 import { PickyContextPacketSchema } from "../protocol.js";
-import type { RemoteCommand } from "../remote/protocol.js";
+import { RemoteCommandSchema, type RemoteCommand } from "../remote/protocol.js";
 
 const DEVICE = "device-1";
 const SESSION_ALREADY_EXISTS = new DaemonCommandError("A session with this id already exists, so it cannot be created again.", "sessionAlreadyExists");
@@ -288,5 +288,43 @@ describe("a retry of a phone's new-Pickle command", () => {
     await create(host, command, "cmd-1");
     await create(host, command, "cmd-2");
     expect(host.creations).toEqual([derivePickleSessionId(DEVICE, "cmd-1"), derivePickleSessionId(DEVICE, "cmd-2")]);
+  });
+});
+
+describe("the Mac's new Pickle options from the phone", () => {
+  it("hands the Host a new worktree and a dock group as the app's creation does, and records the repository the user chose", async () => {
+    const host = new FakeHost();
+    await create(host, { type: "pickle.create", cwd: "/work/repo", newWorktree: true, dockGroupId: "group-1" });
+    const [creation] = host.commandsOfType("createEmptyPickleSession") as Array<DaemonCommand & { context: { cwd?: string } }>;
+    expect(creation).toMatchObject({ newWorktree: true, dockGroupId: "group-1" });
+    expect(creation?.context.cwd).toBe("/work/repo");
+    expect(host.commandsOfType("recordPickleFolder")).toEqual([{ type: "recordPickleFolder", cwd: "/work/repo" }]);
+  });
+
+  it("still reads a request from a page that sends neither field", () => {
+    expect(RemoteCommandSchema.safeParse({ type: "pickle.create", cwd: "/work/repo" }).success).toBe(true);
+  });
+});
+
+describe("pinning a New Pickle folder from the phone", () => {
+  const listed = (cwd: string, pinned: boolean) => (pinned ? cwd === "/work/recent" : cwd === "/work/pinned");
+
+  it("sends the Host its pin and unpin commands for folders the sheet lists", async () => {
+    const host = new FakeHost();
+    const context = host.context({ listedFolder: listed });
+    await executeCommand(context, DEVICE, { type: "pickle.folder.pin", cwd: "/work/recent", pinned: true }, "pin-1");
+    await executeCommand(context, DEVICE, { type: "pickle.folder.pin", cwd: "/work/pinned", pinned: false }, "pin-2");
+    expect(host.sent.map((entry) => entry.command)).toEqual([
+      { type: "pinPickleFolder", cwd: "/work/recent" },
+      { type: "unpinPickleFolder", cwd: "/work/pinned" },
+    ]);
+  });
+
+  it("refuses a folder the sheet does not list, so the phone never adds a folder to the Mac", async () => {
+    const host = new FakeHost();
+    const context = host.context({ listedFolder: listed });
+    await expect(executeCommand(context, DEVICE, { type: "pickle.folder.pin", cwd: "/etc", pinned: true }, "pin-1")).rejects.toMatchObject({ code: "rejected" });
+    await expect(executeCommand(context, DEVICE, { type: "pickle.folder.pin", cwd: "/work/recent", pinned: false }, "pin-2")).rejects.toMatchObject({ code: "rejected" });
+    expect(host.sent).toEqual([]);
   });
 });

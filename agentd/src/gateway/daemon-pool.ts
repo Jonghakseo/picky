@@ -32,15 +32,32 @@ import {
   type DaemonTransactionFrame,
 } from "./daemon-link.js";
 import { errorMessage, logGateway } from "./log.js";
+import type { DockLayout } from "../host/dock-layout-policy.js";
+import { DockLayoutSnapshotEventSchema } from "../host/dock-layout-protocol.js";
+import { PickleFoldersSnapshotEventSchema } from "../host/pickle-folders-protocol.js";
 
 /**
- * The Host link registers for the session projections, for the Host's Pickle folder list, where a phone's new Pickle records its
- * folder, for the Host's repository queries, which answer the phone's Git summary, and for live inbox arrivals, which a messenger
- * forwards (docs/remote-messenger-plan.md, "알림"). `inboxArrivals`, not `inbox`: the gateway takes no inbox snapshot and must not
- * take the arrivals the Host keeps for the app while it is quit. The folder snapshots the Host then sends are not needed here (the
- * phone's folder list comes from the app) and are ignored; nothing of the inbox reaches a phone.
+ * The Host link registers for the session projections, for the Host's dock layout and Pickle folder list, which give the phone
+ * its room order, groups and New Pickle folders with or without the app (docs/remote-pwa-implementation.md 2.6), for the Host's
+ * repository queries, which answer the phone's Git summary, and for live inbox arrivals, which a messenger forwards
+ * (docs/remote-messenger-plan.md, "알림"). `inboxArrivals`, not `inbox`: the gateway takes no inbox snapshot and must not take the
+ * arrivals the Host keeps for the app while it is quit; nothing of the inbox reaches a phone.
  */
-const HOST_LINK_CAPABILITIES = ["sessionProjectionV2", "pickleFolders", "repository", "inboxArrivals"] as const;
+const HOST_LINK_CAPABILITIES = ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "inboxArrivals"] as const;
+
+/** The Host's newest `dockLayoutSnapshot`. Until the app has handed its copy over (`seeded: false`) the layout is not the dock. */
+export interface HostDockLayout {
+  seeded: boolean;
+  layout: DockLayout;
+}
+
+/** The Host's newest `pickleFoldersSnapshot`. */
+export interface HostPickleFolders {
+  seeded: boolean;
+  pinned: string[];
+  recent: string[];
+  frequent: string[];
+}
 
 export interface HostEndpoint {
   token: string;
@@ -100,6 +117,12 @@ export class DaemonPool {
    * replayed by a bootstrap, so it lives only as long as the link and the session do.
    */
   private readonly autoRetries = new Map<string, RemoteAutoRetry>();
+  /**
+   * The Host's dock layout and folder lists, newest first. Like the projections they outlive the link, so a Host restart does not
+   * reshuffle the list; the next registration's snapshot replaces them.
+   */
+  private hostDockLayout?: HostDockLayout;
+  private hostFolders?: HostPickleFolders;
 
   constructor(private readonly listener: DaemonPoolListener) {}
 
@@ -133,6 +156,18 @@ export class DaemonPool {
     this.link = undefined;
     this.projections.clear();
     this.autoRetries.clear();
+    this.hostDockLayout = undefined;
+    this.hostFolders = undefined;
+  }
+
+  /** The Host's dock layout, once it sent one. */
+  dockLayout(): HostDockLayout | undefined {
+    return this.hostDockLayout;
+  }
+
+  /** The Host's recent, frequent and pinned Pickle folders, once it sent them. */
+  pickleFolders(): HostPickleFolders | undefined {
+    return this.hostFolders;
   }
 
   /** What a phone opening this room should be told now. */
@@ -266,6 +301,18 @@ export class DaemonPool {
     if (link !== this.link) return;
     if (MAIN_EVENT_TYPES.has(event.type)) this.listener.onMainEvent(event);
     else if (event.type === "sessionAutoRetryUpdated") this.handleAutoRetry(event);
+    else if (event.type === "dockLayoutSnapshot") {
+      const snapshot = DockLayoutSnapshotEventSchema.safeParse(event);
+      if (!snapshot.success) return;
+      this.hostDockLayout = { seeded: snapshot.data.seeded, layout: snapshot.data.layout };
+      this.listener.onSessionsChanged();
+    } else if (event.type === "pickleFoldersSnapshot") {
+      const snapshot = PickleFoldersSnapshotEventSchema.safeParse(event);
+      if (!snapshot.success) return;
+      const { seeded, pinned, recent, frequent } = snapshot.data;
+      this.hostFolders = { seeded, pinned, recent, frequent };
+      this.listener.onSessionsChanged();
+    }
     else if (event.type === "inboxItemArrived") {
       const item = InboxItemSummarySchema.safeParse(event.item);
       if (item.success) this.listener.onInboxArrival(item.data);

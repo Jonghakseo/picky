@@ -492,3 +492,25 @@ describe("inbox arrivals", () => {
     expect(recorder.inboxArrivals[0]).toEqual(summary);
   });
 });
+
+describe("the Host's dock layout and folders", () => {
+  it("registers for both and keeps the newest of each, across a dropped link", async () => {
+    const { host, pool } = await connect([]);
+    const registration = host.commands.find((command) => command.type === "registerAppCapabilities");
+    expect(registration?.capabilities).toEqual(expect.arrayContaining(["dockLayout", "pickleFolders"]));
+
+    const layout = { entries: [{ kind: "session", id: "s1" }] };
+    host.broadcast({ type: "dockLayoutSnapshot", ...eventBase(), revision: 3, seeded: true, layout });
+    host.broadcast({ type: "pickleFoldersSnapshot", ...eventBase(), revision: 2, seeded: true, pinned: ["/p"], recent: ["/r"], frequent: [] });
+    // A frame that does not parse changes nothing.
+    host.broadcast({ type: "dockLayoutSnapshot", ...eventBase(), revision: 4, seeded: true, layout: { entries: [{ kind: "folder" }] } });
+    await until(() => pool.dockLayout() !== undefined && pool.pickleFolders() !== undefined, "the snapshots never arrived");
+    await delay(50);
+    expect(pool.dockLayout()).toEqual({ seeded: true, layout });
+    expect(pool.pickleFolders()).toEqual({ seeded: true, pinned: ["/p"], recent: ["/r"], frequent: [] });
+
+    host.dropClients(4000);
+    await until(() => pool.host() === undefined, "the link did not notice the close");
+    expect(pool.dockLayout()).toEqual({ seeded: true, layout });
+  });
+});

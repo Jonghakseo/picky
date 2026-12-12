@@ -2,8 +2,8 @@
 """Static checks for the remote PWA prototypes.
 
 Fails when a prototype file
-  - references a CSS custom property that neither tokens.css nor the same file defines,
-  - writes a raw hex color outside tokens.css,
+  - references a CSS custom property that neither the web app's tokens.css nor the same file defines,
+  - writes a raw hex color,
   - contains an inline <script>, an inline event handler, or a network resource.
 
 Usage: python3 tools/lint.py
@@ -16,7 +16,8 @@ import sys
 from pathlib import Path
 
 PROTO = Path(__file__).resolve().parent.parent
-TOKENS = PROTO / "tokens.css"
+# The prototypes link the phone web app's generated tokens instead of keeping a copy.
+TOKENS = PROTO.parents[2] / "agentd/web/src/styles/tokens.css"
 
 DEFINE = re.compile(r"(--[A-Za-z0-9_-]+)\s*:")
 USE = re.compile(r"var\(\s*(--[A-Za-z0-9_-]+)")
@@ -34,7 +35,7 @@ def strip_html_text_hex_false_positives(text: str) -> str:
 def main() -> int:
     token_names = set(DEFINE.findall(TOKENS.read_text()))
     problems: list[str] = []
-    files = sorted(p for p in PROTO.glob("*") if p.suffix in {".css", ".html"} and p.name != "tokens.css")
+    files = sorted(p for p in PROTO.glob("*") if p.suffix in {".css", ".html"})
     for path in files:
         text = path.read_text()
         # A part's .html may define a custom property inline (style="--x: 60%") that its

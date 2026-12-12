@@ -25,7 +25,14 @@ export interface PhoneDiagnosticsReport {
   coldStart: Partial<Record<ColdStartStep | "html", number>>;
 }
 
-/** UTF-8 length of a frame without copying it, so a large snapshot costs one pass over its characters. */
+/**
+ * Kinds whose size is measured exactly (UTF-8 bytes, one pass over the text): the large ones whose size decides the
+ * deferred work. Every other frame counts its length in characters, which costs nothing and is close for JSON that is
+ * mostly ASCII; the copied text says so.
+ */
+export const EXACT_SIZE_TYPES: ReadonlySet<string> = new Set(["session.snapshot", "rooms"]);
+
+/** UTF-8 length of a frame without copying it. */
 export function utf8Length(text: string): number {
   let bytes = 0;
   for (let index = 0; index < text.length; index += 1) {
@@ -70,8 +77,9 @@ export class PhoneDiagnostics {
     if (this.rttSamples.length > RTT_SAMPLES) this.rttSamples.shift();
   }
 
-  /** One frame from the gateway: its kind, UTF-8 size, and the time spent parsing it and handing it to the store. */
-  receivedMessage(type: string, bytes: number, parseMs: number, applyMs: number): void {
+  /** One frame from the gateway: its kind, its text, and the time spent parsing it and handing it to the store. */
+  receivedMessage(type: string, frame: string, parseMs: number, applyMs: number): void {
+    const bytes = EXACT_SIZE_TYPES.has(type) ? utf8Length(frame) : frame.length;
     const tally = this.received.get(type) ?? { count: 0, bytes: 0 };
     tally.count += 1;
     tally.bytes += bytes;
@@ -165,8 +173,8 @@ export function formatDiagnostics(phone: PhoneDiagnosticsReport, context: Diagno
     "[this device]",
     `round trip: last ${ms(phone.rtt.lastMs)}, average ${ms(phone.rtt.averageMs)}, max ${ms(phone.rtt.maxMs)} (${phone.rtt.samples} pings)`,
     `connections: ${phone.connections} (reconnects ${Math.max(0, phone.connections - 1)})`,
-    `received: ${received.count} messages / ${kb(received.bytes)}`,
-    ...Object.entries(phone.received).map(([type, tally]) => `  ${type}: ${tally.count} / ${kb(tally.bytes)}`),
+    `received: ${received.count} messages / ~${kb(received.bytes)} (~ counts characters, not bytes)`,
+    ...Object.entries(phone.received).map(([type, tally]) => `  ${type}: ${tally.count} / ${EXACT_SIZE_TYPES.has(type) ? "" : "~"}${kb(tally.bytes)}`),
     phone.lastSnapshot
       ? `last snapshot: ${kb(phone.lastSnapshot.bytes)}, parse ${phone.lastSnapshot.parseMs} ms, apply ${phone.lastSnapshot.applyMs} ms (largest ${kb(phone.maxSnapshotBytes)})`
       : "last snapshot: -",

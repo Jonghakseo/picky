@@ -14,7 +14,7 @@ import type {
   RemoteServerMessage,
   RemoteUploadResponse,
 } from "../../../src/remote/protocol";
-import { phoneDiagnostics, utf8Length, type PhoneDiagnostics } from "./diagnostics";
+import { phoneDiagnostics, type PhoneDiagnostics } from "./diagnostics";
 import type { PairOutcome, Transport, TransportHandlers } from "./transport";
 import { TransportError } from "./transport";
 
@@ -153,7 +153,7 @@ export class GatewayTransport implements Transport {
       const parsedAt = performance.now();
       if (parsed.type === "pong") this.diagnostics.roundTrip(Date.now() - parsed.t);
       this.handlers?.message(parsed);
-      this.diagnostics.receivedMessage(parsed.type, utf8Length(event.data), parsedAt - received, performance.now() - parsedAt);
+      this.diagnostics.receivedMessage(parsed.type, event.data, parsedAt - received, performance.now() - parsedAt);
     });
 
     socket.addEventListener("close", (event) => {

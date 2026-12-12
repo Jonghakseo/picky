@@ -25,7 +25,7 @@ export interface FileAccessContext {
 
 export type FileAccessResult =
   | { ok: true; path: string }
-  | { ok: false; reason: "unresolved" | "notReferenced" | "missing" | "timeout" };
+  | { ok: false; reason: "unresolved" | "notReferenced" | "missing" | "timeout" | "unavailable" };
 
 export function expandHome(path: string, home: string): string {
   if (path === "~") return home;

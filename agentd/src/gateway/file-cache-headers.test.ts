@@ -64,7 +64,8 @@ describe("Mac files the phone already has", () => {
 
     const first = await raw("shot.png");
     expect(first.status).toBe(200);
-    expect(first.headers.get("cache-control")).toMatch(/^private, max-age=\d+/);
+    // Asked again every time, so a file the agent rewrote shows at once; an unchanged one costs a 304.
+    expect(first.headers.get("cache-control")).toBe("private, no-cache");
     const etag = first.headers.get("etag") ?? "";
     expect(etag).not.toBe("");
     await first.arrayBuffer();

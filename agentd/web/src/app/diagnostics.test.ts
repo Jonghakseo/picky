@@ -63,10 +63,12 @@ describe("what the transport records", () => {
     FakeSocket.all[0].serverOpens();
 
     const rooms = JSON.stringify({ type: "rooms", rooms: [{ id: "a", title: "릴리즈 노트" }], groups: [], folders: { pinned: [], recent: [] } });
+    const alarms = JSON.stringify({ type: "alarms", alarms: [{ id: "x", message: "회의" }] });
     const snapshot = JSON.stringify({ type: "session.snapshot", sessionId: "a", epoch: "e", revision: 1, complete: true, omittedFields: [], projection: { id: "a" } });
     now = 820;
     FakeSocket.all[0].serverSays(rooms);
     FakeSocket.all[0].serverSays(snapshot);
+    FakeSocket.all[0].serverSays(alarms);
     FakeSocket.all[0].serverSays(JSON.stringify({ type: "pong", t: Date.now() - 84 }));
 
     // The network drops; the next socket is a reconnect and not part of the cold start.
@@ -80,6 +82,8 @@ describe("what the transport records", () => {
     expect(report.rtt).toEqual({ lastMs: 84, averageMs: 84, maxMs: 84, samples: 1 });
     expect(report.received.rooms).toEqual({ count: 1, bytes: utf8Length(rooms) });
     expect(report.received["session.snapshot"]).toEqual({ count: 1, bytes: utf8Length(snapshot) });
+    // A small kind is counted in characters: no pass over its text.
+    expect(report.received.alarms).toEqual({ count: 1, bytes: alarms.length });
     expect(report.lastSnapshot?.bytes).toBe(utf8Length(snapshot));
     expect(report.coldStart).toEqual({ html: 120, socketOpen: 700, firstRooms: 820 });
     gateway.stop();

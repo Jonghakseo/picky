@@ -3,7 +3,7 @@
  * gateway, same frame shapes (snapshot then transactions with a revision
  * chain), so the store, the reducer and the room UI run their real code paths.
  */
-import { phoneDiagnostics, utf8Length } from "../app/diagnostics";
+import { phoneDiagnostics } from "../app/diagnostics";
 import { IMAGE_PATH, demoQueryResult, drawDemoImage } from "./demo-answers";
 import type {
   PickyAgentSession,
@@ -312,7 +312,7 @@ export class DemoTransport implements Transport {
     const text = JSON.stringify(message);
     const started = performance.now();
     this.handlers?.message(message);
-    phoneDiagnostics.receivedMessage(message.type, utf8Length(text), 0, performance.now() - started);
+    phoneDiagnostics.receivedMessage(message.type, text, 0, performance.now() - started);
   }
 
   private sendRoomState(roomId: string): void {

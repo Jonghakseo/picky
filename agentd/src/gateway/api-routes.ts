@@ -41,11 +41,11 @@ import { errorMessage, logGateway } from "./log.js";
 import { z } from "zod";
 
 /**
- * How long a phone may reuse a Mac file it fetched before asking again. Short, because the agent may write a new image
- * to the same path; after that the browser revalidates and a file that did not change costs a 304. Cookie checks still
- * run on every request that reaches the gateway, and an unpaired device's cache is cleared (`CLEAR_CACHE_HEADERS`).
+ * A Mac file is asked for again every time: the agent may rewrite a report or an image at the same path, and the phone
+ * must show it at once. A file that did not change costs a 304 with no body. Cookie and reference checks run on every
+ * one of those requests, and an unpaired device's cache is cleared (`CLEAR_CACHE_HEADERS`).
  */
-export const FILE_RAW_CACHE_CONTROL = "private, max-age=60";
+export const FILE_RAW_CACHE_CONTROL = "private, no-cache";
 /** An upload never changes under its id, and is deleted after `UPLOAD_RETENTION_MS` (7 days). */
 export const UPLOAD_CACHE_CONTROL = "private, max-age=604800, immutable";
 

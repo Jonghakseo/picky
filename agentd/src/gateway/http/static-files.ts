@@ -42,6 +42,13 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".map": "application/json; charset=utf-8",
 };
 
+/**
+ * A file read without any compressed copy is looked at again after this long: it may have been read while a build was
+ * still writing its copies, and would otherwise go out uncompressed until the file itself changes. Images and small
+ * files never get copies, and reading them again this often costs little.
+ */
+const UNCOMPRESSED_RECHECK_MS = 5_000;
+
 /** Above this the cache stops taking files; they are still served, read from disk each time. */
 const MAX_CACHED_BYTES = 32 * 1024 * 1024;
 
@@ -104,6 +111,7 @@ interface Representation {
 interface CachedFile {
   size: number;
   mtimeMs: number;
+  readAt: number;
   identity: Representation;
   encoded: Partial<Record<ContentCoding, Representation>>;
 }
@@ -166,12 +174,13 @@ export class StaticSite {
   /** The file and its compressed copies, from memory while its size and modification time stay the same. */
   private async load(path: string, size: number, mtimeMs: number): Promise<CachedFile> {
     const held = this.files.get(path);
-    if (held && held.size === size && held.mtimeMs === mtimeMs) {
+    const fresh = held && (Object.keys(held.encoded).length > 0 || Date.now() - held.readAt < UNCOMPRESSED_RECHECK_MS);
+    if (held && fresh && held.size === size && held.mtimeMs === mtimeMs) {
       this.files.delete(path);
       this.files.set(path, held);
       return held;
     }
-    const key = `${path}\0${size}\0${mtimeMs}`;
+    const key = `${path}\0${size}\0${mtimeMs}\0${held?.readAt ?? 0}`;
     let pending = this.loading.get(key);
     if (!pending) {
       pending = this.read(path, size, mtimeMs).finally(() => this.loading.delete(key));
@@ -198,7 +207,7 @@ export class StaticSite {
   private async read(path: string, size: number, mtimeMs: number): Promise<CachedFile> {
     const body = await readFile(path);
     const tag = createHash("sha256").update(body).digest("base64url").slice(0, 22);
-    const file: CachedFile = { size, mtimeMs, identity: { body, etag: `"${tag}"` }, encoded: {} };
+    const file: CachedFile = { size, mtimeMs, readAt: Date.now(), identity: { body, etag: `"${tag}"` }, encoded: {} };
     for (const coding of ["br", "gzip"] as const) {
       const copyPath = `${path}${CODING_SUFFIX[coding]}`;
       const copy = await readFile(copyPath).catch(() => undefined);

@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { parseGatewayConfig } from "../config.js";
 import { GatewayServer } from "../server.js";
 import { chooseContentCoding } from "./static-files.js";
@@ -136,6 +136,27 @@ describe("shell revalidation", () => {
     const response = await get("/", { "accept-encoding": "br, gzip" });
     expect(response.headers["content-encoding"]).toBeUndefined();
     expect(decoded(response)).toBe(fresh);
+  });
+});
+
+describe("copies written after the file was read", () => {
+  it("are picked up within seconds, not only once the file changes", async () => {
+    const name = "assets/late-0badc0ffee.js";
+    const body = `console.log(${JSON.stringify("z".repeat(3_000))});`;
+    await writeFile(join(webRoot, name), body);
+    expect((await get(`/${name}`, { "accept-encoding": "br" })).headers["content-encoding"]).toBeUndefined();
+
+    // The build writes the copies a moment later; the file itself is unchanged.
+    await writeFile(join(webRoot, `${name}.br`), brotliCompressSync(Buffer.from(body)));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 6_000);
+      const later = await get(`/${name}`, { "accept-encoding": "br" });
+      expect(later.headers["content-encoding"]).toBe("br");
+      expect(decoded(later)).toBe(body);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

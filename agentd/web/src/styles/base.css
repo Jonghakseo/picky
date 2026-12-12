@@ -248,6 +248,17 @@ a {
   color: var(--ds-color-text-tertiary);
 }
 
+.notice-action {
+  flex: none;
+  align-self: center;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 var(--ds-space-3);
+  border-radius: var(--ds-radius-control);
+  font: var(--hud-type-status-semibold);
+  color: var(--ds-color-accent-text);
+}
+
 .notice.warning {
   color: var(--ds-color-warning-text);
   background: color-mix(in srgb, var(--ds-color-warning) 14%, transparent);

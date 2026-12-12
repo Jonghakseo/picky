@@ -33,6 +33,8 @@ export interface Transport {
   stop(): void;
   /** Dropped silently while the socket is down; the store replays what matters on reconnect. */
   send(message: RemoteClientMessage): void;
+  /** Connects now instead of waiting out the backoff, replacing a socket that no longer answers. */
+  reconnectNow?(): void;
 
   me(): Promise<RemoteMeResponse>;
   pair(code: string, deviceName: string): Promise<PairOutcome>;

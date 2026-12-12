@@ -84,7 +84,8 @@ export function RoomListScreen({
       </div>
 
       <div class="app-scroll app-side-inset">
-        {!store.mac.value.connected && <MacOfflineBanner />}
+        {/* Only while the gateway answers: with the socket down the connection banner says what is known. */}
+        {store.connection.value === "open" && !store.mac.value.connected && <MacOfflineBanner />}
 
         <div class="list-rows">
           {sections.map((entry) =>

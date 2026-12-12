@@ -38,7 +38,7 @@ import { buildRoomList, diffRoomList, pickleArchivedState, type PublishedRoomLis
 import { REMOTE_OMITTED_FIELDS, remoteSnapshotProjection, remoteTransactionMutations } from "./remote-projection.js";
 import { errorMessage, logGateway } from "./log.js";
 import { dataPath, pruneOlderThan } from "./storage.js";
-import { MAIN_ROOM_ID } from "../remote/constants.js";
+import { MAIN_ROOM_ID, REMOTE_CLIENT_IDLE_TIMEOUT_MS } from "../remote/constants.js";
 import type { PickyAgentSession, PickySessionProjectionMutation } from "../protocol.js";
 import type { RemoteAutoRetry, RemoteMacState, RemoteRoom, RemoteServerMessage } from "../remote/protocol.js";
 import { HubMacPresenceSchema, type HubRequest } from "../remote/hub-protocol.js";
@@ -68,6 +68,8 @@ export interface ClientHandle {
   visible: boolean;
   locale?: string;
   readonly openRooms: Set<string>;
+  /** When the phone last sent anything (epoch ms). Unset counts as heard from just now. */
+  lastHeardAt?: number;
   /** Set when the phone's `hello` asked for `rooms.update` and was answered with a full `rooms`. */
   roomUpdates?: boolean;
   send: (message: RemoteServerMessage) => void;
@@ -79,6 +81,19 @@ export interface GatewayCoreOptions {
   pushFetch?: PushFetch;
   /** Tests replace the messenger platforms (a fake Bot API) and the clock. */
   messenger?: Pick<MessengerServiceDeps, "adapterFactories" | "telegram" | "now" | "timing">;
+}
+
+/**
+ * A phone gone silent for `REMOTE_CLIENT_IDLE_TIMEOUT_MS` is not looking at anything, even before its
+ * connection drops it: a network that died with the screen on leaves `visible` and the open rooms as
+ * they were, and counting them would skip the room's push and clear the Mac's unread mark.
+ */
+function isHeardFrom(client: ClientHandle, nowMs = Date.now()): boolean {
+  return client.lastHeardAt === undefined || nowMs - client.lastHeardAt < REMOTE_CLIENT_IDLE_TIMEOUT_MS;
+}
+
+function isLookingAt(client: ClientHandle, roomId: string): boolean {
+  return client.visible && client.openRooms.has(roomId) && isHeardFrom(client);
 }
 
 export class GatewayCore {
@@ -382,7 +397,7 @@ export class GatewayCore {
   markViewedRoomsRead(): void {
     for (const room of this.roomsResult.rooms) {
       if (!room.unread || room.id === MAIN_ROOM_ID || this.markReadInFlight.has(room.id)) continue;
-      const viewer = [...this.clients].find((client) => client.visible && client.openRooms.has(room.id));
+      const viewer = [...this.clients].find((client) => isLookingAt(client, room.id));
       const owner = this.daemons.host();
       if (!viewer || !owner || !this.roomsReachable()) continue;
       this.markReadInFlight.add(room.id);
@@ -487,7 +502,7 @@ export class GatewayCore {
     return this.devices.list()
       .filter((device) => device.pushSubscriptions.length > 0)
       .filter((device) => this.clientsFor(device.id).every((client) => shouldNotifyDevice({
-        visible: client.visible,
+        visible: client.visible && isHeardFrom(client),
         ...(client.openRooms.has(roomId) ? { viewingRoomId: roomId } : {}),
         roomId,
       })))

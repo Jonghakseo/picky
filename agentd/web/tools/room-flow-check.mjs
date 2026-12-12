@@ -17,6 +17,10 @@
  * - Tool history (room/ToolHistorySheet.tsx): an activity summary and the presence row open the sheet, a call's output that
  *   holds HTML reads as characters, a long one says it was cut, nothing of it is left in localStorage or the caches, an
  *   older gateway keeps the count grid, and the wide layout uses the work panel's drawer.
+ * - A computer's browser (app/shortcuts.ts, screens/KeyboardSheets.tsx, App.tsx `WideRoom`, room/DiffFiles.tsx): ⌘K finds
+ *   a room and opens it, `/` and `?` leave a field's typing alone, a file opens beside the room with the conversation
+ *   still there and Esc closes it, the work panel and the preview take turns, and the diff's files fold and jump.
+ *   Keys go through the browser's input pipeline (`Input.dispatchKeyEvent`), as a person's would.
  *
  * Exits 1 and lists every failed expectation. Chrome runs with a throwaway profile and is killed by pid.
  */
@@ -113,6 +117,23 @@ async function openTab(port) {
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+/** A real key press: `{ key, code, keyCode, meta, ctrl, alt, shift, text }`. */
+async function pressKey(tab, key) {
+  const modifiers = (key.alt ? 1 : 0) | (key.ctrl ? 2 : 0) | (key.meta ? 4 : 0) | (key.shift ? 8 : 0);
+  const base = { key: key.key, code: key.code, windowsVirtualKeyCode: key.keyCode, modifiers };
+  await tab.send("Input.dispatchKeyEvent", { type: key.text ? "keyDown" : "rawKeyDown", ...base, ...(key.text ? { text: key.text } : {}) });
+  await tab.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+}
+
+const CMD_K = { key: "k", code: "KeyK", keyCode: 75, meta: true };
+const SLASH = { key: "/", code: "Slash", keyCode: 191, text: "/" };
+const QUESTION = { key: "?", code: "Slash", keyCode: 191, shift: true, text: "?" };
+const ESCAPE = { key: "Escape", code: "Escape", keyCode: 27 };
+const DOWN = { key: "ArrowDown", code: "ArrowDown", keyCode: 40 };
+const ENTER = { key: "Enter", code: "Enter", keyCode: 13, text: "\r" };
+const WIDE_1440 = { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false, screenWidth: 1440, screenHeight: 900 };
+const NARROW_WIDE = { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false, screenWidth: 1100, screenHeight: 800 };
+
 /** Where the open room is and what it remembers for `roomId`. */
 const ROOM_STATE = (roomId) => `(() => {
   const scroll = document.querySelector(".room-scroll");
@@ -130,6 +151,12 @@ const ROOM_STATE = (roomId) => `(() => {
 const TYPE_COMPOSER = (text) => `(() => {
   const el = document.querySelector(".composer-editor");
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(text)});
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+})()`;
+
+const TYPE_FIELD = (selector, text) => `(() => {
+  const el = document.querySelector(${JSON.stringify(selector)});
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${JSON.stringify(text)});
   el.dispatchEvent(new Event("input", { bubbles: true }));
 })()`;
 
@@ -371,6 +398,143 @@ async function main() {
     await sleep(700);
     const drawer = await run(`(() => { const panel = document.querySelector(".tool-sheet .sheet-panel"); const box = panel?.getBoundingClientRect(); return box ? { width: Math.round(box.width), right: Math.round(box.right), height: Math.round(box.height) } : null; })()`);
     expect("wide: the sheet is the drawer on the right", Math.abs((drawer?.width ?? 0) - 360) <= 1 && drawer.right === DESKTOP.width && drawer.height === DESKTOP.height, drawer);
+
+    // 7. A computer's browser: the quick switcher.
+    await reset();
+    await go("/room/s-release?demo=1", DESKTOP);
+    await pressKey(tab, CMD_K);
+    await sleep(500);
+    const palette = await run(`({ open: !!document.querySelector(".quick-switch"), focused: document.activeElement?.classList.contains("list-search-input") ?? false, rows: document.querySelectorAll(".qs-row").length })`);
+    expect("⌘K: the quick switcher opens with its field focused and every room listed", palette.open && palette.focused && palette.rows >= 10, palette);
+    await run(TYPE_FIELD(".quick-switch .list-search-input", "정리"));
+    await sleep(150);
+    const found = await run(`[...document.querySelectorAll(".qs-row")].map((row) => row.querySelector(".row-title").textContent + (row.querySelector(".row-archived") ? " (archived)" : ""))`);
+    expect(
+      "quick switcher: the list's search, archived matches last and marked",
+      found.length >= 2 && !found[0].endsWith("(archived)") && found.at(-1) === "문구 카탈로그 정리 (archived)",
+      found,
+    );
+    await run(TYPE_FIELD(".quick-switch .list-search-input", "배포"));
+    await sleep(150);
+    await pressKey(tab, DOWN);
+    await pressKey(tab, { ...DOWN, key: "ArrowUp", code: "ArrowUp", keyCode: 38 });
+    await pressKey(tab, ENTER);
+    await sleep(500);
+    const switched = await run(`({ path: location.pathname, open: !!document.querySelector(".quick-switch"), title: document.querySelector(".room-title, .hdr-title")?.textContent ?? "" })`);
+    expect("quick switcher: Enter opens the chosen room and closes", switched.path === "/room/s-deploy" && !switched.open, switched);
+    await pressKey(tab, CMD_K);
+    await sleep(300);
+    await pressKey(tab, ESCAPE);
+    await sleep(200);
+    const escaped = await run(`({ path: location.pathname, open: !!document.querySelector(".quick-switch") })`);
+    expect("quick switcher: Esc closes it where it was", escaped.path === "/room/s-deploy" && !escaped.open, escaped);
+
+    // `/` and `?` type into a field; outside one they move to the composer and show the shortcut list.
+    await run(`document.querySelector(".composer-editor").focus()`);
+    await pressKey(tab, SLASH);
+    await pressKey(tab, QUESTION);
+    await sleep(200);
+    const typed = await run(`({ value: document.querySelector(".composer-editor").value, help: !!document.querySelector("#shortcut-help-title"), switcher: !!document.querySelector(".quick-switch") })`);
+    expect("typing / and ? in the composer: the characters, no shortcut", typed.value.startsWith("/?") && !typed.help && !typed.switcher, typed);
+    await run(TYPE_COMPOSER(""));
+    await run(`document.activeElement.blur()`);
+    await pressKey(tab, QUESTION);
+    await sleep(500);
+    const help = await run(`({ help: !!document.querySelector("#shortcut-help-title"), keys: [...document.querySelectorAll(".shortcut-help kbd")].map((key) => key.textContent) })`);
+    expect("? outside a field: the shortcut list, with ⌘K and ⌥↑", help.help && help.keys.includes("⌘K") && help.keys.some((key) => key.includes("⌥↑")), help);
+    await pressKey(tab, ESCAPE);
+    await sleep(200);
+    await run(`document.activeElement.blur()`);
+    await pressKey(tab, SLASH);
+    await sleep(150);
+    const slash = await run(`({ focused: document.activeElement?.classList.contains("composer-editor") ?? false, value: document.querySelector(".composer-editor").value })`);
+    expect("/ outside a field: into the composer, the slash not typed", slash.focused && slash.value === "", slash);
+    // The browser keeps its own shortcuts: ⌘N, ⌘W, ⌘L reach it unprevented.
+    const kept = await run(`(() => {
+      const seen = [];
+      const watch = (event) => seen.push(event.key + ":" + event.defaultPrevented);
+      addEventListener("keydown", watch);
+      for (const key of ["n", "w", "t", "l", "f"]) dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true, cancelable: true }));
+      removeEventListener("keydown", watch);
+      return seen;
+    })()`);
+    expect("browser shortcuts: never prevented", kept.every((entry) => entry.endsWith(":false")), kept);
+
+    // 8. A file preview beside the room from 1200px.
+    await go("/room/s-release?demo=1", DESKTOP);
+    await run(`[...document.querySelectorAll(".bubble--agent .md-file-link")].find((link) => link.textContent.includes("release-0.9.3")).click()`);
+    await sleep(600);
+    const beside = await run(`(() => {
+      const room = document.querySelector(".room-view")?.getBoundingClientRect();
+      const pane = document.querySelector(".wide-preview")?.getBoundingClientRect();
+      return { path: location.pathname, room: room ? Math.round(room.width) : 0, pane: pane ? Math.round(pane.width) : 0, messages: document.querySelectorAll(".room-view .bubble").length };
+    })()`);
+    expect("1280: the file opens beside the room and the conversation stays", beside.path === "/preview" && beside.room >= 400 && beside.pane >= 400 && beside.messages > 0, beside);
+    await run(`document.activeElement.blur()`);
+    await pressKey(tab, ESCAPE);
+    await sleep(400);
+    const closed = await run(`({ path: location.pathname, pane: !!document.querySelector(".wide-preview"), room: !!document.querySelector(".room-view") })`);
+    expect("Esc: the preview closes back to the room", closed.path === "/room/s-release" && !closed.pane && closed.room, closed);
+    // The browser's back closes it too, and the work panel and the preview take turns.
+    await run(`[...document.querySelectorAll(".bubble--agent .md-file-link")].find((link) => link.textContent.includes("release-0.9.3")).click()`);
+    await sleep(500);
+    await run(`history.back()`);
+    await sleep(500);
+    const back = await run(`({ path: location.pathname, pane: !!document.querySelector(".wide-preview") })`);
+    expect("browser back: the preview closes back to the room", back.path === "/room/s-release" && !back.pane, back);
+    await run(`document.querySelector(".hdr-work").click()`);
+    await sleep(500);
+    await run(`[...document.querySelectorAll(".bubble--agent .md-file-link")].find((link) => link.textContent.includes("release-0.9.3")).click()`);
+    await sleep(500);
+    const turns = await run(`({ pane: !!document.querySelector(".wide-preview"), drawer: !!document.querySelector(".work-sheet") })`);
+    expect("a file opened with the work panel open: the preview takes the side, the panel closes", turns.pane && !turns.drawer, turns);
+    await run(`document.querySelector(".hdr-work").click()`);
+    await sleep(500);
+    const turnsBack = await run(`({ path: location.pathname, pane: !!document.querySelector(".wide-preview"), drawer: !!document.querySelector(".work-sheet") })`);
+    expect("the work panel opened with a preview open: the panel takes the side, the preview closes", !turnsBack.pane && turnsBack.drawer && turnsBack.path === "/room/s-release", turnsBack);
+    await go("/room/s-release?demo=1", NARROW_WIDE);
+    await run(`[...document.querySelectorAll(".bubble--agent .md-file-link")].find((link) => link.textContent.includes("release-0.9.3")).click()`);
+    await sleep(500);
+    const narrow = await run(`({ path: location.pathname, pane: !!document.querySelector(".wide-preview"), room: !!document.querySelector(".room-view") })`);
+    expect("1100: the preview takes the room's place", narrow.path === "/preview" && !narrow.pane && !narrow.room, narrow);
+
+    // 9. The diff: files fold, the list jumps, a folded file draws no lines.
+    await go("/room/s-release?demo=1", WIDE_1440);
+    await run(`document.querySelector(".hdr-work").click()`);
+    await sleep(500);
+    await run(`document.querySelector("#work-tab-changes").click()`);
+    await sleep(400);
+    await run(`document.querySelector(".panel-list > .panel-tabs .panel-tab:nth-child(2)").click()`);
+    await sleep(500);
+    const DIFF_STATE = `(() => [...document.querySelectorAll(".diff-file")].map((file) => ({
+      path: file.querySelector(".panel-row-title").textContent,
+      open: file.querySelector(".diff-file-toggle").getAttribute("aria-expanded") === "true",
+      lines: file.querySelectorAll(".diff-line").length,
+    })))()`;
+    const files = await run(DIFF_STATE);
+    const byPath = Object.fromEntries(files.map((file) => [file.path, file]));
+    expect(
+      "diff: small files open, the lockfile and the files past the budget folded, drawing no lines",
+      byPath["agentd/src/queue/schedule.ts"]?.open && byPath["agentd/src/queue/schedule.ts"].lines > 0 &&
+        !byPath["pnpm-lock.yaml"]?.open && byPath["pnpm-lock.yaml"].lines === 0 &&
+        !byPath["CHANGELOG.md"]?.open && byPath["CHANGELOG.md"].lines === 0 &&
+        !byPath["agentd/src/queue/replay.test.ts"]?.open,
+      files,
+    );
+    const drawerWidth = await run(`Math.round(document.querySelector(".work-sheet .sheet-panel").getBoundingClientRect().width)`);
+    expect("1440: the drawer opens wider by default", Math.abs(drawerWidth - 440) <= 1, drawerWidth);
+    await run(`[...document.querySelectorAll(".diff-index-row")].find((row) => row.textContent.includes("pnpm-lock.yaml")).click()`);
+    await sleep(400);
+    const jumped = await run(`(() => {
+      const head = [...document.querySelectorAll(".diff-file")].find((file) => file.querySelector(".panel-row-title").textContent === "pnpm-lock.yaml");
+      const body = document.querySelector(".work-sheet .sheet-body").getBoundingClientRect();
+      return { open: head.querySelector(".diff-file-toggle").getAttribute("aria-expanded"), lines: head.querySelectorAll(".diff-line").length, offset: Math.round(head.getBoundingClientRect().top - body.top) };
+    })()`);
+    expect("diff file list: jumps to the file and opens it", jumped.open === "true" && jumped.lines > 0 && Math.abs(jumped.offset) <= 2, jumped);
+    await run(`[...document.querySelectorAll(".diff-file")][0].querySelector(".diff-file-toggle").click()`);
+    await sleep(200);
+    const folded = await run(DIFF_STATE);
+    expect("diff: folding a file takes its lines away", !folded[0].open && folded[0].lines === 0, folded[0]);
   } finally {
     tab.close();
     chrome.kill("SIGTERM");

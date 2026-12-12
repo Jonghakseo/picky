@@ -190,3 +190,105 @@ export function parseCommitsResult(data: unknown): CommitsResult {
 export function defaultCommitHash(commits: readonly DiffCommit[]): string | undefined {
   return (commits.find((commit) => !commit.isInBase) ?? commits[0])?.hash;
 }
+
+/** One hunk line with the numbers the Mac's review window prints beside it; a side the line is not on has none. */
+export interface NumberedDiffLine {
+  kind: DiffLineKind;
+  oldNumber: number | null;
+  newNumber: number | null;
+  /** The line without its marker. */
+  text: string;
+}
+
+const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+
+/** Where a hunk starts on each side, read from its `@@ -a,b +c,d @@` header; `null` for a header that is not one. */
+export function hunkStarts(header: string): { oldStart: number; newStart: number } | null {
+  const match = HUNK_HEADER.exec(header);
+  if (!match) return null;
+  return { oldStart: Number(match[1]), newStart: Number(match[2]) };
+}
+
+/**
+ * Numbers a hunk's lines from its header, as the Mac does (`PickyReviewHostDocuments.hunk`): a removed line takes the
+ * next old number, an added line the next new one, a context line one of each. A header without numbers leaves every
+ * line unnumbered rather than guessing.
+ */
+export function numberedHunkLines(hunk: DiffHunk): NumberedDiffLine[] {
+  const starts = hunkStarts(hunk.header);
+  let oldNumber = starts?.oldStart ?? 0;
+  let newNumber = starts?.newStart ?? 0;
+  return hunk.lines.map((line) => {
+    const kind = diffLineKind(line);
+    const text = line.slice(1);
+    if (!starts) return { kind, oldNumber: null, newNumber: null, text };
+    if (kind === "add") return { kind, oldNumber: null, newNumber: newNumber++, text };
+    if (kind === "remove") return { kind, oldNumber: oldNumber++, newNumber: null, text };
+    return { kind, oldNumber: oldNumber++, newNumber: newNumber++, text };
+  });
+}
+
+/** Files with more changed lines than this start collapsed, as in the Mac's review window (`PickyReviewCollapsePolicy`). */
+export const LARGE_DIFF_LINE_THRESHOLD = 800;
+
+/**
+ * What the panel draws open at first, in lines over every open file. The Mac's window draws only the rows on screen; the
+ * panel draws every line of an open file, so past this the rest start collapsed and draw nothing until opened.
+ */
+export const INITIAL_OPEN_LINE_BUDGET = 1_000;
+
+const GENERATED_FILE_NAMES = new Set([
+  "package-lock.json",
+  "pnpm-lock.yaml",
+  "yarn.lock",
+  "bun.lockb",
+  "Cargo.lock",
+  "Podfile.lock",
+  "Gemfile.lock",
+  "composer.lock",
+  "poetry.lock",
+  "Package.resolved",
+  "go.sum",
+]);
+
+/** A lockfile, a minified or map file, or anything under `Generated/` or `dist/` (`PickyReviewCollapsePolicy.isGenerated`). */
+export function isGeneratedPath(path: string): boolean {
+  const parts = path.split("/");
+  const name = parts.at(-1) ?? "";
+  if (GENERATED_FILE_NAMES.has(name)) return true;
+  if ([".xcstrings", ".min.js", ".min.css", ".map"].some((suffix) => name.endsWith(suffix))) return true;
+  return parts.slice(0, -1).some((part) => part === "Generated" || part === "dist");
+}
+
+export type DiffCollapseReason = "large" | "generated";
+
+/** Why the Mac starts this file collapsed, or `null`. A binary file has no lines either way. */
+export function diffCollapseReason(file: DiffFile): DiffCollapseReason | null {
+  if (file.isBinary) return null;
+  if (isGeneratedPath(file.path)) return "generated";
+  if (file.additions + file.deletions > LARGE_DIFF_LINE_THRESHOLD) return "large";
+  return null;
+}
+
+/** The lines an open file draws: every hunk's header and lines. */
+export function diffFileLineCount(file: DiffFile): number {
+  return file.hunks.reduce((sum, hunk) => sum + 1 + hunk.lines.length, 0);
+}
+
+/**
+ * The files open at first. The Mac's rule comes first (large and generated files start collapsed); then, from the top,
+ * files open while the lines drawn stay within `INITIAL_OPEN_LINE_BUDGET`, and the first file that would pass it ends
+ * the run. The first file the Mac would open is always open, whatever its size, so there is something to read.
+ */
+export function initiallyOpenFiles(files: readonly DiffFile[]): Set<string> {
+  const open = new Set<string>();
+  let drawn = 0;
+  for (const file of files) {
+    if (diffCollapseReason(file) !== null) continue;
+    const lines = diffFileLineCount(file);
+    if (open.size > 0 && drawn + lines > INITIAL_OPEN_LINE_BUDGET) break;
+    open.add(file.path);
+    drawn += lines;
+  }
+  return open;
+}

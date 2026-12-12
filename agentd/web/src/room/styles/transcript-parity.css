@@ -61,6 +61,60 @@
   inset: -16px -8px;
 }
 
+/* Keyboard focus anywhere in a bubble's unit shows what the pointer would: the time and the report button. */
+.bubble-unit:focus-within .sendtime,
+.bubble-unit:focus-within .open-report {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* A mouse or trackpad shows them on hover, as the Mac does (PickyBubbleTimestamp, PickyAgentBubbleSurfaceView).
+ * The Mac keeps copy and edit in the right-click menu; here the strip floats under the hovered bubble instead of
+ * opening in the flow, so the rows below never move under the pointer. A tap (click) still opens it in place. */
+@media (hover: hover) and (pointer: fine) {
+  .bubble-unit {
+    position: relative;
+  }
+
+  .bubble-unit:hover .sendtime,
+  .bubble-unit:hover .open-report {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .bubble-unit:hover > .bubble-actions:not(.is-open) {
+    position: absolute;
+    top: 100%;
+    z-index: 2;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip: auto;
+    overflow: visible;
+    padding: 2px var(--ds-space-2);
+    border-radius: var(--ds-radius-control);
+    background: var(--ds-color-surface1);
+    box-shadow: 0 0 0 0.5px var(--ds-color-border-subtle), 0 2px 6px rgb(0 0 0 / 0.12);
+  }
+
+  .bubble-unit:hover > .bubble-actions--user:not(.is-open) {
+    right: 0;
+  }
+
+  .bubble-unit:hover > .bubble-actions .bubble-action {
+    pointer-events: auto;
+  }
+
+  .bubble-action:hover {
+    color: var(--ds-color-text-secondary);
+  }
+
+  /* The presence row without a sheet to open (an older gateway): elapsed time on hover, as on the Mac. */
+  .presence:hover .presence-elapsed {
+    opacity: 1;
+  }
+}
+
 /* ---------- message origin and chip ---------- */
 
 /* PickyUserBubbleSurfaceView: a message a Pi extension sent is tinted surface2 @ 0.92. */

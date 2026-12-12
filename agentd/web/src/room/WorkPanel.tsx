@@ -11,6 +11,7 @@ import type { JSX } from "preact";
 import type { PickyAgentSession } from "../../../src/protocol";
 import type { RoomActions } from "./contract";
 import { onTablistKeyDown, useDialog } from "../ui/use-dialog";
+import { DrawerResizeHandle } from "./DrawerResize";
 import { locale, t } from "./i18n";
 import {
   artifactAction,
@@ -23,19 +24,16 @@ import {
 } from "./policy/artifact-links";
 import { dateDividerTitle } from "./format";
 import {
-  changeCounts,
   defaultCommitHash,
-  diffLineKind,
-  diffStatusLetter,
   parseCommitsResult,
   parseDiffResult,
   type ChangesScope,
   type CommitsResult,
   type DiffCommit,
-  type DiffFile,
   type DiffResult,
   type DiffScope,
 } from "./policy/diff";
+import { DiffFiles } from "./DiffFiles";
 import {
   changesTabCounts,
   compactWorkspacePath,
@@ -48,7 +46,6 @@ import {
   type GitSummary,
 } from "./policy/git-summary";
 import { Branch, Checkmark, DocOnDoc, Folder } from "./icons";
-import "./styles/work-parity.css";
 
 export type WorkTab = "artifacts" | "changes";
 
@@ -57,9 +54,11 @@ export interface WorkPanelProps {
   session?: PickyAgentSession;
   actions: RoomActions;
   onDismiss: () => void;
+  /** The wide layout's drawer, whose left edge sets its width (DrawerResize.tsx). */
+  resizable?: boolean;
 }
 
-export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelProps): JSX.Element {
+export function WorkPanel({ sessionId, session, actions, onDismiss, resizable = false }: WorkPanelProps): JSX.Element {
   const [tab, setTab] = useState<WorkTab>("artifacts");
   const [scope, setScope] = useState<ChangesScope>("uncommitted");
   const [diff, setDiff] = useState<DiffResult | null>(null);
@@ -200,6 +199,8 @@ export function WorkPanel({ sessionId, session, actions, onDismiss }: WorkPanelP
             />
           )}
         </div>
+        {/* Last, so a sheet opening puts focus on its own first control. */}
+        {resizable ? <DrawerResizeHandle /> : null}
       </div>
     </div>
   );
@@ -551,7 +552,7 @@ function Changes({
           <div class="panel-empty">{t("hud.changes.empty")}</div>
         )
       ) : null}
-      {showDiff && files.map((file) => <DiffFileView key={file.path} file={file} />)}
+      {showDiff && files.length > 0 ? <DiffFiles key={`${scope}:${commitHash ?? ""}`} files={files} /> : null}
       {showDiff && diff?.kind === "files" && diff.filesTruncated ? <div class="panel-empty">{t("hud.changes.filesTruncated")}</div> : null}
     </div>
   );
@@ -607,40 +608,5 @@ function CommitRow({
       </span>
       <MetricPair pair={{ ...(commit.additions ? { insertions: `+${commit.additions}` } : {}), ...(commit.deletions ? { deletions: `-${commit.deletions}` } : {}) }} />
     </button>
-  );
-}
-
-/** One file: its row, then each hunk as its header line followed by its lines. A binary or unreadable file has no lines to show. */
-function DiffFileView({ file }: { file: DiffFile }): JSX.Element {
-  return (
-    <div>
-      <div class="panel-row">
-        <span class="panel-row-text">
-          <span class="panel-row-title">{file.path}</span>
-          <span class="panel-row-detail">
-            {file.previousPath ? `${file.previousPath} → ` : ""}
-            {changeCounts(file.additions, file.deletions)}
-          </span>
-        </span>
-        <span class="panel-badge">{diffStatusLetter(file.status)}</span>
-      </div>
-      {file.isBinary ? <div class="panel-empty">{t("hud.review.file.binary")}</div> : null}
-      {file.isUnreadable ? <div class="panel-empty">{t("hud.review.file.unreadable")}</div> : null}
-      {file.hunks.length > 0 ? (
-        <pre class="diff">
-          {file.hunks.flatMap((hunk, hunkIndex) => [
-            <span class="diff-line is-meta" key={`${hunkIndex}-header`}>
-              {hunk.header}
-            </span>,
-            ...hunk.lines.map((line, index) => (
-              <span class={`diff-line is-${diffLineKind(line)}`} key={`${hunkIndex}-${index}`}>
-                {line === "" ? " " : line}
-              </span>
-            )),
-          ])}
-        </pre>
-      ) : null}
-      {file.isTruncated ? <div class="panel-empty">{t("hud.changes.diffTruncated")}</div> : null}
-    </div>
   );
 }

@@ -1,0 +1,107 @@
+/**
+ * The width of the wide layout's right drawer (the work panel and the tool history sheet), which a diff often needs wider
+ * than its default. The drawer's left edge drags; arrow keys move it by 16px; a double click goes back to the default.
+ * The width is kept on this device. Without one set, styles/wide.css gives 360px, or 440px from a 1440px window, and
+ * never lets a column drawer leave the conversation under 360px beside it.
+ */
+import { signal } from "@preact/signals";
+import type { JSX } from "preact";
+import { t } from "./i18n";
+
+const STORAGE_KEY = "picky.drawerWidth";
+export const DRAWER_MIN_WIDTH = 320;
+/** What the conversation keeps beside the drawer while it is a column, the HUD card's minimum width. */
+export const DRAWER_ROOM_MIN_WIDTH = 360;
+/** What an overlaid drawer leaves of the room, enough to see and tap the dimmed conversation to close it. */
+export const DRAWER_OVERLAY_GAP = 48;
+/** From this window width the drawer is a column beside the conversation (styles/wide.css). */
+const DRAWER_COLUMN_MIN_WINDOW = 1200;
+const KEY_STEP = 16;
+
+/** A stored width that is a number of pixels, or nothing. */
+export function readDrawerWidth(stored: string | null | undefined): number | undefined {
+  const value = Number(stored);
+  return stored && Number.isFinite(value) && value >= DRAWER_MIN_WIDTH ? Math.round(value) : undefined;
+}
+
+/**
+ * A dragged width, kept between the minimum and what leaves the room its share: the HUD card's minimum beside a column,
+ * a strip of the dimmed conversation beside an overlay.
+ */
+export function clampDrawerWidth(width: number, roomWidth: number, column: boolean): number {
+  const max = roomWidth - (column ? DRAWER_ROOM_MIN_WIDTH : DRAWER_OVERLAY_GAP);
+  return Math.round(Math.max(DRAWER_MIN_WIDTH, Math.min(width, max)));
+}
+
+function load(): number | undefined {
+  try {
+    return readDrawerWidth(globalThis.localStorage?.getItem(STORAGE_KEY));
+  } catch {
+    return undefined;
+  }
+}
+
+const drawerWidth = signal<number | undefined>(load());
+
+function save(width: number | undefined): void {
+  drawerWidth.value = width;
+  try {
+    if (width === undefined) globalThis.localStorage?.removeItem(STORAGE_KEY);
+    else globalThis.localStorage?.setItem(STORAGE_KEY, String(width));
+  } catch {
+    // Private browsing or a full storage: the width holds until the page reloads.
+  }
+}
+
+/** The room's style for the chosen width; nothing while the default applies. */
+export function drawerWidthStyle(): Record<string, string> | undefined {
+  const width = drawerWidth.value;
+  return width === undefined ? undefined : { "--drawer-width": `${width}px` };
+}
+
+/** Drawn inside the drawer's panel; styles/wide.css shows it only in the wide layout. */
+export function DrawerResizeHandle(): JSX.Element {
+  const measure = (handle: HTMLElement): { width: number; room: number; column: boolean } => ({
+    width: handle.parentElement?.getBoundingClientRect().width ?? DRAWER_MIN_WIDTH,
+    room: handle.closest(".room-view")?.getBoundingClientRect().width ?? globalThis.innerWidth,
+    column: globalThis.innerWidth >= DRAWER_COLUMN_MIN_WINDOW,
+  });
+  return (
+    <div
+      class="drawer-resize"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t("remote.room.work.resize")}
+      title={t("hud.review.sidebar.resize.help")}
+      aria-valuenow={drawerWidth.value}
+      tabIndex={0}
+      onPointerDown={(event: PointerEvent) => {
+        if (event.button !== 0) return;
+        const handle = event.currentTarget as HTMLElement;
+        const start = measure(handle);
+        const startX = event.clientX;
+        handle.setPointerCapture(event.pointerId);
+        event.preventDefault();
+        const move = (next: PointerEvent): void => {
+          drawerWidth.value = clampDrawerWidth(start.width + (startX - next.clientX), start.room, start.column);
+        };
+        const end = (): void => {
+          handle.removeEventListener("pointermove", move);
+          handle.removeEventListener("pointerup", end);
+          handle.removeEventListener("pointercancel", end);
+          save(drawerWidth.value);
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", end);
+        handle.addEventListener("pointercancel", end);
+      }}
+      onDblClick={() => save(undefined)}
+      onKeyDown={(event: KeyboardEvent) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const { width, room, column } = measure(event.currentTarget as HTMLElement);
+        save(clampDrawerWidth(width + (event.key === "ArrowLeft" ? KEY_STEP : -KEY_STEP), room, column));
+      }}
+    />
+  );
+}

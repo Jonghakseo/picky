@@ -3212,32 +3212,184 @@ textarea.composer-editor::placeholder {
   text-align: center;
 }
 
-/* Unified diff as text lines; colors mark added and removed lines. */
-.diff {
+/* ---------- the Changes tab's diff (DiffFiles.tsx) ----------
+ * As the Mac's review window draws it (PickyReviewTableKit, PickyReviewDiffTable): code in the body color on the
+ * diff tokens' tinted rows, old and new line numbers in tertiary meta, and the +/− marker in the success or
+ * destructive color. Numbers and markers are CSS content, so copied lines carry only code. */
+.diff-tools {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--ds-space-1) var(--ds-space-3) 0;
+}
+
+.diff-index {
   margin: 0;
-  padding: var(--ds-space-2) var(--ds-space-3);
+  padding: var(--ds-space-1) 0;
+  list-style: none;
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+}
+
+.diff-index-row,
+.diff-file-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  width: 100%;
+  min-height: 36px;
+  padding: var(--ds-space-1) var(--ds-space-3);
+  text-align: left;
+}
+
+.diff-index-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--hud-type-supporting-monospaced);
+  color: var(--ds-color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+}
+
+.diff-counts {
+  display: flex;
+  flex: none;
+  gap: var(--ds-space-1);
+  font: var(--hud-type-meta-monospaced-medium);
+}
+
+.diff-status {
+  flex: none;
+  width: 2ch;
+  font: var(--hud-type-meta-monospaced-medium);
+  text-align: center;
+  color: var(--ds-color-warning-text);
+}
+
+.diff-status.is-added {
+  color: var(--ds-color-success-text);
+}
+
+.diff-status.is-deleted {
+  color: var(--ds-color-destructive-text);
+}
+
+.diff-status.is-renamed {
+  color: var(--ds-color-info);
+}
+
+/* A file's header stays at the top while its lines scroll under it: at the panel body's edge, above its top padding
+ * (base.css), so no line shows over the header. */
+.diff-file-toggle {
+  position: sticky;
+  top: calc(-1 * var(--ds-space-2));
+  z-index: 1;
+  min-height: 44px;
+  background: var(--ds-color-surface1);
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+}
+
+.diff-file-toggle > svg {
+  flex: none;
+  color: var(--ds-color-text-tertiary);
+  transform: rotate(-90deg);
+}
+
+.diff-file-toggle.is-open > svg {
+  transform: none;
+}
+
+.diff {
   overflow-x: auto;
+  padding-bottom: var(--ds-space-2);
   font: var(--hud-type-supporting-monospaced);
   line-height: 1.45;
-  white-space: pre;
 }
 
 .diff-line {
-  display: block;
+  --row-tint: transparent;
+  display: flex;
   min-width: max-content;
+  background: var(--row-tint);
   color: var(--ds-color-text-body);
 }
 
 .diff-line.is-add {
-  color: var(--ds-color-success-text);
+  --row-tint: var(--ds-color-diff-addition-background);
 }
 
 .diff-line.is-remove {
-  color: var(--ds-color-destructive-text);
+  --row-tint: var(--ds-color-diff-deletion-background);
 }
 
 .diff-line.is-meta {
+  padding: var(--ds-space-1) var(--ds-space-3);
+  background: var(--ds-color-surface2);
   color: var(--ds-color-text-tertiary);
+}
+
+/* Old number, new number, marker. Sticky, so the numbers stay while a long line scrolls sideways. */
+.diff-gutter {
+  position: sticky;
+  left: 0;
+  display: flex;
+  flex: none;
+  background: linear-gradient(var(--row-tint), var(--row-tint)), var(--ds-color-surface1);
+  font-family: var(--hud-font-family-mono);
+  font-size: var(--hud-size-meta);
+  /* The code's line box, so the numbers sit on a wrapped line's first row. */
+  line-height: calc(var(--hud-size-supporting) * 1.45);
+  color: var(--ds-color-text-tertiary);
+  user-select: none;
+}
+
+.diff-gutter::before,
+.diff-gutter::after {
+  width: 4.5ch;
+  padding-right: var(--ds-space-1);
+  text-align: right;
+}
+
+.diff-gutter::before {
+  content: attr(data-old);
+}
+
+.diff-gutter::after {
+  content: attr(data-new);
+  order: 1;
+}
+
+.diff-mark {
+  order: 2;
+  width: 2.5ch;
+  text-align: center;
+}
+
+.diff-mark::before {
+  content: attr(data-mark);
+}
+
+.is-add > .diff-gutter .diff-mark {
+  color: var(--ds-color-success-text);
+}
+
+.is-remove > .diff-gutter .diff-mark {
+  color: var(--ds-color-destructive-text);
+}
+
+.diff-text {
+  padding-right: var(--ds-space-3);
+  white-space: pre;
+}
+
+.diff.is-wrapped .diff-line {
+  min-width: 0;
+}
+
+.diff.is-wrapped .diff-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- queued and scheduled rows ------------------------------------ */

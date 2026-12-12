@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Reclaims temporary DerivedData directories left behind by parallel or
-# subagent-driven xcodebuild runs (see AGENTS.md). Each abandoned directory
+# subagent-driven xcodebuild runs (see docs/build-and-test.md). Each abandoned directory
 # holds ~1GB and leaves a permanent LaunchServices bundle record, so the
 # bundle is unregistered before the directory is removed.
 

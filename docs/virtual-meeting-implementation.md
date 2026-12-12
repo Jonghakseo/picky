@@ -205,7 +205,7 @@ S4에서 정한 것 (2026-11-22):
 - 커밋은 자기 브랜치에, `.agents/skills/picky-commit/SKILL.md` 형식(영어, Origin 문단)으로 한다. worktree에는 `node_modules`와 `agentd/node_modules`가 main의 것으로 연결돼 있다. 커밋에 넣지 않는다.
 - TS 검증: 자기 테스트를 `pnpm --dir agentd exec vitest run <파일>`로, 그리고 `pnpm --dir agentd exec tsc --noEmit`. 전체 suite는 병합 뒤에 돌린다.
 - Swift 검증: 자기 worktree 전용 DerivedData(`mktemp -d /private/tmp/PickyVM<단위>DD.XXXXXX`, 단위가 끝날 때까지 같은 것을 쓴다)로 `xcodebuild build`와 자기 테스트(`-only-testing`). Xcode 27.1(`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`). 두 빌드가 동시에 돌지 않게 `~/Documents/picky/tools/meeting-spike/xcode-lock.sh <명령>`으로 감싼다. 끝나면 DerivedData 경로를 보고에 적는다(지우지 않는다. 통합 때 다시 쓰고 마지막에 정리한다).
-- 행동 테스트만 쓴다(`AGENTS.md`의 "Behavior-focused validation"). 가드에 걸리는 것(`@AppStorage`, 시스템 스위치, `repeatForever`, 테마 색의 `static let`, 점선의 hit testing)을 피한다.
+- 행동 테스트만 쓴다(`AGENTS.md`의 "Validation"). 가드에 걸리는 것(`@AppStorage`, 시스템 스위치, `repeatForever`, 테마 색의 `static let`, 점선의 hit testing)을 피한다.
 - 보고: 한 일, 커밋 해시, 돌린 검증과 결과, 돌리지 못한 검증과 이유, 계약이나 다른 단위에 바라는 것, 남은 위험.
 
 ## 8. 시안 대조

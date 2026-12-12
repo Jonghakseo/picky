@@ -122,7 +122,6 @@ UI chrome은 이 정보와 행동보다 앞에 나서지 않는다.
 | [TOKENS.md](./TOKENS.md) | 색상, 타이포, 간격, 형태, 재질, 모션 토큰 |
 | [COMPONENTS.md](./COMPONENTS.md) | 컴포넌트 분류, 상태 계약, 구현 인벤토리 |
 | [AUDIT.md](./AUDIT.md) | 전체 UI 감사 기준, 우선순위, 기록 양식 |
-| [references/DESIGN-apple.md](./references/DESIGN-apple.md) | Apple 웹사이트 분석 원본 레퍼런스 |
 | [references/APPLE-HIG.md](./references/APPLE-HIG.md) | Apple 공식 macOS 디자인 문서 인덱스 |
 
 ## 7. Decision workflow

@@ -6,6 +6,8 @@
  *
  * Built-in roles ship with Picky. The user can edit one, delete it, and bring it back; the store keeps only what differs
  * from the shipped role, so a later release's improved prompt reaches everyone who did not edit it.
+ *
+ * Decisions, the comparison with the Pi extension, and known limits: docs/subagent-roles.md.
  */
 import type { ModelSelection, TaskTier } from "./task-record.js";
 

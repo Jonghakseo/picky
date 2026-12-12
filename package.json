@@ -5,6 +5,7 @@
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
     "commitlint": "commitlint",
+    "check:agent-docs": "python3 scripts/check-agent-docs.py",
     "check:architecture": "node scripts/check-architecture-rules.js",
     "check:eslint-suppressions": "node scripts/check-eslint-suppressions.js",
     "check:pre-commit": "scripts/pre-commit-checks.sh",

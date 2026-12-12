@@ -347,7 +347,7 @@ Pi session JSONL/history remains in normal Pi storage. Picky metadata points to 
 
 ## 10. Build, test, and packaging
 
-Choose only the checks needed for the changed behavior. [AGENTS.md](AGENTS.md#build-test-package) owns validation scope, the pinned Xcode (27.1), shared DerivedData, test-launch failures, and desktop isolation. Before Xcode work, confirm no other agent build owns the shared path; do not run product suites for documentation-only changes.
+Choose only the checks needed for the changed behavior. `AGENTS.md` (Validation) owns validation scope; [docs/build-and-test.md](docs/build-and-test.md) owns the pinned Xcode (27.1), shared DerivedData, test-launch failures, and desktop isolation. Before Xcode work, confirm no other agent build owns the shared path; do not run product suites for documentation-only changes.
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
@@ -502,8 +502,8 @@ fanning out, stop slicing rather than adding more `features/` directories.
 Before changing Pi SDK/runtime/extension behavior, resolve the installed `@earendil-works/pi-coding-agent` package location and read the relevant official docs:
 
 - `README.md`
-- `docs/sdk.md`
-- `docs/rpc.md`
-- `docs/extensions.md`
-- `docs/session-format.md`
+- `<pi-package>/docs/sdk.md`
+- `<pi-package>/docs/rpc.md`
+- `<pi-package>/docs/extensions.md`
+- `<pi-package>/docs/session-format.md`
 - `examples/sdk/`

@@ -83,7 +83,7 @@ AGENTD_RUNTIME_DIR="${PICKY_AGENTD_RUNTIME_DIR:-${BUILD_ROOT}/agentd-runtime}"
 CLONED_SOURCE_PACKAGES_DIR="${PICKY_CLONED_SOURCE_PACKAGES_DIR:-${BUILD_ROOT}/spm-cache}"
 # A clean package build deletes its DerivedData. Other scripts default
 # PICKY_DERIVED_DATA_PATH to the shared agent cache, which is meant to persist
-# (AGENTS.md), so a shell that exported it for them must not lose that cache here.
+# (docs/build-and-test.md), so a shell that exported it for them must not lose that cache here.
 SHARED_AGENT_DERIVED_DATA="${HOME}/Library/Caches/Picky/AgentDD"
 if [[ "${PICKY_CLEAN:-1}" == "1" && "${DERIVED_DATA_PATH%/}" == "${SHARED_AGENT_DERIVED_DATA}" ]]; then
   echo "❌ PICKY_DERIVED_DATA_PATH is the shared agent cache (${SHARED_AGENT_DERIVED_DATA}), which a clean package build would delete." >&2

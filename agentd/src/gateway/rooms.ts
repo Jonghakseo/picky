@@ -99,7 +99,7 @@ function dockView(sessions: ReadonlyMap<string, PickyAgentSession>, overlay: Hub
 /** The New Pickle sheet's folders: the Host's seeded lists, else the app's overlay, else none. */
 function folderLists(overlay: HubOverlay | undefined, hostFolders: HostPickleFolders | undefined, isRepository: ((cwd: string) => boolean) | undefined): RemoteFolders {
   const lists: RemoteFolders = hostFolders?.seeded
-    ? { pinned: hostFolders.pinned, recent: hostFolders.recent, frequent: hostFolders.frequent }
+    ? { pinned: hostFolders.pinned, recent: hostFolders.recent, frequent: hostFolders.frequent, pinnable: true }
     : overlay?.folders ?? { pinned: [], recent: [] };
   if (!isRepository) return lists;
   const repositories = [...new Set([...lists.pinned, ...(lists.frequent ?? []), ...lists.recent])].filter(isRepository);

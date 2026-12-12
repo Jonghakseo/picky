@@ -13,12 +13,13 @@ import type { JSX } from "preact";
 import type { RemoteDockGroup } from "../../../src/remote/protocol";
 import { t } from "../app/i18n";
 import { navigate } from "../app/navigation";
+import { newPickleFailureKey } from "../app/new-pickle-failure";
 import type { AppStore } from "../app/store";
 import { BranchIcon, FolderIcon, PinIcon, PinSlashIcon, Spinner } from "../ui/icons";
 import { fileName } from "../app/format";
 import { onRadioGroupKeyDown, useDialog } from "../ui/use-dialog";
 import { groupClass } from "../ui/group-color";
-import { folderSections } from "../app/folder-sections";
+import { folderSections, pinFocusTarget, type PendingPin } from "../app/folder-sections";
 
 export function NewPickleSheet({ store, onClose }: { store: AppStore; onClose: () => void }): JSX.Element {
   const busyPath = useSignal<string | undefined>(undefined);
@@ -28,22 +29,22 @@ export function NewPickleSheet({ store, onClose }: { store: AppStore; onClose: (
   const folders = store.folders.value;
   const { pinned, frequent, recent } = folderSections(folders);
   const repositories = new Set(folders.repositories ?? []);
+  // Only the Host's own lists take a pin; before the app handed them over, the Host refuses every one.
+  const pinnable = folders.pinnable === true;
   const groups = store.groups.value;
   // A group deleted on the Mac while the sheet is open is no longer offered, and nothing is created in it.
   const groupId = groups.some((group) => group.id === chosenGroupId.value) ? chosenGroupId.value : undefined;
   const dialog = useDialog<HTMLDivElement>({ onDismiss: onClose });
   const hasFolders = pinned.length + frequent.length + recent.length > 0;
   // A pinned or unpinned folder moves to another section, where its row is drawn anew: the pin button that had focus is gone.
-  // Once the Host's new lists arrive, focus goes to the same folder's pin button in its new place.
-  const refocusPinPath = useRef<string | undefined>(undefined);
+  // Once the lists show the folder in its new section (before or after the command's answer), focus goes to its pin button there.
+  const pendingPin = useRef<PendingPin | undefined>(undefined);
   useEffect(() => {
-    const path = refocusPinPath.current;
-    if (!path || pinBusyPath.value) return;
-    const button = [...(dialog.current?.querySelectorAll<HTMLButtonElement>("[data-pin-path]") ?? [])].find((item) => item.dataset.pinPath === path);
-    if (!button) return;
-    refocusPinPath.current = undefined;
-    button.focus();
-  }, [folders, pinBusyPath.value]);
+    const path = pinFocusTarget(pendingPin.current, folders);
+    if (!path) return;
+    pendingPin.current = undefined;
+    [...(dialog.current?.querySelectorAll<HTMLButtonElement>("[data-pin-path]") ?? [])].find((item) => item.dataset.pinPath === path)?.focus();
+  }, [folders]);
 
   async function create(cwd: string, newWorktree = false): Promise<void> {
     if (busyPath.value) return;
@@ -57,9 +58,7 @@ export function NewPickleSheet({ store, onClose }: { store: AppStore; onClose: (
     });
     busyPath.value = undefined;
     if (!result.ok) {
-      error.value = result.error.code === "macOffline"
-        ? t("remote.mac.offline.title")
-        : result.error.reason === "pickleWorktreeFailed" ? t("remote.newPickle.worktreeFailed") : t("remote.newPickle.failed");
+      error.value = t(newPickleFailureKey(result.error));
       return;
     }
     const sessionId = (result.data as { sessionId?: string } | undefined)?.sessionId;
@@ -71,12 +70,12 @@ export function NewPickleSheet({ store, onClose }: { store: AppStore; onClose: (
     if (pinBusyPath.value) return;
     pinBusyPath.value = cwd;
     error.value = undefined;
-    refocusPinPath.current = cwd;
+    pendingPin.current = { path: cwd, pinned: pin };
     // The Host answers with its new lists, which come back as the room list's folders.
     const result = await store.command({ type: "pickle.folder.pin", cwd, pinned: pin });
     pinBusyPath.value = undefined;
     if (!result.ok) {
-      refocusPinPath.current = undefined;
+      pendingPin.current = undefined;
       error.value = result.error.code === "macOffline" ? t("remote.mac.offline.title") : t("remote.newPickle.pinFailed");
     }
   }
@@ -90,7 +89,7 @@ export function NewPickleSheet({ store, onClose }: { store: AppStore; onClose: (
       pinBusy={pinBusyPath.value === path}
       onSelect={() => void create(path)}
       onWorktree={repositories.has(path) ? () => void create(path, true) : undefined}
-      onTogglePin={() => void setPinned(path, !isPinned)}
+      onTogglePin={pinnable ? () => void setPinned(path, !isPinned) : undefined}
     />
   );
 
@@ -189,7 +188,8 @@ function FolderRow({
   onSelect: () => void;
   /** Absent for a folder that is not the top of a git checkout: the row then has no worktree button, as on the Mac. */
   onWorktree: (() => void) | undefined;
-  onTogglePin: () => void;
+  /** Absent while the Mac's folder lists cannot be changed from the phone: the row then has no pin button. */
+  onTogglePin: (() => void) | undefined;
 }): JSX.Element {
   const name = fileName(path);
   const pinLabel = t(pinned ? "dock.recentFolders.unpin" : "dock.recentFolders.pin");
@@ -211,9 +211,11 @@ function FolderRow({
         </button>
       )}
       {/* aria-disabled, not disabled: a disabled button drops the keyboard focus it holds. The sheet ignores a second tap. */}
-      <button class="folder-action" type="button" data-pin-path={path} aria-label={`${pinLabel}: ${name}`} aria-busy={pinBusy} aria-disabled={pinBusy} onClick={onTogglePin}>
-        {pinned ? <PinSlashIcon size={16} /> : <PinIcon size={16} />}
-      </button>
+      {onTogglePin && (
+        <button class="folder-action" type="button" data-pin-path={path} aria-label={`${pinLabel}: ${name}`} aria-busy={pinBusy} aria-disabled={pinBusy} onClick={onTogglePin}>
+          {pinned ? <PinSlashIcon size={16} /> : <PinIcon size={16} />}
+        </button>
+      )}
     </div>
   );
 }

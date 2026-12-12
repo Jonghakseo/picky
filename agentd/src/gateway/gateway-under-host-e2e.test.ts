@@ -188,12 +188,12 @@ describe("a phone while Picky.app is closed", () => {
     const phone = await openSocket();
     try {
       phone.send({ type: "hello", protocolVersion: REMOTE_PROTOCOL_VERSION, visible: true, locale: "ko-KR" });
-      type Rooms = { rooms: Array<{ id: string; groupIds: string[]; cwd?: string }>; groups: Array<{ id: string; name: string; color: string }>; folders: { pinned: string[]; recent: string[]; repositories?: string[] } };
+      type Rooms = { rooms: Array<{ id: string; groupIds: string[]; cwd?: string }>; groups: Array<{ id: string; name: string; color: string }>; folders: { pinned: string[]; recent: string[]; repositories?: string[]; pinnable?: boolean } };
       // The `.git` check runs off the rebuild, so the folder is marked a repository in a later list.
       const listed = await phone.waitFor((message) => message.type === "rooms" && (message as unknown as Rooms).groups.length === 1 && ((message as unknown as Rooms).folders.repositories ?? []).length > 0, 15_000) as unknown as Rooms;
       expect(listed.groups).toEqual([{ id: "group-e2e", name: "Release", color: "blue" }]);
       expect(listed.rooms.find((room) => room.id === phoneSessionId)?.groupIds).toEqual(["group-e2e"]);
-      expect(listed.folders).toMatchObject({ pinned: [], recent: [plain, repo], repositories: [repo] });
+      expect(listed.folders).toMatchObject({ pinned: [], recent: [plain, repo], repositories: [repo], pinnable: true });
 
       const command = async (body: Record<string, unknown>): Promise<Message> => {
         const commandId = `cmd-${randomBytes(6).toString("hex")}`;

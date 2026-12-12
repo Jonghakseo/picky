@@ -375,7 +375,8 @@ describe("room order, groups and folders from the Host", () => {
       overlay: overlay({ folders: { pinned: ["/app"], recent: [] } }),
       isRepository: (cwd) => cwd === "/repo" || cwd === "/p",
     });
-    expect(result.folders).toEqual({ pinned: ["/p"], recent: ["/r", "/repo"], frequent: ["/f"], repositories: ["/p", "/repo"] });
+    // The Host's own lists can be pinned from the phone; the app's copy cannot.
+    expect(result.folders).toEqual({ pinned: ["/p"], recent: ["/r", "/repo"], frequent: ["/f"], pinnable: true, repositories: ["/p", "/repo"] });
     const unseeded = buildRoomList({ sessions: new Map(), main: IDLE_MAIN, hostFolders: { ...hostFolders, seeded: false }, overlay: overlay({ folders: { pinned: ["/app"], recent: [] } }) });
     expect(unseeded.folders).toEqual({ pinned: ["/app"], recent: [] });
   });

@@ -19,3 +19,20 @@ export function folderSections(folders: RemoteFolders): FolderSections {
   const recent = [...new Set(folders.recent)].filter((path) => !shown.has(path));
   return { pinned, frequent, recent };
 }
+
+/** A folder pin or unpin the sheet sent: where focus goes once the Host's new lists show it. */
+export interface PendingPin {
+  path: string;
+  /** True for a pin, false for an unpin. */
+  pinned: boolean;
+}
+
+/**
+ * The folder whose pin button should take focus now, or undefined while the lists do not show the change yet. A pinned or
+ * unpinned folder moves to another section, where its row (and the button that had focus) is drawn anew; the command's answer
+ * and the new lists arrive in either order, so only the lists say when the new row exists.
+ */
+export function pinFocusTarget(pending: PendingPin | undefined, folders: RemoteFolders): string | undefined {
+  if (!pending) return undefined;
+  return folderSections(folders).pinned.includes(pending.path) === pending.pinned ? pending.path : undefined;
+}

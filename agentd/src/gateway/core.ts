@@ -139,7 +139,11 @@ export class GatewayCore {
   /** The app's last `hub.hello`, kept after it disconnects so the phone still sees the Mac's name. */
   private lastHello?: HubHello;
   /** Which New Pickle folders are git checkouts, for the sheet's worktree button. */
-  private readonly repositoryFolders = new RepositoryFolders(() => this.scheduleRoomRebuild());
+  private readonly repositoryFolders = new RepositoryFolders({
+    onChange: () => this.scheduleRoomRebuild(),
+    // Like the Mac, which looks when its picker opens: only while someone can see the sheet's list.
+    active: () => [...this.clients].some((client) => client.visible && isHeardFrom(client)),
+  });
   /** The phone's address for pairing links and the Web Push subject, with or without the app. */
   readonly publicAddress: PublicAddress;
 
@@ -238,6 +242,7 @@ export class GatewayCore {
 
   stop(): void {
     void this.messenger.stop();
+    this.repositoryFolders.stop();
     if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
     if (this.maintenanceTimer) clearInterval(this.maintenanceTimer);
     this.maintenanceTimer = undefined;
@@ -543,6 +548,7 @@ export class GatewayCore {
       pickleArchivedState: (sessionId: string) => pickleArchivedState(sessionId, this.daemons.projection(sessionId), this.hub.overlay),
       listedFolder: (cwd: string, pinned: boolean) => {
         const { folders } = this.roomsResult;
+        if (folders.pinnable !== true) return false;
         return pinned ? folders.recent.includes(cwd) || (folders.frequent ?? []).includes(cwd) : folders.pinned.includes(cwd);
       },
       sessionFolder: (sessionId: string) => {

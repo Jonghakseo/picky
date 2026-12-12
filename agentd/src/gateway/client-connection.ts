@@ -112,10 +112,15 @@ export class ClientConnection implements ClientHandle {
         // whatever the phone held from an earlier connection or its saved copy.
         this.roomUpdates = message.roomUpdates === true;
         this.send({ type: "rooms", ...this.core.rooms() });
+        // Folder checks wait for someone on screen (`repository-folders.ts`): a rebuild now starts them.
+        if (message.visible) this.core.scheduleRoomRebuild();
         return;
       case "visibility":
         this.visible = message.visible;
-        if (message.visible) this.core.markViewedRoomsRead();
+        if (message.visible) {
+          this.core.markViewedRoomsRead();
+          this.core.scheduleRoomRebuild();
+        }
         return;
       case "room.open":
         await this.openRoom(message.roomId, false);

@@ -97,6 +97,11 @@ export interface RemoteFolders {
    * does (`PickyRecentPickleFolderPolicy.repositoryCwds`). Absent from a gateway that predates it, and when there is none.
    */
   repositories?: string[];
+  /**
+   * True when the lists are the Host's own (the app handed them over), so `pickle.folder.pin` can change them. Absent while the
+   * gateway shows the app's copy, which the Host refuses to change, and from a gateway that predates it.
+   */
+  pinnable?: boolean;
 }
 
 /** `appClosed`: Picky.app is not running, so nothing on the Mac can transcribe (the Host runs without it, docs/host-background-mode.md U6). */

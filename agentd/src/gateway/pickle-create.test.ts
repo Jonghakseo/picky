@@ -31,6 +31,8 @@ class FakeHost {
   /** Fails the next creation after it was accepted (the answer is lost on the way back). */
   loseNextAnswer = false;
   recordFails?: Error;
+  /** Refuses the next creation with this error, as the Host refuses one it cannot carry out. */
+  refuseCreation?: Error;
   /** When set, a folder record is answered only after this resolves (the Host's link can take its full timeout). */
   holdRecords?: Promise<void>;
   /** Sessions the gateway holds a projection for. */
@@ -48,6 +50,7 @@ class FakeHost {
       }
       if (command.type !== "createEmptyPickleSession") return;
       const sessionId = command.sessionId as string;
+      if (this.refuseCreation) throw this.refuseCreation;
       if (this.created.has(sessionId)) throw SESSION_ALREADY_EXISTS;
       this.created.add(sessionId);
       this.creations.push(sessionId);
@@ -299,6 +302,28 @@ describe("the Mac's new Pickle options from the phone", () => {
     expect(creation).toMatchObject({ newWorktree: true, dockGroupId: "group-1" });
     expect(creation?.context.cwd).toBe("/work/repo");
     expect(host.commandsOfType("recordPickleFolder")).toEqual([{ type: "recordPickleFolder", cwd: "/work/repo" }]);
+  });
+
+  it("tells the phone the Host could not make the worktree, with the Host's reason for the sheet's own line", async () => {
+    const host = new FakeHost();
+    host.refuseCreation = new DaemonCommandError("Not a git repository: /work/plain", "pickleWorktreeFailed");
+    await expect(create(host, { type: "pickle.create", cwd: "/work/plain", newWorktree: true })).rejects.toMatchObject({ code: "rejected", reason: "pickleWorktreeFailed" });
+    // Nothing was made, so the folder is not recorded either.
+    expect(host.commandsOfType("recordPickleFolder")).toEqual([]);
+  });
+
+  it("notes a new worktree in the audit log, and which way a folder pin went, without the folder", async () => {
+    const host = new FakeHost();
+    await create(host, { type: "pickle.create", cwd: "/work/repo", newWorktree: true });
+    const context = host.context({ listedFolder: () => true });
+    await executeCommand(context, DEVICE, { type: "pickle.folder.pin", cwd: "/work/repo", pinned: true }, "pin-1");
+    await executeCommand(context, DEVICE, { type: "pickle.folder.pin", cwd: "/work/repo", pinned: false }, "pin-2");
+    expect(host.audit.map((event) => ({ ...event }))).toEqual([
+      expect.objectContaining({ type: "pickle.create", newWorktree: true }),
+      expect.objectContaining({ type: "pickle.folder.pin", folderPin: "pin" }),
+      expect.objectContaining({ type: "pickle.folder.pin", folderPin: "unpin" }),
+    ]);
+    expect(JSON.stringify(host.audit.slice(1))).not.toContain("/work/repo");
   });
 
   it("still reads a request from a page that sends neither field", () => {

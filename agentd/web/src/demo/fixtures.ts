@@ -579,6 +579,7 @@ export const demoFolders: RemoteFolders = {
   frequent: ["/Users/you/Pickles/agentd-sandbox"],
   // Git checkouts get the sheet's "Start in a New Worktree" button.
   repositories: ["/Users/you/Pickles/picky", "/Users/you/Pickles/agentd-sandbox"],
+  pinnable: true,
 };
 
 export const demoMac: RemoteMacState = {

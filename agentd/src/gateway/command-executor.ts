@@ -375,6 +375,9 @@ function recordCommandAudit(context: CommandContext, deviceId: string, command: 
     ...(shellCommand ? summarizeShellCommand(shellCommand) : {}),
     // A push or pull leaves the Mac for a remote: the log says which one.
     ...(command.type === "session.gitRemote" ? { gitAction: command.action } : {}),
+    // A new worktree adds a branch and a folder on the Mac; a pin changes the Mac's list. Which one, not the path.
+    ...(command.type === "pickle.create" && command.newWorktree === true ? { newWorktree: true as const } : {}),
+    ...(command.type === "pickle.folder.pin" ? { folderPin: command.pinned ? "pin" as const : "unpin" as const } : {}),
     // A copy is a new Pickle too: the log names it next to the Pickle it was made from.
     ...(command.type === "session.duplicate" ? { createdSessionId: derivePickleSessionId(deviceId, commandId) } : {}),
   });

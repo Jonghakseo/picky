@@ -5,6 +5,7 @@
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import type { JSX } from "preact";
+import { connectionNotice, type ConnectionNotice } from "../app/connection-notice";
 import { formatRoomTime } from "../app/format";
 import { t } from "../app/i18n";
 import { neighbourRoom, useWideLayout } from "../app/layout";
@@ -187,19 +188,35 @@ function WideEmpty(): JSX.Element {
  * copy when a room is open (saved when the room was last open), else the list's.
  */
 function ConnectionBanner({ store, roomId }: { store: AppStore; roomId?: string }): JSX.Element | null {
-  if (store.connection.value === "open") return null;
+  const notice = connectionNotice({ status: store.connection.value, deviceOnline: store.deviceOnline.value, failedAttempts: store.failedAttempts.value });
+  if (!notice) return null;
   const savedAt = (roomId ? store.runtime(roomId).value.savedAt : undefined) ?? store.savedCopyAt.value;
   const saved = savedAt === undefined ? "" : formatRoomTime(new Date(savedAt).toISOString(), new Date(), store.locale, roomTimeLabels());
+  const connecting = store.connection.value === "connecting";
   return (
     <div class="notice info connection-banner" role="status">
-      <Spinner />
+      {connecting && <Spinner />}
       <span class="notice-text">
-        <span>{t("remote.connection.reconnecting")}</span>
+        <span>{t(CONNECTION_TITLES[notice])}</span>
+        {notice === "deviceOffline" && <span class="notice-body">{t("remote.connection.deviceOffline.body")}</span>}
+        {notice === "unreachable" && <span class="notice-body">{t("remote.connection.unreachable.body")}</span>}
         {saved && <span class="notice-body">{t("remote.connection.savedCopy", saved)}</span>}
       </span>
+      {/* Without a network there is nothing to try; the `online` event reconnects by itself. */}
+      {notice !== "deviceOffline" && (
+        <button class="notice-action" type="button" onClick={() => store.reconnectNow()}>
+          {t("remote.connection.retry")}
+        </button>
+      )}
     </div>
   );
 }
+
+const CONNECTION_TITLES: Record<ConnectionNotice, string> = {
+  deviceOffline: "remote.connection.deviceOffline",
+  reconnecting: "remote.connection.reconnecting",
+  unreachable: "remote.connection.unreachable",
+};
 
 function RevokedNotice(): JSX.Element {
   return (

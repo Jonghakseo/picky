@@ -34,6 +34,8 @@ const SHOTS = [
   { name: "room-list-archive-open", url: "/?demo=1", steps: [{ click: ".archived-row" }] },
   { name: "room-list-empty", url: "/?demo=1&state=empty" },
   { name: "room-list-mac-offline", url: "/?demo=1&state=offline" },
+  { name: "room-list-unreachable", url: "/?demo=1&state=unreachable" },
+  { name: "room-list-device-offline", url: "/?demo=1&state=deviceOffline" },
   { name: "new-pickle-sheet", url: "/?demo=1", steps: [{ click: ".app-topbar .list-new" }] },
   { name: "install-guide", url: "/?demo=1&state=install" },
   // Launch splash frames: smile drawing, eyes popping, top of the hop, then

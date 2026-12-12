@@ -8,6 +8,19 @@ export const REMOTE_PROTOCOL_VERSION = 1;
 /** Room id of the main agent conversation ("Picky" room). Session ids never equal it. */
 export const MAIN_ROOM_ID = "main";
 
+/**
+ * How often the phone pings its socket (`{ type: "ping" }`). The phone also expects an answer to each
+ * ping (agentd/web/src/app/gateway-transport.ts), so a socket that died without closing is replaced.
+ */
+export const REMOTE_PING_INTERVAL_MS = 25_000;
+
+/**
+ * The gateway drops a phone it has heard nothing from for this long, and stops counting it as looking
+ * at a room before that (push suppression, marking rooms read). Two missed pings plus slack: a page in
+ * the background can have its timers held back to about once a minute.
+ */
+export const REMOTE_CLIENT_IDLE_TIMEOUT_MS = 2 * REMOTE_PING_INTERVAL_MS + 20_000;
+
 /** Limits shared by the gateway (enforcement) and the PWA (early feedback). */
 export const REMOTE_LIMITS = {
   textChars: 100_000,

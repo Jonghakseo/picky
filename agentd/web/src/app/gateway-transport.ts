@@ -3,7 +3,7 @@
  * docs/remote-pwa-implementation.md 2.2. Everything is same origin, so the
  * device cookie rides along and no token is kept in JavaScript.
  */
-import { REMOTE_PROTOCOL_VERSION } from "../../../src/remote/constants";
+import { REMOTE_PING_INTERVAL_MS, REMOTE_PROTOCOL_VERSION } from "../../../src/remote/constants";
 import type {
   RemoteClientMessage,
   RemoteDictationResponse,
@@ -19,7 +19,18 @@ import { TransportError } from "./transport";
 
 const RECONNECT_MIN_MS = 500;
 const RECONNECT_MAX_MS = 15_000;
-const PING_INTERVAL_MS = 25_000;
+/**
+ * How long a ping waits for the gateway to say anything (`pong` or any other message) before the
+ * socket counts as dead. A network that dies without closing leaves a socket that is "open" forever.
+ */
+export const PONG_TIMEOUT_MS = 10_000;
+/**
+ * The same wait when the app comes back to the foreground or the browser goes back online: the socket
+ * held from before is likely dead then, and the user is looking at the screen.
+ */
+export const FOREGROUND_CHECK_TIMEOUT_MS = 3_000;
+/** A connection attempt still not open after this long is replaced when asked to reconnect now. */
+const STALLED_CONNECT_MS = FOREGROUND_CHECK_TIMEOUT_MS;
 
 /** Device revoked by the Mac: the gateway closes with this code and the cookie is dead. */
 export const CLOSE_REVOKED = 4401;
@@ -28,6 +39,8 @@ export interface GatewayTransportOptions {
   locale: string;
   isVisible(): boolean;
   onRevoked(): void;
+  /** Where the browser's `online` event fires: `window` by default. */
+  connectivity?: EventTarget;
 }
 
 export class GatewayTransport implements Transport {
@@ -36,7 +49,13 @@ export class GatewayTransport implements Transport {
   private reconnectDelay = RECONNECT_MIN_MS;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private pingTimer?: ReturnType<typeof setInterval>;
+  /** The pending liveness check of the current socket: when it gives up, and its timer. */
+  private check?: { deadline: number; timer: ReturnType<typeof setTimeout> };
+  /** The current socket said something since the pending check began. */
+  private heard = false;
+  private connectStartedAt = 0;
   private stopped = false;
+  private readonly onOnline = (): void => this.reconnectNow();
   /**
    * `/api/me` and `/api/pair` run one at a time. A `/api/me` sent with a stale cookie
    * answers with a header that clears it; if that answer landed after a pairing's
@@ -46,18 +65,24 @@ export class GatewayTransport implements Transport {
 
   constructor(private readonly options: GatewayTransportOptions) {}
 
+  private get connectivity(): EventTarget | undefined {
+    return this.options.connectivity ?? (typeof window === "undefined" ? undefined : window);
+  }
+
   start(handlers: TransportHandlers): void {
     this.handlers = handlers;
     this.stopped = false;
+    this.connectivity?.addEventListener("online", this.onOnline);
     this.open();
   }
 
   stop(): void {
     this.stopped = true;
+    this.connectivity?.removeEventListener("online", this.onOnline);
     clearTimeout(this.reconnectTimer);
-    clearInterval(this.pingTimer);
-    this.socket?.close();
-    this.socket = undefined;
+    const socket = this.socket;
+    this.forget();
+    socket?.close();
   }
 
   send(message: RemoteClientMessage): void {
@@ -72,8 +97,11 @@ export class GatewayTransport implements Transport {
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     const socket = new WebSocket(url);
     this.socket = socket;
+    this.connectStartedAt = Date.now();
 
+    // A socket given up on (`replace`) may still open, speak, or close later; it is ignored.
     socket.addEventListener("open", () => {
+      if (this.socket !== socket) return;
       this.reconnectDelay = RECONNECT_MIN_MS;
       this.send({
         type: "hello",
@@ -85,10 +113,12 @@ export class GatewayTransport implements Transport {
       });
       this.handlers?.status("open");
       clearInterval(this.pingTimer);
-      this.pingTimer = setInterval(() => this.send({ type: "ping", t: Date.now() }), PING_INTERVAL_MS);
+      this.pingTimer = setInterval(() => this.checkAlive(PONG_TIMEOUT_MS), REMOTE_PING_INTERVAL_MS);
     });
 
     socket.addEventListener("message", (event) => {
+      if (this.socket !== socket) return;
+      this.heard = true;
       if (typeof event.data !== "string") return;
       let parsed: RemoteServerMessage;
       try {
@@ -100,8 +130,8 @@ export class GatewayTransport implements Transport {
     });
 
     socket.addEventListener("close", (event) => {
-      clearInterval(this.pingTimer);
-      if (this.socket === socket) this.socket = undefined;
+      if (this.socket !== socket) return;
+      this.forget();
       if (this.stopped) return;
       this.handlers?.status("offline");
       if (event.code === CLOSE_REVOKED) {
@@ -113,6 +143,46 @@ export class GatewayTransport implements Transport {
     });
   }
 
+  /** Lets go of the current socket and its timers, without closing it. */
+  private forget(): void {
+    clearInterval(this.pingTimer);
+    clearTimeout(this.check?.timer);
+    this.check = undefined;
+    this.socket = undefined;
+  }
+
+  /**
+   * Pings, and replaces the socket when the gateway says nothing within `timeoutMs`. A check already
+   * pending with an earlier deadline stands; a stricter one takes its place.
+   */
+  private checkAlive(timeoutMs: number): void {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    const deadline = Date.now() + timeoutMs;
+    if (!this.check || deadline < this.check.deadline) {
+      clearTimeout(this.check?.timer);
+      this.heard = false;
+      const timer = setTimeout(() => {
+        this.check = undefined;
+        if (this.socket === socket && !this.heard) this.replace(socket);
+      }, timeoutMs);
+      this.check = { deadline, timer };
+    }
+    this.send({ type: "ping", t: Date.now() });
+  }
+
+  /** Gives up on a socket that stopped answering and connects again right away. */
+  private replace(socket: WebSocket): void {
+    if (this.socket !== socket) return;
+    this.forget();
+    socket.close();
+    if (this.stopped) return;
+    this.handlers?.status("offline");
+    clearTimeout(this.reconnectTimer);
+    this.reconnectDelay = RECONNECT_MIN_MS;
+    this.open();
+  }
+
   private scheduleReconnect(): void {
     clearTimeout(this.reconnectTimer);
     const delay = this.reconnectDelay;
@@ -120,9 +190,24 @@ export class GatewayTransport implements Transport {
     this.reconnectTimer = setTimeout(() => this.open(), delay);
   }
 
-  /** Called when the app comes back to the foreground: don't make the user wait out the backoff. */
+  /**
+   * The app came back to the foreground, the browser went back online, or the user asked to retry:
+   * don't make them wait out the backoff, and don't trust a socket held from before. An open socket
+   * is checked with a short wait and replaced if it says nothing; an attempt stuck connecting is
+   * replaced; no socket connects now.
+   */
   reconnectNow(): void {
-    if (this.stopped || this.socket) return;
+    if (this.stopped) return;
+    const socket = this.socket;
+    if (socket?.readyState === WebSocket.OPEN) {
+      this.checkAlive(FOREGROUND_CHECK_TIMEOUT_MS);
+      return;
+    }
+    if (socket?.readyState === WebSocket.CONNECTING && Date.now() - this.connectStartedAt < STALLED_CONNECT_MS) return;
+    if (socket) {
+      this.replace(socket);
+      return;
+    }
     clearTimeout(this.reconnectTimer);
     this.reconnectDelay = RECONNECT_MIN_MS;
     this.open();

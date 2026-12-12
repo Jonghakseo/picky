@@ -8,7 +8,8 @@
  * app shows then is its own saved copy (app/offline-copy.ts), labeled with the
  * time it was received, which a cached response could not be.
  */
-export {};
+import { answerNavigation } from "./sw-navigate";
+
 declare const self: ServiceWorkerGlobalScope;
 
 const CACHE = `picky-shell-${__SW_VERSION__}`;
@@ -31,12 +32,10 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
-  // A navigation always tries the network first (the shell may have been
-  // rebuilt) and falls back to the cached shell when offline.
+  // A navigation always tries the network first (the shell may have been rebuilt) and falls back to
+  // the cached shell when offline or answered with a server error (sw-navigate.ts).
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(async () => (await caches.match("/")) ?? Response.error()),
-    );
+    event.respondWith(answerNavigation(() => fetch(request), () => caches.match("/")));
     return;
   }
 

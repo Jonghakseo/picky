@@ -82,6 +82,13 @@ function withShownTitle(room: RemoteRoom): RemoteRoom {
 
 export class AppStore {
   readonly connection = signal<ConnectionStatus>("connecting");
+  /**
+   * Connection attempts that failed before opening since the socket was last open. A socket that
+   * drops is not one; the attempts after it are, which is when the gateway is out of reach.
+   */
+  readonly failedAttempts = signal(0);
+  /** The browser's own `navigator.onLine`, kept by main.tsx. False means this device has no network. */
+  readonly deviceOnline = signal(true);
   readonly pairing = signal<PairingState>("unknown");
   readonly device = signal<{ id: string; name: string } | undefined>(undefined);
   readonly mac = signal<RemoteMacState>(emptyMac);
@@ -142,6 +149,11 @@ export class AppStore {
 
   stop(): void {
     this.transport.stop();
+  }
+
+  /** "Try now" on the connection banner. */
+  reconnectNow(): void {
+    this.transport.reconnectNow?.();
   }
 
   markRevoked(): void {
@@ -317,7 +329,11 @@ export class AppStore {
   /* ---- transport events ---------------------------------------------- */
 
   private setStatus(status: ConnectionStatus): void {
-    this.connection.value = status;
+    batch(() => {
+      if (status === "open") this.failedAttempts.value = 0;
+      else if (status === "offline" && this.connection.value === "connecting") this.failedAttempts.value += 1;
+      this.connection.value = status;
+    });
     if (status !== "open") return;
     // A retry that ended while the socket was down is never announced; the gateway repeats a live one on open.
     for (const held of this.runtimes.values()) {

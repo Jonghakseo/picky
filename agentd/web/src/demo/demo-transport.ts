@@ -40,6 +40,8 @@ export interface DemoOptions {
   appClosed?: boolean;
   /** true keeps only the Picky room, so the empty state shows. */
   noPickles?: boolean;
+  /** true loses the socket after the first data and fails the next attempt, so the connection banner shows. */
+  dropSocket?: boolean;
 }
 
 /** Any other code is refused, which is how the pairing error state is reviewed. */
@@ -76,6 +78,11 @@ export class DemoTransport implements Transport {
         vapidPublicKey: undefined,
       });
       this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: demoFolders });
+      if (this.options.dropSocket) {
+        handlers.status("offline");
+        handlers.status("connecting");
+        handlers.status("offline");
+      }
     }, 0);
   }
 

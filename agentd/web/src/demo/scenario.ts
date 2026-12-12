@@ -9,9 +9,12 @@ import type { PlatformFacts } from "../app/platform";
 import type { AppStore } from "../app/store";
 import type { DemoOptions } from "./demo-transport";
 
-export type DemoScenario = "unpaired" | "locked" | "install" | "revoked" | "offline" | "empty" | "ios" | "appClosed";
+export type DemoScenario =
+  | "unpaired" | "locked" | "install" | "revoked" | "offline" | "empty" | "ios" | "appClosed"
+  /** The gateway out of reach (Mac asleep or tunnel down), and this device without a network. */
+  | "unreachable" | "deviceOffline";
 
-const SCENARIOS = new Set<string>(["unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed"]);
+const SCENARIOS = new Set<string>(["unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline"]);
 
 export function readScenario(value: string | null): DemoScenario | undefined {
   return value && SCENARIOS.has(value) ? (value as DemoScenario) : undefined;
@@ -24,6 +27,7 @@ export function scenarioTransportOptions(scenario: DemoScenario | undefined): De
     // Picky.app quit while the background Host keeps the Mac reachable (docs/host-background-mode.md U6).
     appClosed: scenario === "appClosed",
     noPickles: scenario === "empty",
+    dropSocket: scenario === "unreachable" || scenario === "deviceOffline",
   };
 }
 
@@ -43,4 +47,9 @@ export function scenarioPairing(scenario: DemoScenario | undefined): AppStore["p
 /** `locked`: the gateway's per-IP lockout with 7 minutes left, as the pairing screen counts it down. */
 export function scenarioPairLockedUntil(scenario: DemoScenario | undefined, nowMs: number): number | undefined {
   return scenario === "locked" ? nowMs + 7 * 60_000 - 1_000 : undefined;
+}
+
+/** `deviceOffline`: the browser reports no network (`navigator.onLine`). */
+export function scenarioDeviceOnline(scenario: DemoScenario | undefined): boolean {
+  return scenario !== "deviceOffline";
 }

@@ -12,6 +12,7 @@ import type { AuditLog } from "./audit.js";
 import { HubRequestError } from "./hub-link.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
 import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from "../remote/protocol.js";
+import { MAIN_ROOM_ID } from "../remote/constants.js";
 import { remoteAnswerNeedsMac, VAULT_SCOPE_MAC_ONLY_REASON } from "../remote/vault-approval.js";
 import type { PickyExtensionUiRequest } from "../protocol.js";
 import { planCommand, roomIdForCommand, type CommandPlan } from "./command-router.js";
@@ -113,7 +114,7 @@ export async function executeCommand(
 ): Promise<unknown> {
   if (!(context.roomsReachable ?? context.hubConnected)) throw new RemoteCommandError("macOffline", "Picky on the Mac is not connected.");
 
-  refuseUnsafeCommand(context, command);
+  refuseUnsafeCommand(context, deviceId, command);
 
   const text = await buildCommandText(context, command);
   recordCommandAudit(context, deviceId, command, text, commandId);
@@ -169,7 +170,7 @@ function refuseWakingQuery(context: CommandContext, query: RemoteQuery): void {
   }
 }
 
-function refuseUnsafeCommand(context: CommandContext, command: RemoteCommand): void {
+function refuseUnsafeCommand(context: CommandContext, deviceId: string, command: RemoteCommand): void {
   if ((command.type === "session.send" || command.type === "session.schedule") && context.pickleArchivedState?.(command.sessionId) === true) {
     throw new RemoteCommandError("rejected", ARCHIVED_SESSION_REFUSAL);
   }
@@ -179,6 +180,8 @@ function refuseUnsafeCommand(context: CommandContext, command: RemoteCommand): v
   if (command.type === "session.answer" || command.type === "main.answer") {
     const pending = context.pendingQuestion?.(command.type === "session.answer" ? command.sessionId : undefined);
     if (remoteAnswerNeedsMac(pending, command.requestId, command.value)) {
+      // The page never offers this answer, so it came from an old page or a script: worth a line in the audit log.
+      context.audit.record({ action: "command.refused", deviceId, type: command.type, sessionId: roomIdForCommand(command) ?? MAIN_ROOM_ID, reason: VAULT_SCOPE_MAC_ONLY_REASON });
       throw new RemoteCommandError("rejected", VAULT_ALWAYS_REFUSAL, VAULT_SCOPE_MAC_ONLY_REASON);
     }
   }

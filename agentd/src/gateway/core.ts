@@ -588,11 +588,16 @@ export class GatewayCore {
 
   /**
    * Revokes every device not seen for `DEVICE_INACTIVITY_REVOKE_MS`, the way the Mac's "remove" does. A device with a
-   * socket open right now is in use, whatever its last `hello` says, and stays.
+   * socket open right now is in use, whatever its last `hello` says: it stays, and counts as seen now, because `lastSeenAt`
+   * moves only on `hello` and a connection that outlived the window would otherwise be revoked at the first sweep after
+   * it closes.
    */
   async revokeInactiveDevices(now = Date.now()): Promise<void> {
     for (const device of this.devices.inactive(now)) {
-      if (this.clientsFor(device.id).length > 0) continue;
+      if (this.clientsFor(device.id).length > 0) {
+        await this.devices.markSeen(device.id, new Date(now));
+        continue;
+      }
       await this.revokeDevice(device.id, "inactivity");
     }
   }

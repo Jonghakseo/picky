@@ -328,7 +328,7 @@ interface MessageRowProps {
  * projection keeps as long as the message is unchanged, so a streaming reply
  * redraws its own row and the other rows stay as they are.
  */
-const MessageRow = memo(function MessageRow({
+export const MessageRow = memo(function MessageRow({
   message,
   kind,
   time,

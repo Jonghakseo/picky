@@ -128,6 +128,11 @@ export class DeviceStore {
     }));
   }
 
+  /** Records that the device is in use at `at` (an open connection the maintenance found), without a `hello`. */
+  async markSeen(deviceId: string, at: Date): Promise<void> {
+    await this.update(deviceId, (device) => ({ ...device, lastSeenAt: at.toISOString() }));
+  }
+
   async addSubscription(deviceId: string, subscription: RemotePushSubscription): Promise<boolean> {
     return this.update(deviceId, (device) => {
       const kept = device.pushSubscriptions.filter((existing) => existing.endpoint !== subscription.endpoint);

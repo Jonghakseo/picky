@@ -129,6 +129,21 @@ describe("devices nobody has used for 90 days", () => {
     expect(core.devices.list().map((device) => device.id)).toEqual(["dev_open"]);
   });
 
+  it("counts a connection that outlived the window as use, so the device stays after it closes", async () => {
+    // The last `hello` was 91 days ago, and the phone has been connected ever since.
+    await pair([{ id: "dev_long", createdAt: daysAgo(200), lastSeenAt: daysAgo(91) }]);
+    const client: ClientHandle = { deviceId: "dev_long", visible: true, openRooms: new Set(), send: () => {}, close: () => {} };
+    core.clients.add(client);
+    await core.runMaintenance(now);
+
+    // The connection drops; the next sweep an hour later must not take the device that was in use until now.
+    core.clients.delete(client);
+    await core.runMaintenance(now + MAINTENANCE_INTERVAL_MS);
+
+    expect(core.devices.list().map((device) => device.id)).toEqual(["dev_long"]);
+    expect((await auditLines()).filter((line) => line.action === "device.revoke")).toEqual([]);
+  });
+
   it("checks when the gateway starts", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now });
     await pair([{ id: "dev_old", createdAt: daysAgo(200), lastSeenAt: daysAgo(91) }]);

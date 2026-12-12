@@ -3,7 +3,7 @@
  * The web card leaves it out, but a script on the page can send any answer, so the gateway refuses it before it reaches the
  * Mac, for a Pickle's approval and for the main agent's, and lets every other answer through.
  */
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -77,6 +77,13 @@ function phoneSends(command: RemoteCommand): Promise<unknown> {
 
 const refusal = { code: "rejected", reason: VAULT_SCOPE_MAC_ONLY_REASON };
 
+/** The audit lines of refused commands: kind, room, and reason, never the answer. */
+async function refusedInAudit(): Promise<Array<Record<string, unknown>>> {
+  await core.audit.flush();
+  const text = await readFile(join(supportDir, "Remote", "audit.jsonl"), "utf8").catch(() => "");
+  return text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>).filter((line) => line.action === "command.refused");
+}
+
 describe("a phone's answer to a Pickle's Vault approval", () => {
   beforeEach(() => {
     projections.set("pickle-1", { pendingExtensionUiRequest: vaultApproval("ask-1", "pickle-1", ["once", "session", "always"]) });
@@ -89,11 +96,15 @@ describe("a phone's answer to a Pickle's Vault approval", () => {
   ])("is refused and never reaches the daemon when it picks always (%s)", async (_name, value) => {
     await expect(phoneSends({ type: "session.answer", sessionId: "pickle-1", requestId: "ask-1", value })).rejects.toMatchObject(refusal);
     expect(daemonCommands).toEqual([]);
+    const refused = await refusedInAudit();
+    expect(refused).toEqual([expect.objectContaining({ deviceId: "device-1", type: "session.answer", sessionId: "pickle-1", reason: VAULT_SCOPE_MAC_ONLY_REASON })]);
+    expect(Object.keys(refused[0]!).sort()).toEqual(["action", "at", "deviceId", "reason", "sessionId", "type"]);
   });
 
   it.each(["once", "session"])("reaches the daemon when it picks %s", async (scope) => {
     await phoneSends({ type: "session.answer", sessionId: "pickle-1", requestId: "ask-1", value: { value: { scope } } });
     expect(daemonCommands).toEqual([{ type: "answerExtensionUi", sessionId: "pickle-1", requestId: "ask-1", value: { value: { scope } } }]);
+    expect(await refusedInAudit()).toEqual([]);
   });
 
   it("reaches the daemon when it declines", async () => {
@@ -115,6 +126,7 @@ describe("a phone's answer to the main agent's Vault approval", () => {
   it("is refused and never reaches the Mac when it picks always", async () => {
     await expect(phoneSends({ type: "main.answer", requestId: "ask-main", value: { value: { scope: "always" } } })).rejects.toMatchObject(refusal);
     expect(hubRequests).toEqual([]);
+    expect(await refusedInAudit()).toEqual([expect.objectContaining({ deviceId: "device-1", type: "main.answer", sessionId: "main", reason: VAULT_SCOPE_MAC_ONLY_REASON })]);
   });
 
   it("reaches the Mac when it picks once", async () => {

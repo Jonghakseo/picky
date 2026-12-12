@@ -8,7 +8,7 @@ import { useEffect } from "preact/hooks";
 import type { JSX } from "preact";
 import { t } from "../app/i18n";
 import type { PlatformFacts } from "../app/platform";
-import { isSubscribed, readPushAvailability, turnOnPush } from "../app/push";
+import { readPushEnvironment, refreshPushSubscribed, turnOnPush } from "../app/push";
 import { pushBlockedKey } from "../app/push-policy";
 import { pushPrompt, readPushPromptDismissed, rememberPushPromptDismissed } from "../app/push-prompt";
 import type { AppStore } from "../app/store";
@@ -23,20 +23,17 @@ export function PushPromptCard({
   platform: PlatformFacts;
   onShowInstallGuide: () => void;
 }): JSX.Element | null {
-  const subscribed = useSignal<boolean | undefined>(undefined);
+  const subscribed = store.pushSubscribed;
   const dismissed = useSignal(readPushPromptDismissed(globalThis.localStorage));
   const busy = useSignal(false);
   const message = useSignal<string | undefined>(undefined);
 
   useEffect(() => {
-    void isSubscribed().then(
-      (value) => (subscribed.value = value),
-      () => (subscribed.value = undefined),
-    );
+    refreshPushSubscribed(store.pushSubscribed);
   }, []);
 
   const prompt = pushPrompt({
-    availability: readPushAvailability(platform, store.vapidPublicKey.value),
+    environment: readPushEnvironment(platform, store.vapidPublicKey.value),
     subscribed: subscribed.value,
     dismissed: dismissed.value,
   });
@@ -78,7 +75,14 @@ export function PushPromptCard({
               {t("remote.pushPrompt.install.action")}
             </button>
           ) : (
-            <button class="primary-button" type="button" disabled={busy.value} onClick={() => void turnOn()}>
+            <button
+              class="primary-button"
+              type="button"
+              disabled={busy.value}
+              // The spinner is hidden from assistive tech; the name stays while it turns.
+              aria-label={t("remote.pushPrompt.turnOn")}
+              onClick={() => void turnOn()}
+            >
               {busy.value ? <Spinner /> : t("remote.pushPrompt.turnOn")}
             </button>
           )}

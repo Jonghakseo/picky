@@ -41,6 +41,7 @@ describe("routeHref", () => {
       { name: "room", roomId: "s-archive" },
       { name: "settings" },
       { name: "pair" },
+      { name: "install" },
       { name: "preview", roomId: "s1", path: "/Users/you/notes.md" },
     ] as const) {
       const href = routeHref(route);

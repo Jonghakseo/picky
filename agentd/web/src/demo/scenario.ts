@@ -30,7 +30,8 @@ export function scenarioTransportOptions(scenario: DemoScenario | undefined): De
     appClosed: scenario === "appClosed",
     noPickles: scenario === "empty",
     dropSocket: scenario === "unreachable" || scenario === "deviceOffline",
-    pushConfigured: scenario === "pushPrompt",
+    // `ios` too: the Home Screen card shows only where push is set up on the Mac.
+    pushConfigured: scenario === "pushPrompt" || scenario === "ios",
   };
 }
 

@@ -9,7 +9,7 @@ import { connectionNotice, type ConnectionNotice } from "../app/connection-notic
 import { formatRoomTime } from "../app/format";
 import { t } from "../app/i18n";
 import { neighbourRoom, useWideLayout } from "../app/layout";
-import { currentLocation, navigate, startNavigation } from "../app/navigation";
+import { currentLocation, goBack, navigate, startNavigation } from "../app/navigation";
 import { normalizePairingCode } from "../app/pairing";
 import type { PlatformFacts } from "../app/platform";
 import type { Route } from "../app/router";
@@ -33,12 +33,9 @@ export interface AppProps {
 
 export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
   const forcePair = useSignal(false);
-  /** The Home Screen guide, opened from the room list's notification card. */
-  const installGuide = useSignal(false);
   const wide = useWideLayout();
-  const showInstallGuide = (): void => {
-    installGuide.value = true;
-  };
+  // The Home Screen guide is a route, so the back swipe closes it like its own button.
+  const showInstallGuide = (): void => navigate({ name: "install" });
 
   useEffect(() => startNavigation(), []);
 
@@ -99,12 +96,12 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
     );
   }
 
-  if (installGuide.value) {
+  if (location.route.name === "install") {
     return (
       <>
         <IconSprite />
         <main class="app-main">
-          <InstallScreen action={{ label: t("common.close"), run: () => (installGuide.value = false) }} />
+          <InstallScreen action={{ label: t("common.close"), run: () => goBack() }} />
         </main>
       </>
     );
@@ -135,6 +132,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
       case "preview":
         return <FilePreviewScreen store={store} roomId={route.roomId} path={route.path} />;
       case "pair":
+      case "install":
       case "rooms":
         return <WideEmpty />;
     }
@@ -149,6 +147,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
       case "preview":
         return <FilePreviewScreen store={store} roomId={location.route.roomId} path={location.route.path} />;
       case "pair":
+      case "install":
       case "rooms":
         return <RoomListScreen store={store} platform={platform} onShowInstallGuide={showInstallGuide} />;
     }

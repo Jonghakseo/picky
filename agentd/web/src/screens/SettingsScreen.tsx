@@ -8,7 +8,7 @@ import type { JSX } from "preact";
 import { t } from "../app/i18n";
 import { goBack } from "../app/navigation";
 import type { PlatformFacts } from "../app/platform";
-import { disablePush, isSubscribed, readPushAvailability, turnOnPush } from "../app/push";
+import { disablePush, readPushAvailability, refreshPushSubscribed, turnOnPush } from "../app/push";
 import { pushBlockedKey } from "../app/push-policy";
 import type { AppStore } from "../app/store";
 import { BellIcon, ChevronLeftIcon, Spinner } from "../ui/icons";
@@ -25,7 +25,7 @@ export function SettingsScreen({
   /** Right pane of the wide layout: the list is beside it, so there is nothing to go back to. */
   wide?: boolean;
 }): JSX.Element {
-  const subscribed = useSignal(false);
+  const subscribed = store.pushSubscribed;
   const busy = useSignal(false);
   const message = useSignal<string | undefined>(undefined);
   const confirming = useSignal(false);
@@ -33,9 +33,7 @@ export function SettingsScreen({
   const whileMacInUse = useSignal<boolean | undefined>(undefined);
 
   useEffect(() => {
-    void isSubscribed().then((value) => {
-      subscribed.value = value;
-    });
+    refreshPushSubscribed(store.pushSubscribed);
     void store.transport.pushPreferences().then(
       (preferences) => {
         whileMacInUse.value = preferences.whileMacInUse;

@@ -24,6 +24,14 @@ export function readPushAvailability(platform: PlatformFacts, vapidKey: string |
   return pushAvailability(readPushEnvironment(platform, vapidKey));
 }
 
+/** Reads this browser's subscription into the shared signal; a failed read leaves it as it was. */
+export function refreshPushSubscribed(target: { value: boolean | undefined }): void {
+  void isSubscribed().then(
+    (value) => (target.value = value),
+    () => undefined,
+  );
+}
+
 export async function isSubscribed(): Promise<boolean> {
   const registration = await navigator.serviceWorker?.getRegistration();
   if (!registration) return false;

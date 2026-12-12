@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pushAvailability, type PushEnvironment } from "./push-policy";
+import type { PushEnvironment } from "./push-policy";
 import { pushPrompt, readPushPromptDismissed, rememberPushPromptDismissed } from "./push-prompt";
 
 /** An Android Chrome over https with push set up on the Mac and the permission not asked yet. */
@@ -17,7 +17,7 @@ const ready: PushEnvironment = {
 /** `subscribed: null` is "not known yet"; by default this browser has no subscription. */
 const prompt = (environment: Partial<PushEnvironment>, options: { subscribed?: boolean | null; dismissed?: boolean } = {}) =>
   pushPrompt({
-    availability: pushAvailability({ ...ready, ...environment }),
+    environment: { ...ready, ...environment },
     subscribed: options.subscribed === null ? undefined : (options.subscribed ?? false),
     dismissed: options.dismissed ?? false,
   });
@@ -45,6 +45,11 @@ describe("the room list's notification card", () => {
   it("leads iOS Safari to the Home Screen guide, where notifications work", () => {
     expect(prompt({ ios: true, standalone: false, pushManager: false })).toBe("install");
     expect(prompt({ ios: true, standalone: true })).toBe("enable");
+  });
+
+  it("does not send iOS Safari to install when the Home Screen app could not get notifications either", () => {
+    expect(prompt({ ios: true, standalone: false, vapidKey: false })).toBe("hidden");
+    expect(prompt({ ios: true, standalone: false, secureContext: false })).toBe("hidden");
   });
 
   it("never comes back on this device after Later", () => {

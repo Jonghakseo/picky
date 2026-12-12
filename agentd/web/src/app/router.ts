@@ -1,6 +1,7 @@
 /**
- * Routes: `/` room list, `/room/<id>` conversation, `/settings`, `/pair`, and
- * `/preview?room=<id>&path=<path>` for the read-only file preview.
+ * Routes: `/` room list, `/room/<id>` conversation, `/settings`, `/pair`,
+ * `/install` for the Home Screen guide (from the room list's notification card on
+ * iOS Safari), and `/preview?room=<id>&path=<path>` for the read-only file preview.
  * `#pair=<code>` on any route opens pairing with the code filled, which is what
  * the Mac QR encodes (`<publicUrl>/#pair=<code>`).
  */
@@ -11,6 +12,7 @@ export type Route =
   | { name: "room"; roomId: string }
   | { name: "settings" }
   | { name: "pair" }
+  | { name: "install" }
   | { name: "preview"; roomId: string; path: string };
 
 export interface ParsedLocation {
@@ -33,6 +35,7 @@ function parseRoute(pathname: string, params: URLSearchParams): Route {
   if (first === "room" && second) return { name: "room", roomId: second };
   if (first === "settings") return { name: "settings" };
   if (first === "pair") return { name: "pair" };
+  if (first === "install") return { name: "install" };
   if (first === "preview") {
     const path = params.get("path") ?? "";
     const roomId = params.get("room") ?? MAIN_ROOM_ID;
@@ -59,6 +62,8 @@ export function routeHref(route: Route): string {
       return "/settings";
     case "pair":
       return "/pair";
+    case "install":
+      return "/install";
     case "preview":
       return `/preview?room=${encodeURIComponent(route.roomId)}&path=${encodeURIComponent(route.path)}`;
   }

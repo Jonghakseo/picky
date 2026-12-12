@@ -1,8 +1,9 @@
-"""Installed builds find updates only while the app keeps its identity, feed, and update key.
+"""Installed builds keep updating and finding their secrets only while the app keeps its identity.
 
-Changing the bundle identifier, the Sparkle feed or public key, or the default
-signing settings breaks updates for every installed build (or forces signing on
-every developer). AGENTS.md states this as an invariant; this test holds it.
+Changing the bundle identifier, the logging subsystem, the Keychain service
+names, the Sparkle feed or public key, or the default signing settings breaks
+updates or stored secrets for every installed build (or forces signing on every
+developer). AGENTS.md states this as an invariant; this test holds it.
 """
 
 import plistlib
@@ -32,6 +33,16 @@ class DistributionIdentityTests(unittest.TestCase):
     def test_logging_subsystem_stays_pinned(self):
         logger = (ROOT / "Picky/Feedback/PickyLogger.swift").read_text(encoding="utf-8")
         self.assertIn(f'static let subsystem = "{BUNDLE_IDENTIFIER}"', logger)
+
+    def test_keychain_services_stay_pinned(self):
+        # Installed builds look their stored secrets, Vault values, and keys up under these names.
+        for path, service in [
+            ("Picky/App/Settings/PickySecretStore.swift", f"{BUNDLE_IDENTIFIER}.secrets"),
+            ("Picky/Companion/AzureOpenAI/AzureOpenAIKeychainStore.swift", f"{BUNDLE_IDENTIFIER}.azure-openai"),
+            ("Picky/Vault/PickyVaultValueStore.swift", f"{BUNDLE_IDENTIFIER}.vault"),
+        ]:
+            source = (ROOT / path).read_text(encoding="utf-8")
+            self.assertIn(f'static let service = "{service}"', source, path)
 
     def test_default_builds_do_not_sign(self):
         settings = {}

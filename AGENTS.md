@@ -33,7 +33,7 @@ This file is a router loaded into every session. It holds only rules no check ca
 - Remote actions (phone PWA, Telegram) never capture the Mac screen, change its selected conversation, or trigger desktop voice, cursor, or permission prompts.
 - Porting a Pi feature into the bundled runtime: compare the original's triggers, process ownership, behavior after exit, and resume; report preserved, changed, and dropped contracts.
 - Preserve long-running Pickle UX: multiple sessions, states, tool activity, follow-up, abort, completion notice, artifacts, reconnect.
-- Bundle identifier, Sparkle feed and key, and ad-hoc default signing never change (`scripts/tests/test_distribution_identity.py`); use `./scripts/package-signed-app.sh` for a signed bundle.
+- Bundle identifier, logging subsystem, Keychain service names, Sparkle feed and key, and ad-hoc default signing never change (`scripts/tests/test_distribution_identity.py`); use `./scripts/package-signed-app.sh` for a signed bundle.
 - Session fields: edit `agentd/src/protocol-session-fields.ts`, run `pnpm --dir agentd run gen:contracts`, never hand-edit `contracts/projection/session-field-ownership.json` or `Picky/Protocol/Generated/*`.
 - Third-party code/ports/bumps update `third-party/watchlist.json` in the same change (`scripts/check-third-party-watchlist.js`).
 

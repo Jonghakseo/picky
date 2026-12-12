@@ -40,8 +40,9 @@ struct PickyRemoteProtocolTests {
                 #expect(name != nil)
             case ("pairing-ended-expired.json", .pairingEnded(let reason, _)):
                 #expect(reason == .expired)
-            case ("request-main-send-messenger.json", .request(_, let deviceId, .mainSend(_, let contextId))):
+            case ("request-main-send-messenger.json", .request(_, let deviceId, .mainSend(_, let contextId, let channel))):
                 #expect(deviceId == "messenger:telegram")
+                #expect(channel == .telegram)
                 #expect(contextId.flatMap(PickyRemoteMainAgentAdapter.validatedContextID) == contextId)
                 #expect(contextId != nil)
             case ("request-dictation-messenger.json", .request(_, let deviceId, .dictationTranscribe(let filePath, let mime))):
@@ -153,7 +154,7 @@ struct PickyRemoteProtocolTests {
 
     private static func requestName(_ request: PickyRemoteHubRequest) -> String {
         switch request {
-        case .mainSend(_, nil): "request-main-send.json"
+        case .mainSend(_, nil, _): "request-main-send.json"
         case .mainSend: "request-main-send-messenger.json"
         case .mainAbort: "request-main-abort.json"
         case .mainNew: "request-main-new.json"

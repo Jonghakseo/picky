@@ -161,7 +161,7 @@ function unwrapPickleTask(s: string): string {
     const cuts = ends.map((end) => rest.indexOf(end)).filter((index) => index >= 0);
     const end = cuts.length > 0 ? Math.min(...cuts) : rest.length;
     return trimmed(rest.slice(0, end).split("\n")
-      .filter((line) => line.length > 0 && !line.startsWith("- Source:") && !line.startsWith("(no transcript"))
+      .filter((line) => line.length > 0 && !line.startsWith("- Source:") && !line.startsWith("- Channel:") && !line.startsWith("(no transcript"))
       .join("\n"));
   };
   const title = body("## Handoff title", ["\n## "]).split("\n")[0] ?? "";

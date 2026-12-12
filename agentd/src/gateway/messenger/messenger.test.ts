@@ -181,6 +181,8 @@ describe("who may reach the Mac", () => {
     await until(() => mainSends(harness).length === 1, "main.send");
     expect(mainSends(harness)[0].text).toBe("지금 피클 상태 알려줘");
     expect(mainSends(harness)[0].contextId).toMatch(/^context-/);
+    // The main agent's prompt names the channel from this (`- Channel: telegram`).
+    expect(mainSends(harness)[0].channel).toBe("telegram");
   });
 
   it("drops groups, channels, forwards, bots, edits, and other people before anything reaches the Mac", async () => {

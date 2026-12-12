@@ -30,6 +30,7 @@ export function buildPickyRuntimeContract(
     ...buildVisualOverlaySection(disabledBuiltinTools),
     "",
     "- If the user request Source is `text`, treat the request text as deliberate typed input, not speech recognition output.",
+    "- A request with a `Channel` line came from outside the Mac, not from someone at its screen: `phone` is Picky's phone web app, and a messenger name such as `telegram` is that messenger. Wherever a rule speaks of a request that came from the phone, it means such a request.",
     "- Do not expose internal tool logs verbatim and do not hard-code workflows from URLs or app names.",
     "",
     ...buildReplyStyleSection(),

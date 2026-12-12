@@ -8,6 +8,7 @@
  * U5 decision for `picky submit` with the app closed: go ahead without screen context. Dictation stays the app's.
  */
 import { randomUUID } from "node:crypto";
+import { REMOTE_CONTEXT_WARNING, remoteChannelWarning } from "../domain/remote-context.js";
 import { PickyContextPacketSchema, type PickyContextPacket } from "../protocol.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
 import { DaemonCommandError, type DaemonLink } from "./daemon-link.js";
@@ -16,15 +17,15 @@ import { HUB_REQUEST_TIMEOUT_MS, HubRequestError } from "./hub-link.js";
 /** The code a request only the app can answer fails with while the app is closed (dictation). */
 export const APP_CLOSED_CODE = "appClosed";
 
-/** The context the app's remote adapter builds: the typed text and nothing from the screen. */
-export function remoteMainContext(text: string, contextId: string | undefined, now: Date): PickyContextPacket {
+/** The context the app's remote adapter builds: the typed text, the messenger channel that sent it, and nothing from the screen. */
+export function remoteMainContext(text: string, contextId: string | undefined, now: Date, channel?: string): PickyContextPacket {
   return PickyContextPacketSchema.parse({
     id: contextId ?? `context-${randomUUID()}`,
     source: "text",
     capturedAt: now.toISOString(),
     transcript: text,
     screenshots: [],
-    warnings: ["remote=true"],
+    warnings: channel ? [REMOTE_CONTEXT_WARNING, remoteChannelWarning(channel)] : [REMOTE_CONTEXT_WARNING],
   });
 }
 
@@ -35,7 +36,7 @@ export async function mainRequestWithoutApp(host: DaemonLink, request: HubReques
       case "main.send": {
         const text = request.text.trim();
         if (!text) throw new HubRequestError("invalid", "The message is empty.");
-        await host.send({ type: "routeTask", context: remoteMainContext(text, request.contextId, now) }, HUB_REQUEST_TIMEOUT_MS);
+        await host.send({ type: "routeTask", context: remoteMainContext(text, request.contextId, now, request.channel) }, HUB_REQUEST_TIMEOUT_MS);
         return undefined;
       }
       case "main.abort":

@@ -40,10 +40,10 @@ const SESSION_ALREADY_EXISTS_CODE = "sessionAlreadyExists";
 export const ARCHIVED_SESSION_REFUSAL = "Cannot send input to an archived session";
 
 /** The daemon's own refusal text for a deletion of a Pickle that is not archived (`SessionSupervisor.deleteSession`). */
+export const NOT_ARCHIVED_DELETE_REFUSAL = "Cannot delete a session that is not archived";
+
 /** The phone pins only a folder its sheet lists, and unpins only a pinned one: it never names a new folder on the Mac. */
 export const UNLISTED_FOLDER_REFUSAL = "This folder is not in the New Pickle list";
-
-export const NOT_ARCHIVED_DELETE_REFUSAL = "Cannot delete a session that is not archived";
 
 export interface CommandContext {
   /**

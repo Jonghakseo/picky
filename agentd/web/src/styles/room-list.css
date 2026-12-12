@@ -523,7 +523,7 @@
   color: var(--ds-color-text-tertiary);
 }
 
-.folder-action:disabled {
+.folder-action[aria-disabled="true"] {
   opacity: 0.4;
 }
 

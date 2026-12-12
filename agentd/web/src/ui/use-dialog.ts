@@ -89,8 +89,17 @@ export function useDialog<T extends HTMLElement>({ onDismiss, initialFocus }: Di
  * the selected tab is in the Tab order (`tabIndex` set by the caller).
  */
 export function onTablistKeyDown(event: KeyboardEvent): void {
+  moveWithinGroup(event, "[role='tab']:not([disabled])");
+}
+
+/** The same keys for the radios of a `role="radiogroup"` (the WAI-ARIA radio group pattern); only the checked radio is in the Tab order. */
+export function onRadioGroupKeyDown(event: KeyboardEvent): void {
+  moveWithinGroup(event, "[role='radio']:not([disabled])");
+}
+
+function moveWithinGroup(event: KeyboardEvent, selector: string): void {
   const list = event.currentTarget as HTMLElement;
-  const tabs = [...list.querySelectorAll<HTMLElement>("[role='tab']:not([disabled])")];
+  const tabs = [...list.querySelectorAll<HTMLElement>(selector)];
   const at = tabs.indexOf(document.activeElement as HTMLElement);
   if (at < 0 || tabs.length < 2) return;
   let next: number;

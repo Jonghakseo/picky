@@ -8,6 +8,7 @@
  * same popover for that group); the phone chooses it above the folders, so the flow stays one tap.
  */
 import { useSignal } from "@preact/signals";
+import { useEffect, useRef } from "preact/hooks";
 import type { JSX } from "preact";
 import type { RemoteDockGroup } from "../../../src/remote/protocol";
 import { t } from "../app/i18n";
@@ -15,10 +16,9 @@ import { navigate } from "../app/navigation";
 import type { AppStore } from "../app/store";
 import { BranchIcon, FolderIcon, PinIcon, PinSlashIcon, Spinner } from "../ui/icons";
 import { fileName } from "../app/format";
-import { useDialog } from "../ui/use-dialog";
+import { onRadioGroupKeyDown, useDialog } from "../ui/use-dialog";
+import { groupClass } from "../ui/group-color";
 import { folderSections } from "../app/folder-sections";
-
-const GROUP_COLORS = new Set(["teal", "amber", "blue", "purple", "red", "pink", "gray"]);
 
 export function NewPickleSheet({ store, onClose }: { store: AppStore; onClose: () => void }): JSX.Element {
   const busyPath = useSignal<string | undefined>(undefined);
@@ -32,6 +32,18 @@ export function NewPickleSheet({ store, onClose }: { store: AppStore; onClose: (
   // A group deleted on the Mac while the sheet is open is no longer offered, and nothing is created in it.
   const groupId = groups.some((group) => group.id === chosenGroupId.value) ? chosenGroupId.value : undefined;
   const dialog = useDialog<HTMLDivElement>({ onDismiss: onClose });
+  const hasFolders = pinned.length + frequent.length + recent.length > 0;
+  // A pinned or unpinned folder moves to another section, where its row is drawn anew: the pin button that had focus is gone.
+  // Once the Host's new lists arrive, focus goes to the same folder's pin button in its new place.
+  const refocusPinPath = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const path = refocusPinPath.current;
+    if (!path || pinBusyPath.value) return;
+    const button = [...(dialog.current?.querySelectorAll<HTMLButtonElement>("[data-pin-path]") ?? [])].find((item) => item.dataset.pinPath === path);
+    if (!button) return;
+    refocusPinPath.current = undefined;
+    button.focus();
+  }, [folders, pinBusyPath.value]);
 
   async function create(cwd: string, newWorktree = false): Promise<void> {
     if (busyPath.value) return;
@@ -59,10 +71,14 @@ export function NewPickleSheet({ store, onClose }: { store: AppStore; onClose: (
     if (pinBusyPath.value) return;
     pinBusyPath.value = cwd;
     error.value = undefined;
+    refocusPinPath.current = cwd;
     // The Host answers with its new lists, which come back as the room list's folders.
     const result = await store.command({ type: "pickle.folder.pin", cwd, pinned: pin });
     pinBusyPath.value = undefined;
-    if (!result.ok) error.value = result.error.code === "macOffline" ? t("remote.mac.offline.title") : t("remote.newPickle.pinFailed");
+    if (!result.ok) {
+      refocusPinPath.current = undefined;
+      error.value = result.error.code === "macOffline" ? t("remote.mac.offline.title") : t("remote.newPickle.pinFailed");
+    }
   }
 
   const row = (path: string, isPinned: boolean): JSX.Element => (
@@ -96,10 +112,11 @@ export function NewPickleSheet({ store, onClose }: { store: AppStore; onClose: (
         </div>
         <div class="sheet-body">
           {error.value && <div class="notice error" role="alert">{error.value}</div>}
-          {groups.length > 0 && (
+          {/* Without a folder there is nothing to create in a group yet. */}
+          {groups.length > 0 && hasFolders && (
             <GroupChoice groups={groups} chosen={groupId} onChoose={(id) => (chosenGroupId.value = id)} />
           )}
-          {pinned.length === 0 && frequent.length === 0 && recent.length === 0 && (
+          {!hasFolders && (
             <div class="app-empty">
               <span class="app-empty-title">{t("remote.newPickle.empty")}</span>
             </div>
@@ -133,17 +150,18 @@ function GroupChoice({ groups, chosen, onChoose }: { groups: RemoteDockGroup[]; 
   return (
     <>
       <div class="folder-section-title" id="new-pickle-group">{t("remote.newPickle.group")}</div>
-      <div class="new-pickle-groups" role="radiogroup" aria-labelledby="new-pickle-group">
-        <button class="group-choice" type="button" role="radio" aria-checked={chosen === undefined} onClick={() => onChoose(undefined)}>
+      <div class="new-pickle-groups" role="radiogroup" aria-labelledby="new-pickle-group" onKeyDown={onRadioGroupKeyDown}>
+        <button class="group-choice" type="button" role="radio" aria-checked={chosen === undefined} tabIndex={chosen === undefined ? 0 : -1} onClick={() => onChoose(undefined)}>
           {t("remote.newPickle.group.none")}
         </button>
         {groups.map((group) => (
           <button
             key={group.id}
-            class={`group-choice ${GROUP_COLORS.has(group.color) ? `group-${group.color}` : ""}`}
+            class={`group-choice ${groupClass(group.color)}`}
             type="button"
             role="radio"
             aria-checked={chosen === group.id}
+            tabIndex={chosen === group.id ? 0 : -1}
             onClick={() => onChoose(group.id)}
           >
             <span class="group-swatch" aria-hidden="true" />
@@ -192,7 +210,8 @@ function FolderRow({
           <BranchIcon size={16} />
         </button>
       )}
-      <button class="folder-action" type="button" aria-label={`${pinLabel}: ${name}`} aria-busy={pinBusy} disabled={pinBusy} onClick={onTogglePin}>
+      {/* aria-disabled, not disabled: a disabled button drops the keyboard focus it holds. The sheet ignores a second tap. */}
+      <button class="folder-action" type="button" data-pin-path={path} aria-label={`${pinLabel}: ${name}`} aria-busy={pinBusy} aria-disabled={pinBusy} onClick={onTogglePin}>
         {pinned ? <PinSlashIcon size={16} /> : <PinIcon size={16} />}
       </button>
     </div>

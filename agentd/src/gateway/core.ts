@@ -139,7 +139,7 @@ export class GatewayCore {
   /** The app's last `hub.hello`, kept after it disconnects so the phone still sees the Mac's name. */
   private lastHello?: HubHello;
   /** Which New Pickle folders are git checkouts, for the sheet's worktree button. */
-  private readonly repositoryFolders = new RepositoryFolders();
+  private readonly repositoryFolders = new RepositoryFolders(() => this.scheduleRoomRebuild());
   /** The phone's address for pairing links and the Web Push subject, with or without the app. */
   readonly publicAddress: PublicAddress;
 

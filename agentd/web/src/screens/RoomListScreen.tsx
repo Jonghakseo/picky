@@ -32,12 +32,7 @@ import {
 import { NewPickleSheet } from "./NewPickleSheet";
 import { PushPromptCard } from "./PushPromptCard";
 import { memo } from "../ui/memo";
-
-/** Mac dock group colors are `PickyDockGroupColor` raw values; room-list.css has one class each. */
-function groupClass(color: string): string {
-  const known = ["teal", "amber", "blue", "purple", "red", "pink", "gray"];
-  return known.includes(color) ? `group-${color}` : "";
-}
+import { groupClass } from "../ui/group-color";
 
 export function RoomListScreen({
   store,

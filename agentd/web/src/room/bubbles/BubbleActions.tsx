@@ -6,9 +6,9 @@
  * strip opens when the bubble is tapped. It stays in the tab order while closed, so a
  * keyboard reaches it too (the CSS clips it until it is open or focused).
  */
-import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
+import { useCopyFeedback } from "../copy";
 import { t } from "../i18n";
 
 export interface BubbleActionsProps {
@@ -24,38 +24,13 @@ export interface BubbleActionsProps {
 }
 
 export function BubbleActions({ open, side, text, onReuseText, onOpenAsReport }: BubbleActionsProps): JSX.Element | null {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current !== null) clearTimeout(timer.current);
-    },
-    [],
-  );
+  const { copied, copy } = useCopyFeedback();
   if (text === null && !onReuseText && !onOpenAsReport) return null;
-
-  function copy(): void {
-    if (text === null) return;
-    // A page without clipboard access (or a refused write) just does nothing; there is no
-    // other place to put the text, and an error here would only get in the way.
-    try {
-      void navigator.clipboard
-        ?.writeText(text)
-        .then(() => {
-          setCopied(true);
-          if (timer.current !== null) clearTimeout(timer.current);
-          timer.current = setTimeout(() => setCopied(false), 1500);
-        })
-        .catch(() => undefined);
-    } catch {
-      // Same as a refused write.
-    }
-  }
 
   return (
     <div class={`bubble-actions bubble-actions--${side}${open ? " is-open" : ""}`}>
       {text !== null ? (
-        <button type="button" class="bubble-action" onClick={copy}>
+        <button type="button" class="bubble-action" onClick={() => copy(text)}>
           {copied ? t("hud.report.copied") : t("hud.extensionMessage.copy")}
         </button>
       ) : null}

@@ -13,6 +13,7 @@ import { groupRunningCount, groupUnreadCount } from "../../../src/remote/status-
 import { formatRoomTime, type RoomTimeLabels } from "../app/format";
 import { t } from "../app/i18n";
 import { navigate } from "../app/navigation";
+import type { PlatformFacts } from "../app/platform";
 import { nextSchedule, nextScheduleText } from "../app/schedule-marks";
 import { buildRoomSections } from "../app/room-sections";
 import type { AppStore } from "../app/store";
@@ -22,12 +23,14 @@ import {
   GearIcon,
   MacOfflineIcon,
   PickleGlyph,
+  PickyMark,
   PlusIcon,
   StatusGlyph,
   statusClass,
   statusLabelKey,
 } from "../ui/icons";
 import { NewPickleSheet } from "./NewPickleSheet";
+import { PushPromptCard } from "./PushPromptCard";
 import { memo } from "../ui/memo";
 
 /** Mac dock group colors are `PickyDockGroupColor` raw values; room-list.css has one class each. */
@@ -38,10 +41,15 @@ function groupClass(color: string): string {
 
 export function RoomListScreen({
   store,
+  platform,
+  onShowInstallGuide,
   selectedRoomId,
   sidebar = false,
 }: {
   store: AppStore;
+  platform: PlatformFacts;
+  /** The notification card's way to the Home Screen guide, where push needs the Home Screen app. */
+  onShowInstallGuide: () => void;
   selectedRoomId?: string;
   /** Rendered as the wide layout's list column next to another page. */
   sidebar?: boolean;
@@ -86,6 +94,7 @@ export function RoomListScreen({
       <div class="app-scroll app-side-inset">
         {/* Only while the gateway answers: with the socket down the connection banner says what is known. */}
         {store.connection.value === "open" && !store.mac.value.connected && <MacOfflineBanner />}
+        <PushPromptCard store={store} platform={platform} onShowInstallGuide={onShowInstallGuide} />
 
         <div class="list-rows">
           {sections.map((entry) =>
@@ -252,7 +261,6 @@ const RoomRow = memo(function RoomRow({ room, now, locale, times, selected }: Ro
   if (room.unread) classes.push("unread");
   const schedule = nextSchedule(room, now.getTime());
   const scheduleText = schedule ? nextScheduleText(schedule, now.getTime(), locale) : null;
-  const todo = room.todo && room.todo.total > 0 ? room.todo : undefined;
 
   return (
     <a
@@ -265,24 +273,7 @@ const RoomRow = memo(function RoomRow({ room, now, locale, times, selected }: Ro
         navigate({ name: "room", roomId: room.id });
       }}
     >
-      <span class={`avatar${isMain ? " picky" : ""}${room.status === "running" && !isMain ? " is-running" : ""}${todo ? " has-todo" : ""}`}>
-        {/* A plan's progress ring replaces the running ring, as on the Mac dock glyph. */}
-        {room.status === "running" && !isMain && !todo && <span class="avatar-ring" />}
-        {todo && <TodoRing todo={todo} />}
-        <PickleGlyph class="avatar-glyph" />
-        {room.unread && (
-          <>
-            <span class="avatar-unread" />
-            <span class="sr-only">{t("dock.unread")}</span>
-          </>
-        )}
-        {schedule && (
-          // Diagonal to the unread dot, like the Mac dock's clock badge.
-          <span class="avatar-schedule" aria-hidden="true">
-            <ScheduleClockMark />
-          </span>
-        )}
-      </span>
+      <RoomAvatar room={room} scheduled={schedule !== null} />
       <span class="row-main">
         <span class="row-top">
           <span class="row-title">{room.title}</span>
@@ -316,6 +307,36 @@ const RoomRow = memo(function RoomRow({ room, now, locale, times, selected }: Ro
     </a>
   );
 });
+
+/**
+ * The row's tile. The Picky room shows Picky's face in Action Blue, as the Mac draws Picky (the minimized dock,
+ * the reply bubble beside the pointer): no running or plan ring, which the Mac keeps for Pickles, and the unread
+ * dot. A Pickle room shows the Pickle glyph in its status color with the dock's rings.
+ */
+export function RoomAvatar({ room, scheduled }: { room: RemoteRoom; scheduled: boolean }): JSX.Element {
+  const isMain = room.id === MAIN_ROOM_ID;
+  const todo = !isMain && room.todo && room.todo.total > 0 ? room.todo : undefined;
+  return (
+    <span class={`avatar${isMain ? " picky" : ""}${room.status === "running" && !isMain ? " is-running" : ""}${todo ? " has-todo" : ""}`}>
+      {/* A plan's progress ring replaces the running ring, as on the Mac dock glyph. */}
+      {room.status === "running" && !isMain && !todo && <span class="avatar-ring" />}
+      {todo && <TodoRing todo={todo} />}
+      {isMain ? <PickyMark class="avatar-glyph" /> : <PickleGlyph class="avatar-glyph" />}
+      {room.unread && (
+        <>
+          <span class="avatar-unread" />
+          <span class="sr-only">{t("dock.unread")}</span>
+        </>
+      )}
+      {scheduled && (
+        // Diagonal to the unread dot, like the Mac dock's clock badge.
+        <span class="avatar-schedule" aria-hidden="true">
+          <ScheduleClockMark />
+        </span>
+      )}
+    </span>
+  );
+}
 
 /**
  * The plan's progress around the glyph: a faint track, an arc for the finished share, green once every item is

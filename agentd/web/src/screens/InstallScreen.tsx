@@ -1,20 +1,22 @@
 /**
  * Shown on iOS Safari before the app is on the Home Screen. Pairing here would
  * work and then be lost: an iOS Home Screen app has its own cookie store
- * (WWDC23 session 10120), so the login would not carry over.
+ * (WWDC23 session 10120), so the login would not carry over. A browser paired
+ * anyway reaches it again from the room list's notification card, since only
+ * the Home Screen app gets notifications; the button then closes the guide.
  */
 import type { JSX } from "preact";
 import { t } from "../app/i18n";
-import { PickleGlyph, ShareIcon } from "../ui/icons";
+import { PickyMark, ShareIcon } from "../ui/icons";
 
-export function InstallScreen({ onContinueAnyway }: { onContinueAnyway: () => void }): JSX.Element {
+export function InstallScreen({ action }: { action: { label: string; run: () => void } }): JSX.Element {
   return (
     <div class="app-shell">
       <div class="app-topbar app-side-inset" />
       <div class="app-scroll app-side-inset">
         <div class="page">
           <span class="page-brand">
-            <PickleGlyph class="avatar-glyph" />
+            <PickyMark class="avatar-glyph" />
           </span>
           <h1 class="page-title">{t("remote.install.title")}</h1>
           <p class="page-body">{t("remote.install.body")}</p>
@@ -39,8 +41,8 @@ export function InstallScreen({ onContinueAnyway }: { onContinueAnyway: () => vo
 
           <p class="page-hint">{t("remote.install.why")}</p>
 
-          <button class="secondary-button" type="button" onClick={onContinueAnyway}>
-            {t("remote.install.continueAnyway")}
+          <button class="secondary-button" type="button" onClick={action.run}>
+            {action.label}
           </button>
         </div>
       </div>

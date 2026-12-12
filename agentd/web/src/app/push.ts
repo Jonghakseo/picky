@@ -4,7 +4,7 @@
  * notifications off for good).
  */
 import type { RemotePushSubscription } from "../../../src/remote/protocol";
-import { decodeVapidKey, permissionOutcome, pushAvailability, type PushAvailability, type PushEnvironment } from "./push-policy";
+import { decodeVapidKey, permissionOutcome, pushAvailability, pushBlockedKey, type PushAvailability, type PushEnvironment } from "./push-policy";
 import type { PlatformFacts } from "./platform";
 import type { Transport } from "./transport";
 
@@ -22,6 +22,14 @@ export function readPushEnvironment(platform: PlatformFacts, vapidKey: string | 
 
 export function readPushAvailability(platform: PlatformFacts, vapidKey: string | undefined): PushAvailability {
   return pushAvailability(readPushEnvironment(platform, vapidKey));
+}
+
+/** Reads this browser's subscription into the shared signal; a failed read leaves it as it was. */
+export function refreshPushSubscribed(target: { value: boolean | undefined }): void {
+  void isSubscribed().then(
+    (value) => (target.value = value),
+    () => undefined,
+  );
 }
 
 export async function isSubscribed(): Promise<boolean> {
@@ -48,6 +56,28 @@ export async function enablePush(transport: Transport, vapidKey: string): Promis
     return "enabled";
   } catch {
     return "failed";
+  }
+}
+
+/**
+ * "Turn on", from settings and from the room list's card alike: asks for the permission, subscribes,
+ * and names the copy to show when that did not happen.
+ */
+export async function turnOnPush(
+  transport: Transport,
+  vapidKey: string | undefined,
+  ios: boolean,
+): Promise<{ enabled: boolean; messageKey?: string }> {
+  const result = await enablePush(transport, vapidKey ?? "");
+  switch (result) {
+    case "enabled":
+      return { enabled: true };
+    case "denied":
+      return { enabled: false, messageKey: pushBlockedKey("denied", ios) };
+    case "dismissed":
+      return { enabled: false, messageKey: "remote.settings.notifications.dismissed" };
+    case "failed":
+      return { enabled: false, messageKey: "remote.settings.notifications.failed" };
   }
 }
 

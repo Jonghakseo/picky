@@ -1,21 +1,70 @@
 /**
- * Window-width layout. Below 768px the PWA is the phone app: the room list and
- * a room take turns filling the screen. From 768px a browser window (or an iPad)
- * shows the list next to the open room, like a desktop messenger.
+ * One column or two. On a phone the room list and a room take turns filling the
+ * screen; an unfolded foldable, a tablet or a browser window shows the list next
+ * to the open room, like a desktop messenger.
+ *
+ * This is the only place that decides. The CSS for the two-column layout is
+ * scoped to what the shell renders from it (`.wide-shell`, `.room-view.is-wide`),
+ * never to a media query of its own, so the two cannot disagree.
  */
 import { useEffect, useState } from "preact/hooks";
 
-export const WIDE_LAYOUT_QUERY = "(min-width: 768px)";
+/**
+ * The window has room for the 288px list beside a room at least as wide as the
+ * HUD card's 360pt minimum (288 + 360 = 648), with some margin. An unfolded
+ * Galaxy Z Fold is 708 (Fold6) to 750 (Fold7) CSS px wide in portrait, so it
+ * qualifies; every phone held upright (360 to 440) does not.
+ */
+export const WIDE_MIN_WIDTH = 700;
+
+/**
+ * The device's short side, so a phone turned sideways (844x390, 932x430, a
+ * Fold's cover screen at 882x344) keeps one column: two columns at 360 to 440px
+ * high leave almost no conversation once the keyboard is up. Unfolded Folds
+ * (708 to 750 on the short side), iPads (744 and up) and computer screens (768
+ * and up) clear it. It is the screen, not the window: with
+ * `interactive-widget=resizes-content` the window shrinks by the keyboard's
+ * height, and an unfolded Fold would fall back to one column, remounting the
+ * room, every time a field takes focus. A laptop window kept short still splits,
+ * as a desktop messenger does.
+ */
+export const WIDE_MIN_SCREEN_SHORT_SIDE = 600;
+
+export interface LayoutFacts {
+  /** `innerWidth`, the window in CSS px. */
+  viewportWidth: number;
+  /** `screen.width` and `screen.height` in CSS px; iOS reports them for portrait in either orientation. */
+  screenWidth: number;
+  screenHeight: number;
+}
+
+export function isWideLayout(facts: LayoutFacts): boolean {
+  return facts.viewportWidth >= WIDE_MIN_WIDTH && Math.min(facts.screenWidth, facts.screenHeight) >= WIDE_MIN_SCREEN_SHORT_SIDE;
+}
+
+function readLayoutFacts(): LayoutFacts | undefined {
+  if (typeof globalThis.innerWidth !== "number" || !globalThis.screen) return undefined;
+  return { viewportWidth: globalThis.innerWidth, screenWidth: globalThis.screen.width, screenHeight: globalThis.screen.height };
+}
+
+function currentWide(): boolean {
+  const facts = readLayoutFacts();
+  return facts ? isWideLayout(facts) : false;
+}
 
 export function useWideLayout(): boolean {
-  const [wide, setWide] = useState(() => globalThis.matchMedia?.(WIDE_LAYOUT_QUERY).matches ?? false);
+  const [wide, setWide] = useState(currentWide);
   useEffect(() => {
-    const list = globalThis.matchMedia?.(WIDE_LAYOUT_QUERY);
-    if (!list) return;
-    const update = (): void => setWide(list.matches);
+    const update = (): void => setWide(currentWide());
     update();
-    list.addEventListener("change", update);
-    return () => list.removeEventListener("change", update);
+    // Rotating, folding and unfolding resize the window too; `orientationchange` is for
+    // browsers that report the new screen only after the resize.
+    globalThis.addEventListener("resize", update);
+    globalThis.addEventListener("orientationchange", update);
+    return () => {
+      globalThis.removeEventListener("resize", update);
+      globalThis.removeEventListener("orientationchange", update);
+    };
   }, []);
   return wide;
 }

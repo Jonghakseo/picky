@@ -30,6 +30,9 @@ const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const PAGES = [
   "/?demo=1",
   "/?demo=1&state=offline",
+  // The notification card above the list, and its Home Screen variant on iOS Safari.
+  "/?demo=1&state=pushPrompt",
+  "/?demo=1&state=ios",
   "/?demo=1&state=unpaired",
   "/settings?demo=1",
   "/room/s-archive?demo=1",

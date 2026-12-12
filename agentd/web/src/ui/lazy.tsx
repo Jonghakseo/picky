@@ -10,7 +10,11 @@
 import { useEffect, useState } from "preact/hooks";
 import type { ComponentType, JSX } from "preact";
 
-export function lazyComponent<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P & { onLoadFailed?: () => void }> {
+export function lazyComponent<P extends object>(
+  load: () => Promise<ComponentType<P>>,
+  /** Drawn until the code is there (a screen's loading row); nothing when omitted. */
+  fallback?: () => JSX.Element,
+): ComponentType<P & { onLoadFailed?: () => void }> {
   let pending: Promise<ComponentType<P>> | undefined;
   let loaded: ComponentType<P> | undefined;
   return function Lazy({ onLoadFailed, ...props }: P & { onLoadFailed?: () => void }): JSX.Element | null {
@@ -34,6 +38,6 @@ export function lazyComponent<P extends object>(load: () => Promise<ComponentTyp
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [component]);
     const Loaded = component;
-    return Loaded ? <Loaded {...(props as P)} /> : null;
+    return Loaded ? <Loaded {...(props as P)} /> : fallback ? fallback() : null;
   };
 }

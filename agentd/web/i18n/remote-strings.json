@@ -162,5 +162,20 @@
   "remote.preview.unsupported": { "ko": "이 형식은 폰에서 열 수 없어요", "en": "This format can't be opened on your phone" },
   "remote.preview.cannotOpen.help": { "ko": "Mac에서 이 파일을 열어 확인해 주세요", "en": "Open this file on your Mac to see it." },
   "remote.room.vault.alwaysOnMac": { "ko": "항상 허용은 Mac에서 할 수 있어요.", "en": "You can choose Always allow on the Mac." },
-  "remote.room.vault.alwaysRefused": { "ko": "항상 허용은 Mac에서만 고를 수 있어요. 다른 선택지를 골라 주세요.", "en": "Always allow can only be chosen on the Mac. Choose another option." }
+  "remote.room.vault.alwaysRefused": { "ko": "항상 허용은 Mac에서만 고를 수 있어요. 다른 선택지를 골라 주세요.", "en": "Always allow can only be chosen on the Mac. Choose another option." },
+  "remote.share": { "ko": "공유", "en": "Share" },
+  "remote.share.failed": { "ko": "공유하지 못했어요", "en": "Couldn't share" },
+  "remote.share.title": { "ko": "넣을 대화 고르기", "en": "Choose a Conversation" },
+  "remote.share.help": { "ko": "고른 대화의 입력창에 넣어요. 확인하고 보내 주세요.", "en": "It goes into that conversation's message box. Check it, then send." },
+  "remote.share.offline": { "ko": "Mac에 연결되면 대화를 고를 수 있어요", "en": "You can choose a conversation once your Mac is connected" },
+  "remote.share.unpaired.title": { "ko": "먼저 Mac과 연결해 주세요", "en": "Connect to Your Mac First" },
+  "remote.share.unpaired.body": { "ko": "Mac과 연결해야 공유한 내용을 대화에 넣을 수 있어요. 연결한 뒤 다시 공유해 주세요.", "en": "What you shared can go into a conversation once this phone is connected to your Mac. Connect, then share again." },
+  "remote.share.unpaired.action": { "ko": "연결하기", "en": "Connect" },
+  "remote.share.gone.title": { "ko": "공유한 내용이 없어요", "en": "Nothing to Add" },
+  "remote.share.gone.body": { "ko": "시간이 지나 지워졌거나 이미 대화에 넣었어요. 다른 앱에서 다시 공유해 주세요.", "en": "It expired or was already added to a conversation. Share it again from the other app." },
+  "remote.share.missed.title": { "ko": "공유한 내용을 받지 못했어요", "en": "The Shared Content Didn't Arrive" },
+  "remote.share.missed.body": { "ko": "Picky가 받을 준비를 마치기 전이었어요. 다른 앱에서 다시 공유해 주세요.", "en": "Picky was still getting ready. Share it again from the other app." },
+  "remote.share.failed.body": { "ko": "다른 앱에서 다시 공유해 주세요.", "en": "Share it again from the other app." },
+  "remote.share.skipped.one": { "ko": "너무 크거나 개수를 넘은 파일 %lld개는 뺐어요", "en": "Left out %lld file that was too large or over the limit" },
+  "remote.share.skipped.other": { "ko": "너무 크거나 개수를 넘은 파일 %lld개는 뺐어요", "en": "Left out %lld files that were too large or over the limit" }
 }

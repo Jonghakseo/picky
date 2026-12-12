@@ -60,7 +60,8 @@ function readLayoutFacts(): LayoutFacts | undefined {
   };
 }
 
-function currentWide(): boolean {
+/** The layout as the window is now, for code that decides once (a sheet opening) rather than following resizes. */
+export function currentWide(): boolean {
   const facts = readLayoutFacts();
   return facts ? isWideLayout(facts) : false;
 }

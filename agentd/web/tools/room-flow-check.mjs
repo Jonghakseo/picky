@@ -21,6 +21,12 @@
  *   a room and opens it, `/` and `?` leave a field's typing alone, a file opens beside the room with the conversation
  *   still there and Esc closes it, the work panel and the preview take turns, and the diff's files fold and jump.
  *   Keys go through the browser's input pipeline (`Input.dispatchKeyEvent`), as a person's would.
+ * - The phone's back (app/history-layers.ts): a sheet or menu is one history entry, back closes it and keeps the room, a
+ *   call opened in the tool list closes before the list, a sheet closed by Esc or ✕ takes its entry with it, a reload
+ *   leaves no empty entry, and the wide layout adds none. `history.back()` is the browser's own.
+ * - A share from another app (screens/ShareScreen.tsx): what was shared is shown, the search narrows the rooms, picking
+ *   one fills its composer with the text and the files as chips without sending, cancel deletes it, and an unpaired phone
+ *   is told why. Sharing out: the reply's Share button exists only where the browser has a share sheet.
  *
  * Exits 1 and lists every failed expectation. Chrome runs with a throwaway profile and is killed by pid.
  */
@@ -530,7 +536,7 @@ async function main() {
     await run(`[...document.querySelectorAll(".bubble--agent .md-file-link")].find((link) => link.textContent.includes("release-0.9.3")).focus()`);
     await pressKey(tab, ENTER);
     await sleep(500);
-    await run(`document.querySelector(".wide-preview .icon-button").click()`);
+    await run(`document.querySelector(".wide-preview .preview-close").click()`);
     await sleep(400);
     const refocused = await run(`({ path: location.pathname, link: document.activeElement?.classList.contains("md-file-link") ?? false })`);
     expect("✕: the preview closes and focus is back on the link", refocused.path === "/room/s-release" && refocused.link, refocused);
@@ -617,6 +623,144 @@ async function main() {
     await sleep(200);
     const folded = await run(DIFF_STATE);
     expect("diff: folding a file takes its lines away", !folded[0].open && folded[0].lines === 0, folded[0]);
+
+    // 10. The phone's back with a sheet open (app/history-layers.ts): real `history.back()`, as Android's back button does.
+    const BACK_STATE = `(() => ({
+      path: location.pathname,
+      layer: history.state?.pickyLayer ?? 0,
+      length: history.length,
+      menu: !!document.querySelector(".room-menu"),
+      tools: !!document.querySelector(".tool-sheet [role=dialog]"),
+      call: !!document.querySelector(".tool-sheet .tool-back"),
+      room: !!document.querySelector(".room-view"),
+    }))()`;
+    const historyBack = async () => {
+      await run(`history.back()`);
+      await sleep(500);
+    };
+    await reset();
+    await go("/?demo=1");
+    await openRow("s-release");
+    const roomEntry = await run(BACK_STATE);
+    await run(`document.querySelector(".hdr-menu").click()`);
+    await sleep(500);
+    const menuOpen = await run(BACK_STATE);
+    expect("back: a menu opened on the phone is one history entry", menuOpen.menu && menuOpen.layer === 1 && menuOpen.length === roomEntry.length + 1, { roomEntry, menuOpen });
+    await historyBack();
+    const menuBack = await run(BACK_STATE);
+    expect("back: closes the menu and stays in the room", !menuBack.menu && menuBack.room && menuBack.path === "/room/s-release" && menuBack.layer === 0, menuBack);
+    await run(`document.querySelector(".hdr-menu").click()`);
+    await sleep(500);
+    await pressKey(tab, ESCAPE);
+    await sleep(500);
+    const escClosed = await run(BACK_STATE);
+    expect("back: a menu closed with Esc takes its entry with it", !escClosed.menu && escClosed.layer === 0 && escClosed.path === "/room/s-release", escClosed);
+    await run(`document.querySelector(".activity-head").click()`);
+    await sleep(700);
+    await run(`[...document.querySelectorAll(".tool-sheet .tool-row")][3].click()`);
+    await sleep(500);
+    const nested = await run(BACK_STATE);
+    expect("back: a call opened in the tool list is a second entry", nested.tools && nested.call && nested.layer === 2, nested);
+    await historyBack();
+    const callBack = await run(BACK_STATE);
+    expect("back: the call closes first, the list stays", callBack.tools && !callBack.call && callBack.layer === 1 && callBack.path === "/room/s-release", callBack);
+    await historyBack();
+    const toolsBack = await run(BACK_STATE);
+    expect("back: then the list closes, still in the room", !toolsBack.tools && toolsBack.room && toolsBack.layer === 0 && toolsBack.path === "/room/s-release", toolsBack);
+    await run(`document.querySelector(".activity-head").click()`);
+    await sleep(700);
+    await run(`[...document.querySelectorAll(".tool-sheet .tool-row")][3].click()`);
+    await sleep(400);
+    await run(`document.querySelector(".tool-sheet .sheet-close:not(.tool-back)").click()`);
+    await sleep(600);
+    const closedTogether = await run(BACK_STATE);
+    expect("back: the sheet's ✕ over an open call leaves no entry behind", !closedTogether.tools && closedTogether.layer === 0 && closedTogether.path === "/room/s-release", closedTogether);
+    await historyBack();
+    const leftRoom = await run(BACK_STATE);
+    expect("back: after sheets closed by themselves, one back leaves the room", leftRoom.path === "/", leftRoom);
+    await openRow("s-release");
+    await run(`document.querySelector(".hdr-menu").click()`);
+    await sleep(500);
+    await tab.send("Page.reload");
+    await sleep(1_200);
+    const reloaded = await run(BACK_STATE);
+    expect("back: a reload with a menu open leaves no empty sheet entry", !reloaded.menu && reloaded.layer === 0 && reloaded.path === "/room/s-release", reloaded);
+    await historyBack();
+    const afterReload = await run(BACK_STATE);
+    expect("back: after the reload one back leaves the room", afterReload.path === "/", afterReload);
+    await go("/room/s-release?demo=1", DESKTOP);
+    await run(`document.querySelector(".hdr-menu").click()`);
+    await sleep(500);
+    const wideMenu = await run(BACK_STATE);
+    expect("back: the wide layout's menu adds no entry", wideMenu.menu && wideMenu.layer === 0, wideMenu);
+
+    // 11. A share from another app (screens/ShareScreen.tsx), seeded as the service worker keeps it.
+    await reset();
+    await go("/share?id=demo-share&demo=1&state=share");
+    await sleep(600);
+    const shareScreen = await run(`({
+      text: document.querySelector(".share-text")?.textContent ?? "",
+      files: document.querySelectorAll(".share-file").length,
+      rows: [...document.querySelectorAll(".share-room")].map((row) => row.dataset.roomId),
+    })`);
+    expect("share: the text, the link and both files are shown, the Picky room first", shareScreen.text.includes("이 글 읽고") && shareScreen.text.includes("https://developer.mozilla.org") && shareScreen.files === 2 && shareScreen.rows[0] === "main", shareScreen);
+    await run(TYPE_FIELD(".share-screen .list-search-input", "릴리즈"));
+    await sleep(200);
+    const shareSearch = await run(`[...document.querySelectorAll(".share-room")].map((row) => row.dataset.roomId)`);
+    expect("share: the room list's search narrows the rooms", shareSearch.length >= 1 && shareSearch.length < shareScreen.rows.length, shareSearch);
+    const sendsBefore = await control("sendsMade()");
+    await run(`document.querySelector(".share-room").click()`);
+    await sleep(900);
+    const placed = await run(`(async () => ({
+      path: location.pathname,
+      draft: document.querySelector(".composer-editor")?.value ?? "",
+      chips: document.querySelectorAll(".composer-attachments .attachment-chip").length,
+      files: document.querySelectorAll(".composer-attachments .attachment-chip.is-file").length,
+      kept: (await (await caches.open("picky-share-v1")).keys()).length,
+    }))()`);
+    const sendsAfter = await control("sendsMade()");
+    expect(
+      "share: the room opens with the text in its composer and the files as chips, nothing sent, nothing kept",
+      placed.path.startsWith("/room/") && placed.draft.includes("이 글 읽고") && placed.chips === 2 && placed.files === 1 && sendsAfter === sendsBefore && placed.kept === 0,
+      { placed, sendsBefore, sendsAfter },
+    );
+    await go("/share?id=demo-share&demo=1&state=share");
+    await sleep(500);
+    await run(`document.querySelector(".share-cancel").click()`);
+    await sleep(500);
+    const cancelled = await run(`(async () => ({ path: location.pathname, kept: (await (await caches.open("picky-share-v1")).keys()).length }))()`);
+    expect("share: cancel goes to the list and deletes what was kept", cancelled.path === "/" && cancelled.kept === 0, cancelled);
+    await go("/share?id=demo-share&demo=1&state=shareUnpaired");
+    await sleep(500);
+    const unpairedShare = await run(`({ reason: !!document.querySelector(".share-reason"), rows: document.querySelectorAll(".share-room").length })`);
+    expect("share: not paired yet, it says why and offers no room", unpairedShare.reason && unpairedShare.rows === 0, unpairedShare);
+
+    // 12. Share to another app: drawn only where the browser has a share sheet.
+    const SHARE_BUTTONS = `(async () => {
+      document.querySelector(".bubble--agent").click();
+      await new Promise((done) => setTimeout(done, 200));
+      return {
+        actions: document.querySelectorAll(".bubble-actions.is-open .bubble-action").length,
+        share: [...document.querySelectorAll(".bubble-actions.is-open .bubble-action")].some((button) => button.textContent === "공유"),
+      };
+    })()`;
+    const noShare = await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: "delete Navigator.prototype.share; delete Navigator.prototype.canShare;" });
+    await go("/room/s-release?demo=1");
+    await sleep(300);
+    const hidden = await run(SHARE_BUTTONS);
+    expect("share out: no Share button where the browser cannot share", hidden.actions > 0 && !hidden.share, hidden);
+    await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: noShare.identifier });
+    const withShare = await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: "Navigator.prototype.share = function (data) { window.__shared = data; return Promise.resolve(); }; Navigator.prototype.canShare = function () { return true; };",
+    });
+    await go("/room/s-release?demo=1");
+    await sleep(300);
+    const shown = await run(SHARE_BUTTONS);
+    await run(`[...document.querySelectorAll(".bubble-actions.is-open .bubble-action")].find((button) => button.textContent === "공유").click()`);
+    await sleep(100);
+    const sharedText = await run(`window.__shared?.text ?? null`);
+    expect("share out: the reply's Share button hands its text to the share sheet", shown.share && typeof sharedText === "string" && sharedText.length > 0, { shown, sharedText });
+    await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: withShare.identifier });
   } finally {
     tab.close();
     chrome.kill("SIGTERM");

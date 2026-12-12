@@ -21,13 +21,10 @@ import type { AppStore } from "../app/store";
 import { IconSprite, Spinner } from "../ui/icons";
 import { lazyComponent } from "../ui/lazy";
 import { ArchiveUndoToast } from "./ArchiveUndoToast";
-import { FilePreviewScreen } from "./FilePreviewScreen";
-import { InstallScreen } from "./InstallScreen";
-import { PairScreen } from "./PairScreen";
+import { FilePreviewScreen, InstallScreen, PairScreen, SettingsScreen, ShareScreen } from "./lazy-screens";
 import { RoomAttentionNotice } from "./RoomAttentionNotice";
 import { RoomListScreen, roomTimeLabels } from "./RoomListScreen";
 import { RoomScreen } from "./RoomScreen";
-import { SettingsScreen } from "./SettingsScreen";
 import type { KeyboardSheetProps } from "./KeyboardSheets";
 
 /** The quick switcher and the shortcut list, loaded the first time one opens. */
@@ -75,6 +72,18 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
             <Spinner />
             <span>{t("remote.loading")}</span>
           </div>
+        </main>
+      </>
+    );
+  }
+
+  // What another app shared, before this phone is paired: the screen says why it cannot go anywhere yet.
+  if (pairing !== "paired" && location.route.name === "share") {
+    return (
+      <>
+        <IconSprite />
+        <main class="app-main">
+          <ShareScreen store={store} route={location.route} paired={false} />
         </main>
       </>
     );
@@ -155,6 +164,8 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
         ) : (
           <FilePreviewScreen store={store} roomId={route.roomId} path={route.path} />
         );
+      case "share":
+        return <ShareScreen store={store} route={route} paired />;
       case "pair":
       case "install":
       case "rooms":
@@ -170,10 +181,19 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
         return <SettingsScreen store={store} platform={platform} buildId={buildId} />;
       case "preview":
         return <FilePreviewScreen store={store} roomId={location.route.roomId} path={location.route.path} />;
+      case "share":
+        return <ShareScreen store={store} route={location.route} paired />;
       case "pair":
       case "install":
       case "rooms":
-        return <RoomListScreen store={store} platform={platform} onShowInstallGuide={showInstallGuide} />;
+        return (
+          <RoomListScreen
+            store={store}
+            platform={platform}
+            onShowInstallGuide={showInstallGuide}
+            openNewPickle={location.route.name === "rooms" && location.route.newPickle === true}
+          />
+        );
     }
   }
 }
@@ -270,6 +290,7 @@ function WideShell({
           onShowInstallGuide={onShowInstallGuide}
           selectedRoomId={selected}
           sidebar={route.name !== "rooms" && route.name !== "pair"}
+          openNewPickle={route.name === "rooms" && route.newPickle === true}
         />
       </nav>
       <main class="wide-main">{children}</main>

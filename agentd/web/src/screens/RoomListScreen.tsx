@@ -33,7 +33,7 @@ import {
   statusClass,
   statusLabelKey,
 } from "../ui/icons";
-import { NewPickleSheet } from "./NewPickleSheet";
+import { NewPickleSheet } from "./lazy-screens";
 import { PushPromptCard } from "./PushPromptCard";
 import { AlarmStrip } from "./AlarmStrip";
 import { memo } from "../ui/memo";
@@ -45,6 +45,7 @@ export function RoomListScreen({
   onShowInstallGuide,
   selectedRoomId,
   sidebar = false,
+  openNewPickle = false,
 }: {
   store: AppStore;
   platform: PlatformFacts;
@@ -53,9 +54,17 @@ export function RoomListScreen({
   selectedRoomId?: string;
   /** Rendered as the wide layout's list column next to another page. */
   sidebar?: boolean;
+  /** `/?new=pickle`, the Home Screen shortcut: the New Pickle sheet opens over the list. */
+  openNewPickle?: boolean;
 }): JSX.Element {
   const archiveOpen = useSignal(false);
   const sheetOpen = useSignal(false);
+  useEffect(() => {
+    if (!openNewPickle) return;
+    // The list's own address first, so a reload or the back after closing the sheet does not open it again.
+    navigate({ name: "rooms" }, { replace: true });
+    sheetOpen.value = true;
+  }, [openNewPickle]);
   // Relative times ("3분 전") go stale while the list sits open; one tick a minute keeps them honest.
   const now = useSignal(new Date());
   useEffect(() => {

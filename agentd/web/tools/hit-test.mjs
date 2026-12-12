@@ -64,6 +64,9 @@ const PAGES = [
   // The tool history sheet: its rows, then one call with its file link and the copy buttons of its input and output.
   { url: "/room/s-release?demo=1", click: ".activity-head", wait: 400, scope: ".tool-sheet .sheet-panel" },
   { url: "/room/s-release?demo=1", click: [".activity-head", ".tool-sheet .tool-row"], wait: 400, scope: ".tool-sheet .sheet-panel" },
+  // What another app shared: the rooms to pick and cancel; and the attach menu a touch screen opens.
+  { url: "/share?id=demo-share&demo=1&state=share", wait: 500 },
+  { url: "/room/s-archive?demo=1", touch: true, click: ".toolbar-icon[aria-haspopup]", wait: 400, scope: ".attach-menu" },
 ];
 
 const MIME = {

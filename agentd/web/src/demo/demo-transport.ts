@@ -73,6 +73,8 @@ export interface DemoControl {
   /** Sends from now on wait for `settleSends`. */
   holdSends(): void;
   settleSends(ok: boolean): void;
+  /** Sends (`session.send`, `main.send`) the phone made so far: a share fills a composer and must not add one. */
+  sendsMade(): number;
 }
 
 /** The Pickle the `attention` scenario turns to "waiting for your answer". */
@@ -125,6 +127,7 @@ export class DemoTransport implements Transport {
     holdSends: () => {
       this.sendsHeld = true;
     },
+    sendsMade: () => this.sendCount,
     settleSends: (ok) => {
       this.sendsHeld = false;
       for (const { commandId, command } of this.heldSends.splice(0)) {
@@ -134,6 +137,7 @@ export class DemoTransport implements Transport {
     },
   };
   private readonly muted = new Set<string>();
+  private sendCount = 0;
 
   /** The New Pickle sheet's folders; pinning moves one between the lists, as the Host does. */
   private folders: RemoteFolders = demoFolders;
@@ -203,6 +207,7 @@ export class DemoTransport implements Transport {
         this.later(() => this.sendRoomState(message.roomId), 0);
         break;
       case "command":
+        if (message.command.type === "session.send" || message.command.type === "main.send") this.sendCount += 1;
         if (this.sendsHeld && (message.command.type === "session.send" || message.command.type === "main.send")) {
           this.heldSends.push({ commandId: message.commandId, command: message.command });
           break;

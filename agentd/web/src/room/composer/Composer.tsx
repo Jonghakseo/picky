@@ -15,7 +15,12 @@ import type { RemoteCommand, RemoteDictationAvailability } from "../../../../src
 import { formatBytes } from "../../app/format";
 import { currentPlatform } from "../../app/platform";
 import type { RoomActions } from "../contract";
-import { ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
+import { ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, Photo, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
+import { CameraIcon, DocumentIcon } from "../../ui/icons";
+import { useDialog } from "../../ui/use-dialog";
+import { TransportError } from "../../app/transport";
+import type { AttachChoice, AttachmentFailure } from "../policy/attachment";
+import { ANY_ATTACHMENT_ACCEPT, FILE_ACCEPT, attachChoices, isImageFile, tooLargeToSend, uploadFailure } from "../policy/attachment";
 import { t } from "../i18n";
 import type { QueueEdit } from "../MessageList";
 import type { AutocompleteItem } from "../policy/autocomplete";
@@ -36,6 +41,7 @@ import {
   submitStatus,
 } from "../policy/composer";
 import { pastedImageFiles, pastedImageName } from "../policy/composer-extras";
+import { stopInsideMenu } from "./sheet-anchor";
 import { showsPendingBubble, type PendingImage } from "../policy/pending-send";
 import { browserImageCodec, prepareUploadImage } from "../policy/upload-image";
 import type { HistoryPosition } from "../policy/history";
@@ -49,7 +55,7 @@ import { stopChoiceForSession } from "../policy/stop";
 import { locale } from "../i18n";
 import type { RuntimeOptionsState } from "./SettingsSheet";
 import { SettingsSheet, parseRuntimeOptions } from "./SettingsSheet";
-import { SendTimingMenu } from "./SendTimingMenu";
+import { SendTimingMenu } from "../lazy-sheets";
 import { StopChoiceSheet } from "./StopChoiceSheet";
 import { useAutocomplete } from "./useAutocomplete";
 import { useDictation } from "./useDictation";
@@ -60,10 +66,11 @@ export interface Attachment {
   key: string;
   name: string;
   uploadId?: string;
-  previewUrl: string;
+  /** The chip's picture; none for a PDF or a text file, which shows a document mark. */
+  previewUrl?: string;
   /** Bytes sent: the shrunk copy's size when the phone made one (`policy/upload-image.ts`). */
   size?: number;
-  failed?: boolean;
+  failed?: AttachmentFailure;
 }
 
 export interface ComposerProps {
@@ -111,6 +118,9 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   const [runtime, setRuntime] = useState<RuntimeOptionsState>({ status: "loading" });
   const [stopSheet, setStopSheet] = useState<Exclude<StopChoice, "immediate"> | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  const cameraInput = useRef<HTMLInputElement | null>(null);
+  const photosInput = useRef<HTMLInputElement | null>(null);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const editor = useRef<HTMLTextAreaElement | null>(null);
   const [caret, setCaret] = useState<number | undefined>(undefined);
   const slashWord = isMain ? null : slashQuery(draft, caret ?? draft.length);
@@ -125,6 +135,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     query: actions.query,
   });
   const pointerKeyboard = useHardwareKeyboard();
+  // The paperclip's choices (policy/attachment.ts): a menu on an Android phone, one picker on a computer and on iOS.
+  const attachMenu = attachChoices({ touchScreen: !pointerKeyboard, ios: currentPlatform().ios });
   // An arrow key proves a hardware keyboard even where the pointer is a finger
   // (an iPad with a keyboard case), so Return then takes the selected row.
   const [keyboardSeen, setKeyboardSeen] = useState(false);
@@ -302,7 +314,9 @@ function ComposerBody(props: ComposerProps): JSX.Element {
           const command: RemoteCommand = isMain
             ? { type: "main.send", text, uploadIds: uploadIds.length > 0 ? uploadIds : undefined }
             : { type: "session.send", sessionId, text, kind, uploadIds: uploadIds.length > 0 ? uploadIds : undefined };
-          const images = attachments.filter((item) => item.uploadId).map((item) => ({ name: item.name, previewUrl: item.previewUrl }));
+          const images: PendingImage[] = attachments
+            .filter((item) => item.uploadId)
+            .map((item) => (item.previewUrl ? { name: item.name, previewUrl: item.previewUrl } : { name: item.name }));
           // The bubble shows the moment the text leaves, not when the Mac's copy of it comes back.
           const pendingId = showsPendingBubble(text, images.length, isMain) ? props.onSendStart?.(text, images) : undefined;
           const snapshot = { command, draft, attachments, pendingId };
@@ -337,7 +351,12 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   async function attach(files: ArrayLike<{ file: File; name: string }>): Promise<void> {
     for (const { file, name } of Array.from(files)) {
       const key = `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const previewUrl = URL.createObjectURL(file);
+      const previewUrl = isImageFile(file) ? URL.createObjectURL(file) : undefined;
+      // A size the gateway refuses for sure is not sent at all.
+      if (tooLargeToSend(file)) {
+        setAttachments((list) => [...list, { key, name, previewUrl, size: file.size, failed: "tooLarge" }]);
+        continue;
+      }
       setAttachments((list) => [...list, { key, name, previewUrl }]);
       try {
         // A large camera photo goes as a smaller JPEG; anything else, or a failure, as it is.
@@ -347,11 +366,37 @@ function ComposerBody(props: ComposerProps): JSX.Element {
         setAttachments((list) =>
           list.map((item) => (item.key === key ? { ...item, uploadId: response.uploadId } : item)),
         );
-      } catch {
-        setAttachments((list) => list.map((item) => (item.key === key ? { ...item, failed: true } : item)));
+      } catch (error) {
+        const failed = uploadFailure(error instanceof TransportError ? error.status : undefined);
+        setAttachments((list) => list.map((item) => (item.key === key ? { ...item, failed } : item)));
       }
     }
   }
+
+  // Files another app shared to this room (screens/ShareScreen.tsx) become chips once the composer is here. Not sent.
+  useEffect(() => {
+    const shared = actions.takeSharedFiles?.() ?? [];
+    if (shared.length > 0) void attach(shared.map((file) => ({ file, name: file.name })));
+    // Once per composer (one per room).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** The paperclip: a computer or an iPhone opens its one picker; an Android phone asks camera, photos or files first. */
+  function openAttach(): void {
+    if (attachMenu === null) fileInput.current?.click();
+    else setAttachMenuOpen(true);
+  }
+
+  function pickAttach(choice: AttachChoice): void {
+    setAttachMenuOpen(false);
+    const input = choice === "camera" ? cameraInput : choice === "photos" ? photosInput : fileInput;
+    input.current?.click();
+  }
+
+  const onPicked = (event: JSX.TargetedEvent<HTMLInputElement>): void => {
+    void attach(Array.from(event.currentTarget.files ?? []).map((file) => ({ file, name: file.name })));
+    event.currentTarget.value = "";
+  };
 
   /** Asks the daemon for the model list. A list already loaded stays on screen if a reload fails. */
   async function loadRuntimeOptions(): Promise<void> {
@@ -436,9 +481,9 @@ function ComposerBody(props: ComposerProps): JSX.Element {
           {attachments.length > 0 ? (
             <div class="composer-attachments">
               {attachments.map((item) => (
-                <div class={`attachment-chip${item.failed ? " is-failed" : ""}`} key={item.key}>
+                <div class={`attachment-chip${item.failed ? " is-failed" : ""}${item.previewUrl ? "" : " is-file"}`} key={item.key}>
                   <span class="attachment-thumb">
-                    <img src={item.previewUrl} alt="" decoding="async" />
+                    {item.previewUrl ? <img src={item.previewUrl} alt="" decoding="async" /> : <DocumentIcon size={16} />}
                   </span>
                   <span class="attachment-name">{item.name}</span>
                   {item.size !== undefined ? <span class="attachment-size">{formatBytes(item.size, locale())}</span> : null}
@@ -537,24 +582,25 @@ function ComposerBody(props: ComposerProps): JSX.Element {
                 class="toolbar-icon"
                 type="button"
                 aria-label={t("hud.composer.attachment.accessibilityLabel")}
-                onClick={() => fileInput.current?.click()}
+                aria-haspopup={attachMenu === null ? undefined : "menu"}
+                onClick={openAttach}
               >
                 <Paperclip />
               </button>
-              {/* The paperclip button is the control; this input only opens the picker. */}
+              {/* The paperclip button and its menu are the controls; these inputs only open the pickers. The one picker
+                  (a computer, iOS) takes images and files together; with the menu "Files" takes the files and the other two images. */}
               <input
                 ref={fileInput}
                 class="sr-only"
                 type="file"
                 tabIndex={-1}
                 aria-hidden="true"
-                accept="image/*"
+                accept={attachMenu === null ? ANY_ATTACHMENT_ACCEPT : FILE_ACCEPT}
                 multiple
-                onChange={(event: JSX.TargetedEvent<HTMLInputElement>) => {
-                  void attach(Array.from(event.currentTarget.files ?? []).map((file) => ({ file, name: file.name })));
-                  event.currentTarget.value = "";
-                }}
+                onChange={onPicked}
               />
+              <input ref={cameraInput} class="sr-only" type="file" tabIndex={-1} aria-hidden="true" accept="image/*" capture="environment" onChange={onPicked} />
+              <input ref={photosInput} class="sr-only" type="file" tabIndex={-1} aria-hidden="true" accept="image/*" multiple onChange={onPicked} />
               <button
                 class={`toolbar-icon${dictation.state.kind === "listening" ? " is-active" : ""}`}
                 type="button"
@@ -666,6 +712,9 @@ function ComposerBody(props: ComposerProps): JSX.Element {
       ) : null}
       {stopSheet ? (
         <StopChoiceSheet choice={stopSheet} onStop={(scope) => void abort(scope)} onDismiss={() => setStopSheet(null)} />
+      ) : null}
+      {attachMenuOpen && attachMenu ? (
+        <AttachMenu choices={attachMenu} onPick={pickAttach} onDismiss={() => setAttachMenuOpen(false)} />
       ) : null}
     </>
   );
@@ -909,6 +958,32 @@ function VoiceRow({
   );
 }
 
+/** The paperclip's menu on a touch screen: take a photo now, pick photos, or pick files. */
+function AttachMenu({ choices, onPick, onDismiss }: { choices: AttachChoice[]; onPick: (choice: AttachChoice) => void; onDismiss: () => void }): JSX.Element {
+  const menu = useDialog<HTMLDivElement>({ onDismiss });
+  const labels: Record<AttachChoice, string> = {
+    camera: t("remote.room.attach.camera"),
+    photos: t("remote.room.attach.photos"),
+    files: t("remote.room.attach.files"),
+  };
+  return (
+    <div class="sheet-backdrop" onClick={onDismiss}>
+      <div class="sheet-anchor is-leading" ref={menu} onClick={stopInsideMenu}>
+        <div class="send-timing-menu attach-menu" role="menu" aria-label={t("hud.composer.attachment.accessibilityLabel")}>
+          {choices.map((choice) => (
+            <button key={choice} class="send-timing-row attach-menu-row" type="button" role="menuitem" onClick={() => onPick(choice)}>
+              <span class="attach-menu-icon" aria-hidden="true">
+                {choice === "camera" ? <CameraIcon size={15} /> : choice === "photos" ? <Photo size={14} /> : <DocumentIcon size={15} />}
+              </span>
+              <span class="send-timing-row-title">{labels[choice]}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Why sending is blocked, or what the composer is editing right now. */
 function Note({
   edit,
@@ -923,8 +998,11 @@ function Note({
 }): JSX.Element | null {
   if (!online) return <div class="composer-note" role="status">{t("remote.room.composer.reconnecting")}</div>;
   if (!macConnected) return <div class="composer-note is-error" role="alert">{t("remote.room.composer.macOffline")}</div>;
-  if (attachments.some((item) => item.failed)) {
-    return <div class="composer-note is-error" role="alert">{t("remote.room.attachment.failed")}</div>;
+  const failed = attachments.find((item) => item.failed)?.failed;
+  if (failed) {
+    const key =
+      failed === "unsupported" ? "remote.room.attachment.unsupported" : failed === "tooLarge" ? "remote.room.attachment.tooLarge" : "remote.room.attachment.failed";
+    return <div class="composer-note is-error" role="alert">{t(key)}</div>;
   }
   if (attachments.some((item) => !item.uploadId)) {
     return <div class="composer-note" role="status">{t("remote.room.attachment.uploading")}</div>;

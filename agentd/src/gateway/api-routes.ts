@@ -35,7 +35,7 @@ import { checkSameOrigin, deviceCookie, deviceTokenOf, clearedDeviceCookie, isLo
 import { browserNameOf } from "./local-open.js";
 import { describeFile, PREVIEW_CONTENT_TYPES, sniffImageMime, MAX_PREVIEW_IMAGE_BYTES } from "./file-service.js";
 import { isAllowedPushEndpoint } from "./push/sender.js";
-import { UploadRejected } from "./uploads.js";
+import { UploadRejected, UploadTooLarge } from "./uploads.js";
 import { dataPath, ensureDirectory, randomId, writeFileAtomic } from "./storage.js";
 import { errorMessage, logGateway } from "./log.js";
 import { z } from "zod";
@@ -273,15 +273,16 @@ export class ApiRouter {
     if (!device) return;
     const body = await readRawBody(request, REMOTE_LIMITS.uploadBytes);
     if (!body) {
-      sendError(response, remoteError("tooLarge", "That image is too large to send."));
+      sendError(response, remoteError("tooLarge", "That file is too large to send."));
       return;
     }
     try {
-      const upload = await this.core.uploads.save(body, headerOf(request, "x-file-name"), headerOf(request, "content-type") ?? "");
+      const upload = await this.core.uploads.saveAttachment(body, headerOf(request, "x-file-name"));
       this.core.audit.record({ action: "upload", deviceId: device.id, uploadId: upload.uploadId, bytes: upload.size, mime: upload.mime });
       sendJson(response, 200, upload);
     } catch (error) {
-      if (error instanceof UploadRejected) sendError(response, remoteError("unsupported", error.message));
+      if (error instanceof UploadTooLarge) sendError(response, remoteError("tooLarge", error.message));
+      else if (error instanceof UploadRejected) sendError(response, remoteError("unsupported", error.message));
       else throw error;
     }
   }

@@ -395,3 +395,67 @@
   font: var(--hud-type-body-compact-semibold);
   color: var(--ds-color-accent-text);
 }
+
+/* ---- share from another app (ShareScreen.tsx) ------------------------------ */
+.share-cancel {
+  margin-inline-start: auto;
+}
+
+.share-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  margin: var(--ds-space-3);
+  padding: var(--ds-space-3);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-color-surface2);
+}
+
+.share-text {
+  margin: 0;
+  font: var(--hud-type-body-compact);
+  color: var(--ds-color-text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.share-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share-help {
+  margin: 0 var(--ds-space-3) var(--ds-space-1);
+}
+
+.share-help,
+.share-skipped {
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+}
+
+.share-skipped {
+  margin: 0;
+}
+
+.share-reason {
+  margin: 0 var(--ds-space-3) var(--ds-space-2);
+}
+
+.share-rooms {
+  margin: var(--ds-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share-room:disabled {
+  opacity: 0.5;
+}

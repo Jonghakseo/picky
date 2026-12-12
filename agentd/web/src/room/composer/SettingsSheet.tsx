@@ -8,7 +8,7 @@ import type { JSX } from "preact";
 
 import type { ThinkingLevel } from "../../../../src/protocol";
 import { ChevronRight } from "../icons";
-import { useDialog } from "../../ui/use-dialog";
+import { useBackLayer, useDialog } from "../../ui/use-dialog";
 import { t } from "../i18n";
 import { fastModeToggleDecision, filterModels, readFastModeAcknowledged, rememberFastModeAcknowledged } from "../policy/composer-extras";
 import { stopInsideMenu } from "./sheet-anchor";
@@ -95,6 +95,8 @@ export function SettingsSheet(props: SettingsSheetProps): JSX.Element {
   const [page, setPage] = useState<Page>("root");
   // Esc on a sub-page goes back to the settings list first, like the HUD menu.
   const dialog = useDialog<HTMLDivElement>({ onDismiss: () => (page === "root" ? props.onDismiss() : setPage("root")) });
+  // A sub-page is a step of its own for the phone's back, as Esc is.
+  useBackLayer(page !== "root", () => setPage("root"));
   // A page change unmounts the focused row; start the new page at its first control.
   const firstRender = useRef(true);
   useEffect(() => {

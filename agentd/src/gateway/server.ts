@@ -9,7 +9,7 @@ import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
-import { REMOTE_LIMITS } from "../remote/constants.js";
+import { REMOTE_LIMITS, SHARE_TARGET_PATH } from "../remote/constants.js";
 import { ApiRouter } from "./api-routes.js";
 import { ClientConnection } from "./client-connection.js";
 import { hashDeviceToken } from "./device-store.js";
@@ -127,6 +127,14 @@ export class GatewayServer {
       }
       if (facts.path.startsWith("/api/")) {
         await this.api.handle(request, response, facts);
+        return;
+      }
+      if (facts.method === "POST" && facts.path === SHARE_TARGET_PATH) {
+        // A share that arrived before the service worker took over: what was shared is not kept here (it never leaves
+        // the phone otherwise), so the app opens and says to share again.
+        request.resume();
+        response.writeHead(303, { Location: "/share?missed=1", "Cache-Control": "no-store" });
+        response.end();
         return;
       }
       if (facts.method !== "GET" && facts.method !== "HEAD") {

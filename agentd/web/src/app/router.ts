@@ -1,19 +1,22 @@
 /**
  * Routes: `/` room list, `/room/<id>` conversation, `/settings`, `/pair`,
  * `/install` for the Home Screen guide (from the room list's notification card on
- * iOS Safari), and `/preview?room=<id>&path=<path>` for the read-only file preview.
+ * iOS Safari), `/preview?room=<id>&path=<path>` for the read-only file preview, and `/share?id=<id>` for what another
+ * app shared (share-target.ts; `missed=1` or `failed=1` when nothing could be kept). `/?new=pickle` is the room list with
+ * the New Pickle sheet open (the Home Screen shortcut).
  * `#pair=<code>` on any route opens pairing with the code filled, which is what
  * the Mac QR encodes (`<publicUrl>/#pair=<code>`).
  */
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
 
 export type Route =
-  | { name: "rooms" }
+  | { name: "rooms"; newPickle?: true }
   | { name: "room"; roomId: string }
   | { name: "settings" }
   | { name: "pair" }
   | { name: "install" }
-  | { name: "preview"; roomId: string; path: string };
+  | { name: "preview"; roomId: string; path: string }
+  | { name: "share"; id?: string; problem?: "missed" | "failed" };
 
 export interface ParsedLocation {
   route: Route;
@@ -36,11 +39,17 @@ function parseRoute(pathname: string, params: URLSearchParams): Route {
   if (first === "settings") return { name: "settings" };
   if (first === "pair") return { name: "pair" };
   if (first === "install") return { name: "install" };
+  if (first === "share") {
+    const id = params.get("id") ?? "";
+    if (id) return { name: "share", id };
+    return { name: "share", problem: params.get("missed") === "1" ? "missed" : "failed" };
+  }
   if (first === "preview") {
     const path = params.get("path") ?? "";
     const roomId = params.get("room") ?? MAIN_ROOM_ID;
     if (path) return { name: "preview", roomId, path };
   }
+  if (segments.length === 0 && params.get("new") === "pickle") return { name: "rooms", newPickle: true };
   return { name: "rooms" };
 }
 
@@ -55,7 +64,7 @@ function decodeSegment(segment: string): string {
 export function routeHref(route: Route): string {
   switch (route.name) {
     case "rooms":
-      return "/";
+      return route.newPickle ? "/?new=pickle" : "/";
     case "room":
       return `/room/${encodeURIComponent(route.roomId)}`;
     case "settings":
@@ -66,6 +75,8 @@ export function routeHref(route: Route): string {
       return "/install";
     case "preview":
       return `/preview?room=${encodeURIComponent(route.roomId)}&path=${encodeURIComponent(route.path)}`;
+    case "share":
+      return route.id ? `/share?id=${encodeURIComponent(route.id)}` : `/share?${route.problem === "missed" ? "missed" : "failed"}=1`;
   }
 }
 

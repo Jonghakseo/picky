@@ -9,6 +9,7 @@
  * time it was received, which a cached response could not be.
  */
 import { answerNavigation } from "./sw-navigate";
+import { isShareTargetPost, pruneShares, readSharedForm, saveShare, shareScreenUrl } from "./share-target";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -21,12 +22,18 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("picky-shell-") && key !== CACHE).map((key) => caches.delete(key))))
-      .then(() => self.clients.claim()),
+      .then(() => self.clients.claim())
+      .then(() => pruneShares(caches, Date.now()).catch(() => undefined)),
   );
 });
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
+  // Another app shared something (manifest `share_target`): kept on this device, never sent to the gateway.
+  if (isShareTargetPost(request.method, request.url, self.location.origin)) {
+    event.respondWith(receiveShare(request));
+    return;
+  }
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
@@ -43,6 +50,21 @@ self.addEventListener("fetch", (event) => {
     caches.match(request).then((cached) => cached ?? fetch(request)),
   );
 });
+
+/** Keeps what was shared and opens the share screen, which asks which room's composer gets it. */
+async function receiveShare(request: Request): Promise<Response> {
+  let id: string | undefined;
+  try {
+    const now = Date.now();
+    await pruneShares(caches, now).catch(() => undefined);
+    const shared = readSharedForm(await request.formData());
+    id = crypto.randomUUID();
+    await saveShare(caches, id, shared, now);
+  } catch {
+    id = undefined;
+  }
+  return Response.redirect(new URL(shareScreenUrl(id), self.location.origin).href, 303);
+}
 
 interface PushPayload {
   title: string;

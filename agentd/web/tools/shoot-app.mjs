@@ -200,6 +200,15 @@ const SHOTS = [
   // On a touch screen the code block's bar is the copy button's 44pt target; the code below it is not.
   { name: "room-code-block-touch", url: "/room/s-archive?demo=1", touch: true, steps: [{ wait: 300 }, { scrollTo: ".md pre" }] },
   { name: "room-mermaid-fallback", url: "/room/s-i18n?demo=1", steps: [{ wait: 600 }] },
+  // Android: what another app shared, the room picker, an unpaired phone, and the room it lands in (text and chips, unsent).
+  { name: "share-screen", url: "/share?id=demo-share&demo=1&state=share", steps: [{ wait: 600 }] },
+  { name: "share-unpaired", url: "/share?id=demo-share&demo=1&state=shareUnpaired", steps: [{ wait: 600 }] },
+  { name: "share-placed", url: "/share?id=demo-share&demo=1&state=share", steps: [{ wait: 600 }, { click: ".share-room" }, { wait: 900 }] },
+  // The paperclip's menu on a touch screen: take a photo, photos, files.
+  { name: "room-attach-menu", url: "/room/s-archive?demo=1", touch: true, steps: [{ wait: 300 }, { click: ".toolbar-icon[aria-haspopup]" }, { wait: 400 }] },
+  // A reply opened as a report, with Share beside Copy where the browser can share.
+  { name: "room-report-sheet", url: "/room/s-archive?demo=1", steps: [{ wait: 300 }, { click: ".open-report" }, { wait: 600 }] },
+  { name: "room-agent-actions", url: "/room/s-release?demo=1", steps: [{ wait: 300 }, { click: ".bubble--agent" }, { wait: 300 }] },
   { name: "room-list-push-prompt", url: "/?demo=1&state=pushPrompt" },
   { name: "room-list-install-prompt", url: "/?demo=1&state=ios" },
   // Layout sizes (app/layout.ts): a phone turned sideways keeps one column; an unfolded

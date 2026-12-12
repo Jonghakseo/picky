@@ -45,5 +45,10 @@
   "remote.room.tasks.stop.accessibility": { "ko": "%@ 중지", "en": "Stop %@" },
   "remote.room.tasks.resume.accessibility": { "ko": "%@ 이어가기", "en": "Continue %@" },
   "remote.room.delegation.title": { "ko": "피클로 맡길까요?", "en": "Hand this to a Pickle?" },
-  "remote.room.delegation.pickleFailed": { "ko": "피클을 만들지 못했어요", "en": "Couldn't create the Pickle" }
+  "remote.room.delegation.pickleFailed": { "ko": "피클을 만들지 못했어요", "en": "Couldn't create the Pickle" },
+  "remote.room.attach.camera": { "ko": "사진 찍기", "en": "Take Photo" },
+  "remote.room.attach.photos": { "ko": "사진 보관함", "en": "Photo Library" },
+  "remote.room.attach.files": { "ko": "파일", "en": "Files" },
+  "remote.room.attachment.unsupported": { "ko": "사진, PDF, 텍스트 파일만 보낼 수 있어요", "en": "Only photos, PDFs, and text files can be sent" },
+  "remote.room.attachment.tooLarge": { "ko": "파일이 너무 커요. 사진과 PDF는 20MB, 텍스트 파일은 5MB까지 보낼 수 있어요", "en": "This file is too large. Photos and PDFs can be up to 20 MB, text files up to 5 MB" }
 }

@@ -84,6 +84,12 @@ class MarkdownLinks(RepoFixture):
         errors = check.broken_markdown_links(self.files(), self.root)
         self.assertEqual(errors, ["ARCHITECTURE.md:1: links to docs/build.md#build-test-package, but docs/build.md has no heading #build-test-package."])
 
+    def test_an_anchor_to_a_heading_with_inline_code_uses_the_code_text(self):
+        self.write("docs/coupling.md", "# Coupling\n\n### Hot path: `src/runtime/pi-sdk-runtime.ts`\n")
+        self.write("AGENTS.md", "[right](docs/coupling.md#hot-path-srcruntimepi-sdk-runtimets) [wrong](docs/coupling.md#hot-path)\n")
+        errors = check.broken_markdown_links(self.files(), self.root)
+        self.assertEqual(errors, ["AGENTS.md:1: links to docs/coupling.md#hot-path, but docs/coupling.md has no heading #hot-path."])
+
     def test_external_links_reference_links_folders_and_code_examples_pass(self):
         self.write("tools/x/run.sh", "echo\n")
         self.write("docs/a.md", "\n".join([

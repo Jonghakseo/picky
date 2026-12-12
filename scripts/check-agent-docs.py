@@ -142,21 +142,22 @@ def github_slug(heading: str) -> str:
     return text.replace(" ", "-")
 
 
-def markdown_lines(text: str):
-    """Yield (line number, line) outside fenced code blocks, with inline code removed."""
+def markdown_lines(text: str, keep_inline_code: bool = False):
+    """Yield (line number, line) outside fenced code blocks. Inline code is removed unless asked to keep it."""
     in_fence = False
     for line_no, line in enumerate(text.splitlines(), start=1):
         if FENCE.match(line):
             in_fence = not in_fence
             continue
         if not in_fence:
-            yield line_no, re.sub(r"`[^`]*`", "", line)
+            yield line_no, line if keep_inline_code else re.sub(r"`[^`]*`", "", line)
 
 
 def heading_anchors(text: str) -> set[str]:
     anchors: set[str] = set()
     counts: dict[str, int] = {}
-    for _, line in markdown_lines(text):
+    # Headings keep their inline code: GitHub builds the slug from the text inside the backticks.
+    for _, line in markdown_lines(text, keep_inline_code=True):
         match = HEADING.match(line)
         if not match:
             continue

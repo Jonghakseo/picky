@@ -6,6 +6,7 @@
 import type { RemotePushSubscription } from "../../../src/remote/protocol";
 import { decodeVapidKey, permissionOutcome, pushAvailability, pushBlockedKey, type PushAvailability, type PushEnvironment } from "./push-policy";
 import type { PlatformFacts } from "./platform";
+import { rememberPushPromptDismissed } from "./push-prompt";
 import type { Transport } from "./transport";
 
 export function readPushEnvironment(platform: PlatformFacts, vapidKey: string | undefined): PushEnvironment {
@@ -61,16 +62,19 @@ export async function enablePush(transport: Transport, vapidKey: string): Promis
 
 /**
  * "Turn on", from settings and from the room list's card alike: asks for the permission, subscribes,
- * and names the copy to show when that did not happen.
+ * and names the copy to show when that did not happen. Once it worked, the card's one offer is
+ * spent: turning notifications off later in settings does not bring the card back.
  */
 export async function turnOnPush(
   transport: Transport,
   vapidKey: string | undefined,
   ios: boolean,
+  deps: { enable?: typeof enablePush; storage?: Pick<Storage, "getItem" | "setItem"> } = {},
 ): Promise<{ enabled: boolean; messageKey?: string }> {
-  const result = await enablePush(transport, vapidKey ?? "");
+  const result = await (deps.enable ?? enablePush)(transport, vapidKey ?? "");
   switch (result) {
     case "enabled":
+      rememberPushPromptDismissed(deps.storage ?? globalThis.localStorage);
       return { enabled: true };
     case "denied":
       return { enabled: false, messageKey: pushBlockedKey("denied", ios) };

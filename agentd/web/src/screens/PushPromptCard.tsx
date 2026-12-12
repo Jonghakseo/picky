@@ -24,7 +24,9 @@ export function PushPromptCard({
   onShowInstallGuide: () => void;
 }): JSX.Element | null {
   const subscribed = store.pushSubscribed;
-  const dismissed = useSignal(readPushPromptDismissed(globalThis.localStorage));
+  // Set here by "Later"; read from storage on every draw too, because turning notifications on in
+  // settings spends the offer while this card stays mounted beside it in the wide layout.
+  const dismissed = useSignal(false);
   const busy = useSignal(false);
   const message = useSignal<string | undefined>(undefined);
 
@@ -35,7 +37,7 @@ export function PushPromptCard({
   const prompt = pushPrompt({
     environment: readPushEnvironment(platform, store.vapidPublicKey.value),
     subscribed: subscribed.value,
-    dismissed: dismissed.value,
+    dismissed: dismissed.value || readPushPromptDismissed(globalThis.localStorage),
   });
   if (prompt === "hidden") return null;
 

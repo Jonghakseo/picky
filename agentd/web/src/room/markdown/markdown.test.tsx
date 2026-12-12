@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ComponentChildren, VNode } from "preact";
 
 import { writeClipboard } from "../copy";
-import { CodeBlock } from "./CodeBlock";
+import { CodeBlock, CodeBlockView } from "./CodeBlock";
 import { Markdown, isMermaidFence } from "./Markdown";
-import { MermaidBlock, MermaidDiagram } from "./MermaidBlock";
+import { MermaidBlock, MermaidDiagram, MermaidFallback } from "./MermaidBlock";
 import { layoutMermaid } from "./mermaid-layout";
 
 /** Flattens a rendered tree into the VNodes and the strings it contains. */
@@ -51,6 +51,21 @@ describe("markdown rendering", () => {
   });
 });
 
+/** The first element in a rendered tree that matches. */
+function findElement(node: ComponentChildren, match: (vnode: VNode) => boolean): VNode | undefined {
+  if (node === null || node === undefined || typeof node !== "object") return undefined;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findElement(child, match);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  const vnode = node as VNode<{ children?: ComponentChildren }>;
+  if (match(vnode)) return vnode;
+  return findElement(vnode.props?.children, match);
+}
+
 describe("code blocks", () => {
   /** The props of every code block in the rendered tree, in order. */
   function codeBlocks(text: string): Array<{ text: string; lang?: string }> {
@@ -78,6 +93,29 @@ describe("code blocks", () => {
     const written: string[] = [];
     expect(await writeClipboard("pnpm test", { writeText: async (text: string) => void written.push(text) })).toBe(true);
     expect(written).toEqual(["pnpm test"]);
+  });
+
+  it("puts this block's text on the clipboard when its button is pressed", async () => {
+    const written: string[] = [];
+    const clipboard = { writeText: async (text: string) => void written.push(text) };
+    const view = CodeBlockView({ text: "pnpm test", lang: "sh", copied: false, onCopy: (text) => void writeClipboard(text, clipboard) });
+    const button = findElement(view, (vnode) => vnode.type === "button");
+    let stopped = false;
+    (button?.props as unknown as { onClick: (event: { stopPropagation(): void }) => void }).onClick({ stopPropagation: () => (stopped = true) });
+    await Promise.resolve();
+    expect(written).toEqual(["pnpm test"]);
+    // A tap on the button is not also a tap on the bubble around it.
+    expect(stopped).toBe(true);
+  });
+
+  it("shows a diagram it cannot draw as a framed code block with the same copy button", () => {
+    const fallback = MermaidFallback({ source: "pie\n  \"a\": 1" });
+    expect(fallback.type).toBe(CodeBlock);
+    const props = fallback.props as { text: string; lang?: string };
+    expect(props.text).toBe("pie\n  \"a\": 1");
+    const view = CodeBlockView({ ...props, copied: false, onCopy: () => {} });
+    expect((view.props as { class?: string }).class).toBe("md-code");
+    expect(findElement(view, (vnode) => vnode.type === "pre")).toBeDefined();
   });
 
   it("reports a refused or missing clipboard instead of claiming it copied", async () => {

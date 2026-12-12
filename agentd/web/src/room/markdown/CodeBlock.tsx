@@ -8,8 +8,19 @@ import type { JSX } from "preact";
 import { useCopyFeedback } from "../copy";
 import { t } from "../i18n";
 
-export function CodeBlock({ text, lang }: { text: string; lang?: string | undefined }): JSX.Element {
+export interface CodeBlockProps {
+  text: string;
+  /** The fence's info string; its first word is shown as the language. */
+  lang?: string | undefined;
+}
+
+export function CodeBlock({ text, lang }: CodeBlockProps): JSX.Element {
   const { copied, copy } = useCopyFeedback();
+  return <CodeBlockView text={text} lang={lang} copied={copied} onCopy={copy} />;
+}
+
+/** The block as drawn; the button hands this block's own text to `onCopy`. */
+export function CodeBlockView({ text, lang, copied, onCopy }: CodeBlockProps & { copied: boolean; onCopy: (text: string) => void }): JSX.Element {
   const language = lang?.trim().split(/\s+/)[0] ?? "";
   return (
     <div class="md-code">
@@ -22,7 +33,7 @@ export function CodeBlock({ text, lang }: { text: string; lang?: string | undefi
           onClick={(event: MouseEvent) => {
             // Inside a bubble, a tap also opens the bubble's own actions.
             event.stopPropagation();
-            copy(text);
+            onCopy(text);
           }}
         >
           {copied ? t("hud.report.copied") : t("hud.report.copy")}

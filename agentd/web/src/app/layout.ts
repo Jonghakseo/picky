@@ -27,6 +27,11 @@ export const WIDE_MIN_WIDTH = 700;
  * height, and an unfolded Fold would fall back to one column, remounting the
  * room, every time a field takes focus. A laptop window kept short still splits,
  * as a desktop messenger does.
+ *
+ * Only where the main pointer is a finger. A computer (`pointer: fine`: a mouse
+ * or trackpad) skips it and goes by the window alone: a 1280x800 screen at
+ * 150% scaling reports a 533px short side, and the window should still split.
+ * A window moved to another display is not measured again until it resizes.
  */
 export const WIDE_MIN_SCREEN_SHORT_SIDE = 600;
 
@@ -36,15 +41,23 @@ export interface LayoutFacts {
   /** `screen.width` and `screen.height` in CSS px; iOS reports them for portrait in either orientation. */
   screenWidth: number;
   screenHeight: number;
+  /** `(pointer: fine)`: the main pointer is a mouse or trackpad, not a finger. */
+  finePointer: boolean;
 }
 
 export function isWideLayout(facts: LayoutFacts): boolean {
-  return facts.viewportWidth >= WIDE_MIN_WIDTH && Math.min(facts.screenWidth, facts.screenHeight) >= WIDE_MIN_SCREEN_SHORT_SIDE;
+  if (facts.viewportWidth < WIDE_MIN_WIDTH) return false;
+  return facts.finePointer || Math.min(facts.screenWidth, facts.screenHeight) >= WIDE_MIN_SCREEN_SHORT_SIDE;
 }
 
 function readLayoutFacts(): LayoutFacts | undefined {
   if (typeof globalThis.innerWidth !== "number" || !globalThis.screen) return undefined;
-  return { viewportWidth: globalThis.innerWidth, screenWidth: globalThis.screen.width, screenHeight: globalThis.screen.height };
+  return {
+    viewportWidth: globalThis.innerWidth,
+    screenWidth: globalThis.screen.width,
+    screenHeight: globalThis.screen.height,
+    finePointer: globalThis.matchMedia?.("(pointer: fine)").matches ?? false,
+  };
 }
 
 function currentWide(): boolean {

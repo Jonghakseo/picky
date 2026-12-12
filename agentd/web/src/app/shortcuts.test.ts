@@ -11,8 +11,8 @@ const key = (key: string, modifiers: Partial<ShortcutKey> = {}): ShortcutKey => 
   isComposing: false,
   ...modifiers,
 });
-const mac: ShortcutContext = { apple: true, typing: false, dialogOpen: false };
-const windows: ShortcutContext = { apple: false, typing: false, dialogOpen: false };
+const mac: ShortcutContext = { apple: true, typing: false, dialogOpen: false, singleKeys: true };
+const windows: ShortcutContext = { apple: false, typing: false, dialogOpen: false, singleKeys: true };
 
 describe("wide layout shortcuts", () => {
   it("opens the quick switcher with ⌘K on Apple systems and Ctrl+K elsewhere, from a field too", () => {
@@ -20,8 +20,18 @@ describe("wide layout shortcuts", () => {
     expect(shortcutFor(key("K", { metaKey: true }), { ...mac, typing: true })).toBe("quickSwitch");
     expect(shortcutFor(key("k", { ctrlKey: true }), windows)).toBe("quickSwitch");
     expect(shortcutFor(key("k", { ctrlKey: true }), { ...windows, typing: true })).toBe("quickSwitch");
-    // A Korean input source may report the Hangul letter on the K key.
+  });
+
+  it("reads K as the layout types it, and the physical K key only for a non-Latin letter", () => {
+    // A Korean input source reports the Hangul letter on the K key.
     expect(shortcutFor(key("ㅏ", { metaKey: true, code: "KeyK" }), mac)).toBe("quickSwitch");
+    expect(shortcutFor(key("ㅏ", { ctrlKey: true, code: "KeyK" }), windows)).toBe("quickSwitch");
+    // Colemak types `e` on that key and Dvorak `t`: Ctrl+E and Ctrl+T stay the browser's.
+    expect(shortcutFor(key("e", { ctrlKey: true, code: "KeyK" }), windows)).toBeNull();
+    expect(shortcutFor(key("e", { metaKey: true, code: "KeyK" }), mac)).toBeNull();
+    expect(shortcutFor(key("t", { ctrlKey: true, code: "KeyK" }), windows)).toBeNull();
+    // Dvorak's K is on another key; the letter decides.
+    expect(shortcutFor(key("k", { ctrlKey: true, code: "KeyV" }), windows)).toBe("quickSwitch");
   });
 
   it("leaves Ctrl+K to a Mac text field and ⌘K-like chords with more modifiers to the browser", () => {
@@ -50,6 +60,14 @@ describe("wide layout shortcuts", () => {
     expect(shortcutFor(key("?", { shiftKey: true }), { ...mac, typing: true })).toBeNull();
     expect(shortcutFor(key("/", { metaKey: true }), mac)).toBeNull();
     expect(shortcutFor(key("/", { ctrlKey: true }), windows)).toBeNull();
+  });
+
+  it("leaves / and ? alone when single-key shortcuts are off, and keeps the chords", () => {
+    const off = { ...mac, singleKeys: false };
+    expect(shortcutFor(key("/"), off)).toBeNull();
+    expect(shortcutFor(key("?", { shiftKey: true }), off)).toBeNull();
+    expect(shortcutFor(key("k", { metaKey: true }), off)).toBe("quickSwitch");
+    expect(shortcutFor(key("ArrowDown", { altKey: true }), off)).toBe("nextRoom");
   });
 
   it("does nothing while an input method is composing, whatever the key", () => {

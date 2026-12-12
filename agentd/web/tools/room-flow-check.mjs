@@ -460,6 +460,57 @@ async function main() {
     })()`);
     expect("browser shortcuts: never prevented", kept.every((entry) => entry.endsWith(":false")), kept);
 
+    // Single-key shortcuts turned off in settings (WCAG 2.1.4): / and ? do nothing, ⌘K still works, the list says so.
+    await go("/settings?demo=1", DESKTOP);
+    await run(`[...document.querySelectorAll(".settings-row")].find((row) => row.getAttribute("aria-pressed") === "true").click()`);
+    await sleep(200);
+    await go("/room/s-release?demo=1", DESKTOP);
+    await run(`document.activeElement.blur()`);
+    await pressKey(tab, SLASH);
+    await pressKey(tab, QUESTION);
+    await sleep(300);
+    const singleOff = await run(`({ focused: document.activeElement?.classList.contains("composer-editor") ?? false, help: !!document.querySelector("#shortcut-help-title") })`);
+    expect("single-key shortcuts off: / and ? do nothing", !singleOff.focused && !singleOff.help, singleOff);
+    await pressKey(tab, CMD_K);
+    await sleep(400);
+    const chordOn = await run(`!!document.querySelector(".quick-switch")`);
+    await pressKey(tab, ESCAPE);
+    await sleep(200);
+    await go("/settings?demo=1", DESKTOP);
+    await run(`[...document.querySelectorAll(".settings-row")].find((row) => row.textContent.includes("단축키 보기")).click()`);
+    await sleep(500);
+    const offRows = await run(`[...document.querySelectorAll(".shortcut-help dd")].map((row) => row.textContent)`);
+    expect("single-key shortcuts off: ⌘K still opens, and the list from settings marks / and ? off", chordOn && offRows.filter((row) => row.includes("꺼짐")).length === 2, { chordOn, offRows });
+    await pressKey(tab, ESCAPE);
+    await run(`[...document.querySelectorAll(".settings-row")].find((row) => row.getAttribute("aria-pressed") === "false").click()`);
+    await sleep(200);
+
+    // The hover strip: clicking Copy and moving the pointer away leaves the conversation below where it was.
+    await go("/room/s-release?demo=1", DESKTOP);
+    const hoverAt = await run(`(() => {
+      const unit = [...document.querySelectorAll(".bubble-unit")].find((node) => node.querySelector(".bubble--agent") && node.querySelector(".bubble-action"));
+      unit.dataset.flowCheck = "1";
+      const box = unit.getBoundingClientRect();
+      return { x: Math.round(box.left + 40), y: Math.round(box.top + box.height / 2) };
+    })()`);
+    const BELOW = `(() => { const unit = document.querySelector("[data-flow-check]"); const next = unit.parentElement.nextElementSibling ?? unit.nextElementSibling; return Math.round((next ?? unit).getBoundingClientRect().top); })()`;
+    const belowBefore = await run(BELOW);
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: hoverAt.x, y: hoverAt.y });
+    await sleep(150);
+    const copyAt = await run(`(() => { const box = document.querySelector("[data-flow-check] .bubble-action").getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2), floating: getComputedStyle(document.querySelector("[data-flow-check] .bubble-actions")).position }; })()`);
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: copyAt.x, y: copyAt.y });
+    await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x: copyAt.x, y: copyAt.y, button: "left", clickCount: 1 });
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: copyAt.x, y: copyAt.y, button: "left", clickCount: 1 });
+    await sleep(100);
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: DESKTOP.width - 20, y: DESKTOP.height - 200 });
+    await sleep(200);
+    const after = await run(`({ below: ${BELOW}, focusInside: !!document.activeElement?.closest("[data-flow-check]"), position: getComputedStyle(document.querySelector("[data-flow-check] .bubble-actions")).position })`);
+    expect(
+      "hover strip: Copy clicked and the pointer gone, it stays floating and nothing below moves",
+      copyAt.floating === "absolute" && after.below === belowBefore && after.position === "absolute",
+      { belowBefore, copyAt, after },
+    );
+
     // 8. A file preview beside the room from 1200px.
     await go("/room/s-release?demo=1", DESKTOP);
     await run(`[...document.querySelectorAll(".bubble--agent .md-file-link")].find((link) => link.textContent.includes("release-0.9.3")).click()`);
@@ -475,6 +526,14 @@ async function main() {
     await sleep(400);
     const closed = await run(`({ path: location.pathname, pane: !!document.querySelector(".wide-preview"), room: !!document.querySelector(".room-view") })`);
     expect("Esc: the preview closes back to the room", closed.path === "/room/s-release" && !closed.pane && closed.room, closed);
+    // ✕ gives focus back to the link that opened it.
+    await run(`[...document.querySelectorAll(".bubble--agent .md-file-link")].find((link) => link.textContent.includes("release-0.9.3")).focus()`);
+    await pressKey(tab, ENTER);
+    await sleep(500);
+    await run(`document.querySelector(".wide-preview .icon-button").click()`);
+    await sleep(400);
+    const refocused = await run(`({ path: location.pathname, link: document.activeElement?.classList.contains("md-file-link") ?? false })`);
+    expect("✕: the preview closes and focus is back on the link", refocused.path === "/room/s-release" && refocused.link, refocused);
     // The browser's back closes it too, and the work panel and the preview take turns.
     await run(`[...document.querySelectorAll(".bubble--agent .md-file-link")].find((link) => link.textContent.includes("release-0.9.3")).click()`);
     await sleep(500);

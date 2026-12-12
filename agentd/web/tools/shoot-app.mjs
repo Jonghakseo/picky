@@ -160,6 +160,7 @@ const SHOTS = [
     viewport: { width: 1280, height: 800, mobile: false, scale: 1 },
     steps: [{ wait: 400 }, { key: { key: "?", code: "Slash", keyCode: 191, shift: true, text: "?" } }, { wait: 500 }],
   },
+  { name: "desktop-settings-shortcuts", url: "/settings?demo=1", viewport: { width: 1280, height: 800, mobile: false, scale: 1 }, steps: [{ wait: 300 }, { scrollTo: ".settings-section:nth-last-of-type(2)" }, { wait: 200 }] },
   { name: "desktop-preview-beside", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/agentd/src/server.ts&demo=1", viewport: { width: 1280, height: 800, mobile: false, scale: 1 }, steps: [{ wait: 500 }] },
   { name: "desktop-preview-beside-wide", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/docs/report.md&demo=1", viewport: { width: 1440, height: 900, mobile: false, scale: 1 }, steps: [{ wait: 500 }] },
   {

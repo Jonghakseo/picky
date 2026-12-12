@@ -299,3 +299,13 @@
   background: var(--ds-color-surface2);
   font: var(--hud-type-supporting-monospaced);
 }
+
+/* A keyboard sheet whose code could not be fetched (App.tsx). */
+.wide-shell-notice {
+  position: fixed;
+  bottom: var(--ds-space-6);
+  left: 50%;
+  z-index: 30;
+  max-width: min(480px, calc(100% - 2 * var(--ds-space-6)));
+  transform: translateX(-50%);
+}

@@ -82,8 +82,10 @@
     pointer-events: auto;
   }
 
-  /* Centred on the bubble's bottom edge, so it reaches no further than the gap below and never covers the next bubble. */
-  .bubble-unit:hover > .bubble-actions:not(.is-open) {
+  /* Centred on the bubble's bottom edge, so it reaches no further than the gap below and never covers the next bubble.
+   * It stays floating while focus is inside too: a clicked button keeps focus, and dropping into the flow when the
+   * pointer leaves would push the conversation below down. */
+  .bubble-unit:is(:hover, :focus-within) > .bubble-actions:not(.is-open) {
     position: absolute;
     top: 100%;
     transform: translateY(-50%);
@@ -99,11 +101,11 @@
     box-shadow: 0 0 0 0.5px var(--ds-color-border-subtle), 0 2px 6px rgb(0 0 0 / 0.12);
   }
 
-  .bubble-unit:hover > .bubble-actions--user:not(.is-open) {
+  .bubble-unit:is(:hover, :focus-within) > .bubble-actions--user:not(.is-open) {
     right: 0;
   }
 
-  .bubble-unit:hover > .bubble-actions .bubble-action {
+  .bubble-unit:is(:hover, :focus-within) > .bubble-actions .bubble-action {
     pointer-events: auto;
   }
 

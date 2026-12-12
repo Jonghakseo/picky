@@ -22,11 +22,17 @@ export interface KeyboardSheetProps {
   kind: KeyboardSheetKind;
   store: AppStore;
   apple: boolean;
+  /** `/` and `?` are on (app/keyboard-prefs.ts); the list marks them off otherwise. */
+  singleKeys: boolean;
   onClose: () => void;
 }
 
-export function KeyboardSheet({ kind, store, apple, onClose }: KeyboardSheetProps): JSX.Element {
-  return kind === "quickSwitch" ? <QuickSwitcher store={store} onClose={onClose} /> : <ShortcutHelp apple={apple} onClose={onClose} />;
+export function KeyboardSheet({ kind, store, apple, singleKeys, onClose }: KeyboardSheetProps): JSX.Element {
+  return kind === "quickSwitch" ? (
+    <QuickSwitcher store={store} onClose={onClose} />
+  ) : (
+    <ShortcutHelp apple={apple} singleKeys={singleKeys} onClose={onClose} />
+  );
 }
 
 function QuickSwitcher({ store, onClose }: { store: AppStore; onClose: () => void }): JSX.Element {
@@ -145,13 +151,14 @@ function keys(apple: boolean, ...parts: string[]): string {
   return parts.map((part) => names[part] ?? part).join("");
 }
 
-function ShortcutHelp({ apple, onClose }: { apple: boolean; onClose: () => void }): JSX.Element {
+function ShortcutHelp({ apple, singleKeys, onClose }: { apple: boolean; singleKeys: boolean; onClose: () => void }): JSX.Element {
+  const off = singleKeys ? "" : ` (${t("remote.shortcuts.off")})`;
   const dialog = useDialog<HTMLDivElement>({ onDismiss: onClose });
   const anywhere: [string, string][] = [
     [quickSwitchKeyLabel(apple), t("remote.shortcuts.quickSwitch")],
     [`${keys(apple, "⌥", "↑")} ${keys(apple, "⌥", "↓")}`, t("remote.shortcuts.neighbour")],
-    ["/", t("remote.shortcuts.focusComposer")],
-    ["?", t("remote.shortcuts.help")],
+    ["/", t("remote.shortcuts.focusComposer") + off],
+    ["?", t("remote.shortcuts.help") + off],
     ["Esc", t("remote.shortcuts.close")],
   ];
   const composer: [string, string][] = [

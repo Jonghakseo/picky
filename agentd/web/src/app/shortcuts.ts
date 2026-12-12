@@ -31,19 +31,31 @@ export interface ShortcutContext {
   typing: boolean;
   /** A sheet, menu or dialog is open; its own keys come first. */
   dialogOpen: boolean;
+  /** `/` and `?` are on (app/keyboard-prefs.ts); WCAG 2.1.4 lets them be turned off. */
+  singleKeys: boolean;
+}
+
+/**
+ * The K of ⌘K. A Latin letter is taken as the layout types it, so Colemak's or Dvorak's K position (`e`, `t`) keeps
+ * its own shortcut (Ctrl+E is the address bar's search). Only a non-Latin key, such as a Hangul letter from a Korean
+ * input source, falls back to the physical K key.
+ */
+function isQuickSwitchKey(event: ShortcutKey): boolean {
+  if (/^[a-z]$/i.test(event.key)) return event.key.toLowerCase() === "k";
+  return event.key.length === 1 && event.code === "KeyK";
 }
 
 export function shortcutFor(event: ShortcutKey, context: ShortcutContext): ShortcutAction | null {
   if (event.isComposing || event.keyCode === 229) return null;
   if (context.dialogOpen) return null;
   const { metaKey, ctrlKey, altKey, shiftKey } = event;
-  if ((event.key.toLowerCase() === "k" || event.code === "KeyK") && !altKey && !shiftKey && (context.apple ? metaKey && !ctrlKey : ctrlKey && !metaKey)) {
+  if (isQuickSwitchKey(event) && !altKey && !shiftKey && (context.apple ? metaKey && !ctrlKey : ctrlKey && !metaKey)) {
     return "quickSwitch";
   }
   if (altKey && !metaKey && !ctrlKey && !shiftKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
     return event.key === "ArrowUp" ? "previousRoom" : "nextRoom";
   }
-  if (context.typing || metaKey || ctrlKey || altKey) return null;
+  if (!context.singleKeys || context.typing || metaKey || ctrlKey || altKey) return null;
   // Shift is allowed for both: `?` is Shift+/ on a US layout, and `/` itself is Shift+7 on German and other layouts.
   if (event.key === "/") return "focusComposer";
   if (event.key === "?") return "help";

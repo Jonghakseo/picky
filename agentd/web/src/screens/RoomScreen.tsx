@@ -15,6 +15,7 @@ import { offerArchiveUndo } from "../app/archive-undo";
 import { otherRoomsAttentionCount } from "../app/room-attention";
 import { t } from "../app/i18n";
 import { backToList, currentLocation, goBack, navigate } from "../app/navigation";
+import { rememberPreviewOpener } from "../app/preview-opener";
 import type { AppStore } from "../app/store";
 
 export function RoomScreen({
@@ -86,7 +87,10 @@ function roomActions(store: AppStore, roomId: string): RoomActions {
     fileMeta: (path) => store.transport.fileMeta(roomId, path),
     fileUrl: (path) => store.transport.fileUrl(roomId, path),
     // A file opened while another is open beside the room takes its place in history, so closing it returns to the room.
-    openFile: (path) => navigate({ name: "preview", roomId, path }, { replace: currentLocation.value.route.name === "preview" }),
+    openFile: (path) => {
+      rememberPreviewOpener();
+      navigate({ name: "preview", roomId, path }, { replace: currentLocation.value.route.name === "preview" });
+    },
     closeFilePreview: () => goBack({ name: "room", roomId }),
     openExternal: (url) => {
       globalThis.open(url, "_blank", "noopener,noreferrer");

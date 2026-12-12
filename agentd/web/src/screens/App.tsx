@@ -8,7 +8,9 @@ import type { JSX } from "preact";
 import { connectionNotice, type ConnectionNotice } from "../app/connection-notice";
 import { formatRoomTime } from "../app/format";
 import { t } from "../app/i18n";
-import { neighbourRoom, useWideLayout } from "../app/layout";
+import { keyboardSheet, singleKeyShortcuts } from "../app/keyboard-prefs";
+import { SIDE_COLUMN_MIN_WIDTH, neighbourRoom, useWideLayout } from "../app/layout";
+import { restorePreviewOpener } from "../app/preview-opener";
 import { isTextEntry } from "../app/app-update";
 import { isApplePlatform, shortcutFor } from "../app/shortcuts";
 import { currentLocation, goBack, navigate, backToList, startNavigation } from "../app/navigation";
@@ -26,7 +28,7 @@ import { RoomAttentionNotice } from "./RoomAttentionNotice";
 import { RoomListScreen, roomTimeLabels } from "./RoomListScreen";
 import { RoomScreen } from "./RoomScreen";
 import { SettingsScreen } from "./SettingsScreen";
-import type { KeyboardSheetKind, KeyboardSheetProps } from "./KeyboardSheets";
+import type { KeyboardSheetProps } from "./KeyboardSheets";
 
 /** The quick switcher and the shortcut list, loaded the first time one opens. */
 const KeyboardSheet = lazyComponent<KeyboardSheetProps>(() => import("./KeyboardSheets").then((module) => module.KeyboardSheet));
@@ -196,7 +198,17 @@ function WideShell({
   children: JSX.Element;
 }): JSX.Element {
   const selected = route.name === "room" || route.name === "preview" ? route.roomId : undefined;
-  const [sheet, setSheet] = useState<KeyboardSheetKind | null>(null);
+  const sheet = keyboardSheet.value;
+  const setSheet = (kind: typeof sheet): void => {
+    keyboardSheet.value = kind;
+  };
+  // A sheet whose code could not be fetched (offline before it was ever cached) says so for a moment, as the work panel does.
+  const [loadFailed, setLoadFailed] = useState(false);
+  useEffect(() => {
+    if (!loadFailed) return;
+    const timer = setTimeout(() => setLoadFailed(false), 4_000);
+    return () => clearTimeout(timer);
+  }, [loadFailed]);
   const apple = isApplePlatform(globalThis.navigator?.platform ?? "", globalThis.navigator?.userAgent ?? "");
   const previewBeside = previewBesideRoom && route.name === "preview" ? route : undefined;
 
@@ -206,17 +218,17 @@ function WideShell({
       if (event.defaultPrevented) return;
       const active = document.activeElement;
       const typing = isTextEntry(active as HTMLInputElement | null);
-      // The room's drawer is a column beside the conversation from 1200px (styles/wide.css): the keys stay the page's then,
-      // as ⌥↑/⌥↓ always did. An overlaid drawer, a sheet or the switcher keeps them.
-      const column = globalThis.innerWidth >= 1200;
+      // The room's drawer is a column beside the conversation from SIDE_COLUMN_MIN_WIDTH (styles/wide.css): the keys stay the
+      // page's then, as ⌥↑/⌥↓ always did. An overlaid drawer, a sheet or the switcher keeps them.
+      const column = globalThis.innerWidth >= SIDE_COLUMN_MIN_WIDTH;
       const dialogOpen = [...document.querySelectorAll("[aria-modal='true']")].some((dialog) => !(column && dialog.closest(".work-sheet")));
       // Esc closes the preview beside the room, unless it is closing something else or typing is under way.
       if (event.key === "Escape" && previewBeside && !dialogOpen && !typing && !event.isComposing) {
         event.preventDefault();
-        goBack({ name: "room", roomId: previewBeside.roomId });
+        closePreviewBeside(previewBeside.roomId);
         return;
       }
-      const action = shortcutFor(event, { apple, typing, dialogOpen });
+      const action = shortcutFor(event, { apple, typing, dialogOpen, singleKeys: singleKeyShortcuts.value });
       switch (action) {
         case null:
           return;
@@ -261,9 +273,33 @@ function WideShell({
         />
       </nav>
       <main class="wide-main">{children}</main>
-      {sheet ? <KeyboardSheet kind={sheet} store={store} apple={apple} onClose={() => setSheet(null)} onLoadFailed={() => setSheet(null)} /> : null}
+      {sheet ? (
+        <KeyboardSheet
+          kind={sheet}
+          store={store}
+          apple={apple}
+          singleKeys={singleKeyShortcuts.value}
+          onClose={() => setSheet(null)}
+          onLoadFailed={() => {
+            setSheet(null);
+            setLoadFailed(true);
+          }}
+        />
+      ) : null}
+      {loadFailed ? (
+        <div class="notice error wide-shell-notice" role="alert">
+          <span class="notice-text">{t("remote.shortcuts.openFailed")}</span>
+        </div>
+      ) : null}
     </div>
   );
+}
+
+/** Closes the preview beside the room (its ✕ or Esc) and gives focus back to the link that opened it. */
+function closePreviewBeside(roomId: string): void {
+  // The room stays mounted, so the link can take focus before history moves; the preview's ✕ then unmounts unfocused.
+  restorePreviewOpener();
+  goBack({ name: "room", roomId });
 }
 
 /**
@@ -276,7 +312,7 @@ function WideRoom({ store, roomId, previewPath }: { store: AppStore; roomId: str
       <RoomScreen store={store} roomId={roomId} wide filePreviewOpen={previewPath !== undefined} />
       {previewPath !== undefined ? (
         <aside class="wide-preview">
-          <FilePreviewScreen store={store} roomId={roomId} path={previewPath} onClose={() => goBack({ name: "room", roomId })} />
+          <FilePreviewScreen store={store} roomId={roomId} path={previewPath} onClose={() => closePreviewBeside(roomId)} />
         </aside>
       ) : null}
     </div>

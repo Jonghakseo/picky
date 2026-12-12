@@ -6,6 +6,8 @@
  */
 import { signal } from "@preact/signals";
 import type { JSX } from "preact";
+import { useEffect, useRef } from "preact/hooks";
+import { SIDE_COLUMN_MIN_WIDTH } from "../app/layout";
 import { t } from "./i18n";
 
 const STORAGE_KEY = "picky.drawerWidth";
@@ -14,8 +16,6 @@ export const DRAWER_MIN_WIDTH = 320;
 export const DRAWER_ROOM_MIN_WIDTH = 360;
 /** What an overlaid drawer leaves of the room, enough to see and tap the dimmed conversation to close it. */
 export const DRAWER_OVERLAY_GAP = 48;
-/** From this window width the drawer is a column beside the conversation (styles/wide.css). */
-const DRAWER_COLUMN_MIN_WINDOW = 1200;
 const KEY_STEP = 16;
 
 /** A stored width that is a number of pixels, or nothing. */
@@ -61,46 +61,70 @@ export function drawerWidthStyle(): Record<string, string> | undefined {
 
 /** Drawn inside the drawer's panel; styles/wide.css shows it only in the wide layout. */
 export function DrawerResizeHandle(): JSX.Element {
+  const ref = useRef<HTMLDivElement | null>(null);
   const measure = (handle: HTMLElement): { width: number; room: number; column: boolean } => ({
     width: handle.parentElement?.getBoundingClientRect().width ?? DRAWER_MIN_WIDTH,
     room: handle.closest(".room-view")?.getBoundingClientRect().width ?? globalThis.innerWidth,
-    column: globalThis.innerWidth >= DRAWER_COLUMN_MIN_WINDOW,
+    column: globalThis.innerWidth >= SIDE_COLUMN_MIN_WIDTH,
   });
+  // The separator's value is the drawn width, between the minimum and what leaves the room its share.
+  const sync = (): void => {
+    const handle = ref.current;
+    if (!handle) return;
+    const { width, room, column } = measure(handle);
+    handle.setAttribute("aria-valuenow", String(Math.round(width)));
+    handle.setAttribute("aria-valuemin", String(DRAWER_MIN_WIDTH));
+    handle.setAttribute("aria-valuemax", String(clampDrawerWidth(Number.MAX_SAFE_INTEGER, room, column)));
+  };
+  useEffect(() => {
+    sync();
+    globalThis.addEventListener("resize", sync);
+    return () => globalThis.removeEventListener("resize", sync);
+  }, []);
   return (
     <div
+      ref={ref}
       class="drawer-resize"
       role="separator"
       aria-orientation="vertical"
       aria-label={t("remote.room.work.resize")}
       title={t("hud.review.sidebar.resize.help")}
-      aria-valuenow={drawerWidth.value}
       tabIndex={0}
       onPointerDown={(event: PointerEvent) => {
         if (event.button !== 0) return;
         const handle = event.currentTarget as HTMLElement;
+        const room = handle.closest<HTMLElement>(".room-view");
         const start = measure(handle);
         const startX = event.clientX;
+        let width = start.width;
         handle.setPointerCapture(event.pointerId);
         event.preventDefault();
+        // While dragging only the room's CSS variable moves; the room renders once, when the drag ends.
         const move = (next: PointerEvent): void => {
-          drawerWidth.value = clampDrawerWidth(start.width + (startX - next.clientX), start.room, start.column);
+          width = clampDrawerWidth(start.width + (startX - next.clientX), start.room, start.column);
+          room?.style.setProperty("--drawer-width", `${width}px`);
         };
         const end = (): void => {
           handle.removeEventListener("pointermove", move);
           handle.removeEventListener("pointerup", end);
           handle.removeEventListener("pointercancel", end);
-          save(drawerWidth.value);
+          save(Math.round(width));
+          sync();
         };
         handle.addEventListener("pointermove", move);
         handle.addEventListener("pointerup", end);
         handle.addEventListener("pointercancel", end);
       }}
-      onDblClick={() => save(undefined)}
+      onDblClick={() => {
+        save(undefined);
+        requestAnimationFrame(sync);
+      }}
       onKeyDown={(event: KeyboardEvent) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
         const { width, room, column } = measure(event.currentTarget as HTMLElement);
         save(clampDrawerWidth(width + (event.key === "ArrowLeft" ? KEY_STEP : -KEY_STEP), room, column));
+        requestAnimationFrame(sync);
       }}
     />
   );

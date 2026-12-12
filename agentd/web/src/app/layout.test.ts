@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { PREVIEW_BESIDE_ROOM_MIN_WIDTH, isWideLayout, neighbourRoom, previewBesideRoom } from "./layout";
+import { readFileSync } from "node:fs";
+
+import { PREVIEW_BESIDE_ROOM_MIN_WIDTH, SIDE_COLUMN_MIN_WIDTH, isWideLayout, neighbourRoom, previewBesideRoom } from "./layout";
 
 describe("moving between rooms with Option-arrows", () => {
   const order = ["main", "s1", "s2"];
@@ -70,5 +72,14 @@ describe("a file preview beside the room or in its place", () => {
     expect(previewBesideRoom(1024, true)).toBe(false);
     // A phone turned sideways is wider than 1200 on some tablets' one-column cases, but one column never splits.
     expect(previewBesideRoom(1366, false)).toBe(false);
+  });
+});
+
+describe("the side column's width in code and in CSS", () => {
+  it("is the one wide.css turns the drawer into a column at", () => {
+    const css = readFileSync(new URL("../styles/wide.css", import.meta.url), "utf8");
+    const columns = [...css.matchAll(/@media \(min-width: (\d+)px\)/g)].map((match) => Number(match[1]));
+    expect(columns).toContain(SIDE_COLUMN_MIN_WIDTH);
+    expect(css).toMatch(new RegExp(`third column from ${SIDE_COLUMN_MIN_WIDTH}px[^]*?@media \\(min-width: ${SIDE_COLUMN_MIN_WIDTH}px\\)`));
   });
 });

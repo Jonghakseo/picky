@@ -23,6 +23,19 @@ describe("client IP", () => {
     expect(clientIpOf(request({ "x-forwarded-for": "1.2.3.4" }))).toBe("1.2.3.4");
     expect(clientIpOf(request({}, "100.64.0.3"))).toBe("100.64.0.3");
   });
+
+  it("ignores CF-Connecting-IP behind Tailscale or on this Mac alone, where nothing overwrites it", () => {
+    const forged = request({ "cf-connecting-ip": "203.0.113.99", "x-forwarded-for": "100.64.0.8" });
+    expect(clientIpOf(forged, "tailscale")).toBe("100.64.0.8");
+    expect(clientIpOf(forged, "localOnly")).toBe("100.64.0.8");
+    expect(clientIpOf(request({ "cf-connecting-ip": "203.0.113.99" }, "127.0.0.1"), "tailscale")).toBe("127.0.0.1");
+  });
+
+  it("believes CF-Connecting-IP behind Cloudflare, and when the entrance is unknown", () => {
+    const viaCloudflare = request({ "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.1" });
+    expect(clientIpOf(viaCloudflare, "cloudflare")).toBe("203.0.113.7");
+    expect(clientIpOf(viaCloudflare, undefined)).toBe("203.0.113.7");
+  });
 });
 
 describe("request scheme", () => {

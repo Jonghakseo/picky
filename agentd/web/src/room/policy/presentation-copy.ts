@@ -8,6 +8,7 @@
  * missing parameters return `null`, so the daemon's wording stands.
  */
 import type { PickyExtensionUiRequest, PickySessionMessage } from "../../../../src/protocol";
+import { MAC_ONLY_VAULT_SCOPE, isVaultUseApproval, remoteMayOfferVaultScope } from "../../../../src/remote/vault-approval";
 import { locale, t } from "../i18n";
 
 type Presentation = NonNullable<PickySessionMessage["presentation"]>;
@@ -309,4 +310,26 @@ export function localizedForDisplay(request: PickyExtensionUiRequest): PickyExte
       : {}),
   }));
   return { ...request, title: copy.title, description: copy.detail, ...(questions ? { questions } : {}) };
+}
+
+/**
+ * A Vault approval without "Always allow", which only the Mac offers (plan decision 15, the same rule as Telegram), and a
+ * line under it that says where to choose it. The gateway refuses that answer anyway; this keeps the card from offering it.
+ * Any other request is returned untouched.
+ */
+export function withoutMacOnlyChoices(request: PickyExtensionUiRequest): PickyExtensionUiRequest {
+  if (!isVaultUseApproval(request) || !request.questions) return request;
+  let removed = false;
+  const questions = request.questions.map((question) => {
+    const options = question.options;
+    if (!options?.some((option) => option.value === MAC_ONLY_VAULT_SCOPE)) return question;
+    const offered = options.filter((option) => remoteMayOfferVaultScope(option.value));
+    // Nothing left to pick would leave only "Skip"; keep the card as it was and let the gateway refuse.
+    if (offered.length === 0) return question;
+    removed = true;
+    return { ...question, options: offered };
+  });
+  if (!removed) return request;
+  const note = t("remote.room.vault.alwaysOnMac");
+  return { ...request, questions, description: request.description ? `${request.description}\n\n${note}` : note };
 }

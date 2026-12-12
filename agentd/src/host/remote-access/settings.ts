@@ -77,6 +77,29 @@ export function readRemoteAccessSettings(appSupportDir: string): RemoteAccessSet
   }
 }
 
+/**
+ * Only the entrance, for the gateway (which of the forwarding headers it may believe, `gateway/ingress.ts`). Unlike
+ * `parseRemoteAccessSettings` nothing is defaulted: `{}` when the file or the field is missing or holds a value this build
+ * does not know, and undefined when the file exists but cannot be read or parsed right now (the caller keeps what it had).
+ */
+export function readRemoteEntrance(appSupportDir: string): { entrance?: RemoteEntrance } | undefined {
+  let text: string;
+  try {
+    text = readFileSync(appSettingsPath(appSupportDir), "utf8");
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? {} : undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const section = parsed && typeof parsed === "object" ? (parsed as { remoteAccess?: unknown }).remoteAccess : undefined;
+  const entrance = section && typeof section === "object" ? (section as { entrance?: unknown }).entrance : undefined;
+  return entrance === "tailscale" || entrance === "cloudflare" || entrance === "localOnly" ? { entrance } : {};
+}
+
 /** Whether the gateway runs: for the web, a messenger, or both (`needsGateway` in Swift). `enabled` is the web channel. */
 export function needsGateway(settings: RemoteAccessSettings): boolean {
   return settings.enabled || settings.telegramEnabled;

@@ -62,95 +62,96 @@ enum PickyRemoteActivityPresentation {
         return "\(L10n.t(PickyRemoteIngressLabel.key(ingress))) · \(ip)"
     }
 
+    /// Kinds whose sentence does not depend on the line's fields.
+    private static let fixedSentences: [String: String] = [
+        "device.newAddress": "settings.remote.activity.newAddress",
+        "upload": "settings.remote.activity.upload",
+        "dictation": "settings.remote.activity.dictation",
+        "push.subscribe": "settings.remote.activity.push.on",
+        "push.unsubscribe": "settings.remote.activity.push.off",
+        "push.preferences": "settings.remote.activity.push.preferences",
+        "lockout": "settings.remote.activity.lockout",
+        "remote.lock.unsaved": "settings.remote.activity.lock.unsaved",
+        "remote.unlock": "settings.remote.activity.unlock",
+        "messenger.code": "settings.remote.activity.messenger.code",
+        "messenger.pair": "settings.remote.activity.messenger.owner",
+        "messenger.link": "settings.remote.activity.messenger.link",
+        "messenger.link.redeem": "settings.remote.activity.messenger.linkRefused",
+        "messenger.owner.reset": "settings.remote.activity.messenger.reset",
+    ]
+
+    /// Kinds whose sentence follows one field: the field, its values' keys, and the key for any other value.
+    private static let keyedSentences: [String: (field: String, keys: [String: String], other: String)] = [
+        "pair.approval": ("result", [
+            "pending": "settings.remote.activity.approval.pending",
+            "approved": "settings.remote.activity.approval.approved",
+            "rejected": "settings.remote.activity.approval.rejected",
+            "timedOut": "settings.remote.activity.approval.timedOut",
+            "withdrawn": "settings.remote.activity.approval.withdrawn",
+            "unclaimed": "settings.remote.activity.approval.unclaimed",
+            "lapsed": "settings.remote.activity.approval.unclaimed",
+        ], "settings.remote.activity.approval.cancelled"),
+        "pair.success": ("via", ["trustedNetwork": "settings.remote.activity.paired.trusted"], "settings.remote.activity.paired"),
+        "device.revoke": ("by", [
+            "device": "settings.remote.activity.revoke.device",
+            "inactivity": "settings.remote.activity.revoke.inactivity",
+            "unclaimed": "settings.remote.activity.revoke.unclaimed",
+        ], "settings.remote.activity.revoke.hub"),
+        "messenger.approve": ("result", ["approved": "settings.remote.activity.messenger.owner"], "settings.remote.activity.messenger.ownerRefused"),
+        "messenger.drop": ("reason", [
+            "notOwner": "settings.remote.activity.messenger.drop.notOwner",
+            "notPrivate": "settings.remote.activity.messenger.drop.chat",
+            "ownerOtherChat": "settings.remote.activity.messenger.drop.chat",
+            "bot": "settings.remote.activity.messenger.drop.bot",
+            "forwarded": "settings.remote.activity.messenger.drop.forwarded",
+            "edited": "settings.remote.activity.messenger.drop.edited",
+            "stale": "settings.remote.activity.messenger.drop.stale",
+        ], "settings.remote.activity.messenger.drop.other"),
+        "messenger.command": ("type", [
+            "main.abort": "settings.remote.activity.command.stop",
+            "main.new": "settings.remote.activity.command.new",
+            "dictation.transcribe": "settings.remote.activity.dictation",
+        ], ""),
+    ]
+
     /// The sentence for one line. Every kind in `contracts/remote/audit/activity.jsonl` has its own; an unknown kind (a newer
     /// gateway) shows its name.
     static func sentence(_ entry: PickyRemoteActivityEntry, roomTitle: (String) -> String? = { _ in nil }) -> String {
-        let room = entry.string("sessionId").map { roomName($0, roomTitle: roomTitle) }
+        if let key = fixedSentences[entry.action] { return L10n.t(key) }
+        if let keyed = keyedSentences[entry.action] {
+            let key = entry.string(keyed.field).flatMap { keyed.keys[$0] } ?? keyed.other
+            // A messenger message to Picky, or an answer to its question, names the Picky room.
+            if key.isEmpty {
+                let main = L10n.t("settings.remote.activity.room.main")
+                return L10n.t(entry.string("type") == "main.answer" ? "settings.remote.activity.command.answer" : "settings.remote.activity.command.send", main)
+            }
+            return L10n.t(key)
+        }
+        return fieldSentence(entry, room: entry.string("sessionId").map { roomName($0, roomTitle: roomTitle) }, roomTitle: roomTitle)
+    }
+
+    /// Kinds that put a field (a room, a file, an answer) into their sentence.
+    private static func fieldSentence(_ entry: PickyRemoteActivityEntry, room: String?, roomTitle: (String) -> String?) -> String {
+        let okKey = { (ok: String, refused: String) in entry.bool("ok") == true ? ok : refused }
         switch entry.action {
         case "pair.attempt":
-            return L10n.t(entry.bool("ok") == true ? "settings.remote.activity.pairCode.right" : "settings.remote.activity.pairCode.refused")
-        case "pair.approval":
-            switch entry.string("result") {
-            case "pending": return L10n.t("settings.remote.activity.approval.pending")
-            case "approved": return L10n.t("settings.remote.activity.approval.approved")
-            case "rejected": return L10n.t("settings.remote.activity.approval.rejected")
-            case "timedOut": return L10n.t("settings.remote.activity.approval.timedOut")
-            case "withdrawn": return L10n.t("settings.remote.activity.approval.withdrawn")
-            case "unclaimed", "lapsed": return L10n.t("settings.remote.activity.approval.unclaimed")
-            default: return L10n.t("settings.remote.activity.approval.cancelled")
-            }
-        case "pair.success":
-            return L10n.t(entry.string("via") == "trustedNetwork" ? "settings.remote.activity.paired.trusted" : "settings.remote.activity.paired")
+            return L10n.t(okKey("settings.remote.activity.pairCode.right", "settings.remote.activity.pairCode.refused"))
         case "localOpen":
-            return L10n.t(entry.bool("ok") == true ? "settings.remote.activity.localOpen" : "settings.remote.activity.localOpen.refused")
-        case "device.newAddress":
-            return L10n.t("settings.remote.activity.newAddress")
-        case "device.revoke":
-            switch entry.string("by") {
-            case "device": return L10n.t("settings.remote.activity.revoke.device")
-            case "inactivity": return L10n.t("settings.remote.activity.revoke.inactivity")
-            case "unclaimed": return L10n.t("settings.remote.activity.revoke.unclaimed")
-            default: return L10n.t("settings.remote.activity.revoke.hub")
-            }
+            return L10n.t(okKey("settings.remote.activity.localOpen", "settings.remote.activity.localOpen.refused"))
         case "command":
             return commandSentence(entry, room: room)
         case "command.refused":
             return L10n.t("settings.remote.activity.refused", room ?? "")
         case "file.read":
             let name = (entry.string("path") ?? "").split(separator: "/").last.map(String.init) ?? ""
-            return L10n.t(entry.bool("ok") == true ? "settings.remote.activity.file" : "settings.remote.activity.file.refused", name)
+            return L10n.t(okKey("settings.remote.activity.file", "settings.remote.activity.file.refused"), name)
         case "query":
             return L10n.t("settings.remote.activity.toolHistory", room ?? "")
-        case "upload":
-            return L10n.t("settings.remote.activity.upload")
-        case "dictation":
-            return L10n.t("settings.remote.activity.dictation")
-        case "push.subscribe":
-            return L10n.t("settings.remote.activity.push.on")
-        case "push.unsubscribe":
-            return L10n.t("settings.remote.activity.push.off")
-        case "push.preferences":
-            return L10n.t("settings.remote.activity.push.preferences")
         case "push.mute":
             let name = entry.string("roomId").map { roomName($0, roomTitle: roomTitle) } ?? ""
             return L10n.t(entry.bool("muted") == true ? "settings.remote.activity.push.muted" : "settings.remote.activity.push.unmuted", name)
-        case "lockout":
-            return L10n.t("settings.remote.activity.lockout")
         case "remote.lock":
             return L10n.t(entry.string("refused") == nil ? "settings.remote.activity.lock" : "settings.remote.activity.lock.refused")
-        case "remote.lock.unsaved":
-            return L10n.t("settings.remote.activity.lock.unsaved")
-        case "remote.unlock":
-            return L10n.t("settings.remote.activity.unlock")
-        case "messenger.code":
-            return L10n.t("settings.remote.activity.messenger.code")
-        case "messenger.approve", "messenger.pair":
-            return L10n.t(entry.action == "messenger.pair" || entry.string("result") == "approved"
-                ? "settings.remote.activity.messenger.owner" : "settings.remote.activity.messenger.ownerRefused")
-        case "messenger.link":
-            return L10n.t("settings.remote.activity.messenger.link")
-        case "messenger.link.redeem":
-            return L10n.t("settings.remote.activity.messenger.linkRefused")
-        case "messenger.owner.reset":
-            return L10n.t("settings.remote.activity.messenger.reset")
-        case "messenger.command":
-            switch entry.string("type") {
-            case "main.abort": return L10n.t("settings.remote.activity.command.stop")
-            case "main.new": return L10n.t("settings.remote.activity.command.new")
-            case "main.answer": return L10n.t("settings.remote.activity.command.answer", L10n.t("settings.remote.activity.room.main"))
-            case "dictation.transcribe": return L10n.t("settings.remote.activity.dictation")
-            default: return L10n.t("settings.remote.activity.command.send", L10n.t("settings.remote.activity.room.main"))
-            }
-        case "messenger.drop":
-            switch entry.string("reason") {
-            case "notOwner": return L10n.t("settings.remote.activity.messenger.drop.notOwner")
-            case "notPrivate", "ownerOtherChat": return L10n.t("settings.remote.activity.messenger.drop.chat")
-            case "bot": return L10n.t("settings.remote.activity.messenger.drop.bot")
-            case "forwarded": return L10n.t("settings.remote.activity.messenger.drop.forwarded")
-            case "edited": return L10n.t("settings.remote.activity.messenger.drop.edited")
-            case "stale": return L10n.t("settings.remote.activity.messenger.drop.stale")
-            default: return L10n.t("settings.remote.activity.messenger.drop.other")
-            }
         default:
             return L10n.t("settings.remote.activity.unknown", entry.action)
         }

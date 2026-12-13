@@ -22,7 +22,7 @@ import type { AppStore } from "../app/store";
 import { IconSprite, Spinner } from "../ui/icons";
 import { lazyComponent } from "../ui/lazy";
 import { ArchiveUndoToast } from "./ArchiveUndoToast";
-import { FilePreviewScreen, InstallScreen, PairScreen, SettingsScreen, ShareScreen } from "./lazy-screens";
+import { FilePreviewScreen, InstallScreen, PairScreen, RemoteLockedScreen, SettingsScreen, ShareScreen } from "./lazy-screens";
 import { RoomAttentionNotice } from "./RoomAttentionNotice";
 import { RoomListScreen, roomTimeLabels } from "./RoomListScreen";
 import { RoomScreen } from "./RoomScreen";
@@ -63,6 +63,18 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
   const location = currentLocation.value;
   const pairing = store.pairing.value;
   const pairCode = location.pairCode ? normalizePairingCode(location.pairCode) : undefined;
+
+  // Locked for every device: nothing else is drawn, saved conversations included, until the Mac turns it back on.
+  if (store.remoteLocked.value) {
+    return (
+      <>
+        <IconSprite />
+        <main class="app-main">
+          <RemoteLockedScreen notSaved={store.remoteLockNotSaved.value} />
+        </main>
+      </>
+    );
+  }
 
   if (pairing === "unknown") {
     return (

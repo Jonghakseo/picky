@@ -26,11 +26,13 @@ export type DemoScenario =
   /** A gateway from before the tool history: activity summaries fold out their count grid. */
   | "oldGateway"
   /** Another app shared a link, a note, a photo and a PDF (`/share?id=demo-share`), paired or not yet. */
-  | "share" | "shareUnpaired";
+  | "share" | "shareUnpaired"
+  /** Remote access locked by a device or the messenger owner: only the lock screen. */
+  | "remoteLocked";
 
 const SCENARIOS = new Set<string>([
   "unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "pushPrompt", "alarm",
-  "attention", "sending", "sendFailed", "slowSnapshots", "oldGateway", "share", "shareUnpaired",
+  "attention", "sending", "sendFailed", "slowSnapshots", "oldGateway", "share", "shareUnpaired", "remoteLocked",
 ]);
 
 export function readScenario(value: string | null): DemoScenario | undefined {
@@ -76,4 +78,9 @@ export function scenarioPairLockedUntil(scenario: DemoScenario | undefined, nowM
 /** `deviceOffline`: the browser reports no network (`navigator.onLine`). */
 export function scenarioDeviceOnline(scenario: DemoScenario | undefined): boolean {
   return scenario !== "deviceOffline";
+}
+
+/** `remoteLocked`: the app opens on the lock screen, as after a lock or a launch while locked. */
+export function scenarioRemoteLocked(scenario: DemoScenario | undefined): boolean {
+  return scenario === "remoteLocked";
 }

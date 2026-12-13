@@ -1,0 +1,31 @@
+{"at":"2026-12-13T05:00:00.000Z","action":"pair.attempt","ip":"100.101.4.22","ok":true,"deviceName":"Galaxy Z Fold"}
+{"at":"2026-12-13T05:00:01.000Z","action":"pair.approval","result":"pending","requestId":"pairreq_8f3a2c1d","ip":"100.101.4.22","ingress":"tailscale","browser":"Chrome · Android","deviceName":"Galaxy Z Fold"}
+{"at":"2026-12-13T05:00:05.000Z","action":"pair.success","ip":"100.101.4.22","deviceId":"dev_2kq9x","deviceName":"Galaxy Z Fold","via":"macApproval","browser":"Chrome · Android"}
+{"at":"2026-12-13T05:01:00.000Z","action":"localOpen","ip":"127.0.0.1","ok":true,"deviceId":"dev_4mac7","deviceName":"Chrome"}
+{"at":"2026-12-13T05:02:00.000Z","action":"device.newAddress","deviceId":"dev_2kq9x","deviceName":"Galaxy Z Fold","ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:03:00.000Z","action":"command","deviceId":"dev_2kq9x","type":"session.send","sessionId":"session-release","textChars":42,"ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:03:10.000Z","action":"command","deviceId":"dev_2kq9x","type":"session.send","sessionId":"session-release","textChars":9,"shellCommand":"git status --short","shellCommandChars":18,"ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:03:20.000Z","action":"command.refused","deviceId":"dev_2kq9x","type":"session.answer","sessionId":"session-release","reason":"vaultScopeMacOnly","ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:03:30.000Z","action":"file.read","deviceId":"dev_2kq9x","sessionId":"session-release","path":"docs/report.md","ok":true,"ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:03:40.000Z","action":"query","deviceId":"dev_2kq9x","type":"session.toolHistory","sessionId":"session-release","ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:03:50.000Z","action":"upload","deviceId":"dev_2kq9x","uploadId":"up_1","bytes":312004,"mime":"image/jpeg","ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:04:00.000Z","action":"dictation","deviceId":"dev_2kq9x","bytes":48000,"ok":true,"ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:04:10.000Z","action":"command","deviceId":"dev_2kq9x","type":"inbox.add","titleChars":8,"bodyChars":0,"attachments":1,"scheduled":true,"ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:04:20.000Z","action":"push.subscribe","deviceId":"dev_2kq9x","endpointHost":"fcm.googleapis.com","ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:04:30.000Z","action":"push.unsubscribe","deviceId":"dev_2kq9x","endpointHost":"fcm.googleapis.com","ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:04:40.000Z","action":"push.preferences","deviceId":"dev_2kq9x","whileMacInUse":true,"ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:04:50.000Z","action":"push.mute","deviceId":"dev_2kq9x","roomId":"session-release","muted":true,"ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:05:00.000Z","action":"lockout","ip":"198.51.100.200","untilMs":1797140700000}
+{"at":"2026-12-13T05:06:00.000Z","action":"remote.lock","by":"device","deviceId":"dev_2kq9x","deviceName":"Galaxy Z Fold","ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:06:01.000Z","action":"remote.lock.unsaved","locked":true}
+{"at":"2026-12-13T05:07:00.000Z","action":"remote.unlock","by":"hub"}
+{"at":"2026-12-13T05:08:00.000Z","action":"device.revoke","deviceId":"dev_2kq9x","by":"hub"}
+{"at":"2026-12-13T05:09:00.000Z","action":"messenger.code","channel":"telegram","userId":"4242"}
+{"at":"2026-12-13T05:09:10.000Z","action":"messenger.approve","channel":"telegram","result":"approved","userId":"4242"}
+{"at":"2026-12-13T05:09:20.000Z","action":"messenger.pair","channel":"telegram","via":"hubCode","userId":"4242"}
+{"at":"2026-12-13T05:09:30.000Z","action":"messenger.link","channel":"telegram"}
+{"at":"2026-12-13T05:09:40.000Z","action":"messenger.link.redeem","channel":"telegram","result":"refused","userId":"9999"}
+{"at":"2026-12-13T05:09:50.000Z","action":"messenger.owner.reset","channel":"telegram"}
+{"at":"2026-12-13T05:10:00.000Z","action":"messenger.command","channel":"telegram","type":"main.send","textChars":12}
+{"at":"2026-12-13T05:10:10.000Z","action":"messenger.drop","channel":"telegram","reason":"notOwner","userId":"9999"}
+{"at":"2026-12-13T05:10:20.000Z","action":"remote.lock","by":"messenger","channel":"telegram","userId":"4242"}

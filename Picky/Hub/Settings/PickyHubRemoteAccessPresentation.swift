@@ -95,15 +95,19 @@ enum PickyHubRemotePairingAvailability: Equatable {
     /// would be dropped on the way out and the sheet would wait for a code that
     /// is never requested.
     case needsConnection
+    /// Remote access is locked: the gateway takes no new device until it is turned back on.
+    case locked
 
     static func resolve(
         isRunning: Bool,
         isHubConnected: Bool,
+        isLocked: Bool = false,
         entrance: PickyRemoteEntrance,
         publicURL: String?
     ) -> PickyHubRemotePairingAvailability {
         guard isRunning else { return .needsRemoteAccessOn }
         guard isHubConnected else { return .needsConnection }
+        guard !isLocked else { return .locked }
         // Loopback pairing still works from this Mac's own browser, which is
         // how the PWA is tested before a tunnel exists.
         if entrance == .localOnly { return .available }
@@ -120,6 +124,7 @@ enum PickyHubRemotePairingAvailability: Equatable {
         case .needsRemoteAccessOn: "settings.remote.pair.disabledOff"
         case .needsEntrance: "settings.remote.pair.disabledEntrance"
         case .needsConnection: "settings.remote.pair.disabledDisconnected"
+        case .locked: "settings.remote.pair.disabledLocked"
         }
     }
 }
@@ -174,9 +179,44 @@ enum PickyHubRemotePairingPayload {
 enum PickyHubRemoteDeviceFormatter {
     static func lastSeen(_ date: Date?, locale: Locale, now: Date = Date()) -> String {
         guard let date else { return L10n.t("settings.remote.devices.neverSeen") }
-        let formatter = RelativeDateTimeFormatter()
+        let formatter = cached("relative", locale: locale, calendar: .current) { RelativeDateTimeFormatter() }
         formatter.locale = locale
         formatter.unitsStyle = .full
         return L10n.t("settings.remote.devices.lastSeen", formatter.localizedString(for: date, relativeTo: now))
+    }
+
+    /// An absolute time, with the date unless it is today: the lock card and the activity list name a moment, not an age.
+    static func lockedAt(_ date: Date, locale: Locale, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let time = cached("time", locale: locale, calendar: calendar) { () -> DateFormatter in
+            let formatter = DateFormatter()
+            formatter.dateStyle = .none
+            formatter.timeStyle = .short
+            return formatter
+        }
+        if calendar.isDate(date, inSameDayAs: now) { return time.string(from: date) }
+        let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+        let day = cached(sameYear ? "MMMd" : "yMMMd", locale: locale, calendar: calendar) { () -> DateFormatter in
+            let formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.setLocalizedDateFormatFromTemplate(sameYear ? "MMMd" : "yMMMd")
+            return formatter
+        }
+        return "\(day.string(from: date)) \(time.string(from: date))"
+    }
+
+    /// Formatters are costly to make and the activity list formats a time per row: one per kind, locale and calendar.
+    private static var formatters: [String: Formatter] = [:]
+
+    private static func cached<F: Formatter>(_ kind: String, locale: Locale, calendar: Calendar, make: () -> F) -> F {
+        let key = "\(kind)|\(locale.identifier)|\(calendar.identifier)|\(calendar.timeZone.identifier)"
+        if let held = formatters[key] as? F { return held }
+        let formatter = make()
+        if let dateFormatter = formatter as? DateFormatter {
+            dateFormatter.locale = locale
+            dateFormatter.calendar = calendar
+            dateFormatter.timeZone = calendar.timeZone
+        }
+        formatters[key] = formatter
+        return formatter
     }
 }

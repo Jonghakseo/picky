@@ -16,6 +16,7 @@ import {
   type RemoteServerMessage,
 } from "../remote/protocol.js";
 import { executeCommand, executeQuery, RemoteCommandError } from "./command-executor.js";
+import type { AuditAddress } from "./audit.js";
 import { GATEWAY_FEATURES, type ClientHandle, type GatewayCore } from "./core.js";
 import type { ConnectionTally } from "./diagnostics.js";
 import { errorMessage, logGateway } from "./log.js";
@@ -28,6 +29,8 @@ export class ClientConnection implements ClientHandle {
   /** When the phone last sent anything; it pings every `REMOTE_PING_INTERVAL_MS`. */
   lastHeardAt = Date.now();
   private idleTimer?: NodeJS.Timeout;
+  /** `close` was called (a revoke, the lock): what the phone sends during the closing handshake is dropped. */
+  private closing = false;
   /** This connection's sent bytes and messages, for diagnostics. */
   private readonly tally: ConnectionTally;
 
@@ -36,6 +39,8 @@ export class ClientConnection implements ClientHandle {
     readonly deviceId: string,
     readonly deviceName: string,
     private readonly core: GatewayCore,
+    /** Where this connection came from, carried by the audit lines of what it does. */
+    private readonly address?: AuditAddress,
   ) {
     this.tally = core.diagnostics.openConnection();
     socket.on("message", (data) => {
@@ -74,6 +79,7 @@ export class ClientConnection implements ClientHandle {
   }
 
   close(code: number, reason: string): void {
+    this.closing = true;
     this.socket.close(code, reason);
   }
 
@@ -94,6 +100,8 @@ export class ClientConnection implements ClientHandle {
   }
 
   private handleMessage(raw: string): void {
+    // Locked or closing: nothing more from this socket reaches the Mac, even before its close completes (`remote-lock.ts`).
+    if (this.closing || this.core.remoteLock.locked) return;
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
@@ -167,7 +175,7 @@ export class ClientConnection implements ClientHandle {
   private async runCommand(commandId: string, command: RemoteCommand): Promise<void> {
     try {
       const data = await this.core.dedupe.run(this.deviceId, commandId, () =>
-        executeCommand(this.core.commandContext(), this.deviceId, command, commandId));
+        executeCommand(this.core.commandContext(this.address), this.deviceId, command, commandId));
       this.send({ type: "command.result", commandId, ok: true, ...(data !== undefined ? { data } : {}) });
     } catch (error) {
       this.send({ type: "command.result", commandId, ok: false, error: toRemoteError(error) });
@@ -179,7 +187,7 @@ export class ClientConnection implements ClientHandle {
       // The gateway answers this one itself: it is about the connection, not the Mac, and works with the Mac away.
       const data = query.type === "gateway.diagnostics"
         ? this.core.diagnosticsReport(this.tally)
-        : await executeQuery(this.core.commandContext(), query, this.deviceId);
+        : await executeQuery(this.core.commandContext(this.address), query, this.deviceId);
       this.send({ type: "query.result", queryId, ok: true, data });
     } catch (error) {
       this.send({ type: "query.result", queryId, ok: false, error: toRemoteError(error) });

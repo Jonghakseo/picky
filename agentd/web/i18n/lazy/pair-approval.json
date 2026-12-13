@@ -1,5 +1,5 @@
 {
-  "$comment": "The pairing screen's wait for the Mac (screens/PairScreen.tsx), loaded with that screen (src/screens/pair-approval-strings.ts).",
+  "$comment": "The pairing screen's copy (screens/PairScreen.tsx: `pair.*` for the form, `pairApproval.*` for the wait for the Mac), loaded with that screen (src/screens/pair-approval-strings.ts).",
   "pairApproval.title": {
     "ko": "Mac에서 확인해 주세요",
     "en": "Confirm on your Mac"
@@ -47,5 +47,69 @@
   "pairApproval.lapsed": {
     "ko": "Mac에서 연결했지만 결과를 이 기기로 받아 오지 못했어요. Mac의 기기 목록에 이 기기가 남아 있으면 지우고, 새 코드로 다시 연결해 주세요.",
     "en": "Your Mac connected this device, but the result didn't reach it. If this device is still in the Mac's device list, remove it, then connect again with a new code."
+  },
+  "pair.title": {
+    "ko": "이 기기 연결하기",
+    "en": "Connect this device"
+  },
+  "pair.body": {
+    "ko": "Mac의 Picky Hub에서 원격 접속 > 기기 연결을 열고, 뜬 QR을 찍거나 코드를 입력해 주세요",
+    "en": "On your Mac, open Remote access > Connect a device in Picky Hub, then scan the QR or enter the code"
+  },
+  "pair.scan.start": {
+    "ko": "QR 찍기",
+    "en": "Scan QR"
+  },
+  "pair.scan.stop": {
+    "ko": "카메라 끄기",
+    "en": "Stop camera"
+  },
+  "pair.code.label": {
+    "ko": "연결 코드",
+    "en": "Pairing code"
+  },
+  "pair.deviceName.label": {
+    "ko": "이 기기 이름",
+    "en": "Name for this device"
+  },
+  "pair.submit": {
+    "ko": "연결",
+    "en": "Connect"
+  },
+  "pair.connecting": {
+    "ko": "연결하는 중",
+    "en": "Connecting"
+  },
+  "pair.error.invalid": {
+    "ko": "코드가 맞지 않아요. Mac 화면의 코드를 다시 확인해 주세요",
+    "en": "That code doesn't match. Check the code on your Mac."
+  },
+  "pair.error.expired": {
+    "ko": "코드가 만료됐어요. Mac에서 코드를 다시 띄워 주세요",
+    "en": "The code expired. Show a new one on your Mac."
+  },
+  "pair.error.exhausted": {
+    "ko": "이 코드는 틀린 입력이 많아 끝났어요. Mac에서 새 코드를 띄워 주세요",
+    "en": "This code was entered wrong too many times. Show a new one on your Mac."
+  },
+  "pair.error.locked": {
+    "ko": "시도가 너무 많아요. %lld분 뒤에 다시 하거나 Mac에서 새 코드를 띄워 주세요",
+    "en": "Too many tries. Try again in %lld min, or show a new code on your Mac."
+  },
+  "pair.error.macOffline": {
+    "ko": "Mac이 연결되어 있지 않아요. Mac에서 Picky를 열어 주세요",
+    "en": "Your Mac isn't connected. Open Picky on your Mac."
+  },
+  "pair.error.failed": {
+    "ko": "연결하지 못했어요. 잠시 뒤 다시 해 주세요",
+    "en": "Couldn't connect. Try again in a moment."
+  },
+  "pair.camera.denied": {
+    "ko": "카메라 접근이 꺼져 있어요. 코드를 입력해 주세요",
+    "en": "Camera access is off. Enter the code instead."
+  },
+  "pair.camera.unavailable": {
+    "ko": "이 기기에서는 카메라를 열 수 없어요. 코드를 입력해 주세요",
+    "en": "The camera isn't available here. Enter the code instead."
   }
 }

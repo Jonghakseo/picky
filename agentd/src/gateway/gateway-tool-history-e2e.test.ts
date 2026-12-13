@@ -120,7 +120,8 @@ describe("a phone reading a Pickle's tool history", () => {
       }, "the queries were not logged", 5_000);
       const queries = audit.split("\n").filter((line) => line.includes('"action":"query"')).map((line) => JSON.parse(line) as Record<string, unknown>);
       for (const entry of queries) {
-        expect(Object.keys(entry).sort()).toEqual(["action", "at", "deviceId", "sessionId", "type"]);
+        // Which room and from where (the connection's address, for the Mac's activity list); never the call, its input or output.
+        expect(Object.keys(entry).filter((key) => key !== "ingress").sort()).toEqual(["action", "at", "deviceId", "ip", "sessionId", "type"]);
         expect(entry.sessionId).toBe(sessionId);
       }
       expect(audit).not.toContain("alert(1)");

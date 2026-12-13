@@ -8,7 +8,7 @@
 import { isAbsolute } from "node:path";
 import type { RepositoryDiffLimits } from "../domain/repository/diff-limits.js";
 import type { RepositoryQuery } from "../host/repository/repository-types.js";
-import type { AuditEvent, AuditLog } from "./audit.js";
+import type { AuditEvent, AuditRecorder } from "./audit.js";
 import { HubRequestError } from "./hub-link.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
 import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteSessionQuery } from "../remote/protocol.js";
@@ -112,7 +112,8 @@ export interface CommandContext {
    * `RepositoryClientError`. A context without it cannot run git, and the command is refused.
    */
   runRepositoryRemote?: (cwd: string, action: "push" | "pull") => Promise<RepositoryRemoteOutcome>;
-  audit: AuditLog;
+  /** The connection's recorder: the device's lines carry its address (`AuditLog.forAddress`). */
+  audit: AuditRecorder;
   /**
    * A turn, a question, or anything else of the main conversation is under way, which is when Telegram's `/new` refuses too. A
    * context that leaves it out refuses every new conversation.

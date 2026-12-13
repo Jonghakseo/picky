@@ -8,6 +8,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { readFile, rm, stat } from "node:fs/promises";
+import type { AuditRecorder } from "./audit.js";
 import { hashDeviceToken, type DeviceRecord } from "./device-store.js";
 import type { GatewayCore } from "./core.js";
 import { REMOTE_LIMITS } from "../remote/constants.js";
@@ -36,7 +37,7 @@ import {
 } from "./http/responses.js";
 import { checkSameOrigin, deviceCookie, deviceTokenOf, clearedDeviceCookie, isLocalHost, isLoopbackPeer, requestHostOf, type RequestFacts } from "./http/request-context.js";
 import { browserNameOf, browserSummaryOf } from "./local-open.js";
-import { pairingTrust } from "./ingress.js";
+import { pairingTrust, requestIngress } from "./ingress.js";
 import { PAIRING_APPROVAL_FEATURE, PAIRING_APPROVAL_WAIT_HOLD_MS, type PairingApprovalRequest, type PairingIngress } from "./pairing-approval.js";
 import { normalizePairingCode } from "./pairing.js";
 import type { GatewayToHubMessage } from "../remote/hub-protocol.js";
@@ -88,6 +89,13 @@ export class ApiRouter {
       }
     }
 
+    // Locked (`remote-lock.ts`): every route but the Mac's own "Open in browser" link, which lands on the app's lock screen.
+    if (this.core.remoteLock.locked && facts.path !== "/api/local-open") {
+      request.resume();
+      sendError(response, remoteError("remoteLocked", "Remote access is locked. Turn it back on from the Mac."));
+      return;
+    }
+
     try {
       await this.route(request, response, facts);
     } catch (error) {
@@ -114,6 +122,7 @@ export class ApiRouter {
       "POST /api/pair/cancel": (request, response, context) => this.pairCancel(request, response, context),
       "GET /api/local-open": (request, response, context) => this.localOpen(request, response, context),
       "POST /api/unpair": (request, response, context) => this.unpair(request, response, context),
+      "POST /api/lock": (request, response, context) => this.lock(request, response, context),
       "POST /api/uploads": (request, response, context) => this.upload(request, response, context),
       "GET /api/files/meta": (request, response, context) => this.fileMeta(request, response, context),
       "GET /api/files/raw": (request, response, context) => this.fileRaw(request, response, context),
@@ -167,6 +176,12 @@ export class ApiRouter {
       );
     }
     return device;
+  }
+
+  /** The device's lines from this request carry where it came from (`AuditLog.forAddress`). */
+  private auditFor(request: IncomingMessage, facts: RequestFacts): AuditRecorder {
+    const ingress = requestIngress(request, this.core.ingress.current());
+    return this.core.audit.forAddress({ ip: facts.clientIp, ...(ingress ? { ingress } : {}) });
   }
 
   /** Returns the block expiry when this failure started a block. */
@@ -263,9 +278,7 @@ export class ApiRouter {
     const asks = this.core.hub.supports(PAIRING_APPROVAL_FEATURE);
     if (asks && !trust.trusted) {
       // The code is spent; the device waits for Connect on the Mac (docs/remote-pwa-implementation.md 2.3).
-      const ingress: PairingIngress | undefined = local && isLocalHost(requestHostOf(request))
-        ? "local"
-        : entrance === "tailscale" || entrance === "cloudflare" ? entrance : undefined;
+      const ingress: PairingIngress | undefined = requestIngress(request, entrance);
       const { ticket, request: pending } = this.core.pairingApprovals.open({
         deviceName,
         local,
@@ -344,6 +357,11 @@ export class ApiRouter {
       response.end();
     };
     const token = facts.url.searchParams.get("token") ?? "";
+    // Locked: no device is added and the link is not spent; the app opens on its lock screen.
+    if (this.core.remoteLock.locked) {
+      redirect();
+      return;
+    }
     if (!token || !this.core.localOpen.consume(token)) {
       // Not a lockout strike: a spent link reopened from browser history is
       // ordinary, and a 24-byte token is not guessable. It just signs nothing in.
@@ -357,7 +375,7 @@ export class ApiRouter {
       redirect();
       return;
     }
-    const { device, token: deviceToken } = await this.core.devices.add(browserNameOf(headerOf(request, "user-agent")), { local: true });
+    const { device, token: deviceToken } = await this.core.devices.add(browserNameOf(headerOf(request, "user-agent")), { local: true, ip: facts.clientIp });
     this.core.audit.record({ action: "localOpen", ip: facts.clientIp, ok: true, deviceId: device.id, deviceName: device.name });
     this.core.publishDevices();
     redirect(deviceCookie(deviceToken, facts.secure));
@@ -370,6 +388,28 @@ export class ApiRouter {
     sendJson(response, 200, { paired: false }, { "Set-Cookie": clearedDeviceCookie(facts.secure), ...CLEAR_CACHE_HEADERS });
   }
 
+  /**
+   * "Lock remote access" from a paired device's settings (docs/remote-pwa-plan.md decision 26). No extra check: it only
+   * takes access away, and it is for a hurry. The device itself is locked out with every other one.
+   */
+  private async lock(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): Promise<void> {
+    const device = this.requireDevice(request, response, facts);
+    if (!device) return;
+    request.resume();
+    const ingress = requestIngress(request, this.core.ingress.current());
+    const outcome = await this.core.lockRemote({
+      kind: "device", deviceId: device.id, deviceName: device.name, ip: facts.clientIp, ...(ingress ? { ingress } : {}),
+    });
+    if (outcome === "locked" || outcome === "already" || outcome === "lockedUnsaved") {
+      // `notSaved`: locked now, but a restart of the Mac could lift it; the lock screen says to check the Mac.
+      const reason = outcome === "lockedUnsaved" || this.core.remoteLock.unsaved ? { reason: "notSaved" } : {};
+      sendError(response, { ...remoteError("remoteLocked", "Remote access is locked. Turn it back on from the Mac."), ...reason });
+      return;
+    }
+    // An app that cannot turn it back on is connected (a version handover); the web being off cannot reach here.
+    sendError(response, { ...remoteError("rejected", "Picky on the Mac cannot turn remote access back on yet."), reason: "lockUnavailable" });
+  }
+
   private async upload(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): Promise<void> {
     const device = this.requireDevice(request, response, facts);
     if (!device) return;
@@ -380,7 +420,7 @@ export class ApiRouter {
     }
     try {
       const upload = await this.core.uploads.saveAttachment(body, decodedFileName(headerOf(request, "x-file-name")));
-      this.core.audit.record({ action: "upload", deviceId: device.id, uploadId: upload.uploadId, bytes: upload.size, mime: upload.mime });
+      this.auditFor(request, facts).record({ action: "upload", deviceId: device.id, uploadId: upload.uploadId, bytes: upload.size, mime: upload.mime });
       sendJson(response, 200, upload);
     } catch (error) {
       if (error instanceof UploadTooLarge) sendError(response, remoteError("tooLarge", error.message));
@@ -465,7 +505,7 @@ export class ApiRouter {
       sendError(response, remoteError("notFound", "That file is not part of this conversation."));
       return undefined;
     }
-    this.core.audit.record({
+    this.auditFor(request, facts).record({
       action: "file.read",
       deviceId: device.id,
       sessionId,
@@ -492,7 +532,7 @@ export class ApiRouter {
     // all, that the Mac cannot transcribe (the same reasons `macState().dictation` gives).
     if (!this.core.hub.connected || !this.core.hub.hello) {
       const reason = this.core.roomsReachable() ? "appClosed" : "macUnavailable";
-      this.core.audit.record({ action: "dictation", deviceId: device.id, bytes: body.byteLength, ok: false, reason });
+      this.auditFor(request, facts).record({ action: "dictation", deviceId: device.id, bytes: body.byteLength, ok: false, reason });
       sendJson(response, 200, { ok: false, reason } satisfies RemoteDictationResponse);
       return;
     }
@@ -507,13 +547,13 @@ export class ApiRouter {
       // than the Mac's own budget so the phone sees its answer, not `timeout`.
       const data = await this.core.hub.request(device.id, { type: "dictation.transcribe", filePath, mime });
       const text = (data as { text?: unknown } | undefined)?.text;
-      this.core.audit.record({ action: "dictation", deviceId: device.id, bytes: body.byteLength, ok: typeof text === "string" });
+      this.auditFor(request, facts).record({ action: "dictation", deviceId: device.id, bytes: body.byteLength, ok: typeof text === "string" });
       sendJson(response, 200, typeof text === "string" && text.trim()
         ? { ok: true, text }
         : { ok: false, reason: "noSpeech" } satisfies RemoteDictationResponse);
     } catch (error) {
       const reason = dictationFailureReason(error);
-      this.core.audit.record({ action: "dictation", deviceId: device.id, bytes: body.byteLength, ok: false, reason });
+      this.auditFor(request, facts).record({ action: "dictation", deviceId: device.id, bytes: body.byteLength, ok: false, reason });
       sendJson(response, 200, { ok: false, reason } satisfies RemoteDictationResponse);
     } finally {
       // The hub deletes the file when it succeeds; this covers every other path.
@@ -532,7 +572,7 @@ export class ApiRouter {
     if (!device) return;
     const body = await readJsonBody(request);
     if (facts.method === "DELETE") {
-      await this.removePushSubscriptions(device.id, body);
+      await this.removePushSubscriptions(device.id, body, this.auditFor(request, facts));
       sendJson(response, 200, { subscribed: false });
       return;
     }
@@ -547,7 +587,7 @@ export class ApiRouter {
       return;
     }
     await this.core.devices.addSubscription(device.id, parsed.data);
-    this.core.audit.record({ action: "push.subscribe", deviceId: device.id, endpointHost });
+    this.auditFor(request, facts).record({ action: "push.subscribe", deviceId: device.id, endpointHost });
     this.core.publishDevices();
     sendJson(response, 200, { subscribed: true });
   }
@@ -557,13 +597,13 @@ export class ApiRouter {
    * nothing when it does not (the browser already dropped it); without an
    * endpoint every subscription of this device goes.
    */
-  private async removePushSubscriptions(deviceId: string, body: unknown): Promise<void> {
+  private async removePushSubscriptions(deviceId: string, body: unknown, audit: AuditRecorder): Promise<void> {
     const endpoint = PushEndpointBodySchema.safeParse(body).data?.endpoint;
     const device = this.core.devices.get(deviceId);
     const endpoints = endpoint ? [endpoint] : (device?.pushSubscriptions.map((subscription) => subscription.endpoint) ?? []);
     for (const target of endpoints) {
       await this.core.devices.removeSubscription(deviceId, target);
-      this.core.audit.record({ action: "push.unsubscribe", deviceId, endpointHost: hostOf(target) });
+      audit.record({ action: "push.unsubscribe", deviceId, endpointHost: hostOf(target) });
     }
     this.core.publishDevices();
   }
@@ -578,7 +618,7 @@ export class ApiRouter {
         return;
       }
       await this.core.devices.setPushWhileMacInUse(device.id, parsed.data.whileMacInUse);
-      this.core.audit.record({ action: "push.preferences", deviceId: device.id, whileMacInUse: parsed.data.whileMacInUse });
+      this.auditFor(request, facts).record({ action: "push.preferences", deviceId: device.id, whileMacInUse: parsed.data.whileMacInUse });
     }
     const current = this.core.devices.get(device.id);
     sendJson(response, 200, { whileMacInUse: current?.pushWhileMacInUse === true } satisfies RemotePushPreferences);

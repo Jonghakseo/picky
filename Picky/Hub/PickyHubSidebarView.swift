@@ -16,6 +16,8 @@ struct PickyHubSidebarView: View {
     @ObservedObject var inbox: PickyInboxStore
     /// For the meetings page badge: finished notes the user has not opened.
     @ObservedObject var meetings: PickyMeetingStore
+    /// For the remote access row's lock mark: a device or the Telegram owner locked the phone and web channel.
+    @ObservedObject var remoteLock: PickyRemoteLockState
     let restartRequirement: PickyRestartRequirement
     let backgroundHost: PickyBackgroundHostController
     let dockDisplayIDProvider: () -> CGDirectDisplayID?
@@ -109,6 +111,7 @@ struct PickyHubSidebarView: View {
         switch page {
         case .inbox: PickyHubNavBadge(count: inbox.newCount, accessibilityKey: "hub.inbox.newCount")
         case .meetings: PickyHubNavBadge(count: meetings.unreadNotesCount, accessibilityKey: "hub.meetings.unreadNotesCount")
+        case .remote: PickyHubNavBadge(locked: remoteLock.isLocked)
         default: PickyHubNavBadge()
         }
     }
@@ -118,6 +121,8 @@ struct PickyHubSidebarView: View {
 private struct PickyHubNavBadge {
     var count = 0
     var accessibilityKey = ""
+    /// Remote access is locked: a lock mark instead of a count, read out as "Locked".
+    var locked = false
 }
 
 private struct PickyHubNavRow: View {
@@ -144,7 +149,12 @@ private struct PickyHubNavRow: View {
                     .truncationMode(.tail)
                     .help(page.title)
                 Spacer(minLength: 0)
-                if badge.count > 0 {
+                if badge.locked {
+                    Image(systemName: "lock.fill")
+                        .pickyFont(size: 11, weight: .semibold)
+                        .foregroundColor(PickyHubTheme.Colors.warning)
+                        .accessibilityHidden(true)
+                } else if badge.count > 0 {
                     Text(verbatim: "\(badge.count)")
                         .pickyFont(size: 11, weight: .semibold)
                         .monospacedDigit()
@@ -170,7 +180,9 @@ private struct PickyHubNavRow: View {
         .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.nav)
         .onHover { isHovering = $0 }
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
-        .accessibilityLabel(Text(verbatim: badge.count > 0 ? "\(page.title), \(L10n.t(badge.accessibilityKey, badge.count))" : page.title))
+        .accessibilityLabel(Text(verbatim: badge.locked
+            ? "\(page.title), \(L10n.t("settings.remote.lock.navBadge"))"
+            : badge.count > 0 ? "\(page.title), \(L10n.t(badge.accessibilityKey, badge.count))" : page.title))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }

@@ -15,6 +15,8 @@ import { ClientConnection } from "./client-connection.js";
 import { hashDeviceToken } from "./device-store.js";
 import { GATEWAY_LOOPBACK_HOST, type GatewayConfig } from "./config.js";
 import { GatewayCore, type GatewayCoreOptions } from "./core.js";
+import { CLOSE_REMOTE_LOCKED } from "./remote-lock.js";
+import { requestIngress } from "./ingress.js";
 import { HUB_PROTOCOL_VERSION } from "../remote/hub-protocol.js";
 import { checkSameOrigin, deviceTokenOf, isLoopbackPeer, requestFacts } from "./http/request-context.js";
 import { remoteError, sendError } from "./http/responses.js";
@@ -189,7 +191,16 @@ export class GatewayServer {
       return;
     }
     this.clientSockets.handleUpgrade(request, socket, head, (ws: WebSocket) => {
-      new ClientConnection(ws, device.id, device.name, this.core);
+      // Locked: the page learns why from the close code (a refused upgrade shows a browser nothing) and keeps its pairing.
+      if (this.core.remoteLock.locked) {
+        ws.close(CLOSE_REMOTE_LOCKED, "remote access locked");
+        return;
+      }
+      const ingress = requestIngress(request, this.core.ingress.current());
+      const address = { ip: facts.clientIp, ...(ingress ? { ingress } : {}) };
+      // Noted before the connection publishes the device list, so the Mac sees the address with the device online.
+      void this.core.deviceConnected(device.id, address).finally(() => this.core.publishDevices());
+      new ClientConnection(ws, device.id, device.name, this.core, address);
       logGateway("client connected", { deviceId: device.id });
     });
   }

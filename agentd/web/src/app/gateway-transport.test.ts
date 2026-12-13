@@ -60,6 +60,22 @@ describe("the launch question", () => {
     expect(await askMe(transport())).toEqual({ kind: "locked", retryAfterSeconds: 600 });
   });
 
+  it("takes a 423 from /api/me as remote access locked, not as a Mac it cannot reach", async () => {
+    answer(423, { error: { code: "remoteLocked", message: "" } });
+    expect(await askMe(transport())).toEqual({ kind: "remoteLocked" });
+  });
+
+  it("reads the gateway's answer to Lock: locked, or not while the Mac's app could not turn it back on", async () => {
+    answer(423, { error: { code: "remoteLocked", message: "" } });
+    expect(await transport().lockRemote()).toBe("locked");
+    answer(423, { error: { code: "remoteLocked", message: "", reason: "notSaved" } });
+    expect(await transport().lockRemote()).toBe("lockedUnsaved");
+    answer(409, { error: { code: "rejected", message: "", reason: "lockUnavailable" } });
+    expect(await transport().lockRemote()).toBe("unavailable");
+    answer(404, { error: { code: "notFound", message: "" } });
+    expect(await transport().lockRemote()).toBe("failed");
+  });
+
   it("still takes a failed request as unreachable", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => {
       throw new TypeError("network down");
@@ -160,6 +176,19 @@ describe("keeping the socket alive", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("stops reconnecting and reports the lock when the gateway closes with the lock code", () => {
+    let locked = 0;
+    const gateway = new GatewayTransport({ locale: "ko", isVisible: () => true, onRevoked: () => {}, onRemoteLocked: () => (locked += 1), connectivity });
+    gateway.start({ message: () => {}, status: (status) => statuses.push(status) });
+    const socket = FakeSocket.all.at(-1)!;
+    socket.serverOpens();
+    socket.readyState = FakeSocket.CLOSED;
+    socket.dispatchEvent(Object.assign(new Event("close"), { code: 4423 }));
+    vi.advanceTimersByTime(60_000);
+    expect(locked).toBe(1);
+    expect(FakeSocket.all).toHaveLength(1);
   });
 
   it("keeps a socket that answers its pings", () => {

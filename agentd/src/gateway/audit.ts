@@ -11,6 +11,21 @@ import { appendFile, rename, stat, unlink } from "node:fs/promises";
 import { dataPath, ensureDirectory, FILE_MODE } from "./storage.js";
 
 export const AUDIT_ROTATE_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Where a device's request came from: its client address and entrance (`local`, `tailscale`, `cloudflare`). Added to the
+ * device's lines (`AuditLog.forAddress`) so the Mac's activity list can say from where, and notice an address it has
+ * not seen that device use before.
+ */
+export interface AuditAddress {
+  ip: string;
+  ingress?: string;
+}
+
+/** What records audit lines: the log itself, or one that adds a device's address (`AuditLog.forAddress`). */
+export interface AuditRecorder {
+  record(event: AuditEvent): void;
+}
 export const AUDIT_KEPT_FILES = 3;
 
 export type AuditEvent =
@@ -24,6 +39,11 @@ export type AuditEvent =
   /** A right code waiting for the Mac (`pending`) and how that ended. The phone's ticket is not logged. */
   | { action: "pair.approval"; result: "pending" | "approved" | "rejected" | "timedOut" | "cancelled" | "withdrawn" | "unclaimed" | "lapsed"; requestId: string; ip: string; ingress?: string; browser: string; deviceName: string }
   | { action: "localOpen"; ip: string; ok: boolean; deviceId?: string; deviceName?: string }
+  /**
+   * A device connected from an address it had not used before (`addressKey`: a public IPv4 by its /24, IPv6 by its /64).
+   * Not written for the address a device paired from, nor for the first address of a device paired before this existed.
+   */
+  | { action: "device.newAddress"; deviceId: string; deviceName: string; ip: string; ingress?: string }
   /** `inactivity`: the gateway revoked a device not seen for `DEVICE_INACTIVITY_REVOKE_MS`; `lastSeenAt` says when it was. */
   /** `unclaimed`: a device a Mac approval made whose phone never collected it nor connected before the request ended. */
   | { action: "device.revoke"; deviceId: string; by: "hub" | "device" | "inactivity" | "unclaimed"; lastSeenAt?: string }
@@ -44,6 +64,19 @@ export type AuditEvent =
   /** A device turned one room's pushes off (`muted`) or on again. */
   | { action: "push.mute"; deviceId: string; roomId: string; muted: boolean }
   | { action: "lockout"; ip: string; untilMs: number }
+  /**
+   * The phone and web channel was locked (`remote-lock.ts`): by a paired device (with its name, entrance and address) or a
+   * messenger's owner. `refused` when it was not locked: `unavailable` while an app that cannot turn it back on is connected,
+   * `webOff` when the web channel is off.
+   */
+  | { action: "remote.lock"; by: "device" | "messenger"; deviceId?: string; deviceName?: string; channel?: string; userId?: string; ip?: string; ingress?: string; refused?: "unavailable" | "webOff" }
+  /**
+   * The lock state just set (`locked`: locked, or turned back on) could not be written to `remote-lock.json`: it holds until
+   * a restart, and the gateway writes it again in its maintenance and when the Mac connects.
+   */
+  | { action: "remote.lock.unsaved"; locked: boolean }
+  /** The Mac turned the phone and web channel back on. */
+  | { action: "remote.unlock"; by: "hub" }
   /** A messenger connection code sent to a would-be owner (docs/remote-messenger-plan.md). The code itself is not logged. */
   | { action: "messenger.code"; channel: string; userId: string }
   | { action: "messenger.approve"; channel: string; result: string; userId?: string }
@@ -59,7 +92,22 @@ export type AuditEvent =
   /** Input dropped before it reached anything on the Mac (not the owner, a group, a forward, ...). */
   | { action: "messenger.drop"; channel: string; reason: string; userId: string };
 
-export class AuditLog {
+/**
+ * Every kind of line, for the contract the Mac's activity list reads (`contracts/remote/audit/activity.jsonl`, one example
+ * of each; `audit.test.ts` checks the two agree). A new kind goes here, in the examples, and gets a sentence on the Mac.
+ */
+export const AUDIT_ACTIONS = [
+  "pair.attempt", "pair.success", "pair.approval", "localOpen", "device.newAddress", "device.revoke", "command", "command.refused",
+  "file.read", "query", "upload", "dictation", "push.subscribe", "push.unsubscribe", "push.preferences", "push.mute", "lockout",
+  "remote.lock", "remote.lock.unsaved", "remote.unlock", "messenger.code", "messenger.approve", "messenger.pair", "messenger.link", "messenger.link.redeem",
+  "messenger.owner.reset", "messenger.command", "messenger.drop",
+] as const satisfies readonly AuditEvent["action"][];
+
+/** Fails to compile when `AUDIT_ACTIONS` misses a kind of `AuditEvent`. */
+type MissingAuditAction = Exclude<AuditEvent["action"], (typeof AUDIT_ACTIONS)[number]>;
+export const AUDIT_ACTIONS_COMPLETE: MissingAuditAction extends never ? true : never = true;
+
+export class AuditLog implements AuditRecorder {
   private readonly path: string;
   private writing: Promise<void> = Promise.resolve();
 
@@ -67,7 +115,16 @@ export class AuditLog {
     this.path = dataPath(dataDir, "audit.jsonl");
   }
 
-  record(event: AuditEvent): void {
+  /** A recorder for one device's requests: a line about a device that names no address gets this one. */
+  forAddress(address: AuditAddress): AuditRecorder {
+    return {
+      record: (event) => this.record("deviceId" in event && !("ip" in event)
+        ? { ...event, ip: address.ip, ...(address.ingress ? { ingress: address.ingress } : {}) }
+        : event),
+    };
+  }
+
+  record(event: AuditEvent | (AuditEvent & AuditAddress)): void {
     const line = `${JSON.stringify({ at: new Date().toISOString(), ...event })}\n`;
     // Serialized through one promise chain so concurrent requests cannot
     // interleave a rotation with an append.

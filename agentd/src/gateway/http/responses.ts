@@ -56,6 +56,7 @@ const ERROR_STATUS: Record<RemoteErrorCode, number> = {
   unsupported: 415,
   tooLarge: 413,
   internal: 500,
+  remoteLocked: 423,
 };
 
 export function statusForErrorCode(code: RemoteErrorCode): number {

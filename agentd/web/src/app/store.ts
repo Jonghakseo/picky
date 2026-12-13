@@ -38,6 +38,7 @@ import { decideSnapshot, decideTransaction } from "./room-sync";
 import { ReadPositionStore } from "./read-positions";
 import { NO_FILTER, type RoomFilter } from "./room-filter";
 import { loadCollapsedGroups, saveCollapsedGroups } from "./room-sections";
+import { rememberRemoteLock } from "./remote-lock";
 import type { ConnectionStatus, Transport } from "./transport";
 
 export type PairingState = "unknown" | "unpaired" | "paired" | "revoked";
@@ -100,6 +101,10 @@ export class AppStore {
   /** The browser's own `navigator.onLine`, kept by main.tsx. False means this device has no network. */
   readonly deviceOnline = signal(true);
   readonly pairing = signal<PairingState>("unknown");
+  /** Remote access is locked for every device: the app shows only the lock screen until the Mac turns it back on. */
+  readonly remoteLocked = signal(false);
+  /** This phone locked it, and the Mac said it could not save the lock: the lock screen asks to check the Mac. */
+  readonly remoteLockNotSaved = signal(false);
   readonly device = signal<{ id: string; name: string } | undefined>(undefined);
   readonly mac = signal<RemoteMacState>(emptyMac);
   readonly rooms = signal<RemoteRoom[]>([]);
@@ -188,6 +193,23 @@ export class AppStore {
     this.pairing.value = "revoked";
     this.commands.failAll({ code: "unauthorized", message: "device revoked" });
     for (const listener of this.revokedListeners) listener();
+  }
+
+  /** Locked by this or another device, or the messenger owner. The pairing, the saved copy and drafts stay. */
+  markRemoteLocked(notSaved = false): void {
+    if (notSaved) this.remoteLockNotSaved.value = true;
+    if (this.remoteLocked.value) return;
+    this.transport.stop();
+    this.remoteLocked.value = true;
+    rememberRemoteLock(true);
+    this.commands.failAll({ code: "remoteLocked", message: "remote access locked" });
+  }
+
+  clearRemoteLock(): void {
+    if (!this.remoteLocked.value) return;
+    this.remoteLocked.value = false;
+    this.remoteLockNotSaved.value = false;
+    rememberRemoteLock(false);
   }
 
   /** Runs when this phone stops being paired: revoked on the Mac, or disconnected in settings. */
@@ -423,6 +445,8 @@ export class AppStore {
   private handle(message: RemoteServerMessage): void {
     switch (message.type) {
       case "welcome":
+        // Only an unlocked gateway welcomes a device.
+        this.clearRemoteLock();
         this.pairing.value = "paired";
         this.device.value = message.device;
         this.mac.value = message.mac;
@@ -506,6 +530,9 @@ export class AppStore {
       }
       case "revoked":
         this.markRevoked();
+        break;
+      case "remoteLocked":
+        this.markRemoteLocked();
         break;
       case "pong":
       case "error":

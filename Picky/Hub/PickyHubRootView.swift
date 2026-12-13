@@ -73,6 +73,7 @@ struct PickyHubRootView: View {
                     navigator: navigator,
                     inbox: dependencies.inbox,
                     meetings: dependencies.meetings,
+                    remoteLock: dependencies.remoteAccess?.lockState ?? PickyRemoteLockState.none,
                     restartRequirement: restartRequirement,
                     backgroundHost: dependencies.backgroundHost,
                     dockDisplayIDProvider: dockDisplayIDProvider,

@@ -4,5 +4,6 @@ export { InboxAddSheet } from "./InboxAddSheet";
 export { InstallScreen } from "./InstallScreen";
 export { NewPickleSheet } from "./NewPickleSheet";
 export { PairScreen } from "./PairScreen";
+export { RemoteLockedScreen } from "./RemoteLockedScreen";
 export { SettingsScreen } from "./SettingsScreen";
 export { ShareScreen } from "./ShareScreen";

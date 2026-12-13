@@ -12,6 +12,7 @@ import SwiftUI
 struct PickyHubRemoteDevicesSection: View {
     @ObservedObject var settingsViewModel: PickySettingsViewModel
     @ObservedObject var controller: PickyRemoteAccessController
+    @ObservedObject var lockState: PickyRemoteLockState
     let modalHost: PickyHubModalHost
     @Environment(\.locale) private var locale
 
@@ -19,6 +20,7 @@ struct PickyHubRemoteDevicesSection: View {
         PickyHubRemotePairingAvailability.resolve(
             isRunning: controller.isRunning,
             isHubConnected: controller.isHubConnected,
+            isLocked: lockState.isLocked,
             entrance: controller.settings.entrance,
             publicURL: controller.publicURL
         )
@@ -51,7 +53,7 @@ struct PickyHubRemoteDevicesSection: View {
                         PickyHubRemoteDeviceRow(
                             device: device,
                             lastSeen: PickyHubRemoteDeviceFormatter.lastSeen(device.lastSeenAt, locale: locale),
-                            revoke: { confirmRevoke(device) }
+                            revoke: { PickyHubRemoteDeviceRevoke.confirm(device, controller: controller, modalHost: modalHost) }
                         )
                     }
                 }
@@ -99,7 +101,12 @@ struct PickyHubRemoteDevicesSection: View {
         }
     }
 
-    private func confirmRevoke(_ device: PickyRemoteDevice) {
+}
+
+/// "Revoke" behind its confirmation, from the device list or the lock card.
+@MainActor
+enum PickyHubRemoteDeviceRevoke {
+    static func confirm(_ device: PickyRemoteDevice, controller: PickyRemoteAccessController, modalHost: PickyHubModalHost) {
         modalHost.present(
             width: 430,
             accessibilityLabel: L10n.t("settings.remote.devices.revoke.title", device.name)
@@ -118,7 +125,7 @@ struct PickyHubRemoteDevicesSection: View {
     }
 }
 
-private struct PickyHubRemoteDeviceRow: View {
+struct PickyHubRemoteDeviceRow: View {
     let device: PickyRemoteDevice
     let lastSeen: String
     let revoke: () -> Void
@@ -129,7 +136,7 @@ private struct PickyHubRemoteDeviceRow: View {
         let push = device.pushEnabled
             ? L10n.t("settings.remote.devices.push.on")
             : L10n.t("settings.remote.devices.push.off")
-        return "\(origin) · \(presence) · \(push)"
+        return [origin, presence, push, device.lastOrigin].compactMap { $0 }.joined(separator: " · ")
     }
 
     var body: some View {

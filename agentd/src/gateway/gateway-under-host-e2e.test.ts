@@ -241,6 +241,36 @@ describe("a phone while Picky.app is closed", () => {
     }
   }, 240_000);
 
+  it("locks from the phone with the app closed, and the app that opens later is told and turns it back on", async () => {
+    const phone = await openSocket();
+    const closed = new Promise<void>((done) => phone.waitFor((message) => message.type === "remoteLocked", 10_000).then(() => done(), () => done()));
+    const locked = await fetch(`${origin}/api/lock`, { method: "POST", headers: { cookie, origin } });
+    expect(locked.status).toBe(423);
+    await closed;
+    phone.close();
+    expect((await fetch(`${origin}/api/me`, { headers: { cookie } })).status).toBe(423);
+
+    const token = (await readFile(hostRemoteHubTokenPath(supportDir), "utf8")).trim();
+    const hub = new WebSocket(`ws://127.0.0.1:${gatewayPort}/hub`, { headers: { Authorization: `Bearer ${token}` } });
+    const heard: Message[] = [];
+    hub.on("message", (data) => heard.push(JSON.parse(data.toString()) as Message));
+    try {
+      await new Promise<void>((done, fail) => {
+        hub.once("open", () => done());
+        hub.once("error", fail);
+      });
+      hub.send(JSON.stringify({ type: "hub.hello", protocolVersion: HUB_PROTOCOL_VERSION, appVersion: "e2e", macName: "E2E Mac", features: ["remoteLock"] }));
+      await until(async () => heard.some((message) => message.type === "gateway.remoteLock" && message.locked === true), "the app was not told", 10_000);
+      expect(heard.find((message) => message.type === "gateway.remoteLock")).toMatchObject({ by: { kind: "device", deviceId: "device-e2e", deviceName: "E2E iPhone" } });
+      hub.send(JSON.stringify({ type: "hub.remoteLock.release" }));
+      await until(async () => (await fetch(`${origin}/api/me`, { headers: { cookie } })).status === 200, "not turned back on", 10_000);
+      const again = await openSocket();
+      again.close();
+    } finally {
+      hub.terminate();
+    }
+  }, 60_000);
+
   it("stops the gateway when the user turns remote access off", async () => {
     await writeRemoteSettings({ enabled: false, entrance: "localOnly", port: gatewayPort });
     await until(async () => (await hostState())?.gateway.state === "stopped", "the Host did not stop the gateway", 15_000);

@@ -1,0 +1,5 @@
+{
+  "type": "gateway.remoteLock",
+  "locked": true,
+  "unreadable": true
+}

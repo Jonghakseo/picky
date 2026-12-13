@@ -11,7 +11,7 @@ import { MAIN_ROOM_ID } from "../../remote/constants.js";
 import type { RemotePushPayload } from "../../remote/protocol.js";
 
 export type PushKind = RemotePushPayload["kind"];
-export type RoomPushKind = Exclude<PushKind, "inbox" | "alarm">;
+export type RoomPushKind = Exclude<PushKind, "inbox" | "alarm" | "remoteLocked">;
 export type PushLocale = "ko" | "en";
 
 /** What one push says, before the device's language is known. */
@@ -20,7 +20,9 @@ export type PushNotification =
   /** An inbox item: its title only, never its body or files. */
   | { kind: "inbox"; itemId: string; title: string; badge: number }
   /** A ringing alarm: its line as the Mac's card shows it (`label: message`). */
-  | { kind: "alarm"; alarmId: string; text: string; badge: number };
+  | { kind: "alarm"; alarmId: string; text: string; badge: number }
+  /** Someone locked the phone and web channel; the one push that still goes out once it is locked. Says nothing about who. */
+  | { kind: "remoteLocked"; badge: number };
 
 const ROOM_COPY: Record<PushLocale, Record<RoomPushKind, string>> = {
   ko: {
@@ -37,9 +39,19 @@ const ROOM_COPY: Record<PushLocale, Record<RoomPushKind, string>> = {
   },
 };
 
-const OTHER_COPY: Record<PushLocale, { inboxBody: string; alarmTitle: string }> = {
-  ko: { inboxBody: "Picky 수신함에 왔어요. Picky에게 읽어 달라고 할 수 있어요.", alarmTitle: "알람이 울리고 있어요" },
-  en: { inboxBody: "It's in Picky's inbox. Ask Picky to read it to you.", alarmTitle: "Alarm ringing" },
+const OTHER_COPY: Record<PushLocale, { inboxBody: string; alarmTitle: string; lockedTitle: string; lockedBody: string }> = {
+  ko: {
+    inboxBody: "Picky 수신함에 왔어요. Picky에게 읽어 달라고 할 수 있어요.",
+    alarmTitle: "알람이 울리고 있어요",
+    lockedTitle: "원격 접속이 잠겼어요",
+    lockedBody: "Mac에서 다시 켤 때까지 폰과 웹에서 Picky를 쓸 수 없어요.",
+  },
+  en: {
+    inboxBody: "It's in Picky's inbox. Ask Picky to read it to you.",
+    alarmTitle: "Alarm ringing",
+    lockedTitle: "Remote access is locked",
+    lockedBody: "You can't use Picky from your phone or the web until it's turned back on from your Mac.",
+  },
 };
 
 export function pushLocaleOf(locale: string | undefined): PushLocale {
@@ -58,6 +70,8 @@ export function buildPushPayload(notification: PushNotification, locale: PushLoc
     case "alarm":
       // An older service worker opens `roomId`: the Picky room is the closest place to the list it does not know.
       return { title: OTHER_COPY[locale].alarmTitle, body: notification.text, roomId: MAIN_ROOM_ID, kind: "alarm", badge: notification.badge, tag: `alarm:${notification.alarmId}`, open: "rooms" };
+    case "remoteLocked":
+      return { title: OTHER_COPY[locale].lockedTitle, body: OTHER_COPY[locale].lockedBody, roomId: MAIN_ROOM_ID, kind: "remoteLocked", badge: notification.badge, tag: "remoteLocked", open: "rooms" };
     case "question":
     case "completed":
     case "failed":
@@ -66,7 +80,7 @@ export function buildPushPayload(notification: PushNotification, locale: PushLoc
   }
 }
 
-/** The room a push is about, for a device's muted rooms. Inbox items and alarms belong to no room. */
+/** The room a push is about, for a device's muted rooms. Inbox items, alarms and the lock notice belong to no room. */
 export function pushRoomId(notification: PushNotification): string | undefined {
-  return notification.kind === "inbox" || notification.kind === "alarm" ? undefined : notification.roomId;
+  return notification.kind === "inbox" || notification.kind === "alarm" || notification.kind === "remoteLocked" ? undefined : notification.roomId;
 }

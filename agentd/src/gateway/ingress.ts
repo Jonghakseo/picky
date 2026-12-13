@@ -107,3 +107,11 @@ export function pairingTrust(request: IncomingMessage, entrance: GatewayIngress 
   }
   return { trusted: false, reason: "notTrustedPath" };
 }
+
+/** The way a request came in, as the Mac shows it: `local` for this Mac's own browser, else the entrance; undefined when unknown. */
+export type RequestIngress = "local" | "tailscale" | "cloudflare";
+
+export function requestIngress(request: IncomingMessage, entrance: GatewayIngress | undefined): RequestIngress | undefined {
+  if (isLoopbackPeer(request) && isLocalHost(requestHostOf(request))) return "local";
+  return entrance === "tailscale" || entrance === "cloudflare" ? entrance : undefined;
+}

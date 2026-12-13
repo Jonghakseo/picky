@@ -227,8 +227,17 @@ struct PickyRemoteDevice: Equatable, Codable, Identifiable {
     var pushEnabled: Bool
     /// Paired from a browser on this Mac. Absent on the wire for every other device.
     var local: Bool?
+    /// Where its last connection came from; absent before it connected once, or from an older gateway.
+    var lastIp: String?
+    var lastIngress: String?
 
     var isLocal: Bool { local == true }
+    /// "Tailscale Serve · 100.101.4.22", for the device list.
+    var lastOrigin: String? {
+        guard let lastIp else { return nil }
+        guard let ingress = lastIngress.flatMap(PickyRemotePairingIngress.init(rawValue:)) else { return lastIp }
+        return "\(L10n.t(PickyRemoteIngressLabel.key(ingress))) · \(lastIp)"
+    }
 }
 
 // MARK: - Hub -> gateway
@@ -268,6 +277,8 @@ enum PickyHubToGatewayMessage: Equatable {
     case messengerResetOwner(channel: PickyRemoteMessengerChannel)
     /// Asks for a one-time owner link (`gateway.messenger.ownerLink`).
     case messengerOwnerLink(channel: PickyRemoteMessengerChannel)
+    /// "Turn back on" for a phone and web channel a device or the messenger owner locked (`gateway.remoteLock`).
+    case remoteLockRelease
     case response(PickyRemoteHubResponse)
 
     var type: String {
@@ -286,6 +297,7 @@ enum PickyHubToGatewayMessage: Equatable {
         case .messengerApprove: "hub.messenger.approve"
         case .messengerResetOwner: "hub.messenger.resetOwner"
         case .messengerOwnerLink: "hub.messenger.ownerLink"
+        case .remoteLockRelease: "hub.remoteLock.release"
         case .response: "hub.response"
         }
     }
@@ -381,6 +393,8 @@ extension PickyHubToGatewayMessage: Codable {
             self = .messengerResetOwner(channel: try container.decode(PickyRemoteMessengerChannel.self, forKey: .channel))
         case "hub.messenger.ownerLink":
             self = .messengerOwnerLink(channel: try container.decode(PickyRemoteMessengerChannel.self, forKey: .channel))
+        case "hub.remoteLock.release":
+            self = .remoteLockRelease
         case "hub.response":
             let requestId = try container.decode(String.self, forKey: .requestId)
             if try container.decode(Bool.self, forKey: .ok) {
@@ -421,7 +435,7 @@ extension PickyHubToGatewayMessage: Codable {
             try container.encodeIfPresent(publicUrl, forKey: .publicUrl)
             try container.encode(dictation, forKey: .dictation)
             try container.encodeIfPresent(mainAgentDisplayName.map(PickyMainAgentNamePolicy.displayName), forKey: .mainAgentDisplayName)
-        case .pairingStart, .pairingCancel, .localOpenStart:
+        case .pairingStart, .pairingCancel, .localOpenStart, .remoteLockRelease:
             break
         case .pairingDecision(let requestId, let approve):
             try container.encode(requestId, forKey: .requestId)
@@ -533,6 +547,70 @@ enum PickyRemotePairingEndReason: String, Equatable, Decodable {
 enum PickyRemoteHubFeature {
     /// Shows a right pairing code's device and answers with `hub.pairing.decision`.
     static let pairingApproval = "pairingApproval"
+    /// Shows a locked phone and web channel and turns it back on with `hub.remoteLock.release`. Without it the gateway
+    /// refuses to lock while this app is connected.
+    static let remoteLock = "remoteLock"
+}
+
+/// Who locked the phone and web channel (`gateway.remoteLock`).
+enum PickyRemoteLockActor: Equatable {
+    case device(id: String, name: String, ingress: PickyRemotePairingIngress?, ip: String)
+    case messenger(channel: String)
+    /// A kind a newer gateway names.
+    case unknown
+}
+
+/// The phone and web channel's emergency lock as the gateway reports it. `lockedAt` and `by` are nil when its state file
+/// could not be read (`unreadable`); it still counts as locked until the Mac turns it back on.
+struct PickyRemoteLockStatus: Equatable, Decodable {
+    var locked: Bool
+    var lockedAt: Date?
+    var by: PickyRemoteLockActor?
+    var unreadable: Bool
+    /// The state in force (locked, or turned back on) is not written to disk yet: a restart of the Mac would bring back the
+    /// previous one. The gateway keeps trying.
+    var unsaved: Bool
+
+    init(locked: Bool, lockedAt: Date? = nil, by: PickyRemoteLockActor? = nil, unreadable: Bool = false, unsaved: Bool = false) {
+        self.locked = locked
+        self.lockedAt = lockedAt
+        self.by = by
+        self.unreadable = unreadable
+        self.unsaved = unsaved
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case locked, lockedAt, by, unreadable, unsaved
+    }
+
+    private enum ActorKeys: String, CodingKey {
+        case kind, deviceId, deviceName, ingress, ip, channel
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        locked = try container.decode(Bool.self, forKey: .locked)
+        lockedAt = (try? container.decodeIfPresent(Date.self, forKey: .lockedAt)) ?? nil
+        unreadable = ((try? container.decodeIfPresent(Bool.self, forKey: .unreadable)) ?? nil) ?? false
+        unsaved = ((try? container.decodeIfPresent(Bool.self, forKey: .unsaved)) ?? nil) ?? false
+        if container.contains(.by), let actor = try? container.nestedContainer(keyedBy: ActorKeys.self, forKey: .by) {
+            switch try? actor.decode(String.self, forKey: .kind) {
+            case "device":
+                by = .device(
+                    id: try actor.decode(String.self, forKey: .deviceId),
+                    name: try actor.decode(String.self, forKey: .deviceName),
+                    ingress: (try? actor.decodeIfPresent(PickyRemotePairingIngress.self, forKey: .ingress)) ?? nil,
+                    ip: try actor.decode(String.self, forKey: .ip)
+                )
+            case "messenger":
+                by = .messenger(channel: (try? actor.decode(String.self, forKey: .channel)) ?? "telegram")
+            default:
+                by = .unknown
+            }
+        } else {
+            by = nil
+        }
+    }
 }
 
 /// Where a pairing request came in; nil when the gateway does not know the entrance.
@@ -603,6 +681,8 @@ enum PickyGatewayToHubMessage: Equatable {
     case messengerStatus(PickyRemoteMessengerStatus)
     case messengerApproval(channel: PickyRemoteMessengerChannel, result: PickyRemoteMessengerApprovalResult)
     case messengerOwnerLink(channel: PickyRemoteMessengerChannel, answer: PickyRemoteMessengerOwnerLinkAnswer)
+    /// The phone and web channel's lock, after `hub.hello` and on every change.
+    case remoteLock(PickyRemoteLockStatus)
 }
 
 extension PickyGatewayToHubMessage: Decodable {
@@ -663,6 +743,8 @@ extension PickyGatewayToHubMessage: Decodable {
                     answer: .unavailable(try container.decode(PickyRemoteMessengerOwnerLinkUnavailable.self, forKey: .unavailable))
                 )
             }
+        case "gateway.remoteLock":
+            self = .remoteLock(try PickyRemoteLockStatus(from: decoder))
         default:
             throw DecodingError.dataCorrupted(.init(
                 codingPath: decoder.codingPath,

@@ -329,6 +329,12 @@
   color: var(--ds-color-text-tertiary);
 }
 
+/* The lock screen's heading and text are an h1 and a p (one h1 per screen); they keep the notice's spacing. */
+.remote-locked h1,
+.remote-locked p {
+  margin: 0;
+}
+
 /* ---- loading -------------------------------------------------------------- */
 .loading-row {
   display: flex;

@@ -21,7 +21,10 @@ struct PickyHubRemotePage: View {
             PickyHubRemoteAccessSection(
                 settingsViewModel: dependencies.settingsViewModel,
                 controller: dependencies.remoteAccess,
-                modalHost: modalHost
+                modalHost: modalHost,
+                roomTitle: { [sessions = dependencies.sessionListViewModel] id in
+                    (sessions.sessions.first { $0.id == id } ?? sessions.archivedSessions.first { $0.id == id })?.title
+                }
             )
             .environment(\.pickyUsesSubtleMenuChrome, true)
             .environment(\.pickySubtleMenuPalette, .hub)

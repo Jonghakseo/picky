@@ -22,13 +22,16 @@ struct PickyHubRemoteAccessSection: View {
     @ObservedObject var settingsViewModel: PickySettingsViewModel
     let controller: PickyRemoteAccessController?
     let modalHost: PickyHubModalHost
+    /// The Mac's title for a Pickle, for the activity list.
+    var roomTitle: (String) -> String? = { _ in nil }
 
     var body: some View {
         if let controller {
             PickyHubRemoteAccessControls(
                 settingsViewModel: settingsViewModel,
                 controller: controller,
-                modalHost: modalHost
+                modalHost: modalHost,
+                roomTitle: roomTitle
             )
         } else {
             PickyHubSettingsNotice(text: "settings.remote.unavailable")
@@ -40,6 +43,7 @@ private struct PickyHubRemoteAccessControls: View {
     @ObservedObject var settingsViewModel: PickySettingsViewModel
     @ObservedObject var controller: PickyRemoteAccessController
     let modalHost: PickyHubModalHost
+    let roomTitle: (String) -> String?
     @State private var speechAuthorization = SFSpeechRecognizer.authorizationStatus()
     @State private var isRequestingSpeech = false
 
@@ -68,6 +72,8 @@ private struct PickyHubRemoteAccessControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            // Locked by a device or the Telegram owner: first, with the devices to check and "Turn Back On".
+            PickyHubRemoteLockCard(controller: controller, lockState: controller.lockState, modalHost: modalHost)
             // The access server as a whole: it runs while the web or a messenger is on.
             overallLine
             // Quitting Picky no longer closes it (docs/host-background-mode.md U6): say so where it is turned on.
@@ -79,6 +85,8 @@ private struct PickyHubRemoteAccessControls: View {
             }
             webSection
             PickyHubRemoteMessengerSection(settingsViewModel: settingsViewModel, controller: controller, modalHost: modalHost)
+            // What came in, from the gateway's own log; readable with remote access off too.
+            PickyHubRemoteActivitySection(controller: controller, roomTitle: roomTitle)
         }
         .onAppear {
             speechAuthorization = SFSpeechRecognizer.authorizationStatus()
@@ -112,7 +120,7 @@ private struct PickyHubRemoteAccessControls: View {
                 .disabled(!remote.enabled)
                 .opacity(remote.enabled ? 1 : 0.45)
             entranceSection
-            PickyHubRemoteDevicesSection(settingsViewModel: settingsViewModel, controller: controller, modalHost: modalHost)
+            PickyHubRemoteDevicesSection(settingsViewModel: settingsViewModel, controller: controller, lockState: controller.lockState, modalHost: modalHost)
                 .disabled(!remote.enabled)
                 .opacity(remote.enabled ? 1 : 0.45)
             PickyHubSettingsNotice(text: "settings.remote.notice")

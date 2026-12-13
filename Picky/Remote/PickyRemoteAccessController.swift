@@ -195,6 +195,9 @@ final class PickyRemoteAccessController: ObservableObject {
     }
     /// The background Host runs remote access: it stays open after Picky quits (the Hub says so).
     @Published private(set) var isRunByBackgroundHost = false
+    /// The phone and web channel's emergency lock, as the gateway last said (nil while no gateway is connected). Its own
+    /// object so the Hub sidebar can mark the remote access row without observing this controller.
+    let lockState = PickyRemoteLockState()
     private var openBrowserTimeout: Task<Void, Never>?
     private var approvalTimeout: Task<Void, Never>?
     private var ownerLinkTimeout: Task<Void, Never>?
@@ -213,6 +216,8 @@ final class PickyRemoteAccessController: ObservableObject {
     let messengerControlTimeouts: PickyRemoteMessengerControlTimeouts
 
     private var hubToken: String?
+    /// This connection already heard the lock state once, so a later lock is a change, not the state found on connecting.
+    private var hasHeardLockState = false
     private var lastSentOverlay: PickyRemoteOverlaySnapshot?
     private var lastSentHostEndpoint: PickyRemoteHostEndpoint?
     private var cancellables: Set<AnyCancellable> = []
@@ -306,6 +311,10 @@ final class PickyRemoteAccessController: ObservableObject {
     var entranceURL: String? { settings.entrance == .localOnly ? localURL : publicURL }
 
     var onlineDeviceCount: Int { devices.filter(\.online).count }
+
+    /// The gateway's data folder, where its audit log is (`Remote/audit.jsonl`): the activity list reads it whether or not
+    /// the gateway runs.
+    var remoteDataDirectory: URL { appSupportRoot.appendingPathComponent("Remote", isDirectory: true) }
 
     var isRunning: Bool {
         if case .running = gatewayState { return true }
@@ -451,6 +460,12 @@ final class PickyRemoteAccessController: ObservableObject {
         transport.onConnectedChange = { [weak self] connected in
             guard let self else { return }
             isHubConnected = connected
+            // What the next gateway says replaces it; a lock nobody here can lift right now is not shown as current.
+            if !connected {
+                lockState.status = nil
+                lockState.releaseUnsaved = false
+                hasHeardLockState = false
+            }
             if connected { sendHandshake() }
             // The gateway drops a request nobody can answer; say so instead of a Connect that goes nowhere.
             else if pairing.isAwaitingDevice { endPairing(.cancelled, deviceName: nil) }
@@ -495,7 +510,7 @@ final class PickyRemoteAccessController: ObservableObject {
             protocolVersion: PickyRemoteHubProtocol.version,
             appVersion: appVersion,
             macName: macName,
-            features: [PickyRemoteHubFeature.pairingApproval]
+            features: [PickyRemoteHubFeature.pairingApproval, PickyRemoteHubFeature.remoteLock]
         ))
         lastSentHostEndpoint = nil
         lastSentOverlay = nil
@@ -609,6 +624,8 @@ final class PickyRemoteAccessController: ObservableObject {
             guard channel == .telegram else { return }
             telegramApproval = result
             finishApproving()
+        case .remoteLock(let status):
+            followRemoteLock(status)
         case .request(let requestId, _, let request):
             Task { [weak self] in
                 guard let self else { return }
@@ -616,6 +633,35 @@ final class PickyRemoteAccessController: ObservableObject {
                 transport.send(.response(response))
             }
         }
+    }
+
+    /// A lock that arrives while this app was already connected and saw it unlocked is news: the Dock and a banner say so
+    /// (`PickyRemotePairingAttention`). The first state after connecting only marks the page. A code or a request on the
+    /// pairing sheet ends with it: a locked channel takes no new device.
+    private func followRemoteLock(_ status: PickyRemoteLockStatus) {
+        let knewUnlocked = isHubConnected && lockState.status == nil && hasHeardLockState
+        hasHeardLockState = true
+        guard status.locked else {
+            if lockState.isLocked { pairingAttention.remoteLockLifted() }
+            lockState.status = nil
+            lockState.releaseUnsaved = status.unsaved
+            return
+        }
+        lockState.releaseUnsaved = false
+        lockState.status = status
+        switch pairing {
+        case .waiting, .approval:
+            endPairing(.cancelled, deviceName: nil)
+        case .idle, .connecting, .ended:
+            break
+        }
+        if knewUnlocked { pairingAttention.remoteLocked(status) }
+    }
+
+    /// "Turn back on": every paired device carries on with its pairing. Only this Mac can send it.
+    func releaseRemoteLock() {
+        guard isHubConnected, lockState.isLocked else { return }
+        transport.send(.remoteLockRelease)
     }
 
     // MARK: - Actions the settings page calls

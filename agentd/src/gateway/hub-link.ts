@@ -52,6 +52,7 @@ export interface HubLinkListener {
   onPairingDecision: (requestId: string, approve: boolean) => void;
   onLocalOpen: () => void;
   onRevoke: (deviceId: string) => void;
+  onRemoteLockRelease: () => void;
   onRename: (deviceId: string, name: string) => void;
   onMessengerConfig: (config: HubMessengerConfig) => void;
   onMessengerApprove: (channel: HubMessengerChannel, code: string) => void;
@@ -169,6 +170,9 @@ export class HubLink {
         return;
       case "hub.devices.revoke":
         this.listener.onRevoke(message.deviceId);
+        return;
+      case "hub.remoteLock.release":
+        this.listener.onRemoteLockRelease();
         return;
       case "hub.devices.rename":
         this.listener.onRename(message.deviceId, message.name);

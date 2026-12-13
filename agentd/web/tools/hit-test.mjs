@@ -39,7 +39,8 @@ const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
  * Screens to check. Sheets and menus are covered by their own screens, not underneath: `{ url, click }` opens one first
  * (a list of selectors is clicked in turn),
  * `type: [selector, text]` fills a field, `eval` runs a script (awaited) in the page, `wait` gives a timed state (a demo
- * notice) time to show, and `scope` checks only the controls inside one element that covers the screen on purpose.
+ * notice) time to show, `scope` checks only the controls inside one element that covers the screen on purpose, and
+ * `require` names what the scene must draw (a scene whose subject is missing would pass with nothing checked).
  */
 
 /** A large photo the phone shrinks, so its chip offers "Original" (plan decision 17). */
@@ -95,7 +96,16 @@ const PAGES = [
   "/?demo=1&state=inactiveRevoked",
   { url: "/room/s-archive?demo=1", touch: true, click: ".toolbar-icon[aria-haspopup]", wait: 400, scope: ".attach-menu" },
   // A photo the phone shrank: its chip's "Original" and remove buttons, tapped at their edges as well as their centers.
-  { url: "/room/s-release?demo=1", eval: ATTACH_LARGE_PHOTO, wait: 3000, scope: ".composer-attachments", edges: true },
+  { url: "/room/s-release?demo=1", eval: ATTACH_LARGE_PHOTO, wait: 3000, scope: ".composer-attachments", edges: true, require: [".attachment-original"] },
+  // The same photo whose upload failed: "Original", "Try again" and remove side by side.
+  {
+    url: "/room/s-release?demo=1",
+    eval: `globalThis.__pickyDemo.control.failUploads(true); ${ATTACH_LARGE_PHOTO}`,
+    wait: 3000,
+    scope: ".composer-attachments",
+    edges: true,
+    require: [".attachment-original", ".attachment-retry"],
+  },
 ];
 
 const MIME = {
@@ -109,7 +119,7 @@ const MIME = {
 };
 
 /** Runs in the page: returns the controls whose center (and with `edges`, edge) is covered by something else. */
-const probe = (scopeSelector, edges = false) => `(() => {
+const probe = (scopeSelector, edges = false, require = []) => `(() => {
   const describe = (el) => {
     if (!el) return "nothing";
     const cls = typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).join(".") : "";
@@ -120,6 +130,7 @@ const probe = (scopeSelector, edges = false) => `(() => {
   const controls = scope.querySelectorAll('button, a[href], input:not([type="hidden"]), textarea, select, [role="button"]');
   const covered = [];
   let checked = 0;
+  let pairs = 0;
   for (const el of controls) {
     const rect = el.getBoundingClientRect();
     if (rect.width < 4 || rect.height < 4) continue;
@@ -159,6 +170,7 @@ const probe = (scopeSelector, edges = false) => `(() => {
       const b = elB.getBoundingClientRect();
       if (Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) > 4 || b.left < a.right) continue;
       const y = (a.top + a.bottom) / 2;
+      pairs += 1;
       let handover;
       let order = "";
       for (let px = Math.ceil(a.left) + 1; px < b.right - 1; px += 1) {
@@ -195,6 +207,9 @@ const probe = (scopeSelector, edges = false) => `(() => {
     if (hit && (hit === pre || pre.contains(hit))) continue;
     covered.push({ control: "pre (first line, right end)", label: (pre.textContent || "").trim().slice(0, 40), coveredBy: describe(hit) });
   }
+  const missing = ${JSON.stringify(require)}.filter((selector) => !scope.querySelector(selector));
+  if (missing.length > 0) covered.push({ control: "scene", label: "not drawn: " + missing.join(", "), coveredBy: "nothing" });
+  if (${edges} && pairs === 0) covered.push({ control: "scene", label: "no neighbouring controls to check", coveredBy: "nothing" });
   return { checked, covered };
 })()`;
 
@@ -271,7 +286,7 @@ async function main() {
     await tab.send("Page.enable");
     await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenWidth: 390, screenHeight: 844 });
     for (const entry of PAGES) {
-      const { url: page, click, type, eval: script, wait, scope, touch = false, edges = false } = typeof entry === "string" ? { url: entry } : entry;
+      const { url: page, click, type, eval: script, wait, scope, touch = false, edges = false, require = [] } = typeof entry === "string" ? { url: entry } : entry;
       await tab.send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
       await tab.send("Page.navigate", { url: `http://127.0.0.1:${port}${page}` });
       await sleep(800);
@@ -302,7 +317,7 @@ async function main() {
       }
       if (script) await tab.send("Runtime.evaluate", { expression: script, awaitPromise: true });
       if (wait) await sleep(wait);
-      const result = await tab.send("Runtime.evaluate", { expression: probe(scope, edges), returnByValue: true });
+      const result = await tab.send("Runtime.evaluate", { expression: probe(scope, edges, require), returnByValue: true });
       const { checked, covered } = result.result.value;
       failures += covered.length;
       console.log(`${covered.length === 0 ? "ok  " : "FAIL"} ${page}${touch ? " (touch)" : ""}${click ? ` after ${click}` : ""}${type ? ` typing in ${type[0]}` : ""}${edges ? " at edges" : ""}  (${checked} controls)`);

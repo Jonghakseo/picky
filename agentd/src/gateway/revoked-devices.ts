@@ -85,7 +85,8 @@ export class RevokedDevices {
 
   private async persist(): Promise<void> {
     const file: RevokedDevicesFile = { version: 1, entries: this.entries };
-    this.writing = this.writing.then(async () => {
+    // A write that failed (a full disk) must not stop every later one.
+    this.writing = this.writing.catch(() => {}).then(async () => {
       await ensureDirectory(this.dataDir);
       await writeJsonFileAtomic(this.path, file);
     });

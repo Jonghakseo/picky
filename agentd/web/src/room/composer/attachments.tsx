@@ -75,7 +75,11 @@ export function useAttachmentChips(upload: (file: Blob, name: string) => Promise
     try {
       // A large camera photo goes as a smaller JPEG, unless the person asked for the original; anything else, or a failure,
       // goes as it is.
-      const prepared = original ? { blob: file, name, shrunk: false } : await (await import("./photo-upload")).preparePhoto(file, name);
+      // The shrinking code may not arrive (offline before it was cached, a page left on an older build after an update): the
+      // file then goes as it is, as when shrinking fails.
+      const prepared = original
+        ? { blob: file, name, shrunk: false }
+        : await import("./photo-upload").then((module) => module.preparePhoto(file, name), () => ({ blob: file, name, shrunk: false }));
       setAttachments((list) => list.map((item) => current(item)
         ? { ...item, name: prepared.name, size: prepared.blob.size, ...(prepared.shrunk ? { shrunk: { blob: prepared.blob, name: prepared.name, originalSize: file.size } } : {}) }
         : item));

@@ -12,7 +12,7 @@
  * draft silently: when the room (or the quick capture sheet) already holds one, the screen asks whether to add it after the
  * draft or cancel and leave the draft alone (plan decision 20).
  */
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
 import { formatBytes } from "../app/format";
@@ -70,6 +70,21 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
   const [confirmed, setConfirmed] = useState(false);
   /** Where an unverified share would go over a draft already there: the room's id, or the Inbox. */
   const [overDraft, setOverDraft] = useState<{ roomId: string } | { inbox: true } | undefined>(undefined);
+  const overDraftCancel = useRef<HTMLButtonElement>(null);
+  /** The row picked before the question, so Cancel gives focus back to it. */
+  const pickedRow = useRef<string | undefined>(undefined);
+
+  // The rows the person tapped go away with the question, so focus moves into it, and back to that row on Cancel.
+  useEffect(() => {
+    if (overDraft) {
+      overDraftCancel.current?.focus();
+      return;
+    }
+    const row = pickedRow.current;
+    if (!row) return;
+    pickedRow.current = undefined;
+    document.querySelector<HTMLElement>(row === "inbox" ? ".share-inbox" : `.share-room[data-room-id="${CSS.escape(row)}"]`)?.focus();
+  }, [overDraft]);
 
   useEffect(() => {
     if (!route.id) return;
@@ -98,6 +113,7 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
     if (state.kind !== "ready") return;
     // An unverified share does not join a draft without asking.
     if (unverified && !overDraftAllowed && store.loadDraft(roomId).trim().length > 0) {
+      pickedRow.current = roomId;
       setOverDraft({ roomId });
       return;
     }
@@ -111,6 +127,7 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
     if (unverified && !overDraftAllowed) {
       const draft = loadCaptureDraft(globalThis.localStorage);
       if (draft.title.trim() || draft.body.trim()) {
+        pickedRow.current = "inbox";
         setOverDraft({ inbox: true });
         return;
       }
@@ -172,7 +189,7 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
               <span class="notice-body">{t("shareConfirm.draft.body")}</span>
             </span>
             <span class="share-confirm-actions">
-              <button class="secondary-button share-draft-cancel" type="button" onClick={() => setOverDraft(undefined)}>
+              <button ref={overDraftCancel} class="secondary-button share-draft-cancel" type="button" onClick={() => setOverDraft(undefined)}>
                 {t("common.cancel")}
               </button>
               <button

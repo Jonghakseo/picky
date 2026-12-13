@@ -183,11 +183,11 @@ export function SettingsScreen({
               )}
               {subscribed.value && kinds.value !== undefined && (
                 <>
-                  <button class="settings-row push-kind-inbox" type="button" aria-pressed={kinds.value.inbox} onClick={() => void toggleKind("inbox")}>
+                  <button class="settings-row push-kind-inbox" type="button" data-on={String(kinds.value.inbox)} onClick={() => void toggleKind("inbox")}>
                     <span class="settings-label">{t("pushKinds.inbox")}</span>
                     <span class="settings-action">{t(kinds.value.inbox ? "remote.settings.notifications.turnOff" : "remote.settings.notifications.turnOn")}</span>
                   </button>
-                  <button class="settings-row push-kind-alarms" type="button" aria-pressed={kinds.value.alarms} onClick={() => void toggleKind("alarms")}>
+                  <button class="settings-row push-kind-alarms" type="button" data-on={String(kinds.value.alarms)} onClick={() => void toggleKind("alarms")}>
                     <span class="settings-label">{t("pushKinds.alarms")}</span>
                     <span class="settings-action">{t(kinds.value.alarms ? "remote.settings.notifications.turnOff" : "remote.settings.notifications.turnOn")}</span>
                   </button>

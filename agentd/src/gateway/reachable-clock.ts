@@ -49,7 +49,7 @@ export class ReachableClock {
   private readonly path: string;
   private readonly monotonicNow: () => number;
   private writing: Promise<void> = Promise.resolve();
-  /** False until a file was read or written: a missing file is a gateway from before this count (see `firstRun`). */
+  /** False until a file was read or written, so the first save always writes one. */
   private loadedFromDisk = false;
 
   constructor(private readonly options: ReachableClockOptions) {
@@ -71,11 +71,6 @@ export class ReachableClock {
     this.lastTickAt = this.monotonicNow();
     this.lastSaveAt = this.lastTickAt;
     this.wasReachable = this.options.reachable();
-  }
-
-  /** True when no earlier run kept a total: devices paired before this count began need a starting point. */
-  get firstRun(): boolean {
-    return !this.loadedFromDisk;
   }
 
   /** The running total now. */
@@ -126,7 +121,8 @@ export class ReachableClock {
     }
     const file: ReachableTimeFile = { version: 1, reachableMs: this.total };
     this.savedTotal = this.total;
-    this.writing = this.writing.then(async () => {
+    // A write that failed (a full disk) must not stop every later one.
+    this.writing = this.writing.catch(() => {}).then(async () => {
       await ensureDirectory(this.options.dataDir);
       await writeJsonFileAtomic(this.path, file);
     });

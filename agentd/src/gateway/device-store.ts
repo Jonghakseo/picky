@@ -19,8 +19,6 @@ import { dataPath, ensureDirectory, randomId, readJsonFile, writeJsonFileAtomic 
  */
 export const DEVICE_INACTIVITY_REVOKE_MS = 90 * 24 * 60 * 60 * 1000;
 
-/** The Mac's device list marks a device this close to its inactivity revocation. */
-export const DEVICE_REVOKE_WARNING_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** A device remembers at most this many addresses it connected from; the oldest goes first. */
 export const MAX_KNOWN_ADDRESSES_PER_DEVICE = 50;
@@ -133,13 +131,19 @@ export class DeviceStore {
   /**
    * Gives every device stored by a build before the reachable clock its starting point: as long ago, on the reachable clock,
    * as it was on the calendar (what that build counted), so the upgrade itself neither revokes nor extends anything. A date
-   * that does not parse starts now. Written at once, so a restart does not count the calendar again.
+   * that does not parse starts now. A device whose starting point lies ahead of the total (the total's file was lost,
+   * restored, or not written before a crash) is brought back to now, so a lost file delays its revocation by at most the
+   * 90 days, not by everything counted before. Written at once, so a restart does not count the calendar again.
    */
   async adoptReachableClock(wallNowMs: number): Promise<void> {
     const reachable = this.reachableNow();
     let changed = false;
     this.devices = this.devices.map((device) => {
-      if (typeof device.seenReachableMs === "number" && Number.isFinite(device.seenReachableMs)) return device;
+      if (typeof device.seenReachableMs === "number" && Number.isFinite(device.seenReachableMs)) {
+        if (device.seenReachableMs <= reachable) return device;
+        changed = true;
+        return { ...device, seenReachableMs: reachable };
+      }
       changed = true;
       const seenAt = Date.parse(device.lastSeenAt ?? device.createdAt);
       const ago = Number.isFinite(seenAt) ? Math.max(0, wallNowMs - seenAt) : 0;

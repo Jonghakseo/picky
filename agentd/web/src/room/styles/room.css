@@ -4250,6 +4250,8 @@ textarea.composer-editor::placeholder {
 .attachment-original {
   flex: none;
   position: relative;
+  /* Above the remove and retry buttons' widened tap areas, which reach 15px to their left. */
+  z-index: 1;
   padding: 0 4px;
   border-radius: var(--ds-radius-pill);
   font: var(--hud-type-status);

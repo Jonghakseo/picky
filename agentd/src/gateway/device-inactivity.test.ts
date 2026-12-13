@@ -173,6 +173,36 @@ describe("inactivity counted on the time phones could connect", () => {
     await stopCore(core);
   });
 
+  it("delays a device by at most 90 days when the counted time was lost", async () => {
+    // Two years counted, then the file went missing: the device's starting point lies far ahead of the new total.
+    await leftOnDisk(730 * DAY_MS, { id: "dev_lost", seenReachableMs: 720 * DAY_MS, lastSeenAt: daysAgo(10) });
+    await rm(join(supportDir, "Remote", REACHABLE_TIME_FILE));
+    const core = await startCore();
+
+    await core.revokeInactiveDevices();
+    expect(ids(core)).toEqual(["dev_lost"]);
+    run(core, 90);
+    await core.revokeInactiveDevices();
+    expect(ids(core)).toEqual([]);
+    await stopCore(core);
+  });
+
+  it("writes the counted time again after a write failed", async () => {
+    const core = await startCore();
+    // `Remote` is a file for a moment, so the first write fails.
+    await rm(join(supportDir, "Remote"), { recursive: true, force: true });
+    await writeFile(join(supportDir, "Remote"), "not a folder");
+    run(core, 3);
+    await expect(core.reachable.save()).rejects.toThrow();
+    await rm(join(supportDir, "Remote"));
+    await mkdir(join(supportDir, "Remote"));
+    run(core, 1);
+    await core.reachable.save();
+    const saved = JSON.parse(await readFile(join(supportDir, "Remote", REACHABLE_TIME_FILE), "utf8")) as { reachableMs: number };
+    expect(saved.reachableMs).toBe(4 * DAY_MS);
+    await stopCore(core);
+  });
+
   it("tells the Mac the earliest time a quiet device goes", async () => {
     await leftOnDisk(100 * DAY_MS, { id: "dev_phone", seenReachableMs: 20 * DAY_MS, lastSeenAt: daysAgo(80) });
     const core = await startCore();
@@ -240,6 +270,20 @@ describe("a phone revoked for inactivity is told why", () => {
 });
 
 describe("revoked cookies are remembered for a while, and only so many", () => {
+  it("keeps remembering after a write failed", async () => {
+    const remote = join(supportDir, "Remote");
+    await writeFile(remote, "not a folder");
+    const store = new RevokedDevices(remote);
+    await expect(store.remember("aa".repeat(32), "inactivity", new Date())).rejects.toThrow();
+    await rm(remote);
+    await mkdir(remote);
+    await store.remember("bb".repeat(32), "inactivity", new Date());
+    const reloaded = new RevokedDevices(remote);
+    await reloaded.load();
+    expect(reloaded.reasonFor("bb".repeat(32), Date.now())).toBe("inactivity");
+    expect(reloaded.reasonFor("aa".repeat(32), Date.now())).toBe("inactivity");
+  });
+
   it("forgets a cookie after its memory and keeps at most the newest", async () => {
     const store = new RevokedDevices(join(supportDir, "Remote"));
     await store.load();

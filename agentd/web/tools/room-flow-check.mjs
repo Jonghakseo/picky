@@ -1008,8 +1008,12 @@ async function main() {
     await sleep(300);
     const overDraft = await run(SHARE_STATE);
     expect("unverified share: a room with a draft asks before adding to it", overDraft.overDraft && overDraft.path === "/share" && overDraft.kept > 0, overDraft);
+    const questionFocus = await run(`document.activeElement?.classList.contains("share-draft-cancel") ?? false`);
+    expect("unverified share: focus moves into the question", questionFocus === true, questionFocus);
     await run(`document.querySelector(".share-draft-cancel").click()`);
     await sleep(300);
+    const rowFocus = await run(`document.activeElement?.dataset.roomId ?? null`);
+    expect("unverified share: Cancel gives focus back to the room that was picked", rowFocus === "main", rowFocus);
     const draftAfterCancel = await run(`localStorage.getItem("picky.draft.main")`);
     const cancelState = await run(SHARE_STATE);
     expect("unverified share: Cancel leaves the room's draft alone and the rooms on screen", draftAfterCancel === "쓰던 글" && !cancelState.overDraft && cancelState.rooms > 0, { draftAfterCancel, cancelState });
@@ -1093,8 +1097,24 @@ async function main() {
       huge,
     );
 
+    // The shrinking code is a chunk loaded on first attach; when it cannot arrive, the photo goes as it is instead of failing.
+    await tab.send("Network.enable");
+    await tab.send("Network.setBlockedURLs", { urls: ["*photo-upload-*"] });
+    await go("/room/s-release?demo=1");
+    await sleep(400);
+    const unshrunkSize = await run(ATTACH_PHOTO(4000, 3000));
+    await sleep(1500);
+    const unshrunk = { chip: await run(CHIP), last: (await control("uploads()")).at(-1) };
+    await tab.send("Network.setBlockedURLs", { urls: [] });
+    await tab.send("Network.disable");
+    expect(
+      "original: without the shrinking code the photo goes as it is, not as a failure",
+      unshrunk.last?.size === unshrunkSize && unshrunk.last?.name === "photo.jpeg" && !unshrunk.chip.toggle,
+      unshrunk,
+    );
+
     // 11f. Inbox and alarm pushes per device (screens/SettingsScreen.tsx): two switches, hidden for an older gateway.
-    const KINDS = `({ inbox: document.querySelector(".push-kind-inbox")?.getAttribute("aria-pressed") ?? null, alarms: document.querySelector(".push-kind-alarms")?.getAttribute("aria-pressed") ?? null })`;
+    const KINDS = `({ inbox: document.querySelector(".push-kind-inbox")?.dataset.on ?? null, alarms: document.querySelector(".push-kind-alarms")?.dataset.on ?? null })`;
     await go("/settings?demo=1&state=pushPrompt");
     await run(`globalThis.__pickyDemo.store.pushSubscribed.value = true`);
     await sleep(500);

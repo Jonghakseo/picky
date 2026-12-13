@@ -27,7 +27,7 @@ function previous(...rooms: RoomPushState[]): Map<string, RoomPushState> {
 describe("room push events", () => {
   it("notifies when a room starts waiting for an answer", () => {
     const events = diffRoomPushEvents(previous(state({ id: "s1" })), [state({ id: "s1", pendingQuestion: true })]);
-    expect(events).toEqual([{ roomId: "s1", roomTitle: "s1", kind: "question" }]);
+    expect(events).toEqual([{ roomId: "s1", roomTitle: "s1", roomKind: "pickle", kind: "question" }]);
   });
 
   it("stays quiet while the same question is still pending", () => {
@@ -38,13 +38,13 @@ describe("room push events", () => {
   it("notifies on the transition into completed, failed and blocked", () => {
     const running = state({ id: "s1" });
     expect(diffRoomPushEvents(previous(running), [state({ id: "s1", status: "completed" })])).toEqual([
-      { roomId: "s1", roomTitle: "s1", kind: "completed" },
+      { roomId: "s1", roomTitle: "s1", roomKind: "pickle", kind: "completed" },
     ]);
     expect(diffRoomPushEvents(previous(running), [state({ id: "s1", status: "failed" })])).toEqual([
-      { roomId: "s1", roomTitle: "s1", kind: "failed" },
+      { roomId: "s1", roomTitle: "s1", roomKind: "pickle", kind: "failed" },
     ]);
     expect(diffRoomPushEvents(previous(running), [state({ id: "s1", status: "blocked" })])).toEqual([
-      { roomId: "s1", roomTitle: "s1", kind: "failed" },
+      { roomId: "s1", roomTitle: "s1", roomKind: "pickle", kind: "failed" },
     ]);
   });
 
@@ -62,7 +62,7 @@ describe("room push events", () => {
       previous(state({ id: "s1" })),
       [state({ id: "s1", status: "blocked", pendingQuestion: true })],
     );
-    expect(events).toEqual([{ roomId: "s1", roomTitle: "s1", kind: "question" }]);
+    expect(events).toEqual([{ roomId: "s1", roomTitle: "s1", roomKind: "pickle", kind: "question" }]);
   });
 
   it("reads its state straight off the room projection", () => {

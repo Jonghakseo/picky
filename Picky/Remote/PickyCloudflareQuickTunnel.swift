@@ -63,7 +63,26 @@ enum PickyCloudflaredCLI {
         return nil
     }
 
-    static func arguments(port: Int) -> [String] {
+    /// Picky's own empty configuration, next to the tunnel's pid file.
+    static let configFileName = "cloudflared-quick-tunnel.yml"
+
+    /// Writes Picky's empty configuration again (so nothing left in it
+    /// survives) and returns it. Only Picky's file: the user's
+    /// `~/.cloudflared` is never touched.
+    static func writeEmptyConfig(in directory: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent(configFileName)
+        try Data().write(to: url, options: .atomic)
+        return url
+    }
+
+    static func arguments(port: Int, configPath: String) -> [String] {
+        // `--config`: without it `cloudflared` reads the user's own
+        // `~/.cloudflared/config.yml` (or `/etc/cloudflared`,
+        // `/usr/local/etc/cloudflared`). Ingress rules there win over `--url`,
+        // so on a Mac set up for a named tunnel the address comes up but every
+        // request hits that file's final `http_status:404`. It is a flag of
+        // the `tunnel` command, so it follows `tunnel`.
         // `--no-autoupdate`: an update would restart the process and change the
         // address under a paired phone.
         // `--protocol http2`: without the flag a Quick Tunnel pins QUIC and never
@@ -71,7 +90,7 @@ enum PickyCloudflaredCLI {
         // forever with no address. `auto` does fall back, but only after about
         // two and a half minutes of failed QUIC dials. HTTP/2 over TCP works
         // on those networks and only covers the Mac-to-Cloudflare hop.
-        ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "http://127.0.0.1:\(port)"]
+        ["tunnel", "--config", configPath, "--no-autoupdate", "--protocol", "http2", "--url", "http://127.0.0.1:\(port)"]
     }
 }
 
@@ -102,12 +121,14 @@ enum PickyQuickTunnelLogParser {
     }
 
     /// The message part of an `ERR` line, without the timestamp and level.
-    /// The origin certificate warning is ignored: a Quick Tunnel needs no
-    /// certificate, and `cloudflared` prints it on every start.
+    /// Two are printed on every start and ignored: the origin certificate
+    /// warning (a Quick Tunnel needs no certificate) and
+    /// `Configuration file ... was empty` (Picky's own config is empty on purpose).
     static func errorMessage(in line: String) -> String? {
         guard let range = line.range(of: " ERR ") else { return nil }
         let message = line[range.upperBound...].trimmingCharacters(in: .whitespaces)
         guard !message.isEmpty, !message.contains("origin certificate") else { return nil }
+        if message.hasPrefix("Configuration file "), message.hasSuffix(" was empty") { return nil }
         return message
     }
 }
@@ -162,6 +183,7 @@ final class PickyCloudflareQuickTunnel: PickyQuickTunnelControlling {
     private let locateExecutable: () -> URL?
     private let logURL: URL
     private let pidFile: PickyQuickTunnelPidFile
+    private let remoteDirectory: URL
     private var process: Process?
     private var stderrPipe: Pipe?
     private var stderrReadTask: Task<Void, Never>?
@@ -181,11 +203,8 @@ final class PickyCloudflareQuickTunnel: PickyQuickTunnelControlling {
         self.logURL = appSupportRoot
             .appendingPathComponent("Logs", isDirectory: true)
             .appendingPathComponent(Self.logFileName)
-        self.pidFile = PickyQuickTunnelPidFile(
-            url: appSupportRoot
-                .appendingPathComponent("Remote", isDirectory: true)
-                .appendingPathComponent("cloudflared.pid")
-        )
+        self.remoteDirectory = appSupportRoot.appendingPathComponent("Remote", isDirectory: true)
+        self.pidFile = PickyQuickTunnelPidFile(url: remoteDirectory.appendingPathComponent("cloudflared.pid"))
     }
 
     func start(port: Int) {
@@ -253,9 +272,18 @@ final class PickyCloudflareQuickTunnel: PickyQuickTunnelControlling {
         }
         state = .starting
 
+        let configURL: URL
+        do {
+            configURL = try PickyCloudflaredCLI.writeEmptyConfig(in: remoteDirectory)
+        } catch {
+            state = .failed(error.localizedDescription)
+            scheduleRestart()
+            return
+        }
+
         let process = Process()
         process.executableURL = executable
-        process.arguments = PickyCloudflaredCLI.arguments(port: port)
+        process.arguments = PickyCloudflaredCLI.arguments(port: port, configPath: configURL.path)
         process.standardOutput = FileHandle.nullDevice
         let stderrPipe = Pipe()
         process.standardError = stderrPipe

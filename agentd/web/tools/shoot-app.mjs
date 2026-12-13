@@ -105,6 +105,8 @@ const SHOTS = [
   { name: "settings", url: "/settings?demo=1" },
   // Comfort options (plan decisions 17, 20, 28, 29).
   { name: "settings-push-kinds", url: "/settings?demo=1&state=pushPrompt", steps: [{ eval: "globalThis.__pickyDemo.store.pushSubscribed.value = true" }, { wait: 400 }] },
+  // Android only: how to show a notification Chrome hid as possible spam.
+  { name: "settings-android-spam", url: "/settings?demo=1&state=android", steps: [{ eval: "globalThis.__pickyDemo.store.pushSubscribed.value = true" }, { wait: 400 }] },
   { name: "share-unverified", url: "/share?id=demo-share&demo=1&state=shareUnverified", steps: [{ wait: 500 }] },
   { name: "share-unverified-long", url: "/share?id=demo-share&demo=1&state=shareUnverifiedLong", steps: [{ wait: 500 }] },
   {

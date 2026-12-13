@@ -194,6 +194,9 @@ export function SettingsScreen({
                   <div class="settings-note">{t("pushKinds.note")}</div>
                 </>
               )}
+              {/* Chrome on Android judges notifications on the device and may hide one behind "Possible spam"; Picky cannot
+                  turn that off, so the phone says how to show it. Other platforms have no such warning. */}
+              {subscribed.value && platform.android && <div class="settings-note push-android-spam">{t("pushHelp.androidSpam")}</div>}
             </>
           ) : (
             <div class="settings-note">{t(pushBlockedKey(availability.reason, platform.ios))}</div>

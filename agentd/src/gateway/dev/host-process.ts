@@ -10,6 +10,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import WebSocket from "ws";
+import { isRunningPickyVariable } from "../../platform/running-picky-environment.js";
 import { PROTOCOL_VERSION } from "../../protocol-base.js";
 import { randomId } from "../storage.js";
 
@@ -41,6 +42,20 @@ const HOST_LINE = /^picky-host listening on 127\.0\.0\.1:(\d+)$/;
 const PRIMARY_LINE = /^picky-agentd listening on 127\.0\.0\.1:(\d+)$/;
 const START_TIMEOUT_MS = 120_000;
 
+/**
+ * The dev Host's environment: this shell's, without what a running Picky puts there, plus only what the dev Host needs.
+ * A shell inside a Pickle (or under a background Host) carries `PICKY_HOST_LIFETIME=background`, the app's support folder,
+ * token, and CLI caller context; a Host started with them writes its ready line to a log file instead of stdout and would
+ * act on the user's Picky.
+ */
+export function devHostEnvironment(parent: NodeJS.ProcessEnv, own: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(parent)) {
+    if (!isRunningPickyVariable(name)) env[name] = value;
+  }
+  return { ...env, ...own };
+}
+
 /** Starts a Host and resolves once it and its primary daemon are listening. */
 export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
   const print = options.print ?? (() => {});
@@ -49,8 +64,7 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
   const piCodingAgentDir = join(options.supportDir, "pi-agent");
   const child = spawn("node", ["--import", "tsx", join(options.packageRoot, "src", "host", "index.ts")], {
     cwd: options.packageRoot,
-    env: {
-      ...process.env,
+    env: devHostEnvironment(process.env, {
       // Vitest sets NODE_ENV=test, which silences the lifecycle log lines the harness prints.
       NODE_ENV: "development",
       PICKY_AGENTD_RUNTIME: "mock",
@@ -61,7 +75,9 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
       PICKY_MAIN_AGENT_CWD: cwd,
       PI_CODING_AGENT_DIR: piCodingAgentDir,
       PICKY_AGENTD_PARENT_PID: String(process.pid),
-    },
+    }),
+    // Its own process group, with the daemons it starts: a Host that never got ready is stopped together with them.
+    detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
 
@@ -91,11 +107,14 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
 
   const deadline = Date.now() + START_TIMEOUT_MS;
   while (Date.now() < deadline && !(hostPort !== undefined && primaryPort !== undefined)) {
-    if (child.exitCode !== null) throw new Error(`the Host exited with code ${String(child.exitCode)} before it was ready`);
+    if (child.exitCode !== null) {
+      killGroup(child);
+      throw new Error(`the Host exited with code ${String(child.exitCode)} before it was ready`);
+    }
     await new Promise((done) => setTimeout(done, 50));
   }
   if (hostPort === undefined || primaryPort === undefined) {
-    child.kill("SIGKILL");
+    killGroup(child);
     throw new Error(`the Host did not become ready in time (saw ${lines.slice(-5).join(" | ")})`);
   }
 
@@ -108,12 +127,22 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
   };
 }
 
-/** SIGTERM lets the Host stop every daemon it started; SIGKILL is the fallback. */
+/** The Host and every daemon it started (they share its process group), even when the Host itself already exited. */
+function killGroup(child: ChildProcess): void {
+  if (child.pid === undefined) return;
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    // The group is already gone.
+  }
+}
+
+/** SIGTERM lets the Host stop every daemon it started; SIGKILL to its process group is the fallback. */
 async function stopHost(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise<void>((done) => child.once("exit", () => done()));
   child.kill("SIGTERM");
-  const timer = setTimeout(() => child.kill("SIGKILL"), 5_000);
+  const timer = setTimeout(() => killGroup(child), 5_000);
   timer.unref?.();
   await exited;
   clearTimeout(timer);

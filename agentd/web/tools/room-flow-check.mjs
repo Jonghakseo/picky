@@ -37,9 +37,12 @@
  *   carries on with the draft.
  * - Comfort options (plan decisions 17, 20, 28): a share whose origin was not confirmed asks Continue or Discard first and
  *   never joins a draft without asking; a shrunk photo's Original sends its own bytes, not over 20 MB; inbox and alarm push
- *   switches, hidden for an older gateway; the pairing screen of a phone revoked for inactivity says why.
+ *   switches, hidden for an older gateway; Android alone gets the line about Chrome's spam warning; the pairing screen of a
+ *   phone revoked for inactivity says why.
  * - Code loaded on first use that does not arrive (ui/lazy.tsx, blocked with `Network.setBlockedURLs`): a sheet closes and
  *   the room says so, the next tap opens it; a screen shows "Try again", which loads it.
+ * - Paths cut from their start (New Pickle sheet, tool history, the diff's file list): the characters read in the path's
+ *   order (the first one left of the last), a short or Korean one shows whole, and a long one hides its start, not its end.
  *
  * Exits 1 and lists every failed expectation. Chrome runs with a throwaway profile and is killed by pid.
  */
@@ -1160,6 +1163,24 @@ async function main() {
     const kindsOld = await run(KINDS);
     expect("push kinds: an older gateway shows no switches", kindsOld.inbox === null && kindsOld.alarms === null, kindsOld);
 
+    // 11f'. Chrome on Android may hide a notification as possible spam: only there, settings say how to show it.
+    const SPAM_NOTE = `document.querySelector(".push-android-spam")?.textContent ?? null`;
+    await go("/settings?demo=1&state=pushPrompt");
+    await run(`globalThis.__pickyDemo.store.pushSubscribed.value = true`);
+    await sleep(500);
+    const spamElsewhere = await run(SPAM_NOTE);
+    await go("/settings?demo=1&state=android");
+    await sleep(300);
+    const spamBeforeOn = await run(SPAM_NOTE);
+    await run(`globalThis.__pickyDemo.store.pushSubscribed.value = true`);
+    await sleep(500);
+    const spamAndroid = await run(SPAM_NOTE);
+    expect(
+      "Android spam note: shown on Android with notifications on, not before they are on, not on other platforms",
+      spamElsewhere === null && spamBeforeOn === null && spamAndroid?.includes("스팸일 수 있음") && spamAndroid.includes("항상 허용"),
+      { spamElsewhere, spamBeforeOn, spamAndroid },
+    );
+
     // 11g. A phone the gateway revoked because nobody used it (plan decision 28): the pairing screen says why.
     await go("/?demo=1&state=inactiveRevoked");
     await sleep(600);
@@ -1245,6 +1266,52 @@ async function main() {
     const screenAgain = await run(`({ retry: !!document.querySelector(".lazy-retry"), title: document.querySelector(".app-topbar-title")?.textContent ?? null })`);
     expect("lazy screen: Try again loads it", !screenAgain.retry && screenAgain.title !== null, screenAgain);
     await tab.send("Network.disable");
+
+    // 14. Paths cut from their start (New Pickle sheet, tool history, the diff's file list): the characters stay in the
+    // path's own order, a leading `/` first, and an overflow hides the start, never the end.
+    const PATHS = (selector) => `[...document.querySelectorAll(${JSON.stringify(selector)})].map((box) => {
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      const node = walker.nextNode();
+      const text = node?.textContent ?? "";
+      const glyph = (index) => { const range = document.createRange(); range.setStart(node, index); range.setEnd(node, index + 1); return range.getBoundingClientRect(); };
+      const boxRect = box.getBoundingClientRect();
+      const first = text ? glyph(0) : undefined;
+      const last = text ? glyph(text.length - 1) : undefined;
+      return {
+        text,
+        inOrder: !!first && !!last && first.left < last.left,
+        endShown: !!last && last.right <= boxRect.right + 1,
+        startShown: !!first && first.left >= boxRect.left - 1,
+        overflows: box.scrollWidth > box.clientWidth + 1,
+      };
+    })`;
+    const pathsRead = (paths) => paths.length > 0 && paths.every((path) => path.inOrder && path.endShown && path.startShown !== path.overflows);
+    await reset();
+    await go("/?demo=1&new=pickle");
+    await sleep(600);
+    const sheetPaths = await run(PATHS(".folder-path"));
+    const koreanPath = sheetPaths.find((path) => path.text === "/Users/you/문서/회의 메모");
+    const longPath = sheetPaths.find((path) => path.text.endsWith("/remote-phone-test-findings/agentd"));
+    const shortPath = sheetPaths.find((path) => path.text === "/Users/you/Pickles/picky");
+    expect(
+      "New Pickle sheet: folder paths read in order, a short or Korean one whole, a long one cut at its start",
+      pathsRead(sheetPaths) && koreanPath?.startShown && shortPath?.startShown && longPath?.overflows && !longPath.startShown,
+      sheetPaths,
+    );
+    await go("/room/s-release?demo=1");
+    await run(`document.querySelector(".activity-head").click()`);
+    await sleep(700);
+    const toolPaths = await run(PATHS(".tool-row-context"));
+    expect("tool history: each call's folder reads in order with its end shown", pathsRead(toolPaths), toolPaths);
+    await go("/room/s-release?demo=1", WIDE_1440);
+    await run(`document.querySelector(".hdr-work").click()`);
+    await sleep(500);
+    await run(`document.querySelector("#work-tab-changes").click()`);
+    await sleep(400);
+    await run(`document.querySelector(".panel-list > .panel-tabs .panel-tab:nth-child(2)").click()`);
+    await sleep(500);
+    const diffPaths = await run(PATHS(".diff-index-path"));
+    expect("diff file list: each path reads in order with its end shown", pathsRead(diffPaths), diffPaths);
   } finally {
     tab.close();
     chrome.kill("SIGTERM");

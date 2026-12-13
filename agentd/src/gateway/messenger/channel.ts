@@ -20,6 +20,7 @@ import type { AuditLog } from "../audit.js";
 import { HubRequestError } from "../hub-link.js";
 import { errorMessage, logGateway } from "../log.js";
 import { dataPath, ensureDirectory, writeFileAtomic } from "../storage.js";
+import { shownRoomTitle } from "../push/push-copy.js";
 import { isMacInUse, isWithinMainReplyWindow, PushThrottle, type MacPresence, type PushEvent } from "../push/triggers.js";
 import { AlarmRingTracker, alarmLine } from "../push/remote-alerts.js";
 import { submissionTextWithAttachments } from "../submission-text.js";
@@ -1303,9 +1304,10 @@ export class MessengerChannel {
     const copy = messengerCopy(this.ownerLanguage);
     for (const event of pickleEvents) {
       if (!this.notifyThrottle.allow(event.roomId, this.now())) continue;
-      const line = event.kind === "completed" ? copy.notifyCompleted(event.roomTitle)
-        : event.kind === "question" ? copy.notifyQuestion(event.roomTitle)
-          : copy.notifyFailed(event.roomTitle);
+      const title = shownRoomTitle(event.roomTitle, event.roomKind, this.ownerLanguage);
+      const line = event.kind === "completed" ? copy.notifyCompleted(title)
+        : event.kind === "question" ? copy.notifyQuestion(title)
+          : copy.notifyFailed(title);
       await this.say(owner.chatId, line, "plain");
     }
   }

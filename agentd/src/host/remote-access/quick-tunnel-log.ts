@@ -24,11 +24,14 @@ export function reportsTunnelGone(line: string): boolean {
   return line.includes(" ERR ") && line.includes("Tunnel not found");
 }
 
-/** The message of an `ERR` line; the origin certificate warning is printed on every start and means nothing here. */
+/**
+ * The message of an `ERR` line. Two are printed on every start and mean nothing here: the origin certificate warning
+ * (a Quick Tunnel needs none) and `Configuration file ... was empty` (Picky's own config is empty on purpose).
+ */
 export function tunnelErrorMessage(line: string): string | undefined {
   const index = line.indexOf(" ERR ");
   if (index === -1) return undefined;
   const message = line.slice(index + " ERR ".length).trim();
-  if (!message || message.includes("origin certificate")) return undefined;
+  if (!message || message.includes("origin certificate") || /^Configuration file .* was empty$/.test(message)) return undefined;
   return message;
 }

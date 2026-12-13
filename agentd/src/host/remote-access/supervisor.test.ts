@@ -252,6 +252,52 @@ describe("HostRemoteAccess", () => {
     expect(state()?.publicUrl).toBe("https://calm-river-words.trycloudflare.com");
   });
 
+  it("keeps the temporary address away from the user's own cloudflared configuration", () => {
+    // Without a config of its own, cloudflared reads ~/.cloudflared/config.yml, whose ingress rules beat --url
+    // and end in http_status:404 for every request to the temporary address.
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick", port: 18_100 });
+    mkdirSync(join(appSupportDir, "Remote"), { recursive: true });
+    writeFileSync(join(appSupportDir, "Remote", "cloudflared-quick-tunnel.yml"), "ingress:\n  - service: http_status:404\n");
+    start();
+    const args = tunnels()[0]?.spec.args ?? [];
+    expect(args[0]).toBe("tunnel");
+    const configPath = args[args.indexOf("--config") + 1];
+    expect(args.indexOf("--config")).toBeGreaterThan(0);
+    expect(configPath).toBe(join(appSupportDir, "Remote", "cloudflared-quick-tunnel.yml"));
+    expect(readFileSync(configPath ?? "", "utf8")).toBe("");
+
+  });
+
+  it("does not give cloudflared's notice about the empty config as the reason a tunnel failed", async () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    start();
+    const tunnel = tunnels()[0];
+    const configPath = join(appSupportDir, "Remote", "cloudflared-quick-tunnel.yml");
+    // Printed on every start (cloudflared 2026.12.0); the run then ends without any other error.
+    tunnel?.line("stderr", `2026-12-13T11:19:29Z ERR Configuration file ${configPath} was empty`);
+    tunnel?.exit(1);
+    await waitUntil(() => state()?.quickTunnel.state === "failed");
+    expect(state()?.quickTunnel).toEqual({ state: "failed", exitStatus: 1 });
+  });
+
+  it("reports a config it cannot write as a failed tunnel and tries again", async () => {
+    vi.useFakeTimers();
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    // A folder where Picky's config file would go: the write fails.
+    const configPath = join(appSupportDir, "Remote", "cloudflared-quick-tunnel.yml");
+    mkdirSync(configPath, { recursive: true });
+    expect(() => start()).not.toThrow();
+    expect(tunnels()).toHaveLength(0);
+    expect(state()?.quickTunnel).toMatchObject({ state: "failed", message: expect.stringContaining("EISDIR") });
+    rmSync(configPath, { recursive: true });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(tunnels()).toHaveLength(1);
+    expect(state()?.quickTunnel).toEqual({ state: "starting" });
+  });
+
   it("keeps the tunnel and its address when only the gateway restarts", async () => {
     vi.useFakeTimers();
     cloudflared = "/fake/cloudflared";

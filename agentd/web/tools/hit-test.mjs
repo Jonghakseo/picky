@@ -14,6 +14,12 @@
  * Code blocks get the same check at the right end of their first line, which the
  * copy button above them once covered.
  *
+ * A scene with `edges` also taps each control just inside its four edges and 21pt above and below its center (a 44pt
+ * tall target), and walks the row between neighbouring controls: each point must reach the control drawn there, the two
+ * stand at least 8pt apart, the handover from one target to the next falls well inside that gap, and neither target
+ * reaches past it under the other. A center-only tap missed the attachment chip's "Original" and remove targets sitting
+ * 5pt apart with the remove target reaching under "Original".
+ *
  * Exits 1 and lists every covered control when one is found. Chrome runs with
  * a throwaway profile and is killed by pid.
  */
@@ -32,9 +38,23 @@ const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 /**
  * Screens to check. Sheets and menus are covered by their own screens, not underneath: `{ url, click }` opens one first
  * (a list of selectors is clicked in turn),
- * `type: [selector, text]` fills a field, `wait` gives a timed state (a demo notice) time to show, and `scope` checks only
- * the controls inside one element that covers the screen on purpose.
+ * `type: [selector, text]` fills a field, `eval` runs a script (awaited) in the page, `wait` gives a timed state (a demo
+ * notice) time to show, `scope` checks only the controls inside one element that covers the screen on purpose, and
+ * `require` names what the scene must draw (a scene whose subject is missing would pass with nothing checked).
  */
+
+/** A large photo the phone shrinks, so its chip offers "Original" (plan decision 17). */
+const ATTACH_LARGE_PHOTO = `(async () => {
+  const canvas = new OffscreenCanvas(4000, 3000);
+  const context = canvas.getContext("2d");
+  for (let i = 0; i < 400; i += 1) { context.fillStyle = "hsl(" + ((i * 47) % 360) + " 70% 50%)"; context.fillRect((i * 97) % 4000, (i * 61) % 3000, 180, 120); }
+  const jpeg = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.95 });
+  const input = document.querySelector(".composer input[type=file]:not([capture])");
+  const transfer = new DataTransfer();
+  transfer.items.add(new File([jpeg], "photo.jpeg", { type: "image/jpeg" }));
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+})()`;
 const PAGES = [
   // The New Pickle sheet: group choices, and each folder's create, worktree and pin buttons.
   { url: "/?demo=1", click: ".app-topbar .list-new" },
@@ -75,6 +95,17 @@ const PAGES = [
   // The pairing screen of a phone revoked because nobody used it.
   "/?demo=1&state=inactiveRevoked",
   { url: "/room/s-archive?demo=1", touch: true, click: ".toolbar-icon[aria-haspopup]", wait: 400, scope: ".attach-menu" },
+  // A photo the phone shrank: its chip's "Original" and remove buttons, tapped at their edges as well as their centers.
+  { url: "/room/s-release?demo=1", eval: ATTACH_LARGE_PHOTO, wait: 3000, scope: ".composer-attachments", edges: true, require: [".attachment-original"] },
+  // The same photo whose upload failed: "Original", "Try again" and remove side by side.
+  {
+    url: "/room/s-release?demo=1",
+    eval: `globalThis.__pickyDemo.control.failUploads(true); ${ATTACH_LARGE_PHOTO}`,
+    wait: 3000,
+    scope: ".composer-attachments",
+    edges: true,
+    require: [".attachment-original", ".attachment-retry"],
+  },
 ];
 
 const MIME = {
@@ -87,8 +118,8 @@ const MIME = {
   ".svg": "image/svg+xml",
 };
 
-/** Runs in the page: returns the controls whose center is covered by something else. */
-const probe = (scopeSelector) => `(() => {
+/** Runs in the page: returns the controls whose center (and with `edges`, edge) is covered by something else. */
+const probe = (scopeSelector, edges = false, require = []) => `(() => {
   const describe = (el) => {
     if (!el) return "nothing";
     const cls = typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).join(".") : "";
@@ -99,6 +130,7 @@ const probe = (scopeSelector) => `(() => {
   const controls = scope.querySelectorAll('button, a[href], input:not([type="hidden"]), textarea, select, [role="button"]');
   const covered = [];
   let checked = 0;
+  let pairs = 0;
   for (const el of controls) {
     const rect = el.getBoundingClientRect();
     if (rect.width < 4 || rect.height < 4) continue;
@@ -109,9 +141,58 @@ const probe = (scopeSelector) => `(() => {
     const y = rect.top + rect.height / 2;
     if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
     checked += 1;
+    const label = (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 40);
     const hit = document.elementFromPoint(x, y);
-    if (hit && (hit === el || el.contains(hit))) continue;
-    covered.push({ control: describe(el), label: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 40), coveredBy: describe(hit) });
+    if (!(hit && (hit === el || el.contains(hit)))) covered.push({ control: describe(el), label, coveredBy: describe(hit) });
+    if (!${edges}) continue;
+    const points = [
+      ["left edge", rect.left + 1, y], ["right edge", rect.right - 1, y], ["top edge", x, rect.top + 1], ["bottom edge", x, rect.bottom - 1],
+      ["21pt above the center", x, y - 21], ["21pt below the center", x, y + 21],
+    ];
+    for (const [where, px, py] of points) {
+      checked += 1;
+      const edgeHit = document.elementFromPoint(px, py);
+      if (edgeHit && (edgeHit === el || el.contains(edgeHit))) continue;
+      covered.push({ control: describe(el) + " (" + where + ")", label, coveredBy: describe(edgeHit) });
+    }
+  }
+  if (${edges}) {
+    // Neighbours on one row: walking from one to the next, the target changes hands once, inside a gap of at least
+    // MIN_GAP and away from both edges, and neither target reaches past that point when the other one is out of the way
+    // (a z-index that hides an overlap still lets a finger's contact patch land on the wrong one).
+    const MIN_GAP = 8;
+    const visible = [...controls].filter((el) => el.getBoundingClientRect().width >= 4);
+    const ownerAt = (px, y, a, b) => { const hit = document.elementFromPoint(px, y); return a.contains(hit) ? "a" : b.contains(hit) ? "b" : "-"; };
+    for (let index = 0; index + 1 < visible.length; index += 1) {
+      const elA = visible[index];
+      const elB = visible[index + 1];
+      const a = elA.getBoundingClientRect();
+      const b = elB.getBoundingClientRect();
+      if (Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) > 4 || b.left < a.right) continue;
+      const y = (a.top + a.bottom) / 2;
+      pairs += 1;
+      let handover;
+      let order = "";
+      for (let px = Math.ceil(a.left) + 1; px < b.right - 1; px += 1) {
+        const owner = ownerAt(px, y, elA, elB);
+        if (owner !== order.at(-1)) order += owner;
+        if (owner === "b" && handover === undefined) handover = px;
+      }
+      const gap = b.left - a.right;
+      const margin = gap / 4;
+      let crossing = "";
+      if (handover !== undefined) {
+        elA.style.pointerEvents = "none";
+        for (let px = Math.ceil(a.left) + 1; px < handover - 1; px += 1) if (ownerAt(px, y, elA, elB) === "b") { crossing = "the second reaches " + px; break; }
+        elA.style.pointerEvents = "";
+        elB.style.pointerEvents = "none";
+        for (let px = handover + 1; px < b.right - 1; px += 1) if (ownerAt(px, y, elA, elB) === "a") { crossing = "the first reaches " + px; break; }
+        elB.style.pointerEvents = "";
+      }
+      checked += 1;
+      const clean = /^a-?b$/.test(order) && handover !== undefined && gap >= MIN_GAP && handover >= a.right + margin && handover <= b.left - margin && !crossing;
+      if (!clean) covered.push({ control: describe(elA) + " | " + describe(elB), label: "targets (" + order + ", handover at " + handover + ", gap " + Math.round(a.right) + "-" + Math.round(b.left) + (crossing ? ", " + crossing : "") + ")", coveredBy: "the neighbour" });
+    }
   }
   // Code blocks: the first line's right end is text to select and the place a finger swipes a long line sideways.
   // The copy button's target sits just above it and must not reach over it.
@@ -126,6 +207,9 @@ const probe = (scopeSelector) => `(() => {
     if (hit && (hit === pre || pre.contains(hit))) continue;
     covered.push({ control: "pre (first line, right end)", label: (pre.textContent || "").trim().slice(0, 40), coveredBy: describe(hit) });
   }
+  const missing = ${JSON.stringify(require)}.filter((selector) => !scope.querySelector(selector));
+  if (missing.length > 0) covered.push({ control: "scene", label: "not drawn: " + missing.join(", "), coveredBy: "nothing" });
+  if (${edges} && pairs === 0) covered.push({ control: "scene", label: "no neighbouring controls to check", coveredBy: "nothing" });
   return { checked, covered };
 })()`;
 
@@ -202,7 +286,7 @@ async function main() {
     await tab.send("Page.enable");
     await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenWidth: 390, screenHeight: 844 });
     for (const entry of PAGES) {
-      const { url: page, click, type, wait, scope, touch = false } = typeof entry === "string" ? { url: entry } : entry;
+      const { url: page, click, type, eval: script, wait, scope, touch = false, edges = false, require = [] } = typeof entry === "string" ? { url: entry } : entry;
       await tab.send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
       await tab.send("Page.navigate", { url: `http://127.0.0.1:${port}${page}` });
       await sleep(800);
@@ -231,11 +315,12 @@ async function main() {
         });
         await sleep(300);
       }
+      if (script) await tab.send("Runtime.evaluate", { expression: script, awaitPromise: true });
       if (wait) await sleep(wait);
-      const result = await tab.send("Runtime.evaluate", { expression: probe(scope), returnByValue: true });
+      const result = await tab.send("Runtime.evaluate", { expression: probe(scope, edges, require), returnByValue: true });
       const { checked, covered } = result.result.value;
       failures += covered.length;
-      console.log(`${covered.length === 0 ? "ok  " : "FAIL"} ${page}${touch ? " (touch)" : ""}${click ? ` after ${click}` : ""}${type ? ` typing in ${type[0]}` : ""}  (${checked} controls)`);
+      console.log(`${covered.length === 0 ? "ok  " : "FAIL"} ${page}${touch ? " (touch)" : ""}${click ? ` after ${click}` : ""}${type ? ` typing in ${type[0]}` : ""}${edges ? " at edges" : ""}  (${checked} controls)`);
       for (const item of covered) console.log(`     ${item.control} "${item.label}" is covered by ${item.coveredBy}`);
     }
   } finally {

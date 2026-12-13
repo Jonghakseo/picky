@@ -28,7 +28,10 @@ export interface RoomPushState {
 
 export interface PushEvent {
   roomId: string;
+  /** As stored: a Pickle nobody has named yet is "New Pickle · <folder>" in English (`shownRoomTitle` translates it). */
   roomTitle: string;
+  /** Which kind of room, so the title can be put in the reader's language. */
+  roomKind?: RemoteRoomKind;
   kind: RoomPushKind;
 }
 
@@ -53,12 +56,12 @@ export function diffRoomPushEvents(
     const before = previous.get(room.id);
     if (!before) continue; // A room the gateway is seeing for the first time is history, not news.
     if (room.pendingQuestion && !before.pendingQuestion) {
-      events.push({ roomId: room.id, roomTitle: room.title, kind: "question" });
+      events.push({ roomId: room.id, roomTitle: room.title, roomKind: room.kind, kind: "question" });
       continue;
     }
     if (room.status === before.status) continue;
-    if (room.status === "completed") events.push({ roomId: room.id, roomTitle: room.title, kind: "completed" });
-    else if (room.status === "failed" || room.status === "blocked") events.push({ roomId: room.id, roomTitle: room.title, kind: "failed" });
+    if (room.status === "completed") events.push({ roomId: room.id, roomTitle: room.title, roomKind: room.kind, kind: "completed" });
+    else if (room.status === "failed" || room.status === "blocked") events.push({ roomId: room.id, roomTitle: room.title, roomKind: room.kind, kind: "failed" });
   }
   return events;
 }

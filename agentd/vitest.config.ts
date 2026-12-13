@@ -5,7 +5,7 @@ export default defineConfig({
     // Vitest 4 no longer excludes dist/ by default; the build copies compiled tests there.
     exclude: [...configDefaults.exclude, "**/dist/**"],
     // Tests start without the running Picky's environment, even from a shell inside a Pickle
-    // (src/__tests__/running-picky-environment.ts).
+    // (src/platform/running-picky-environment.ts).
     setupFiles: ["src/__tests__/setup.ts"],
   },
 });

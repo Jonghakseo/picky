@@ -23,6 +23,14 @@ describe("readPlatform", () => {
     });
   });
 
+  it("recognizes Android, and only Android", () => {
+    const android = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Mobile Safari/537.36";
+    const base = { maxTouchPoints: 5, standaloneDisplay: false, secureContext: true };
+    expect(readPlatform({ ...base, userAgent: android })).toMatchObject({ android: true, ios: false });
+    expect(readPlatform({ ...base, userAgent: iphoneAgent }).android).toBe(false);
+    expect(readPlatform({ ...base, maxTouchPoints: 0, userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/157.0 Safari/537.36" }).android).toBe(false);
+  });
+
   it("does not take a real Mac for an iPad", () => {
     expect(readPlatform({ userAgent: iPadDesktopAgent, maxTouchPoints: 0, standaloneDisplay: false, secureContext: true }).ios).toBe(false);
   });

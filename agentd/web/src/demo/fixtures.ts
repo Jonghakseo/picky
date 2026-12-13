@@ -575,7 +575,14 @@ const groupMembership: Record<string, string[]> = {
 
 export const demoFolders: RemoteFolders = {
   pinned: ["/Users/you/Pickles/picky", "/Users/you/Pickles/orbitlab-web"],
-  recent: ["/Users/you/Pickles/picky-docs", "/Users/you/Pickles/agentd-sandbox", "/Users/you/Pickles/picky"],
+  // A Korean name with a space, and a path longer than a phone's row (its start is cut).
+  recent: [
+    "/Users/you/Pickles/picky-docs",
+    "/Users/you/Pickles/agentd-sandbox",
+    "/Users/you/Pickles/picky",
+    "/Users/you/문서/회의 메모",
+    "/Users/you/.worktrees/picky/remote-phone-test-findings/agentd",
+  ],
   frequent: ["/Users/you/Pickles/agentd-sandbox"],
   // Git checkouts get the sheet's "Start in a New Worktree" button.
   repositories: ["/Users/you/Pickles/picky", "/Users/you/Pickles/agentd-sandbox"],

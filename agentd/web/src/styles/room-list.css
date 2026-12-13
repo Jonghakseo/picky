@@ -584,6 +584,7 @@
   text-overflow: ellipsis;
 }
 
+/* Right to left only so an overflow cuts the start; the `<bdi dir="ltr">` inside keeps the path's own order. */
 .folder-path {
   overflow: hidden;
   font: var(--hud-type-meta);
@@ -591,7 +592,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   direction: rtl;
-  text-align: start;
+  /* Under the folder name, as the Mac's picker lines it up; `start` would be the right edge here. */
+  text-align: left;
 }
 
 .folder-row[aria-busy="true"] {

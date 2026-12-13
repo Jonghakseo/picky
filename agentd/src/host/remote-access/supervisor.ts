@@ -25,7 +25,7 @@ import {
   type HostRemoteGatewayState,
   type HostRemoteQuickTunnelState,
 } from "../../remote/host-remote-access.js";
-import { cloudflaredQuickTunnelArguments, locateCloudflared } from "../../platform/cloudflared.js";
+import { cloudflaredQuickTunnelArguments, locateCloudflared, writeQuickTunnelConfig } from "../../platform/cloudflared.js";
 import { appSettingsPath, DEFAULT_REMOTE_ACCESS_SETTINGS, needsGateway, normalizedPublicUrl, readRemoteAccessSettings, usesQuickTunnel, type RemoteAccessSettings } from "./settings.js";
 import { quickTunnelUrlIn, registersTunnelConnection, reportsTunnelGone, tunnelErrorMessage } from "./quick-tunnel-log.js";
 import { RotatingLog, spawnRemoteProcess, type RemoteProcess, type RemoteProcessSpawner } from "./processes.js";
@@ -351,7 +351,7 @@ export class HostRemoteAccess {
     try {
       process = this.spawnProcess({
         command: executable,
-        args: cloudflaredQuickTunnelArguments(port),
+        args: cloudflaredQuickTunnelArguments(port, writeQuickTunnelConfig(ensureRemoteDir(this.options.appSupportDir))),
         // A third-party program facing the internet: none of the Host's or the gateway's credentials.
         env: tunnelEnvironment(this.options.gateway.env),
         logs: { stderr: this.tunnelLog },

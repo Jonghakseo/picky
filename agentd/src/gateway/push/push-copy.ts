@@ -7,8 +7,9 @@
  * says which Pickle it was. An inbox item shows its title only and an alarm its
  * one line, the same lines Telegram gets (`messenger/copy.ts`).
  */
+import { shownPickleTitle } from "../../domain/pickle-placeholder-title.js";
 import { MAIN_ROOM_ID } from "../../remote/constants.js";
-import type { RemotePushPayload } from "../../remote/protocol.js";
+import type { RemotePushPayload, RemoteRoomKind } from "../../remote/protocol.js";
 
 export type PushKind = RemotePushPayload["kind"];
 export type RoomPushKind = Exclude<PushKind, "inbox" | "alarm" | "remoteLocked">;
@@ -16,7 +17,7 @@ export type PushLocale = "ko" | "en";
 
 /** What one push says, before the device's language is known. */
 export type PushNotification =
-  | { kind: RoomPushKind; roomId: string; roomTitle: string; badge: number }
+  | { kind: RoomPushKind; roomId: string; roomTitle: string; roomKind?: RemoteRoomKind; badge: number }
   /** An inbox item: its title only, never its body or files. */
   | { kind: "inbox"; itemId: string; title: string; badge: number }
   /** A ringing alarm: its line as the Mac's card shows it (`label: message`). */
@@ -54,6 +55,18 @@ const OTHER_COPY: Record<PushLocale, { inboxBody: string; alarmTitle: string; lo
   },
 };
 
+/** "New Pickle" as the Mac (`pickle.placeholderTitle`) and the phone (`remote.roomList.newPickle`) translate it. */
+const NEW_PICKLE: Record<PushLocale, string> = { ko: "새 피클", en: "New Pickle" };
+
+/**
+ * A room's title in the device's language. A Pickle nobody has named yet is stored as "New Pickle · <folder>"; the
+ * phone's room list swaps that word for its own (`withShownTitle` in web/src/app/store.ts), and a push or a Telegram
+ * line about the same room says it the same way.
+ */
+export function shownRoomTitle(title: string, roomKind: RemoteRoomKind | undefined, locale: PushLocale): string {
+  return roomKind === "pickle" ? shownPickleTitle(title, NEW_PICKLE[locale]) : title;
+}
+
 export function pushLocaleOf(locale: string | undefined): PushLocale {
   return locale?.toLowerCase().startsWith("ko") ? "ko" : "en";
 }
@@ -76,7 +89,7 @@ export function buildPushPayload(notification: PushNotification, locale: PushLoc
     case "completed":
     case "failed":
     case "reply":
-      return { title: notification.roomTitle, body: pushBody(notification.kind, locale), roomId: notification.roomId, kind: notification.kind, badge: notification.badge };
+      return { title: shownRoomTitle(notification.roomTitle, notification.roomKind, locale), body: pushBody(notification.kind, locale), roomId: notification.roomId, kind: notification.kind, badge: notification.badge };
   }
 }
 

@@ -95,6 +95,8 @@ export interface DemoControl {
   unlockRemote(): void;
   /** What the phone uploaded so far (the composer's chips), oldest first: name, bytes and type as sent. */
   uploads(): Array<{ name: string; size: number; type: string }>;
+  /** Uploads fail from now on (a dropped connection), so a chip offers "Try again"; `false` lets them through again. */
+  failUploads(fail: boolean): void;
 }
 
 /** The Pickle the `attention` scenario turns to "waiting for your answer". */
@@ -156,6 +158,9 @@ export class DemoTransport implements Transport {
     },
     pairingCancels: () => this.pairingCancelCount,
     uploads: () => [...this.uploaded],
+    failUploads: (fail) => {
+      this.uploadsFail = fail;
+    },
     remoteLocks: () => this.lockCount,
     unlockRemote: () => {
       if (this.handlers) this.start(this.handlers);
@@ -323,7 +328,9 @@ export class DemoTransport implements Transport {
   }
 
   private readonly uploaded: Array<{ name: string; size: number; type: string }> = [];
+  private uploadsFail = false;
   async upload(file: Blob, name: string): Promise<RemoteUploadResponse> {
+    if (this.uploadsFail) throw new Error("demo: upload failed");
     this.uploaded.push({ name, size: file.size, type: file.type });
     return { uploadId: `demo-${(this.counter += 1)}`, name, size: file.size, mime: file.type || "image/png" };
   }

@@ -659,12 +659,19 @@ describe("notifications", () => {
       { roomId: "s-3", roomTitle: "배포", kind: "failed" },
       { roomId: "s-4", roomTitle: "검토", kind: "question" },
       { roomId: "main", roomTitle: "Picky", kind: "reply" },
+      // A Pickle nobody has named yet, in the owner's language as the phone shows it.
+      { roomId: "s-5", roomTitle: "New Pickle · agentd", roomKind: "pickle", kind: "completed" },
     ]);
-    await until(() => sentTexts(harness).length === before + 3, "three notices");
+    await until(() => sentTexts(harness).length === before + 4, "four notices");
     // The same room flapping inside the throttle window does not notify again.
     harness.service.notifyRoomEvents([{ roomId: "s-2", roomTitle: "빌드", kind: "failed" }]);
     await new Promise((resolve) => setTimeout(resolve, 40));
-    expect(sentTexts(harness).slice(before)).toEqual(["✅ 피클 완료: 빌드", "⚠️ 피클이 멈췄어요: 배포", "❓ 피클이 답을 기다려요: 검토\nMac이나 웹에서 답해 주세요."]);
+    expect(sentTexts(harness).slice(before)).toEqual([
+      "✅ 피클 완료: 빌드",
+      "⚠️ 피클이 멈췄어요: 배포",
+      "❓ 피클이 답을 기다려요: 검토\nMac이나 웹에서 답해 주세요.",
+      "✅ 피클 완료: 새 피클 · agentd",
+    ]);
   });
 
   it("follows the Hub's switches", async () => {

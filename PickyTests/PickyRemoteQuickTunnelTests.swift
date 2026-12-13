@@ -18,6 +18,8 @@ import Testing
 struct PickyRemoteQuickTunnelTests {
     private static let realStartLines = [
         #"2026-10-05T05:34:07Z INF Requesting new quick Tunnel on trycloudflare.com..."#,
+        // 2026.12.0, reading Picky's empty configuration.
+        #"2026-12-13T11:19:29Z ERR Configuration file /Users/me/Library/Application Support/Picky/Remote/cloudflared-quick-tunnel.yml was empty"#,
         #"2026-10-05T05:34:07Z INF |  https://argued-libraries-affiliate-distance.trycloudflare.com                              |"#,
         #"2026-10-05T05:34:07Z ERR Cannot determine default origin certificate path. No file cert.pem in [~/.cloudflared ~/.cloudflare-warp ~/cloudflare-warp /etc/cloudflared /usr/local/etc/cloudflared]. You need to specify the origin certificate path by specifying the origincert option in the configuration file, or set TUNNEL_ORIGIN_CERT environment variable originCertPath="#,
         #"2026-10-05T05:34:09Z INF Registered tunnel connection connIndex=0 connection=e64e2cdb-d97c-4e4d-8463-04a534d1943c event=0 ip=198.41.192.167 location=icn06 protocol=quic"#,
@@ -64,7 +66,7 @@ struct PickyRemoteQuickTunnelTests {
     @Test func theAddressIsPublishedOnlyOnceTheEdgeAcceptsTheTunnel() async throws {
         let sandbox = try Sandbox()
         // Address printed, connection never registered.
-        let pending = try sandbox.script(lines: Array(Self.realStartLines.prefix(3)), then: "exec sleep 30")
+        let pending = try sandbox.script(lines: Array(Self.realStartLines.prefix(4)), then: "exec sleep 30")
         let tunnel = PickyCloudflareQuickTunnel(appSupportRoot: sandbox.root, locateExecutable: { pending })
         defer { tunnel.stopAndWaitForExit() }
 
@@ -72,7 +74,29 @@ struct PickyRemoteQuickTunnelTests {
         try await waitUntil("the stand-in starts") { sandbox.arguments != nil }
         try await Task.sleep(nanoseconds: 300_000_000)
         #expect(tunnel.state == .starting)
-        #expect(sandbox.arguments == "tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:17640")
+        let config = sandbox.root.appendingPathComponent("Remote/cloudflared-quick-tunnel.yml")
+        #expect(sandbox.arguments == "tunnel --config \(config.path) --no-autoupdate --protocol http2 --url http://127.0.0.1:17640")
+    }
+
+    /// Without a configuration of its own, `cloudflared` reads the user's
+    /// `~/.cloudflared/config.yml`, whose ingress rules beat `--url` and answer
+    /// every request to the temporary address with that file's final 404.
+    @Test func theTunnelReadsPickysEmptyConfigurationNotTheUsers() async throws {
+        let sandbox = try Sandbox()
+        let config = sandbox.root.appendingPathComponent("Remote/cloudflared-quick-tunnel.yml")
+        try FileManager.default.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "ingress:\n  - service: http_status:404\n".write(to: config, atomically: true, encoding: .utf8)
+        let pending = try sandbox.script(lines: [], then: "exec sleep 30")
+        let tunnel = PickyCloudflareQuickTunnel(appSupportRoot: sandbox.root, locateExecutable: { pending })
+        defer { tunnel.stopAndWaitForExit() }
+
+        tunnel.start(port: 17640)
+        try await waitUntil("the stand-in starts") { sandbox.arguments != nil }
+        let arguments = try #require(sandbox.arguments).split(separator: " ").map(String.init)
+        #expect(arguments.first == "tunnel")
+        let index = try #require(arguments.firstIndex(of: "--config"))
+        #expect(arguments[index + 1] == config.path)
+        #expect(try String(contentsOf: config, encoding: .utf8).isEmpty)
     }
 
     @Test func aRunningTunnelKeepsItsAddressAndStopsCleanly() async throws {
@@ -128,6 +152,21 @@ struct PickyRemoteQuickTunnelTests {
         #expect(reason == expectedReason)
     }
 
+    @Test func theEmptyConfigurationNoticeIsNotShownAsTheReason() async throws {
+        let sandbox = try Sandbox()
+        let failing = try sandbox.script(lines: Array(Self.realStartLines.prefix(2)), then: "exit 1")
+        let tunnel = PickyCloudflareQuickTunnel(appSupportRoot: sandbox.root, locateExecutable: { failing })
+        defer { tunnel.stopAndWaitForExit() }
+
+        tunnel.start(port: 17640)
+        try await waitUntil("the failure is reported") {
+            if case .failed = tunnel.state { return true }
+            return false
+        }
+        guard case .failed(let reason) = tunnel.state else { return }
+        #expect(!reason.contains("Configuration file"))
+    }
+
     @Test func aTunnelCloudflareDeletedIsReplacedWithANewAddress() async throws {
         let sandbox = try Sandbox()
         // cloudflared does not exit on this error; it retries the dead tunnel
@@ -137,7 +176,7 @@ struct PickyRemoteQuickTunnelTests {
         ]
         let secondRun = [
             #"2026-10-06T13:06:24Z INF |  https://fresh-words-here.trycloudflare.com  |"#,
-            Self.realStartLines[3],
+            Self.realStartLines[Self.realStartLines.count - 1],
         ]
         let echo: ([String]) -> String = { lines in
             lines.map { "printf '%s\\n' '\($0.replacingOccurrences(of: "'", with: "'\\''"))' >&2" }.joined(separator: "\n")
@@ -183,5 +222,40 @@ struct PickyRemoteQuickTunnelTests {
     ])
     func onlyATrycloudflareAddressCountsAsTheTunnelAddress(line: String, expected: String?) {
         #expect(PickyQuickTunnelLogParser.publicURL(in: line) == expected)
+    }
+
+    @Test(arguments: [
+        // Printed on every start: not a reason.
+        ("2026-12-13T11:19:29Z ERR Configuration file /Users/me/Library/Application Support/Picky/Remote/cloudflared-quick-tunnel.yml was empty", nil),
+        // A real problem with a configuration file is still the reason.
+        (
+            "2026-12-13T11:19:29Z ERR Configuration file /Users/me/.cloudflared/config.yml could not be parsed: yaml: line 3: did not find expected key",
+            "Configuration file /Users/me/.cloudflared/config.yml could not be parsed: yaml: line 3: did not find expected key"
+        ),
+    ])
+    func onlyARealErrorBecomesTheReason(line: String, expected: String?) {
+        #expect(PickyQuickTunnelLogParser.errorMessage(in: line) == expected)
+    }
+
+    @Test func aConfigThatCannotBeWrittenFailsAndIsTriedAgain() async throws {
+        let sandbox = try Sandbox()
+        // A folder where Picky's config file would go: the write fails.
+        let config = sandbox.root.appendingPathComponent("Remote/cloudflared-quick-tunnel.yml")
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        let executable = try sandbox.script(lines: Self.realStartLines, then: "exec sleep 30")
+        let tunnel = PickyCloudflareQuickTunnel(appSupportRoot: sandbox.root, locateExecutable: { executable })
+        defer { tunnel.stopAndWaitForExit() }
+
+        tunnel.start(port: 17640)
+        guard case .failed = tunnel.state else {
+            Issue.record("expected a failure, got \(tunnel.state)")
+            return
+        }
+        #expect(sandbox.arguments == nil)
+
+        // The next try (2 s later) writes the file once nothing is in its way.
+        try FileManager.default.removeItem(at: config)
+        try await waitUntil("the retry starts the tunnel") { tunnel.state.url != nil }
+        #expect(try String(contentsOf: config, encoding: .utf8).isEmpty)
     }
 }

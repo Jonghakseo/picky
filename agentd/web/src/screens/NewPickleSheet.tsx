@@ -201,7 +201,10 @@ function FolderRow({
         </span>
         <span class="folder-main">
           <span class="folder-name">{name}</span>
-          <span class="folder-path">{path}</span>
+          {/* Cut from its start like the Mac's `truncationMode(.head)`; the path itself reads left to right, its leading `/` first. */}
+          <span class="folder-path">
+            <bdi dir="ltr">{path}</bdi>
+          </span>
         </span>
         {busy && <Spinner />}
       </button>

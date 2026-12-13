@@ -227,15 +227,6 @@ export function Waveform({ size = 12, class: className }: IconProps): JSX.Elemen
   );
 }
 
-export function TextBubble({ size = 11, class: className }: IconProps): JSX.Element {
-  return (
-    <svg {...svgProps("text.bubble", size, className)} viewBox="0 0 16 16">
-      <path d="M3.2 2.2h9.6a1.6 1.6 0 0 1 1.6 1.6v5.8a1.6 1.6 0 0 1-1.6 1.6H7.4l-3.2 2.6v-2.6h-1a1.6 1.6 0 0 1-1.6-1.6V3.8a1.6 1.6 0 0 1 1.6-1.6Z" fill="none" stroke="currentColor" stroke-width={1.3} stroke-linejoin="round" />
-      <path d="M4.8 5.4h6.4M4.8 7.8h4.2" fill="none" stroke="currentColor" stroke-width={1.3} stroke-linecap="round" />
-    </svg>
-  );
-}
-
 export function VoiceWarning({ size = 11, class: className }: IconProps): JSX.Element {
   return (
     <svg {...svgProps("exclamationmark.triangle", size, className)} viewBox="0 0 16 16">

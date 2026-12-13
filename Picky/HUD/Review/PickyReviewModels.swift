@@ -133,11 +133,6 @@ nonisolated struct PickyReviewDiffLine: Equatable, Sendable {
     /// Line number on the new side, or 0 when the line does not exist there.
     let newNumber: Int
     let text: String
-
-    /// The side and number a comment on this line anchors to. Removed lines
-    /// only exist on the old side; everything else is addressed by its new number.
-    var anchorSide: PickyReviewLineSide { kind == .deletion ? .old : .new }
-    var anchorNumber: Int { kind == .deletion ? oldNumber : newNumber }
 }
 
 nonisolated struct PickyReviewHunk: Equatable, Sendable {
@@ -276,7 +271,6 @@ nonisolated struct PickyReviewFileDiff: Identifiable, Equatable, Sendable {
 
     var id: String { path }
     var name: String { (path as NSString).lastPathComponent }
-    var directory: String { (path as NSString).deletingLastPathComponent }
     var changedLineCount: Int { additions + deletions }
     var lineCount: Int { hunks.reduce(0) { $0 + $1.lines.count } }
 }
@@ -308,8 +302,6 @@ nonisolated struct PickyReviewDiff: Equatable, Sendable {
         PickyReviewNumbering(oldSide: .commit(oldSideCommit), newSide: scope.revision)
     }
 
-    var additions: Int { files.reduce(0) { $0 + $1.additions } }
-    var deletions: Int { files.reduce(0) { $0 + $1.deletions } }
     var isEmpty: Bool { files.isEmpty }
 
     func file(path: String) -> PickyReviewFileDiff? {

@@ -235,18 +235,6 @@ enum PickyHUDDockSide: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Flip to the opposite edge within the same orientation.
-    /// Used by the existing left/right snap math; horizontal callers can use the
-    /// new `.top/.bottom` symmetry the same way.
-    var toggled: PickyHUDDockSide {
-        switch self {
-        case .right: .left
-        case .left: .right
-        case .top: .bottom
-        case .bottom: .top
-        }
-    }
-
     /// Switch orientation while preserving a sensible side on the new axis.
     /// `anchorPercent` is interpreted as the long-axis position (Y% in vertical,
     /// X% in horizontal); a value below 50 in vertical mode means the dock is
@@ -353,10 +341,6 @@ struct PickyHUDCardSize: Codable, Equatable {
     // card can grow to nearly the full visibleFrame on big external displays.
     static let widthRange: ClosedRange<CGFloat> = 360...10_000
     static let heightRange: ClosedRange<CGFloat> = 320...10_000
-
-    static func defaults() -> PickyHUDCardSize {
-        PickyHUDCardSize(width: defaultWidth, height: defaultHeight)
-    }
 
     static func clamped(
         width: CGFloat,

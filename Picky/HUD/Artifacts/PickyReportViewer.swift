@@ -273,9 +273,6 @@ final class PickyReportViewerPresenter: PickyReportPresenting {
         self.settingsPersistence = .shared(for: settingsStore)
     }
 
-    var appearance: PickyAppearanceStore { appearanceStore }
-    var fontScale: PickyAppFontScaleStore { fontScaleStore }
-
     func openReport(_ document: PickyReportDocument, identity: PickyReportPickleIdentity, notice: PickyReportWindowNotice?) throws {
         if let existing = records[document.sessionID] {
             existing.windowModel.open(document, identity: identity)

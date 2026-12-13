@@ -46,8 +46,6 @@ nonisolated struct PickyReviewTimeline: Equatable, Sendable {
     /// are not listed and the list cannot claim to be the whole branch.
     var isTruncated = false
 
-    static let empty = PickyReviewTimeline(nodes: [], baseRef: nil)
-
     var showsWholeBranch: Bool { baseRef != nil }
 
     func index(of id: String) -> Int? { nodes.firstIndex { $0.id == id } }

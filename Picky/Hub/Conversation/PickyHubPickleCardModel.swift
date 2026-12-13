@@ -23,13 +23,6 @@ struct PickyHubPickleCardModel: Equatable {
         case failed
         case cancelled
 
-        var isFinished: Bool {
-            switch self {
-            case .completed, .failed, .cancelled: true
-            case .unavailable, .queued, .running, .waitingForInput, .blocked: false
-            }
-        }
-
         /// A completion notification can still matter only while the work can still end.
         var canStillComplete: Bool {
             switch self {

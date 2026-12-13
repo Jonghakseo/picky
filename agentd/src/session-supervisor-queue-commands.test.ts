@@ -228,7 +228,7 @@ describe("per-item queue commands", () => {
   // Two queued messages reading the same thing is ordinary ("continue", "ok"). Reconciling the
   // queue by text then mistakes the untouched twin for a delivered message and journals it.
   it("edits the second of two identical follow-ups without journaling the first", async () => {
-    const { supervisor, handle, sessionId } = await supervisorWithQueuedFollowUps(["continue", "continue"]);
+    const { supervisor, sessionId } = await supervisorWithQueuedFollowUps(["continue", "continue"]);
     const [first, second] = supervisor.get(sessionId)!.queuedFollowUps!;
 
     await supervisor.editQueuedFollowUp(sessionId, second!.id!, "continue with the deploy");

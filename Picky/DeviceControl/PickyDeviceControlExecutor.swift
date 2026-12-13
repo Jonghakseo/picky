@@ -924,7 +924,6 @@ final class PickyDeviceControlExecutor {
         /// A value or state a re-read must show for the step to count as confirmed.
         var expectValue: String?
         var expectChecked: Bool?
-        var skippedSend = false
     }
 
     /// Runs the engine calls that send an input. A transport failure inside them leaves the effect unknown.

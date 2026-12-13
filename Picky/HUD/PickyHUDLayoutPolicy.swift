@@ -66,14 +66,6 @@ enum PickyHUDExpansion {
     /// the card across the cap and trigger a re-clip the user sees as a twitch.
     static let cardBreathingRoom: CGFloat = 24
 
-    static func cardSpacing(isExpanded: Bool) -> CGFloat {
-        isExpanded ? 9 : 0
-    }
-
-    static func cardVerticalPadding(isExpanded: Bool) -> CGFloat {
-        8
-    }
-
     static let anchorsContentToPanelTopDuringDeferredShrink = true
 
     static func shouldDeferPanelShrink(currentHeight: CGFloat, targetHeight: CGFloat, deferShrink: Bool) -> Bool {
@@ -103,10 +95,6 @@ enum PickyHUDDockHold: Equatable {
         case let .open(sessionID):
             return sessionID
         }
-    }
-
-    func isOpen(sessionID: String) -> Bool {
-        self == .open(sessionID)
     }
 }
 
@@ -332,10 +320,6 @@ struct PickyHUDDockMetrics: Equatable {
     /// Resize tab that sticks out of the free edge.
     var resizeTabDepth: CGFloat { 8 }
     var resizeTabLength: CGFloat { 32 }
-
-    private func scaled(_ value: CGFloat) -> CGFloat {
-        (value * scale).rounded(.toNearestOrAwayFromZero)
-    }
 }
 
 enum PickyHUDDockLabelPolicy {
@@ -418,7 +402,6 @@ enum PickyHUDDockLayout {
     }
     static let closeDelay = PickyHUDDockHoverDisclosurePolicy.closeGrace
     static let closeDelayNanoseconds = PickyHUDDockHoverDisclosurePolicy.closeGraceNanoseconds
-    static let defaultGitSectionExpanded = true
 
     static var addSlotCollapsedExpansionReserve: CGFloat {
         PickyHUDDockMetrics.medium.addSlotCollapsedExpansionReserve
@@ -614,23 +597,6 @@ enum PickyHUDDockLayout {
         )
     }
 
-    static func gitSectionExpansion(sessionID: String, storedValues: [String: Bool]) -> Bool {
-        storedValues[sessionID] ?? defaultGitSectionExpanded
-    }
-
-    static func gitSectionExpansionValues(_ storedValues: [String: Bool], setting isExpanded: Bool, for sessionID: String) -> [String: Bool] {
-        var updatedValues = storedValues
-        updatedValues[sessionID] = isExpanded
-        return updatedValues
-    }
-
-    static func centeredPanelY(visibleFrame: CGRect, targetHeight: CGFloat) -> CGFloat {
-        let minimumY = visibleFrame.minY + screenMargin
-        let maximumY = max(minimumY, visibleFrame.maxY - screenMargin - targetHeight)
-        let centeredY = visibleFrame.midY - (targetHeight / 2)
-        return min(max(centeredY, minimumY), maximumY)
-    }
-
     static func panelX(visibleFrame: CGRect, panelWidth: CGFloat, dockSide: PickyHUDDockSide, xOffset: CGFloat = 0) -> CGFloat {
         // Mirror the Y-axis fix in `dockTopAnchoredPointAlignedPanelTopY`: AppKit
         // normalizes window frames to whole-point bounds. If `xOffset` ever lands
@@ -652,21 +618,6 @@ enum PickyHUDDockLayout {
             raw = visibleFrame.maxX - panelWidth - dockPanelSideInset + xOffset
         }
         return raw.rounded(.toNearestOrEven)
-    }
-
-    static func clampedPanelX(visibleFrame: CGRect, panelWidth: CGFloat, dockSide: PickyHUDDockSide, xOffset: CGFloat = 0) -> CGFloat {
-        let safeOffset = clampedXOffset(
-            xOffset,
-            visibleFrame: visibleFrame,
-            panelWidth: panelWidth,
-            dockSide: dockSide
-        )
-        return panelX(
-            visibleFrame: visibleFrame,
-            panelWidth: panelWidth,
-            dockSide: dockSide,
-            xOffset: safeOffset
-        )
     }
 
     static func dockRailCenterX(
@@ -925,26 +876,6 @@ enum PickyHUDDockLayout {
         return visibleFrame.maxY - visibleFrame.height * (pct / 100.0)
     }
 
-    /// Panel origin Y (NSPanel screen coords, bottom-up) so that the dock's top edge
-    /// sits at `dockTopScreenY`. `topPaddingFromContentTop` is the SwiftUI top-down
-    /// distance from the panel content's top to the dock rail's top edge — with
-    /// `HStack(alignment: .top)` and `dockShadowInsets` wrapping the HStack, that
-    /// distance equals the top inset (`PickyHUDExpansion.dockShadowTopPadding`).
-    ///
-    /// Callers should cap `targetHeight` at `dockTopAnchoredMaxPanelHeight(...)` first
-    /// so the formula never has to clamp at the visible-frame floor (which would push
-    /// the dock upward, defeating the anchoring guarantee).
-    static func dockTopAnchoredPanelY(
-        visibleFrame: CGRect,
-        targetHeight: CGFloat,
-        topPaddingFromContentTop: CGFloat,
-        anchorPercent: Double
-    ) -> CGFloat {
-        let dockTopY = dockTopScreenY(visibleFrame: visibleFrame, anchorPercent: anchorPercent)
-        let originY = dockTopY - targetHeight + topPaddingFromContentTop
-        return max(originY, dockAnchoredPanelBottomFloor(visibleFrame: visibleFrame))
-    }
-
     /// Point-aligned NSPanel top Y for dock-top anchoring. AppKit normalizes window
     /// frames to whole-point bounds; if the fractional part sometimes lives in
     /// `origin.y` and sometimes in `height`, the rendered dock can differ by 1pt when
@@ -978,23 +909,11 @@ enum PickyHUDDockLayout {
         return max(panelTopY - targetHeight, minimumY)
     }
 
-    /// Largest panel height that still lets `dockTopAnchoredPanelY` keep the dock at
-    /// `dockTopScreenY` without falling through `dockAnchoredPanelBottomFloor`.
-    /// The conversation list inside the card has its own ScrollView so anything
-    /// requesting more height scrolls in place rather than overflowing the screen.
-    static func dockTopAnchoredMaxPanelHeight(
-        visibleFrame: CGRect,
-        topPaddingFromContentTop: CGFloat,
-        anchorPercent: Double
-    ) -> CGFloat {
-        let dockTopY = dockTopScreenY(visibleFrame: visibleFrame, anchorPercent: anchorPercent)
-        let bottomFloor = dockAnchoredPanelBottomFloor(visibleFrame: visibleFrame)
-        return max(0, dockTopY - bottomFloor + topPaddingFromContentTop)
-    }
-
-    /// Whole-point version of `dockTopAnchoredMaxPanelHeight`, matching the frame that
-    /// AppKit will actually keep after `NSPanel.setFrame`. Use this for live panel/card
-    /// caps so the measured HUD height and the window's final integer frame agree.
+    /// Largest whole-point panel height that keeps the dock at `dockTopScreenY` without
+    /// falling through `dockAnchoredPanelBottomFloor`, matching the frame AppKit will
+    /// actually keep after `NSPanel.setFrame`. Use this for live panel/card caps so the
+    /// measured HUD height and the window's final integer frame agree. The conversation
+    /// list inside the card has its own ScrollView, so taller content scrolls in place.
     static func dockTopAnchoredPointAlignedMaxPanelHeight(
         visibleFrame: CGRect,
         topPaddingFromContentTop: CGFloat,
@@ -1007,57 +926,6 @@ enum PickyHUDDockLayout {
         )
         let bottomFloor = dockAnchoredPanelBottomFloor(visibleFrame: visibleFrame).rounded(.up)
         return max(0, panelTopY - bottomFloor)
-    }
-}
-
-enum PickyHUDExpandedContentPolicy {
-    static let showsRecentLog = false
-    static let summaryLineLimit: Int? = nil
-
-    static func showsSummary(for status: PickySessionStatus) -> Bool {
-        switch status {
-        case .queued, .running, .waiting_for_input:
-            return false
-        case .blocked, .completed, .failed, .cancelled:
-            return true
-        }
-    }
-}
-
-enum PickyHUDSummaryEventPolicy {
-    static func label(for status: PickySessionStatus, hasReportArtifact: Bool) -> String {
-        switch status {
-        case .completed: return hasReportArtifact ? L10n.t("hud.event.reportReady") : L10n.t("hud.event.result")
-        case .failed: return L10n.t("hud.conversation.status.failed")
-        case .cancelled: return L10n.t("hud.state.cancelled")
-        case .blocked: return L10n.t("hud.state.blocked")
-        case .waiting_for_input: return L10n.t("hud.event.awaitingInput")
-        case .running, .queued: return L10n.t("hud.event.update")
-        }
-    }
-
-    static func time(for status: PickySessionStatus, summaryElapsed: String) -> String {
-        switch status {
-        case .running, .queued: return "now"
-        default: return summaryElapsed
-        }
-    }
-}
-
-enum PickyHUDCurrentWorkPolicy {
-    static func runningDescription(activeTool: PickyToolActivity?, thinkingPreview: String?) -> String? {
-        var lines = [String]()
-
-        if let activeTool {
-            lines.append("Tool: \(activeTool.name)")
-        }
-
-        let trimmedThinkingPreview = thinkingPreview?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !trimmedThinkingPreview.isEmpty {
-            lines.append("Thinking: \(trimmedThinkingPreview)")
-        }
-
-        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 }
 

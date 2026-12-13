@@ -65,13 +65,6 @@ nonisolated struct PickyFeedbackAttachment: Sendable {
     var kind: PickyFeedbackAttachmentKind
     private let storage: Storage
 
-    var byteCount: Int {
-        switch storage {
-        case .data(let data): data.count
-        case .file(_, let byteCount): byteCount
-        }
-    }
-
     init(filename: String, data: Data, kind: PickyFeedbackAttachmentKind = .diagnostics) {
         self.filename = filename
         self.kind = kind
@@ -359,17 +352,6 @@ nonisolated struct PickyFeedbackSender {
             return "\(encodedKey)=\(encodedValue)"
         }
         return Data(pairs.joined(separator: "&").utf8)
-    }
-
-    static func renderSlackText(
-        payload: PickyFeedbackPayload,
-        message: String,
-        attachmentFilename: String?
-    ) -> String {
-        let attachments = attachmentFilename.map {
-            [PickyFeedbackAttachment(filename: $0, data: Data(), kind: .diagnostics)]
-        } ?? []
-        return renderSlackText(payload: payload, message: message, attachments: attachments)
     }
 
     static func renderSlackText(

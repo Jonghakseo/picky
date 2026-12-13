@@ -65,18 +65,6 @@ enum PickyCronCalendarPresentation {
         return dayStatus(events)
     }
 
-    static func symbol(_ status: PickyCronCalendarDayStatus) -> String {
-        switch status {
-        case .succeeded: "checkmark.circle.fill"
-        case .failed: "exclamationmark.circle.fill"
-        case .mixed: "exclamationmark.triangle.fill"
-        case .executed: "clock.arrow.circlepath"
-        case .scheduled: "clock"
-        case .projected: "repeat"
-        case .blocked: "exclamationmark.triangle"
-        }
-    }
-
     static func status(_ status: PickyCronCalendarDayStatus) -> String {
         switch status {
         case .succeeded: L10n.t("hub.calendar.succeeded")

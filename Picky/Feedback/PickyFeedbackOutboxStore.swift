@@ -202,10 +202,6 @@ struct PickyFeedbackOutboxStore: Sendable {
         root.appendingPathComponent(id.uuidString, isDirectory: true)
     }
 
-    func attachmentURL(for attachment: PickyFeedbackOutboxAttachment, itemID: UUID) -> URL {
-        directory(for: itemID).appendingPathComponent(attachment.relativePath)
-    }
-
     // MARK: - Writing
 
     /// Copies every attachment and writes the record into a staging directory,

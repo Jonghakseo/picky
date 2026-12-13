@@ -109,17 +109,6 @@ class WindowPositionManager {
         return hasScreenRecordingPermissionNow
     }
 
-    /// Returns true when the app should proceed with session launch without showing
-    /// the permission gate again. This intentionally falls back to the last known
-    /// granted state because CGPreflightScreenCaptureAccess() can sometimes return a
-    /// false negative even though the user has already approved the app.
-    static func shouldTreatScreenRecordingPermissionAsGrantedForSessionLaunch() -> Bool {
-        shouldTreatScreenRecordingPermissionAsGrantedForSessionLaunch(
-            hasScreenRecordingPermissionNow: hasScreenRecordingPermission(),
-            hasPreviouslyConfirmedScreenRecordingPermission: PickyRuntimeEnvironment.userDefaults.bool(forKey: hasPreviouslyConfirmedScreenRecordingPermissionUserDefaultsKey)
-        )
-    }
-
     static func shouldTreatScreenRecordingPermissionAsGrantedForSessionLaunch(
         hasScreenRecordingPermissionNow: Bool,
         hasPreviouslyConfirmedScreenRecordingPermission: Bool
@@ -187,15 +176,5 @@ class WindowPositionManager {
         }
 
         return .systemPrompt
-    }
-}
-
-// MARK: - NSScreen Extension
-
-extension NSScreen {
-    /// The CGDirectDisplayID for this screen.
-    var displayID: CGDirectDisplayID {
-        let key = NSDeviceDescriptionKey("NSScreenNumber")
-        return deviceDescription[key] as? CGDirectDisplayID ?? 0
     }
 }

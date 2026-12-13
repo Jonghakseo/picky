@@ -197,11 +197,4 @@ nonisolated final class PickyHostRuntimeMaintenance: @unchecked Sendable {
             }
         }
     }
-
-    @discardableResult
-    func removeUnusedCopies(appSupportRoot: URL) async -> [String] {
-        await withCheckedContinuation { continuation in
-            queue.async { continuation.resume(returning: PickyHostRuntimeInstaller(appSupportRoot: appSupportRoot).removeUnusedCopies()) }
-        }
-    }
 }

@@ -48,11 +48,6 @@ nonisolated struct PickyDrawnHitRegions<ID: Hashable> {
         winner(at: point).map { regions[$0].id }
     }
 
-    /// The first rect recorded for `id`.
-    func rect(of id: ID) -> CGRect? {
-        regions.first { $0.id == id }?.rect
-    }
-
     /// Regions no click inside `bounds` can reach: empty, outside the view, or
     /// covered everywhere by smaller regions. Exact for rects: the edges of
     /// all regions cut each one into cells, and one point per cell is tried.

@@ -9,7 +9,6 @@ extension BeginnerGuides {
 
     static var cardOrigin: CGPoint { DesktopState.cardOrigin }
     static let dockRowX: CGFloat = 1440
-    static let dockTop: CGFloat = 22
     static var cardCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: 1240, y: 390)) }
     static let away = CGPoint(x: 1000, y: 640)
 

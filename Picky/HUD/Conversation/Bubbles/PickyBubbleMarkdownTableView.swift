@@ -357,8 +357,6 @@ final class PickyTableMarkdownBlockView: PickyMarkdownBlockNSView {
             var fieldFrames: [[NSRect]]
         }
 
-        private let titleUsesIndex: Bool
-        private let detailColumns: [Int]
         /// Per card: title field first, then (label, value) pairs.
         private let cardFields: [[NSTextField]]
         private var cardRects: [NSRect] = []
@@ -369,8 +367,6 @@ final class PickyTableMarkdownBlockView: PickyMarkdownBlockNSView {
         init(headers: [String], rows: [[String]]) {
             let titleUsesIndex = headers.count > 1 && PickyMarkdownTableLayoutPolicy.firstColumnIsIndex(rows: rows)
             let detailColumns = Array((titleUsesIndex ? 2 : 1)..<max(headers.count, titleUsesIndex ? 2 : 1))
-            self.titleUsesIndex = titleUsesIndex
-            self.detailColumns = detailColumns
             self.cardFields = rows.map { row in
                 func cell(_ index: Int) -> String { row.indices.contains(index) ? row[index] : "" }
                 let title = titleUsesIndex ? "\(cell(0)). \(cell(1))" : cell(0)

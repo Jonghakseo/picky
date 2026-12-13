@@ -49,7 +49,6 @@ nonisolated struct PickyMeetingLiveHealthMonitor: Equatable, Sendable {
     private let startedAt: TimeInterval
     private var lastAudibleAt: TimeInterval?
     private var audibleSince: TimeInterval?
-    private var lastTextAt: TimeInterval?
 
     init(startedAt: TimeInterval) {
         self.startedAt = startedAt
@@ -66,7 +65,6 @@ nonisolated struct PickyMeetingLiveHealthMonitor: Equatable, Sendable {
 
     /// The recognizer produced text, finished or not.
     mutating func observeText(at time: TimeInterval) {
-        lastTextAt = time
         audibleSince = nil
     }
 

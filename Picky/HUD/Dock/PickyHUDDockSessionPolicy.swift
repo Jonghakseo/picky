@@ -46,7 +46,6 @@ struct PickyHUDDockSession: Equatable, Identifiable {
     var status: PickySessionStatus { projection.status }
     var cwd: String? { projection.cwd }
     var todoState: PickyTodoState? { projection.todoState }
-    var gitRefreshBucket: Int { projection.gitRefreshBucket }
     var previewUpdatedAt: Date { projection.previewUpdatedAt }
     var canRequestDockCompaction: Bool { projection.canRequestDockCompaction }
     var piSessionFilePath: String? { projection.piSessionFilePath }

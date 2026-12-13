@@ -25,8 +25,6 @@ final class PickyCursorTrackingClock {
     private var fallbackTimer: Timer?
     private var onTick: (() -> Void)?
 
-    var isRunning: Bool { displayLink != nil || fallbackTimer != nil }
-
     /// Starts ticking on `screen`'s refresh. Restarting replaces the handler.
     func start(on screen: NSScreen?, onTick: @escaping () -> Void) {
         stop()

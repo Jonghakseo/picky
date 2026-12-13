@@ -62,15 +62,6 @@ enum PickyProjectionReplayFixtures {
         }
     }
 
-    static func bootstrapEnvelope(id: String, event: PickyEvent) -> PickyEventEnvelope {
-        PickyEventEnvelope(
-            id: id,
-            protocolVersion: pickyAgentProtocolVersion,
-            timestamp: bootstrapDate,
-            event: event
-        )
-    }
-
     static func lightweightBootstrapSessions() -> [PickyAgentSession] {
         (0..<94).map { index in
             bootstrapSession(
@@ -210,10 +201,6 @@ enum PickyProjectionReplayFixtures {
                 timestamp: terminalDate
             )
         }
-    }
-
-    static func terminalEnvelope(_ event: PickyEvent) -> PickyEventEnvelope {
-        PickyEventEnvelope(id: "terminal-event", protocolVersion: pickyAgentProtocolVersion, timestamp: terminalDate, event: event)
     }
 
     private static func bootstrapHydrationMessages(for index: Int) -> [PickySessionMessage] {

@@ -106,12 +106,6 @@ enum StageFixtures {
         store.replace(card: card)
         return store
     }
-
-    // MARK: Main agent activity
-
-    static func mainTool(_ id: String, _ name: String, _ args: String, status: String = "running") -> PickyMainActivity {
-        PickyMainActivity(kind: .tool, toolCallId: id, toolName: name, status: status, argsPreview: args)
-    }
 }
 
 // MARK: - Landing page fixture (stands in for a third-party site in the browser)
@@ -257,24 +251,6 @@ struct StageVoicePromptBubble: View {
                 .shadow(color: Color.black.opacity(0.22), radius: 10, x: 0, y: 3)
                 .shadow(color: DS.Colors.warning.opacity(0.5), radius: 8, x: 0, y: 0))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.black.opacity(0.22), lineWidth: 0.8))
-    }
-}
-
-/// Mirrors BlueCursorView's CursorWaitingIndicatorView at a fixed phase (the production view runs on the clock).
-struct StageWaitingDots: View {
-    var phase: Double = 0
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<3, id: \.self) { index in
-                let p = (phase - Double(index) * 0.13) / 0.58
-                let lift = (1 - cos(p * .pi)) / 2
-                Circle().fill(DS.Colors.textSecondary.opacity(0.42 + 0.53 * lift))
-                    .frame(width: 4, height: 4).scaleEffect(0.72 + 0.28 * lift).offset(y: 1 - 2 * lift)
-            }
-        }
-        .padding(.horizontal, 8).padding(.vertical, 5.5)
-        .pickyFloatingChromeSurface(Capsule(style: .continuous))
-        .fixedSize()
     }
 }
 

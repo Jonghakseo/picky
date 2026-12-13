@@ -11,8 +11,6 @@
  */
 import type { ModelSelection, TaskTier } from "./task-record.js";
 
-export const SUBAGENT_TIERS: readonly TaskTier[] = ["fast", "balanced", "powerful"];
-
 /** A role as Picky ships it. */
 export interface BuiltinSubagentRole {
   name: string;
@@ -108,8 +106,6 @@ export class SubagentRoleError extends Error {
     super(message);
   }
 }
-
-export const isSubagentTier = (value: unknown): value is TaskTier => typeof value === "string" && SUBAGENT_TIERS.includes(value as TaskTier);
 
 export function subagentsView(state: SubagentRolesState, builtins: readonly BuiltinSubagentRole[]): SubagentsView {
   const deleted = new Set(state.deletedBuiltins);

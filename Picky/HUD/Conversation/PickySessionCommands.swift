@@ -162,7 +162,6 @@ protocol PickySessionCommands: AnyObject {
 
 extension PickySessionCommands {
     func otherPickleFolders(excluding sessionID: String) -> [PickyReviewPickleFolder] { [] }
-    func createEmptyPickleSession(cwd: String) async throws -> String { try await createEmptyPickleSession(cwd: cwd, dockGroupID: nil, inNewWorktree: false, onNamed: { _ in }) }
 }
 
 /// Lifecycle capability for AppKit's overlay manager. It is separate from the

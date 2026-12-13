@@ -15,7 +15,6 @@ import { CommandBaseSchema, EventBaseSchema } from "../../protocol-base.js";
  *   asks the user to turn the channel on, and runs the gateway.
  */
 const PushToTalkControlActionSchema = z.enum(["press", "release"]);
-export type PickyPushToTalkControlAction = z.infer<typeof PushToTalkControlActionSchema>;
 
 /**
  * `open`: show `target`, a `picky://` link (`picky://hub/<page>`, `picky://settings/<section>`,
@@ -39,7 +38,6 @@ export type MessengerAppControlAction = (typeof MESSENGER_APP_CONTROL_ACTIONS)[n
 const AppControlTargetSchema = z.string().min(1).max(2_000);
 
 const MessengerChannelSchema = z.enum(["telegram"]);
-export type MessengerControlChannel = z.infer<typeof MessengerChannelSchema>;
 
 /**
  * Which channel a messenger action is about, and for `messengerConnect` where the bot token comes from: `token` as given, or

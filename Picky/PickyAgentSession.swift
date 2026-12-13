@@ -217,9 +217,3 @@ struct PickyAgentSession: Codable, nonisolated Equatable, Identifiable {
         }
     }
 }
-
-extension PickyAgentSession {
-    var hasAsyncTracking: Bool {
-        asyncWorkSummary != nil || asyncControl != nil || asyncTasks != nil || completionTickets != nil || agentCycle != nil
-    }
-}

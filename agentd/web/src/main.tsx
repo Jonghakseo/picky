@@ -25,7 +25,6 @@ import { currentPlatform } from "./app/platform";
 import { rememberedRemoteLock, watchRemoteLock } from "./app/remote-lock";
 import { dismissSplashWhen, showSplashStatus } from "./app/splash";
 import { AppStore } from "./app/store";
-import type { Transport } from "./app/transport";
 import { App } from "./screens/App";
 // After App: esbuild orders CSS by import, and the phone layer must come after the room styles it adjusts.
 import "./styles/phone.css";

@@ -23,10 +23,9 @@ export const NO_COUNTS: ActivityCounts = { reviews: 0, comments: 0, ciFailures: 
  */
 const NOT_CONFLICTING: ReadonlySet<MergeStateStatus> = new Set(["BEHIND", "BLOCKED", "CLEAN", "HAS_HOOKS", "UNSTABLE"]);
 
-/** What the clients are told a Pickle's run looks like; `lastTurnEndedAtMs` is the end of its latest turn, when known. */
+/** Whether a Pickle is busy (working, queued, or waiting for an answer). */
 export interface PickleRunInfo {
   running: boolean;
-  lastTurnEndedAtMs?: number;
 }
 
 export interface ActivityContext {

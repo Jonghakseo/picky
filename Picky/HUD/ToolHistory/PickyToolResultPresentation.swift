@@ -57,14 +57,6 @@ struct PickyJSONNode: Equatable, Identifiable {
         }
     }
 
-    var collectionName: String? {
-        switch value {
-        case .object: "object"
-        case .array: "array"
-        default: nil
-        }
-    }
-
     var scalarDisplayText: String? {
         switch value {
         case .string(let value): Self.quotedJSONString(value)

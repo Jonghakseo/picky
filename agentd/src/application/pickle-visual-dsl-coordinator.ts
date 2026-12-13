@@ -137,10 +137,6 @@ export class PickleVisualDslCoordinator {
     return hadDsl ? normalizeDslWhitespace(result.cleanText) : result.cleanText;
   }
 
-  hasActiveLease(sessionId: string): boolean {
-    return this.activeBySession.has(sessionId);
-  }
-
   private finishParser(active: ActivePickleVisualDslLease): void {
     const result = active.parser.finish();
     this.logDiagnostics(active.lease, result.healedTags, result.droppedTags);

@@ -19,7 +19,6 @@ import type {
   MeetingSummarizer,
   MeetingSummary,
   MeetingSummaryResult,
-  MeetingTranscriptRun,
   MeetingVoiceName,
 } from "../domain/meeting.js";
 import { meetingAttendees, meetingLocation, meetingSpeakerCount, otherAttendees } from "../domain/meeting.js";
@@ -41,7 +40,7 @@ import { longestDuration, toEvent, toRun } from "./meeting-mappers.js";
 import { contextTerms, meetingContext } from "../domain/meeting-context.js";
 import type { MeetingMaterialReader } from "../domain/meeting-material.js";
 import { MeetingDocuments } from "./meeting-documents.js";
-import { MeetingPlanner, meetingSource, type CalendarSyncResult, type MeetingMailbox } from "./meeting-planning.js";
+import { MeetingPlanner, type CalendarSyncResult, type MeetingMailbox } from "./meeting-planning.js";
 import { MeetingSeriesExclusions, type MarkedCalendarListing } from "./meeting-series.js";
 import { MeetingVirtual } from "./meeting-virtual.js";
 import type { MeetingCommand } from "./meeting-protocol.js";

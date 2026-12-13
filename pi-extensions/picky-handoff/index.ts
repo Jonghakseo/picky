@@ -41,9 +41,7 @@ interface PickyContextPacket {
 }
 
 interface PickyAgentSessionSummary {
-  id: string;
   title: string;
-  status: string;
 }
 
 interface PiCommandContext {
@@ -208,7 +206,7 @@ async function sendPickyCommand(
       if (payload.type === "pickleSessionUpdated" && payload.commandId === command.id && payload.session && typeof payload.session.id === "string") {
         clearTimeout(timeout);
         ws.close();
-        resolve({ id: payload.session.id, title: String(payload.session.title || "Picky task"), status: String(payload.session.status || "queued") });
+        resolve({ title: String(payload.session.title || "Picky task") });
       }
     });
 

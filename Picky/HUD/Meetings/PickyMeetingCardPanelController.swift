@@ -204,12 +204,6 @@ final class PickyMeetingCardPanelController {
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
-    func tearDown() {
-        dismiss()
-        panel?.contentView = nil
-        panel = nil
-    }
-
     private func ensurePanel() -> PickyHUDPanel {
         if let panel { return panel }
         let panel = PickyHUDPanel(

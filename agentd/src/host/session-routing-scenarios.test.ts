@@ -320,7 +320,7 @@ class World {
       daemon.registrations.push(frame.id as string);
       if (this.selfAnswers(daemon)) {
         for (const id of daemon.held()) connection.emit(this.snapshot(daemon, id));
-        connection.emit(this.completion(daemon, frame.id as string, daemon.epoch, daemon.held()));
+        connection.emit(this.completion(frame.id as string, daemon.epoch, daemon.held()));
         state.completed = true;
         this.ack(connection, state);
       }
@@ -358,7 +358,7 @@ class World {
     };
   }
 
-  private completion(daemon: ScenarioDaemon, bootstrapId: string, epoch: string, sessionIds: string[]): Record<string, unknown> {
+  private completion(bootstrapId: string, epoch: string, sessionIds: string[]): Record<string, unknown> {
     return { type: "sessionProjectionBootstrapComplete", epoch, bootstrapId, sessionIds };
   }
 
@@ -427,7 +427,7 @@ class World {
     const sessions = step.sessions ?? [];
     // Accepted: the first completion of this registration at the daemon's own epoch.
     const accepted = !state.completed && step.epoch === undefined;
-    connection.emit(this.completion(daemon, state.registrationId, step.epoch ?? daemon.epoch, sessions));
+    connection.emit(this.completion(state.registrationId, step.epoch ?? daemon.epoch, sessions));
     if (accepted) daemon.listed = sessions;
     state.completed = true;
     this.ack(connection, state);
@@ -439,7 +439,7 @@ class World {
     if (!connection) return;
     // An earlier registration of the same daemon when there is one, otherwise an id it never issued.
     const staleId = daemon.registrations.length >= 2 ? (daemon.registrations[0] as string) : `stale-bootstrap-${daemon.name}`;
-    connection.emit(this.completion(daemon, staleId, daemon.epoch, step.sessions ?? []));
+    connection.emit(this.completion(staleId, daemon.epoch, step.sessions ?? []));
   }
 
   /** The app spawns a child through the Host's `spawnPickleDaemon` command: it starts ready, and its session may be started again. */

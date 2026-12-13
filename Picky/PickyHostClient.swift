@@ -36,7 +36,6 @@ final class PickyHostClient {
         var spawnTimeout: TimeInterval = 40
         /// A release answers once the process is really gone: the Host's SIGKILL escalation is 10 s.
         var releaseTimeout: TimeInterval = 20
-        var releaseAllTimeout: TimeInterval = 20
         var listTimeout: TimeInterval = 10
         var statusTimeout: TimeInterval = 5
         var stopTimeout: TimeInterval = 5
@@ -210,12 +209,6 @@ final class PickyHostClient {
     func releasePickleDaemon(sessionId: String, generation: Int) async throws {
         let event = try await request(.releasePickleDaemon(sessionId: sessionId, generation: generation), timeout: configuration.releaseTimeout)
         guard case .pickleDaemonReleased = event else { throw PickyHostClientError.malformedResponse("release was answered with \(event)") }
-    }
-
-    func releaseAllPickleDaemons() async throws -> [PickyHostReleasedDaemon] {
-        let event = try await request(.releaseAllPickleDaemons, timeout: configuration.releaseAllTimeout)
-        guard case .allPickleDaemonsReleased(let released) = event else { throw PickyHostClientError.malformedResponse("release-all was answered with \(event)") }
-        return released.released
     }
 
     func listPickleDaemons() async throws -> PickyHostDaemonListEvent {

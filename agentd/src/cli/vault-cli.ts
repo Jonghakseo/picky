@@ -290,7 +290,7 @@ interface VaultCommandContext {
   print(json: boolean | undefined, value: object, text: string): void;
 }
 
-function registerList(program: Command, { deps, send, input, listItems, print }: VaultCommandContext): void {
+function registerList(program: Command, { deps, input, listItems, print }: VaultCommandContext): void {
   program
     .command("vault-list")
     .description("List the credentials kept in Picky's Vault with their settings: on or off, who may use each, and what happens before a use. Values are never shown.")
@@ -361,7 +361,7 @@ Examples:
     });
 }
 
-function registerAdd(program: Command, { deps, send, input, listItems, print }: VaultCommandContext): void {
+function registerAdd(program: Command, { deps, send, input, print }: VaultCommandContext): void {
   program
     .command("vault-add <name>")
     .description("Add a web login or an API token to Picky's Vault. The password or token is read from standard input, never from an argument, and is kept in this Mac's Keychain by Picky.app, which must be running.")
@@ -405,7 +405,7 @@ Examples:
     });
 }
 
-function registerRemove(program: Command, { deps, send, input, listItems, print }: VaultCommandContext): void {
+function registerRemove(program: Command, { deps, send, listItems, print }: VaultCommandContext): void {
   program
     .command("vault-remove <item...>")
     .description("Remove Vault items for good, with their stored values and one-time codes. <item> is a name or an id from vault-list. Cannot be undone.")

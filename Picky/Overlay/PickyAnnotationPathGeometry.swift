@@ -12,13 +12,6 @@ enum PickyAgentAnnotationPathCommand: Equatable, Codable {
     case move(CGPoint)
     case line(CGPoint)
     case cubic(to: CGPoint, control1: CGPoint, control2: CGPoint)
-
-    var destination: CGPoint {
-        switch self {
-        case .move(let point), .line(let point), .cubic(to: let point, control1: _, control2: _):
-            point
-        }
-    }
 }
 
 nonisolated enum PickyAnnotationPathGeometry {

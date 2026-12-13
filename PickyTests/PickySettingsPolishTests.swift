@@ -1059,18 +1059,18 @@ struct PickySettingsPolishTests {
         seed.worktreeParent = project.path
         try settingsStore.save(seed)
 
-        let appearance = await PickyAppearanceStore(settingsStore: settingsStore)
-        await #expect(appearance.mode == .dark)
+        let appearance = PickyAppearanceStore(settingsStore: settingsStore)
+        #expect(appearance.mode == .dark)
 
-        await appearance.toggle()
-        await #expect(appearance.mode == .light)
+        appearance.toggle()
+        #expect(appearance.mode == .light)
         await PickySettingsPersistenceCoordinator.shared(for: settingsStore).flush()
 
         let reloaded = settingsStore.load()
         #expect(reloaded.appearance == .light)
 
-        let rehydrated = await PickyAppearanceStore(settingsStore: settingsStore)
-        await #expect(rehydrated.mode == .light)
+        let rehydrated = PickyAppearanceStore(settingsStore: settingsStore)
+        #expect(rehydrated.mode == .light)
     }
 
     @Test func settingsPersistReloadAndRejectInvalidCwd() throws {

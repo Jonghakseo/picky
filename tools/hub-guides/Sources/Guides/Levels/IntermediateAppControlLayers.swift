@@ -154,15 +154,6 @@ extension IntermediateGuides {
             return CGPoint(x: panel.minX, y: DesktopState.size.height - panel.maxY)
         }
 
-        /// Center of the tag on the window's top edge (desktop points).
-        static func tagCenter(_ window: CGRect) -> CGPoint {
-            let layout = indicatorLayout(window)
-            let origin = indicatorOrigin(window)
-            guard let tag = layout.tag else { return CGPoint(x: window.midX, y: window.minY) }
-            let half = PickyDeviceControlWindowIndicatorLayout.tagHeight / 2
-            return CGPoint(x: origin.x + tag.centerX, y: origin.y + tag.edgeY + (tag.edge == .above ? -half : half))
-        }
-
         /// The ring window around an element: the ring margin plus room for the ripple.
         static func ringLayerFrame(_ element: CGRect) -> CGRect {
             element.insetBy(dx: -(PickyGuideTargetGeometry.ringMargin + PickyDeviceControlRingView.rippleMargin),

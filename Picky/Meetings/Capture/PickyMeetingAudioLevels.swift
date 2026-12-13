@@ -46,7 +46,6 @@ nonisolated struct PickyMeetingLevelEnvelope: Equatable, Sendable {
     init() {}
 
     var frameCount: Int { meanSquares.count + (partialCount > 0 ? 1 : 0) }
-    var seconds: TimeInterval { Double(meanSquares.count) * Self.frameSeconds + Double(partialCount) / PickyMeetingAudio.sampleRate }
 
     mutating func append(_ samples: UnsafeBufferPointer<Float>) {
         for sample in samples {

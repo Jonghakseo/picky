@@ -291,7 +291,7 @@ describe("PiOAuthService with stored accounts", () => {
   }
 
   it("adds a second account beside the one in use instead of replacing it", async () => {
-    const { dir, service, browser, changed, signIn, stored } = await accountsHarness();
+    const { dir, browser, changed, signIn, stored } = await accountsHarness();
     try {
       await expect(signIn("first")).resolves.toMatchObject({ configured: true, signIn: { accountId: "acct-1", outcome: "added" } });
       const inUse = (await stored()).anthropic!.access;

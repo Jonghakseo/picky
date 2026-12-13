@@ -123,10 +123,6 @@ extension PickyReportSidePanelHosting {
         presentReport(document, origin: .outside)
     }
 
-    func presentToolCalls(_ model: PickyToolCallPanelModel) -> PickyReportSidePanelOutcome {
-        presentToolCalls(model, origin: .outside)
-    }
-
     func presentWorkProcess(_ model: PickyWorkProcessPanelModel) -> PickyReportSidePanelOutcome {
         presentWorkProcess(model, origin: .outside)
     }
@@ -166,10 +162,6 @@ final class PickyReportSidePanelState: ObservableObject {
     func setPresented(sessionID: String?, documentID: String?) {
         if presentedSessionID != sessionID { presentedSessionID = sessionID }
         if presentedDocumentID != documentID { presentedDocumentID = documentID }
-    }
-
-    func isPresenting(sessionID: String, messageID: String) -> Bool {
-        presentedDocumentID == PickyReportDocumentID.message(sessionID: sessionID, messageID: messageID)
     }
 
     /// Closes the panel when it belongs to `sessionID`. Returns whether it did.

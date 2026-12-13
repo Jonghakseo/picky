@@ -49,15 +49,6 @@ extension PickyInkCaptureCoordinating {
     }
 
     @discardableResult
-    func begin(source: PickyInkCaptureSource) -> Bool {
-        begin(source: source, origin: NSEvent.mouseLocation)
-    }
-
-    func finish() -> PickyInkCapture? {
-        finish(warpSystemCursor: false)
-    }
-
-    @discardableResult
     func ensureEventTapInstalled() -> Bool { false }
     func teardownEventTap() {}
 }

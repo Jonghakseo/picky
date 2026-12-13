@@ -12,7 +12,7 @@ This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 | `studio/web.sh` | Makes the files picky.day plays (`picky-day/public/film/`): the wordless backdrop loop and the 60 second film of the first screen, and with `features` each feature film for the web, its card picture, and its captions. |
 | `studio/fonts.sh` | Fetches the film's typeface, Paperlogy (SIL OFL 1.1), into `public/fonts/` from a pinned commit, with checksums. |
 | `src/lib/design.ts` | The film's colors, frame, and type family. |
-| `src/lib/motion.ts` | Easing curves, keyframe tracks, beats to seconds. |
+| `src/lib/motion.ts` | Easing curves, keyframe tracks. |
 | `src/components/` | `Stage` (the dark room and grain), `Type` (display type, keycaps), `Mascot`. |
 | `src/film/` | The film. `Film.tsx` holds the two timelines (the 60 second film and the 20 second cut) and their sound cues, `Cases.tsx` the use cases as data (shots, camera, words), `Opening.tsx` and `Closing.tsx` the scenes without a screen, `kit.tsx` the shared moves, `copy.ts` every word on screen. |
 | `studio/assets/` | The fictional material the cases run on: pages, quotes, a memo, a meeting script, the shop repository, and `portal/`, the company portal of feature film A (below). |
@@ -214,7 +214,6 @@ English is the same with `--lang en` on `narrate.py`, `preview.py` (voice `jessi
 ## Rules for scenes
 
 - Every value is a function of time in seconds (`frame / fps`): no CSS transitions, no `Math.random`, no `Date`. A 30 fps draft and a 60 fps final then share one timeline.
-- Cues sit on beats (`beats(bpm)`), so re-timing to the chosen track is one number.
 - No linear motion. Use the curves in `motion.ts`: `out` for entrances, `inOut` for the camera and pointer, `in` for exits.
 - Type is left-aligned and large; nothing sits centered under a picture like a subtitle. A screen is never shown flat and whole: tilt it or cut into it.
 - No crossfades, sparkles, or bouncy springs. A camera never fully stops during a hold.

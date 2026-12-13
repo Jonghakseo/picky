@@ -394,7 +394,7 @@ struct PickyHubStatisticsHighlightsTests {
     /// A renamed main agent appears under its own name, never "Picky", and each rule still shows its target.
     @MainActor @Test func everyBadgeHasANameAndARuleForEachMedal() throws {
         for language in [PickyLanguage.korean, .english] {
-            try LocaleManager.shared.withTemporaryChoiceForTesting(language) {
+            LocaleManager.shared.withTemporaryChoiceForTesting(language) {
                 for track in PickyHubBadgeTrack.allCases {
                     let name = PickyHubBadgePresentation.name(track, mainAgentName: "자비스")
                     #expect(!name.hasPrefix("hub.stats.") && !name.contains("Picky") && !name.contains("%"), "\(track)")

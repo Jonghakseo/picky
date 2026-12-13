@@ -52,10 +52,6 @@ enum PickyComposerPolicy {
         return "\(draft)\n\(droppedText)"
     }
 
-    static func shouldResetSlashCommandDismissal(newDraft: String, acceptedDraft: String?) -> Bool {
-        newDraft != acceptedDraft
-    }
-
     static func submissionText(draft: String, attachmentPaths: [String]) -> String {
         let trimmedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         // A message that starts with `!` is a shell command to agentd (`parseUserBashInput`).

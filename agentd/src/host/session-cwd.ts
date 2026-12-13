@@ -91,11 +91,9 @@ export async function readStoredSessionCwd(appSupportDir: string, sessionId: str
   return (await readStoredSessionFile(appSupportDir, sessionId))?.cwd;
 }
 
-/** What a Pickle's stored file says about its work: busy (working, queued, or waiting for an answer), and when it was last written. */
+/** What a Pickle's stored file says about its work: busy (working, queued, or waiting for an answer). */
 export interface StoredSessionRun {
   running: boolean;
-  /** The file's `updatedAt`, which is when the last turn ended while the Pickle is not busy. */
-  lastTurnEndedAtMs?: number;
 }
 
 const BUSY_STATUSES = new Set(["queued", "running", "waiting_for_input"]);
@@ -123,10 +121,8 @@ export async function readStoredSessionRun(appSupportDir: string, sessionId: str
     try {
       const parsed: unknown = JSON.parse(await readFile(file, "utf8"));
       if (typeof parsed !== "object" || parsed === null || (parsed as { id?: unknown }).id !== sessionId) continue;
-      const { status, updatedAt } = parsed as { status?: unknown; updatedAt?: unknown };
-      const running = typeof status === "string" && BUSY_STATUSES.has(status);
-      const updatedAtMs = typeof updatedAt === "string" ? Date.parse(updatedAt) : Number.NaN;
-      return { running, ...(!running && Number.isFinite(updatedAtMs) ? { lastTurnEndedAtMs: updatedAtMs } : {}) };
+      const { status } = parsed as { status?: unknown };
+      return { running: typeof status === "string" && BUSY_STATUSES.has(status) };
     } catch {
       // The other home, or nothing.
     }

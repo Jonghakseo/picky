@@ -95,9 +95,6 @@ nonisolated struct PickyMeetingPersona: Codable, Equatable, Identifiable, Sendab
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? createdAt
     }
-
-    /// What a save of this persona sends, with the changes the editor made.
-    var input: PickyMeetingPersonaInput { PickyMeetingPersonaInput(name: name, description: description, opens: opens, feedback: feedback) }
 }
 
 /// What lists show of a virtual meeting: who the user talks with, and how.

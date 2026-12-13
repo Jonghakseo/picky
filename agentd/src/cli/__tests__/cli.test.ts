@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeConnectionInfo } from "../../connection-info-store.js";
-import { PROTOCOL_VERSION, type EventEnvelope, type PickyAgentSession } from "../../protocol.js";
+import { PROTOCOL_VERSION, type PickyAgentSession } from "../../protocol.js";
 
 function sessionFixture(overrides: Partial<PickyAgentSession>): Record<string, unknown> {
   return {

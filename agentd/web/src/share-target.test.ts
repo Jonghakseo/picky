@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { REMOTE_LIMITS, SHARE_TARGET_PATH } from "../../src/remote/constants";
 import { parseLocation } from "./app/router";
-import { SHARE_TTL_MS, deleteShare, isShareTargetPost, loadShare, pruneShares, readSharedForm, saveShare, sharedDraft, shareScreenUrl } from "./share-target";
+import { SHARED_PHOTO_MAX_BYTES, SHARE_TTL_MS, deleteShare, shareFromDevice, isShareTargetPost, loadShare, pruneShares, readSharedForm, saveShare, sharedDraft, shareScreenUrl } from "./share-target";
 
 const ORIGIN = "https://picky.example";
 
@@ -46,6 +46,18 @@ describe("which requests the service worker keeps for itself", () => {
     expect(isShareTargetPost("POST", `https://elsewhere.example${SHARE_TARGET_PATH}`, ORIGIN)).toBe(false);
   });
 
+  it("keeps a post from the share sheet and refuses another page's form", () => {
+    // The share sheet: no referrer, and `none` or no fetch metadata the worker can see.
+    expect(shareFromDevice(null, "", ORIGIN)).toBe(true);
+    expect(shareFromDevice("none", "", ORIGIN)).toBe(true);
+    expect(shareFromDevice("same-origin", `${ORIGIN}/room/main`, ORIGIN)).toBe(true);
+    // A page elsewhere submitting a form to this address.
+    expect(shareFromDevice("cross-site", "", ORIGIN)).toBe(false);
+    expect(shareFromDevice("same-site", "", ORIGIN)).toBe(false);
+    expect(shareFromDevice(null, "https://evil.example/form", ORIGIN)).toBe(false);
+    expect(parseLocation("/share", shareScreenUrl(undefined, "refused").split("?")[1]).route).toEqual({ name: "share", problem: "refused" });
+  });
+
   it("sends the app to the share screen, which the router reads back", () => {
     expect(parseLocation("/share", shareScreenUrl("abc").split("?")[1]).route).toEqual({ name: "share", id: "abc" });
     expect(parseLocation("/share", shareScreenUrl(undefined).split("?")[1]).route).toEqual({ name: "share", problem: "failed" });
@@ -65,6 +77,22 @@ describe("what is kept from a share", () => {
     const read = readSharedForm(form);
     expect({ title: read.title, text: read.text, url: read.url }).toEqual({ title: "A page", text: "Look at this", url: "https://example.com/a" });
     expect(read.files).toHaveLength(REMOTE_LIMITS.uploadsPerMessage);
+    expect(read.skipped).toBe(3);
+  });
+
+  it("keeps a camera photo over the upload limit for the composer to shrink, but not another file that large", () => {
+    const big = (name: string, type: string, size: number): File => {
+      const file = new File([], name, { type });
+      Object.defineProperty(file, "size", { value: size });
+      return file;
+    };
+    const form = new FormData();
+    form.append("files", big("fold.jpg", "image/jpeg", REMOTE_LIMITS.uploadBytes + 5_000_000));
+    form.append("files", big("scan.pdf", "application/pdf", REMOTE_LIMITS.uploadBytes + 1));
+    form.append("files", big("huge.heic", "image/heic", SHARED_PHOTO_MAX_BYTES + 1));
+    form.append("files", big("shot.png", "image/png", REMOTE_LIMITS.uploadBytes + 1));
+    const read = readSharedForm(form);
+    expect(read.files.map((file) => file.name)).toEqual(["fold.jpg"]);
     expect(read.skipped).toBe(3);
   });
 

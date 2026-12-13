@@ -8,8 +8,15 @@
  * so it uses only what both have: Cache Storage, `Request`, `Response`, `Blob`, `File`, `FormData`.
  */
 import { REMOTE_LIMITS, SHARE_TARGET_PATH } from "../../src/remote/constants";
+import { isShrinkablePhoto } from "./room/policy/photo-types";
 
 export const SHARE_CACHE = "picky-share-v1";
+/**
+ * A camera photo is kept up to this size: the composer shrinks it (#67, room/policy/upload-image.ts) and checks the
+ * upload limit on what it would send, as for a photo picked in the room. Other files are held to the upload limit here.
+ */
+export const SHARED_PHOTO_MAX_BYTES = 64 * 1024 * 1024;
+
 /** A share nobody picked a room for is removed after this long (and when the person cancels or picks one). */
 export const SHARE_TTL_MS = 30 * 60 * 1000;
 const KEY_PREFIX = "/__picky_share/";
@@ -38,9 +45,27 @@ export function isShareTargetPost(method: string, requestUrl: string, origin: st
   return url.origin === origin && url.pathname === SHARE_TARGET_PATH;
 }
 
+/**
+ * Whether a share post came from the device's share sheet rather than another web page submitting a form to this
+ * address. A page's form arrives with `Sec-Fetch-Site: cross-site` or `same-site` and that page as its referrer; the
+ * share sheet's has no referrer, and `none` or no fetch metadata at all (a service worker may not see these headers).
+ * Refused posts are not kept. A page that hides its referrer and whose metadata the worker cannot see still gets
+ * through, so the share screen's own rule stays the guard: nothing reaches a conversation without the person picking a
+ * room and tapping Send.
+ */
+export function shareFromDevice(secFetchSite: string | null, referrer: string, origin: string): boolean {
+  if (secFetchSite !== null && secFetchSite !== "none" && secFetchSite !== "same-origin") return false;
+  if (!referrer || referrer === "about:client") return true;
+  try {
+    return new URL(referrer).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
 /** The shell answers before the app runs, so `/share` is where the redirect goes; the app reads the rest. */
-export function shareScreenUrl(id: string | undefined): string {
-  return id ? `/share?id=${encodeURIComponent(id)}` : "/share?failed=1";
+export function shareScreenUrl(id: string | undefined, problem: "failed" | "refused" = "failed"): string {
+  return id ? `/share?id=${encodeURIComponent(id)}` : `/share?${problem}=1`;
 }
 
 /** Text fields as the manifest names them (`title`, `text`, `url`) and the files under `files`, within the limits. */
@@ -53,7 +78,8 @@ export function readSharedForm(form: Pick<FormData, "get" | "getAll">): { title:
   let skipped = 0;
   for (const entry of form.getAll("files")) {
     if (typeof entry === "string") continue;
-    if (entry.size === 0 || entry.size > REMOTE_LIMITS.uploadBytes || files.length >= REMOTE_LIMITS.uploadsPerMessage) {
+    const limit = isShrinkablePhoto(entry.type) ? SHARED_PHOTO_MAX_BYTES : REMOTE_LIMITS.uploadBytes;
+    if (entry.size === 0 || entry.size > limit || files.length >= REMOTE_LIMITS.uploadsPerMessage) {
       skipped += 1;
       continue;
     }

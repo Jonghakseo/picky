@@ -43,7 +43,7 @@ import { RuntimeRecoveryBanner } from "./RuntimeRecoveryBanner";
 import { TodoProgress } from "./TodoProgress";
 import type { ToolHistoryRequest, ToolHistorySheetProps } from "./ToolHistorySheet";
 import type { WorkPanelProps } from "./WorkPanel";
-import { lazyComponent } from "../ui/lazy";
+import { lazyComponent, lazyFailureIsNewBuild, lazyLoadFailure } from "../ui/lazy";
 import { drawerWidthStyle } from "./DrawerResize";
 import "./styles/room.css";
 import "./styles/chrome-parity.css";
@@ -97,6 +97,15 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   setLocale(vm.locale);
 
   const roomId = vm.room.id;
+  // A sheet whose code did not arrive (ui/lazy.tsx) has closed itself; the room says why, as for the work panel.
+  const sheetFailure = lazyLoadFailure.value;
+  useEffect(() => {
+    if (sheetFailure?.place !== "room") return;
+    setFailure(t(lazyFailureIsNewBuild() ? "remote.lazy.sheetUpdated" : "remote.lazy.sheetFailed"));
+    actions.feedback?.("error");
+    lazyLoadFailure.value = undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetFailure]);
   useEffect(() => {
     setDraft(actions.loadDraft());
     setEditing(null);
@@ -744,6 +753,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       ) : null}
       {rewindOpen ? (
         <RewindSheet
+          onLoadFailed={() => setRewindOpen(false)}
           sessionId={roomId}
           picky={isMain}
           session={vm.session}
@@ -755,6 +765,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       ) : null}
       {menuOpen && !isMain ? (
         <RoomMenu
+          onLoadFailed={() => setMenuOpen(false)}
           archived={vm.room.archived}
           availability={availability}
           notifyMain={vm.session?.notifyMainOnCompletion === true}
@@ -786,6 +797,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       ) : null}
       {menuOpen && isMain ? (
         <MainRoomMenu
+          onLoadFailed={() => setMenuOpen(false)}
           newConversation={vm.newConversation === true}
           pushMuted={vm.pushMuted}
           disabled={!vm.online || !vm.macConnected}
@@ -795,9 +807,10 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           onDismiss={() => setMenuOpen(false)}
         />
       ) : null}
-      {renameOpen ? <RenameSheet title={vm.room.title} onSave={rename} onDismiss={() => setRenameOpen(false)} /> : null}
+      {renameOpen ? <RenameSheet title={vm.room.title} onSave={rename} onDismiss={() => setRenameOpen(false)} onLoadFailed={() => setRenameOpen(false)} /> : null}
       {usageOpen && usage ? (
         <ContextUsageSheet
+          onLoadFailed={() => setUsageOpen(false)}
           usage={usage}
           state={vm.session ? compactionState(vm.session.status, vm.session.lastSummary) : "unavailable"}
           onCompact={() => void compact()}

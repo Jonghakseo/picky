@@ -32,7 +32,11 @@ export function canShareFiles(files: File[], navigator: ShareCapableNavigator | 
   }
 }
 
-export type ShareOutcome = "shared" | "cancelled" | "failed";
+/**
+ * `notAllowed`: the browser refused because the tap that asked is too long ago (a share has to follow a tap within a few
+ * seconds, and a large file over a slow tunnel takes longer to arrive).
+ */
+export type ShareOutcome = "shared" | "cancelled" | "notAllowed" | "failed";
 
 export async function shareOut(data: ShareData, navigator: ShareCapableNavigator | undefined = browserNavigator()): Promise<ShareOutcome> {
   if (typeof navigator?.share !== "function") return "failed";
@@ -41,7 +45,8 @@ export async function shareOut(data: ShareData, navigator: ShareCapableNavigator
     return "shared";
   } catch (error) {
     // The person closed the share sheet.
-    return error instanceof Error && error.name === "AbortError" ? "cancelled" : "failed";
+    if (error instanceof Error && error.name === "AbortError") return "cancelled";
+    return error instanceof Error && error.name === "NotAllowedError" ? "notAllowed" : "failed";
   }
 }
 

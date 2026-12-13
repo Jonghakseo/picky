@@ -5,8 +5,8 @@
  */
 import type { JSX } from "preact";
 import { t } from "../app/i18n";
-import { Spinner } from "../ui/icons";
-import { lazyComponent } from "../ui/lazy";
+import { DocumentIcon, Spinner } from "../ui/icons";
+import { lazyComponent, lazyFailureIsNewBuild, type LazyOptions } from "../ui/lazy";
 import type { FilePreviewScreen as FilePreviewScreenType } from "./FilePreviewScreen";
 import type { InstallScreen as InstallScreenType } from "./InstallScreen";
 import type { NewPickleSheet as NewPickleSheetType } from "./NewPickleSheet";
@@ -27,20 +27,45 @@ function LoadingRow(): JSX.Element {
   );
 }
 
+/**
+ * A screen whose code did not arrive: "Try again", or "Reload" when the gateway already serves a newer build (the old
+ * chunk is gone for good). A draft in a composer is kept across the reload (`AppStore.saveDraft`).
+ */
+function LoadFailed({ retry }: { retry: () => void }): JSX.Element {
+  const updated = lazyFailureIsNewBuild();
+  return (
+    <div class="app-shell">
+      <div class="app-scroll app-side-inset">
+        <div class="preview-unsupported lazy-failed" role="alert">
+          <DocumentIcon size={24} />
+          <span class="preview-unsupported-title">{t(updated ? "remote.lazy.updated" : "remote.lazy.failed")}</span>
+          <span class="preview-unsupported-body">{t(updated ? "remote.lazy.updated.body" : "remote.lazy.failed.body")}</span>
+          <button class="primary-button lazy-retry" type="button" onClick={updated ? () => globalThis.location.reload() : retry}>
+            {t(updated ? "remote.lazy.reload" : "remote.lazy.retry")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const SCREEN: LazyOptions = { loading: LoadingRow, failed: (retry) => <LoadFailed retry={retry} /> };
+
 export const SettingsScreen = lazyComponent<PropsOf<typeof SettingsScreenType>>(
   () => import("./secondary-screens").then((module) => module.SettingsScreen),
-  LoadingRow,
+  SCREEN,
 );
-export const PairScreen = lazyComponent<PairScreenProps>(() => import("./secondary-screens").then((module) => module.PairScreen), LoadingRow);
+export const PairScreen = lazyComponent<PairScreenProps>(() => import("./secondary-screens").then((module) => module.PairScreen), SCREEN);
 export const InstallScreen = lazyComponent<PropsOf<typeof InstallScreenType>>(
   () => import("./secondary-screens").then((module) => module.InstallScreen),
-  LoadingRow,
+  SCREEN,
 );
 export const FilePreviewScreen = lazyComponent<PropsOf<typeof FilePreviewScreenType>>(
   () => import("./secondary-screens").then((module) => module.FilePreviewScreen),
-  LoadingRow,
+  SCREEN,
 );
-export const NewPickleSheet = lazyComponent<PropsOf<typeof NewPickleSheetType>>(() =>
-  import("./secondary-screens").then((module) => module.NewPickleSheet),
+export const NewPickleSheet = lazyComponent<PropsOf<typeof NewPickleSheetType>>(
+  () => import("./secondary-screens").then((module) => module.NewPickleSheet),
+  { place: "list" },
 );
-export const ShareScreen = lazyComponent<ShareScreenProps>(() => import("./secondary-screens").then((module) => module.ShareScreen), LoadingRow);
+export const ShareScreen = lazyComponent<ShareScreenProps>(() => import("./secondary-screens").then((module) => module.ShareScreen), SCREEN);

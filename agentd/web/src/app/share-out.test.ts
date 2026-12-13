@@ -44,7 +44,10 @@ describe("a share", () => {
   it("tells a closed share sheet from a failure", async () => {
     const abort = Object.assign(new Error("closed"), { name: "AbortError" });
     expect(await shareOut({ text: "x" }, { share: async () => Promise.reject(abort) })).toBe("cancelled");
-    expect(await shareOut({ text: "x" }, { share: async () => Promise.reject(new Error("NotAllowedError")) })).toBe("failed");
+    // The tap that asked is too long ago (a large file still arriving): the caller can keep the file and ask for a new tap.
+    const late = Object.assign(new Error("activation"), { name: "NotAllowedError" });
+    expect(await shareOut({ text: "x" }, { share: async () => Promise.reject(late) })).toBe("notAllowed");
+    expect(await shareOut({ text: "x" }, { share: async () => Promise.reject(new Error("broken")) })).toBe("failed");
     expect(await shareOut({ text: "x" }, androidChrome)).toBe("shared");
     expect(await shareOut({ text: "x" }, {})).toBe("failed");
   });

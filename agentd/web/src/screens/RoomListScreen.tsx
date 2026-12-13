@@ -36,6 +36,7 @@ import {
 import { NewPickleSheet } from "./lazy-screens";
 import { PushPromptCard } from "./PushPromptCard";
 import { AlarmStrip } from "./AlarmStrip";
+import { lazyFailureIsNewBuild, lazyLoadFailure } from "../ui/lazy";
 import { memo } from "../ui/memo";
 import { groupClass } from "../ui/group-color";
 
@@ -59,6 +60,16 @@ export function RoomListScreen({
 }): JSX.Element {
   const archiveOpen = useSignal(false);
   const sheetOpen = useSignal(false);
+  // The New Pickle sheet's code did not arrive (ui/lazy.tsx): the sheet closed itself, and the list says why for a moment.
+  const [sheetFailed, setSheetFailed] = useState(false);
+  const failure = lazyLoadFailure.value;
+  useEffect(() => {
+    if (failure?.place !== "list") return;
+    lazyLoadFailure.value = undefined;
+    setSheetFailed(true);
+    const timer = setTimeout(() => setSheetFailed(false), 4_000);
+    return () => clearTimeout(timer);
+  }, [failure]);
   useEffect(() => {
     if (!openNewPickle) return;
     // The list's own address first, so a reload or the back after closing the sheet does not open it again.
@@ -115,6 +126,11 @@ export function RoomListScreen({
       <div class="app-scroll app-side-inset">
         {/* Only while the gateway answers: with the socket down the connection banner says what is known. */}
         {store.connection.value === "open" && !store.mac.value.connected && <MacOfflineBanner />}
+        {sheetFailed && (
+          <div class="notice error" role="alert">
+            <span class="notice-text">{t(lazyFailureIsNewBuild() ? "remote.lazy.sheetUpdated" : "remote.lazy.sheetFailed")}</span>
+          </div>
+        )}
         <AlarmStrip store={store} />
         <PushPromptCard store={store} platform={platform} onShowInstallGuide={onShowInstallGuide} />
 
@@ -190,7 +206,7 @@ export function RoomListScreen({
         </div>
       </div>
 
-      {sheetOpen.value && <NewPickleSheet store={store} onClose={() => (sheetOpen.value = false)} />}
+      {sheetOpen.value && <NewPickleSheet store={store} onClose={() => (sheetOpen.value = false)} onLoadFailed={() => (sheetOpen.value = false)} />}
     </div>
   );
 }

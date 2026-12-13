@@ -333,6 +333,7 @@ function SessionRows({
       {rows}
       {report ? (
         <ReportSheet
+          onLoadFailed={() => setReport(null)}
           report={report}
           onDismiss={() => setReport(null)}
           onOpenExternal={actions.openExternal}

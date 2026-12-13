@@ -6,7 +6,7 @@
  * No editing, no "open on the Mac", and links inside a preview are not followed.
  */
 import { useSignal } from "@preact/signals";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { Markdown } from "picky:markdown";
 import type { RemoteFileMetaResponse } from "../../../src/remote/protocol";
@@ -62,10 +62,21 @@ export function FilePreviewScreen({
   const [shareFailed, setShareFailed] = useState(false);
   // While the file comes from the Mac for the share sheet: the button says so and takes no second tap.
   const [sharing, setSharing] = useState(false);
+  /**
+   * The file, when it arrived after the browser stopped counting the tap (`notAllowed`): kept for the next tap, which
+   * shares at once, and let go after a minute or with this screen so a large file is not held for long.
+   */
+  const ready = useRef<File | null>(null);
+  const [askAgain, setAskAgain] = useState(false);
   useEffect(() => {
-    setShareFailed(false);
-    setSharing(false);
-  }, [roomId, path]);
+    if (!askAgain) return;
+    const timer = setTimeout(() => {
+      ready.current = null;
+      setAskAgain(false);
+    }, 60_000);
+    return () => clearTimeout(timer);
+  }, [askAgain]);
+
   const plan = held.kind === "loaded" ? sharePlan(held.meta) : null;
 
   /** The file as the preview got it (the same reference check and audit line as opening it), handed to the share sheet. */
@@ -77,12 +88,18 @@ export function FilePreviewScreen({
     if (how === "text") {
       outcome = await shareOut({ title: meta.name, text: meta.text ?? "" });
     } else {
-      const response = await fetch(store.transport.fileUrl(roomId, path)).catch(() => undefined);
-      const blob = response?.ok ? await response.blob().catch(() => undefined) : undefined;
-      outcome = blob ? await shareOut({ title: meta.name, files: [new File([blob], meta.name, { type: previewShareType(meta.kind, meta.name) })] }) : "failed";
+      let file = ready.current;
+      if (!file) {
+        const response = await fetch(store.transport.fileUrl(roomId, path)).catch(() => undefined);
+        const blob = response?.ok ? await response.blob().catch(() => undefined) : undefined;
+        file = blob ? new File([blob], meta.name, { type: previewShareType(meta.kind, meta.name) }) : null;
+      }
+      outcome = file ? await shareOut({ title: meta.name, files: [file] }) : "failed";
+      ready.current = outcome === "notAllowed" ? file : null;
     }
     setSharing(false);
-    setShareFailed(outcome === "failed");
+    setAskAgain(outcome === "notAllowed" && ready.current !== null);
+    setShareFailed(outcome === "failed" || (outcome === "notAllowed" && ready.current === null));
   }
 
   const shareButton = held.kind === "loaded" && plan ? (
@@ -133,6 +150,12 @@ export function FilePreviewScreen({
             <DocumentIcon size={24} />
             <span class="preview-unsupported-title">{held.title}</span>
             <span class="preview-unsupported-body">{held.help}</span>
+          </div>
+        )}
+
+        {askAgain && (
+          <div class="notice info" role="status">
+            <span class="notice-text">{t("remote.share.again")}</span>
           </div>
         )}
 

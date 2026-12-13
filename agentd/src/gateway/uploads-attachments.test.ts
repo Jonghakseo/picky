@@ -81,9 +81,12 @@ describe("attachments from the phone", () => {
 
   it("goes by the bytes, not the name or the declared type", async () => {
     const pdfAsText = await upload(PDF, "scan.txt", "text/plain");
-    expect(pdfAsText).toMatchObject({ status: 200, body: { mime: "application/pdf", name: "scan.txt.pdf" } });
+    expect(pdfAsText).toMatchObject({ status: 200, body: { mime: "application/pdf", name: "scan.pdf" } });
+    // The extension follows what the bytes are, so the agent and Finder are not misled by the name.
     const imageAsPdf = await upload(PNG, "photo.pdf", "application/pdf");
-    expect(imageAsPdf).toMatchObject({ status: 200, body: { mime: "image/png" } });
+    expect(imageAsPdf).toMatchObject({ status: 200, body: { mime: "image/png", name: "photo.png" } });
+    const textAsPdf = await upload(Buffer.from("plain words\n"), "a.pdf", "application/pdf");
+    expect(textAsPdf).toMatchObject({ status: 200, body: { mime: "text/plain", name: "a.txt" } });
   });
 
   it("refuses archives, programs and other binary files, saying why", async () => {
@@ -106,9 +109,29 @@ describe("attachments from the phone", () => {
     expect(classifyAttachment(Buffer.alloc(REMOTE_LIMITS.uploadTextBytes, 0x61), "max.log")).toMatchObject({ ok: true, kind: "text" });
   });
 
+  it("keeps Korean and other scripts, NFC, and drops control characters", () => {
+    expect(sanitizeUploadName("회의록.pdf", "application/pdf", "pdf")).toBe("회의록.pdf");
+    // A name typed on a Mac arrives decomposed (NFD); it is saved composed, as the agent and the Mac show it.
+    expect(sanitizeUploadName("회의록.md".normalize("NFD"), "text/markdown", "text")).toBe("회의록.md");
+    expect(sanitizeUploadName("café notes.txt".normalize("NFD"), "text/plain", "text")).toBe("café notes.txt");
+    expect(sanitizeUploadName("bad\u0000na\u202eme.txt", "text/plain", "text")).toBe("badname.txt");
+    expect(sanitizeUploadName("a:b*c?.log", "text/plain", "text")).toBe("a_b_c_.log");
+    expect(sanitizeUploadName("..", "text/plain", "text")).toBe("text.txt");
+    expect(sanitizeUploadName(`${"가".repeat(200)}.pdf`, "application/pdf", "pdf")).toBe(`${"가".repeat(76)}.pdf`);
+  });
+
+  it("keeps a messenger photo's name when it matches the photo", () => {
+    expect(sanitizeUploadName("file_7.jpg", "image/jpeg")).toBe("file_7.jpg");
+    expect(sanitizeUploadName("IMG_1.JPEG", "image/jpeg")).toBe("IMG_1.JPEG");
+    expect(sanitizeUploadName(undefined, "image/png")).toBe("image.png");
+  });
+
   it("never names a saved file like a program or an archive, and drops any folder in the name", () => {
     expect(sanitizeUploadName("../../evil.exe", "text/plain", "text")).toBe("evil.exe.txt");
     expect(sanitizeUploadName("backup.zip", "text/plain", "text")).toBe("backup.zip.txt");
+    for (const extension of ["terminal", "webloc", "inetloc", "fileloc", "applescript", "command", "tool", "workflow"]) {
+      expect(sanitizeUploadName(`open.${extension}`, "text/plain", "text")).toBe(`open.${extension}.txt`);
+    }
     expect(sanitizeUploadName("Makefile", "text/plain", "text")).toBe("Makefile");
     expect(sanitizeUploadName(".bashrc", "text/plain", "text")).toBe("bashrc");
     expect(sanitizeUploadName("", "application/pdf", "pdf")).toBe("document.pdf");

@@ -4,3 +4,4 @@ export { ReportSheet } from "./ReportSheet";
 export { RewindSheet } from "./RewindSheet";
 export { MainRoomMenu, RenameSheet, RoomMenu } from "./RoomMenu";
 export { SendTimingMenu } from "./composer/SendTimingMenu";
+export { SettingsSheet } from "./composer/SettingsSheet";

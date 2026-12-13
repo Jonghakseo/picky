@@ -25,7 +25,11 @@ export interface ShareScreenProps {
   paired: boolean;
 }
 
-type LoadState = { kind: "loading" } | { kind: "ready"; item: SharedItem; files: File[] } | { kind: "gone" } | { kind: "problem"; problem: "missed" | "failed" };
+type LoadState =
+  | { kind: "loading" }
+  | { kind: "ready"; item: SharedItem; files: File[] }
+  | { kind: "gone" }
+  | { kind: "problem"; problem: "missed" | "failed" | "refused" };
 
 /** The rooms a share can go to: the Picky room and the Pickles not archived, in the list's order, by the list's search. */
 export function shareTargetRooms(rooms: readonly RemoteRoom[], groups: readonly RemoteDockGroup[], query: string, composing = false): RemoteRoom[] {
@@ -104,8 +108,8 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
         {state.kind === "gone" && <ShareNotice title={t("remote.share.gone.title")} body={t("remote.share.gone.body")} />}
         {state.kind === "problem" && (
           <ShareNotice
-            title={t("remote.share.missed.title")}
-            body={t(state.problem === "missed" ? "remote.share.missed.body" : "remote.share.failed.body")}
+            title={t(state.problem === "refused" ? "remote.share.refused.title" : "remote.share.missed.title")}
+            body={t(state.problem === "missed" ? "remote.share.missed.body" : state.problem === "refused" ? "remote.share.refused.body" : "remote.share.failed.body")}
           />
         )}
         {state.kind === "ready" && (

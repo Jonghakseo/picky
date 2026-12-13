@@ -53,9 +53,8 @@ import { SLASH_SOURCE_LABEL, isSlashListStale, parseSlashCommands, slashCompleti
 import type { AbortScope, StopChoice } from "../policy/stop";
 import { stopChoiceForSession } from "../policy/stop";
 import { locale } from "../i18n";
-import type { RuntimeOptionsState } from "./SettingsSheet";
-import { SettingsSheet, parseRuntimeOptions } from "./SettingsSheet";
-import { SendTimingMenu } from "../lazy-sheets";
+import { parseRuntimeOptions, type RuntimeOptionsState } from "../policy/runtime-options";
+import { SendTimingMenu, SettingsSheet } from "../lazy-sheets";
 import { StopChoiceSheet } from "./StopChoiceSheet";
 import { useAutocomplete } from "./useAutocomplete";
 import { useDictation } from "./useDictation";
@@ -685,6 +684,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
       </div>
       {timingOpen ? (
         <SendTimingMenu
+          onLoadFailed={() => setTimingOpen(false)}
           options={sendTimingOptions({
             now: Date.now(),
             locale: locale(),
@@ -712,6 +712,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
       ) : null}
       {settingsOpen ? (
         <SettingsSheet
+          onLoadFailed={() => setSettingsOpen(false)}
           runtime={runtime}
           onRetryRuntime={retryRuntimeOptions}
           model={session?.currentAssistantRun?.model}

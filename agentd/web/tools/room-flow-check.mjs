@@ -27,6 +27,8 @@
  * - A share from another app (screens/ShareScreen.tsx): what was shared is shown, the search narrows the rooms, picking
  *   one fills its composer with the text and the files as chips without sending, cancel deletes it, and an unpaired phone
  *   is told why. Sharing out: the reply's Share button exists only where the browser has a share sheet.
+ * - Code loaded on first use that does not arrive (ui/lazy.tsx, blocked with `Network.setBlockedURLs`): a sheet closes and
+ *   the room says so, the next tap opens it; a screen shows "Try again", which loads it.
  *
  * Exits 1 and lists every failed expectation. Chrome runs with a throwaway profile and is killed by pid.
  */
@@ -761,6 +763,32 @@ async function main() {
     const sharedText = await run(`window.__shared?.text ?? null`);
     expect("share out: the reply's Share button hands its text to the share sheet", shown.share && typeof sharedText === "string" && sharedText.length > 0, { shown, sharedText });
     await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: withShare.identifier });
+
+    // 13. Code loaded on first use that does not arrive (ui/lazy.tsx): a page still on an older build after Picky
+    // updated asks for chunks the gateway no longer has. The sheet closes and says so; the screen offers "Try again".
+    await tab.send("Network.enable");
+    await tab.send("Network.setBlockedURLs", { urls: ["*room-sheets-*"] });
+    await go("/room/s-release?demo=1");
+    await run(`document.querySelector(".hdr-menu").click()`);
+    await sleep(600);
+    const sheetFailed = await run(`({ menu: !!document.querySelector(".room-menu"), note: document.querySelector(".composer-note.is-error")?.textContent ?? null, layer: history.state?.pickyLayer ?? 0 })`);
+    expect("lazy sheet: blocked code closes the menu, says so above the composer, and leaves no entry", !sheetFailed.menu && sheetFailed.note?.includes("열지 못했어요") && sheetFailed.layer === 0, sheetFailed);
+    await tab.send("Network.setBlockedURLs", { urls: [] });
+    await run(`document.querySelector(".hdr-menu").click()`);
+    await sleep(600);
+    const sheetAgain = await run(`!!document.querySelector(".room-menu")`);
+    expect("lazy sheet: the next tap asks again and opens it", sheetAgain === true, sheetAgain);
+    await tab.send("Network.setBlockedURLs", { urls: ["*secondary-screens-*"] });
+    await go("/settings?demo=1");
+    await sleep(400);
+    const screenFailed = await run(`({ retry: !!document.querySelector(".lazy-retry"), spinner: !!document.querySelector("[aria-busy=true] .loading-row") })`);
+    expect("lazy screen: blocked code shows Try again, not an endless spinner", screenFailed.retry && !screenFailed.spinner, screenFailed);
+    await tab.send("Network.setBlockedURLs", { urls: [] });
+    await run(`document.querySelector(".lazy-retry").click()`);
+    await sleep(600);
+    const screenAgain = await run(`({ retry: !!document.querySelector(".lazy-retry"), title: document.querySelector(".app-topbar-title")?.textContent ?? null })`);
+    expect("lazy screen: Try again loads it", !screenAgain.retry && screenAgain.title !== null, screenAgain);
+    await tab.send("Network.disable");
   } finally {
     tab.close();
     chrome.kill("SIGTERM");

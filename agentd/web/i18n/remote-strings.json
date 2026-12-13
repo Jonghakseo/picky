@@ -164,6 +164,7 @@
   "remote.room.vault.alwaysOnMac": { "ko": "항상 허용은 Mac에서 할 수 있어요.", "en": "You can choose Always allow on the Mac." },
   "remote.room.vault.alwaysRefused": { "ko": "항상 허용은 Mac에서만 고를 수 있어요. 다른 선택지를 골라 주세요.", "en": "Always allow can only be chosen on the Mac. Choose another option." },
   "remote.share": { "ko": "공유", "en": "Share" },
+  "remote.share.again": { "ko": "파일을 받았어요. 공유를 한 번 더 눌러 주세요.", "en": "The file is ready. Tap Share once more." },
   "remote.share.failed": { "ko": "공유하지 못했어요", "en": "Couldn't share" },
   "remote.share.title": { "ko": "넣을 대화 고르기", "en": "Choose a Conversation" },
   "remote.share.help": { "ko": "고른 대화의 입력창에 넣어요. 확인하고 보내 주세요.", "en": "It goes into that conversation's message box. Check it, then send." },
@@ -175,7 +176,17 @@
   "remote.share.gone.body": { "ko": "시간이 지나 지워졌거나 이미 대화에 넣었어요. 다른 앱에서 다시 공유해 주세요.", "en": "It expired or was already added to a conversation. Share it again from the other app." },
   "remote.share.missed.title": { "ko": "공유한 내용을 받지 못했어요", "en": "The Shared Content Didn't Arrive" },
   "remote.share.missed.body": { "ko": "Picky가 받을 준비를 마치기 전이었어요. 다른 앱에서 다시 공유해 주세요.", "en": "Picky was still getting ready. Share it again from the other app." },
+  "remote.share.refused.title": { "ko": "다른 웹 페이지에서 보낸 내용은 받지 않아요", "en": "Content sent from another web page isn't accepted" },
+  "remote.share.refused.body": { "ko": "공유는 폰의 공유 메뉴에서 Picky를 골라 주세요.", "en": "To share, choose Picky in your phone's share menu." },
   "remote.share.failed.body": { "ko": "다른 앱에서 다시 공유해 주세요.", "en": "Share it again from the other app." },
   "remote.share.skipped.one": { "ko": "너무 크거나 개수를 넘은 파일 %lld개는 뺐어요", "en": "Left out %lld file that was too large or over the limit" },
-  "remote.share.skipped.other": { "ko": "너무 크거나 개수를 넘은 파일 %lld개는 뺐어요", "en": "Left out %lld files that were too large or over the limit" }
+  "remote.share.skipped.other": { "ko": "너무 크거나 개수를 넘은 파일 %lld개는 뺐어요", "en": "Left out %lld files that were too large or over the limit" },
+  "remote.lazy.failed": { "ko": "화면을 불러오지 못했어요", "en": "Couldn't load this screen" },
+  "remote.lazy.failed.body": { "ko": "연결을 확인한 뒤 다시 시도해 주세요.", "en": "Check the connection and try again." },
+  "remote.lazy.retry": { "ko": "다시 시도", "en": "Try Again" },
+  "remote.lazy.updated": { "ko": "Picky가 업데이트됐어요", "en": "Picky was updated" },
+  "remote.lazy.updated.body": { "ko": "새로 고치면 열 수 있어요. 입력하던 글은 그대로 남아요.", "en": "Reload to open it. What you were typing stays." },
+  "remote.lazy.reload": { "ko": "새로 고침", "en": "Reload" },
+  "remote.lazy.sheetFailed": { "ko": "열지 못했어요. 연결을 확인한 뒤 다시 눌러 주세요.", "en": "Couldn't open it. Check the connection and tap again." },
+  "remote.lazy.sheetUpdated": { "ko": "Picky가 업데이트됐어요. 새로 고친 뒤 다시 열어 주세요.", "en": "Picky was updated. Reload, then open it again." }
 }

@@ -16,7 +16,7 @@ export type Route =
   | { name: "pair" }
   | { name: "install" }
   | { name: "preview"; roomId: string; path: string }
-  | { name: "share"; id?: string; problem?: "missed" | "failed" };
+  | { name: "share"; id?: string; problem?: "missed" | "failed" | "refused" };
 
 export interface ParsedLocation {
   route: Route;
@@ -42,7 +42,7 @@ function parseRoute(pathname: string, params: URLSearchParams): Route {
   if (first === "share") {
     const id = params.get("id") ?? "";
     if (id) return { name: "share", id };
-    return { name: "share", problem: params.get("missed") === "1" ? "missed" : "failed" };
+    return { name: "share", problem: params.get("missed") === "1" ? "missed" : params.get("refused") === "1" ? "refused" : "failed" };
   }
   if (first === "preview") {
     const path = params.get("path") ?? "";
@@ -76,7 +76,7 @@ export function routeHref(route: Route): string {
     case "preview":
       return `/preview?room=${encodeURIComponent(route.roomId)}&path=${encodeURIComponent(route.path)}`;
     case "share":
-      return route.id ? `/share?id=${encodeURIComponent(route.id)}` : `/share?${route.problem === "missed" ? "missed" : "failed"}=1`;
+      return route.id ? `/share?id=${encodeURIComponent(route.id)}` : `/share?${route.problem ?? "failed"}=1`;
   }
 }
 

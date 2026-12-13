@@ -162,7 +162,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
         return previewBesideRoom ? (
           <WideRoom store={store} roomId={route.roomId} previewPath={route.path} />
         ) : (
-          <FilePreviewScreen store={store} roomId={route.roomId} path={route.path} />
+          <FilePreviewScreen key={previewKey(route.roomId, route.path)} store={store} roomId={route.roomId} path={route.path} />
         );
       case "share":
         return <ShareScreen store={store} route={route} paired />;
@@ -180,7 +180,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
       case "settings":
         return <SettingsScreen store={store} platform={platform} buildId={buildId} />;
       case "preview":
-        return <FilePreviewScreen store={store} roomId={location.route.roomId} path={location.route.path} />;
+        return <FilePreviewScreen key={previewKey(location.route.roomId, location.route.path)} store={store} roomId={location.route.roomId} path={location.route.path} />;
       case "share":
         return <ShareScreen store={store} route={location.route} paired />;
       case "pair":
@@ -316,6 +316,14 @@ function WideShell({
   );
 }
 
+/**
+ * One preview per file: another file opened in its place (a link in the preview column replaces the route) starts a new
+ * screen, so a share still under way for the first file never reports into the second.
+ */
+function previewKey(roomId: string, path: string): string {
+  return `${roomId}\n${path}`;
+}
+
 /** Closes the preview beside the room (its ✕ or Esc) and gives focus back to the link that opened it. */
 function closePreviewBeside(roomId: string): void {
   // The room stays mounted, so the link can take focus before history moves; the preview's ✕ then unmounts unfocused.
@@ -333,7 +341,7 @@ function WideRoom({ store, roomId, previewPath }: { store: AppStore; roomId: str
       <RoomScreen store={store} roomId={roomId} wide filePreviewOpen={previewPath !== undefined} />
       {previewPath !== undefined ? (
         <aside class="wide-preview">
-          <FilePreviewScreen store={store} roomId={roomId} path={previewPath} onClose={() => closePreviewBeside(roomId)} />
+          <FilePreviewScreen key={previewKey(roomId, previewPath)} store={store} roomId={roomId} path={previewPath} onClose={() => closePreviewBeside(roomId)} />
         </aside>
       ) : null}
     </div>

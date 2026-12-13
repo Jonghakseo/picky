@@ -42,11 +42,30 @@ const TEXT_MIME_BY_EXTENSION: Readonly<Record<string, string>> = Object.freeze({
   csv: "text/csv",
 });
 
-/** A text file named like a program or an archive gets `.txt` added, so its name never says it is one. */
+/**
+ * A text file named like something Finder would run or open as an app, an archive, or a bookmark gets `.txt` added, so
+ * its name never says it is one (it is saved 0600 and cannot run, but a person opening it on the Mac goes by the name).
+ */
 const MISLEADING_TEXT_EXTENSIONS = new Set([
-  "exe", "dll", "so", "dylib", "bin", "app", "dmg", "pkg", "msi", "jar", "apk", "ipa", "command", "scpt", "workflow",
-  "zip", "gz", "tgz", "bz2", "xz", "7z", "rar", "tar", "iso",
+  "exe", "dll", "so", "dylib", "bin", "app", "dmg", "pkg", "msi", "jar", "apk", "ipa", "iso",
+  "command", "tool", "terminal", "scpt", "applescript", "workflow", "webloc", "inetloc", "fileloc",
+  "zip", "gz", "tgz", "bz2", "xz", "7z", "rar", "tar",
 ]);
+
+/** The extensions each image type may keep; another one is replaced by the first. */
+const IMAGE_EXTENSIONS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  "image/png": ["png"],
+  "image/jpeg": ["jpg", "jpeg"],
+  "image/gif": ["gif"],
+  "image/webp": ["webp"],
+  "image/heic": ["heic", "heif"],
+});
+
+/** Extensions that name a kind of their own: a text file must not carry one. */
+const KIND_EXTENSIONS = new Set(["pdf", "png", "jpg", "jpeg", "gif", "webp", "heic", "heif"]);
+
+/** Longest name kept, in characters (well under the 255-byte limit of a macOS file name in UTF-8). */
+const UPLOAD_NAME_MAX_CHARS = 80;
 
 export type AttachmentVerdict =
   | { ok: true; kind: AttachmentKind; mime: string }
@@ -91,17 +110,49 @@ function extensionOf(name: string | undefined): string {
   return dot > 0 ? base.slice(dot + 1).toLowerCase() : "";
 }
 
+/**
+ * The name an upload is saved under: the last path segment, NFC, letters and digits of any script (`회의록.pdf` stays
+ * readable for the agent, which gets the file by its path), `.`, `_`, `-` and spaces; anything else becomes `_`, control
+ * and format characters go, leading dots go (no hidden files, no `..`), and the name is cut to 80 characters keeping its
+ * extension. The extension then follows the kind found in the bytes: an image keeps one of its type's (else gets it), a
+ * PDF ends in `.pdf`, a text file carrying a PDF or image extension gets `.txt` instead and one named like a program,
+ * an archive or a Finder bookmark gets `.txt` added.
+ */
 export function sanitizeUploadName(name: string | undefined, mime: string, kind: AttachmentKind = "image"): string {
-  const fallback = kind === "image"
-    ? `image.${mime.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "bin"}`
-    : kind === "pdf" ? "document.pdf" : "text.txt";
-  const base = (name ?? "").split(/[\\/]/).pop()?.trim() ?? "";
-  const safe = base.replace(/[^A-Za-z0-9._\- ]/g, "_").replace(/^\.+/, "").slice(0, 80);
-  if (!safe) return fallback;
-  const extension = extensionOf(safe);
-  if (kind === "pdf" && extension !== "pdf") return `${safe.slice(0, 76)}.pdf`;
-  if (kind === "text" && MISLEADING_TEXT_EXTENSIONS.has(extension)) return `${safe.slice(0, 76)}.txt`;
-  return safe;
+  const safe = cleanedName(name);
+  if (!safe && kind === "text") return "text.txt";
+  const dot = safe.lastIndexOf(".");
+  const stem = dot > 0 ? safe.slice(0, dot) : safe;
+  const extension = dot > 0 ? safe.slice(dot + 1) : "";
+  const [shownStem, shownExtension] = alignedExtension(safe, stem, extension, mime, kind);
+  const finalStem = shownStem || (kind === "image" ? "image" : "document");
+  if (!shownExtension) return [...finalStem].slice(0, UPLOAD_NAME_MAX_CHARS).join("");
+  const room = Math.max(1, UPLOAD_NAME_MAX_CHARS - [...shownExtension].length - 1);
+  return `${[...finalStem].slice(0, room).join("")}.${shownExtension}`;
+}
+
+/** The last path segment, NFC, with only letters, marks, digits, `.`, `_`, `-` and spaces; empty when nothing is left. */
+function cleanedName(name: string | undefined): string {
+  const base = ((name ?? "").split(/[\\/]/).pop() ?? "").normalize("NFC");
+  const safe = base
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "")
+    .replace(/[^\p{L}\p{M}\p{N}._\- ]/gu, "_")
+    .trim()
+    .replace(/^\.+/, "");
+  return safe.replace(/[._\- ]/g, "") ? safe : "";
+}
+
+/** The stem and extension a saved file shows, the extension following the kind its bytes are. */
+function alignedExtension(safe: string, stem: string, extension: string, mime: string, kind: AttachmentKind): [string, string] {
+  const lower = extension.toLowerCase();
+  if (kind === "image") {
+    const allowed = IMAGE_EXTENSIONS[mime] ?? [mime.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "bin"];
+    return [stem, allowed.includes(lower) ? extension : allowed[0]!];
+  }
+  if (kind === "pdf") return [stem, "pdf"];
+  if (KIND_EXTENSIONS.has(lower)) return [stem, "txt"];
+  if (MISLEADING_TEXT_EXTENSIONS.has(lower)) return [safe, "txt"];
+  return [stem, extension];
 }
 
 export class UploadStore {

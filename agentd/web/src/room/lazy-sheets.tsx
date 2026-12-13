@@ -3,21 +3,31 @@
  * its budget (web/build.mjs). The service worker precaches the chunk. Their stylesheets stay with the entry.
  */
 import type { ComponentProps } from "preact";
-import { lazyComponent } from "../ui/lazy";
+import { lazyComponent, type LazyOptions } from "../ui/lazy";
 import type { SendTimingMenu as SendTimingMenuType } from "./composer/SendTimingMenu";
+import type { SettingsSheet as SettingsSheetType } from "./composer/SettingsSheet";
 import type { ContextUsageSheet as ContextUsageSheetType } from "./ContextUsageSheet";
 import type { ReportSheet as ReportSheetType } from "./ReportSheet";
 import type { RewindSheet as RewindSheetType } from "./RewindSheet";
 import type { MainRoomMenu as MainRoomMenuType, RenameSheet as RenameSheetType, RoomMenu as RoomMenuType } from "./RoomMenu";
 
+/** A sheet whose code did not arrive closes (its owner's `onLoadFailed`) and the room says so above the composer. */
+const SHEET: LazyOptions = { place: "room" };
+
 export const ContextUsageSheet = lazyComponent<ComponentProps<typeof ContextUsageSheetType>>(() =>
   import("./room-sheets").then((module) => module.ContextUsageSheet),
+  SHEET,
 );
-export const ReportSheet = lazyComponent<ComponentProps<typeof ReportSheetType>>(() => import("./room-sheets").then((module) => module.ReportSheet));
-export const RewindSheet = lazyComponent<ComponentProps<typeof RewindSheetType>>(() => import("./room-sheets").then((module) => module.RewindSheet));
-export const RoomMenu = lazyComponent<ComponentProps<typeof RoomMenuType>>(() => import("./room-sheets").then((module) => module.RoomMenu));
-export const MainRoomMenu = lazyComponent<ComponentProps<typeof MainRoomMenuType>>(() => import("./room-sheets").then((module) => module.MainRoomMenu));
-export const RenameSheet = lazyComponent<ComponentProps<typeof RenameSheetType>>(() => import("./room-sheets").then((module) => module.RenameSheet));
+export const ReportSheet = lazyComponent<ComponentProps<typeof ReportSheetType>>(() => import("./room-sheets").then((module) => module.ReportSheet), SHEET);
+export const RewindSheet = lazyComponent<ComponentProps<typeof RewindSheetType>>(() => import("./room-sheets").then((module) => module.RewindSheet), SHEET);
+export const RoomMenu = lazyComponent<ComponentProps<typeof RoomMenuType>>(() => import("./room-sheets").then((module) => module.RoomMenu), SHEET);
+export const MainRoomMenu = lazyComponent<ComponentProps<typeof MainRoomMenuType>>(() => import("./room-sheets").then((module) => module.MainRoomMenu), SHEET);
+export const RenameSheet = lazyComponent<ComponentProps<typeof RenameSheetType>>(() => import("./room-sheets").then((module) => module.RenameSheet), SHEET);
 export const SendTimingMenu = lazyComponent<ComponentProps<typeof SendTimingMenuType>>(() =>
   import("./room-sheets").then((module) => module.SendTimingMenu),
+  SHEET,
+);
+export const SettingsSheet = lazyComponent<ComponentProps<typeof SettingsSheetType>>(() =>
+  import("./room-sheets").then((module) => module.SettingsSheet),
+  SHEET,
 );

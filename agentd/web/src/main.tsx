@@ -2,6 +2,7 @@
  * Entry point. Picks a transport (gateway or `?demo=1` fixtures), asks who this
  * device is, and renders the shell.
  */
+import { setNewBuildCheck } from "./ui/lazy";
 import { render } from "preact";
 import { effect } from "@preact/signals";
 import "./styles/tokens.css";
@@ -206,6 +207,11 @@ function writeSession(key: string, value: string): boolean {
 }
 
 function mount(store: AppStore): void {
+  // A chunk that did not arrive while the gateway serves another build is gone for good: screens offer a reload (ui/lazy.tsx).
+  setNewBuildCheck(() => {
+    const served = store.webBuildId.value;
+    return runningBuild !== undefined && served !== undefined && served !== runningBuild;
+  });
   const root = document.getElementById("app");
   if (!root) return;
   render(<App store={store} platform={platform} buildId={runningBuild ?? "dev"} demo={demo} />, root);

@@ -9,7 +9,7 @@
  * time it was received, which a cached response could not be.
  */
 import { answerNavigation } from "./sw-navigate";
-import { isShareTargetPost, pruneShares, readSharedForm, saveShare, shareScreenUrl } from "./share-target";
+import { isShareTargetPost, pruneShares, readSharedForm, saveShare, shareFromDevice, shareScreenUrl } from "./share-target";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -53,6 +53,10 @@ self.addEventListener("fetch", (event) => {
 
 /** Keeps what was shared and opens the share screen, which asks which room's composer gets it. */
 async function receiveShare(request: Request): Promise<Response> {
+  // Another page submitting a form here is not a share: nothing is kept, the app says so.
+  if (!shareFromDevice(request.headers.get("sec-fetch-site"), request.referrer, self.location.origin)) {
+    return Response.redirect(new URL(shareScreenUrl(undefined, "refused"), self.location.origin).href, 303);
+  }
   let id: string | undefined;
   try {
     const now = Date.now();

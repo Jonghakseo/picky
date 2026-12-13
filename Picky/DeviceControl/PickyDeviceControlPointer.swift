@@ -71,7 +71,9 @@ enum PickyDeviceControlPointer {
         else { return nil }
         let scaleX = capture.imageSize.width / window.width
         let scaleY = capture.imageSize.height / window.height
-        return CGPoint(x: (point.x * scaleX).rounded(), y: (point.y * scaleY).rounded())
+        let x = min(max((point.x * scaleX).rounded(), 0), max(capture.imageSize.width - 1, 0))
+        let y = min(max((point.y * scaleY).rounded(), 0), max(capture.imageSize.height - 1, 0))
+        return CGPoint(x: x, y: y)
     }
 
     /// The longest side to ask the picture for, so one pixel is one window point. Nil when the window's size is not known.

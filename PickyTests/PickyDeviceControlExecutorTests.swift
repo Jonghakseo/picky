@@ -123,7 +123,7 @@ struct PickyDeviceControlExecutorTests {
             .object([
                 "window_id": .number(Double(id)), "pid": .number(Double(pid ?? self.pid)), "title": .string(title),
                 "is_on_screen": .bool(true), "layer": .number(0), "z_index": .number(Double(zIndex)),
-                "bounds": .object(["x": .number(40), "y": .number(80), "width": .number(360), "height": .number(200)]),
+                "bounds": .object(["x": .number(40), "y": .number(80), "width": .number(Double(windowSize.width)), "height": .number(Double(windowSize.height))]),
             ])
         }
 
@@ -144,6 +144,9 @@ struct PickyDeviceControlExecutorTests {
         /// The window's frame as `list_windows` and the tree give it; `windowMovedTo` changes only what pictures report.
         let windowFrame = CGRect(x: 40, y: 80, width: 360, height: 200)
         var capturedWindowSize: CGSize?
+        /// The user resized the window: the window list, the tree, and pictures all report this size.
+        var windowSizeOverride: CGSize?
+        private var windowSize: CGSize { windowSizeOverride ?? windowFrame.size }
         /// The picture has no pixels: the engine could not capture the window.
         var captureUnavailable = false
         private var captureScale: CGFloat = 2
@@ -154,7 +157,7 @@ struct PickyDeviceControlExecutorTests {
         /// Without a size asked for, the picture is at the display's backing scale (2), as on a Retina display.
         private func capture(_ arguments: [String: JSONValue]) -> PickyCuaToolResult {
             guard !captureUnavailable else { return ok(["snapshot_id": .string(snapshotID)]) }
-            let size = capturedWindowSize ?? windowFrame.size
+            let size = capturedWindowSize ?? windowSize
             captureScale = arguments["max_image_dimension"]?.doubleValue.map { CGFloat($0) / max(size.width, size.height) } ?? 2
             captureCounter += 1
             var answer: [String: JSONValue] = [
@@ -208,7 +211,7 @@ struct PickyDeviceControlExecutorTests {
 
         private var elements: [JSONValue] {
             var rows: [JSONValue] = [
-                element(0, "AXWindow", label: "Fixture window", frame: [40, 80, 360, 200]),
+                element(0, "AXWindow", label: "Fixture window", frame: [40, 80, Double(windowSize.width), Double(windowSize.height)]),
                 element(1, "AXButton", label: "Increment", frame: [51, 100, 83, 22]),
                 element(2, "AXTextField", label: "Name", value: name, frame: [51, 130, 300, 23]),
                 element(3, "AXCheckBox", label: "Agree", value: agree ? "1" : "0", frame: [51, 160, 62, 18]),

@@ -99,6 +99,36 @@ struct PickyDeviceControlPointerTests {
         #expect(h.world.pixelClicks.isEmpty)
     }
 
+    @Test func aWindowResizedSinceTheCallerLookedAtItIsNotClickedAtAWindowPosition() async throws {
+        let h = Harness()
+        defer { try? FileManager.default.removeItem(at: h.screenshotDirectory) }
+        let executor = h.makeExecutor()
+        let shot = await executor.run(request([.init(op: .screenshot, app: World.bundleID)]))
+        #expect(shot.status == .completed)
+        h.world.windowSizeOverride = CGSize(width: 300, height: 200)
+        let result = await executor.run(request([pointer(x: 20, y: 30)]))
+        #expect(result.steps[0].next == .observeBeforeRetry && !result.steps[0].dispatched)
+        #expect(result.steps[0].detail?.contains("changed size since you looked") == true)
+        #expect(result.steps[0].snapshot?.contains("300x200") == true)
+        #expect(h.world.pixelClicks.isEmpty)
+
+        // The refusal showed the rows at the new size, so that counts as a look and the same position now goes through.
+        let again = await executor.run(request([pointer(x: 20, y: 30)]))
+        #expect(again.status == .completed && h.world.pixelClicks.count == 1)
+    }
+
+    @Test func aRequestFromThePhoneNeverPicturesAWindow() async throws {
+        let h = Harness()
+        let remote = PickyDeviceControlRequest(
+            version: 1, caller: .init(surface: .cli, origin: .remote, sessionId: "pickle-1", label: "Settings"),
+            steps: [.init(op: .screenshot, app: World.bundleID)], limits: .init(maxDurationMs: 60_000)
+        )
+        let result = await h.makeExecutor().run(remote)
+        #expect(result.status == .refused && result.steps[0].next == .blockedTarget && result.steps[0].imagePath == nil)
+        #expect(result.steps[0].detail?.contains("request from the phone") == true)
+        #expect(h.world.calls.isEmpty)
+    }
+
     @Test func blockedAppsTurnedOffControlAndATakeoverStopAPointerStepBeforeItIsSent() async throws {
         let blocked = Harness()
         blocked.userSettings = .init(blockedBundleIDs: [World.bundleID])

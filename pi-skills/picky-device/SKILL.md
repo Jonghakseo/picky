@@ -72,7 +72,7 @@ Some apps (Electron and web-based ones especially) do not show everything to acc
 4. Act with a `pointer` step: `{"op":"pointer","target":{"ref":"..."}}` clicks the element's center (add `x`, `y` to aim from its top-left), and `{"op":"pointer","app":"<bundle-id>","window":"<id>","x":640,"y":320}` clicks that window point. `gesture` is `click` (default), `double_click`, `right_click`, or `hover` (moves only Picky's cursor).
 5. A `pointer` step whose effect the tree does not show ends `unverifiable` and the run goes on: take a screenshot to check it before relying on it.
 
-Do not reach for `pointer` while the accessibility way works: it is blind to what it hits, and a window that moved or was resized since you looked is refused (`observe_before_retry`), so look again. The same limits apply as for every step: `turned_off`, `blocked_target`, `needs_takeover`, and `user_took_over` stop it, and it is sent in the background without moving the user's pointer. If a screenshot fails with `needs_permission`, Picky likely lacks Screen Recording access: tell the user.
+Do not reach for `pointer` while the accessibility way works: it is blind to what it hits. Moving the window is fine (positions are window-relative), but a window whose size changed since your last screenshot or `--frames` snapshot is refused (`observe_before_retry`), so look again. Do not chain several `pointer` steps blind: when the tree cannot confirm one, check it with a screenshot before the next. A screenshot is refused (`blocked_target`) for a request from the phone. The same limits apply as for every step: `turned_off`, `blocked_target`, `needs_takeover`, and `user_took_over` stop it, and it is sent in the background without moving the user's pointer. If a screenshot fails with `needs_permission`, Picky likely lacks Screen Recording access: tell the user.
 
 ## Request reference
 
@@ -130,6 +130,6 @@ One line per step (index, op, effect, optional `next=...`, detail, and `image=<p
 | 0 | completed |
 | 1 | stopped: a step did not do what was asked, or the run could not go on |
 | 2 | refused: declined, blocked, turned off, or the Picky app is unavailable |
+| 64 | the request itself is invalid (nothing was sent) |
 
 `picky device screenshot` uses the same codes.
-| 64 | the request itself is invalid (nothing was sent) |

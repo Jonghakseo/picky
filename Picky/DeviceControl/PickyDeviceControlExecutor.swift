@@ -59,6 +59,9 @@ final class PickyDeviceControlExecutor {
     private var windows: [Int: TrackedWindow] = [:]
     private var knownApps: [PickyCuaAppInfo] = []
     private var readWindowIDs: Set<Int> = []
+    /// The window size the caller last saw, by window ID: from a `screenshot` or a `snapshot` with `frames`. A `pointer`
+    /// position in the window is refused when the window no longer has it.
+    private var seenWindowSizes: [Int: CGSize] = [:]
     private var activeRun: Run?
     private var cancelRequested = false
     /// Ends the engine call in flight, if any, so a cancel does not wait for it.
@@ -322,6 +325,9 @@ final class PickyDeviceControlExecutor {
             if !step.op.isSurfaceCheck, step.op != .open, let browser = declaredBundleIDs(step).first(where: PickyDeviceControlSafetyPolicy.browserBundleIDs.contains) {
                 return refusedAt(index, step, .correctRequest, Self.browserDetail(browser))
             }
+            if step.op == .screenshot, request.caller.origin == .remote {
+                return refusedAt(index, step, .blockedTarget, "Picky does not take pictures of the Mac's windows for a request from the phone.")
+            }
             if step.op == .key {
                 guard let combo = step.combo.flatMap(PickyDeviceControlSafetyPolicy.parseCombo) else {
                     return refusedAt(index, step, .correctRequest, "The key combo is not valid. Use names like enter, cmd+s, or shift+tab.")
@@ -484,6 +490,7 @@ final class PickyDeviceControlExecutor {
         receipts = PickyDeviceControlReceiptStore()
         windows = [:]
         readWindowIDs = []
+        seenWindowSizes = [:]
         knownApps = []
         intervention.watch(pids: [], frames: [])
     }
@@ -550,6 +557,7 @@ final class PickyDeviceControlExecutor {
         let tracked = try await readWindow(located, run: run, settle: true)
         var result = base(step, index)
         result.snapshot = render(tracked, query: step.query, max: step.max, frames: step.frames == true)
+        if step.frames == true, let frame = windowFrame(of: tracked) { seenWindowSizes[located.windowID] = frame.size }
         if let first = tracked.elements.first(where: { $0.role == .window }) ?? tracked.elements.first {
             run.snapshotRefs.append(PickyDeviceControlSnapshotRenderer.ref(windowID: located.windowID, snapshotID: tracked.snapshotID, row: first.row))
         }
@@ -1211,6 +1219,15 @@ final class PickyDeviceControlExecutor {
         } else {
             guard let app = step.app else { throw StepStop.refused(.correctRequest, "pointer needs a target or an app.") }
             tracked = try await readWindow(try await locate(app: app, window: step.window, run: run), run: run, settle: false)
+            if let seen = seenWindowSizes[tracked.located.windowID], let current = windowFrame(of: tracked)?.size,
+               abs(current.width - seen.width) > PickyDeviceControlPointer.sizeTolerance || abs(current.height - seen.height) > PickyDeviceControlPointer.sizeTolerance {
+                // The refusal shows the window's rows with their new frames, so the caller has now seen this size.
+                seenWindowSizes[tracked.located.windowID] = current
+                throw StepStop.refused(
+                    .observeBeforeRetry, "The window changed size since you looked at it. Its rows below show where things are now; take a new screenshot if a position came from a picture.",
+                    snapshot: render(tracked, query: nil, max: nil, frames: true)
+                )
+            }
         }
         let window = windowFrame(of: tracked)
         let point: CGPoint
@@ -1229,6 +1246,7 @@ final class PickyDeviceControlExecutor {
         guard let pixel = PickyDeviceControlPointer.pixel(for: point, treeWindowSize: window.size, capture: capture) else {
             throw StepStop.refused(.observeBeforeRetry, "The window changed size since it was read. Take a new snapshot.")
         }
+        if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         let gesture = step.gesture ?? .click
         let windowArgs: [String: JSONValue] = ["pid": .number(Double(tracked.located.pid)), "window_id": .number(Double(tracked.located.windowID))]
         var args: [String: JSONValue] = windowArgs.merging(["x": .number(pixel.x), "y": .number(pixel.y)]) { $1 }
@@ -1270,6 +1288,7 @@ final class PickyDeviceControlExecutor {
         let capture = try await captureWindow(located, size: located.frame, file: file, run: run)
         let saved = capture.filePath ?? file.path
         guard FileManager.default.fileExists(atPath: saved) else { throw StepStop.refused(.needsPermission, Self.noCaptureDetail) }
+        seenWindowSizes[located.windowID] = capture.windowFrame.size
         var result = base(step, index)
         result.imagePath = saved
         result.detail = PickyDeviceControlPointer.screenshotDetail(capture, windowID: located.windowID)

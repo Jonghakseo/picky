@@ -27,12 +27,19 @@ export type DemoScenario =
   | "oldGateway"
   /** Another app shared a link, a note, a photo and a PDF (`/share?id=demo-share`), paired or not yet. */
   | "share" | "shareUnpaired"
+  /** The same share, but its origin was not confirmed (another web page may have posted it): the screen asks first. */
+  | "shareUnverified"
+  /** The gateway revoked this phone because nobody used it: the pairing screen says why. */
+  | "inactiveRevoked"
+  /** The Mac lets the phone choose Always allow on a Vault approval. */
+  | "vaultAlways"
   /** Remote access locked by a device or the messenger owner: only the lock screen. */
   | "remoteLocked";
 
 const SCENARIOS = new Set<string>([
   "unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "pushPrompt", "alarm",
   "attention", "sending", "sendFailed", "slowSnapshots", "oldGateway", "share", "shareUnpaired", "remoteLocked",
+  "shareUnverified", "inactiveRevoked", "vaultAlways",
 ]);
 
 export function readScenario(value: string | null): DemoScenario | undefined {
@@ -53,6 +60,7 @@ export function scenarioTransportOptions(scenario: DemoScenario | undefined): De
     startsWaitingLater: scenario === "attention",
     holdSnapshots: scenario === "slowSnapshots",
     oldGateway: scenario === "oldGateway",
+    vaultAlwaysAllow: scenario === "vaultAlways",
     ...(scenario === "sending" ? { sendOutcome: "hold" as const } : scenario === "sendFailed" ? { sendOutcome: "refuse" as const } : {}),
   };
 }
@@ -65,7 +73,7 @@ export function scenarioPlatform(scenario: DemoScenario | undefined, platform: P
 
 /** Where the shell starts: paired unless the scenario is about getting paired. */
 export function scenarioPairing(scenario: DemoScenario | undefined): AppStore["pairing"]["value"] {
-  if (scenario === "unpaired" || scenario === "locked" || scenario === "install" || scenario === "shareUnpaired") return "unpaired";
+  if (scenario === "unpaired" || scenario === "locked" || scenario === "install" || scenario === "shareUnpaired" || scenario === "inactiveRevoked") return "unpaired";
   if (scenario === "revoked") return "revoked";
   return "paired";
 }

@@ -146,7 +146,7 @@
   "remote.preview.directory": { "ko": "폴더는 내용을 보여 주지 않아요", "en": "Folders have no preview" },
   "remote.preview.unsupported": { "ko": "이 형식은 폰에서 열 수 없어요", "en": "This format can't be opened on your phone" },
   "remote.preview.cannotOpen.help": { "ko": "Mac에서 이 파일을 열어 확인해 주세요", "en": "Open this file on your Mac to see it." },
-  "remote.room.vault.alwaysOnMac": { "ko": "항상 허용은 Mac에서 할 수 있어요.", "en": "You can choose Always allow on the Mac." },
+  "remote.room.vault.alwaysOnMac": { "ko": "항상 허용은 Mac에서 고를 수 있어요. Mac의 Picky Hub > 원격 접속에서 여기서도 고르게 할 수 있어요.", "en": "You can choose Always allow on the Mac. To choose it here too, turn it on in Picky Hub > Remote access on the Mac." },
   "remote.room.vault.alwaysRefused": { "ko": "항상 허용은 Mac에서만 고를 수 있어요. 다른 선택지를 골라 주세요.", "en": "Always allow can only be chosen on the Mac. Choose another option." },
   "remote.share": { "ko": "공유", "en": "Share" },
   "remote.share.again": { "ko": "파일을 받았어요. 공유를 한 번 더 눌러 주세요.", "en": "The file is ready. Tap Share once more." },

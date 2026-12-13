@@ -7,7 +7,8 @@ import { saveShare } from "../share-target";
 
 export const DEMO_SHARE_ID = "demo-share";
 
-export async function seedDemoShare(): Promise<void> {
+/** `unverified`: the origin was not confirmed, as a post another web page may have made (`shareUnverified`). */
+export async function seedDemoShare(unverified = false): Promise<void> {
   if (!globalThis.caches) return;
   const icon = await fetch("/icons/icon-192.png").then((response) => (response.ok ? response.blob() : undefined)).catch(() => undefined);
   const files: File[] = [];
@@ -24,5 +25,6 @@ export async function seedDemoShare(): Promise<void> {
       skipped: 0,
     },
     Date.now(),
+    unverified,
   );
 }

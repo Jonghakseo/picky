@@ -68,6 +68,11 @@ const PAGES = [
   { url: "/room/s-release?demo=1", click: [".activity-head", ".tool-sheet .tool-row"], wait: 400, scope: ".tool-sheet .sheet-panel" },
   // What another app shared: the rooms to pick and cancel; and the attach menu a touch screen opens.
   { url: "/share?id=demo-share&demo=1&state=share", wait: 500 },
+  // A share whose origin was not confirmed: Discard and Continue first, then the rooms.
+  { url: "/share?id=demo-share&demo=1&state=shareUnverified", wait: 500 },
+  { url: "/share?id=demo-share&demo=1&state=shareUnverified", click: ".share-continue", wait: 400 },
+  // The pairing screen of a phone revoked because nobody used it.
+  "/?demo=1&state=inactiveRevoked",
   { url: "/room/s-archive?demo=1", touch: true, click: ".toolbar-icon[aria-haspopup]", wait: 400, scope: ".attach-menu" },
 ];
 

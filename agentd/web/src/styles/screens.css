@@ -474,3 +474,33 @@
 .share-rooms button:disabled {
   opacity: 0.5;
 }
+
+/* A share whose origin was not confirmed (plan decision 20): everything shown, then Discard or Continue. */
+.share-unverified {
+  margin: var(--ds-space-3) var(--ds-space-3) 0;
+}
+
+.share-preview.is-full .share-text {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+
+.share-confirm-actions {
+  display: flex;
+  gap: var(--ds-space-2);
+  margin: 0 var(--ds-space-3) var(--ds-space-3);
+}
+
+.share-confirm-actions > button {
+  flex: 1;
+}
+
+.share-over-draft {
+  flex-direction: column;
+  align-items: stretch;
+  margin: var(--ds-space-3);
+}
+
+.share-over-draft .share-confirm-actions {
+  margin: var(--ds-space-2) 0 0;
+}

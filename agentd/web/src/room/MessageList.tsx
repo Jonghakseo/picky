@@ -70,6 +70,7 @@ import {
 } from "./policy/message";
 import { derivePresence } from "./policy/presence";
 import { localizedForDisplay, messageBodyText, withoutMacOnlyChoices } from "./policy/presentation-copy";
+import { vaultAlwaysOffered } from "./vault-scope";
 import { resolveQuestionRequest } from "./policy/question";
 import { offersReport, openAsReportMarkdown, reportTitle } from "./policy/report";
 import { absoluteDetail, relativeTitle } from "./policy/schedule";
@@ -388,8 +389,8 @@ export const MessageRow = memo(function MessageRow({
       return (
         <QuestionBubble
           // The Gmail confirmations read in the catalog's words; answers keep the daemon's values. An open Vault approval
-          // leaves out "Always allow", which only the Mac offers; an answered one still shows what the Mac chose.
-          request={active ? withoutMacOnlyChoices(localizedForDisplay(request)) : localizedForDisplay(request)}
+          // leaves out "Always allow" unless the Mac lets the phone choose it; an answered one still shows what was chosen.
+          request={active ? withoutMacOnlyChoices(localizedForDisplay(request), vaultAlwaysOffered.value) : localizedForDisplay(request)}
           active={active}
           {...(message.answerRows ? { answerRows: message.answerRows } : {})}
           {...(message.answerValues ? { answerValues: message.answerValues } : {})}
@@ -633,7 +634,7 @@ function MainRows({ main, send, actions, now, onReuseText, pendingSends }: Messa
       <QuestionBubble
         key={`question-${request.id}`}
         // Picky's own confirmations read in the catalog's words, as in a Pickle's room.
-        request={withoutMacOnlyChoices(localizedForDisplay(request))}
+        request={withoutMacOnlyChoices(localizedForDisplay(request), vaultAlwaysOffered.value)}
         active
         onAnswer={(value) => send({ type: "main.answer", requestId: request.id, value })}
         onOpenExternal={actions.openExternal}

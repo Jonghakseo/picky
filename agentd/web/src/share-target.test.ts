@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { REMOTE_LIMITS, SHARE_TARGET_PATH } from "../../src/remote/constants";
 import { parseLocation } from "./app/router";
-import { SHARED_PHOTO_MAX_BYTES, SHARE_TTL_MS, deleteShare, shareFromDevice, isShareTargetPost, loadShare, pruneShares, readSharedForm, saveShare, sharedDraft, shareScreenUrl } from "./share-target";
+import { SHARED_PHOTO_MAX_BYTES, SHARE_TTL_MS, deleteShare, keepSharePost, shareFromDevice, isShareTargetPost, loadShare, pruneShares, readSharedForm, saveShare, sharedDraft, shareScreenUrl } from "./share-target";
 
 const ORIGIN = "https://picky.example";
 
@@ -46,7 +46,7 @@ describe("which requests the service worker keeps for itself", () => {
     expect(isShareTargetPost("POST", `https://elsewhere.example${SHARE_TARGET_PATH}`, ORIGIN)).toBe(false);
   });
 
-  it("keeps a post from the share sheet and refuses another page's form", () => {
+  it("tells a post from the share sheet from one that may be another page's form", () => {
     // The share sheet: no referrer, and `none` or no fetch metadata the worker can see.
     expect(shareFromDevice(null, "", ORIGIN)).toBe(true);
     expect(shareFromDevice("none", "", ORIGIN)).toBe(true);
@@ -55,7 +55,26 @@ describe("which requests the service worker keeps for itself", () => {
     expect(shareFromDevice("cross-site", "", ORIGIN)).toBe(false);
     expect(shareFromDevice("same-site", "", ORIGIN)).toBe(false);
     expect(shareFromDevice(null, "https://evil.example/form", ORIGIN)).toBe(false);
-    expect(parseLocation("/share", shareScreenUrl(undefined, "refused").split("?")[1]).route).toEqual({ name: "share", problem: "refused" });
+    // An older service worker's refusal still reads as one (a page whose worker has not updated yet).
+    expect(parseLocation("/share", "?refused=1").route).toEqual({ name: "share", problem: "refused" });
+  });
+
+  it.each([
+    ["cross-site", "cross-site", true],
+    ["same-site", "same-site", true],
+    ["none", "none", false],
+    ["same-origin", "same-origin", false],
+    ["no header", undefined, false],
+  ] as const)("keeps a %s post, marked when its origin is not confirmed", async (_name, site, unverified) => {
+    const { storage } = fakeStorage();
+    const form = new FormData();
+    form.set("text", "공유한 글");
+    const request = new Request(`${ORIGIN}${SHARE_TARGET_PATH}`, { method: "POST", body: form, ...(site ? { headers: { "sec-fetch-site": site } } : {}) });
+    const id = await keepSharePost(storage, request, ORIGIN, "share-1", 1_000);
+    expect(id).toBe("share-1");
+    const kept = await loadShare(storage, "share-1", 1_000);
+    expect(kept?.item.text).toBe("공유한 글");
+    expect(kept?.item.unverified === true).toBe(unverified);
   });
 
   it("sends the app to the share screen, which the router reads back", () => {

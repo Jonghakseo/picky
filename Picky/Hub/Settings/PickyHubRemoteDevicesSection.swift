@@ -43,6 +43,7 @@ struct PickyHubRemoteDevicesSection: View {
                     )
                 }
                 trustedNetworkRow
+                vaultAlwaysRow
                 if controller.devices.isEmpty {
                     PickyHubRemoteRowMessage(
                         tone: .neutral,
@@ -83,6 +84,25 @@ struct PickyHubRemoteDevicesSection: View {
             .labelsHidden()
             .toggleStyle(.pickySwitch(.hub))
             .disabled(!offered)
+        }
+    }
+
+    // MARK: - Vault
+
+    /// "Always allow" on a Vault use approval from a paired phone or browser (decision 15). Off by default: Always allow
+    /// stops Picky asking for that item again, so with it on whoever holds a paired phone can make that happen. The gateway
+    /// reads the switch itself; Telegram keeps offering it only on the Mac.
+    private var vaultAlwaysRow: some View {
+        PickyHubSettingsRow(title: "settings.remote.vaultAlways", detail: "settings.remote.vaultAlways.detail") {
+            Toggle(L10n.t("settings.remote.vaultAlways"), isOn: Binding(
+                get: { remote.webVaultAlwaysAllow },
+                set: { allowed in
+                    settingsViewModel.settings.remoteAccess.webVaultAlwaysAllow = allowed
+                    settingsViewModel.save()
+                }
+            ))
+            .labelsHidden()
+            .toggleStyle(.pickySwitch(.hub))
         }
     }
 
@@ -129,6 +149,12 @@ struct PickyHubRemoteDeviceRow: View {
     let device: PickyRemoteDevice
     let lastSeen: String
     let revoke: () -> Void
+    var now = Date()
+
+    /// "Disconnects automatically in N days": a quiet device close to its inactivity revocation (decision 28).
+    private var autoRevokeLine: String? {
+        PickyHubRemoteDeviceFormatter.autoRevokeDays(device, now: now).map { L10n.t("settings.remote.devices.autoRevoke", $0) }
+    }
 
     private var meta: String {
         let origin = L10n.t(device.isLocal ? "settings.remote.devices.local" : "settings.remote.devices.remote")
@@ -165,6 +191,12 @@ struct PickyHubRemoteDeviceRow: View {
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let autoRevokeLine {
+                    Text(autoRevokeLine)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: PickyHubTheme.Spacing.related)
             PickyHubButton(title: "settings.remote.devices.revoke", role: .danger, action: revoke)
@@ -173,6 +205,6 @@ struct PickyHubRemoteDeviceRow: View {
         .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
         .overlay(alignment: .bottom) { Divider().overlay(PickyHubTheme.Colors.borderSoft) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("\(device.name), \(meta)"))
+        .accessibilityLabel(Text([device.name, meta, autoRevokeLine].compactMap { $0 }.joined(separator: ", ")))
     }
 }

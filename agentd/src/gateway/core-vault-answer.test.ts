@@ -1,9 +1,11 @@
 /**
- * "Always allow" on a Vault approval is the Mac's choice (docs/remote-pwa-plan.md decision 15, the same rule as Telegram).
- * The web card leaves it out, but a script on the page can send any answer, so the gateway refuses it before it reaches the
- * Mac, for a Pickle's approval and for the main agent's, and lets every other answer through.
+ * "Always allow" on a Vault approval is the Mac's choice by default (docs/remote-pwa-plan.md decision 15, the same rule as
+ * Telegram). The web card leaves it out, but a script on the page can send any answer, so the gateway refuses it before it
+ * reaches the Mac, for a Pickle's approval and for the main agent's, and lets every other answer through. The user can let
+ * the phone and web choose it too (`remoteAccess.webVaultAlwaysAllow`, read by the gateway from the settings file); Telegram
+ * never offers it.
  */
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +17,7 @@ import type { PickyAgentSession, PickyExtensionUiRequest } from "../protocol.js"
 import type { HubRequest } from "../remote/hub-protocol.js";
 import type { RemoteCommand } from "../remote/protocol.js";
 import { VAULT_SCOPE_MAC_ONLY_REASON } from "../remote/vault-approval.js";
+import { messengerConfirmation } from "./messenger/confirmation-copy.js";
 
 let supportDir: string;
 let core: GatewayCore;
@@ -146,5 +149,57 @@ describe("an answer to a question that is not a Vault approval", () => {
     core.main.handleEvent({ type: "mainExtensionUiRequested", request: plainQuestion("ask-3", "picky-main") });
     await phoneSends({ type: "main.answer", requestId: "ask-3", value: { value: { scope: "always" } } });
     expect(hubRequests).toHaveLength(1);
+  });
+});
+
+describe("with the Mac's switch that lets the phone choose Always allow", () => {
+  async function settingsFile(text: string): Promise<void> {
+    await mkdir(join(supportDir, "Settings"), { recursive: true });
+    await writeFile(join(supportDir, "Settings", "settings.json"), text);
+  }
+  const switchOn = () => settingsFile(JSON.stringify({ remoteAccess: { enabled: true, webVaultAlwaysAllow: true } }));
+
+  beforeEach(() => {
+    projections.set("pickle-1", { pendingExtensionUiRequest: vaultApproval("ask-1", "pickle-1", ["once", "session", "always"]) });
+    core.main.handleEvent({ type: "mainExtensionUiRequested", request: vaultApproval("ask-main", "picky-main", ["once", "always"]) });
+  });
+
+  it("passes a Pickle's always to the daemon and the main agent's to the Mac, and tells the phone it may offer it", async () => {
+    await switchOn();
+    await phoneSends({ type: "session.answer", sessionId: "pickle-1", requestId: "ask-1", value: { value: { scope: "always" } } });
+    await phoneSends({ type: "main.answer", requestId: "ask-main", value: { value: { scope: "always" } } });
+
+    expect(daemonCommands).toEqual([{ type: "answerExtensionUi", sessionId: "pickle-1", requestId: "ask-1", value: { value: { scope: "always" } } }]);
+    expect(hubRequests).toEqual([{ type: "main.answer", requestId: "ask-main", value: { value: { scope: "always" } } }]);
+    expect(core.macState().vaultAlwaysAllow).toBe(true);
+    expect(await refusedInAudit()).toEqual([]);
+  });
+
+  it.each([
+    ["no settings file", undefined],
+    ["the switch off", JSON.stringify({ remoteAccess: { webVaultAlwaysAllow: false } })],
+    ["a value that is not true", JSON.stringify({ remoteAccess: { webVaultAlwaysAllow: "yes" } })],
+    ["a damaged file", "{ \"remoteAccess\": { \"webVaultAlwaysAllow\": tr"],
+  ])("refuses always as before with %s", async (_name, text) => {
+    if (text !== undefined) await settingsFile(text);
+    await expect(phoneSends({ type: "session.answer", sessionId: "pickle-1", requestId: "ask-1", value: { value: { scope: "always" } } })).rejects.toMatchObject(refusal);
+    await expect(phoneSends({ type: "main.answer", requestId: "ask-main", value: { value: { scope: "always" } } })).rejects.toMatchObject(refusal);
+    expect(daemonCommands).toEqual([]);
+    expect(hubRequests).toEqual([]);
+    expect(core.macState().vaultAlwaysAllow).toBeUndefined();
+  });
+
+  it("refuses again from the moment the switch is turned off, without waiting for the next read", async () => {
+    await switchOn();
+    expect(core.macState().vaultAlwaysAllow).toBe(true);
+    await settingsFile(JSON.stringify({ remoteAccess: { webVaultAlwaysAllow: false } }));
+    await expect(phoneSends({ type: "session.answer", sessionId: "pickle-1", requestId: "ask-1", value: { value: { scope: "always" } } })).rejects.toMatchObject(refusal);
+  });
+
+  it("leaves Telegram's card without Always allow", async () => {
+    await switchOn();
+    const card = messengerConfirmation(vaultApproval("ask-1", "pickle-1", ["once", "session", "always"]), "en");
+    expect(card?.request.questions?.[0]?.options?.map((option) => option.value)).toEqual(["once", "session"]);
+    expect(card?.note).toContain("You can choose Always allow on the Mac.");
   });
 });

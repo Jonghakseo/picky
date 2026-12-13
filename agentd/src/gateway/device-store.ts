@@ -13,10 +13,14 @@ import { dataPath, ensureDirectory, randomId, readJsonFile, writeJsonFileAtomic 
 
 /**
  * A device not seen for this long is revoked by the gateway itself (docs/remote-pwa-plan.md "보안"): a lost phone or a
- * browser nobody opens any more should not keep a key to the Mac. "Seen" is the last `hello` (`lastSeenAt`), or the
- * pairing for a device that never connected.
+ * browser nobody opens any more should not keep a key to the Mac. "Seen" is the last `hello`, or the pairing for a device
+ * that never connected. The time is counted on the gateway's reachable clock (`reachable-clock.ts`, decision 28): only while
+ * a phone could have connected, so a Mac left off for months does not revoke every phone the moment it comes back.
  */
 export const DEVICE_INACTIVITY_REVOKE_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** The Mac's device list marks a device this close to its inactivity revocation. */
+export const DEVICE_REVOKE_WARNING_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** A device remembers at most this many addresses it connected from; the oldest goes first. */
 export const MAX_KNOWN_ADDRESSES_PER_DEVICE = 50;
@@ -68,6 +72,21 @@ export interface DeviceRecord {
   /** Where it last connected from, for the Mac's device list. */
   lastIp?: string;
   lastIngress?: string;
+  /**
+   * The reachable clock's total (`ReachableClock.now`) when it was last seen: the inactivity revocation counts from here.
+   * Absent only on a device stored by a build before it, which `adoptReachableClock` fills in at load.
+   */
+  seenReachableMs?: number;
+  /** `false`: this device gets no push when an inbox item arrives (phone settings). Absent means on. */
+  pushInbox?: false;
+  /** `false`: this device gets no push when an alarm rings (phone settings). Absent means on. */
+  pushAlarms?: false;
+}
+
+/** This device's switches for the pushes that are not about a room. */
+export interface DevicePushKinds {
+  inbox?: boolean;
+  alarms?: boolean;
 }
 
 /** A device keeps at most this many muted rooms; muting one more lets the oldest go. */
@@ -96,7 +115,8 @@ export class DeviceStore {
   private readonly path: string;
   private writing: Promise<void> = Promise.resolve();
 
-  constructor(private readonly dataDir: string) {
+  /** `reachableNow`: the reachable clock's total (`ReachableClock.now`); 0 for a store nothing counts for (tests). */
+  constructor(private readonly dataDir: string, private readonly reachableNow: () => number = () => 0) {
     this.path = dataPath(dataDir, "devices.json");
   }
 
@@ -110,12 +130,42 @@ export class DeviceStore {
     return this.devices;
   }
 
-  /** Devices last seen (or paired, if never seen) `DEVICE_INACTIVITY_REVOKE_MS` or more before `nowMs`. A date that does not parse never counts. */
-  inactive(nowMs: number): DeviceRecord[] {
-    return this.devices.filter((device) => {
+  /**
+   * Gives every device stored by a build before the reachable clock its starting point: as long ago, on the reachable clock,
+   * as it was on the calendar (what that build counted), so the upgrade itself neither revokes nor extends anything. A date
+   * that does not parse starts now. Written at once, so a restart does not count the calendar again.
+   */
+  async adoptReachableClock(wallNowMs: number): Promise<void> {
+    const reachable = this.reachableNow();
+    let changed = false;
+    this.devices = this.devices.map((device) => {
+      if (typeof device.seenReachableMs === "number" && Number.isFinite(device.seenReachableMs)) return device;
+      changed = true;
       const seenAt = Date.parse(device.lastSeenAt ?? device.createdAt);
-      return Number.isFinite(seenAt) && nowMs - seenAt >= DEVICE_INACTIVITY_REVOKE_MS;
+      const ago = Number.isFinite(seenAt) ? Math.max(0, wallNowMs - seenAt) : 0;
+      return { ...device, seenReachableMs: reachable - ago };
     });
+    if (changed) await this.persist();
+  }
+
+  /** Devices not seen for `DEVICE_INACTIVITY_REVOKE_MS` of reachable time. */
+  inactive(): DeviceRecord[] {
+    const reachable = this.reachableNow();
+    return this.devices.filter((device) => reachable - this.seenReachable(device, reachable) >= DEVICE_INACTIVITY_REVOKE_MS);
+  }
+
+  /**
+   * When the gateway would revoke this device for inactivity if the Mac stays reachable from now on: the earliest it can
+   * happen (time the Mac is off or locked moves it later).
+   */
+  autoRevokeAt(device: DeviceRecord, wallNowMs: number): Date {
+    const reachable = this.reachableNow();
+    const left = DEVICE_INACTIVITY_REVOKE_MS - (reachable - this.seenReachable(device, reachable));
+    return new Date(wallNowMs + Math.max(0, left));
+  }
+
+  private seenReachable(device: DeviceRecord, reachable: number): number {
+    return typeof device.seenReachableMs === "number" && Number.isFinite(device.seenReachableMs) ? device.seenReachableMs : reachable;
   }
 
   get(deviceId: string): DeviceRecord | undefined {
@@ -137,6 +187,7 @@ export class DeviceStore {
       name,
       tokenHash: hashDeviceToken(token),
       createdAt: new Date().toISOString(),
+      seenReachableMs: this.reachableNow(),
       ...(options.local ? { local: true } : {}),
       // The address it paired from is not news when it connects from there.
       ...(options.ip ? { knownAddresses: [addressKey(options.ip)] } : {}),
@@ -163,6 +214,7 @@ export class DeviceStore {
     await this.update(deviceId, (device) => ({
       ...device,
       lastSeenAt: new Date().toISOString(),
+      seenReachableMs: this.reachableNow(),
       ...(locale ? { locale } : {}),
     }));
   }
@@ -186,7 +238,7 @@ export class DeviceStore {
 
   /** Records that the device is in use at `at` (an open connection the maintenance found), without a `hello`. */
   async markSeen(deviceId: string, at: Date): Promise<void> {
-    await this.update(deviceId, (device) => ({ ...device, lastSeenAt: at.toISOString() }));
+    await this.update(deviceId, (device) => ({ ...device, lastSeenAt: at.toISOString(), seenReachableMs: this.reachableNow() }));
   }
 
   async addSubscription(deviceId: string, subscription: RemotePushSubscription): Promise<boolean> {
@@ -202,6 +254,16 @@ export class DeviceStore {
     return this.update(deviceId, (device) => {
       const { pushWhileMacInUse: _previous, ...rest } = device;
       return enabled ? { ...rest, pushWhileMacInUse: true } : rest;
+    });
+  }
+
+  /** Turns this device's inbox and alarm pushes off or on; a kind left out stays as it was. */
+  async setPushKinds(deviceId: string, kinds: DevicePushKinds): Promise<boolean> {
+    return this.update(deviceId, (device) => {
+      const { pushInbox, pushAlarms, ...rest } = device;
+      const inbox = kinds.inbox ?? pushInbox !== false;
+      const alarms = kinds.alarms ?? pushAlarms !== false;
+      return { ...rest, ...(inbox ? {} : { pushInbox: false as const }), ...(alarms ? {} : { pushAlarms: false as const }) };
     });
   }
 
@@ -226,7 +288,7 @@ export class DeviceStore {
     }));
   }
 
-  hubDevices(onlineDeviceIds: ReadonlySet<string>): HubDevice[] {
+  hubDevices(onlineDeviceIds: ReadonlySet<string>, wallNowMs = Date.now()): HubDevice[] {
     return this.devices.map((device) => ({
       id: device.id,
       name: device.name,
@@ -237,6 +299,7 @@ export class DeviceStore {
       ...(device.local ? { local: true } : {}),
       ...(device.lastIp ? { lastIp: device.lastIp } : {}),
       ...(device.lastIngress ? { lastIngress: device.lastIngress as HubDevice["lastIngress"] } : {}),
+      autoRevokeAt: this.autoRevokeAt(device, wallNowMs).toISOString(),
     }));
   }
 

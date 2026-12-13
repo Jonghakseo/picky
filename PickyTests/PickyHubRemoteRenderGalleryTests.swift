@@ -173,6 +173,39 @@ struct PickyHubRemoteRenderGalleryTests {
         }
     }
 
+    /// The device list with the Vault "Always allow" switch (off, then on) and a quiet device close to its automatic
+    /// disconnection beside one in use (decisions 15 and 28).
+    @Test func writesComfortOptionsGalleryWhenOutputDirectoryIsRequested() throws {
+        guard let rawOutput = ProcessInfo.processInfo.environment["PICKY_REMOTE_GALLERY_OUTPUT"], !rawOutput.isEmpty else { return }
+        let output = URL(fileURLWithPath: rawOutput, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PickyComfortGallery-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let day: TimeInterval = 86_400
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            for dark in [false, true] {
+                let suffix = dark ? "dark" : "light"
+                for allowed in [false, true] {
+                    let (controller, transport) = makePairingController(root: root, entrance: .tailscale, trusted: false)
+                    transport.deliver(.devices([
+                        PickyRemoteDevice(id: "dev_fold", name: "Galaxy Z Fold", createdAt: Date().addingTimeInterval(-30 * day), lastSeenAt: Date().addingTimeInterval(-600), online: true, pushEnabled: true, lastIp: "100.101.4.22", lastIngress: "tailscale", autoRevokeAt: Date().addingTimeInterval(90 * day)),
+                        PickyRemoteDevice(id: "dev_tablet", name: "Galaxy Tab", createdAt: Date().addingTimeInterval(-120 * day), lastSeenAt: Date().addingTimeInterval(-80 * day), online: false, pushEnabled: false, lastIp: "100.101.4.30", lastIngress: "tailscale", autoRevokeAt: Date().addingTimeInterval(9.5 * day)),
+                    ]))
+                    let viewModel = PickySettingsViewModel(store: PickySettingsStore(appSupportRoot: root))
+                    var settings = controller.settings
+                    settings.webVaultAlwaysAllow = allowed
+                    viewModel.settings.remoteAccess = settings
+                    try render(
+                        PickyHubRemoteDevicesSection(settingsViewModel: viewModel, controller: controller, lockState: controller.lockState, modalHost: PickyHubModalHost()),
+                        width: Self.width, dark: dark,
+                        to: output.appendingPathComponent("devices-vault-\(allowed ? "on" : "off")-\(suffix).png")
+                    )
+                }
+            }
+        }
+    }
+
     /// The top of the page while a phone has locked remote access (who, when, from where, the devices and Turn back on), and
     /// the recent activity list with a line from an address the device had not used before.
     @Test func writesLockAndActivityGalleryWhenOutputDirectoryIsRequested() throws {

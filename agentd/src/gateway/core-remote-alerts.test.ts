@@ -202,6 +202,27 @@ describe("inbox items and alarms on the phone", () => {
     expect(pushes.map((push) => [push.notification.kind, push.deviceIds])).toEqual([["inbox", [loudPhone]], ["alarm", [loudPhone]]]);
   });
 
+  it("leave out the phone that turned inbox or alarm pushes off, while the other phone, Telegram and the alarm row are told", async () => {
+    await startCore({ telegram: true });
+    await core.devices.setPushKinds(quietPhone, { inbox: false });
+    await core.devices.setPushKinds(loudPhone, { alarms: false });
+    const page = phonePage(loudPhone);
+
+    await core.handleInboxArrival(inboxItem());
+    await core.handleAlarms([ringingAlarm()]);
+
+    expect(pushes.map((push) => [push.notification.kind, push.deviceIds])).toEqual([["inbox", [loudPhone]], ["alarm", [quietPhone]]]);
+    await until(() => telegramTexts().length === 2, "telegram told both");
+    // The room list's alarm row is not a push: the phone that turned alarm pushes off still sees the ring.
+    expect(page.received.filter((message) => message.type === "alarms")).toHaveLength(1);
+
+    // Turned back on, it is told again; a switch left out stays as it was.
+    await core.devices.setPushKinds(quietPhone, { inbox: true });
+    await core.handleInboxArrival(inboxItem({ id: "inbox-2" }));
+    expect(pushes[2]?.deviceIds).toEqual([quietPhone, loudPhone]);
+    expect(core.devices.get(loudPhone)?.pushAlarms).toBe(false);
+  });
+
   it("show the ringing alarms to every open page, and an empty list once none rings", async () => {
     await startCore({ telegram: false });
     const page = phonePage(quietPhone);

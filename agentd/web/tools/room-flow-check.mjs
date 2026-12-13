@@ -35,6 +35,9 @@
  * - Locking remote access (screens/SettingsScreen.tsx, screens/RemoteLockedScreen.tsx): one confirmation, the phone itself goes
  *   to the lock screen with nothing else drawn, a launch while locked draws no saved conversation, and turning it back on
  *   carries on with the draft.
+ * - Comfort options (plan decisions 17, 20, 28): a share whose origin was not confirmed asks Continue or Discard first and
+ *   never joins a draft without asking; a shrunk photo's Original sends its own bytes, not over 20 MB; inbox and alarm push
+ *   switches, hidden for an older gateway; the pairing screen of a phone revoked for inactivity says why.
  * - Code loaded on first use that does not arrive (ui/lazy.tsx, blocked with `Network.setBlockedURLs`): a sheet closes and
  *   the room says so, the next tap opens it; a screen shows "Try again", which loads it.
  *
@@ -966,6 +969,156 @@ async function main() {
     await sleep(400);
     const lockedLaunch = await run(`({ ...${LOCK}, text: document.body.textContent.includes("보관 플로우") })`);
     expect("lock: a launch while locked shows the lock screen and no saved conversation", lockedLaunch.screen === "원격 접속이 잠겨 있어요" && !lockedLaunch.room && !lockedLaunch.text, lockedLaunch);
+
+    // 11d. A share whose origin was not confirmed (plan decision 20): everything shown, Continue or Discard first, and its text
+    // never joins a draft without asking. Nothing is ever sent.
+    const SHARE_STATE = `(async () => ({
+      path: location.pathname,
+      asked: !!document.querySelector(".share-unverified"),
+      text: document.querySelector(".share-text")?.textContent ?? "",
+      files: [...document.querySelectorAll(".share-file")].map((row) => row.textContent),
+      rooms: document.querySelectorAll(".share-room").length,
+      overDraft: !!document.querySelector(".share-over-draft"),
+      kept: (await (await caches.open("picky-share-v1")).keys()).length,
+    }))()`;
+    await reset();
+    await go("/share?id=demo-share&demo=1&state=shareUnverified");
+    await sleep(600);
+    const unverified = await run(SHARE_STATE);
+    expect(
+      "unverified share: shows every text and file with its size and asks before offering any room",
+      unverified.asked && unverified.rooms === 0 && unverified.text.includes("이 글 읽고") && unverified.text.includes("https://developer.mozilla.org")
+        && unverified.files.length === 2 && unverified.files.every((row) => /\d/.test(row)) && unverified.kept > 0,
+      unverified,
+    );
+    await run(`document.querySelector(".share-discard").click()`);
+    await sleep(500);
+    const discarded = await run(SHARE_STATE);
+    expect("unverified share: Discard deletes what was kept and goes to the list", discarded.path === "/" && discarded.kept === 0, discarded);
+
+    await go("/share?id=demo-share&demo=1&state=shareUnverified");
+    await sleep(600);
+    await run(`localStorage.setItem("picky.draft.main", "쓰던 글")`);
+    const sendsBeforeUnverified = await control("sendsMade()");
+    await run(`document.querySelector(".share-continue").click()`);
+    await sleep(300);
+    const continued = await run(SHARE_STATE);
+    expect("unverified share: Continue offers the rooms", !continued.asked && continued.rooms > 0, continued);
+    await run(`document.querySelector('.share-room[data-room-id="main"]').click()`);
+    await sleep(300);
+    const overDraft = await run(SHARE_STATE);
+    expect("unverified share: a room with a draft asks before adding to it", overDraft.overDraft && overDraft.path === "/share" && overDraft.kept > 0, overDraft);
+    await run(`document.querySelector(".share-draft-cancel").click()`);
+    await sleep(300);
+    const draftAfterCancel = await run(`localStorage.getItem("picky.draft.main")`);
+    const cancelState = await run(SHARE_STATE);
+    expect("unverified share: Cancel leaves the room's draft alone and the rooms on screen", draftAfterCancel === "쓰던 글" && !cancelState.overDraft && cancelState.rooms > 0, { draftAfterCancel, cancelState });
+    await run(`document.querySelector('.share-room[data-room-id="main"]').click()`);
+    await sleep(300);
+    await run(`document.querySelector(".share-draft-append").click()`);
+    await sleep(900);
+    const appended = await run(`({ path: location.pathname, draft: document.querySelector(".composer-editor")?.value ?? "" })`);
+    expect(
+      "unverified share: Add after the draft puts it after the draft and sends nothing",
+      appended.path === "/room/main" && appended.draft.startsWith("쓰던 글") && appended.draft.includes("이 글 읽고") && (await control("sendsMade()")) === sendsBeforeUnverified,
+      appended,
+    );
+    // A share whose origin was confirmed goes on as before: no question, a draft is added to as it always was.
+    await go("/share?id=demo-share&demo=1&state=share");
+    await sleep(600);
+    await run(`localStorage.setItem("picky.draft.main", "쓰던 글")`);
+    const verified = await run(SHARE_STATE);
+    expect("verified share: no question, the rooms are offered at once", !verified.asked && verified.rooms > 0, verified);
+    await run(`document.querySelector('.share-room[data-room-id="main"]').click()`);
+    await sleep(900);
+    const verifiedPlaced = await run(`({ path: location.pathname, draft: document.querySelector(".composer-editor")?.value ?? "" })`);
+    expect("verified share: picked over a draft without a question, as before", verifiedPlaced.path === "/room/main" && verifiedPlaced.draft.startsWith("쓰던 글"), verifiedPlaced);
+    await run(`localStorage.removeItem("picky.draft.main")`);
+
+    // 11e. A shrunk photo's "Original" (plan decision 17): only on a photo the phone shrank, the original's bytes go up, and
+    // an original over 20 MB stays smaller with the reason under the chips.
+    const ATTACH_PHOTO = (width, height, padBytes = 0) => `(async () => {
+      const canvas = new OffscreenCanvas(${width}, ${height});
+      const context = canvas.getContext("2d");
+      for (let i = 0; i < 400; i += 1) {
+        context.fillStyle = "hsl(" + ((i * 47) % 360) + " 70% 50%)";
+        context.fillRect((i * 97) % ${width}, (i * 61) % ${height}, 180, 120);
+      }
+      const jpeg = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.95 });
+      const file = new File([jpeg, new Uint8Array(${padBytes})], "photo.jpeg", { type: "image/jpeg" });
+      const input = document.querySelector(".composer input[type=file]:not([capture])");
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return file.size;
+    })()`;
+    const CHIP = `(() => {
+      const chip = document.querySelector(".composer-attachments .attachment-chip:last-child");
+      const toggle = chip?.querySelector(".attachment-original");
+      return { toggle: !!toggle, pressed: toggle?.getAttribute("aria-pressed") ?? null, size: chip?.querySelector(".attachment-size")?.textContent ?? null, note: document.querySelector(".attachment-note")?.textContent ?? null };
+    })()`;
+    await go("/room/s-release?demo=1");
+    await sleep(400);
+    const bigSize = await run(ATTACH_PHOTO(4000, 3000));
+    await sleep(2500);
+    const shrunk = { chip: await run(CHIP), uploads: await control("uploads()") };
+    const shrunkUpload = shrunk.uploads.at(-1);
+    expect("original: a large photo goes smaller and its chip offers Original", shrunk.chip.toggle && shrunk.chip.pressed === "false" && shrunkUpload?.size < bigSize && shrunkUpload?.name === "photo.jpg", { shrunk, bigSize });
+    await run(`document.querySelector(".composer-attachments .attachment-chip:last-child .attachment-original").click()`);
+    await sleep(800);
+    const original = { chip: await run(CHIP), uploads: await control("uploads()") };
+    expect(
+      "original: Original sends that photo's own bytes and the chip's size changes",
+      original.chip.pressed === "true" && original.uploads.at(-1)?.size === bigSize && original.uploads.at(-1)?.name === "photo.jpeg" && original.chip.size !== shrunk.chip.size,
+      { original, bigSize },
+    );
+    await run(`document.querySelector(".composer-attachments .attachment-chip:last-child .attachment-remove:last-child").click()`);
+    await sleep(200);
+    await run(ATTACH_PHOTO(800, 600));
+    await sleep(1500);
+    const small = await run(CHIP);
+    expect("original: a photo small enough to go as it is has no Original", !small.toggle && small.size !== null, small);
+    await run(`document.querySelector(".composer-attachments .attachment-chip:last-child .attachment-remove:last-child").click()`);
+    await sleep(200);
+    await run(ATTACH_PHOTO(4000, 3000, 21 * 1024 * 1024));
+    await sleep(3000);
+    const uploadsBeforeHuge = (await control("uploads()")).length;
+    await run(`document.querySelector(".composer-attachments .attachment-chip:last-child .attachment-original").click()`);
+    await sleep(500);
+    const huge = { chip: await run(CHIP), uploads: (await control("uploads()")).length };
+    expect(
+      "original: an original over 20 MB stays smaller, nothing goes up again, and the reason shows",
+      huge.chip.pressed === "false" && huge.uploads === uploadsBeforeHuge && huge.chip.note?.includes("20MB"),
+      huge,
+    );
+
+    // 11f. Inbox and alarm pushes per device (screens/SettingsScreen.tsx): two switches, hidden for an older gateway.
+    const KINDS = `({ inbox: document.querySelector(".push-kind-inbox")?.getAttribute("aria-pressed") ?? null, alarms: document.querySelector(".push-kind-alarms")?.getAttribute("aria-pressed") ?? null })`;
+    await go("/settings?demo=1&state=pushPrompt");
+    await run(`globalThis.__pickyDemo.store.pushSubscribed.value = true`);
+    await sleep(500);
+    const kindsOn = await run(KINDS);
+    expect("push kinds: inbox and alarm switches, on by default", kindsOn.inbox === "true" && kindsOn.alarms === "true", kindsOn);
+    await run(`document.querySelector(".push-kind-alarms").click()`);
+    await sleep(300);
+    const kindsOff = await run(KINDS);
+    expect("push kinds: turning alarms off keeps inbox on", kindsOff.inbox === "true" && kindsOff.alarms === "false", kindsOff);
+    await go("/settings?demo=1&state=oldGateway");
+    await run(`globalThis.__pickyDemo.store.pushSubscribed.value = true`);
+    await sleep(500);
+    const kindsOld = await run(KINDS);
+    expect("push kinds: an older gateway shows no switches", kindsOld.inbox === null && kindsOld.alarms === null, kindsOld);
+
+    // 11g. A phone the gateway revoked because nobody used it (plan decision 28): the pairing screen says why.
+    await go("/?demo=1&state=inactiveRevoked");
+    await sleep(600);
+    const revokedNotice = await run(`document.querySelector(".pair-revoked")?.textContent ?? null`);
+    expect("revoked for inactivity: the pairing screen says why", revokedNotice?.includes("오래 쓰지 않아") === true, revokedNotice);
+    await go("/?demo=1&state=unpaired");
+    await sleep(600);
+    const plainPair = await run(`!!document.querySelector(".pair-revoked")`);
+    expect("revoked for inactivity: an ordinary pairing screen says nothing of it", plainPair === false, plainPair);
 
     // 12. Share to another app: drawn only where the browser has a share sheet.
     const SHARE_BUTTONS = `(async () => {

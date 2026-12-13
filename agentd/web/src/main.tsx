@@ -62,7 +62,9 @@ async function boot(): Promise<void> {
   if (__PICKY_DEMO__ && demo) {
     const [{ DemoTransport }, scenarios] = await Promise.all([import("./demo/demo-transport"), import("./demo/scenario")]);
     const scenario = scenarios.readScenario(params.get("state"));
-    if (scenario === "share" || scenario === "shareUnpaired") await import("./demo/demo-share").then((module) => module.seedDemoShare());
+    if (scenario === "share" || scenario === "shareUnpaired" || scenario === "shareUnverified") {
+      await import("./demo/demo-share").then((module) => module.seedDemoShare(scenario === "shareUnverified"));
+    }
     platform = scenarios.scenarioPlatform(scenario, platform);
     const transport = new DemoTransport(scenarios.scenarioTransportOptions(scenario));
     const store = new AppStore(transport);
@@ -73,6 +75,7 @@ async function boot(): Promise<void> {
     store.pairLockedUntil.value = scenarios.scenarioPairLockedUntil(scenario, Date.now());
     store.deviceOnline.value = scenarios.scenarioDeviceOnline(scenario);
     store.remoteLocked.value = scenarios.scenarioRemoteLocked(scenario);
+    store.revokedForInactivity.value = scenario === "inactiveRevoked";
     // A locked gateway welcomes nobody: the demo's lock screen waits for `control.unlockRemote`.
     if (store.pairing.value === "paired" && !store.remoteLocked.value) store.start();
     mount(store);
@@ -137,6 +140,8 @@ async function boot(): Promise<void> {
       if (!me.paired || (savedBy && me.device && me.device.id !== savedBy)) await offline?.forget();
       if (afterLockout && store.pairing.value !== "unpaired") return;
       store.pairing.value = me.paired ? "paired" : "unpaired";
+      // The old cookie is cleared with this answer, so the reason is kept on the phone until it pairs again.
+      if (me.paired || me.revoked) store.setRevokedForInactivity(me.revoked === "inactivity");
       if (me.paired) store.start();
     } else if (result.kind === "remoteLocked") {
       // Every device is locked out until the Mac turns it back on: the lock screen, asked again below.

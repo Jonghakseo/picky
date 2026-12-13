@@ -177,6 +177,18 @@ enum PickyHubRemotePairingPayload {
 }
 
 enum PickyHubRemoteDeviceFormatter {
+    /// A device this close to its inactivity revocation gets a line on the device list.
+    static let autoRevokeWarningWindow: TimeInterval = 14 * 24 * 60 * 60
+
+    /// Whole days until the gateway may revoke a quiet device (`autoRevokeAt`, decision 28), at least 1, or nil when it is
+    /// further off than `autoRevokeWarningWindow`, connected right now, or the gateway did not say.
+    static func autoRevokeDays(_ device: PickyRemoteDevice, now: Date = Date()) -> Int? {
+        guard !device.online, let at = device.autoRevokeAt else { return nil }
+        let left = at.timeIntervalSince(now)
+        guard left <= autoRevokeWarningWindow else { return nil }
+        return max(1, Int((left / 86_400).rounded(.up)))
+    }
+
     static func lastSeen(_ date: Date?, locale: Locale, now: Date = Date()) -> String {
         guard let date else { return L10n.t("settings.remote.devices.neverSeen") }
         let formatter = cached("relative", locale: locale, calendar: .current) { RelativeDateTimeFormatter() }

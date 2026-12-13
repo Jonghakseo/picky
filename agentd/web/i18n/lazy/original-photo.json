@@ -1,0 +1,15 @@
+{
+  "$comment": "A shrunk photo's \"Original\" toggle on its attachment chip (room/composer/attachments.tsx, plan decision 17), loaded with the photo shrinking code (room/composer/photo-upload.ts), which runs before any photo can be shrunk.",
+  "originalPhoto.send": {
+    "ko": "원본으로 보내기",
+    "en": "Send original"
+  },
+  "originalPhoto.short": {
+    "ko": "원본",
+    "en": "Original"
+  },
+  "originalPhoto.tooLarge": {
+    "ko": "원본이 20MB를 넘어 줄인 사진으로 보내요",
+    "en": "The original is over 20 MB, so the smaller photo is sent"
+  }
+}

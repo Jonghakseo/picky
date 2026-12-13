@@ -8,7 +8,7 @@
  * headers as it always did.
  */
 import type { IncomingMessage } from "node:http";
-import { readRemoteEntrance, type RemoteEntrance } from "../host/remote-access/settings.js";
+import { readRemoteEntrance, type RemoteEntrance, type RemoteGatewaySettings } from "../host/remote-access/settings.js";
 import { clientIpOf, isLoopbackPeer, isLocalHost, requestHostOf } from "./http/request-context.js";
 
 export type GatewayIngress = RemoteEntrance;
@@ -19,10 +19,11 @@ export const INGRESS_REFRESH_MS = 5_000;
 export class IngressReader {
   private known: GatewayIngress | undefined;
   private trusted = false;
+  private vaultAlways = false;
   private readAt: number | undefined;
 
   constructor(
-    private readonly read: () => { entrance?: GatewayIngress; trustedNetworkPairing?: true } | undefined,
+    private readonly read: () => RemoteGatewaySettings | undefined,
     private readonly now: () => number = () => Date.now(),
   ) {}
 
@@ -45,7 +46,16 @@ export class IngressReader {
     return this.trusted;
   }
 
-  /** Reads the settings on the next question instead of trusting the last copy (a pairing decision). */
+  /**
+   * The user's "let the phone app choose Always allow for Vault" switch (`remoteAccess.webVaultAlwaysAllow`, decision 15).
+   * Off unless the file says exactly `true`, and off while the file cannot be read.
+   */
+  allowsWebVaultAlways(): boolean {
+    this.refresh();
+    return this.vaultAlways;
+  }
+
+  /** Reads the settings on the next question instead of trusting the last copy (a pairing decision, an "Always allow" answer). */
   refreshNow(): void {
     this.readAt = undefined;
   }
@@ -58,6 +68,7 @@ export class IngressReader {
     // A file caught mid-write keeps the last entrance rather than falling back to "unknown".
     if (result) this.known = result.entrance;
     this.trusted = result?.trustedNetworkPairing === true;
+    this.vaultAlways = result?.webVaultAlwaysAllow === true;
   }
 }
 

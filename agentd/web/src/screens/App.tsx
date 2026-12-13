@@ -117,8 +117,10 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
               platform={platform}
               initialCode={pairCode}
               lockedUntil={store.pairLockedUntil.value}
+              revokedForInactivity={store.revokedForInactivity.value}
               onLockChange={(untilMs) => (store.pairLockedUntil.value = untilMs)}
               onPaired={() => {
+                store.setRevokedForInactivity(false);
                 store.pairing.value = "paired";
                 store.start();
                 navigate({ name: "rooms" }, { replace: true });

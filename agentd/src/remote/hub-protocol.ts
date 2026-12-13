@@ -229,6 +229,12 @@ export interface HubDevice {
   /** Where its last connection came from: the client address and the entrance. Absent before it connected once. */
   lastIp?: string;
   lastIngress?: "local" | "tailscale" | "cloudflare";
+  /**
+   * The earliest the gateway revokes it for inactivity, if the Mac stays reachable from now on (docs/remote-pwa-plan.md
+   * decision 28): time with the Mac off, remote access off, or locked moves it later. The Mac marks a device close to it.
+   * Absent from a gateway that predates it.
+   */
+  autoRevokeAt?: string;
 }
 
 /** Who locked the phone and web channel: a paired device (its name, entrance and address then) or a messenger's owner. */

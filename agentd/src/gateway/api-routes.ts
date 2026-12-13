@@ -35,6 +35,7 @@ import {
   sendJson,
   sendNotModified,
 } from "./http/responses.js";
+import type { RevokedReason } from "./revoked-devices.js";
 import { checkSameOrigin, deviceCookie, deviceTokenOf, clearedDeviceCookie, isLocalHost, isLoopbackPeer, requestHostOf, type RequestFacts } from "./http/request-context.js";
 import { browserNameOf, browserSummaryOf } from "./local-open.js";
 import { pairingTrust, requestIngress } from "./ingress.js";
@@ -156,12 +157,16 @@ export class ApiRouter {
    * from another Mac (or a revoked pairing) sends it on every request, and that
    * is not a new guess. `stale` tells the caller to clear it.
    */
-  private checkCookie(request: IncomingMessage, facts: RequestFacts): { device?: DeviceRecord; stale: boolean } {
+  private checkCookie(request: IncomingMessage, facts: RequestFacts): { device?: DeviceRecord; stale: boolean; revoked?: RevokedReason } {
     const token = deviceTokenOf(request);
     if (!token) return { stale: false };
     const device = this.core.devices.findByToken(token);
     if (device) return { device, stale: false };
-    this.recordFailure(facts.clientIp, hashDeviceToken(token));
+    const tokenHash = hashDeviceToken(token);
+    // A cookie the gateway itself revoked (inactivity) is not a guess: it is the phone that held it.
+    const revoked = this.core.revokedDevices.reasonFor(tokenHash, Date.now());
+    if (revoked) return { stale: true, revoked };
+    this.recordFailure(facts.clientIp, tokenHash);
     return { stale: true };
   }
 
@@ -196,7 +201,7 @@ export class ApiRouter {
   /* --------------------------------------------------------------- */
 
   private me(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): void {
-    const { device, stale } = this.checkCookie(request, facts);
+    const { device, stale, revoked } = this.checkCookie(request, facts);
     // The Mac name often contains the owner's name; only paired devices see it.
     const macName = device ? this.core.hub.hello?.macName : undefined;
     const body: RemoteMeResponse = {
@@ -204,6 +209,8 @@ export class ApiRouter {
       ...(device ? { device: { id: device.id, name: device.name } } : {}),
       ...(macName ? { macName } : {}),
       insecure: !facts.secure,
+      // Only to the cookie that device held: the phone says why it has to pair again.
+      ...(revoked ? { revoked } : {}),
     };
     // A cookie no device matches (another Mac, a revoked pairing) is dropped, so
     // the next launch does not send it again.
@@ -617,11 +624,25 @@ export class ApiRouter {
         sendError(response, remoteError("invalid", "Those notification settings are not valid."));
         return;
       }
-      await this.core.devices.setPushWhileMacInUse(device.id, parsed.data.whileMacInUse);
-      this.auditFor(request, facts).record({ action: "push.preferences", deviceId: device.id, whileMacInUse: parsed.data.whileMacInUse });
+      const { whileMacInUse, inbox, alarms } = parsed.data;
+      await this.core.devices.setPushWhileMacInUse(device.id, whileMacInUse);
+      if (inbox !== undefined || alarms !== undefined) {
+        await this.core.devices.setPushKinds(device.id, { ...(inbox !== undefined ? { inbox } : {}), ...(alarms !== undefined ? { alarms } : {}) });
+      }
+      this.auditFor(request, facts).record({
+        action: "push.preferences",
+        deviceId: device.id,
+        whileMacInUse,
+        ...(inbox !== undefined ? { inbox } : {}),
+        ...(alarms !== undefined ? { alarms } : {}),
+      });
     }
     const current = this.core.devices.get(device.id);
-    sendJson(response, 200, { whileMacInUse: current?.pushWhileMacInUse === true } satisfies RemotePushPreferences);
+    sendJson(response, 200, {
+      whileMacInUse: current?.pushWhileMacInUse === true,
+      inbox: current?.pushInbox !== false,
+      alarms: current?.pushAlarms !== false,
+    } satisfies RemotePushPreferences);
   }
 
   private async pushTest(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): Promise<void> {

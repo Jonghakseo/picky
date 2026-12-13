@@ -230,6 +230,9 @@ struct PickyRemoteDevice: Equatable, Codable, Identifiable {
     /// Where its last connection came from; absent before it connected once, or from an older gateway.
     var lastIp: String?
     var lastIngress: String?
+    /// The earliest the gateway revokes it for inactivity if the Mac stays reachable (docs/remote-pwa-plan.md decision 28);
+    /// time with the Mac off, remote access off or locked moves it later. Absent from an older gateway.
+    var autoRevokeAt: Date?
 
     var isLocal: Bool { local == true }
     /// "Tailscale Serve · 100.101.4.22", for the device list.

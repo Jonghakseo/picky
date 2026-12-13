@@ -39,6 +39,26 @@ enum PickyHubPluginCategory: String, CaseIterable, Identifiable {
     }
 }
 
+private extension PickyFileSkill {
+    var symbol: String {
+        switch self {
+        case .pdf: "doc.text"
+        case .spreadsheets: "tablecells"
+        case .presentations: "rectangle.on.rectangle"
+        case .documents: "doc.richtext"
+        case .templateCreator: "doc.on.doc"
+        case .visualize: "chart.bar"
+        }
+    }
+
+    var setupKey: String {
+        switch self {
+        case .templateCreator, .visualize: "status.extensions.\(rawValue).setup"
+        default: "status.extensions.office.setup"
+        }
+    }
+}
+
 struct PickyHubPluginMetadata: Equatable {
     let category: PickyHubPluginCategory
     let provider: String
@@ -89,7 +109,11 @@ struct PickyHubPluginMetadata: Equatable {
     static let fallback = PickyHubPluginMetadata(category: .development, provider: "npm", systemImage: "puzzlepiece.extension", useCaseKeys: [])
 
     static func metadata(for plugin: PickyCuratedPlugin) -> PickyHubPluginMetadata {
-        byPluginID[plugin.id] ?? fallback
+        if let skill = PickyFileSkill(rawValue: plugin.id) {
+            return .init(category: .content, provider: "Picky", systemImage: skill.symbol,
+                         useCaseKeys: ["hub.plugins.useCase.\(skill.rawValue).1", "hub.plugins.useCase.\(skill.rawValue).2"])
+        }
+        return byPluginID[plugin.id] ?? fallback
     }
 }
 
@@ -463,7 +487,8 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
                 descriptionKey: "status.extensions.\(copy.key).description",
                 commandName: copy.command,
                 source: "bundled:\(row.id)",
-                resourceKind: row.kind == .skill ? .skill : .extension
+                resourceKind: row.kind == .skill ? .skill : .extension,
+                setupKey: PickyFileSkill(rawValue: row.name)?.setupKey
             )
             let installed = row.status == .installed || row.status == .outdated
             return PickyHubPluginItem(
@@ -486,6 +511,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
         case (.skill, "picky-device"): ("pickyDevice", "/skill:picky-device", true)
         case (.skill, "picky-chrome"): ("pickyChrome", "/skill:picky-chrome", true)
         case (.skill, "picky-ui-customise"): ("pickyUICustomise", "/skill:picky-ui-customise", true)
+        case (.skill, _) where PickyFileSkill(rawValue: name) != nil: (name, "/skill:\(name)", false)
         default: ("pickyCLI", "/skill:\(name)", false)
         }
     }

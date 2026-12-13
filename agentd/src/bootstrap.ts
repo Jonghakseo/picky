@@ -25,6 +25,7 @@ import type { PickyMemoryAccess } from "./runtime/picky-memory-extension.js";
 import { qualifyAsyncProviders } from "./runtime/qualified-async-providers.js";
 import { ConservativeMockTaskRouter } from "./task-router.js";
 import { createPickyAskUserQuestionTool } from "./runtime/ask-user-question-tool.js";
+import { createReportArtifactTool } from "./runtime/report-artifact-tool.js";
 import { createReadPickyUserGuideTool, readPickyUserGuide } from "./runtime/user-guide-tool.js";
 import { createMainConversationHistoryTool } from "./runtime/main-conversation-history-tool.js";
 import { createPickyMainCompactionExtension, summarizeMainSessionFile } from "./runtime/vcc/main-compaction.js";
@@ -1083,7 +1084,7 @@ function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, 
   return { runtime: createPiSdkRuntime({
     thinkingLevel: config.pickleThinkingLevel,
     modelPattern: config.pickleModelPattern,
-    customTools: [createPickyAskUserQuestionTool()],
+    customTools: [createPickyAskUserQuestionTool(), createReportArtifactTool()],
     // Even without a qualified capsule, Pickles must reject legacy async tools.
     // An empty allowlist keeps unrelated global extensions available.
     asyncProviderPaths: capsule?.paths ?? [],

@@ -2,6 +2,35 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "office-python",
+      "name": "Optional Office skill Python wheels",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        { "repo": "py-pdf/pypdf" },
+        { "repo": "jsvine/pdfplumber" },
+        { "repo": "pypdfium2-team/pypdfium2" },
+        { "repo": "python-openxml/python-docx" },
+        { "repo": "scanny/python-pptx" },
+        { "repo": "python-pillow/Pillow" },
+        { "repo": "lxml/lxml" },
+        { "repo": "pdfminer/pdfminer.six" }
+      ],
+      "version": null,
+      "pins": [
+        { "path": "pi-skills/picky-pdf/requirements.txt", "contains": "pypdf==7.3.1" },
+        { "path": "pi-skills/picky-documents/requirements.txt", "contains": "python-docx==1.2.0" },
+        { "path": "pi-skills/picky-presentations/requirements.txt", "contains": "python-pptx==1.0.2" },
+        { "path": "pi-skills/picky-spreadsheets/requirements.txt", "contains": "openpyxl==3.1.5" }
+      ],
+      "usedFor": "Local document parsing, rendering and authoring. Installed from PyPI on demand, not redistributed.",
+      "usedIn": ["scripts/office-run.py", "pi-skills/"],
+      "watchFor": ["Parser advisories and Python 3.11+ macOS wheel availability across all four requirements files, including ReportLab and openpyxl."],
+      "security": { "level": "high", "why": "Processes untrusted files with native PDF, image and XML libraries." },
+      "detectedBy": ["manual"]
+    },
+    {
       "id": "pi-sdk",
       "name": "Pi SDK and CLI (@earendil-works/pi-ai, pi-coding-agent, pi-tui)",
       "kind": "package",

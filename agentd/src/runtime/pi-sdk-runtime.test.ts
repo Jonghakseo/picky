@@ -13,6 +13,7 @@ import { SubagentRunUpdater } from "../application/subagent-run-updater.js";
 import * as localLog from "../local-log.js";
 import { PICKY_EXTERNAL_DELIVERY_PAUSE_QUERY_CHANNEL, PICKY_EXTERNAL_DELIVERY_PAUSE_STATE_CHANNEL, PiSdkRuntime, writeFilePathFromRawArgs } from "./pi-sdk-runtime.js";
 import { createPickyRuntimeContractExtension } from "./picky-runtime-contract-extension.js";
+import { createReportArtifactTool } from "./report-artifact-tool.js";
 import { modelScopeRevision } from "./pi-model-resolution.js";
 import { PI_MODEL_SCOPE_CONFLICT_CODE, PI_MODEL_SCOPE_CONFLICT_PREFIX, PiModelScopeConflictError } from "./model-scope-errors.js";
 import type { RuntimeEvent } from "./types.js";
@@ -831,6 +832,40 @@ describe("PiSdkRuntime", () => {
     expect(projected.at(-1)?.messages).toContainEqual(expect.objectContaining({ kind: "agent_text", text: "Reviewing worker output" }));
     complete("Review complete");
     await vi.waitFor(async () => expect(await store.loadReadOnly(session.id)).toMatchObject({ status: "completed", finalAnswer: "Review complete" }));
+  });
+
+  it("persists only the file explicitly reported by a script workflow without counting it as a Pickle edit", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-reported-artifact-"));
+    const fakeSession = new FakeSession();
+    const store = new SessionStore(dir);
+    const supervisor = new SessionSupervisor(makeRuntime(fakeSession), store);
+    await supervisor.load();
+    const session = await supervisor.createPickleFromHandoff({
+      id: "report-files", source: "text", capturedAt: new Date().toISOString(),
+      cwd: dir, transcript: "Compare quotes", screenshots: [], inkMarks: [], warnings: [],
+    }, { title: "Compare quotes", instructions: "Compare quotes" });
+    await vi.waitFor(() => expect(fakeSession.prompts).toHaveLength(1));
+    const report = createReportArtifactTool();
+    const output = join(dir, "견적 비교.md");
+    const scratch = join(dir, "scratch.md");
+    await writeFile(output, "Verified");
+    await writeFile(scratch, "Notes");
+    const execute = (path: string) => report.execute("publish", { path }, undefined, undefined, { cwd: dir } as never);
+    const end = (toolCallId: string, toolName: string, result: unknown, isError = false) =>
+      fakeSession.emit("event", { type: "tool_execution_end", toolCallId, toolName, result, isError });
+    const ignored = await execute(scratch);
+    end("shell", "bash", ignored);
+    end("failed", report.name, ignored, true);
+    const stale = await execute(scratch);
+    await rm(scratch);
+    end("gone", report.name, stale);
+    fakeSession.emit("event", { type: "tool_execution_start", toolCallId: "publish", toolName: report.name, args: { path: output } });
+    end("publish", report.name, await execute(output));
+    fakeSession.emit("event", { type: "agent_end", messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Done" }] }] });
+    await vi.waitFor(async () => expect(await store.loadReadOnly(session.id)).toMatchObject({
+      status: "completed", changedFiles: [],
+      artifacts: [{ kind: "file", title: "견적 비교.md", path: output }],
+    }));
   });
 
   it("signals assistant turn start only for a streaming response, not idle replay or a tool result", async () => {

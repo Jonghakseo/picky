@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, extname, resolve, sep } from "node:path";
+import { lstat, realpath } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import type { PickyArtifact } from "../protocol.js";
 
 export const FILE_ARTIFACT_EXTENSIONS = new Set([
@@ -64,6 +65,30 @@ export function isFileArtifactPath(path: string, temporaryDirectories: readonly 
   if (TEMPORARY_ARTIFACT_EXTENSIONS.has(extension)) return true;
   if (segments.some((segment) => TEMPORARY_DIRECTORY_SEGMENTS.has(segment))) return false;
   return !temporaryDirectories.some((directory) => isWithinDirectory(normalizedPath, directory));
+}
+
+/** Reporting an existing file makes it reachable from paired devices. Check both the requested location
+ * and the real target, so a link cannot turn an unrelated file into a deliverable. */
+export async function canReportArtifact(path: string, cwd?: string): Promise<boolean> {
+  if (!isAbsolute(path) || path !== resolve(path) || path.includes("\0") || !isFileArtifactPath(path)) return false;
+  const home = homedir();
+  // A Pickle opened at home or / should not implicitly make the whole tree available.
+  const roots = ["Documents", "Downloads", "Desktop"].map((name) => join(home, name));
+  if (cwd && isAbsolute(cwd) && resolve(cwd) !== home) roots.push(resolve(cwd));
+  const root = roots.find((candidate) => isWithinDirectory(path, candidate));
+  if (!root) return false;
+  try {
+    const file = await lstat(path);
+    if (!file.isFile() || file.nlink !== 1 || !(await lstat(root)).isDirectory()) return false;
+    const target = await realpath(path);
+    const base = await realpath(root);
+    // Allow macOS /var -> /private/var and Unicode normalization, not nested links.
+    const expected = join(base, path.slice(root.length));
+    return base !== dirname(base) && base !== home && isWithinDirectory(target, base)
+      && target.normalize() === expected.normalize() && isFileArtifactPath(target);
+  } catch {
+    return false;
+  }
 }
 
 function systemTemporaryDirectoryAliases(): string[] {

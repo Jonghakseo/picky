@@ -5,7 +5,7 @@
  * decides *what* a phone may see or do lives here so it is reachable from tests
  * without opening a socket.
  */
-import { AuditLog } from "./audit.js";
+import { AuditLog, type AuditAddress, type AuditEvent } from "./audit.js";
 import { DeviceStore } from "./device-store.js";
 import { DaemonPool } from "./daemon-pool.js";
 import { HubLink, type HubConfig, type HubHost, type HubHello, type HubMessengerChannel, type HubMessengerConfig, type HubOverlay } from "./hub-link.js";
@@ -14,6 +14,7 @@ import { PublicAddress } from "./public-address.js";
 import { mainRequestWithoutApp } from "./main-requests.js";
 import { IngressReader } from "./ingress.js";
 import { LockoutTracker } from "./lockout.js";
+import { CLOSE_REMOTE_LOCKED, REMOTE_LOCK_FEATURE, RemoteLockStore, type RemoteLockActor } from "./remote-lock.js";
 import { MainConversation } from "./main-conversation.js";
 import { PairingSession } from "./pairing.js";
 import { PairingApprovals, type PairingApprovalEnd, type PairingApprovalRequest } from "./pairing-approval.js";
@@ -82,7 +83,10 @@ export const MAC_PRESENCE_TIMEOUT_MS = 1_000;
 export const MAC_PRESENCE_CACHE_MS = 5_000;
 
 /** What this gateway offers beyond the first protocol (`welcome.features`). */
-export const GATEWAY_FEATURES: readonly RemoteGatewayFeature[] = ["main.new", "alarms", "push.mute", "diagnostics", "toolHistory", "inbox.add"];
+export const GATEWAY_FEATURES: readonly RemoteGatewayFeature[] = ["main.new", "alarms", "push.mute", "diagnostics", "toolHistory", "inbox.add", "remoteLock"];
+
+/** How a lock request ended: `already` locked, `unavailable` while an app that cannot turn it back on is connected, `webOff`. */
+export type RemoteLockOutcome = "locked" | "already" | "unavailable" | "webOff";
 
 export interface ClientHandle {
   readonly deviceId: string;
@@ -134,6 +138,8 @@ export class GatewayCore {
   /** The port the gateway actually listens on (the config may say 0 for "any"). Set by the server. */
   boundPort = 0;
   readonly audit: AuditLog;
+  /** The phone and web channel's emergency lock (`remote-lock.ts`). */
+  readonly remoteLock: RemoteLockStore;
   readonly uploads: UploadStore;
   readonly push: PushService;
   readonly hub: HubLink;
@@ -206,12 +212,14 @@ export class GatewayCore {
     this.ingress = IngressReader.forAppSupport(this.config.appSupportDir);
     this.notificationChannel = NotificationChannelReader.forAppSupport(this.config.appSupportDir);
     this.audit = new AuditLog(this.config.dataDir);
+    this.remoteLock = new RemoteLockStore(this.config.dataDir);
     this.uploads = new UploadStore(this.config.dataDir);
     this.webBundle = new WebBundleInfo(this.config.webRoot);
     this.push = new PushService({
       dataDir: this.config.dataDir,
       devices: this.devices,
       ...(options.pushFetch ? { fetchImpl: options.pushFetch } : {}),
+      paused: () => this.remoteLock.locked,
     });
     this.main = new MainConversation({
       onMessage: (message) => {
@@ -249,6 +257,8 @@ export class GatewayCore {
       dataDir: this.config.dataDir,
       audit: this.audit,
       hubConnected: () => this.mainReachable(),
+      remoteLocked: () => this.remoteLock.locked,
+      lockRemote: (channel, userId) => this.lockRemote({ kind: "messenger", channel, userId }),
       hostConnected: () => this.daemons.host() !== undefined,
       hubRequest: (deviceId, request) => this.mainRequest(deviceId, request),
       pendingMainQuestion: () => this.main.pendingQuestionRequest,
@@ -272,6 +282,8 @@ export class GatewayCore {
   }
 
   async start(): Promise<void> {
+    // First: a locked channel must not let a request through while the rest loads.
+    await this.remoteLock.load();
     await this.devices.load();
     await this.push.init();
     await this.publicAddress.start();
@@ -701,7 +713,8 @@ export class GatewayCore {
   /* Commands                                                         */
   /* --------------------------------------------------------------- */
 
-  commandContext(): CommandContext {
+  /** `address`: where the device's connection came from, which its audit lines carry. */
+  commandContext(address?: AuditAddress): CommandContext {
     return {
       hubConnected: this.mainReachable(),
       roomsReachable: this.roomsReachable(),
@@ -735,7 +748,7 @@ export class GatewayCore {
         if (!host) return Promise.reject(new RepositoryClientError("macOffline", "Picky on the Mac is not reachable right now."));
         return runRepositoryRemote(host, cwd, action);
       },
-      audit: this.audit,
+      audit: address ? this.audit.forAddress(address) : this.audit,
       // What Telegram's `/new` waits for, its own channel's work included (a voice memo still being transcribed would land in the new conversation).
       mainConversationBusy: () => this.main.busy || this.main.hasPendingQuestion || this.messenger.workUnderWay(),
       setRoomMuted: (deviceId: string, roomId: string, muted: boolean) => this.setRoomMuted(deviceId, roomId, muted),
@@ -793,10 +806,83 @@ export class GatewayCore {
     }
   }
 
+  /** A socket of this device opened: its last address, and an audit line when the address is new for it. */
+  async deviceConnected(deviceId: string, address: AuditAddress): Promise<void> {
+    const isNew = await this.devices.noteAddress(deviceId, address.ip, address.ingress).catch(() => false);
+    const device = this.devices.get(deviceId);
+    if (isNew && device) this.audit.record({ action: "device.newAddress", deviceId, deviceName: device.name, ip: address.ip, ...(address.ingress ? { ingress: address.ingress } : {}) });
+  }
+
   publishDevices(): void {
     if (!this.hub.connected) return;
     const online = new Set([...this.clients].map((client) => client.deviceId));
     this.hub.send({ type: "gateway.devices", devices: this.devices.hubDevices(online) });
+  }
+
+  /* --------------------------------------------------------------- */
+  /* Emergency lock (remote-lock.ts)                                  */
+  /* --------------------------------------------------------------- */
+
+  /**
+   * Locks the phone and web channel for everyone: every device's sockets close (`CLOSE_REMOTE_LOCKED`), `/api` answers
+   * `remoteLocked`, pairing stops, and pushes stop after one notice to the other devices. Devices stay paired. Refused while
+   * an app that cannot turn it back on is connected (it said `hello` without `remoteLock`): a lock nobody can lift must not
+   * happen. With no app connected it locks; the next app is this gateway's own build or newer.
+   */
+  async lockRemote(by: RemoteLockActor): Promise<RemoteLockOutcome> {
+    const who = lockAuditFields(by);
+    if (!this.config.webEnabled) {
+      this.audit.record({ ...who, refused: "webOff" });
+      return "webOff";
+    }
+    if (this.remoteLock.locked) return "already";
+    if (this.hub.hello && !this.hub.supports(REMOTE_LOCK_FEATURE)) {
+      this.audit.record({ ...who, refused: "unavailable" });
+      return "unavailable";
+    }
+    if (!(await this.remoteLock.lock(by).catch((error: unknown) => {
+      // The lock holds in memory; only a restart before the next write could lift it.
+      logGateway("remote lock write failed", { error: errorMessage(error) });
+      return true;
+    }))) return "already";
+    this.audit.record(who);
+    // A code on the Mac's screen, or a request waiting there, ends: a locked channel takes no new device.
+    const codeShowing = this.pairing.isActive();
+    this.pairingApprovals.cancel();
+    this.pairing.cancel();
+    if (codeShowing) this.hub.send({ type: "gateway.pairing.ended", reason: "cancelled" });
+    const locker = by.kind === "device" ? by.deviceId : undefined;
+    const others = this.devices.list().filter((device) => device.pushSubscriptions.length > 0 && device.id !== locker).map((device) => device.id);
+    if (others.length > 0) this.sendPush(others, { kind: "remoteLocked", badge: badgeCount([...this.lastRoomStates.values()]) });
+    if (by.kind !== "messenger") this.messenger.notifyRemoteLocked();
+    for (const client of [...this.clients]) {
+      client.send({ type: "remoteLocked" });
+      client.close(CLOSE_REMOTE_LOCKED, "remote access locked");
+    }
+    this.publishRemoteLock();
+    return "locked";
+  }
+
+  /** "Turn back on" from the Mac (`hub.remoteLock.release`): the only way back, and devices carry on with their cookies. */
+  async releaseRemoteLock(): Promise<void> {
+    const released = await this.remoteLock.release().catch((error: unknown) => {
+      logGateway("remote lock release write failed", { error: errorMessage(error) });
+      return true;
+    });
+    if (released) this.audit.record({ action: "remote.unlock", by: "hub" });
+    this.publishRemoteLock();
+  }
+
+  publishRemoteLock(): void {
+    if (!this.hub.connected) return;
+    const { locked, lockedAt, by, unreadable } = this.remoteLock.state;
+    this.hub.send({
+      type: "gateway.remoteLock",
+      locked,
+      ...(locked && lockedAt ? { lockedAt } : {}),
+      ...(locked && by ? { by: by.kind === "device" ? by : { kind: "messenger", channel: "telegram" } } : {}),
+      ...(locked && unreadable ? { unreadable } : {}),
+    });
   }
 
   /* --------------------------------------------------------------- */
@@ -810,7 +896,7 @@ export class GatewayCore {
     ip: string,
     how: { via: "macApproval" | "trustedNetwork" | "notAsked"; browser: string; ingress?: string },
   ): Promise<{ device: { id: string; name: string }; token: string }> {
-    const { device, token } = await this.devices.add(name, { local });
+    const { device, token } = await this.devices.add(name, { local, ip });
     this.audit.record({ action: "pair.success", ip, deviceId: device.id, deviceName: device.name, ...how });
     this.hub.send({ type: "gateway.pairing.ended", reason: "paired", deviceName: device.name });
     this.publishDevices();
@@ -844,6 +930,7 @@ export class GatewayCore {
         logGateway("hub connected", { appVersion: hello.appVersion });
         this.broadcast({ type: "mac", mac: this.macState() });
         this.publishDevices();
+        this.publishRemoteLock();
         this.messenger.publishAll();
       },
       onHost: (host: HubHost) => {
@@ -863,6 +950,12 @@ export class GatewayCore {
         if (projectedTitle !== undefined && projectedTitle !== this.mainRoomTitle()) this.scheduleRoomRebuild();
       },
       onPairingStart: () => {
+        // A locked channel takes no new device: the Mac turns it back on first.
+        if (this.remoteLock.locked) {
+          this.hub.send({ type: "gateway.pairing.ended", reason: "cancelled" });
+          this.publishRemoteLock();
+          return;
+        }
         // A new code replaces whatever was waiting for the Mac: one request at a time, from the code on screen.
         this.pairingApprovals.cancel();
         const code = this.pairing.start();
@@ -891,6 +984,7 @@ export class GatewayCore {
         this.hub.send({ type: "gateway.localOpen", url: `http://${GATEWAY_LOOPBACK_HOST}:${this.boundPort}/api/local-open?token=${token}` });
       },
       onRevoke: (deviceId: string) => void this.revokeDevice(deviceId, "hub"),
+      onRemoteLockRelease: () => void this.releaseRemoteLock(),
       onRename: (deviceId: string, name: string) => void this.devices.rename(deviceId, name).then(() => this.publishDevices()),
       onMessengerConfig: (config: HubMessengerConfig) => {
         void this.messenger.configure(config.channel, {
@@ -1051,6 +1145,12 @@ export class GatewayCore {
 /** The hub may send `ws://127.0.0.1:17630/`; the link compares exact urls. */
 function normalizeHostUrl(url: string): string {
   return url.replace(/\/$/, "");
+}
+
+function lockAuditFields(by: RemoteLockActor): Extract<AuditEvent, { action: "remote.lock" }> {
+  return by.kind === "device"
+    ? { action: "remote.lock", by: "device", deviceId: by.deviceId, deviceName: by.deviceName, ip: by.ip, ...(by.ingress ? { ingress: by.ingress } : {}) }
+    : { action: "remote.lock", by: "messenger", channel: by.channel, userId: by.userId };
 }
 
 function approvalAuditFields(request: PairingApprovalRequest): { requestId: string; ip: string; ingress?: string; browser: string; deviceName: string } {

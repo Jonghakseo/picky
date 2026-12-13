@@ -103,8 +103,12 @@ private final class FakeHubTransport: PickyRemoteHubTransport {
 private final class FakePairingAttention: PickyRemotePairingAttending {
     private(set) var arrived: [String] = []
     private(set) var settledCount = 0
+    private(set) var locks: [PickyRemoteLockStatus] = []
+    private(set) var liftedCount = 0
     func requestArrived(_ request: PickyRemotePairingApprovalRequest) { arrived.append(request.requestId) }
     func requestSettled() { settledCount += 1 }
+    func remoteLocked(_ status: PickyRemoteLockStatus) { locks.append(status) }
+    func remoteLockLifted() { liftedCount += 1 }
 }
 
 private final class FakeGateway: PickyRemoteGatewayControlling {
@@ -1431,7 +1435,82 @@ struct PickyRemoteAccessControllerTests {
             Issue.record("no hello was sent first")
             return
         }
-        #expect(features == [PickyRemoteHubFeature.pairingApproval])
+        #expect(features == [PickyRemoteHubFeature.pairingApproval, PickyRemoteHubFeature.remoteLock])
+    }
+
+    private static let lockedFromFold = PickyRemoteLockStatus(
+        locked: true,
+        lockedAt: Date(timeIntervalSince1970: 1_797_000_000),
+        by: .device(id: "d1", name: "Galaxy Z Fold", ingress: .tailscale, ip: "100.101.4.22")
+    )
+
+    /// Locked while the app was open and had seen it unlocked: the page shows it and the Dock and a banner say so. The state
+    /// found on connecting only marks the page (the Hub's remote access row), and turning it back on goes to the gateway once.
+    @Test func aLockIsShownAndTurnedBackOnFromTheMac() {
+        let harness = Harness()
+        let controller = make(harness)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        harness.transport.onMessage?(.remoteLock(PickyRemoteLockStatus(locked: false)))
+        #expect(!controller.lockState.isLocked)
+
+        harness.transport.onMessage?(.remoteLock(Self.lockedFromFold))
+        #expect(controller.lockState.status == Self.lockedFromFold)
+        #expect(harness.attention.locks == [Self.lockedFromFold])
+        #expect(PickyHubRemotePairingAvailability.resolve(
+            isRunning: controller.isRunning, isHubConnected: controller.isHubConnected, isLocked: controller.lockState.isLocked,
+            entrance: .cloudflare, publicURL: "https://picky.example.com"
+        ) == .locked)
+
+        controller.releaseRemoteLock()
+        #expect(harness.transport.sent.last == .remoteLockRelease)
+        harness.transport.onMessage?(.remoteLock(PickyRemoteLockStatus(locked: false)))
+        #expect(!controller.lockState.isLocked)
+        #expect(harness.attention.liftedCount == 1)
+        controller.releaseRemoteLock()
+        #expect(harness.transport.sent.filter { $0 == .remoteLockRelease }.count == 1)
+    }
+
+    /// Opening the app to a lock that happened while it was closed marks the page without a banner; a dropped gateway
+    /// takes the mark away until the next one says, so no "Turn back on" goes nowhere.
+    @Test func aLockFoundOnConnectingOnlyMarksThePage() {
+        let harness = Harness()
+        let controller = make(harness)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        harness.transport.onMessage?(.remoteLock(Self.lockedFromFold))
+        #expect(controller.lockState.isLocked)
+        #expect(harness.attention.locks.isEmpty)
+        harness.transport.simulateDisconnected()
+        #expect(!controller.lockState.isLocked)
+        controller.releaseRemoteLock()
+        #expect(!harness.transport.sent.contains(.remoteLockRelease))
+    }
+
+    /// A code or a request on the pairing sheet ends with the lock: the gateway takes no new device while it lasts.
+    @Test func aLockEndsThePairingOnTheSheet() {
+        let harness = Harness()
+        let controller = make(harness)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        showCode(harness, controller)
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest()))
+        harness.transport.onMessage?(.remoteLock(Self.lockedFromFold))
+        #expect(controller.pairing == .ended(reason: .cancelled, deviceName: nil))
+        #expect(harness.attention.settledCount > 0)
+    }
+
+    /// Who, when and from where, in one line; a file the gateway could not read says so instead of guessing.
+    @Test func theLockCardSaysWhoLockedItAndFromWhere() {
+        let locale = Locale(identifier: "en_US")
+        let now = Date(timeIntervalSince1970: 1_797_000_600)
+        let detail = PickyRemoteLockPresentation.detail(Self.lockedFromFold, locale: locale, now: now)
+        #expect(detail.contains("Galaxy Z Fold"))
+        #expect(detail.contains("100.101.4.22"))
+        #expect(detail.contains("Tailscale"))
+        let telegram = PickyRemoteLockPresentation.detail(PickyRemoteLockStatus(locked: true, lockedAt: now, by: .messenger(channel: "telegram")), locale: locale, now: now)
+        #expect(telegram.contains("Telegram"))
+        #expect(PickyRemoteLockPresentation.detail(PickyRemoteLockStatus(locked: true, unreadable: true), locale: locale) == L10n.t("settings.remote.lock.detailsUnknown"))
     }
 
     /// The request shows where the code was, tells the user if the Hub is not in front, and Connect goes to the gateway once.

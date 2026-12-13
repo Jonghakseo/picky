@@ -15,13 +15,14 @@ import "./styles/splash.css";
 import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry } from "./app/app-update";
 import { startAppBadge } from "./app/app-badge";
 import { phoneDiagnostics } from "./app/diagnostics";
-import { GatewayTransport } from "./app/gateway-transport";
+import { GatewayTransport, RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "./app/gateway-transport";
 import { resolveLocale, setLocale } from "./app/i18n";
 import { askMe, type MeAnswer } from "./app/me-answer";
 import { openOfflineCache } from "./app/offline-cache";
 import { lockedUntilMs } from "./app/pairing";
 import { OfflineCopy } from "./app/offline-copy";
 import { currentPlatform } from "./app/platform";
+import { rememberedRemoteLock } from "./app/remote-lock";
 import { dismissSplashWhen, showSplashStatus } from "./app/splash";
 import { AppStore } from "./app/store";
 import type { Transport } from "./app/transport";
@@ -71,7 +72,9 @@ async function boot(): Promise<void> {
     store.pairing.value = scenarios.scenarioPairing(scenario);
     store.pairLockedUntil.value = scenarios.scenarioPairLockedUntil(scenario, Date.now());
     store.deviceOnline.value = scenarios.scenarioDeviceOnline(scenario);
-    if (store.pairing.value === "paired") store.start();
+    store.remoteLocked.value = scenarios.scenarioRemoteLocked(scenario);
+    // A locked gateway welcomes nobody: the demo's lock screen waits for `control.unlockRemote`.
+    if (store.pairing.value === "paired" && !store.remoteLocked.value) store.start();
     mount(store);
     // Screenshots capture the screen right away; `&splash=1` keeps the splash up for review.
     if (params.get("splash") !== "1") document.getElementById("splash")?.remove();
@@ -82,8 +85,15 @@ async function boot(): Promise<void> {
     locale,
     isVisible: () => document.visibilityState === "visible",
     onRevoked: () => store.markRevoked(),
+    onRemoteLocked: () => store.markRemoteLocked(),
   });
   const store = new AppStore(transport);
+  // Locked when this phone last heard: the lock screen, not the saved copy, until the gateway says otherwise.
+  store.remoteLocked.value = rememberedRemoteLock();
+  let lockTimer: ReturnType<typeof setTimeout> | undefined;
+  let lockDelay = RECONNECT_MIN_MS;
+  /** Set once the launch's own `/api/me` answer was applied; asking again while locked waits for it. */
+  let lockWatch = false;
   startAppBadge(store);
   const cache = openOfflineCache();
   const offline = cache ? new OfflineCopy(store, cache) : undefined;
@@ -103,6 +113,7 @@ async function boot(): Promise<void> {
     transport.send({ type: "visibility", visible });
     // Checks a socket held from before too: one that died in the background still looks open.
     if (visible) transport.reconnectNow();
+    if (visible && lockWatch && store.remoteLocked.value) askWhileLocked(true);
     else offline?.flush();
     updater?.check();
   });
@@ -128,6 +139,9 @@ async function boot(): Promise<void> {
       if (afterLockout && store.pairing.value !== "unpaired") return;
       store.pairing.value = me.paired ? "paired" : "unpaired";
       if (me.paired) store.start();
+    } else if (result.kind === "remoteLocked") {
+      // Every device is locked out until the Mac turns it back on: the lock screen, asked again below.
+      store.markRemoteLocked();
     } else if (result.kind === "locked") {
       // The gateway's lockout answers every request from this address with 429, so it is
       // not "unreachable": reconnecting would only fail again. Show the pairing screen with
@@ -151,7 +165,35 @@ async function boot(): Promise<void> {
       store.start();
     }
   };
+  /**
+   * While locked, `/api/me` is asked again on the socket's reconnect schedule (0.5 s doubling to 15 s), at once when the
+   * app comes back to the foreground. The first answer that is not "locked" goes through `apply` and the app carries on.
+   */
+  function askWhileLocked(now = false): void {
+    clearTimeout(lockTimer);
+    if (now) lockDelay = RECONNECT_MIN_MS;
+    lockTimer = setTimeout(() => {
+      void askMe(transport).then(async (next) => {
+        if (!store.remoteLocked.value) return;
+        if (next.kind === "me") {
+          // A socket a launch with no answer kept retrying is replaced by the one `apply` starts.
+          store.stop();
+          store.clearRemoteLock();
+          lockDelay = RECONNECT_MIN_MS;
+          await apply(next);
+          return;
+        }
+        lockDelay = Math.min(lockDelay * 2, RECONNECT_MAX_MS);
+        askWhileLocked();
+      });
+    }, now ? 0 : lockDelay);
+  }
+
   await apply(await answer);
+  lockWatch = true;
+  effect(() => {
+    if (store.remoteLocked.value) askWhileLocked();
+  });
 
   void navigator.serviceWorker?.register("/sw.js", { scope: "/" }).catch(() => {
     // No service worker means no offline shell and no push; everything else works.

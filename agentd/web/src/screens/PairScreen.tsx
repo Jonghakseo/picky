@@ -21,11 +21,11 @@ import "./pair-approval-strings";
 
 /** Written out so the build's key scanner sees every string the screen can show. */
 const PAIR_ERROR_KEY = {
-  invalid: "remote.pair.error.invalid",
-  expired: "remote.pair.error.expired",
-  exhausted: "remote.pair.error.exhausted",
-  macOffline: "remote.pair.error.macOffline",
-  failed: "remote.pair.error.failed",
+  invalid: "pair.error.invalid",
+  expired: "pair.error.expired",
+  exhausted: "pair.error.exhausted",
+  macOffline: "pair.error.macOffline",
+  failed: "pair.error.failed",
   taken: "pairApproval.codeTaken",
 } as const;
 
@@ -146,7 +146,7 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
   const locked = lockMinutes > 0;
   // Fixed per lockout: what a screen reader hears once when the notice appears.
   const lockAnnouncement = useMemo(
-    () => (lockedUntil === undefined ? "" : t("remote.pair.error.locked", lockMinutesLeft(lockedUntil, Date.now()))),
+    () => (lockedUntil === undefined ? "" : t("pair.error.locked", lockMinutesLeft(lockedUntil, Date.now()))),
     [lockedUntil],
   );
 
@@ -200,7 +200,7 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
       },
       onFailure: (failure) => {
         scanning.value = false;
-        error.value = t(failure === "denied" ? "remote.pair.camera.denied" : "remote.pair.camera.unavailable");
+        error.value = t(failure === "denied" ? "pair.camera.denied" : "pair.camera.unavailable");
       },
     });
   }
@@ -244,8 +244,8 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
           <span class="page-brand">
             <PickyMark class="avatar-glyph" />
           </span>
-          <h1 class="page-title">{t("remote.pair.title")}</h1>
-          <p class="page-body">{t("remote.pair.body")}</p>
+          <h1 class="page-title">{t("pair.title")}</h1>
+          <p class="page-body">{t("pair.body")}</p>
 
           {/* Mounted but hidden while idle: the scanner needs the <video> element
               the moment the button is pressed, before the next render. */}
@@ -256,7 +256,7 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
 
           <div class="field-group">
             <label class="field-label" for="pair-code">
-              {t("remote.pair.code.label")}
+              {t("pair.code.label")}
             </label>
             <input
               ref={codeField}
@@ -278,7 +278,7 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
 
           <div class="field-group">
             <label class="field-label" for="pair-name">
-              {t("remote.pair.deviceName.label")}
+              {t("pair.deviceName.label")}
             </label>
             <input
               id="pair-name"
@@ -297,13 +297,13 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
           {locked && (
             <div class="notice error">
               <span class="sr-only" role="alert">{lockAnnouncement}</span>
-              <span aria-hidden="true">{t("remote.pair.error.locked", lockMinutes)}</span>
+              <span aria-hidden="true">{t("pair.error.locked", lockMinutes)}</span>
             </div>
           )}
           {error.value && <div class="notice error" role="alert">{error.value}</div>}
 
           <button class="primary-button" type="button" disabled={busy.value || !isCompletePairingCode(code.value)} onClick={() => void submit(code.value)}>
-            {t(busy.value ? "remote.pair.connecting" : "remote.pair.submit")}
+            {t(busy.value ? "pair.connecting" : "pair.submit")}
           </button>
 
           {/* Secondary on purpose: most people type the code. A Home Screen app
@@ -311,7 +311,7 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
               camera opens Safari instead; scanning in here pairs this app. */}
           <button class="secondary-button" type="button" onClick={() => void toggleScanner()}>
             <CameraIcon size={16} />
-            {t(scanning.value ? "remote.pair.scan.stop" : "remote.pair.scan.start")}
+            {t(scanning.value ? "pair.scan.stop" : "pair.scan.start")}
           </button>
         </div>
       </div>

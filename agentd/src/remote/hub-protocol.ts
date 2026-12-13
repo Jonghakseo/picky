@@ -70,7 +70,9 @@ const HubEventSchema = z.discriminatedUnion("type", [
     /**
      * What this app can do beyond its protocol version, so a gateway and an app from different builds (an update's
      * handover, docs/host-version-handover.md) use only what both know. `pairingApproval`: the app shows a pairing
-     * request and answers it with `hub.pairing.decision`. Absent from an app that predates it.
+     * request and answers it with `hub.pairing.decision`. `remoteLock`: the app shows a locked phone and web channel and
+     * turns it back on with `hub.remoteLock.release`; while an app without it is connected, the gateway refuses to lock,
+     * since nobody could turn it back on. Absent from an app that predates it.
      */
     features: z.array(z.string().max(60)).max(20).optional(),
   }),
@@ -155,6 +157,11 @@ const HubEventSchema = z.discriminatedUnion("type", [
    * presses Start becomes the owner. The gateway answers with `gateway.messenger.ownerLink`.
    */
   z.object({ type: z.literal("hub.messenger.ownerLink"), channel: MessengerChannelIdSchema }),
+  /**
+   * "Turn back on" for a phone and web channel a device or the messenger owner locked (`gateway.remoteLock`). Only the Mac
+   * can send it: nothing a phone or a messenger sends reaches it. The gateway answers with `gateway.remoteLock`.
+   */
+  z.object({ type: z.literal("hub.remoteLock.release") }),
 ]);
 
 export const HubToGatewayMessageSchema = z.union([HubEventSchema, HubResponseSchema]);
@@ -219,7 +226,15 @@ export interface HubDevice {
   pushEnabled: boolean;
   /** Paired from a browser on this Mac (loopback, no tunnel in between). */
   local?: boolean;
+  /** Where its last connection came from: the client address and the entrance. Absent before it connected once. */
+  lastIp?: string;
+  lastIngress?: "local" | "tailscale" | "cloudflare";
 }
+
+/** Who locked the phone and web channel: a paired device (its name, entrance and address then) or a messenger's owner. */
+export type HubRemoteLockActor =
+  | { kind: "device"; deviceId: string; deviceName: string; ingress?: "local" | "tailscale" | "cloudflare"; ip: string }
+  | { kind: "messenger"; channel: MessengerChannelIdWire };
 
 export type MessengerChannelState =
   | "off"
@@ -304,4 +319,10 @@ export type GatewayToHubMessage =
   | { type: "gateway.messenger.status"; status: MessengerChannelStatus }
   | { type: "gateway.messenger.approval"; channel: MessengerChannelIdWire; result: MessengerApprovalResult }
   /** The answer to `hub.messenger.ownerLink`. */
-  | ({ type: "gateway.messenger.ownerLink"; channel: MessengerChannelIdWire } & MessengerOwnerLinkAnswer);
+  | ({ type: "gateway.messenger.ownerLink"; channel: MessengerChannelIdWire } & MessengerOwnerLinkAnswer)
+  /**
+   * Whether the phone and web channel is locked, after `hub.hello` and on every change. `lockedAt` and `by` are absent when the
+   * state file could not be read (`unreadable`); it still counts as locked until the Mac turns it back on. An app that does not
+   * know this message ignores it.
+   */
+  | { type: "gateway.remoteLock"; locked: boolean; lockedAt?: string; by?: HubRemoteLockActor; unreadable?: true };

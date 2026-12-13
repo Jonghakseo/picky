@@ -48,6 +48,8 @@ interface Harness {
   hubAnswer: { value: ((request: HubRequest) => Promise<unknown>) | undefined };
   /** What `hostConnected` answers (the gateway's Host link). */
   hostConnected: { value: boolean };
+  /** The phone and web channel's lock as the gateway would hold it, and who asked to lock it. */
+  lock: { locked: boolean; outcome?: "unavailable" | "webOff"; requestedBy: string[] };
 }
 
 const harnesses: Harness[] = [];
@@ -76,6 +78,7 @@ async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram
   const connected = { value: true };
   const hubAnswer: Harness["hubAnswer"] = { value: undefined };
   const hostConnected = { value: true };
+  const lock: Harness["lock"] = { locked: false, requestedBy: [] };
   telegram.now = () => clock.now;
   const audit = new AuditLog(dataDir);
   const service = new MessengerService({
@@ -83,6 +86,14 @@ async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram
     audit,
     hubConnected: () => connected.value,
     hostConnected: () => hostConnected.value,
+    remoteLocked: () => lock.locked,
+    lockRemote: async (_channel, userId) => {
+      lock.requestedBy.push(userId);
+      if (lock.outcome) return lock.outcome;
+      if (lock.locked) return "already";
+      lock.locked = true;
+      return "locked";
+    },
     hubRequest: async (_deviceId, request) => {
       hubRequests.push(request);
       if (request.type === "main.answer" && answerGate.value) await answerGate.value;
@@ -104,7 +115,7 @@ async function startHarness(options: { dataDir?: string; telegram?: FakeTelegram
     timing: { idleGraceMs: 60, queueRecheckMs: 30, typingRefreshMs: 10_000, dispatchSettleMs: 20, runningQuietLimitMs: 10_000, ...options.timing },
   });
   await service.start();
-  const harness: Harness = { telegram, service, hubRequests, statuses, dataDir, audit, clock, presence, rooms, pendingQuestion, hubFailure, answerGate, settledCount, connected, hubAnswer, hostConnected };
+  const harness: Harness = { telegram, service, hubRequests, statuses, dataDir, audit, clock, presence, rooms, pendingQuestion, hubFailure, answerGate, settledCount, connected, hubAnswer, hostConnected, lock };
   harnesses.push(harness);
   if (options.enable !== false) {
     await service.configure("telegram", {
@@ -1333,7 +1344,7 @@ describe("/new", () => {
     await until(() => harness.telegram.calls.filter((call) => call.method === "setMyCommands").length === 2, "menus set");
     const menus = harness.telegram.calls.filter((call) => call.method === "setMyCommands").map((call) => call.params);
     expect(menus.map((menu) => menu.language_code)).toEqual([undefined, "ko"]);
-    for (const menu of menus) expect((menu.commands as Array<{ command: string }>).map((command) => command.command)).toEqual(["start", "new", "status", "stop", "help"]);
+    for (const menu of menus) expect((menu.commands as Array<{ command: string }>).map((command) => command.command)).toEqual(["start", "new", "status", "stop", "lock", "help"]);
     expect(JSON.stringify(menus)).toContain("새 대화 시작하기");
   });
 
@@ -1596,5 +1607,71 @@ describe("the Telegram adapter's connection", () => {
     await until(() => run.received.length === 2, "the next message");
     expect(run.received.map((event) => (event.kind === "message" ? event.text : undefined))).toEqual(["저장 실패 뒤에도", "다음 메시지"]);
     expect(run.connections.at(-1)?.state).toBe("connected");
+  });
+});
+
+describe("/lock", () => {
+  function lockButton(harness: Harness, label: string): { messageId: number; data: string } {
+    const call = [...harness.telegram.calls].reverse().find((candidate) => candidate.method === "sendMessage" && candidate.params.reply_markup);
+    const buttons = (call?.params.reply_markup as { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> } | undefined)?.inline_keyboard.flat() ?? [];
+    return { messageId: call?.sentMessageId ?? 0, data: buttons.find((button) => button.text === label)?.callback_data ?? "" };
+  }
+
+  it("locks the phone and web channel only after the owner presses Lock, and says only the Mac turns it back on", async () => {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    harness.telegram.message(OWNER, "/lock");
+    await until(() => sentTexts(harness).some((text) => text.startsWith("폰과 웹의 원격 접속을 모두 잠글까요?")), "confirmation");
+    expect(harness.lock.requestedBy).toEqual([]);
+
+    const lock = lockButton(harness, "잠그기");
+    harness.telegram.press(OWNER, lock.messageId, lock.data);
+    await until(() => harness.lock.locked, "locked");
+    expect(harness.lock.requestedBy).toEqual([String(OWNER.id)]);
+    await until(() => sentTexts(harness).some((text) => text.startsWith("폰과 웹의 원격 접속을 잠갔어요")), "locked line");
+    expect(sentTexts(harness).find((text) => text.startsWith("폰과 웹의 원격 접속을 잠갔어요"))).toContain("Mac의 Picky Hub > 원격 접속에서만");
+
+    // The same button again is spent; Telegram keeps working and can only say where to turn it back on.
+    harness.telegram.press(OWNER, lock.messageId, lock.data);
+    await until(() => sentTexts(harness).some((text) => text.startsWith("지난 확인이에요")), "stale press");
+    harness.telegram.message(OWNER, "/unlock");
+    await until(() => sentTexts(harness).some((text) => text.startsWith("다시 켜기는 Mac의 Picky Hub")), "unlock answer");
+    expect(harness.lock.locked).toBe(true);
+    harness.telegram.message(OWNER, "/status");
+    await until(() => sentTexts(harness).some((text) => text.includes("폰·웹 원격 접속: 잠김")), "status shows the lock");
+    harness.telegram.message(OWNER, "Mac에 메모 남겨 줘");
+    await until(() => mainSends(harness).length === 1, "Telegram still reaches the Mac");
+    expect(harness.lock.requestedBy).toEqual([String(OWNER.id)]);
+  });
+
+  it("does nothing on Cancel, and a stranger's /lock never offers a button", async () => {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    harness.telegram.message(OWNER, "/lock");
+    await until(() => sentTexts(harness).some((text) => text.startsWith("폰과 웹의 원격 접속을 모두 잠글까요?")), "confirmation");
+    const cancel = lockButton(harness, "취소");
+    harness.telegram.press(OWNER, cancel.messageId, cancel.data);
+    await until(() => sentTexts(harness).includes("잠그지 않았어요."), "cancelled");
+    expect(harness.lock.requestedBy).toEqual([]);
+
+    harness.telegram.message(STRANGER, "/lock");
+    await sleep(50);
+    expect(harness.telegram.sent(STRANGER.id).some((message) => message.buttons !== undefined)).toBe(false);
+    expect(harness.lock.requestedBy).toEqual([]);
+  });
+
+  it("tells the owner when a phone locked it, and why it could not lock while an older Mac app is connected", async () => {
+    const harness = await startHarness();
+    await pairOwner(harness);
+    harness.service.notifyRemoteLocked();
+    await until(() => sentTexts(harness).some((text) => text.startsWith("🔒 폰과 웹의 원격 접속이 잠겼어요")), "told");
+
+    harness.lock.outcome = "unavailable";
+    harness.telegram.message(OWNER, "/lock");
+    await until(() => sentTexts(harness).some((text) => text.startsWith("폰과 웹의 원격 접속을 모두 잠글까요?")), "confirmation");
+    const lock = lockButton(harness, "잠그기");
+    harness.telegram.press(OWNER, lock.messageId, lock.data);
+    await until(() => sentTexts(harness).some((text) => text.startsWith("Mac의 Picky가 이 기능보다 오래된 버전")), "unavailable line");
+    expect(harness.lock.locked).toBe(false);
   });
 });

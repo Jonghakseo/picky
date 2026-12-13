@@ -16,6 +16,7 @@ import {
   type RemoteServerMessage,
 } from "../remote/protocol.js";
 import { executeCommand, executeQuery, RemoteCommandError } from "./command-executor.js";
+import type { AuditAddress } from "./audit.js";
 import { GATEWAY_FEATURES, type ClientHandle, type GatewayCore } from "./core.js";
 import type { ConnectionTally } from "./diagnostics.js";
 import { errorMessage, logGateway } from "./log.js";
@@ -36,6 +37,8 @@ export class ClientConnection implements ClientHandle {
     readonly deviceId: string,
     readonly deviceName: string,
     private readonly core: GatewayCore,
+    /** Where this connection came from, carried by the audit lines of what it does. */
+    private readonly address?: AuditAddress,
   ) {
     this.tally = core.diagnostics.openConnection();
     socket.on("message", (data) => {
@@ -167,7 +170,7 @@ export class ClientConnection implements ClientHandle {
   private async runCommand(commandId: string, command: RemoteCommand): Promise<void> {
     try {
       const data = await this.core.dedupe.run(this.deviceId, commandId, () =>
-        executeCommand(this.core.commandContext(), this.deviceId, command, commandId));
+        executeCommand(this.core.commandContext(this.address), this.deviceId, command, commandId));
       this.send({ type: "command.result", commandId, ok: true, ...(data !== undefined ? { data } : {}) });
     } catch (error) {
       this.send({ type: "command.result", commandId, ok: false, error: toRemoteError(error) });
@@ -179,7 +182,7 @@ export class ClientConnection implements ClientHandle {
       // The gateway answers this one itself: it is about the connection, not the Mac, and works with the Mac away.
       const data = query.type === "gateway.diagnostics"
         ? this.core.diagnosticsReport(this.tally)
-        : await executeQuery(this.core.commandContext(), query, this.deviceId);
+        : await executeQuery(this.core.commandContext(this.address), query, this.deviceId);
       this.send({ type: "query.result", queryId, ok: true, data });
     } catch (error) {
       this.send({ type: "query.result", queryId, ok: false, error: toRemoteError(error) });

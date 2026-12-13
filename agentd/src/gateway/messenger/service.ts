@@ -24,6 +24,8 @@ export interface MessengerServiceDeps {
   audit: AuditLog;
   hubConnected: () => boolean;
   hostConnected: () => boolean;
+  remoteLocked?: MessengerChannelDeps["remoteLocked"];
+  lockRemote?: MessengerChannelDeps["lockRemote"];
   hubRequest: (deviceId: string, request: HubRequest) => Promise<unknown>;
   pendingMainQuestion: () => PickyExtensionUiRequest | undefined;
   mainAgentName: () => string;
@@ -58,6 +60,8 @@ export class MessengerService {
         createAdapter,
         hubConnected: deps.hubConnected,
         hostConnected: deps.hostConnected,
+        ...(deps.remoteLocked ? { remoteLocked: deps.remoteLocked } : {}),
+        ...(deps.lockRemote ? { lockRemote: deps.lockRemote } : {}),
         hubRequest: deps.hubRequest,
         pendingMainQuestion: deps.pendingMainQuestion,
         mainAgentName: deps.mainAgentName,
@@ -118,6 +122,11 @@ export class MessengerService {
 
   notifyInboxArrival(item: InboxItemSummary): void {
     for (const channel of this.channels.values()) void channel.notifyInboxArrival(item);
+  }
+
+  /** A device locked the phone and web channel: each channel's owner is told. */
+  notifyRemoteLocked(): void {
+    for (const channel of this.channels.values()) void channel.notifyRemoteLocked();
   }
 
   notifyAlarms(alarms: readonly Alarm[]): void {

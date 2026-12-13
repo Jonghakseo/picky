@@ -19,8 +19,8 @@ import { phoneDiagnostics, type PhoneDiagnostics } from "./diagnostics";
 import type { PairOutcome, Transport, TransportHandlers } from "./transport";
 import { TransportError } from "./transport";
 
-const RECONNECT_MIN_MS = 500;
-const RECONNECT_MAX_MS = 15_000;
+export const RECONNECT_MIN_MS = 500;
+export const RECONNECT_MAX_MS = 15_000;
 /**
  * How long a ping waits for the gateway to say anything (`pong` or any other message) before the
  * socket counts as dead. A network that dies without closing leaves a socket that is "open" forever.
@@ -41,11 +41,15 @@ export const CONNECT_TIMEOUT_MS = 10_000;
 
 /** Device revoked by the Mac: the gateway closes with this code and the cookie is dead. */
 export const CLOSE_REVOKED = 4401;
+/** Remote access locked: the cookie still works once the Mac turns it back on (`CLOSE_REMOTE_LOCKED` in the gateway). */
+export const CLOSE_REMOTE_LOCKED = 4423;
 
 export interface GatewayTransportOptions {
   locale: string;
   isVisible(): boolean;
   onRevoked(): void;
+  /** The gateway closed with `CLOSE_REMOTE_LOCKED`: the transport stops, and the app asks `/api/me` until it lifts. */
+  onRemoteLocked?(): void;
   /** Where the browser's `online` event fires: `window` by default. */
   connectivity?: EventTarget;
   /** Where connection numbers go (settings' "Connection diagnostics"); the page's own by default. */
@@ -162,9 +166,10 @@ export class GatewayTransport implements Transport {
       this.forget();
       if (this.stopped) return;
       this.handlers?.status("offline");
-      if (event.code === CLOSE_REVOKED) {
+      if (event.code === CLOSE_REVOKED || event.code === CLOSE_REMOTE_LOCKED) {
         this.stopped = true;
-        this.options.onRevoked();
+        if (event.code === CLOSE_REVOKED) this.options.onRevoked();
+        else this.options.onRemoteLocked?.();
         return;
       }
       this.scheduleReconnect();
@@ -281,6 +286,15 @@ export class GatewayTransport implements Transport {
 
   async unpair(): Promise<void> {
     await requestJson<unknown>("/api/unpair", { method: "POST" });
+  }
+
+  async lockRemote(): Promise<"locked" | "unavailable" | "failed"> {
+    try {
+      const response = await fetch("/api/lock", { method: "POST", credentials: "same-origin" });
+      return response.status === 423 ? "locked" : response.status === 409 ? "unavailable" : "failed";
+    } catch {
+      return "failed";
+    }
   }
 
   async upload(file: Blob, name: string): Promise<RemoteUploadResponse> {

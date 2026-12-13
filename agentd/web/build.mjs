@@ -97,7 +97,7 @@ function phoneStrings() {
  * chunk itself, which adds it to the tables when it runs (`addStrings` in src/app/i18n.ts). Its keys use their own
  * prefix, so they are never taken for catalog or `remote.*` keys and never inlined here; this only checks the files.
  */
-const LAZY_KEY_PREFIXES = ["capture", "pairApproval"];
+const LAZY_KEY_PREFIXES = ["capture", "pair", "pairApproval", "remoteLock"];
 const isLazyKey = (key) => LAZY_KEY_PREFIXES.some((prefix) => key.startsWith(`${prefix}.`));
 
 function lazyStrings() {

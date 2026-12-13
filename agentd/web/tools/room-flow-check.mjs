@@ -32,6 +32,9 @@
  * - Pairing that waits for the Mac (screens/PairScreen.tsx): a right code shows the Mac's number and waits; the demo Mac's
  *   Decline, no answer and a Cancel on the phone each bring the form back empty with the reason, Connect opens the rooms,
  *   and a reload while waiting starts over with nothing of the wait kept.
+ * - Locking remote access (screens/SettingsScreen.tsx, screens/RemoteLockedScreen.tsx): one confirmation, the phone itself goes
+ *   to the lock screen with nothing else drawn, a launch while locked draws no saved conversation, and turning it back on
+ *   carries on with the draft.
  * - Code loaded on first use that does not arrive (ui/lazy.tsx, blocked with `Network.setBlockedURLs`): a sheet closes and
  *   the room says so, the next tap opens it; a screen shows "Try again", which loads it.
  *
@@ -916,6 +919,53 @@ async function main() {
     await sleep(400);
     const captureShortcut = await run(`({ ...${CAPTURE}, search: location.search })`);
     expect("capture: the Home Screen shortcut opens the sheet over the list", captureShortcut.open && !captureShortcut.search.includes("new="), captureShortcut);
+
+    // 11c. Locking remote access (docs/remote-pwa-plan.md decision 26): settings asks once, the phone itself goes to the
+    // lock screen with nothing else drawn, a launch while locked shows no saved conversation, and once the Mac turns it
+    // back on the app carries on with the draft it had.
+    const LOCK = `({
+      screen: document.querySelector(".remote-locked h1")?.textContent ?? null,
+      rows: document.querySelectorAll(".room-row").length,
+      room: !!document.querySelector(".room-scroll"),
+      dialog: document.querySelector("[role=alertdialog] .dialog-title")?.textContent ?? null,
+      remembered: localStorage.getItem("picky.remoteLocked"),
+    })`;
+    await reset();
+    await go("/room/s-release?demo=1");
+    await run(`(() => {
+      const el = document.querySelector(".composer-editor");
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, "잠그기 전에 쓰던 글");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await sleep(300);
+    await go("/settings?demo=1");
+    await sleep(400);
+    const lockRow = await run(`(() => { const row = [...document.querySelectorAll(".settings-row")].find((candidate) => candidate.textContent.includes("원격 접속 잠그기")); row?.click(); return row ? "found" : "missing"; })()`);
+    await sleep(200);
+    const lockAsked = await run(LOCK);
+    expect("lock: settings' row asks once before locking", lockRow !== "missing" && lockAsked.dialog === "원격 접속을 잠글까요?" && (await control("remoteLocks()")) === 0, lockAsked);
+    await run(`document.querySelector("[role=alertdialog] .secondary-button.destructive").click()`);
+    await sleep(500);
+    const lockShown = await run(LOCK);
+    expect(
+      "lock: this phone goes to the lock screen too, nothing else drawn, and remembers it",
+      lockShown.screen === "원격 접속이 잠겨 있어요" && lockShown.rows === 0 && !lockShown.room && lockShown.remembered === "1" && (await control("remoteLocks()")) === 1,
+      lockShown,
+    );
+    await control("unlockRemote()");
+    await sleep(600);
+    await go("/room/s-release?demo=1");
+    const unlocked = await run(`({ ...${LOCK}, draft: document.querySelector(".composer-editor")?.value ?? null })`);
+    expect("lock: turned back on, the app carries on with its draft", unlocked.screen === null && unlocked.room && unlocked.draft === "잠그기 전에 쓰던 글", unlocked);
+    await go("/room/s-archive?demo=1&state=remoteLocked");
+    await run(`(() => {
+      const demo = globalThis.__pickyDemo;
+      const saved = demo.control.sessionCopy("s-archive");
+      demo.store.showSavedCopy({ loadSession: async () => ({ savedAt: Date.now() - 60000, session: saved }) });
+    })()`);
+    await sleep(400);
+    const lockedLaunch = await run(`({ ...${LOCK}, text: document.body.textContent.includes("보관 플로우") })`);
+    expect("lock: a launch while locked shows the lock screen and no saved conversation", lockedLaunch.screen === "원격 접속이 잠겨 있어요" && !lockedLaunch.room && !lockedLaunch.text, lockedLaunch);
 
     // 12. Share to another app: drawn only where the browser has a share sheet.
     const SHARE_BUTTONS = `(async () => {

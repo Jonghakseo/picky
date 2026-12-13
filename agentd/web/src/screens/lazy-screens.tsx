@@ -57,6 +57,7 @@ export const SettingsScreen = lazyComponent<PropsOf<typeof SettingsScreenType>>(
   SCREEN,
 );
 export const PairScreen = lazyComponent<PairScreenProps>(() => import("./secondary-screens").then((module) => module.PairScreen), SCREEN);
+export const RemoteLockedScreen = lazyComponent<Record<string, never>>(() => import("./secondary-screens").then((module) => module.RemoteLockedScreen), SCREEN);
 export const InstallScreen = lazyComponent<PropsOf<typeof InstallScreenType>>(
   () => import("./secondary-screens").then((module) => module.InstallScreen),
   SCREEN,

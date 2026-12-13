@@ -24,6 +24,7 @@ import { isMacInUse, isWithinMainReplyWindow, PushThrottle, type MacPresence, ty
 import { AlarmRingTracker, alarmLine } from "../push/remote-alerts.js";
 import { submissionTextWithAttachments } from "../submission-text.js";
 import { messengerCopy, messengerLanguage, type MessengerCopy, type MessengerLanguage } from "./copy.js";
+import { isLockButton, LockConfirmations } from "./lock-command.js";
 import { MainTurnWatcher, type MainTurnOutcome } from "./main-turns.js";
 import { OWNER_CODE_TTL_MS, OwnerPairing } from "./owner-pairing.js";
 import { classifyInbound, type InboundDropReason, type MessengerOwner } from "./policy.js";
@@ -110,6 +111,10 @@ export interface MessengerChannelDeps {
   hubConnected: () => boolean;
   /** The gateway's link to the Host, which carries the main conversation's events; without it a reply could not be seen. */
   hostConnected: () => boolean;
+  /** The phone and web channel is locked (`/status` says so). Absent: this gateway has no lock. */
+  remoteLocked?: () => boolean;
+  /** `/lock` after its confirmation (`GatewayCore.lockRemote`). */
+  lockRemote?: (channel: MessengerChannelId, userId: string) => Promise<"locked" | "already" | "unavailable" | "webOff">;
   hubRequest: (deviceId: string, request: HubRequest) => Promise<unknown>;
   pendingMainQuestion: () => PickyExtensionUiRequest | undefined;
   mainAgentName: () => string;
@@ -185,6 +190,7 @@ export class MessengerChannel {
   private readonly newContextId: () => string;
   private config: MessengerChannelConfig = { enabled: false, notifications: { pickles: true, whileMacInUse: false } };
   private adapter?: MessengerAdapter;
+  private readonly lockConfirmations = new LockConfirmations();
   private adapterCredential?: string;
   private connection: MessengerConnection | { state: "invalid" } = { state: "connecting" };
   private loaded?: Promise<void>;
@@ -753,6 +759,7 @@ export class MessengerChannel {
           question: this.question !== undefined || this.deps.pendingMainQuestion() !== undefined,
           running: rooms.filter((room) => room.status === "running").length,
           waiting: rooms.filter((room) => room.pendingQuestion || room.status === "waiting_for_input").length,
+          remoteLocked: this.deps.remoteLocked?.() === true,
         }), "plain");
         return;
       }
@@ -761,6 +768,12 @@ export class MessengerChannel {
         return;
       case "new":
         await this.newCommand(chatId, copy);
+        return;
+      case "lock":
+        await this.lockCommand(chatId, copy);
+        return;
+      case "unlock":
+        await this.say(chatId, copy.unlockMacOnly);
         return;
       default:
         await this.say(chatId, copy.unknownCommand);
@@ -775,6 +788,35 @@ export class MessengerChannel {
   get workUnderWay(): boolean {
     return this.running !== undefined || this.dispatching || this.queue.length > 0 || this.intakePending > 0 || this.question !== undefined
       || !this.watcher.isIdle();
+  }
+
+  /** `/lock`: one confirmation with buttons; the press locks (`pressLockButton`). Already locked or nothing to lock says so. */
+  private async lockCommand(chatId: string, copy: MessengerCopy): Promise<void> {
+    if (!this.deps.lockRemote) return void (await this.say(chatId, copy.unknownCommand));
+    if (this.deps.remoteLocked?.()) return void (await this.say(chatId, copy.lockAlready));
+    const buttons = this.lockConfirmations.offer(copy, this.now());
+    await this.adapter?.sendText(chatId, { text: copy.lockConfirm, format: "plain", buttons })
+      .catch((error: unknown) => logGateway("messenger lock confirm failed", { channel: this.channel, error: errorMessage(error) }));
+  }
+
+  private async pressLockButton(event: Extract<MessengerInbound, { kind: "button" }>, copy: MessengerCopy): Promise<void> {
+    const press = this.lockConfirmations.press(event.data, this.now());
+    let line = press === "stale" ? copy.lockStale : copy.lockCancelled;
+    if (press === "confirm" && this.deps.lockRemote) {
+      const outcome = await this.deps.lockRemote(this.channel, event.sender.id).catch(() => undefined);
+      const lines = { locked: copy.locked, already: copy.lockAlready, unavailable: copy.lockUnavailable, webOff: copy.lockWebOff } as const;
+      line = outcome ? lines[outcome] : copy.lockFailed;
+    }
+    await this.adapter?.answerButton(event.callbackId).catch(() => {});
+    if (press !== "stale" && event.messageId) {
+      await this.adapter?.editText(event.chatId, event.messageId, { text: line, format: "plain", buttons: [] }).catch(() => this.say(event.chatId, line));
+    } else await this.say(event.chatId, line);
+  }
+
+  /** Someone else (a device) locked the phone and web channel: the owner hears it here, since Telegram still works. */
+  async notifyRemoteLocked(): Promise<void> {
+    const owner = this.store.owner;
+    if (owner) await this.say(owner.chatId, this.copy().remoteLockedElsewhere);
   }
 
   /** Starts a new main conversation, only while nothing from here or the Mac is under way. */
@@ -1142,6 +1184,7 @@ export class MessengerChannel {
   private async pressButton(event: Extract<MessengerInbound, { kind: "button" }>, language: MessengerLanguage): Promise<void> {
     const adapter = this.adapter;
     if (!adapter) return;
+    if (isLockButton(event.data)) return void (await this.pressLockButton(event, messengerCopy(language)));
     const open = this.question;
     // A button on another message (an earlier question, one from before a restart) is never this question's.
     if (!open || (open.messageId !== undefined && event.messageId !== undefined && event.messageId !== open.messageId)) {
@@ -1398,6 +1441,7 @@ function commandMenus(): MessengerCommandMenu[] {
     { name: "new", description: copy.menuNew },
     { name: "status", description: copy.menuStatus },
     { name: "stop", description: copy.menuStop },
+    { name: "lock", description: copy.menuLock },
     { name: "help", description: copy.menuHelp },
   ];
   return [{ commands: menu(messengerCopy("en")) }, { language: "ko", commands: menu(messengerCopy("ko")) }];

@@ -8,6 +8,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { HubDevice } from "../remote/hub-protocol.js";
 import type { RemotePushSubscription } from "../remote/protocol.js";
+import { lockoutKey } from "./lockout.js";
 import { dataPath, ensureDirectory, randomId, readJsonFile, writeJsonFileAtomic } from "./storage.js";
 
 /**
@@ -16,6 +17,9 @@ import { dataPath, ensureDirectory, randomId, readJsonFile, writeJsonFileAtomic 
  * pairing for a device that never connected.
  */
 export const DEVICE_INACTIVITY_REVOKE_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** A device remembers at most this many addresses it connected from; the oldest goes first. */
+export const MAX_KNOWN_ADDRESSES_PER_DEVICE = 50;
 
 /** At most this many push subscriptions per device (docs 2.8). */
 export const MAX_SUBSCRIPTIONS_PER_DEVICE = 5;
@@ -44,6 +48,14 @@ export interface DeviceRecord {
    * included. Absent means none. Unread marks and the badge still count them.
    */
   mutedRoomIds?: string[];
+  /**
+   * Addresses this device connected from, by lockout key (a public IPv6 by its /64), oldest first. Only to notice a new one
+   * (`device.newAddress` in the audit log); never sent anywhere. Absent on a device paired before it existed.
+   */
+  knownAddresses?: string[];
+  /** Where it last connected from, for the Mac's device list. */
+  lastIp?: string;
+  lastIngress?: string;
 }
 
 /** A device keeps at most this many muted rooms; muting one more lets the oldest go. */
@@ -106,7 +118,7 @@ export class DeviceStore {
     });
   }
 
-  async add(name: string, options: { local?: boolean } = {}): Promise<{ device: DeviceRecord; token: string }> {
+  async add(name: string, options: { local?: boolean; ip?: string } = {}): Promise<{ device: DeviceRecord; token: string }> {
     const token = createDeviceToken();
     const device: DeviceRecord = {
       id: `dev_${randomId(6)}`,
@@ -114,6 +126,8 @@ export class DeviceStore {
       tokenHash: hashDeviceToken(token),
       createdAt: new Date().toISOString(),
       ...(options.local ? { local: true } : {}),
+      // The address it paired from is not news when it connects from there.
+      ...(options.ip ? { knownAddresses: [lockoutKey(options.ip)] } : {}),
       pushSubscriptions: [],
     };
     this.devices = [...this.devices, device];
@@ -139,6 +153,23 @@ export class DeviceStore {
       lastSeenAt: new Date().toISOString(),
       ...(locale ? { locale } : {}),
     }));
+  }
+
+  /**
+   * A socket of this device opened from `ip`: remembered as its last address, and true when it is one this device has not
+   * used before. A device with no list yet (paired before it existed) starts one quietly.
+   */
+  async noteAddress(deviceId: string, ip: string, ingress: string | undefined): Promise<boolean> {
+    const key = lockoutKey(ip);
+    let isNew = false;
+    await this.update(deviceId, (device) => {
+      const known = device.knownAddresses;
+      isNew = known !== undefined && !known.includes(key);
+      const next = known?.includes(key) ? known : [...(known ?? []), key].slice(-MAX_KNOWN_ADDRESSES_PER_DEVICE);
+      const { lastIngress: _previous, ...rest } = device;
+      return { ...rest, knownAddresses: next, lastIp: ip, ...(ingress ? { lastIngress: ingress } : {}) };
+    });
+    return isNew;
   }
 
   /** Records that the device is in use at `at` (an open connection the maintenance found), without a `hello`. */
@@ -192,6 +223,8 @@ export class DeviceStore {
       online: onlineDeviceIds.has(device.id),
       pushEnabled: device.pushSubscriptions.length > 0,
       ...(device.local ? { local: true } : {}),
+      ...(device.lastIp ? { lastIp: device.lastIp } : {}),
+      ...(device.lastIngress ? { lastIngress: device.lastIngress as HubDevice["lastIngress"] } : {}),
     }));
   }
 

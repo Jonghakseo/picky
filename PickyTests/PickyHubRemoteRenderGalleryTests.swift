@@ -164,11 +164,59 @@ struct PickyHubRemoteRenderGalleryTests {
                     let viewModel = PickySettingsViewModel(store: PickySettingsStore(appSupportRoot: root))
                     viewModel.settings.remoteAccess = controller.settings
                     try render(
-                        PickyHubRemoteDevicesSection(settingsViewModel: viewModel, controller: controller, modalHost: PickyHubModalHost()),
+                        PickyHubRemoteDevicesSection(settingsViewModel: viewModel, controller: controller, lockState: controller.lockState, modalHost: PickyHubModalHost()),
                         width: Self.width, dark: dark,
                         to: output.appendingPathComponent("trusted-network-\(name)-\(suffix).png")
                     )
                 }
+            }
+        }
+    }
+
+    /// The top of the page while a phone has locked remote access (who, when, from where, the devices and Turn back on), and
+    /// the recent activity list with a line from an address the device had not used before.
+    @Test func writesLockAndActivityGalleryWhenOutputDirectoryIsRequested() throws {
+        guard let rawOutput = ProcessInfo.processInfo.environment["PICKY_REMOTE_GALLERY_OUTPUT"], !rawOutput.isEmpty else { return }
+        let output = URL(fileURLWithPath: rawOutput, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PickyLockGallery-\(UUID().uuidString)")
+        let remote = root.appendingPathComponent("Remote", isDirectory: true)
+        try FileManager.default.createDirectory(at: remote, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        // The contract's examples, moved to today so the times read as times.
+        let shift = Date().timeIntervalSince(ISO8601DateFormatter().date(from: "2026-12-13T05:12:00Z")!)
+        let fixture = try String(contentsOf: try PickyRemoteActivityFixture.url(), encoding: .utf8)
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let shifted = try fixture.split(separator: "\n").map { line -> String in
+            var object = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+            let at = try #require(formatter.date(from: object["at"] as? String ?? ""))
+            object["at"] = formatter.string(from: at.addingTimeInterval(shift))
+            return String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+        }
+        try (shifted.joined(separator: "\n") + "\n").write(to: remote.appendingPathComponent("audit.jsonl"), atomically: true, encoding: .utf8)
+
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            for dark in [false, true] {
+                let suffix = dark ? "dark" : "light"
+                let (controller, transport) = makePairingController(root: root, entrance: .tailscale, trusted: false)
+                transport.deliver(.devices([
+                    PickyRemoteDevice(id: "dev_2kq9x", name: "Galaxy Z Fold", createdAt: Date().addingTimeInterval(-86_400), lastSeenAt: Date().addingTimeInterval(-600), online: false, pushEnabled: true, lastIp: "203.0.113.9", lastIngress: "cloudflare"),
+                    PickyRemoteDevice(id: "dev_4mac7", name: "Chrome", createdAt: Date().addingTimeInterval(-86_400), lastSeenAt: Date().addingTimeInterval(-600), online: false, pushEnabled: false, local: true, lastIp: "127.0.0.1", lastIngress: "local"),
+                ]))
+                transport.deliver(.remoteLock(PickyRemoteLockStatus(
+                    locked: true, lockedAt: Date().addingTimeInterval(-360),
+                    by: .device(id: "dev_2kq9x", name: "Galaxy Z Fold", ingress: .cloudflare, ip: "203.0.113.9")
+                )))
+                try render(
+                    PickyHubRemoteLockCard(controller: controller, lockState: controller.lockState, modalHost: PickyHubModalHost()),
+                    width: Self.width, dark: dark, to: output.appendingPathComponent("lock-card-\(suffix).png")
+                )
+                let model = PickyRemoteActivityModel(readingNow: PickyRemoteActivityReader(directory: controller.remoteDataDirectory))
+                try render(
+                    PickyHubRemoteActivitySection(controller: controller, roomTitle: { $0 == "session-release" ? "릴리즈 노트" : nil }, model: model),
+                    width: Self.width, dark: dark, to: output.appendingPathComponent("activity-\(suffix).png")
+                )
             }
         }
     }

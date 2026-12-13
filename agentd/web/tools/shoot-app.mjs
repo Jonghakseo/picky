@@ -94,6 +94,13 @@ const SHOTS = [
   { name: "settings", url: "/settings?demo=1" },
   { name: "settings-push-blocked", url: "/settings?demo=1&state=ios" },
   { name: "settings-app-closed", url: "/settings?demo=1&state=appClosed" },
+  { name: "settings-remote-lock", url: "/settings?demo=1", steps: [{ wait: 300 }, { scrollToBottom: ".app-scroll" }] },
+  {
+    name: "settings-remote-lock-confirm",
+    url: "/settings?demo=1",
+    steps: [{ wait: 300 }, { click: ".settings-section:nth-last-of-type(2) .settings-row" }, { wait: 300 }],
+  },
+  { name: "remote-locked", url: "/?demo=1&state=remoteLocked" },
   {
     name: "settings-diagnostics",
     url: "/settings?demo=1",

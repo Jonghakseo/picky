@@ -14,6 +14,7 @@ import { pushBlockedKey } from "../app/push-policy";
 import type { AppStore } from "../app/store";
 import { BellIcon, ChevronLeftIcon, Spinner } from "../ui/icons";
 import { DiagnosticsSection } from "./DiagnosticsSection";
+import "./remote-lock-strings";
 
 export function SettingsScreen({
   store,
@@ -31,6 +32,9 @@ export function SettingsScreen({
   const busy = useSignal(false);
   const message = useSignal<string | undefined>(undefined);
   const confirming = useSignal(false);
+  const confirmingLock = useSignal(false);
+  const locking = useSignal(false);
+  const lockMessage = useSignal<string | undefined>(undefined);
   /** Pickle pushes also while someone uses the Mac; undefined until the gateway answered. */
   const whileMacInUse = useSignal<boolean | undefined>(undefined);
 
@@ -95,6 +99,18 @@ export function SettingsScreen({
     store.stop();
     store.markRevoked();
     confirming.value = false;
+  }
+
+  /** One confirmation, then every device (this one too) is locked out; `unavailable` while the Mac's app could not turn it back on. */
+  async function lockRemote(): Promise<void> {
+    if (locking.value) return;
+    locking.value = true;
+    lockMessage.value = undefined;
+    const result = await store.transport.lockRemote();
+    locking.value = false;
+    confirmingLock.value = false;
+    if (result === "locked") store.markRemoteLocked();
+    else lockMessage.value = t(result === "unavailable" ? "remoteLock.unavailable" : "remoteLock.failed");
   }
 
   return (
@@ -197,6 +213,17 @@ export function SettingsScreen({
 
         <DiagnosticsSection store={store} buildId={buildId} />
 
+        {store.features.value.has("remoteLock") && (
+          <div class="settings-section">
+            <div class="settings-section-title">{t("remoteLock.section")}</div>
+            <button class="settings-row" type="button" onClick={() => (confirmingLock.value = true)}>
+              <span class="settings-label">{t("remoteLock.row")}</span>
+              <span class="settings-action destructive">{t("remoteLock.action")}</span>
+            </button>
+            <div class="settings-note">{lockMessage.value ?? t("remoteLock.note")}</div>
+          </div>
+        )}
+
         <div class="settings-section">
           <button class="settings-row" type="button" onClick={() => (confirming.value = true)}>
             <span class="settings-label">{t("remote.settings.unpair")}</span>
@@ -205,6 +232,25 @@ export function SettingsScreen({
           <div class="settings-note">{t("remote.settings.unpair.note")}</div>
         </div>
       </div>
+
+      {confirmingLock.value && (
+        <div class="sheet-scrim" onClick={() => (confirmingLock.value = false)}>
+          <div class="sheet" role="alertdialog" aria-labelledby="remote-lock-title" onClick={(event) => event.stopPropagation()}>
+            <div class="dialog">
+              <span class="dialog-title" id="remote-lock-title">{t("remoteLock.confirm.title")}</span>
+              <span class="dialog-body">{t("remoteLock.confirm.body")}</span>
+              <div class="dialog-actions">
+                <button class="secondary-button destructive" type="button" disabled={locking.value} onClick={() => void lockRemote()}>
+                  {locking.value ? <Spinner /> : t("remoteLock.action")}
+                </button>
+                <button class="secondary-button" type="button" onClick={() => (confirmingLock.value = false)}>
+                  {t("common.cancel")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {confirming.value && (
         <div class="sheet-scrim" onClick={() => (confirming.value = false)}>

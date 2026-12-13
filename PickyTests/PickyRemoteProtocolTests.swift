@@ -102,6 +102,8 @@ struct PickyRemoteProtocolTests {
                 #expect(link.url.hasPrefix("https://t.me/my_picky_bot?start=pk_"))
             case ("messenger-owner-link-unavailable.json", .messengerOwnerLink(_, let answer)):
                 #expect(answer == .unavailable(.hasOwner))
+            case (let name, .remoteLock) where name.hasPrefix("remote-lock-"):
+                break // `theLockStateReadsWhoLockedItOrThatTheDetailsAreLost` reads each.
             default:
                 Issue.record("\(url.lastPathComponent) decoded into an unexpected case: \(decoded)")
             }
@@ -154,6 +156,27 @@ struct PickyRemoteProtocolTests {
     }
 
     /// A token that is not in BotFather's shape never reaches the Keychain or the gateway.
+    @Test func theLockStateReadsWhoLockedItOrThatTheDetailsAreLost() throws {
+        func decode(_ name: String) throws -> PickyGatewayToHubMessage {
+            let url = try #require(try fixtureURLs(in: "contracts/remote/hub/gateway-to-hub").first { $0.lastPathComponent == name })
+            return try PickyRemoteProtocolCodec.decodeGatewayMessage(Data(contentsOf: url))
+        }
+        guard case .remoteLock(let device) = try decode("remote-lock-device.json"),
+              case .remoteLock(let messenger) = try decode("remote-lock-messenger.json"),
+              case .remoteLock(let unreadable) = try decode("remote-lock-unreadable.json"),
+              case .remoteLock(let off) = try decode("remote-lock-off.json") else {
+            Issue.record("a lock example did not decode as gateway.remoteLock")
+            return
+        }
+        #expect(device.locked && device.by == .device(id: "dev_2kq9x", name: "Galaxy Z Fold", ingress: .tailscale, ip: "100.101.4.22"))
+        #expect(device.lockedAt != nil)
+        #expect(messenger.by == .messenger(channel: "telegram"))
+        #expect(unreadable.locked && unreadable.unreadable && unreadable.by == nil && unreadable.lockedAt == nil)
+        #expect(!off.locked)
+        let release = try JSONSerialization.jsonObject(with: PickyRemoteProtocolCodec.encodeHubMessage(.remoteLockRelease)) as? [String: String]
+        #expect(release == ["type": "hub.remoteLock.release"])
+    }
+
     @Test func telegramTokensAreCheckedForTheBotFatherShape() {
         #expect(PickyTelegramBotToken.isPlausible("123456789:AAH-example_token_not_real_000000"))
         #expect(!PickyTelegramBotToken.isPlausible("123456789"))

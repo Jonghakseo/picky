@@ -22,12 +22,15 @@ export interface PushServiceOptions {
   fetchImpl?: PushFetch;
   /** Tests shorten the per-request time limit. */
   requestTimeoutMs?: number;
+  /** True while the phone and web channel is locked: nothing is pushed then but the notice that it locked. */
+  paused?: () => boolean;
 }
 
 /** How long and how urgently each kind is delivered (`sender.ts`). */
 export function pushDeliveryClass(kind: PushKind): PushDeliveryClass {
   switch (kind) {
     case "question":
+    case "remoteLocked":
       return URGENT_PUSH;
     case "alarm":
       return ALARM_PUSH;
@@ -65,6 +68,7 @@ export class PushService {
   /** Delivers to every subscription of these devices at once, pruning dead endpoints. */
   async notify(deviceIds: readonly string[], notification: PushNotification): Promise<number> {
     if (!this.keys || !this.subject) return 0;
+    if (notification.kind !== "remoteLocked" && this.options.paused?.() === true) return 0;
     const sender = new PushSender({
       keys: this.keys,
       subject: this.subject,

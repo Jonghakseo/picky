@@ -81387,6 +81387,1286 @@
           }
         }
       }
+    },
+    "settings.remote.lock.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote access is locked"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 접속이 잠겨 있어요"
+          }
+        }
+      }
+    },
+    "settings.remote.lock.by.device": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked from %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에서 잠갔어요"
+          }
+        }
+      }
+    },
+    "settings.remote.lock.by.telegram": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked by the Telegram owner"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 주인이 잠갔어요"
+          }
+        }
+      }
+    },
+    "settings.remote.lock.detailsUnknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who locked it and when couldn't be read."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "누가 언제 잠갔는지 기록을 읽지 못했어요."
+          }
+        }
+      }
+    },
+    "settings.remote.lock.body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phones and the web can't use Picky, and Telegram still works. If a device is lost, revoke it below first. Once it's back on, the remaining devices carry on without pairing again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폰과 웹에서는 Picky를 쓸 수 없고, Telegram은 그대로 쓸 수 있어요. 잃어버린 기기가 있으면 아래에서 먼저 연결을 해제하세요. 다시 켜면 남은 기기는 다시 연결하지 않고 그대로 이어 써요."
+          }
+        }
+      }
+    },
+    "settings.remote.lock.body.noDevices": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phones and the web can't use Picky, and Telegram still works. No devices are paired."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폰과 웹에서는 Picky를 쓸 수 없고, Telegram은 그대로 쓸 수 있어요. 연결된 기기는 없어요."
+          }
+        }
+      }
+    },
+    "settings.remote.lock.release": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn back on"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 켜기"
+          }
+        }
+      }
+    },
+    "settings.remote.lock.navBadge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잠김"
+          }
+        }
+      }
+    },
+    "settings.remote.lock.banner.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote access was locked"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 접속이 잠겼어요"
+          }
+        }
+      }
+    },
+    "settings.remote.lock.banner.body.who": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. You can turn it back on in Picky Hub > Remote access."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Picky Hub의 원격 접속에서 다시 켤 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.lock.banner.body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can turn it back on in Picky Hub > Remote access."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky Hub의 원격 접속에서 다시 켤 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.pair.disabledLocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote access is locked, so no device can be connected. Turn it back on above."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 접속이 잠겨 있어 기기를 연결할 수 없어요. 위에서 다시 켜 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.activity": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent activity"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 활동"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac's own record of remote access. Message and file contents aren't recorded."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에 남은 원격 접속 기록이에요. 메시지와 파일 내용은 기록하지 않아요."
+          }
+        }
+      }
+    },
+    "settings.remote.activity.filter.all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All devices"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 기기"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.filter.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing recorded yet."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 기록이 없어요."
+          }
+        }
+      }
+    },
+    "settings.remote.activity.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show more"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.refresh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로 고침"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.newAddress.badge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New address"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "처음 보는 주소"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.actor.telegram": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.actor.mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.actor.removedDevice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed device"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지운 기기"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.pairCode.right": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entered the right pairing code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 코드를 맞게 입력했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.pairCode.refused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pairing code was refused"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 코드가 거절됐어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.approval.pending": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asked the Mac to confirm the connection"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac에 연결 확인을 요청했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.approval.approved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect was clicked on the Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac에서 연결을 눌렀어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.approval.rejected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Declined on the Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac에서 연결을 거절했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.approval.timedOut": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No answer on the Mac within 5 minutes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5분 동안 Mac에서 답이 없었어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.approval.withdrawn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device cancelled its request"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기에서 연결 요청을 취소했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.approval.unclaimed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect was clicked, but the device never finished connecting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결을 눌렀지만 기기가 연결을 마치지 않았어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.approval.cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection request was cancelled"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 요청이 취소됐어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.paired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기를 연결했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.paired.trusted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected from a trusted network without asking"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "신뢰하는 네트워크라 바로 연결했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.localOpen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened in this Mac's browser"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac의 브라우저에서 열었어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.localOpen.refused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A link opened on this Mac was refused"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에서 연 링크가 거절됐어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.newAddress": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected from an address it hadn't used before"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "처음 보는 주소에서 연결했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.revoke.device": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected itself"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기에서 스스로 연결을 끊었어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.revoke.inactivity": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revoked after 90 days without use"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90일 동안 쓰지 않아 연결을 해제했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.revoke.unclaimed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed a device that never finished connecting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결을 마치지 않은 기기를 지웠어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.revoke.hub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revoked a device"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기 연결을 해제했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.refused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An answer only the Mac can give was refused in %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 보낸 답이 Mac에서만 고를 수 있는 답이라 거절됐어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened a file: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일을 열었어요: %@"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.file.refused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refused a file that isn't in the conversation: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화에 없는 파일이라 열지 못했어요: %@"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.toolHistory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viewed the tool history in %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 도구 기록을 봤어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.upload": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attached a file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일을 첨부했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.dictation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used dictation"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰기를 했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.push.on": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned notifications on"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알림을 켰어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.push.off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned notifications off"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알림을 껐어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.push.preferences": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed notification settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알림 설정을 바꿨어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.push.muted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned off notifications for %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 알림을 껐어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.push.unmuted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned notifications back on for %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 알림을 다시 켰어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.lockout": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked this address for a while after repeated failures"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실패한 시도가 많아 이 주소를 잠시 막았어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.lock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked remote access"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 접속을 잠갔어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.lock.refused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tried to lock remote access, but it wasn't locked"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 접속을 잠그려 했지만 잠기지 않았어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.unlock": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned remote access back on"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 접속을 다시 켰어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent a connection code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 코드를 보냈어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.owner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected the owner"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주인을 연결했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.ownerRefused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A connection code didn't match"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 코드가 맞지 않았어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Made an owner link"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주인 연결 링크를 만들었어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.linkRefused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refused an owner link that didn't match"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맞지 않는 주인 연결 링크를 거절했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.reset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnected the owner"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주인 연결을 끊었어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.drop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignored a message from someone who isn't the owner"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주인이 아닌 사람의 메시지를 무시했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.send": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent a message to %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 메시지를 보냈어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.shell": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ran a shell command: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "셸 명령을 실행했어요: %@"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.stop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped work in progress"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "진행 중인 작업을 멈췄어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.answer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answered a question in %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 질문에 답했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.new": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started a new conversation with Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky와 새 대화를 시작했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.create": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created a Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 피클을 만들었어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.duplicate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicated a Pickle: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클을 복제했어요: %@"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.archive": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archived or restored a Pickle: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클을 보관하거나 되돌렸어요: %@"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted a Pickle: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클을 지웠어요: %@"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.rename": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renamed a Pickle: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 이름을 바꿨어요: %@"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.git": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ran git %1$@: %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git %1$@ 실행: %2$@"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.inbox": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added an item to the Mac's inbox"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 수신함에 항목을 넣었어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.alarm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismissed or snoozed an alarm on the Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac의 알람을 끄거나 미뤘어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.command.other": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent a command (%1$@): %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "명령을 보냈어요(%1$@): %2$@"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.room.main": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.room.pickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logged: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

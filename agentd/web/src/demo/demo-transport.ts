@@ -87,6 +87,10 @@ export interface DemoControl {
   answerPairing(state: "approved" | "rejected" | "timedOut" | "cancelled"): void;
   /** How many times the phone gave a pending pairing up (its Cancel, or leaving the page). */
   pairingCancels(): number;
+  /** How many times the phone locked remote access (`lockRemote`). */
+  remoteLocks(): number;
+  /** The Mac turns remote access back on: the phone's next connection is welcomed again. */
+  unlockRemote(): void;
 }
 
 /** The Pickle the `attention` scenario turns to "waiting for your answer". */
@@ -128,6 +132,7 @@ export class DemoTransport implements Transport {
   private pairingAnswer?: RemotePairWaitResponse;
   private readonly pairingWaiters: Array<(answer: RemotePairWaitResponse) => void> = [];
   private pairingCancelCount = 0;
+  private lockCount = 0;
 
   readonly pairApproval: PairApprovalClient = {
     wait: async () => {
@@ -146,6 +151,10 @@ export class DemoTransport implements Transport {
       for (const resolve of this.pairingWaiters.splice(0)) resolve(this.pairingAnswer);
     },
     pairingCancels: () => this.pairingCancelCount,
+    remoteLocks: () => this.lockCount,
+    unlockRemote: () => {
+      if (this.handlers) this.start(this.handlers);
+    },
     sessionCopy: (roomId) => {
       const session = this.sessions.get(roomId);
       return session ? structuredClone(session) : undefined;
@@ -220,7 +229,7 @@ export class DemoTransport implements Transport {
         // Any key will do: the demo never subscribes, it only lets the screens treat push as set up.
         vapidPublicKey: this.options.pushConfigured ? "BDemoKeyForScreenshotsOnly" : undefined,
         // `oldGateway`: a gateway from before the tool history, which the room then leaves closed (the count grid stays).
-        features: this.options.oldGateway ? ["main.new", "alarms", "push.mute", "diagnostics"] : ["main.new", "alarms", "push.mute", "diagnostics", "toolHistory", "inbox.add"],
+        features: this.options.oldGateway ? ["main.new", "alarms", "push.mute", "diagnostics"] : ["main.new", "alarms", "push.mute", "diagnostics", "toolHistory", "inbox.add", "remoteLock"],
       });
       this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: this.folders });
       this.emit({ type: "alarms", alarms: this.alarms });
@@ -302,6 +311,11 @@ export class DemoTransport implements Transport {
   }
 
   async unpair(): Promise<void> {}
+
+  async lockRemote(): Promise<"locked" | "unavailable" | "failed"> {
+    this.lockCount += 1;
+    return "locked";
+  }
 
   async upload(file: Blob, name: string): Promise<RemoteUploadResponse> {
     return { uploadId: `demo-${(this.counter += 1)}`, name, size: file.size, mime: file.type || "image/png" };

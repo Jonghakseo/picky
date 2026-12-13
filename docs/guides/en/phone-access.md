@@ -24,6 +24,6 @@ A paired device can open this Mac's Pickles and main conversation, send instruct
 
 ## 3
 
-Open a Pickle from the list on your paired phone to continue the same conversation you see on the Mac. For a question such as “Include travel costs in the comparison?”, choose an option in the question itself. Revoke devices you no longer use from the Paired devices list on the Mac. A temporary address changes when the tunnel opens again, so add the new address to the Home Screen and pair again.
+Open a Pickle from the list on your paired phone to continue the same conversation you see on the Mac. For a question such as “Include travel costs in the comparison?”, choose an option in the question itself. Revoke devices you no longer use from the Paired devices list on the Mac. If you lose a phone, choose Lock remote access in another paired device's settings, or send `/lock` in Telegram. Every phone and browser is cut off at once, and Telegram keeps working. Only the Mac can turn it back on: at the top of Remote access in the Hub, revoke the lost device first, then click Turn back on, and the other devices carry on without pairing again. Recent activity on the same page shows each device's history and marks addresses it hadn't used before. A temporary address changes when the tunnel opens again, so add the new address to the Home Screen and pair again.
 
 ![The Pickle list and a quote-comparison question, “Include travel costs in the comparison?”, with Include and Exclude options](../../../Picky/Resources/HubGuides/native-guide-phone-access-3-en.png)

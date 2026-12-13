@@ -20,6 +20,7 @@ function quietListener(): HubLinkListener {
     onPairingDecision: () => {},
     onLocalOpen: () => {},
     onRevoke: () => {},
+    onRemoteLockRelease: () => {},
     onRename: () => {},
     onMessengerConfig: () => {},
     onMessengerApprove: () => {},

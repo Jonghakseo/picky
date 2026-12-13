@@ -237,7 +237,7 @@ export interface RemoteAlarm {
  * What this gateway can do beyond the first remote protocol, in `welcome.features`. A page shows the controls for a feature only
  * when its gateway names it, so a newer page on an older gateway (a version handover) offers nothing that would time out.
  */
-export type RemoteGatewayFeature = "main.new" | "alarms" | "push.mute" | "diagnostics" | "toolHistory" | "inbox.add";
+export type RemoteGatewayFeature = "main.new" | "alarms" | "push.mute" | "diagnostics" | "toolHistory" | "inbox.add" | "remoteLock";
 
 /**
  * One call of a `session.toolHistory` answer: what the Mac's tool history list reads of a `PickyToolActivity`, with its
@@ -331,7 +331,9 @@ export type RemoteErrorCode =
   | "rateLimited"
   | "unsupported"
   | "tooLarge"
-  | "internal";
+  | "internal"
+  /** The phone and web channel is locked (423 on every `/api` route): the Mac turns it back on. */
+  | "remoteLocked";
 
 export interface RemoteError {
   code: RemoteErrorCode;
@@ -432,6 +434,11 @@ export type RemoteServerMessage =
   | { type: "query.result"; queryId: string; ok: false; error: RemoteError }
   | { type: "pong"; t: number }
   | { type: "revoked" }
+  /**
+   * The phone and web channel was just locked (`CLOSE_REMOTE_LOCKED` follows). An older page ignores it and reads the close
+   * as a dropped connection.
+   */
+  | { type: "remoteLocked" }
   | { type: "error"; error: RemoteError };
 
 /* ------------------------------------------------------------------ */
@@ -703,8 +710,11 @@ export interface RemotePushPayload {
   body: string;
   /** Room to open on click; also the notification tag so one room keeps one notification. */
   roomId: string;
-  /** `inbox`: an item reached Picky's inbox (opens the Picky room). `alarm`: an alarm rings on the Mac (opens the room list). */
-  kind: "question" | "completed" | "failed" | "reply" | "inbox" | "alarm";
+  /**
+   * `inbox`: an item reached Picky's inbox (opens the Picky room). `alarm`: an alarm rings on the Mac (opens the room list).
+   * `remoteLocked`: another device or the messenger owner locked remote access (opens the app, which shows the lock).
+   */
+  kind: "question" | "completed" | "failed" | "reply" | "inbox" | "alarm" | "remoteLocked";
   /** Rooms waiting for the user, for the home screen badge. */
   badge: number;
   /** The notification's tag when it is not the room's (an inbox item, an alarm), so it does not replace the room's own. */

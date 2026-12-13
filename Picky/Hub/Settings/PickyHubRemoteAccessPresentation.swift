@@ -95,15 +95,19 @@ enum PickyHubRemotePairingAvailability: Equatable {
     /// would be dropped on the way out and the sheet would wait for a code that
     /// is never requested.
     case needsConnection
+    /// Remote access is locked: the gateway takes no new device until it is turned back on.
+    case locked
 
     static func resolve(
         isRunning: Bool,
         isHubConnected: Bool,
+        isLocked: Bool = false,
         entrance: PickyRemoteEntrance,
         publicURL: String?
     ) -> PickyHubRemotePairingAvailability {
         guard isRunning else { return .needsRemoteAccessOn }
         guard isHubConnected else { return .needsConnection }
+        guard !isLocked else { return .locked }
         // Loopback pairing still works from this Mac's own browser, which is
         // how the PWA is tested before a tunnel exists.
         if entrance == .localOnly { return .available }
@@ -120,6 +124,7 @@ enum PickyHubRemotePairingAvailability: Equatable {
         case .needsRemoteAccessOn: "settings.remote.pair.disabledOff"
         case .needsEntrance: "settings.remote.pair.disabledEntrance"
         case .needsConnection: "settings.remote.pair.disabledDisconnected"
+        case .locked: "settings.remote.pair.disabledLocked"
         }
     }
 }
@@ -178,5 +183,31 @@ enum PickyHubRemoteDeviceFormatter {
         formatter.locale = locale
         formatter.unitsStyle = .full
         return L10n.t("settings.remote.devices.lastSeen", formatter.localizedString(for: date, relativeTo: now))
+    }
+
+    /// An absolute time, with the date unless it is today: the lock card and the activity list name a moment, not an age.
+    static func lockedAt(_ date: Date, locale: Locale, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        if calendar.isDate(date, inSameDayAs: now) {
+            formatter.dateStyle = .none
+        } else {
+            formatter.setLocalizedDateFormatFromTemplate(calendar.isDate(date, equalTo: now, toGranularity: .year) ? "MMMd" : "yMMMd")
+            return "\(formatter.string(from: date)) \(timeOnly(date, locale: locale, calendar: calendar))"
+        }
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
+    }
+
+    private static func timeOnly(_ date: Date, locale: Locale, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
     }
 }

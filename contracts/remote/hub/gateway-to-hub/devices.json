@@ -14,7 +14,8 @@
       "name": "iPad",
       "createdAt": "2026-10-01T09:00:00.000Z",
       "online": false,
-      "pushEnabled": false
+      "pushEnabled": false,
+      "autoRevokeAt": "2026-12-30T09:00:00.000Z"
     },
     {
       "id": "dev_4mac7",

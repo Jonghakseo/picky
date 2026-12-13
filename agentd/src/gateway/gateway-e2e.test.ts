@@ -167,26 +167,29 @@ describe("a phone from pairing to revocation", () => {
     expect(gateway.core.devices.get(deviceId)?.pushSubscriptions).toHaveLength(0);
   });
 
-  it("keeps the phone's choice about Pickle pushes while the Mac is in use", async () => {
-    const read = async () => (await (await fetch(`${origin}/api/push/preferences`, { headers: { cookie } })).json()) as { whileMacInUse: boolean };
-    expect(await read()).toEqual({ whileMacInUse: false });
-
-    const saved = await fetch(`${origin}/api/push/preferences`, {
+  it("keeps the phone's choice about Pickle pushes while the Mac is in use, and about inbox and alarm pushes", async () => {
+    type Preferences = { whileMacInUse: boolean; inbox?: boolean; alarms?: boolean };
+    const read = async () => (await (await fetch(`${origin}/api/push/preferences`, { headers: { cookie } })).json()) as Preferences;
+    const post = (body: unknown) => fetch(`${origin}/api/push/preferences`, {
       method: "POST",
       headers: { cookie, origin, "content-type": "application/json" },
-      body: JSON.stringify({ whileMacInUse: true }),
+      body: JSON.stringify(body),
     });
-    expect(await saved.json()).toEqual({ whileMacInUse: true });
-    expect(await read()).toEqual({ whileMacInUse: true });
+    expect(await read()).toEqual({ whileMacInUse: false, inbox: true, alarms: true });
+
+    const saved = await post({ whileMacInUse: true });
+    expect(await saved.json()).toEqual({ whileMacInUse: true, inbox: true, alarms: true });
+    expect(await read()).toEqual({ whileMacInUse: true, inbox: true, alarms: true });
     expect(gateway.core.devices.list()[0]?.pushWhileMacInUse).toBe(true);
 
-    const malformed = await fetch(`${origin}/api/push/preferences`, {
-      method: "POST",
-      headers: { cookie, origin, "content-type": "application/json" },
-      body: JSON.stringify({ whileMacInUse: "yes" }),
-    });
+    // A page that names one kind changes only that one; an older page that names none changes neither.
+    expect(await (await post({ whileMacInUse: true, alarms: false })).json()).toEqual({ whileMacInUse: true, inbox: true, alarms: false });
+    expect(await (await post({ whileMacInUse: true })).json()).toEqual({ whileMacInUse: true, inbox: true, alarms: false });
+
+    const malformed = await post({ whileMacInUse: "yes" });
     expect(malformed.ok).toBe(false);
-    expect(await read()).toEqual({ whileMacInUse: true });
+    expect(await read()).toEqual({ whileMacInUse: true, inbox: true, alarms: false });
+    await post({ whileMacInUse: true, alarms: true });
   });
 
   it("signs this Mac's browser in once from the hub's one-time link, and never through a tunnel", async () => {

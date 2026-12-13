@@ -7,12 +7,14 @@
  */
 import { AuditLog, type AuditAddress, type AuditEvent } from "./audit.js";
 import { DeviceStore } from "./device-store.js";
+import { ReachableClock, type ReachableClockOptions } from "./reachable-clock.js";
+import { RevokedDevices } from "./revoked-devices.js";
 import { DaemonPool } from "./daemon-pool.js";
 import { HubLink, type HubConfig, type HubHost, type HubHello, type HubMessengerChannel, type HubMessengerConfig, type HubOverlay } from "./hub-link.js";
 import { LocalOpenTokens } from "./local-open.js";
 import { PublicAddress } from "./public-address.js";
 import { mainRequestWithoutApp } from "./main-requests.js";
-import { IngressReader } from "./ingress.js";
+import { INGRESS_REFRESH_MS, IngressReader } from "./ingress.js";
 import { LockoutTracker } from "./lockout.js";
 import { CLOSE_REMOTE_LOCKED, REMOTE_LOCK_FEATURE, RemoteLockStore, type RemoteLockActor } from "./remote-lock.js";
 import { MainConversation } from "./main-conversation.js";
@@ -110,6 +112,8 @@ export interface GatewayCoreOptions {
   pairingApprovalClaimMs?: number;
   /** Tests replace the messenger platforms (a fake Bot API) and the clock. */
   messenger?: Pick<MessengerServiceDeps, "adapterFactories" | "telegram" | "now" | "timing">;
+  /** Tests drive the reachable clock (`reachable-clock.ts`) that the inactivity revocation counts on. */
+  reachableClock?: Pick<ReachableClockOptions, "monotonicNow" | "maxStepMs">;
 }
 
 /**
@@ -128,6 +132,10 @@ function isLookingAt(client: ClientHandle, roomId: string): boolean {
 export class GatewayCore {
   readonly config: GatewayConfig;
   readonly devices: DeviceStore;
+  /** How long phones could have connected, over every run: what the inactivity revocation counts (decision 28). */
+  readonly reachable: ReachableClock;
+  /** Cookies of devices revoked for inactivity, so that phone is told why (`revoked-devices.ts`). */
+  readonly revokedDevices: RevokedDevices;
   readonly pairing = new PairingSession();
   /** A right code waiting for the Mac's Connect (`pairing-approval.ts`). */
   readonly pairingApprovals: PairingApprovals;
@@ -161,6 +169,7 @@ export class GatewayCore {
 
   private rebuildTimer?: NodeJS.Timeout;
   private maintenanceTimer?: NodeJS.Timeout;
+  private settingsTimer?: NodeJS.Timeout;
   private roomsResult: RoomListResult = { rooms: [], groups: [], folders: { pinned: [], recent: [] } };
   /** The list as connected phones have it: the last one published (a phone joining gets `roomsResult`, the same). */
   private publishedRooms?: PublishedRoomList;
@@ -208,7 +217,14 @@ export class GatewayCore {
         ...(options.pairingApprovalClaimMs !== undefined ? { claimMs: options.pairingApprovalClaimMs } : {}),
       },
     );
-    this.devices = new DeviceStore(this.config.dataDir);
+    this.reachable = new ReachableClock({
+      dataDir: this.config.dataDir,
+      // A phone can connect only while the web channel is on and not locked; the gateway not running is not counted at all.
+      reachable: () => this.config.webEnabled && !this.remoteLock.locked,
+      ...options.reachableClock,
+    });
+    this.devices = new DeviceStore(this.config.dataDir, () => this.reachable.now());
+    this.revokedDevices = new RevokedDevices(this.config.dataDir);
     this.ingress = IngressReader.forAppSupport(this.config.appSupportDir);
     this.notificationChannel = NotificationChannelReader.forAppSupport(this.config.appSupportDir);
     this.audit = new AuditLog(this.config.dataDir);
@@ -284,7 +300,11 @@ export class GatewayCore {
   async start(): Promise<void> {
     // First: a locked channel must not let a request through while the rest loads.
     await this.remoteLock.load();
+    await this.reachable.load();
     await this.devices.load();
+    await this.revokedDevices.load();
+    this.reachable.start();
+    this.watchSettings();
     await this.push.init();
     await this.publicAddress.start();
     // A gateway the Host started links to that Host itself, so Pickles stay reachable with no app connected.
@@ -297,7 +317,10 @@ export class GatewayCore {
     }
   }
 
-  /** Sweeps expired uploads, orphaned `tmp/` files, stale lockout entries, and devices unused for 90 days. Never throws: housekeeping must not take the gateway down. */
+  /**
+   * Sweeps expired uploads, orphaned `tmp/` files, stale lockout entries, devices unused for 90 days of reachable time, and
+   * revoked cookies past their memory. Never throws: housekeeping must not take the gateway down.
+   */
   async runMaintenance(now = Date.now()): Promise<void> {
     // A hint older than its interval no longer throttles anything, so the room's entry is not worth keeping.
     for (const [sessionId, hintedAt] of this.warmHintAt) if (now - hintedAt >= WARM_HINT_INTERVAL_MS) this.warmHintAt.delete(sessionId);
@@ -305,12 +328,19 @@ export class GatewayCore {
     logGateway("gateway diagnostics", this.diagnostics.summary(this.diagnosticsFacts()));
     await this.retryRemoteLockSave().catch(() => {});
     await this.revokeInactiveDevices(now).catch(() => {});
+    await this.revokedDevices.pruneExpired(now).catch(() => {});
+    // Each device's earliest revocation time is a wall-clock estimate that moves while the Mac is off or locked.
+    this.publishDevices();
     await this.uploads.pruneExpired(now).catch(() => 0);
     await pruneOlderThan(dataPath(this.config.dataDir, "tmp"), TEMPORARY_FILE_MAX_AGE_MS, now).catch(() => 0);
   }
 
   stop(): void {
     this.pairingApprovals.dispose();
+    // `GatewayServer.stop` writes the reachable time first; this only stops its timer.
+    this.reachable.halt();
+    if (this.settingsTimer) clearInterval(this.settingsTimer);
+    this.settingsTimer = undefined;
     void this.messenger.stop();
     this.repositoryFolders.stop();
     if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
@@ -356,6 +386,7 @@ export class GatewayCore {
       app,
       ...(hello?.macName ? { name: hello.macName } : {}),
       ...(hello?.appVersion ? { appVersion: hello.appVersion } : {}),
+      ...(this.ingress.allowsWebVaultAlways() ? { vaultAlwaysAllow: true } : {}),
       dictation: app
         ? this.hub.config?.dictation ?? { available: false, reason: "macUnavailable" }
         : { available: false, reason: connected ? "appClosed" : "macUnavailable" },
@@ -589,7 +620,8 @@ export class GatewayCore {
     // phone's item can be one, so an item from anywhere else never waits for the phone's posts on their way.
     const poster = item.source.kind === "remote" ? await this.ownInboxPosts.posterOf(item.id) : undefined;
     if (!this.push.enabled || !this.alertRoutes().web) return;
-    const subscribed = this.devices.list().filter((device) => device.pushSubscriptions.length > 0 && device.id !== poster);
+    // A device that turned inbox pushes off (phone settings) is not told; the others and messengers are.
+    const subscribed = this.devices.list().filter((device) => device.pushSubscriptions.length > 0 && device.id !== poster && device.pushInbox !== false);
     const deviceIds = await this.devicesOutsideMacUse(subscribed.map((device) => device.id));
     this.sendPush(deviceIds, { kind: "inbox", itemId: item.id, title: item.title, badge: badgeCount([...this.lastRoomStates.values()]) });
   }
@@ -609,7 +641,9 @@ export class GatewayCore {
     }
     const fresh = this.alarmRings.fresh(alarms, Date.now());
     if (fresh.length === 0 || !this.push.enabled || !this.alertRoutes().web) return;
-    const deviceIds = await this.devicesOutsideMacUse(this.devices.list().filter((device) => device.pushSubscriptions.length > 0).map((device) => device.id));
+    // A device that turned alarm pushes off (phone settings) is not told; the room list's alarm row still shows the ring.
+    const subscribed = this.devices.list().filter((device) => device.pushSubscriptions.length > 0 && device.pushAlarms !== false);
+    const deviceIds = await this.devicesOutsideMacUse(subscribed.map((device) => device.id));
     const badge = badgeCount([...this.lastRoomStates.values()]);
     for (const alarm of fresh) this.sendPush(deviceIds, { kind: "alarm", alarmId: alarm.id, text: alarmLine(alarm), badge });
   }
@@ -739,6 +773,11 @@ export class GatewayCore {
       recordsToolListQuery: (deviceId: string, sessionId: string) => this.toolListAudit.shouldRecord(deviceId, sessionId),
       pendingQuestion: (sessionId: string | undefined) =>
         sessionId === undefined ? this.main.pendingQuestionRequest : this.daemons.projection(sessionId)?.pendingExtensionUiRequest,
+      // Read fresh, like a pairing decision: a switch turned off a moment ago holds for this answer.
+      webVaultAlwaysAllow: () => {
+        this.ingress.refreshNow();
+        return this.ingress.allowsWebVaultAlways();
+      },
       queryRepository: (cwd: string, query: RepositoryQuery) => {
         const host = this.daemons.host();
         if (!host) return Promise.reject(new RepositoryClientError("macOffline", "Picky on the Mac is not reachable right now."));
@@ -781,6 +820,8 @@ export class GatewayCore {
     const lastSeenAt = device?.lastSeenAt ?? device?.createdAt;
     const removed = await this.devices.remove(deviceId);
     if (!removed) return false;
+    // That phone, opening the app with its old cookie, is told why (`/api/me`). A device removed on the Mac is not remembered.
+    if (device) await this.revokedDevices.remember(device.tokenHash, "inactivity", new Date()).catch(() => {});
     this.audit.record({ action: "device.revoke", deviceId, by, ...(lastSeenAt ? { lastSeenAt } : {}) });
     for (const client of this.clientsFor(deviceId)) {
       client.send({ type: "revoked" });
@@ -792,13 +833,15 @@ export class GatewayCore {
   }
 
   /**
-   * Revokes every device not seen for `DEVICE_INACTIVITY_REVOKE_MS`, the way the Mac's "remove" does. A device with a
-   * socket open right now is in use, whatever its last `hello` says: it stays, and counts as seen now, because `lastSeenAt`
-   * moves only on `hello` and a connection that outlived the window would otherwise be revoked at the first sweep after
-   * it closes.
+   * Revokes every device not seen for `DEVICE_INACTIVITY_REVOKE_MS` of reachable time (`reachable-clock.ts`), the way the
+   * Mac's "remove" does. A device with a socket open right now is in use, whatever its last `hello` says: it stays, and
+   * counts as seen now, because it is seen only on `hello` and a connection that outlived the window would otherwise be
+   * revoked at the first sweep after it closes. A device stored by a build before the reachable clock gets its starting
+   * point first (`adoptReachableClock`).
    */
   async revokeInactiveDevices(now = Date.now()): Promise<void> {
-    for (const device of this.devices.inactive(now)) {
+    await this.devices.adoptReachableClock(now);
+    for (const device of this.devices.inactive()) {
       if (this.clientsFor(device.id).length > 0) {
         await this.devices.markSeen(device.id, new Date(now));
         continue;
@@ -818,6 +861,23 @@ export class GatewayCore {
     if (!this.hub.connected) return;
     const online = new Set([...this.clients].map((client) => client.deviceId));
     this.hub.send({ type: "gateway.devices", devices: this.devices.hubDevices(online) });
+  }
+
+  /**
+   * The settings the phone's screen follows while it is open: today whether a Vault approval may be answered "Always allow"
+   * from the web (`remoteAccess.webVaultAlwaysAllow`). Read with the entrance (at most every `INGRESS_REFRESH_MS`); a change
+   * reaches every open page as a new `mac` state.
+   */
+  private watchSettings(): void {
+    if (this.settingsTimer) return;
+    let known = this.ingress.allowsWebVaultAlways();
+    this.settingsTimer = setInterval(() => {
+      const now = this.ingress.allowsWebVaultAlways();
+      if (now === known) return;
+      known = now;
+      this.broadcast({ type: "mac", mac: this.macState() });
+    }, INGRESS_REFRESH_MS);
+    this.settingsTimer.unref();
   }
 
   /* --------------------------------------------------------------- */
@@ -841,7 +901,10 @@ export class GatewayCore {
       this.audit.record({ ...who, refused: "unavailable" });
       return "unavailable";
     }
+    // The reachable clock counts up to this moment as reachable, and nothing while locked.
+    this.reachable.tick();
     const { changed, saved } = await this.remoteLock.lock(by);
+    this.reachable.tick();
     if (!changed) return "already";
     this.audit.record(who);
     // It holds in memory; a restart before the file is written would lift it, so whoever locked and the Mac are told.
@@ -876,7 +939,9 @@ export class GatewayCore {
 
   /** "Turn back on" from the Mac (`hub.remoteLock.release`): the only way back, and devices carry on with their cookies. */
   async releaseRemoteLock(): Promise<void> {
+    this.reachable.tick();
     const { changed, saved } = await this.remoteLock.release();
+    this.reachable.tick();
     if (changed) this.audit.record({ action: "remote.unlock", by: "hub" });
     // Open now; a restart before the file is written would lock it again, which the Mac is told.
     if (changed && !saved) this.recordUnsavedLock();

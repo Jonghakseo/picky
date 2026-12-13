@@ -53,11 +53,13 @@ export interface PairScreenProps {
    * still lets a code be sent: a new code on the Mac lifts the block early.
    */
   lockedUntil?: number;
+  /** The gateway revoked this phone because nobody used it (plan decision 28): the screen says why it has to pair again. */
+  revokedForInactivity?: boolean;
   onLockChange(untilMs: number | undefined): void;
   onPaired(): void;
 }
 
-export function PairScreen({ transport, platform, initialCode, lockedUntil, onLockChange, onPaired }: PairScreenProps): JSX.Element {
+export function PairScreen({ transport, platform, initialCode, lockedUntil, revokedForInactivity, onLockChange, onPaired }: PairScreenProps): JSX.Element {
   const code = useSignal(initialCode ?? "");
   const deviceName = useSignal(platform.deviceName);
   const error = useSignal<string | undefined>(undefined);
@@ -245,6 +247,14 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
             <PickyMark class="avatar-glyph" />
           </span>
           <h1 class="page-title">{t("pair.title")}</h1>
+          {revokedForInactivity && (
+            <div class="notice info pair-revoked" role="status">
+              <span class="notice-text">
+                <span class="notice-title">{t("pair.inactiveRevoked.title")}</span>
+                <span class="notice-body">{t("pair.inactiveRevoked.body")}</span>
+              </span>
+            </div>
+          )}
           <p class="page-body">{t("pair.body")}</p>
 
           {/* Mounted but hidden while idle: the scanner needs the <video> element

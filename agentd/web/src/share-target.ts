@@ -2,7 +2,8 @@
  * Shares from other apps (Android's share sheet, the manifest's `share_target`). The service worker answers the POST
  * itself, so what was shared never reaches the gateway: it keeps the items in this device's Cache Storage for a short
  * while and sends the app to `/share?id=<id>`, where the person picks the room whose composer gets them. Nothing is sent
- * without the person tapping Send there.
+ * without the person tapping Send there. A post whose origin the worker cannot confirm is kept too, marked `unverified`,
+ * and the share screen asks the person first (plan decision 20).
  *
  * Shared by the service worker (`sw.ts`, which saves) and the page (`screens/ShareScreen.tsx`, which reads and deletes),
  * so it uses only what both have: Cache Storage, `Request`, `Response`, `Blob`, `File`, `FormData`.
@@ -36,6 +37,11 @@ export interface SharedItem {
   files: SharedFileInfo[];
   /** Files left out: over the count or size limit, or empty. */
   skipped: number;
+  /**
+   * The post did not look like the device's share sheet (`shareFromDevice` false): another web page may have sent it. The
+   * share screen shows everything and asks before offering a room, and its text never joins a draft without asking.
+   */
+  unverified?: true;
 }
 
 /** The service worker answers a request itself only when it is a share posted to this app. */
@@ -46,12 +52,13 @@ export function isShareTargetPost(method: string, requestUrl: string, origin: st
 }
 
 /**
- * Whether a share post came from the device's share sheet rather than another web page submitting a form to this
+ * Whether a share post looks like the device's share sheet rather than another web page submitting a form to this
  * address. A page's form arrives with `Sec-Fetch-Site: cross-site` or `same-site` and that page as its referrer; the
  * share sheet's has no referrer, and `none` or no fetch metadata at all (a service worker may not see these headers).
- * Refused posts are not kept. A page that hides its referrer and whose metadata the worker cannot see still gets
- * through, so the share screen's own rule stays the guard: nothing reaches a conversation without the person picking a
- * room and tapping Send.
+ * What Android's share sheet really sends was not checked on a device, so a post that fails this is kept as `unverified`
+ * rather than refused (a share sheet that failed it would otherwise make sharing silently useless): the share screen shows
+ * it and asks first. A page that hides its referrer and whose metadata the worker cannot see still passes, so the share
+ * screen's own rule stays the guard: nothing reaches a conversation without the person picking a room and tapping Send.
  */
 export function shareFromDevice(secFetchSite: string | null, referrer: string, origin: string): boolean {
   if (secFetchSite !== null && secFetchSite !== "none" && secFetchSite !== "same-origin") return false;
@@ -64,8 +71,8 @@ export function shareFromDevice(secFetchSite: string | null, referrer: string, o
 }
 
 /** The shell answers before the app runs, so `/share` is where the redirect goes; the app reads the rest. */
-export function shareScreenUrl(id: string | undefined, problem: "failed" | "refused" = "failed"): string {
-  return id ? `/share?id=${encodeURIComponent(id)}` : `/share?${problem}=1`;
+export function shareScreenUrl(id: string | undefined): string {
+  return id ? `/share?id=${encodeURIComponent(id)}` : "/share?failed=1";
 }
 
 /** Text fields as the manifest names them (`title`, `text`, `url`) and the files under `files`, within the limits. */
@@ -97,7 +104,7 @@ function fileKey(id: string, index: number, savedAt: number): string {
   return `${KEY_PREFIX}${encodeURIComponent(id)}/file/${index}?t=${savedAt}`;
 }
 
-export async function saveShare(storage: CacheStorage, id: string, form: ReturnType<typeof readSharedForm>, now: number): Promise<void> {
+export async function saveShare(storage: CacheStorage, id: string, form: ReturnType<typeof readSharedForm>, now: number, unverified = false): Promise<void> {
   const cache = await storage.open(SHARE_CACHE);
   const item: SharedItem = {
     id,
@@ -107,9 +114,25 @@ export async function saveShare(storage: CacheStorage, id: string, form: ReturnT
     url: form.url,
     files: form.files.map((file) => ({ name: file.name, type: file.type, size: file.size })),
     skipped: form.skipped,
+    ...(unverified ? { unverified: true as const } : {}),
   };
   await Promise.all(form.files.map((file, index) => cache.put(fileKey(id, index, now), new Response(file, { headers: { "content-type": file.type || "application/octet-stream" } }))));
   await cache.put(metaKey(id), new Response(JSON.stringify(item), { headers: { "content-type": "application/json" } }));
+}
+
+/**
+ * What the service worker does with a share post: keeps it under a new id, marked `unverified` when it did not look like the
+ * share sheet's (`shareFromDevice`), and answers with the id. Undefined when the form could not be read or kept.
+ */
+export async function keepSharePost(storage: CacheStorage, request: Request, origin: string, id: string, now: number): Promise<string | undefined> {
+  const unverified = !shareFromDevice(request.headers.get("sec-fetch-site"), request.referrer, origin);
+  try {
+    await pruneShares(storage, now).catch(() => undefined);
+    await saveShare(storage, id, readSharedForm(await request.formData()), now, unverified);
+    return id;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The share and its files, or undefined when it is gone (used, cancelled, expired, or another device's cache). */
@@ -178,4 +201,26 @@ export function sharedDraft(existingDraft: string, shared: Pick<SharedItem, "tit
   if (!added) return existingDraft;
   if (existingDraft.trim().length === 0) return added;
   return `${existingDraft.replace(/\s+$/, "")}\n${added}`;
+}
+
+/**
+ * Characters that change the direction text is drawn in (LRE, RLE, PDF, LRO, RLO, the isolates, LRM, RLM). A page that posts
+ * a share could use them to make a link or a name read differently from what it is, so a share whose origin was not
+ * confirmed shows them (`showingBidiControls`) and puts its text in without them (`withoutBidiControls`): what lands in the
+ * composer is what was shown, minus the marks.
+ */
+const BIDI_CONTROLS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+export function withoutBidiControls(text: string): string {
+  return text.replace(BIDI_CONTROLS, "");
+}
+
+/** Each control as a visible mark, such as `⟨U+202E⟩`. */
+export function showingBidiControls(text: string): string {
+  return text.replace(BIDI_CONTROLS, (control) => `⟨U+${control.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩`);
+}
+
+/** A share's text fields without direction controls, for a share whose origin was not confirmed. */
+export function sharedTextWithoutBidiControls<Item extends Pick<SharedItem, "title" | "text" | "url">>(item: Item): Item {
+  return { ...item, title: withoutBidiControls(item.title), text: withoutBidiControls(item.text), url: withoutBidiControls(item.url) };
 }

@@ -2,9 +2,11 @@
  * What a phone, a browser, or a messenger may answer to a Vault use approval (docs/remote-pwa-plan.md decision 15,
  * docs/remote-messenger-plan.md "질문 브리지").
  *
- * "Always allow" stops Picky from asking for that item ever again, so it is chosen only at the Mac. The remote channels
- * offer the other scopes ("once", and "session" for a Pickle) and the gateway refuses an answer that picks "always"
- * anyway: hiding the option is not enough, because a script on the page can send any answer it likes.
+ * "Always allow" stops Picky from asking for that item ever again, so by default it is chosen only at the Mac. The remote
+ * channels offer the other scopes ("once", and "session" for a Pickle) and the gateway refuses an answer that picks "always"
+ * anyway: hiding the option is not enough, because a script on the page can send any answer it likes. The user can let the
+ * phone and web offer it too (`remoteAccess.webVaultAlwaysAllow`, a switch on the Mac, off by default); the gateway reads that
+ * switch itself. Messenger channels never offer it.
  *
  * Shared by the gateway's command check, the messenger's buttons, and the web's question card so they cannot drift.
  */
@@ -39,10 +41,17 @@ export function answerChoosesMacOnlyVaultScope(value: unknown): boolean {
  * Whether the gateway must refuse a remote answer to `requestId`. `pending` is the request the gateway holds for that
  * room (the Pickle's or the main conversation's open question). An answer to a Vault approval that picks the Mac-only scope
  * is refused, and so is one that picks it for a request the gateway does not hold: without the request it cannot tell
- * whether it is a Vault approval, and refusing costs nothing for any other question.
+ * whether it is a Vault approval, and refusing costs nothing for any other question. `alwaysAllowed` is the user's switch
+ * that lets the channel choose it after all; it is asked only for an answer that picks it.
  */
-export function remoteAnswerNeedsMac(pending: PickyExtensionUiRequest | undefined, requestId: string, value: unknown): boolean {
+export function remoteAnswerNeedsMac(
+  pending: PickyExtensionUiRequest | undefined,
+  requestId: string,
+  value: unknown,
+  alwaysAllowed: () => boolean = () => false,
+): boolean {
   if (!answerChoosesMacOnlyVaultScope(value)) return false;
+  if (alwaysAllowed()) return false;
   if (!pending || pending.id !== requestId) return true;
   return isVaultUseApproval(pending);
 }

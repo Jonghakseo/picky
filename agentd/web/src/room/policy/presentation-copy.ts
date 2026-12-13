@@ -313,12 +313,13 @@ export function localizedForDisplay(request: PickyExtensionUiRequest): PickyExte
 }
 
 /**
- * A Vault approval without "Always allow", which only the Mac offers (plan decision 15, the same rule as Telegram), and a
- * line under it that says where to choose it. The gateway refuses that answer anyway; this keeps the card from offering it.
- * Any other request is returned untouched.
+ * A Vault approval without "Always allow", which by default only the Mac offers (plan decision 15, the same rule as
+ * Telegram), and a line under it that says where to choose it and that the Mac can let the phone choose it too. The gateway
+ * refuses that answer anyway; this keeps the card from offering it. With the Mac's switch on (`alwaysAllowed`), and for any
+ * other request, the request is returned untouched.
  */
-export function withoutMacOnlyChoices(request: PickyExtensionUiRequest): PickyExtensionUiRequest {
-  if (!isVaultUseApproval(request) || !request.questions) return request;
+export function withoutMacOnlyChoices(request: PickyExtensionUiRequest, alwaysAllowed = false): PickyExtensionUiRequest {
+  if (alwaysAllowed || !isVaultUseApproval(request) || !request.questions) return request;
   let removed = false;
   const questions = request.questions.map((question) => {
     const options = question.options;

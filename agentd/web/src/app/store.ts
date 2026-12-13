@@ -7,6 +7,7 @@
  * (`agentd/src/domain/session-projection-reducer.ts`), which is what keeps the
  * phone and the HUD showing the same session.
  */
+import { vaultAlwaysOffered } from "../room/vault-scope";
 import type { CapturePrefill } from "./quick-capture";
 import { batch, signal, type Signal } from "@preact/signals";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
@@ -40,6 +41,8 @@ import { NO_FILTER, type RoomFilter } from "./room-filter";
 import { loadCollapsedGroups, saveCollapsedGroups } from "./room-sections";
 import { rememberRemoteLock } from "./remote-lock";
 import type { ConnectionStatus, Transport } from "./transport";
+
+const INACTIVE_REVOKED_KEY = "picky.inactiveRevoked";
 
 export type PairingState = "unknown" | "unpaired" | "paired" | "revoked";
 
@@ -131,6 +134,11 @@ export class AppStore {
    * is known. The pairing screen counts it down instead of letting codes fail.
    */
   readonly pairLockedUntil = signal<number | undefined>(undefined);
+  /**
+   * The gateway revoked this phone because nobody used it (`/api/me` `revoked: "inactivity"`, plan decision 28): the pairing
+   * screen says so. Kept in `localStorage` until the phone pairs again, since the gateway clears the old cookie at once.
+   */
+  readonly revokedForInactivity = signal(globalThis.localStorage?.getItem(INACTIVE_REVOKED_KEY) === "1");
   /** True once a `rooms` message has arrived, so the list can tell empty from not-yet-loaded. */
   readonly roomsLoaded = signal(false);
   /**
@@ -210,6 +218,17 @@ export class AppStore {
     this.remoteLocked.value = false;
     this.remoteLockNotSaved.value = false;
     rememberRemoteLock(false);
+  }
+
+  /** Remembers, or forgets once the phone is paired again, that the gateway revoked it for inactivity. */
+  setRevokedForInactivity(revoked: boolean): void {
+    this.revokedForInactivity.value = revoked;
+    try {
+      if (revoked) globalThis.localStorage?.setItem(INACTIVE_REVOKED_KEY, "1");
+      else globalThis.localStorage?.removeItem(INACTIVE_REVOKED_KEY);
+    } catch {
+      // Storage full or blocked: the notice lasts for this page only.
+    }
   }
 
   /** Runs when this phone stops being paired: revoked on the Mac, or disconnected in settings. */
@@ -450,6 +469,7 @@ export class AppStore {
         this.pairing.value = "paired";
         this.device.value = message.device;
         this.mac.value = message.mac;
+        vaultAlwaysOffered.value = message.mac.vaultAlwaysAllow === true;
         this.vapidPublicKey.value = message.vapidPublicKey;
         this.webBuildId.value = message.webBuildId;
         this.features.value = new Set(message.features ?? []);
@@ -465,6 +485,7 @@ export class AppStore {
         break;
       case "mac":
         this.mac.value = message.mac;
+        vaultAlwaysOffered.value = message.mac.vaultAlwaysAllow === true;
         break;
       case "rooms":
         batch(() => {

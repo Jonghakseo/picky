@@ -6,8 +6,13 @@
  * title), and nothing is added until the person taps Add.
  *
  * Cancel, and picking a room, delete what was kept. A share nobody picks a room for goes after 30 minutes.
+ *
+ * A share whose origin the service worker could not confirm (`unverified`: another web page may have posted it) first shows
+ * everything it holds with a warning and asks Continue or Discard; only Continue offers the rooms. Its text then never joins a
+ * draft silently: when the room (or the quick capture sheet) already holds one, the screen asks whether to add it after the
+ * draft or cancel and leave the draft alone (plan decision 20).
  */
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
 import { formatBytes } from "../app/format";
@@ -16,10 +21,11 @@ import { navigate } from "../app/navigation";
 import { quickSwitchRooms } from "../app/room-filter";
 import type { Route } from "../app/router";
 import type { AppStore } from "../app/store";
-import { deleteShare, loadShare, pruneShares, sharedDraft, type SharedItem } from "../share-target";
+import { deleteShare, loadShare, pruneShares, sharedDraft, sharedTextWithoutBidiControls, showingBidiControls, withoutBidiControls, type SharedItem } from "../share-target";
 import { DocumentIcon, SearchIcon, Spinner, TrayInIcon } from "../ui/icons";
-import { capturePrefill } from "../app/quick-capture";
+import { capturePrefill, loadCaptureDraft } from "../app/quick-capture";
 import "./capture-strings";
+import "./share-confirm-strings";
 import { RoomAvatar } from "./RoomListScreen";
 
 export interface ShareScreenProps {
@@ -60,6 +66,25 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
   const [state, setState] = useState<LoadState>(() => (route.id ? { kind: "loading" } : { kind: "problem", problem: route.problem ?? "failed" }));
   const [query, setQuery] = useState("");
   const [composing, setComposing] = useState(false);
+  /** The person said an unverified share is theirs. */
+  const [confirmed, setConfirmed] = useState(false);
+  /** Where an unverified share would go over a draft already there: the room's id, or the Inbox. */
+  const [overDraft, setOverDraft] = useState<{ roomId: string } | { inbox: true } | undefined>(undefined);
+  const overDraftCancel = useRef<HTMLButtonElement>(null);
+  /** The row picked before the question, so Cancel gives focus back to it. */
+  const pickedRow = useRef<string | undefined>(undefined);
+
+  // The rows the person tapped go away with the question, so focus moves into it, and back to that row on Cancel.
+  useEffect(() => {
+    if (overDraft) {
+      overDraftCancel.current?.focus();
+      return;
+    }
+    const row = pickedRow.current;
+    if (!row) return;
+    pickedRow.current = undefined;
+    document.querySelector<HTMLElement>(row === "inbox" ? ".share-inbox" : `.share-room[data-room-id="${CSS.escape(row)}"]`)?.focus();
+  }, [overDraft]);
 
   useEffect(() => {
     if (!route.id) return;
@@ -83,16 +108,32 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
     forget();
     navigate({ name: "rooms" }, { replace: true });
   };
-  const pick = (roomId: string): void => {
+  const unverified = state.kind === "ready" && state.item.unverified === true;
+  const pick = (roomId: string, overDraftAllowed = false): void => {
     if (state.kind !== "ready") return;
-    placeShare(store, roomId, state.item, state.files);
+    // An unverified share does not join a draft without asking.
+    if (unverified && !overDraftAllowed && store.loadDraft(roomId).trim().length > 0) {
+      pickedRow.current = roomId;
+      setOverDraft({ roomId });
+      return;
+    }
+    // Shown with its direction controls marked, put in without them.
+    placeShare(store, roomId, unverified ? sharedTextWithoutBidiControls(state.item) : state.item, state.files);
     forget();
     navigate({ name: "room", roomId }, { replace: true });
   };
 
-  const pickInbox = (): void => {
+  const pickInbox = (overDraftAllowed = false): void => {
     if (state.kind !== "ready") return;
-    store.pendingCapture = capturePrefill(state.item, state.files);
+    if (unverified && !overDraftAllowed) {
+      const draft = loadCaptureDraft(globalThis.localStorage);
+      if (draft.title.trim() || draft.body.trim()) {
+        pickedRow.current = "inbox";
+        setOverDraft({ inbox: true });
+        return;
+      }
+    }
+    store.pendingCapture = capturePrefill(unverified ? sharedTextWithoutBidiControls(state.item) : state.item, state.files);
     forget();
     navigate({ name: "rooms", inbox: true }, { replace: true });
   };
@@ -123,9 +164,49 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
             body={t(state.problem === "missed" ? "remote.share.missed.body" : state.problem === "refused" ? "remote.share.refused.body" : "remote.share.failed.body")}
           />
         )}
-        {state.kind === "ready" && (
+        {state.kind === "ready" && unverified && !confirmed && (
           <>
-            <SharedPreview item={state.item} files={state.files} locale={store.locale} />
+            <div class="notice warning share-unverified" role="alert">
+              <span class="notice-text">
+                <span class="notice-title">{t("shareConfirm.title")}</span>
+                <span class="notice-body">{t("shareConfirm.body")}</span>
+              </span>
+            </div>
+            <SharedPreview item={state.item} files={state.files} locale={store.locale} full />
+            <div class="share-confirm-actions is-sticky">
+              <button class="secondary-button share-discard" type="button" onClick={cancel}>
+                {t("shareConfirm.discard")}
+              </button>
+              <button class="primary-button share-continue" type="button" onClick={() => setConfirmed(true)}>
+                {t("shareConfirm.continue")}
+              </button>
+            </div>
+          </>
+        )}
+        {state.kind === "ready" && overDraft && (
+          <div class="notice info share-over-draft" role="alertdialog" aria-labelledby="share-over-draft-title">
+            <span class="notice-text">
+              <span class="notice-title" id="share-over-draft-title">{t("shareConfirm.draft.title")}</span>
+              <span class="notice-body">{t("shareConfirm.draft.body")}</span>
+            </span>
+            <span class="share-confirm-actions">
+              <button ref={overDraftCancel} class="secondary-button share-draft-cancel" type="button" onClick={() => setOverDraft(undefined)}>
+                {t("common.cancel")}
+              </button>
+              <button
+                class="primary-button share-draft-append"
+                type="button"
+                onClick={() => ("roomId" in overDraft ? pick(overDraft.roomId, true) : pickInbox(true))}
+              >
+                {t("shareConfirm.draft.append")}
+              </button>
+            </span>
+          </div>
+        )}
+        {state.kind === "ready" && (!unverified || confirmed) && !overDraft && (
+          <>
+            {/* After Continue, what goes into the composer: an unverified share without its direction controls. */}
+            <SharedPreview item={unverified ? sharedTextWithoutBidiControls(state.item) : state.item} files={state.files} locale={store.locale} stripControls={unverified} />
             {!paired ? (
               <div class="notice info share-reason" role="status">
                 <span class="notice-text">
@@ -169,7 +250,7 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
                 <ul class="share-rooms" aria-label={t("remote.share.title")}>
                   {store.features.value.has("inbox.add") && (
                     <li>
-                      <button class="room-row share-inbox" type="button" disabled={!reachable} onClick={pickInbox}>
+                      <button class="room-row share-inbox" type="button" disabled={!reachable} onClick={() => pickInbox()}>
                         <span class="avatar">
                           <TrayInIcon size={18} class="avatar-glyph" />
                         </span>
@@ -232,20 +313,25 @@ function ShareNotice({ title, body }: { title: string; body: string }): JSX.Elem
   );
 }
 
-/** What will land in the composer: the text as it will read there, and the files with their names and sizes. */
-function SharedPreview({ item, files, locale }: { item: SharedItem; files: File[]; locale: "ko" | "en" }): JSX.Element {
-  const text = sharedDraft("", item);
+/**
+ * What will land in the composer: the text as it will read there, and the files with their names and sizes. `full` shows
+ * the whole text and whole file names instead of their first part, with direction controls as visible marks, for a share
+ * the person is asked about; `stripControls` draws its file names without them after Continue, as its text already is.
+ */
+function SharedPreview({ item, files, locale, full = false, stripControls = false }: { item: SharedItem; files: File[]; locale: "ko" | "en"; full?: boolean; stripControls?: boolean }): JSX.Element {
+  const draft = sharedDraft("", item);
+  const text = full ? showingBidiControls(draft) : draft;
   const [thumbs] = useState(() => files.map((file) => (file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined)));
   useEffect(() => () => thumbs.forEach((url) => url && URL.revokeObjectURL(url)), [thumbs]);
   return (
-    <div class="share-preview">
+    <div class={`share-preview${full ? " is-full" : ""}`}>
       {text ? <p class="share-text">{text}</p> : null}
       {files.length > 0 ? (
         <ul class="share-files">
           {files.map((file, index) => (
             <li class="attachment-chip share-file" key={`${file.name}-${index}`}>
               <span class="attachment-thumb">{thumbs[index] ? <img src={thumbs[index]} alt="" decoding="async" /> : <DocumentIcon size={16} />}</span>
-              <span class="attachment-name">{file.name}</span>
+              <span class="attachment-name">{full ? showingBidiControls(file.name) : stripControls ? withoutBidiControls(file.name) : file.name}</span>
               <span class="attachment-size">{formatBytes(file.size, locale)}</span>
             </li>
           ))}

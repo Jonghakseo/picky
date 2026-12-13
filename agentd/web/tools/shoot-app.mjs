@@ -28,6 +28,17 @@ const outDir = join(repoDir, "build/render-gallery/remote-pwa-app");
 const siteDir = join(tmpdir(), "picky-web-shots");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
+const attachPhoto = (padBytes = 0) => `
+  const canvas = new OffscreenCanvas(4000, 3000);
+  const context = canvas.getContext("2d");
+  for (let i = 0; i < 400; i += 1) { context.fillStyle = "hsl(" + ((i * 47) % 360) + " 70% 50%)"; context.fillRect((i * 97) % 4000, (i * 61) % 3000, 180, 120); }
+  const jpeg = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.95 });
+  const input = document.querySelector(".composer input[type=file]:not([capture])");
+  const transfer = new DataTransfer();
+  transfer.items.add(new File([jpeg, new Uint8Array(${padBytes})], "도면.jpeg", { type: "image/jpeg" }));
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }))`;
+
 /** click/type/wait run in the page between load and capture. */
 const SHOTS = [
   { name: "room-list", url: "/?demo=1" },
@@ -92,6 +103,27 @@ const SHOTS = [
     ],
   },
   { name: "settings", url: "/settings?demo=1" },
+  // Comfort options (plan decisions 17, 20, 28, 29).
+  { name: "settings-push-kinds", url: "/settings?demo=1&state=pushPrompt", steps: [{ eval: "globalThis.__pickyDemo.store.pushSubscribed.value = true" }, { wait: 400 }] },
+  { name: "share-unverified", url: "/share?id=demo-share&demo=1&state=shareUnverified", steps: [{ wait: 500 }] },
+  { name: "share-unverified-long", url: "/share?id=demo-share&demo=1&state=shareUnverifiedLong", steps: [{ wait: 500 }] },
+  {
+    name: "share-unverified-over-draft",
+    url: "/share?id=demo-share&demo=1&state=shareUnverified",
+    steps: [{ wait: 500 }, { eval: 'localStorage.setItem("picky.draft.main", "쓰던 글")' }, { click: ".share-continue" }, { wait: 200 }, { click: ".share-room[data-room-id=main]" }],
+  },
+  { name: "pair-inactive-revoked", url: "/?demo=1&state=inactiveRevoked", steps: [{ wait: 400 }] },
+  { name: "composer-original-photo", url: "/room/s-release?demo=1", steps: [{ wait: 400 }, { eval: attachPhoto() }, { wait: 3000 }] },
+  {
+    name: "composer-original-photo-on",
+    url: "/room/s-release?demo=1",
+    steps: [{ wait: 400 }, { eval: attachPhoto() }, { wait: 3000 }, { click: ".attachment-original" }, { wait: 800 }],
+  },
+  {
+    name: "composer-original-photo-too-large",
+    url: "/room/s-release?demo=1",
+    steps: [{ wait: 400 }, { eval: attachPhoto(21 * 1024 * 1024) }, { wait: 3500 }, { click: ".attachment-original" }, { wait: 500 }],
+  },
   { name: "settings-push-blocked", url: "/settings?demo=1&state=ios" },
   { name: "settings-app-closed", url: "/settings?demo=1&state=appClosed" },
   { name: "settings-remote-lock", url: "/settings?demo=1", steps: [{ wait: 300 }, { scrollToBottom: ".app-scroll" }] },
@@ -444,6 +476,10 @@ function stepScript(step) {
     return `(() => { const el = document.querySelector(${JSON.stringify(step.scrollToBottom)});
       if (!el) throw new Error("no element for ${step.scrollToBottom}");
       el.scrollTop = el.scrollHeight; return true; })()`;
+  }
+  if (step.eval) {
+    // A state only a script reaches in a demo: a file picked into the composer, a push subscription.
+    return `(async () => { ${step.eval}; return true; })()`;
   }
   if (step.clickIfPresent) {
     // A toggle this browser profile may already have on from the other theme's shot.

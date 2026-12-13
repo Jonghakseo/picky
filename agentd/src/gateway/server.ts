@@ -31,6 +31,7 @@ export interface GatewayServerOptions {
   messenger?: GatewayCoreOptions["messenger"];
   pairingApprovalTtlMs?: number;
   pairingApprovalClaimMs?: number;
+  reachableClock?: GatewayCoreOptions["reachableClock"];
 }
 
 /** Stderr marker the Swift launcher matches to stop its restart loop. */
@@ -76,6 +77,7 @@ export class GatewayServer {
       ...(options.messenger ? { messenger: options.messenger } : {}),
       ...(options.pairingApprovalTtlMs !== undefined ? { pairingApprovalTtlMs: options.pairingApprovalTtlMs } : {}),
       ...(options.pairingApprovalClaimMs !== undefined ? { pairingApprovalClaimMs: options.pairingApprovalClaimMs } : {}),
+      ...(options.reachableClock ? { reachableClock: options.reachableClock } : {}),
     });
     this.api = new ApiRouter(this.core);
     this.site = new StaticSite(options.config.webRoot);
@@ -113,6 +115,8 @@ export class GatewayServer {
 
   async stop(): Promise<void> {
     await this.core.messenger.stop();
+    // The reachable time this run counted is written before the process exits (main.ts).
+    await this.core.reachable.stop();
     this.core.stop();
     for (const socket of this.clientSockets.clients) socket.terminate();
     for (const socket of this.hubSockets.clients) socket.terminate();

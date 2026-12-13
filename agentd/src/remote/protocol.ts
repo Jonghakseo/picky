@@ -125,6 +125,12 @@ export interface RemoteMacState {
   name?: string;
   appVersion?: string;
   dictation: RemoteDictationAvailability;
+  /**
+   * The user let the phone and web answer a Vault approval with "Always allow" (a switch on the Mac, docs/remote-pwa-plan.md
+   * decision 15): the card offers it, and the gateway takes it. Absent while the switch is off, and from an older gateway,
+   * which refuses that answer.
+   */
+  vaultAlwaysAllow?: true;
 }
 
 export interface RemoteMainMessage {
@@ -628,6 +634,12 @@ export interface RemoteMeResponse {
   macName?: string;
   /** True when the request did not arrive over https (local testing). */
   insecure: boolean;
+  /**
+   * The cookie this request carried belonged to a device the gateway revoked on its own, and why (`inactivity`: nobody used
+   * it for 90 days the Mac was reachable). Only for that cookie; a request without one, or with any other cookie, and a device
+   * removed on the Mac never get it (docs/remote-pwa-plan.md decision 28).
+   */
+  revoked?: "inactivity";
 }
 
 /** POST /api/pair */
@@ -700,8 +712,10 @@ export type RemotePushSubscription = z.infer<typeof RemotePushSubscriptionSchema
 /**
  * GET and POST /api/push/preferences: this device's push choices.
  * `whileMacInUse`: Pickle pushes also while someone uses the Mac (off by default).
+ * `inbox`, `alarms`: a push when an inbox item arrives, when an alarm rings (on by default). A POST that leaves one out keeps
+ * it as it was. An older gateway answers without them, and the page then hides their switches.
  */
-export const RemotePushPreferencesSchema = z.object({ whileMacInUse: z.boolean() });
+export const RemotePushPreferencesSchema = z.object({ whileMacInUse: z.boolean(), inbox: z.boolean().optional(), alarms: z.boolean().optional() });
 export type RemotePushPreferences = z.infer<typeof RemotePushPreferencesSchema>;
 
 /** Payload the service worker receives in a push event (JSON). */

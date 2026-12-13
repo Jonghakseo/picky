@@ -27,6 +27,8 @@ struct PickyRemoteProtocolTests {
                 #expect(devices.count == 3)
                 #expect(devices.first?.lastSeenAt != nil)
                 #expect(devices[1].lastSeenAt == nil)
+                #expect(devices[1].autoRevokeAt != nil)
+                #expect(devices[0].autoRevokeAt == nil)
                 #expect(devices.map(\.isLocal) == [false, false, true])
             case ("local-open.json", .localOpen(let url)):
                 #expect(url.hasPrefix("http://127.0.0.1:17640/api/local-open?token="))

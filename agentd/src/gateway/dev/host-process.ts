@@ -10,7 +10,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import WebSocket from "ws";
-import { isRunningPickyVariable } from "../../__tests__/running-picky-environment.js";
+import { isRunningPickyVariable } from "../../platform/running-picky-environment.js";
 import { PROTOCOL_VERSION } from "../../protocol-base.js";
 import { randomId } from "../storage.js";
 

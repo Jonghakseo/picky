@@ -32,6 +32,8 @@ The `picky` CLI is Picky.app's local programmatic interface. It can submit text 
 
 ## Main commands
 
+The examples below are for ordinary Pi terminals and Pickles, which never pass `--from-main`. The Picky main agent keeps `--from-main` on every call, and from it `pickle-list`, `pickle-group-list`, `pickle-show`, and `status` refuse `--json` (`pickle-list` also `--raw-json`): it reads their text output and narrows `pickle-list` with `--query` and `--limit`. Other commands, such as `meeting-*`, take `--json` from it as well.
+
 - `picky submit <text>` sends text to the main Picky session. By default, Picky.app captures live desktop context.
 
   - Use `--no-context` when the user explicitly wants a context-free message.
@@ -166,7 +168,7 @@ What the owner gets in Telegram: Vault approvals offer only Allow once and Allow
 
 ## Safety rules
 
-- Do not steer the current session by accident. Before sending `pickle-followup`, `pickle-steer`, `pickle-answer`, or `pickle-abort`, make sure the target is the user's intended Pickle (`picky pickle-list --json`, `picky pickle-show <pickle>`). A title or `latest` is a convenience for the user's own words; when you already know the id, pass the id.
+- Do not steer the current session by accident. Before sending `pickle-followup`, `pickle-steer`, `pickle-answer`, or `pickle-abort`, make sure the target is the user's intended Pickle (`picky pickle-list --json`, or its text output from the main agent; `picky pickle-show <pickle>`). A title or `latest` is a convenience for the user's own words; when you already know the id, pass the id.
 - Be especially careful with `picky submit`: it sends text to the main Picky session. If you are already acting inside the main Picky agent, this may cause self-steering or duplicated work.
 - Push-to-talk is stateful. Every `picky ptt press` must be paired with a `picky ptt release` unless the user explicitly asks to keep PTT held.
 - Prefer explicit text and explicit session IDs. Do not guess which Pickle to control when multiple sessions match; ask the user or show the candidates.

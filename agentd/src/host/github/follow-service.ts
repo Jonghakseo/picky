@@ -98,7 +98,7 @@ export interface FollowDeps {
   connector: { snapshot(): GithubConnectorSnapshot; subscribe(listener: () => void): () => void; /** Looks at `gh` and its login again. */ refresh?(): Promise<void> };
   /** The session's stored file: its folder, and `archived`. Nothing when there is no such session. */
   readSession(sessionId: string): Promise<{ cwd?: string; archived?: true } | undefined>;
-  /** Whether the session's Pickle is working now, and when its last turn ended. */
+  /** Whether the session's Pickle is working now. */
   readRun(sessionId: string): Promise<PickleRunInfo | undefined>;
   /** The branch the folder is on (a local `git` read). */
   readBranch(cwd: string): Promise<string | undefined>;

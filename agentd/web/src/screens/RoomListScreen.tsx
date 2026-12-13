@@ -36,7 +36,7 @@ import {
 import { NewPickleSheet } from "./lazy-screens";
 import { PushPromptCard } from "./PushPromptCard";
 import { AlarmStrip } from "./AlarmStrip";
-import { lazyFailureIsNewBuild, lazyLoadFailure } from "../ui/lazy";
+import { LAZY_FAILURE_NOTICE_MS, lazyFailureIsNewBuild, lazyLoadFailure } from "../ui/lazy";
 import { memo } from "../ui/memo";
 import { groupClass } from "../ui/group-color";
 
@@ -62,14 +62,19 @@ export function RoomListScreen({
   const sheetOpen = useSignal(false);
   // The New Pickle sheet's code did not arrive (ui/lazy.tsx): the sheet closed itself, and the list says why for a moment.
   const [sheetFailed, setSheetFailed] = useState(false);
+  // Taking the signal is its own effect: clearing it redraws this list, and a timer in the same effect would be cleared too.
   const failure = lazyLoadFailure.value;
   useEffect(() => {
     if (failure?.place !== "list") return;
     lazyLoadFailure.value = undefined;
-    setSheetFailed(true);
-    const timer = setTimeout(() => setSheetFailed(false), 4_000);
-    return () => clearTimeout(timer);
+    // The sheet's code arrived after all (the next tap): the line goes at once.
+    setSheetFailed(!failure.recovered);
   }, [failure]);
+  useEffect(() => {
+    if (!sheetFailed) return;
+    const timer = setTimeout(() => setSheetFailed(false), LAZY_FAILURE_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [sheetFailed]);
   useEffect(() => {
     if (!openNewPickle) return;
     // The list's own address first, so a reload or the back after closing the sheet does not open it again.

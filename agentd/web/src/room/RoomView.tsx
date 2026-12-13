@@ -101,9 +101,15 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const sheetFailure = lazyLoadFailure.value;
   useEffect(() => {
     if (sheetFailure?.place !== "room") return;
-    setFailure(t(lazyFailureIsNewBuild() ? "remote.lazy.sheetUpdated" : "remote.lazy.sheetFailed"));
-    actions.feedback?.("error");
     lazyLoadFailure.value = undefined;
+    const lines = [t("remote.lazy.sheetUpdated"), t("remote.lazy.sheetFailed")];
+    // The sheet's code arrived on a later tap: its failure line goes, any other line stays.
+    if (sheetFailure.recovered) {
+      setFailure((shown) => (shown !== null && lines.includes(shown) ? null : shown));
+      return;
+    }
+    setFailure(lines[lazyFailureIsNewBuild() ? 0 : 1]!);
+    actions.feedback?.("error");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetFailure]);
   useEffect(() => {

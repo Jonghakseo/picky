@@ -19,8 +19,18 @@ import type { ComponentType, JSX } from "preact";
 /** Where a sheet's failure is told: above the room's composer, or on the room list. */
 export type LazyPlace = "room" | "list";
 
-/** The last sheet whose code did not arrive. A new object for every failure, so the same place can show it again. */
-export const lazyLoadFailure = signal<{ place: LazyPlace } | undefined>(undefined);
+/**
+ * The last sheet whose code did not arrive (`recovered: false`), or, after such a failure, the first sheet of that place
+ * whose code then arrived (`recovered: true`), which takes the failure line away. A new object every time, so the same
+ * place can show it again. Whoever shows it sets it back to undefined.
+ */
+export const lazyLoadFailure = signal<{ place: LazyPlace; recovered: boolean } | undefined>(undefined);
+
+/** How long the list's failure line stays (the room's stays until the next tap of that sheet works or another line replaces it). */
+export const LAZY_FAILURE_NOTICE_MS = 4_000;
+
+/** Places whose failure line may still be on screen. */
+const failedPlaces = new Set<LazyPlace>();
 
 let newBuildKnown: () => boolean = () => false;
 
@@ -58,14 +68,19 @@ export function lazyComponent<P extends object>(
       pending ??= load().then((value) => (loaded = value));
       pending.then(
         (value) => {
-          if (!cancelled) setComponent(() => value);
+          if (cancelled) return;
+          setComponent(() => value);
+          if (place && failedPlaces.delete(place)) lazyLoadFailure.value = { place, recovered: true };
         },
         () => {
           pending = undefined;
           if (cancelled) return;
           setFailedNow(true);
           onLoadFailed?.();
-          if (!failed && place) lazyLoadFailure.value = { place };
+          if (!failed && place) {
+            failedPlaces.add(place);
+            lazyLoadFailure.value = { place, recovered: false };
+          }
         },
       );
       return () => {

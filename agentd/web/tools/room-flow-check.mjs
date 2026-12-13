@@ -776,8 +776,31 @@ async function main() {
     await tab.send("Network.setBlockedURLs", { urls: [] });
     await run(`document.querySelector(".hdr-menu").click()`);
     await sleep(600);
-    const sheetAgain = await run(`!!document.querySelector(".room-menu")`);
-    expect("lazy sheet: the next tap asks again and opens it", sheetAgain === true, sheetAgain);
+    const sheetAgain = await run(`({ menu: !!document.querySelector(".room-menu"), note: document.querySelector(".composer-note.is-error")?.textContent ?? null })`);
+    expect("lazy sheet: the next tap asks again, opens it, and the failure line goes", sheetAgain.menu && sheetAgain.note === null, sheetAgain);
+    // The list's line for the New Pickle sheet: gone after a few seconds, and at once when the next tap opens the sheet.
+    const LIST_NOTE = `document.querySelector(".app-scroll > .notice.error")?.textContent ?? null`;
+    await tab.send("Network.setBlockedURLs", { urls: ["*secondary-screens-*"] });
+    await go("/?demo=1");
+    await run(`document.querySelector(".app-topbar .list-new").click()`);
+    await sleep(500);
+    const listFailed = await run(`({ sheet: !!document.querySelector("[role=dialog]"), note: ${LIST_NOTE} })`);
+    expect("lazy sheet on the list: the New Pickle sheet closes and the list says so", !listFailed.sheet && listFailed.note?.includes("열지 못했어요"), listFailed);
+    await sleep(4_300);
+    const listLater = await run(LIST_NOTE);
+    expect("lazy sheet on the list: the line goes after a few seconds", listLater === null, listLater);
+    await run(`document.querySelector(".app-topbar .list-new").click()`);
+    await sleep(500);
+    const listFailedAgain = await run(LIST_NOTE);
+    await tab.send("Network.setBlockedURLs", { urls: [] });
+    await run(`document.querySelector(".app-topbar .list-new").click()`);
+    await sleep(600);
+    const listOpened = await run(`({ sheet: !!document.querySelector("[role=dialog]"), note: ${LIST_NOTE} })`);
+    expect(
+      "lazy sheet on the list: the next tap that opens the sheet takes the line away at once",
+      listFailedAgain !== null && listOpened.sheet && listOpened.note === null,
+      { listFailedAgain, listOpened },
+    );
     await tab.send("Network.setBlockedURLs", { urls: ["*secondary-screens-*"] });
     await go("/settings?demo=1");
     await sleep(400);

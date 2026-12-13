@@ -267,10 +267,35 @@ describe("HostRemoteAccess", () => {
     expect(configPath).toBe(join(appSupportDir, "Remote", "cloudflared-quick-tunnel.yml"));
     expect(readFileSync(configPath ?? "", "utf8")).toBe("");
 
-    // cloudflared complains about the empty file on every start; that is not a reason to show the user.
-    tunnels()[0]?.line("stderr", `2026-12-13T11:19:29Z ERR Configuration file ${configPath} was empty`);
-    tunnels()[0]?.line("stderr", "2026-12-10T00:00:00Z ERR Register tunnel error from server side error=\"Unauthorized: Tunnel not found\"");
-    expect(state()?.quickTunnel).toEqual({ state: "failed", message: 'Register tunnel error from server side error="Unauthorized: Tunnel not found"' });
+  });
+
+  it("does not give cloudflared's notice about the empty config as the reason a tunnel failed", async () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    start();
+    const tunnel = tunnels()[0];
+    const configPath = join(appSupportDir, "Remote", "cloudflared-quick-tunnel.yml");
+    // Printed on every start (cloudflared 2026.12.0); the run then ends without any other error.
+    tunnel?.line("stderr", `2026-12-13T11:19:29Z ERR Configuration file ${configPath} was empty`);
+    tunnel?.exit(1);
+    await waitUntil(() => state()?.quickTunnel.state === "failed");
+    expect(state()?.quickTunnel).toEqual({ state: "failed", exitStatus: 1 });
+  });
+
+  it("reports a config it cannot write as a failed tunnel and tries again", async () => {
+    vi.useFakeTimers();
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    // A folder where Picky's config file would go: the write fails.
+    const configPath = join(appSupportDir, "Remote", "cloudflared-quick-tunnel.yml");
+    mkdirSync(configPath, { recursive: true });
+    expect(() => start()).not.toThrow();
+    expect(tunnels()).toHaveLength(0);
+    expect(state()?.quickTunnel).toMatchObject({ state: "failed", message: expect.stringContaining("EISDIR") });
+    rmSync(configPath, { recursive: true });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(tunnels()).toHaveLength(1);
+    expect(state()?.quickTunnel).toEqual({ state: "starting" });
   });
 
   it("keeps the tunnel and its address when only the gateway restarts", async () => {

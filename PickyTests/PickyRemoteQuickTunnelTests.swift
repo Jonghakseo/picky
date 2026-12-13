@@ -223,4 +223,39 @@ struct PickyRemoteQuickTunnelTests {
     func onlyATrycloudflareAddressCountsAsTheTunnelAddress(line: String, expected: String?) {
         #expect(PickyQuickTunnelLogParser.publicURL(in: line) == expected)
     }
+
+    @Test(arguments: [
+        // Printed on every start: not a reason.
+        ("2026-12-13T11:19:29Z ERR Configuration file /Users/me/Library/Application Support/Picky/Remote/cloudflared-quick-tunnel.yml was empty", nil),
+        // A real problem with a configuration file is still the reason.
+        (
+            "2026-12-13T11:19:29Z ERR Configuration file /Users/me/.cloudflared/config.yml could not be parsed: yaml: line 3: did not find expected key",
+            "Configuration file /Users/me/.cloudflared/config.yml could not be parsed: yaml: line 3: did not find expected key"
+        ),
+    ])
+    func onlyARealErrorBecomesTheReason(line: String, expected: String?) {
+        #expect(PickyQuickTunnelLogParser.errorMessage(in: line) == expected)
+    }
+
+    @Test func aConfigThatCannotBeWrittenFailsAndIsTriedAgain() async throws {
+        let sandbox = try Sandbox()
+        // A folder where Picky's config file would go: the write fails.
+        let config = sandbox.root.appendingPathComponent("Remote/cloudflared-quick-tunnel.yml")
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        let executable = try sandbox.script(lines: Self.realStartLines, then: "exec sleep 30")
+        let tunnel = PickyCloudflareQuickTunnel(appSupportRoot: sandbox.root, locateExecutable: { executable })
+        defer { tunnel.stopAndWaitForExit() }
+
+        tunnel.start(port: 17640)
+        guard case .failed = tunnel.state else {
+            Issue.record("expected a failure, got \(tunnel.state)")
+            return
+        }
+        #expect(sandbox.arguments == nil)
+
+        // The next try (2 s later) writes the file once nothing is in its way.
+        try FileManager.default.removeItem(at: config)
+        try await waitUntil("the retry starts the tunnel") { tunnel.state.url != nil }
+        #expect(try String(contentsOf: config, encoding: .utf8).isEmpty)
+    }
 }

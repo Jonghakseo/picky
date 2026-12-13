@@ -25,7 +25,9 @@ export type CommandPlan =
   /** `git push` / `git pull` in the room's own folder, run by the Host's repository service rather than a daemon. */
   | { target: "repositoryRemote"; sessionId: string; action: "push" | "pull" }
   /** This device's own push choice, kept by the gateway: nothing reaches the Mac. */
-  | { target: "pushMute"; roomId: string; muted: boolean };
+  | { target: "pushMute"; roomId: string; muted: boolean }
+  /** Quick capture: the Host's mailbox takes the item itself (`addInboxItem`); no daemon and no model turn. */
+  | { target: "inboxAdd"; command: Extract<RemoteCommand, { type: "inbox.add" }> };
 
 export interface CommandPlanInput {
   command: RemoteCommand;
@@ -113,6 +115,7 @@ const PLANNERS: CommandPlanners = {
   "alarm.dismiss": (command) => primaryDaemon({ type: "removeAlarm", alarmId: command.alarmId }),
   "alarm.snooze": (command) => primaryDaemon({ type: "snoozeAlarm", alarmId: command.alarmId, minutes: REMOTE_ALARM_SNOOZE_MINUTES }),
   "push.mute": (command) => ({ target: "pushMute", roomId: command.roomId, muted: command.muted }),
+  "inbox.add": (command) => ({ target: "inboxAdd", command }),
   // Task control and the delegation answer are daemon state, not app state: the
   // primary daemon owns both, and routing them through the app would add a
   // desktop side effect the phone must not cause.

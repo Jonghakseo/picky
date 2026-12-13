@@ -12,15 +12,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks"
 
 import type { PickyAgentSession, ThinkingLevel } from "../../../../src/protocol";
 import type { RemoteCommand, RemoteDictationAvailability } from "../../../../src/remote/protocol";
-import { formatBytes } from "../../app/format";
 import { currentPlatform } from "../../app/platform";
 import type { RoomActions } from "../contract";
-import { ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, Photo, PlayFill, Refresh, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
+import { ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, Photo, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
 import { CameraIcon, DocumentIcon } from "../../ui/icons";
 import { useDialog } from "../../ui/use-dialog";
-import { TransportError } from "../../app/transport";
-import type { AttachChoice, AttachmentFailure } from "../policy/attachment";
-import { ANY_ATTACHMENT_ACCEPT, FILE_ACCEPT, attachChoices, isImageFile, tooLargeToSend, uploadFailure } from "../policy/attachment";
+import type { AttachChoice } from "../policy/attachment";
+import { ANY_ATTACHMENT_ACCEPT, FILE_ACCEPT, attachChoices } from "../policy/attachment";
 import { t } from "../i18n";
 import type { QueueEdit } from "../MessageList";
 import type { AutocompleteItem } from "../policy/autocomplete";
@@ -43,7 +41,6 @@ import {
 import { pastedImageFiles, pastedImageName } from "../policy/composer-extras";
 import { stopInsideMenu } from "./sheet-anchor";
 import { showsPendingBubble, type PendingImage } from "../policy/pending-send";
-import { browserImageCodec, prepareUploadImage } from "../policy/upload-image";
 import type { HistoryPosition } from "../policy/history";
 import { stepHistory, submittedUserTexts } from "../policy/history";
 import { sendTimingOptions } from "../policy/schedule";
@@ -58,21 +55,10 @@ import { SendTimingMenu, SettingsSheet } from "../lazy-sheets";
 import { StopChoiceSheet } from "./StopChoiceSheet";
 import { useAutocomplete } from "./useAutocomplete";
 import { useDictation } from "./useDictation";
+import { AttachmentChipList, attachmentFailureText, useAttachmentChips, type Attachment } from "./attachments";
 import "../styles/composer-parity.css";
 
-export interface Attachment {
-  /** Local key before the upload finishes. */
-  key: string;
-  name: string;
-  uploadId?: string;
-  /** The chip's picture; none for a PDF or a text file, which shows a document mark. */
-  previewUrl?: string;
-  /** Bytes sent: the shrunk copy's size when the phone made one (`policy/upload-image.ts`). */
-  size?: number;
-  failed?: AttachmentFailure | undefined;
-  /** Kept so a failed upload can be tried again (a shared file has no other copy on the phone). */
-  file?: File;
-}
+export type { Attachment } from "./attachments";
 
 export interface ComposerProps {
   /** The session this composer sends to; ignored in the main room. */
@@ -113,7 +99,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   const { session, isMain, sessionId, draft, onDraft, actions, send } = props;
   const [focused, setFocused] = useState(false);
   const [composing, setComposing] = useState(false);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const chips = useAttachmentChips(actions.upload);
+  const { attachments, setAttachments, attach } = chips;
   const [timingOpen, setTimingOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [runtime, setRuntime] = useState<RuntimeOptionsState>({ status: "loading" });
@@ -349,37 +336,6 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     [attachments, clear, draft, isMain, onDraft, props, send, sessionId, submitter, uploadIds],
   );
 
-  async function attach(files: ArrayLike<{ file: File; name: string }>): Promise<void> {
-    for (const { file, name } of Array.from(files)) {
-      const key = `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const previewUrl = isImageFile(file) ? URL.createObjectURL(file) : undefined;
-      setAttachments((list) => [...list, { key, name, previewUrl, file }]);
-      await upload(key, file, name);
-    }
-  }
-
-  /** One chip's upload; a failed one can be tried again from its chip while the file is still here. */
-  async function upload(key: string, file: File, name: string): Promise<void> {
-    setAttachments((list) => list.map((item) => (item.key === key ? { ...item, failed: undefined } : item)));
-    try {
-      // A large camera photo goes as a smaller JPEG; anything else, or a failure, as it is.
-      const prepared = await prepareUploadImage(file, name, browserImageCodec());
-      setAttachments((list) => list.map((item) => (item.key === key ? { ...item, name: prepared.name, size: prepared.blob.size } : item)));
-      // A size the gateway refuses for sure is not sent at all; a photo is measured after it was shrunk.
-      if (tooLargeToSend({ type: prepared.blob.type || file.type, name: prepared.name, size: prepared.blob.size })) {
-        setAttachments((list) => list.map((item) => (item.key === key ? { ...item, failed: "tooLarge" } : item)));
-        return;
-      }
-      const response = await actions.upload(prepared.blob, prepared.name);
-      setAttachments((list) =>
-        list.map((item) => (item.key === key ? { ...item, uploadId: response.uploadId } : item)),
-      );
-    } catch (error) {
-      const failed = uploadFailure(error instanceof TransportError ? error.status : undefined);
-      setAttachments((list) => list.map((item) => (item.key === key ? { ...item, failed } : item)));
-    }
-  }
-
   // Files another app shared to this room (screens/ShareScreen.tsx) become chips once the composer is here. Not sent.
   useEffect(() => {
     const shared = actions.takeSharedFiles?.() ?? [];
@@ -486,37 +442,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
           />
         ) : null}
         <div class={`composer is-${border}`}>
-          {attachments.length > 0 ? (
-            <div class="composer-attachments">
-              {attachments.map((item) => (
-                <div class={`attachment-chip${item.failed ? " is-failed" : ""}${item.previewUrl ? "" : " is-file"}`} key={item.key}>
-                  <span class="attachment-thumb">
-                    {item.previewUrl ? <img src={item.previewUrl} alt="" decoding="async" /> : <DocumentIcon size={16} />}
-                  </span>
-                  <span class="attachment-name">{item.name}</span>
-                  {item.size !== undefined ? <span class="attachment-size">{formatBytes(item.size, locale())}</span> : null}
-                  {item.failed === "other" && item.file ? (
-                    <button
-                      class="attachment-remove attachment-retry"
-                      type="button"
-                      aria-label={t("remote.room.attachment.retry")}
-                      onClick={() => void upload(item.key, item.file!, item.name)}
-                    >
-                      <Refresh />
-                    </button>
-                  ) : null}
-                  <button
-                    class="attachment-remove"
-                    type="button"
-                    aria-label={t("remote.room.attachment.remove")}
-                    onClick={() => setAttachments((list) => list.filter((entry) => entry.key !== item.key))}
-                  >
-                    <Xmark />
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : null}
+          <AttachmentChipList chips={chips} />
           <textarea
             ref={editor}
             class="composer-editor"
@@ -905,7 +831,7 @@ function SettingsChip({ session, onOpen }: { session?: PickyAgentSession; onOpen
 }
 
 /** The one-line voice status the HUD shows above the composer while dictating. */
-function VoiceRow({
+export function VoiceRow({
   dictation,
   now,
 }: {
@@ -979,7 +905,7 @@ function VoiceRow({
 }
 
 /** The paperclip's menu on a touch screen: take a photo now, pick photos, or pick files. */
-function AttachMenu({ choices, onPick, onDismiss }: { choices: AttachChoice[]; onPick: (choice: AttachChoice) => void; onDismiss: () => void }): JSX.Element {
+export function AttachMenu({ choices, onPick, onDismiss }: { choices: AttachChoice[]; onPick: (choice: AttachChoice) => void; onDismiss: () => void }): JSX.Element {
   const menu = useDialog<HTMLDivElement>({ onDismiss });
   const labels: Record<AttachChoice, string> = {
     camera: t("remote.room.attach.camera"),
@@ -1018,12 +944,8 @@ function Note({
 }): JSX.Element | null {
   if (!online) return <div class="composer-note" role="status">{t("remote.room.composer.reconnecting")}</div>;
   if (!macConnected) return <div class="composer-note is-error" role="alert">{t("remote.room.composer.macOffline")}</div>;
-  const failed = attachments.find((item) => item.failed)?.failed;
-  if (failed) {
-    const key =
-      failed === "unsupported" ? "remote.room.attachment.unsupported" : failed === "tooLarge" ? "remote.room.attachment.tooLarge" : "remote.room.attachment.failed";
-    return <div class="composer-note is-error" role="alert">{t(key)}</div>;
-  }
+  const failed = attachmentFailureText(attachments);
+  if (failed) return <div class="composer-note is-error" role="alert">{failed}</div>;
   if (attachments.some((item) => !item.uploadId)) {
     return <div class="composer-note" role="status">{t("remote.room.attachment.uploading")}</div>;
   }

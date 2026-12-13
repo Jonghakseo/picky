@@ -38,6 +38,9 @@ describe("routeHref", () => {
   it("round-trips every route", () => {
     for (const route of [
       { name: "rooms" },
+      // The Home Screen shortcuts: the New Pickle sheet and quick capture over the list.
+      { name: "rooms", newPickle: true },
+      { name: "rooms", inbox: true },
       { name: "room", roomId: "s-archive" },
       { name: "settings" },
       { name: "pair" },

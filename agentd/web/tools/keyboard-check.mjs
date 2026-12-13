@@ -176,6 +176,7 @@ async function main() {
     await press("Enter");
     expect("Stop choice: focus starts on Cancel", await focusIs(".stop-alert-action.is-cancel"));
     await dialog("New Pickle", "/", ".list-new", ".sheet");
+    await dialog("Quick capture", "/", '.app-topbar [aria-label="Add to Inbox"], .app-topbar [aria-label="수신함에 넣기"]', ".capture-sheet");
     await dialog("Tool history", "/room/s-release", ".activity-head", ".tool-sheet .sheet-panel", async () => {
       // A call is a sub-page: Esc there goes back to the list and to the row that opened it.
       await evaluate(`document.querySelector('.tool-sheet .tool-row')?.focus()`);

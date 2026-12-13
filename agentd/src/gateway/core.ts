@@ -36,6 +36,7 @@ import { UploadStore } from "./uploads.js";
 import { MessengerService, type MessengerServiceDeps } from "./messenger/service.js";
 import { WebBundleInfo } from "./web-bundle.js";
 import { CommandDeduplicator } from "./command-dedupe.js";
+import { OwnInboxPosts } from "./inbox-add.js";
 import { GatewayDiagnostics, type ConnectionTally } from "./diagnostics.js";
 import { FileReferenceCache } from "./file-reference-cache.js";
 import type { FileAccessResult } from "./file-service.js";
@@ -80,7 +81,7 @@ export const MAC_PRESENCE_TIMEOUT_MS = 1_000;
 export const MAC_PRESENCE_CACHE_MS = 5_000;
 
 /** What this gateway offers beyond the first protocol (`welcome.features`). */
-export const GATEWAY_FEATURES: readonly RemoteGatewayFeature[] = ["main.new", "alarms", "push.mute", "diagnostics", "toolHistory"];
+export const GATEWAY_FEATURES: readonly RemoteGatewayFeature[] = ["main.new", "alarms", "push.mute", "diagnostics", "toolHistory", "inbox.add"];
 
 export interface ClientHandle {
   readonly deviceId: string;
@@ -138,6 +139,8 @@ export class GatewayCore {
   readonly clients = new Set<ClientHandle>();
   /** Per-device command history so a retry after a dropped socket is not a resend. */
   readonly dedupe = new CommandDeduplicator<unknown>();
+  /** Items a phone put in to arrive now, whose arrival that phone is not pushed (`inbox-add.ts`). */
+  private readonly ownInboxPosts = new OwnInboxPosts();
   /** Counters for the phone's "Connection diagnostics" (`diagnostics.ts`). */
   readonly diagnostics = new GatewayDiagnostics();
   /** What each room lets `/api/files/*` open, per state of its conversation. */
@@ -546,8 +549,12 @@ export class GatewayCore {
    */
   async handleInboxArrival(item: InboxItemSummary): Promise<void> {
     this.messenger.notifyInboxArrival(item);
+    // A phone that just put the item in (to arrive now) was told "added"; the other devices are told as for any item. Only a
+    // phone's item can be one, so an item from anywhere else never waits for the phone's posts on their way.
+    const poster = item.source.kind === "remote" ? await this.ownInboxPosts.posterOf(item.id) : undefined;
     if (!this.push.enabled || !this.alertRoutes().web) return;
-    const deviceIds = await this.devicesOutsideMacUse(this.devices.list().filter((device) => device.pushSubscriptions.length > 0).map((device) => device.id));
+    const subscribed = this.devices.list().filter((device) => device.pushSubscriptions.length > 0 && device.id !== poster);
+    const deviceIds = await this.devicesOutsideMacUse(subscribed.map((device) => device.id));
     this.sendPush(deviceIds, { kind: "inbox", itemId: item.id, title: item.title, badge: badgeCount([...this.lastRoomStates.values()]) });
   }
 
@@ -709,6 +716,8 @@ export class GatewayCore {
       // What Telegram's `/new` waits for, its own channel's work included (a voice memo still being transcribed would land in the new conversation).
       mainConversationBusy: () => this.main.busy || this.main.hasPendingQuestion || this.messenger.workUnderWay(),
       setRoomMuted: (deviceId: string, roomId: string, muted: boolean) => this.setRoomMuted(deviceId, roomId, muted),
+      deviceName: (deviceId: string) => this.devices.get(deviceId)?.name,
+      onInboxPost: (deviceId: string, itemId: Promise<string | undefined>) => this.ownInboxPosts.track(deviceId, itemId),
       onMainSend: (deviceId: string) => {
         this.lastMainSendAt.set(deviceId, Date.now());
         this.main.markTurnStarted();

@@ -13,10 +13,24 @@ declare const __STRINGS__: Record<Locale, Record<string, string>>;
 
 export type StringTables = Record<Locale, Record<string, string>>;
 
-const emptyTables: StringTables = { ko: {}, en: {} };
+let shipped: StringTables | undefined;
 
+/** One table object for the page, so copy a chunk adds (`addStrings`) reaches the translator already made. */
 function bundledTables(): StringTables {
-  return typeof __STRINGS__ === "undefined" ? emptyTables : __STRINGS__;
+  return (shipped ??= typeof __STRINGS__ === "undefined" ? { ko: {}, en: {} } : __STRINGS__);
+}
+
+/**
+ * Copy that travels with a chunk loaded on first use (`web/i18n/lazy/*.json`, `capture.*` keys), added when that chunk runs
+ * so the first load does not carry it (web/build.mjs).
+ */
+export function addStrings(table: Record<string, { ko: string; en: string } | string>): void {
+  const tables = bundledTables();
+  for (const [key, value] of Object.entries(table)) {
+    if (typeof value === "string") continue;
+    tables.ko[key] = value.ko;
+    tables.en[key] = value.en;
+  }
 }
 
 /** ko for Korean browsers, en for everything else (the catalog has no other locale). */
@@ -57,6 +71,8 @@ export function createTranslator(tables: StringTables, locale: Locale): Translat
 let active: Translator | undefined;
 
 export function setLocale(locale: Locale): void {
+  // Read the tables again: startup calls this once, before any chunk added copy; tests swap the tables between cases.
+  shipped = undefined;
   active = createTranslator(bundledTables(), locale);
 }
 

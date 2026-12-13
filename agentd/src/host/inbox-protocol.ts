@@ -43,7 +43,9 @@ const ItemIdSchema = z.string().min(1).max(128);
 export const InboxCommandSchema = z.discriminatedUnion("type", [
   /**
    * `picky inbox-add`. With `callerContext` the daemon that owns that session vouches for it and the item's source is that session;
-   * without one the source is external (`cli`) and `sourceLabel` is only a name the caller chose.
+   * without one the source is external (`cli`) and `sourceLabel` is only a name the caller chose. The gateway relaying a phone's
+   * `inbox.add` says `sourceKind: "remote"` with the device's name as `sourceLabel`: like the label, a kind only for showing
+   * where the item came from, never a proof of it.
    */
   CommandBaseSchema.extend({
     type: z.literal("addInboxItem"),
@@ -53,6 +55,7 @@ export const InboxCommandSchema = z.discriminatedUnion("type", [
     attachments: z.array(z.string()).optional(),
     key: z.string().min(1).max(200).optional(),
     sourceLabel: z.string().min(1).max(80).optional(),
+    sourceKind: z.enum(["cli", "remote"]).optional(),
     callerContext: PickyCliCallerContextSchema.optional(),
   }),
   CommandBaseSchema.extend({ type: z.literal("listInboxItems"), state: InboxItemStateSchema.optional() }),

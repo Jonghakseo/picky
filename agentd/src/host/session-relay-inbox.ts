@@ -118,11 +118,12 @@ export class RelayInbox {
 
   /**
    * Who posted through the CLI. With a caller context the daemon that owns that session vouches for it (`whoami`): the main agent
-   * or that Pickle. Without one the caller is external, and its label is only a name it chose.
+   * or that Pickle. Without one the caller is external, and its label (and `remote`, the gateway's kind for a phone) is only a name
+   * it chose.
    */
   private async callerSource(command: Extract<InboxCommand, { type: "addInboxItem" }>): Promise<InboxSource> {
     const caller = command.callerContext;
-    if (!caller) return { kind: "cli", ...(command.sourceLabel ? { label: command.sourceLabel } : {}) };
+    if (!caller) return { kind: command.sourceKind ?? "cli", ...(command.sourceLabel ? { label: command.sourceLabel } : {}) };
     let reply: Frame;
     try {
       reply = await this.port.requestOwner(caller.sessionId, { type: "whoami", callerContext: caller }, INBOX_CALLER_CHECK_MS);

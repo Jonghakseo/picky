@@ -41,6 +41,27 @@ const SHOTS = [
   // A group chosen for the new Pickle; the folder rows keep their worktree and pin buttons.
   { name: "new-pickle-sheet-group", url: "/?demo=1", steps: [{ click: ".app-topbar .list-new" }, { click: ".group-choice.group-teal" }] },
   { name: "new-pickle-sheet-desktop", url: "/?demo=1", viewport: { width: 1280, height: 720, mobile: false, scale: 1 }, steps: [{ click: ".list-new" }] },
+  // Quick capture (screens/InboxAddSheet.tsx): empty, a reminder chosen, a custom time, filled from a share with its files,
+  // the line after adding, and the share screen's Inbox row. The tray button in the top bar is in `room-list`.
+  { name: "capture-sheet", url: "/?demo=1", steps: [{ click: ".capture-open" }, { wait: 400 }] },
+  { name: "capture-sheet-shared", url: "/share?id=demo-share&demo=1&state=share", steps: [{ wait: 500 }, { click: ".share-inbox" }, { wait: 1200 }] },
+  {
+    name: "capture-sheet-time",
+    url: "/?demo=1",
+    steps: [{ click: ".capture-open" }, { wait: 400 }, { type: ["#capture-title", "치과 예약 전화하기"] }, { click: ".capture-when .group-choice:nth-child(4)" }],
+  },
+  {
+    name: "capture-sheet-custom",
+    url: "/?demo=1",
+    steps: [{ click: ".capture-open" }, { wait: 400 }, { type: ["#capture-title", "분기 보고서 초안 보내기"] }, { click: ".capture-when .group-choice:last-child" }],
+  },
+  {
+    name: "capture-added",
+    url: "/?demo=1",
+    steps: [{ click: ".capture-open" }, { wait: 400 }, { type: ["#capture-title", "치과 예약 전화하기"] }, { click: ".capture-when .group-choice:nth-child(4)" }, { click: ".capture-sheet .primary-button" }, { wait: 500 }],
+  },
+  { name: "capture-share-target", url: "/share?id=demo-share&demo=1&state=share", steps: [{ wait: 500 }] },
+  { name: "capture-sheet-desktop", url: "/?demo=1", viewport: { width: 1280, height: 720, mobile: false, scale: 1 }, steps: [{ click: ".capture-open" }, { wait: 400 }, { click: ".capture-when .group-choice:nth-child(2)" }] },
   { name: "install-guide", url: "/?demo=1&state=install" },
   // Launch splash frames: smile drawing, eyes popping, top of the hop, then
   // looking around while the connection is still being checked.

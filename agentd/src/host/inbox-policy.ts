@@ -45,6 +45,9 @@ export function inboxSourceKey(source: InboxSource): string {
       return `cron:${source.cronJobId ?? source.label ?? ""}`;
     case "cli":
       return `cli:${source.label ?? ""}`;
+    case "remote":
+      // One source per paired device (its name), so one phone's posts are counted and keyed together.
+      return `remote:${source.label ?? ""}`;
     case "meeting":
       // One source per meeting: its summary and briefing posts are counted and keyed together.
       return `meeting:${source.meetingId ?? ""}`;

@@ -7,6 +7,7 @@
  * (`agentd/src/domain/session-projection-reducer.ts`), which is what keeps the
  * phone and the HUD showing the same session.
  */
+import type { CapturePrefill } from "./quick-capture";
 import { batch, signal, type Signal } from "@preact/signals";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
 import {
@@ -393,6 +394,11 @@ export class AppStore {
     this.sharedFiles.delete(roomId);
     return files;
   }
+
+  /** What another app shared, for the quick capture sheet the share screen opens (screens/InboxAddSheet.tsx); taken once. */
+  pendingCapture: CapturePrefill | undefined;
+  /** "Added to your inbox", shown above the room list for a moment; set even when the sheet that added it is gone. */
+  readonly captureNotice = signal<string | undefined>(undefined);
 
   /* ---- transport events ---------------------------------------------- */
 

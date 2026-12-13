@@ -3,14 +3,14 @@
  * `/install` for the Home Screen guide (from the room list's notification card on
  * iOS Safari), `/preview?room=<id>&path=<path>` for the read-only file preview, and `/share?id=<id>` for what another
  * app shared (share-target.ts; `missed=1` or `failed=1` when nothing could be kept). `/?new=pickle` is the room list with
- * the New Pickle sheet open (the Home Screen shortcut).
+ * the New Pickle sheet open, `/?new=inbox` with the quick capture sheet (the Home Screen shortcuts).
  * `#pair=<code>` on any route opens pairing with the code filled, which is what
  * the Mac QR encodes (`<publicUrl>/#pair=<code>`).
  */
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
 
 export type Route =
-  | { name: "rooms"; newPickle?: true }
+  | { name: "rooms"; newPickle?: true; inbox?: true }
   | { name: "room"; roomId: string }
   | { name: "settings" }
   | { name: "pair" }
@@ -50,6 +50,7 @@ function parseRoute(pathname: string, params: URLSearchParams): Route {
     if (path) return { name: "preview", roomId, path };
   }
   if (segments.length === 0 && params.get("new") === "pickle") return { name: "rooms", newPickle: true };
+  if (segments.length === 0 && params.get("new") === "inbox") return { name: "rooms", inbox: true };
   return { name: "rooms" };
 }
 
@@ -64,7 +65,7 @@ function decodeSegment(segment: string): string {
 export function routeHref(route: Route): string {
   switch (route.name) {
     case "rooms":
-      return route.newPickle ? "/?new=pickle" : "/";
+      return route.newPickle ? "/?new=pickle" : route.inbox ? "/?new=inbox" : "/";
     case "room":
       return `/room/${encodeURIComponent(route.roomId)}`;
     case "settings":

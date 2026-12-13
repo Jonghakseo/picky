@@ -155,6 +155,12 @@ const CASES: Record<RemoteCommand["type"], () => void> = {
   "push.mute": () => {
     expect(plan({ type: "push.mute", roomId: "main", muted: true })).toEqual({ target: "pushMute", roomId: "main", muted: true });
   },
+  "inbox.add": () => {
+    // The Host's mailbox takes it: no daemon, no hub, so no model turn and nothing of the app's.
+    const command = { type: "inbox.add", title: "Buy milk" } as const;
+    expect(plan(command)).toEqual({ target: "inboxAdd", command });
+    expect(roomIdForCommand(command)).toBeUndefined();
+  },
   "main.task.control": () => {
     // Task state lives in the primary daemon; routing it through the app would
     // add a desktop side effect for a phone tap.

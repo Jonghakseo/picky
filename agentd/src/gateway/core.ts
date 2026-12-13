@@ -549,8 +549,9 @@ export class GatewayCore {
    */
   async handleInboxArrival(item: InboxItemSummary): Promise<void> {
     this.messenger.notifyInboxArrival(item);
-    // A phone that just put the item in (to arrive now) was told "added"; the other devices are told as for any item.
-    const poster = await this.ownInboxPosts.posterOf(item.id);
+    // A phone that just put the item in (to arrive now) was told "added"; the other devices are told as for any item. Only a
+    // phone's item can be one, so an item from anywhere else never waits for the phone's posts on their way.
+    const poster = item.source.kind === "remote" ? await this.ownInboxPosts.posterOf(item.id) : undefined;
     if (!this.push.enabled || !this.alertRoutes().web) return;
     const subscribed = this.devices.list().filter((device) => device.pushSubscriptions.length > 0 && device.id !== poster);
     const deviceIds = await this.devicesOutsideMacUse(subscribed.map((device) => device.id));

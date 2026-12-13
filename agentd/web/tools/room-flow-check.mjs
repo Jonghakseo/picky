@@ -789,6 +789,29 @@ async function main() {
         && captureDeliverAt >= captureTapped + 59 * 60_000 && captureDeliverAt <= captureTapped + 62 * 60_000 && captureAdded.listNotice?.includes("알려 드릴게요") && (await run(`localStorage.getItem("picky.captureDraft")`)) === null,
       { captureAdded, captureAdds },
     );
+    // An add still on its way when the sheet goes (the layout turns over, as when a Fold unfolds): once it is added the draft
+    // is gone and the list says so, so the same item is not offered again.
+    await run(`${CAPTURE_BUTTON}.click()`);
+    await sleep(500);
+    await run(TYPE_FIELD("#capture-title", "택배 받기"));
+    await control("holdInboxAdds()");
+    await run(`document.querySelector(".capture-sheet .primary-button").click()`);
+    await sleep(200);
+    await tab.send("Emulation.setDeviceMetricsOverride", DESKTOP);
+    await sleep(500);
+    const goneWhileSending = await run(CAPTURE);
+    await control("settleInboxAdds()");
+    await sleep(500);
+    const afterGone = await run(`({ draft: localStorage.getItem("picky.captureDraft"), notice: document.querySelector(".notice.info")?.textContent ?? null })`);
+    await run(`${CAPTURE_BUTTON}.click()`);
+    await sleep(500);
+    const reopenedAfterGone = await run(CAPTURE);
+    expect(
+      "capture: added after its sheet went away, the draft is cleared and the list says it was added",
+      !goneWhileSending.open && afterGone.draft === null && afterGone.notice?.includes("수신함에 넣었어요") && reopenedAfterGone.title === "",
+      { goneWhileSending, afterGone, reopenedAfterGone },
+    );
+    await go("/?demo=1");
     await run(`${CAPTURE_BUTTON}.click()`);
     await sleep(500);
     await run(TYPE_FIELD("#capture-title", "우유 사기"));

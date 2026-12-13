@@ -38,8 +38,6 @@ export interface InboxAddSheetProps {
   onClose: () => void;
   /** What another app shared (screens/ShareScreen.tsx), taken once when the sheet opens. */
   prefill?: CapturePrefill;
-  /** The item was added: the line the list shows for a moment. */
-  onAdded: (message: string) => void;
   /** The composer's chips, attach menu and dictation (room/composer/capture-kit.ts), handed over by the room list. */
   kit: CaptureKit;
 }
@@ -52,7 +50,7 @@ const CHOICE_KEYS: Record<ReminderChoice, string> = {
   custom: "capture.when.custom",
 };
 
-export function InboxAddSheet({ store, onClose, prefill, onAdded, kit }: InboxAddSheetProps): JSX.Element {
+export function InboxAddSheet({ store, onClose, prefill, kit }: InboxAddSheetProps): JSX.Element {
   const { AttachMenu, AttachmentChipList, VoiceRow, Mic, Paperclip, Waveform, ANY_ATTACHMENT_ACCEPT, FILE_ACCEPT } = kit;
   const storage = globalThis.localStorage;
   const [draft, setDraft] = useState(() => mergeCaptureDraft(loadCaptureDraft(storage), prefill));
@@ -154,17 +152,22 @@ export function InboxAddSheet({ store, onClose, prefill, onAdded, kit }: InboxAd
     setFailure(undefined);
     const result = await store.command(command);
     sendingRef.current = false;
+    if (result.ok) {
+      // Added, whether or not this sheet is still on screen (a second back, a fold turning the layout over, a notification
+      // opening a room): the draft and any files kept for a next sheet go, so the same item is not offered again, and the
+      // list says it was added.
+      saveCaptureDraft(storage, { title: "", body: "" });
+      store.pendingCapture = undefined;
+      const added = result.data as RemoteInboxAdded | undefined;
+      const arrival = added?.deliverAt ? new Date(added.deliverAt) : when;
+      store.captureNotice.value = arrival ? t("capture.added.at", formatWhen(arrival, new Date())) : t("capture.added");
+    }
     if (!mounted.current) return;
     setSending(false);
     if (!result.ok) {
       setFailure(t(captureFailureKey(result.error)));
       return;
     }
-    saveCaptureDraft(storage, { title: "", body: "" });
-    const added = result.data as RemoteInboxAdded | undefined;
-    const arrival = added?.deliverAt ? new Date(added.deliverAt) : when;
-    onAdded(arrival ? t("capture.added.at", formatWhen(arrival, new Date())) : t("capture.added"));
-    // Added: nothing to keep for a next sheet.
     onClose();
   }
 

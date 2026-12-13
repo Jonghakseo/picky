@@ -107,6 +107,8 @@ struct PickyInboxProtocolContractTests {
         #expect(label == "\(L10n.t("hub.inbox.source.remote")) · Galaxy Fold")
         #expect(label != "Galaxy Fold", "the kind is named, not only the device")
         #expect(PickyHubInboxPresentation.openTitleKey(.remote) == nil)
+        // Phones of any make and computer browsers alike: not a phone picture.
+        #expect(PickyHubInboxPresentation.sourceSymbol(.remote) == "antenna.radiowaves.left.and.right")
         #expect(PickyHubInboxContinuation.route(for: item.source) { _ in true } == .main)
     }
 

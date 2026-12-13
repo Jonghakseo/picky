@@ -17,7 +17,7 @@ import { remoteAnswerNeedsMac, VAULT_SCOPE_MAC_ONLY_REASON } from "../remote/vau
 import type { PickyAgentSession, PickyExtensionUiRequest } from "../protocol.js";
 import { remoteToolDetail, remoteToolHistory } from "./tool-history.js";
 import { planCommand, roomIdForCommand, type CommandPlan } from "./command-router.js";
-import { DaemonCommandError, type DaemonCommand, type DaemonEvent, type DaemonLink } from "./daemon-link.js";
+import { DaemonCommandError, DaemonNoAnswerError, type DaemonCommand, type DaemonEvent, type DaemonLink } from "./daemon-link.js";
 import { logGateway } from "./log.js";
 import { RepositoryClientError, type RepositoryQueryResult, type RepositoryRemoteOutcome } from "./repository-client.js";
 import { derivePickleSessionId, neutralPickleContext, trimmedPickleFolder } from "./pickle-creation.js";
@@ -195,6 +195,9 @@ export async function executeCommand(
 
 type CheckedInboxItem = ReturnType<typeof checkInboxAdd>;
 
+/** `inbox.add` with a time was refused by the Host's rate limit: its hourly limit, or its cap on items waiting for their time. */
+export const INBOX_SCHEDULE_LIMITED = "inboxScheduleLimited";
+
 /** `inbox.add` left for the Host and no answer came back: whether the item was kept is not known. */
 export const INBOX_OUTCOME_UNKNOWN = "inboxOutcomeUnknown";
 
@@ -228,11 +231,14 @@ async function addInboxItem(context: CommandContext, deviceId: string, command: 
     arrivesNow ? (itemId) => context.onInboxPost?.(deviceId, itemId) : undefined,
   ).catch((error: unknown) => {
     if (error instanceof InboxAddFailed) {
-      throw new RemoteCommandError(error.code === "inboxRateLimited" ? "rateLimited" : "rejected", error.message, error.code);
+      if (error.code !== "inboxRateLimited") throw new RemoteCommandError("rejected", error.message, error.code);
+      // The Host uses one code for its hourly limit and for its cap on items still waiting for their time, which only an
+      // arrival lifts. An item with a time may have met either, so the phone is told so; one without a time met the hourly one.
+      throw new RemoteCommandError("rateLimited", error.message, item.deliverAt === undefined ? error.code : INBOX_SCHEDULE_LIMITED);
     }
     // The post left but no answer came (the wait ran out, the link dropped): the Host may have kept the item, so the phone
     // asks the person to look in the Mac's inbox before adding it again rather than "try again".
-    if (error instanceof Error && !(error instanceof DaemonCommandError) && /timed out|disconnected|reconnecting/i.test(error.message)) {
+    if (error instanceof DaemonNoAnswerError) {
       throw new RemoteCommandError("timeout", error.message, INBOX_OUTCOME_UNKNOWN);
     }
     return rethrowAsRemote(error);

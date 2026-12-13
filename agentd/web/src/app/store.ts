@@ -397,6 +397,8 @@ export class AppStore {
 
   /** What another app shared, for the quick capture sheet the share screen opens (screens/InboxAddSheet.tsx); taken once. */
   pendingCapture: CapturePrefill | undefined;
+  /** "Added to your inbox", shown above the room list for a moment; set even when the sheet that added it is gone. */
+  readonly captureNotice = signal<string | undefined>(undefined);
 
   /* ---- transport events ---------------------------------------------- */
 

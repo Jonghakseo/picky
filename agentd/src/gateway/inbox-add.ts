@@ -111,7 +111,8 @@ function itemIdOf(item: unknown): string | undefined {
 const OWN_POSTS_KEPT = 50;
 
 /**
- * Items a phone put in to arrive at once: their arrival is not pushed back to that phone (it just saw "added"), while the
+ * Items a phone put in to arrive at once: their arrival (a `remote` item; other sources are never looked up here) is not
+ * pushed back to that phone (it just saw "added"), while the
  * other devices and the messengers are told as for any item. An item with a time is not tracked: when its time comes, every
  * device is told, the one that put it in included.
  */

@@ -8,7 +8,7 @@ import { REMOTE_INBOX_LIMITS } from "../remote/constants.js";
 import { RemoteCommandSchema, type RemoteCommand } from "../remote/protocol.js";
 import type { AuditEvent, AuditLog } from "./audit.js";
 import { executeCommand, type CommandContext } from "./command-executor.js";
-import { DaemonCommandError, type DaemonCommand, type DaemonCommandInput, type DaemonEvent, type DaemonLink } from "./daemon-link.js";
+import { DaemonCommandError, DaemonNoAnswerError, type DaemonCommand, type DaemonCommandInput, type DaemonEvent, type DaemonLink } from "./daemon-link.js";
 import { OwnInboxPosts } from "./inbox-add.js";
 import { INBOX_LIMITS } from "../host/inbox-policy.js";
 
@@ -24,7 +24,7 @@ interface Harness {
 }
 
 /** A Host that answers `addInboxItem` as `session-relay-inbox.ts` does, or refuses it with `refuse`. */
-function harness(options: { refuse?: { code: string; message: string }; lost?: string; uploads?: Record<string, string> } = {}): Harness {
+function harness(options: { refuse?: { code: string; message: string }; lost?: Error; uploads?: Record<string, string> } = {}): Harness {
   const sent: DaemonCommand[] = [];
   const hub: unknown[] = [];
   const audit: AuditEvent[] = [];
@@ -38,7 +38,7 @@ function harness(options: { refuse?: { code: string; message: string }; lost?: s
       const command = typeof input === "function" ? input("host-cmd-1") : input;
       sent.push(command);
       if (options.refuse) throw new DaemonCommandError(options.refuse.message, options.refuse.code);
-      if (options.lost) throw new Error(options.lost);
+      if (options.lost) throw options.lost;
       const item = { id: "inbox-7", ...(typeof command.deliverAt === "string" ? { deliverAt: command.deliverAt } : {}) };
       const event = { type: "inboxCommandResult", commandId: "host-cmd-1", item };
       expect(match(event)).toBe(true);
@@ -151,15 +151,25 @@ describe("putting an item in the inbox from a phone", () => {
   it("passes the Host's rate limit and its other refusals to the phone as reasons", async () => {
     const limited = harness({ refuse: { code: "inboxRateLimited", message: "This source already posted 60 items in the last hour." } });
     await expect(add(limited.context, {})).rejects.toMatchObject({ code: "rateLimited", reason: "inboxRateLimited" });
+    // With a time it may be the cap on items waiting for their time, which waiting an hour does not lift.
+    const waiting = harness({ refuse: { code: "inboxRateLimited", message: "This source already has 20 scheduled items waiting." } });
+    await expect(add(waiting.context, { deliverAt: new Date(Date.now() + HOUR).toISOString() })).rejects.toMatchObject({ code: "rateLimited", reason: "inboxScheduleLimited" });
     const full = harness({ refuse: { code: "inboxFull", message: "The inbox holds 8000 items, its limit." } });
     await expect(add(full.context, {})).rejects.toMatchObject({ code: "rejected", reason: "inboxFull" });
   });
 
   it("says the outcome is unknown when the post left but no answer came, so the phone does not just add it again", async () => {
-    for (const lost of ["daemon host timed out on addInboxItem", "daemon host disconnected"]) {
+    for (const lost of [
+      new DaemonNoAnswerError("daemon host timed out on addInboxItem", "timeout"),
+      new DaemonNoAnswerError("daemon host disconnected", "disconnected"),
+      new DaemonNoAnswerError("daemon link stopped", "stopped"),
+    ]) {
       const { context } = harness({ lost });
       await expect(add(context, {})).rejects.toMatchObject({ code: "timeout", reason: "inboxOutcomeUnknown" });
     }
+    // Not sent at all (no socket): nothing can have been kept, so it is not "unknown".
+    const notSent = harness({ lost: new Error("daemon host is not connected") });
+    await expect(add(notSent.context, {})).rejects.not.toMatchObject({ reason: "inboxOutcomeUnknown" });
   });
 
   it("checks the Host's own limits, which it copies because the browser cannot import the Host's module", () => {

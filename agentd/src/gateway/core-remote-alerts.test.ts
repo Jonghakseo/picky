@@ -172,8 +172,16 @@ describe("inbox items and alarms on the phone", () => {
     await until(() => telegramTexts().length === 1, "telegram told");
 
     // An item it put in with a time is not tracked: when the time comes, every phone hears of it.
-    await core.handleInboxArrival(inboxItem({ id: "inbox-2" }));
+    await core.handleInboxArrival(inboxItem({ id: "inbox-2", source: { kind: "remote", label: "Quiet phone" } }));
     expect(pushes[1]?.deviceIds).toEqual([quietPhone, loudPhone]);
+  });
+
+  it("push another source's item at once while a phone's post is still on its way", async () => {
+    await startCore({ telegram: false });
+    // A post that never answers within this test: a large file still being copied on the Mac.
+    core.commandContext().onInboxPost?.(quietPhone, new Promise(() => {}));
+    await core.handleInboxArrival(inboxItem({ id: "inbox-cron", source: { kind: "cron", label: "nightly" } }));
+    expect(pushes.map((push) => [push.notification.kind, push.deviceIds])).toEqual([["inbox", [quietPhone, loudPhone]]]);
   });
 
   it("push a ringing alarm's line once per ring, and not one that rang long before the gateway heard of it", async () => {

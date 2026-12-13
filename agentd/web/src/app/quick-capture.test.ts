@@ -74,6 +74,7 @@ describe("what the sheet refuses before anything leaves", () => {
 describe("a failed add", () => {
   it("is worded from the Host's reason, the Mac being away, or a lost upload", () => {
     expect(captureFailureKey({ code: "rateLimited", reason: "inboxRateLimited" })).toBe("capture.error.rateLimited");
+    expect(captureFailureKey({ code: "rateLimited", reason: "inboxScheduleLimited" })).toBe("capture.error.scheduleLimited");
     expect(captureFailureKey({ code: "rejected", reason: "inboxFull" })).toBe("capture.error.full");
     expect(captureFailureKey({ code: "macOffline" })).toBe("capture.error.macOffline");
     expect(captureFailureKey({ code: "notFound" })).toBe("capture.error.attachment");

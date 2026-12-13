@@ -103,10 +103,10 @@ export function RoomListScreen({
     else openCapture();
   }, [openNewPickle, openInbox]);
   const canCapture = captureKit !== undefined && store.features.value.has("inbox.add");
-  const [captured, setCaptured] = useState<string | undefined>(undefined);
+  const captured = store.captureNotice.value;
   useEffect(() => {
     if (!captured) return;
-    const timer = setTimeout(() => setCaptured(undefined), CAPTURED_NOTICE_MS);
+    const timer = setTimeout(() => (store.captureNotice.value = undefined), CAPTURED_NOTICE_MS);
     return () => clearTimeout(timer);
   }, [captured]);
   // Relative times ("3분 전") go stale while the list sits open; one tick a minute keeps them honest.
@@ -253,7 +253,6 @@ export function RoomListScreen({
         <InboxAddSheet
           store={store}
           prefill={capturePrefill.current}
-          onAdded={setCaptured}
           kit={captureKit}
           onClose={() => (captureOpen.value = false)}
           onLoadFailed={() => (captureOpen.value = false)}

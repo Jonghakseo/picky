@@ -96,6 +96,8 @@ export function captureProblem(draft: CaptureDraft, at: Date | undefined, now: D
 /** Why `inbox.add` failed, as the sheet says it (the gateway's and the Host's reasons). What was written stays either way. */
 const FAILURE_KEYS: Record<string, string> = {
   inboxRateLimited: "capture.error.rateLimited",
+  // With a time: the Host's cap on items waiting for their time (lifted only by an arrival) or its hourly limit.
+  inboxScheduleLimited: "capture.error.scheduleLimited",
   inboxFull: "capture.error.full",
   inboxAttachmentInvalid: "capture.error.attachment",
   inboxTimePassed: "capture.error.timePassed",

@@ -79,6 +79,9 @@ export interface DemoControl {
   inboxAdds(): RemoteCommand[];
   /** The next `inbox.add` is refused with this Host reason (`inboxRateLimited`, `inboxFull`), as the gateway relays it. */
   refuseNextInboxAdd(reason: string): void;
+  /** `inbox.add` from now on waits for `settleInboxAdds` (a Mac copying large files), which then takes them. */
+  holdInboxAdds(): void;
+  settleInboxAdds(): void;
 }
 
 /** The Pickle the `attention` scenario turns to "waiting for your answer". */
@@ -109,6 +112,8 @@ export class DemoTransport implements Transport {
   private sendsHeld = false;
   private readonly inboxAdded: RemoteCommand[] = [];
   private inboxRefusal: string | undefined;
+  private inboxAddsHeld = false;
+  private readonly heldInboxAdds: Array<{ commandId: string; command: RemoteCommand }> = [];
   private readonly heldSends: Array<{ commandId: string; command: RemoteCommand }> = [];
 
   readonly control: DemoControl = {
@@ -137,6 +142,13 @@ export class DemoTransport implements Transport {
     inboxAdds: () => structuredClone(this.inboxAdded),
     refuseNextInboxAdd: (reason) => {
       this.inboxRefusal = reason;
+    },
+    holdInboxAdds: () => {
+      this.inboxAddsHeld = true;
+    },
+    settleInboxAdds: () => {
+      this.inboxAddsHeld = false;
+      for (const { commandId, command } of this.heldInboxAdds.splice(0)) this.runCommand(commandId, command);
     },
     settleSends: (ok) => {
       this.sendsHeld = false;
@@ -471,6 +483,10 @@ export class DemoTransport implements Transport {
         return;
       }
       case "inbox.add": {
+        if (this.inboxAddsHeld) {
+          this.heldInboxAdds.push({ commandId, command });
+          return;
+        }
         // The Mac's inbox takes it; the demo only remembers what the phone sent (no room changes, no turn).
         const reason = this.inboxRefusal;
         this.inboxRefusal = undefined;

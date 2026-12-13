@@ -27,6 +27,7 @@
   "capture.error.timePassed": { "ko": "이미 지난 시간이에요. 다른 시간을 골라 주세요.", "en": "That time has passed. Pick another time." },
   "capture.error.timeTooFar": { "ko": "90일 안의 시간만 고를 수 있어요.", "en": "Pick a time within 90 days." },
   "capture.error.rateLimited": { "ko": "이 기기에서 넣은 항목이 너무 많아요. 잠시 뒤 다시 넣어 주세요.", "en": "This device has added too many items for now. Try again later." },
+  "capture.error.scheduleLimited": { "ko": "알려 줄 시간을 정한 항목이 너무 많거나, 한 시간 동안 넣은 항목이 너무 많아요. 먼저 넣은 항목이 도착한 뒤 다시 넣어 주세요.", "en": "Too many items are waiting for their reminder time, or too many were added in the last hour. Try again after earlier ones arrive." },
   "capture.error.full": { "ko": "Mac의 수신함이 가득 찼어요. Mac에서 처리한 항목을 지우면 자리가 생겨요.", "en": "Your Mac's inbox is full. Deleting handled items on your Mac frees up space." },
   "capture.error.attachment": { "ko": "첨부를 수신함에 넣지 못했어요. 첨부를 빼고 다시 해 주세요.", "en": "Couldn't add the attachments. Remove them and try again." },
   "capture.error.tooManyFiles": { "ko": "첨부는 %lld개까지 넣을 수 있어요.", "en": "You can attach up to %lld files." },

@@ -52,6 +52,7 @@ async function startCore(options: { maxStepMs?: number; env?: Record<string, str
 async function stopCore(core: GatewayCore): Promise<void> {
   await core.reachable.stop();
   core.stop();
+  await core.audit.flush();
 }
 
 /** Moves the gateway's monotonic clock on, a day per tick, as a gateway that keeps running does. */

@@ -71,6 +71,8 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   core.stop();
+  // A refused answer's audit line is written after the refusal: let it land before the folder goes.
+  await core.audit.flush();
   await rm(supportDir, { recursive: true, force: true });
 });
 

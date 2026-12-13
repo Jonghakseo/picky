@@ -36,7 +36,7 @@ afterAll(async () => {
   }
 });
 
-async function startGateway(options: { features?: string[]; ttlMs?: number; remoteAccess?: Record<string, unknown> } = {}): Promise<Harness> {
+async function startGateway(options: { features?: string[]; ttlMs?: number; remoteAccess?: Record<string, unknown>; hello?: boolean } = {}): Promise<Harness> {
   const supportDir = await mkdtemp(join(tmpdir(), "picky-pairing-approval-"));
   if (options.remoteAccess) {
     await mkdir(join(supportDir, "Settings"), { recursive: true });
@@ -62,14 +62,14 @@ async function startGateway(options: { features?: string[]; ttlMs?: number; remo
     hub.once("open", () => resolve());
     hub.once("error", reject);
   });
-  hub.send(JSON.stringify({
+  if (options.hello !== false) hub.send(JSON.stringify({
     type: "hub.hello",
     protocolVersion: 3,
     appVersion: "test",
     macName: "Test Mac",
     ...(options.features ? { features: options.features } : {}),
   }));
-  await until(() => gateway.core.hub.hello !== undefined, "the gateway never read the hub's hello");
+  if (options.hello !== false) await until(() => gateway.core.hub.hello !== undefined, "the gateway never read the hub's hello");
   const harness = { gateway, origin: `http://127.0.0.1:${port}`, supportDir, hub, heard };
   harnesses.push(harness);
   return harness;
@@ -163,7 +163,7 @@ describe("pairing with an app that asks", () => {
     expect(harness.gateway.core.pairingApprovals.pending()?.confirmCode).toBe(confirmCode);
   });
 
-  it("adds the device and hands the cookie to the waiting phone when the Mac connects it, once", async () => {
+  it("adds the device and hands the cookie to the waiting phone when the Mac connects it, one device only", async () => {
     const harness = await startGateway({ features: ["pairingApproval"] });
     const { ticket, approval } = await pending(harness, "198.51.100.2");
     const held = wait(harness, ticket, "198.51.100.2");
@@ -180,12 +180,33 @@ describe("pairing with an app that asks", () => {
     expect(me.paired).toBe(true);
     await until(() => endedReasons(harness).includes("paired"), "the Mac was not told it paired");
 
-    expect(await (await wait(harness, ticket, "198.51.100.2")).json()).toEqual({ state: "unknown" });
+    // Asking again with the ticket hands out the same device, never a second one.
+    const again = await wait(harness, ticket, "198.51.100.2");
+    expect(again.headers.get("set-cookie")?.split(";")[0]).toBe(cookie);
+    expect(harness.gateway.core.devices.list()).toHaveLength(1);
     const lines = await auditLines(harness);
     expect(lines.filter((line) => line.action === "pair.approval").map((line) => line.result)).toEqual(["pending", "approved"]);
     expect(lines.find((line) => line.action === "pair.approval")).toMatchObject({ ip: "198.51.100.2", browser: "Chrome · Android", deviceName: "Fold" });
     expect(lines.find((line) => line.action === "pair.success")).toMatchObject({ via: "macApproval", deviceName: "Fold" });
     expect(JSON.stringify(lines)).not.toContain(ticket);
+  });
+
+  it("makes one device for two waits held at once, and hands a lost answer out again", async () => {
+    const harness = await startGateway({ features: ["pairingApproval"] });
+    const { ticket, approval } = await pending(harness, "198.51.100.9");
+    const first = wait(harness, ticket, "198.51.100.9");
+    const second = wait(harness, ticket, "198.51.100.9");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    harness.hub.send(JSON.stringify({ type: "hub.pairing.decision", requestId: approval.requestId, approve: true }));
+    const answers = await Promise.all([first, second]);
+    const cookies = answers.map((response) => response.headers.get("set-cookie")?.split(";")[0]);
+    expect(cookies[0]).toMatch(/^picky_remote=/);
+    expect(cookies[1]).toBe(cookies[0]);
+    // The phone missed the answer and asks again: the same device and cookie, not a second device or "cancelled".
+    const again = await wait(harness, ticket, "198.51.100.9");
+    expect(again.headers.get("set-cookie")?.split(";")[0]).toBe(cookies[0]);
+    expect(harness.gateway.core.devices.list()).toHaveLength(1);
+    expect(endedReasons(harness)).toEqual(["paired"]);
   });
 
   it("ends the request on Decline, and the same code cannot make another", async () => {
@@ -257,6 +278,28 @@ describe("pairing during a version handover", () => {
     expect(response.headers.get("set-cookie")).toMatch(/^picky_remote=/);
     expect(harness.heard.some((message) => message.type === "gateway.pairing.approval")).toBe(false);
     expect((await auditLines(harness)).find((line) => line.action === "pair.success")).toMatchObject({ via: "notAsked" });
+  });
+
+  it("does not look at a code from an app that has not said hello yet", async () => {
+    const harness = await startGateway({ features: ["pairingApproval"], hello: false });
+    harness.gateway.core.pairing.start();
+    const response = await pair(harness, harness.gateway.core.pairing.current()?.code ?? "", "198.51.100.10");
+    expect(response.status).toBe(503);
+    expect(harness.gateway.core.pairing.current()).toBeDefined();
+    expect(harness.gateway.core.devices.list()).toHaveLength(0);
+  });
+
+  it("drops a request when the app comes back on a new socket", async () => {
+    const harness = await startGateway({ features: ["pairingApproval"] });
+    const { ticket } = await pending(harness, "198.51.100.11");
+    const origin = new URL(harness.origin);
+    const replacement = new WebSocket(`ws://127.0.0.1:${origin.port}/hub`, { headers: { authorization: `Bearer ${HUB_TOKEN}` } });
+    await new Promise<void>((resolve, reject) => {
+      replacement.once("open", () => resolve());
+      replacement.once("error", reject);
+    });
+    expect(await (await wait(harness, ticket, "198.51.100.11")).json()).toEqual({ state: "cancelled" });
+    replacement.close();
   });
 
   it("does not look at a code while no app is connected", async () => {

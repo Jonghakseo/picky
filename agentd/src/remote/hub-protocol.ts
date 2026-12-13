@@ -281,12 +281,13 @@ export type GatewayToHubMessage =
     expiresAt: string;
   }
   /**
-   * `rejected`: the Mac declined. `approvalExpired`: nobody answered in time (or the phone never came back for its device).
-   * `withdrawn`: the phone cancelled while it waited. The last three go only to an app that named `pairingApproval`.
+   * `rejected`: the Mac declined. `approvalExpired`: nobody answered in time. `withdrawn`: the phone cancelled while it
+   * waited. `unclaimed`: Connect was pressed but the phone never came for its device (or it could not be stored). These four
+   * go only to an app that named `pairingApproval`.
    */
   | {
     type: "gateway.pairing.ended";
-    reason: "paired" | "expired" | "cancelled" | "exhausted" | "rejected" | "approvalExpired" | "withdrawn";
+    reason: "paired" | "expired" | "cancelled" | "exhausted" | "rejected" | "approvalExpired" | "withdrawn" | "unclaimed";
     deviceName?: string;
   }
   | { type: "gateway.devices"; devices: HubDevice[] }

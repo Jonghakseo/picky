@@ -525,6 +525,8 @@ enum PickyRemotePairingEndReason: String, Equatable, Decodable {
     case approvalExpired
     /// The phone cancelled while it waited.
     case withdrawn
+    /// Connect was pressed but the phone never came for its device (or it could not be stored).
+    case unclaimed
 }
 
 /// What this app tells the gateway it can do (`hub.hello.features`).

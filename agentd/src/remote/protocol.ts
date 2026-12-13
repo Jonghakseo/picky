@@ -648,7 +648,7 @@ export const RemotePairTicketSchema = z.object({ ticket: z.string().min(20).max(
 export type RemotePairWaitResponse =
   | { state: "pending"; confirmCode: string; expiresAt: string }
   | { state: "approved"; device: { id: string; name: string } }
-  | { state: "rejected" | "timedOut" | "cancelled" | "withdrawn" | "unknown" };
+  | { state: "rejected" | "timedOut" | "cancelled" | "withdrawn" | "unclaimed" | "unknown" };
 
 /**
  * POST /api/uploads: raw body of an image, a PDF or a text file (the kind is read from the bytes, gateway/uploads.ts),

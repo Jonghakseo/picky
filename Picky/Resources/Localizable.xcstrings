@@ -81323,6 +81323,54 @@
           }
         }
       }
+    },
+    "settings.remote.pair.approval.unclaimed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You pressed Connect, but the phone didn't finish. Open Picky on the phone and connect again with this new code."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결을 눌렀지만 폰이 받아 가지 못했어요. 폰에서 Picky를 열고 새 코드로 다시 연결하세요."
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.connectingHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Picky open on the phone. Pairing finishes when the phone picks it up."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폰에서 Picky를 열어 두세요. 폰이 받아 가면 연결이 끝나요."
+          }
+        }
+      }
+    },
+    "settings.remote.pair.waiting.trusted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once the phone enters the code, it's connected. Devices from outside your trusted networks are asked about here first."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폰에서 코드를 입력하면 연결돼요. 신뢰하는 네트워크 밖에서 온 기기는 여기에서 연결할지 물어봐요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

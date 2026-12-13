@@ -1459,13 +1459,16 @@ struct PickyRemoteAccessControllerTests {
 
     /// Declined, unanswered, or withdrawn: a new code takes the request's place at once, with the reason above it.
     @Test func aRequestThatEndsWithoutADeviceIsFollowedByANewCode() {
-        for reason in [PickyRemotePairingEndReason.rejected, .approvalExpired, .withdrawn] {
+        for reason in [PickyRemotePairingEndReason.rejected, .approvalExpired, .withdrawn, .unclaimed] {
             let harness = Harness()
             let controller = make(harness)
             harness.gateway.transition(to: .running(port: 17640))
             harness.transport.simulateConnected()
             showCode(harness, controller)
             harness.transport.onMessage?(.pairingApproval(Self.approvalRequest()))
+            if reason == .unclaimed {
+                controller.decidePairing(approve: true)
+            }
             if reason == .rejected {
                 controller.decidePairing(approve: false)
                 #expect(harness.transport.sent.last == .pairingDecision(requestId: "pairreq_8f3a2c1d", approve: false))

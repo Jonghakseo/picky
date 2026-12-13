@@ -186,7 +186,14 @@ export class GatewayCore {
   constructor(options: GatewayCoreOptions) {
     this.config = options.config;
     this.pairingApprovals = new PairingApprovals(
-      { onEnded: (request, end) => this.pairingApprovalEnded(request, end) },
+      {
+        onEnded: (request, end) => this.pairingApprovalEnded(request, end),
+        addDevice: async (request) => await this.addPairedDevice(request.deviceName, request.local, request.clientIp, {
+          via: "macApproval",
+          browser: request.browser,
+          ...(request.ingress ? { ingress: request.ingress } : {}),
+        }),
+      },
       options.pairingApprovalTtlMs !== undefined ? { ttlMs: options.pairingApprovalTtlMs } : {},
     );
     this.devices = new DeviceStore(this.config.dataDir);
@@ -790,10 +797,25 @@ export class GatewayCore {
   /* Hub and daemon wiring                                            */
   /* --------------------------------------------------------------- */
 
+  /** The device a pairing code made, now that nothing stands between it and the phone. */
+  async addPairedDevice(
+    name: string,
+    local: boolean,
+    ip: string,
+    how: { via: "macApproval" | "trustedNetwork" | "notAsked"; browser: string; ingress?: string },
+  ): Promise<{ device: { id: string; name: string }; token: string }> {
+    const { device, token } = await this.devices.add(name, { local });
+    this.audit.record({ action: "pair.success", ip, deviceId: device.id, deviceName: device.name, ...how });
+    this.hub.send({ type: "gateway.pairing.ended", reason: "paired", deviceName: device.name });
+    this.publishDevices();
+    return { device: { id: device.id, name: device.name }, token };
+  }
+
   /** A pairing request ended without a device: logged, and the Mac told unless the Mac itself ended it. */
   private pairingApprovalEnded(request: PairingApprovalRequest, end: PairingApprovalEnd): void {
     this.audit.record({ action: "pair.approval", result: end, ...approvalAuditFields(request) });
-    const reason = end === "rejected" ? "rejected" : end === "timedOut" ? "approvalExpired" : end === "withdrawn" ? "withdrawn" : undefined;
+    const reasons = { rejected: "rejected", timedOut: "approvalExpired", withdrawn: "withdrawn", unclaimed: "unclaimed", cancelled: undefined } as const;
+    const reason = reasons[end];
     if (reason) this.hub.send({ type: "gateway.pairing.ended", reason, deviceName: request.deviceName });
   }
 
@@ -877,8 +899,9 @@ export class GatewayCore {
           .catch((error: unknown) => logGateway("messenger owner link failed", { channel, error: errorMessage(error) }));
       },
       onConnectionChange: (connected: boolean) => {
-        // Nobody is left to answer a pairing request.
-        if (!connected) this.pairingApprovals.cancel();
+        // Nobody is left to answer a pairing request: the app went away, or a new socket replaced the one it was shown on
+        // (the old socket's close is not reported then).
+        this.pairingApprovals.cancel();
         // The app leaving a gateway the Host started does not cut the main conversation (`mainRequest` goes through the Host):
         // a messenger turn under way keeps its reply.
         this.messenger.connectionChanged(connected || this.mainReachable());

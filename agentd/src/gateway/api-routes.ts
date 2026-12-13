@@ -200,9 +200,10 @@ export class ApiRouter {
       sendError(response, remoteError("invalid", "Enter the code shown on the Mac."));
       return;
     }
-    if (!this.core.hub.connected) {
+    if (!this.core.hub.connected || !this.core.hub.hello) {
       // A code lives only while the app shows it, and only the app can confirm the device; with the app gone (a gateway
-      // the background Host runs) the code is not even looked at, so it is neither spent nor guessed at.
+      // the background Host runs), or back on a socket that has not said what it can do yet (no `hub.hello`), the code is
+      // not even looked at, so it is neither spent nor guessed at, and never paired without the question.
       sendError(response, remoteError("macOffline", "Open Picky on the Mac to connect this device."));
       return;
     }
@@ -274,29 +275,16 @@ export class ApiRouter {
     // An app that cannot ask (one from before the approval) pairs as before; so does a trusted network the user chose.
     const via = asks ? "trustedNetwork" : "notAsked";
     const ingress = trust.trusted ? trust.via : undefined;
-    const { device, token } = await this.addPairedDevice(deviceName, local, facts, { via, browser, ...(ingress ? { ingress } : {}) });
+    const { device, token } = await this.core.addPairedDevice(deviceName, local, facts.clientIp, { via, browser, ...(ingress ? { ingress } : {}) });
     sendJson(response, 200, { paired: true, device: { id: device.id, name: device.name } }, {
       "Set-Cookie": deviceCookie(token, facts.secure),
     });
   }
 
-  /** The device a pairing code made, now that nothing stands between it and the phone. */
-  private async addPairedDevice(
-    name: string,
-    local: boolean,
-    facts: RequestFacts,
-    how: { via: "macApproval" | "trustedNetwork" | "notAsked"; browser: string; ingress?: string },
-  ): Promise<{ device: DeviceRecord; token: string }> {
-    const { device, token } = await this.core.devices.add(name, { local });
-    this.core.audit.record({ action: "pair.success", ip: facts.clientIp, deviceId: device.id, deviceName: device.name, ...how });
-    this.core.hub.send({ type: "gateway.pairing.ended", reason: "paired", deviceName: device.name });
-    this.core.publishDevices();
-    return { device, token };
-  }
-
   /**
    * The phone waits here for the Mac's answer with the ticket from `/api/pair`. Held up to
-   * `PAIRING_APPROVAL_WAIT_HOLD_MS`; Connect on the Mac answers a held wait at once, with the device cookie. An unknown
+   * `PAIRING_APPROVAL_WAIT_HOLD_MS`; Connect on the Mac answers a held wait at once, with the device cookie (the same one
+   * again for a wait with the same ticket within `PAIRING_APPROVAL_CLAIM_MS`, in case the answer was lost). An unknown
    * ticket is not a lockout strike: it is 32 random bytes, and a phone that reloads simply has none.
    */
   private async pairWait(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): Promise<void> {
@@ -311,12 +299,7 @@ export class ApiRouter {
     });
     if (response.destroyed) return;
     if (answer.state === "approved") {
-      const { request: approved } = answer;
-      const { device, token } = await this.addPairedDevice(approved.deviceName, approved.local, facts, {
-        via: "macApproval",
-        browser: approved.browser,
-        ...(approved.ingress ? { ingress: approved.ingress } : {}),
-      });
+      const { device, token } = answer.paired;
       const body: RemotePairWaitResponse = { state: "approved", device: { id: device.id, name: device.name } };
       sendJson(response, 200, body, { "Set-Cookie": deviceCookie(token, facts.secure), "Cache-Control": "no-store" });
       return;
@@ -496,7 +479,7 @@ export class ApiRouter {
     }
     // Only Picky.app transcribes. With the app closed while the Host runs on, the phone says to open it; with no Mac at
     // all, that the Mac cannot transcribe (the same reasons `macState().dictation` gives).
-    if (!this.core.hub.connected) {
+    if (!this.core.hub.connected || !this.core.hub.hello) {
       const reason = this.core.roomsReachable() ? "appClosed" : "macUnavailable";
       this.core.audit.record({ action: "dictation", deviceId: device.id, bytes: body.byteLength, ok: false, reason });
       sendJson(response, 200, { ok: false, reason } satisfies RemoteDictationResponse);

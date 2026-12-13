@@ -631,7 +631,7 @@ final class PickyRemoteAccessController: ObservableObject {
     private func endPairing(_ reason: PickyRemotePairingEndReason, deviceName: String?) {
         let wasAwaitingDevice = pairing.isAwaitingDevice
         pairingAttention.requestSettled()
-        if wasAwaitingDevice, [.rejected, .approvalExpired, .withdrawn].contains(reason) {
+        if wasAwaitingDevice, [.rejected, .approvalExpired, .withdrawn, .unclaimed].contains(reason) {
             pairingNotice = reason
             pairing = .idle
             transport.send(.pairingStart)

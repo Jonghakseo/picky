@@ -22,7 +22,7 @@ export type AuditEvent =
    */
   | { action: "pair.success"; ip: string; deviceId: string; deviceName: string; via?: "macApproval" | "trustedNetwork" | "notAsked"; ingress?: string; browser?: string }
   /** A right code waiting for the Mac (`pending`) and how that ended. The phone's ticket is not logged. */
-  | { action: "pair.approval"; result: "pending" | "approved" | "rejected" | "timedOut" | "cancelled" | "withdrawn"; requestId: string; ip: string; ingress?: string; browser: string; deviceName: string }
+  | { action: "pair.approval"; result: "pending" | "approved" | "rejected" | "timedOut" | "cancelled" | "withdrawn" | "unclaimed"; requestId: string; ip: string; ingress?: string; browser: string; deviceName: string }
   | { action: "localOpen"; ip: string; ok: boolean; deviceId?: string; deviceName?: string }
   /** `inactivity`: the gateway revoked a device not seen for `DEVICE_INACTIVITY_REVOKE_MS`; `lastSeenAt` says when it was. */
   | { action: "device.revoke"; deviceId: string; by: "hub" | "device" | "inactivity"; lastSeenAt?: string }

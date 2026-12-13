@@ -1,12 +1,43 @@
 {
   "$comment": "The pairing screen's wait for the Mac (screens/PairScreen.tsx), loaded with that screen (src/screens/pair-approval-strings.ts).",
-  "pairApproval.title": { "ko": "Mac에서 확인해 주세요", "en": "Confirm on your Mac" },
-  "pairApproval.body": { "ko": "Mac의 Picky Hub에서 이 기기를 연결할지 묻고 있어요. Mac에도 아래 숫자가 보이는지 확인하고 연결을 눌러 주세요.", "en": "Picky Hub on your Mac is asking whether to connect this device. Check that the Mac shows the number below, then click Connect." },
-  "pairApproval.number": { "ko": "확인 숫자", "en": "Number" },
-  "pairApproval.waiting": { "ko": "Mac에서 확인을 기다리는 중", "en": "Waiting for your Mac" },
-  "pairApproval.cancel": { "ko": "취소", "en": "Cancel" },
-  "pairApproval.rejected": { "ko": "Mac에서 연결을 거절했어요. Mac에 뜬 새 코드를 입력하거나 QR을 찍으면 다시 할 수 있어요.", "en": "Your Mac declined. Enter the new code on your Mac or scan its QR to try again." },
-  "pairApproval.timedOut": { "ko": "Mac에서 5분 안에 확인하지 않아 끝났어요. Mac에 뜬 새 코드로 다시 해 주세요.", "en": "Your Mac didn't confirm within 5 minutes. Try again with the new code on your Mac." },
-  "pairApproval.cancelled": { "ko": "Mac에서 연결을 그만뒀어요. Mac에서 기기 연결을 다시 열고 새 코드로 해 주세요.", "en": "Your Mac stopped pairing. Open Connect a device on your Mac again and use the new code." },
-  "pairApproval.withdrawn": { "ko": "연결을 취소했어요. 다시 하려면 Mac에 뜬 새 코드를 입력해 주세요.", "en": "Pairing cancelled. To try again, enter the new code on your Mac." }
+  "pairApproval.title": {
+    "ko": "Mac에서 확인해 주세요",
+    "en": "Confirm on your Mac"
+  },
+  "pairApproval.body": {
+    "ko": "Mac의 Picky Hub에서 이 기기를 연결할지 묻고 있어요. Mac에도 아래 숫자가 보이는지 확인하고 연결을 눌러 주세요.",
+    "en": "Picky Hub on your Mac is asking whether to connect this device. Check that the Mac shows the number below, then click Connect."
+  },
+  "pairApproval.number": {
+    "ko": "확인 숫자",
+    "en": "Number"
+  },
+  "pairApproval.waiting": {
+    "ko": "Mac에서 확인을 기다리는 중",
+    "en": "Waiting for your Mac"
+  },
+  "pairApproval.cancel": {
+    "ko": "취소",
+    "en": "Cancel"
+  },
+  "pairApproval.rejected": {
+    "ko": "Mac에서 연결을 거절했어요. Mac에 뜬 새 코드를 입력하거나 QR을 찍으면 다시 할 수 있어요.",
+    "en": "Your Mac declined. Enter the new code on your Mac or scan its QR to try again."
+  },
+  "pairApproval.timedOut": {
+    "ko": "Mac에서 5분 안에 확인하지 않아 끝났어요. Mac에 뜬 새 코드로 다시 해 주세요.",
+    "en": "Your Mac didn't confirm within 5 minutes. Try again with the new code on your Mac."
+  },
+  "pairApproval.cancelled": {
+    "ko": "Mac에서 연결을 그만뒀어요. Mac에서 기기 연결을 다시 열고 새 코드로 해 주세요.",
+    "en": "Your Mac stopped pairing. Open Connect a device on your Mac again and use the new code."
+  },
+  "pairApproval.withdrawn": {
+    "ko": "연결을 취소했어요. 다시 하려면 Mac에 뜬 새 코드를 입력해 주세요.",
+    "en": "Pairing cancelled. To try again, enter the new code on your Mac."
+  },
+  "pairApproval.unclaimed": {
+    "ko": "Mac에서 연결을 눌렀지만 이 기기가 받아 오지 못했어요. Mac에 뜬 새 코드로 다시 해 주세요.",
+    "en": "Your Mac connected this device, but it couldn't finish here. Try again with the new code on your Mac."
+  }
 }

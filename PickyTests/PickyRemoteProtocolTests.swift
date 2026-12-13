@@ -47,6 +47,8 @@ struct PickyRemoteProtocolTests {
                 #expect(reason == .approvalExpired)
             case ("pairing-ended-withdrawn.json", .pairingEnded(let reason, _)):
                 #expect(reason == .withdrawn)
+            case ("pairing-ended-unclaimed.json", .pairingEnded(let reason, _)):
+                #expect(reason == .unclaimed)
             case ("pairing-approval.json", .pairingApproval(let request)):
                 #expect(request.requestId == "pairreq_8f3a2c1d")
                 #expect(request.deviceName == "Galaxy Z Fold")
@@ -118,7 +120,6 @@ struct PickyRemoteProtocolTests {
         }
     }
 
-    /// A token that is not in BotFather's shape never reaches the Keychain or the gateway.
     /// An entrance a newer gateway names does not drop the request; the Mac shows it as unknown.
     @Test func aPairingRequestFromAnUnknownEntranceStillShows() throws {
         let json = #"{"type":"gateway.pairing.approval","requestId":"r1","deviceName":"Fold","browser":"Chrome · Android","ingress":"wireguard","clientIp":"10.0.0.2","confirmCode":"12","expiresAt":"2026-12-13T05:05:00.000Z"}"#
@@ -148,6 +149,7 @@ struct PickyRemoteProtocolTests {
         #expect(decision?["approve"] as? Bool == false)
     }
 
+    /// A token that is not in BotFather's shape never reaches the Keychain or the gateway.
     @Test func telegramTokensAreCheckedForTheBotFatherShape() {
         #expect(PickyTelegramBotToken.isPlausible("123456789:AAH-example_token_not_real_000000"))
         #expect(!PickyTelegramBotToken.isPlausible("123456789"))

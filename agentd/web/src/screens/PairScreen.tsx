@@ -34,6 +34,7 @@ const APPROVAL_END_KEY = {
   timedOut: "pairApproval.timedOut",
   cancelled: "pairApproval.cancelled",
   withdrawn: "pairApproval.withdrawn",
+  unclaimed: "pairApproval.unclaimed",
   unknown: "pairApproval.cancelled",
 } as const;
 
@@ -65,6 +66,7 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
   /** The pairing the Mac is asked about, while the screen waits for it. */
   const pending = useSignal<PendingPairing | undefined>(undefined);
   const codeField = useRef<HTMLInputElement>(null);
+  const waitTitle = useRef<HTMLHeadingElement>(null);
   const approvals: PairApprovalClient = transport.pairApproval ?? httpPairApproval;
 
   useEffect(() => () => handle.current?.stop(), []);
@@ -85,6 +87,8 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
 
   async function follow(approval: PendingPairing): Promise<void> {
     pending.value = approval;
+    // The control that sent the code is gone; the title is where a screen reader picks up.
+    requestAnimationFrame(() => waitTitle.current?.focus());
     let failures = 0;
     for (;;) {
       const answer = await approvals.wait(approval.ticket);
@@ -205,11 +209,13 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
       <div class="app-shell">
         <div class="app-topbar app-side-inset" />
         <div class="app-scroll app-side-inset">
-          <div class="page" aria-busy="true">
+          <div class="page">
             <span class="page-brand">
               <PickyMark class="avatar-glyph" />
             </span>
-            <h1 class="page-title">{t("pairApproval.title")}</h1>
+            <h1 class="page-title" ref={waitTitle} tabIndex={-1}>
+              {t("pairApproval.title")}
+            </h1>
             <p class="page-body">{t("pairApproval.body")}</p>
             <div class="field-group pair-number" role="group" aria-label={`${t("pairApproval.number")} ${waiting.confirmCode}`}>
               <span class="field-label" aria-hidden="true">{t("pairApproval.number")}</span>

@@ -14,6 +14,14 @@ struct PickyHubRemotePairingSheet: View {
     @ObservedObject var controller: PickyRemoteAccessController
     let onClose: () -> Void
 
+    /// With the trusted network switch on, a device from the tailnet or this Mac connects without the question.
+    private var waitingKey: String {
+        let settings = controller.settings
+        return settings.offersTrustedNetworkPairing && settings.trustedNetworkPairing
+            ? "settings.remote.pair.waiting.trusted"
+            : "settings.remote.pair.waiting"
+    }
+
     private var address: String {
         PickyHubRemotePairingPayload.address(
             entrance: controller.settings.entrance,
@@ -42,6 +50,10 @@ struct PickyHubRemotePairingSheet: View {
                 )
             case .connecting:
                 PickyHubLoadingRow(message: "settings.remote.pair.approval.connecting")
+                Text(l10n: "settings.remote.pair.approval.connectingHint")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             case .ended(let reason, let deviceName):
                 ended(reason: reason, deviceName: deviceName)
             }
@@ -78,7 +90,7 @@ struct PickyHubRemotePairingSheet: View {
             step(2, L10n.t("settings.remote.pair.step2"))
             step(3, L10n.t("settings.remote.pair.step3"))
         }
-        PickyHubInlineStatus(tone: .neutral, message: L10n.t("settings.remote.pair.waiting"))
+        PickyHubInlineStatus(tone: .neutral, message: L10n.t(waitingKey))
         HStack {
             Spacer(minLength: 0)
             PickyHubButton(title: "settings.remote.pair.cancel", role: .secondary, action: onClose)
@@ -149,7 +161,7 @@ struct PickyHubRemotePairingSheet: View {
                 Spacer(minLength: 0)
                 PickyHubButton(title: "common.close", action: onClose)
             }
-        case .expired, .exhausted, .cancelled, .rejected, .approvalExpired, .withdrawn:
+        case .expired, .exhausted, .cancelled, .rejected, .approvalExpired, .withdrawn, .unclaimed:
             PickyHubInlineStatus(tone: .warning, message: Self.message(for: reason))
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 Spacer(minLength: 0)
@@ -171,6 +183,7 @@ struct PickyHubRemotePairingSheet: View {
         case .rejected: L10n.t("settings.remote.pair.approval.rejected")
         case .approvalExpired: L10n.t("settings.remote.pair.approval.expired")
         case .withdrawn: L10n.t("settings.remote.pair.approval.withdrawn")
+        case .unclaimed: L10n.t("settings.remote.pair.approval.unclaimed")
         }
     }
 }

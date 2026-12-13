@@ -140,6 +140,13 @@ describe("the Picky room asking to hand work to a Pickle", () => {
     expect(rows.some((row) => row.type === QuestionBubble)).toBe(false);
   });
 
+  // Answering the card settles the decision before the Mac closes its form: the form must not come back in between.
+  it("does not bring the form back after the card was answered and before the form closes", () => {
+    const answered = { ...decision, state: "task" as const, updatedAt: "2026-12-13T04:21:00.000Z" };
+    const rows = mainRows({ messages: [], busy: true, tasks: [], decisions: [answered], pendingQuestion: form });
+    expect(rows.some((row) => row.type === QuestionBubble)).toBe(false);
+  });
+
   it("keeps the form when no card for its decision is on screen", () => {
     const rows = mainRows({ messages: [], busy: true, tasks: [], decisions: [], pendingQuestion: form });
     expect(rows.filter((row) => row.type === QuestionBubble)).toHaveLength(1);

@@ -266,12 +266,13 @@ export function waitingDecision(main: Pick<RemoteMainState, "decisions">): Remot
 
 /**
  * The open question the room draws as a form. The "hand this to a Pickle?" form for a decision
- * the conversation already shows as a card is left out: the card answers the same decision, and
- * answering it there closes the form on the Mac. With no such card on screen the form stays.
+ * the conversation already shows as a card is left out, whatever the decision's state: the card
+ * answers the same decision, and right after the card is answered the decision changes before the
+ * Mac closes the form (a form answer to a settled decision is ignored). With no card the form stays.
  */
 export function mainQuestionForm(main: Pick<RemoteMainState, "pendingQuestion" | "decisions">): RemoteMainState["pendingQuestion"] {
   const request = main.pendingQuestion;
   const decisionId = delegationDecisionIdOf(request);
   if (decisionId === undefined) return request;
-  return main.decisions.some((decision) => decision.id === decisionId && decisionNeedsUser(decision)) ? undefined : request;
+  return main.decisions.some((decision) => decision.id === decisionId) ? undefined : request;
 }

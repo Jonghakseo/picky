@@ -5,7 +5,8 @@ import path from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { MainTaskService } from "../application/main-task-service.js";
 import { createPickleWorktree, findPickleWorktree, removePickleWorktree } from "../application/pickle-worktree.js";
-import { createMainTaskTool, createPickleDelegationTool, delegationChoiceLabels } from "./main-task-tools.js";
+import { delegationChoiceLabels, delegationDecisionIdOf, delegationQuestionId } from "../domain/pickle-delegation-question.js";
+import { createMainTaskTool, createPickleDelegationTool } from "./main-task-tools.js";
 import { MainTaskEvaluationContext } from "./task/picky-task-runtime.js";
 import type { TaskWorker, WorkerEvents, WorkerInput, WorkerOptions } from "./task/types.js";
 
@@ -28,7 +29,11 @@ class Worker implements TaskWorker {
   async stop() { return true; }
 }
 
-type Answer = unknown | ((signal: AbortSignal | undefined) => Promise<unknown>);
+type AskedForm = { questions: Array<{ id: string }> };
+type Answer = unknown | ((signal: AbortSignal | undefined, request: AskedForm) => Promise<unknown>);
+
+/** The answer a client sends for the delegation form: the choice under the form's own question id. */
+const choose = (choice: "pickle" | "task") => async (_signal: AbortSignal | undefined, request: AskedForm) => ({ [request.questions[0].id]: choice });
 
 /** A main agent on `claude-sonnet-5-5` whose registry knows and can sign in to every model, and cannot call one. */
 function mainAgentEvaluation(): MainTaskEvaluationContext {
@@ -70,7 +75,7 @@ function setup(answer: Answer, worktreesRoot?: string) {
       askUserQuestion: async (request: unknown, options?: { signal?: AbortSignal }) => {
         asked.push(request);
         signals.push(options?.signal);
-        return typeof answer === "function" ? (answer as (signal: AbortSignal | undefined) => Promise<unknown>)(options?.signal) : answer;
+        return typeof answer === "function" ? (answer as (signal: AbortSignal | undefined, request: AskedForm) => Promise<unknown>)(options?.signal, request as AskedForm) : answer;
       },
     },
     sessionManager: { getBranch: () => [] },
@@ -95,8 +100,12 @@ describe("pickle_delegation", () => {
     const outcome = await delegate(ask);
     // "Task" is an internal term: the choices are fixed product copy, whatever the model writes.
     expect(asked[0]).toMatchObject({
-      questions: [{ id: "choice", type: "radio", prompt: "이 수정은 피클로 맡길까요?", allowOther: false, options: [{ value: "pickle", label: "피클로 맡기기" }, { value: "task", label: "맡기지 않기" }] }],
+      questions: [{ type: "radio", prompt: "이 수정은 피클로 맡길까요?", allowOther: false, options: [{ value: "pickle", label: "피클로 맡기기" }, { value: "task", label: "맡기지 않기" }] }],
     });
+    // The form names its decision, so a client that draws the decision's card can leave the form out.
+    const form = { method: "askUserQuestion", ...(asked[0] as AskedForm) };
+    expect(delegationDecisionIdOf(form)).toBe(outcome.details.decisionId);
+    expect(form.questions[0].id).toBe(delegationQuestionId(String(outcome.details.decisionId)));
     expect(outcome.details.state).toBe("pending");
     expect(outcome.content[0].text).toContain("stays pending");
     expect(service.listDecisions()).toHaveLength(1);
@@ -105,7 +114,7 @@ describe("pickle_delegation", () => {
   });
 
   it("creates the Pickle when the user picks it in the form", async () => {
-    const { createPickle, delegate } = setup({ choice: "pickle" });
+    const { createPickle, delegate } = setup(choose("pickle"));
     const outcome = await delegate(ask);
     expect(outcome.details.state).toBe("pickle");
     expect(outcome.content[0].text).toContain("pickle-9");
@@ -121,9 +130,9 @@ describe("pickle_delegation", () => {
     const worktreesRoot = path.join(home, "worktrees");
     const worktreePath = path.join(worktreesRoot, "billing", "csv");
     let existedWhileAsking: boolean | undefined;
-    const { createPickle, delegate } = setup(async () => {
+    const { createPickle, delegate } = setup(async (signal: AbortSignal | undefined, request: AskedForm) => {
       existedWhileAsking = existsSync(worktreePath);
-      return { choice: "pickle" };
+      return choose("pickle")(signal, request);
     }, worktreesRoot);
 
     const outcome = await delegate({ ...ask, cwd: undefined, worktree: { repo: gitRepo, branch: "feat/csv" } });
@@ -135,7 +144,7 @@ describe("pickle_delegation", () => {
   });
 
   it("runs the scope as an approved Task when the user declines the Pickle", async () => {
-    const { workers, createPickle, delegate } = setup({ choice: "task" });
+    const { workers, createPickle, delegate } = setup(choose("task"));
     const outcome = await delegate(ask);
     expect(outcome.details.state).toBe("task");
     await vi.waitFor(() => expect(workers).toHaveLength(1));

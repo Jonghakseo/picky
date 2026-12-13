@@ -138,6 +138,17 @@ describe("Pickle delegation decisions", () => {
     expect(restored.service.snapshot().decisions[0]).toMatchObject({ id: decision.id, state: "pending", question: "Hand this to a Pickle?" });
   });
 
+  // The tool opens its question form right after creating the decision; the decision's card must reach clients first.
+  it("announces a new pending decision at once, before the question form can open", () => {
+    const { service } = fixture();
+    const changes: string[][] = [];
+    service.onChange((snapshot) => changes.push(snapshot.decisions.map((decision) => `${decision.id}:${decision.state}`)));
+
+    const decision = service.createDecision(ask);
+
+    expect(changes).toEqual([[`${decision.id}:pending`]]);
+  });
+
   it("a declined Pickle runs the same scope as an approved Task, exactly once", async () => {
     const { service, workers } = fixture();
     const decision = service.createDecision(ask);

@@ -80,4 +80,37 @@ describe("a pairing request", () => {
     subject.decide(request.requestId, false);
     expect(subject.contest(CODE)).toBeUndefined();
   });
+
+  it("keeps a collected request collectable after a new code, and its lifetime still checks the device", async () => {
+    const { subject, add, lapsed, ended } = approvals();
+    const first = subject.open(DETAILS, CODE);
+    first.request.expiresAtMs = Date.now() + 5 * 60_000;
+    subject.decide(first.request.requestId, true);
+    expect((await subject.wait(first.ticket, 10)).state).toBe("approved");
+    // The phone never got the answer. Minutes later the person asks the Mac for a new code, and a request on it ends.
+    await vi.advanceTimersByTimeAsync(4 * 60_000 + 30_000);
+    const second = subject.open(DETAILS, "R2DW9PLK");
+    subject.decide(second.request.requestId, false);
+    const again = await subject.wait(first.ticket, 10);
+    expect(again.state === "approved" ? again.paired.token : undefined).toBe("tok");
+    await vi.advanceTimersByTimeAsync(30_000 + 10);
+    expect(lapsed).toEqual(["d1"]);
+    expect(await subject.wait(first.ticket, 10)).toEqual({ state: "lapsed" });
+    // The lapse did not overwrite the newer request's result, nor make a second device.
+    expect(await subject.wait(second.ticket, 10)).toEqual({ state: "rejected" });
+    expect(ended).toEqual(["rejected"]);
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves no timer behind once disposed, a collected request set aside included", async () => {
+    const { subject, lapsed } = approvals();
+    const first = subject.open(DETAILS, CODE);
+    subject.decide(first.request.requestId, true);
+    await subject.wait(first.ticket, 10);
+    subject.open(DETAILS, "R2DW9PLK");
+    subject.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(lapsed).toEqual([]);
+  });
 });

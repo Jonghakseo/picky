@@ -244,6 +244,38 @@ describe("pairing with an app that asks", () => {
     expect(lines.some((line) => line.action === "pair.approval" && line.result === "lapsed")).toBe(true);
   });
 
+  it("lets a phone collect its device after the Mac showed a new code, and removes it only if it never connected", async () => {
+    const harness = await startGateway({ features: ["pairingApproval"], ttlMs: 400, claimMs: 400 });
+    // Two approvals collected but, as far as the phones know, never answered; then the Mac shows a new code.
+    const lost = await pending(harness, "198.51.100.15");
+    let held = wait(harness, lost.ticket, "198.51.100.15");
+    harness.hub.send(JSON.stringify({ type: "hub.pairing.decision", requestId: lost.approval.requestId, approve: true }));
+    const lostCookie = (await held).headers.get("set-cookie")?.split(";")[0];
+    const kept = await pending(harness, "198.51.100.16");
+    held = wait(harness, kept.ticket, "198.51.100.16");
+    harness.hub.send(JSON.stringify({ type: "hub.pairing.decision", requestId: kept.approval.requestId, approve: true }));
+    const keptCookie = (await held).headers.get("set-cookie")?.split(";")[0] ?? "";
+    await showCodeOnMac(harness);
+    // Within the lifetime the first phone still gets the same device and cookie.
+    const again = await wait(harness, lost.ticket, "198.51.100.15");
+    expect(again.headers.get("set-cookie")?.split(";")[0]).toBe(lostCookie);
+    // The second phone connects; the first never does.
+    const socket = new WebSocket(`${harness.origin.replace("http", "ws")}/api/ws`, { headers: { Origin: harness.origin, cookie: keptCookie } });
+    await new Promise<void>((resolve, reject) => {
+      socket.once("open", () => resolve());
+      socket.once("error", reject);
+    });
+    await until(() => harness.gateway.core.devices.list().length === 1, "the uncollected device stayed after the new code");
+    expect(await (await wait(harness, lost.ticket, "198.51.100.15")).json()).toEqual({ state: "lapsed" });
+    let lines: Array<Record<string, unknown>> = [];
+    for (let tries = 0; tries < 50 && !lines.some((line) => line.action === "device.revoke"); tries += 1) {
+      lines = await auditLines(harness);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(lines.filter((line) => line.action === "device.revoke").map((line) => line.by)).toEqual(["unclaimed"]);
+    socket.close();
+  });
+
   it("ends the request on Decline, and the same code cannot make another", async () => {
     const harness = await startGateway({ features: ["pairingApproval"] });
     const code = await showCodeOnMac(harness);

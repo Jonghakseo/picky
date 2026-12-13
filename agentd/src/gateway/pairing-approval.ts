@@ -37,6 +37,9 @@ export const PAIRING_APPROVAL_RESULT_KEEP_MS = 60_000;
  */
 export type PairingApprovalEnd = "rejected" | "timedOut" | "cancelled" | "withdrawn" | "unclaimed";
 
+/** At most this many collected or lapsed requests are kept aside (each needs a new code, so a handful at most). */
+const MAX_SET_ASIDE = 8;
+
 /** How long a lapsed request (approved, collected, but the phone came back after its window) still explains itself. */
 export const PAIRING_APPROVAL_LAPSED_KEEP_MS = 30 * 60 * 1000;
 
@@ -135,6 +138,12 @@ export class PairingApprovals {
   private current?: Entry;
   /** The last request that ended, so the phone's next wait learns why. */
   private finished?: Entry;
+  /**
+   * Collected requests a new code (or the app reconnecting) took off `current`, and lapsed ones still explaining
+   * themselves. Their device may not have reached its phone yet: the same ticket still collects it until the request's
+   * lifetime ends, and then `lapse` checks the device. Kept apart from `finished`, so neither overwrites a newer result.
+   */
+  private readonly setAside = new Set<Entry>();
   private readonly ttlMs: number;
   private readonly claimMs: number;
   private readonly now: () => number;
@@ -244,7 +253,12 @@ export class PairingApprovals {
     const entry = this.current;
     if (!entry) return;
     if (entry.phase === "collected") {
-      this.forget(entry);
+      // Not cancelled: the Mac said yes and the device exists. The phone may not have its cookie yet (the person pressed
+      // "Connect a device" again because the phone still showed the wait), so it can still collect it, and the lifetime's
+      // end still removes it if it never connected.
+      this.current = undefined;
+      this.setAside.add(entry);
+      while (this.setAside.size > MAX_SET_ASIDE) this.drop([...this.setAside][0]);
       return;
     }
     this.end(entry, "cancelled");
@@ -253,6 +267,7 @@ export class PairingApprovals {
   /** Answers every held wait, so a closing server does not keep them open. */
   dispose(): void {
     this.cancel();
+    for (const entry of [...this.setAside]) this.drop(entry);
     if (this.finished) this.wake(this.finished);
   }
 
@@ -283,27 +298,33 @@ export class PairingApprovals {
     return { state: entry.phase as PairingApprovalEnd };
   }
 
-  /** Drops a collected request: its device stays, the token is no longer held. */
-  private forget(entry: Entry): void {
+  /** Forgets a request without a word: its timer, its token, and where it was kept. The device, if any, stays. */
+  private drop(entry: Entry): void {
     this.clear(entry);
     entry.paired = undefined;
     if (this.current === entry) this.current = undefined;
+    this.setAside.delete(entry);
   }
 
-  /** A collected request's lifetime ended: a phone still asking learns its answer was lost, and the device is checked. */
+  /**
+   * A collected request's lifetime ended: a phone still asking learns its answer was lost, and the device is checked.
+   * It stays in `setAside`, never in `current` or `finished`, so a newer request's state and result are left alone.
+   */
   private lapse(entry: Entry): void {
     const paired = entry.paired;
-    this.forget(entry);
+    this.drop(entry);
     entry.phase = "lapsed";
     entry.forgetAtMs = this.now() + PAIRING_APPROVAL_LAPSED_KEEP_MS;
-    this.finished = entry;
+    this.setAside.add(entry);
     void paired?.then((device) => this.listener.onLapsed(entry.request, device), () => undefined);
   }
 
   private find(ticket: string): Entry | undefined {
-    if (this.finished?.forgetAtMs !== undefined && this.finished.forgetAtMs <= this.now()) this.finished = undefined;
+    const now = this.now();
+    if (this.finished?.forgetAtMs !== undefined && this.finished.forgetAtMs <= now) this.finished = undefined;
+    for (const entry of this.setAside) if (entry.forgetAtMs !== undefined && entry.forgetAtMs <= now) this.setAside.delete(entry);
     const hash = hashTicket(ticket);
-    for (const entry of [this.current, this.finished]) {
+    for (const entry of [this.current, ...this.setAside, this.finished]) {
       if (entry && timingSafeEqual(entry.ticketHash, hash)) return entry;
     }
     return undefined;
@@ -328,6 +349,7 @@ export class PairingApprovals {
     entry.phase = end;
     entry.forgetAtMs = this.now() + PAIRING_APPROVAL_RESULT_KEEP_MS;
     if (this.current === entry) this.current = undefined;
+    this.setAside.delete(entry);
     this.finished = entry;
     this.wake(entry);
     this.listener.onEnded(entry.request, end);

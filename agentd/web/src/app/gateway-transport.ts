@@ -288,10 +288,15 @@ export class GatewayTransport implements Transport {
     await requestJson<unknown>("/api/unpair", { method: "POST" });
   }
 
-  async lockRemote(): Promise<"locked" | "unavailable" | "failed"> {
+  async lockRemote(): Promise<"locked" | "lockedUnsaved" | "unavailable" | "failed"> {
     try {
       const response = await fetch("/api/lock", { method: "POST", credentials: "same-origin" });
-      return response.status === 423 ? "locked" : response.status === 409 ? "unavailable" : "failed";
+      if (response.status === 423) {
+        // `notSaved`: locked now, but the Mac could not write it down, so a restart there could lift it.
+        const body = (await response.json().catch(() => undefined)) as { error?: { reason?: string } } | undefined;
+        return body?.error?.reason === "notSaved" ? "lockedUnsaved" : "locked";
+      }
+      return response.status === 409 ? "unavailable" : "failed";
     } catch {
       return "failed";
     }

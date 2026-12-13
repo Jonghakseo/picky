@@ -40,7 +40,7 @@ export type AuditEvent =
   | { action: "pair.approval"; result: "pending" | "approved" | "rejected" | "timedOut" | "cancelled" | "withdrawn" | "unclaimed" | "lapsed"; requestId: string; ip: string; ingress?: string; browser: string; deviceName: string }
   | { action: "localOpen"; ip: string; ok: boolean; deviceId?: string; deviceName?: string }
   /**
-   * A device connected from an address it had not used before (by its lockout key: one address, a public IPv6 by its /64).
+   * A device connected from an address it had not used before (`addressKey`: a public IPv4 by its /24, IPv6 by its /64).
    * Not written for the address a device paired from, nor for the first address of a device paired before this existed.
    */
   | { action: "device.newAddress"; deviceId: string; deviceName: string; ip: string; ingress?: string }
@@ -70,6 +70,11 @@ export type AuditEvent =
    * `webOff` when the web channel is off.
    */
   | { action: "remote.lock"; by: "device" | "messenger"; deviceId?: string; deviceName?: string; channel?: string; userId?: string; ip?: string; ingress?: string; refused?: "unavailable" | "webOff" }
+  /**
+   * The lock state just set (`locked`: locked, or turned back on) could not be written to `remote-lock.json`: it holds until
+   * a restart, and the gateway writes it again in its maintenance and when the Mac connects.
+   */
+  | { action: "remote.lock.unsaved"; locked: boolean }
   /** The Mac turned the phone and web channel back on. */
   | { action: "remote.unlock"; by: "hub" }
   /** A messenger connection code sent to a would-be owner (docs/remote-messenger-plan.md). The code itself is not logged. */
@@ -94,7 +99,7 @@ export type AuditEvent =
 export const AUDIT_ACTIONS = [
   "pair.attempt", "pair.success", "pair.approval", "localOpen", "device.newAddress", "device.revoke", "command", "command.refused",
   "file.read", "query", "upload", "dictation", "push.subscribe", "push.unsubscribe", "push.preferences", "push.mute", "lockout",
-  "remote.lock", "remote.unlock", "messenger.code", "messenger.approve", "messenger.pair", "messenger.link", "messenger.link.redeem",
+  "remote.lock", "remote.lock.unsaved", "remote.unlock", "messenger.code", "messenger.approve", "messenger.pair", "messenger.link", "messenger.link.redeem",
   "messenger.owner.reset", "messenger.command", "messenger.drop",
 ] as const satisfies readonly AuditEvent["action"][];
 

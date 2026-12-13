@@ -68,6 +68,8 @@ describe("the launch question", () => {
   it("reads the gateway's answer to Lock: locked, or not while the Mac's app could not turn it back on", async () => {
     answer(423, { error: { code: "remoteLocked", message: "" } });
     expect(await transport().lockRemote()).toBe("locked");
+    answer(423, { error: { code: "remoteLocked", message: "", reason: "notSaved" } });
+    expect(await transport().lockRemote()).toBe("lockedUnsaved");
     answer(409, { error: { code: "rejected", message: "", reason: "lockUnavailable" } });
     expect(await transport().lockRemote()).toBe("unavailable");
     answer(404, { error: { code: "notFound", message: "" } });

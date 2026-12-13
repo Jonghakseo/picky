@@ -103,6 +103,8 @@ export class AppStore {
   readonly pairing = signal<PairingState>("unknown");
   /** Remote access is locked for every device: the app shows only the lock screen until the Mac turns it back on. */
   readonly remoteLocked = signal(false);
+  /** This phone locked it, and the Mac said it could not save the lock: the lock screen asks to check the Mac. */
+  readonly remoteLockNotSaved = signal(false);
   readonly device = signal<{ id: string; name: string } | undefined>(undefined);
   readonly mac = signal<RemoteMacState>(emptyMac);
   readonly rooms = signal<RemoteRoom[]>([]);
@@ -194,7 +196,8 @@ export class AppStore {
   }
 
   /** Locked by this or another device, or the messenger owner. The pairing, the saved copy and drafts stay. */
-  markRemoteLocked(): void {
+  markRemoteLocked(notSaved = false): void {
+    if (notSaved) this.remoteLockNotSaved.value = true;
     if (this.remoteLocked.value) return;
     this.transport.stop();
     this.remoteLocked.value = true;
@@ -205,6 +208,7 @@ export class AppStore {
   clearRemoteLock(): void {
     if (!this.remoteLocked.value) return;
     this.remoteLocked.value = false;
+    this.remoteLockNotSaved.value = false;
     rememberRemoteLock(false);
   }
 

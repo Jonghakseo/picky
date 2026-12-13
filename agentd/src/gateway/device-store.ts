@@ -21,6 +21,17 @@ export const DEVICE_INACTIVITY_REVOKE_MS = 90 * 24 * 60 * 60 * 1000;
 /** A device remembers at most this many addresses it connected from; the oldest goes first. */
 export const MAX_KNOWN_ADDRESSES_PER_DEVICE = 50;
 
+/**
+ * How a device's address is remembered (`knownAddresses`): a public IPv4 by its /24 and a public IPv6 by its /64, a private
+ * IPv6 whole (`lockoutKey`). A phone on mobile data moves within its carrier's block from one connection to the next, and
+ * each move would otherwise read as an address it had never used.
+ */
+export function addressKey(ip: string): string {
+  const key = lockoutKey(ip);
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/.exec(key);
+  return v4 ? `${v4[1]}.${v4[2]}.${v4[3]}.0/24` : key;
+}
+
 /** At most this many push subscriptions per device (docs 2.8). */
 export const MAX_SUBSCRIPTIONS_PER_DEVICE = 5;
 
@@ -49,7 +60,8 @@ export interface DeviceRecord {
    */
   mutedRoomIds?: string[];
   /**
-   * Addresses this device connected from, by lockout key (a public IPv6 by its /64), oldest first. Only to notice a new one
+   * Addresses this device connected from, by `addressKey` (a public IPv4 by its /24, IPv6 by its /64), oldest first. Only
+   * to notice a new one
    * (`device.newAddress` in the audit log); never sent anywhere. Absent on a device paired before it existed.
    */
   knownAddresses?: string[];
@@ -127,7 +139,7 @@ export class DeviceStore {
       createdAt: new Date().toISOString(),
       ...(options.local ? { local: true } : {}),
       // The address it paired from is not news when it connects from there.
-      ...(options.ip ? { knownAddresses: [lockoutKey(options.ip)] } : {}),
+      ...(options.ip ? { knownAddresses: [addressKey(options.ip)] } : {}),
       pushSubscriptions: [],
     };
     this.devices = [...this.devices, device];
@@ -160,7 +172,7 @@ export class DeviceStore {
    * used before. A device with no list yet (paired before it existed) starts one quietly.
    */
   async noteAddress(deviceId: string, ip: string, ingress: string | undefined): Promise<boolean> {
-    const key = lockoutKey(ip);
+    const key = addressKey(ip);
     let isNew = false;
     await this.update(deviceId, (device) => {
       const known = device.knownAddresses;

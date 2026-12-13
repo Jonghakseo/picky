@@ -14,6 +14,8 @@ import Foundation
 final class PickyRemoteLockState: ObservableObject {
     /// Non-nil only while the gateway says the channel is locked.
     @Published var status: PickyRemoteLockStatus?
+    /// Turned back on, but the gateway could not write that down: a restart of the Mac would lock it again.
+    @Published var releaseUnsaved = false
 
     var isLocked: Bool { status?.locked == true }
 
@@ -37,6 +39,15 @@ enum PickyRemoteLockPresentation {
         guard case .device(_, _, let ingress, let ip) = status.by else { return nil }
         let entrance = ingress.map { L10n.t(PickyRemoteIngressLabel.key($0)) }
         return [entrance, ip].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// What locked means here: phones and the web are blocked, Telegram goes on only when it is on, and what to do first.
+    static func body(telegramOn: Bool, hasDevices: Bool) -> String {
+        [
+            L10n.t("settings.remote.lock.body.blocked"),
+            telegramOn ? L10n.t("settings.remote.lock.body.telegram") : nil,
+            L10n.t(hasDevices ? "settings.remote.lock.body.devices" : "settings.remote.lock.body.noDevices"),
+        ].compactMap { $0 }.joined(separator: " ")
     }
 
     /// The whole line under the card's title, in reading order.

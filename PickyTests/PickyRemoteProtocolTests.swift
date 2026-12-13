@@ -172,7 +172,14 @@ struct PickyRemoteProtocolTests {
         #expect(device.lockedAt != nil)
         #expect(messenger.by == .messenger(channel: "telegram"))
         #expect(unreadable.locked && unreadable.unreadable && unreadable.by == nil && unreadable.lockedAt == nil)
-        #expect(!off.locked)
+        #expect(!off.locked && !off.unsaved)
+        guard case .remoteLock(let unsaved) = try decode("remote-lock-unsaved.json"),
+              case .remoteLock(let offUnsaved) = try decode("remote-lock-off-unsaved.json") else {
+            Issue.record("an unsaved lock example did not decode")
+            return
+        }
+        #expect(unsaved.locked && unsaved.unsaved)
+        #expect(!offUnsaved.locked && offUnsaved.unsaved)
         let release = try JSONSerialization.jsonObject(with: PickyRemoteProtocolCodec.encodeHubMessage(.remoteLockRelease)) as? [String: String]
         #expect(release == ["type": "hub.remoteLock.release"])
     }

@@ -72,16 +72,29 @@ struct PickyRemoteActivityTests {
         }
     }
 
-    /// The device's lines from an address it had not used before are marked from that moment, and only those.
-    @Test func linesFromANewAddressAreMarked() throws {
-        let entries = try fixtureLines().enumerated().compactMap { index, line in
+    /// Only the line where a device first came from an address is marked, whatever else was loaded: a later page never
+    /// changes the rows already shown, and the lines after it from the same address stay unmarked.
+    @Test func onlyTheLineOfANewAddressIsMarked() throws {
+        let entries = Array(try fixtureLines().enumerated().compactMap { index, line in
             PickyRemoteActivityEntry.parse(Data(line.utf8), id: "0:\(index)")
-        }.reversed()
-        let rows = PickyRemoteActivityPresentation.rows(Array(entries), deviceNames: [:])
-        let marked = Set(rows.filter(\.newAddress).map(\.origin))
-        #expect(marked == ["Cloudflare Tunnel · 203.0.113.9"])
-        #expect(rows.first { $0.sentence == L10n.t("settings.remote.activity.pairCode.right") }?.newAddress == false)
-        #expect(rows.filter(\.newAddress).count > 5)
+        }.reversed())
+        let rows = PickyRemoteActivityPresentation.rows(entries, deviceNames: [:])
+        #expect(rows.filter(\.newAddress).map(\.sentence) == [L10n.t("settings.remote.activity.newAddress")])
+        // The newest page alone (before the older lines, the address's own line among them, were loaded) marks the same.
+        let firstPage = PickyRemoteActivityPresentation.rows(Array(entries.prefix(10)), deviceNames: [:])
+        #expect(zip(firstPage, rows).allSatisfy { $0.newAddress == $1.newAddress })
+    }
+
+    /// A message the bot did not take says why, in words the owner recognizes.
+    @Test func ignoredMessengerInputSaysWhy() throws {
+        func sentence(_ reason: String) -> String {
+            let line = #"{"at":"2026-12-13T05:10:10.000Z","action":"messenger.drop","channel":"telegram","reason":"\#(reason)","userId":"1"}"#
+            return PickyRemoteActivityPresentation.sentence(PickyRemoteActivityEntry.parse(Data(line.utf8), id: "0:0")!)
+        }
+        #expect(sentence("notOwner") == L10n.t("settings.remote.activity.messenger.drop.notOwner"))
+        #expect(sentence("forwarded") == L10n.t("settings.remote.activity.messenger.drop.forwarded"))
+        #expect(sentence("ownerOtherChat") == L10n.t("settings.remote.activity.messenger.drop.chat"))
+        #expect(sentence("somethingNew") == L10n.t("settings.remote.activity.messenger.drop.other"))
     }
 
     /// Newest first, across the rotated files, a page at a time; a device filter keeps that device's lines only.

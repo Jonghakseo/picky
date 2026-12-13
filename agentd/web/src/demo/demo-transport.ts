@@ -312,7 +312,7 @@ export class DemoTransport implements Transport {
 
   async unpair(): Promise<void> {}
 
-  async lockRemote(): Promise<"locked" | "unavailable" | "failed"> {
+  async lockRemote(): Promise<"locked" | "lockedUnsaved" | "unavailable" | "failed"> {
     this.lockCount += 1;
     return "locked";
   }

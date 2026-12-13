@@ -17,7 +17,8 @@ struct PickyRemoteActivityRow: Identifiable, Equatable {
     let sentence: String
     /// "Tailscale Serve · 100.101.4.22"; nil when the line names no address.
     let origin: String?
-    /// The device had not used this address before (`device.newAddress`), here or on a later line from it.
+    /// The line where the device first came from an address (`device.newAddress`); only that line, so a page loaded later
+    /// never changes what an earlier one shows, and a phone on mobile data is not marked on every line.
     let newAddress: Bool
 }
 
@@ -33,25 +34,14 @@ enum PickyRemoteActivityPresentation {
         for entry in entries {
             if let id = entry.deviceId, let name = entry.deviceName, names[id] == nil { names[id] = name }
         }
-        // An address first seen at the `device.newAddress` line, and every line from that device and address since.
-        var firstSeen: [String: Date] = [:]
-        for entry in entries where entry.action == "device.newAddress" {
-            guard let id = entry.deviceId, let ip = entry.ip else { continue }
-            let key = "\(id) \(ip)"
-            firstSeen[key] = min(firstSeen[key] ?? entry.at, entry.at)
-        }
         return entries.map { entry in
-            let flagged: Bool = {
-                guard let id = entry.deviceId, let ip = entry.ip, let since = firstSeen["\(id) \(ip)"] else { return false }
-                return entry.at >= since
-            }()
-            return PickyRemoteActivityRow(
+            PickyRemoteActivityRow(
                 id: entry.id,
                 at: entry.at,
                 actor: actor(entry, names: names),
                 sentence: sentence(entry, roomTitle: roomTitle),
                 origin: origin(entry),
-                newAddress: flagged
+                newAddress: entry.action == "device.newAddress"
             )
         }
     }
@@ -60,7 +50,7 @@ enum PickyRemoteActivityPresentation {
         if entry.action.hasPrefix("messenger.") || (entry.action == "remote.lock" && entry.string("by") == "messenger") {
             return L10n.t("settings.remote.activity.actor.telegram")
         }
-        if entry.action == "remote.unlock" { return L10n.t("settings.remote.activity.actor.mac") }
+        if entry.action == "remote.unlock" || entry.action == "remote.lock.unsaved" { return L10n.t("settings.remote.activity.actor.mac") }
         if entry.action == "device.revoke", entry.string("by") == "hub" { return L10n.t("settings.remote.activity.actor.mac") }
         if let id = entry.deviceId { return names[id] ?? entry.deviceName ?? L10n.t("settings.remote.activity.actor.removedDevice") }
         return entry.deviceName
@@ -128,6 +118,8 @@ enum PickyRemoteActivityPresentation {
             return L10n.t("settings.remote.activity.lockout")
         case "remote.lock":
             return L10n.t(entry.string("refused") == nil ? "settings.remote.activity.lock" : "settings.remote.activity.lock.refused")
+        case "remote.lock.unsaved":
+            return L10n.t("settings.remote.activity.lock.unsaved")
         case "remote.unlock":
             return L10n.t("settings.remote.activity.unlock")
         case "messenger.code":
@@ -150,7 +142,15 @@ enum PickyRemoteActivityPresentation {
             default: return L10n.t("settings.remote.activity.command.send", L10n.t("settings.remote.activity.room.main"))
             }
         case "messenger.drop":
-            return L10n.t("settings.remote.activity.messenger.drop")
+            switch entry.string("reason") {
+            case "notOwner": return L10n.t("settings.remote.activity.messenger.drop.notOwner")
+            case "notPrivate", "ownerOtherChat": return L10n.t("settings.remote.activity.messenger.drop.chat")
+            case "bot": return L10n.t("settings.remote.activity.messenger.drop.bot")
+            case "forwarded": return L10n.t("settings.remote.activity.messenger.drop.forwarded")
+            case "edited": return L10n.t("settings.remote.activity.messenger.drop.edited")
+            case "stale": return L10n.t("settings.remote.activity.messenger.drop.stale")
+            default: return L10n.t("settings.remote.activity.messenger.drop.other")
+            }
         default:
             return L10n.t("settings.remote.activity.unknown", entry.action)
         }

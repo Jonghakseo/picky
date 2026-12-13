@@ -60,7 +60,7 @@ export interface Transport {
   pairApproval?: PairApprovalClient;
   unpair(): Promise<void>;
   /** Locks remote access for every device (`POST /api/lock`); `unavailable` while the Mac's app could not turn it back on. */
-  lockRemote(): Promise<"locked" | "unavailable" | "failed">;
+  lockRemote(): Promise<"locked" | "lockedUnsaved" | "unavailable" | "failed">;
 
   upload(file: Blob, name: string): Promise<RemoteUploadResponse>;
   uploadUrl(uploadId: string): string;

@@ -323,6 +323,7 @@ export type GatewayToHubMessage =
   /**
    * Whether the phone and web channel is locked, after `hub.hello` and on every change. `lockedAt` and `by` are absent when the
    * state file could not be read (`unreadable`); it still counts as locked until the Mac turns it back on. An app that does not
-   * know this message ignores it.
+   * know this message ignores it. `unsaved`: the state in force (locked, or turned back on) is not written to disk yet, so a
+   * restart would bring back the previous one; the gateway keeps trying. Absent from a gateway that predates it.
    */
-  | { type: "gateway.remoteLock"; locked: boolean; lockedAt?: string; by?: HubRemoteLockActor; unreadable?: true };
+  | { type: "gateway.remoteLock"; locked: boolean; lockedAt?: string; by?: HubRemoteLockActor; unreadable?: true; unsaved?: true };

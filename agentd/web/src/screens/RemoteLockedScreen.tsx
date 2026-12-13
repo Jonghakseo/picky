@@ -18,7 +18,8 @@ function LockIcon(): JSX.Element {
   );
 }
 
-export function RemoteLockedScreen(): JSX.Element {
+/** `notSaved`: this phone locked it and the Mac could not write it down, so a restart there could lift it. */
+export function RemoteLockedScreen({ notSaved }: { notSaved: boolean }): JSX.Element {
   return (
     <div class="app-shell">
       <div class="app-scroll app-side-inset">
@@ -26,6 +27,7 @@ export function RemoteLockedScreen(): JSX.Element {
           <LockIcon />
           <h1 class="preview-unsupported-title">{t("remoteLock.screen.title")}</h1>
           <p class="preview-unsupported-body">{t("remoteLock.screen.body")}</p>
+          {notSaved && <p class="preview-unsupported-body">{t("remoteLock.screen.notSaved")}</p>}
         </div>
       </div>
     </div>

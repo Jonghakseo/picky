@@ -81452,38 +81452,6 @@
         }
       }
     },
-    "settings.remote.lock.body": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Phones and the web can't use Picky, and Telegram still works. If a device is lost, revoke it below first. Once it's back on, the remaining devices carry on without pairing again."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "폰과 웹에서는 Picky를 쓸 수 없고, Telegram은 그대로 쓸 수 있어요. 잃어버린 기기가 있으면 아래에서 먼저 연결을 해제하세요. 다시 켜면 남은 기기는 다시 연결하지 않고 그대로 이어 써요."
-          }
-        }
-      }
-    },
-    "settings.remote.lock.body.noDevices": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Phones and the web can't use Picky, and Telegram still works. No devices are paired."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "폰과 웹에서는 Picky를 쓸 수 없고, Telegram은 그대로 쓸 수 있어요. 연결된 기기는 없어요."
-          }
-        }
-      }
-    },
     "settings.remote.lock.release": {
       "localizations": {
         "en": {
@@ -82380,22 +82348,6 @@
         }
       }
     },
-    "settings.remote.activity.messenger.drop": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ignored a message from someone who isn't the owner"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "주인이 아닌 사람의 메시지를 무시했어요"
-          }
-        }
-      }
-    },
     "settings.remote.activity.command.send": {
       "localizations": {
         "en": {
@@ -82680,6 +82632,230 @@
           "stringUnit": {
             "state": "translated",
             "value": "최근 기록에는 이 기기의 활동이 없어요. 더 보기로 이전 기록을 찾아볼 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.lock.body.blocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phones and the web can't use Picky."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폰과 웹에서는 Picky를 쓸 수 없어요."
+          }
+        }
+      }
+    },
+    "settings.remote.lock.body.telegram": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram still works."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram은 그대로 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.lock.body.devices": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If a device is lost, revoke it below first. Once it's back on, the remaining devices carry on without pairing again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잃어버린 기기가 있으면 아래에서 먼저 연결을 해제하세요. 다시 켜면 남은 기기는 다시 연결하지 않고 그대로 이어 써요."
+          }
+        }
+      }
+    },
+    "settings.remote.lock.body.noDevices": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No devices are paired."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결된 기기는 없어요."
+          }
+        }
+      }
+    },
+    "settings.remote.lock.unsaved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This lock couldn't be saved on the Mac, so it may lift if the Mac restarts. Check the disk space and the permissions of Picky's support folder. Picky keeps trying to save it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 잠금을 Mac에 저장하지 못했어요. Mac이 다시 시작되면 풀릴 수 있어요. 디스크 공간과 Picky 지원 폴더의 권한을 확인해 주세요. Picky가 계속 다시 저장해 봐요."
+          }
+        }
+      }
+    },
+    "settings.remote.lock.releaseUnsaved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote access is back on, but this couldn't be saved on the Mac, so it may lock again if the Mac restarts. Picky keeps trying to save it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 접속을 다시 켰지만 Mac에 저장하지 못했어요. Mac이 다시 시작되면 다시 잠길 수 있어요. Picky가 계속 다시 저장해 봐요."
+          }
+        }
+      }
+    },
+    "settings.remote.activity.lock.unsaved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the lock state on the Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잠금 상태를 Mac에 저장하지 못했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.drop.notOwner": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignored a message from someone who isn't the owner"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주인이 아닌 사람의 메시지를 무시했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.drop.chat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignored a message from a chat other than a one-to-one chat with the bot"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "봇과 1:1이 아닌 대화의 메시지를 무시했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.drop.bot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignored a message from a bot"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "봇이 보낸 메시지를 무시했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.drop.forwarded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignored a forwarded message"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전달된 메시지를 무시했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.drop.edited": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignored an edited message"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고친 메시지를 무시했어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.drop.stale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Didn't run a message that arrived while the Mac wasn't connected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac에 연결되지 않은 동안 온 메시지를 실행하지 않았어요"
+          }
+        }
+      }
+    },
+    "settings.remote.activity.messenger.drop.other": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignored a kind of message it doesn't take"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받지 않는 종류의 메시지를 무시했어요"
           }
         }
       }

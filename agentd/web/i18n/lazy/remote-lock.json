@@ -1,13 +1,25 @@
 {
   "$comment": "The emergency lock (docs/remote-pwa-plan.md decision 26): settings' lock row and its confirmation (screens/SettingsScreen.tsx) and the lock screen (screens/RemoteLockedScreen.tsx), loaded with those screens (src/screens/remote-lock-strings.ts).",
-  "remoteLock.section": { "ko": "보안", "en": "Security" },
-  "remoteLock.row": { "ko": "원격 접속 잠그기", "en": "Lock remote access" },
-  "remoteLock.action": { "ko": "잠그기", "en": "Lock" },
+  "remoteLock.section": {
+    "ko": "보안",
+    "en": "Security"
+  },
+  "remoteLock.row": {
+    "ko": "원격 접속 잠그기",
+    "en": "Lock remote access"
+  },
+  "remoteLock.action": {
+    "ko": "잠그기",
+    "en": "Lock"
+  },
   "remoteLock.note": {
     "ko": "기기를 잃어버렸을 때 이 Mac의 모든 폰과 브라우저 접속을 바로 막아요. 다시 켜기는 Mac에서만 할 수 있어요.",
     "en": "If a device is lost, this blocks every phone and browser from this Mac at once. It can be turned back on only from the Mac."
   },
-  "remoteLock.confirm.title": { "ko": "원격 접속을 잠글까요?", "en": "Lock remote access?" },
+  "remoteLock.confirm.title": {
+    "ko": "원격 접속을 잠글까요?",
+    "en": "Lock remote access?"
+  },
   "remoteLock.confirm.body": {
     "ko": "이 기기를 포함해 모든 폰과 브라우저에서 Picky를 쓸 수 없게 돼요. Mac에서만 다시 켤 수 있어요. 기기 연결은 지워지지 않아서 다시 켜면 그대로 이어 쓸 수 있어요.",
     "en": "Picky stops working on every phone and browser, this one included. Only the Mac can turn it back on. Device connections aren't removed, so everything picks up where it left off once it's back on."
@@ -16,10 +28,20 @@
     "ko": "Mac의 Picky가 이 기능보다 오래된 버전이라 지금은 잠글 수 없어요. Mac에서 원격 접속을 끄거나 Picky를 업데이트해 주세요.",
     "en": "Picky on your Mac is older than this feature, so it can't be locked right now. Turn remote access off on the Mac or update Picky."
   },
-  "remoteLock.failed": { "ko": "잠그지 못했어요. 연결을 확인한 뒤 다시 해 주세요.", "en": "Couldn't lock. Check the connection and try again." },
-  "remoteLock.screen.title": { "ko": "원격 접속이 잠겨 있어요", "en": "Remote access is locked" },
+  "remoteLock.failed": {
+    "ko": "잠그지 못했어요. 연결을 확인한 뒤 다시 해 주세요.",
+    "en": "Couldn't lock. Check the connection and try again."
+  },
+  "remoteLock.screen.title": {
+    "ko": "원격 접속이 잠겨 있어요",
+    "en": "Remote access is locked"
+  },
   "remoteLock.screen.body": {
     "ko": "Mac의 Picky Hub > 원격 접속에서 다시 켤 수 있어요. 다시 켜지면 이 화면이 저절로 바뀌어요.",
     "en": "It can be turned back on in Picky Hub > Remote access on the Mac. This screen changes on its own once it's back on."
+  },
+  "remoteLock.screen.notSaved": {
+    "ko": "잠갔지만 Mac에 저장하지 못했어요. Mac이 다시 시작되면 풀릴 수 있으니 Mac에서 확인해 주세요.",
+    "en": "It's locked, but your Mac couldn't save it. It may unlock if the Mac restarts, so check on the Mac."
   }
 }

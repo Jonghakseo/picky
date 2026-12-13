@@ -212,6 +212,14 @@ struct PickyHubRemoteRenderGalleryTests {
                     PickyHubRemoteLockCard(controller: controller, lockState: controller.lockState, modalHost: PickyHubModalHost()),
                     width: Self.width, dark: dark, to: output.appendingPathComponent("lock-card-\(suffix).png")
                 )
+                // The same lock that the gateway could not write down.
+                transport.deliver(.remoteLock(PickyRemoteLockStatus(
+                    locked: true, lockedAt: Date().addingTimeInterval(-360), by: .messenger(channel: "telegram"), unsaved: true
+                )))
+                try render(
+                    PickyHubRemoteLockCard(controller: controller, lockState: controller.lockState, modalHost: PickyHubModalHost()),
+                    width: Self.width, dark: dark, to: output.appendingPathComponent("lock-card-unsaved-\(suffix).png")
+                )
                 let model = PickyRemoteActivityModel(readingNow: PickyRemoteActivityReader(directory: controller.remoteDataDirectory))
                 try render(
                     PickyHubRemoteActivitySection(controller: controller, roomTitle: { $0 == "session-release" ? "릴리즈 노트" : nil }, model: model),

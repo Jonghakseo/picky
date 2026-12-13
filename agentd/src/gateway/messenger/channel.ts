@@ -114,7 +114,7 @@ export interface MessengerChannelDeps {
   /** The phone and web channel is locked (`/status` says so). Absent: this gateway has no lock. */
   remoteLocked?: () => boolean;
   /** `/lock` after its confirmation (`GatewayCore.lockRemote`). */
-  lockRemote?: (channel: MessengerChannelId, userId: string) => Promise<"locked" | "already" | "unavailable" | "webOff">;
+  lockRemote?: (channel: MessengerChannelId, userId: string) => Promise<"locked" | "lockedUnsaved" | "already" | "unavailable" | "webOff">;
   hubRequest: (deviceId: string, request: HubRequest) => Promise<unknown>;
   pendingMainQuestion: () => PickyExtensionUiRequest | undefined;
   mainAgentName: () => string;
@@ -804,7 +804,7 @@ export class MessengerChannel {
     let line = press === "stale" ? copy.lockStale : copy.lockCancelled;
     if (press === "confirm" && this.deps.lockRemote) {
       const outcome = await this.deps.lockRemote(this.channel, event.sender.id).catch(() => undefined);
-      const lines = { locked: copy.locked, already: copy.lockAlready, unavailable: copy.lockUnavailable, webOff: copy.lockWebOff } as const;
+      const lines = { locked: copy.locked, lockedUnsaved: copy.lockedUnsaved, already: copy.lockAlready, unavailable: copy.lockUnavailable, webOff: copy.lockWebOff } as const;
       line = outcome ? lines[outcome] : copy.lockFailed;
     }
     await this.adapter?.answerButton(event.callbackId).catch(() => {});

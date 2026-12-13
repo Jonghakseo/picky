@@ -109,7 +109,7 @@ export function SettingsScreen({
     const result = await store.transport.lockRemote();
     locking.value = false;
     confirmingLock.value = false;
-    if (result === "locked") store.markRemoteLocked();
+    if (result === "locked" || result === "lockedUnsaved") store.markRemoteLocked(result === "lockedUnsaved");
     else lockMessage.value = t(result === "unavailable" ? "remoteLock.unavailable" : "remoteLock.failed");
   }
 

@@ -17,6 +17,10 @@ struct PickyHubRemoteLockCard: View {
     @State private var isReleasing = false
 
     var body: some View {
+        if !lockState.isLocked, lockState.releaseUnsaved {
+            // Turned back on, but not written down: a restart of the Mac would lock it again.
+            PickyHubInlineStatus(tone: .warning, message: L10n.t("settings.remote.lock.releaseUnsaved"))
+        }
         if let status = lockState.status, status.locked {
             card(status)
                 .onChange(of: lockState.status) { _, _ in isReleasing = false }
@@ -43,10 +47,13 @@ struct PickyHubRemoteLockCard: View {
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .pickyHubSelectableText()
-                    Text(l10n: controller.devices.isEmpty ? "settings.remote.lock.body.noDevices" : "settings.remote.lock.body")
+                    Text(PickyRemoteLockPresentation.body(telegramOn: controller.settings.telegram.enabled, hasDevices: !controller.devices.isEmpty))
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if status.unsaved {
+                        PickyHubInlineStatus(tone: .warning, message: L10n.t("settings.remote.lock.unsaved"))
+                    }
                 }
                 Spacer(minLength: PickyHubTheme.Spacing.related)
                 PickyHubButton(

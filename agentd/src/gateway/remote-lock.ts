@@ -50,6 +50,8 @@ export interface RemoteLockState {
 
 export class RemoteLockStore {
   private current: RemoteLockState = { locked: false };
+  /** What the file should say but could not be written: written again by `retrySave` until it is. */
+  private pending?: z.infer<typeof LockFileSchema>;
   private readonly path: string;
   private writing: Promise<void> = Promise.resolve();
 
@@ -69,28 +71,53 @@ export class RemoteLockStore {
     return this.current.locked;
   }
 
-  /** Locks now, in memory first so nothing gets through while the file is written. False when it already was. */
-  async lock(by: RemoteLockActor, now = new Date()): Promise<boolean> {
-    if (this.current.locked) return false;
+  /**
+   * The state in force is not on disk (a full disk, `Remote/` not writable): a restart would bring back the previous one.
+   * The lock holds in memory meanwhile; the person who locked and the Mac are told.
+   */
+  get unsaved(): boolean {
+    return this.pending !== undefined;
+  }
+
+  /**
+   * Locks now, in memory first so nothing gets through while the file is written. `changed` is false when it already was;
+   * `saved` is false when the file could not be written (`retrySave` tries again).
+   */
+  async lock(by: RemoteLockActor, now = new Date()): Promise<{ changed: boolean; saved: boolean }> {
+    if (this.current.locked) return { changed: false, saved: !this.unsaved };
     this.current = { locked: true, lockedAt: now.toISOString(), by };
-    await this.persist({ version: 1, locked: true, lockedAt: now.toISOString(), by });
-    return true;
+    return { changed: true, saved: await this.save({ version: 1, locked: true, lockedAt: now.toISOString(), by }) };
   }
 
-  /** The Mac turned remote access back on. False when it was not locked. */
-  async release(now = new Date()): Promise<boolean> {
-    if (!this.current.locked) return false;
+  /** The Mac turned remote access back on. `changed` is false when it was not locked. */
+  async release(now = new Date()): Promise<{ changed: boolean; saved: boolean }> {
+    if (!this.current.locked) return { changed: false, saved: !this.unsaved };
     this.current = { locked: false };
-    await this.persist({ version: 1, locked: false, releasedAt: now.toISOString() });
-    return true;
+    return { changed: true, saved: await this.save({ version: 1, locked: false, releasedAt: now.toISOString() }) };
   }
 
-  private async persist(file: z.infer<typeof LockFileSchema>): Promise<void> {
-    this.writing = this.writing.catch(() => {}).then(async () => {
+  /** Writes a state that could not be written before. True when nothing is left unsaved. */
+  async retrySave(): Promise<boolean> {
+    const pending = this.pending;
+    if (!pending) return true;
+    return await this.save(pending);
+  }
+
+  private async save(file: z.infer<typeof LockFileSchema>): Promise<boolean> {
+    this.pending = file;
+    const write = this.writing.catch(() => {}).then(async () => {
       await ensureDirectory(this.dataDir);
       await writeJsonFileAtomic(this.path, file);
     });
-    await this.writing;
+    this.writing = write;
+    try {
+      await write;
+    } catch {
+      return false;
+    }
+    // A newer state may have been asked for while this one was written; it stays pending until it is written itself.
+    if (this.pending === file) this.pending = undefined;
+    return this.pending === undefined;
   }
 }
 

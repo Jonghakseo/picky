@@ -567,16 +567,20 @@ struct PickyRemoteLockStatus: Equatable, Decodable {
     var lockedAt: Date?
     var by: PickyRemoteLockActor?
     var unreadable: Bool
+    /// The state in force (locked, or turned back on) is not written to disk yet: a restart of the Mac would bring back the
+    /// previous one. The gateway keeps trying.
+    var unsaved: Bool
 
-    init(locked: Bool, lockedAt: Date? = nil, by: PickyRemoteLockActor? = nil, unreadable: Bool = false) {
+    init(locked: Bool, lockedAt: Date? = nil, by: PickyRemoteLockActor? = nil, unreadable: Bool = false, unsaved: Bool = false) {
         self.locked = locked
         self.lockedAt = lockedAt
         self.by = by
         self.unreadable = unreadable
+        self.unsaved = unsaved
     }
 
     private enum CodingKeys: String, CodingKey {
-        case locked, lockedAt, by, unreadable
+        case locked, lockedAt, by, unreadable, unsaved
     }
 
     private enum ActorKeys: String, CodingKey {
@@ -588,6 +592,7 @@ struct PickyRemoteLockStatus: Equatable, Decodable {
         locked = try container.decode(Bool.self, forKey: .locked)
         lockedAt = (try? container.decodeIfPresent(Date.self, forKey: .lockedAt)) ?? nil
         unreadable = ((try? container.decodeIfPresent(Bool.self, forKey: .unreadable)) ?? nil) ?? false
+        unsaved = ((try? container.decodeIfPresent(Bool.self, forKey: .unsaved)) ?? nil) ?? false
         if container.contains(.by), let actor = try? container.nestedContainer(keyedBy: ActorKeys.self, forKey: .by) {
             switch try? actor.decode(String.self, forKey: .kind) {
             case "device":

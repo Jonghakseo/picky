@@ -17,6 +17,7 @@
 {"at":"2026-12-13T05:04:50.000Z","action":"push.mute","deviceId":"dev_2kq9x","roomId":"session-release","muted":true,"ip":"203.0.113.9","ingress":"cloudflare"}
 {"at":"2026-12-13T05:05:00.000Z","action":"lockout","ip":"198.51.100.200","untilMs":1797140700000}
 {"at":"2026-12-13T05:06:00.000Z","action":"remote.lock","by":"device","deviceId":"dev_2kq9x","deviceName":"Galaxy Z Fold","ip":"203.0.113.9","ingress":"cloudflare"}
+{"at":"2026-12-13T05:06:01.000Z","action":"remote.lock.unsaved","locked":true}
 {"at":"2026-12-13T05:07:00.000Z","action":"remote.unlock","by":"hub"}
 {"at":"2026-12-13T05:08:00.000Z","action":"device.revoke","deviceId":"dev_2kq9x","by":"hub"}
 {"at":"2026-12-13T05:09:00.000Z","action":"messenger.code","channel":"telegram","userId":"4242"}

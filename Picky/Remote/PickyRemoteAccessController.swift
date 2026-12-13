@@ -463,6 +463,7 @@ final class PickyRemoteAccessController: ObservableObject {
             // What the next gateway says replaces it; a lock nobody here can lift right now is not shown as current.
             if !connected {
                 lockState.status = nil
+                lockState.releaseUnsaved = false
                 hasHeardLockState = false
             }
             if connected { sendHandshake() }
@@ -643,8 +644,10 @@ final class PickyRemoteAccessController: ObservableObject {
         guard status.locked else {
             if lockState.isLocked { pairingAttention.remoteLockLifted() }
             lockState.status = nil
+            lockState.releaseUnsaved = status.unsaved
             return
         }
+        lockState.releaseUnsaved = false
         lockState.status = status
         switch pairing {
         case .waiting, .approval:

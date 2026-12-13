@@ -70,7 +70,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
       <>
         <IconSprite />
         <main class="app-main">
-          <RemoteLockedScreen />
+          <RemoteLockedScreen notSaved={store.remoteLockNotSaved.value} />
         </main>
       </>
     );

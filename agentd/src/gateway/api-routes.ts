@@ -400,8 +400,10 @@ export class ApiRouter {
     const outcome = await this.core.lockRemote({
       kind: "device", deviceId: device.id, deviceName: device.name, ip: facts.clientIp, ...(ingress ? { ingress } : {}),
     });
-    if (outcome === "locked" || outcome === "already") {
-      sendError(response, remoteError("remoteLocked", "Remote access is locked. Turn it back on from the Mac."));
+    if (outcome === "locked" || outcome === "already" || outcome === "lockedUnsaved") {
+      // `notSaved`: locked now, but a restart of the Mac could lift it; the lock screen says to check the Mac.
+      const reason = outcome === "lockedUnsaved" || this.core.remoteLock.unsaved ? { reason: "notSaved" } : {};
+      sendError(response, { ...remoteError("remoteLocked", "Remote access is locked. Turn it back on from the Mac."), ...reason });
       return;
     }
     // An app that cannot turn it back on is connected (a version handover); the web being off cannot reach here.

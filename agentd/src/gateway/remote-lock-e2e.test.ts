@@ -5,7 +5,7 @@
  * it back on and the same cookie then works at once, and an app that could not turn it back on keeps it from locking.
  */
 import { createECDH, randomBytes } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
@@ -238,6 +238,46 @@ describe("locking from a paired device", () => {
     expect((await auditLines(harness)).find((line) => line.action === "remote.lock")).toMatchObject({ refused: "unavailable" });
   });
 
+  it("keeps a lock it could not save, says so to whoever locked and to the Mac, and saves it when it can", async () => {
+    const harness = await startGateway();
+    const fold = await pairDevice(harness, "Fold", "https://fcm.googleapis.com/fcm/send/fold");
+    // A directory where the file goes: the write's final rename fails, as on a full disk or a folder that is not writable.
+    const blocker = join(harness.supportDir, "Remote", "remote-lock.json");
+    await mkdir(join(blocker, "in-the-way"), { recursive: true });
+    const locked = await request(harness, "/api/lock", fold.cookie, { method: "POST" });
+    expect(locked.status).toBe(423);
+    expect(((await locked.json()) as { error: { reason?: string } }).error.reason).toBe("notSaved");
+    expect(harness.gateway.core.remoteLock.locked).toBe(true);
+    expect((await request(harness, "/api/me", fold.cookie)).status).toBe(423);
+    await until(() => lockMessages(harness).at(-1)?.unsaved === true, "the Mac was not told it is not saved");
+    expect((await auditLines(harness)).find((line) => line.action === "remote.lock.unsaved")).toMatchObject({ locked: true });
+
+    // The way clears; the hourly maintenance writes it and the Mac hears it is saved.
+    await rm(blocker, { recursive: true, force: true });
+    await harness.gateway.core.runMaintenance();
+    await until(() => lockMessages(harness).at(-1)?.locked === true && lockMessages(harness).at(-1)?.unsaved === undefined, "not saved on retry");
+    harness.hub?.close();
+    await harness.gateway.stop();
+    const restarted = await startGateway({ supportDir: harness.supportDir });
+    expect((await request(restarted, "/api/me", fold.cookie)).status).toBe(423);
+  });
+
+  it("tells the Mac when turning it back on could not be saved, so a restart would lock it again", async () => {
+    const harness = await startGateway();
+    const fold = await pairDevice(harness, "Fold", "https://fcm.googleapis.com/fcm/send/fold");
+    expect((await request(harness, "/api/lock", fold.cookie, { method: "POST" })).status).toBe(423);
+    const file = join(harness.supportDir, "Remote", "remote-lock.json");
+    await rm(file, { force: true });
+    await mkdir(join(file, "in-the-way"), { recursive: true });
+    harness.hub?.send(JSON.stringify({ type: "hub.remoteLock.release" }));
+    await until(() => lockMessages(harness).at(-1)?.locked === false && lockMessages(harness).at(-1)?.unsaved === true, "the Mac was not told");
+    expect((await request(harness, "/api/me", fold.cookie)).status).toBe(200);
+    await rm(file, { recursive: true, force: true });
+    await harness.gateway.core.runMaintenance();
+    await until(() => lockMessages(harness).at(-1)?.unsaved === undefined, "not saved on retry");
+    expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ locked: false });
+  });
+
   it("reads a damaged state file as locked, and the Mac's turn back on replaces it", async () => {
     const supportDir = await mkdtemp(join(tmpdir(), "picky-remote-lock-"));
     const seed = await startGateway({ supportDir, hub: false });
@@ -273,7 +313,11 @@ describe("what the Mac's activity list reads", () => {
     const again = openSocket(harness, cookie, "203.0.113.9");
     expect(await again.opened).toBe(true);
     again.socket.close();
-    await until(() => harness.gateway.core.devices.get(device.id)?.lastIp === "203.0.113.9", "last address not kept");
+    // A mobile carrier moving the phone within the same /24 is not a new address.
+    const nearby = openSocket(harness, cookie, "203.0.113.77");
+    expect(await nearby.opened).toBe(true);
+    nearby.socket.close();
+    await until(() => harness.gateway.core.devices.get(device.id)?.lastIp === "203.0.113.77", "last address not kept");
 
     const lines = await auditLines(harness);
     expect(lines.find((line) => line.action === "push.mute")).toMatchObject({ deviceId: device.id, ip: "198.51.100.7" });
@@ -282,7 +326,7 @@ describe("what the Mac's activity list reads", () => {
       expect.objectContaining({ deviceId: device.id, deviceName: "Fold", ip: "203.0.113.9" }),
     ]);
     const devices = harness.heard.filter((message): message is Extract<GatewayToHubMessage, { type: "gateway.devices" }> => message.type === "gateway.devices").at(-1);
-    expect(devices?.devices.find((entry) => entry.id === device.id)).toMatchObject({ lastIp: "203.0.113.9" });
+    expect(devices?.devices.find((entry) => entry.id === device.id)).toMatchObject({ lastIp: "203.0.113.77" });
   });
 
   it("starts quietly for a device paired before addresses were kept", async () => {

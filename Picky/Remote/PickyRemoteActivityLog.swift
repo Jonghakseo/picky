@@ -42,10 +42,16 @@ nonisolated struct PickyRemoteActivityEntry: Identifiable, Equatable, Sendable {
         return PickyRemoteActivityEntry(id: id, at: at, action: action, fields: fields)
     }
 
+    /// Made once: a page parses dozens of lines. `ISO8601DateFormatter` is safe to share across threads.
+    private nonisolated(unsafe) static let fractionalFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+    private nonisolated(unsafe) static let wholeSecondFormatter = ISO8601DateFormatter()
+
     private static func parseDate(_ text: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+        fractionalFormatter.date(from: text) ?? wholeSecondFormatter.date(from: text)
     }
 }
 

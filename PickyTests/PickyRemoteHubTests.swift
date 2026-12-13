@@ -1471,6 +1471,25 @@ struct PickyRemoteAccessControllerTests {
         #expect(harness.transport.sent.filter { $0 == .remoteLockRelease }.count == 1)
     }
 
+    /// A lock the gateway could not save, and a turn back on it could not save, are both shown on the Mac.
+    @Test func anUnsavedLockOrTurnBackOnIsShown() {
+        let harness = Harness()
+        let controller = make(harness)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        var unsaved = Self.lockedFromFold
+        unsaved.unsaved = true
+        harness.transport.onMessage?(.remoteLock(unsaved))
+        #expect(controller.lockState.status?.unsaved == true)
+        harness.transport.onMessage?(.remoteLock(PickyRemoteLockStatus(locked: false, unsaved: true)))
+        #expect(!controller.lockState.isLocked)
+        #expect(controller.lockState.releaseUnsaved)
+        harness.transport.onMessage?(.remoteLock(PickyRemoteLockStatus(locked: false)))
+        #expect(!controller.lockState.releaseUnsaved)
+        #expect(PickyRemoteLockPresentation.body(telegramOn: false, hasDevices: true).contains(L10n.t("settings.remote.lock.body.telegram")) == false)
+        #expect(PickyRemoteLockPresentation.body(telegramOn: true, hasDevices: true).contains(L10n.t("settings.remote.lock.body.telegram")))
+    }
+
     /// Opening the app to a lock that happened while it was closed marks the page without a banner; a dropped gateway
     /// takes the mark away until the next one says, so no "Turn back on" goes nowhere.
     @Test func aLockFoundOnConnectingOnlyMarksThePage() {

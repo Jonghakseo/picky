@@ -1,0 +1,7 @@
+{
+  "type": "gateway.remoteLock",
+  "locked": true,
+  "lockedAt": "2026-12-13T05:12:40.118Z",
+  "by": { "kind": "messenger", "channel": "telegram" },
+  "unsaved": true
+}

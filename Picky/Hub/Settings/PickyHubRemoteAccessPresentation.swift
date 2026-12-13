@@ -179,7 +179,7 @@ enum PickyHubRemotePairingPayload {
 enum PickyHubRemoteDeviceFormatter {
     static func lastSeen(_ date: Date?, locale: Locale, now: Date = Date()) -> String {
         guard let date else { return L10n.t("settings.remote.devices.neverSeen") }
-        let formatter = RelativeDateTimeFormatter()
+        let formatter = cached("relative", locale: locale, calendar: .current) { RelativeDateTimeFormatter() }
         formatter.locale = locale
         formatter.unitsStyle = .full
         return L10n.t("settings.remote.devices.lastSeen", formatter.localizedString(for: date, relativeTo: now))
@@ -187,27 +187,36 @@ enum PickyHubRemoteDeviceFormatter {
 
     /// An absolute time, with the date unless it is today: the lock card and the activity list name a moment, not an age.
     static func lockedAt(_ date: Date, locale: Locale, now: Date = Date(), calendar: Calendar = .current) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        if calendar.isDate(date, inSameDayAs: now) {
+        let time = cached("time", locale: locale, calendar: calendar) { () -> DateFormatter in
+            let formatter = DateFormatter()
             formatter.dateStyle = .none
-        } else {
-            formatter.setLocalizedDateFormatFromTemplate(calendar.isDate(date, equalTo: now, toGranularity: .year) ? "MMMd" : "yMMMd")
-            return "\(formatter.string(from: date)) \(timeOnly(date, locale: locale, calendar: calendar))"
+            formatter.timeStyle = .short
+            return formatter
         }
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        if calendar.isDate(date, inSameDayAs: now) { return time.string(from: date) }
+        let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+        let day = cached(sameYear ? "MMMd" : "yMMMd", locale: locale, calendar: calendar) { () -> DateFormatter in
+            let formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.setLocalizedDateFormatFromTemplate(sameYear ? "MMMd" : "yMMMd")
+            return formatter
+        }
+        return "\(day.string(from: date)) \(time.string(from: date))"
     }
 
-    private static func timeOnly(_ date: Date, locale: Locale, calendar: Calendar) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+    /// Formatters are costly to make and the activity list formats a time per row: one per kind, locale and calendar.
+    private static var formatters: [String: Formatter] = [:]
+
+    private static func cached<F: Formatter>(_ kind: String, locale: Locale, calendar: Calendar, make: () -> F) -> F {
+        let key = "\(kind)|\(locale.identifier)|\(calendar.identifier)|\(calendar.timeZone.identifier)"
+        if let held = formatters[key] as? F { return held }
+        let formatter = make()
+        if let dateFormatter = formatter as? DateFormatter {
+            dateFormatter.locale = locale
+            dateFormatter.calendar = calendar
+            dateFormatter.timeZone = calendar.timeZone
+        }
+        formatters[key] = formatter
+        return formatter
     }
 }

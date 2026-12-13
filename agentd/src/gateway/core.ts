@@ -86,7 +86,7 @@ export const MAC_PRESENCE_CACHE_MS = 5_000;
 export const GATEWAY_FEATURES: readonly RemoteGatewayFeature[] = ["main.new", "alarms", "push.mute", "diagnostics", "toolHistory", "inbox.add", "remoteLock"];
 
 /** How a lock request ended: `already` locked, `unavailable` while an app that cannot turn it back on is connected, `webOff`. */
-export type RemoteLockOutcome = "locked" | "already" | "unavailable" | "webOff";
+export type RemoteLockOutcome = "locked" | "lockedUnsaved" | "already" | "unavailable" | "webOff";
 
 export interface ClientHandle {
   readonly deviceId: string;
@@ -303,6 +303,7 @@ export class GatewayCore {
     for (const [sessionId, hintedAt] of this.warmHintAt) if (now - hintedAt >= WARM_HINT_INTERVAL_MS) this.warmHintAt.delete(sessionId);
     this.lockout.prune(now);
     logGateway("gateway diagnostics", this.diagnostics.summary(this.diagnosticsFacts()));
+    await this.retryRemoteLockSave().catch(() => {});
     await this.revokeInactiveDevices(now).catch(() => {});
     await this.uploads.pruneExpired(now).catch(() => 0);
     await pruneOlderThan(dataPath(this.config.dataDir, "tmp"), TEMPORARY_FILE_MAX_AGE_MS, now).catch(() => 0);
@@ -840,12 +841,11 @@ export class GatewayCore {
       this.audit.record({ ...who, refused: "unavailable" });
       return "unavailable";
     }
-    if (!(await this.remoteLock.lock(by).catch((error: unknown) => {
-      // The lock holds in memory; only a restart before the next write could lift it.
-      logGateway("remote lock write failed", { error: errorMessage(error) });
-      return true;
-    }))) return "already";
+    const { changed, saved } = await this.remoteLock.lock(by);
+    if (!changed) return "already";
     this.audit.record(who);
+    // It holds in memory; a restart before the file is written would lift it, so whoever locked and the Mac are told.
+    if (!saved) this.recordUnsavedLock();
     // A code on the Mac's screen, or a request waiting there, ends: a locked channel takes no new device.
     const codeShowing = this.pairing.isActive();
     this.pairingApprovals.cancel();
@@ -860,16 +860,26 @@ export class GatewayCore {
       client.close(CLOSE_REMOTE_LOCKED, "remote access locked");
     }
     this.publishRemoteLock();
-    return "locked";
+    return saved ? "locked" : "lockedUnsaved";
+  }
+
+  private recordUnsavedLock(): void {
+    logGateway("remote lock state not saved", { locked: this.remoteLock.locked });
+    this.audit.record({ action: "remote.lock.unsaved", locked: this.remoteLock.locked });
+  }
+
+  /** Writes a lock state that could not be written before (maintenance, the Mac connecting); tells the Mac once it is. */
+  async retryRemoteLockSave(): Promise<void> {
+    if (!this.remoteLock.unsaved) return;
+    if (await this.remoteLock.retrySave()) this.publishRemoteLock();
   }
 
   /** "Turn back on" from the Mac (`hub.remoteLock.release`): the only way back, and devices carry on with their cookies. */
   async releaseRemoteLock(): Promise<void> {
-    const released = await this.remoteLock.release().catch((error: unknown) => {
-      logGateway("remote lock release write failed", { error: errorMessage(error) });
-      return true;
-    });
-    if (released) this.audit.record({ action: "remote.unlock", by: "hub" });
+    const { changed, saved } = await this.remoteLock.release();
+    if (changed) this.audit.record({ action: "remote.unlock", by: "hub" });
+    // Open now; a restart before the file is written would lock it again, which the Mac is told.
+    if (changed && !saved) this.recordUnsavedLock();
     this.publishRemoteLock();
   }
 
@@ -879,6 +889,7 @@ export class GatewayCore {
     this.hub.send({
       type: "gateway.remoteLock",
       locked,
+      ...(this.remoteLock.unsaved ? { unsaved: true as const } : {}),
       ...(locked && lockedAt ? { lockedAt } : {}),
       ...(locked && by ? { by: by.kind === "device" ? by : { kind: "messenger", channel: "telegram" } } : {}),
       ...(locked && unreadable ? { unreadable } : {}),
@@ -930,7 +941,8 @@ export class GatewayCore {
         logGateway("hub connected", { appVersion: hello.appVersion });
         this.broadcast({ type: "mac", mac: this.macState() });
         this.publishDevices();
-        this.publishRemoteLock();
+        // The Mac connecting is a chance to write a lock state that could not be written; it hears the result either way.
+        void this.retryRemoteLockSave().finally(() => this.publishRemoteLock());
         this.messenger.publishAll();
       },
       onHost: (host: HubHost) => {

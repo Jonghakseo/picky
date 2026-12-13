@@ -252,6 +252,27 @@ describe("HostRemoteAccess", () => {
     expect(state()?.publicUrl).toBe("https://calm-river-words.trycloudflare.com");
   });
 
+  it("keeps the temporary address away from the user's own cloudflared configuration", () => {
+    // Without a config of its own, cloudflared reads ~/.cloudflared/config.yml, whose ingress rules beat --url
+    // and end in http_status:404 for every request to the temporary address.
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick", port: 18_100 });
+    mkdirSync(join(appSupportDir, "Remote"), { recursive: true });
+    writeFileSync(join(appSupportDir, "Remote", "cloudflared-quick-tunnel.yml"), "ingress:\n  - service: http_status:404\n");
+    start();
+    const args = tunnels()[0]?.spec.args ?? [];
+    expect(args[0]).toBe("tunnel");
+    const configPath = args[args.indexOf("--config") + 1];
+    expect(args.indexOf("--config")).toBeGreaterThan(0);
+    expect(configPath).toBe(join(appSupportDir, "Remote", "cloudflared-quick-tunnel.yml"));
+    expect(readFileSync(configPath ?? "", "utf8")).toBe("");
+
+    // cloudflared complains about the empty file on every start; that is not a reason to show the user.
+    tunnels()[0]?.line("stderr", `2026-12-13T11:19:29Z ERR Configuration file ${configPath} was empty`);
+    tunnels()[0]?.line("stderr", "2026-12-10T00:00:00Z ERR Register tunnel error from server side error=\"Unauthorized: Tunnel not found\"");
+    expect(state()?.quickTunnel).toEqual({ state: "failed", message: 'Register tunnel error from server side error="Unauthorized: Tunnel not found"' });
+  });
+
   it("keeps the tunnel and its address when only the gateway restarts", async () => {
     vi.useFakeTimers();
     cloudflared = "/fake/cloudflared";

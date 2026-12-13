@@ -4,9 +4,31 @@ import hashlib
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
+import time
 import subprocess
 import sys
+
+
+def prune(cache, current):
+    # The skill-wide setup lock serializes creation and eviction. Running scripts
+    # inherit a shared lock on their marker, even across delayed imports.
+    cutoff = time.time() - 30 * 86400
+    for folder in cache.iterdir():
+        if folder == current or not re.fullmatch('[0-9a-f]{20}', folder.name) or folder.is_symlink():
+            continue
+        marker = folder / '.ready'
+        try:
+            if marker.is_symlink() or not marker.is_file() or marker.stat().st_mtime >= cutoff:
+                continue
+            with marker.open('rb') as lease:
+                fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                shutil.rmtree(folder)
+                folder.with_suffix('.lock').unlink(missing_ok=True)
+        except OSError:
+            # Busy or inaccessible caches can wait until the next run.
+            continue
 
 
 def environment(skill):
@@ -17,7 +39,7 @@ def environment(skill):
     folder = cache / key
     python = folder / 'bin/python'
     ready = folder / '.ready'
-    with (cache / (key + '.lock')).open('a') as lock:
+    with (cache / '.setup.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not (ready.is_file() and python.is_file()):
             # A venv embeds absolute paths. Build in place; interrupted builds lack the marker.
@@ -28,9 +50,13 @@ def environment(skill):
                                env={**os.environ, 'PIP_CONFIG_FILE': os.devnull})
             run(sys.executable, '-I', '-m', 'venv', folder)
             run(python, '-I', '-m', 'pip', '--isolated', '--disable-pip-version-check', 'install',
-                '--only-binary=:all:', '--no-deps', '-r', requirements)
+                '--only-binary=:all:', '--require-hashes', '--no-deps', '-r', requirements)
             run(python, '-I', '-m', 'pip', '--isolated', 'check')
-            ready.touch()
+        ready.touch()
+        lease = os.open(ready, os.O_RDONLY)
+        fcntl.flock(lease, fcntl.LOCK_SH)
+        os.set_inheritable(lease, True)
+        prune(cache, folder)
     return python
 
 

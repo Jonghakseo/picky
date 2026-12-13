@@ -1,4 +1,5 @@
 """Opt-in: exercise real PyPI installation into a disposable Mac home."""
+import fcntl
 import os
 from pathlib import Path
 import subprocess
@@ -39,9 +40,28 @@ class BundleTests(unittest.TestCase):
                     subprocess.run(custom, env=env, check=True)
                     self.assertTrue(marker.exists())
                     if skill == 'spreadsheets':
+                        stale = prefix.parent / ('a' * 20)
+                        stale.mkdir()
+                        stale.with_suffix('.lock').touch()
+                        (stale / '.ready').touch()
+                        os.utime(stale / '.ready', (1, 1))
+                        os.utime(prefix / '.ready', (1, 1))
+                        with (stale / '.ready').open('rb') as lease:
+                            fcntl.flock(lease, fcntl.LOCK_SH)
+                            subprocess.run(custom, env=env, check=True)
+                            self.assertTrue(stale.exists())
+                        self.assertGreater((prefix / '.ready').stat().st_mtime, 1)
+                        subprocess.run(custom, env=env, check=True)
+                        self.assertFalse(stale.exists())
+                        self.assertFalse(stale.with_suffix('.lock').exists())
                         (prefix / '.ready').unlink()
                         subprocess.run(custom, env=env, check=True)
                         self.assertFalse(marker.exists())
+                        pins = installed / 'requirements.txt'
+                        pins.write_text('openpyxl==3.1.5 --hash=sha256:' + '0' * 64 + '\n')
+                        rejected = subprocess.run(custom, env=env, capture_output=True, text=True)
+                        self.assertNotEqual(rejected.returncode, 0)
+                        self.assertIn('DO NOT MATCH THE HASHES', rejected.stderr)
 
 
 if __name__ == '__main__':

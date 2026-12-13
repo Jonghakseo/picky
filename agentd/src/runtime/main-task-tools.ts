@@ -5,6 +5,7 @@ import type { TaskRecord, TaskTier } from "./task/types.js";
 import type { MainTaskEvaluationContext } from "./task/picky-task-runtime.js";
 import { DEFAULT_TASK_TIER, TIER_CRITERIA } from "./task/routing/config.js";
 import { resolveAskUserQuestion } from "./extension-ui-bridge.js";
+import { delegationChoiceFrom, delegationQuestion } from "../domain/pickle-delegation-question.js";
 
 /** The main-task service surface the tools use. Implemented by `application/main-task-service.ts`. */
 export interface MainTaskToolPort {
@@ -169,12 +170,6 @@ function worktreeNote(decision: DelegationDecisionRecord): string {
   return ` It works in the new worktree ${worktree.path} on branch ${worktree.branch ?? "(unknown)"}${base}.${warnings}`;
 }
 
-function choiceFrom(answer: unknown): "pickle" | "task" | undefined {
-  const value = answer && typeof answer === "object" && !Array.isArray(answer) ? (answer as Record<string, unknown>).choice : undefined;
-  const picked = Array.isArray(value) ? value[0] : value;
-  return picked === "pickle" || picked === "task" ? picked : undefined;
-}
-
 /**
  * `pickle_delegation`: the main agent's only way to create a Pickle, and the way production-level
  * code work reaches a Pickle or a Task after a question. `create` runs on the user's own explicit
@@ -267,14 +262,14 @@ async function askDecision(port: MainTaskToolPort, params: DelegationInput, ctx:
   });
   let answer: unknown;
   try {
-    answer = await askUserQuestion(delegationQuestion(params), { signal: answeredElsewhere.signal });
+    answer = await askUserQuestion(delegationQuestion(decision.id, params), { signal: answeredElsewhere.signal });
   } finally {
     stopWatching();
     signal?.removeEventListener("abort", forwardAbort);
   }
   const latest = port.getDecision(decision.id);
   if (latest.state !== "pending") return result(describeDecision(latest), { decisionId: latest.id, state: latest.state });
-  const choice = choiceFrom(answer);
+  const choice = delegationChoiceFrom(answer, decision.id);
   if (!choice) {
     return result(`The user closed the question without answering. Decision ${decision.id} stays pending and nothing was started. If the user's next message clearly answers it, call pickle_delegation with action resolve; otherwise leave it pending.`, { decisionId: decision.id, state: "pending" });
   }
@@ -282,33 +277,3 @@ async function askDecision(port: MainTaskToolPort, params: DelegationInput, ctx:
   return result(describeDecision(resolved), { decisionId: resolved.id, state: resolved.state });
 }
 
-/**
- * The answer choices are fixed product copy, not model wording: "Task" is an internal term users do
- * not know, so the choices are handing the work to a Pickle or not. Picky's UI is Korean or English;
- * Hangul in the question or title selects Korean.
- */
-export function delegationChoiceLabels(params: Pick<DelegationInput, "title" | "question">): { question: string; pickle: string; task: string } {
-  const korean = /[\u3131-\u318e\uac00-\ud7a3]/.test(`${params.question ?? ""}${params.title ?? ""}`);
-  return korean
-    ? { question: "피클로 맡길까요?", pickle: "피클로 맡기기", task: "맡기지 않기" }
-    : { question: "Hand this to a Pickle?", pickle: "Hand to Pickle", task: "Don't hand off" };
-}
-
-function delegationQuestion(params: DelegationInput): Record<string, unknown> {
-  const labels = delegationChoiceLabels(params);
-  return {
-    title: params.title,
-    ...(params.question ? {} : { description: params.instructions }),
-    questions: [{
-      id: "choice",
-      type: "radio",
-      prompt: params.question?.trim() || labels.question,
-      options: [
-        { value: "pickle", label: labels.pickle },
-        { value: "task", label: labels.task },
-      ],
-      allowOther: false,
-      required: true,
-    }],
-  };
-}

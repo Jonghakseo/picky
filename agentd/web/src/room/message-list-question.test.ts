@@ -9,8 +9,10 @@ import type { ComponentChildren, FunctionComponent, VNode } from "preact";
 
 import type { PickyExtensionUiRequest, PickySessionMessage } from "../../../src/protocol";
 import type { RemoteMainState } from "../../../src/remote/protocol";
+import { delegationQuestion } from "../../../src/domain/pickle-delegation-question";
 import { QuestionBubble } from "./bubbles/QuestionBubble";
 import type { RoomActions } from "./contract";
+import { MainBlock } from "./MainTaskBlocks";
 import { setLocale } from "./i18n";
 import { MessageList, MessageRow } from "./MessageList";
 
@@ -91,5 +93,55 @@ describe("an open Vault approval in a room", () => {
     const props = { sessionId: "main", main, actions, send, onEdit: () => {}, onRestore: () => {}, now: Date.parse(approval.createdAt) };
     const list = call(MessageList as FunctionComponent<object>, props);
     expectMacOnlyChoiceRemoved(questionIn(list)?.request, note);
+  });
+});
+
+/** The decision cards and question forms a room draws, in order. Neither is called: the card's component uses hooks. */
+function questionRows(node: ComponentChildren, out: VNode<Record<string, unknown>>[] = []): VNode<Record<string, unknown>>[] {
+  if (node === null || node === undefined || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const child of node) questionRows(child, out);
+    return out;
+  }
+  const vnode = node as VNode<Record<string, unknown> & { children?: ComponentChildren }>;
+  if (vnode.type === MainBlock || vnode.type === QuestionBubble) out.push(vnode);
+  else if (typeof vnode.type === "function") questionRows(call(vnode.type as FunctionComponent<object>, vnode.props), out);
+  else questionRows(vnode.props?.children, out);
+  return out;
+}
+
+function mainRows(main: RemoteMainState): VNode<Record<string, unknown>>[] {
+  const props = { sessionId: "main", main, actions, send, onEdit: () => {}, onRestore: () => {}, now: Date.parse("2026-12-13T04:21:00.000Z") };
+  return questionRows(call(MessageList as FunctionComponent<object>, props));
+}
+
+describe("the Picky room asking to hand work to a Pickle", () => {
+  const decision: RemoteMainState["decisions"][number] = {
+    id: "decision-7",
+    state: "pending",
+    title: "블로그 검색창 중복 버그 수정",
+    question: "블로그 검색창 중복 버그 수정, 피클로 맡길까요?",
+    instructions: "블로그 라우팅 시 검색창 중복 생성 버그 수정",
+    createdAt: "2026-12-13T04:20:00.000Z",
+    updatedAt: "2026-12-13T04:20:00.000Z",
+  };
+  // The form `pickle_delegation` action `ask` opens on the Mac for the same decision.
+  const form: PickyExtensionUiRequest = {
+    id: "ext-ui-1",
+    sessionId: "picky-main",
+    method: "askUserQuestion",
+    createdAt: decision.createdAt,
+    ...(delegationQuestion(decision.id, decision) as Pick<PickyExtensionUiRequest, "title" | "description" | "questions">),
+  };
+
+  it("shows the question once, as the decision card, not also as an input form", () => {
+    const rows = mainRows({ messages: [], busy: true, tasks: [], decisions: [decision], pendingQuestion: form });
+    expect(rows.filter((row) => row.type === MainBlock).map((row) => (row.props.block as { key: string }).key)).toEqual([`decision-${decision.id}`]);
+    expect(rows.some((row) => row.type === QuestionBubble)).toBe(false);
+  });
+
+  it("keeps the form when no card for its decision is on screen", () => {
+    const rows = mainRows({ messages: [], busy: true, tasks: [], decisions: [], pendingQuestion: form });
+    expect(rows.filter((row) => row.type === QuestionBubble)).toHaveLength(1);
   });
 });

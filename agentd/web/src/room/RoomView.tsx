@@ -19,7 +19,7 @@ import { compactionSendKind, compactionState, contextUsageDetail } from "./polic
 import { draftRestoringQueuedInputs } from "./policy/composer";
 import { contextLine, runJustEnded } from "./policy/context-line";
 import { parseGitSummary, type GitSummary } from "./policy/git-summary";
-import { mainTimeline, waitingDecision } from "./policy/main-tasks";
+import { mainQuestionForm, mainTimeline, waitingDecision } from "./policy/main-tasks";
 import { pendingSend, reconcilePendingSends, settlePendingSends, ACCEPTED_LINGER_MS, type PendingImage, type PendingReconciliation, type PendingSend, type PendingTarget } from "./policy/pending-send";
 import { READING_ANCHOR_LEAD_PX, lastDurableMessageId, openingAnchorId } from "./policy/read-position";
 import { answerableMethod } from "./policy/question";
@@ -568,7 +568,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   // above the composer only points back at it; answering still happens in the bubble.
   // In the Picky room a "hand this to a Pickle?" question waiting in the
   // conversation gets the same bar when no other question is open.
-  const pending = vm.main ? vm.main.pendingQuestion : vm.session?.pendingExtensionUiRequest;
+  const pending = vm.main ? mainQuestionForm(vm.main) : vm.session?.pendingExtensionUiRequest;
   const waiting = pending && answerableMethod(pending) ? pending : undefined;
   const waitingChoice = !waiting && vm.main ? waitingDecision(vm.main) : undefined;
   const pinnedId = waiting?.id ?? waitingChoice?.id;

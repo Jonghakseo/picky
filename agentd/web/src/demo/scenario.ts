@@ -24,11 +24,13 @@ export type DemoScenario =
   /** Every room's snapshot waits for the browser check to release it (a cold start that shows the saved copy first). */
   | "slowSnapshots"
   /** A gateway from before the tool history: activity summaries fold out their count grid. */
-  | "oldGateway";
+  | "oldGateway"
+  /** Another app shared a link, a note, a photo and a PDF (`/share?id=demo-share`), paired or not yet. */
+  | "share" | "shareUnpaired";
 
 const SCENARIOS = new Set<string>([
   "unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "pushPrompt", "alarm",
-  "attention", "sending", "sendFailed", "slowSnapshots", "oldGateway",
+  "attention", "sending", "sendFailed", "slowSnapshots", "oldGateway", "share", "shareUnpaired",
 ]);
 
 export function readScenario(value: string | null): DemoScenario | undefined {
@@ -61,7 +63,7 @@ export function scenarioPlatform(scenario: DemoScenario | undefined, platform: P
 
 /** Where the shell starts: paired unless the scenario is about getting paired. */
 export function scenarioPairing(scenario: DemoScenario | undefined): AppStore["pairing"]["value"] {
-  if (scenario === "unpaired" || scenario === "locked" || scenario === "install") return "unpaired";
+  if (scenario === "unpaired" || scenario === "locked" || scenario === "install" || scenario === "shareUnpaired") return "unpaired";
   if (scenario === "revoked") return "revoked";
   return "paired";
 }

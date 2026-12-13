@@ -123,6 +123,8 @@ export interface RoomActions {
   saveReadPosition?(messageId: string): void;
   /** Per-room draft that survives navigation and reloads. */
   loadDraft(): string;
+  /** Files shared from another app for this room (screens/ShareScreen.tsx), taken once by the composer as its chips. */
+  takeSharedFiles?(): File[];
   saveDraft(text: string): void;
   /** Haptic-like feedback hook (no-op where unsupported). */
   feedback?(kind: "success" | "warning" | "error"): void;

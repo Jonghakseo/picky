@@ -104,6 +104,7 @@ function roomActions(store: AppStore, roomId: string): RoomActions {
     loadReadPosition: () => store.readPositions.lastReadMessageId(roomId),
     saveReadPosition: (messageId) => store.readPositions.setLastReadMessageId(roomId, messageId),
     loadDraft: () => store.loadDraft(roomId),
+    takeSharedFiles: () => store.takeSharedFiles(roomId),
     saveDraft: (text) => store.saveDraft(roomId, text),
     holdReload: () => store.holdReload(),
     feedback: (kind) => {

@@ -7,7 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
 import { ChevronRight } from "../icons";
-import { useDialog } from "../../ui/use-dialog";
+import { useBackLayer, useDialog } from "../../ui/use-dialog";
 import { t } from "../i18n";
 import { stopInsideMenu } from "./sheet-anchor";
 import type { SendTiming, SendTimingOption } from "../policy/schedule";
@@ -27,6 +27,8 @@ export function SendTimingMenu(props: SendTimingMenuProps): JSX.Element {
   const [committedInvalid, setCommittedInvalid] = useState(false);
   // Focus, Tab, Esc and focus return; Esc on the custom time goes back to the list.
   const menu = useDialog<HTMLDivElement>({ onDismiss: () => (custom === null ? props.onDismiss() : setCustom(null)) });
+  // The custom time is a step of its own for the phone's back, as Esc is.
+  useBackLayer(custom !== null, () => setCustom(null));
   useEffect(() => {
     if (custom === null) return;
     menu.current?.querySelector<HTMLElement>("input")?.focus({ preventScroll: true });

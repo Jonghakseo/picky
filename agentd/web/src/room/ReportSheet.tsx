@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
+import { canShareText, shareOut } from "../app/share-out";
 import { useDialog } from "../ui/use-dialog";
 import { t } from "./i18n";
 import { Markdown } from "./markdown/Markdown";
@@ -61,6 +62,12 @@ export function ReportSheet({ report, onDismiss, onOpenExternal, onOpenFile }: R
       >
         <div class="sheet-head">
           <span class="sheet-title report-title">{report.title}</span>
+          {/* Share to another app, where the browser can (most computer browsers cannot, and get no button). */}
+          {report.markdown.length > 0 && canShareText() ? (
+            <button class="report-copy report-share" type="button" onClick={() => void shareOut({ title: report.title, text: report.markdown })}>
+              {t("remote.share")}
+            </button>
+          ) : null}
           <button class="report-copy" type="button" title={t("hud.report.copyMarkdown.help")} onClick={copyMarkdown}>
             {copied ? t("hud.report.copied") : t("hud.report.copy")}
           </button>

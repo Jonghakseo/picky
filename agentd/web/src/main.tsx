@@ -2,6 +2,7 @@
  * Entry point. Picks a transport (gateway or `?demo=1` fixtures), asks who this
  * device is, and renders the shell.
  */
+import { setNewBuildCheck } from "./ui/lazy";
 import { render } from "preact";
 import { effect } from "@preact/signals";
 import "./styles/tokens.css";
@@ -60,6 +61,7 @@ async function boot(): Promise<void> {
   if (__PICKY_DEMO__ && demo) {
     const [{ DemoTransport }, scenarios] = await Promise.all([import("./demo/demo-transport"), import("./demo/scenario")]);
     const scenario = scenarios.readScenario(params.get("state"));
+    if (scenario === "share" || scenario === "shareUnpaired") await import("./demo/demo-share").then((module) => module.seedDemoShare());
     platform = scenarios.scenarioPlatform(scenario, platform);
     const transport = new DemoTransport(scenarios.scenarioTransportOptions(scenario));
     const store = new AppStore(transport);
@@ -205,6 +207,11 @@ function writeSession(key: string, value: string): boolean {
 }
 
 function mount(store: AppStore): void {
+  // A chunk that did not arrive while the gateway serves another build is gone for good: screens offer a reload (ui/lazy.tsx).
+  setNewBuildCheck(() => {
+    const served = store.webBuildId.value;
+    return runningBuild !== undefined && served !== undefined && served !== runningBuild;
+  });
   const root = document.getElementById("app");
   if (!root) return;
   render(<App store={store} platform={platform} buildId={runningBuild ?? "dev"} demo={demo} />, root);

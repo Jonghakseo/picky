@@ -3,6 +3,7 @@
  * re-render on `popstate` (the phone's back swipe) exactly as they do on a tap.
  */
 import { signal } from "@preact/signals";
+import { HistoryLayers, layerLevel } from "./history-layers";
 import { parseLocation, routeHref, sameRoute, type ParsedLocation, type Route } from "./router";
 
 function readLocation(): ParsedLocation {
@@ -11,15 +12,35 @@ function readLocation(): ParsedLocation {
 
 export const currentLocation = signal<ParsedLocation>(readLocation());
 
+/**
+ * Open sheets as history entries (app/history-layers.ts). Every history change of this module goes through it, so a
+ * sheet's entry leaving and a screen's entry arriving happen in order.
+ */
+export const historyLayers = new HistoryLayers({
+  history: () => globalThis.history,
+  href: () => globalThis.location?.href ?? "",
+  setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
+  clearTimeout: (timer) => globalThis.clearTimeout(timer as ReturnType<typeof setTimeout>),
+  queueMicrotask: (run) => globalThis.queueMicrotask(run),
+});
+
 export function startNavigation(): () => void {
   // The entry the PWA opened at gets a depth too, so "back to the list" can rewind to it when it is the list.
   if (typeof globalThis.history?.state?.pickyDepth !== "number") {
     history.replaceState(entryState(0, currentLocation.value.route, undefined), "", globalThis.location?.href);
   }
   const onPop = () => {
-    currentLocation.value = readLocation();
+    // A step the app made to drop a sheet's entry: the screen is already where it should be.
+    if (historyLayers.handlePopState()) return;
+    const next = readLocation();
+    const held = currentLocation.value;
+    // Back over a sheet's entry keeps the URL: the screen stays as it is and only the sheet closed.
+    if (sameRoute(next.route, held.route) && next.pairCode === held.pairCode) return;
+    currentLocation.value = next;
   };
   globalThis.addEventListener("popstate", onPop);
+  // Opened on a sheet's entry (a reload while a sheet was open): no sheet is open now, so step back to the screen's.
+  historyLayers.start();
   return () => globalThis.removeEventListener("popstate", onPop);
 }
 
@@ -31,13 +52,17 @@ export function navigate(route: Route, options: { replace?: boolean } = {}): voi
   // so a demo session stays a demo session.
   const keep = preservedQuery();
   const url = keep ? `${href}${href.includes("?") ? "&" : "?"}${keep}` : href;
-  // The depth counts entries this page pushed, so "back" can tell an in-app
-  // step from the entry the PWA was opened at (a notification or a link).
-  const depth = inAppDepth();
-  const listDepth = listEntryDepth();
-  if (options.replace) history.replaceState(entryState(depth, route, listDepth === depth ? undefined : listDepth), "", url);
-  else history.pushState(entryState(depth + 1, route, listDepth), "", url);
   currentLocation.value = { route };
+  // The sheets of the screen being left take their entries with them first.
+  historyLayers.leave();
+  historyLayers.whenSettled(() => {
+    // The depth counts entries this page pushed, so "back" can tell an in-app
+    // step from the entry the PWA was opened at (a notification or a link).
+    const depth = inAppDepth();
+    const listDepth = listEntryDepth();
+    if (options.replace) history.replaceState(entryState(depth, route, listDepth === depth ? undefined : listDepth), "", url);
+    else history.pushState(entryState(depth + 1, route, listDepth), "", url);
+  });
 }
 
 /**
@@ -49,13 +74,18 @@ export function navigate(route: Route, options: { replace?: boolean } = {}): voi
  */
 export function backToList(): void {
   if (currentLocation.value.route.name === "rooms") return;
-  const depth = inAppDepth();
-  const listDepth = listEntryDepth();
-  if (listDepth !== undefined && listDepth < depth) {
-    history.go(listDepth - depth);
-    return;
-  }
-  navigate({ name: "rooms" }, { replace: true });
+  historyLayers.whenSettled(() => {
+    const depth = inAppDepth();
+    const listDepth = listEntryDepth();
+    if (listDepth !== undefined && listDepth < depth) {
+      // Open sheets' entries sit above the room's own and go with this step.
+      const layers = layerLevel(history.state);
+      historyLayers.detachAll(true);
+      history.go(listDepth - depth - layers);
+      return;
+    }
+    navigate({ name: "rooms" }, { replace: true });
+  });
 }
 
 /** Each entry records its depth and the depth of the nearest room-list entry at or below it. */
@@ -76,11 +106,15 @@ function listEntryDepth(): number | undefined {
  * screen, there is nothing in-app to return to and the fallback replaces it.
  */
 export function goBack(fallback: Route = { name: "rooms" }): void {
-  if (inAppDepth() > 0) {
-    history.back();
-    return;
-  }
-  navigate(fallback, { replace: true });
+  historyLayers.whenSettled(() => {
+    if (inAppDepth() > 0) {
+      const layers = layerLevel(history.state);
+      historyLayers.detachAll(true);
+      history.go(-1 - layers);
+      return;
+    }
+    navigate(fallback, { replace: true });
+  });
 }
 
 function inAppDepth(): number {

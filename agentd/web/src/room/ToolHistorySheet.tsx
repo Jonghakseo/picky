@@ -36,7 +36,7 @@ import {
   type ToolHistoryIcon,
   type ToolHistoryRow,
 } from "./policy/tool-history";
-import { useDialog } from "../ui/use-dialog";
+import { useBackLayer, useDialog } from "../ui/use-dialog";
 
 /** Which calls the sheet shows: one activity summary's block (its range named by the row), or the request under way. */
 export type ToolHistoryRequest = { kind: "activity"; range: ToolHistoryRange; label: string } | { kind: "currentTurn" };
@@ -80,6 +80,8 @@ export function ToolHistorySheet({ sessionId, session, request, actions, online,
     returnTo.current = selectedId;
     setSelection(null);
   };
+  // An open call is a step of its own for the phone's back: back returns to the list, then closes the sheet.
+  useBackLayer(selectedId !== null, () => back());
   // A call opens with focus on its back button (the row that had it is gone); back on the list, focus goes to the call
   // that was open, so a keyboard keeps its place.
   useEffect(() => {

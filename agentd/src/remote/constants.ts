@@ -27,11 +27,20 @@ export const REMOTE_CLIENT_IDLE_TIMEOUT_MS = 2 * REMOTE_PING_INTERVAL_MS + 20_00
  */
 export const REMOTE_ROOM_NOTICE_THROTTLE_MS = 10_000;
 
+/**
+ * The manifest's `share_target.action`: Android posts what another app shared here. The service worker answers it on the
+ * phone and keeps the shared items on the device (`web/src/share-target.ts`); the gateway only sees it when no service
+ * worker was running yet, and sends the app to `/share?missed=1` without reading the body.
+ */
+export const SHARE_TARGET_PATH = "/share-target";
+
 /** Limits shared by the gateway (enforcement) and the PWA (early feedback). */
 export const REMOTE_LIMITS = {
   textChars: 100_000,
   uploadsPerMessage: 10,
   uploadBytes: 20 * 1024 * 1024,
+  /** A text attachment (plain text, Markdown, a log, code, JSON, CSV): an agent reads it whole, so it stays smaller. */
+  uploadTextBytes: 5 * 1024 * 1024,
   dictationBytes: 15 * 1024 * 1024,
   dictationSeconds: 300,
   scheduleMaxDelayMs: 7 * 24 * 60 * 60 * 1000,

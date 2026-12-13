@@ -56,7 +56,11 @@ struct PickyRemoteProtocolTests {
                 #expect(request.ingress == .tailscale)
                 #expect(request.clientIp == "100.101.102.103")
                 #expect(request.confirmCode == "47")
+            case ("pairing-approval-contested.json", .pairingApproval(let request)):
+                #expect(request.contested)
+                #expect(request.ingress == .cloudflare)
             case ("pairing-approval-no-ingress.json", .pairingApproval(let request)):
+                #expect(!request.contested)
                 #expect(request.ingress == nil)
                 #expect(request.confirmCode == "83")
             case ("request-main-send-messenger.json", .request(_, let deviceId, .mainSend(_, let contextId, let channel))):

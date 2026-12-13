@@ -102,6 +102,8 @@ export interface GatewayCoreOptions {
   pushFetch?: PushFetch;
   /** How long the Mac has to answer a pairing request (`PAIRING_APPROVAL_TTL_MS`); tests shorten it. */
   pairingApprovalTtlMs?: number;
+  /** How long an approved device can still be collected (`PAIRING_APPROVAL_CLAIM_MS`); tests shorten it. */
+  pairingApprovalClaimMs?: number;
   /** Tests replace the messenger platforms (a fake Bot API) and the clock. */
   messenger?: Pick<MessengerServiceDeps, "adapterFactories" | "telegram" | "now" | "timing">;
 }
@@ -188,13 +190,17 @@ export class GatewayCore {
     this.pairingApprovals = new PairingApprovals(
       {
         onEnded: (request, end) => this.pairingApprovalEnded(request, end),
+        onLapsed: (request, paired) => void this.dropUncollectedDevice(request, paired.device.id),
         addDevice: async (request) => await this.addPairedDevice(request.deviceName, request.local, request.clientIp, {
           via: "macApproval",
           browser: request.browser,
           ...(request.ingress ? { ingress: request.ingress } : {}),
         }),
       },
-      options.pairingApprovalTtlMs !== undefined ? { ttlMs: options.pairingApprovalTtlMs } : {},
+      {
+        ...(options.pairingApprovalTtlMs !== undefined ? { ttlMs: options.pairingApprovalTtlMs } : {}),
+        ...(options.pairingApprovalClaimMs !== undefined ? { claimMs: options.pairingApprovalClaimMs } : {}),
+      },
     );
     this.devices = new DeviceStore(this.config.dataDir);
     this.ingress = IngressReader.forAppSupport(this.config.appSupportDir);
@@ -756,7 +762,7 @@ export class GatewayCore {
   /* Devices                                                          */
   /* --------------------------------------------------------------- */
 
-  async revokeDevice(deviceId: string, by: "hub" | "device" | "inactivity"): Promise<boolean> {
+  async revokeDevice(deviceId: string, by: "hub" | "device" | "inactivity" | "unclaimed"): Promise<boolean> {
     const device = by === "inactivity" ? this.devices.get(deviceId) : undefined;
     const lastSeenAt = device?.lastSeenAt ?? device?.createdAt;
     const removed = await this.devices.remove(deviceId);
@@ -809,6 +815,18 @@ export class GatewayCore {
     this.hub.send({ type: "gateway.pairing.ended", reason: "paired", deviceName: device.name });
     this.publishDevices();
     return { device: { id: device.id, name: device.name }, token };
+  }
+
+  /**
+   * An approved request's lifetime ended and its phone may never have received the device (it came back asking, or never
+   * did). A device that has not connected once and has no socket open is one nobody holds: it goes, as the user would
+   * otherwise have to find and revoke it.
+   */
+  private async dropUncollectedDevice(request: PairingApprovalRequest, deviceId: string): Promise<void> {
+    const device = this.devices.get(deviceId);
+    if (!device || device.lastSeenAt || this.clientsFor(deviceId).length > 0) return;
+    this.audit.record({ action: "pair.approval", result: "lapsed", ...approvalAuditFields(request) });
+    await this.revokeDevice(deviceId, "unclaimed").catch(() => false);
   }
 
   /** A pairing request ended without a device: logged, and the Mac told unless the Mac itself ended it. */

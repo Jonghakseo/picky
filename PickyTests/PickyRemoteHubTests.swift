@@ -1489,6 +1489,48 @@ struct PickyRemoteAccessControllerTests {
         }
     }
 
+    /// The request on screen, sent again because its code came back, is marked so the person looks twice.
+    @Test func aContestedRequestUpdatesTheOneOnScreen() {
+        let harness = Harness()
+        let controller = make(harness)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        showCode(harness, controller)
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest()))
+        var contested = Self.approvalRequest()
+        contested.contested = true
+        harness.transport.onMessage?(.pairingApproval(contested))
+        #expect(controller.pairing == .approval(contested))
+        #expect(harness.attention.arrived.count == 2)
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest(id: "pairreq_other")))
+        #expect(controller.pairing == .approval(contested))
+    }
+
+    /// Closing the sheet after Connect leaves the phone to collect its device; closing it while a new code is on its way
+    /// gives that code up.
+    @Test func closingTheSheetCancelsOnlyWhatIsStillOpen() {
+        let harness = Harness()
+        let controller = make(harness)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        showCode(harness, controller)
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest()))
+        controller.decidePairing(approve: true)
+        controller.closePairingSheet()
+        #expect(!harness.transport.sent.contains(.pairingCancel))
+        #expect(controller.pairing == .idle)
+        // The gateway finishes it either way; the closed sheet does not turn that into a new code.
+        harness.transport.onMessage?(.pairingEnded(reason: .paired, deviceName: "Galaxy Z Fold"))
+        #expect(controller.pairing == .ended(reason: .paired, deviceName: "Galaxy Z Fold"))
+
+        showCode(harness, controller)
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest(id: "pairreq_2")))
+        harness.transport.onMessage?(.pairingEnded(reason: .rejected, deviceName: "Galaxy Z Fold"))
+        #expect(controller.pairing == .idle)
+        controller.closePairingSheet()
+        #expect(harness.transport.sent.last == .pairingCancel)
+    }
+
     /// Closing the sheet or losing the gateway never leaves a Connect that goes nowhere; a late request is not shown.
     @Test func aRequestEndsWithTheSheetOrTheConnection() {
         let harness = Harness()

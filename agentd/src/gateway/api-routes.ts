@@ -37,7 +37,9 @@ import {
 import { checkSameOrigin, deviceCookie, deviceTokenOf, clearedDeviceCookie, isLocalHost, isLoopbackPeer, requestHostOf, type RequestFacts } from "./http/request-context.js";
 import { browserNameOf, browserSummaryOf } from "./local-open.js";
 import { pairingTrust } from "./ingress.js";
-import { PAIRING_APPROVAL_FEATURE, PAIRING_APPROVAL_WAIT_HOLD_MS, type PairingIngress } from "./pairing-approval.js";
+import { PAIRING_APPROVAL_FEATURE, PAIRING_APPROVAL_WAIT_HOLD_MS, type PairingApprovalRequest, type PairingIngress } from "./pairing-approval.js";
+import { normalizePairingCode } from "./pairing.js";
+import type { GatewayToHubMessage } from "../remote/hub-protocol.js";
 import { describeFile, PREVIEW_CONTENT_TYPES, sniffImageMime, MAX_PREVIEW_IMAGE_BYTES } from "./file-service.js";
 import { isAllowedPushEndpoint } from "./push/sender.js";
 import { UploadRejected, UploadTooLarge } from "./uploads.js";
@@ -208,6 +210,7 @@ export class ApiRouter {
       return;
     }
     const check = this.core.pairing.check(parsed.data.code);
+    if (!check.ok && check.reason === "noCode" && this.answerContestedCode(response, facts, parsed.data.code, parsed.data.deviceName)) return;
     if (!check.ok) {
       // Only a wrong code is a guess. With no code showing (none started, or it
       // expired) nothing can match, so the attempt reveals nothing and costs
@@ -230,14 +233,31 @@ export class ApiRouter {
 
     this.core.lockout.recordSuccess(facts.clientIp);
     this.core.audit.record({ action: "pair.attempt", ip: facts.clientIp, ok: true, deviceName: parsed.data.deviceName });
-    await this.pairOrAsk(request, response, facts, parsed.data.deviceName);
+    await this.pairOrAsk(request, response, facts, parsed.data.deviceName, parsed.data.code);
+  }
+
+  /**
+   * The code of the request waiting on the Mac, entered again: most likely the real phone, after someone who saw the Mac's
+   * screen typed it first. The phone is told so (`codeTaken`) instead of "no code", and the Mac's request says another
+   * device entered the same code while the person can still decline. Only the one spent code matches, so a guesser learns
+   * nothing it did not type; like any code sent while none is showing, it is not a lockout strike.
+   */
+  private answerContestedCode(response: ServerResponse, facts: RequestFacts, code: string, deviceName: string): boolean {
+    const contested = this.core.pairingApprovals.contest(normalizePairingCode(code));
+    if (!contested) return false;
+    this.core.audit.record({ action: "pair.attempt", ip: facts.clientIp, ok: false, reason: "codeTaken", deviceName });
+    if (contested.undecided) this.core.hub.send(approvalMessage(contested.request));
+    sendError(response, { ...remoteError("rejected", "Another device already entered this code."), reason: "codeTaken" });
+    return true;
   }
 
   /** A right code: pair now, or ask the Mac first (docs/remote-pwa-implementation.md 2.3, "Pairing approval"). */
-  private async pairOrAsk(request: IncomingMessage, response: ServerResponse, facts: RequestFacts, deviceName: string): Promise<void> {
+  private async pairOrAsk(request: IncomingMessage, response: ServerResponse, facts: RequestFacts, deviceName: string, code: string): Promise<void> {
     // A browser on this Mac that typed the code itself is still this Mac's browser.
     const local = isLoopbackPeer(request);
     const browser = browserSummaryOf(headerOf(request, "user-agent"));
+    // Read the settings now, not the copy of up to 5 s ago: a switch just turned off must not let this device skip the question.
+    this.core.ingress.refreshNow();
     const entrance = this.core.ingress.current();
     const trust = pairingTrust(request, entrance, this.core.ingress.trustsNetworkPairing());
     const asks = this.core.hub.supports(PAIRING_APPROVAL_FEATURE);
@@ -252,22 +272,13 @@ export class ApiRouter {
         browser,
         ...(ingress ? { ingress } : {}),
         clientIp: facts.clientIp,
-      });
+      }, normalizePairingCode(code));
       const expiresAt = new Date(pending.expiresAtMs).toISOString();
       this.core.audit.record({
         action: "pair.approval", result: "pending", requestId: pending.requestId, ip: facts.clientIp,
         ...(ingress ? { ingress } : {}), browser, deviceName: pending.deviceName,
       });
-      this.core.hub.send({
-        type: "gateway.pairing.approval",
-        requestId: pending.requestId,
-        deviceName: pending.deviceName,
-        browser,
-        ...(ingress ? { ingress } : {}),
-        clientIp: facts.clientIp,
-        confirmCode: pending.confirmCode,
-        expiresAt,
-      });
+      this.core.hub.send(approvalMessage(pending));
       const body: RemotePairPendingResponse = { paired: false, approval: { ticket, confirmCode: pending.confirmCode, expiresAt } };
       sendJson(response, 202, body);
       return;
@@ -588,6 +599,21 @@ export class ApiRouter {
     });
     sendJson(response, 200, { delivered });
   }
+}
+
+/** What the Mac is shown about a request waiting for Connect; sent again, marked `contested`, if its code comes back. */
+function approvalMessage(request: PairingApprovalRequest): GatewayToHubMessage {
+  return {
+    type: "gateway.pairing.approval",
+    requestId: request.requestId,
+    deviceName: request.deviceName,
+    browser: request.browser,
+    ...(request.ingress ? { ingress: request.ingress } : {}),
+    clientIp: request.clientIp,
+    confirmCode: request.confirmCode,
+    expiresAt: new Date(request.expiresAtMs).toISOString(),
+    ...(request.contested ? { contested: true as const } : {}),
+  };
 }
 
 /** 429 with how long the block lasts, as `Retry-After` and in the body for the web app. */

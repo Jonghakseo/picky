@@ -81297,13 +81297,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When on, devices on your Tailscale network and this Mac's browsers connect with the pairing code alone, without confirming on the Mac. Leave it off on a tailnet you share with others, such as a work one. Devices coming through Cloudflare are always confirmed on the Mac."
+            "value": "When on, devices on your Tailscale network, devices of people this Mac is shared with through Tailscale, and this Mac's browsers connect with the pairing code alone, without confirming on the Mac. Leave it off on a tailnet you share with others, such as a work one, or if you share this Mac. Devices coming through Cloudflare are always confirmed on the Mac."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "켜면 내 Tailscale 네트워크의 기기와 이 Mac의 브라우저는 페어링 코드만으로 바로 연결돼요. Mac에서 확인하지 않아요. 회사처럼 다른 사람과 함께 쓰는 tailnet에서는 켜지 마세요. Cloudflare로 들어오는 기기는 늘 Mac에서 확인해요."
+            "value": "켜면 내 Tailscale 네트워크의 기기와, Tailscale로 이 Mac을 공유받은 사람의 기기, 이 Mac의 브라우저는 페어링 코드만으로 바로 연결돼요. Mac에서 확인하지 않아요. 회사처럼 다른 사람과 함께 쓰는 tailnet이나 이 Mac을 남과 공유하고 있다면 켜지 마세요. Cloudflare로 들어오는 기기는 늘 Mac에서 확인해요."
           }
         }
       }
@@ -81368,6 +81368,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "폰에서 코드를 입력하면 연결돼요. 신뢰하는 네트워크 밖에서 온 기기는 여기에서 연결할지 물어봐요."
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.contested": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another device entered the same code. Someone who saw this screen may have typed it first. Connect only if your phone shows the same number."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 기기도 같은 코드를 입력했어요. 화면을 본 누군가가 먼저 입력했을 수 있어요. 폰에 같은 숫자가 보일 때만 연결하세요."
           }
         }
       }

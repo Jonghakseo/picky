@@ -555,10 +555,12 @@ struct PickyRemotePairingApprovalRequest: Equatable, Decodable {
     /// The number the phone shows too.
     var confirmCode: String
     var expiresAt: Date
+    /// The same code was entered again while this request waited: someone else may have typed it first.
+    var contested: Bool
 
     init(
         requestId: String, deviceName: String, browser: String, ingress: PickyRemotePairingIngress?,
-        clientIp: String, confirmCode: String, expiresAt: Date
+        clientIp: String, confirmCode: String, expiresAt: Date, contested: Bool = false
     ) {
         self.requestId = requestId
         self.deviceName = deviceName
@@ -567,10 +569,11 @@ struct PickyRemotePairingApprovalRequest: Equatable, Decodable {
         self.clientIp = clientIp
         self.confirmCode = confirmCode
         self.expiresAt = expiresAt
+        self.contested = contested
     }
 
     private enum CodingKeys: String, CodingKey {
-        case requestId, deviceName, browser, ingress, clientIp, confirmCode, expiresAt
+        case requestId, deviceName, browser, ingress, clientIp, confirmCode, expiresAt, contested
     }
 
     init(from decoder: Decoder) throws {
@@ -583,6 +586,7 @@ struct PickyRemotePairingApprovalRequest: Equatable, Decodable {
         clientIp = try container.decode(String.self, forKey: .clientIp)
         confirmCode = try container.decode(String.self, forKey: .confirmCode)
         expiresAt = try container.decode(Date.self, forKey: .expiresAt)
+        contested = ((try? container.decodeIfPresent(Bool.self, forKey: .contested)) ?? nil) ?? false
     }
 }
 

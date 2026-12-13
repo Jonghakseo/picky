@@ -40,7 +40,8 @@ export interface PairApprovalClient {
 export type PairOutcome =
   | { ok: true }
   | { ok: false; reason: "pending"; approval: PendingPairing }
-  | { ok: false; reason: "invalid" | "expired" | "exhausted" | "macOffline" | "failed" }
+  /** `taken`: the code of the request waiting on the Mac, entered again (another device typed it first). */
+  | { ok: false; reason: "invalid" | "expired" | "exhausted" | "macOffline" | "failed" | "taken" }
   /** The gateway's per-IP lockout; `retryAfterSeconds` is how long it has left, when the gateway said. */
   | { ok: false; reason: "locked"; retryAfterSeconds?: number };
 

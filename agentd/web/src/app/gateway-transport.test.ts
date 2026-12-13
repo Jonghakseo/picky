@@ -21,6 +21,11 @@ afterEach(() => {
 });
 
 describe("pairing answers", () => {
+  it("tells a code another device entered first from one that is gone", async () => {
+    answer(409, { error: { code: "rejected", message: "", reason: "codeTaken" } });
+    expect(await transport().pair("K4M9TR2X", "iPhone")).toEqual({ ok: false, reason: "taken" });
+  });
+
   it("reads a right code the Mac is asked to confirm, with no device yet", async () => {
     const approval = { ticket: "t".repeat(43), confirmCode: "47", expiresAt: "2026-12-13T05:05:00.000Z" };
     answer(202, { paired: false, approval });

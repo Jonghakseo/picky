@@ -20,9 +20,10 @@ export const PAIRING_APPROVAL_FEATURE = "pairingApproval";
  */
 export const PAIRING_APPROVAL_TTL_MS = 5 * 60 * 1000;
 /**
- * A phone that was between two waits when the Mac said yes still collects its device this long after the answer; and once
- * collected, a wait with the same ticket gets the same device and cookie again for this long, so an answer lost on the way
- * (a screen that locked, a network that switched) is not a device nobody holds.
+ * A phone that was between two waits when the Mac said yes still collects its device at least this long after the answer;
+ * once collected, a wait with the same ticket gets the same device and cookie again until the request's lifetime ends (and
+ * at least this long), so an answer lost on the way (a screen that locked, a network that switched, a tunnel that kept a
+ * dead connection looking open) is not a device nobody holds.
  */
 export const PAIRING_APPROVAL_CLAIM_MS = 30_000;
 /** How long one `/api/pair/wait` is held open before it answers `pending` and the phone asks again. */
@@ -35,6 +36,9 @@ export const PAIRING_APPROVAL_RESULT_KEEP_MS = 60_000;
  * `unclaimed`: the Mac said yes but no wait came for the device in time (or it could not be stored).
  */
 export type PairingApprovalEnd = "rejected" | "timedOut" | "cancelled" | "withdrawn" | "unclaimed";
+
+/** How long a lapsed request (approved, collected, but the phone came back after its window) still explains itself. */
+export const PAIRING_APPROVAL_LAPSED_KEEP_MS = 30 * 60 * 1000;
 
 /** A device made for an approved request, with the token its cookie carries. */
 export interface PairedDevice {
@@ -58,6 +62,8 @@ export interface PairingApprovalRequest {
   /** Two digits the phone and the Mac both show (`makeConfirmCode`). */
   confirmCode: string;
   expiresAtMs: number;
+  /** The same code was entered again while this request was open: someone else may have typed it first. */
+  contested?: true;
 }
 
 export type PairingWaitAnswer =
@@ -65,6 +71,11 @@ export type PairingWaitAnswer =
   /** The Mac said yes: the device (made once, by the first wait that could deliver it) and its token, for the cookie. */
   | { state: "approved"; paired: PairedDevice }
   | { state: PairingApprovalEnd }
+  /**
+   * The Mac connected the device and it was handed out, but this phone came back after the request's lifetime: the answer
+   * never reached it. The device, if it never connected, has been removed (`onLapsed`).
+   */
+  | { state: "lapsed" }
   /** No request has this ticket: it never existed, was collected more than `PAIRING_APPROVAL_CLAIM_MS` ago, or ended long ago. */
   | { state: "unknown" };
 
@@ -79,6 +90,8 @@ export interface PairingApprovalListener {
   onEnded(request: PairingApprovalRequest, end: PairingApprovalEnd): void;
   /** Makes the device of an approved request; called once per request, when a wait first can collect it. */
   addDevice(request: PairingApprovalRequest): Promise<PairedDevice>;
+  /** A collected request's lifetime ended: its device may be one nobody holds (the caller removes it if it never connected). */
+  onLapsed(request: PairingApprovalRequest, paired: PairedDevice): void;
 }
 
 /**
@@ -90,7 +103,7 @@ export function makeConfirmCode(): string {
 }
 
 /** `collected`: the device exists; the entry stays `PAIRING_APPROVAL_CLAIM_MS` so a lost answer can be fetched again. */
-type Phase = "waiting" | "approved" | "collected" | PairingApprovalEnd;
+type Phase = "waiting" | "approved" | "collected" | "lapsed" | PairingApprovalEnd;
 
 interface Entry {
   request: PairingApprovalRequest;
@@ -101,6 +114,8 @@ interface Entry {
   forgetAtMs?: number;
   /** The device being made or made, shared by every wait that collects it. */
   paired?: Promise<PairedDevice>;
+  /** sha256 of the normalized code that made this request, to tell a second use of it (`contest`). */
+  codeHash: Buffer;
 }
 
 function hashTicket(ticket: string): Buffer {
@@ -109,6 +124,8 @@ function hashTicket(ticket: string): Buffer {
 
 export interface PairingApprovalsOptions {
   ttlMs?: number;
+  /** `PAIRING_APPROVAL_CLAIM_MS`; tests shorten it. */
+  claimMs?: number;
   now?: () => number;
   makeConfirmCode?: () => string;
 }
@@ -119,11 +136,13 @@ export class PairingApprovals {
   /** The last request that ended, so the phone's next wait learns why. */
   private finished?: Entry;
   private readonly ttlMs: number;
+  private readonly claimMs: number;
   private readonly now: () => number;
   private readonly confirmCode: () => string;
 
   constructor(private readonly listener: PairingApprovalListener, options: PairingApprovalsOptions = {}) {
     this.ttlMs = options.ttlMs ?? PAIRING_APPROVAL_TTL_MS;
+    this.claimMs = options.claimMs ?? PAIRING_APPROVAL_CLAIM_MS;
     this.now = options.now ?? (() => Date.now());
     this.confirmCode = options.makeConfirmCode ?? makeConfirmCode;
   }
@@ -133,7 +152,10 @@ export class PairingApprovals {
     return this.current?.phase === "waiting" ? this.current.request : undefined;
   }
 
-  open(details: Omit<PairingApprovalRequest, "requestId" | "confirmCode" | "expiresAtMs">): { ticket: string; request: PairingApprovalRequest } {
+  open(
+    details: Omit<PairingApprovalRequest, "requestId" | "confirmCode" | "expiresAtMs" | "contested">,
+    code: string,
+  ): { ticket: string; request: PairingApprovalRequest } {
     this.cancel();
     const ticket = randomBytes(32).toString("base64url");
     const request: PairingApprovalRequest = {
@@ -142,7 +164,7 @@ export class PairingApprovals {
       confirmCode: this.confirmCode(),
       expiresAtMs: this.now() + this.ttlMs,
     };
-    const entry: Entry = { request, ticketHash: hashTicket(ticket), phase: "waiting", waiters: new Set() };
+    const entry: Entry = { request, ticketHash: hashTicket(ticket), codeHash: hashTicket(code), phase: "waiting", waiters: new Set() };
     this.current = entry;
     this.arm(entry);
     return { ticket, request };
@@ -161,7 +183,7 @@ export class PairingApprovals {
     }
     entry.phase = "approved";
     // A phone between two waits (or on a slow network) still has a moment to collect it.
-    entry.request.expiresAtMs = Math.max(entry.request.expiresAtMs, this.now() + PAIRING_APPROVAL_CLAIM_MS);
+    entry.request.expiresAtMs = Math.max(entry.request.expiresAtMs, this.now() + this.claimMs);
     this.arm(entry);
     this.wake(entry);
     return entry.request;
@@ -192,6 +214,18 @@ export class PairingApprovals {
       return { state: "pending", confirmCode: entry.request.confirmCode, expiresAtMs: entry.request.expiresAtMs };
     }
     return await this.answer(entry);
+  }
+
+  /**
+   * The code that made the open request was entered again (`code` normalized): the real phone typed what someone else
+   * already used. Marks the request so the Mac can say so while it still decides. Only the spent code of the one open
+   * request matches, so this tells a guesser nothing it did not type.
+   */
+  contest(code: string): { request: PairingApprovalRequest; undecided: boolean } | undefined {
+    const entry = this.current;
+    if (!entry || !timingSafeEqual(entry.codeHash, hashTicket(code))) return undefined;
+    entry.request.contested = true;
+    return { request: entry.request, undecided: entry.phase === "waiting" };
   }
 
   /** The phone gave up (its Cancel, or it left the page). */
@@ -231,7 +265,10 @@ export class PairingApprovals {
       entry.phase = "collected";
       entry.paired = this.listener.addDevice(entry.request);
       this.clear(entry);
-      entry.timer = setTimeout(() => this.forget(entry), PAIRING_APPROVAL_CLAIM_MS);
+      // A phone whose answer was lost (a tunnel that kept a dead connection looking open, a screen that locked) gets the
+      // same device for the rest of the request's lifetime, at least `PAIRING_APPROVAL_CLAIM_MS`.
+      const keepMs = Math.max(entry.request.expiresAtMs - this.now(), this.claimMs);
+      entry.timer = setTimeout(() => this.lapse(entry), keepMs);
       entry.timer.unref?.();
     }
     if (entry.phase === "collected" && entry.paired) {
@@ -242,6 +279,7 @@ export class PairingApprovals {
         return { state: "unclaimed" };
       }
     }
+    if (entry.phase === "lapsed") return { state: "lapsed" };
     return { state: entry.phase as PairingApprovalEnd };
   }
 
@@ -250,6 +288,16 @@ export class PairingApprovals {
     this.clear(entry);
     entry.paired = undefined;
     if (this.current === entry) this.current = undefined;
+  }
+
+  /** A collected request's lifetime ended: a phone still asking learns its answer was lost, and the device is checked. */
+  private lapse(entry: Entry): void {
+    const paired = entry.paired;
+    this.forget(entry);
+    entry.phase = "lapsed";
+    entry.forgetAtMs = this.now() + PAIRING_APPROVAL_LAPSED_KEEP_MS;
+    this.finished = entry;
+    void paired?.then((device) => this.listener.onLapsed(entry.request, device), () => undefined);
   }
 
   private find(ticket: string): Entry | undefined {

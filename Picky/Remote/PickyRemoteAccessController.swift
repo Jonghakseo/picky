@@ -565,10 +565,18 @@ final class PickyRemoteAccessController: ObservableObject {
         case .pairing(let code, let expiresAt, let url):
             pairing = .waiting(PickyRemotePairingSession(code: code, expiresAt: expiresAt, url: url))
         case .pairingApproval(let request):
-            // Only in answer to the code this sheet shows; a request after the sheet closed is the gateway's to drop.
-            guard case .waiting = pairing else { return }
-            pairing = .approval(request)
-            pairingAttention.requestArrived(request)
+            // Only in answer to the code this sheet shows (or the request on screen, sent again when its code came back);
+            // a request after the sheet closed is the gateway's to drop.
+            switch pairing {
+            case .waiting:
+                pairing = .approval(request)
+                pairingAttention.requestArrived(request)
+            case .approval(let shown) where shown.requestId == request.requestId:
+                pairing = .approval(request)
+                if request.contested, !shown.contested { pairingAttention.requestArrived(request) }
+            default:
+                return
+            }
         case .pairingEnded(let reason, let deviceName):
             endPairing(reason, deviceName: deviceName)
         case .devices(let devices):
@@ -684,6 +692,22 @@ final class PickyRemoteAccessController: ObservableObject {
 
     func dismissPairingResult() {
         if case .ended = pairing { pairing = .idle }
+    }
+
+    /// The sheet closed (its button, Esc, or the backdrop). A live code, the request on screen, or the new code asked for
+    /// after one ended is given up, so nothing stays valid behind a closed sheet. After Connect the phone is collecting
+    /// its device: closing the sheet leaves that to the gateway, which tells the device list either way.
+    func closePairingSheet() {
+        switch pairing {
+        case .idle, .waiting, .approval:
+            cancelPairing()
+        case .connecting:
+            pairingAttention.requestSettled()
+            pairing = .idle
+            pairingNotice = nil
+        case .ended:
+            pairing = .idle
+        }
     }
 
     func revokeDevice(id: String) {

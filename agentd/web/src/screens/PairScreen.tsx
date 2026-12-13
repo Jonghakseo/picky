@@ -26,6 +26,7 @@ const PAIR_ERROR_KEY = {
   exhausted: "remote.pair.error.exhausted",
   macOffline: "remote.pair.error.macOffline",
   failed: "remote.pair.error.failed",
+  taken: "pairApproval.codeTaken",
 } as const;
 
 /** Why a wait for the Mac ended without a device, written out like `PAIR_ERROR_KEY`. */
@@ -35,6 +36,7 @@ const APPROVAL_END_KEY = {
   cancelled: "pairApproval.cancelled",
   withdrawn: "pairApproval.withdrawn",
   unclaimed: "pairApproval.unclaimed",
+  lapsed: "pairApproval.lapsed",
   unknown: "pairApproval.cancelled",
 } as const;
 

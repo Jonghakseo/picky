@@ -36,7 +36,7 @@ afterAll(async () => {
   }
 });
 
-async function startGateway(options: { features?: string[]; ttlMs?: number; remoteAccess?: Record<string, unknown>; hello?: boolean } = {}): Promise<Harness> {
+async function startGateway(options: { features?: string[]; ttlMs?: number; claimMs?: number; remoteAccess?: Record<string, unknown>; hello?: boolean } = {}): Promise<Harness> {
   const supportDir = await mkdtemp(join(tmpdir(), "picky-pairing-approval-"));
   if (options.remoteAccess) {
     await mkdir(join(supportDir, "Settings"), { recursive: true });
@@ -53,6 +53,7 @@ async function startGateway(options: { features?: string[]; ttlMs?: number; remo
       entryDir: join(supportDir, "dist", "gateway"),
     }),
     ...(options.ttlMs !== undefined ? { pairingApprovalTtlMs: options.ttlMs } : {}),
+    ...(options.claimMs !== undefined ? { pairingApprovalClaimMs: options.claimMs } : {}),
   });
   const port = await gateway.start();
   const hub = new WebSocket(`ws://127.0.0.1:${port}/hub`, { headers: { authorization: `Bearer ${HUB_TOKEN}` } });
@@ -209,6 +210,40 @@ describe("pairing with an app that asks", () => {
     expect(endedReasons(harness)).toEqual(["paired"]);
   });
 
+  it("tells the phone and the Mac when the code of the waiting request is entered again", async () => {
+    const harness = await startGateway({ features: ["pairingApproval"] });
+    const code = await showCodeOnMac(harness);
+    expect((await pair(harness, code, "198.51.100.12")).status).toBe(202);
+    const second = await pair(harness, code, "198.51.100.13");
+    expect(second.status).toBe(409);
+    expect(((await second.json()) as { error: { reason?: string } }).error.reason).toBe("codeTaken");
+    await until(() => harness.heard.some((message) => message.type === "gateway.pairing.approval" && message.contested === true), "the Mac was not told");
+    // Another spent or wrong code is not that: a guess still reads as no code.
+    const other = await pair(harness, "ABCD2345", "198.51.100.13");
+    expect(((await other.json()) as { error: { reason?: string } }).error.reason).toBe("noCode");
+    expect(harness.gateway.core.lockout.size).toBe(0);
+    expect((await auditLines(harness)).some((line) => line.action === "pair.attempt" && line.reason === "codeTaken")).toBe(true);
+  });
+
+  it("removes an approved device nobody collected and connected, and tells a phone coming back late", async () => {
+    const harness = await startGateway({ features: ["pairingApproval"], ttlMs: 200, claimMs: 300 });
+    const { ticket, approval } = await pending(harness, "198.51.100.14");
+    const held = wait(harness, ticket, "198.51.100.14");
+    harness.hub.send(JSON.stringify({ type: "hub.pairing.decision", requestId: approval.requestId, approve: true }));
+    // The answer was handed out but, as far as the phone knows, never arrived; it never connects.
+    expect((await held).status).toBe(200);
+    expect(harness.gateway.core.devices.list()).toHaveLength(1);
+    await until(() => harness.gateway.core.devices.list().length === 0, "the uncollected device stayed");
+    expect(await (await wait(harness, ticket, "198.51.100.14")).json()).toEqual({ state: "lapsed" });
+    let lines: Array<Record<string, unknown>> = [];
+    for (let tries = 0; tries < 50 && !lines.some((line) => line.action === "device.revoke"); tries += 1) {
+      lines = await auditLines(harness);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(lines.some((line) => line.action === "device.revoke" && line.by === "unclaimed")).toBe(true);
+    expect(lines.some((line) => line.action === "pair.approval" && line.result === "lapsed")).toBe(true);
+  });
+
   it("ends the request on Decline, and the same code cannot make another", async () => {
     const harness = await startGateway({ features: ["pairingApproval"] });
     const code = await showCodeOnMac(harness);
@@ -216,7 +251,9 @@ describe("pairing with an app that asks", () => {
     const approval = harness.heard.filter((message) => message.type === "gateway.pairing.approval").at(-1) as { requestId: string };
     const again = await pair(harness, code, "198.51.100.3");
     expect(again.status).toBe(409);
-    expect(harness.heard.filter((message) => message.type === "gateway.pairing.approval")).toHaveLength(1);
+    // No second request: the Mac's one is only marked, as another device entered its code.
+    const asked = harness.heard.filter((message) => message.type === "gateway.pairing.approval");
+    expect(new Set(asked.map((message) => message.type === "gateway.pairing.approval" ? message.requestId : ""))).toEqual(new Set([approval.requestId]));
 
     harness.hub.send(JSON.stringify({ type: "hub.pairing.decision", requestId: approval.requestId, approve: false }));
     expect(await (await wait(harness, first.approval.ticket, "198.51.100.3")).json()).toEqual({ state: "rejected" });
@@ -299,6 +336,10 @@ describe("pairing during a version handover", () => {
       replacement.once("error", reject);
     });
     expect(await (await wait(harness, ticket, "198.51.100.11")).json()).toEqual({ state: "cancelled" });
+    // The new socket has said nothing yet: no feature list carries over from the old one, so a code is not looked at.
+    expect(harness.gateway.core.hub.hello).toBeUndefined();
+    harness.gateway.core.pairing.start();
+    expect((await pair(harness, harness.gateway.core.pairing.current()?.code ?? "", "198.51.100.11")).status).toBe(503);
     replacement.close();
   });
 
@@ -338,6 +379,13 @@ describe("pairing from a trusted network", () => {
     expect((await pair(tailscale, await showCodeOnMac(tailscale), "100.101.102.103", { ...TAILNET, "cf-ray": "8a1b2c3d4e5f-ICN" })).status).toBe(202);
     const cloudflare = await startGateway({ features: ["pairingApproval"], remoteAccess: { entrance: "cloudflare", trustedNetworkPairing: true } });
     expect((await pair(cloudflare, await showCodeOnMac(cloudflare), "203.0.113.9", { "cf-connecting-ip": "203.0.113.9" })).status).toBe(202);
+  });
+
+  it("asks right after the switch is turned off, without waiting for the settings to be read again", async () => {
+    const harness = await startGateway({ features: ["pairingApproval"], remoteAccess: { entrance: "tailscale", trustedNetworkPairing: true } });
+    expect((await post(harness, "/api/pair", { code: await showCodeOnMac(harness), deviceName: "Mac Chrome" })).status).toBe(200);
+    await writeFile(join(harness.supportDir, "Settings", "settings.json"), JSON.stringify({ remoteAccess: { entrance: "tailscale", trustedNetworkPairing: false } }));
+    expect((await post(harness, "/api/pair", { code: await showCodeOnMac(harness), deviceName: "Mac Chrome" })).status).toBe(202);
   });
 
   it("asks when the settings file is damaged", async () => {

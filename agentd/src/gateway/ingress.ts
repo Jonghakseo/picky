@@ -45,6 +45,11 @@ export class IngressReader {
     return this.trusted;
   }
 
+  /** Reads the settings on the next question instead of trusting the last copy (a pairing decision). */
+  refreshNow(): void {
+    this.readAt = undefined;
+  }
+
   private refresh(): void {
     const now = this.now();
     if (this.readAt !== undefined && now - this.readAt < INGRESS_REFRESH_MS) return;

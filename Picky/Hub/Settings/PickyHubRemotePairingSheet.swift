@@ -218,6 +218,10 @@ struct PickyHubRemotePairingApprovalView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            if request.contested {
+                // The person this feature protects against may be the one asking: say so before the details.
+                PickyHubInlineStatus(tone: .warning, message: L10n.t("settings.remote.pair.approval.contested"))
+            }
             Text(l10n: "settings.remote.pair.approval.title")
                 .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)

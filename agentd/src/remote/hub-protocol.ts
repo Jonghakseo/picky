@@ -279,6 +279,11 @@ export type GatewayToHubMessage =
     clientIp: string;
     confirmCode: string;
     expiresAt: string;
+    /**
+     * The same code was entered again while this request waited: someone who saw the Mac's screen may have typed it first.
+     * Sent again with this set, for the request already on screen. Absent from a gateway that predates it.
+     */
+    contested?: true;
   }
   /**
    * `rejected`: the Mac declined. `approvalExpired`: nobody answered in time. `withdrawn`: the phone cancelled while it

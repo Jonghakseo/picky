@@ -348,13 +348,14 @@ export class GatewayTransport implements Transport {
   }
 }
 
-async function readPairReason(response: Response): Promise<"invalid" | "expired" | "exhausted" | "macOffline" | "failed"> {
+async function readPairReason(response: Response): Promise<"invalid" | "expired" | "exhausted" | "macOffline" | "failed" | "taken"> {
   try {
     const body = (await response.json()) as { error?: { code?: string; message?: string; reason?: string } };
     const code = body.error?.code ?? "";
     const reason = body.error?.reason ?? "";
     if (code === "macOffline") return "macOffline";
     if (reason === "exhausted") return "exhausted";
+    if (reason === "codeTaken") return "taken";
     // `rejected` (409) is a code that expired, or none showing on the Mac: either way, show a new one.
     if (reason === "expired" || reason === "noCode" || code === "rejected" || code === "notFound") return "expired";
     return "invalid";

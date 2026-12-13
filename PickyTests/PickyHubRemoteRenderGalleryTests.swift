@@ -142,6 +142,13 @@ struct PickyHubRemoteRenderGalleryTests {
                 try render(PickyHubRemotePairingSheet(controller: approval, onClose: {}), width: 520, dark: dark,
                            to: output.appendingPathComponent("pairing-approval-\(suffix).png"))
 
+                // The same code came back from another device: the request says so above its details.
+                var contestedRequest = request
+                contestedRequest.contested = true
+                approvalTransport.deliver(.pairingApproval(contestedRequest))
+                try render(PickyHubRemotePairingSheet(controller: approval, onClose: {}), width: 520, dark: dark,
+                           to: output.appendingPathComponent("pairing-approval-contested-\(suffix).png"))
+
                 let (declined, declinedTransport) = makePairingController(root: root, entrance: .tailscale, trusted: false)
                 declined.startPairing()
                 declinedTransport.deliver(.pairing(code: "K7QM-4XTR", expiresAt: Date().addingTimeInterval(240), url: "https://mac.tail1234.ts.net/#pair=K7QM4XTR"))

@@ -6,6 +6,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PAIRING_APPROVAL_CLAIM_MS, PairingApprovals, type PairedDevice, type PairingApprovalEnd } from "./pairing-approval.js";
 
+const CODE = "K7QM4XTR";
+
 const DETAILS = { deviceName: "Fold", local: false, browser: "Chrome · Android", clientIp: "100.101.102.103" };
 
 beforeEach(() => vi.useFakeTimers());
@@ -13,15 +15,20 @@ afterEach(() => vi.useRealTimers());
 
 function approvals(addDevice: () => Promise<PairedDevice> = async () => ({ device: { id: "d1", name: "Fold" }, token: "tok" })) {
   const ended: PairingApprovalEnd[] = [];
+  const lapsed: string[] = [];
   const add = vi.fn(addDevice);
-  const subject = new PairingApprovals({ onEnded: (_request, end) => ended.push(end), addDevice: add }, { ttlMs: 1_000 });
-  return { subject, ended, add };
+  const subject = new PairingApprovals({
+    onEnded: (_request, end) => ended.push(end),
+    addDevice: add,
+    onLapsed: (_request, paired) => lapsed.push(paired.device.id),
+  }, { ttlMs: 1_000 });
+  return { subject, ended, add, lapsed };
 }
 
 describe("a pairing request", () => {
   it("ends as unclaimed when the Mac said yes and no wait came for the device", async () => {
     const { subject, ended, add } = approvals();
-    const { ticket, request } = subject.open(DETAILS);
+    const { ticket, request } = subject.open(DETAILS, CODE);
     subject.decide(request.requestId, true);
     await vi.advanceTimersByTimeAsync(PAIRING_APPROVAL_CLAIM_MS + 10);
     expect(ended).toEqual(["unclaimed"]);
@@ -31,7 +38,7 @@ describe("a pairing request", () => {
 
   it("ends as timedOut when the Mac never answers", async () => {
     const { subject, ended } = approvals();
-    subject.open(DETAILS);
+    subject.open(DETAILS, CODE);
     await vi.advanceTimersByTimeAsync(1_010);
     expect(ended).toEqual(["timedOut"]);
   });
@@ -40,21 +47,37 @@ describe("a pairing request", () => {
     const { subject, ended } = approvals(async () => {
       throw new Error("disk full");
     });
-    const { ticket, request } = subject.open(DETAILS);
+    const { ticket, request } = subject.open(DETAILS, CODE);
     subject.decide(request.requestId, true);
     expect(await subject.wait(ticket, 10)).toEqual({ state: "unclaimed" });
     expect(ended).toEqual(["unclaimed"]);
     expect(await subject.wait(ticket, 10)).toEqual({ state: "unclaimed" });
   });
 
-  it("ignores a decision for a request that is gone, and forgets a collected one after the claim window", async () => {
-    const { subject, add } = approvals();
-    const { ticket, request } = subject.open(DETAILS);
-    subject.decide(request.requestId, true);
+  it("hands the same device out for the request's whole lifetime, then says the answer was lost and checks the device", async () => {
+    const { subject, add, lapsed } = approvals();
+    const opened = subject.open(DETAILS, CODE);
+    const ticket = opened.ticket;
+    // A long lifetime: the phone may come back minutes later (a locked screen).
+    opened.request.expiresAtMs = Date.now() + 5 * 60_000;
+    subject.decide(opened.request.requestId, true);
     expect((await subject.wait(ticket, 10)).state).toBe("approved");
-    expect(subject.decide(request.requestId, true)).toBeUndefined();
-    await vi.advanceTimersByTimeAsync(PAIRING_APPROVAL_CLAIM_MS + 10);
-    expect(await subject.wait(ticket, 10)).toEqual({ state: "unknown" });
+    expect(subject.decide(opened.request.requestId, true)).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    const later = await subject.wait(ticket, 10);
+    expect(later.state === "approved" ? later.paired.token : undefined).toBe("tok");
+    await vi.advanceTimersByTimeAsync(60_000 + PAIRING_APPROVAL_CLAIM_MS);
+    expect(await subject.wait(ticket, 10)).toEqual({ state: "lapsed" });
+    expect(lapsed).toEqual(["d1"]);
     expect(add).toHaveBeenCalledTimes(1);
+  });
+
+  it("knows the spent code of the open request again, and only that one", () => {
+    const { subject } = approvals();
+    const { request } = subject.open(DETAILS, CODE);
+    expect(subject.contest("ABCD2345")).toBeUndefined();
+    expect(subject.contest(CODE)).toEqual({ request: expect.objectContaining({ requestId: request.requestId, contested: true }), undecided: true });
+    subject.decide(request.requestId, false);
+    expect(subject.contest(CODE)).toBeUndefined();
   });
 });

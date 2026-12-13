@@ -28,6 +28,7 @@ export interface GatewayServerOptions {
   pushFetch?: PushFetch;
   messenger?: GatewayCoreOptions["messenger"];
   pairingApprovalTtlMs?: number;
+  pairingApprovalClaimMs?: number;
 }
 
 /** Stderr marker the Swift launcher matches to stop its restart loop. */
@@ -72,6 +73,7 @@ export class GatewayServer {
       ...(options.pushFetch ? { pushFetch: options.pushFetch } : {}),
       ...(options.messenger ? { messenger: options.messenger } : {}),
       ...(options.pairingApprovalTtlMs !== undefined ? { pairingApprovalTtlMs: options.pairingApprovalTtlMs } : {}),
+      ...(options.pairingApprovalClaimMs !== undefined ? { pairingApprovalClaimMs: options.pairingApprovalClaimMs } : {}),
     });
     this.api = new ApiRouter(this.core);
     this.site = new StaticSite(options.config.webRoot);

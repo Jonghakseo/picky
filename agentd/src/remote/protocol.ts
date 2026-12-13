@@ -339,7 +339,8 @@ export interface RemoteError {
   /**
    * The daemon's own code for a refusal it coded (`runtimeRestarting`, `runtimeUnavailable`, `delayedActionUnavailable`),
    * so the phone can say why in its own words like the Mac's composer does. `POST /api/pair` also sets it
-   * to the pairing check's reason (`wrong`, `expired`, `noCode`, `exhausted`), and the gateway sets `vaultScopeMacOnly`
+   * to the pairing check's reason (`wrong`, `expired`, `noCode`, `exhausted`, and `codeTaken` for the spent code of the request
+   * waiting on the Mac), and the gateway sets `vaultScopeMacOnly`
    * when it refuses an answer that would "always allow" a Vault item (`remote/vault-approval.ts`). Absent for every other
    * failure.
    */
@@ -648,7 +649,7 @@ export const RemotePairTicketSchema = z.object({ ticket: z.string().min(20).max(
 export type RemotePairWaitResponse =
   | { state: "pending"; confirmCode: string; expiresAt: string }
   | { state: "approved"; device: { id: string; name: string } }
-  | { state: "rejected" | "timedOut" | "cancelled" | "withdrawn" | "unclaimed" | "unknown" };
+  | { state: "rejected" | "timedOut" | "cancelled" | "withdrawn" | "unclaimed" | "lapsed" | "unknown" };
 
 /**
  * POST /api/uploads: raw body of an image, a PDF or a text file (the kind is read from the bytes, gateway/uploads.ts),

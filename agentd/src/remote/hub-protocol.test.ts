@@ -100,12 +100,13 @@ describe("hub wire examples", () => {
 
   it("shows a pairing request with the two-digit number the phone shows", () => {
     const requests = fixtures("gateway-to-hub").filter(([name]) => name.startsWith("pairing-approval")).map(([, message]) => message as Record<string, unknown>);
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(3);
     for (const request of requests) {
       expect(request.type).toBe("gateway.pairing.approval");
       expect(request.confirmCode).toMatch(/^[1-9]\d$/);
       expect(Number.isNaN(Date.parse(String(request.expiresAt)))).toBe(false);
       expect([undefined, "local", "tailscale", "cloudflare"]).toContain(request.ingress);
+      expect([undefined, true]).toContain(request.contested);
     }
   });
 

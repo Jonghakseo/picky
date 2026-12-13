@@ -88,6 +88,8 @@ export class HubLink {
   attach(socket: WebSocket): void {
     this.socket?.close(4409, "replaced by a newer hub connection");
     this.socket = socket;
+    // What the old socket said it can do is not this one's: until the new hello, it can do nothing (pairing waits for it).
+    this.hello = undefined;
     socket.on("message", (data) => this.handleMessage(data.toString()));
     socket.on("close", () => {
       if (this.socket !== socket) return;

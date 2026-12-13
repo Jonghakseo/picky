@@ -90,19 +90,7 @@ struct PickyHubRemoteDevicesSection: View {
         controller.startPairing()
         modalHost.present(
             accessibilityLabel: L10n.t("settings.remote.pair.title"),
-            onWillDismiss: {
-                // Closing the sheet is how a user abandons a live code. Once
-                // the code is spent, there is nothing to cancel; only the
-                // result needs clearing so the next open starts fresh.
-                // A device waiting for Connect is not connected by closing the sheet: the request ends with it.
-                if case .waiting = controller.pairing {
-                    controller.cancelPairing()
-                } else if controller.pairing.isAwaitingDevice {
-                    controller.cancelPairing()
-                } else {
-                    controller.dismissPairingResult()
-                }
-            }
+            onWillDismiss: { controller.closePairingSheet() }
         ) {
             PickyHubRemotePairingSheet(
                 controller: controller,

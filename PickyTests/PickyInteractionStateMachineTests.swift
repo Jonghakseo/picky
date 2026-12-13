@@ -26,7 +26,6 @@ struct PickyInteractionStateMachineTests {
     private let speechB = UUID(uuidString: "20000000-0000-0000-0000-00000000000B")!
     private let timerA = UUID(uuidString: "10000000-0000-0000-0000-00000000000A")!
     private let timerB = UUID(uuidString: "10000000-0000-0000-0000-00000000000B")!
-    private let timerC = UUID(uuidString: "10000000-0000-0000-0000-00000000000C")!
     private let envelopeA = UUID(uuidString: "30000000-0000-0000-0000-00000000000A")!
     private let envelopeB = UUID(uuidString: "30000000-0000-0000-0000-00000000000B")!
     private let envelopeC = UUID(uuidString: "30000000-0000-0000-0000-00000000000C")!
@@ -34,7 +33,6 @@ struct PickyInteractionStateMachineTests {
     private let baseDate = Date(timeIntervalSince1970: 1_800_000_000)
     private let voiceContextID = "voice-context"
     private let pickleSessionID = "pickle-session"
-    private let pickySessionID = "picky-session"
 
     // MARK: - Group A: `.speaking` preemption emits stopSpeech + drops overlay reason
     //
@@ -676,22 +674,5 @@ struct PickyInteractionStateMachineTests {
             guard actualReason == reason else { return false }
             return speechID == nil || actualSpeechID == speechID
         }
-    }
-
-    /// Convenience matcher that fails with a descriptive message if `output`
-    /// is not the expected `.showingTextReply` shape.
-    private func expectShowingTextReply(
-        _ output: PickyOutputPhase,
-        contextID expectedContextID: String,
-        text expectedText: String,
-        timerID expectedTimerID: UUID?
-    ) {
-        guard case .showingTextReply(let contextID, let text, let timerID, _) = output else {
-            Issue.record("Expected showingTextReply, got \(output)")
-            return
-        }
-        #expect(contextID == expectedContextID)
-        #expect(text == expectedText)
-        #expect(timerID == expectedTimerID)
     }
 }

@@ -1249,10 +1249,6 @@ extension PickyCommandEnvelope {
 
     // Actions.
 
-    static func listMeetingActions(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
-        meetingCommand(.listMeetingActions, meetingId: meetingId, id: id)
-    }
-
     /// The Host keeps an action added this way as the user's own.
     static func addMeetingAction(_ meetingId: String, title: String, evidenceMs: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.addMeetingAction, meetingId: meetingId, id: id)
@@ -1296,10 +1292,6 @@ extension PickyCommandEnvelope {
     }
 
     // Settings.
-
-    static func getMeetingSettings(id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
-        meetingCommand(.getMeetingSettings, id: id)
-    }
 
     static func setMeetingSettings(transcriber: String?, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         setMeetingSettings(PickyMeetingSettingsChange(transcriber: transcriber), id: id)

@@ -88,7 +88,6 @@ final class PickyHubStatisticsStore: ObservableObject {
     }
 
     var snapshot: PickyHubStatisticsSnapshot { state.snapshot ?? .empty }
-    var isLoading: Bool { state == .loading }
 
     func refreshIfNeeded() {
         guard !isRefreshing, !isResetting, !isUpdatingClassification else { return }

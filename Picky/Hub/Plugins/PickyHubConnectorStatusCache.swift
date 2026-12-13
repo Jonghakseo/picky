@@ -30,12 +30,4 @@ struct PickyHubConnectorStatusCache {
             }
         )
     }
-
-    /// Keeps values in memory only, for tests and previews.
-    static func inMemory(_ initial: [PickyConnectorStatus]? = nil) -> PickyHubConnectorStatusCache {
-        final class Box { var value: [PickyConnectorStatus]? }
-        let box = Box()
-        box.value = initial
-        return PickyHubConnectorStatusCache(load: { box.value }, save: { box.value = $0 })
-    }
 }

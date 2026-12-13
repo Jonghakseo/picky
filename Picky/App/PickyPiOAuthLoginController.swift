@@ -71,14 +71,6 @@ enum PickyPiOAuthLoginProvider: String, CaseIterable, Identifiable, Codable, Sen
         }
     }
 
-    var iconName: String {
-        switch self {
-        case .openAICodex: "sparkles"
-        case .anthropic: "a.circle"
-        case .googleAIUltra: "g.circle"
-        }
-    }
-
     /// Login methods the Pi SDK offers for this provider. Only OpenAI Codex
     /// asks Picky to choose between browser callback and device code login.
     var supportedLoginMethods: [PickyPiOAuthLoginMethod] {

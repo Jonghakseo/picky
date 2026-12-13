@@ -42,16 +42,6 @@ struct PickyCuaToolResult: Equatable {
         return nil
     }
 
-    func int(_ key: String) -> Int? {
-        if case .number(let value)? = structured[key] { return Int(value) }
-        return nil
-    }
-
-    func array(_ key: String) -> [JSONValue]? {
-        if case .array(let value)? = structured[key] { return value }
-        return nil
-    }
-
     func bool(_ key: String) -> Bool? {
         if case .bool(let value)? = structured[key] { return value }
         return nil

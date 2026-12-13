@@ -372,8 +372,4 @@ final class PickyMainQuestionPanelManager {
         panel.setFrame(frame, display: true)
         isProgrammaticMove = false
     }
-
-    #if DEBUG
-    var viewModelForTesting: PickyMainQuestionPanelViewModel { viewModel }
-    #endif
 }

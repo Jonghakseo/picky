@@ -38,27 +38,6 @@ enum BuddyPushToTalkShortcut {
         }
     }
 
-    static func tooltipText(for spec: PickyShortcutSpec) -> String {
-        guard let label = displayText(for: spec) else { return "push to talk" }
-        return "push to talk (\(label))"
-    }
-
-    static func shortcutTransition(
-        for event: NSEvent,
-        wasShortcutPreviouslyPressed: Bool,
-        spec: PickyShortcutSpec
-    ) -> ShortcutTransition {
-        guard let shortcutEventType = shortcutEventType(for: event.type) else { return .none }
-
-        return shortcutTransition(
-            for: shortcutEventType,
-            keyCode: event.keyCode,
-            modifierFlags: event.modifierFlags.intersection(.deviceIndependentFlagsMask),
-            wasShortcutPreviouslyPressed: wasShortcutPreviouslyPressed,
-            spec: spec
-        )
-    }
-
     static func shortcutTransition(
         for eventType: CGEventType,
         keyCode: UInt16,
@@ -76,15 +55,6 @@ enum BuddyPushToTalkShortcut {
             wasShortcutPreviouslyPressed: wasShortcutPreviouslyPressed,
             spec: spec
         )
-    }
-
-    private static func shortcutEventType(for eventType: NSEvent.EventType) -> ShortcutEventType? {
-        switch eventType {
-        case .flagsChanged: return .flagsChanged
-        case .keyDown: return .keyDown
-        case .keyUp: return .keyUp
-        default: return nil
-        }
     }
 
     private static func shortcutEventType(for eventType: CGEventType) -> ShortcutEventType? {

@@ -139,11 +139,6 @@ final class PickySessionMetaStore {
         state = .loaded(metadata)
         valueRevision += 1
     }
-
-    func markUnavailable() {
-        state = .unavailable
-        valueRevision += 1
-    }
 }
 
 @MainActor
@@ -164,11 +159,6 @@ final class PickySessionLogStore {
         logsByID = Dictionary(zip(orderedLogIDs, logs), uniquingKeysWith: lastProjectionValueWins)
         state = .loaded(logs)
         valueRevision += 1
-    }
-
-    func log(id: String) -> String? {
-        _ = valueRevision
-        return logsByID[id]
     }
 
     func markUnavailable() {
@@ -314,11 +304,6 @@ final class PickySessionArtifactStore {
         return artifactsByID[id]
     }
 
-    func changedFile(path: String) -> PickyChangedFile? {
-        _ = valueRevision
-        return changedFilesByID[path]
-    }
-
     func markUnavailable() {
         orderedArtifactIDs = []
         artifactsByID = [:]
@@ -381,11 +366,6 @@ final class PickySessionQueueStore {
         valueRevision += 1
     }
 
-    func item(id: String) -> PickyQueueItem? {
-        _ = valueRevision
-        return itemsByID[id]
-    }
-
     func markUnavailable(steeringMode: PickyQueueMode = .oneAtATime, followUpMode: PickyQueueMode = .oneAtATime) {
         orderedSteerIDs = []
         orderedFollowUpIDs = []
@@ -418,12 +398,6 @@ final class PickySessionActivityStore {
         valueRevision += 1
     }
 
-    func activitySummary() -> PickyActivitySummary? {
-        _ = valueRevision
-        guard case .loaded(let value) = state else { return nil }
-        return value
-    }
-
     func markUnavailable() {
         orderedActivityIDs = []
         state = .unavailable
@@ -449,11 +423,6 @@ final class PickySessionExtensionUiStore {
         requestsByID = request.map { [$0.id: $0] } ?? [:]
         state = .loaded(request)
         valueRevision += 1
-    }
-
-    func request(id: String) -> PickyExtensionUiRequest? {
-        _ = valueRevision
-        return requestsByID[id]
     }
 
     func markUnavailable() {

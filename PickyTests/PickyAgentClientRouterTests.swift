@@ -93,22 +93,6 @@ private final class CapabilityRegistrationSuspension {
     }
 }
 
-@MainActor
-private final class RouterErrorRecorder {
-    private(set) var errorsByCommandId: [String: PickyErrorEvent] = [:]
-
-    func record(_ event: PickyClientEvent) {
-        guard case .protocolEvent(let envelope) = event,
-              case .error(let error) = envelope.event,
-              let commandId = error.commandId else { return }
-        errorsByCommandId[commandId] = error
-    }
-
-    func error(for commandId: String) -> PickyErrorEvent? {
-        errorsByCommandId[commandId]
-    }
-}
-
 private func makeStubAgentdPackage(at url: URL) throws {
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     try "{}".write(to: url.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
@@ -343,7 +327,6 @@ struct PickyAgentClientRouterTests {
     /// per-session client to hand out.
     @Test func everySessionIdReachesTheOneHostClient() {
         let primary = StubAgentClient(id: "host")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         #expect((router.client(for: nil) as? StubAgentClient)?.id == "host")
@@ -382,7 +365,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func connectIsIdempotentForSharedHUDAndCompanionOwners() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
 
@@ -397,7 +379,6 @@ struct PickyAgentClientRouterTests {
     /// legacy capability inference.
     @Test func declaresDesktopProfileWhenRegisteringAppCapabilities() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
 
@@ -414,7 +395,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func gatesLegacyCommandsUntilCapabilityRegistrationIsSent() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool, supportsSessionProjectionV2: true)
         let suspension = CapabilityRegistrationSuspension()
@@ -441,7 +421,6 @@ struct PickyAgentClientRouterTests {
     /// instead of parking it forever.
     @Test func failsGatedCommandWhenCapabilityRegistrationNeverCompletes() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(
             primaryClient: primary,
@@ -472,7 +451,6 @@ struct PickyAgentClientRouterTests {
     /// that always precedes the rejection.
     @Test func stopsReconnectingAfterRepeatedCapabilityRegistrationRejections() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(
             primaryClient: primary,
@@ -505,7 +483,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func reRegistersAppCapabilitiesWhenPrimaryReconnects() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(
             primaryClient: primary,
@@ -605,7 +582,6 @@ struct PickyAgentClientRouterTests {
     /// closure answers with the registration of the current connection.
     private func makeV2Router() async throws -> (router: PickyAgentClientRouter, host: StubAgentClient, registration: () throws -> PickyCommandEnvelope) {
         let host = StubAgentClient(id: "host")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: host, childReleaser: pool, supportsSessionProjectionV2: true)
         await router.connect()
@@ -692,7 +668,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func orderedCompletionAppliesAfterEarlierSnapshotWithoutResurrectingRemovedSession() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool, supportsSessionProjectionV2: true)
         let storage = PickyRegistrySessionProjectionStorage()
@@ -744,7 +719,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func keepsV1DialectWhenTheInjectedSessionProjectionConsumerDoesNotSupportV2() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(
             primaryClient: primary,
@@ -762,7 +736,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func sendsCompleteExternalEntryWithCapturedContextWhenProviderResolves() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         router.externalEntryContextProvider = { request in
@@ -797,7 +770,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func sendsCompleteExternalEntryWithErrorMessageWhenProviderThrows() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         struct StubFailure: LocalizedError { var errorDescription: String? { "capture refused" } }
@@ -815,7 +787,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func sendsCompletePushToTalkControlWhenHandlerRuns() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         var observedAction: PickyPushToTalkControlAction?
@@ -835,7 +806,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func sendsCompletePickySettingsRequestWithHandlerResult() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         router.pickySettingsControlHandler = { request in
@@ -1057,7 +1027,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func sendsCompleteDebugAppWithHandlerResult() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         var observed: PickyDebugAppRequest?
@@ -1081,7 +1050,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func sendsCompleteDebugAppWithStructuredErrorWhenHandlerRefuses() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         router.debugChannel.appRequestHandler = { _ in throw PickyDebugControlError.busy("push-to-talk is held") }
@@ -1098,7 +1066,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func failsDebugAppRequestBoundedWhenNoHandlerIsWired() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
 
@@ -1113,7 +1080,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func publishesDebugTraceRecordsOnThePrimaryConnection() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         let record = PickyDebugTraceRecord(
@@ -1139,7 +1105,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func sendsCompletePushToTalkControlWithErrorMessageWhenHandlerThrows() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         struct StubFailure: LocalizedError { var errorDescription: String? { "button refused" } }
@@ -1278,7 +1243,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func concurrentInlineHistoryLoadsThroughRouterKeepCompleteArgumentsAndResults() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         let client: any PickyAgentClient = router
@@ -1618,7 +1582,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func sendAwaitingErrorReturnsRejectionWhenDaemonEmitsMatchingError() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         let client: any PickyAgentClient = router
@@ -1644,7 +1607,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func sendAwaitingErrorReturnsNilOnTimeoutWhenNoMatchingErrorArrives() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         await router.connect()
@@ -1659,7 +1621,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func sendAwaitingErrorRequiresAckForStrictCommands() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         let client: any PickyAgentClient = router
@@ -1683,7 +1644,6 @@ struct PickyAgentClientRouterTests {
         // as "no rejection → success" — re-creating the silent-success bug
         // this entire path was added to fix.
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         let client: any PickyAgentClient = router
@@ -1708,7 +1668,6 @@ struct PickyAgentClientRouterTests {
         // list and main-agent messages) never runs — leaving the model
         // picker stuck on "loading".
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         await router.connect()
@@ -1742,7 +1701,6 @@ struct PickyAgentClientRouterTests {
         // handler. The handler must therefore be registered *before* the send
         // is dispatched.
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         await router.connect()
@@ -1770,7 +1728,6 @@ struct PickyAgentClientRouterTests {
         // exactly the perceived-latency bug the ack race removes (the cancel
         // pill waited the full heuristic window before settling the turn).
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         let client: any PickyAgentClient = router
@@ -1807,7 +1764,6 @@ struct PickyAgentClientRouterTests {
         // An ack referencing a different commandId must not resolve the
         // pending awaiter; the timeout fallback still governs it.
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         await router.connect()
@@ -1833,7 +1789,6 @@ struct PickyAgentClientRouterTests {
         //
         // Each subscriber's loop raises its own flag; disconnect() at the end finishes both streams.
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         await router.connect()
@@ -1875,7 +1830,6 @@ struct PickyAgentClientRouterTests {
 
     @Test func sendAwaitingErrorIgnoresErrorEventsForUnrelatedCommandIds() async throws {
         let primary = StubAgentClient(id: "primary")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-router-\(UUID().uuidString)", isDirectory: true)
         let pool = StubChildDaemonSpawner()
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: pool)
         await router.connect()

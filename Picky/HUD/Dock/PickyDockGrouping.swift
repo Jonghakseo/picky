@@ -76,8 +76,6 @@ struct PickyDockProjection: Equatable {
     var items: [PickyDockRenderItem]
     var slots: [PickyDockSlot]
 
-    static let empty = PickyDockProjection(items: [], slots: [])
-
     /// Visible session rows in rendered order. `⌘1`…`⌘9` map onto this list,
     /// so members of a collapsed group take no number.
     var shortcutSessionIDs: [String] { slots.compactMap(\.sessionID) }

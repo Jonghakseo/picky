@@ -49,8 +49,6 @@ final class PickyMeetingHandoffWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    var isPresented: Bool { window != nil }
-
     /// Shows the confirmation, replacing one that is already open. `onConfirm` runs once, after the window closed. With no `anchor`
     /// (the card is not on screen) the window opens in the middle of the main screen.
     func present(

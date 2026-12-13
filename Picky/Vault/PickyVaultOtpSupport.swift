@@ -82,12 +82,6 @@ enum PickyVaultOtpInput {
         return (.failure(.clipboardEmpty), nil)
     }
 
-    /// True when the clipboard has something to read, so "Paste" can say there is nothing before it is pressed.
-    static func pasteboardHasContent(_ pasteboard: NSPasteboard) -> Bool {
-        if pasteboard.canReadObject(forClasses: [NSImage.self], options: nil) { return true }
-        return pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-    }
-
     private nonisolated static func issue(_ error: PickyQRReadError) -> PickyVaultOtpIssue {
         switch error {
         case .noQR: .noQR

@@ -288,7 +288,7 @@ struct PickyHubStatisticsStoreTests {
 
     private func waitUntil(timeoutMs: Int, _ condition: @escaping @MainActor () -> Bool) async throws {
         try await withPickyTestTimeout("statistics command sent", timeout: .milliseconds(timeoutMs)) {
-            while !(await condition()) {
+            while !condition() {
                 try await Task.sleep(for: .milliseconds(5))
             }
         }

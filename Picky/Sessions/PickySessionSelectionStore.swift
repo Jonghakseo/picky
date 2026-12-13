@@ -44,12 +44,6 @@ extension PickySessionSelectionStoring {
     /// Test/legacy stores that do not track revisions retain the previous
     /// compare-by-session behavior. Production overrides this with a counter.
     var screenContextTargetRevision: UInt64 { 0 }
-
-    /// Default fallback so legacy call sites (`store.screenContextTargetSessionID = id`)
-    /// keep the one-shot semantics they always had.
-    func setScreenContextTarget(sessionID: String?) {
-        setScreenContextTarget(sessionID: sessionID, sticky: false)
-    }
 }
 
 /// Optional presentation metadata for the transient armed target. Routing

@@ -236,13 +236,6 @@ enum PickyDeviceControlWindowPicker {
         }
     }
 
-    /// Whether a `window` filter names this window: its id, a fragment of its title, or its accessibility title.
-    static func matches(_ filter: String?, windowID: Int, title: String) -> Bool {
-        guard let filter = filter?.trimmingCharacters(in: .whitespacesAndNewlines), !filter.isEmpty else { return true }
-        return String(windowID) == filter || title.range(of: filter, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-            || isAccessibilityTitle(filter, of: title)
-    }
-
     /// Whether `text` is the window's title as accessibility and Picky's captured context give it: the engine's title,
     /// alone or followed by a suffix such as " - Chrome - Alex (orbitlab.example)".
     static func isAccessibilityTitle(_ text: String, of title: String) -> Bool {

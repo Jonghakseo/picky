@@ -245,10 +245,6 @@ final class PickyProjectionEventFixtures {
         "{\"type\":\"messagesImport\",\"messages\":\(encode(messages))}"
     }
 
-    static func messageReplaceMutation(messageID: String, message: PickySessionMessage) -> String {
-        "{\"type\":\"messageReplace\",\"messageId\":\(encodeString(messageID)),\"message\":\(encode(message))}"
-    }
-
     static func messageRemoveMutation(messageID: String) -> String {
         "{\"type\":\"messageRemove\",\"messageId\":\(encodeString(messageID))}"
     }

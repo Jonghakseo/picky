@@ -45,30 +45,6 @@ enum PickySlashCommandAutocompletePolicy {
         "/\(command.name) "
     }
 
-    static func completedText(
-        in text: String,
-        cursorLocation: Int?,
-        command: PickySlashCommand
-    ) -> (text: String, cursorLocation: Int) {
-        let remainder: String
-        if let cursorLocation,
-           let remainderStart = stringIndex(in: text, utf16Offset: cursorLocation) {
-            remainder = String(text[remainderStart...])
-        } else {
-            remainder = ""
-        }
-        if let firstCharacter = remainder.first, firstCharacter.isWhitespace {
-            // Keep the existing whitespace to avoid a double space, but place the
-            // cursor after it so the accepted command reads "/name " with the caret
-            // ready to type arguments.
-            let namePart = "/\(command.name)"
-            let whitespaceLength = String(firstCharacter).utf16.count
-            return (namePart + remainder, namePart.utf16.count + whitespaceLength)
-        }
-        let prefix = completionText(for: command)
-        return (prefix + remainder, prefix.utf16.count)
-    }
-
     static func clampedSelectionIndex(_ index: Int, suggestionCount: Int) -> Int {
         guard suggestionCount > 0 else { return 0 }
         return min(max(index, 0), suggestionCount - 1)

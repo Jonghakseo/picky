@@ -409,11 +409,6 @@ final class PickyMeetingStore: ObservableObject {
         try Self.requireMeeting(try await perform(.continueVirtualMeeting(meetingID, mode: mode)))
     }
 
-    @discardableResult
-    func listPersonas() async throws -> [PickyMeetingPersona] {
-        try Self.requirePersonas(try await perform(.listMeetingPersonas()))
-    }
-
     /// Adds a persona, or with `personaID` changes one. Answers every persona.
     @discardableResult
     func savePersona(_ persona: PickyMeetingPersonaInput, personaID: String? = nil) async throws -> [PickyMeetingPersona] {
@@ -558,10 +553,6 @@ final class PickyMeetingStore: ObservableObject {
 
     // MARK: - Actions
 
-    func actions(_ meetingID: String) async throws -> [PickyMeetingAction] {
-        try await perform(.listMeetingActions(meetingID)).actions ?? []
-    }
-
     // The Host answers an action edit with the meeting's actions, not the meeting (`meeting-service.ts`, the CLI prints them).
     @discardableResult
     func setActionDone(_ meetingID: String, number: Int, done: Bool) async throws -> [PickyMeetingAction] {
@@ -594,11 +585,6 @@ final class PickyMeetingStore: ObservableObject {
     }
 
     // MARK: - Settings
-
-    func loadSettings() async throws -> PickyMeetingSettings {
-        guard let settings = try await perform(.getMeetingSettings()).settings else { throw PickyMeetingCommandError.malformedResult }
-        return settings
-    }
 
     /// Changes the final transcription. The picker shows the choice at once; a refusal puts the old one back and sets
     /// `settingsChangeFailed`.

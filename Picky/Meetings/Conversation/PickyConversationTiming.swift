@@ -177,8 +177,6 @@ nonisolated struct PickyConversationRecordingClock: Equatable, Sendable {
         timeline = PickyMeetingCaptureTimeline(origin: origin)
     }
 
-    var isPaused: Bool { timeline.isPaused }
-
     mutating func pause(at time: TimeInterval) { timeline.pause(at: time) }
     mutating func resume(at time: TimeInterval) { timeline.resume(at: time) }
     mutating func end(at time: TimeInterval) { if endedAt == nil { endedAt = time } }

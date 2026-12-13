@@ -59,7 +59,7 @@ struct PickyMeetingMaterialsPresentationTests {
     }
 
     @Test func theLineUnderTheTitleSaysWhereItIsFromAndWhenItWasRead() throws {
-        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
             let sameDay = readAt.addingTimeInterval(3_600)
             func meta(_ material: PickyMeetingMaterial, now: Date) -> String { Presentation.meta(material, now: now, calendar: calendar, locale: korean) }
             #expect(meta(link("https://www.notion.so/a"), now: sameDay) == "Notion · 메모의 링크 · 오전 10:42에 읽음")
@@ -92,7 +92,7 @@ struct PickyMeetingMaterialsPresentationTests {
     }
 
     @Test func theFoldedRowCountsTheMaterialsAndTheOnesThatCouldNotBeRead() throws {
-        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
             let materials = [link("https://a.example.com", id: "a"), link("https://b.example.com", state: .failed, failure: .noAccess, id: "b"), text()]
             #expect(Presentation.documentsPreview(context: "마야: PM", memo: nil, materials: materials) == "마야: PM · 자료 3개")
             #expect(Presentation.documentsPreview(context: nil, memo: nil, materials: materials) == "자료 3개")

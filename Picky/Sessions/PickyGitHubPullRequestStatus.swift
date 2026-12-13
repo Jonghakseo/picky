@@ -117,23 +117,6 @@ struct PickyGitHubPullRequestStatus: Equatable {
         return result
     }
 
-    static func prefetchIfNeeded(
-        cwd: String?,
-        repositoryURL: URL?,
-        branch: String?,
-        artifactURLs: [URL]
-    ) {
-        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
-        guard let queries = PickyGitRepositoryStatusHostSource.shared.queries else { return }
-        guard let key = cacheKey(cwd: cwd, repositoryURL: repositoryURL, branch: branch) else { return }
-        guard claimPrefetchSlot(for: key) else { return }
-
-        Task {
-            _ = await load(cwd: cwd, repositoryURL: repositoryURL, branch: branch, artifactURLs: artifactURLs, queries: queries)
-            releasePrefetchSlot(for: key)
-        }
-    }
-
     /// Prefetch the PR by first resolving the current repository and branch from `cwd`.
     /// Used by the session list so that a never-visited session can paint the PR badge
     /// from cache on the very first HUD render after the session loads.
@@ -167,13 +150,6 @@ struct PickyGitHubPullRequestStatus: Equatable {
             )
             releasePrefetchSlot(for: key)
         }
-    }
-
-    static func invalidateCache(cwd: String?, repositoryURL: URL?, branch: String?) {
-        guard let key = cacheKey(cwd: cwd, repositoryURL: repositoryURL, branch: branch) else { return }
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        cache.removeValue(forKey: key)
     }
 
     private static func updateCache(_ status: PickyGitHubPullRequestStatus?, for key: String?) {

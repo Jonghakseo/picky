@@ -84,10 +84,6 @@ struct PickySessionCard: Equatable, Identifiable {
         Self.compactCwd(cwd)
     }
 
-    var toolCount: Int { tools.count }
-
-    var isTerminal: Bool { status.isTerminal }
-
     var linkBadgeArtifacts: [PickyArtifact] {
         artifacts.filter(\.isHUDLinkBadge)
     }
@@ -162,29 +158,6 @@ struct PickySessionCard: Equatable, Identifiable {
         status == .running && lastSummary.localizedCaseInsensitiveContains("compacting")
     }
 
-    func elapsedDescription(now: Date = Date()) -> String {
-        Self.formatElapsed(seconds: max(0, Int(now.timeIntervalSince(createdAt))))
-    }
-
-    func elapsedSinceUpdate(now: Date = Date()) -> String {
-        Self.formatElapsed(seconds: max(0, Int(now.timeIntervalSince(updatedAt))))
-    }
-
-    func elapsedSinceLastRequest(now: Date = Date()) -> String {
-        // Fall back to updatedAt when we never observed an explicit request timestamp
-        // (resumed sessions reconstructed purely from logs); never to createdAt, which
-        // would mis-stamp follow-ups on long-running sessions as hours-old.
-        let reference = lastRequestAt ?? updatedAt
-        return Self.formatElapsed(seconds: max(0, Int(now.timeIntervalSince(reference))))
-    }
-
-    private static func formatElapsed(seconds: Int) -> String {
-        if seconds < 60 { return "<1m" }
-        let minutes = seconds / 60
-        if minutes < 60 { return "\(minutes)m" }
-        return "\(minutes / 60)h \(minutes % 60)m"
-    }
-
     private static func compactCwd(_ cwd: String?) -> String? {
         let trimmed = cwd?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !trimmed.isEmpty else { return nil }
@@ -230,7 +203,7 @@ extension PickySessionCard {
         self.logPreview = session.logs.reversed().first(where: { Self.isDisplayableLogPreview($0) }) ?? session.tools.last?.preview ?? ""
         self.lastRequestText = session.lastRequest?.text
         // The daemon's request record carries no wall-clock timestamp, so leave nil for
-        // resumed sessions and let elapsedSinceLastRequest() fall back to updatedAt.
+        // resumed sessions.
         self.lastRequestAt = nil
         self.tools = session.tools
         self.todoState = session.todoState

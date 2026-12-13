@@ -179,6 +179,21 @@ describe("picky device", () => {
     expect(requests[0]?.steps).toEqual([{ op: "snapshot", app: "com.apple.TextEdit", window: "Untitled", query: "Save", max: 120 }]);
   });
 
+  it("asks for row frames with --frames, and a screenshot prints where it saved the window", async () => {
+    const saved = "/var/folders/T/PickyDeviceScreenshots/window-1.png";
+    const shot: DeviceControlRunResult = { status: "completed", steps: [{ ...step, op: "screenshot", effect: "observed", detail: "Saved window 1 as a 640×480 image.", imagePath: saved }] };
+    const requests = await connectApp(() => shot);
+
+    const frames = await runCli(["device", "snapshot", "--app", "com.openai.codex", "--frames"]);
+    expect(frames.code, frames.stderr).toBe(0);
+    expect(requests[0]?.steps).toEqual([{ op: "snapshot", app: "com.openai.codex", frames: true }]);
+
+    const result = await runCli(["device", "screenshot", "--app", "com.openai.codex", "--window", "Settings"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(requests[1]?.steps).toEqual([{ op: "screenshot", app: "com.openai.codex", window: "Settings" }]);
+    expect(result.stdout.split("\n")[0]).toBe(`0\tscreenshot\tobserved\tSaved window 1 as a 640×480 image.\timage=${saved}`);
+  });
+
   it("exits 64 without contacting the app when the request is not valid", async () => {
     const requests = await connectApp(() => completed);
     const cases: Array<[string, string[]]> = [

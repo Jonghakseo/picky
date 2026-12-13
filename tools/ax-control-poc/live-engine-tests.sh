@@ -132,7 +132,7 @@ rm -f "$reports"-*.json
 # The engine process as the app starts it, and the executor operating the fixture in the background.
 background_log="$work/fixture-live-$label.log"
 if open_fixture "$background_log" -g && start_engine; then
-  run_tests background "$background_log" theEngineProcessStartsOnDemandAndStopsClean operatesTheFixtureAppInTheBackgroundThroughARealDaemon -- TEST_RUNNER_PICKY_LIVE_CUA_DRIVER="$engine"
+  run_tests background "$background_log" theEngineProcessStartsOnDemandAndStopsClean operatesTheFixtureAppInTheBackgroundThroughARealDaemon clicksTheFixtureByPositionAndSavesAPictureThroughARealDaemon -- TEST_RUNNER_PICKY_LIVE_CUA_DRIVER="$engine"
   echo "[$label] fixture after the background run: $(tail -1 "$background_log")"
 else
   overall=1

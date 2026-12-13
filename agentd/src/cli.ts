@@ -6,7 +6,7 @@ import { loadCliConnection, PickyCliDaemonNotRunningError } from "./cli/connecti
 import { readCliCallerContext } from "./cli/caller-context.js";
 import { awaitTerminalAfterAck, matchExternalEntryAck, matchMainReplyForContext, printAck, printWaitResult, type ExternalEntryAck } from "./cli/external-entry.js";
 import { parsePickleNotifyChannel, PickyCliExitError, resolveCwdOption, runPickleCreate, type PickleCreateOptions } from "./cli/pickle-create-cli.js";
-import { DEVICE_EXIT, DeviceControlInputError, executeDeviceRun, executeDeviceStatus, loadDeviceRunInput, snapshotRunInput } from "./cli/device-control-cli.js";
+import { DEVICE_EXIT, DeviceControlInputError, executeDeviceRun, executeDeviceStatus, loadDeviceRunInput, screenshotRunInput, snapshotRunInput } from "./cli/device-control-cli.js";
 import { buildFeedbackCommand, FEEDBACK_DIAGNOSTICS_OPTIONS, FeedbackInputError } from "./cli/feedback-cli.js";
 import { CHROME_COMMANDS, ChromeCommandError, chromeErrorExitCode, executeChromeCommand, PICKY_CHROME_COMMANDS } from "./cli/chrome-cli.js";
 import { sendCommand, sendCommandAndWaitForReply, PickyCliConnectionError, PickyCliServerError, PickyCliTimeoutError } from "./cli/ws-client.js";
@@ -211,7 +211,7 @@ Exit codes:
   64  the command line itself is invalid
   77  not available inside a Picky Task
 
-\`picky device run\` and \`picky device snapshot\` use their own exit codes:
+\`picky device run\`, \`picky device snapshot\`, and \`picky device screenshot\` use their own exit codes:
   0   completed
   1   stopped (a step did not do what was asked, or the run could not go on)
   2   refused (declined, blocked, turned off, or the Picky app is unavailable)
@@ -827,7 +827,7 @@ The request body is JSON: { "steps": [ ... ], "limits": { "maxDurationMs": 60000
   { "steps": [ { "op": "snapshot", "app": "com.apple.TextEdit" },
                { "op": "click", "target": { "app": "com.apple.TextEdit", "role": "button", "name": "Save" } } ] }
 Steps (at most 32), with their fields (? is optional; unknown fields are rejected). Only confirm asks the user:
-  snapshot  app, window?, query?, max?
+  snapshot  app, window?, query?, max?, frames? (true adds each row's place in the window: @x,y wxh in points)
   read      target
   wait_for  target, gone?, value?, timeoutMs?
   expect    target, value?, checked?
@@ -839,6 +839,11 @@ Steps (at most 32), with their fields (? is optional; unknown fields are rejecte
   open      app (launch it)
   confirm   label
   scroll    target (the area to scroll) or app and window?, direction (up | down | left | right), amount?
+  pointer   target (its center, or x and y from its top-left) or app, window?, x, y (points from the window's top-left),
+            gesture? (click | double_click | right_click | hover)
+  screenshot app, window? (saves the window as an image; the step prints image=<path>, one pixel per window point)
+pointer and screenshot are the fallback for what accessibility cannot reach: use pointer only after a click on the
+element did nothing or the element is missing from the snapshot, and screenshot to see what the snapshot cannot show.
 A target is a ref copied from a snapshot ({ "ref": "w<window>:s<snapshot>:<row>" }) or
 { "app", "window"?, "role"?, "name"?, "nameContains"?, "id"?, "index"? }. A row with no name of its own is named by the text
 inside it, so target it with nameContains. To open a list item, click it and then send key enter; use "action": "open" only if that does not work.
@@ -861,9 +866,20 @@ device
   .option("--window <title-or-id>", "Part of the window title, or the window id a snapshot's first line shows (a title can change; the id does not)")
   .option("--query <text>", "Keep only the rows that match this text (prefer it: the output is shorter and carries less of the user's screen text)")
   .option("--max <rows>", "Show at most this many rows (default 80)")
+  .option("--frames", "Also show where each row is in the window (@x,y wxh, points from the window's top-left), for a pointer step")
   .option("--json", "Print the run result as JSON instead of one line per step")
-  .action((options: { app: string; window?: string; query?: string; max?: string; json?: boolean }) => runDeviceCommand(async () => {
+  .action((options: { app: string; window?: string; query?: string; max?: string; frames?: boolean; json?: boolean }) => runDeviceCommand(async () => {
     await executeDeviceRun(snapshotRunInput(options), options.json);
+  }));
+
+device
+  .command("screenshot")
+  .description("Save a picture of one window of an app, to see what the snapshot cannot show (a popup missing from accessibility). Prints image=<path>; one pixel is one window point, the space pointer x and y use.")
+  .requiredOption("--app <bundle-id>", "Bundle id of the app, for example com.apple.TextEdit")
+  .option("--window <title-or-id>", "Part of the window title, or the window id a snapshot's first line shows")
+  .option("--json", "Print the run result as JSON instead of one line per step")
+  .action((options: { app: string; window?: string; json?: boolean }) => runDeviceCommand(async () => {
+    await executeDeviceRun(screenshotRunInput(options), options.json);
   }));
 
 device

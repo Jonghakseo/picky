@@ -76,12 +76,19 @@ struct PickyDeviceControlExecutorTests {
                 var listed: [JSONValue] = [windowRecord(windowID, title: "Fixture window", zIndex: 2)]
                 if hasSecondWindow { listed.append(windowRecord(secondWindowID, title: "Second window", zIndex: 1)) }
                 return ok(["windows": .array(listed)])
+            case "get_window_state" where arguments["include_accessibility_tree"] == .bool(false):
+                return capture(arguments)
             case "get_window_state":
                 snapshotCounter += 1
                 return ok([
                     "snapshot_id": .string(snapshotID), "window_title": .string("Fixture window"), "truncated": .bool(false),
                     "elements": .array(elements), "tree_markdown": .string(treeMarkdown),
                 ])
+            case "click" where arguments["x"] != nil:
+                return pixelClick(arguments)
+            case "move_cursor":
+                hovered = arguments["x"].flatMap(\.doubleValue).map { CGPoint(x: $0, y: arguments["y"]?.doubleValue ?? -1) }
+                return ok([:])
             case "click":
                 return press(arguments)
             case "set_value":
@@ -116,7 +123,7 @@ struct PickyDeviceControlExecutorTests {
             .object([
                 "window_id": .number(Double(id)), "pid": .number(Double(pid ?? self.pid)), "title": .string(title),
                 "is_on_screen": .bool(true), "layer": .number(0), "z_index": .number(Double(zIndex)),
-                "bounds": .object(["x": .number(40), "y": .number(80), "width": .number(360), "height": .number(200)]),
+                "bounds": .object(["x": .number(40), "y": .number(80), "width": .number(Double(windowSize.width)), "height": .number(Double(windowSize.height))]),
             ])
         }
 
@@ -131,6 +138,49 @@ struct PickyDeviceControlExecutorTests {
         }
 
         private var snapshotID: String { String(format: "s%08x", snapshotCounter) }
+
+        // MARK: Pixels, as the engine keeps them for one session's latest window picture
+
+        /// The window's frame as `list_windows` and the tree give it; `windowMovedTo` changes only what pictures report.
+        let windowFrame = CGRect(x: 40, y: 80, width: 360, height: 200)
+        var capturedWindowSize: CGSize?
+        /// The user resized the window: the window list, the tree, and pictures all report this size.
+        var windowSizeOverride: CGSize?
+        private var windowSize: CGSize { windowSizeOverride ?? windowFrame.size }
+        /// The picture has no pixels: the engine could not capture the window.
+        var captureUnavailable = false
+        private var captureScale: CGFloat = 2
+        private var captureCounter = 0
+        private(set) var pixelClicks: [(x: Double, y: Double, count: Int, button: String?, captureID: String?)] = []
+        private(set) var hovered: CGPoint?
+
+        /// Without a size asked for, the picture is at the display's backing scale (2), as on a Retina display.
+        private func capture(_ arguments: [String: JSONValue]) -> PickyCuaToolResult {
+            guard !captureUnavailable else { return ok(["snapshot_id": .string(snapshotID)]) }
+            let size = capturedWindowSize ?? windowSize
+            captureScale = arguments["max_image_dimension"]?.doubleValue.map { CGFloat($0) / max(size.width, size.height) } ?? 2
+            captureCounter += 1
+            var answer: [String: JSONValue] = [
+                "snapshot_id": .string(snapshotID), "capture_id": .string("capture_\(captureCounter)"),
+                "screenshot_width": .number(Double(size.width * captureScale)), "screenshot_height": .number(Double(size.height * captureScale)),
+                "window_bounds": .object(["x": .number(40), "y": .number(80), "width": .number(Double(size.width)), "height": .number(Double(size.height))]),
+            ]
+            if case .string(let path)? = arguments["screenshot_out_file"] {
+                FileManager.default.createFile(atPath: path, contents: Data("png".utf8))
+                answer["screenshot_file_path"] = .string(path)
+            }
+            return ok(answer)
+        }
+
+        /// A left click on the Increment button's pixels bumps the counter, like a press.
+        private func pixelClick(_ arguments: [String: JSONValue]) -> PickyCuaToolResult {
+            let x = arguments["x"]?.doubleValue ?? -1, y = arguments["y"]?.doubleValue ?? -1
+            let count = arguments["count"]?.intValue ?? 1
+            pixelClicks.append((x, y, count, arguments["button"]?.stringValue, arguments["capture_id"]?.stringValue))
+            let point = CGPoint(x: windowFrame.minX + x / captureScale, y: windowFrame.minY + y / captureScale)
+            if arguments["button"] == nil, CGRect(x: 51, y: 100, width: 83, height: 22).contains(point) { counter += count }
+            return ok(["effect": .string("unverifiable")])
+        }
 
         /// The row a token names, or nil when it is malformed or from an older read.
         private func tokenRow(_ arguments: [String: JSONValue]) -> Int? {
@@ -161,7 +211,7 @@ struct PickyDeviceControlExecutorTests {
 
         private var elements: [JSONValue] {
             var rows: [JSONValue] = [
-                element(0, "AXWindow", label: "Fixture window", frame: [40, 80, 360, 200]),
+                element(0, "AXWindow", label: "Fixture window", frame: [40, 80, Double(windowSize.width), Double(windowSize.height)]),
                 element(1, "AXButton", label: "Increment", frame: [51, 100, 83, 22]),
                 element(2, "AXTextField", label: "Name", value: name, frame: [51, 130, 300, 23]),
                 element(3, "AXCheckBox", label: "Agree", value: agree ? "1" : "0", frame: [51, 160, 62, 18]),
@@ -323,6 +373,8 @@ struct PickyDeviceControlExecutorTests {
         var engineAvailable = true
         var guideActive = false
         let settingsBox = SettingsBox()
+        /// Where this harness's `screenshot` steps save pictures.
+        let screenshotDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("picky-device-tests-\(UUID().uuidString)", isDirectory: true)
         /// Changing it mid-test reaches an executor already made, like the user editing Settings between runs.
         var userSettings: PickyDeviceControlUserSettings {
             get { settingsBox.value }
@@ -335,7 +387,7 @@ struct PickyDeviceControlExecutorTests {
             return PickyDeviceControlExecutor(
                 engine: world, approver: approver, presenter: presenter, intervention: intervention,
                 consentWatcher: consentWatcher,
-                configuration: .init(pickyBundleID: "com.example.picky"),
+                configuration: .init(pickyBundleID: "com.example.picky", screenshotDirectory: screenshotDirectory),
                 isAccessibilityTrusted: { [trusted] in trusted },
                 isEngineAvailable: { [engineAvailable] in engineAvailable },
                 isGuideActive: { [guideActive] in guideActive },

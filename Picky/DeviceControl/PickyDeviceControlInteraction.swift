@@ -161,8 +161,8 @@ enum PickyDeviceControlFrontRestorePolicy {
     /// `open` is excluded on purpose: its purpose is to bring something up.
     static func restores(op: PickyDeviceControlOp) -> Bool {
         switch op {
-        case .click, .set, .type, .key, .menu, .scroll: true
-        case .open, .snapshot, .read, .waitFor, .expect, .confirm, .authorize, .indicate, .consentWatch: false
+        case .click, .set, .type, .key, .menu, .scroll, .pointer: true
+        case .open, .snapshot, .read, .waitFor, .expect, .confirm, .authorize, .indicate, .consentWatch, .screenshot: false
         }
     }
 

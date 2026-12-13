@@ -170,7 +170,8 @@ enum PickyDeviceControlSnapshotRenderer {
 
     /// A header that names the window, then one line per row: `w123:s00000001:4 button "Save" value="x" [checked]`.
     /// The header always shows, whatever the query: `window 123 "Title"`. A title can change, so the id is how a
-    /// caller names the same window again (`"window": "123"`).
+    /// caller names the same window again (`"window": "123"`). With `framesIn` (the window's frame), the header adds the
+    /// window's size and each row its frame from the window's top-left (`@x,y wxh`, points), the space `pointer` uses.
     /// Rows with neither a name nor a value are skipped unless they are controls the model can act on.
     static func render(
         windowID: Int,
@@ -180,8 +181,10 @@ enum PickyDeviceControlSnapshotRenderer {
         query: String?,
         max: Int?,
         truncated: Bool,
-        textRows: [PickyDeviceControlElement] = []
+        textRows: [PickyDeviceControlElement] = [],
+        framesIn window: CGRect? = nil
     ) -> String {
+        let frameOrigin = window?.origin
         let limit = Swift.max(1, max ?? defaultMax)
         var lines: [String] = []
         let needle = query?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -194,7 +197,7 @@ enum PickyDeviceControlSnapshotRenderer {
         for element in elements where isVisibleRow(element) {
             guard matchesQuery(element) else { continue }
             guard lines.count < limit else { omitted += 1; continue }
-            lines.append(line(windowID: windowID, snapshotID: snapshotID, element: element))
+            lines.append(line(windowID: windowID, snapshotID: snapshotID, element: element, frameOrigin: frameOrigin))
         }
         // Text the engine does not number: shown for reading, with no ref because nothing can act on it.
         // A text a numbered row holds is shown on that row instead.
@@ -208,6 +211,7 @@ enum PickyDeviceControlSnapshotRenderer {
         if lines.isEmpty { lines.append("(no matching rows)") }
         var header = "window \(windowID)"
         if let title, !title.isEmpty { header += " \"\(clip(title))\"" }
+        if let window { header += " \(Int(window.width.rounded()))x\(Int(window.height.rounded()))" }
         lines.insert(header, at: 0)
         return lines.joined(separator: "\n")
     }
@@ -223,7 +227,8 @@ enum PickyDeviceControlSnapshotRenderer {
         return element.matchName != nil || element.value != nil || !element.actions.isEmpty
     }
 
-    private static func line(windowID: Int, snapshotID: String, element: PickyDeviceControlElement) -> String {
+    /// With `frameOrigin` (the window's top-left), a row also shows its frame from there: `@x,y wxh`.
+    private static func line(windowID: Int, snapshotID: String, element: PickyDeviceControlElement, frameOrigin: CGPoint?) -> String {
         var parts = ["\(ref(windowID: windowID, snapshotID: snapshotID, row: element.row)) \(element.role.rawValue)"]
         if let name = element.matchName { parts.append("\"\(clip(name))\"") }
         // A row with a name of its own keeps it; the texts inside it follow. An unnamed row shows them as its name.
@@ -239,6 +244,7 @@ enum PickyDeviceControlSnapshotRenderer {
             parts.append(isChecked ? "[checked]" : "[unchecked]")
         }
         if !element.isEnabled { parts.append("[disabled]") }
+        if let frameOrigin, let frame = PickyDeviceControlPointer.frameText(element.frame, windowOrigin: frameOrigin) { parts.append(frame) }
         return parts.joined(separator: " ")
     }
 

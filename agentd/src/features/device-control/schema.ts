@@ -45,6 +45,10 @@ export const DeviceControlTargetSchema = z.union([
 
 const ClickActionSchema = z.enum(["press", "open", "confirm", "show_menu"]);
 const ScrollDirectionSchema = z.enum(["up", "down", "left", "right"]);
+/** What a `pointer` step does at its point. `hover` moves only Picky's own cursor there (the user's pointer stays). */
+export const DeviceControlPointerGestureSchema = z.enum(["click", "double_click", "right_click", "hover"]);
+/** A `pointer` coordinate: points from the top-left of the window, or of the target element when there is one. */
+const PointerCoordinate = z.number().finite().min(0).max(100_000);
 /** At most this many files in one upload step. */
 export const DEVICE_CONTROL_MAX_UPLOAD_FILES = 10;
 /** A page title an `indicate` step carries; the sender cuts a longer one and says so (`titleCut`). */
@@ -52,7 +56,8 @@ export const DEVICE_CONTROL_MAX_TITLE_LENGTH = 1_000;
 const AbsolutePath = nonEmpty.refine((path) => path.startsWith("/"), "files must be absolute paths");
 
 export const DeviceControlStepSchema = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("snapshot"), app: nonEmpty, window: nonEmpty.optional(), query: nonEmpty.optional(), max: z.number().int().positive().optional() }).strict(),
+  // `frames`: each row also shows where it is in the window (`@x,y wxh`, points from the window's top-left), for `pointer`.
+  z.object({ op: z.literal("snapshot"), app: nonEmpty, window: nonEmpty.optional(), query: nonEmpty.optional(), max: z.number().int().positive().optional(), frames: z.boolean().optional() }).strict(),
   z.object({ op: z.literal("read"), target: DeviceControlTargetSchema }).strict(),
   z.object({ op: z.literal("wait_for"), target: DeviceControlTargetSchema, gone: z.boolean().optional(), value: z.string().optional(), timeoutMs: TimeoutMs.optional() }).strict(),
   z.object({ op: z.literal("expect"), target: DeviceControlTargetSchema, value: z.string().optional(), checked: z.boolean().optional() }).strict(),
@@ -80,6 +85,16 @@ export const DeviceControlStepSchema = z.discriminatedUnion("op", [
   // A target scrolls the area it is in; without one, the window scrolls by pages. amount is wheel steps.
   z.object({ op: z.literal("scroll"), target: DeviceControlTargetSchema.optional(), app: nonEmpty.optional(), window: nonEmpty.optional(), direction: ScrollDirectionSchema, amount: z.number().int().min(1).max(20).optional() }).strict()
     .refine((step) => step.target !== undefined || step.app !== undefined, "scroll needs a target or an app"),
+  // The fallback for what accessibility cannot reach (a popup missing from the tree, a control that ignores a click):
+  // a mouse event at a position. With a target, the element's center, or x and y from its top-left; with an app, x and y
+  // from the window's top-left. Sent in the background like every other input.
+  z.object({ op: z.literal("pointer"), target: DeviceControlTargetSchema.optional(), app: nonEmpty.optional(), window: nonEmpty.optional(), x: PointerCoordinate.optional(), y: PointerCoordinate.optional(), gesture: DeviceControlPointerGestureSchema.optional() }).strict()
+    .refine((step) => (step.target === undefined) !== (step.app === undefined), "pointer needs a target or an app, not both")
+    .refine((step) => step.window === undefined || step.app !== undefined, "pointer takes window only with app")
+    .refine((step) => (step.x === undefined) === (step.y === undefined), "pointer needs both x and y, or neither")
+    .refine((step) => step.target !== undefined || step.x !== undefined, "pointer with an app needs x and y"),
+  // Saves a picture of the window to a file the step names (`imagePath`); one image pixel is one window point.
+  z.object({ op: z.literal("screenshot"), app: nonEmpty, window: nonEmpty.optional() }).strict(),
 ]);
 
 const StepsSchema = z.array(DeviceControlStepSchema).min(1).max(DEVICE_CONTROL_MAX_STEPS);
@@ -154,6 +169,8 @@ export const DeviceControlStepResultSchema = z.object({
   snapshot: z.string().optional(),
   /** The value a `read` step returned. */
   value: z.string().optional(),
+  /** The image file a `screenshot` step saved. */
+  imagePath: z.string().optional(),
 });
 export type DeviceControlStepResult = z.infer<typeof DeviceControlStepResultSchema>;
 

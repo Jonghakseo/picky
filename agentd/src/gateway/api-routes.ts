@@ -13,6 +13,9 @@ import type { GatewayCore } from "./core.js";
 import { REMOTE_LIMITS } from "../remote/constants.js";
 import {
   RemotePairRequestSchema,
+  RemotePairTicketSchema,
+  type RemotePairPendingResponse,
+  type RemotePairWaitResponse,
   RemotePushPreferencesSchema,
   RemotePushSubscriptionSchema,
   type RemoteDictationResponse,
@@ -32,7 +35,9 @@ import {
   sendNotModified,
 } from "./http/responses.js";
 import { checkSameOrigin, deviceCookie, deviceTokenOf, clearedDeviceCookie, isLocalHost, isLoopbackPeer, requestHostOf, type RequestFacts } from "./http/request-context.js";
-import { browserNameOf } from "./local-open.js";
+import { browserNameOf, browserSummaryOf } from "./local-open.js";
+import { pairingTrust } from "./ingress.js";
+import { PAIRING_APPROVAL_FEATURE, PAIRING_APPROVAL_WAIT_HOLD_MS, type PairingIngress } from "./pairing-approval.js";
 import { describeFile, PREVIEW_CONTENT_TYPES, sniffImageMime, MAX_PREVIEW_IMAGE_BYTES } from "./file-service.js";
 import { isAllowedPushEndpoint } from "./push/sender.js";
 import { UploadRejected, UploadTooLarge } from "./uploads.js";
@@ -103,6 +108,8 @@ export class ApiRouter {
     const routes: Record<string, ApiHandler> = {
       "GET /api/me": (request, response, context) => this.me(request, response, context),
       "POST /api/pair": (request, response, context) => this.pair(request, response, context),
+      "POST /api/pair/wait": (request, response, context) => this.pairWait(request, response, context),
+      "POST /api/pair/cancel": (request, response, context) => this.pairCancel(request, response, context),
       "GET /api/local-open": (request, response, context) => this.localOpen(request, response, context),
       "POST /api/unpair": (request, response, context) => this.unpair(request, response, context),
       "POST /api/uploads": (request, response, context) => this.upload(request, response, context),
@@ -193,6 +200,12 @@ export class ApiRouter {
       sendError(response, remoteError("invalid", "Enter the code shown on the Mac."));
       return;
     }
+    if (!this.core.hub.connected) {
+      // A code lives only while the app shows it, and only the app can confirm the device; with the app gone (a gateway
+      // the background Host runs) the code is not even looked at, so it is neither spent nor guessed at.
+      sendError(response, remoteError("macOffline", "Open Picky on the Mac to connect this device."));
+      return;
+    }
     const check = this.core.pairing.check(parsed.data.code);
     if (!check.ok) {
       // Only a wrong code is a guess. With no code showing (none started, or it
@@ -214,16 +227,111 @@ export class ApiRouter {
       return;
     }
 
-    // A browser on this Mac that typed the code itself is still this Mac's browser.
-    const { device, token } = await this.core.devices.add(parsed.data.deviceName, { local: isLoopbackPeer(request) });
     this.core.lockout.recordSuccess(facts.clientIp);
-    this.core.audit.record({ action: "pair.attempt", ip: facts.clientIp, ok: true, deviceName: device.name });
-    this.core.audit.record({ action: "pair.success", ip: facts.clientIp, deviceId: device.id, deviceName: device.name });
-    this.core.hub.send({ type: "gateway.pairing.ended", reason: "paired", deviceName: device.name });
-    this.core.publishDevices();
+    this.core.audit.record({ action: "pair.attempt", ip: facts.clientIp, ok: true, deviceName: parsed.data.deviceName });
+    await this.pairOrAsk(request, response, facts, parsed.data.deviceName);
+  }
+
+  /** A right code: pair now, or ask the Mac first (docs/remote-pwa-implementation.md 2.3, "Pairing approval"). */
+  private async pairOrAsk(request: IncomingMessage, response: ServerResponse, facts: RequestFacts, deviceName: string): Promise<void> {
+    // A browser on this Mac that typed the code itself is still this Mac's browser.
+    const local = isLoopbackPeer(request);
+    const browser = browserSummaryOf(headerOf(request, "user-agent"));
+    const entrance = this.core.ingress.current();
+    const trust = pairingTrust(request, entrance, this.core.ingress.trustsNetworkPairing());
+    const asks = this.core.hub.supports(PAIRING_APPROVAL_FEATURE);
+    if (asks && !trust.trusted) {
+      // The code is spent; the device waits for Connect on the Mac (docs/remote-pwa-implementation.md 2.3).
+      const ingress: PairingIngress | undefined = local && isLocalHost(requestHostOf(request))
+        ? "local"
+        : entrance === "tailscale" || entrance === "cloudflare" ? entrance : undefined;
+      const { ticket, request: pending } = this.core.pairingApprovals.open({
+        deviceName,
+        local,
+        browser,
+        ...(ingress ? { ingress } : {}),
+        clientIp: facts.clientIp,
+      });
+      const expiresAt = new Date(pending.expiresAtMs).toISOString();
+      this.core.audit.record({
+        action: "pair.approval", result: "pending", requestId: pending.requestId, ip: facts.clientIp,
+        ...(ingress ? { ingress } : {}), browser, deviceName: pending.deviceName,
+      });
+      this.core.hub.send({
+        type: "gateway.pairing.approval",
+        requestId: pending.requestId,
+        deviceName: pending.deviceName,
+        browser,
+        ...(ingress ? { ingress } : {}),
+        clientIp: facts.clientIp,
+        confirmCode: pending.confirmCode,
+        expiresAt,
+      });
+      const body: RemotePairPendingResponse = { paired: false, approval: { ticket, confirmCode: pending.confirmCode, expiresAt } };
+      sendJson(response, 202, body);
+      return;
+    }
+    // An app that cannot ask (one from before the approval) pairs as before; so does a trusted network the user chose.
+    const via = asks ? "trustedNetwork" : "notAsked";
+    const ingress = trust.trusted ? trust.via : undefined;
+    const { device, token } = await this.addPairedDevice(deviceName, local, facts, { via, browser, ...(ingress ? { ingress } : {}) });
     sendJson(response, 200, { paired: true, device: { id: device.id, name: device.name } }, {
       "Set-Cookie": deviceCookie(token, facts.secure),
     });
+  }
+
+  /** The device a pairing code made, now that nothing stands between it and the phone. */
+  private async addPairedDevice(
+    name: string,
+    local: boolean,
+    facts: RequestFacts,
+    how: { via: "macApproval" | "trustedNetwork" | "notAsked"; browser: string; ingress?: string },
+  ): Promise<{ device: DeviceRecord; token: string }> {
+    const { device, token } = await this.core.devices.add(name, { local });
+    this.core.audit.record({ action: "pair.success", ip: facts.clientIp, deviceId: device.id, deviceName: device.name, ...how });
+    this.core.hub.send({ type: "gateway.pairing.ended", reason: "paired", deviceName: device.name });
+    this.core.publishDevices();
+    return { device, token };
+  }
+
+  /**
+   * The phone waits here for the Mac's answer with the ticket from `/api/pair`. Held up to
+   * `PAIRING_APPROVAL_WAIT_HOLD_MS`; Connect on the Mac answers a held wait at once, with the device cookie. An unknown
+   * ticket is not a lockout strike: it is 32 random bytes, and a phone that reloads simply has none.
+   */
+  private async pairWait(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): Promise<void> {
+    const parsed = RemotePairTicketSchema.safeParse(await readJsonBody(request));
+    if (!parsed.success) {
+      sendError(response, remoteError("invalid", "Missing pairing ticket."));
+      return;
+    }
+    const answer = await this.core.pairingApprovals.wait(parsed.data.ticket, PAIRING_APPROVAL_WAIT_HOLD_MS, {
+      isOpen: () => !response.destroyed && !response.writableEnded,
+      onClose: (callback) => response.once("close", callback),
+    });
+    if (response.destroyed) return;
+    if (answer.state === "approved") {
+      const { request: approved } = answer;
+      const { device, token } = await this.addPairedDevice(approved.deviceName, approved.local, facts, {
+        via: "macApproval",
+        browser: approved.browser,
+        ...(approved.ingress ? { ingress: approved.ingress } : {}),
+      });
+      const body: RemotePairWaitResponse = { state: "approved", device: { id: device.id, name: device.name } };
+      sendJson(response, 200, body, { "Set-Cookie": deviceCookie(token, facts.secure), "Cache-Control": "no-store" });
+      return;
+    }
+    const body: RemotePairWaitResponse = answer.state === "pending"
+      ? { state: "pending", confirmCode: answer.confirmCode, expiresAt: new Date(answer.expiresAtMs).toISOString() }
+      : { state: answer.state };
+    sendJson(response, 200, body, { "Cache-Control": "no-store" });
+  }
+
+  /** The phone's Cancel while it waits. Answers the same whether or not the ticket was waiting. */
+  private async pairCancel(request: IncomingMessage, response: ServerResponse, _facts: RequestFacts): Promise<void> {
+    const parsed = RemotePairTicketSchema.safeParse(await readJsonBody(request));
+    if (parsed.success) this.core.pairingApprovals.withdraw(parsed.data.ticket);
+    sendJson(response, 200, { state: "withdrawn" });
   }
 
   /**

@@ -1,0 +1,7 @@
+{
+  "type": "hub.hello",
+  "protocolVersion": 3,
+  "appVersion": "0.61.0",
+  "macName": "piki의 MacBook Pro",
+  "features": ["pairingApproval"]
+}

@@ -629,6 +629,28 @@ export const RemotePairRequestSchema = z.object({
 });
 
 /**
+ * 202 from `POST /api/pair`: the code was right and the Mac is asked to confirm (docs/remote-pwa-implementation.md 2.3,
+ * "Pairing approval"). No cookie yet. `ticket` reaches only `/api/pair/wait` and `/api/pair/cancel`; the phone keeps it in
+ * memory, so a reload starts over. `confirmCode` is the number the Mac shows too.
+ */
+export interface RemotePairPendingResponse {
+  paired: false;
+  approval: { ticket: string; confirmCode: string; expiresAt: string };
+}
+
+/** POST /api/pair/wait, POST /api/pair/cancel */
+export const RemotePairTicketSchema = z.object({ ticket: z.string().min(20).max(100) });
+
+/**
+ * POST /api/pair/wait: held until the request changes or about 25 s pass. `approved` comes with the device cookie, once;
+ * `unknown`: no request has this ticket (collected, ended long ago, or the gateway restarted).
+ */
+export type RemotePairWaitResponse =
+  | { state: "pending"; confirmCode: string; expiresAt: string }
+  | { state: "approved"; device: { id: string; name: string } }
+  | { state: "rejected" | "timedOut" | "cancelled" | "withdrawn" | "unknown" };
+
+/**
  * POST /api/uploads: raw body of an image, a PDF or a text file (the kind is read from the bytes, gateway/uploads.ts),
  * header `X-File-Name` percent-encoded. `mime` is what the gateway found.
  */

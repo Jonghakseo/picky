@@ -78,11 +78,14 @@ export function readRemoteAccessSettings(appSupportDir: string): RemoteAccessSet
 }
 
 /**
- * Only the entrance, for the gateway (which of the forwarding headers it may believe, `gateway/ingress.ts`). Unlike
- * `parseRemoteAccessSettings` nothing is defaulted: `{}` when the file or the field is missing or holds a value this build
- * does not know, and undefined when the file exists but cannot be read or parsed right now (the caller keeps what it had).
+ * What the gateway reads for its network rules (`gateway/ingress.ts`): the entrance, which forwarding headers it may
+ * believe, and `trustedNetworkPairing`, whether a pairing from the user's tailnet or this Mac's own browser may skip the
+ * Mac's confirmation (docs/remote-pwa-plan.md decision 25). Unlike `parseRemoteAccessSettings` nothing is defaulted: `{}`
+ * when the file or the field is missing or holds a value this build does not know, and undefined when the file exists but
+ * cannot be read or parsed right now (the caller keeps the entrance it had, and reads the switch as off).
+ * `trustedNetworkPairing` is present only when it is exactly `true`.
  */
-export function readRemoteEntrance(appSupportDir: string): { entrance?: RemoteEntrance } | undefined {
+export function readRemoteEntrance(appSupportDir: string): { entrance?: RemoteEntrance; trustedNetworkPairing?: true } | undefined {
   let text: string;
   try {
     text = readFileSync(appSettingsPath(appSupportDir), "utf8");
@@ -96,8 +99,12 @@ export function readRemoteEntrance(appSupportDir: string): { entrance?: RemoteEn
     return undefined;
   }
   const section = parsed && typeof parsed === "object" ? (parsed as { remoteAccess?: unknown }).remoteAccess : undefined;
-  const entrance = section && typeof section === "object" ? (section as { entrance?: unknown }).entrance : undefined;
-  return entrance === "tailscale" || entrance === "cloudflare" || entrance === "localOnly" ? { entrance } : {};
+  const fields = section && typeof section === "object" ? (section as { entrance?: unknown; trustedNetworkPairing?: unknown }) : {};
+  const entrance = fields.entrance;
+  return {
+    ...(entrance === "tailscale" || entrance === "cloudflare" || entrance === "localOnly" ? { entrance } : {}),
+    ...(fields.trustedNetworkPairing === true ? { trustedNetworkPairing: true as const } : {}),
+  };
 }
 
 /** Whether the gateway runs: for the web, a messenger, or both (`needsGateway` in Swift). `enabled` is the web channel. */

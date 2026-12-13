@@ -1,0 +1,246 @@
+/**
+ * The last step of pairing: the Mac confirms the device (docs/remote-pwa-implementation.md 2.3, "Pairing approval").
+ *
+ * A pairing code is on the Mac's screen, so anyone who sees that screen (a shared screen, a meeting, over a shoulder) can
+ * type it first, and a paired device has the power of a shell on the Mac. So a right code no longer pairs by itself while
+ * the app says it can ask (`hub.hello.features` has `pairingApproval`): the gateway keeps one request waiting, the Mac
+ * shows who is asking with a short number the phone shows too, and only "Connect" there makes the device.
+ *
+ * While it waits the phone holds a ticket: 32 random bytes that only this request's `/api/pair/wait` and
+ * `/api/pair/cancel` accept. It is not a device token; no other route and no socket take it. The gateway keeps its hash.
+ */
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { randomId } from "./storage.js";
+
+/** What `hub.hello.features` names when the app can show the approval. */
+export const PAIRING_APPROVAL_FEATURE = "pairingApproval";
+/**
+ * How long the Mac has to answer: as long as a pairing code lives (`PAIRING_TTL_MS`), so walking back to the Mac is never
+ * a race. A stray request still ends on its own, and a Decline or a new code ends it at once.
+ */
+export const PAIRING_APPROVAL_TTL_MS = 5 * 60 * 1000;
+/** A phone that was approved between two waits still collects its device this long after the Mac's answer. */
+export const PAIRING_APPROVAL_CLAIM_MS = 30_000;
+/** How long one `/api/pair/wait` is held open before it answers `pending` and the phone asks again. */
+export const PAIRING_APPROVAL_WAIT_HOLD_MS = 25_000;
+/** An ended request's answer stays readable this long, for a phone that was between two waits when it ended. */
+export const PAIRING_APPROVAL_RESULT_KEEP_MS = 60_000;
+
+/** How a request ends without a device. `cancelled`: a new code, the Mac cancelled pairing, or the app went away. */
+export type PairingApprovalEnd = "rejected" | "timedOut" | "cancelled" | "withdrawn";
+
+/** The entrance the phone came through: this Mac's own browser, or the one the user chose. */
+export type PairingIngress = "local" | "tailscale" | "cloudflare";
+
+export interface PairingApprovalRequest {
+  requestId: string;
+  /** The name the phone gave itself (up to 60 characters, typed on the phone, shown as plain text). */
+  deviceName: string;
+  /** A browser on this Mac (loopback, no tunnel in front). */
+  local: boolean;
+  /** Browser and OS from the user agent, e.g. `Chrome · Android`. */
+  browser: string;
+  ingress?: PairingIngress;
+  clientIp: string;
+  /** Two digits the phone and the Mac both show (`makeConfirmCode`). */
+  confirmCode: string;
+  expiresAtMs: number;
+}
+
+export type PairingWaitAnswer =
+  | { state: "pending"; confirmCode: string; expiresAtMs: number }
+  /** The Mac said yes and this wait collects it: the caller adds the device now. Only one wait ever gets this. */
+  | { state: "approved"; request: PairingApprovalRequest }
+  | { state: PairingApprovalEnd }
+  /** No request has this ticket: it never existed, was collected, or ended long ago. */
+  | { state: "unknown" };
+
+/** The phone's side of one held wait. */
+export interface WaitListener {
+  isOpen(): boolean;
+  onClose(callback: () => void): void;
+}
+
+export interface PairingApprovalListener {
+  /** A request ended without a device. Not called for one the phone collected. */
+  onEnded(request: PairingApprovalRequest, end: PairingApprovalEnd): void;
+}
+
+/**
+ * Two digits, 10 to 99. The number is not a secret: it lets the person tell the request on the Mac is the one their phone
+ * made (the same idea as number matching in sign-in apps). A leading zero would read as one digit.
+ */
+export function makeConfirmCode(): string {
+  return String(randomInt(10, 100));
+}
+
+type Phase = "waiting" | "approved" | PairingApprovalEnd;
+
+interface Entry {
+  request: PairingApprovalRequest;
+  ticketHash: Buffer;
+  phase: Phase;
+  waiters: Set<() => void>;
+  timer?: NodeJS.Timeout;
+  forgetAtMs?: number;
+}
+
+function hashTicket(ticket: string): Buffer {
+  return createHash("sha256").update(ticket).digest();
+}
+
+export interface PairingApprovalsOptions {
+  ttlMs?: number;
+  now?: () => number;
+  makeConfirmCode?: () => string;
+}
+
+/** One request at a time: a new one (only a new code can make one) replaces the last. */
+export class PairingApprovals {
+  private current?: Entry;
+  /** The last request that ended, so the phone's next wait learns why. */
+  private finished?: Entry;
+  private readonly ttlMs: number;
+  private readonly now: () => number;
+  private readonly confirmCode: () => string;
+
+  constructor(private readonly listener: PairingApprovalListener, options: PairingApprovalsOptions = {}) {
+    this.ttlMs = options.ttlMs ?? PAIRING_APPROVAL_TTL_MS;
+    this.now = options.now ?? (() => Date.now());
+    this.confirmCode = options.makeConfirmCode ?? makeConfirmCode;
+  }
+
+  /** The request the Mac is being asked about, while it waits for an answer. */
+  pending(): PairingApprovalRequest | undefined {
+    return this.current?.phase === "waiting" ? this.current.request : undefined;
+  }
+
+  open(details: Omit<PairingApprovalRequest, "requestId" | "confirmCode" | "expiresAtMs">): { ticket: string; request: PairingApprovalRequest } {
+    if (this.current) this.end(this.current, "cancelled");
+    const ticket = randomBytes(32).toString("base64url");
+    const request: PairingApprovalRequest = {
+      ...details,
+      requestId: `pairreq_${randomId(8)}`,
+      confirmCode: this.confirmCode(),
+      expiresAtMs: this.now() + this.ttlMs,
+    };
+    const entry: Entry = { request, ticketHash: hashTicket(ticket), phase: "waiting", waiters: new Set() };
+    this.current = entry;
+    this.arm(entry);
+    return { ticket, request };
+  }
+
+  /**
+   * The Mac's answer. Returns the request it applied to, or undefined when that request is no longer waiting (answered,
+   * replaced, withdrawn, timed out): a late click changes nothing.
+   */
+  decide(requestId: string, approve: boolean): PairingApprovalRequest | undefined {
+    const entry = this.current;
+    if (!entry || entry.phase !== "waiting" || entry.request.requestId !== requestId) return undefined;
+    if (!approve) {
+      this.end(entry, "rejected");
+      return entry.request;
+    }
+    entry.phase = "approved";
+    // A phone between two waits (or on a slow network) still has a moment to collect it.
+    entry.request.expiresAtMs = Math.max(entry.request.expiresAtMs, this.now() + PAIRING_APPROVAL_CLAIM_MS);
+    this.arm(entry);
+    this.wake(entry);
+    return entry.request;
+  }
+
+  /**
+   * Waits up to `holdMs` for the request to change, then says where it stands. `listener` is the phone's connection: a
+   * wait it gave up ends at once, and an approval is handed only to a wait that can still deliver the cookie, so a dropped
+   * connection never spends it.
+   */
+  async wait(ticket: string, holdMs = PAIRING_APPROVAL_WAIT_HOLD_MS, listener?: WaitListener): Promise<PairingWaitAnswer> {
+    const entry = this.find(ticket);
+    if (!entry) return { state: "unknown" };
+    if (entry.phase === "waiting") {
+      await new Promise<void>((resolve) => {
+        const done = (): void => {
+          clearTimeout(timer);
+          entry.waiters.delete(done);
+          resolve();
+        };
+        const timer = setTimeout(done, holdMs);
+        timer.unref?.();
+        entry.waiters.add(done);
+        listener?.onClose(done);
+      });
+    }
+    if (entry.phase === "approved" && listener && !listener.isOpen()) {
+      return { state: "pending", confirmCode: entry.request.confirmCode, expiresAtMs: entry.request.expiresAtMs };
+    }
+    return this.answer(entry);
+  }
+
+  /** The phone gave up (its Cancel, or it left the page). */
+  withdraw(ticket: string): boolean {
+    const entry = this.find(ticket);
+    if (!entry || entry !== this.current) return false;
+    this.end(entry, "withdrawn");
+    return true;
+  }
+
+  /** A new code, pairing cancelled on the Mac, or the app went away: nobody is left to answer this request. */
+  cancel(): void {
+    if (this.current) this.end(this.current, "cancelled");
+  }
+
+  /** Answers every held wait, so a closing server does not keep them open. */
+  dispose(): void {
+    this.cancel();
+    if (this.finished) this.wake(this.finished);
+  }
+
+  private answer(entry: Entry): PairingWaitAnswer {
+    if (entry.phase === "waiting") {
+      return { state: "pending", confirmCode: entry.request.confirmCode, expiresAtMs: entry.request.expiresAtMs };
+    }
+    if (entry.phase === "approved") {
+      // Collected once: the entry goes, so a second wait with the same ticket finds nothing.
+      this.clear(entry);
+      if (this.current === entry) this.current = undefined;
+      return { state: "approved", request: entry.request };
+    }
+    return { state: entry.phase };
+  }
+
+  private find(ticket: string): Entry | undefined {
+    if (this.finished?.forgetAtMs !== undefined && this.finished.forgetAtMs <= this.now()) this.finished = undefined;
+    const hash = hashTicket(ticket);
+    for (const entry of [this.current, this.finished]) {
+      if (entry && timingSafeEqual(entry.ticketHash, hash)) return entry;
+    }
+    return undefined;
+  }
+
+  private arm(entry: Entry): void {
+    if (entry.timer) clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => {
+      if (this.current === entry) this.end(entry, "timedOut");
+    }, Math.max(0, entry.request.expiresAtMs - this.now()));
+    entry.timer.unref?.();
+  }
+
+  private clear(entry: Entry): void {
+    if (entry.timer) clearTimeout(entry.timer);
+    entry.timer = undefined;
+  }
+
+  private end(entry: Entry, end: PairingApprovalEnd): void {
+    this.clear(entry);
+    entry.phase = end;
+    entry.forgetAtMs = this.now() + PAIRING_APPROVAL_RESULT_KEEP_MS;
+    if (this.current === entry) this.current = undefined;
+    this.finished = entry;
+    this.wake(entry);
+    this.listener.onEnded(entry.request, end);
+  }
+
+  private wake(entry: Entry): void {
+    for (const waiter of [...entry.waiters]) waiter();
+  }
+}

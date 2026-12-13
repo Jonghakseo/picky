@@ -1,0 +1,9 @@
+{
+  "type": "gateway.pairing.approval",
+  "requestId": "pairreq_0b7e91aa",
+  "deviceName": "iPhone",
+  "browser": "Safari · iOS",
+  "clientIp": "203.0.113.9",
+  "confirmCode": "83",
+  "expiresAt": "2026-12-13T05:05:00.000Z"
+}

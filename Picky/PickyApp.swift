@@ -1441,10 +1441,6 @@ extension CompanionAppDelegate {
     fileprivate func openInboxItem(id: String) {
         statusItemController?.present(deepLink: PickyDeepLink(tab: .hub(.inbox), inboxItemID: id))
     }
-
-    fileprivate func openMeeting(id: String) {
-        statusItemController?.present(deepLink: PickyDeepLink(tab: .hub(.meetings), meeting: PickyMeetingLinkTarget(meetingID: id, atMs: nil)))
-    }
 }
 
 extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
@@ -1463,20 +1459,12 @@ extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        // An inbox arrival banner opens its item in the Hub; the session routing below is for Pickles.
+        // A banner about a Hub page (an inbox arrival, finished meeting notes, a device asking to pair) opens that page;
+        // the session routing below is for Pickles.
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-           let itemID = PickyInboxArrivalBanner.itemID(fromIdentifier: response.notification.request.identifier) {
+           let link = PickyNotificationHubRoute.deepLink(forIdentifier: response.notification.request.identifier) {
             Task { @MainActor [weak self] in
-                self?.openInboxItem(id: itemID)
-                completionHandler()
-            }
-            return
-        }
-        // Notes that finished while no dock was on screen: the banner opens the meeting in the Hub.
-        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-           let meetingID = PickyMeetingNotesBanner.meetingID(fromIdentifier: response.notification.request.identifier) {
-            Task { @MainActor [weak self] in
-                self?.openMeeting(id: meetingID)
+                self?.statusItemController?.present(deepLink: link)
                 completionHandler()
             }
             return

@@ -67,6 +67,12 @@ const HubEventSchema = z.discriminatedUnion("type", [
     protocolVersion: z.number().int(),
     appVersion: z.string().max(100),
     macName: z.string().max(200),
+    /**
+     * What this app can do beyond its protocol version, so a gateway and an app from different builds (an update's
+     * handover, docs/host-version-handover.md) use only what both know. `pairingApproval`: the app shows a pairing
+     * request and answers it with `hub.pairing.decision`. Absent from an app that predates it.
+     */
+    features: z.array(z.string().max(60)).max(20).optional(),
   }),
   /**
    * Where the Host's session endpoint is (`ws://127.0.0.1:<hostPort>`). The Host presents every
@@ -115,6 +121,8 @@ const HubEventSchema = z.discriminatedUnion("type", [
   /** The user opened "connect a phone" on the Mac. The gateway answers with `gateway.pairing`. */
   z.object({ type: z.literal("hub.pairing.start") }),
   z.object({ type: z.literal("hub.pairing.cancel") }),
+  /** The Mac's answer to `gateway.pairing.approval`: Connect (`approve: true`) or Decline. A late answer is ignored. */
+  z.object({ type: z.literal("hub.pairing.decision"), requestId: IdSchema, approve: z.boolean() }),
   /**
    * "Open in browser" on the Mac. The gateway answers with `gateway.localOpen`:
    * a one-time loopback URL that signs this Mac's default browser in.
@@ -257,7 +265,30 @@ export type MessengerOwnerLinkAnswer = { link: MessengerOwnerLink } | { unavaila
 export type GatewayToHubMessage =
   | { type: "gateway.hello"; protocolVersion: number; version: string; port: number }
   | { type: "gateway.pairing"; code: string; expiresAt: string; url?: string }
-  | { type: "gateway.pairing.ended"; reason: "paired" | "expired" | "cancelled" | "exhausted"; deviceName?: string }
+  /**
+   * A right code, waiting for the Mac (only to an app whose `hub.hello.features` has `pairingApproval`). The code is spent;
+   * the app shows this in its place until `gateway.pairing.ended`. `confirmCode` is the number the phone shows too.
+   * `ingress` is absent when the gateway does not know the entrance.
+   */
+  | {
+    type: "gateway.pairing.approval";
+    requestId: string;
+    deviceName: string;
+    browser: string;
+    ingress?: "local" | "tailscale" | "cloudflare";
+    clientIp: string;
+    confirmCode: string;
+    expiresAt: string;
+  }
+  /**
+   * `rejected`: the Mac declined. `approvalExpired`: nobody answered in time (or the phone never came back for its device).
+   * `withdrawn`: the phone cancelled while it waited. The last three go only to an app that named `pairingApproval`.
+   */
+  | {
+    type: "gateway.pairing.ended";
+    reason: "paired" | "expired" | "cancelled" | "exhausted" | "rejected" | "approvalExpired" | "withdrawn";
+    deviceName?: string;
+  }
   | { type: "gateway.devices"; devices: HubDevice[] }
   /** One-time `http://127.0.0.1:<port>/api/local-open?token=...`, valid for a minute. */
   | { type: "gateway.localOpen"; url: string }

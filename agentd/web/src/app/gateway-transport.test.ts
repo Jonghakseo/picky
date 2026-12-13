@@ -21,6 +21,12 @@ afterEach(() => {
 });
 
 describe("pairing answers", () => {
+  it("reads a right code the Mac is asked to confirm, with no device yet", async () => {
+    const approval = { ticket: "t".repeat(43), confirmCode: "47", expiresAt: "2026-12-13T05:05:00.000Z" };
+    answer(202, { paired: false, approval });
+    expect(await transport().pair("K4M9TR2X", "iPhone")).toEqual({ ok: false, reason: "pending", approval });
+  });
+
   it("reads how long a lockout has left", async () => {
     answer(429, { error: { code: "rateLimited", message: "", retryAfterSeconds: 312 } }, { "retry-after": "312" });
     expect(await transport().pair("K4M9TR2X", "iPhone")).toEqual({ ok: false, reason: "locked", retryAfterSeconds: 312 });

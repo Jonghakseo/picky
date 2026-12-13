@@ -9,6 +9,7 @@ import type {
   RemoteDictationResponse,
   RemoteFileMetaResponse,
   RemoteMeResponse,
+  RemotePairPendingResponse,
   RemotePushPreferences,
   RemotePushSubscription,
   RemoteServerMessage,
@@ -264,6 +265,7 @@ export class GatewayTransport implements Transport {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ code, deviceName }),
     });
+    if (response.status === 202) return { ok: false, reason: "pending", approval: ((await response.json()) as RemotePairPendingResponse).approval };
     if (response.ok) return { ok: true };
     if (response.status === 429) {
       const retryAfterSeconds = await readRetryAfterSeconds(response);

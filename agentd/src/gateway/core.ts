@@ -16,6 +16,7 @@ import { IngressReader } from "./ingress.js";
 import { LockoutTracker } from "./lockout.js";
 import { MainConversation } from "./main-conversation.js";
 import { PairingSession } from "./pairing.js";
+import { PairingApprovals, type PairingApprovalEnd, type PairingApprovalRequest } from "./pairing-approval.js";
 import { queryRepository, RepositoryClientError, runRepositoryRemote } from "./repository-client.js";
 import { PushService } from "./push/push-service.js";
 import {
@@ -99,6 +100,8 @@ export interface ClientHandle {
 export interface GatewayCoreOptions {
   config: GatewayConfig;
   pushFetch?: PushFetch;
+  /** How long the Mac has to answer a pairing request (`PAIRING_APPROVAL_TTL_MS`); tests shorten it. */
+  pairingApprovalTtlMs?: number;
   /** Tests replace the messenger platforms (a fake Bot API) and the clock. */
   messenger?: Pick<MessengerServiceDeps, "adapterFactories" | "telegram" | "now" | "timing">;
 }
@@ -120,6 +123,8 @@ export class GatewayCore {
   readonly config: GatewayConfig;
   readonly devices: DeviceStore;
   readonly pairing = new PairingSession();
+  /** A right code waiting for the Mac's Connect (`pairing-approval.ts`). */
+  readonly pairingApprovals: PairingApprovals;
   readonly lockout = new LockoutTracker();
   /** The entrance the user chose, which decides whether `CF-Connecting-IP` names the client (`ingress.ts`). */
   readonly ingress: IngressReader;
@@ -180,6 +185,10 @@ export class GatewayCore {
 
   constructor(options: GatewayCoreOptions) {
     this.config = options.config;
+    this.pairingApprovals = new PairingApprovals(
+      { onEnded: (request, end) => this.pairingApprovalEnded(request, end) },
+      options.pairingApprovalTtlMs !== undefined ? { ttlMs: options.pairingApprovalTtlMs } : {},
+    );
     this.devices = new DeviceStore(this.config.dataDir);
     this.ingress = IngressReader.forAppSupport(this.config.appSupportDir);
     this.notificationChannel = NotificationChannelReader.forAppSupport(this.config.appSupportDir);
@@ -275,6 +284,7 @@ export class GatewayCore {
   }
 
   stop(): void {
+    this.pairingApprovals.dispose();
     void this.messenger.stop();
     this.repositoryFolders.stop();
     if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
@@ -780,6 +790,13 @@ export class GatewayCore {
   /* Hub and daemon wiring                                            */
   /* --------------------------------------------------------------- */
 
+  /** A pairing request ended without a device: logged, and the Mac told unless the Mac itself ended it. */
+  private pairingApprovalEnded(request: PairingApprovalRequest, end: PairingApprovalEnd): void {
+    this.audit.record({ action: "pair.approval", result: end, ...approvalAuditFields(request) });
+    const reason = end === "rejected" ? "rejected" : end === "timedOut" ? "approvalExpired" : end === "withdrawn" ? "withdrawn" : undefined;
+    if (reason) this.hub.send({ type: "gateway.pairing.ended", reason, deviceName: request.deviceName });
+  }
+
   private hubListener() {
     return {
       onHello: (hello: HubHello) => {
@@ -806,6 +823,8 @@ export class GatewayCore {
         if (projectedTitle !== undefined && projectedTitle !== this.mainRoomTitle()) this.scheduleRoomRebuild();
       },
       onPairingStart: () => {
+        // A new code replaces whatever was waiting for the Mac: one request at a time, from the code on screen.
+        this.pairingApprovals.cancel();
         const code = this.pairing.start();
         // The person at the Mac asked for a fresh try; a phone locked out by stale
         // cookies or typos must not wait out the block (remote-pwa-implementation.md 2.3).
@@ -818,8 +837,14 @@ export class GatewayCore {
         });
       },
       onPairingCancel: () => {
+        this.pairingApprovals.cancel();
         this.pairing.cancel();
         this.hub.send({ type: "gateway.pairing.ended", reason: "cancelled" });
+      },
+      onPairingDecision: (requestId: string, approve: boolean) => {
+        const request = this.pairingApprovals.decide(requestId, approve);
+        // A decline is logged as the request ends (`pairingApprovalEnded`); Connect here, the device when the phone collects it.
+        if (request && approve) this.audit.record({ action: "pair.approval", result: "approved", ...approvalAuditFields(request) });
       },
       onLocalOpen: () => {
         const token = this.localOpen.issue();
@@ -852,6 +877,8 @@ export class GatewayCore {
           .catch((error: unknown) => logGateway("messenger owner link failed", { channel, error: errorMessage(error) }));
       },
       onConnectionChange: (connected: boolean) => {
+        // Nobody is left to answer a pairing request.
+        if (!connected) this.pairingApprovals.cancel();
         // The app leaving a gateway the Host started does not cut the main conversation (`mainRequest` goes through the Host):
         // a messenger turn under way keeps its reply.
         this.messenger.connectionChanged(connected || this.mainReachable());
@@ -983,4 +1010,14 @@ export class GatewayCore {
 /** The hub may send `ws://127.0.0.1:17630/`; the link compares exact urls. */
 function normalizeHostUrl(url: string): string {
   return url.replace(/\/$/, "");
+}
+
+function approvalAuditFields(request: PairingApprovalRequest): { requestId: string; ip: string; ingress?: string; browser: string; deviceName: string } {
+  return {
+    requestId: request.requestId,
+    ip: request.clientIp,
+    ...(request.ingress ? { ingress: request.ingress } : {}),
+    browser: request.browser,
+    deviceName: request.deviceName,
+  };
 }

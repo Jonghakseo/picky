@@ -38005,13 +38005,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The phone is paired once it enters the code."
+            "value": "Once the phone enters the code, this sheet asks whether to connect it."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "폰에서 코드를 입력하면 연결돼요."
+            "value": "폰에서 코드를 입력하면 여기에서 그 기기를 연결할지 물어봐요."
           }
         }
       }
@@ -81032,6 +81032,294 @@
           "stringUnit": {
             "state": "translated",
             "value": "이전 버전이 끝났어요. 잠시면 돼요."
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect this device?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기기를 연결할까요?"
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.number": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인 숫자"
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.compare": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check that your phone shows the same number. If it isn't your device, decline."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폰에 같은 숫자가 보이는지 확인하세요. 내 기기가 아니면 거절하세요."
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결"
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.decline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decline"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "거절"
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.connecting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결하는 중"
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.ingress.local": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac"
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.ingress.unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown entrance"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알 수 없는 입구"
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.rejected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You declined the device. You can connect another one with this new code."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기를 거절했어요. 새 코드로 다른 기기를 연결할 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.expired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The request ended because it wasn't confirmed within 5 minutes. Connect again with this new code."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5분 안에 확인하지 않아 요청이 끝났어요. 새 코드로 다시 연결할 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.withdrawn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The phone cancelled. Connect again with this new code."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폰에서 연결을 취소했어요. 새 코드로 다시 연결할 수 있어요."
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.trustHint.tailscale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To connect your Tailscale devices without this step next time, turn on “Connect on trusted networks without confirming” on this page."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음부터 내 Tailscale 기기를 확인 없이 연결하려면 이 페이지의 ‘신뢰하는 네트워크에서 바로 연결’을 켜세요."
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.trustHint.local": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To connect this Mac's browsers without this step next time, turn on “Connect on trusted networks without confirming” on this page."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음부터 이 Mac의 브라우저를 확인 없이 연결하려면 이 페이지의 ‘신뢰하는 네트워크에서 바로 연결’을 켜세요."
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.banner.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A device wants to connect"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기가 연결을 기다려요"
+          }
+        }
+      }
+    },
+    "settings.remote.pair.approval.banner.body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · number %2$@. Connect or decline it in Picky Hub > Remote access."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · 확인 숫자 %2$@. Picky Hub의 원격 접속에서 연결하거나 거절하세요."
+          }
+        }
+      }
+    },
+    "settings.remote.trustedNetwork": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect on trusted networks without confirming"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "신뢰하는 네트워크에서 바로 연결"
+          }
+        }
+      }
+    },
+    "settings.remote.trustedNetwork.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, devices on your Tailscale network and this Mac's browsers connect with the pairing code alone, without confirming on the Mac. Leave it off on a tailnet you share with others, such as a work one. Devices coming through Cloudflare are always confirmed on the Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜면 내 Tailscale 네트워크의 기기와 이 Mac의 브라우저는 페어링 코드만으로 바로 연결돼요. Mac에서 확인하지 않아요. 회사처럼 다른 사람과 함께 쓰는 tailnet에서는 켜지 마세요. Cloudflare로 들어오는 기기는 늘 Mac에서 확인해요."
+          }
+        }
+      }
+    },
+    "settings.remote.trustedNetwork.cloudflare": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Cloudflare entrance can be reached from anywhere on the internet, so new devices are always confirmed on the Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloudflare 입구는 인터넷 어디서나 닿는 주소라서 새 기기는 늘 Mac에서 확인해요."
           }
         }
       }

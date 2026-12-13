@@ -77,6 +77,20 @@ const SHOTS = [
     steps: [{ type: ["#pair-code", "ABCD-2345"] }, { click: ".primary-button" }, { wait: 400 }, { scrollToBottom: ".app-scroll" }],
   },
   { name: "pair-locked", url: "/?demo=1&state=locked" },
+  // A right code waits for Connect on the Mac, and the form that comes back when the Mac declines.
+  {
+    name: "pair-waiting",
+    url: "/?demo=1&state=unpaired",
+    steps: [{ type: ["#pair-code", "PCKY-2345"] }, { click: ".primary-button" }, { wait: 400 }],
+  },
+  {
+    name: "pair-declined",
+    url: "/?demo=1&state=unpaired",
+    steps: [
+      { type: ["#pair-code", "PCKY-2345"] }, { click: ".primary-button" }, { wait: 400 },
+      { demo: `answerPairing("rejected")` }, { wait: 300 },
+    ],
+  },
   { name: "settings", url: "/settings?demo=1" },
   { name: "settings-push-blocked", url: "/settings?demo=1&state=ios" },
   { name: "settings-app-closed", url: "/settings?demo=1&state=appClosed" },
@@ -399,6 +413,10 @@ class Tab {
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 function stepScript(step) {
+  if (step.demo) {
+    // The demo Mac's own move (src/demo/demo-transport.ts `DemoControl`).
+    return `(() => { globalThis.__pickyDemo.control.${step.demo}; return true; })()`;
+  }
   if (step.seekAnimations !== undefined) {
     // Freezes every running animation at one moment after it started, for frames
     // that pass before a timed capture could catch them.

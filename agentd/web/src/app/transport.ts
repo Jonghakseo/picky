@@ -8,6 +8,7 @@ import type {
   RemoteDictationResponse,
   RemoteFileMetaResponse,
   RemoteMeResponse,
+  RemotePairWaitResponse,
   RemotePushPreferences,
   RemotePushSubscription,
   RemoteServerMessage,
@@ -21,8 +22,24 @@ export interface TransportHandlers {
   status(status: ConnectionStatus): void;
 }
 
+/** A right code the Mac is asked to confirm (`/api/pair` 202). The ticket lives in memory only: a reload starts over. */
+export interface PendingPairing {
+  ticket: string;
+  confirmCode: string;
+  expiresAt: string;
+}
+
+/** How the pairing screen follows a pending pairing; the real one is `app/pair-approval.ts`, loaded with the screen. */
+export interface PairApprovalClient {
+  /** Held until the Mac answers or the gateway says to ask again; `failed` when the network did not answer. */
+  wait(ticket: string): Promise<RemotePairWaitResponse | { state: "failed" }>;
+  /** Gives the request up. `leaving`: the page is going away, so it must still reach the gateway. */
+  cancel(ticket: string, leaving?: boolean): void;
+}
+
 export type PairOutcome =
   | { ok: true }
+  | { ok: false; reason: "pending"; approval: PendingPairing }
   | { ok: false; reason: "invalid" | "expired" | "exhausted" | "macOffline" | "failed" }
   /** The gateway's per-IP lockout; `retryAfterSeconds` is how long it has left, when the gateway said. */
   | { ok: false; reason: "locked"; retryAfterSeconds?: number };
@@ -38,6 +55,8 @@ export interface Transport {
 
   me(): Promise<RemoteMeResponse>;
   pair(code: string, deviceName: string): Promise<PairOutcome>;
+  /** Only the demo's fake Mac sets this; the gateway's client arrives with the pairing screen. */
+  pairApproval?: PairApprovalClient;
   unpair(): Promise<void>;
 
   upload(file: Blob, name: string): Promise<RemoteUploadResponse>;

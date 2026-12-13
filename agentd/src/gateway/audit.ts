@@ -15,7 +15,14 @@ export const AUDIT_KEPT_FILES = 3;
 
 export type AuditEvent =
   | { action: "pair.attempt"; ip: string; ok: boolean; reason?: string; deviceName?: string }
-  | { action: "pair.success"; ip: string; deviceId: string; deviceName: string }
+  /**
+   * A device was added by a pairing code. `via`: `macApproval` after Connect on the Mac, `trustedNetwork` without asking
+   * (the user's switch, from this Mac's browser or the tailnet: `ingress` says which), `notAsked` by an app that cannot
+   * ask (one from before the approval). Absent on lines written before the approval existed.
+   */
+  | { action: "pair.success"; ip: string; deviceId: string; deviceName: string; via?: "macApproval" | "trustedNetwork" | "notAsked"; ingress?: string; browser?: string }
+  /** A right code waiting for the Mac (`pending`) and how that ended. The phone's ticket is not logged. */
+  | { action: "pair.approval"; result: "pending" | "approved" | "rejected" | "timedOut" | "cancelled" | "withdrawn"; requestId: string; ip: string; ingress?: string; browser: string; deviceName: string }
   | { action: "localOpen"; ip: string; ok: boolean; deviceId?: string; deviceName?: string }
   /** `inactivity`: the gateway revoked a device not seen for `DEVICE_INACTIVITY_REVOKE_MS`; `lastSeenAt` says when it was. */
   | { action: "device.revoke"; deviceId: string; by: "hub" | "device" | "inactivity"; lastSeenAt?: string }

@@ -1839,6 +1839,9 @@ The Mac has to be awake for the phone to connect. When Picky keeps running in th
 1. Press **Connect a device**. A QR code and an 8-character pairing code (`XXXX-XXXX`) appear. The code works once and expires after 5 minutes; five wrong attempts end it.
 2. On the phone, open the address in Safari, tap Share, choose **Add to Home Screen**, and open Picky from the Home Screen.
 3. Inside that app, scan the QR code with **Scan QR** or type the code.
+4. The phone shows **Confirm on your Mac** and a two-digit number. In the same sheet the Mac asks **Connect this device?** with the device's name, browser, entrance and address, and the same number. Check that the numbers match and press **Connect**; **Decline** if it is not your device. Return does not connect. The request waits up to 5 minutes; after a decline or no answer the sheet shows a new code right away and the phone asks for it. If the Hub is not in front when a device asks, the Dock icon bounces once and, if Picky may show notifications, a notification names the device; clicking it opens **Remote access**. An older Picky gateway pairs without this step.
+
+**Connect on trusted networks without confirming** (off by default) skips step 4 for a device on your Tailscale network and for this Mac's own browsers: the pairing code alone connects them. Leave it off on a tailnet you share with others, such as a work one. A device coming through Cloudflare is always confirmed on the Mac, so the switch is off with that entrance.
 
 Pair inside the Home Screen app, not in Safari: iOS keeps the Home Screen app's login separate from Safari, so a pairing made in Safari does not carry over. After repeated wrong codes from the same address, pairing is blocked for up to 15 minutes; the phone shows how many minutes are left. A new code on the Mac (**Connect a device**, or **Create a new code** after a code ends) lifts the block right away.
 
@@ -1874,7 +1877,7 @@ In the Home Screen app, open Settings and turn on **Pickle notifications** (iOS 
 
 The Mac lists paired phones under **Paired devices** with their last connection and notification state. **Revoke** disconnects that phone at once; it needs a new pairing code to come back. On the phone, Settings → **Disconnect this device** does the same from the other side.
 
-Picky keeps remote access data in `~/Library/Application Support/Picky/Remote/`: paired devices (only token hashes), notification keys, an audit log of pairing, commands, and file access (for a `!` shell command it records the length and the first 80 characters with tokens and passwords masked, and never message text or recordings), and uploaded photos (deleted after 7 days).
+Picky keeps remote access data in `~/Library/Application Support/Picky/Remote/`: paired devices (only token hashes), notification keys, an audit log of pairing (including each request the Mac was asked to confirm and how it ended, and pairings that skipped the question on a trusted network), commands, and file access (for a `!` shell command it records the length and the first 80 characters with tokens and passwords masked, and never message text or recordings), and uploaded photos (deleted after 7 days).
 
 ### 15.6 Telegram
 

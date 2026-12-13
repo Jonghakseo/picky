@@ -4229,3 +4229,18 @@ textarea.composer-editor::placeholder {
   font: var(--hud-type-status);
   font-weight: 600;
 }
+
+/* ---------- attach menu (touch screens) ---------------------------------- */
+/* Take a photo, pick photos or pick files: rows of the send timing menu with a leading mark. */
+.attach-menu {
+  width: 200px;
+  padding-top: var(--ds-space-1);
+}
+
+.attach-menu-icon {
+  display: inline-flex;
+  width: 18px;
+  justify-content: center;
+  color: var(--ds-color-text-secondary);
+  flex: none;
+}

@@ -8,6 +8,7 @@
  */
 import type { JSX } from "preact";
 
+import { canShareText, shareOut } from "../../app/share-out";
 import { useCopyFeedback } from "../copy";
 import { t } from "../i18n";
 
@@ -21,17 +22,26 @@ export interface BubbleActionsProps {
   /** Puts the text back in the composer; a user bubble only. */
   onReuseText?: (() => void) | undefined;
   onOpenAsReport?: (() => void) | undefined;
+  /** Offers Share (to another app on the phone) with this text, where the browser can share; an agent's reply. */
+  shareText?: string | null | undefined;
 }
 
-export function BubbleActions({ open, side, text, onReuseText, onOpenAsReport }: BubbleActionsProps): JSX.Element | null {
+export function BubbleActions({ open, side, text, onReuseText, onOpenAsReport, shareText }: BubbleActionsProps): JSX.Element | null {
   const { copied, copy } = useCopyFeedback();
-  if (text === null && !onReuseText && !onOpenAsReport) return null;
+  // Most computer browsers cannot share: the button is not drawn there.
+  const share = shareText && canShareText() ? shareText : null;
+  if (text === null && !onReuseText && !onOpenAsReport && share === null) return null;
 
   return (
     <div class={`bubble-actions bubble-actions--${side}${open ? " is-open" : ""}`}>
       {text !== null ? (
         <button type="button" class="bubble-action" onClick={() => copy(text)}>
           {copied ? t("hud.report.copied") : t("hud.extensionMessage.copy")}
+        </button>
+      ) : null}
+      {share !== null ? (
+        <button type="button" class="bubble-action" onClick={() => void shareOut({ text: share })}>
+          {t("remote.share")}
         </button>
       ) : null}
       {onReuseText ? (

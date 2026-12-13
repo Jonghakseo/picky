@@ -1,0 +1,231 @@
+/**
+ * `/share`: what another app shared to Picky (Android's share sheet; share-target.ts keeps it on this device). The
+ * person picks the Picky room or a Pickle room, found with the room list's search rules; that room opens with the text
+ * in its composer and the files as its chips. Nothing is sent from here: the person reads it and taps Send.
+ *
+ * Cancel, and picking a room, delete what was kept. A share nobody picks a room for goes after 30 minutes.
+ */
+import { useEffect, useState } from "preact/hooks";
+import type { JSX } from "preact";
+import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
+import { formatBytes } from "../app/format";
+import { t } from "../app/i18n";
+import { navigate } from "../app/navigation";
+import { quickSwitchRooms } from "../app/room-filter";
+import type { Route } from "../app/router";
+import type { AppStore } from "../app/store";
+import { deleteShare, loadShare, pruneShares, sharedDraft, type SharedItem } from "../share-target";
+import { DocumentIcon, SearchIcon, Spinner } from "../ui/icons";
+import { RoomAvatar } from "./RoomListScreen";
+
+export interface ShareScreenProps {
+  store: AppStore;
+  route: Extract<Route, { name: "share" }>;
+  /** Not paired yet: nothing can be put in a room until the phone is connected to a Mac. */
+  paired: boolean;
+}
+
+type LoadState =
+  | { kind: "loading" }
+  | { kind: "ready"; item: SharedItem; files: File[] }
+  | { kind: "gone" }
+  | { kind: "problem"; problem: "missed" | "failed" | "refused" };
+
+/** The rooms a share can go to: the Picky room and the Pickles not archived, in the list's order, by the list's search. */
+export function shareTargetRooms(rooms: readonly RemoteRoom[], groups: readonly RemoteDockGroup[], query: string, composing = false): RemoteRoom[] {
+  return quickSwitchRooms(rooms, groups, query, composing)
+    .filter((entry) => !entry.archived)
+    .map((entry) => entry.room);
+}
+
+/**
+ * Puts a share in a room's composer: the text after any draft the room has, the files for its composer to attach. Sends
+ * nothing.
+ */
+export function placeShare(
+  store: Pick<AppStore, "loadDraft" | "saveDraft" | "offerSharedFiles">,
+  roomId: string,
+  item: Pick<SharedItem, "title" | "text" | "url">,
+  files: readonly File[],
+): void {
+  store.saveDraft(roomId, sharedDraft(store.loadDraft(roomId), item));
+  store.offerSharedFiles(roomId, files);
+}
+
+export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Element {
+  const [state, setState] = useState<LoadState>(() => (route.id ? { kind: "loading" } : { kind: "problem", problem: route.problem ?? "failed" }));
+  const [query, setQuery] = useState("");
+  const [composing, setComposing] = useState(false);
+
+  useEffect(() => {
+    if (!route.id) return;
+    let cancelled = false;
+    const now = Date.now();
+    void (async () => {
+      const storage = globalThis.caches;
+      const loaded = storage ? await loadShare(storage, route.id!, now).catch(() => undefined) : undefined;
+      if (storage) await pruneShares(storage, now).catch(() => undefined);
+      if (!cancelled) setState(loaded ? { kind: "ready", ...loaded } : { kind: "gone" });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [route.id]);
+
+  const forget = (): void => {
+    if (route.id && globalThis.caches) void deleteShare(globalThis.caches, route.id).catch(() => undefined);
+  };
+  const cancel = (): void => {
+    forget();
+    navigate({ name: "rooms" }, { replace: true });
+  };
+  const pick = (roomId: string): void => {
+    if (state.kind !== "ready") return;
+    placeShare(store, roomId, state.item, state.files);
+    forget();
+    navigate({ name: "room", roomId }, { replace: true });
+  };
+
+  // Rooms can be picked while the gateway answers with the Mac connected: the files go up as the composer's chips.
+  const reachable = store.connection.value === "open" && store.mac.value.connected;
+  const rooms = shareTargetRooms(store.rooms.value, store.groups.value, query, composing);
+
+  return (
+    <div class="app-shell share-screen">
+      <div class="app-topbar bordered app-side-inset">
+        <h1 class="app-topbar-title">{t("remote.share.title")}</h1>
+        <button class="list-new share-cancel" type="button" onClick={cancel}>
+          {t("common.cancel")}
+        </button>
+      </div>
+      <div class="app-scroll app-side-inset">
+        {state.kind === "loading" && (
+          <div class="loading-row">
+            <Spinner />
+            <span>{t("remote.loading")}</span>
+          </div>
+        )}
+        {state.kind === "gone" && <ShareNotice title={t("remote.share.gone.title")} body={t("remote.share.gone.body")} />}
+        {state.kind === "problem" && (
+          <ShareNotice
+            title={t(state.problem === "refused" ? "remote.share.refused.title" : "remote.share.missed.title")}
+            body={t(state.problem === "missed" ? "remote.share.missed.body" : state.problem === "refused" ? "remote.share.refused.body" : "remote.share.failed.body")}
+          />
+        )}
+        {state.kind === "ready" && (
+          <>
+            <SharedPreview item={state.item} files={state.files} locale={store.locale} />
+            {!paired ? (
+              <div class="notice info share-reason" role="status">
+                <span class="notice-text">
+                  <span class="notice-title">{t("remote.share.unpaired.title")}</span>
+                  <span class="notice-body">{t("remote.share.unpaired.body")}</span>
+                </span>
+                <button class="notice-action" type="button" onClick={() => navigate({ name: "pair" })}>
+                  {t("remote.share.unpaired.action")}
+                </button>
+              </div>
+            ) : (
+              <>
+                <p class="share-help">{t("remote.share.help")}</p>
+                {!reachable && (
+                  <div class="notice info share-reason" role="status">
+                    <span class="notice-text">{t("remote.share.offline")}</span>
+                  </div>
+                )}
+                <div class="list-search" role="search">
+                  <div class="list-search-field">
+                    <SearchIcon size={14} class="list-search-icon" />
+                    <input
+                      class="list-search-input"
+                      type="search"
+                      value={query}
+                      placeholder={t("remote.roomList.search.placeholder")}
+                      aria-label={t("remote.roomList.search.label")}
+                      enterKeyHint="search"
+                      autoComplete="off"
+                      autoCorrect="off"
+                      spellcheck={false}
+                      onInput={(event) => setQuery(event.currentTarget.value)}
+                      onCompositionStart={() => setComposing(true)}
+                      onCompositionEnd={(event) => {
+                        setComposing(false);
+                        setQuery(event.currentTarget.value);
+                      }}
+                    />
+                  </div>
+                </div>
+                <ul class="share-rooms" aria-label={t("remote.share.title")}>
+                  {rooms.map((room) => (
+                    <li key={room.id}>
+                      <button
+                        class="room-row share-room"
+                        type="button"
+                        data-room-id={room.id}
+                        disabled={!reachable}
+                        onClick={() => pick(room.id)}
+                      >
+                        <RoomAvatar room={room} scheduled={false} />
+                        <span class="row-main">
+                          <span class="row-top">
+                            <span class="row-title">{room.title}</span>
+                          </span>
+                          {room.preview ? (
+                            <span class="row-bottom">
+                              <span class="row-summary">{room.preview}</span>
+                            </span>
+                          ) : null}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {rooms.length === 0 && store.roomsLoaded.value && (
+                  <div class="list-empty" role="status">
+                    <span class="list-empty-title">{t("remote.roomList.search.empty")}</span>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ShareNotice({ title, body }: { title: string; body: string }): JSX.Element {
+  return (
+    <div class="preview-unsupported share-notice" role="status">
+      <DocumentIcon size={24} />
+      <span class="preview-unsupported-title">{title}</span>
+      <span class="preview-unsupported-body">{body}</span>
+    </div>
+  );
+}
+
+/** What will land in the composer: the text as it will read there, and the files with their names and sizes. */
+function SharedPreview({ item, files, locale }: { item: SharedItem; files: File[]; locale: "ko" | "en" }): JSX.Element {
+  const text = sharedDraft("", item);
+  const [thumbs] = useState(() => files.map((file) => (file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined)));
+  useEffect(() => () => thumbs.forEach((url) => url && URL.revokeObjectURL(url)), [thumbs]);
+  return (
+    <div class="share-preview">
+      {text ? <p class="share-text">{text}</p> : null}
+      {files.length > 0 ? (
+        <ul class="share-files">
+          {files.map((file, index) => (
+            <li class="attachment-chip share-file" key={`${file.name}-${index}`}>
+              <span class="attachment-thumb">{thumbs[index] ? <img src={thumbs[index]} alt="" decoding="async" /> : <DocumentIcon size={16} />}</span>
+              <span class="attachment-name">{file.name}</span>
+              <span class="attachment-size">{formatBytes(file.size, locale)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {item.skipped > 0 ? (
+        <p class="share-skipped">{item.skipped === 1 ? t("remote.share.skipped.one", item.skipped) : t("remote.share.skipped.other", item.skipped)}</p>
+      ) : null}
+    </div>
+  );
+}

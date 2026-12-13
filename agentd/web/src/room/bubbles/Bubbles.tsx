@@ -297,7 +297,12 @@ export const AgentBubble = memo(function AgentBubble({
         </div>
         <div class="sendtime">{time ?? ""}</div>
       </div>
-      <BubbleActions open={tapped} side="agent" text={copyable && text.trim().length > 0 ? text : null} />
+      <BubbleActions
+        open={tapped}
+        side="agent"
+        text={copyable && text.trim().length > 0 ? text : null}
+        shareText={copyable && text.trim().length > 0 ? text : null}
+      />
     </div>
   );
 });

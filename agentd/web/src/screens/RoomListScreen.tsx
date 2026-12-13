@@ -33,9 +33,10 @@ import {
   statusClass,
   statusLabelKey,
 } from "../ui/icons";
-import { NewPickleSheet } from "./NewPickleSheet";
+import { NewPickleSheet } from "./lazy-screens";
 import { PushPromptCard } from "./PushPromptCard";
 import { AlarmStrip } from "./AlarmStrip";
+import { LAZY_FAILURE_NOTICE_MS, lazyFailureIsNewBuild, lazyLoadFailure } from "../ui/lazy";
 import { memo } from "../ui/memo";
 import { groupClass } from "../ui/group-color";
 
@@ -45,6 +46,7 @@ export function RoomListScreen({
   onShowInstallGuide,
   selectedRoomId,
   sidebar = false,
+  openNewPickle = false,
 }: {
   store: AppStore;
   platform: PlatformFacts;
@@ -53,9 +55,32 @@ export function RoomListScreen({
   selectedRoomId?: string;
   /** Rendered as the wide layout's list column next to another page. */
   sidebar?: boolean;
+  /** `/?new=pickle`, the Home Screen shortcut: the New Pickle sheet opens over the list. */
+  openNewPickle?: boolean;
 }): JSX.Element {
   const archiveOpen = useSignal(false);
   const sheetOpen = useSignal(false);
+  // The New Pickle sheet's code did not arrive (ui/lazy.tsx): the sheet closed itself, and the list says why for a moment.
+  const [sheetFailed, setSheetFailed] = useState(false);
+  // Taking the signal is its own effect: clearing it redraws this list, and a timer in the same effect would be cleared too.
+  const failure = lazyLoadFailure.value;
+  useEffect(() => {
+    if (failure?.place !== "list") return;
+    lazyLoadFailure.value = undefined;
+    // The sheet's code arrived after all (the next tap): the line goes at once.
+    setSheetFailed(!failure.recovered);
+  }, [failure]);
+  useEffect(() => {
+    if (!sheetFailed) return;
+    const timer = setTimeout(() => setSheetFailed(false), LAZY_FAILURE_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [sheetFailed]);
+  useEffect(() => {
+    if (!openNewPickle) return;
+    // The list's own address first, so a reload or the back after closing the sheet does not open it again.
+    navigate({ name: "rooms" }, { replace: true });
+    sheetOpen.value = true;
+  }, [openNewPickle]);
   // Relative times ("3분 전") go stale while the list sits open; one tick a minute keeps them honest.
   const now = useSignal(new Date());
   useEffect(() => {
@@ -106,6 +131,11 @@ export function RoomListScreen({
       <div class="app-scroll app-side-inset">
         {/* Only while the gateway answers: with the socket down the connection banner says what is known. */}
         {store.connection.value === "open" && !store.mac.value.connected && <MacOfflineBanner />}
+        {sheetFailed && (
+          <div class="notice error" role="alert">
+            <span class="notice-text">{t(lazyFailureIsNewBuild() ? "remote.lazy.sheetUpdated" : "remote.lazy.sheetFailed")}</span>
+          </div>
+        )}
         <AlarmStrip store={store} />
         <PushPromptCard store={store} platform={platform} onShowInstallGuide={onShowInstallGuide} />
 
@@ -181,7 +211,7 @@ export function RoomListScreen({
         </div>
       </div>
 
-      {sheetOpen.value && <NewPickleSheet store={store} onClose={() => (sheetOpen.value = false)} />}
+      {sheetOpen.value && <NewPickleSheet store={store} onClose={() => (sheetOpen.value = false)} onLoadFailed={() => (sheetOpen.value = false)} />}
     </div>
   );
 }

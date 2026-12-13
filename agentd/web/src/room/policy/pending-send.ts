@@ -26,10 +26,14 @@ import { effectiveBashMode, queueItemText } from "./composer";
 /** `acceptedOptimisticLinger` in PickySessionComposerDraftController.swift. */
 export const ACCEPTED_LINGER_MS = 5_000;
 
+/** An attachment that went with a send. */
 export interface PendingImage {
   name: string;
-  /** The composer chip's local preview (an object URL): the upload is on the Mac, the picture is still on the phone. */
-  previewUrl: string;
+  /**
+   * The composer chip's local preview (an object URL): the upload is on the Mac, the picture is still on the phone.
+   * None for a PDF or a text file, which the bubble names instead.
+   */
+  previewUrl?: string;
 }
 
 export interface PendingSend {
@@ -89,7 +93,7 @@ export function pendingSend(id: string, text: string, images: readonly PendingIm
 }
 
 /**
- * The same text. With images the gateway adds their paths to the draft (`submissionText` in gateway/submission-text.ts):
+ * The same text. With attachments the gateway adds their paths to the draft (`submissionText` in gateway/submission-text.ts):
  * after it, or before it when the draft starts with `!` so the paths never become shell arguments.
  */
 function sameText(sent: PendingSend, candidate: string | undefined): boolean {

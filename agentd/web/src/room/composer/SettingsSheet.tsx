@@ -8,24 +8,13 @@ import type { JSX } from "preact";
 
 import type { ThinkingLevel } from "../../../../src/protocol";
 import { ChevronRight } from "../icons";
-import { useDialog } from "../../ui/use-dialog";
+import { useBackLayer, useDialog } from "../../ui/use-dialog";
 import { t } from "../i18n";
 import { fastModeToggleDecision, filterModels, readFastModeAcknowledged, rememberFastModeAcknowledged } from "../policy/composer-extras";
 import { stopInsideMenu } from "./sheet-anchor";
+import { THINKING_LEVELS, type RuntimeModelOption, type RuntimeOptionsState } from "../policy/runtime-options";
 
-export interface RuntimeModelOption {
-  provider: string;
-  modelId: string;
-  displayName: string;
-  fastModeSupported?: boolean;
-}
-
-export interface RuntimeOptions {
-  models: RuntimeModelOption[];
-  thinkingLevels: ThinkingLevel[];
-}
-
-export const THINKING_LEVELS: ThinkingLevel[] = ["off", "low", "medium", "high", "max"];
+export type { RuntimeModelOption, RuntimeOptions, RuntimeOptionsState } from "../policy/runtime-options";
 
 /** The HUD thinking picker lists `PickyMainAgentThinkingLevel.displayName`, not the raw level. */
 const THINKING_LABEL_KEY = {
@@ -37,41 +26,6 @@ const THINKING_LABEL_KEY = {
   xhigh: "enum.thinking.xhigh",
   max: "enum.thinking.max",
 } satisfies Record<ThinkingLevel, string>;
-
-/**
- * The gateway relays whatever the daemon answers for `session.runtimeOptions`.
- * Only the fields this sheet draws are required, so a daemon that adds fields
- * does not break the sheet and one that answers nothing still opens it.
- */
-export function parseRuntimeOptions(data: unknown): RuntimeOptions {
-  const record = (data ?? {}) as { models?: unknown; thinkingLevels?: unknown };
-  const models: RuntimeModelOption[] = Array.isArray(record.models)
-    ? record.models.flatMap((entry) => {
-        const model = entry as Partial<RuntimeModelOption>;
-        if (typeof model.provider !== "string" || typeof model.modelId !== "string") return [];
-        return [
-          {
-            provider: model.provider,
-            modelId: model.modelId,
-            displayName: typeof model.displayName === "string" ? model.displayName : model.modelId,
-            fastModeSupported: model.fastModeSupported === true,
-          },
-        ];
-      })
-    : [];
-  const levels = Array.isArray(record.thinkingLevels)
-    ? record.thinkingLevels.filter((level): level is ThinkingLevel =>
-        THINKING_LEVELS.includes(level as ThinkingLevel),
-      )
-    : [];
-  return { models, thinkingLevels: levels.length > 0 ? levels : THINKING_LEVELS };
-}
-
-/** The model list's load, as the HUD's picker shows it: spinner, list, or a failure with a retry. */
-export type RuntimeOptionsState =
-  | { status: "loading" }
-  | { status: "failed"; reason: "macOffline" | "other" }
-  | { status: "loaded"; options: RuntimeOptions };
 
 export interface SettingsSheetProps {
   runtime: RuntimeOptionsState;
@@ -95,6 +49,8 @@ export function SettingsSheet(props: SettingsSheetProps): JSX.Element {
   const [page, setPage] = useState<Page>("root");
   // Esc on a sub-page goes back to the settings list first, like the HUD menu.
   const dialog = useDialog<HTMLDivElement>({ onDismiss: () => (page === "root" ? props.onDismiss() : setPage("root")) });
+  // A sub-page is a step of its own for the phone's back, as Esc is.
+  useBackLayer(page !== "root", () => setPage("root"));
   // A page change unmounts the focused row; start the new page at its first control.
   const firstRender = useRef(true);
   useEffect(() => {

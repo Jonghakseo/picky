@@ -377,6 +377,23 @@ export class AppStore {
     }
   }
 
+  /* ---- shared from another app (screens/ShareScreen.tsx) ------------- */
+
+  private readonly sharedFiles = new Map<string, File[]>();
+
+  /** Files another app shared, for the room's composer to attach when it opens. Nothing is sent from here. */
+  offerSharedFiles(roomId: string, files: readonly File[]): void {
+    if (files.length === 0) return;
+    this.sharedFiles.set(roomId, [...(this.sharedFiles.get(roomId) ?? []), ...files]);
+  }
+
+  /** The composer takes them once; they become its chips. */
+  takeSharedFiles(roomId: string): File[] {
+    const files = this.sharedFiles.get(roomId) ?? [];
+    this.sharedFiles.delete(roomId);
+    return files;
+  }
+
   /* ---- transport events ---------------------------------------------- */
 
   private setStatus(status: ConnectionStatus): void {

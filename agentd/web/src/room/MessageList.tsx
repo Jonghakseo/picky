@@ -78,7 +78,7 @@ import type { PendingSend } from "./policy/pending-send";
 import { activityRange } from "./policy/tool-history-scope";
 import type { ToolHistoryRequest } from "./ToolHistorySheet";
 import { userBubbleContent } from "./policy/user-message";
-import { ReportSheet } from "./ReportSheet";
+import { ReportSheet } from "./lazy-sheets";
 import type { ReportDocument } from "./ReportSheet";
 import { memo } from "../ui/memo";
 import "./styles/transcript-parity.css";
@@ -333,6 +333,7 @@ function SessionRows({
       {rows}
       {report ? (
         <ReportSheet
+          onLoadFailed={() => setReport(null)}
           report={report}
           onDismiss={() => setReport(null)}
           onOpenExternal={actions.openExternal}
@@ -663,16 +664,19 @@ function MainRows({ main, send, actions, now, onReuseText, pendingSends }: Messa
  * images that went with it from the phone's own copies (the Mac has the uploads; nothing is fetched back).
  */
 function PendingSendRow({ sent }: { sent: PendingSend }): JSX.Element {
+  const images = sent.images.filter((image) => image.previewUrl !== undefined);
+  // A PDF or a text file has no picture on the phone: its name stands for it until the Mac's message, with its path, arrives.
+  const body = [sent.text, ...sent.images.filter((image) => image.previewUrl === undefined).map((file) => file.name)].filter((line) => line.length > 0).join("\n");
   return (
     <div class="steer pending-send">
-      {sent.text.length > 0 ? <UserBubble {...plainUserBody(sent.text)} time={null} pending actionText={null} /> : null}
-      {sent.images.length > 0 ? (
+      {body.length > 0 ? <UserBubble {...plainUserBody(body)} time={null} pending actionText={null} /> : null}
+      {images.length > 0 ? (
         <div class="row row--user screen-context pending-send-images">
           <div class="screen-context-body">
             <div class="screen-context-thumbs">
-              {sent.images.map((image) => (
+              {images.map((image) => (
                 <div class="screen-context-cell" key={image.previewUrl}>
-                  <span class={`screen-context-thumb${sent.images.length > 1 ? " is-multi" : ""}`}>
+                  <span class={`screen-context-thumb${images.length > 1 ? " is-multi" : ""}`}>
                     <img src={image.previewUrl} alt={image.name} decoding="async" />
                   </span>
                 </div>
@@ -681,7 +685,7 @@ function PendingSendRow({ sent }: { sent: PendingSend }): JSX.Element {
           </div>
         </div>
       ) : null}
-      {sent.text.length === 0 ? <span class="sr-only">{t("common.sending")}</span> : null}
+      {body.length === 0 ? <span class="sr-only">{t("common.sending")}</span> : null}
     </div>
   );
 }

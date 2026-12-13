@@ -19,12 +19,9 @@
 export const UPLOAD_MAX_EDGE = 2048;
 export const UPLOAD_JPEG_QUALITY = 0.85;
 
-/** Camera formats: no transparency to keep, and the size gain is large. */
-const PHOTO_TYPES = new Set(["image/jpeg", "image/jpg", "image/pjpeg", "image/heic", "image/heif"]);
+import { isShrinkablePhoto } from "./photo-types";
 
-export function isShrinkablePhoto(mime: string): boolean {
-  return PHOTO_TYPES.has(mime.toLowerCase());
-}
+export { isShrinkablePhoto };
 
 export type UploadImagePlan =
   | { kind: "keep"; reason: "notPhoto" | "small" }

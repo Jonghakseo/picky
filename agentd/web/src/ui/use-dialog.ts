@@ -3,8 +3,12 @@
  * focus moves into it when it opens, Tab stays inside, Esc closes it, and
  * focus goes back to the control that opened it. Without this a keyboard user
  * could tab "behind" an open sheet and had no way to close it but the pointer.
+ *
+ * On the one-column layout it is also a history entry (`useBackLayer`): the phone's back closes the sheet, not the room.
  */
 import { useEffect, useRef } from "preact/hooks";
+import { currentWide } from "../app/layout";
+import { historyLayers } from "../app/navigation";
 
 const FOCUSABLE = [
   "a[href]",
@@ -29,11 +33,28 @@ export interface DialogOptions {
   initialFocus?: string;
 }
 
+/**
+ * While `active`, the phone's back (Android's back button or gesture, the iOS back swipe) calls `onBack` instead of
+ * leaving the screen (app/history-layers.ts). Closing it any other way takes the history entry with it. A page inside a
+ * sheet (a call opened from the tool list, a settings sub-page) is a layer of its own, so back closes one step at a time.
+ * Only on the one-column layout, decided when it opens: the wide layout's sheets and drawers keep the route's back.
+ */
+export function useBackLayer(active: boolean, onBack: () => void): void {
+  const back = useRef(onBack);
+  back.current = onBack;
+  useEffect(() => {
+    if (!active || currentWide()) return;
+    const layer = historyLayers.open(() => back.current());
+    return () => layer.close();
+  }, [active]);
+}
+
 /** Attach the returned ref to the dialog container (the element with role="dialog"). */
 export function useDialog<T extends HTMLElement>({ onDismiss, initialFocus }: DialogOptions) {
   const ref = useRef<T | null>(null);
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
+  useBackLayer(true, () => dismiss.current());
 
   useEffect(() => {
     const root = ref.current;

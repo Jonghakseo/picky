@@ -1,7 +1,9 @@
 /**
  * `/share`: what another app shared to Picky (Android's share sheet; share-target.ts keeps it on this device). The
  * person picks the Picky room or a Pickle room, found with the room list's search rules; that room opens with the text
- * in its composer and the files as its chips. Nothing is sent from here: the person reads it and taps Send.
+ * in its composer and the files as its chips. Nothing is sent from here: the person reads it and taps Send. With a gateway
+ * that takes `inbox.add`, the Inbox comes first: the quick capture sheet opens filled with the share (its first line as the
+ * title), and nothing is added until the person taps Add.
  *
  * Cancel, and picking a room, delete what was kept. A share nobody picks a room for goes after 30 minutes.
  */
@@ -15,7 +17,9 @@ import { quickSwitchRooms } from "../app/room-filter";
 import type { Route } from "../app/router";
 import type { AppStore } from "../app/store";
 import { deleteShare, loadShare, pruneShares, sharedDraft, type SharedItem } from "../share-target";
-import { DocumentIcon, SearchIcon, Spinner } from "../ui/icons";
+import { DocumentIcon, SearchIcon, Spinner, TrayInIcon } from "../ui/icons";
+import { capturePrefill } from "../app/quick-capture";
+import "./capture-strings";
 import { RoomAvatar } from "./RoomListScreen";
 
 export interface ShareScreenProps {
@@ -84,6 +88,13 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
     placeShare(store, roomId, state.item, state.files);
     forget();
     navigate({ name: "room", roomId }, { replace: true });
+  };
+
+  const pickInbox = (): void => {
+    if (state.kind !== "ready") return;
+    store.pendingCapture = capturePrefill(state.item, state.files);
+    forget();
+    navigate({ name: "rooms", inbox: true }, { replace: true });
   };
 
   // Rooms can be picked while the gateway answers with the Mac connected: the files go up as the composer's chips.
@@ -156,6 +167,23 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
                   </div>
                 </div>
                 <ul class="share-rooms" aria-label={t("remote.share.title")}>
+                  {store.features.value.has("inbox.add") && (
+                    <li>
+                      <button class="room-row share-inbox" type="button" disabled={!reachable} onClick={pickInbox}>
+                        <span class="avatar">
+                          <TrayInIcon size={18} class="avatar-glyph" />
+                        </span>
+                        <span class="row-main">
+                          <span class="row-top">
+                            <span class="row-title">{t("capture.share.inbox")}</span>
+                          </span>
+                          <span class="row-bottom">
+                            <span class="row-summary">{t("capture.share.inbox.hint")}</span>
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  )}
                   {rooms.map((room) => (
                     <li key={room.id}>
                       <button

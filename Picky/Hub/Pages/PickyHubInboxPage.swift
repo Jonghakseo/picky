@@ -297,7 +297,7 @@ private struct PickyHubInboxContent: View {
             return dependencies.pickleOpener.canOpen(id)
         case .main, .task, .cron: return true
         case .meeting: return item.source.meetingId.map { meetings.meeting(id: $0) != nil } ?? false
-        case .cli, .unknown: return false
+        case .cli, .remote, .unknown: return false
         }
     }
 
@@ -311,7 +311,7 @@ private struct PickyHubInboxContent: View {
             guard let id = item.source.meetingId, meetings.meeting(id: id) != nil else { break }
             meetings.select(id)
             navigator.select(.meetings)
-        case .cli, .unknown: break
+        case .cli, .remote, .unknown: break
         }
     }
 

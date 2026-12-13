@@ -19,7 +19,7 @@ export type AuditEvent =
   | { action: "localOpen"; ip: string; ok: boolean; deviceId?: string; deviceName?: string }
   /** `inactivity`: the gateway revoked a device not seen for `DEVICE_INACTIVITY_REVOKE_MS`; `lastSeenAt` says when it was. */
   | { action: "device.revoke"; deviceId: string; by: "hub" | "device" | "inactivity"; lastSeenAt?: string }
-  | { action: "command"; deviceId: string; type: string; sessionId?: string; textChars?: number; shellCommand?: string; shellCommandChars?: number; gitAction?: "push" | "pull"; createdSessionId?: string; newWorktree?: true; folderPin?: "pin" | "unpin"; alarmId?: string }
+  | { action: "command"; deviceId: string; type: string; sessionId?: string; textChars?: number; shellCommand?: string; shellCommandChars?: number; gitAction?: "push" | "pull"; createdSessionId?: string; newWorktree?: true; folderPin?: "pin" | "unpin"; alarmId?: string; titleChars?: number; bodyChars?: number; attachments?: number; scheduled?: boolean }
   /**
    * A command the gateway refused before it reached the Mac because the answer could not have come from Picky's own page
    * (today: a Vault answer choosing "always", reason `vaultScopeMacOnly`). The answer itself is not logged.

@@ -160,6 +160,30 @@ describe("inbox items and alarms on the phone", () => {
     expect(pushes).toEqual([{ notification: { kind: "inbox", itemId: "inbox-1", title: "Release notes are ready", badge: 0 }, deviceIds: [quietPhone, loudPhone] }]);
   });
 
+  it("skip the phone that just put the item in to arrive now, while the other phone and Telegram are told", async () => {
+    await startCore({ telegram: true });
+    // The Host announces the arrival before it answers the phone's post, so the post is still on its way here.
+    let answer!: (itemId: string | undefined) => void;
+    core.commandContext().onInboxPost?.(quietPhone, new Promise((resolve) => (answer = resolve)));
+    const arrival = core.handleInboxArrival(inboxItem({ source: { kind: "remote", label: "Quiet phone" } }));
+    answer("inbox-1");
+    await arrival;
+    expect(pushes).toEqual([{ notification: { kind: "inbox", itemId: "inbox-1", title: "Release notes are ready", badge: 0 }, deviceIds: [loudPhone] }]);
+    await until(() => telegramTexts().length === 1, "telegram told");
+
+    // An item it put in with a time is not tracked: when the time comes, every phone hears of it.
+    await core.handleInboxArrival(inboxItem({ id: "inbox-2", source: { kind: "remote", label: "Quiet phone" } }));
+    expect(pushes[1]?.deviceIds).toEqual([quietPhone, loudPhone]);
+  });
+
+  it("push another source's item at once while a phone's post is still on its way", async () => {
+    await startCore({ telegram: false });
+    // A post that never answers within this test: a large file still being copied on the Mac.
+    core.commandContext().onInboxPost?.(quietPhone, new Promise(() => {}));
+    await core.handleInboxArrival(inboxItem({ id: "inbox-cron", source: { kind: "cron", label: "nightly" } }));
+    expect(pushes.map((push) => [push.notification.kind, push.deviceIds])).toEqual([["inbox", [quietPhone, loudPhone]]]);
+  });
+
   it("push a ringing alarm's line once per ring, and not one that rang long before the gateway heard of it", async () => {
     await startCore({ telegram: false });
     const ringing = ringingAlarm();

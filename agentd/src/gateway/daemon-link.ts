@@ -20,6 +20,17 @@ const DEFAULT_CAPABILITIES: readonly string[] = ["sessionProjectionV2"];
 const RECONNECT_MIN_MS = 500;
 const RECONNECT_MAX_MS = 10_000;
 
+/**
+ * A command left on the socket and no answer will come: its wait ran out, the link dropped or reconnected, or the gateway is
+ * stopping. The other side may still have carried it out. `reason` says which; the message stays as it always read.
+ */
+export class DaemonNoAnswerError extends Error {
+  constructor(message: string, readonly reason: "timeout" | "disconnected" | "stopped") {
+    super(message);
+    this.name = "DaemonNoAnswerError";
+  }
+}
+
 /** A daemon (or the Host, for a command it could not deliver) answered a command with an `error` event. */
 export class DaemonCommandError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -159,7 +170,7 @@ export class DaemonLink {
     this.stopped = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = undefined;
-    this.failPending(new Error("daemon link stopped"));
+    this.failPending(new DaemonNoAnswerError("daemon link stopped", "stopped"));
     const socket = this.socket;
     this.socket = undefined;
     this.registered = false;
@@ -221,7 +232,7 @@ export class DaemonLink {
     return new Promise<DaemonEvent | undefined>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`daemon ${this.label} timed out on ${command.type}`));
+        reject(new DaemonNoAnswerError(`daemon ${this.label} timed out on ${command.type}`, "timeout"));
       }, timeoutMs);
       timer.unref?.();
       this.pending.set(id, { resolve, reject, timer, ...(match ? { match } : {}) });
@@ -245,7 +256,7 @@ export class DaemonLink {
       this.registered = false;
       this.registrationId = undefined;
       this.socket = undefined;
-      this.failPending(new Error(`daemon ${this.label} disconnected`));
+      this.failPending(new DaemonNoAnswerError(`daemon ${this.label} disconnected`, "disconnected"));
       if (wasConnected) this.handlers.onConnectionChange(false);
       this.scheduleReconnect();
     });
@@ -257,7 +268,7 @@ export class DaemonLink {
     this.socket = undefined;
     this.registered = false;
     this.registrationId = undefined;
-    this.failPending(new Error(`daemon ${this.label} reconnecting`));
+    this.failPending(new DaemonNoAnswerError(`daemon ${this.label} reconnecting`, "disconnected"));
     this.connect();
   }
 

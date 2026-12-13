@@ -21,6 +21,7 @@ private let commandFixtures = [
 ]
 private let eventFixtures = [
     "inbox-command-result.event.json",
+    "inbox-item-arrived-remote.event.json",
     "inbox-item-arrived.event.json",
     "inbox-snapshot.event.json",
 ]
@@ -95,6 +96,20 @@ struct PickyInboxProtocolContractTests {
         #expect(item.id == "inbox-1")
         #expect(item.state == .new)
         #expect(item.source == PickyInboxSource(kind: .task, label: "가격 조사", taskId: "task-9"))
+    }
+
+    /// An item the user put in from the phone (the gateway's `inbox.add`) says so on the Mac, under the device's name, and has
+    /// no conversation to go back to.
+    @Test func anItemFromAPhoneShowsItCameFromRemoteAccess() throws {
+        guard case .arrived(let item) = try decodeEvent("inbox-item-arrived-remote.event.json") else { Issue.record("not an arrival"); return }
+        #expect(item.source == PickyInboxSource(kind: .remote, label: "Galaxy Fold"))
+        let label = PickyHubInboxPresentation.sourceLabel(item.source, mainAgentName: "Picky")
+        #expect(label == "\(L10n.t("hub.inbox.source.remote")) · Galaxy Fold")
+        #expect(label != "Galaxy Fold", "the kind is named, not only the device")
+        #expect(PickyHubInboxPresentation.openTitleKey(.remote) == nil)
+        // Phones of any make and computer browsers alike: not a phone picture.
+        #expect(PickyHubInboxPresentation.sourceSymbol(.remote) == "antenna.radiowaves.left.and.right")
+        #expect(PickyHubInboxContinuation.route(for: item.source) { _ in true } == .main)
     }
 
     @Test func aCommandResultCarriesTheFullItem() throws {

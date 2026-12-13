@@ -8,7 +8,7 @@
 import { isAbsolute } from "node:path";
 import type { RepositoryDiffLimits } from "../domain/repository/diff-limits.js";
 import type { RepositoryQuery } from "../host/repository/repository-types.js";
-import type { AuditLog } from "./audit.js";
+import type { AuditEvent, AuditLog } from "./audit.js";
 import { HubRequestError } from "./hub-link.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
 import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteSessionQuery } from "../remote/protocol.js";
@@ -17,11 +17,12 @@ import { remoteAnswerNeedsMac, VAULT_SCOPE_MAC_ONLY_REASON } from "../remote/vau
 import type { PickyAgentSession, PickyExtensionUiRequest } from "../protocol.js";
 import { remoteToolDetail, remoteToolHistory } from "./tool-history.js";
 import { planCommand, roomIdForCommand, type CommandPlan } from "./command-router.js";
-import { DaemonCommandError, type DaemonCommand, type DaemonEvent, type DaemonLink } from "./daemon-link.js";
+import { DaemonCommandError, DaemonNoAnswerError, type DaemonCommand, type DaemonEvent, type DaemonLink } from "./daemon-link.js";
 import { logGateway } from "./log.js";
 import { RepositoryClientError, type RepositoryQueryResult, type RepositoryRemoteOutcome } from "./repository-client.js";
 import { derivePickleSessionId, neutralPickleContext, trimmedPickleFolder } from "./pickle-creation.js";
 import { summarizeShellCommand } from "./shell-audit.js";
+import { checkInboxAdd, InboxAddFailed, InboxAddRefused, postInboxItem, type InboxAddCommand } from "./inbox-add.js";
 import { bashCommandIn, submissionTextWithAttachments } from "./submission-text.js";
 
 /** How long a new Pickle has to show up in the projection before its first message. */
@@ -117,6 +118,13 @@ export interface CommandContext {
    * context that leaves it out refuses every new conversation.
    */
   mainConversationBusy?: () => boolean;
+  /** A paired device's name, the source an inbox item from it shows on the Mac. */
+  deviceName?: (deviceId: string) => string | undefined;
+  /**
+   * An item this device put in to arrive now is on its way to the Host (`inbox.add` without a time): its arrival is not pushed
+   * back to this device (`OwnInboxPosts`). `itemId` resolves with the item's id, or undefined when the post failed.
+   */
+  onInboxPost?: (deviceId: string, itemId: Promise<string | undefined>) => void;
   /** Turns this device's pushes for a room off or on (`push.mute`). A context without it cannot, and the command is refused. */
   setRoomMuted?: (deviceId: string, roomId: string, muted: boolean) => Promise<void>;
   onMainSend: (deviceId: string) => void;
@@ -150,9 +158,10 @@ export async function executeCommand(
 
   refuseUnsafeCommand(context, deviceId, command);
   refuseNewConversationWhileBusy(context, command);
+  const inboxItem = checkedInboxItemOf(command);
 
   const text = await buildCommandText(context, command);
-  recordCommandAudit(context, deviceId, command, text, commandId);
+  recordCommandAudit(context, deviceId, command, text, commandId, inboxItem);
   const plan = planCommand({ command, ...(text !== undefined ? { text } : {}) });
 
   switch (plan.target) {
@@ -179,7 +188,61 @@ export async function executeCommand(
       return duplicatePickle(context, derivePickleSessionId(deviceId, commandId), plan.sourceSessionId);
     case "pushMute":
       return await muteRoom(context, deviceId, plan.roomId, plan.muted);
+    case "inboxAdd":
+      return await addInboxItem(context, deviceId, plan.command, inboxItem);
   }
+}
+
+type CheckedInboxItem = ReturnType<typeof checkInboxAdd>;
+
+/** `inbox.add` with a time was refused by the Host's rate limit: its hourly limit, or its cap on items waiting for their time. */
+export const INBOX_SCHEDULE_LIMITED = "inboxScheduleLimited";
+
+/** `inbox.add` left for the Host and no answer came back: whether the item was kept is not known. */
+export const INBOX_OUTCOME_UNKNOWN = "inboxOutcomeUnknown";
+
+/** An item the Host would refuse anyway is refused here, with a reason the phone words (`inbox-add.ts`). Other commands: undefined. */
+function checkedInboxItemOf(command: RemoteCommand): CheckedInboxItem | undefined {
+  if (command.type !== "inbox.add") return undefined;
+  try {
+    return checkInboxAdd(command, Date.now());
+  } catch (error) {
+    if (error instanceof InboxAddRefused) throw new RemoteCommandError("invalid", error.message, error.reason);
+    throw error;
+  }
+}
+
+/**
+ * Quick capture: the Host's mailbox takes the item (no daemon, no model turn, nothing on the Mac's screen but what an arriving
+ * item already shows). The files are the phone's uploads, resolved here to the gateway's own folder; an id it does not hold is
+ * refused. The Host's refusals keep their code as the reason; its rate limit is `rateLimited`.
+ */
+async function addInboxItem(context: CommandContext, deviceId: string, command: InboxAddCommand, checked: CheckedInboxItem | undefined): Promise<unknown> {
+  const item = checked ?? checkInboxAdd(command, Date.now());
+  const host = requireDaemon(context);
+  const uploadIds = command.uploadIds ?? [];
+  const attachments = uploadIds.length === 0 ? [] : await context.resolveUploads(uploadIds).catch((error: unknown) => {
+    throw new RemoteCommandError("notFound", error instanceof Error ? error.message : "Attachment is unavailable.");
+  });
+  const arrivesNow = item.deliverAt === undefined;
+  return await postInboxItem(
+    host,
+    { ...item, attachments, deviceName: context.deviceName?.(deviceId) },
+    arrivesNow ? (itemId) => context.onInboxPost?.(deviceId, itemId) : undefined,
+  ).catch((error: unknown) => {
+    if (error instanceof InboxAddFailed) {
+      if (error.code !== "inboxRateLimited") throw new RemoteCommandError("rejected", error.message, error.code);
+      // The Host uses one code for its hourly limit and for its cap on items still waiting for their time, which only an
+      // arrival lifts. An item with a time may have met either, so the phone is told so; one without a time met the hourly one.
+      throw new RemoteCommandError("rateLimited", error.message, item.deliverAt === undefined ? error.code : INBOX_SCHEDULE_LIMITED);
+    }
+    // The post left but no answer came (the wait ran out, the link dropped): the Host may have kept the item, so the phone
+    // asks the person to look in the Mac's inbox before adding it again rather than "try again".
+    if (error instanceof DaemonNoAnswerError) {
+      throw new RemoteCommandError("timeout", error.message, INBOX_OUTCOME_UNKNOWN);
+    }
+    return rethrowAsRemote(error);
+  });
 }
 
 /** Telegram's `/new` refuses the same way (`MessengerChannel.newCommand`): a new conversation would cut what is under way. */
@@ -405,7 +468,14 @@ async function buildCommandText(context: CommandContext, command: RemoteCommand)
   return submissionTextWithAttachments(command.text, paths);
 }
 
-function recordCommandAudit(context: CommandContext, deviceId: string, command: RemoteCommand, text: string | undefined, commandId: string): void {
+function recordCommandAudit(
+  context: CommandContext,
+  deviceId: string,
+  command: RemoteCommand,
+  text: string | undefined,
+  commandId: string,
+  inboxItem: CheckedInboxItem | undefined,
+): void {
   const shellCommand = text ? bashCommandIn(text) : undefined;
   // A creation names its Pickle here, before anything is sent, so the log can tie it to the room it made.
   const sessionId = command.type === "pickle.create" ? derivePickleSessionId(deviceId, commandId) : roomIdForCommand(command);
@@ -425,7 +495,19 @@ function recordCommandAudit(context: CommandContext, deviceId: string, command: 
     ...(command.type === "alarm.dismiss" || command.type === "alarm.snooze" ? { alarmId: command.alarmId } : {}),
     // A copy is a new Pickle too: the log names it next to the Pickle it was made from.
     ...(command.type === "session.duplicate" ? { createdSessionId: derivePickleSessionId(deviceId, commandId) } : {}),
+    ...inboxAuditFields(command, inboxItem),
   });
+}
+
+/** An inbox item's sizes and whether it waits for a time; never its title, body, file names or the time itself. */
+function inboxAuditFields(command: RemoteCommand, item: CheckedInboxItem | undefined): Partial<Extract<AuditEvent, { action: "command" }>> {
+  if (command.type !== "inbox.add" || !item) return {};
+  return {
+    titleChars: item.title.length,
+    bodyChars: item.body?.length ?? 0,
+    attachments: command.uploadIds?.length ?? 0,
+    scheduled: item.deliverAt !== undefined,
+  };
 }
 
 type ToolHistoryQuery = Extract<RemoteSessionQuery, { type: "session.toolHistory" | "session.toolDetail" }>;

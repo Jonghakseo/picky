@@ -23,9 +23,9 @@ import type { PickyInboxItemReference } from "../protocol-inbox-item.js";
 import type { PickyMeetingReference } from "../protocol-meeting-reference.js";
 import type { MainDelegationDecision, MainTaskStatus } from "../features/main-tasks/schema.js";
 
-import { REMOTE_LIMITS } from "./constants.js";
+import { REMOTE_INBOX_LIMITS, REMOTE_LIMITS } from "./constants.js";
 
-export { MAIN_ROOM_ID, REMOTE_LIMITS, REMOTE_PROTOCOL_VERSION } from "./constants.js";
+export { MAIN_ROOM_ID, REMOTE_INBOX_LIMITS, REMOTE_LIMITS, REMOTE_PROTOCOL_VERSION } from "./constants.js";
 
 /* ------------------------------------------------------------------ */
 /* Shared value types                                                  */
@@ -237,7 +237,7 @@ export interface RemoteAlarm {
  * What this gateway can do beyond the first remote protocol, in `welcome.features`. A page shows the controls for a feature only
  * when its gateway names it, so a newer page on an older gateway (a version handover) offers nothing that would time out.
  */
-export type RemoteGatewayFeature = "main.new" | "alarms" | "push.mute" | "diagnostics" | "toolHistory";
+export type RemoteGatewayFeature = "main.new" | "alarms" | "push.mute" | "diagnostics" | "toolHistory" | "inbox.add";
 
 /**
  * One call of a `session.toolHistory` answer: what the Mac's tool history list reads of a `PickyToolActivity`, with its
@@ -502,6 +502,18 @@ export const RemoteCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("alarm.snooze"), alarmId: IdSchema }),
   /** This device's pushes for one room, off (`muted`) or on again. Kept by the gateway; nothing reaches the Mac. */
   z.object({ type: z.literal("push.mute"), roomId: IdSchema, muted: z.boolean() }),
+  /**
+   * Quick capture: an item for Picky's inbox, the Host's `addInboxItem`, with no model turn. `deliverAt` (an absolute time, at
+   * most 90 days ahead) makes it a reminder; without it the item arrives now. Files are the phone's uploads, never a path. The
+   * gateway checks the limits in `REMOTE_INBOX_LIMITS` (the title once its whitespace is folded) and answers `RemoteInboxAdded`.
+   */
+  z.object({
+    type: z.literal("inbox.add"),
+    title: z.string().min(1).max(1_000),
+    body: z.string().max(REMOTE_INBOX_LIMITS.bodyChars).optional(),
+    deliverAt: z.string().datetime({ offset: true }).optional(),
+    uploadIds: UploadIdsSchema,
+  }),
   // Main Tasks. These go to the primary daemon, which owns Task state; the
   // phone never starts a Task itself, it only stops, resumes, or answers a
   // delegation decision the main agent already raised.
@@ -515,6 +527,12 @@ export const RemoteCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session.rewindUndo"), sessionId: IdSchema }),
 ]);
 export type RemoteCommand = z.infer<typeof RemoteCommandSchema>;
+
+/** The answer to `inbox.add`: the item's id, and when it arrives (absent: it arrived now). */
+export interface RemoteInboxAdded {
+  itemId: string;
+  deliverAt?: string;
+}
 
 /** The draft an autocomplete query reads: its lines, the caret, and the daemon's capability generation the phone last saw. */
 const AutocompleteDraftShape = {

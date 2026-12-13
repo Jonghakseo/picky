@@ -168,10 +168,11 @@ describe("the manifest", () => {
     for (const accept of target.params.files[0]!.accept) expect(accept).toMatch(/^(\.[a-z]+|[a-z]+\/(\*|[a-z.+-]+))$/);
   });
 
-  it("opens the Picky room and the New Pickle sheet from its shortcuts, with icons that exist", () => {
+  it("opens the Picky room, the New Pickle sheet and quick capture from its shortcuts, with icons that exist", () => {
     expect(manifest.shortcuts.map((shortcut) => parseLocation(...(shortcut.url.split("?") as [string, string?])).route)).toEqual([
       { name: "room", roomId: "main" },
       { name: "rooms", newPickle: true },
+      { name: "rooms", inbox: true },
     ]);
     for (const shortcut of manifest.shortcuts) {
       expect(shortcut.name.length).toBeGreaterThan(0);

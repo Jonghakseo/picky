@@ -1,0 +1,17 @@
+{
+  "id": "inbox-event-arrived-remote-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-13T01:20:00.000Z",
+  "type": "inboxItemArrived",
+  "item": {
+    "id": "inbox-8",
+    "title": "우유 사기",
+    "source": { "kind": "remote", "label": "Galaxy Fold" },
+    "state": "new",
+    "createdAt": "2026-12-13T01:20:00.000Z",
+    "updatedAt": "2026-12-13T01:20:00.000Z",
+    "deliveredAt": "2026-12-13T01:20:00.000Z",
+    "attachmentCount": 1,
+    "updates": 0
+  }
+}

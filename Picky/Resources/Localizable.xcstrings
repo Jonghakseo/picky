@@ -59277,6 +59277,23 @@
       },
       "comment": "Inbox source: a script or command outside Picky. Followed by \" · name\"."
     },
+    "hub.inbox.source.remote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote access"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 접속"
+          }
+        }
+      },
+      "comment": "Inbox source: an item the user put in from a paired phone or browser (remote access). Followed by \" · device name\"."
+    },
     "hub.inbox.open.main": {
       "localizations": {
         "en": {

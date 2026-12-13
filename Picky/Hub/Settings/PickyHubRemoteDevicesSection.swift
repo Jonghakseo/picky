@@ -10,6 +10,7 @@
 import SwiftUI
 
 struct PickyHubRemoteDevicesSection: View {
+    @ObservedObject var settingsViewModel: PickySettingsViewModel
     @ObservedObject var controller: PickyRemoteAccessController
     let modalHost: PickyHubModalHost
     @Environment(\.locale) private var locale
@@ -39,6 +40,7 @@ struct PickyHubRemoteDevicesSection: View {
                         action: presentPairingSheet
                     )
                 }
+                trustedNetworkRow
                 if controller.devices.isEmpty {
                     PickyHubRemoteRowMessage(
                         tone: .neutral,
@@ -57,22 +59,38 @@ struct PickyHubRemoteDevicesSection: View {
         }
     }
 
+    // MARK: - Trusted network
+
+    private var remote: PickyRemoteAccessSettings { settingsViewModel.settings.remoteAccess }
+
+    /// Pairing from the user's tailnet or this Mac's own browser without Connect on the Mac (decision 25). Off by
+    /// default; the Cloudflare entrance always asks, so the switch reads off there and says why.
+    private var trustedNetworkRow: some View {
+        let offered = remote.offersTrustedNetworkPairing
+        return PickyHubSettingsRow(
+            title: "settings.remote.trustedNetwork",
+            detail: offered ? "settings.remote.trustedNetwork.detail" : "settings.remote.trustedNetwork.cloudflare"
+        ) {
+            Toggle(L10n.t("settings.remote.trustedNetwork"), isOn: Binding(
+                get: { offered && remote.trustedNetworkPairing },
+                set: { trusted in
+                    settingsViewModel.settings.remoteAccess.trustedNetworkPairing = trusted
+                    settingsViewModel.save()
+                }
+            ))
+            .labelsHidden()
+            .toggleStyle(.pickySwitch(.hub))
+            .disabled(!offered)
+        }
+    }
+
     // MARK: - Pairing
 
     private func presentPairingSheet() {
         controller.startPairing()
         modalHost.present(
             accessibilityLabel: L10n.t("settings.remote.pair.title"),
-            onWillDismiss: {
-                // Closing the sheet is how a user abandons a live code. Once
-                // the code is spent, there is nothing to cancel; only the
-                // result needs clearing so the next open starts fresh.
-                if case .waiting = controller.pairing {
-                    controller.cancelPairing()
-                } else {
-                    controller.dismissPairingResult()
-                }
-            }
+            onWillDismiss: { controller.closePairingSheet() }
         ) {
             PickyHubRemotePairingSheet(
                 controller: controller,
@@ -149,149 +167,5 @@ private struct PickyHubRemoteDeviceRow: View {
         .overlay(alignment: .bottom) { Divider().overlay(PickyHubTheme.Colors.borderSoft) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("\(device.name), \(meta)"))
-    }
-}
-
-// MARK: - Pairing sheet
-
-private struct PickyHubRemotePairingSheet: View {
-    @ObservedObject var controller: PickyRemoteAccessController
-    let onClose: () -> Void
-
-    private var address: String {
-        PickyHubRemotePairingPayload.address(
-            entrance: controller.settings.entrance,
-            publicURL: controller.publicURL,
-            localURL: controller.localURL
-        )
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            PickyHubModalHeader(title: L10n.t("settings.remote.pair.title"), onClose: onClose)
-            switch controller.pairing {
-            case .idle:
-                PickyHubLoadingRow(message: "settings.remote.pair.creating")
-            case .waiting(let session):
-                waiting(session)
-            case .ended(let reason, let deviceName):
-                ended(reason: reason, deviceName: deviceName)
-            }
-        }
-        .padding(PickyHubTheme.Spacing.cardInset)
-    }
-
-    @ViewBuilder
-    private func waiting(_ session: PickyRemotePairingSession) -> some View {
-        HStack(alignment: .top, spacing: PickyHubTheme.Spacing.cardInset) {
-            qrCode(session)
-            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                Text(l10n: "settings.remote.pair.code")
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                Text(PickyRemotePairingSession.formatted(code: session.code))
-                    .pickyFont(size: PickyHubTheme.Typography.modalTitle, weight: .semibold)
-                    .monospaced()
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .pickyHubSelectableText()
-                countdown(session)
-            }
-        }
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            step(1, L10n.t("settings.remote.pair.step1", address))
-            step(2, L10n.t("settings.remote.pair.step2"))
-            step(3, L10n.t("settings.remote.pair.step3"))
-        }
-        PickyHubInlineStatus(tone: .neutral, message: L10n.t("settings.remote.pair.waiting"))
-        HStack {
-            Spacer(minLength: 0)
-            PickyHubButton(title: "settings.remote.pair.cancel", role: .secondary, action: onClose)
-        }
-    }
-
-    @ViewBuilder
-    private func qrCode(_ session: PickyRemotePairingSession) -> some View {
-        let payload = PickyHubRemotePairingPayload.resolve(
-            session: session,
-            entrance: controller.settings.entrance,
-            publicURL: controller.publicURL,
-            localURL: controller.localURL
-        )
-        if let payload, let image = PickyRemoteQRCode.image(for: payload, sideLength: PickyHubRemoteLayout.qrSide) {
-            Image(nsImage: image)
-                .interpolation(.none)
-                .resizable()
-                .frame(width: PickyHubRemoteLayout.qrSide, height: PickyHubRemoteLayout.qrSide)
-                .background(Color.white)
-                .pickyHubCard(radius: PickyHubTheme.Radius.cardCompact, fill: Color.white)
-                .accessibilityLabel(Text(l10n: "settings.remote.pair.qr.accessibility"))
-        } else {
-            PickyHubInlineStatus(tone: .warning, message: L10n.t("settings.remote.pair.qrUnavailable"))
-                .frame(width: PickyHubRemoteLayout.qrSide)
-        }
-    }
-
-    @ViewBuilder
-    private func countdown(_ session: PickyRemotePairingSession) -> some View {
-        let now = Date()
-        HStack(spacing: PickyHubTheme.Spacing.related) {
-            Text(l10n: "settings.remote.pair.expiresIn")
-                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textTertiary)
-            Text(timerInterval: now...max(session.expiresAt, now), countsDown: true)
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                .monospacedDigit()
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-        }
-    }
-
-    private func step(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
-            Text("\(number).")
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
-                .monospacedDigit()
-                .foregroundColor(PickyHubTheme.Colors.action)
-            Text(text)
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .pickyHubSelectableText()
-            Spacer(minLength: 0)
-        }
-    }
-
-    @ViewBuilder
-    private func ended(reason: PickyRemotePairingEndReason, deviceName: String?) -> some View {
-        switch reason {
-        case .paired:
-            PickyHubInlineStatus(
-                tone: .success,
-                message: deviceName.map { L10n.t("settings.remote.pair.paired", $0) }
-                    ?? L10n.t("settings.remote.pair.pairedUnnamed")
-            )
-            HStack {
-                Spacer(minLength: 0)
-                PickyHubButton(title: "common.close", action: onClose)
-            }
-        case .expired, .exhausted, .cancelled:
-            PickyHubInlineStatus(tone: .warning, message: endedMessage(reason))
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                Spacer(minLength: 0)
-                PickyHubButton(title: "common.close", role: .secondary, action: onClose)
-                PickyHubButton(
-                    title: "settings.remote.pair.retry",
-                    action: { controller.startPairing() }
-                )
-            }
-        }
-    }
-
-    private func endedMessage(_ reason: PickyRemotePairingEndReason) -> String {
-        switch reason {
-        case .paired: L10n.t("settings.remote.pair.pairedUnnamed")
-        case .expired: L10n.t("settings.remote.pair.expired")
-        case .exhausted: L10n.t("settings.remote.pair.exhausted")
-        case .cancelled: L10n.t("settings.remote.pair.cancelled")
-        }
     }
 }

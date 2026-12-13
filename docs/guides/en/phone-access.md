@@ -18,7 +18,7 @@ In Remote access in Hub, turn on “Use the web app” and, under “From other 
 
 ## 2
 
-A paired device can open this Mac's Pickles and main conversation, send instructions, and run work that includes shell commands. Pair only devices you trust. Choose “Connect a device”, open the displayed address in your phone browser, and add it to the Home Screen. Open that app to scan the QR code or enter the pairing code. One code pairs one device; create a new code if it expires.
+A paired device can open this Mac's Pickles and main conversation, send instructions, and run work that includes shell commands. Pair only devices you trust. Choose “Connect a device”, open the displayed address in your phone browser, and add it to the Home Screen. Open that app to scan the QR code or enter the pairing code. The same sheet on the Mac then asks “Connect this device?”; check that it shows the number your phone shows and click “Connect”. One code pairs one device; create a new code if it expires. If you only use Tailscale, “Connect on trusted networks without confirming” skips this step; leave it off on a tailnet you share with others or if you share this Mac.
 
 ![The Hub screen showing the Connect a device button and the list of paired devices](../../../Picky/Resources/HubGuides/guide-phone-access-2-en.png)
 

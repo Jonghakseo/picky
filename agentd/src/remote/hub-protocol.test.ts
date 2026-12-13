@@ -86,6 +86,30 @@ describe("hub wire examples", () => {
     expect(HubToGatewayMessageSchema.safeParse({ ...config, channel: "slack" }).success).toBe(false);
   });
 
+  it("reads which features the app names, and an app that names none", () => {
+    expect(HubToGatewayMessageSchema.parse(fixtureNamed("hello-features.json"))).toMatchObject({ type: "hub.hello", features: ["pairingApproval"] });
+    const old = HubToGatewayMessageSchema.parse(fixtureNamed("hello.json"));
+    expect(old.type === "hub.hello" ? old.features : "not a hello").toBeUndefined();
+  });
+
+  it("reads the Mac's answer to a pairing request", () => {
+    expect(HubToGatewayMessageSchema.parse(fixtureNamed("pairing-decision.json"))).toEqual({ type: "hub.pairing.decision", requestId: "pairreq_8f3a2c1d", approve: true });
+    expect(HubToGatewayMessageSchema.parse(fixtureNamed("pairing-decision-decline.json"))).toMatchObject({ approve: false });
+    expect(HubToGatewayMessageSchema.safeParse({ type: "hub.pairing.decision", requestId: "pairreq_8f3a2c1d" }).success).toBe(false);
+  });
+
+  it("shows a pairing request with the two-digit number the phone shows", () => {
+    const requests = fixtures("gateway-to-hub").filter(([name]) => name.startsWith("pairing-approval")).map(([, message]) => message as Record<string, unknown>);
+    expect(requests).toHaveLength(3);
+    for (const request of requests) {
+      expect(request.type).toBe("gateway.pairing.approval");
+      expect(request.confirmCode).toMatch(/^[1-9]\d$/);
+      expect(Number.isNaN(Date.parse(String(request.expiresAt)))).toBe(false);
+      expect([undefined, "local", "tailscale", "cloudflare"]).toContain(request.ingress);
+      expect([undefined, true]).toContain(request.contested);
+    }
+  });
+
   it("rejects a Host url that is not loopback", () => {
     const parsed = HubToGatewayMessageSchema.safeParse({ type: "hub.host", token: "t", url: "ws://10.0.0.5:17631" });
     expect(parsed.success).toBe(false);

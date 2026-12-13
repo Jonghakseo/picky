@@ -40,6 +40,29 @@ struct PickyRemoteProtocolTests {
                 #expect(name != nil)
             case ("pairing-ended-expired.json", .pairingEnded(let reason, _)):
                 #expect(reason == .expired)
+            case ("pairing-ended-rejected.json", .pairingEnded(let reason, let name)):
+                #expect(reason == .rejected)
+                #expect(name == "Galaxy Z Fold")
+            case ("pairing-ended-approval-expired.json", .pairingEnded(let reason, _)):
+                #expect(reason == .approvalExpired)
+            case ("pairing-ended-withdrawn.json", .pairingEnded(let reason, _)):
+                #expect(reason == .withdrawn)
+            case ("pairing-ended-unclaimed.json", .pairingEnded(let reason, _)):
+                #expect(reason == .unclaimed)
+            case ("pairing-approval.json", .pairingApproval(let request)):
+                #expect(request.requestId == "pairreq_8f3a2c1d")
+                #expect(request.deviceName == "Galaxy Z Fold")
+                #expect(request.browser == "Chrome · Android")
+                #expect(request.ingress == .tailscale)
+                #expect(request.clientIp == "100.101.102.103")
+                #expect(request.confirmCode == "47")
+            case ("pairing-approval-contested.json", .pairingApproval(let request)):
+                #expect(request.contested)
+                #expect(request.ingress == .cloudflare)
+            case ("pairing-approval-no-ingress.json", .pairingApproval(let request)):
+                #expect(!request.contested)
+                #expect(request.ingress == nil)
+                #expect(request.confirmCode == "83")
             case ("request-main-send-messenger.json", .request(_, let deviceId, .mainSend(_, let contextId, let channel))):
                 #expect(deviceId == "messenger:telegram")
                 #expect(channel == "telegram")
@@ -99,6 +122,35 @@ struct PickyRemoteProtocolTests {
                 "\(url.lastPathComponent) did not round-trip"
             )
         }
+    }
+
+    /// An entrance a newer gateway names does not drop the request; the Mac shows it as unknown.
+    @Test func aPairingRequestFromAnUnknownEntranceStillShows() throws {
+        let json = #"{"type":"gateway.pairing.approval","requestId":"r1","deviceName":"Fold","browser":"Chrome · Android","ingress":"wireguard","clientIp":"10.0.0.2","confirmCode":"12","expiresAt":"2026-12-13T05:05:00.000Z"}"#
+        guard case .pairingApproval(let request) = try PickyRemoteProtocolCodec.decodeGatewayMessage(Data(json.utf8)) else {
+            Issue.record("not a pairing request")
+            return
+        }
+        #expect(request.ingress == nil)
+        #expect(request.deviceName == "Fold")
+    }
+
+    /// The hello lists what the app can do only when it can do something; the decision carries the answer.
+    @Test func helloFeaturesAndThePairingDecisionAreEncodedForTheGateway() throws {
+        let hello = try JSONSerialization.jsonObject(with: PickyRemoteProtocolCodec.encodeHubMessage(
+            .hello(protocolVersion: 3, appVersion: "1", macName: "Mac", features: ["pairingApproval"])
+        )) as? [String: Any]
+        #expect(hello?["features"] as? [String] == ["pairingApproval"])
+        let plain = try JSONSerialization.jsonObject(with: PickyRemoteProtocolCodec.encodeHubMessage(
+            .hello(protocolVersion: 3, appVersion: "1", macName: "Mac")
+        )) as? [String: Any]
+        #expect(plain?["features"] == nil)
+        let decision = try JSONSerialization.jsonObject(with: PickyRemoteProtocolCodec.encodeHubMessage(
+            .pairingDecision(requestId: "pairreq_1", approve: false)
+        )) as? [String: Any]
+        #expect(decision?["type"] as? String == "hub.pairing.decision")
+        #expect(decision?["requestId"] as? String == "pairreq_1")
+        #expect(decision?["approve"] as? Bool == false)
     }
 
     /// A token that is not in BotFather's shape never reaches the Keychain or the gateway.

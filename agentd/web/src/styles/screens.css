@@ -125,6 +125,15 @@
   color: var(--ds-color-text-tertiary);
 }
 
+.pair-number {
+  align-items: center;
+}
+
+.pair-number .code-field {
+  font-size: 40px;
+  min-height: 0;
+}
+
 .code-field {
   font: var(--hud-type-title);
   font-family: var(--hud-font-family-mono);

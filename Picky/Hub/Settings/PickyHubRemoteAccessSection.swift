@@ -112,7 +112,7 @@ private struct PickyHubRemoteAccessControls: View {
                 .disabled(!remote.enabled)
                 .opacity(remote.enabled ? 1 : 0.45)
             entranceSection
-            PickyHubRemoteDevicesSection(controller: controller, modalHost: modalHost)
+            PickyHubRemoteDevicesSection(settingsViewModel: settingsViewModel, controller: controller, modalHost: modalHost)
                 .disabled(!remote.enabled)
                 .opacity(remote.enabled ? 1 : 0.45)
             PickyHubSettingsNotice(text: "settings.remote.notice")

@@ -121,6 +121,10 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
     var telegram: PickyRemoteMessengerSettings
     /// Where Pickle notifications go while the web and Telegram are both on.
     var notificationChannel: PickyRemoteNotificationChannel
+    /// A pairing from the user's tailnet or this Mac's own browser connects without Connect on the Mac
+    /// (docs/remote-pwa-plan.md decision 25). Off by default. The gateway reads it from this file and decides
+    /// which requests count (`pairingTrust` in agentd/src/gateway/ingress.ts); the Cloudflare entrance always asks.
+    var trustedNetworkPairing: Bool
 
     static let defaultPort = 17640
     static let portRange: ClosedRange<Int> = 1024...65535
@@ -133,7 +137,8 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         port: defaultPort,
         keepAwake: false,
         telegram: .defaults,
-        notificationChannel: .both
+        notificationChannel: .both,
+        trustedNetworkPairing: false
     )
 
     /// A saved tunnel address means the user already runs their own tunnel;
@@ -150,7 +155,8 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         port: Int = PickyRemoteAccessSettings.defaultPort,
         keepAwake: Bool = false,
         telegram: PickyRemoteMessengerSettings = .defaults,
-        notificationChannel: PickyRemoteNotificationChannel = .both
+        notificationChannel: PickyRemoteNotificationChannel = .both,
+        trustedNetworkPairing: Bool = false
     ) {
         self.enabled = enabled
         self.entrance = entrance
@@ -160,10 +166,11 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         self.keepAwake = keepAwake
         self.telegram = telegram
         self.notificationChannel = notificationChannel
+        self.trustedNetworkPairing = trustedNetworkPairing
     }
 
     enum CodingKeys: String, CodingKey {
-        case enabled, entrance, cloudflareMode, cloudflareURL, port, keepAwake, telegram, notificationChannel
+        case enabled, entrance, cloudflareMode, cloudflareURL, port, keepAwake, telegram, notificationChannel, trustedNetworkPairing
     }
 
     init(from decoder: Decoder) throws {
@@ -182,6 +189,13 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         telegram = (try? container.decodeIfPresent(PickyRemoteMessengerSettings.self, forKey: .telegram)) ?? defaults.telegram
         // An unknown value (a newer build's) is the default, as the gateway reads it.
         notificationChannel = (try? container.decodeIfPresent(PickyRemoteNotificationChannel.self, forKey: .notificationChannel)) ?? defaults.notificationChannel
+        // Anything but a saved `true` (missing, another type) is off, as the gateway reads it.
+        trustedNetworkPairing = ((try? container.decodeIfPresent(Bool.self, forKey: .trustedNetworkPairing)) ?? nil) ?? false
+    }
+
+    /// The entrance lets the switch mean something: the Cloudflare entrance always asks on the Mac.
+    var offersTrustedNetworkPairing: Bool {
+        entrance != .cloudflare
     }
 
     /// Both channels could send Pickle notifications, so the user picks where they go.

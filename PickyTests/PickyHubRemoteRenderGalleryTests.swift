@@ -119,6 +119,105 @@ struct PickyHubRemoteRenderGalleryTests {
         }
     }
 
+    /// The pairing sheet with a device asking to connect, the new code that follows a Decline, and the page's trusted
+    /// network switch for the Tailscale entrance (on) and the Cloudflare entrance (shown off, with the reason).
+    @Test func writesPairingGalleryWhenOutputDirectoryIsRequested() throws {
+        guard let rawOutput = ProcessInfo.processInfo.environment["PICKY_REMOTE_GALLERY_OUTPUT"], !rawOutput.isEmpty else { return }
+        let output = URL(fileURLWithPath: rawOutput, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PickyPairingGallery-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let request = PickyRemotePairingApprovalRequest(
+            requestId: "pairreq_gallery", deviceName: "Galaxy Z Fold", browser: "Chrome · Android", ingress: .tailscale,
+            clientIp: "100.101.102.103", confirmCode: "47", expiresAt: Date().addingTimeInterval(300)
+        )
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            for dark in [false, true] {
+                let suffix = dark ? "dark" : "light"
+                let (approval, approvalTransport) = makePairingController(root: root, entrance: .tailscale, trusted: false)
+                approval.startPairing()
+                approvalTransport.deliver(.pairing(code: "K7QM-4XTR", expiresAt: Date().addingTimeInterval(240), url: "https://mac.tail1234.ts.net/#pair=K7QM4XTR"))
+                approvalTransport.deliver(.pairingApproval(request))
+                try render(PickyHubRemotePairingSheet(controller: approval, onClose: {}), width: 520, dark: dark,
+                           to: output.appendingPathComponent("pairing-approval-\(suffix).png"))
+
+                // The same code came back from another device: the request says so above its details.
+                var contestedRequest = request
+                contestedRequest.contested = true
+                approvalTransport.deliver(.pairingApproval(contestedRequest))
+                try render(PickyHubRemotePairingSheet(controller: approval, onClose: {}), width: 520, dark: dark,
+                           to: output.appendingPathComponent("pairing-approval-contested-\(suffix).png"))
+
+                let (declined, declinedTransport) = makePairingController(root: root, entrance: .tailscale, trusted: false)
+                declined.startPairing()
+                declinedTransport.deliver(.pairing(code: "K7QM-4XTR", expiresAt: Date().addingTimeInterval(240), url: "https://mac.tail1234.ts.net/#pair=K7QM4XTR"))
+                declinedTransport.deliver(.pairingApproval(request))
+                declined.decidePairing(approve: false)
+                declinedTransport.deliver(.pairingEnded(reason: .rejected, deviceName: request.deviceName))
+                declinedTransport.deliver(.pairing(code: "R2DW-9PLK", expiresAt: Date().addingTimeInterval(300), url: "https://mac.tail1234.ts.net/#pair=R2DW9PLK"))
+                try render(PickyHubRemotePairingSheet(controller: declined, onClose: {}), width: 520, dark: dark,
+                           to: output.appendingPathComponent("pairing-new-code-after-decline-\(suffix).png"))
+
+                for (entrance, name) in [(PickyRemoteEntrance.tailscale, "tailscale"), (.cloudflare, "cloudflare")] {
+                    let (controller, _) = makePairingController(root: root, entrance: entrance, trusted: entrance == .tailscale)
+                    let viewModel = PickySettingsViewModel(store: PickySettingsStore(appSupportRoot: root))
+                    viewModel.settings.remoteAccess = controller.settings
+                    try render(
+                        PickyHubRemoteDevicesSection(settingsViewModel: viewModel, controller: controller, modalHost: PickyHubModalHost()),
+                        width: Self.width, dark: dark,
+                        to: output.appendingPathComponent("trusted-network-\(name)-\(suffix).png")
+                    )
+                }
+            }
+        }
+    }
+
+    private func makePairingController(root: URL, entrance: PickyRemoteEntrance, trusted: Bool) -> (PickyRemoteAccessController, GalleryTransport) {
+        let transport = GalleryTransport()
+        let settings = PickyRemoteAccessSettings(
+            enabled: true, entrance: entrance, cloudflareURL: entrance == .cloudflare ? "https://picky.example.com" : "",
+            keepAwake: true, trustedNetworkPairing: trusted
+        )
+        let controller = PickyRemoteAccessController(
+            settings: settings,
+            gateway: GalleryGateway(),
+            transport: transport,
+            overlaySource: nil,
+            hostEndpointSource: nil,
+            requestHandler: PickyRemoteHubRequestHandler(mainAgent: nil, dictation: nil),
+            dictationReadiness: { .ready },
+            tailscale: PickyTailscaleService(executableURL: nil),
+            quickTunnel: GalleryQuickTunnel(),
+            appSupportRoot: root,
+            appVersion: "gallery",
+            macName: "Gallery Mac",
+            tokenFactory: { "gallery-token" },
+            secretStore: PickyInMemorySecretStore(),
+            pairingAttention: GalleryPairingAttention()
+        )
+        transport.connect(url: URL(string: "ws://127.0.0.1:17640/hub")!, token: "gallery-token")
+        return (controller, transport)
+    }
+
+    private func render<Content: View>(_ content: Content, width: CGFloat, dark: Bool, to url: URL) throws {
+        let view = content
+            .environment(\.pickyUsesSubtleMenuChrome, true)
+            .environment(\.pickySubtleMenuPalette, .hub)
+            .frame(width: width - 40)
+            .padding(20)
+            .background(PickyHubTheme.Colors.canvas)
+            .transaction { $0.animation = nil; $0.disablesAnimations = true }
+        let fit = NSHostingView(rootView: view).fittingSize
+        let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
+            view, logicalSize: CGSize(width: width, height: ceil(fit.height)), scale: 2,
+            appearance: dark ? .darkAqua : .aqua, settlesLayout: true
+        ))
+        let png = try #require(bitmap.representation(using: .png, properties: [:]))
+        try png.write(to: url, options: .atomic)
+        #expect(NSImage(data: png) != nil)
+    }
+
     private func write(_ scene: Scene, root: URL, dark: Bool, to output: URL) throws {
         var settings = PickyRemoteAccessSettings(enabled: scene.web, entrance: .localOnly, keepAwake: true)
         settings.telegram = PickyRemoteMessengerSettings(enabled: scene.telegram)
@@ -187,6 +286,12 @@ private final class GalleryTransport: PickyRemoteHubTransport {
     func disconnect() { onConnectedChange?(false) }
     func send(_ message: PickyHubToGatewayMessage) {}
     func deliver(_ message: PickyGatewayToHubMessage) { onMessage?(message) }
+}
+
+@MainActor
+private final class GalleryPairingAttention: PickyRemotePairingAttending {
+    func requestArrived(_ request: PickyRemotePairingApprovalRequest) {}
+    func requestSettled() {}
 }
 
 @MainActor

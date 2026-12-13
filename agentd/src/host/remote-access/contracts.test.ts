@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { hostRemoteAccessStatePath, hostRemoteHubTokenPath, parseHostRemoteAccessState } from "../../remote/host-remote-access.js";
 import { readRemoteNotificationChannel } from "../../gateway/push/remote-alerts.js";
-import { parseRemoteAccessSettings } from "./settings.js";
+import { parseRemoteAccessSettings, readRemoteEntrance } from "./settings.js";
 import { ensureHubToken, HostRemoteAccess } from "./supervisor.js";
 
 const fixtures = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "contracts", "host-remote-access");
@@ -44,6 +44,13 @@ describe("remote access files shared with the app", () => {
     mkdirSync(join(dir, "Settings"), { recursive: true });
     copyFileSync(join(fixtures, "settings.json"), join(dir, "Settings", "settings.json"));
     expect(readRemoteNotificationChannel(dir)).toBe("web");
+  });
+
+  it("reads the trusted network switch and the entrance the app writes, as the gateway does without the app", () => {
+    const dir = tempDir();
+    mkdirSync(join(dir, "Settings"), { recursive: true });
+    copyFileSync(join(fixtures, "settings.json"), join(dir, "Settings", "settings.json"));
+    expect(readRemoteEntrance(dir)).toEqual({ entrance: "cloudflare", trustedNetworkPairing: true });
   });
 
   it("reads every state fixture", () => {

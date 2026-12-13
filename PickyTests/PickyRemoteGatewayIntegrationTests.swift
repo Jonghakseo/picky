@@ -161,6 +161,18 @@ private struct PhoneHTTPClient {
         return try await send(request)
     }
 
+    /// `/api/pair/wait`: held until the Mac answers the request the ticket names.
+    func wait(ticket: String) async throws -> Response {
+        var request = URLRequest(url: URL(string: "\(origin)/api/pair/wait")!)
+        request.httpMethod = "POST"
+        request.httpShouldHandleCookies = false
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(origin, forHTTPHeaderField: "Origin")
+        request.timeoutInterval = 40
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["ticket": ticket])
+        return try await send(request)
+    }
+
     func me(cookie: String?) async throws -> Response {
         var request = URLRequest(url: URL(string: "\(origin)/api/me")!)
         request.httpShouldHandleCookies = false
@@ -186,6 +198,12 @@ private struct PhoneHTTPClient {
         let value = header[range.upperBound...].prefix { $0 != ";" }
         return value.isEmpty ? nil : String(value)
     }
+}
+
+@MainActor
+private final class SilentPairingAttention: PickyRemotePairingAttending {
+    func requestArrived(_ request: PickyRemotePairingApprovalRequest) {}
+    func requestSettled() {}
 }
 
 @MainActor
@@ -249,7 +267,8 @@ struct PickyRemoteGatewayIntegrationTests {
             appSupportRoot: appSupportRoot,
             appVersion: "integration",
             macName: "Integration Mac",
-            tokenFactory: PickyRemoteGatewayCommandResolver.randomHubToken
+            tokenFactory: PickyRemoteGatewayCommandResolver.randomHubToken,
+            pairingAttention: SilentPairingAttention()
         )
         defer {
             controller.stopForAppTermination()
@@ -279,10 +298,21 @@ struct PickyRemoteGatewayIntegrationTests {
         #expect(session.code.replacingOccurrences(of: "-", with: "").count == 8)
         #expect(session.expiresAt > Date())
 
-        // 3. The phone posts the code and gets a device cookie.
+        // 3. The phone posts the code; the Mac is asked, Connect there hands the waiting phone its device cookie.
         let phone = PhoneHTTPClient(port: port)
         let deviceName = "Integration iPhone"
-        let paired = try await phone.pair(code: session.code, deviceName: deviceName)
+        let asked = try await phone.pair(code: session.code, deviceName: deviceName)
+        #expect(asked.status == 202)
+        #expect(PhoneHTTPClient.deviceToken(fromSetCookie: asked.setCookie) == nil)
+        let ticket = try #require((asked.json["approval"] as? [String: Any])?["ticket"] as? String)
+        try await waitUntil("the Mac is asked to connect the device") {
+            if case .approval(let request) = controller.pairing { return request.deviceName == deviceName }
+            return false
+        }
+        async let waited = phone.wait(ticket: ticket)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        controller.decidePairing(approve: true)
+        let paired = try await waited
         #expect(paired.status == 200)
         let cookie = try #require(
             PhoneHTTPClient.deviceToken(fromSetCookie: paired.setCookie),

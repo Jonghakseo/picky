@@ -32,7 +32,8 @@ struct PickyHostRemoteAccessContractTests {
             port: 17640,
             keepAwake: true,
             telegram: PickyRemoteMessengerSettings(enabled: true, notifyPickles: true, notifyWhileMacInUse: false),
-            notificationChannel: .web
+            notificationChannel: .web,
+            trustedNetworkPairing: true
         )
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? NSDictionary
         let fixture = try JSONSerialization.jsonObject(with: Data(contentsOf: fixtureDirectory().appendingPathComponent("settings.json"))) as? NSDictionary
@@ -48,6 +49,26 @@ struct PickyHostRemoteAccessContractTests {
         #expect(settings.telegram.enabled)
         let missing = try JSONDecoder().decode(PickyRemoteAccessSettings.self, from: Data(#"{"enabled":true}"#.utf8))
         #expect(missing.notificationChannel == .both)
+    }
+
+    /// The trusted network switch is off unless the file says exactly true, as the gateway reads it
+    /// (`readRemoteEntrance`), and turning it on keeps every other remote access value.
+    @Test func theTrustedNetworkSwitchIsOffUnlessSavedOnAndKeepsTheRest() throws {
+        for json in [#"{"enabled":true}"#, #"{"enabled":true,"trustedNetworkPairing":"true"}"#, #"{"enabled":true,"trustedNetworkPairing":1}"#] {
+            let settings = try JSONDecoder().decode(PickyRemoteAccessSettings.self, from: Data(json.utf8))
+            #expect(!settings.trustedNetworkPairing, "\(json)")
+            #expect(settings.enabled)
+        }
+        let fixture = try Data(contentsOf: fixtureDirectory().appendingPathComponent("settings.json"))
+        let file = try JSONSerialization.jsonObject(with: fixture) as? [String: Any]
+        let section = try JSONSerialization.data(withJSONObject: try #require(file?["remoteAccess"]))
+        var settings = try JSONDecoder().decode(PickyRemoteAccessSettings.self, from: section)
+        #expect(settings.trustedNetworkPairing)
+        settings.trustedNetworkPairing = false
+        let saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? NSMutableDictionary
+        let original = try JSONSerialization.jsonObject(with: section) as? NSMutableDictionary
+        original?["trustedNetworkPairing"] = false
+        #expect(saved == original)
     }
 
     @Test func theAppReadsEveryStateTheHostWrites() throws {

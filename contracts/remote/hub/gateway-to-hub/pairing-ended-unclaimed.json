@@ -1,0 +1,5 @@
+{
+  "type": "gateway.pairing.ended",
+  "reason": "unclaimed",
+  "deviceName": "Galaxy Z Fold"
+}

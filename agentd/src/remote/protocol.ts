@@ -339,7 +339,8 @@ export interface RemoteError {
   /**
    * The daemon's own code for a refusal it coded (`runtimeRestarting`, `runtimeUnavailable`, `delayedActionUnavailable`),
    * so the phone can say why in its own words like the Mac's composer does. `POST /api/pair` also sets it
-   * to the pairing check's reason (`wrong`, `expired`, `noCode`, `exhausted`), and the gateway sets `vaultScopeMacOnly`
+   * to the pairing check's reason (`wrong`, `expired`, `noCode`, `exhausted`, and `codeTaken` for the spent code of the request
+   * waiting on the Mac), and the gateway sets `vaultScopeMacOnly`
    * when it refuses an answer that would "always allow" a Vault item (`remote/vault-approval.ts`). Absent for every other
    * failure.
    */
@@ -627,6 +628,28 @@ export const RemotePairRequestSchema = z.object({
   code: z.string().min(4).max(32),
   deviceName: z.string().min(1).max(60),
 });
+
+/**
+ * 202 from `POST /api/pair`: the code was right and the Mac is asked to confirm (docs/remote-pwa-implementation.md 2.3,
+ * "Pairing approval"). No cookie yet. `ticket` reaches only `/api/pair/wait` and `/api/pair/cancel`; the phone keeps it in
+ * memory, so a reload starts over. `confirmCode` is the number the Mac shows too.
+ */
+export interface RemotePairPendingResponse {
+  paired: false;
+  approval: { ticket: string; confirmCode: string; expiresAt: string };
+}
+
+/** POST /api/pair/wait, POST /api/pair/cancel */
+export const RemotePairTicketSchema = z.object({ ticket: z.string().min(20).max(100) });
+
+/**
+ * POST /api/pair/wait: held until the request changes or about 25 s pass. `approved` comes with the device cookie, once;
+ * `unknown`: no request has this ticket (collected, ended long ago, or the gateway restarted).
+ */
+export type RemotePairWaitResponse =
+  | { state: "pending"; confirmCode: string; expiresAt: string }
+  | { state: "approved"; device: { id: string; name: string } }
+  | { state: "rejected" | "timedOut" | "cancelled" | "withdrawn" | "unclaimed" | "lapsed" | "unknown" };
 
 /**
  * POST /api/uploads: raw body of an image, a PDF or a text file (the kind is read from the bytes, gateway/uploads.ts),

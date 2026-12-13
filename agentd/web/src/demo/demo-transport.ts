@@ -19,6 +19,7 @@ import type {
   RemoteMainMessage,
   RemoteMainState,
   RemoteMeResponse,
+  RemotePairWaitResponse,
   RemotePushPreferences,
   RemotePushSubscription,
   RemoteRoom,
@@ -26,7 +27,7 @@ import type {
   RemoteUploadResponse,
 } from "../../../src/remote/protocol";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
-import type { PairOutcome, Transport, TransportHandlers } from "../app/transport";
+import type { PairApprovalClient, PairOutcome, Transport, TransportHandlers } from "../app/transport";
 import { cloneDemoSessions, demoFolders, demoGroups, demoMac, demoMain, demoRooms } from "./fixtures";
 
 const EPOCH = "demo-epoch-1";
@@ -82,6 +83,10 @@ export interface DemoControl {
   /** `inbox.add` from now on waits for `settleInboxAdds` (a Mac copying large files), which then takes them. */
   holdInboxAdds(): void;
   settleInboxAdds(): void;
+  /** The demo Mac's answer to the pairing it was asked about (`DEMO_PAIRING_CODE`): Connect, Decline, no answer, or a new code. */
+  answerPairing(state: "approved" | "rejected" | "timedOut" | "cancelled"): void;
+  /** How many times the phone gave a pending pairing up (its Cancel, or leaving the page). */
+  pairingCancels(): number;
 }
 
 /** The Pickle the `attention` scenario turns to "waiting for your answer". */
@@ -93,8 +98,12 @@ const DEMO_ALARM = { id: "demo-alarm", label: "회의", message: "3시 디자인
 /** The Pickle the `alarm` scenario shows with its notifications off. */
 const DEMO_MUTED_ROOM = "s-pipeline";
 
-/** Any other code is refused, which is how the pairing error state is reviewed. */
+/**
+ * Any other code is refused, which is how the pairing error state is reviewed. This one is right, and the demo Mac is
+ * asked to confirm it as a new gateway asks the app: the phone waits until `control.answerPairing`.
+ */
 export const DEMO_PAIRING_CODE = "PCKY2345";
+const DEMO_CONFIRM_CODE = "47";
 
 export class DemoTransport implements Transport {
   private handlers?: TransportHandlers;
@@ -116,7 +125,27 @@ export class DemoTransport implements Transport {
   private readonly heldInboxAdds: Array<{ commandId: string; command: RemoteCommand }> = [];
   private readonly heldSends: Array<{ commandId: string; command: RemoteCommand }> = [];
 
+  private pairingAnswer?: RemotePairWaitResponse;
+  private readonly pairingWaiters: Array<(answer: RemotePairWaitResponse) => void> = [];
+  private pairingCancelCount = 0;
+
+  readonly pairApproval: PairApprovalClient = {
+    wait: async () => {
+      const answer = this.pairingAnswer;
+      if (answer) return answer;
+      return await new Promise((resolve) => this.pairingWaiters.push(resolve));
+    },
+    cancel: () => {
+      this.pairingCancelCount += 1;
+    },
+  };
+
   readonly control: DemoControl = {
+    answerPairing: (state) => {
+      this.pairingAnswer = state === "approved" ? { state, device: { id: "demo-device", name: "iPhone" } } : { state };
+      for (const resolve of this.pairingWaiters.splice(0)) resolve(this.pairingAnswer);
+    },
+    pairingCancels: () => this.pairingCancelCount,
     sessionCopy: (roomId) => {
       const session = this.sessions.get(roomId);
       return session ? structuredClone(session) : undefined;
@@ -266,7 +295,10 @@ export class DemoTransport implements Transport {
   }
 
   async pair(code: string): Promise<PairOutcome> {
-    return code === DEMO_PAIRING_CODE ? { ok: true } : { ok: false, reason: "invalid" };
+    if (code !== DEMO_PAIRING_CODE) return { ok: false, reason: "invalid" };
+    this.pairingAnswer = undefined;
+    const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+    return { ok: false, reason: "pending", approval: { ticket: `demo-ticket-${Date.now()}`, confirmCode: DEMO_CONFIRM_CODE, expiresAt } };
   }
 
   async unpair(): Promise<void> {}

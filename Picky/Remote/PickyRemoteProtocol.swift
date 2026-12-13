@@ -246,7 +246,9 @@ enum PickyRemoteHubResponse: Equatable {
 }
 
 enum PickyHubToGatewayMessage: Equatable {
-    case hello(protocolVersion: Int, appVersion: String, macName: String)
+    /// `features`: what this app can do beyond its protocol version (`PickyRemoteHubFeature`), so a gateway from another
+    /// build uses only what both know. Not encoded when empty, the way an app from before the list said nothing.
+    case hello(protocolVersion: Int, appVersion: String, macName: String, features: [String] = [])
     /// Where the Host's session endpoint is; `url` is nil while the app knows no Host endpoint.
     case host(token: String, url: String?)
     case overlay(PickyRemoteOverlaySnapshot)
@@ -255,6 +257,8 @@ enum PickyHubToGatewayMessage: Equatable {
     case config(publicUrl: String?, dictation: PickyRemoteDictationAvailability, mainAgentDisplayName: String?)
     case pairingStart
     case pairingCancel
+    /// The Mac's answer to `gateway.pairing.approval`: Connect or Decline.
+    case pairingDecision(requestId: String, approve: Bool)
     /// "Open in browser": asks for a one-time loopback sign-in link (`gateway.localOpen`).
     case localOpenStart
     case devicesRevoke(deviceId: String)
@@ -274,6 +278,7 @@ enum PickyHubToGatewayMessage: Equatable {
         case .config: "hub.config"
         case .pairingStart: "hub.pairing.start"
         case .pairingCancel: "hub.pairing.cancel"
+        case .pairingDecision: "hub.pairing.decision"
         case .localOpenStart: "hub.localOpen.start"
         case .devicesRevoke: "hub.devices.revoke"
         case .devicesRename: "hub.devices.rename"
@@ -289,7 +294,8 @@ enum PickyHubToGatewayMessage: Equatable {
 extension PickyHubToGatewayMessage: Codable {
     private enum Key: String, CodingKey {
         case type
-        case protocolVersion, appVersion, macName
+        case protocolVersion, appVersion, macName, features
+        case approve
         case token, url
         case activeSessionIds, archivedSessionIds, groups, folders, cronSchedules
         case publicUrl, dictation, mainAgentDisplayName
@@ -316,7 +322,8 @@ extension PickyHubToGatewayMessage: Codable {
             self = .hello(
                 protocolVersion: try container.decode(Int.self, forKey: .protocolVersion),
                 appVersion: try container.decode(String.self, forKey: .appVersion),
-                macName: try container.decode(String.self, forKey: .macName)
+                macName: try container.decode(String.self, forKey: .macName),
+                features: try container.decodeIfPresent([String].self, forKey: .features) ?? []
             )
         case "hub.host":
             self = .host(
@@ -342,6 +349,11 @@ extension PickyHubToGatewayMessage: Codable {
             self = .pairingStart
         case "hub.pairing.cancel":
             self = .pairingCancel
+        case "hub.pairing.decision":
+            self = .pairingDecision(
+                requestId: try container.decode(String.self, forKey: .requestId),
+                approve: try container.decode(Bool.self, forKey: .approve)
+            )
         case "hub.localOpen.start":
             self = .localOpenStart
         case "hub.devices.revoke":
@@ -389,10 +401,11 @@ extension PickyHubToGatewayMessage: Codable {
         var container = encoder.container(keyedBy: Key.self)
         try container.encode(type, forKey: .type)
         switch self {
-        case .hello(let protocolVersion, let appVersion, let macName):
+        case .hello(let protocolVersion, let appVersion, let macName, let features):
             try container.encode(protocolVersion, forKey: .protocolVersion)
             try container.encode(appVersion, forKey: .appVersion)
             try container.encode(macName, forKey: .macName)
+            if !features.isEmpty { try container.encode(features, forKey: .features) }
         case .host(let token, let url):
             try container.encode(token, forKey: .token)
             try container.encodeIfPresent(url, forKey: .url)
@@ -410,6 +423,9 @@ extension PickyHubToGatewayMessage: Codable {
             try container.encodeIfPresent(mainAgentDisplayName.map(PickyMainAgentNamePolicy.displayName), forKey: .mainAgentDisplayName)
         case .pairingStart, .pairingCancel, .localOpenStart:
             break
+        case .pairingDecision(let requestId, let approve):
+            try container.encode(requestId, forKey: .requestId)
+            try container.encode(approve, forKey: .approve)
         case .devicesRevoke(let deviceId):
             try container.encode(deviceId, forKey: .deviceId)
         case .devicesRename(let deviceId, let name):
@@ -503,12 +519,82 @@ enum PickyRemotePairingEndReason: String, Equatable, Decodable {
     case expired
     case cancelled
     case exhausted
+    /// The Mac declined the device (only after `pairingApproval`).
+    case rejected
+    /// Nobody answered in time, or the phone never came back for its device.
+    case approvalExpired
+    /// The phone cancelled while it waited.
+    case withdrawn
+    /// Connect was pressed but the phone never came for its device (or it could not be stored).
+    case unclaimed
+}
+
+/// What this app tells the gateway it can do (`hub.hello.features`).
+enum PickyRemoteHubFeature {
+    /// Shows a right pairing code's device and answers with `hub.pairing.decision`.
+    static let pairingApproval = "pairingApproval"
+}
+
+/// Where a pairing request came in; nil when the gateway does not know the entrance.
+enum PickyRemotePairingIngress: String, Equatable, Decodable {
+    /// A browser on this Mac.
+    case local
+    case tailscale
+    case cloudflare
+}
+
+/// A right pairing code, waiting for Connect on this Mac (`gateway.pairing.approval`).
+struct PickyRemotePairingApprovalRequest: Equatable, Decodable {
+    var requestId: String
+    /// What the phone calls itself: typed on the phone, shown as plain text.
+    var deviceName: String
+    /// Browser and OS, e.g. `Chrome · Android`.
+    var browser: String
+    var ingress: PickyRemotePairingIngress?
+    var clientIp: String
+    /// The number the phone shows too.
+    var confirmCode: String
+    var expiresAt: Date
+    /// The same code was entered again while this request waited: someone else may have typed it first.
+    var contested: Bool
+
+    init(
+        requestId: String, deviceName: String, browser: String, ingress: PickyRemotePairingIngress?,
+        clientIp: String, confirmCode: String, expiresAt: Date, contested: Bool = false
+    ) {
+        self.requestId = requestId
+        self.deviceName = deviceName
+        self.browser = browser
+        self.ingress = ingress
+        self.clientIp = clientIp
+        self.confirmCode = confirmCode
+        self.expiresAt = expiresAt
+        self.contested = contested
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case requestId, deviceName, browser, ingress, clientIp, confirmCode, expiresAt, contested
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        requestId = try container.decode(String.self, forKey: .requestId)
+        deviceName = try container.decode(String.self, forKey: .deviceName)
+        browser = try container.decode(String.self, forKey: .browser)
+        // An entrance a newer gateway names is shown as unknown rather than dropping the request.
+        ingress = (try? container.decodeIfPresent(PickyRemotePairingIngress.self, forKey: .ingress)) ?? nil
+        clientIp = try container.decode(String.self, forKey: .clientIp)
+        confirmCode = try container.decode(String.self, forKey: .confirmCode)
+        expiresAt = try container.decode(Date.self, forKey: .expiresAt)
+        contested = ((try? container.decodeIfPresent(Bool.self, forKey: .contested)) ?? nil) ?? false
+    }
 }
 
 enum PickyGatewayToHubMessage: Equatable {
     case hello(protocolVersion: Int, version: String, port: Int)
     case pairing(code: String, expiresAt: Date, url: String?)
     case pairingEnded(reason: PickyRemotePairingEndReason, deviceName: String?)
+    case pairingApproval(PickyRemotePairingApprovalRequest)
     case devices([PickyRemoteDevice])
     /// One-time `http://127.0.0.1:<port>/api/local-open?token=...` for this Mac's default browser.
     case localOpen(url: String)
@@ -548,6 +634,8 @@ extension PickyGatewayToHubMessage: Decodable {
                 reason: try container.decode(PickyRemotePairingEndReason.self, forKey: .reason),
                 deviceName: try container.decodeIfPresent(String.self, forKey: .deviceName)
             )
+        case "gateway.pairing.approval":
+            self = .pairingApproval(try PickyRemotePairingApprovalRequest(from: decoder))
         case "gateway.devices":
             self = .devices(try container.decode([PickyRemoteDevice].self, forKey: .devices))
         case "gateway.localOpen":

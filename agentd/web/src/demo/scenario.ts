@@ -36,12 +36,14 @@ export type DemoScenario =
   /** The Mac lets the phone choose Always allow on a Vault approval. */
   | "vaultAlways"
   /** Remote access locked by a device or the messenger owner: only the lock screen. */
-  | "remoteLocked";
+  | "remoteLocked"
+  /** Chrome on an Android phone with push set up: settings say how to show a notification Chrome hid as possible spam. */
+  | "android";
 
 const SCENARIOS = new Set<string>([
   "unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "pushPrompt", "alarm",
   "attention", "sending", "sendFailed", "slowSnapshots", "oldGateway", "share", "shareUnpaired", "remoteLocked",
-  "shareUnverified", "shareUnverifiedLong", "inactiveRevoked", "vaultAlways",
+  "shareUnverified", "shareUnverifiedLong", "inactiveRevoked", "vaultAlways", "android",
 ]);
 
 export function readScenario(value: string | null): DemoScenario | undefined {
@@ -57,7 +59,7 @@ export function scenarioTransportOptions(scenario: DemoScenario | undefined): De
     noPickles: scenario === "empty",
     dropSocket: scenario === "unreachable" || scenario === "deviceOffline",
     // `ios` too: the Home Screen card shows only where push is set up on the Mac.
-    pushConfigured: scenario === "pushPrompt" || scenario === "ios",
+    pushConfigured: scenario === "pushPrompt" || scenario === "ios" || scenario === "android",
     alarmRinging: scenario === "alarm",
     startsWaitingLater: scenario === "attention",
     holdSnapshots: scenario === "slowSnapshots",
@@ -67,10 +69,11 @@ export function scenarioTransportOptions(scenario: DemoScenario | undefined): De
   };
 }
 
-/** An iPhone in Safari: no Home Screen app, so pairing and push are both blocked. */
+/** An iPhone in Safari: no Home Screen app, so pairing and push are both blocked. `android`: Chrome on an Android phone. */
 export function scenarioPlatform(scenario: DemoScenario | undefined, platform: PlatformFacts): PlatformFacts {
+  if (scenario === "android") return { ...platform, ios: false, android: true, deviceName: "Android" };
   if (scenario !== "install" && scenario !== "ios") return platform;
-  return { ...platform, ios: true, standalone: false, deviceName: "iPhone" };
+  return { ...platform, ios: true, android: false, standalone: false, deviceName: "iPhone" };
 }
 
 /** Where the shell starts: paired unless the scenario is about getting paired. */

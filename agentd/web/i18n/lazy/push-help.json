@@ -1,0 +1,7 @@
+{
+  "$comment": "The settings screen's line for Android, where Chrome may hide a Picky notification as possible spam (screens/SettingsScreen.tsx), loaded with that screen (src/screens/push-kinds-strings.ts). The quoted words are Chrome's own labels.",
+  "pushHelp.androidSpam": {
+    "ko": "Chrome이 알림을 ‘스팸일 수 있음’으로 가리면 그 알림에서 ‘알림 표시’를 누른 뒤 ‘항상 허용’을 고르면 돼요.",
+    "en": "If Chrome hides a notification as “Possible spam”, tap “Show notification” on it, then choose “Always allow”."
+  }
+}

@@ -5,6 +5,8 @@
  */
 export interface PlatformFacts {
   ios: boolean;
+  /** Android, where Chrome may hide a notification as possible spam (the settings screen says how to show it). */
+  android: boolean;
   standalone: boolean;
   secureContext: boolean;
   deviceName: string;
@@ -26,6 +28,7 @@ export function readPlatform(input: PlatformInput): PlatformFacts {
   const ios = /iPhone|iPad|iPod/.test(agent) || iPadDesktopMode;
   return {
     ios,
+    android: !ios && /Android/.test(agent),
     standalone: input.standaloneDisplay || input.navigatorStandalone === true,
     secureContext: input.secureContext,
     deviceName: suggestDeviceName(agent, iPadDesktopMode),

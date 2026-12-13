@@ -216,7 +216,7 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("once you have the id, give it as `window`");
     expect(contract).toContain("never `bash_async`");
     expect(contract).toContain("no bash timeout under 200 seconds");
-    expect(contract).toContain("`needs_approval` the user declined your `confirm` step");
+    expect(contract).toContain("`needs_approval` your `confirm` step was not approved: its detail says whether the user declined or the wait for an answer ran out");
     expect(contract).toContain("On `turned_off`, explain that nothing was done.");
     expect(contract).not.toContain("needs_desktop");
     expect(contract).toContain("`observe_before_retry`");

@@ -105,7 +105,7 @@ Unknown fields are rejected. Add an `expect` or `read` after an input when the o
 
 Picky does not ask the user before it operates an app, for any caller, and a phone request is the same. Two things still refuse a run: "Operate apps" turned off in Picky's settings (`turned_off`), and an app on the block list or the fixed list of terminals, password managers, System Settings, and Picky itself (`blocked_target`). Do not look for another way around either; tell the user.
 
-Add a `confirm` step when something is hard to undo or the user should choose: the run waits for their answer (on the phone when the request came from there). If they decline, the run ends with `needs_approval`; do not retry, tell the user it was declined.
+Add a `confirm` step when something is hard to undo or the user should choose: the run waits for their answer (on the phone when the request came from there). If it is not approved, the run ends with `needs_approval`, and the step's detail says why: `The user did not confirm this step.` when no yes came back (usually they said no), `This run ran out of time to ask you.` when the run's time to wait for an answer ran out. Do not retry on your own; tell the user what the detail says rather than assume they declined.
 
 ## Reading the result
 
@@ -113,7 +113,7 @@ One line per step (index, op, effect, optional `next=...`, detail, and `image=<p
 
 | next | meaning |
 | --- | --- |
-| `needs_approval` | the user declined your `confirm` step: do not retry, tell them |
+| `needs_approval` | your `confirm` step was not approved: the detail says whether the user declined or the wait ran out. Do not retry; tell them which |
 | `turned_off` | device control is off in Picky settings: nothing was done, offer to guide instead |
 | `observe_before_retry` | the step may or may not have happened: take a new snapshot before anything else |
 | `needs_takeover` | the app cannot be operated in the background for this step: stop and tell the user what you would have done |
@@ -128,8 +128,8 @@ One line per step (index, op, effect, optional `next=...`, detail, and `image=<p
 | code | meaning |
 | --- | --- |
 | 0 | completed |
-| 1 | stopped: a step did not do what was asked, or the run could not go on |
-| 2 | refused: declined, blocked, turned off, or the Picky app is unavailable |
+| 1 | stopped: a step did not do what was asked, or the run could not go on, or a confirm step was not approved |
+| 2 | refused: blocked, turned off, or the Picky app is unavailable |
 | 64 | the request itself is invalid (nothing was sent) |
 
 `picky device screenshot` uses the same codes.

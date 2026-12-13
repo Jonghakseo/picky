@@ -104,8 +104,8 @@ Rules:
 
 Modes:
 
-- `--main`: implementation and verification that need this conversation's context and the repository's latest changes.
-- `--isolated`: independent research, idea generation, counter-arguments, verification that must not be influenced.
+- `--main`: implementation and verification that need this conversation's context.
+- `--isolated`: independent research, idea generation, counter-arguments, verification that must not be influenced. It isolates only the conversation: files are shared with `--main` runs.
 
 Notes:
 
@@ -117,7 +117,7 @@ Notes:
 
 #### After a failed run that could write
 
-Before retrying, continuing, or reassigning a failed or interrupted run that could write, read its failure log and inspect the workspace it actually used: the shared worktree for `--main`, its own worktree for `--isolated`. A clean worktree of yours is not evidence about a different one.
+Before retrying, continuing, or reassigning a failed or interrupted run that could write, read its failure log and inspect the workspace it actually used. `--main` and `--isolated` choose only the conversation context it starts with: both run in this session's working folder and share its files, so check that folder and any other path the run wrote to. A clean worktree elsewhere is not evidence about the one it used. When runs must not share files, prepare a separate worktree yourself, name it in the task, and tell the run to use absolute paths and to `cd` there in every shell command, since every run starts in this session's working folder.
 
 In a Git workspace record `HEAD`, whether the worker committed, `git status --short`, the staged and unstaged diff, and related untracked output. Classify what you saw as `complete`, `partial`, or `unknown`, and put that state and the worktree or revision to continue from in the next prompt. Never assume a failure rolled its writes back.
 

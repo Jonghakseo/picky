@@ -213,8 +213,8 @@ Exit codes:
 
 \`picky device run\`, \`picky device snapshot\`, and \`picky device screenshot\` use their own exit codes:
   0   completed
-  1   stopped (a step did not do what was asked, or the run could not go on)
-  2   refused (declined, blocked, turned off, or the Picky app is unavailable)
+  1   stopped (a step did not do what was asked, or the run could not go on, or a confirm step was not approved)
+  2   refused (blocked, turned off, or the Picky app is unavailable)
   64  the request itself is invalid
 `);
 
@@ -852,7 +852,7 @@ after filling it, fill it with type and then send key enter: type leaves the foc
 A snapshot's first line names the window: window <id> "<title>". A window field takes that id too, which keeps naming
 the same window when its title changes.
 A run that ends with an input prints the window's new state: do not snapshot again just to check.
-Picky does not ask before a step runs. It refuses when Operate apps is turned off (turned_off) or the app is blocked (blocked_target); a confirm step stops the run until the user answers (needs_approval means they declined).
+Picky does not ask before a step runs. It refuses when Operate apps is turned off (turned_off) or the app is blocked (blocked_target); a confirm step stops the run until the user answers (needs_approval: the detail says whether they declined or the wait ran out).
 Run it in the foreground (bash without runInBackground, not bash_async) with a bash timeout of at least 200 seconds: a confirm step may wait for the user.
 `)
   .action((options: { file?: string; stdin?: boolean; json?: boolean }) => runDeviceCommand(async () => {

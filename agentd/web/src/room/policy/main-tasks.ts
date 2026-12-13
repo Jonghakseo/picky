@@ -12,6 +12,7 @@
  * `Picky/Hub/Pages/PickyHubMainTaskBlocks.swift`.
  */
 import type { RemoteMainDelegation, RemoteMainMessage, RemoteMainState, RemoteMainTask } from "../../../../src/remote/protocol";
+import { delegationDecisionIdOf } from "../../../../src/domain/pickle-delegation-question";
 import { parseTimestamp } from "../format";
 import { t } from "../i18n";
 
@@ -261,4 +262,17 @@ export function waitingDecision(main: Pick<RemoteMainState, "decisions">): Remot
     if (!newest || decision.createdAt > newest.createdAt) newest = decision;
   }
   return newest;
+}
+
+/**
+ * The open question the room draws as a form. The "hand this to a Pickle?" form for a decision
+ * the conversation already shows as a card is left out, whatever the decision's state: the card
+ * answers the same decision, and right after the card is answered the decision changes before the
+ * Mac closes the form (a form answer to a settled decision is ignored). With no card the form stays.
+ */
+export function mainQuestionForm(main: Pick<RemoteMainState, "pendingQuestion" | "decisions">): RemoteMainState["pendingQuestion"] {
+  const request = main.pendingQuestion;
+  const decisionId = delegationDecisionIdOf(request);
+  if (decisionId === undefined) return request;
+  return main.decisions.some((decision) => decision.id === decisionId) ? undefined : request;
 }

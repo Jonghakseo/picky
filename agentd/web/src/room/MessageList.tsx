@@ -57,7 +57,7 @@ import {
   showsTopMarker,
   visibleStartIndex,
 } from "./policy/history-window";
-import { mainTimeline } from "./policy/main-tasks";
+import { mainQuestionForm, mainTimeline } from "./policy/main-tasks";
 import type { BubbleKind, ErrorRecovery } from "./policy/message";
 import {
   CONTINUE_PROMPT_KEY,
@@ -627,7 +627,7 @@ function MainRows({ main, send, actions, now, onReuseText, pendingSends }: Messa
 
   for (const sent of pendingSends ?? []) rows.push(<PendingSendRow key={sent.id} sent={sent} />);
 
-  const request = main.pendingQuestion;
+  const request = mainQuestionForm(main);
   if (request) {
     rows.push(
       <QuestionBubble

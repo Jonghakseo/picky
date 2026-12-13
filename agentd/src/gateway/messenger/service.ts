@@ -47,7 +47,7 @@ export interface MessengerServiceDeps {
 export class MessengerService {
   private readonly channels = new Map<MessengerChannelId, MessengerChannel>();
 
-  constructor(private readonly deps: MessengerServiceDeps) {
+  constructor(deps: MessengerServiceDeps) {
     const factories: Record<MessengerChannelId, AdapterFactory> = {
       telegram: (credential) => (TELEGRAM_TOKEN_PATTERN.test(credential) ? new TelegramAdapter({ ...deps.telegram, token: credential }) : { invalid: true }),
       ...deps.adapterFactories,

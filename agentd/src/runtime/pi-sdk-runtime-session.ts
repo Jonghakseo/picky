@@ -63,7 +63,6 @@ lastAssistantStopReason,
 messageOf,
 normalizeAnswer,
 normalizeBashExecutionResult,
-numberValue,
 queueKindFromStreamingBehavior,
 repairDanglingToolCalls,
 shouldEmitContextUsageSnapshotAfterPiEvent,
@@ -675,10 +674,10 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
       logAgentd("pi inject bootstrap skipped", { sessionId: this.id, reason: "non-empty session", existingCount: existing.length });
       return;
     }
-    await this.appendSyntheticMessages(messages, existing);
+    await this.appendSyntheticMessages(messages);
   }
 
-  private async appendSyntheticMessages(messages: { user: string; assistant: string }, existing: AgentSession["messages"]): Promise<void> {
+  private async appendSyntheticMessages(messages: { user: string; assistant: string }): Promise<void> {
     const session = this.runtime.session;
     const modelMetadata = piReadModelMetadata(session);
     if (!modelMetadata?.api || !modelMetadata.provider || !modelMetadata.modelId) {

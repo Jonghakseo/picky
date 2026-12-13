@@ -53,13 +53,11 @@ import {
   secretsOfSpec,
   vaultErrorMessage,
   vaultFillShapeProblem,
-  vaultFilledFields,
   vaultItemChangeEffects,
   vaultItemSettingsDiffer,
   vaultPromptSecrets,
   vaultRequestShapeProblem,
   vaultSecretsOfFill,
-  type VaultApplication,
   type VaultUseSpec,
 } from "./vault-policy.js";
 import type { VaultErrorCode } from "./vault-protocol.js";

@@ -954,11 +954,6 @@
   box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle);
 }
 
-.tool-image-thumb.is-landscape {
-  width: 280px;
-  height: 175px;
-}
-
 .tool-image-thumb img {
   display: block;
   width: 100%;
@@ -2086,15 +2081,6 @@
   color: var(--ds-color-text-primary);
 }
 
-.composer-editor.is-four-lines {
-  /* 4 * 18 + 2 * 2 = 76 */
-  min-height: 76px;
-}
-
-.composer-placeholder {
-  color: var(--ds-color-text-tertiary);
-}
-
 /* actionBar (PickyConversationComposerView.swift:418-425): HStack(spacing: xs),
  * Spacer(minLength: sm), controlSize tall. */
 .composer-actions {
@@ -2411,11 +2397,6 @@
 /* settingsMenu (PickyConversationRuntimeControlsView.swift:247-307), opened from the
  * chip. On the phone it sits above the composer like the send-timing menu. The
  * keyboard shortcut hints (⌃P, ⌘N) are left out. */
-.settings-anchor {
-  display: flex;
-  justify-content: flex-start;
-  padding-bottom: var(--ds-space-2);
-}
 
 .settings-menu {
   /* PickyComposerToolbarMetrics.settingsMenuWidth = space8 * 8 + space2 */
@@ -2525,11 +2506,6 @@
 
 /* PickySendTimingMenuView, presented from the chevron. On the phone it sits
  * above the composer (the HUD popover opens with arrowEdge .top). */
-.send-timing-anchor {
-  display: flex;
-  justify-content: flex-end;
-  padding-bottom: var(--ds-space-2);
-}
 
 .send-timing-menu {
   width: 250px; /* PickySendTimingMenuView.width */
@@ -2678,15 +2654,6 @@
 /* Stop choice (PickyStopChoiceAlert.swift). The HUD asks through a native alert
  * when background tasks run; a web app cannot show a native alert with custom
  * buttons, so the phone draws one. Options and copy are the HUD's. */
-.alert-stage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 280px;
-  padding: var(--ds-space-6) var(--ds-space-4);
-  /* Phone-only backdrop dim behind the alert. */
-  background: rgb(0 0 0 / 0.32);
-}
 
 .stop-alert {
   /* 270pt is the iOS alert width; the HUD alert width is AppKit's. */
@@ -3437,61 +3404,6 @@ textarea.composer-editor::placeholder {
   color: var(--ds-color-text-secondary);
 }
 
-/* ---------- subagent runs ------------------------------------------------ */
-
-.subagents {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-1);
-  align-self: flex-start;
-  max-width: 100%;
-  padding: var(--ds-space-2) var(--ds-space-3);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-color-surface2);
-}
-
-.subagents-head {
-  font: var(--hud-type-status-semibold);
-  color: var(--ds-color-text-primary);
-}
-
-.subagent-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--ds-space-2);
-  min-width: 0;
-}
-
-.subagent-name {
-  flex: none;
-  font: var(--hud-type-status-medium);
-  color: var(--ds-color-text-secondary);
-}
-
-.subagent-task {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: var(--hud-type-status);
-  color: var(--ds-color-text-tertiary);
-}
-
-.subagent-status {
-  margin-left: auto;
-  flex: none;
-  font: var(--hud-type-meta-medium);
-  color: var(--ds-color-text-tertiary);
-}
-
-.subagent-status.is-running {
-  color: var(--ds-color-info);
-}
-
-.subagent-status.is-error {
-  color: var(--ds-color-destructive-text);
-}
-
 /* ---------- main room ---------------------------------------------------- */
 
 /* The main agent reports one activity line instead of tool history. */
@@ -3608,10 +3520,6 @@ textarea.composer-editor::placeholder {
 }
 
 /* ---------- attachments in flight ---------------------------------------- */
-
-.attachment-chip.is-uploading {
-  opacity: 0.6;
-}
 
 .attachment-chip.is-failed {
   border-color: color-mix(in srgb, var(--ds-color-destructive-text) 55%, transparent);
@@ -4138,11 +4046,6 @@ textarea.composer-editor::placeholder {
 
 .main-task-caption {
   color: var(--ds-color-text-tertiary);
-}
-
-.main-task-blockers {
-  margin: 0 0 4px;
-  padding-left: 16px;
 }
 
 /* A decision nobody answered yet blocks the work, so it reads as the next

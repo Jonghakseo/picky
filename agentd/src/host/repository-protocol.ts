@@ -117,9 +117,6 @@ export const RepositoryRemoteResultEventSchema = EventBaseSchema.extend({
   output: z.string(),
 });
 
-export const RepositoryErrorCodeSchema = z.enum(["repositoryNotRegistered", "invalidCommand", "repositoryUnavailable"]);
-export type RepositoryErrorCode = z.infer<typeof RepositoryErrorCodeSchema>;
-
 export const REPOSITORY_COMMAND_TYPES: ReadonlySet<string> = new Set(
   RepositoryCommandSchema.options.map((option) => option.shape.type.value as string),
 );

@@ -7,11 +7,10 @@ import { Readable } from "node:stream";
 import WebSocket from "ws";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type EventEnvelope, type PickyAgentSession, type PickyContextPacket, type PickyExtensionUiRequest } from "./protocol.js";
+import { PROTOCOL_VERSION, PickyAgentSessionSchema, type EventEnvelope, type PickyAgentSession, type PickyContextPacket, type PickyExtensionUiRequest } from "./protocol.js";
 import { MockRuntime, type MockRuntimeSession } from "./runtime/mock-runtime.js";
 import { PI_MODEL_SCOPE_CONFLICT_CODE, PiModelScopeConflictError } from "./runtime/model-scope-errors.js";
 import { AgentdServer, createDefaultPackageManager, PICKLE_CREATION_UNAVAILABLE } from "./server.js";
-import { commandLogFields } from "./server-log-fields.js";
 import { sanitizeForJson } from "./domain/sanitize-for-json.js";
 import { StaleAutocompleteGenerationError } from "./domain/session-input-errors.js";
 import { EdgeTTSService, type EdgeTTSClient } from "./edge-tts-service.js";
@@ -2639,7 +2638,6 @@ describe("AgentdServer", () => {
     await waitForRegisteredCapability("externalEntry");
     trackEvents(app.ws);
     const host = await withCreationHost();
-    vi.spyOn(supervisor, "currentMainContext").mockReturnValue(context("delegate from main context"));
 
     const cli = await connectWithHello();
     cli.ws.send(JSON.stringify({
@@ -3540,33 +3538,6 @@ function makeSession(overrides: Partial<PickyAgentSession> = {}): PickyAgentSess
     changedFiles: [],
     ...overrides,
   };
-}
-
-function makeLargeSessionSnapshotFixtures(): PickyAgentSession[] {
-  const largeMessageText = "m".repeat(1_000_000);
-  return Array.from({ length: 20 }, (_, index) => makeSession({
-    id: `large-session-${index}`,
-    title: `Large session ${index}`,
-    messages: [{
-      id: `large-message-${index}`,
-      kind: "agent_text",
-      createdAt: "2026-08-25T00:00:01.000Z",
-      text: largeMessageText,
-    }],
-  }));
-}
-
-function makeNormalSessionBootstrapFixtures(): PickyAgentSession[] {
-  return Array.from({ length: 94 }, (_, index) => makeSession({
-    id: `bootstrap-session-${index}`,
-    title: `Bootstrap session ${index}`,
-    messages: [{
-      id: `bootstrap-message-${index}`,
-      kind: "agent_text",
-      createdAt: "2026-08-25T00:00:01.000Z",
-      text: `Normal bootstrap message ${index}`,
-    }],
-  }));
 }
 
 async function connectWithHello(): Promise<{ ws: WebSocket; hello: EventEnvelope }> {

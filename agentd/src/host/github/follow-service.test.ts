@@ -136,7 +136,7 @@ class Harness {
     this.service.attach(this.client);
   }
 
-  session(id: string, branch: string, run: PickleRunInfo = { running: false, lastTurnEndedAtMs: this.nowMs - 3_600_000 }): void {
+  session(id: string, branch: string, run: PickleRunInfo = { running: false }): void {
     this.sessions.set(id, { cwd: `/work/${id}`, branch, run });
   }
 
@@ -208,7 +208,7 @@ describe("linking a Pickle to its pull request", () => {
   it("asks a folder's branch once a round however many shown Pickles work in it", async () => {
     h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
     const shared = (branch: string): void => {
-      for (const id of ["s1", "s2", "s3"]) h.sessions.set(id, { cwd: "/work/shared", branch, run: { running: false, lastTurnEndedAtMs: h.nowMs - 3_600_000 } });
+      for (const id of ["s1", "s2", "s3"]) h.sessions.set(id, { cwd: "/work/shared", branch, run: { running: false } });
     };
     shared("feature");
     h.session("s4", "other");
@@ -232,7 +232,7 @@ describe("linking a Pickle to its pull request", () => {
 
   it("asks again for the next Pickle of a folder when a branch read failed", async () => {
     h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
-    for (const id of ["s1", "s2"]) h.sessions.set(id, { cwd: "/work/shared", branch: "feature", run: { running: false, lastTurnEndedAtMs: h.nowMs - 3_600_000 } });
+    for (const id of ["s1", "s2"]) h.sessions.set(id, { cwd: "/work/shared", branch: "feature", run: { running: false } });
     h.service.trackSessions(h.client, ["s1", "s2"]);
     let failures = 1;
     h.onReadBranch = () => {
@@ -248,7 +248,7 @@ describe("linking a Pickle to its pull request", () => {
 
   it("reads the branch again for a Pickle whose pull request sign arrives while the round is running", async () => {
     h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
-    for (const id of ["s1", "s2"]) h.sessions.set(id, { cwd: "/work/shared", branch: "main", run: { running: false, lastTurnEndedAtMs: h.nowMs - 3_600_000 } });
+    for (const id of ["s1", "s2"]) h.sessions.set(id, { cwd: "/work/shared", branch: "main", run: { running: false } });
     h.service.trackSessions(h.client, ["s1", "s2"]);
     // While GitHub is asked about s1's branch, the second Pickle makes a branch and opens its pull request.
     h.onFindPullRequest = () => {
@@ -575,7 +575,7 @@ describe("what the watching account and the PR's author wrote", () => {
   it("is never new activity, at any time, while another person's comment still is", async () => {
     const pr = await h.linked("s1", { author: "pr-author" });
     // Even while no Pickle runs and long after its last turn: it is not a time window.
-    h.sessions.get("s1")!.run = { running: false, lastTurnEndedAtMs: h.nowMs - 60 * MIN };
+    h.sessions.get("s1")!.run = { running: false };
     pr.comments.push({ id: 1, author: "me", atMs: h.nowMs + 1_000 });
     pr.reviews.push({ id: 2, state: "COMMENTED", author: "Me", atMs: h.nowMs + 2_000 });
     await h.after(6 * MIN);

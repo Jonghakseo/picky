@@ -49,9 +49,7 @@ export const VaultMethodSchema = z.enum(VAULT_METHODS);
 export type VaultMethod = z.infer<typeof VaultMethodSchema>;
 
 export const VaultKindSchema = z.enum(["token", "login"]);
-export type VaultKind = z.infer<typeof VaultKindSchema>;
 export const VaultSubjectSchema = z.enum(["main", "pickle", "both"]);
-export type VaultSubject = z.infer<typeof VaultSubjectSchema>;
 export const VaultApprovalSchema = z.enum(["ask", "notify", "direct"]);
 export type VaultApproval = z.infer<typeof VaultApprovalSchema>;
 export const VaultScopeSchema = z.enum(["once", "session", "always"]);
@@ -137,7 +135,6 @@ export const VaultLoginTargetSchema = z.object({
   hosts: z.array(hostSchema.refine((host) => host.includes("."), "A login's site needs a domain such as example.com.")).min(1).max(VAULT_LIMITS.hostsMax).transform(uniqueStrings),
   username: z.string().max(VAULT_LIMITS.usernameMax).refine((value) => !CONTROL_CHARACTERS.test(value), "A user name holds no control characters."),
 });
-export type VaultLoginTarget = z.infer<typeof VaultLoginTargetSchema>;
 
 const nameSchema = z.string().transform(normalizeVaultName).pipe(
   z.string().min(1).max(VAULT_LIMITS.nameMax).refine((value) => !CONTROL_CHARACTERS.test(value), "Names hold no control characters."),
@@ -186,7 +183,6 @@ export const VaultSourceSchema = z.object({
   /** The Chrome profile's display name; absent for a file. */
   label: z.string().min(1).max(VAULT_LIMITS.sourceLabelMax).refine((value) => !CONTROL_CHARACTERS.test(value), "A source label holds no control characters.").optional(),
 });
-export type VaultSource = z.infer<typeof VaultSourceSchema>;
 
 const itemShape = {
   id: z.string().min(1).max(64),
@@ -240,7 +236,6 @@ export const VaultOtpPatchSchema = z.object({
   notifySeconds: notifySecondsSchema.optional(),
   askTimeoutSeconds: askTimeoutSecondsSchema.nullable().optional(),
 });
-export type VaultOtpPatch = z.infer<typeof VaultOtpPatchSchema>;
 
 /**
  * The fields of an item the user may change. `askTimeoutSeconds: null` removes the limit. `target` must be the item's kind (the login
@@ -428,7 +423,6 @@ export const VaultBrowserActionSchema = z.object({
   fields: VaultBrowserFieldsSchema,
   submit: VaultBrowserSubmitSchema.optional(),
 });
-export type VaultBrowserAction = z.infer<typeof VaultBrowserActionSchema>;
 
 export const VaultOtpEnrollActionSchema = z.object({
   route: z.literal("otpEnroll"),
@@ -438,7 +432,6 @@ export const VaultOtpEnrollActionSchema = z.object({
   /** The uid of the QR code's element; without it the tab's whole viewport is read. */
   qr: uidSchema.optional(),
 });
-export type VaultOtpEnrollAction = z.infer<typeof VaultOtpEnrollActionSchema>;
 
 /** The name a command reads the token under. */
 export const VAULT_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;

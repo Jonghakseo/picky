@@ -63,7 +63,7 @@ export function clampAnnotation(annotation: AnnotationInput, screenshotSize: Scr
       return withClamped(input, {}, false);
     case "target":
     case "hover":
-      return clampRect(input, screenshotSize, coordinate, clamped);
+      return clampRect(input, coordinate, clamped);
     case "rect": {
       // An empty or oversized body must fail loudly: silently dropping it would turn a
       // translation callout into a bare rectangle and lose the agent's actual message.
@@ -73,7 +73,7 @@ export function clampAnnotation(annotation: AnnotationInput, screenshotSize: Scr
       if (replaceTextProvided && (!input.replaceText || input.replaceText.length > ANNOTATION_TEXT_MAX_LENGTH)) {
         throw new Error(`rect replaceText requires 1 to ${ANNOTATION_TEXT_MAX_LENGTH} characters.`);
       }
-      return clampRect(input, screenshotSize, coordinate, clamped);
+      return clampRect(input, coordinate, clamped);
     }
     case "line":
       return withClamped(input, {
@@ -145,7 +145,6 @@ function hasPathExtent(commands: AnnotationPathCommand[]): boolean {
 
 function clampRect(
   input: AnnotationInput,
-  screenshotSize: ScreenshotSize,
   coordinate: (value: number | undefined, axis: "x" | "y", field: string) => number,
   initialClamped: boolean,
 ): ClampedAnnotation {

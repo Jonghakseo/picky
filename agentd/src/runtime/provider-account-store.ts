@@ -100,7 +100,6 @@ interface Transaction {
  * own lock, so a session refreshing a token in another process never sees half of a switch.
  */
 export class ProviderAccountStore {
-  private readonly authPath: string;
   private readonly accountsPath: string;
   private readonly loadBackend: () => Promise<AuthFileBackend>;
   private readonly now: () => Date;
@@ -108,7 +107,6 @@ export class ProviderAccountStore {
   private backend?: Promise<AuthFileBackend>;
 
   constructor(options: ProviderAccountStoreOptions) {
-    this.authPath = options.authPath;
     this.accountsPath = options.accountsPath;
     this.loadBackend = options.backend ?? (() => loadAuthFileBackend(options.authPath));
     this.now = options.now ?? (() => new Date());

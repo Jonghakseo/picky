@@ -38,14 +38,14 @@ import { TerminalSessionCoordinator } from "./application/terminal-session-coord
 import { NoTurnStateRestores } from "./application/no-turn-state-restores.js";
 import { extensionUiAnswerRows, extensionUiAnswerValues, summarizeExtensionUiAnswer } from "./application/extension-ui-request-mapper.js";
 import { buildFollowUpPrompt, buildInitialTaskPrompt, buildPicklePrompt, buildSteerPrompt, type BuiltPrompt } from "./prompt-builder.js";
-import type { ModelCycleDirection, PickyActivitySummary, PickyAgentSession, PickyAnnotationOverlayRequest, PickyContextPacket, PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage, PickyMainAgentModelOption, PickyQueueItem, PickyQueueMode, PickyScheduledMessage, PickyScreenContextAttachment, PickySessionMessage } from "./protocol.js";
-import { makePointerOverlayRequest, type PickyShowPointerRequest, type PickyShowPointerResult } from "./application/pointer-overlay-request.js";
+import type { PickyActivitySummary, PickyAgentSession, PickyAnnotationOverlayRequest, PickyContextPacket, PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage, PickyMainAgentModelOption, PickyQueueItem, PickyQueueMode, PickyScheduledMessage, PickyScreenContextAttachment, PickySessionMessage } from "./protocol.js";
+import { type PickyShowPointerRequest, type PickyShowPointerResult } from "./application/pointer-overlay-request.js";
 import type { PickyShowAnnotationsRequest, PickyShowAnnotationsResult } from "./application/annotation-overlay-request.js";
 import { PickleVisualDslCoordinator, type PickleVisualDslLease } from "./application/pickle-visual-dsl-coordinator.js";
 import { PickleSessionTitleRefresher } from "./application/pickle-session-title-refresher.js";
 import { type SessionStore } from "./session-store.js";
 import { sessionWithAppendedLog } from "./session-log-append.js";
-import type { AgentRuntime, RuntimeCreateOptions, RuntimeAutocompleteApplyRequest, RuntimeAutocompleteCapabilities, RuntimeAutocompleteCompletion, RuntimeAutocompleteQuery, RuntimeAutocompleteSuggestions, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeLoadedResources, RuntimeSessionHandle, RuntimeSlashCommand, RuntimeSteerResult, ThinkingLevel } from "./runtime/types.js";
+import type { AgentRuntime, RuntimeCreateOptions, RuntimeAutocompleteApplyRequest, RuntimeAutocompleteCapabilities, RuntimeAutocompleteCompletion, RuntimeAutocompleteQuery, RuntimeAutocompleteSuggestions, RuntimeEvent, RuntimeLoadedResources, RuntimeSessionHandle, RuntimeSlashCommand, RuntimeSteerResult, ThinkingLevel } from "./runtime/types.js";
 import { ToolHistoryDetailService, type ToolHistoryDetailRequest } from "./application/tool-history-detail.js";
 import { KeyedSerialQueue } from "./domain/keyed-serial-queue.js";
 import { executeUserBash as runUserBash, type UserBashDeps } from "./application/user-bash-execution.js";
@@ -67,14 +67,13 @@ import { isTerminalStatus } from "./domain/session-status.js";
 import { muteCompletionUnreadPatch, withUnreadAfterCommit } from "./domain/session-unread.js";
 import { countSystemMessages, sameTodoState, stoppedTurnMarker, type TurnStopReason } from "./domain/session-state-policy.js";
 import { isSemanticNoOpPatch } from "./domain/session-patch-policy.js";
-import { nextRevision } from "./domain/session-revision-policy.js";
 import { ARCHIVED_SESSION_RETENTION_DAYS, buildRestartInterruptionNotice, buildDuplicatedPickleSession, buildEmptyPickleSession, buildInterruptedRuntimeLiveStatePatch, buildPinnedPickleSession, buildResumedHandoffPickleSession, buildRuntimeReattachPatch, buildRuntimeSessionReplacementPatch, buildVisibleSession } from "./domain/session-supervisor-projection-policy.js";
 import { purgeStaleArchivedSessions } from "./application/archived-session-purge.js";
 import { HANDOFF_PREFIX, FOLLOWUP_PREFIX, STEER_PREFIX, EXTENSION_ANSWER_PREFIX } from "./domain/log-prefixes.js";
 import { settleActiveTools } from "./domain/tool-activity.js";
 import { titleFromContext, withExplicitSessionName } from "./domain/session-title.js";
 import { normalizeOptionalString } from "./domain/strings.js";
-import { appendLiveBashOutput, formatUserBashFailureSystemMessage, formatUserBashRunningSystemMessage, formatUserBashSystemMessage, parseUserBashInput, userBashSummary, type UserBashInput } from "./domain/user-bash-format.js";
+import { parseUserBashInput, type UserBashInput } from "./domain/user-bash-format.js";
 import { isNonSkillSlashCommand, isNoTurnStateRestoringSlashCommand, isReloadSlashCommand } from "./domain/slash-commands.js";
 import { piSessionFilePathForSession, piSessionFilePathFromLogLine } from "./domain/pi-session-files.js";
 import { buildPinnedPickleSessionLogs, piSessionFilePathFromHandoffTranscript, titleForEmptyPickleSession } from "./domain/pickle-handoff-context.js";
@@ -390,7 +389,6 @@ export class SessionSupervisor extends EventEmitter {
     return this.sessionProjectionEpoch;
   }
   async withSessionProjectionBarrier(sessionId: string, work: (snapshot: { session: PickyAgentSession; epoch: string }) => Promise<void>): Promise<void> { await this.runSessionWrite(sessionId, async () => { await this.chainEmit(sessionId, async () => { await work({ session: this.mustGet(sessionId), epoch: this.sessionProjectionEpoch }); }); }); }
-  currentMainContext(): PickyContextPacket | undefined { return this.mainAgent.currentContext; }
   async prewarmMainAgent(cwd = process.cwd()): Promise<void> { await this.mainAgent.prewarmMainAgent(cwd); }
   listMainMessages(): PickyMainAgentMessage[] { return this.mainAgent.listMainMessages(); }
   mainPendingExtensionUi(): PickyExtensionUiRequest | undefined { return this.mainAgent.mainPendingExtensionUi(); }
@@ -521,19 +519,6 @@ export class SessionSupervisor extends EventEmitter {
       pickleHandles: () => this.runtimeHandles.values(),
       pendingPickleHandles: () => this.pendingRuntimeHandles,
     });
-  }
-
-  // ----- Pickle inspection -----
-  //
-  // `picky pickle-list` is a list. When the user asks "how's that pickle
-  // going?" the model needs a deeper but still bounded summary of one
-  // specific session without spawning another Pickle (which would recursively
-  // delegate). We surface the SessionSupervisor's in-memory PickyAgentSession
-  // — already up to date because the supervisor is the source of truth — and
-  // trim it to a short text-friendly shape.
-
-  inspectPickleSession(sessionId: string): PickyAgentSession | undefined {
-    return this.sessions.get(sessionId);
   }
 
   async route(context: PickyContextPacket): Promise<PickyAgentSession | undefined> {

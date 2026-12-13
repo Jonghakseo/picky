@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { InlineExtension } from "@earendil-works/pi-coding-agent";
 import WebSocket from "ws";
 import { describe, expect, it, vi } from "vitest";
 

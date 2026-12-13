@@ -201,7 +201,7 @@ export const HubRequestSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("dictation.transcribe"), filePath: PathSchema, mime: z.string().max(100) }),
   /**
    * Whether someone is using the Mac, asked before a Pickle push (docs/remote-pwa-implementation.md 2.8).
-   * Not on behalf of a device, so the `gateway.request` carries no `deviceId`. Reply data: `HubMacPresence`.
+   * Not on behalf of a device, so the `gateway.request` carries no `deviceId`. Reply data: `HubMacPresenceSchema`.
    * Reading it must not open a permission prompt.
    */
   z.object({ type: z.literal("mac.presence") }),
@@ -215,7 +215,6 @@ export const HubMacPresenceSchema = z.object({
   /** The screen is locked or asleep, or the login session is not on the console: nobody is reading this Mac. */
   locked: z.boolean(),
 });
-export type HubMacPresence = z.infer<typeof HubMacPresenceSchema>;
 
 export interface HubDevice {
   id: string;

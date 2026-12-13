@@ -292,16 +292,6 @@ function portFromLines(lines: readonly string[], pattern: RegExp): number | unde
   return match ? Number(match[1]) : undefined;
 }
 
-/** The HTTP status a WebSocket upgrade on the Host gets: 101 when it is accepted. */
-function upgradeStatus(hostPort: number, path: string): Promise<number> {
-  return new Promise((resolveStatus) => {
-    const socket = new WebSocket(`ws://127.0.0.1:${hostPort}${path}`, { headers: { Authorization: `Bearer ${token}` } });
-    socket.once("open", () => { socket.terminate(); resolveStatus(101); });
-    socket.once("unexpected-response", (_request, response) => { socket.terminate(); resolveStatus(response.statusCode ?? 0); });
-    socket.once("error", () => resolveStatus(-1));
-  });
-}
-
 function registryPids(): number[] {
   try {
     const parsed = JSON.parse(readFileSync(registryPath(supportDir), "utf8")) as { primary?: { pid: number }; children?: Array<{ pid: number }> };

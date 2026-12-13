@@ -1,5 +1,4 @@
 import type { PickyContextPacket, PickySessionMessage } from "../protocol.js";
-import { normalizeOptionalString } from "./strings.js";
 
 // What an empty Pickle is called lives with the rule for showing it; callers that seed a Pickle import it from here.
 export { titleForEmptyPickleSession } from "./pickle-placeholder-title.js";

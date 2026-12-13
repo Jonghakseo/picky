@@ -90,9 +90,6 @@ export class ChildIdleRelease implements ChildIdleReleasePort {
     this.timer = undefined;
   }
 
-  /** Whether the Pickle ran a turn in this child, or the child was started to create it. */
-  get hasInteracted(): boolean { return this.interacted; }
-
   /** Anything for the Host's own housekeeping, or for another session, is not activity. */
   noteCommand(command: { type: string; sessionId?: string }): void {
     if (command.sessionId !== this.deps.sessionId || HOST_HOUSEKEEPING_COMMANDS.has(command.type)) return;

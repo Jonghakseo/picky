@@ -15,8 +15,7 @@ import { isAsyncTracked } from "./domain/async-work-aggregate.js";
 import { archivePickleForCli } from "./application/cli-pickle-archive.js";
 import { chosenCompletionNotifications, externalEntryContext, externalPickleContent, type ExternalEntryPayload, type ExternalEntryPending } from "./application/external-entry.js";
 import { compareByRecentActivity, pickleListSummary, pickleSummaryWithConversation } from "./domain/pickle-list-summary.js";
-import { FOLLOWUP_PREFIX, HANDOFF_PREFIX, STEER_PREFIX } from "./domain/log-prefixes.js";
-import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DaemonInstance, type DockGroup, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket } from "./protocol.js";
+import { PROTOCOL_VERSION, PickyAgentSessionSchema, parseCommand, type DaemonInstance, type EventEnvelope, type PickyAgentSession, type PickyAgentSessionParsed, type PickyContextPacket } from "./protocol.js";
 import { deliverPickleCompletion, type PickleCreationRequest, type PickleCreationResult } from "./application/pickle-completion-bridge.js";
 import { HolderRequestBroker } from "./application/holder-request-broker.js";
 import type { ChildIdleReleasePort } from "./application/child-idle-release.js";
@@ -705,8 +704,8 @@ export class AgentdServer {
         await this.exitAfterRelease(cmd.id, () => childIdle.commit());
       },
       asyncTaskCommand: async (cmd) => this.send(ws, { type: "asyncTaskCommandResult", result: await this.options.supervisor.executeAsyncTaskCommand(cmd.command) }),
-      listMainMessages: (cmd) => this.send(ws, { type: "mainMessagesSnapshot", messages: this.options.supervisor.listMainMessages() }),
-      listMainAgentModels: async (cmd) => this.send(ws, { type: "mainAgentModelsSnapshot", models: await this.options.supervisor.listMainAgentModels() }),
+      listMainMessages: () => this.send(ws, { type: "mainMessagesSnapshot", messages: this.options.supervisor.listMainMessages() }),
+      listMainAgentModels: async () => this.send(ws, { type: "mainAgentModelsSnapshot", models: await this.options.supervisor.listMainAgentModels() }),
       ...piOAuthCommandHandlers({
         socket: ws,
         requirePiOAuth: () => this.requirePiOAuth(),
@@ -727,7 +726,7 @@ export class AgentdServer {
       setDisabledBuiltinTools: (cmd) => this.options.supervisor.setDisabledBuiltinTools(cmd.disabledBuiltinTools),
       setMainAgentTTSEnabled: (cmd) => this.options.supervisor.setTTSEnabled(cmd.enabled),
       resetMainAgent: () => this.resetMainAgent(),
-      abortMainAgent: (cmd) => this.options.supervisor.abortMainAgent(),
+      abortMainAgent: () => this.options.supervisor.abortMainAgent(),
       setMainAgentThinkingLevel: (cmd) => this.options.supervisor.setMainAgentThinkingLevel(cmd.mainAgentThinkingLevel),
       setMainAgentFastMode: (cmd) => this.options.supervisor.setMainAgentFastMode(cmd.enabled),
       setMainAgentDisplayName: (cmd) => this.options.supervisor.setMainAgentDisplayName(normalizeMainAgentName(cmd.mainAgentDisplayName)),

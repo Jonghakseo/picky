@@ -384,7 +384,7 @@ authority: background
 Target = { ref: string }   // "w<windowId>:s<snapshotId>:<row>" 정확히 이 형식
        | { app: string, window?: string, role?: Role, name?: string, nameContains?: string, id?: string, index?: number }
 Role   = "button"|"textbox"|"checkbox"|"combobox"|"link"|"menuitem"|"heading"|"dialog"|"sheet"|"window"|"statictext"|"radio"|"tab"|"cell"|"row"|"image"|"other"
-Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: number }
+Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: number, frames?: boolean }
        | { op: "read", target: Target }
        | { op: "wait_for", target: Target, gone?: boolean, value?: string, timeoutMs?: number }
        | { op: "expect", target: Target, value?: string, checked?: boolean }
@@ -395,7 +395,13 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
        | { op: "menu", app: string, path: string[] }
        | { op: "open", url?: string, app?: string }   // 둘 중 하나
        | { op: "confirm", label: string }
+       | { op: "scroll", target?: Target, app?: string, window?: string, direction: "up"|"down"|"left"|"right", amount?: number }
+       | { op: "pointer", target?: Target, app?: string, window?: string, x?: number, y?: number,
+           gesture?: "click"|"double_click"|"right_click"|"hover" }   // target 또는 app+x+y
+       | { op: "screenshot", app: string, window?: string }
 ```
+
+`pointer`와 `screenshot`은 손쉬운 사용이 모자란 앱(Electron·웹 기반 앱에서 트리에 안 나오는 팝업, 접근성 누르기를 무시하는 버튼)을 위한 대체 수단이다. 좌표는 창 왼쪽 위에서 잰 포인트이고(대상이 있으면 그 요소의 왼쪽 위, x·y가 없으면 요소 가운데), `snapshot`의 `frames`가 행마다 `@x,y wxh`로 같은 좌표를 보여 준다. 실행기는 보내기 직전에 엔진(`get_window_state`, 트리 없이 그림만, 긴 변 = 창의 포인트 크기)으로 창 그림을 받아 좌표를 그 그림의 픽셀로 바꾸고, `capture_id`를 붙여 Cua `click`(`count`, `button`)이나 `move_cursor`(창 대상)로 백그라운드 전달한다. 트리를 읽은 뒤 창 크기가 바뀌었으면 보내지 않는다(`observe_before_retry`). 다른 입력과 같은 차단·설정·개입 검사를 거치고, 트리에 변화가 없으면 `suspected_noop`이 아니라 `unverifiable`로 실행을 이어 간다. `screenshot`은 관찰 단계라 입력 표시를 남기지 않고 ref도 무효로 만들지 않으며, 그림을 앱 임시 폴더의 `PickyDeviceScreenshots`에 저장해 `imagePath`로 알린다(1시간 지난 그림은 다음 저장 때 지운다). 그림을 받지 못하면 화면 기록 권한 안내와 함께 `needs_permission`이다.
 
 `caller.label`은 Pickle 제목일 때만 채운다. 앱이 40자로 줄이고 "Pickle ‘…’" 표지를 직접 붙이며, 외부 호출자는 앱이 현지화한
 이름("Pi 터미널")으로 보여 준다. 모델이 정한 이름이 시스템 문구처럼 보이지 않게 하기 위해서다.
@@ -416,7 +422,8 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
     elapsedMs: number,
     detail?: string,          // 사람이 읽는 한 줄
     snapshot?: string,        // snapshot·read·실패 시점: ref가 붙은 압축 트리 텍스트
-    value?: string            // read 결과
+    value?: string,           // read 결과
+    imagePath?: string        // screenshot이 저장한 그림 파일
   }>,
   snapshotRefs?: string[]
 }
@@ -512,7 +519,8 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
 
 ```
 picky device run (--file <path> | --stdin) [--json]   # 본문은 steps만 담은 IR JSON: { "steps": [...], "limits"?: {...} }
-picky device snapshot --app <bundle-id> [--window <title>] [--query <text>] [--json]
+picky device snapshot --app <bundle-id> [--window <title>] [--query <text>] [--max <rows>] [--frames] [--json]
+picky device screenshot --app <bundle-id> [--window <title>] [--json]   # 창 그림을 저장하고 image=<경로>를 출력
 picky device status [--json]                           # 앱 연결 여부(엔진 상태는 실행 결과의 next로 알린다)
 ```
 

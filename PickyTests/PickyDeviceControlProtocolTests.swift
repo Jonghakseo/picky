@@ -19,10 +19,10 @@ struct PickyDeviceControlProtocolTests {
         #expect(event.request.caller == .init(surface: .cli, origin: .desktop, sessionId: "pickle-1", label: "Release notes", turn: 3))
         #expect(event.request.limits.maxDurationMs == 60_000)
         #expect(event.request.steps.map(\.op) == [
-            .snapshot, .click, .set, .set, .type, .waitFor, .expect, .read, .key, .menu, .scroll, .open, .authorize, .authorize, .indicate, .indicate, .consentWatch, .confirm,
+            .snapshot, .click, .set, .set, .type, .waitFor, .expect, .read, .key, .menu, .scroll, .open, .authorize, .authorize, .indicate, .indicate, .consentWatch, .confirm, .pointer, .pointer, .screenshot,
         ])
         let steps = event.request.steps
-        #expect(steps[0].app == "com.apple.TextEdit" && steps[0].query == "Save" && steps[0].max == 40)
+        #expect(steps[0].app == "com.apple.TextEdit" && steps[0].query == "Save" && steps[0].max == 40 && steps[0].frames == true)
         #expect(steps[1].target == .ref("w123:s00000001:4") && steps[1].action == .press && steps[1].timeoutMs == 5000)
         #expect(steps[2].target == .selector(.init(app: "com.google.Chrome", window: "Plan", role: .combobox, name: "Plan")))
         #expect(steps[2].value == "Pro" && steps[2].optional == true)
@@ -39,6 +39,9 @@ struct PickyDeviceControlProtocolTests {
         #expect(steps[15].title == "Request a Certificate of Employment · Haneul Sh" && steps[15].titleCut == true)
         #expect(steps[16].app == "com.google.Chrome" && steps[16].active == true)
         #expect(steps[17].label == "Press Sign up")
+        #expect(steps[18].target == .ref("w123:s00000001:4") && steps[18].x == nil && steps[18].gesture == nil)
+        #expect(steps[19].app == "com.openai.codex" && steps[19].window == "Settings" && steps[19].x == 640.5 && steps[19].y == 320 && steps[19].gesture == .doubleClick)
+        #expect(steps[20].op == .screenshot && steps[20].app == "com.openai.codex")
         #expect(try JSONDecoder().decode(PickyDeviceControlRequest.self, from: JSONEncoder().encode(event.request)) == event.request)
     }
 
@@ -50,7 +53,8 @@ struct PickyDeviceControlProtocolTests {
         let wire = try #require(command.result)
         let result = try JSONDecoder().decode(PickyDeviceControlRunResult.self, from: JSONEncoder().encode(wire))
         #expect(result.status == .stopped)
-        #expect(result.steps.map(\.effect) == [.observed, .suspectedNoop, .observed])
+        #expect(result.steps.map(\.effect) == [.observed, .suspectedNoop, .observed, .observed])
+        #expect(result.steps[3].imagePath?.hasSuffix(".png") == true && result.steps[2].imagePath == nil)
         #expect(result.steps[1].evidence == .deliveryAccepted && result.steps[1].next == .observeBeforeRetry && result.steps[1].retrySafe == false)
         #expect(result.steps[2].value == "Pro" && result.steps[2].next == nil)
         #expect(result.snapshotRefs == ["w123:s00000002:1"])

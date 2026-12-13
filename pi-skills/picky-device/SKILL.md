@@ -62,6 +62,18 @@ Refs come from a snapshot and are single-use after an input in that window: snap
 
 `picky device status` shows whether the Picky app is connected.
 
+## When accessibility is not enough
+
+Some apps (Electron and web-based ones especially) do not show everything to accessibility: a dropdown opens but its items never appear in the snapshot, or a `click` on a button does nothing. Only then, fall back to positions:
+
+1. Try the accessibility way first: `click`, then `click` with `"action":"press"` or `"show_menu"`, then a snapshot (with `--query`) to see what appeared.
+2. To see what the snapshot cannot show, take a picture of the window: `picky device screenshot --app <bundle-id> [--window <id>]` (or a `screenshot` step). It prints `image=<path>`; read that file to look at it. One pixel is one point from the window's top-left unless the line says otherwise.
+3. Find the spot: `picky device snapshot --app <bundle-id> --frames` adds each row's place as `@x,y wxh` (points from the window's top-left) and the window's size to the first line; or read it off the screenshot.
+4. Act with a `pointer` step: `{"op":"pointer","target":{"ref":"..."}}` clicks the element's center (add `x`, `y` to aim from its top-left), and `{"op":"pointer","app":"<bundle-id>","window":"<id>","x":640,"y":320}` clicks that window point. `gesture` is `click` (default), `double_click`, `right_click`, or `hover` (moves only Picky's cursor).
+5. A `pointer` step whose effect the tree does not show ends `unverifiable` and the run goes on: take a screenshot to check it before relying on it.
+
+Do not reach for `pointer` while the accessibility way works: it is blind to what it hits, and a window that moved or was resized since you looked is refused (`observe_before_retry`), so look again. The same limits apply as for every step: `turned_off`, `blocked_target`, `needs_takeover`, and `user_took_over` stop it, and it is sent in the background without moving the user's pointer. If a screenshot fails with `needs_permission`, Picky likely lacks Screen Recording access: tell the user.
+
 ## Request reference
 
 `{ "steps": [ ... ], "limits": { "maxDurationMs": 60000 } }`. At most 32 steps; `limits` is optional (at most 300000). Steps run in order and stop at the first one that does not go through.
@@ -70,7 +82,7 @@ A **target** is `{ "ref": "w<window>:s<snapshot>:<row>" }` copied from a snapsho
 
 | op | fields |
 | --- | --- |
-| `snapshot` | `app`, `window?`, `query?`, `max?` |
+| `snapshot` | `app`, `window?`, `query?`, `max?`, `frames?` (true adds `@x,y wxh` per row) |
 | `read` | `target` |
 | `wait_for` | `target`, `gone?`, `value?`, `timeoutMs?` |
 | `expect` | `target`, `value?`, `checked?` |
@@ -82,6 +94,8 @@ A **target** is `{ "ref": "w<window>:s<snapshot>:<row>" }` copied from a snapsho
 | `open` | `app` (launch it) |
 | `confirm` | `label` (stops the run and asks the user; the only step that asks) |
 | `scroll` | `target` (the area to scroll, a wheel at that element) or `app` (and `window?`, scrolls by pages), `direction` (up, down, left, right), `amount?` (1 to 20 steps, default 3). "Nothing new came into view" means the end |
+| `pointer` | fallback only: `target` (its center, or `x`, `y` from its top-left) or `app`, `window?`, `x`, `y` (points from the window's top-left), `gesture?` (click, double_click, right_click, hover) |
+| `screenshot` | `app`, `window?`: saves the window as an image; the step line ends with `image=<path>` |
 
 Unknown fields are rejected. Add an `expect` or `read` after an input when the outcome matters.
 
@@ -95,7 +109,7 @@ Add a `confirm` step when something is hard to undo or the user should choose: t
 
 ## Reading the result
 
-One line per step (index, op, effect, optional `next=...`, detail), then `status=completed|stopped|refused`, then the last snapshot if there is one.
+One line per step (index, op, effect, optional `next=...`, detail, and `image=<path>` for a screenshot), then `status=completed|stopped|refused`, then the last snapshot if there is one.
 
 | next | meaning |
 | --- | --- |
@@ -116,4 +130,6 @@ One line per step (index, op, effect, optional `next=...`, detail), then `status
 | 0 | completed |
 | 1 | stopped: a step did not do what was asked, or the run could not go on |
 | 2 | refused: declined, blocked, turned off, or the Picky app is unavailable |
+
+`picky device screenshot` uses the same codes.
 | 64 | the request itself is invalid (nothing was sent) |

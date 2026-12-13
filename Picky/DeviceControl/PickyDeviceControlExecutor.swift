@@ -22,6 +22,8 @@ final class PickyDeviceControlExecutor {
         var defaultTargetTimeoutMs = 5000
         var pollInterval: Duration = .milliseconds(300)
         var callTimeout: TimeInterval = 30
+        /// Where `screenshot` steps save window pictures, and pointer steps keep theirs for a moment.
+        var screenshotDirectory: URL = PickyDeviceControlPointer.defaultScreenshotDirectory
     }
 
     // Run state lives in PickyDeviceControlRunState.swift; the short names keep the step code readable.
@@ -527,6 +529,8 @@ final class PickyDeviceControlExecutor {
         case .open: return try await executeOpen(step, index: index, run: run)
         case .confirm: return try await executeConfirm(step, index: index, run: run)
         case .scroll: return try await executeScroll(step, index: index, run: run)
+        case .pointer: return try await executePointer(step, index: index, run: run)
+        case .screenshot: return try await executeScreenshot(step, index: index, run: run)
         case .authorize, .indicate, .consentWatch: return try await executeAuthorize(step, index: index, run: run)
         }
     }
@@ -545,7 +549,7 @@ final class PickyDeviceControlExecutor {
         let located = try await locate(app: app, window: step.window, run: run)
         let tracked = try await readWindow(located, run: run, settle: true)
         var result = base(step, index)
-        result.snapshot = render(tracked, query: step.query, max: step.max)
+        result.snapshot = render(tracked, query: step.query, max: step.max, frames: step.frames == true)
         if let first = tracked.elements.first(where: { $0.role == .window }) ?? tracked.elements.first {
             run.snapshotRefs.append(PickyDeviceControlSnapshotRenderer.ref(windowID: located.windowID, snapshotID: tracked.snapshotID, row: first.row))
         }
@@ -704,11 +708,18 @@ final class PickyDeviceControlExecutor {
         "You blocked \(bundleID) in Picky settings, so Picky does not operate it."
     }
 
-    private func render(_ tracked: TrackedWindow, query: String?, max: Int?) -> String {
+    /// `frames` adds the window's size and each row's place in it, for a `pointer` step.
+    private func render(_ tracked: TrackedWindow, query: String?, max: Int?, frames: Bool = false) -> String {
         PickyDeviceControlSnapshotRenderer.render(
             windowID: tracked.located.windowID, snapshotID: tracked.snapshotID, title: tracked.located.title,
-            elements: tracked.elements, query: query, max: max, truncated: tracked.truncated, textRows: tracked.textRows
+            elements: tracked.elements, query: query, max: max, truncated: tracked.truncated, textRows: tracked.textRows,
+            framesIn: frames ? windowFrame(of: tracked) : nil
         )
+    }
+
+    /// The window's frame in global points: its accessibility frame, else the one the window list gave.
+    private func windowFrame(of tracked: TrackedWindow) -> CGRect? {
+        tracked.elements.first(where: { $0.role == .window })?.frame ?? tracked.located.frame
     }
 
     // MARK: - Windows
@@ -818,10 +829,7 @@ final class PickyDeviceControlExecutor {
 
     private func watchTargets() {
         let tracked = Array(windows.values)
-        intervention.watch(
-            pids: Set(tracked.map(\.located.pid)),
-            frames: tracked.compactMap { $0.elements.first(where: { $0.role == .window })?.frame ?? $0.located.frame }
-        )
+        intervention.watch(pids: Set(tracked.map(\.located.pid)), frames: tracked.compactMap(windowFrame(of:)))
     }
 
     // MARK: - Front app
@@ -864,11 +872,7 @@ final class PickyDeviceControlExecutor {
     /// dispatches right after. A cancel or the user taking over during the flight ends the step before anything
     /// is sent.
     private func approachMascot(element: CGRect?, window tracked: TrackedWindow, run: Run) async throws {
-        let target = PickyDeviceControlMascotTarget(
-            element: element,
-            window: tracked.elements.first(where: { $0.role == .window })?.frame ?? tracked.located.frame,
-            windowID: tracked.located.windowID
-        )
+        let target = PickyDeviceControlMascotTarget(element: element, window: windowFrame(of: tracked), windowID: tracked.located.windowID)
         let flightStarted = now()
         let task = Task { @MainActor [presenter] in await presenter.approach(target) }
         approachTask = task
@@ -1192,5 +1196,101 @@ final class PickyDeviceControlExecutor {
         beginInput(run, op: step.op, located: tracked.located)
         let outcome = ActionOutcome(result: try await dispatching(step, windowID: tracked.located.windowID) { try await call("scroll", args, run: run) })
         return try await finishInput(step, index: index, tracked: tracked, element: element ?? PickyDeviceControlElement(row: -1, role: .window), outcome: outcome, run: run)
+    }
+
+    // MARK: - Position fallback
+
+    /// A mouse event at a position: the fallback for what accessibility cannot reach (a popup missing from the tree, a
+    /// control that ignores an accessibility press). Same gates as every input. The engine sends it to the window in the
+    /// background through a picture it takes right before, so the user's pointer never moves.
+    private func executePointer(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        let tracked: TrackedWindow
+        var element: PickyDeviceControlElement?
+        if let target = step.target {
+            (tracked, element) = try await resolve(target, timeoutMs: nil, run: run)
+        } else {
+            guard let app = step.app else { throw StepStop.refused(.correctRequest, "pointer needs a target or an app.") }
+            tracked = try await readWindow(try await locate(app: app, window: step.window, run: run), run: run, settle: false)
+        }
+        let window = windowFrame(of: tracked)
+        let point: CGPoint
+        switch PickyDeviceControlPointer.placement(x: step.x, y: step.y, element: element?.frame, hasElement: element != nil, window: window) {
+        case .point(let found): point = found
+        case .refused(let detail): throw StepStop.refused(.correctRequest, detail, snapshot: render(tracked, query: nil, max: nil, frames: true))
+        }
+        guard let window else { throw StepStop.refused(.correctRequest, "The window's position is not known.") }
+        if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
+        let spot = CGRect(x: window.minX + point.x - 12, y: window.minY + point.y - 12, width: 24, height: 24)
+        try await approachMascot(element: element?.frame ?? spot, window: tracked, run: run)
+
+        let scratch = PickyDeviceControlPointer.newScreenshotPath(in: configuration.screenshotDirectory, windowID: tracked.located.windowID)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let capture = try await captureWindow(tracked.located, size: window, file: scratch, run: run)
+        guard let pixel = PickyDeviceControlPointer.pixel(for: point, treeWindowSize: window.size, capture: capture) else {
+            throw StepStop.refused(.observeBeforeRetry, "The window changed size since it was read. Take a new snapshot.")
+        }
+        let gesture = step.gesture ?? .click
+        let windowArgs: [String: JSONValue] = ["pid": .number(Double(tracked.located.pid)), "window_id": .number(Double(tracked.located.windowID))]
+        var args: [String: JSONValue] = windowArgs.merging(["x": .number(pixel.x), "y": .number(pixel.y)]) { $1 }
+        let tool: String
+        switch gesture {
+        case .hover:
+            tool = "move_cursor"
+            args = ["target": .object(windowArgs.merging(["kind": .string("window")]) { $1 }), "x": .number(pixel.x), "y": .number(pixel.y)]
+        case .click, .doubleClick, .rightClick:
+            tool = "click"
+            if let captureID = capture.captureID { args["capture_id"] = .string(captureID) }
+            if gesture == .doubleClick { args["count"] = .number(2) }
+            if gesture == .rightClick { args["button"] = .string("right") }
+        }
+        beginInput(run, op: step.op, located: tracked.located)
+        let result = try await dispatching(step, windowID: tracked.located.windowID) { try await call(tool, args, run: run) }
+        let note = "\(Self.pointerVerb(gesture)) at \(Int(point.x)),\(Int(point.y)) in window \(tracked.located.windowID)."
+        return try await finishInput(
+            step, index: index, tracked: tracked, element: element ?? PickyDeviceControlElement(row: -1, role: .window),
+            outcome: ActionOutcome(result: result, note: note), run: run
+        )
+    }
+
+    private static func pointerVerb(_ gesture: PickyDeviceControlPointerGesture) -> String {
+        switch gesture {
+        case .click: "Clicked"
+        case .doubleClick: "Double-clicked"
+        case .rightClick: "Right-clicked"
+        case .hover: "Hovered"
+        }
+    }
+
+    /// Saves a picture of the window, for what the accessibility tree does not show. One pixel is one window point
+    /// when the window's size is known, so a position read from the picture is a `pointer` position as it is.
+    private func executeScreenshot(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        guard let app = step.app else { throw StepStop.refused(.correctRequest, "screenshot needs an app.") }
+        let located = try await locate(app: app, window: step.window, run: run)
+        let file = PickyDeviceControlPointer.newScreenshotPath(in: configuration.screenshotDirectory, windowID: located.windowID)
+        let capture = try await captureWindow(located, size: located.frame, file: file, run: run)
+        let saved = capture.filePath ?? file.path
+        guard FileManager.default.fileExists(atPath: saved) else { throw StepStop.refused(.needsPermission, Self.noCaptureDetail) }
+        var result = base(step, index)
+        result.imagePath = saved
+        result.detail = PickyDeviceControlPointer.screenshotDetail(capture, windowID: located.windowID)
+        return result
+    }
+
+    private static let noCaptureDetail = "The engine returned no picture of the window. Picky may need Screen Recording access (System Settings > Privacy & Security > Screen Recording), or the window is minimized or on another Space."
+
+    /// A picture of the window taken by the engine for this run's session, written to `file`. A pixel input needs one
+    /// (the engine maps pixels through it). It leaves the window's refs valid: no tree is read.
+    private func captureWindow(_ located: LocatedWindow, size: CGRect?, file: URL, run: Run) async throws -> PickyCuaWindowCapture {
+        var args: [String: JSONValue] = [
+            "pid": .number(Double(located.pid)), "window_id": .number(Double(located.windowID)),
+            "include_accessibility_tree": .bool(false), "screenshot_out_file": .string(file.path),
+        ]
+        if let dimension = PickyDeviceControlPointer.imageDimension(for: size) { args["max_image_dimension"] = .number(Double(dimension)) }
+        let result = try await call("get_window_state", args, run: run)
+        if result.isError {
+            throw StepStop.refused(PickyDeviceControlGrading.next(forEngineCode: result.code), result.message)
+        }
+        guard let capture = PickyDeviceControlPointer.capture(from: result) else { throw StepStop.refused(.needsPermission, Self.noCaptureDetail) }
+        return capture
     }
 }

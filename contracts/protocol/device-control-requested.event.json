@@ -8,7 +8,7 @@
     "version": 1,
     "caller": { "surface": "cli", "origin": "desktop", "sessionId": "pickle-1", "label": "Release notes", "turn": 3 },
     "steps": [
-      { "op": "snapshot", "app": "com.apple.TextEdit", "query": "Save", "max": 40 },
+      { "op": "snapshot", "app": "com.apple.TextEdit", "query": "Save", "max": 40, "frames": true },
       { "op": "click", "target": { "ref": "w123:s00000001:4" }, "action": "press", "timeoutMs": 5000 },
       { "op": "set", "target": { "app": "com.google.Chrome", "window": "Plan", "role": "combobox", "name": "Plan" }, "value": "Pro", "optional": true },
       { "op": "set", "target": { "app": "com.google.Chrome", "role": "checkbox", "nameContains": "Agree", "index": 1 }, "checked": true },
@@ -25,7 +25,10 @@
       { "op": "indicate", "app": "com.google.Chrome", "title": "Roadmap - Notion" },
       { "op": "indicate", "app": "com.google.Chrome", "title": "Request a Certificate of Employment · Haneul Sh", "titleCut": true },
       { "op": "consent_watch", "app": "com.google.Chrome", "active": true },
-      { "op": "confirm", "label": "Press Sign up" }
+      { "op": "confirm", "label": "Press Sign up" },
+      { "op": "pointer", "target": { "ref": "w123:s00000001:4" } },
+      { "op": "pointer", "app": "com.openai.codex", "window": "Settings", "x": 640.5, "y": 320, "gesture": "double_click" },
+      { "op": "screenshot", "app": "com.openai.codex", "window": "Settings" }
     ],
     "limits": { "maxDurationMs": 60000 }
   }

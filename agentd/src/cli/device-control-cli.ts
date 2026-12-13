@@ -32,7 +32,7 @@ export function parseDeviceRunInput(text: string): DeviceControlRunInput {
 }
 
 /** The one-step body of `picky device snapshot`. */
-export function snapshotRunInput(options: { app: string; window?: string; query?: string; max?: string }): DeviceControlRunInput {
+export function snapshotRunInput(options: { app: string; window?: string; query?: string; max?: string; frames?: boolean }): DeviceControlRunInput {
   const app = options.app.trim();
   if (!app) throw new DeviceControlInputError("--app needs a bundle id, for example com.apple.TextEdit.");
   const window = options.window?.trim();
@@ -43,8 +43,19 @@ export function snapshotRunInput(options: { app: string; window?: string; query?
     if (!Number.isInteger(max) || max < 1) throw new DeviceControlInputError("--max needs a whole number of rows, 1 or more.");
   }
   return {
-    steps: [{ op: "snapshot", app, ...(window ? { window } : {}), ...(query ? { query } : {}), ...(max !== undefined ? { max } : {}) }],
+    steps: [{
+      op: "snapshot", app, ...(window ? { window } : {}), ...(query ? { query } : {}), ...(max !== undefined ? { max } : {}),
+      ...(options.frames ? { frames: true } : {}),
+    }],
   };
+}
+
+/** The one-step body of `picky device screenshot`. */
+export function screenshotRunInput(options: { app: string; window?: string }): DeviceControlRunInput {
+  const app = options.app.trim();
+  if (!app) throw new DeviceControlInputError("--app needs a bundle id, for example com.apple.TextEdit.");
+  const window = options.window?.trim();
+  return { steps: [{ op: "screenshot", app, ...(window ? { window } : {}) }] };
 }
 
 /** How long the CLI waits: the run's own budget, the wait for a `confirm` answer, and a margin for the round trips. */
@@ -63,6 +74,7 @@ export function formatDeviceRunResult(result: DeviceControlRunResult): string {
     if (step.next && step.next !== "none") parts.push(`next=${step.next}`);
     if (step.detail) parts.push(step.detail.replace(/\s*\n\s*/g, " "));
     else if (step.value !== undefined) parts.push(`value=${JSON.stringify(step.value)}`);
+    if (step.imagePath !== undefined) parts.push(`image=${step.imagePath}`);
     return parts.join("\t");
   });
   lines.push(`status=${result.status}`);

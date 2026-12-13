@@ -73,13 +73,17 @@ enum PickyDeviceControlTarget: Codable, nonisolated Equatable, Sendable {
 enum PickyDeviceControlOp: String, Codable, Equatable, Sendable {
     case snapshot, read, waitFor = "wait_for", expect, click, set, type, key, menu, open, confirm, scroll, authorize, indicate
     case consentWatch = "consent_watch"
+    /// A mouse event at a position: the fallback for what accessibility cannot reach.
+    case pointer
+    /// A picture of a window, saved to a file: the fallback for what the accessibility tree does not show.
+    case screenshot
 
     /// Operations that send something into another app. Everything else only looks; `authorize` only checks, and
     /// `indicate` only draws Picky's mark on the window another surface operated.
     var isInput: Bool {
         switch self {
-        case .click, .set, .type, .key, .menu, .open, .scroll: true
-        case .snapshot, .read, .waitFor, .expect, .confirm, .authorize, .indicate, .consentWatch: false
+        case .click, .set, .type, .key, .menu, .open, .scroll, .pointer: true
+        case .snapshot, .read, .waitFor, .expect, .confirm, .authorize, .indicate, .consentWatch, .screenshot: false
         }
     }
 
@@ -94,6 +98,13 @@ enum PickyDeviceControlClickAction: String, Codable, Equatable, Sendable {
 
 enum PickyDeviceControlScrollDirection: String, Codable, Equatable, Sendable {
     case up, down, left, right
+}
+
+/// What a `pointer` step does at its point. `hover` moves only Picky's own cursor; the user's pointer stays.
+enum PickyDeviceControlPointerGesture: String, Codable, Equatable, Sendable {
+    case click, hover
+    case doubleClick = "double_click"
+    case rightClick = "right_click"
 }
 
 /// One step of the IR. A flat shape keeps the wire form identical to the TypeScript union:
@@ -125,6 +136,12 @@ struct PickyDeviceControlStep: Codable, nonisolated Equatable, Sendable {
     var titleCut: Bool?
     /// `consent_watch`: a `picky chrome` command may now connect to Chrome (true), or is done (false).
     var active: Bool?
+    /// `snapshot`: each row also shows its place in the window (points from the window's top-left).
+    var frames: Bool?
+    /// `pointer`: points from the top-left of the window, or of the target element when there is one.
+    var x: Double?
+    var y: Double?
+    var gesture: PickyDeviceControlPointerGesture?
 
     init(
         op: PickyDeviceControlOp,
@@ -149,7 +166,11 @@ struct PickyDeviceControlStep: Codable, nonisolated Equatable, Sendable {
         amount: Int? = nil,
         title: String? = nil,
         titleCut: Bool? = nil,
-        active: Bool? = nil
+        active: Bool? = nil,
+        frames: Bool? = nil,
+        x: Double? = nil,
+        y: Double? = nil,
+        gesture: PickyDeviceControlPointerGesture? = nil
     ) {
         self.op = op
         self.app = app
@@ -174,6 +195,10 @@ struct PickyDeviceControlStep: Codable, nonisolated Equatable, Sendable {
         self.title = title
         self.titleCut = titleCut
         self.active = active
+        self.frames = frames
+        self.x = x
+        self.y = y
+        self.gesture = gesture
     }
 }
 
@@ -253,6 +278,8 @@ struct PickyDeviceControlStepResult: Codable, Equatable, Sendable {
     var detail: String?
     var snapshot: String?
     var value: String?
+    /// The image file a `screenshot` step saved.
+    var imagePath: String? = nil
 
     /// Whether the run may go on after this step (design 4.5).
     var allowsContinuing: Bool {

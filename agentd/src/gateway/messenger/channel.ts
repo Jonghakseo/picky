@@ -71,7 +71,7 @@ export const DISPATCH_SETTLE_MS = 3_000;
 /** Stopping the channel says goodbye (unsent messages, the open question) for at most this long before the adapter stops. */
 export const STOP_NOTICE_TIMEOUT_MS = 2_000;
 /** While a question takes a typed answer, only these stay commands; any other `/...` text is the answer (a path, say). */
-const QUESTION_TIME_COMMANDS = new Set(["stop", "status", "help", "start", "new"]);
+const QUESTION_TIME_COMMANDS = new Set(["stop", "status", "help", "start", "new", "lock", "unlock"]);
 /** Telegram keeps voice memos for bots up to 20 MB; longer than this is refused before downloading. */
 export const VOICE_MAX_SECONDS = 10 * 60;
 export const VOICE_MAX_BYTES = 20 * 1024 * 1024;

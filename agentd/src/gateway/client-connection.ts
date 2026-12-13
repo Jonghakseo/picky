@@ -29,6 +29,8 @@ export class ClientConnection implements ClientHandle {
   /** When the phone last sent anything; it pings every `REMOTE_PING_INTERVAL_MS`. */
   lastHeardAt = Date.now();
   private idleTimer?: NodeJS.Timeout;
+  /** `close` was called (a revoke, the lock): what the phone sends during the closing handshake is dropped. */
+  private closing = false;
   /** This connection's sent bytes and messages, for diagnostics. */
   private readonly tally: ConnectionTally;
 
@@ -77,6 +79,7 @@ export class ClientConnection implements ClientHandle {
   }
 
   close(code: number, reason: string): void {
+    this.closing = true;
     this.socket.close(code, reason);
   }
 
@@ -97,6 +100,8 @@ export class ClientConnection implements ClientHandle {
   }
 
   private handleMessage(raw: string): void {
+    // Locked or closing: nothing more from this socket reaches the Mac, even before its close completes (`remote-lock.ts`).
+    if (this.closing || this.core.remoteLock.locked) return;
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);

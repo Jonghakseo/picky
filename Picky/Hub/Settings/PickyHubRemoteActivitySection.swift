@@ -115,7 +115,8 @@ struct PickyHubRemoteActivitySection: View {
                             .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
                             .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
                     } else {
-                        PickyHubRemoteRowMessage(tone: .neutral, message: L10n.t("settings.remote.activity.empty"))
+                        // A page reads a bounded amount: with a device chosen, its lines may be further back.
+                        PickyHubRemoteRowMessage(tone: .neutral, message: L10n.t(model.hasMore ? "settings.remote.activity.emptyRecent" : "settings.remote.activity.empty"))
                     }
                 } else {
                     ForEach(current) { row in
@@ -135,8 +136,12 @@ struct PickyHubRemoteActivitySection: View {
             }
         }
         .onAppear { if model.entries.isEmpty, !model.isLoading { model.reload() } }
-        // A lock or a device that comes or goes is likely news in the log.
-        .onChange(of: controller.lockState.isLocked) { _, _ in model.reload() }
+        // A lock or turning it back on is news in the log; the lock state is its own object, so it is watched directly.
+        .onReceive(controller.lockState.$status.dropFirst().map { $0?.locked == true }.removeDuplicates()) { _ in model.reload() }
+        // A device chosen in the filter that was revoked (as the lock card suggests) leaves the menu: show every device again.
+        .onChange(of: controller.devices.map(\.id)) { _, ids in
+            if let chosen = model.deviceFilter, !ids.contains(chosen) { model.deviceFilter = nil }
+        }
     }
 
     private var filterMenu: some View {

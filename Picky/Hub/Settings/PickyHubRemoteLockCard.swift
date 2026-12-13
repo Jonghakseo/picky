@@ -20,6 +20,8 @@ struct PickyHubRemoteLockCard: View {
         if let status = lockState.status, status.locked {
             card(status)
                 .onChange(of: lockState.status) { _, _ in isReleasing = false }
+                // Turned back on, or the hub dropped: the card goes, and a later lock must find the button ready.
+                .onDisappear { isReleasing = false }
         }
     }
 

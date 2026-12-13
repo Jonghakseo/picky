@@ -594,6 +594,15 @@ describe("main-agent questions", () => {
     expect(sentTexts(harness).some((text) => text.includes("모르는 명령"))).toBe(false);
   });
 
+  it("keeps /lock and /unlock commands while a question waits for a typed answer", async () => {
+    const harness = await askedDuringRequest(question({ id: "i-3", method: "input", title: "저장할 경로?" }));
+    harness.telegram.message(OWNER, "/lock");
+    await until(() => sentTexts(harness).some((text) => text.startsWith("폰과 웹의 원격 접속을 모두 잠글까요?")), "lock still a command");
+    harness.telegram.message(OWNER, "/unlock");
+    await until(() => sentTexts(harness).some((text) => text.startsWith("다시 켜기는 Mac의 Picky Hub")), "unlock still a command");
+    expect(answers(harness)).toEqual([]);
+  });
+
   it("keeps the answered line when the Mac reports the question closed before the answer is confirmed", async () => {
     const harness = await askedDuringRequest(question({ id: "g-1", method: "select", options: ["a", "b"] }));
     let release = () => {};

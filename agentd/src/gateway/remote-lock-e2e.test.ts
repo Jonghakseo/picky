@@ -4,7 +4,7 @@
  * "locked", only the lock notice is pushed, devices stay, the lock outlives a restart and a damaged file, only the Mac turns
  * it back on and the same cookie then works at once, and an app that could not turn it back on keeps it from locking.
  */
-import { createECDH } from "node:crypto";
+import { createECDH, randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +19,8 @@ import type { PushFetch } from "./push/sender.js";
 const HUB_TOKEN = "hub-token";
 const phoneKeys = createECDH("prime256v1");
 phoneKeys.generateKeys();
+/** The subscription's auth secret, made per run like the key pair. */
+const phoneAuth = randomBytes(16).toString("base64url");
 
 interface Harness {
   gateway: GatewayServer;
@@ -90,7 +92,7 @@ async function until(check: () => boolean, message: string, timeoutMs = 5_000): 
 
 async function pairDevice(harness: Harness, name: string, endpoint: string): Promise<{ id: string; cookie: string }> {
   const { device, token } = await harness.gateway.core.devices.add(name);
-  await harness.gateway.core.devices.addSubscription(device.id, { endpoint, keys: { p256dh: phoneKeys.getPublicKey("base64url"), auth: "BTBZMqHH6r4Tts7J_aSIgg" } });
+  await harness.gateway.core.devices.addSubscription(device.id, { endpoint, keys: { p256dh: phoneKeys.getPublicKey("base64url"), auth: phoneAuth } });
   return { id: device.id, cookie: `picky_remote=${token}` };
 }
 
@@ -177,6 +179,20 @@ describe("locking from a paired device", () => {
     const lock = (await auditLines(harness)).find((line) => line.action === "remote.lock");
     expect(lock).toMatchObject({ by: "device", deviceId: fold.id, deviceName: "Fold", ip: "198.51.100.7" });
     expect(lock?.refused).toBeUndefined();
+  });
+
+  it("drops what an open socket sends once locked, before its close completes", async () => {
+    const harness = await startGateway();
+    const fold = await pairDevice(harness, "Fold", "https://fcm.googleapis.com/fcm/send/fold");
+    const open = openSocket(harness, fold.cookie);
+    expect(await open.opened).toBe(true);
+    // Locked in memory (the file still being written): the socket is not closed yet.
+    await harness.gateway.core.remoteLock.lock({ kind: "device", deviceId: fold.id, deviceName: "Fold", ip: "198.51.100.7" });
+    open.socket.send(JSON.stringify({ type: "command", commandId: "cmd-after-lock", command: { type: "push.mute", roomId: "main", muted: true } }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(harness.gateway.core.devices.get(fold.id)?.mutedRoomIds).toBeUndefined();
+    expect((await auditLines(harness)).some((line) => line.action === "push.mute")).toBe(false);
+    open.socket.close();
   });
 
   it("stays locked after a restart, and only the Mac turns it back on, after which the same cookie works at once", async () => {

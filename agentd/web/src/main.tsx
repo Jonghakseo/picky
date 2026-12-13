@@ -112,9 +112,10 @@ async function boot(): Promise<void> {
     const visible = document.visibilityState === "visible";
     transport.send({ type: "visibility", visible });
     // Checks a socket held from before too: one that died in the background still looks open.
-    if (visible) transport.reconnectNow();
-    if (visible && lockWatch && store.remoteLocked.value) askWhileLocked(true);
-    else offline?.flush();
+    if (visible) {
+      transport.reconnectNow();
+      if (lockWatch && store.remoteLocked.value) askWhileLocked(true);
+    } else offline?.flush();
     updater?.check();
   });
 

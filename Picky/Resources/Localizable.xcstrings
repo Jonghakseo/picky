@@ -82667,6 +82667,22 @@
           }
         }
       }
+    },
+    "settings.remote.activity.emptyRecent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recent activity from this device. Show more to look further back."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 기록에는 이 기기의 활동이 없어요. 더 보기로 이전 기록을 찾아볼 수 있어요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1,7 +1,11 @@
 /**
  * Pairing. The Mac shows a QR (`<publicUrl>/#pair=<code>`) and the same code as
- * `XXXX-XXXX`; this screen takes either. On success the gateway sets the device
- * cookie and the app connects.
+ * `XXXX-XXXX`; this screen takes either. A right code then waits for Connect on
+ * the Mac (unless the gateway or the user's trusted network skips it): the screen
+ * shows the number the Mac shows and waits in place. Approved, the gateway sets
+ * the device cookie and the app connects; declined, not answered, or cancelled,
+ * the form comes back with the reason and an empty code field for the Mac's new
+ * code. The wait's ticket is never stored, so a reload starts over.
  */
 import { useSignal } from "@preact/signals";
 import { useEffect, useMemo, useRef } from "preact/hooks";
@@ -10,8 +14,10 @@ import { t } from "../app/i18n";
 import { formatPairingCode, isCompletePairingCode, lockMinutesLeft, lockedUntilMs, normalizePairingCode } from "../app/pairing";
 import type { PlatformFacts } from "../app/platform";
 import type { ScannerHandle } from "../app/qr-scanner";
-import type { Transport } from "../app/transport";
-import { CameraIcon, PickyMark } from "../ui/icons";
+import type { PairApprovalClient, PendingPairing, Transport } from "../app/transport";
+import { httpPairApproval, PAIR_WAIT_GRACE_MS, pairWaitRetryMs } from "../app/pair-approval";
+import { CameraIcon, PickyMark, Spinner } from "../ui/icons";
+import "./pair-approval-strings";
 
 /** Written out so the build's key scanner sees every string the screen can show. */
 const PAIR_ERROR_KEY = {
@@ -20,6 +26,18 @@ const PAIR_ERROR_KEY = {
   exhausted: "remote.pair.error.exhausted",
   macOffline: "remote.pair.error.macOffline",
   failed: "remote.pair.error.failed",
+  taken: "pairApproval.codeTaken",
+} as const;
+
+/** Why a wait for the Mac ended without a device, written out like `PAIR_ERROR_KEY`. */
+const APPROVAL_END_KEY = {
+  rejected: "pairApproval.rejected",
+  timedOut: "pairApproval.timedOut",
+  cancelled: "pairApproval.cancelled",
+  withdrawn: "pairApproval.withdrawn",
+  unclaimed: "pairApproval.unclaimed",
+  lapsed: "pairApproval.lapsed",
+  unknown: "pairApproval.cancelled",
 } as const;
 
 /** How often the lockout notice recounts its minutes. */
@@ -47,8 +65,71 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
   const scanning = useSignal(false);
   const video = useRef<HTMLVideoElement>(null);
   const handle = useRef<ScannerHandle | undefined>(undefined);
+  /** The pairing the Mac is asked about, while the screen waits for it. */
+  const pending = useSignal<PendingPairing | undefined>(undefined);
+  const codeField = useRef<HTMLInputElement>(null);
+  const waitTitle = useRef<HTMLHeadingElement>(null);
+  const approvals: PairApprovalClient = transport.pairApproval ?? httpPairApproval;
 
   useEffect(() => () => handle.current?.stop(), []);
+
+  // Leaving the page (or this screen) while the Mac is asked gives the request up, so the Mac does not keep asking about
+  // a phone that is gone. The ticket was only in memory, so a reload starts over either way.
+  useEffect(() => {
+    const leave = (): void => {
+      const waiting = pending.peek();
+      if (waiting) approvals.cancel(waiting.ticket, true);
+    };
+    addEventListener("pagehide", leave);
+    return () => {
+      removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, []);
+
+  async function follow(approval: PendingPairing): Promise<void> {
+    pending.value = approval;
+    // The control that sent the code is gone; the title is where a screen reader picks up.
+    requestAnimationFrame(() => waitTitle.current?.focus());
+    let failures = 0;
+    for (;;) {
+      const answer = await approvals.wait(approval.ticket);
+      if (pending.peek()?.ticket !== approval.ticket) return;
+      if (answer.state === "pending") {
+        failures = 0;
+        continue;
+      }
+      if (answer.state === "failed") {
+        // A dropped network is not an answer: keep asking until well past the Mac's own deadline.
+        if (Date.now() > Date.parse(approval.expiresAt) + PAIR_WAIT_GRACE_MS) return endWait("timedOut");
+        failures += 1;
+        await new Promise((resolve) => setTimeout(resolve, pairWaitRetryMs(failures)));
+        continue;
+      }
+      if (answer.state === "approved") {
+        pending.value = undefined;
+        onLockChange(undefined);
+        onPaired();
+        return;
+      }
+      return endWait(answer.state);
+    }
+  }
+
+  /** Back to the form, empty, for the new code the Mac shows next. */
+  function endWait(reason: keyof typeof APPROVAL_END_KEY): void {
+    pending.value = undefined;
+    code.value = "";
+    error.value = t(APPROVAL_END_KEY[reason]);
+    requestAnimationFrame(() => codeField.current?.focus());
+  }
+
+  function cancelWait(): void {
+    const waiting = pending.peek();
+    if (!waiting) return;
+    approvals.cancel(waiting.ticket);
+    endWait("withdrawn");
+  }
 
   // Recount the lockout's minutes while it lasts; the notice goes away by itself once it lifts.
   const now = useSignal(Date.now());
@@ -84,6 +165,13 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
       onLockChange(lockedUntilMs(result.retryAfterSeconds, Date.now()));
       return;
     }
+    if (result.reason === "pending") {
+      onLockChange(undefined);
+      handle.current?.stop();
+      scanning.value = false;
+      void follow(result.approval);
+      return;
+    }
     // The gateway looked at the code, so whatever block the phone knew of is gone.
     onLockChange(undefined);
     error.value = t(PAIR_ERROR_KEY[result.reason]);
@@ -117,6 +205,37 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
     });
   }
 
+  const waiting = pending.value;
+  if (waiting) {
+    return (
+      <div class="app-shell">
+        <div class="app-topbar app-side-inset" />
+        <div class="app-scroll app-side-inset">
+          <div class="page">
+            <span class="page-brand">
+              <PickyMark class="avatar-glyph" />
+            </span>
+            <h1 class="page-title" ref={waitTitle} tabIndex={-1}>
+              {t("pairApproval.title")}
+            </h1>
+            <p class="page-body">{t("pairApproval.body")}</p>
+            <div class="field-group pair-number" role="group" aria-label={`${t("pairApproval.number")} ${waiting.confirmCode}`}>
+              <span class="field-label" aria-hidden="true">{t("pairApproval.number")}</span>
+              <span class="code-field" aria-hidden="true">{waiting.confirmCode}</span>
+            </div>
+            <div class="loading-row" role="status">
+              <Spinner />
+              <span>{t("pairApproval.waiting")}</span>
+            </div>
+            <button class="secondary-button" type="button" onClick={cancelWait}>
+              {t("pairApproval.cancel")}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div class="app-shell">
       <div class="app-topbar app-side-inset" />
@@ -140,6 +259,7 @@ export function PairScreen({ transport, platform, initialCode, lockedUntil, onLo
               {t("remote.pair.code.label")}
             </label>
             <input
+              ref={codeField}
               id="pair-code"
               class="text-field code-field"
               type="text"

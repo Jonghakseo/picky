@@ -29,6 +29,9 @@
  * - A share from another app (screens/ShareScreen.tsx): what was shared is shown, the search narrows the rooms, picking
  *   one fills its composer with the text and the files as chips without sending, cancel deletes it, and an unpaired phone
  *   is told why. Sharing out: the reply's Share button exists only where the browser has a share sheet.
+ * - Pairing that waits for the Mac (screens/PairScreen.tsx): a right code shows the Mac's number and waits; the demo Mac's
+ *   Decline, no answer and a Cancel on the phone each bring the form back empty with the reason, Connect opens the rooms,
+ *   and a reload while waiting starts over with nothing of the wait kept.
  * - Code loaded on first use that does not arrive (ui/lazy.tsx, blocked with `Network.setBlockedURLs`): a sheet closes and
  *   the room says so, the next tap opens it; a screen shows "Try again", which loads it.
  *
@@ -738,6 +741,61 @@ async function main() {
     await sleep(500);
     const unpairedShare = await run(`({ reason: !!document.querySelector(".share-reason"), rows: document.querySelectorAll(".share-room").length })`);
     expect("share: not paired yet, it says why and offers no room", unpairedShare.reason && unpairedShare.rows === 0, unpairedShare);
+
+    // 11a. Pairing that waits for the Mac (screens/PairScreen.tsx, demo-transport `answerPairing`).
+    const PAIR = `({
+      waiting: !!document.querySelector(".pair-number"),
+      number: document.querySelector(".pair-number .code-field")?.textContent ?? null,
+      title: document.querySelector("h1")?.textContent ?? null,
+      code: document.querySelector("#pair-code")?.value ?? null,
+      focused: document.activeElement?.id ?? null,
+      notice: document.querySelector(".notice.error")?.textContent ?? null,
+      rooms: document.querySelectorAll(".room-row").length,
+    })`;
+    const submitPairCode = async () => {
+      await run(`(() => {
+        const el = document.querySelector("#pair-code");
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "PCKY-2345");
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      })()`);
+      await sleep(100);
+      await run(`document.querySelector(".primary-button").click()`);
+      await sleep(400);
+    };
+    await go("/?demo=1&state=unpaired");
+    await sleep(400);
+    await submitPairCode();
+    const pairWaiting = await run(PAIR);
+    expect("pairing: a right code waits for the Mac with its number", pairWaiting.waiting && pairWaiting.number === "47" && pairWaiting.title === "Mac에서 확인해 주세요", pairWaiting);
+    await control(`answerPairing("rejected")`);
+    await sleep(300);
+    const pairRejected = await run(PAIR);
+    expect(
+      "pairing: declined on the Mac brings the form back empty, focused, with the reason",
+      !pairRejected.waiting && pairRejected.code === "" && pairRejected.focused === "pair-code" && pairRejected.notice?.includes("거절"),
+      pairRejected,
+    );
+    await submitPairCode();
+    await run(`document.querySelector(".page .secondary-button").click()`);
+    await sleep(300);
+    const pairWithdrawn = await run(PAIR);
+    const cancels = await control("pairingCancels()");
+    expect("pairing: Cancel on the phone gives the request up and says so", !pairWithdrawn.waiting && cancels === 1 && pairWithdrawn.notice?.includes("취소"), { pairWithdrawn, cancels });
+    await submitPairCode();
+    await control(`answerPairing("timedOut")`);
+    await sleep(300);
+    const pairTimedOut = await run(PAIR);
+    expect("pairing: no answer from the Mac ends the wait with the reason", !pairTimedOut.waiting && pairTimedOut.notice?.includes("5분"), pairTimedOut);
+    await submitPairCode();
+    await go("/?demo=1&state=unpaired");
+    await sleep(400);
+    const pairReloaded = await run(`({ ...${PAIR}, kept: JSON.stringify({ ...localStorage, ...sessionStorage }).includes("demo-ticket") })`);
+    expect("pairing: a reload while waiting starts over and keeps no ticket", !pairReloaded.waiting && pairReloaded.code === "" && !pairReloaded.kept, pairReloaded);
+    await submitPairCode();
+    await control(`answerPairing("approved")`);
+    await sleep(800);
+    const pairApproved = await run(PAIR);
+    expect("pairing: Connect on the Mac opens the rooms", !pairApproved.waiting && pairApproved.rooms > 0, pairApproved);
 
     // 11b. Quick capture (screens/InboxAddSheet.tsx): the room list's tray button opens the sheet; nothing leaves without a
     // title, a refusal keeps what was written, an added item closes the sheet with its reminder time, a closed sheet keeps its

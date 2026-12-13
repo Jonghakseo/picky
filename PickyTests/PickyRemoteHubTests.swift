@@ -100,6 +100,13 @@ private final class FakeHubTransport: PickyRemoteHubTransport {
 }
 
 @MainActor
+private final class FakePairingAttention: PickyRemotePairingAttending {
+    private(set) var arrived: [String] = []
+    private(set) var settledCount = 0
+    func requestArrived(_ request: PickyRemotePairingApprovalRequest) { arrived.append(request.requestId) }
+    func requestSettled() { settledCount += 1 }
+}
+
 private final class FakeGateway: PickyRemoteGatewayControlling {
     private(set) var state: PickyRemoteGatewayState = .stopped
     var onStateChange: ((PickyRemoteGatewayState) -> Void)?
@@ -427,6 +434,7 @@ struct PickyRemoteAccessControllerTests {
         let secrets = PickyInMemorySecretStore()
         var clipboard: String?
         var remotePageShown = 0
+        let attention = FakePairingAttention()
         weak var controller: PickyRemoteAccessController?
     }
 
@@ -485,7 +493,8 @@ struct PickyRemoteAccessControllerTests {
             },
             showRemoteAccessPage: { harness.remotePageShown += 1 },
             readClipboard: { harness.clipboard },
-            messengerControlTimeouts: timeouts
+            messengerControlTimeouts: timeouts,
+            pairingAttention: harness.attention
         )
     }
 
@@ -1398,6 +1407,148 @@ struct PickyRemoteAccessControllerTests {
         #expect(harness.transport.sent.last == .devicesRevoke(deviceId: "d1"))
         controller.renameDevice(id: "d2", name: "  ")
         #expect(harness.transport.sent.last == .devicesRevoke(deviceId: "d1"))
+    }
+
+    private static func approvalRequest(id: String = "pairreq_8f3a2c1d") -> PickyRemotePairingApprovalRequest {
+        PickyRemotePairingApprovalRequest(
+            requestId: id, deviceName: "Galaxy Z Fold", browser: "Chrome · Android", ingress: .tailscale,
+            clientIp: "100.101.102.103", confirmCode: "47", expiresAt: Date(timeIntervalSince1970: 2_000_000_000)
+        )
+    }
+
+    private func showCode(_ harness: Harness, _ controller: PickyRemoteAccessController) {
+        controller.startPairing()
+        harness.transport.onMessage?(.pairing(code: "K7QM-4XTR", expiresAt: Date(timeIntervalSince1970: 2_000_000_000), url: nil))
+    }
+
+    /// The app says it can answer a pairing request, so a new gateway asks it instead of pairing at once.
+    @Test func theHandshakeNamesThePairingApproval() {
+        let harness = Harness()
+        _ = make(harness)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        guard case .hello(_, _, _, let features) = harness.transport.sent.first else {
+            Issue.record("no hello was sent first")
+            return
+        }
+        #expect(features == [PickyRemoteHubFeature.pairingApproval])
+    }
+
+    /// The request shows where the code was, tells the user if the Hub is not in front, and Connect goes to the gateway once.
+    @Test func connectSendsTheDecisionAndWaitsForThePairing() {
+        let harness = Harness()
+        let controller = make(harness)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        showCode(harness, controller)
+
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest()))
+        #expect(controller.pairing == .approval(Self.approvalRequest()))
+        #expect(harness.attention.arrived == ["pairreq_8f3a2c1d"])
+
+        controller.decidePairing(approve: true)
+        #expect(harness.transport.sent.last == .pairingDecision(requestId: "pairreq_8f3a2c1d", approve: true))
+        #expect(controller.pairing == .connecting(deviceName: "Galaxy Z Fold"))
+        controller.decidePairing(approve: true)
+        #expect(harness.transport.sent.filter { $0.type == "hub.pairing.decision" }.count == 1)
+
+        harness.transport.onMessage?(.pairingEnded(reason: .paired, deviceName: "Galaxy Z Fold"))
+        #expect(controller.pairing == .ended(reason: .paired, deviceName: "Galaxy Z Fold"))
+        #expect(controller.pairingNotice == nil)
+    }
+
+    /// Declined, unanswered, or withdrawn: a new code takes the request's place at once, with the reason above it.
+    @Test func aRequestThatEndsWithoutADeviceIsFollowedByANewCode() {
+        for reason in [PickyRemotePairingEndReason.rejected, .approvalExpired, .withdrawn, .unclaimed] {
+            let harness = Harness()
+            let controller = make(harness)
+            harness.gateway.transition(to: .running(port: 17640))
+            harness.transport.simulateConnected()
+            showCode(harness, controller)
+            harness.transport.onMessage?(.pairingApproval(Self.approvalRequest()))
+            if reason == .unclaimed {
+                controller.decidePairing(approve: true)
+            }
+            if reason == .rejected {
+                controller.decidePairing(approve: false)
+                #expect(harness.transport.sent.last == .pairingDecision(requestId: "pairreq_8f3a2c1d", approve: false))
+            }
+            let starts = harness.transport.sentTypes.filter { $0 == "hub.pairing.start" }.count
+
+            harness.transport.onMessage?(.pairingEnded(reason: reason, deviceName: "Galaxy Z Fold"))
+            #expect(controller.pairingNotice == reason)
+            #expect(harness.transport.sentTypes.filter { $0 == "hub.pairing.start" }.count == starts + 1)
+            harness.transport.onMessage?(.pairing(code: "R2DW-9PLK", expiresAt: Date(timeIntervalSince1970: 2_000_000_300), url: nil))
+            guard case .waiting(let session) = controller.pairing else {
+                Issue.record("\(reason): no new code on screen")
+                continue
+            }
+            #expect(session.code == "R2DW-9PLK")
+            #expect(controller.pairingNotice == reason)
+            #expect(harness.attention.settledCount > 0)
+        }
+    }
+
+    /// The request on screen, sent again because its code came back, is marked so the person looks twice.
+    @Test func aContestedRequestUpdatesTheOneOnScreen() {
+        let harness = Harness()
+        let controller = make(harness)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        showCode(harness, controller)
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest()))
+        var contested = Self.approvalRequest()
+        contested.contested = true
+        harness.transport.onMessage?(.pairingApproval(contested))
+        #expect(controller.pairing == .approval(contested))
+        #expect(harness.attention.arrived.count == 2)
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest(id: "pairreq_other")))
+        #expect(controller.pairing == .approval(contested))
+    }
+
+    /// Closing the sheet after Connect leaves the phone to collect its device; closing it while a new code is on its way
+    /// gives that code up.
+    @Test func closingTheSheetCancelsOnlyWhatIsStillOpen() {
+        let harness = Harness()
+        let controller = make(harness)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        showCode(harness, controller)
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest()))
+        controller.decidePairing(approve: true)
+        controller.closePairingSheet()
+        #expect(!harness.transport.sent.contains(.pairingCancel))
+        #expect(controller.pairing == .idle)
+        // The gateway finishes it either way; the closed sheet does not turn that into a new code.
+        harness.transport.onMessage?(.pairingEnded(reason: .paired, deviceName: "Galaxy Z Fold"))
+        #expect(controller.pairing == .ended(reason: .paired, deviceName: "Galaxy Z Fold"))
+
+        showCode(harness, controller)
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest(id: "pairreq_2")))
+        harness.transport.onMessage?(.pairingEnded(reason: .rejected, deviceName: "Galaxy Z Fold"))
+        #expect(controller.pairing == .idle)
+        controller.closePairingSheet()
+        #expect(harness.transport.sent.last == .pairingCancel)
+    }
+
+    /// Closing the sheet or losing the gateway never leaves a Connect that goes nowhere; a late request is not shown.
+    @Test func aRequestEndsWithTheSheetOrTheConnection() {
+        let harness = Harness()
+        let controller = make(harness)
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        showCode(harness, controller)
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest()))
+        controller.cancelPairing()
+        #expect(harness.transport.sent.last == .pairingCancel)
+        #expect(controller.pairing == .idle)
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest(id: "pairreq_late")))
+        #expect(controller.pairing == .idle)
+
+        showCode(harness, controller)
+        harness.transport.onMessage?(.pairingApproval(Self.approvalRequest()))
+        harness.transport.simulateDisconnected()
+        #expect(controller.pairing == .ended(reason: .cancelled, deviceName: nil))
     }
 
     @Test func aMismatchedGatewayVersionIsReportedInsteadOfFailingRequestLater() {

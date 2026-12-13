@@ -44,6 +44,13 @@ beforeAll(async () => {
     hub.once("open", () => resolve());
     hub.once("error", reject);
   });
+  // An app from before the pairing approval: the right code pairs at once, as these cases expect.
+  hub.send(JSON.stringify({ type: "hub.hello", protocolVersion: 3, appVersion: "test", macName: "Test Mac" }));
+  const deadline = Date.now() + 5_000;
+  while (!gateway.core.hub.hello) {
+    if (Date.now() > deadline) throw new Error("the gateway never read the hub's hello");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 });
 
 afterAll(async () => {

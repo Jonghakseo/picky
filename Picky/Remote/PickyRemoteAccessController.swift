@@ -107,7 +107,18 @@ final class PickyRemoteAccessController: ObservableObject {
     enum PairingPhase: Equatable {
         case idle
         case waiting(PickyRemotePairingSession)
+        /// A right code: the device waits for Connect, in the place the code was.
+        case approval(PickyRemotePairingApprovalRequest)
+        /// Connect was pressed; the phone is collecting its device.
+        case connecting(deviceName: String)
         case ended(reason: PickyRemotePairingEndReason, deviceName: String?)
+
+        var isAwaitingDevice: Bool {
+            switch self {
+            case .approval, .connecting: true
+            default: false
+            }
+        }
     }
 
     /// `hub.overlay` is a full snapshot, so coalescing bursts costs nothing but
@@ -119,6 +130,9 @@ final class PickyRemoteAccessController: ObservableObject {
     @Published private(set) var isHubConnected = false
     @Published private(set) var devices: [PickyRemoteDevice] = []
     @Published private(set) var pairing: PairingPhase = .idle
+    /// Why the code on screen replaced a device's request (declined, not answered, or the phone gave up), so the sheet
+    /// can say so above the new code. Cleared by the user's next start, a cancel, or a pairing.
+    @Published private(set) var pairingNotice: PickyRemotePairingEndReason?
     @Published private(set) var tailscaleStatus: PickyTailscaleStatus?
     @Published private(set) var tailscaleSetup: PickyTailscaleSetupState
     /// There is a Tailscale app to open for signing in. A CLI-only install has none.
@@ -170,6 +184,7 @@ final class PickyRemoteAccessController: ObservableObject {
     private let applicationForURL: (URL) -> URL?
     private let secretStore: PickySecretStoring
     private let messengerApprovalTimeout: TimeInterval
+    private let pairingAttention: any PickyRemotePairingAttending
     /// The Host runs the gateway and the tunnel (background lifetime, docs/host-background-mode.md U6): the
     /// Host also keeps the Mac awake for them, so the app holds no activity of its own. Read at every start,
     /// because a launch that cannot keep a background Host falls back to its own child Host.
@@ -227,7 +242,8 @@ final class PickyRemoteAccessController: ObservableObject {
         readClipboard: @escaping () -> String? = { NSPasteboard.general.string(forType: .string) },
         messengerControlTimeouts: PickyRemoteMessengerControlTimeouts = .standard,
         messengerApprovalTimeout: TimeInterval = 5,
-        hostRunsGateway: @escaping () -> Bool = { false }
+        hostRunsGateway: @escaping () -> Bool = { false },
+        pairingAttention: (any PickyRemotePairingAttending)? = nil
     ) {
         self.settings = settings
         self.gateway = gateway
@@ -254,6 +270,7 @@ final class PickyRemoteAccessController: ObservableObject {
         self.messengerApprovalTimeout = messengerApprovalTimeout
         self.hasTelegramToken = secretStore.secret(for: .telegramBotToken) != nil
         self.hostRunsGateway = hostRunsGateway
+        self.pairingAttention = pairingAttention ?? PickyRemotePairingAttention()
         self.tailscaleSetup = PickyTailscaleSetupState.resolve(isInstalled: tailscale.isInstalled, status: nil)
         wire()
     }
@@ -411,6 +428,8 @@ final class PickyRemoteAccessController: ObservableObject {
         hubToken = nil
         devices = []
         pairing = .idle
+        pairingNotice = nil
+        pairingAttention.requestSettled()
         lastSentOverlay = nil
         lastSentHostEndpoint = nil
         telegramStatus = nil
@@ -433,6 +452,8 @@ final class PickyRemoteAccessController: ObservableObject {
             guard let self else { return }
             isHubConnected = connected
             if connected { sendHandshake() }
+            // The gateway drops a request nobody can answer; say so instead of a Connect that goes nowhere.
+            else if pairing.isAwaitingDevice { endPairing(.cancelled, deviceName: nil) }
         }
         transport.onMessage = { [weak self] message in
             self?.handle(message)
@@ -473,7 +494,8 @@ final class PickyRemoteAccessController: ObservableObject {
         transport.send(.hello(
             protocolVersion: PickyRemoteHubProtocol.version,
             appVersion: appVersion,
-            macName: macName
+            macName: macName,
+            features: [PickyRemoteHubFeature.pairingApproval]
         ))
         lastSentHostEndpoint = nil
         lastSentOverlay = nil
@@ -542,9 +564,21 @@ final class PickyRemoteAccessController: ObservableObject {
             }
         case .pairing(let code, let expiresAt, let url):
             pairing = .waiting(PickyRemotePairingSession(code: code, expiresAt: expiresAt, url: url))
+        case .pairingApproval(let request):
+            // Only in answer to the code this sheet shows (or the request on screen, sent again when its code came back);
+            // a request after the sheet closed is the gateway's to drop.
+            switch pairing {
+            case .waiting:
+                pairing = .approval(request)
+                pairingAttention.requestArrived(request)
+            case .approval(let shown) where shown.requestId == request.requestId:
+                pairing = .approval(request)
+                if request.contested, !shown.contested { pairingAttention.requestArrived(request) }
+            default:
+                return
+            }
         case .pairingEnded(let reason, let deviceName):
-            pairing = .ended(reason: reason, deviceName: deviceName)
-            if reason == .paired { quickTunnelAddressChanged = false }
+            endPairing(reason, deviceName: deviceName)
         case .devices(let devices):
             self.devices = devices
         case .localOpen(let url):
@@ -588,7 +622,32 @@ final class PickyRemoteAccessController: ObservableObject {
 
     func startPairing() {
         pairing = .idle
+        pairingNotice = nil
         transport.send(.pairingStart)
+    }
+
+    /// Connect or Decline for the request on screen. A Decline puts a new code in its place once the gateway confirms.
+    func decidePairing(approve: Bool) {
+        guard case .approval(let request) = pairing else { return }
+        transport.send(.pairingDecision(requestId: request.requestId, approve: approve))
+        pairingAttention.requestSettled()
+        if approve { pairing = .connecting(deviceName: request.deviceName) }
+    }
+
+    /// A request that ended without a device is followed at once by a new code in the same sheet, so trying again
+    /// takes nothing on the Mac; the reason stays above it. Everything else ends the sheet's flow as before.
+    private func endPairing(_ reason: PickyRemotePairingEndReason, deviceName: String?) {
+        let wasAwaitingDevice = pairing.isAwaitingDevice
+        pairingAttention.requestSettled()
+        if wasAwaitingDevice, [.rejected, .approvalExpired, .withdrawn, .unclaimed].contains(reason) {
+            pairingNotice = reason
+            pairing = .idle
+            transport.send(.pairingStart)
+            return
+        }
+        pairingNotice = nil
+        pairing = .ended(reason: reason, deviceName: deviceName)
+        if reason == .paired { quickTunnelAddressChanged = false }
     }
 
     /// Opens Picky in this Mac's default browser, already signed in. The
@@ -626,11 +685,29 @@ final class PickyRemoteAccessController: ObservableObject {
 
     func cancelPairing() {
         transport.send(.pairingCancel)
+        pairingAttention.requestSettled()
         pairing = .idle
+        pairingNotice = nil
     }
 
     func dismissPairingResult() {
         if case .ended = pairing { pairing = .idle }
+    }
+
+    /// The sheet closed (its button, Esc, or the backdrop). A live code, the request on screen, or the new code asked for
+    /// after one ended is given up, so nothing stays valid behind a closed sheet. After Connect the phone is collecting
+    /// its device: closing the sheet leaves that to the gateway, which tells the device list either way.
+    func closePairingSheet() {
+        switch pairing {
+        case .idle, .waiting, .approval:
+            cancelPairing()
+        case .connecting:
+            pairingAttention.requestSettled()
+            pairing = .idle
+            pairingNotice = nil
+        case .ended:
+            pairing = .idle
+        }
     }
 
     func revokeDevice(id: String) {

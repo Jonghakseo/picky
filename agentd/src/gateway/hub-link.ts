@@ -49,6 +49,7 @@ export interface HubLinkListener {
   onConfig: (config: HubConfig) => void;
   onPairingStart: () => void;
   onPairingCancel: () => void;
+  onPairingDecision: (requestId: string, approve: boolean) => void;
   onLocalOpen: () => void;
   onRevoke: (deviceId: string) => void;
   onRename: (deviceId: string, name: string) => void;
@@ -78,10 +79,17 @@ export class HubLink {
     return this.socket !== undefined;
   }
 
+  /** The connected app said it can do this (`hub.hello.features`). An app that predates the list can do none of them. */
+  supports(feature: string): boolean {
+    return this.hello?.features?.includes(feature) === true;
+  }
+
   /** One hub at a time: a reconnecting app replaces the previous socket. */
   attach(socket: WebSocket): void {
     this.socket?.close(4409, "replaced by a newer hub connection");
     this.socket = socket;
+    // What the old socket said it can do is not this one's: until the new hello, it can do nothing (pairing waits for it).
+    this.hello = undefined;
     socket.on("message", (data) => this.handleMessage(data.toString()));
     socket.on("close", () => {
       if (this.socket !== socket) return;
@@ -152,6 +160,9 @@ export class HubLink {
         return;
       case "hub.pairing.cancel":
         this.listener.onPairingCancel();
+        return;
+      case "hub.pairing.decision":
+        this.listener.onPairingDecision(message.requestId, message.approve);
         return;
       case "hub.localOpen.start":
         this.listener.onLocalOpen();

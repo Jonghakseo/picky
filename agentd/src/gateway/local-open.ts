@@ -55,3 +55,22 @@ export function browserNameOf(userAgent: string | undefined): string {
   if (/Safari\//.test(ua)) return "Safari";
   return "Browser";
 }
+
+/** The OS from the user agent, as short as the browser name: "Android", "iOS", "macOS", ... */
+export function platformNameOf(userAgent: string | undefined): string | undefined {
+  const ua = userAgent ?? "";
+  if (/Android/.test(ua)) return "Android";
+  if (/iPhone|iPad|iPod/.test(ua)) return "iOS";
+  if (/CrOS/.test(ua)) return "ChromeOS";
+  if (/Windows/.test(ua)) return "Windows";
+  if (/Macintosh|Mac OS X/.test(ua)) return "macOS";
+  if (/Linux/.test(ua)) return "Linux";
+  return undefined;
+}
+
+/** "Chrome · Android": what the Mac shows about a device asking to pair. A Samsung phone's own browser is named. */
+export function browserSummaryOf(userAgent: string | undefined): string {
+  const browser = /SamsungBrowser\//.test(userAgent ?? "") ? "Samsung Internet" : browserNameOf(userAgent);
+  const platform = platformNameOf(userAgent);
+  return platform ? `${browser} · ${platform}` : browser;
+}

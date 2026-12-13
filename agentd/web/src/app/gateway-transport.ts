@@ -9,6 +9,7 @@ import type {
   RemoteDictationResponse,
   RemoteFileMetaResponse,
   RemoteMeResponse,
+  RemotePairPendingResponse,
   RemotePushPreferences,
   RemotePushSubscription,
   RemoteServerMessage,
@@ -264,6 +265,7 @@ export class GatewayTransport implements Transport {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ code, deviceName }),
     });
+    if (response.status === 202) return { ok: false, reason: "pending", approval: ((await response.json()) as RemotePairPendingResponse).approval };
     if (response.ok) return { ok: true };
     if (response.status === 429) {
       const retryAfterSeconds = await readRetryAfterSeconds(response);
@@ -346,13 +348,14 @@ export class GatewayTransport implements Transport {
   }
 }
 
-async function readPairReason(response: Response): Promise<"invalid" | "expired" | "exhausted" | "macOffline" | "failed"> {
+async function readPairReason(response: Response): Promise<"invalid" | "expired" | "exhausted" | "macOffline" | "failed" | "taken"> {
   try {
     const body = (await response.json()) as { error?: { code?: string; message?: string; reason?: string } };
     const code = body.error?.code ?? "";
     const reason = body.error?.reason ?? "";
     if (code === "macOffline") return "macOffline";
     if (reason === "exhausted") return "exhausted";
+    if (reason === "codeTaken") return "taken";
     // `rejected` (409) is a code that expired, or none showing on the Mac: either way, show a new one.
     if (reason === "expired" || reason === "noCode" || code === "rejected" || code === "notFound") return "expired";
     return "invalid";

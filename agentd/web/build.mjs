@@ -97,7 +97,8 @@ function phoneStrings() {
  * chunk itself, which adds it to the tables when it runs (`addStrings` in src/app/i18n.ts). Its keys use their own
  * prefix, so they are never taken for catalog or `remote.*` keys and never inlined here; this only checks the files.
  */
-const LAZY_KEY_PREFIX = "capture";
+const LAZY_KEY_PREFIXES = ["capture", "pairApproval"];
+const isLazyKey = (key) => LAZY_KEY_PREFIXES.some((prefix) => key.startsWith(`${prefix}.`));
 
 function lazyStrings() {
   const directory = join(webDir, "i18n", "lazy");
@@ -107,7 +108,7 @@ function lazyStrings() {
     const table = JSON.parse(readFileSync(join(directory, name), "utf8"));
     for (const [key, value] of Object.entries(table)) {
       if (key.startsWith("$")) continue;
-      if (!key.startsWith(`${LAZY_KEY_PREFIX}.`)) throw new Error(`web: ${key} in web/i18n/lazy/${name} must start with ${LAZY_KEY_PREFIX}.`);
+      if (!isLazyKey(key)) throw new Error(`web: ${key} in web/i18n/lazy/${name} must start with one of ${LAZY_KEY_PREFIXES.join(", ")}.`);
       if (key in merged) throw new Error(`web: ${key} is defined in more than one web/i18n/lazy/*.json file`);
       if (typeof value?.ko !== "string" || typeof value?.en !== "string") throw new Error(`web: ${key} in web/i18n/lazy/${name} needs both ko and en`);
       merged[key] = value;
@@ -145,8 +146,8 @@ function generateStrings(files) {
   const missing = [...wanted].filter((key) => key.startsWith("remote.") && !(key in remote));
   if (missing.length > 0) throw new Error(`web: these remote.* keys are used but not in web/i18n/*.json: ${missing.join(", ")}`);
   const lazy = lazyStrings();
-  const missingLazy = [...wanted].filter((key) => key.startsWith(`${LAZY_KEY_PREFIX}.`) && !(key in lazy));
-  if (missingLazy.length > 0) throw new Error(`web: these ${LAZY_KEY_PREFIX}.* keys are used but not in web/i18n/lazy/*.json: ${missingLazy.join(", ")}`);
+  const missingLazy = [...wanted].filter((key) => isLazyKey(key) && !(key in lazy));
+  if (missingLazy.length > 0) throw new Error(`web: these lazy keys are used but not in web/i18n/lazy/*.json: ${missingLazy.join(", ")}`);
   if (unusedRemote.length > 0) console.warn(`web: unused remote.* keys: ${unusedRemote.join(", ")}`);
   mkdirSync(generatedDir, { recursive: true });
   const path = join(generatedDir, "strings.json");

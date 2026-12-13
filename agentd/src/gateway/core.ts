@@ -16,6 +16,7 @@ import { IngressReader } from "./ingress.js";
 import { LockoutTracker } from "./lockout.js";
 import { MainConversation } from "./main-conversation.js";
 import { PairingSession } from "./pairing.js";
+import { PairingApprovals, type PairingApprovalEnd, type PairingApprovalRequest } from "./pairing-approval.js";
 import { queryRepository, RepositoryClientError, runRepositoryRemote } from "./repository-client.js";
 import { PushService } from "./push/push-service.js";
 import {
@@ -99,6 +100,10 @@ export interface ClientHandle {
 export interface GatewayCoreOptions {
   config: GatewayConfig;
   pushFetch?: PushFetch;
+  /** How long the Mac has to answer a pairing request (`PAIRING_APPROVAL_TTL_MS`); tests shorten it. */
+  pairingApprovalTtlMs?: number;
+  /** How long an approved device can still be collected (`PAIRING_APPROVAL_CLAIM_MS`); tests shorten it. */
+  pairingApprovalClaimMs?: number;
   /** Tests replace the messenger platforms (a fake Bot API) and the clock. */
   messenger?: Pick<MessengerServiceDeps, "adapterFactories" | "telegram" | "now" | "timing">;
 }
@@ -120,6 +125,8 @@ export class GatewayCore {
   readonly config: GatewayConfig;
   readonly devices: DeviceStore;
   readonly pairing = new PairingSession();
+  /** A right code waiting for the Mac's Connect (`pairing-approval.ts`). */
+  readonly pairingApprovals: PairingApprovals;
   readonly lockout = new LockoutTracker();
   /** The entrance the user chose, which decides whether `CF-Connecting-IP` names the client (`ingress.ts`). */
   readonly ingress: IngressReader;
@@ -180,6 +187,21 @@ export class GatewayCore {
 
   constructor(options: GatewayCoreOptions) {
     this.config = options.config;
+    this.pairingApprovals = new PairingApprovals(
+      {
+        onEnded: (request, end) => this.pairingApprovalEnded(request, end),
+        onLapsed: (request, paired) => void this.dropUncollectedDevice(request, paired.device.id),
+        addDevice: async (request) => await this.addPairedDevice(request.deviceName, request.local, request.clientIp, {
+          via: "macApproval",
+          browser: request.browser,
+          ...(request.ingress ? { ingress: request.ingress } : {}),
+        }),
+      },
+      {
+        ...(options.pairingApprovalTtlMs !== undefined ? { ttlMs: options.pairingApprovalTtlMs } : {}),
+        ...(options.pairingApprovalClaimMs !== undefined ? { claimMs: options.pairingApprovalClaimMs } : {}),
+      },
+    );
     this.devices = new DeviceStore(this.config.dataDir);
     this.ingress = IngressReader.forAppSupport(this.config.appSupportDir);
     this.notificationChannel = NotificationChannelReader.forAppSupport(this.config.appSupportDir);
@@ -275,6 +297,7 @@ export class GatewayCore {
   }
 
   stop(): void {
+    this.pairingApprovals.dispose();
     void this.messenger.stop();
     this.repositoryFolders.stop();
     if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
@@ -739,7 +762,7 @@ export class GatewayCore {
   /* Devices                                                          */
   /* --------------------------------------------------------------- */
 
-  async revokeDevice(deviceId: string, by: "hub" | "device" | "inactivity"): Promise<boolean> {
+  async revokeDevice(deviceId: string, by: "hub" | "device" | "inactivity" | "unclaimed"): Promise<boolean> {
     const device = by === "inactivity" ? this.devices.get(deviceId) : undefined;
     const lastSeenAt = device?.lastSeenAt ?? device?.createdAt;
     const removed = await this.devices.remove(deviceId);
@@ -780,6 +803,40 @@ export class GatewayCore {
   /* Hub and daemon wiring                                            */
   /* --------------------------------------------------------------- */
 
+  /** The device a pairing code made, now that nothing stands between it and the phone. */
+  async addPairedDevice(
+    name: string,
+    local: boolean,
+    ip: string,
+    how: { via: "macApproval" | "trustedNetwork" | "notAsked"; browser: string; ingress?: string },
+  ): Promise<{ device: { id: string; name: string }; token: string }> {
+    const { device, token } = await this.devices.add(name, { local });
+    this.audit.record({ action: "pair.success", ip, deviceId: device.id, deviceName: device.name, ...how });
+    this.hub.send({ type: "gateway.pairing.ended", reason: "paired", deviceName: device.name });
+    this.publishDevices();
+    return { device: { id: device.id, name: device.name }, token };
+  }
+
+  /**
+   * An approved request's lifetime ended and its phone may never have received the device (it came back asking, or never
+   * did). A device that has not connected once and has no socket open is one nobody holds: it goes, as the user would
+   * otherwise have to find and revoke it.
+   */
+  private async dropUncollectedDevice(request: PairingApprovalRequest, deviceId: string): Promise<void> {
+    const device = this.devices.get(deviceId);
+    if (!device || device.lastSeenAt || this.clientsFor(deviceId).length > 0) return;
+    this.audit.record({ action: "pair.approval", result: "lapsed", ...approvalAuditFields(request) });
+    await this.revokeDevice(deviceId, "unclaimed").catch(() => false);
+  }
+
+  /** A pairing request ended without a device: logged, and the Mac told unless the Mac itself ended it. */
+  private pairingApprovalEnded(request: PairingApprovalRequest, end: PairingApprovalEnd): void {
+    this.audit.record({ action: "pair.approval", result: end, ...approvalAuditFields(request) });
+    const reasons = { rejected: "rejected", timedOut: "approvalExpired", withdrawn: "withdrawn", unclaimed: "unclaimed", cancelled: undefined } as const;
+    const reason = reasons[end];
+    if (reason) this.hub.send({ type: "gateway.pairing.ended", reason, deviceName: request.deviceName });
+  }
+
   private hubListener() {
     return {
       onHello: (hello: HubHello) => {
@@ -806,6 +863,8 @@ export class GatewayCore {
         if (projectedTitle !== undefined && projectedTitle !== this.mainRoomTitle()) this.scheduleRoomRebuild();
       },
       onPairingStart: () => {
+        // A new code replaces whatever was waiting for the Mac: one request at a time, from the code on screen.
+        this.pairingApprovals.cancel();
         const code = this.pairing.start();
         // The person at the Mac asked for a fresh try; a phone locked out by stale
         // cookies or typos must not wait out the block (remote-pwa-implementation.md 2.3).
@@ -818,8 +877,14 @@ export class GatewayCore {
         });
       },
       onPairingCancel: () => {
+        this.pairingApprovals.cancel();
         this.pairing.cancel();
         this.hub.send({ type: "gateway.pairing.ended", reason: "cancelled" });
+      },
+      onPairingDecision: (requestId: string, approve: boolean) => {
+        const request = this.pairingApprovals.decide(requestId, approve);
+        // A decline is logged as the request ends (`pairingApprovalEnded`); Connect here, the device when the phone collects it.
+        if (request && approve) this.audit.record({ action: "pair.approval", result: "approved", ...approvalAuditFields(request) });
       },
       onLocalOpen: () => {
         const token = this.localOpen.issue();
@@ -852,6 +917,9 @@ export class GatewayCore {
           .catch((error: unknown) => logGateway("messenger owner link failed", { channel, error: errorMessage(error) }));
       },
       onConnectionChange: (connected: boolean) => {
+        // Nobody is left to answer a pairing request: the app went away, or a new socket replaced the one it was shown on
+        // (the old socket's close is not reported then).
+        this.pairingApprovals.cancel();
         // The app leaving a gateway the Host started does not cut the main conversation (`mainRequest` goes through the Host):
         // a messenger turn under way keeps its reply.
         this.messenger.connectionChanged(connected || this.mainReachable());
@@ -983,4 +1051,14 @@ export class GatewayCore {
 /** The hub may send `ws://127.0.0.1:17630/`; the link compares exact urls. */
 function normalizeHostUrl(url: string): string {
   return url.replace(/\/$/, "");
+}
+
+function approvalAuditFields(request: PairingApprovalRequest): { requestId: string; ip: string; ingress?: string; browser: string; deviceName: string } {
+  return {
+    requestId: request.requestId,
+    ip: request.clientIp,
+    ...(request.ingress ? { ingress: request.ingress } : {}),
+    browser: request.browser,
+    deviceName: request.deviceName,
+  };
 }

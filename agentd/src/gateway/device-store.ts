@@ -12,6 +12,21 @@ import { lockoutKey } from "./lockout.js";
 import { dataPath, ensureDirectory, randomId, readJsonFile, writeJsonFileAtomic } from "./storage.js";
 
 /**
+ * The most calendar age a device inherits when the reachable clock first counts it (`adoptReachableClock`): 14 days short
+ * of the revocation, so updating to a build with the clock never revokes a device at once, even after the Mac was off for
+ * months, and an old device gets the Mac's "disconnects in 14 days" mark instead.
+ */
+export const INHERITED_AGE_CAP_MS = (90 - 14) * 24 * 60 * 60 * 1000;
+
+/** An older build saw this device after this one last counted it: it moved `lastSeenAt` and left `seenReachableAt`. */
+function seenSinceCounted(device: DeviceRecord): boolean {
+  if (!device.lastSeenAt || !device.seenReachableAt) return false;
+  const seen = Date.parse(device.lastSeenAt);
+  const counted = Date.parse(device.seenReachableAt);
+  return Number.isFinite(seen) && Number.isFinite(counted) && seen > counted;
+}
+
+/**
  * A device not seen for this long is revoked by the gateway itself (docs/remote-pwa-plan.md "보안"): a lost phone or a
  * browser nobody opens any more should not keep a key to the Mac. "Seen" is the last `hello`, or the pairing for a device
  * that never connected. The time is counted on the gateway's reachable clock (`reachable-clock.ts`, decision 28): only while
@@ -75,6 +90,11 @@ export interface DeviceRecord {
    * Absent only on a device stored by a build before it, which `adoptReachableClock` fills in at load.
    */
   seenReachableMs?: number;
+  /**
+   * When `seenReachableMs` was written, on the wall clock. An older build moves `lastSeenAt` but not this, so a `lastSeenAt`
+   * after it means the device was seen while that build ran, and `adoptReachableClock` counts it again from there.
+   */
+  seenReachableAt?: string;
   /** `false`: this device gets no push when an inbox item arrives (phone settings). Absent means on. */
   pushInbox?: false;
   /** `false`: this device gets no push when an alarm rings (phone settings). Absent means on. */
@@ -129,25 +149,31 @@ export class DeviceStore {
   }
 
   /**
-   * Gives every device stored by a build before the reachable clock its starting point: as long ago, on the reachable clock,
-   * as it was on the calendar (what that build counted), so the upgrade itself neither revokes nor extends anything. A date
-   * that does not parse starts now. A device whose starting point lies ahead of the total (the total's file was lost,
-   * restored, or not written before a crash) is brought back to now, so a lost file delays its revocation by at most the
-   * 90 days, not by everything counted before. Written at once, so a restart does not count the calendar again.
+   * Gives a device the reachable clock knows nothing about its starting point: one stored by a build before the clock, and
+   * one an older build saw after this one last counted it (`lastSeenAt` newer than `seenReachableAt`: the gateway was
+   * downgraded for a while). It inherits its calendar age, which may include time the Mac was off, so the age is capped at
+   * `INHERITED_AGE_CAP_MS`: the first start of this build revokes nothing, and a device older than that is marked on the
+   * Mac at once and goes only if it stays unused for the 14 days left. A date that does not parse starts now.
+   *
+   * A device whose starting point lies ahead of the total (the total's file was lost, restored, or not written before a
+   * crash) is brought back to now, so a lost file delays its revocation by at most the 90 days, not by everything counted
+   * before. Written at once, so a restart does not count the calendar again.
    */
   async adoptReachableClock(wallNowMs: number): Promise<void> {
     const reachable = this.reachableNow();
+    const stamp = new Date(wallNowMs).toISOString();
     let changed = false;
     this.devices = this.devices.map((device) => {
-      if (typeof device.seenReachableMs === "number" && Number.isFinite(device.seenReachableMs)) {
-        if (device.seenReachableMs <= reachable) return device;
+      const counted = typeof device.seenReachableMs === "number" && Number.isFinite(device.seenReachableMs);
+      if (counted && !seenSinceCounted(device)) {
+        if ((device.seenReachableMs as number) <= reachable) return device;
         changed = true;
-        return { ...device, seenReachableMs: reachable };
+        return { ...device, seenReachableMs: reachable, seenReachableAt: stamp };
       }
       changed = true;
       const seenAt = Date.parse(device.lastSeenAt ?? device.createdAt);
-      const ago = Number.isFinite(seenAt) ? Math.max(0, wallNowMs - seenAt) : 0;
-      return { ...device, seenReachableMs: reachable - ago };
+      const ago = Number.isFinite(seenAt) ? Math.min(Math.max(0, wallNowMs - seenAt), INHERITED_AGE_CAP_MS) : 0;
+      return { ...device, seenReachableMs: reachable - ago, seenReachableAt: stamp };
     });
     if (changed) await this.persist();
   }
@@ -186,12 +212,14 @@ export class DeviceStore {
 
   async add(name: string, options: { local?: boolean; ip?: string } = {}): Promise<{ device: DeviceRecord; token: string }> {
     const token = createDeviceToken();
+    const now = new Date().toISOString();
     const device: DeviceRecord = {
       id: `dev_${randomId(6)}`,
       name,
       tokenHash: hashDeviceToken(token),
-      createdAt: new Date().toISOString(),
+      createdAt: now,
       seenReachableMs: this.reachableNow(),
+      seenReachableAt: now,
       ...(options.local ? { local: true } : {}),
       // The address it paired from is not news when it connects from there.
       ...(options.ip ? { knownAddresses: [addressKey(options.ip)] } : {}),
@@ -215,10 +243,12 @@ export class DeviceStore {
   }
 
   async touch(deviceId: string, locale?: string): Promise<void> {
+    const now = new Date().toISOString();
     await this.update(deviceId, (device) => ({
       ...device,
-      lastSeenAt: new Date().toISOString(),
+      lastSeenAt: now,
       seenReachableMs: this.reachableNow(),
+      seenReachableAt: now,
       ...(locale ? { locale } : {}),
     }));
   }
@@ -242,7 +272,7 @@ export class DeviceStore {
 
   /** Records that the device is in use at `at` (an open connection the maintenance found), without a `hello`. */
   async markSeen(deviceId: string, at: Date): Promise<void> {
-    await this.update(deviceId, (device) => ({ ...device, lastSeenAt: at.toISOString(), seenReachableMs: this.reachableNow() }));
+    await this.update(deviceId, (device) => ({ ...device, lastSeenAt: at.toISOString(), seenReachableMs: this.reachableNow(), seenReachableAt: at.toISOString() }));
   }
 
   async addSubscription(deviceId: string, subscription: RemotePushSubscription): Promise<boolean> {

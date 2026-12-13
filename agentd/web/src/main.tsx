@@ -62,8 +62,8 @@ async function boot(): Promise<void> {
   if (__PICKY_DEMO__ && demo) {
     const [{ DemoTransport }, scenarios] = await Promise.all([import("./demo/demo-transport"), import("./demo/scenario")]);
     const scenario = scenarios.readScenario(params.get("state"));
-    if (scenario === "share" || scenario === "shareUnpaired" || scenario === "shareUnverified") {
-      await import("./demo/demo-share").then((module) => module.seedDemoShare(scenario === "shareUnverified"));
+    if (scenario === "share" || scenario === "shareUnpaired" || scenario === "shareUnverified" || scenario === "shareUnverifiedLong") {
+      await import("./demo/demo-share").then((module) => module.seedDemoShare(scenario !== "share" && scenario !== "shareUnpaired", scenario === "shareUnverifiedLong"));
     }
     platform = scenarios.scenarioPlatform(scenario, platform);
     const transport = new DemoTransport(scenarios.scenarioTransportOptions(scenario));

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { REMOTE_LIMITS, SHARE_TARGET_PATH } from "../../src/remote/constants";
 import { parseLocation } from "./app/router";
+import { sharedTextWithoutBidiControls, showingBidiControls, withoutBidiControls } from "./share-target";
 import { SHARED_PHOTO_MAX_BYTES, SHARE_TTL_MS, deleteShare, keepSharePost, shareFromDevice, isShareTargetPost, loadShare, pruneShares, readSharedForm, saveShare, sharedDraft, shareScreenUrl } from "./share-target";
 
 const ORIGIN = "https://picky.example";
@@ -199,5 +200,24 @@ describe("the manifest", () => {
       expect((shortcut.short_name ?? shortcut.name).length).toBeLessThanOrEqual(12);
       for (const icon of shortcut.icons) expect(() => readFileSync(join(publicDir, icon.src))).not.toThrow();
     }
+  });
+});
+
+describe("direction controls in a share whose origin was not confirmed", () => {
+  // "https://good.example/" with an RLO that would draw "elpmaxe.live" backwards after it.
+  const tricky = "https://good.example/\u202Eelpmaxe.live\u202C and \u2066x\u2069 \u200Fy\u200E";
+
+  it("shows each control as a mark and puts the text in without them", () => {
+    expect(showingBidiControls(tricky)).toBe("https://good.example/⟨U+202E⟩elpmaxe.live⟨U+202C⟩ and ⟨U+2066⟩x⟨U+2069⟩ ⟨U+200F⟩y⟨U+200E⟩");
+    expect(withoutBidiControls(tricky)).toBe("https://good.example/elpmaxe.live and x y");
+    // What lands is what was shown, minus the marks.
+    expect(showingBidiControls(tricky).replace(/⟨U\+[0-9A-F]{4}⟩/g, "")).toBe(withoutBidiControls(tricky));
+  });
+
+  it("leaves text without controls as it is, and strips every field of a share", () => {
+    expect(showingBidiControls("안녕 hello")).toBe("안녕 hello");
+    const item = sharedTextWithoutBidiControls({ title: "\u202Etitle", text: "a\u2067b", url: "https://x.example/\u200F" });
+    expect(item).toEqual({ title: "title", text: "ab", url: "https://x.example/" });
+    expect(sharedDraft("", item)).not.toMatch(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/);
   });
 });

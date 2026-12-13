@@ -67,7 +67,7 @@ function run(core: GatewayCore, days: number): void {
 async function leftOnDisk(reachableMs: number, device: { id: string; seenReachableMs: number; lastSeenAt: string; tokenHash?: string }): Promise<void> {
   await mkdir(join(supportDir, "Remote"), { recursive: true });
   await writeFile(join(supportDir, "Remote", REACHABLE_TIME_FILE), JSON.stringify({ version: 1, reachableMs }));
-  const record = { name: device.id, createdAt: device.lastSeenAt, pushSubscriptions: [], tokenHash: "00".repeat(32), ...device };
+  const record = { name: device.id, createdAt: device.lastSeenAt, seenReachableAt: device.lastSeenAt, pushSubscriptions: [], tokenHash: "00".repeat(32), ...device };
   await writeFile(join(supportDir, "Remote", "devices.json"), JSON.stringify({ version: 1, devices: [record] }));
 }
 
@@ -150,26 +150,67 @@ describe("inactivity counted on the time phones could connect", () => {
     await stopCore(second);
   });
 
-  it("gives a device from an older build its calendar age once, then counts reachable time", async () => {
-    // Stored before the reachable clock: no `seenReachableMs`, no reachable-time file.
+  /** Devices stored by a build before the reachable clock: no `seenReachableMs`, no reachable-time file. */
+  async function olderBuildDevices(devices: Array<{ id: string; lastSeenAt: string }>): Promise<void> {
     await mkdir(join(supportDir, "Remote"), { recursive: true });
-    const devices = [
-      { id: "dev_old", name: "old", createdAt: daysAgo(200), lastSeenAt: daysAgo(91), tokenHash: "00".repeat(32), pushSubscriptions: [] },
-      { id: "dev_recent", name: "recent", createdAt: daysAgo(200), lastSeenAt: daysAgo(80), tokenHash: "11".repeat(32), pushSubscriptions: [] },
-    ];
-    await writeFile(join(supportDir, "Remote", "devices.json"), JSON.stringify({ version: 1, devices }));
+    const records = devices.map((device, index) => ({ name: device.id, createdAt: daysAgo(300), tokenHash: String(index).padStart(64, "0"), pushSubscriptions: [], ...device }));
+    await writeFile(join(supportDir, "Remote", "devices.json"), JSON.stringify({ version: 1, devices: records }));
+  }
+
+  it("revokes nothing on the first start after the update, even after the Mac was off for months", async () => {
+    // Seen 101 days ago by the older build, then the Mac stayed off and was updated.
+    await olderBuildDevices([{ id: "dev_quiet", lastSeenAt: daysAgo(101) }, { id: "dev_back", lastSeenAt: daysAgo(101) }]);
     const core = await startCore();
 
     await core.revokeInactiveDevices();
-    expect(ids(core)).toEqual(["dev_recent"]);
-    // Written at once: 80 days back on the reachable clock, so a restart does not read the calendar again.
+    expect(ids(core)).toEqual(["dev_quiet", "dev_back"]);
+    // Written at once, capped 14 days short of the revocation, so the Mac marks it right away.
     const stored = JSON.parse(await readFile(join(supportDir, "Remote", "devices.json"), "utf8")) as { devices: Array<{ seenReachableMs?: number }> };
-    expect(Math.round((stored.devices[0]?.seenReachableMs ?? 0) / DAY_MS)).toBe(-80);
+    expect(stored.devices[0]?.seenReachableMs).toBe(-76 * DAY_MS);
+    const now = Date.parse("2026-12-13T00:00:00.000Z");
+    expect(core.devices.hubDevices(new Set(), now)[0]?.autoRevokeAt).toBe(new Date(now + 14 * DAY_MS).toISOString());
 
-    // A restart much later counts none of the time in between for it.
-    run(core, 9);
-    await core.revokeInactiveDevices(Date.now() + 365 * DAY_MS);
+    // One of them connects within those 14 days and stays; the other does not and goes.
+    run(core, 13);
+    await core.devices.touch("dev_back");
+    run(core, 1);
+    await core.revokeInactiveDevices();
+    expect(ids(core)).toEqual(["dev_back"]);
+    await stopCore(core);
+  });
+
+  it("gives a device seen 30 days ago by the older build those 30 days", async () => {
+    await olderBuildDevices([{ id: "dev_recent", lastSeenAt: daysAgo(30) }]);
+    const core = await startCore();
+    await core.revokeInactiveDevices();
+
+    run(core, 59);
+    await core.revokeInactiveDevices();
     expect(ids(core)).toEqual(["dev_recent"]);
+    run(core, 1);
+    await core.revokeInactiveDevices();
+    expect(ids(core)).toEqual([]);
+    await stopCore(core);
+  });
+
+  it("counts again from what an older build saw after a downgrade, so a device used meanwhile is not revoked early", async () => {
+    // This build counted it 85 days ago (on both clocks); an older build then ran for a while and saw it 5 days ago.
+    await leftOnDisk(100 * DAY_MS, { id: "dev_phone", seenReachableMs: 15 * DAY_MS, lastSeenAt: daysAgo(5) });
+    const devicesFile = join(supportDir, "Remote", "devices.json");
+    const file = JSON.parse(await readFile(devicesFile, "utf8")) as { devices: Array<Record<string, unknown>> };
+    file.devices[0]!.seenReachableAt = daysAgo(85);
+    await writeFile(devicesFile, JSON.stringify(file));
+    const core = await startCore();
+    await core.revokeInactiveDevices();
+
+    // Counted only from this build, it would be gone after 5 more days.
+    run(core, 10);
+    await core.revokeInactiveDevices();
+    expect(ids(core)).toEqual(["dev_phone"]);
+    // Its 5 calendar days were inherited, so it goes 85 more days of reachable time after them.
+    run(core, 75);
+    await core.revokeInactiveDevices();
+    expect(ids(core)).toEqual([]);
     await stopCore(core);
   });
 

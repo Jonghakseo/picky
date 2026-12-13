@@ -485,10 +485,30 @@
   -webkit-line-clamp: unset;
 }
 
+/* Every name in full: a long one wraps instead of ending in an ellipsis. */
+.share-preview.is-full .share-file {
+  border-radius: var(--ds-radius-control);
+}
+
+.share-preview.is-full .attachment-name {
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .share-confirm-actions {
   display: flex;
   gap: var(--ds-space-2);
   margin: 0 var(--ds-space-3) var(--ds-space-3);
+}
+
+/* However long the share is, Discard and Continue stay on screen while the content scrolls under them. */
+.share-confirm-actions.is-sticky {
+  position: sticky;
+  bottom: 0;
+  margin-bottom: 0;
+  padding: var(--ds-space-2) 0 var(--ds-space-3);
+  background: var(--ds-color-surface1);
 }
 
 .share-confirm-actions > button {

@@ -202,3 +202,25 @@ export function sharedDraft(existingDraft: string, shared: Pick<SharedItem, "tit
   if (existingDraft.trim().length === 0) return added;
   return `${existingDraft.replace(/\s+$/, "")}\n${added}`;
 }
+
+/**
+ * Characters that change the direction text is drawn in (LRE, RLE, PDF, LRO, RLO, the isolates, LRM, RLM). A page that posts
+ * a share could use them to make a link or a name read differently from what it is, so a share whose origin was not
+ * confirmed shows them (`showingBidiControls`) and puts its text in without them (`withoutBidiControls`): what lands in the
+ * composer is what was shown, minus the marks.
+ */
+const BIDI_CONTROLS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+export function withoutBidiControls(text: string): string {
+  return text.replace(BIDI_CONTROLS, "");
+}
+
+/** Each control as a visible mark, such as `⟨U+202E⟩`. */
+export function showingBidiControls(text: string): string {
+  return text.replace(BIDI_CONTROLS, (control) => `⟨U+${control.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩`);
+}
+
+/** A share's text fields without direction controls, for a share whose origin was not confirmed. */
+export function sharedTextWithoutBidiControls<Item extends Pick<SharedItem, "title" | "text" | "url">>(item: Item): Item {
+  return { ...item, title: withoutBidiControls(item.title), text: withoutBidiControls(item.text), url: withoutBidiControls(item.url) };
+}

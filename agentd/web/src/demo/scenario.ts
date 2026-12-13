@@ -29,6 +29,8 @@ export type DemoScenario =
   | "share" | "shareUnpaired"
   /** The same share, but its origin was not confirmed (another web page may have posted it): the screen asks first. */
   | "shareUnverified"
+  /** The same, with a long text and a long file name holding direction controls. */
+  | "shareUnverifiedLong"
   /** The gateway revoked this phone because nobody used it: the pairing screen says why. */
   | "inactiveRevoked"
   /** The Mac lets the phone choose Always allow on a Vault approval. */
@@ -39,7 +41,7 @@ export type DemoScenario =
 const SCENARIOS = new Set<string>([
   "unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "pushPrompt", "alarm",
   "attention", "sending", "sendFailed", "slowSnapshots", "oldGateway", "share", "shareUnpaired", "remoteLocked",
-  "shareUnverified", "inactiveRevoked", "vaultAlways",
+  "shareUnverified", "shareUnverifiedLong", "inactiveRevoked", "vaultAlways",
 ]);
 
 export function readScenario(value: string | null): DemoScenario | undefined {

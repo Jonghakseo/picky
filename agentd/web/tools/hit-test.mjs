@@ -70,6 +70,7 @@ const PAGES = [
   { url: "/share?id=demo-share&demo=1&state=share", wait: 500 },
   // A share whose origin was not confirmed: Discard and Continue first, then the rooms.
   { url: "/share?id=demo-share&demo=1&state=shareUnverified", wait: 500 },
+  { url: "/share?id=demo-share&demo=1&state=shareUnverifiedLong", wait: 500 },
   { url: "/share?id=demo-share&demo=1&state=shareUnverified", click: ".share-continue", wait: 400 },
   // The pairing screen of a phone revoked because nobody used it.
   "/?demo=1&state=inactiveRevoked",

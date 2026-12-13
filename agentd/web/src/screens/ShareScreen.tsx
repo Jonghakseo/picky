@@ -21,7 +21,7 @@ import { navigate } from "../app/navigation";
 import { quickSwitchRooms } from "../app/room-filter";
 import type { Route } from "../app/router";
 import type { AppStore } from "../app/store";
-import { deleteShare, loadShare, pruneShares, sharedDraft, type SharedItem } from "../share-target";
+import { deleteShare, loadShare, pruneShares, sharedDraft, sharedTextWithoutBidiControls, showingBidiControls, type SharedItem } from "../share-target";
 import { DocumentIcon, SearchIcon, Spinner, TrayInIcon } from "../ui/icons";
 import { capturePrefill, loadCaptureDraft } from "../app/quick-capture";
 import "./capture-strings";
@@ -117,7 +117,8 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
       setOverDraft({ roomId });
       return;
     }
-    placeShare(store, roomId, state.item, state.files);
+    // Shown with its direction controls marked, put in without them.
+    placeShare(store, roomId, unverified ? sharedTextWithoutBidiControls(state.item) : state.item, state.files);
     forget();
     navigate({ name: "room", roomId }, { replace: true });
   };
@@ -132,7 +133,7 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
         return;
       }
     }
-    store.pendingCapture = capturePrefill(state.item, state.files);
+    store.pendingCapture = capturePrefill(unverified ? sharedTextWithoutBidiControls(state.item) : state.item, state.files);
     forget();
     navigate({ name: "rooms", inbox: true }, { replace: true });
   };
@@ -172,7 +173,7 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
               </span>
             </div>
             <SharedPreview item={state.item} files={state.files} locale={store.locale} full />
-            <div class="share-confirm-actions">
+            <div class="share-confirm-actions is-sticky">
               <button class="secondary-button share-discard" type="button" onClick={cancel}>
                 {t("shareConfirm.discard")}
               </button>
@@ -313,10 +314,12 @@ function ShareNotice({ title, body }: { title: string; body: string }): JSX.Elem
 
 /**
  * What will land in the composer: the text as it will read there, and the files with their names and sizes. `full` shows
- * the whole text instead of its first lines, for a share the person is asked about.
+ * the whole text and whole file names instead of their first part, with direction controls as visible marks, for a share
+ * the person is asked about.
  */
 function SharedPreview({ item, files, locale, full = false }: { item: SharedItem; files: File[]; locale: "ko" | "en"; full?: boolean }): JSX.Element {
-  const text = sharedDraft("", item);
+  const draft = sharedDraft("", item);
+  const text = full ? showingBidiControls(draft) : draft;
   const [thumbs] = useState(() => files.map((file) => (file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined)));
   useEffect(() => () => thumbs.forEach((url) => url && URL.revokeObjectURL(url)), [thumbs]);
   return (
@@ -327,7 +330,7 @@ function SharedPreview({ item, files, locale, full = false }: { item: SharedItem
           {files.map((file, index) => (
             <li class="attachment-chip share-file" key={`${file.name}-${index}`}>
               <span class="attachment-thumb">{thumbs[index] ? <img src={thumbs[index]} alt="" decoding="async" /> : <DocumentIcon size={16} />}</span>
-              <span class="attachment-name">{file.name}</span>
+              <span class="attachment-name">{full ? showingBidiControls(file.name) : file.name}</span>
               <span class="attachment-size">{formatBytes(file.size, locale)}</span>
             </li>
           ))}

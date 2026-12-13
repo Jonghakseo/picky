@@ -1027,6 +1027,30 @@ async function main() {
       appended.path === "/room/main" && appended.draft.startsWith("쓰던 글") && appended.draft.includes("이 글 읽고") && (await control("sendsMade()")) === sendsBeforeUnverified,
       appended,
     );
+    // A long share: every name whole, direction controls shown as marks, Discard and Continue still on screen; the text goes
+    // into the composer without the controls.
+    await run(`localStorage.removeItem("picky.draft.main")`);
+    await go("/share?id=demo-share&demo=1&state=shareUnverifiedLong");
+    await sleep(600);
+    const long = await run(`(() => {
+      const names = [...document.querySelectorAll(".share-file .attachment-name")];
+      const button = document.querySelector(".share-continue").getBoundingClientRect();
+      return {
+        cut: names.filter((name) => name.scrollWidth > name.clientWidth + 1).length,
+        longName: names.some((name) => name.textContent.includes("정말-마지막.pdf") && name.textContent.includes("⟨U+202E⟩")),
+        marked: document.querySelector(".share-text").textContent.includes("⟨U+202E⟩"),
+        buttonVisible: button.bottom <= innerHeight && button.top >= 0,
+      };
+    })()`);
+    expect("unverified share: long names whole, controls marked, Continue still on screen", long.cut === 0 && long.longName && long.marked && long.buttonVisible, long);
+    await run(`document.querySelector(".share-continue").click()`);
+    await sleep(300);
+    await run(`document.querySelector(".share-room[data-room-id=main]").click()`);
+    await sleep(900);
+    const longPlaced = await run(`document.querySelector(".composer-editor")?.value ?? ""`);
+    expect("unverified share: the composer gets the text without direction controls", longPlaced.includes("knil-ruoy") && !/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/.test(longPlaced), longPlaced.slice(0, 80));
+    await run(`localStorage.removeItem("picky.draft.main")`);
+
     // A share whose origin was confirmed goes on as before: no question, a draft is added to as it always was.
     await go("/share?id=demo-share&demo=1&state=share");
     await sleep(600);

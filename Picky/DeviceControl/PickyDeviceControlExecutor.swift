@@ -163,7 +163,9 @@ final class PickyDeviceControlExecutor {
         presenter.runStarted(caller: request.caller)
         // Only a run that went through to its end leaves its marks waiting for the caller's next run.
         var awaitsNextRun = false
+        try? FileManager.default.removeItem(at: pointerScratchDirectory)
         defer {
+            try? FileManager.default.removeItem(at: pointerScratchDirectory)
             intervention.end()
             presenter.runEnded(awaitsNextRun: awaitsNextRun)
             activeRun = nil
@@ -324,9 +326,6 @@ final class PickyDeviceControlExecutor {
             // Chrome is not running.
             if !step.op.isSurfaceCheck, step.op != .open, let browser = declaredBundleIDs(step).first(where: PickyDeviceControlSafetyPolicy.browserBundleIDs.contains) {
                 return refusedAt(index, step, .correctRequest, Self.browserDetail(browser))
-            }
-            if step.op == .screenshot, request.caller.origin == .remote {
-                return refusedAt(index, step, .blockedTarget, "Picky does not take pictures of the Mac's windows for a request from the phone.")
             }
             if step.op == .key {
                 guard let combo = step.combo.flatMap(PickyDeviceControlSafetyPolicy.parseCombo) else {
@@ -1221,10 +1220,9 @@ final class PickyDeviceControlExecutor {
             tracked = try await readWindow(try await locate(app: app, window: step.window, run: run), run: run, settle: false)
             if let seen = seenWindowSizes[tracked.located.windowID], let current = windowFrame(of: tracked)?.size,
                abs(current.width - seen.width) > PickyDeviceControlPointer.sizeTolerance || abs(current.height - seen.height) > PickyDeviceControlPointer.sizeTolerance {
-                // The refusal shows the window's rows with their new frames, so the caller has now seen this size.
-                seenWindowSizes[tracked.located.windowID] = current
+                // Not marked as seen: a position read off a picture stays stale until the caller takes a new look.
                 throw StepStop.refused(
-                    .observeBeforeRetry, "The window changed size since you looked at it. Its rows below show where things are now; take a new screenshot if a position came from a picture.",
+                    .observeBeforeRetry, "The window changed size since you looked at it. Take a new screenshot or snapshot --frames before clicking a position.",
                     snapshot: render(tracked, query: nil, max: nil, frames: true)
                 )
             }
@@ -1240,9 +1238,11 @@ final class PickyDeviceControlExecutor {
         let spot = CGRect(x: window.minX + point.x - 12, y: window.minY + point.y - 12, width: 24, height: 24)
         try await approachMascot(element: element?.frame ?? spot, window: tracked, run: run)
 
-        let scratch = PickyDeviceControlPointer.newScreenshotPath(in: configuration.screenshotDirectory, windowID: tracked.located.windowID)
+        // A cancelled capture may still be written after this step ends; the folder is emptied when the run ends.
+        let scratch = PickyDeviceControlPointer.newScreenshotPath(in: pointerScratchDirectory, windowID: tracked.located.windowID)
         defer { try? FileManager.default.removeItem(at: scratch) }
         let capture = try await captureWindow(tracked.located, size: window, file: scratch, run: run)
+        defer { if let saved = capture.filePath, saved != scratch.path { try? FileManager.default.removeItem(atPath: saved) } }
         guard let pixel = PickyDeviceControlPointer.pixel(for: point, treeWindowSize: window.size, capture: capture) else {
             throw StepStop.refused(.observeBeforeRetry, "The window changed size since it was read. Take a new snapshot.")
         }
@@ -1269,6 +1269,9 @@ final class PickyDeviceControlExecutor {
             outcome: ActionOutcome(result: result, note: note), run: run
         )
     }
+
+    /// Where pointer steps keep their capture for the moment of a click. Emptied when each run starts and ends.
+    private var pointerScratchDirectory: URL { configuration.screenshotDirectory.appendingPathComponent("pointer", isDirectory: true) }
 
     private static func pointerVerb(_ gesture: PickyDeviceControlPointerGesture) -> String {
         switch gesture {

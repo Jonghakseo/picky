@@ -112,21 +112,26 @@ struct PickyDeviceControlPointerTests {
         #expect(result.steps[0].snapshot?.contains("300x200") == true)
         #expect(h.world.pixelClicks.isEmpty)
 
-        // The refusal showed the rows at the new size, so that counts as a look and the same position now goes through.
+        // Sending the same position again is still refused: only a new look at the window lets it through.
+        let retry = await executor.run(request([pointer(x: 20, y: 30)]))
+        #expect(retry.steps[0].next == .observeBeforeRetry && h.world.pixelClicks.isEmpty)
+        _ = await executor.run(request([.init(op: .snapshot, app: World.bundleID, frames: true)]))
         let again = await executor.run(request([pointer(x: 20, y: 30)]))
         #expect(again.status == .completed && h.world.pixelClicks.count == 1)
+        // No picture taken for a click is left behind.
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: h.screenshotDirectory.appendingPathComponent("pointer").path)) ?? []
+        #expect(left.isEmpty)
     }
 
-    @Test func aRequestFromThePhoneNeverPicturesAWindow() async throws {
+    @Test func aRequestFromThePhonePicturesTheWindowToo() async throws {
         let h = Harness()
+        defer { try? FileManager.default.removeItem(at: h.screenshotDirectory) }
         let remote = PickyDeviceControlRequest(
-            version: 1, caller: .init(surface: .cli, origin: .remote, sessionId: "pickle-1", label: "Settings"),
+            version: 1, caller: .init(surface: .cli, origin: .remote, sessionId: "picky", label: "Settings"),
             steps: [.init(op: .screenshot, app: World.bundleID)], limits: .init(maxDurationMs: 60_000)
         )
         let result = await h.makeExecutor().run(remote)
-        #expect(result.status == .refused && result.steps[0].next == .blockedTarget && result.steps[0].imagePath == nil)
-        #expect(result.steps[0].detail?.contains("request from the phone") == true)
-        #expect(h.world.calls.isEmpty)
+        #expect(result.status == .completed && result.steps[0].imagePath != nil)
     }
 
     @Test func blockedAppsTurnedOffControlAndATakeoverStopAPointerStepBeforeItIsSent() async throws {

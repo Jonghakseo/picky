@@ -24,8 +24,29 @@ describe("device control IR", () => {
       { op: "indicate", app: "com.google.Chrome", title: "Request a Certificate of Employment · Haneul Sh", titleCut: true },
       { op: "consent_watch", app: "com.google.Chrome", active: true },
       { op: "confirm", label: "Go" },
+      { op: "snapshot", app: "com.apple.TextEdit", frames: true },
+      { op: "pointer", target: { ref: "w1:s0000000a:2" } },
+      { op: "pointer", target: { app: "a", role: "combobox", name: "Levels" }, x: 4, y: 8, gesture: "right_click" },
+      { op: "pointer", app: "com.openai.codex", window: "Settings", x: 640.5, y: 0, gesture: "hover" },
+      { op: "screenshot", app: "com.openai.codex", window: "Settings" },
     ];
     for (const step of steps) expect(DeviceControlStepSchema.safeParse(step).success, JSON.stringify(step)).toBe(true);
+  });
+
+  it("takes a pointer step at one place only: a target, or an app with a position in its window", () => {
+    const refused = [
+      { op: "pointer", app: "a" },
+      { op: "pointer", app: "a", x: 10 },
+      { op: "pointer", target: { ref: "w1:s0000000a:2" }, y: 3 },
+      { op: "pointer", target: { ref: "w1:s0000000a:2" }, app: "a", x: 1, y: 1 },
+      { op: "pointer", target: { ref: "w1:s0000000a:2" }, window: "Settings" },
+      { op: "pointer", app: "a", x: -1, y: 5 },
+      { op: "pointer", app: "a", x: 1, y: 5, gesture: "drag" },
+      { op: "pointer", app: "a", x: 1, y: 5, action: "press" },
+      { op: "screenshot" },
+      { op: "screenshot", app: "a", path: "/tmp/a.png" },
+    ];
+    for (const step of refused) expect(DeviceControlStepSchema.safeParse(step).success, JSON.stringify(step)).toBe(false);
   });
 
   it("takes a consent_watch step only with whether the watch begins or ends", () => {
@@ -105,6 +126,11 @@ describe("device control result", () => {
       snapshotRefs: ["w1:s00000001:1"],
     };
     expect(DeviceControlRunResultSchema.parse(result)).toEqual(result);
+  });
+
+  it("carries the image file a screenshot step saved", () => {
+    const step = { index: 0, op: "screenshot", dispatched: false, effect: "observed", retrySafe: true, elapsedMs: 40, imagePath: "/var/folders/T/PickyDeviceScreenshots/window-1.png" };
+    expect(DeviceControlRunResultSchema.parse({ status: "completed", steps: [step] }).steps[0]?.imagePath).toBe(step.imagePath);
   });
 
   it("reads the settings refusal and no longer knows a phone refusal", () => {

@@ -37,6 +37,17 @@
         "retrySafe": true,
         "elapsedMs": 12,
         "value": "Pro"
+      },
+      {
+        "index": 3,
+        "op": "screenshot",
+        "dispatched": false,
+        "effect": "observed",
+        "retrySafe": true,
+        "next": "none",
+        "elapsedMs": 210,
+        "detail": "Saved window 123 as a 640×480 image. One pixel is one point from the window's top-left, the space pointer x and y use.",
+        "imagePath": "/var/folders/xy/T/PickyDeviceScreenshots/window-123-1797000000000-ab12cd34.png"
       }
     ],
     "snapshotRefs": ["w123:s00000002:1"]

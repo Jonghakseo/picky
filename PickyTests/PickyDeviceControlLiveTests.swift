@@ -165,6 +165,55 @@ struct PickyDeviceControlLiveTests {
         #expect(report["frontBefore"] as? String == report["frontAfter"] as? String)
     }
 
+    /// The position fallback against a real daemon: a picture of the fixture's native window at one pixel per point,
+    /// and a pixel click on its Increment button found through the snapshot's frames, sent in the background.
+    @Test(.enabled(if: PickyDeviceControlLiveTests.socketPath != nil))
+    func clicksTheFixtureByPositionAndSavesAPictureThroughARealDaemon() async throws {
+        let engine = ExternalDaemonEngine(socketPath: try #require(Self.socketPath))
+        let fixture = "day.picky.devctl.fixture"
+        let executor = PickyDeviceControlExecutor(
+            engine: engine, approver: PickyDeviceControlExecutorTests.FakeApprover(), presenter: PickyDeviceControlExecutorTests.FakePresenter(),
+            intervention: PickyDeviceControlExecutorTests.FakeIntervention(), isAccessibilityTrusted: { true }, isEngineAvailable: { true }
+        )
+        func count() -> Int? {
+            guard let path = Self.environment["PICKY_LIVE_FIXTURE_LOG"], let log = try? String(contentsOfFile: path, encoding: .utf8),
+                  let line = log.split(separator: "\n").last(where: { $0.hasPrefix("native ") }),
+                  let range = line.range(of: #"count=(\d+)"#, options: .regularExpression) else { return nil }
+            return Int(line[range].dropFirst("count=".count))
+        }
+        var report: [String: Any] = [:]
+        let frontBefore = frontBundleID()
+        let countBefore = count()
+
+        let shot = await executor.run(request([.init(op: .screenshot, app: fixture, window: "AXPOC Native")]))
+        report["screenshot"] = try shot.jsonValue().foundationObject
+        #expect(shot.status == .completed)
+        let path = try #require(shot.steps.first?.imagePath)
+        let image = try #require(NSImage(contentsOfFile: path)?.representations.first)
+        report["imagePixels"] = "\(image.pixelsWide)x\(image.pixelsHigh)"
+
+        let look = await executor.run(request([.init(op: .snapshot, app: fixture, window: "AXPOC Native", query: "Increment", frames: true)]))
+        let text = try #require(look.steps.first?.snapshot)
+        report["frames"] = text
+        let header = try #require(text.split(separator: "\n").first)
+        // The picture's pixels are the window's points, as the snapshot's header gives them.
+        #expect(header.hasSuffix(" \(image.pixelsWide)x\(image.pixelsHigh)"))
+        let row = try #require(text.split(separator: "\n").first { $0.contains("button \"Increment\"") })
+        let ref = try #require(row.split(separator: " ").first.map(String.init))
+
+        let click = await executor.run(request([.init(op: .pointer, target: .ref(ref))]))
+        report["pointer"] = try click.jsonValue().foundationObject
+        try await Task.sleep(for: .milliseconds(400))
+        report["countBefore"] = countBefore ?? -1
+        report["countAfter"] = count() ?? -1
+        report["frontBefore"] = frontBefore
+        report["frontAfter"] = frontBundleID()
+        try writeReport(report, suffix: "-pointer")
+        #expect(click.steps.first?.dispatched == true && click.steps.first?.effect != .refused)
+        if let countBefore { #expect(count() == countBefore + 1) }
+        #expect(frontBefore == frontBundleID())
+    }
+
     private func frontBundleID() -> String { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?" }
 
     /// Brings a running app forward and waits until it is. Only the live fixture and holder are ever passed.

@@ -33,6 +33,8 @@ enum PickyDeviceControlGrading {
         switch effect {
         case .suspectedNoop: return "The window did not change after the action."
         case .unverifiable where op == .scroll: return "Nothing new came into view; the area may be at its end."
+        case .unverifiable where op == .pointer:
+            return "The accessibility tree did not change. Take a screenshot to see the result: what a position reaches is often not in the tree."
         case .unverifiable: return "The action was sent; its effect could not be checked from the window."
         case .partial: return "The action may have been applied only in part."
         default: return nil
@@ -65,8 +67,9 @@ enum PickyDeviceControlGrading {
     /// Effects of these operations often live outside the window tree (a saved file, a changed
     /// setting), so "no visible change" does not mean nothing happened.
     static func effectMayBeInvisible(_ op: PickyDeviceControlOp) -> Bool {
-        // A scroll at the end of its area changes nothing the window shows.
-        op == .key || op == .menu || op == .scroll
+        // A scroll at the end of its area changes nothing the window shows. A pointer step is the fallback for what the
+        // accessibility tree does not show, so its effect (a popup menu, a hover) is often missing from the tree too.
+        op == .key || op == .menu || op == .scroll || op == .pointer
     }
 
     static func grade(

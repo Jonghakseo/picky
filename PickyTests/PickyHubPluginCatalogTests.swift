@@ -409,6 +409,28 @@ struct PickyHubPluginCatalogTests {
         #expect(catalog.filtered.map(\.id) == ["picky-cli"])
     }
 
+    @Test func fileSkillsAreIndividuallyDiscoverableInContentWithSetupAndExamples() throws {
+        let names = ["picky-pdf", "picky-spreadsheets", "picky-presentations", "picky-documents", "picky-template-creator", "picky-visualize"]
+        let fixture = try BundledCatalogFixture(plugins: [], bundledSkills: names)
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        catalog.resourceKind = .skill
+        catalog.category = .content
+        #expect(Set(catalog.filtered.map(\.id)) == Set(names))
+        #expect(Set(catalog.filtered.map(\.title)).count == names.count)
+        for name in names {
+            catalog.query = "/skill:\(name)"
+            #expect(catalog.filtered.map(\.id) == [name])
+            let item = try #require(catalog.filtered.first)
+            #expect(!item.isInstalled)
+            #expect(item.setupInstructions?.contains("Python") == true)
+            #expect(item.useCases.count == 2)
+            #expect(!item.useCases.contains { $0.hasPrefix("hub.plugins.") })
+            #expect(!item.title.hasPrefix("status.extensions."))
+            #expect(!item.summary.hasPrefix("status.extensions."))
+        }
+    }
+
     @Test func aBundledFeatureIsListedWithTheExtensionsAndSwitchesItsSettingWithoutAReload() async throws {
         let fixture = try BundledCatalogFixture(plugins: [], features: [PickyBundledFeature.autoDelivery])
         defer { fixture.cleanUp() }

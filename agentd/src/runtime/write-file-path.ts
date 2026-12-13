@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
+import { REPORT_ARTIFACT_TOOL_NAME } from "../domain/artifacts.js";
 import { asRecord, stringValue } from "./pi-sdk-runtime-helpers.js";
 import type { RuntimeEvent } from "./types.js";
 
@@ -32,6 +33,11 @@ export class WriteFileMetadataTracker {
   private readonly byToolCallId = new Map<string, WriteFileMetadata>();
 
   forToolEvent(event: Record<string, unknown>, runtimeEvent: Extract<RuntimeEvent, { type: "tool" }>, cwd: string): WriteFileMetadata | undefined {
+    if (runtimeEvent.name === REPORT_ARTIFACT_TOOL_NAME && runtimeEvent.status === "succeeded") {
+      // Only the tool's structured result, never an argument preview or a path mentioned by a script.
+      const filePath = stringValue(asRecord(asRecord(event.result).details).reportedArtifactPath);
+      return filePath ? { filePath, fileExistedBefore: true } : undefined;
+    }
     if (!FILE_MUTATION_TOOL_NAMES.has(runtimeEvent.name)) return undefined;
     if (runtimeEvent.status === "running") {
       const existing = this.byToolCallId.get(runtimeEvent.toolCallId);

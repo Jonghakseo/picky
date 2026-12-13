@@ -70,6 +70,18 @@ describe("session file references", () => {
     expect(references).toEqual(expect.arrayContaining(["/work/repo/src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "shots/one.png"]));
   });
 
+  it("grants access to a reported artifact only through its accepted path, never through unvalidated tool input", () => {
+    const references = extractFileReferences(session({
+      tools: [
+        { toolCallId: "pending", name: "report_artifact", status: "running", argsPreview: '{"path":"/other/pending.md"}' },
+        { toolCallId: "rejected", name: "report_artifact", status: "failed", argsPreview: '{"path":"/other/private.md"}' },
+        { toolCallId: "ready", name: "report_artifact", status: "succeeded", argsPreview: '{"path":"report.pdf"}' },
+      ],
+      artifacts: [{ id: "report", kind: "file", title: "report.pdf", path: "/work/repo/report.pdf", updatedAt: "2026-01-01T00:00:00Z" }],
+    }));
+    expect(references).toEqual(["/work/repo/report.pdf"]);
+  });
+
   it("collects artifact and changed-file paths", () => {
     const references = extractFileReferences(session({
       artifacts: [{ id: "a1", kind: "report", title: "Report", path: "/work/repo/report.html", updatedAt: "2026-01-01T00:00:00Z" }],

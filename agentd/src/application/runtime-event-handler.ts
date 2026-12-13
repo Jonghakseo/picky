@@ -1,8 +1,8 @@
 import { stoppedTurnMarker } from "../domain/turn-stop-marker.js";
 import { shouldIgnoreAsyncCycleTerminal } from "../domain/async-work-aggregate.js";
 import { extractChangedFilesFromExplicitText, extractSessionLinkArtifacts } from "../artifact-store.js";
-import { mergeArtifacts } from "../domain/artifacts.js";
-import { fileArtifactFromWrite } from "./file-artifacts.js";
+import { mergeArtifacts, REPORT_ARTIFACT_TOOL_NAME } from "../domain/artifacts.js";
+import { canReportArtifact, fileArtifactFromWrite } from "./file-artifacts.js";
 import { mergeChangedFiles, mergeToolFileMutation } from "../domain/changed-files.js";
 import { sliceUtf16Safe } from "../domain/safe-truncate.js";
 import { isTerminalStatus } from "../domain/session-status.js";
@@ -822,7 +822,10 @@ export class RuntimeEventHandler {
       const changedFiles = mergeToolFileMutation(current.changedFiles, { filePath: event.filePath, fileExistedBefore: event.fileExistedBefore }, current.cwd);
       if (changedFiles !== current.changedFiles) await this.dependencies.patchSession(sessionId, { changedFiles });
     }
-    if (event.name !== "write") return;
+    if (event.name === REPORT_ARTIFACT_TOOL_NAME) {
+      // Recheck before persisting: a delayed tool result may point to a missing or replaced file.
+      if (!this.dependencies.isPickleSession(sessionId) || !await canReportArtifact(event.filePath, session.cwd)) return;
+    } else if (event.name !== "write") return;
     const currentArtifacts = this.dependencies.getSession(sessionId).artifacts;
     const existingUpdatedAt = currentArtifacts.find((existing) => existing.kind === "file" && existing.path === event.filePath)?.updatedAt;
     const artifact = fileArtifactFromWrite({

@@ -1,3 +1,5 @@
+import { REPORT_ARTIFACT_TOOL_NAME } from "../domain/artifacts.js";
+
 /**
  * Which Mac files a session makes reachable from the phone
  * (docs/remote-pwa-implementation.md 2.3, "Mac files").
@@ -15,7 +17,7 @@
 export interface FileReferenceSource {
   cwd?: string;
   messages?: ReadonlyArray<{ text?: string; screenContext?: { screenshots: ReadonlyArray<{ path: string }> } }>;
-  tools?: ReadonlyArray<{ argsPreview?: string }>;
+  tools?: ReadonlyArray<{ name?: string; argsPreview?: string }>;
   artifacts?: ReadonlyArray<{ path?: string }>;
   changedFiles?: ReadonlyArray<{ path?: string }>;
 }
@@ -35,6 +37,8 @@ export function extractFileReferences(session: FileReferenceSource): string[] {
     for (const screenshot of message.screenContext?.screenshots ?? []) references.add(screenshot.path);
   }
   for (const tool of session.tools ?? []) {
+    // A rejected or pending report must not grant access. Its accepted path comes from artifacts below.
+    if (tool.name === REPORT_ARTIFACT_TOOL_NAME) continue;
     if (tool.argsPreview) collectToolArgumentPaths(tool.argsPreview, references);
   }
   for (const artifact of session.artifacts ?? []) {

@@ -4246,12 +4246,11 @@ textarea.composer-editor::placeholder {
 }
 
 /* "Original" on a shrunk photo's chip (plan decision 17): a small toggle whose tap area is 44pt tall, like the remove
- * button's. On, it reads in the accent color. */
+ * button's. On, it reads in the accent color. It stands 12pt from the button after it (the chip's 5pt gap and a 7pt
+ * margin), and the two targets meet in the middle of that gap without reaching under each other. */
 .attachment-original {
   flex: none;
   position: relative;
-  /* Above the remove and retry buttons' widened tap areas, which reach 15px to their left. */
-  z-index: 1;
   padding: 0 4px;
   border-radius: var(--ds-radius-pill);
   font: var(--hud-type-status);
@@ -4267,7 +4266,17 @@ textarea.composer-editor::placeholder {
 .attachment-original::after {
   content: "";
   position: absolute;
-  inset: calc(50% - 22px) -2px;
+  inset: calc(50% - 22px) -6px;
+}
+
+.attachment-original + .attachment-remove {
+  margin-left: 7px;
+}
+
+/* Its target reaches only half the gap back toward "Original"; the other sides keep the 44pt square. */
+.attachment-original + .attachment-remove::after {
+  inset: calc(50% - 22px) calc(50% - 22px) calc(50% - 22px) -6px;
+  width: auto;
 }
 
 .attachment-note {

@@ -285,13 +285,19 @@ describe("a Vault approval answered from the phone", () => {
   });
 
   it.each([
-    ["ko", "항상 허용은 Mac에서 할 수 있어요."],
-    ["en", "You can choose Always allow on the Mac."],
+    ["ko", "항상 허용은 Mac에서 고를 수 있어요. Mac의 Picky Hub > 원격 접속에서 여기서도 고르게 할 수 있어요."],
+    ["en", "You can choose Always allow on the Mac. To choose it here too, turn it on in Picky Hub > Remote access on the Mac."],
   ] as const)("offers no Always allow and says it is chosen on the Mac (%s)", (language, note) => {
     setLocale(language);
     const shown = withoutMacOnlyChoices(approval(["once", "session", "always"]));
     expect(shown.questions?.[0]?.options?.map((option) => option.value)).toEqual(["once", "session"]);
     expect(shown.description).toBe(`The Pickle wants to use it.\n\n${note}`);
+  });
+
+  it("offers Always allow with no note when the Mac lets the phone choose it", () => {
+    setLocale("ko");
+    const request = approval(["once", "session", "always"]);
+    expect(withoutMacOnlyChoices(request, true)).toBe(request);
   });
 
   it("leaves an approval that offered no Always allow, and any other question, as they were", () => {

@@ -50,7 +50,7 @@ describe("remote access files shared with the app", () => {
     const dir = tempDir();
     mkdirSync(join(dir, "Settings"), { recursive: true });
     copyFileSync(join(fixtures, "settings.json"), join(dir, "Settings", "settings.json"));
-    expect(readRemoteEntrance(dir)).toEqual({ entrance: "cloudflare", trustedNetworkPairing: true });
+    expect(readRemoteEntrance(dir)).toEqual({ entrance: "cloudflare", trustedNetworkPairing: true, webVaultAlwaysAllow: true });
   });
 
   it("reads every state fixture", () => {

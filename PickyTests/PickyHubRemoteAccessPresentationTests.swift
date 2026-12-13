@@ -213,4 +213,24 @@ struct PickyHubRemoteAccessPresentationTests {
         #expect(PickyHubRemoteMessengerLine.awaitingOwner(bot: nil).acceptsConnectionCode)
         #expect(!PickyHubRemoteMessengerLine.connected(owner: "x").acceptsConnectionCode)
     }
+
+    /// A quiet device within 14 days of its inactivity revocation gets a line with the whole days left (at least 1); one
+    /// further off, one connected now, and one from a gateway that sends no time do not (decision 28).
+    @Test func marksADeviceCloseToItsInactivityRevocation() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let day: TimeInterval = 86_400
+        func device(in interval: TimeInterval?, online: Bool = false) -> PickyRemoteDevice {
+            PickyRemoteDevice(
+                id: "dev", name: "Phone", createdAt: now.addingTimeInterval(-90 * day), lastSeenAt: nil, online: online,
+                pushEnabled: false, autoRevokeAt: interval.map { now.addingTimeInterval($0) }
+            )
+        }
+        #expect(PickyHubRemoteDeviceFormatter.autoRevokeDays(device(in: 13.2 * day), now: now) == 14)
+        #expect(PickyHubRemoteDeviceFormatter.autoRevokeDays(device(in: 14 * day), now: now) == 14)
+        #expect(PickyHubRemoteDeviceFormatter.autoRevokeDays(device(in: 2 * 3600), now: now) == 1)
+        #expect(PickyHubRemoteDeviceFormatter.autoRevokeDays(device(in: 0), now: now) == 1)
+        #expect(PickyHubRemoteDeviceFormatter.autoRevokeDays(device(in: 15 * day), now: now) == nil)
+        #expect(PickyHubRemoteDeviceFormatter.autoRevokeDays(device(in: 3 * day, online: true), now: now) == nil)
+        #expect(PickyHubRemoteDeviceFormatter.autoRevokeDays(device(in: nil), now: now) == nil)
+    }
 }

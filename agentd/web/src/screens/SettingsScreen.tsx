@@ -15,6 +15,7 @@ import type { AppStore } from "../app/store";
 import { BellIcon, ChevronLeftIcon, Spinner } from "../ui/icons";
 import { DiagnosticsSection } from "./DiagnosticsSection";
 import "./remote-lock-strings";
+import "./push-kinds-strings";
 
 export function SettingsScreen({
   store,
@@ -37,12 +38,15 @@ export function SettingsScreen({
   const lockMessage = useSignal<string | undefined>(undefined);
   /** Pickle pushes also while someone uses the Mac; undefined until the gateway answered. */
   const whileMacInUse = useSignal<boolean | undefined>(undefined);
+  /** Inbox and alarm pushes for this device; undefined until the gateway answered, and from an older gateway, which has none. */
+  const kinds = useSignal<{ inbox: boolean; alarms: boolean } | undefined>(undefined);
 
   useEffect(() => {
     refreshPushSubscribed(store.pushSubscribed);
     void store.transport.pushPreferences().then(
       (preferences) => {
         whileMacInUse.value = preferences.whileMacInUse;
+        if (preferences.inbox !== undefined && preferences.alarms !== undefined) kinds.value = { inbox: preferences.inbox, alarms: preferences.alarms };
       },
       () => {
         // Offline or an older gateway: the row stays hidden rather than showing a guess.
@@ -75,6 +79,21 @@ export function SettingsScreen({
     try {
       const saved = await store.transport.setPushPreferences({ whileMacInUse: !whileMacInUse.value });
       whileMacInUse.value = saved.whileMacInUse;
+    } catch {
+      message.value = t("remote.settings.notifications.failed");
+    }
+    busy.value = false;
+  }
+
+  /** This device's inbox or alarm pushes off or on; the gateway keeps the other kind as it was. */
+  async function toggleKind(kind: "inbox" | "alarms"): Promise<void> {
+    const current = kinds.value;
+    if (busy.value || current === undefined || whileMacInUse.value === undefined) return;
+    busy.value = true;
+    message.value = undefined;
+    try {
+      const saved = await store.transport.setPushPreferences({ whileMacInUse: whileMacInUse.value, [kind]: !current[kind] });
+      kinds.value = { inbox: saved.inbox ?? current.inbox, alarms: saved.alarms ?? current.alarms };
     } catch {
       message.value = t("remote.settings.notifications.failed");
     }
@@ -160,6 +179,19 @@ export function SettingsScreen({
                     <span class="settings-action">{t(whileMacInUse.value ? "remote.settings.notifications.turnOff" : "remote.settings.notifications.turnOn")}</span>
                   </button>
                   <div class="settings-note">{t("remote.settings.notifications.whileMacInUse.note")}</div>
+                </>
+              )}
+              {subscribed.value && kinds.value !== undefined && (
+                <>
+                  <button class="settings-row push-kind-inbox" type="button" data-on={String(kinds.value.inbox)} onClick={() => void toggleKind("inbox")}>
+                    <span class="settings-label">{t("pushKinds.inbox")}</span>
+                    <span class="settings-action">{t(kinds.value.inbox ? "remote.settings.notifications.turnOff" : "remote.settings.notifications.turnOn")}</span>
+                  </button>
+                  <button class="settings-row push-kind-alarms" type="button" data-on={String(kinds.value.alarms)} onClick={() => void toggleKind("alarms")}>
+                    <span class="settings-label">{t("pushKinds.alarms")}</span>
+                    <span class="settings-action">{t(kinds.value.alarms ? "remote.settings.notifications.turnOff" : "remote.settings.notifications.turnOn")}</span>
+                  </button>
+                  <div class="settings-note">{t("pushKinds.note")}</div>
                 </>
               )}
             </>

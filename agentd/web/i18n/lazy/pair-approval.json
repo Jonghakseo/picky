@@ -111,5 +111,13 @@
   "pair.camera.unavailable": {
     "ko": "이 기기에서는 카메라를 열 수 없어요. 코드를 입력해 주세요",
     "en": "The camera isn't available here. Enter the code instead."
+  },
+  "pair.inactiveRevoked.title": {
+    "ko": "오래 쓰지 않아 이 기기의 연결이 해제됐어요",
+    "en": "This device was disconnected after a long time unused"
+  },
+  "pair.inactiveRevoked.body": {
+    "ko": "Mac에서 다시 연결해 주세요. 원격 접속이 켜져 있는 동안 90일 넘게 쓰지 않은 기기는 연결이 자동으로 해제돼요.",
+    "en": "Connect it again from your Mac. A device that goes unused for 90 days while remote access is on is disconnected automatically."
   }
 }

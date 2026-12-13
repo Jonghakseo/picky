@@ -1,0 +1,15 @@
+{
+  "$comment": "The settings screen's switches for inbox and alarm pushes on this device (screens/SettingsScreen.tsx), loaded with that screen (src/screens/push-kinds-strings.ts).",
+  "pushKinds.inbox": {
+    "ko": "수신함에 새 항목",
+    "en": "New inbox items"
+  },
+  "pushKinds.alarms": {
+    "ko": "알람",
+    "en": "Alarms"
+  },
+  "pushKinds.note": {
+    "ko": "이 기기에만 적용돼요. 꺼도 방 목록의 알람 줄과 다른 기기, Telegram 알림은 그대로예요.",
+    "en": "Applies to this device only. Turning them off doesn't change the alarm row in the room list, other devices, or Telegram."
+  }
+}

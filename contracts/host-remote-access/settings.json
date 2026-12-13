@@ -12,6 +12,7 @@
       "notifyPickles": true,
       "notifyWhileMacInUse": false
     },
-    "trustedNetworkPairing": true
+    "trustedNetworkPairing": true,
+    "webVaultAlwaysAllow": true
   }
 }

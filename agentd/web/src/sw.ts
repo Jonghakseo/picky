@@ -9,7 +9,7 @@
  * time it was received, which a cached response could not be.
  */
 import { answerNavigation } from "./sw-navigate";
-import { isShareTargetPost, pruneShares, readSharedForm, saveShare, shareFromDevice, shareScreenUrl } from "./share-target";
+import { isShareTargetPost, keepSharePost, pruneShares, shareScreenUrl } from "./share-target";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -51,22 +51,10 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-/** Keeps what was shared and opens the share screen, which asks which room's composer gets it. */
+/** Keeps what was shared and opens the share screen, which asks which room's composer gets it (and first, whether to keep it). */
 async function receiveShare(request: Request): Promise<Response> {
-  // Another page submitting a form here is not a share: nothing is kept, the app says so.
-  if (!shareFromDevice(request.headers.get("sec-fetch-site"), request.referrer, self.location.origin)) {
-    return Response.redirect(new URL(shareScreenUrl(undefined, "refused"), self.location.origin).href, 303);
-  }
-  let id: string | undefined;
-  try {
-    const now = Date.now();
-    await pruneShares(caches, now).catch(() => undefined);
-    const shared = readSharedForm(await request.formData());
-    id = crypto.randomUUID();
-    await saveShare(caches, id, shared, now);
-  } catch {
-    id = undefined;
-  }
+  // Another page may have submitted a form here: kept all the same, marked, and the share screen asks first (plan decision 20).
+  const id = await keepSharePost(caches, request, self.location.origin, crypto.randomUUID(), Date.now());
   return Response.redirect(new URL(shareScreenUrl(id), self.location.origin).href, 303);
 }
 

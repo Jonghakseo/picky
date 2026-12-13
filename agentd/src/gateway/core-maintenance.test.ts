@@ -80,15 +80,30 @@ describe("gateway housekeeping", () => {
   });
 });
 
-describe("devices nobody has used for 90 days", () => {
+describe("devices nobody has used for 90 days of reachable time", () => {
   const DAY_MS = 24 * 60 * 60 * 1000;
   const now = Date.parse("2026-12-12T00:00:00.000Z");
   const daysAgo = (days: number) => new Date(now - days * DAY_MS).toISOString();
 
-  async function pair(devices: Array<{ id: string; createdAt: string; lastSeenAt?: string }>): Promise<void> {
+  /**
+   * Devices this build counted, each last seen `seenDaysAgo` days of reachable time ago (its calendar `lastSeenAt` the same),
+   * with 400 days counted so far. The reachable clock (`reachable-clock.ts`) and its first-count rule have their own tests
+   * in device-inactivity.test.ts.
+   */
+  const COUNTED_MS = 400 * DAY_MS;
+  async function pair(devices: Array<{ id: string; createdAt: string; seenDaysAgo: number; lastSeenAt?: string }>): Promise<void> {
     await mkdir(join(supportDir, "Remote"), { recursive: true });
-    const records = devices.map((device) => ({ name: device.id, tokenHash: "00".repeat(32), pushSubscriptions: [], ...device }));
+    await writeFile(join(supportDir, "Remote", "reachable-time.json"), JSON.stringify({ version: 1, reachableMs: COUNTED_MS }));
+    const records = devices.map(({ seenDaysAgo, ...device }) => ({
+      name: device.id,
+      tokenHash: "00".repeat(32),
+      pushSubscriptions: [],
+      seenReachableMs: COUNTED_MS - seenDaysAgo * DAY_MS,
+      seenReachableAt: device.lastSeenAt ?? device.createdAt,
+      ...device,
+    }));
     await writeFile(join(supportDir, "Remote", "devices.json"), JSON.stringify({ version: 1, devices: records }));
+    await core.reachable.load();
     await core.devices.load();
   }
 
@@ -100,10 +115,10 @@ describe("devices nobody has used for 90 days", () => {
 
   it("revokes a device last seen 91 days ago, keeps one seen 89 days ago, and says why in the audit log", async () => {
     await pair([
-      { id: "dev_old", createdAt: daysAgo(200), lastSeenAt: daysAgo(91) },
-      { id: "dev_recent", createdAt: daysAgo(200), lastSeenAt: daysAgo(89) },
+      { id: "dev_old", createdAt: daysAgo(200), lastSeenAt: daysAgo(91), seenDaysAgo: 91 },
+      { id: "dev_recent", createdAt: daysAgo(200), lastSeenAt: daysAgo(89), seenDaysAgo: 89 },
       // Never connected after pairing: the pairing is when it was last seen.
-      { id: "dev_never", createdAt: daysAgo(91) },
+      { id: "dev_never", createdAt: daysAgo(91), seenDaysAgo: 91 },
     ]);
 
     await core.runMaintenance(now);
@@ -120,7 +135,7 @@ describe("devices nobody has used for 90 days", () => {
   });
 
   it("keeps a device whose socket is open right now", async () => {
-    await pair([{ id: "dev_open", createdAt: daysAgo(200), lastSeenAt: daysAgo(120) }]);
+    await pair([{ id: "dev_open", createdAt: daysAgo(200), lastSeenAt: daysAgo(120), seenDaysAgo: 120 }]);
     const client: ClientHandle = { deviceId: "dev_open", visible: true, openRooms: new Set(), send: () => {}, close: () => {} };
     core.clients.add(client);
 
@@ -131,7 +146,7 @@ describe("devices nobody has used for 90 days", () => {
 
   it("counts a connection that outlived the window as use, so the device stays after it closes", async () => {
     // The last `hello` was 91 days ago, and the phone has been connected ever since.
-    await pair([{ id: "dev_long", createdAt: daysAgo(200), lastSeenAt: daysAgo(91) }]);
+    await pair([{ id: "dev_long", createdAt: daysAgo(200), lastSeenAt: daysAgo(91), seenDaysAgo: 91 }]);
     const client: ClientHandle = { deviceId: "dev_long", visible: true, openRooms: new Set(), send: () => {}, close: () => {} };
     core.clients.add(client);
     await core.runMaintenance(now);
@@ -146,7 +161,7 @@ describe("devices nobody has used for 90 days", () => {
 
   it("checks when the gateway starts", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now });
-    await pair([{ id: "dev_old", createdAt: daysAgo(200), lastSeenAt: daysAgo(91) }]);
+    await pair([{ id: "dev_old", createdAt: daysAgo(200), lastSeenAt: daysAgo(91), seenDaysAgo: 91 }]);
 
     await core.start();
 

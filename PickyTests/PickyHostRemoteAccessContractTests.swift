@@ -33,7 +33,8 @@ struct PickyHostRemoteAccessContractTests {
             keepAwake: true,
             telegram: PickyRemoteMessengerSettings(enabled: true, notifyPickles: true, notifyWhileMacInUse: false),
             notificationChannel: .web,
-            trustedNetworkPairing: true
+            trustedNetworkPairing: true,
+            webVaultAlwaysAllow: true
         )
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? NSDictionary
         let fixture = try JSONSerialization.jsonObject(with: Data(contentsOf: fixtureDirectory().appendingPathComponent("settings.json"))) as? NSDictionary
@@ -69,6 +70,45 @@ struct PickyHostRemoteAccessContractTests {
         let original = try JSONSerialization.jsonObject(with: section) as? NSMutableDictionary
         original?["trustedNetworkPairing"] = false
         #expect(saved == original)
+    }
+
+    /// The phone's Vault "Always allow" switch is off unless the file says exactly true, as the gateway reads it
+    /// (`readRemoteEntrance`); missing, damaged or another type is off, and saving it keeps every other remote access value.
+    @Test @MainActor func theVaultAlwaysAllowSwitchIsOffUnlessSavedOnAndKeepsTheRest() throws {
+        for json in [#"{"enabled":true}"#, #"{"enabled":true,"webVaultAlwaysAllow":"true"}"#, #"{"enabled":true,"webVaultAlwaysAllow":1}"#, #"{"enabled":true,"webVaultAlwaysAllow":null}"#] {
+            let settings = try JSONDecoder().decode(PickyRemoteAccessSettings.self, from: Data(json.utf8))
+            #expect(!settings.webVaultAlwaysAllow, "\(json)")
+            #expect(settings.enabled)
+        }
+        #expect(!PickyRemoteAccessSettings.defaults.webVaultAlwaysAllow)
+        let fixture = try Data(contentsOf: fixtureDirectory().appendingPathComponent("settings.json"))
+        let file = try JSONSerialization.jsonObject(with: fixture) as? [String: Any]
+        let section = try JSONSerialization.data(withJSONObject: try #require(file?["remoteAccess"]))
+        var settings = try JSONDecoder().decode(PickyRemoteAccessSettings.self, from: section)
+        #expect(settings.webVaultAlwaysAllow)
+        settings.webVaultAlwaysAllow = false
+        let saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? NSMutableDictionary
+        let original = try JSONSerialization.jsonObject(with: section) as? NSMutableDictionary
+        original?["webVaultAlwaysAllow"] = false
+        #expect(saved == original)
+    }
+
+    /// The Hub's switch lands where the gateway reads it: `remoteAccess.webVaultAlwaysAllow` in `Settings/settings.json`,
+    /// exactly `true`, and loads back on.
+    @Test @MainActor func savingTheVaultAlwaysAllowSwitchWritesWhatTheGatewayReads() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PickyVaultSwitch-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PickySettingsStore(appSupportRoot: root)
+        var settings = PickySettings.defaults(appSupportRoot: root)
+        #expect(!settings.remoteAccess.webVaultAlwaysAllow)
+        settings.remoteAccess.webVaultAlwaysAllow = true
+        try store.save(settings)
+
+        let file = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("Settings/settings.json"))) as? [String: Any]
+        let section = file?["remoteAccess"] as? [String: Any]
+        #expect(section?["webVaultAlwaysAllow"] as? Bool == true)
+        #expect(store.load().remoteAccess.webVaultAlwaysAllow)
     }
 
     @Test func theAppReadsEveryStateTheHostWrites() throws {

@@ -55,8 +55,10 @@ export interface DemoOptions {
   sendOutcome?: "hold" | "refuse";
   /** true keeps every room's snapshot until `control.releaseSnapshots()` (a Mac that answers slowly). */
   holdSnapshots?: boolean;
-  /** true names no `toolHistory` in `welcome.features`, as a gateway from before it. */
+  /** true names no `toolHistory` in `welcome.features`, as a gateway from before it, and answers push preferences without kinds. */
   oldGateway?: boolean;
+  /** true says the Mac lets the phone choose Always allow on a Vault approval (`RemoteMacState.vaultAlwaysAllow`). */
+  vaultAlwaysAllow?: boolean;
 }
 
 /**
@@ -91,6 +93,8 @@ export interface DemoControl {
   remoteLocks(): number;
   /** The Mac turns remote access back on: the phone's next connection is welcomed again. */
   unlockRemote(): void;
+  /** What the phone uploaded so far (the composer's chips), oldest first: name, bytes and type as sent. */
+  uploads(): Array<{ name: string; size: number; type: string }>;
 }
 
 /** The Pickle the `attention` scenario turns to "waiting for your answer". */
@@ -151,6 +155,7 @@ export class DemoTransport implements Transport {
       for (const resolve of this.pairingWaiters.splice(0)) resolve(this.pairingAnswer);
     },
     pairingCancels: () => this.pairingCancelCount,
+    uploads: () => [...this.uploaded],
     remoteLocks: () => this.lockCount,
     unlockRemote: () => {
       if (this.handlers) this.start(this.handlers);
@@ -224,7 +229,7 @@ export class DemoTransport implements Transport {
         device: { id: "demo-device", name: "iPhone" },
         mac: this.options.appClosed
           ? { ...demoMac, connected: true, app: false, dictation: { available: false, reason: "appClosed" } }
-          : { ...demoMac, connected: this.options.macConnected ?? true },
+          : { ...demoMac, connected: this.options.macConnected ?? true, ...(this.options.vaultAlwaysAllow ? { vaultAlwaysAllow: true as const } : {}) },
         serverTime: new Date().toISOString(),
         // Any key will do: the demo never subscribes, it only lets the screens treat push as set up.
         vapidPublicKey: this.options.pushConfigured ? "BDemoKeyForScreenshotsOnly" : undefined,
@@ -317,7 +322,9 @@ export class DemoTransport implements Transport {
     return "locked";
   }
 
+  private readonly uploaded: Array<{ name: string; size: number; type: string }> = [];
   async upload(file: Blob, name: string): Promise<RemoteUploadResponse> {
+    this.uploaded.push({ name, size: file.size, type: file.type });
     return { uploadId: `demo-${(this.counter += 1)}`, name, size: file.size, mime: file.type || "image/png" };
   }
 
@@ -365,12 +372,16 @@ export class DemoTransport implements Transport {
   async pushUnsubscribe(): Promise<void> {}
   async pushTest(): Promise<void> {}
   private pushWhileMacInUse = false;
+  private pushKinds = { inbox: true, alarms: true };
+  /** An older gateway answers without the inbox and alarm switches, which the settings screen then hides. */
   async pushPreferences(): Promise<RemotePushPreferences> {
-    return { whileMacInUse: this.pushWhileMacInUse };
+    return this.options.oldGateway ? { whileMacInUse: this.pushWhileMacInUse } : { whileMacInUse: this.pushWhileMacInUse, ...this.pushKinds };
   }
   async setPushPreferences(preferences: RemotePushPreferences): Promise<RemotePushPreferences> {
     this.pushWhileMacInUse = preferences.whileMacInUse;
-    return preferences;
+    if (this.options.oldGateway) return { whileMacInUse: this.pushWhileMacInUse };
+    this.pushKinds = { inbox: preferences.inbox ?? this.pushKinds.inbox, alarms: preferences.alarms ?? this.pushKinds.alarms };
+    return { whileMacInUse: this.pushWhileMacInUse, ...this.pushKinds };
   }
 
   /* ---- internals ------------------------------------------------------ */

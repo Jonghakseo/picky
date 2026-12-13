@@ -60,7 +60,7 @@ export type AuditEvent =
   | { action: "dictation"; deviceId: string; bytes: number; ok: boolean; reason?: string }
   | { action: "push.subscribe"; deviceId: string; endpointHost: string }
   | { action: "push.unsubscribe"; deviceId: string; endpointHost: string }
-  | { action: "push.preferences"; deviceId: string; whileMacInUse: boolean }
+  | { action: "push.preferences"; deviceId: string; whileMacInUse: boolean; inbox?: boolean; alarms?: boolean }
   /** A device turned one room's pushes off (`muted`) or on again. */
   | { action: "push.mute"; deviceId: string; roomId: string; muted: boolean }
   | { action: "lockout"; ip: string; untilMs: number }

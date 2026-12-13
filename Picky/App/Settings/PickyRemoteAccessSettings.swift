@@ -125,6 +125,10 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
     /// (docs/remote-pwa-plan.md decision 25). Off by default. The gateway reads it from this file and decides
     /// which requests count (`pairingTrust` in agentd/src/gateway/ingress.ts); the Cloudflare entrance always asks.
     var trustedNetworkPairing: Bool
+    /// The phone and web may answer a Vault use approval with "Always allow" (docs/remote-pwa-plan.md decision 15). Off by
+    /// default. The gateway reads it from this file, offers it on the phone's card and takes the answer only while it is
+    /// on; Telegram never offers it.
+    var webVaultAlwaysAllow: Bool
 
     static let defaultPort = 17640
     static let portRange: ClosedRange<Int> = 1024...65535
@@ -138,7 +142,8 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         keepAwake: false,
         telegram: .defaults,
         notificationChannel: .both,
-        trustedNetworkPairing: false
+        trustedNetworkPairing: false,
+        webVaultAlwaysAllow: false
     )
 
     /// A saved tunnel address means the user already runs their own tunnel;
@@ -156,7 +161,8 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         keepAwake: Bool = false,
         telegram: PickyRemoteMessengerSettings = .defaults,
         notificationChannel: PickyRemoteNotificationChannel = .both,
-        trustedNetworkPairing: Bool = false
+        trustedNetworkPairing: Bool = false,
+        webVaultAlwaysAllow: Bool = false
     ) {
         self.enabled = enabled
         self.entrance = entrance
@@ -167,10 +173,11 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         self.telegram = telegram
         self.notificationChannel = notificationChannel
         self.trustedNetworkPairing = trustedNetworkPairing
+        self.webVaultAlwaysAllow = webVaultAlwaysAllow
     }
 
     enum CodingKeys: String, CodingKey {
-        case enabled, entrance, cloudflareMode, cloudflareURL, port, keepAwake, telegram, notificationChannel, trustedNetworkPairing
+        case enabled, entrance, cloudflareMode, cloudflareURL, port, keepAwake, telegram, notificationChannel, trustedNetworkPairing, webVaultAlwaysAllow
     }
 
     init(from decoder: Decoder) throws {
@@ -191,6 +198,8 @@ struct PickyRemoteAccessSettings: Codable, Equatable {
         notificationChannel = (try? container.decodeIfPresent(PickyRemoteNotificationChannel.self, forKey: .notificationChannel)) ?? defaults.notificationChannel
         // Anything but a saved `true` (missing, another type) is off, as the gateway reads it.
         trustedNetworkPairing = ((try? container.decodeIfPresent(Bool.self, forKey: .trustedNetworkPairing)) ?? nil) ?? false
+        // The same rule: a missing, damaged or non-boolean value is off, as the gateway reads it.
+        webVaultAlwaysAllow = ((try? container.decodeIfPresent(Bool.self, forKey: .webVaultAlwaysAllow)) ?? nil) ?? false
     }
 
     /// The entrance lets the switch mean something: the Cloudflare entrance always asks on the Mac.

@@ -1,0 +1,31 @@
+{
+  "$comment": "The share screen's question for a share whose origin the service worker could not confirm (screens/ShareScreen.tsx, plan decision 20), loaded with that screen (src/screens/share-confirm-strings.ts).",
+  "shareConfirm.title": {
+    "ko": "직접 공유한 내용이 맞나요?",
+    "en": "Did you share this?"
+  },
+  "shareConfirm.body": {
+    "ko": "이 내용은 다른 웹사이트가 보냈을 수 있어요. 내가 공유한 것이 맞을 때만 계속하세요.",
+    "en": "Another website may have sent this. Continue only if you shared it yourself."
+  },
+  "shareConfirm.continue": {
+    "ko": "계속",
+    "en": "Continue"
+  },
+  "shareConfirm.discard": {
+    "ko": "버리기",
+    "en": "Discard"
+  },
+  "shareConfirm.draft.title": {
+    "ko": "고른 곳에 쓰던 글이 있어요",
+    "en": "There's already a draft there"
+  },
+  "shareConfirm.draft.body": {
+    "ko": "공유한 내용을 쓰던 글 뒤에 붙일까요? 취소하면 쓰던 글은 그대로 두고 아무것도 넣지 않아요.",
+    "en": "Add what was shared after the draft? Cancel leaves the draft as it is and adds nothing."
+  },
+  "shareConfirm.draft.append": {
+    "ko": "글 뒤에 붙이기",
+    "en": "Add after the draft"
+  }
+}

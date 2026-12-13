@@ -37390,6 +37390,35 @@
         }
       }
     },
+    "settings.remote.devices.autoRevoke": {
+      "comment": "Remote access device list: a device nobody used is close to being disconnected automatically. %lld is whole days, at least 1.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Disconnects automatically in %lld day unless it's used"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Disconnects automatically in %lld days unless it's used"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld일 뒤 자동으로 연결이 해제돼요. 그 전에 쓰면 이어져요."
+          }
+        }
+      }
+    },
     "settings.remote.devices.push.off": {
       "localizations": {
         "en": {
@@ -81304,6 +81333,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "켜면 내 Tailscale 네트워크의 기기와, Tailscale로 이 Mac을 공유받은 사람의 기기, 이 Mac의 브라우저는 페어링 코드만으로 바로 연결돼요. Mac에서 확인하지 않아요. 회사처럼 다른 사람과 함께 쓰는 tailnet이나 이 Mac을 남과 공유하고 있다면 켜지 마세요. Cloudflare로 들어오는 기기는 늘 Mac에서 확인해요."
+          }
+        }
+      }
+    },
+    "settings.remote.vaultAlways": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow “Always allow” for Vault from phones and browsers"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폰·브라우저에서 Vault ‘항상 허용’ 고르기"
+          }
+        }
+      }
+    },
+    "settings.remote.vaultAlways.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, Vault approvals on connected phones and browsers also offer Always allow. Whoever has one of those devices can then let Picky use that credential without asking again. Telegram still leaves Always allow to this Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜면 연결한 폰과 브라우저의 Vault 사용 승인에도 항상 허용이 나와요. 그 기기를 가진 사람이 그 자격 증명을 다시 묻지 않고 쓰게 만들 수 있어요. Telegram에서는 계속 이 Mac에서만 골라요."
           }
         }
       }

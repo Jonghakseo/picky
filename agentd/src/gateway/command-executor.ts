@@ -105,6 +105,11 @@ export interface CommandContext {
    * nothing, so an answer choosing the Mac-only Vault scope is refused.
    */
   pendingQuestion?: (sessionId: string | undefined) => PickyExtensionUiRequest | undefined;
+  /**
+   * The user let the phone and web answer a Vault approval with "Always allow" (`remoteAccess.webVaultAlwaysAllow`, read fresh
+   * from the settings file). A context that leaves it out never allows it.
+   */
+  webVaultAlwaysAllow?: () => boolean;
   /** One question to the Host's repository service (`repository-client.ts`); rejects with `RepositoryClientError`. */
   queryRepository: (cwd: string, query: RepositoryQuery) => Promise<RepositoryQueryResult>;
   /**
@@ -297,7 +302,7 @@ function refuseUnsafeCommand(context: CommandContext, deviceId: string, command:
   }
   if (command.type === "session.answer" || command.type === "main.answer") {
     const pending = context.pendingQuestion?.(command.type === "session.answer" ? command.sessionId : undefined);
-    if (remoteAnswerNeedsMac(pending, command.requestId, command.value)) {
+    if (remoteAnswerNeedsMac(pending, command.requestId, command.value, () => context.webVaultAlwaysAllow?.() === true)) {
       // The page never offers this answer, so it came from an old page or a script: worth a line in the audit log.
       context.audit.record({ action: "command.refused", deviceId, type: command.type, sessionId: roomIdForCommand(command) ?? MAIN_ROOM_ID, reason: VAULT_SCOPE_MAC_ONLY_REASON });
       throw new RemoteCommandError("rejected", VAULT_ALWAYS_REFUSAL, VAULT_SCOPE_MAC_ONLY_REASON);

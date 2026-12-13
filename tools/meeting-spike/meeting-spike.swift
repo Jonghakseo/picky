@@ -39,10 +39,6 @@ struct MeetingInfo: Codable {
     var files: [String: Int] = [:] // relative path -> bytes
 }
 
-func readInfo(_ dir: URL) throws -> MeetingInfo {
-    try JSONDecoder().decode(MeetingInfo.self, from: Data(contentsOf: dir.appendingPathComponent("meeting.json")))
-}
-
 func writeJSON<T: Encodable>(_ value: T, _ url: URL) throws {
     let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     try enc.encode(value).write(to: url)

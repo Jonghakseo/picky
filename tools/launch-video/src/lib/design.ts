@@ -2,7 +2,6 @@
 // at the cursor: amber while it listens to you, blue when it answers.
 export const color = {
 	ink: "#05070E",
-	inkRaised: "#0E1322",
 	white: "#F4F6FF",
 	dim: "rgba(244,246,255,0.56)",
 	faint: "rgba(244,246,255,0.26)",

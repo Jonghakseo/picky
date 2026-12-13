@@ -65,8 +65,6 @@ extension IntermediateGuides {
     static let reportWindowSize = CGSize(width: 860, height: 680)
     static let historyWindowSize = CGSize(width: 900, height: 720)
     static let windowPad: CGFloat = 24
-    /// The activity summary row in the card (card-local), found by looking at the rendered layer.
-    static let activityRowInCard = CGPoint(x: 62, y: 218)
 
     // MARK: Layers
 

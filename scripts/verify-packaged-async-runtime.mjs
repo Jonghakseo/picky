@@ -43,8 +43,6 @@ async function waitFor(check, label, timeoutMs = 25_000) {
   }
   throw new Error(`Timed out waiting for ${label}${last ? `: ${last.message}` : ""}`);
 }
-const textOf = (content) => typeof content === "string" ? content : Array.isArray(content) ? content.filter((part) => part.type === "text").map((part) => part.text).join("\n") : "";
-const contextText = (context) => (context.messages ?? []).filter((message) => message.role === "user").map((message) => textOf(message.content)).at(-1) ?? "";
 
 async function scenario(name) {
   const root = await mkdtemp("/private/tmp/PickyW8PackagedE2E.");

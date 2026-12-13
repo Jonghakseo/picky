@@ -24,7 +24,7 @@ class LocalSkills(unittest.TestCase):
         result = subprocess.run([sys.executable, '-I', '-B', *args], cwd=self.root, text=True,
                                 capture_output=True, env=dict(os.environ, PI_CODING_AGENT_DIR=str(self.agent)))
         self.assertEqual(result.returncode == 0, not fail, result.stderr)
-        return result.stdout
+        return result.stderr if fail else result.stdout
 
     def spec(self, data):
         path = self.root / 'input.json'
@@ -107,20 +107,33 @@ class LocalSkills(unittest.TestCase):
             {'name': 'A<img>', 'sales': 1}, {'name': 'B', 'sales': 9}]}, '''
 const items={children:['B','A'].map((textContent,i)=>({firstChild:{textContent},dataset:{sales:i?1:9}})),
  replaceChildren(...rows){this.children=rows}}, select={};
-const document={querySelector:q=>q==='ol'?items:select};''', '''
+const document={documentElement:{lang:'ko'},querySelector:q=>q==='ol'?items:select};''', '''
 for(const value of ['name','sales']){select.value=value;select.onchange();
  if(items.children[0].firstChild.textContent!==(value==='name'?'A':'B')) throw Error(value)}''')
         self.assertIn('매출 합계 10', page)
         self.assertIn('A&lt;img&gt;', page)
         self.assertLess(page.index('data-sales="9"'), page.index('data-sales="1"'))
 
+    def test_english_numeric_names_and_empty_chart(self):
+        data = dict(lang='en', title='Sales & returns', rows=[])
+        error = self.invoke(VISUALIZE, 'chart', self.spec(data), 'report.html', fail=True)
+        self.assertIn('at least one row', error)
+        self.assertNotIn('Traceback', error)
+        data['rows'].append(dict(name=2024, sales=1200))
+        self.invoke(VISUALIZE, 'chart', self.spec(data), 'report.html')
+        page = (self.root / 'report.html').read_text()
+        for text in ['<html lang="en">', '<title>Sales &amp; returns</title>', '<span>2024</span>',
+                     'Total sales 1,200', 'Sort by', 'Highest sales', 'Name']:
+            self.assertIn(text, page)
+
     def test_profit(self):
-        page = self.html('calculator', dict(title='Test', price=5, quantity=20, unitCost=3, fixedCost=10), '''
+        page = self.html('calculator', dict(lang='en', title='Test', price=5, quantity=20, unitCost=3, fixedCost=10), '''
 const values=[5,20,3,10].map(valueAsNumber=>({valueAsNumber,validity:{valid:true}})), out={};
-const document={querySelectorAll:()=>values,querySelector:()=>out};''', '''
+const document={documentElement:{lang:'en'},querySelectorAll:()=>values,querySelector:()=>out};''', '''
 values[0].valueAsNumber=2;values[0].oninput();if(out.textContent!=='-30')throw Error(out.textContent);
 values[1].valueAsNumber=7;values[1].oninput();if(out.textContent!=='-17')throw Error(out.textContent);''')
-        self.assertIn('<output>30</output>', page)
+        self.assertIn('Profit = (Unit price − Unit cost) × Quantity − Fixed cost', page)
+        self.assertIn('<output data-invalid="Check your inputs">30</output>', page)
 
 
 if __name__ == '__main__':

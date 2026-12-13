@@ -813,6 +813,16 @@ async function main() {
         && sharedCapture.chips === 2 && sharedCapture.kept === 0 && (await control("inboxAdds()")).length === addsBeforeShare,
       sharedCapture,
     );
+    await run(`document.querySelector(".capture-sheet .sheet-cancel").click()`);
+    await sleep(300);
+    await run(`${CAPTURE_BUTTON}.click()`);
+    await sleep(1_000);
+    const sharedKept = await run(CAPTURE);
+    expect(
+      "capture from a share: closed without a change and opened again, the shared text and files are still there",
+      sharedKept.open && sharedKept.notes?.includes("https://developer.mozilla.org") && sharedKept.chips === 2,
+      sharedKept,
+    );
     await go("/?demo=1&state=offline");
     await run(`${CAPTURE_BUTTON}.click()`);
     await sleep(600);

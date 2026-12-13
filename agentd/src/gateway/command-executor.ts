@@ -195,6 +195,9 @@ export async function executeCommand(
 
 type CheckedInboxItem = ReturnType<typeof checkInboxAdd>;
 
+/** `inbox.add` left for the Host and no answer came back: whether the item was kept is not known. */
+export const INBOX_OUTCOME_UNKNOWN = "inboxOutcomeUnknown";
+
 /** An item the Host would refuse anyway is refused here, with a reason the phone words (`inbox-add.ts`). Other commands: undefined. */
 function checkedInboxItemOf(command: RemoteCommand): CheckedInboxItem | undefined {
   if (command.type !== "inbox.add") return undefined;
@@ -226,6 +229,11 @@ async function addInboxItem(context: CommandContext, deviceId: string, command: 
   ).catch((error: unknown) => {
     if (error instanceof InboxAddFailed) {
       throw new RemoteCommandError(error.code === "inboxRateLimited" ? "rateLimited" : "rejected", error.message, error.code);
+    }
+    // The post left but no answer came (the wait ran out, the link dropped): the Host may have kept the item, so the phone
+    // asks the person to look in the Mac's inbox before adding it again rather than "try again".
+    if (error instanceof Error && !(error instanceof DaemonCommandError) && /timed out|disconnected|reconnecting/i.test(error.message)) {
+      throw new RemoteCommandError("timeout", error.message, INBOX_OUTCOME_UNKNOWN);
     }
     return rethrowAsRemote(error);
   });

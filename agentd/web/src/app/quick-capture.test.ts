@@ -64,6 +64,11 @@ describe("what the sheet refuses before anything leaves", () => {
     expect(captureProblem(ok, reminderTime("tomorrow", afternoon), afternoon)).toBeUndefined();
     expect(captureProblem(ok, undefined, afternoon)).toBeUndefined();
   });
+
+  it("takes at most the Host's 10 files, before the socket's own check would drop the command unanswered", () => {
+    expect(captureProblem(ok, undefined, afternoon, 10)).toBeUndefined();
+    expect(captureProblem(ok, undefined, afternoon, 11)).toEqual({ key: "capture.error.tooManyFiles", limit: 10 });
+  });
 });
 
 describe("a failed add", () => {
@@ -72,7 +77,12 @@ describe("a failed add", () => {
     expect(captureFailureKey({ code: "rejected", reason: "inboxFull" })).toBe("capture.error.full");
     expect(captureFailureKey({ code: "macOffline" })).toBe("capture.error.macOffline");
     expect(captureFailureKey({ code: "notFound" })).toBe("capture.error.attachment");
-    expect(captureFailureKey({ code: "timeout" })).toBe("capture.error.failed");
+    expect(captureFailureKey({ code: "rejected" })).toBe("capture.error.failed");
+  });
+
+  it("asks to look in the Mac's inbox first when the add left and no answer came", () => {
+    expect(captureFailureKey({ code: "timeout", reason: "inboxOutcomeUnknown" })).toBe("capture.error.unknown");
+    expect(captureFailureKey({ code: "timeout" })).toBe("capture.error.unknown");
   });
 });
 

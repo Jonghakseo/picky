@@ -65,7 +65,18 @@ export function InboxAddSheet({ store, onClose, prefill, onAdded, kit }: InboxAd
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const chips = kit.useAttachmentChips((file, name) => store.transport.upload(file, name));
-  const dialog = useDialog<HTMLDivElement>({ onDismiss: onClose, initialFocus: "#capture-title" });
+  // While an add is on its way the sheet stays: closing and opening it again would offer the same item a second time.
+  const sendingRef = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => () => void (mounted.current = false), []);
+  const close = (): void => {
+    if (sendingRef.current) return;
+    // The files are not in the saved draft: kept for the next sheet of this page, a shared photo included.
+    const files = chips.attachments.flatMap((item) => (item.file ? [item.file] : []));
+    if (files.length > 0) store.pendingCapture = { title: "", body: "", files };
+    onClose();
+  };
+  const dialog = useDialog<HTMLDivElement>({ onDismiss: close, initialFocus: "#capture-title" });
   const fileInput = useRef<HTMLInputElement | null>(null);
   const cameraInput = useRef<HTMLInputElement | null>(null);
   const photosInput = useRef<HTMLInputElement | null>(null);
@@ -81,8 +92,9 @@ export function InboxAddSheet({ store, onClose, prefill, onAdded, kit }: InboxAd
     });
   };
 
-  // The shared files become chips once, as the room's composer takes them.
+  // What was shared is saved at once, so closing without a change keeps it; its files become chips, as in the composer.
   useEffect(() => {
+    if (prefill) saveCaptureDraft(storage, draft);
     if (prefill && prefill.files.length > 0) void chips.attach(prefill.files.map((file) => ({ file, name: file.name })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -91,9 +103,15 @@ export function InboxAddSheet({ store, onClose, prefill, onAdded, kit }: InboxAd
   const dictation = kit.useDictation({
     availability: dictationAvailability,
     send: (audio) => store.transport.dictate(audio),
+    // Added to the field as it is when the words arrive, so what was typed while they were transcribed stays.
     onTranscript: (text) => {
       const field = lastField.current;
-      update({ [field]: kit.draftAppendingTranscript(draft[field], text) });
+      setFailure(undefined);
+      setDraft((previous) => {
+        const next = { ...previous, [field]: kit.draftAppendingTranscript(previous[field], text) };
+        saveCaptureDraft(storage, next);
+        return next;
+      });
     },
   });
   const dictationLive = dictation.state.kind === "preparing" || dictation.state.kind === "listening" || dictation.state.kind === "transcribing";
@@ -101,7 +119,7 @@ export function InboxAddSheet({ store, onClose, prefill, onAdded, kit }: InboxAd
   useEffect(() => (holdsWork ? store.holdReload() : undefined), [holdsWork]);
 
   const at = choice === "custom" ? parseLocalDateTime(custom) : reminderTime(choice, now);
-  const problem = captureProblem(draft, at, now);
+  const problem = captureProblem(draft, at, now, chips.attachments.length);
   const online = store.connection.value === "open";
   const macConnected = store.mac.value.connected;
   const uploading = chips.attachments.some((item) => !item.uploadId && !item.failed);
@@ -121,7 +139,7 @@ export function InboxAddSheet({ store, onClose, prefill, onAdded, kit }: InboxAd
     setNow(moment);
     setTried(true);
     const when = choice === "custom" ? parseLocalDateTime(custom) : reminderTime(choice, moment);
-    if (blocked || captureProblem(draft, when, moment)) return;
+    if (blocked || captureProblem(draft, when, moment, chips.attachments.length)) return;
     const uploadIds = chips.attachments.map((item) => item.uploadId).filter((id): id is string => typeof id === "string");
     const command: RemoteCommand = {
       type: "inbox.add",
@@ -132,8 +150,11 @@ export function InboxAddSheet({ store, onClose, prefill, onAdded, kit }: InboxAd
       ...(uploadIds.length > 0 ? { uploadIds } : {}),
     };
     setSending(true);
+    sendingRef.current = true;
     setFailure(undefined);
     const result = await store.command(command);
+    sendingRef.current = false;
+    if (!mounted.current) return;
     setSending(false);
     if (!result.ok) {
       setFailure(t(captureFailureKey(result.error)));
@@ -143,6 +164,7 @@ export function InboxAddSheet({ store, onClose, prefill, onAdded, kit }: InboxAd
     const added = result.data as RemoteInboxAdded | undefined;
     const arrival = added?.deliverAt ? new Date(added.deliverAt) : when;
     onAdded(arrival ? t("capture.added.at", formatWhen(arrival, new Date())) : t("capture.added"));
+    // Added: nothing to keep for a next sheet.
     onClose();
   }
 
@@ -157,18 +179,21 @@ export function InboxAddSheet({ store, onClose, prefill, onAdded, kit }: InboxAd
     event.currentTarget.value = "";
   };
 
-  const shownProblem = problem && (tried || problem.key === "capture.error.timePassed" || problem.key === "capture.error.timeTooFar" || problem.key === "capture.error.titleTooLong" || problem.key === "capture.error.bodyTooLong")
+  const shownProblem = problem && (tried || problem.key !== "capture.error.titleRequired")
     ? t(problem.key, ..."limit" in problem ? [problem.limit] : [])
     : undefined;
   const reason = !online ? t("capture.error.offline") : !macConnected ? t("capture.error.macOffline") : failure ?? attachmentFailure ?? shownProblem;
+  // Why Add waits, said quietly: the connection, or a file still going up.
+  const informational = !online || !macConnected || (!reason && uploading);
+  const shownReason = reason ?? (uploading ? t("remote.room.attachment.uploading") : undefined);
 
   return (
     <>
-      <div class="sheet-scrim" onClick={onClose}>
+      <div class="sheet-scrim" onClick={close}>
         <div class="sheet capture-sheet" role="dialog" aria-modal="true" aria-labelledby="capture-sheet-title" ref={dialog} onClick={(event) => event.stopPropagation()}>
           <div class="sheet-head">
             <span class="sheet-title" id="capture-sheet-title">{t("capture.sheet.title")}</span>
-            <button class="sheet-cancel tap-target" type="button" onClick={onClose}>
+            <button class="sheet-cancel tap-target" type="button" aria-disabled={sending} onClick={close}>
               {t("common.cancel")}
             </button>
           </div>
@@ -234,9 +259,9 @@ export function InboxAddSheet({ store, onClose, prefill, onAdded, kit }: InboxAd
               }}
               hint={at ? t("capture.when.at", formatWhen(at, now)) : choice === "now" ? t("capture.when.nowHint") : ""}
             />
-            {reason && (
-              <div class={`notice ${!online || !macConnected ? "info" : "error"}`} role={!online || !macConnected ? "status" : "alert"}>
-                <span class="notice-text">{reason}</span>
+            {shownReason && (
+              <div class={`notice ${informational ? "info" : "error"}`} role={informational ? "status" : "alert"}>
+                <span class="notice-text">{shownReason}</span>
               </div>
             )}
             <button class="primary-button" type="button" disabled={blocked} aria-busy={sending} onClick={() => void add()}>
@@ -303,5 +328,5 @@ export function formatWhen(at: Date, now: Date): string {
   const days = Math.round((day(at) - day(now)) / 86_400_000);
   if (days === 0) return t("capture.day.today", time);
   if (days === 1) return t("capture.day.tomorrow", time);
-  return at.toLocaleString(locale, { month: "short", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" });
+  return t("capture.day.later", at.toLocaleString(locale, { month: "short", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }));
 }

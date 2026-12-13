@@ -75,15 +75,17 @@ export type CaptureProblem =
   | { key: "capture.error.titleRequired" }
   | { key: "capture.error.titleTooLong"; limit: number }
   | { key: "capture.error.bodyTooLong"; limit: number }
+  | { key: "capture.error.tooManyFiles"; limit: number }
   | { key: "capture.error.timePassed" }
   | { key: "capture.error.timeTooFar" };
 
 /** The gateway's own checks (`gateway/inbox-add.ts`), here so the person hears them before anything leaves. */
-export function captureProblem(draft: CaptureDraft, at: Date | undefined, now: Date): CaptureProblem | undefined {
+export function captureProblem(draft: CaptureDraft, at: Date | undefined, now: Date, files = 0): CaptureProblem | undefined {
   const title = draft.title.replace(/\s+/g, " ").trim();
   if (!title) return { key: "capture.error.titleRequired" };
   if ([...title].length > REMOTE_INBOX_LIMITS.titleChars) return { key: "capture.error.titleTooLong", limit: REMOTE_INBOX_LIMITS.titleChars };
   if (draft.body.length > REMOTE_INBOX_LIMITS.bodyChars) return { key: "capture.error.bodyTooLong", limit: REMOTE_INBOX_LIMITS.bodyChars };
+  if (files > REMOTE_INBOX_LIMITS.attachments) return { key: "capture.error.tooManyFiles", limit: REMOTE_INBOX_LIMITS.attachments };
   if (at) {
     if (at.getTime() <= now.getTime()) return { key: "capture.error.timePassed" };
     if (at.getTime() - now.getTime() > REMOTE_INBOX_LIMITS.scheduleMaxMs) return { key: "capture.error.timeTooFar" };
@@ -99,6 +101,9 @@ const FAILURE_KEYS: Record<string, string> = {
   inboxTimePassed: "capture.error.timePassed",
   inboxTimeTooFar: "capture.error.timeTooFar",
   inboxTitleRequired: "capture.error.titleRequired",
+  inboxTooManyFiles: "capture.error.tooManyFiles",
+  // The add left but no answer came: the item may be in the Mac's inbox already.
+  inboxOutcomeUnknown: "capture.error.unknown",
 };
 
 export function captureFailureKey(error: Pick<RemoteError, "code" | "reason">): string {
@@ -106,6 +111,8 @@ export function captureFailureKey(error: Pick<RemoteError, "code" | "reason">): 
   if (byReason) return byReason;
   if (error.code === "macOffline") return "capture.error.macOffline";
   if (error.code === "notFound") return "capture.error.attachment";
+  // The phone's own wait ran out (store.ts): it cannot tell either whether the item arrived.
+  if (error.code === "timeout") return "capture.error.unknown";
   return "capture.error.failed";
 }
 

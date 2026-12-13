@@ -10,6 +10,7 @@ import type { AuditEvent, AuditLog } from "./audit.js";
 import { executeCommand, type CommandContext } from "./command-executor.js";
 import { DaemonCommandError, type DaemonCommand, type DaemonCommandInput, type DaemonEvent, type DaemonLink } from "./daemon-link.js";
 import { OwnInboxPosts } from "./inbox-add.js";
+import { INBOX_LIMITS } from "../host/inbox-policy.js";
 
 const DEVICE = "device-1";
 const HOUR = 60 * 60 * 1000;
@@ -23,7 +24,7 @@ interface Harness {
 }
 
 /** A Host that answers `addInboxItem` as `session-relay-inbox.ts` does, or refuses it with `refuse`. */
-function harness(options: { refuse?: { code: string; message: string }; uploads?: Record<string, string> } = {}): Harness {
+function harness(options: { refuse?: { code: string; message: string }; lost?: string; uploads?: Record<string, string> } = {}): Harness {
   const sent: DaemonCommand[] = [];
   const hub: unknown[] = [];
   const audit: AuditEvent[] = [];
@@ -37,6 +38,7 @@ function harness(options: { refuse?: { code: string; message: string }; uploads?
       const command = typeof input === "function" ? input("host-cmd-1") : input;
       sent.push(command);
       if (options.refuse) throw new DaemonCommandError(options.refuse.message, options.refuse.code);
+      if (options.lost) throw new Error(options.lost);
       const item = { id: "inbox-7", ...(typeof command.deliverAt === "string" ? { deliverAt: command.deliverAt } : {}) };
       const event = { type: "inboxCommandResult", commandId: "host-cmd-1", item };
       expect(match(event)).toBe(true);
@@ -151,6 +153,21 @@ describe("putting an item in the inbox from a phone", () => {
     await expect(add(limited.context, {})).rejects.toMatchObject({ code: "rateLimited", reason: "inboxRateLimited" });
     const full = harness({ refuse: { code: "inboxFull", message: "The inbox holds 8000 items, its limit." } });
     await expect(add(full.context, {})).rejects.toMatchObject({ code: "rejected", reason: "inboxFull" });
+  });
+
+  it("says the outcome is unknown when the post left but no answer came, so the phone does not just add it again", async () => {
+    for (const lost of ["daemon host timed out on addInboxItem", "daemon host disconnected"]) {
+      const { context } = harness({ lost });
+      await expect(add(context, {})).rejects.toMatchObject({ code: "timeout", reason: "inboxOutcomeUnknown" });
+    }
+  });
+
+  it("checks the Host's own limits, which it copies because the browser cannot import the Host's module", () => {
+    expect(REMOTE_INBOX_LIMITS.titleChars).toBe(INBOX_LIMITS.titleMaxChars);
+    expect(REMOTE_INBOX_LIMITS.attachments).toBe(INBOX_LIMITS.maxAttachments);
+    expect(REMOTE_INBOX_LIMITS.scheduleMaxMs).toBe(INBOX_LIMITS.maxScheduleLeadMs);
+    // The notes in UTF-8 always fit the Host's byte limit (4 bytes a character at most).
+    expect(REMOTE_INBOX_LIMITS.bodyChars * 4).toBeLessThanOrEqual(INBOX_LIMITS.bodyMaxBytes);
   });
 
   it("is reported as the Mac being away while the Host cannot be reached", async () => {

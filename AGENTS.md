@@ -30,7 +30,7 @@ This file is a router loaded into every session. It holds only rules no check ca
 - Topology: `Picky.app -> Host (agentd/src/host, 127.0.0.1:17631, no Pi SDK) -> primary daemon + one child per Pickle (agentd, Pi SDK)`. The Host owns session routing and Pickle creation (`docs/per-pickle-daemon-topology.md`). Background lifetime keeps the Host up after the app quits (`docs/host-background-mode.md`).
 - Only `agentd/src/runtime/` and `agentd/src/bootstrap.ts` import `@earendil-works/*`.
 - Context packets stay neutral (transcript, app/window, URL/title/selection, screenshots, cwd, selected session). Follow-up routing is explicit; no surprising session capture. Extension UI and confirmations stay visible in the HUD.
-- Remote actions (phone PWA, Telegram) never capture the Mac screen, change its selected conversation, or trigger desktop voice, cursor, or permission prompts.
+- Remote actions (phone PWA, Telegram) do not attach desktop screenshots as context by default, change the Mac's selected conversation, or trigger desktop voice, cursor, or permission prompts. An agent may still take a screenshot on purpose (`picky device screenshot`) when the task needs it.
 - Porting a Pi feature into the bundled runtime: compare the original's triggers, process ownership, behavior after exit, and resume; report preserved, changed, and dropped contracts.
 - Preserve long-running Pickle UX: multiple sessions, states, tool activity, follow-up, abort, completion notice, artifacts, reconnect.
 - Bundle identifier, logging subsystem, Keychain service names, Sparkle feed and key, and ad-hoc default signing never change (`scripts/tests/test_distribution_identity.py`); use `./scripts/package-signed-app.sh` for a signed bundle.

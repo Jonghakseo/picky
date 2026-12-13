@@ -29,8 +29,6 @@ struct PickyHubVaultTargetFields: View {
         }
     }
 
-    private var headerInvalid: Bool { issue == .headerInvalid || issue == .prefixInvalid }
-
     private var pathsInvalid: Bool {
         if case .pathInvalid = issue { return true }
         return false

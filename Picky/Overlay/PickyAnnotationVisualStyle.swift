@@ -138,13 +138,6 @@ enum PickyAnnotationKeylineTone: String, Codable, Equatable, Sendable {
         case .dark: .init(red: 0.04, green: 0.05, blue: 0.05)
         }
     }
-
-    var color: Color {
-        switch self {
-        case .light: .white
-        case .dark: Color(red: 0.04, green: 0.05, blue: 0.05)
-        }
-    }
 }
 
 struct PickyAnnotationVisualStyle: Equatable, Codable, Sendable {

@@ -65,10 +65,6 @@ export class MainTurnWatcher {
     return this.activityVisible;
   }
 
-  get activeContextId(): string | undefined {
-    return this.active?.contextId;
-  }
-
   /** The request's message is on its way; its turn is the one to watch from now on. */
   begin(contextId: string): void {
     this.active = { contextId, steps: [] };

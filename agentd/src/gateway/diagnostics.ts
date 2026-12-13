@@ -127,10 +127,6 @@ export class GatewayDiagnostics {
     if (ms > this.rebuilds.maxMs) this.rebuilds.maxMs = ms;
   }
 
-  get roomRebuildCount(): number {
-    return this.rebuilds.count;
-  }
-
   report(self: ConnectionTally | undefined, facts: GatewayDiagnosticsFacts): RemoteGatewayDiagnostics {
     const now = this.now();
     const memory = process.memoryUsage();

@@ -29,8 +29,6 @@ final class PickyHUDPointerMovementTap {
         stop()
     }
 
-    var isRunning: Bool { eventTap != nil }
-
     @discardableResult
     func start() -> Bool {
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return false }

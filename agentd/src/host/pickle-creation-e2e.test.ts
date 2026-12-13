@@ -9,7 +9,6 @@ import { tmpdir } from "node:os";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { SessionStore } from "../session-store.js";
 import { SESSION_ALREADY_EXISTS_MESSAGE } from "./child-lifecycle.js";

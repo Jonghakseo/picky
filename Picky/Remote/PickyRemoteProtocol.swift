@@ -249,12 +249,6 @@ struct PickyRemoteDevice: Equatable, Codable, Identifiable {
 enum PickyRemoteHubResponse: Equatable {
     case ok(requestId: String, data: JSONValue?)
     case failure(requestId: String, code: String, message: String)
-
-    var requestId: String {
-        switch self {
-        case .ok(let requestId, _), .failure(let requestId, _, _): requestId
-        }
-    }
 }
 
 enum PickyHubToGatewayMessage: Equatable {

@@ -60,8 +60,3 @@ export function track<T extends Record<string, number>>(seconds: number, keyfram
 	}
 	return previous.value;
 }
-
-/** Seconds for a beat number at the track's tempo. */
-export function beats(bpm: number): (beat: number) => number {
-	return (beat) => (beat * 60) / bpm;
-}

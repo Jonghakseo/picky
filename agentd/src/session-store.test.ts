@@ -72,7 +72,7 @@ describe("SessionStore (legacy / primary layout)", () => {
       ["extension", "extension ui answer: Scope?: Project", { source: "extensionAnswer", text: "Scope?: Project" }],
       ["transcript", "source transcript:  Original user request  ", { source: "transcript", text: "Original user request" }],
     ] as const;
-    for (const [id, log, lastRequest] of sources) {
+    for (const [id, log] of sources) {
       writeFileSync(join(sessionsDir, `${id}.json`), JSON.stringify(makeSession({ id, revision: 7, logs: ["follow-up: older request", log, "unrecognized newer noise"] })));
     }
 

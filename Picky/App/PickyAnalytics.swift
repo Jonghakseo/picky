@@ -9,7 +9,6 @@
 import Foundation
 
 enum PickyAnalytics {
-    static func configure() {}
     static func trackAppOpened() { log("app_opened") }
     static func trackAllPermissionsGranted() { log("all_permissions_granted") }
     static func trackPermissionGranted(permission: String) { log("permission_granted: \(permission)") }

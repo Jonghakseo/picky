@@ -21,16 +21,6 @@ enum PickyHubWorkCategory: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var titleKey: LocalizedStringKey {
-        switch self {
-        case .fix: "hub.stats.category.fix"
-        case .research: "hub.stats.category.research"
-        case .create: "hub.stats.category.create"
-        case .review: "hub.stats.category.review"
-        case .unclassified: "hub.stats.category.unclassified"
-        }
-    }
-
     var title: String {
         switch self {
         case .fix: L10n.t("hub.stats.category.fix")
@@ -431,7 +421,6 @@ enum PickyHubStatisticsPeriod: String, CaseIterable, Identifiable {
         }
     }
 
-    var titleKey: LocalizedStringKey { LocalizedStringKey(titleLocalizationKey) }
     var localizedTitle: String { L10n.t(titleLocalizationKey) }
 
     /// Inclusive lower bound, `nil` for all time.

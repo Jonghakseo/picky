@@ -920,11 +920,6 @@ struct PickyTurnCardViewTests {
     }
 }
 
-// Trivial placeholder for view-builder closures in pure-logic tests.
-private struct EmptyMessageContent: View {
-    var body: some View { Color.clear }
-}
-
 private final class DelayedTurnBoundaryModel: ObservableObject {
     @Published var group: PickyTurnGroup
 

@@ -25,7 +25,6 @@ struct PickyTelegramConfirmationRequest: Equatable {
         case replaceBotAndTurnOn
 
         var turnsOn: Bool { self != .replaceBot }
-        var replacesBot: Bool { self != .turnOn }
     }
 
     let id: UUID

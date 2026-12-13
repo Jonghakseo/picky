@@ -10,7 +10,6 @@ export const SITE = "https://picky.day";
 /** Node ids shared with the landing page's JSON-LD (src/components/Landing.astro). */
 export const ORGANIZATION_ID = `${SITE}/#organization`;
 export const SOFTWARE_ID = `${SITE}/#software`;
-export const WEBSITE_ID = `${SITE}/#website`;
 
 const ogLocale = (lang: string) => (lang === "ko" ? "ko_KR" : "en_US");
 const prefix = (lang: string) => (lang === "ko" ? "/ko" : "");

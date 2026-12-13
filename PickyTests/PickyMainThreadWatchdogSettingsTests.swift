@@ -18,7 +18,7 @@ struct PickyMainThreadWatchdogSettingsTests {
     @Test("기존 settings.json에 키가 없으면 기본값으로 디코드")
     func decodingLegacyFileFallsBackToDefault() throws {
         // Simulate a pre-watchdog settings file that doesn't mention the key.
-        let legacy = try PickySettings.defaults().normalizedPaths()
+        let legacy = PickySettings.defaults().normalizedPaths()
         let data = try JSONEncoder().encode(legacy)
         var dict = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         dict.removeValue(forKey: "mainThreadWatchdogEnabled")

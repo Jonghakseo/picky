@@ -31,7 +31,7 @@ smoke pass has been recorded yet.
 | TTS link/path substitution | Follows the reply language (`PickySpeechTextSanitizer`), not the UI language. |
 | agentd semantic presentation | `presentation` exists on the message protocol with the English text as fallback. Coverage of every journal/summary/default-title string was not re-audited. |
 | Catalog hygiene | Non-`en`/`ko` leftovers removed. Korean writes "피클" for Pickle everywhere (decision changed from the earlier "Pickle, not 피클" rule; English keeps "Pickle", and CLI commands, tool names, and identifiers stay in English), including the badge names `hub.stats.badge.{pickleJar,lunchBreak,weekend}.name`. About 113 keys have no literal reference in the source; they stay until dynamic key construction is ruled out. |
-| Not re-verified | The P0 `LocaleManager` System-language regression test, `PickyTerminalOverlay` and `PickyToolActivityRow` literals, plural/list formatting, locale-aware formatters, and the static literal checker in the guardrails below. Re-check these before treating the plan as closed. |
+| Not re-verified | The P0 `LocaleManager` System-language regression test, `PickyTerminalOverlay` literals, plural/list formatting, locale-aware formatters, and the static literal checker in the guardrails below. Re-check these before treating the plan as closed. |
 
 This plan does not translate user/agent-authored content, paths, model names,
 tool names, debug logs, Pi-only prompts, or developer CLI output.
@@ -134,7 +134,6 @@ a localized format style, not a `String` passed to `Text`.
 | --- | --- |
 | Dock group creation | `Picky/HUD/Dock/PickyDockGroupCreatorView.swift:61-162` |
 | Dock preview, unread state, session status/fallbacks | `Picky/HUD/Dock/PickyHUDDockIconView.swift:144-203,1227-1335` |
-| Tool activity status, risk, cwd fallback | `Picky/HUD/ToolHistory/PickyToolActivityRow.swift:20-60` |
 | Question bubble controls/statuses | `Picky/HUD/Conversation/Bubbles/PickyQuestionBubbleView.swift:26-28,107-250` |
 | Error, typing, compacting, tool-call, extension bubble labels | `Picky/HUD/Conversation/Bubbles/PickyErrorBubbleView.swift:27`; `PickyTypingBubbleView.swift:32,54-56`; `PickyToolCallInlineRow.swift:51,61-72`; `PickyAgentBubbleView.swift:95`; `PickyCompactStatusViews.swift:39`; `PickyOpenAsReportHoverIcon.swift:39` |
 | Composer/header/menu/context-line/terminal controls | `Picky/HUD/Conversation/PickyConversationComposerView.swift:313-314,336,361-362,446,871-872,1438-1439`; `PickyConversationHeaderView.swift:170-171,307,348-349,851-852,873`; `PickyConversationMenu.swift:63`; `PickyConversationContextLineView.swift:199,221,250,293`; `PickyInlineTerminalCardView.swift:112,186,205,223,255`; `PickySessionExtendedTerminalView.swift:265` |
@@ -146,7 +145,6 @@ a localized format style, not a `String` passed to `Text`.
   - `Picky/App/PickyAppMenuInstaller.swift:31-160`
   - `Picky/HUD/Conversation/Bubbles/PickyUserBubbleSurfaceView.swift:230-235`
   - `Picky/HUD/Conversation/Bubbles/PickyMarkdownInlineTextView.swift:585-596`
-  - `Picky/Hub/Settings/CompanionPanelMessagesView.swift:184`
   - `Picky/QuickInput/QuickInputPanelView.swift:21-23,239,253,524`
   - `Picky/Shortcuts/ShortcutCaptureRecorder.swift:38-45,191,209,226`
 - **Action:** Localize app/right-click menu entries, panel tooltips and labels,

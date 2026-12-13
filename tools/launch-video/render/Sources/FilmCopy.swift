@@ -48,9 +48,6 @@ enum FilmCopy {
     static var toolCI: (command: String, title: String) {
         ("pnpm playwright test e2e/checkout.spec.ts", tr("결제 e2e 테스트 실행", "Run the checkout e2e test"))
     }
-    static var toolReview: (command: String, title: String) {
-        ("pnpm vitest run src/checkout", tr("결제 버튼 테스트 실행", "Run the checkout button tests"))
-    }
     /// What the Host's hand-off message carries for the model (the conversation draws the reference line instead, so it is not seen).
     static let handOffInstructionCI = "New activity on pull request haneulshop/shop-web#128: CI failed (e2e (checkout))."
     static let handOffInstructionReview = "New activity on pull request haneulshop/shop-web#128: 1 review from @moki-park, CI passed."
@@ -59,7 +56,6 @@ enum FilmCopy {
 
     static var editorApp: String { tr("편집기", "Editor") }
     static var editorMenus: [String] { [tr("파일", "File"), tr("편집", "Edit"), tr("선택", "Selection"), tr("보기", "View"), tr("이동", "Go"), tr("윈도우", "Window"), tr("도움말", "Help")] }
-    static let editorFile = "src/coupon/applyCoupon.ts"
     static var editorTitle: String { "applyCoupon.ts — shop-web" }
 
     /// "11월 27일 (금) 오후 4:05". `minutes` counts from 4:00 PM.

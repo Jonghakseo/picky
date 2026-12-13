@@ -123,7 +123,6 @@ export const VaultCommandResultEventSchema = EventBaseSchema.extend({
   /** `createVaultItems`: the elements that were not created, by their place in `items`. */
   rejected: z.array(z.object({ index: z.number().int().nonnegative(), code: z.enum(["vaultInvalid", "vaultNameTaken"]) })).optional(),
 });
-export type VaultCommandResultEvent = z.infer<typeof VaultCommandResultEventSchema>;
 
 /** Every item, grant, and waiting notice, to every client that registered `vault`, when it registers and after each change. */
 export const VaultSnapshotEventSchema = EventBaseSchema.extend({
@@ -133,7 +132,6 @@ export const VaultSnapshotEventSchema = EventBaseSchema.extend({
   grants: z.array(VaultGrantSchema),
   notices: z.array(VaultNoticeSchema),
 });
-export type VaultSnapshotEvent = z.infer<typeof VaultSnapshotEventSchema>;
 
 /** To the one client that holds `vaultValues` (the most recent desktop): read this item's value from the Keychain and answer. */
 export const VaultValueRequestedEventSchema = EventBaseSchema.extend({
@@ -143,7 +141,6 @@ export const VaultValueRequestedEventSchema = EventBaseSchema.extend({
   /** A token (an API token item), a login's password, or the current one-time code of its seed. */
   field: z.enum(["token", "password", "otpCode"]),
 });
-export type VaultValueRequestedEvent = z.infer<typeof VaultValueRequestedEventSchema>;
 
 /**
  * To the one client that holds `vaultValues`: keep `value` in the Keychain as this item's token or password and answer with
@@ -156,7 +153,6 @@ export const VaultValueStoreRequestedEventSchema = EventBaseSchema.extend({
   field: z.enum(["token", "password"]),
   value: z.string(),
 });
-export type VaultValueStoreRequestedEvent = z.infer<typeof VaultValueStoreRequestedEventSchema>;
 
 /**
  * To the one client that holds `vaultValues`: the picture of a tab at `imagePath` (a file the Host wrote, 0600, removed when the use
@@ -168,7 +164,6 @@ export const VaultOtpEnrollRequestedEventSchema = EventBaseSchema.extend({
   itemId: z.string(),
   imagePath: z.string(),
 });
-export type VaultOtpEnrollRequestedEvent = z.infer<typeof VaultOtpEnrollRequestedEventSchema>;
 
 /** `vaultAppUnavailable` and `vaultKeychainFailed` answer only `createVaultItemWithValue`: no app took the value, or its Keychain did not. */
 export const VaultErrorCodeSchema = z.enum(["vaultNotFound", "vaultInvalid", "vaultNameTaken", "vaultWriteFailed", "vaultAppUnavailable", "vaultKeychainFailed"]);

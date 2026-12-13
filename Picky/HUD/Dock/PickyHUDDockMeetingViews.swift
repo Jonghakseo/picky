@@ -470,9 +470,6 @@ final class PickyHUDDockMeetingState: ObservableObject {
     @Published var cardHoverDisplayID: CGDirectDisplayID?
 
     var isActive: Bool { presentation != nil }
-
-    /// The row asks for a decision, so its second line shows at every size and it is taller than a Pickle's row (S and M).
-    var needsDetailLine: Bool { presentation?.needsDetailLine ?? false }
 }
 
 /// Puts the current meeting row into the HUD's environment.

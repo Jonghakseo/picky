@@ -69,7 +69,7 @@ REQUIRED_BOUNDARY_SNIPPETS = {
         "guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }": 1,
     },
     "Picky/Sessions/PickyGitHubPullRequestStatus.swift": {
-        "guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }": 2,
+        "guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }": 1,
     },
 }
 

@@ -1,6 +1,6 @@
 import { changesReleaseSafety, hasAsyncExecutionObligations, isAsyncTracked } from "./async-work-aggregate.js";
 import { summaryFromFinalAnswer } from "./session-summary.js";
-import type { PickyActivitySummary, PickyAgentSession, PickyContextPacket, PickyMainAgentMessage, PickyMainAgentState, PickyMessagePresentation, PickySubagentRun } from "../protocol.js";
+import type { PickyAgentSession, PickyContextPacket, PickyMainAgentMessage, PickyMainAgentState, PickyMessagePresentation, PickySubagentRun } from "../protocol.js";
 import { zeroActivitySummary } from "./activity-summary.js";
 import type { MainRolloverPickleSession } from "./main-agent-policy.js";
 import { quickReplyOriginFromContextSource } from "./main-agent-policy.js";

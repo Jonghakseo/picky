@@ -144,12 +144,6 @@ final class PickyComposerDictationController: ObservableObject {
         return issuedInputIDs.contains(inputID)
     }
 
-    /// Whether `sessionID`'s mic button can start a new recording right now.
-    func canStart(sessionID: String) -> Bool {
-        if phase.isActive { return false }
-        return !driver.isDictationInProgress
-    }
-
     /// First press starts recording for `sessionID`; the next press stops it
     /// and transcribes into that Pickle's draft.
     func toggle(sessionID: String) {

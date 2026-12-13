@@ -54,11 +54,4 @@ enum PickyOverlayGeometry {
         return expandedScreenFrame.contains(displayCenter)
             || displayFrame.insetBy(dx: -tolerance, dy: -tolerance).contains(screenCenter)
     }
-
-    static func clamped(_ point: CGPoint, to size: CGSize) -> CGPoint {
-        CGPoint(
-            x: max(0, min(point.x, size.width)),
-            y: max(0, min(point.y, size.height))
-        )
-    }
 }

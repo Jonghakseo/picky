@@ -107,10 +107,6 @@ enum PickyHubBadgeTrack: String, CaseIterable, Identifiable {
         case .tokens: "bolt.fill"
         }
     }
-
-    static func tracks(in section: PickyHubBadgeSection) -> [PickyHubBadgeTrack] {
-        allCases.filter { $0.section == section }
-    }
 }
 
 /// One medal of one badge, the unit the statistics store remembers.

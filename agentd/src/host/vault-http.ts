@@ -1,5 +1,5 @@
 import type { VaultAgentErrorCode, VaultHttpResponse, VaultTarget } from "../domain/vault.js";
-import { redactVaultValue, VAULT_REDACTED as REDACTED, vaultRedactionVariants } from "../domain/vault-redaction.js";
+import { redactVaultValue, vaultRedactionVariants } from "../domain/vault-redaction.js";
 
 export { redactVaultValue, vaultRedactionVariants };
 

@@ -24,7 +24,6 @@ nonisolated struct PickyRemoteActivityEntry: Identifiable, Equatable, Sendable {
     var deviceName: String? { fields["deviceName"]?.stringValue }
     var ip: String? { fields["ip"]?.stringValue }
     var ingress: PickyRemotePairingIngress? { fields["ingress"]?.stringValue.flatMap(PickyRemotePairingIngress.init(rawValue:)) }
-    var channel: String? { fields["channel"]?.stringValue }
 
     func string(_ key: String) -> String? { fields[key]?.stringValue }
     func bool(_ key: String) -> Bool? {

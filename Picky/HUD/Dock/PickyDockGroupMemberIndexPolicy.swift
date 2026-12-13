@@ -34,17 +34,4 @@ enum PickyDockGroupMemberIndexPolicy {
         let targetID = visible[clamped]
         return memberSessionIDs.firstIndex(of: targetID) ?? memberSessionIDs.count
     }
-
-    /// Visible row position of a stored member, or nil when it is not rendered.
-    static func visibleIndex(
-        forMemberID memberID: String,
-        memberSessionIDs: [String],
-        activeSessionIDs: Set<String>
-    ) -> Int? {
-        visibleMemberIDs(
-            memberSessionIDs: memberSessionIDs,
-            activeSessionIDs: activeSessionIDs
-        )
-        .firstIndex(of: memberID)
-    }
 }

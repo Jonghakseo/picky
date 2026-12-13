@@ -1312,7 +1312,7 @@ export class SessionRelay {
 
   /** The upstream of every live daemon, when the Host's picture of who holds each session is complete; otherwise why it is not. */
   private quietView(): LinkEntry[] | string {
-    const { directory, topology } = this.options;
+    const { topology } = this.options;
     if (topology.restartReconciled?.() === false) return "the Host is still reconciling sessions after a restart";
     const daemons = [PRIMARY_DAEMON, ...topology.liveChildren().map((child) => childDaemonId(child.sessionId, child.generation))];
     const entries: LinkEntry[] = [];

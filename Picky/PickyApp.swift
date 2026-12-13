@@ -442,7 +442,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        PickyAnalytics.configure()
         PickyAnalytics.trackAppOpened()
         // The router must have its registry-backed bridge source before the
         // daemon can accept a v2 handoff or CLI request.

@@ -96,7 +96,6 @@ final class PickyHubMemoryViewModel: ObservableObject {
         self.snapshot = snapshot
     }
 
-    var hasLoaded: Bool { snapshot != nil }
     var groups: [PickyMemoryGroup] {
         guard let snapshot else { return [] }
         return PickyMemoryPresentation.groups(snapshot: snapshot, query: query, scope: scopeFilter, tier: tierFilter)

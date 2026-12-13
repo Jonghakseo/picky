@@ -48,16 +48,4 @@ enum PickyHUDPanelLevels {
         NSApp.activate(ignoringOtherApps: true)
         return panel.runModal()
     }
-
-    /// `panel.begin` with the HUD panels below it until the panel closes.
-    static func begin(_ panel: NSSavePanel, completion: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
-        let restore = lower()
-        NSApp.activate(ignoringOtherApps: true)
-        panel.begin { response in
-            MainActor.assumeIsolated {
-                restore()
-                completion(response)
-            }
-        }
-    }
 }

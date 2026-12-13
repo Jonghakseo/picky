@@ -139,7 +139,7 @@ struct PickyCustomSendTimePolicyTests {
     }
 
     @Test func dayTitlesNameTodayTomorrowThenTheWeekday() throws {
-        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
             #expect(PickyCustomSendTimePolicy.dayTitle(for: date(3, 0), now: now, calendar: calendar, locale: locale) == "오늘 · 10월 3일")
             #expect(PickyCustomSendTimePolicy.dayTitle(for: date(4, 0), now: now, calendar: calendar, locale: locale) == "내일 · 10월 4일")
             #expect(PickyCustomSendTimePolicy.dayTitle(for: date(5, 0), now: now, calendar: calendar, locale: locale) == "월요일 · 10월 5일")

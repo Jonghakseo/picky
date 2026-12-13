@@ -957,8 +957,6 @@ final class PickyReviewStore: ObservableObject {
         }
     }
 
-    func isPinned(branch name: String) -> Bool { pinnedBranches.contains(name) }
-
     func togglePin(branch name: String) {
         if let index = pinnedBranches.firstIndex(of: name) {
             pinnedBranches.remove(at: index)

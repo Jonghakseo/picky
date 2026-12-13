@@ -22,33 +22,6 @@ export const Display: FC<{ size: number; children: ReactNode; style?: CSSPropert
 	</div>
 );
 
-/** The small line that names a scene: a step number, a rule, a few words. */
-export const Label: FC<{ index?: string; children: ReactNode; tone?: string; style?: CSSProperties }> = ({
-	index,
-	children,
-	tone = color.dim,
-	style,
-}) => (
-	<div
-		style={{
-			display: "flex",
-			alignItems: "center",
-			gap: 18,
-			fontFamily: font,
-			fontSize: 28,
-			fontWeight: 600,
-			letterSpacing: "0.01em",
-			color: tone,
-			fontFeatureSettings: '"tnum"',
-			...style,
-		}}
-	>
-		{index ? <span style={{ color: color.white }}>{index}</span> : null}
-		{index ? <span style={{ width: 44, height: 2, background: color.line }} /> : null}
-		<span>{children}</span>
-	</div>
-);
-
 /** A key on the keyboard. `held` is the one being pressed. */
 export const Keycap: FC<{ children: ReactNode; held?: boolean; tone?: string; wide?: boolean }> = ({
 	children,

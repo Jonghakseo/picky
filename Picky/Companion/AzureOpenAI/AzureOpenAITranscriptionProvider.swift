@@ -10,7 +10,6 @@ import AVFoundation
 import Foundation
 
 final class AzureOpenAITranscriptionProvider: BuddyTranscriptionProvider {
-    static let defaultAPIVersion = "2024-02-01"
     private static let targetSampleRate = 16_000
 
     /// Transcription steering prompt. Branches on the user's chosen Picky

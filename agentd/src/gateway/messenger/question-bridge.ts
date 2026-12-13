@@ -33,7 +33,7 @@ type FormQuestion = NonNullable<PickyExtensionUiRequest["questions"]>[number];
 
 export type QuestionEffect =
   /** Draw the current step again (a checkbox toggled) or the next one. */
-  | { kind: "render"; acknowledge?: string }
+  | { kind: "render" }
   /** Send this answer to the main agent. */
   | { kind: "answer"; value: unknown; summary: string; skipped: boolean }
   /** The input does not answer this step; say why and keep waiting. */

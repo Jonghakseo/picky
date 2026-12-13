@@ -78,7 +78,7 @@ describe("the links to the daemons", () => {
   });
 
   it("opens a link when a child starts, closes it when the child exits, and leaves the others alone", () => {
-    const { links, topology, connections, of } = harness();
+    const { links, topology, of } = harness();
     links.sync();
     topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
     links.sync();

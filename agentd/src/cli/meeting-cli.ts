@@ -143,7 +143,7 @@ function parseEventRef(options: EventOptions): string {
  * The record of a Google calendar event a meeting belongs to. Picky keeps the values itself, so the title and the start are always
  * passed here as the calendar has them; `--event google:<id>` is the link to the event.
  */
-export function buildMeetingEvent(title: string | undefined, options: EventOptions, now: Date, extra: { requireEnd?: boolean; allowPast?: boolean } = {}): MeetingEvent {
+export function buildMeetingEvent(title: string | undefined, options: EventOptions, now: Date, extra: { allowPast?: boolean } = {}): MeetingEvent {
   const flagsHint = "pass the event's title and start time as the calendar has them (--title and --at); Picky does not look up an event by its id yet";
   const ref = parseEventRef(options);
   if (!title?.trim()) throw new MeetingCliInputError(`An event needs a title: ${flagsHint}`);
@@ -800,7 +800,7 @@ function eventOptions(command: Command): Command {
     .option("--attendee <person>", 'An attendee, "Name" or "Name <email>". Repeat for several', collect, [] as string[]);
 }
 
-function registerReadingCommands({ program, exec, caller }: MeetingCliKit): void {
+function registerReadingCommands({ program, exec }: MeetingCliKit): void {
   program
     .command("meeting-list")
     .description("List meetings, recording first and then newest first. Planned (upcoming) meetings are included unless filtered.")
@@ -939,7 +939,7 @@ Examples:
     });
 }
 
-function registerEventCommands({ program, exec, caller }: MeetingCliKit): void {
+function registerEventCommands({ program, exec }: MeetingCliKit): void {
   eventOptions(
     program
       .command("meeting-link <meeting>")
@@ -997,7 +997,7 @@ Examples:
     });
 }
 
-function registerTranscriptCommands({ program, exec, caller }: MeetingCliKit): void {
+function registerTranscriptCommands({ program, exec }: MeetingCliKit): void {
   program
     .command("meeting-retranscribe <meeting>")
     .description("Transcribe the audio again with another transcriber. The earlier transcript is kept as a run; switch with meeting-use-transcript.")

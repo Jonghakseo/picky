@@ -15,13 +15,6 @@ struct PickyHubGuideEntry: Codable, Identifiable, Equatable {
     enum Kind: String, Codable {
         case guide
         case update
-
-        var titleKey: String {
-            switch self {
-            case .guide: "hub.guides.kind.guide"
-            case .update: "hub.guides.kind.update"
-            }
-        }
     }
 
     /// Difficulty for guides; updates have none.
@@ -59,18 +52,9 @@ struct PickyHubGuideEntry: Codable, Identifiable, Equatable {
     /// `yyyy-MM-dd`.
     let publishedOn: String
     let steps: [Step]
-
-    var publishedDate: Date? { PickyHubGuideCatalog.dayFormatter.date(from: publishedOn) }
 }
 
 enum PickyHubGuideCatalog {
-    static let dayFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
-
     /// Newest first. Missing or malformed bundle data yields an empty feed so
     /// the pages render their empty state instead of failing.
     static func load(bundle: Bundle = .main) -> [PickyHubGuideEntry] {

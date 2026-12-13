@@ -12,11 +12,6 @@ import Foundation
 nonisolated enum PickyMeetingCaptureArchive {
     /// Decodes `adts` (a truncated last frame is fine) and writes it as AAC 16 kHz mono 32 kbit/s m4a at `destination`,
     /// replacing it atomically. Returns the duration of what was kept.
-    @concurrent
-    static func convert(adts: URL, to destination: URL) async throws -> TimeInterval {
-        try convertSynchronously(adts: adts, to: destination)
-    }
-
     static func convertSynchronously(adts: URL, to destination: URL) throws -> TimeInterval {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)

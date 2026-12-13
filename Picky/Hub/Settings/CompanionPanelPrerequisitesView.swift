@@ -302,62 +302,6 @@ struct CompanionPanelPrerequisitesView: View {
         }
         .padding(.vertical, 6)
     }
-
-    private func permissionRow(
-        label: String,
-        iconName: String,
-        isGranted: Bool,
-        settingsURL: String
-    ) -> some View {
-        HStack {
-            HStack(spacing: 8) {
-                Image(systemName: iconName)
-                    .pickyFont(size: 12, weight: .medium)
-                    .foregroundColor(isGranted ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.warning)
-                    .frame(width: 16)
-
-                Text(label)
-                    .pickyFont(size: 13, weight: .medium)
-                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
-            }
-
-            Spacer()
-
-            if isGranted {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(PickyHubTheme.Colors.success)
-                        .frame(width: 6, height: 6)
-                    Text(l10n: "common.granted")
-                        .pickyFont(size: 11, weight: .medium)
-                        .foregroundColor(PickyHubTheme.Colors.success)
-                }
-            } else {
-                Button(action: {
-                    if let url = URL(string: settingsURL) {
-                        NSWorkspace.shared.open(url)
-                    }
-                }) {
-                    Text(l10n: "common.grant")
-                        .pickyFont(size: 11, weight: .semibold)
-                        .foregroundColor(PickyHubTheme.Colors.textOnAction)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule()
-                                .fill(PickyHubTheme.Colors.action)
-                        )
-                }
-                .buttonStyle(.plain)
-                .hoverAffordance()
-            }
-        }
-        .padding(.vertical, 6)
-    }
-
-
-
-
 }
 
 /// Shown in the setup card only after the daemon listed the models Pi can

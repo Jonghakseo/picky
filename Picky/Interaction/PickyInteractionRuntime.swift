@@ -32,6 +32,4 @@ actor PickyInteractionRuntime: PickyInteractionRuntimeProtocol {
             journalRecords: sequencedRecords
         )
     }
-
-    func currentState() -> PickyInteractionState { state }
 }

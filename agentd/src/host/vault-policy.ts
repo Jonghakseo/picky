@@ -246,7 +246,7 @@ export function applicationNeedsUser(application: VaultApplication, surface: { h
 
 /**
  * How much the user has to have said before a use goes ahead: 0 nothing (use at once), 1 a countdown they may cancel, 2 an answer.
- * A request went through some rank (`vaultBasisRank`), and the setting asks for some rank now (`currentVaultRank`).
+ * A request went through some rank (`vaultBasisRank`), and the setting asks for some rank now (`currentVaultSecretsRank`).
  */
 export type VaultRank = 0 | 1 | 2;
 
@@ -265,11 +265,6 @@ const rankOf = (application: VaultApplication): VaultRank => (application.mode =
 /** The rank the settings ask for now: what `decideVaultSecretsApplication` would do with this use if it came in at this moment. */
 export function currentVaultSecretsRank(input: VaultSecretsInput): VaultRank {
   return rankOf(decideVaultSecretsApplication(input));
-}
-
-/** The rank the setting asks for now: what `decideVaultApplication` would do with this request if it came in at this moment. */
-export function currentVaultRank(input: { item: VaultItem; kind: VaultRequesterKind; externalTurn: boolean; hasGrant: boolean }): VaultRank {
-  return rankOf(decideVaultApplication(input));
 }
 
 /** What a use is, as far as a later look at the item needs it: a request's target, the secrets a fill puts in, or an enrollment. */

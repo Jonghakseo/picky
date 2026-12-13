@@ -35,9 +35,6 @@ enum PickyVaultApprovalChoice: Hashable, Sendable {
 
     static let notifySecondsOptions = [3, 5, 10]
     static let denySecondsOptions = [30, 60, 300]
-    /// The Host's own limits (docs/vault-implementation.md 4).
-    static let notifySecondsRange = 1...60
-    static let askTimeoutSecondsRange = 10...600
 
     /// An item whose approval this build does not know is shown as the most careful choice, "ask".
     init(item: PickyVaultItem) {

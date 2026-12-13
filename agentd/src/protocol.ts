@@ -497,7 +497,6 @@ export const PickySessionLastRequestSchema = z.object({
   source: PickySessionLastRequestSourceSchema,
   text: z.string(),
 });
-export type PickySessionLastRequest = z.infer<typeof PickySessionLastRequestSchema>;
 
 // Automatic recovery after the daemon could not tear down a Pickle's runtime.
 // `restarting`: a fresh runtime is being attached on a forked Pi session file.
@@ -599,12 +598,6 @@ export const PickyAgentSessionSchema = z.object({
 export type PickyAgentSessionParsed = z.infer<typeof PickyAgentSessionSchema>;
 export type PickyAgentSession = Omit<PickyAgentSessionParsed, "revision" | "messages" | "queuedSteers" | "queuedFollowUps" | "scheduledMessages" | "steeringMode" | "followUpMode" | "activitySummary" | "subagentRuns"> & Partial<Pick<PickyAgentSessionParsed, "revision" | "messages" | "queuedSteers" | "queuedFollowUps" | "scheduledMessages" | "steeringMode" | "followUpMode" | "activitySummary" | "subagentRuns">>;
 
-// Patch-driven metadata updates deliberately omit the conversation journal. Live
-// clients receive message mutations through the ordered sessionMessage* events,
-// while reconnect/sessionSnapshot and lifecycle sessionUpdated events retain full
-// message hydration.
-export const PickyAgentSessionMetaSchema = PickyAgentSessionSchema.omit({ messages: true, logs: true, tools: true });
-
 // Projection v2 patches only scalar metadata. Collections and specialized state
 // have explicit mutations so a field's ownership cannot be hidden in metaPatch.
 // The patch is derived from the session schema and the field table in
@@ -634,7 +627,6 @@ export const PickySessionMetaPatchSchema = z.object(Object.fromEntries(metaPatch
   const value = presentValueSchema(field, PickyAgentSessionSchema.shape[field]);
   return [field, (isClearableMetaPatchField(field) ? value.nullable() : value).optional()];
 })) as MetaPatchShape).strict();
-export type PickySessionMetaPatch = z.infer<typeof PickySessionMetaPatchSchema>;
 
 export const PickySessionProjectionMutationVariantSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("metaPatch"), patch: PickySessionMetaPatchSchema }),

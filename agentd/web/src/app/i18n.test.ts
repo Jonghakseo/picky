@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createTranslator, formatString, resolveLocale, type StringTables } from "./i18n";
+import { addStrings, createTranslator, formatString, resolveLocale, setLocale, t, type StringTables } from "./i18n";
 
 describe("resolveLocale", () => {
   it("is ko for Korean browsers and en for the rest", () => {
@@ -73,5 +73,16 @@ describe("createTranslator", () => {
     const t = createTranslator(tables, "ko");
     expect(t("hud.b")).toBe("Only English");
     expect(t("hud.missing")).toBe("hud.missing");
+  });
+});
+
+describe("copy a chunk brings with it", () => {
+  it("reaches the translator already in use, in the chosen language", () => {
+    // Built from parts: the build checks every key literal it finds against the string files.
+    const key = ["capture", "testOnly"].join(".");
+    setLocale("ko");
+    expect(t(key)).toBe(key);
+    addStrings({ $comment: "ignored", [key]: { ko: "수신함에 넣었어요.", en: "Added to your inbox." } });
+    expect(t(key)).toBe("수신함에 넣었어요.");
   });
 });

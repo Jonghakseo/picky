@@ -153,6 +153,8 @@ function stroke(path: JSX.Element, { size = 16, class: className }: IconProps, w
   );
 }
 
+/** SF Symbols `tray.and.arrow.down`: quick capture into the Mac's inbox. */
+export const TrayInIcon = (props: IconProps): JSX.Element => stroke(<path d="M2.5 9.5v3h11v-3M2.5 9.5h3l1 1.5h3l1-1.5h3M8 2.5v5.5M5.8 5.8L8 8l2.2-2.2" />, props, 1.4);
 export const PlusIcon = (props: IconProps): JSX.Element => stroke(<path d="M8 3v10M3 8h10" />, props, 1.8);
 export const ChevronRightIcon = (props: IconProps): JSX.Element => stroke(<path d="M6 3.5L10.5 8 6 12.5" />, props);
 export const ChevronLeftIcon = (props: IconProps): JSX.Element => stroke(<path d="M10 3.5L5.5 8 10 12.5" />, props, 1.8);

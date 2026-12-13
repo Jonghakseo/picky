@@ -19,11 +19,13 @@ enum PickyHubInboxPresentation {
         case .cron: "calendar"
         case .cli: "terminal"
         case .meeting: "waveform"
+        case .remote: "iphone"
         case .unknown: "tray"
         }
     }
 
-    /// "Picky", "피클 · 결제 모듈 리팩터", "명령줄 · deploy-bot". The label is what the source called itself, so it is shown as is.
+    /// "Picky", "피클 · 결제 모듈 리팩터", "명령줄 · deploy-bot", "원격 접속 · Galaxy Fold". The label is what the source called
+    /// itself (a paired device's name for `remote`), so it is shown as is.
     static func sourceLabel(_ source: PickyInboxSource, mainAgentName: String) -> String {
         let trimmed = source.label?.trimmingCharacters(in: .whitespacesAndNewlines)
         let label = trimmed?.isEmpty == false ? trimmed : nil
@@ -34,6 +36,7 @@ enum PickyHubInboxPresentation {
         case .pickle: kindName = L10n.t("hub.inbox.source.pickle")
         case .cron: kindName = L10n.t("hub.inbox.source.cron")
         case .cli: kindName = L10n.t("hub.inbox.source.cli")
+        case .remote: kindName = L10n.t("hub.inbox.source.remote")
         // The post's title already names the meeting, so the source says only what kind of post it is.
         case .meeting: return L10n.t("hub.inbox.source.meeting")
         }
@@ -48,7 +51,7 @@ enum PickyHubInboxPresentation {
         case .task: "hub.inbox.open.task"
         case .pickle: "hub.inbox.open.pickle"
         case .cron: "hub.inbox.open.cron"
-        case .cli, .unknown: nil
+        case .cli, .remote, .unknown: nil
         case .meeting: "hub.inbox.open.meeting"
         }
     }

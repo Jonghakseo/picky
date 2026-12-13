@@ -456,6 +456,6 @@
   list-style: none;
 }
 
-.share-room:disabled {
+.share-rooms button:disabled {
   opacity: 0.5;
 }

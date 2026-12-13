@@ -18,6 +18,8 @@ nonisolated enum PickyInboxSourceKind: Decodable, Equatable, Sendable {
     case main, task, pickle, cron, cli
     /// The Host's meeting service: a meeting's summary or briefing. `PickyInboxSource.meetingId` names the meeting.
     case meeting
+    /// The user put it in from a paired phone or browser (remote access); `PickyInboxSource.label` is that device's name.
+    case remote
     /// A kind this app does not know (a newer Host). It must not fail the whole snapshot: the item is still shown, as a plain post.
     case unknown
 
@@ -30,6 +32,7 @@ nonisolated enum PickyInboxSourceKind: Decodable, Equatable, Sendable {
         case "cron": self = .cron
         case "cli": self = .cli
         case "meeting": self = .meeting
+        case "remote": self = .remote
         default: self = .unknown
         }
     }

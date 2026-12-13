@@ -24,6 +24,7 @@
   "remote.room.toolHistory.truncated": { "ko": "앞부분만 보여요. Mac에서 전체를 볼 수 있어요.", "en": "Only the beginning is shown. See all of it on the Mac." },
   "remote.room.toolHistory.openFile": { "ko": "%@ 미리보기 열기", "en": "Preview %@" },
 
+  "remote.capture.open": { "ko": "수신함에 넣기", "en": "Add to Inbox" },
   "remote.roomList.newPickle": { "ko": "새 피클", "en": "New Pickle" },
   "remote.wide.empty.title": { "ko": "대화를 골라 주세요", "en": "Choose a conversation" },
   "remote.shortcuts.anywhere": { "ko": "어디서나", "en": "Anywhere" },

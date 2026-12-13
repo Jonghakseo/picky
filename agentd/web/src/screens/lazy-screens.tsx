@@ -1,6 +1,6 @@
 /**
  * Screens a first open does not need, loaded the first time one is drawn (ui/lazy.tsx): settings, pairing, the Home
- * Screen guide, a file preview, the New Pickle sheet and the share screen. They keep the first load inside its budget
+ * Screen guide, a file preview, the New Pickle and quick capture sheets, and the share screen. They keep the first load inside its budget
  * (web/build.mjs); the service worker precaches their chunks, so later opens are instant and work offline.
  */
 import type { JSX } from "preact";
@@ -8,6 +8,7 @@ import { t } from "../app/i18n";
 import { DocumentIcon, Spinner } from "../ui/icons";
 import { lazyComponent, lazyFailureIsNewBuild, type LazyOptions } from "../ui/lazy";
 import type { FilePreviewScreen as FilePreviewScreenType } from "./FilePreviewScreen";
+import type { InboxAddSheetProps } from "./InboxAddSheet";
 import type { InstallScreen as InstallScreenType } from "./InstallScreen";
 import type { NewPickleSheet as NewPickleSheetType } from "./NewPickleSheet";
 import type { PairScreenProps } from "./PairScreen";
@@ -68,4 +69,5 @@ export const NewPickleSheet = lazyComponent<PropsOf<typeof NewPickleSheetType>>(
   () => import("./secondary-screens").then((module) => module.NewPickleSheet),
   { place: "list" },
 );
+export const InboxAddSheet = lazyComponent<InboxAddSheetProps>(() => import("./secondary-screens").then((module) => module.InboxAddSheet), { place: "list" });
 export const ShareScreen = lazyComponent<ShareScreenProps>(() => import("./secondary-screens").then((module) => module.ShareScreen), SCREEN);

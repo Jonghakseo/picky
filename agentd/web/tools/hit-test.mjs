@@ -38,6 +38,8 @@ const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const PAGES = [
   // The New Pickle sheet: group choices, and each folder's create, worktree and pin buttons.
   { url: "/?demo=1", click: ".app-topbar .list-new" },
+  // Quick capture: its fields, the paperclip and microphone, the reminder chips, the custom time field and Add.
+  { url: "/?demo=1", click: ['.app-topbar [aria-label="수신함에 넣기"]', '.capture-when .group-choice:last-child'], wait: 500, scope: ".capture-sheet" },
   "/?demo=1",
   "/?demo=1&state=offline",
   // The notification card above the list, and its Home Screen variant on iOS Safari.

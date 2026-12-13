@@ -840,3 +840,32 @@
   font: var(--hud-type-meta-medium);
   color: var(--ds-color-text-tertiary);
 }
+
+/* Quick capture (screens/InboxAddSheet.tsx): fields, the composer's chips and tools, and the reminder choices. */
+.capture-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-3);
+}
+
+.capture-notes {
+  min-height: 76px;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  resize: vertical;
+}
+
+.capture-tools {
+  display: flex;
+  gap: var(--ds-space-1);
+  margin-top: calc(-1 * var(--ds-space-2));
+}
+
+.capture-when {
+  padding: 0;
+}
+
+.capture-hint {
+  font: var(--hud-type-meta);
+  color: var(--ds-color-text-secondary);
+}

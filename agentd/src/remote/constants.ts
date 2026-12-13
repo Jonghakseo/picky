@@ -34,6 +34,18 @@ export const REMOTE_ROOM_NOTICE_THROTTLE_MS = 10_000;
  */
 export const SHARE_TARGET_PATH = "/share-target";
 
+/**
+ * `inbox.add`, the phone's quick capture into Picky's inbox: the Host's own limits (`host/inbox-policy.ts`, the title in
+ * characters after its whitespace is folded, at most 10 files, at most 90 days ahead), and a body the Host's 256 KB always
+ * takes (50,000 characters are at most 200 KB of UTF-8). The gateway refuses past them before anything reaches the Mac.
+ */
+export const REMOTE_INBOX_LIMITS = {
+  titleChars: 120,
+  bodyChars: 50_000,
+  attachments: 10,
+  scheduleMaxMs: 90 * 24 * 60 * 60 * 1000,
+} as const;
+
 /** Limits shared by the gateway (enforcement) and the PWA (early feedback). */
 export const REMOTE_LIMITS = {
   textChars: 100_000,

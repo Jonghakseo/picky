@@ -2,6 +2,7 @@
  * Shell: pairing gate, routes, and the one connection banner. Each screen owns
  * its own scroll area so the list keeps its position when a room is opened.
  */
+import { captureKit } from "../room/composer/capture-kit";
 import { useSignal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
 import type { JSX } from "preact";
@@ -192,6 +193,8 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
             platform={platform}
             onShowInstallGuide={showInstallGuide}
             openNewPickle={location.route.name === "rooms" && location.route.newPickle === true}
+            openInbox={location.route.name === "rooms" && location.route.inbox === true}
+            captureKit={captureKit}
           />
         );
     }
@@ -291,6 +294,8 @@ function WideShell({
           selectedRoomId={selected}
           sidebar={route.name !== "rooms" && route.name !== "pair"}
           openNewPickle={route.name === "rooms" && route.newPickle === true}
+          openInbox={route.name === "rooms" && route.inbox === true}
+          captureKit={captureKit}
         />
       </nav>
       <main class="wide-main">{children}</main>

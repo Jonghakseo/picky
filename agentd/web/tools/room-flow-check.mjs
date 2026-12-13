@@ -24,6 +24,8 @@
  * - The phone's back (app/history-layers.ts): a sheet or menu is one history entry, back closes it and keeps the room, a
  *   call opened in the tool list closes before the list, a sheet closed by Esc or ✕ takes its entry with it, a reload
  *   leaves no empty entry, and the wide layout adds none. `history.back()` is the browser's own.
+ * - Quick capture (screens/InboxAddSheet.tsx): title required, a refusal keeps the text, an added item's absolute time, the
+ *   draft kept across closing, a share filling the sheet without adding, the Mac away, an older gateway, the shortcut.
  * - A share from another app (screens/ShareScreen.tsx): what was shared is shown, the search narrows the rooms, picking
  *   one fills its composer with the text and the files as chips without sending, cancel deletes it, and an unpaired phone
  *   is told why. Sharing out: the reply's Share button exists only where the browser has a share sheet.
@@ -736,6 +738,93 @@ async function main() {
     await sleep(500);
     const unpairedShare = await run(`({ reason: !!document.querySelector(".share-reason"), rows: document.querySelectorAll(".share-room").length })`);
     expect("share: not paired yet, it says why and offers no room", unpairedShare.reason && unpairedShare.rows === 0, unpairedShare);
+
+    // 11b. Quick capture (screens/InboxAddSheet.tsx): the room list's tray button opens the sheet; nothing leaves without a
+    // title, a refusal keeps what was written, an added item closes the sheet with its reminder time, a closed sheet keeps its
+    // draft, a share fills it without adding, the Mac away blocks Add with the reason, and an older gateway shows no button.
+    const CAPTURE = `({
+      open: !!document.querySelector(".capture-sheet"),
+      title: document.querySelector("#capture-title")?.value ?? null,
+      notes: document.querySelector("#capture-notes")?.value ?? null,
+      chips: document.querySelectorAll(".capture-sheet .attachment-chip").length,
+      reason: document.querySelector(".capture-sheet .notice")?.textContent ?? null,
+      addDisabled: document.querySelector(".capture-sheet .primary-button")?.disabled ?? null,
+      listNotice: document.querySelector(".app-scroll > .notice.info")?.textContent ?? null,
+      layer: history.state?.pickyLayer ?? 0,
+    })`;
+    const CAPTURE_BUTTON = `document.querySelector('.app-topbar [aria-label="수신함에 넣기"]')`;
+    const SET_NOTES = (text) => `(() => {
+      const el = document.querySelector("#capture-notes");
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(text)});
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`;
+    await reset();
+    await go("/?demo=1");
+    await run(`${CAPTURE_BUTTON}.click()`);
+    await sleep(700);
+    const captureOpened = await run(CAPTURE);
+    expect("capture: the list's button opens the sheet as one history entry", captureOpened.open && captureOpened.layer === 1, captureOpened);
+    await run(`document.querySelector(".capture-sheet .primary-button").click()`);
+    await sleep(200);
+    const noTitle = await run(CAPTURE);
+    expect("capture: Add without a title sends nothing and asks for one", noTitle.open && noTitle.reason?.includes("제목") && (await control("inboxAdds()")).length === 0, noTitle);
+    await run(TYPE_FIELD("#capture-title", "치과 예약 전화"));
+    await run(SET_NOTES("금요일 오후로"));
+    await run(`[...document.querySelectorAll(".capture-when .group-choice")].find((chip) => chip.textContent === "1시간 뒤").click()`);
+    await sleep(100);
+    await control(`refuseNextInboxAdd("inboxRateLimited")`);
+    await run(`document.querySelector(".capture-sheet .primary-button").click()`);
+    await sleep(500);
+    const captureRefused = await run(CAPTURE);
+    expect("capture: a refusal keeps the sheet and what was written, and says why", captureRefused.open && captureRefused.title === "치과 예약 전화" && captureRefused.notes === "금요일 오후로" && captureRefused.reason?.includes("너무 많아요"), captureRefused);
+    const captureTapped = Date.now();
+    await run(`document.querySelector(".capture-sheet .primary-button").click()`);
+    await sleep(600);
+    const captureAdded = await run(CAPTURE);
+    const captureAdds = await control("inboxAdds()");
+    const captureDeliverAt = Date.parse(captureAdds[0]?.deliverAt ?? "");
+    expect(
+      "capture: added with the title, the notes and an absolute time an hour ahead; the sheet closes and the list says when",
+      !captureAdded.open && captureAdds.length === 1 && captureAdds[0].title === "치과 예약 전화" && captureAdds[0].body === "금요일 오후로" && captureAdds[0].deliverAt?.endsWith("Z")
+        && captureDeliverAt >= captureTapped + 59 * 60_000 && captureDeliverAt <= captureTapped + 62 * 60_000 && captureAdded.listNotice?.includes("알려 드릴게요") && (await run(`localStorage.getItem("picky.captureDraft")`)) === null,
+      { captureAdded, captureAdds },
+    );
+    await run(`${CAPTURE_BUTTON}.click()`);
+    await sleep(500);
+    await run(TYPE_FIELD("#capture-title", "우유 사기"));
+    await run(`history.back()`);
+    await sleep(500);
+    const closedByBack = await run(CAPTURE);
+    await run(`${CAPTURE_BUTTON}.click()`);
+    await sleep(500);
+    const reopenedDraft = await run(CAPTURE);
+    expect("capture: back closes the sheet, and the draft is there when it opens again", !closedByBack.open && reopenedDraft.open && reopenedDraft.title === "우유 사기", { closedByBack, reopenedDraft });
+    await run(`document.querySelector(".capture-sheet .sheet-cancel").click()`);
+    await sleep(300);
+    await go("/share?id=demo-share&demo=1&state=share");
+    await sleep(600);
+    const addsBeforeShare = (await control("inboxAdds()")).length;
+    await run(`document.querySelector(".share-inbox").click()`);
+    await sleep(1_200);
+    const sharedCapture = await run(`(async () => ({ ...${CAPTURE}, path: location.pathname, kept: (await (await caches.open("picky-share-v1")).keys()).length }))()`);
+    expect(
+      "capture from a share: the sheet opens over the list filled with the share, keeping the draft's title, and adds nothing by itself",
+      sharedCapture.open && sharedCapture.path === "/" && sharedCapture.title === "우유 사기" && sharedCapture.notes?.includes("PWA 공유 대상 정리") && sharedCapture.notes?.includes("https://developer.mozilla.org")
+        && sharedCapture.chips === 2 && sharedCapture.kept === 0 && (await control("inboxAdds()")).length === addsBeforeShare,
+      sharedCapture,
+    );
+    await go("/?demo=1&state=offline");
+    await run(`${CAPTURE_BUTTON}.click()`);
+    await sleep(600);
+    const captureAway = await run(CAPTURE);
+    expect("capture: with the Mac away, Add is off and the sheet says why, keeping the draft", captureAway.open && captureAway.addDisabled === true && captureAway.reason?.includes("Mac에 연결") && captureAway.title === "우유 사기", captureAway);
+    await go("/?demo=1&state=oldGateway");
+    const oldButton = await run(`!!${CAPTURE_BUTTON}`);
+    expect("capture: a gateway without inbox.add shows no button", oldButton === false, oldButton);
+    await go("/?new=inbox&demo=1");
+    await sleep(400);
+    const captureShortcut = await run(`({ ...${CAPTURE}, search: location.search })`);
+    expect("capture: the Home Screen shortcut opens the sheet over the list", captureShortcut.open && !captureShortcut.search.includes("new="), captureShortcut);
 
     // 12. Share to another app: drawn only where the browser has a share sheet.
     const SHARE_BUTTONS = `(async () => {

@@ -54,6 +54,12 @@
       "short_name": "새 피클",
       "url": "/?new=pickle",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "수신함에 넣기",
+      "short_name": "수신함에 넣기",
+      "url": "/?new=inbox",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

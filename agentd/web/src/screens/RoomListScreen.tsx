@@ -30,10 +30,12 @@ import {
   PlusIcon,
   SearchIcon,
   StatusGlyph,
+  TrayInIcon,
   statusClass,
   statusLabelKey,
 } from "../ui/icons";
-import { NewPickleSheet } from "./lazy-screens";
+import { InboxAddSheet, NewPickleSheet } from "./lazy-screens";
+import type { CaptureKit } from "../room/composer/capture-kit";
 import { PushPromptCard } from "./PushPromptCard";
 import { AlarmStrip } from "./AlarmStrip";
 import { LAZY_FAILURE_NOTICE_MS, lazyFailureIsNewBuild, lazyLoadFailure } from "../ui/lazy";
@@ -47,6 +49,8 @@ export function RoomListScreen({
   selectedRoomId,
   sidebar = false,
   openNewPickle = false,
+  openInbox = false,
+  captureKit,
 }: {
   store: AppStore;
   platform: PlatformFacts;
@@ -57,6 +61,14 @@ export function RoomListScreen({
   sidebar?: boolean;
   /** `/?new=pickle`, the Home Screen shortcut: the New Pickle sheet opens over the list. */
   openNewPickle?: boolean;
+  /** `/?new=inbox`, the Home Screen shortcut and the share screen's Inbox: the quick capture sheet opens over the list. */
+  openInbox?: boolean;
+  /**
+   * The composer's pieces the quick capture sheet uses (room/composer/capture-kit.ts), passed from the app shell: imported here,
+   * a module the share screen's chunk also imports, they would leave the first load's entry file for worse-compressing chunks.
+   * Without it the sheet is not offered.
+   */
+  captureKit?: CaptureKit;
 }): JSX.Element {
   const archiveOpen = useSignal(false);
   const sheetOpen = useSignal(false);
@@ -75,12 +87,28 @@ export function RoomListScreen({
     const timer = setTimeout(() => setSheetFailed(false), LAZY_FAILURE_NOTICE_MS);
     return () => clearTimeout(timer);
   }, [sheetFailed]);
+  // Quick capture (screens/InboxAddSheet.tsx), offered only by a gateway that takes `inbox.add`. What the share screen
+  // handed over is taken once, when the sheet opens, and kept for that sheet.
+  const captureOpen = useSignal(false);
+  const capturePrefill = useRef<AppStore["pendingCapture"]>(undefined);
+  const openCapture = (): void => {
+    capturePrefill.current = takeCapture(store);
+    captureOpen.value = true;
+  };
   useEffect(() => {
-    if (!openNewPickle) return;
+    if (!openNewPickle && !openInbox) return;
     // The list's own address first, so a reload or the back after closing the sheet does not open it again.
     navigate({ name: "rooms" }, { replace: true });
-    sheetOpen.value = true;
-  }, [openNewPickle]);
+    if (openNewPickle) sheetOpen.value = true;
+    else openCapture();
+  }, [openNewPickle, openInbox]);
+  const canCapture = captureKit !== undefined && store.features.value.has("inbox.add");
+  const [captured, setCaptured] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!captured) return;
+    const timer = setTimeout(() => setCaptured(undefined), CAPTURED_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [captured]);
   // Relative times ("3분 전") go stale while the list sits open; one tick a minute keeps them honest.
   const now = useSignal(new Date());
   useEffect(() => {
@@ -122,6 +150,11 @@ export function RoomListScreen({
         <button class="icon-button" type="button" aria-label={t("remote.settings.title")} onClick={() => navigate({ name: "settings" })}>
           <GearIcon size={17} />
         </button>
+        {canCapture && (
+          <button class="icon-button capture-open" type="button" aria-label={t("remote.capture.open")} title={t("remote.capture.open")} onClick={openCapture}>
+            <TrayInIcon size={17} />
+          </button>
+        )}
         <button class="list-new" type="button" onClick={() => (sheetOpen.value = true)}>
           <PlusIcon size={12} />
           <span>{t("remote.roomList.newPickle")}</span>
@@ -134,6 +167,11 @@ export function RoomListScreen({
         {sheetFailed && (
           <div class="notice error" role="alert">
             <span class="notice-text">{t(lazyFailureIsNewBuild() ? "remote.lazy.sheetUpdated" : "remote.lazy.sheetFailed")}</span>
+          </div>
+        )}
+        {captured && (
+          <div class="notice info" role="status">
+            <span class="notice-text">{captured}</span>
           </div>
         )}
         <AlarmStrip store={store} />
@@ -211,6 +249,16 @@ export function RoomListScreen({
         </div>
       </div>
 
+      {captureOpen.value && canCapture && captureKit && (
+        <InboxAddSheet
+          store={store}
+          prefill={capturePrefill.current}
+          onAdded={setCaptured}
+          kit={captureKit}
+          onClose={() => (captureOpen.value = false)}
+          onLoadFailed={() => (captureOpen.value = false)}
+        />
+      )}
       {sheetOpen.value && <NewPickleSheet store={store} onClose={() => (sheetOpen.value = false)} onLoadFailed={() => (sheetOpen.value = false)} />}
     </div>
   );
@@ -457,6 +505,16 @@ function ScheduleClockMark(): JSX.Element {
 }
 
 const NONE_COLLAPSED: ReadonlySet<string> = new Set();
+
+/** How long "Added to your inbox" stays above the list. */
+const CAPTURED_NOTICE_MS = 5_000;
+
+/** The share screen's prefill goes to the first sheet that opens, once. */
+function takeCapture(store: AppStore): AppStore["pendingCapture"] {
+  const prefill = store.pendingCapture;
+  store.pendingCapture = undefined;
+  return prefill;
+}
 
 /**
  * Search over the list the phone holds, and the chip that keeps only rooms waiting for an answer. Both hide rows and never

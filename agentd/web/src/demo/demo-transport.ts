@@ -75,6 +75,10 @@ export interface DemoControl {
   settleSends(ok: boolean): void;
   /** Sends (`session.send`, `main.send`) the phone made so far: a share fills a composer and must not add one. */
   sendsMade(): number;
+  /** The `inbox.add` commands the phone sent so far (quick capture), as sent. */
+  inboxAdds(): RemoteCommand[];
+  /** The next `inbox.add` is refused with this Host reason (`inboxRateLimited`, `inboxFull`), as the gateway relays it. */
+  refuseNextInboxAdd(reason: string): void;
 }
 
 /** The Pickle the `attention` scenario turns to "waiting for your answer". */
@@ -103,6 +107,8 @@ export class DemoTransport implements Transport {
   private snapshotsHeld = false;
   private readonly heldSnapshots = new Set<string>();
   private sendsHeld = false;
+  private readonly inboxAdded: RemoteCommand[] = [];
+  private inboxRefusal: string | undefined;
   private readonly heldSends: Array<{ commandId: string; command: RemoteCommand }> = [];
 
   readonly control: DemoControl = {
@@ -128,6 +134,10 @@ export class DemoTransport implements Transport {
       this.sendsHeld = true;
     },
     sendsMade: () => this.sendCount,
+    inboxAdds: () => structuredClone(this.inboxAdded),
+    refuseNextInboxAdd: (reason) => {
+      this.inboxRefusal = reason;
+    },
     settleSends: (ok) => {
       this.sendsHeld = false;
       for (const { commandId, command } of this.heldSends.splice(0)) {
@@ -169,7 +179,7 @@ export class DemoTransport implements Transport {
         // Any key will do: the demo never subscribes, it only lets the screens treat push as set up.
         vapidPublicKey: this.options.pushConfigured ? "BDemoKeyForScreenshotsOnly" : undefined,
         // `oldGateway`: a gateway from before the tool history, which the room then leaves closed (the count grid stays).
-        features: this.options.oldGateway ? ["main.new", "alarms", "push.mute", "diagnostics"] : ["main.new", "alarms", "push.mute", "diagnostics", "toolHistory"],
+        features: this.options.oldGateway ? ["main.new", "alarms", "push.mute", "diagnostics"] : ["main.new", "alarms", "push.mute", "diagnostics", "toolHistory", "inbox.add"],
       });
       this.emit({ type: "rooms", rooms: this.rooms, groups: demoGroups, folders: this.folders });
       this.emit({ type: "alarms", alarms: this.alarms });
@@ -458,6 +468,18 @@ export class DemoTransport implements Transport {
           this.patchRoom(command.sessionId, { status: "cancelled", preview: "사용자가 중지했어요" });
         }
         this.ok(commandId);
+        return;
+      }
+      case "inbox.add": {
+        // The Mac's inbox takes it; the demo only remembers what the phone sent (no room changes, no turn).
+        const reason = this.inboxRefusal;
+        this.inboxRefusal = undefined;
+        if (reason) {
+          this.emit({ type: "command.result", commandId, ok: false, error: { code: reason === "inboxRateLimited" ? "rateLimited" : "rejected", message: "demo", reason } });
+          return;
+        }
+        this.inboxAdded.push(command);
+        this.emit({ type: "command.result", commandId, ok: true, data: { itemId: `inbox-demo-${this.inboxAdded.length}`, ...(command.deliverAt ? { deliverAt: command.deliverAt } : {}) } });
         return;
       }
       case "session.markRead":

@@ -1045,6 +1045,12 @@ async function main() {
     expect("unverified share: long names whole, controls marked, Continue still on screen", long.cut === 0 && long.longName && long.marked && long.buttonVisible, long);
     await run(`document.querySelector(".share-continue").click()`);
     await sleep(300);
+    const pickerPreview = await run(`document.querySelector(".share-preview")?.textContent ?? null`);
+    expect(
+      "unverified share: the room picker's preview has no direction controls and no marks",
+      pickerPreview !== null && pickerPreview.includes("knil-ruoy") && !/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/.test(pickerPreview) && !pickerPreview.includes("⟨U+"),
+      pickerPreview?.slice(0, 80),
+    );
     await run(`document.querySelector(".share-room[data-room-id=main]").click()`);
     await sleep(900);
     const longPlaced = await run(`document.querySelector(".composer-editor")?.value ?? ""`);

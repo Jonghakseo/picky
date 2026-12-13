@@ -21,7 +21,7 @@ import { navigate } from "../app/navigation";
 import { quickSwitchRooms } from "../app/room-filter";
 import type { Route } from "../app/router";
 import type { AppStore } from "../app/store";
-import { deleteShare, loadShare, pruneShares, sharedDraft, sharedTextWithoutBidiControls, showingBidiControls, type SharedItem } from "../share-target";
+import { deleteShare, loadShare, pruneShares, sharedDraft, sharedTextWithoutBidiControls, showingBidiControls, withoutBidiControls, type SharedItem } from "../share-target";
 import { DocumentIcon, SearchIcon, Spinner, TrayInIcon } from "../ui/icons";
 import { capturePrefill, loadCaptureDraft } from "../app/quick-capture";
 import "./capture-strings";
@@ -205,7 +205,8 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
         )}
         {state.kind === "ready" && (!unverified || confirmed) && !overDraft && (
           <>
-            <SharedPreview item={state.item} files={state.files} locale={store.locale} />
+            {/* After Continue, what goes into the composer: an unverified share without its direction controls. */}
+            <SharedPreview item={unverified ? sharedTextWithoutBidiControls(state.item) : state.item} files={state.files} locale={store.locale} stripControls={unverified} />
             {!paired ? (
               <div class="notice info share-reason" role="status">
                 <span class="notice-text">
@@ -315,9 +316,9 @@ function ShareNotice({ title, body }: { title: string; body: string }): JSX.Elem
 /**
  * What will land in the composer: the text as it will read there, and the files with their names and sizes. `full` shows
  * the whole text and whole file names instead of their first part, with direction controls as visible marks, for a share
- * the person is asked about.
+ * the person is asked about; `stripControls` draws its file names without them after Continue, as its text already is.
  */
-function SharedPreview({ item, files, locale, full = false }: { item: SharedItem; files: File[]; locale: "ko" | "en"; full?: boolean }): JSX.Element {
+function SharedPreview({ item, files, locale, full = false, stripControls = false }: { item: SharedItem; files: File[]; locale: "ko" | "en"; full?: boolean; stripControls?: boolean }): JSX.Element {
   const draft = sharedDraft("", item);
   const text = full ? showingBidiControls(draft) : draft;
   const [thumbs] = useState(() => files.map((file) => (file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined)));
@@ -330,7 +331,7 @@ function SharedPreview({ item, files, locale, full = false }: { item: SharedItem
           {files.map((file, index) => (
             <li class="attachment-chip share-file" key={`${file.name}-${index}`}>
               <span class="attachment-thumb">{thumbs[index] ? <img src={thumbs[index]} alt="" decoding="async" /> : <DocumentIcon size={16} />}</span>
-              <span class="attachment-name">{full ? showingBidiControls(file.name) : file.name}</span>
+              <span class="attachment-name">{full ? showingBidiControls(file.name) : stripControls ? withoutBidiControls(file.name) : file.name}</span>
               <span class="attachment-size">{formatBytes(file.size, locale)}</span>
             </li>
           ))}

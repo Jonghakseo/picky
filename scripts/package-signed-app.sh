@@ -489,7 +489,7 @@ fi
 if [[ -d "${ROOT_DIR}/pi-skills" ]]; then
   rm -rf "${PACKAGED_APP}/Contents/Resources/pi-skills"
   mkdir -p "${PACKAGED_APP}/Contents/Resources"
-  /bin/cp -Rc "${ROOT_DIR}/pi-skills" "${PACKAGED_APP}/Contents/Resources/pi-skills"
+  "${ROOT_DIR}/scripts/bundle-skills.sh" "${PACKAGED_APP}/Contents/Resources/pi-skills"
 fi
 
 # Ship third-party notices (and Picky's own license) with the app. Redistributing

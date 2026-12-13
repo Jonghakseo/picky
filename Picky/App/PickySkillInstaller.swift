@@ -12,9 +12,20 @@
 import CryptoKit
 import Foundation
 
+/// Optional file skills installed independently from the app bundle.
+enum PickyFileSkill: String, CaseIterable {
+    case pdf = "picky-pdf"
+    case spreadsheets = "picky-spreadsheets"
+    case presentations = "picky-presentations"
+    case documents = "picky-documents"
+    case templateCreator = "picky-template-creator"
+    case visualize = "picky-visualize"
+}
+
 enum PickySkillInstaller {
     /// The bundled skills Picky can install into the user's Pi skill catalog.
     static let bundledSkills: [String] = ["picky-cli", "picky-device", "picky-chrome", "picky-ui-customise"]
+        + PickyFileSkill.allCases.map(\.rawValue)
 
     /// The skills that come with subagents. They are installed without being asked and are not catalog cards: the
     /// subagent feature owns them, and `status`, `install`, and `uninstall` work on any bundled skill by name.

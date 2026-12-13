@@ -24090,6 +24090,198 @@
         }
       }
     },
+    "hub.plugins.useCase.picky-pdf.1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare these quotes and cite the page for each price."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "견적서를 비교하고 금액마다 근거가 있는 쪽을 적어 줘."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.picky-pdf.2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save pages 2–4 of the report as a separate PDF."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보고서 2~4쪽만 PDF로 따로 저장해 줘."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.picky-spreadsheets.1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combine these CSV files and chart monthly sales."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 CSV 파일들을 합치고 월별 매출 차트를 만들어 줘."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.picky-spreadsheets.2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the totals in this expense sheet."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 정산표에서 합계가 맞는지 확인해 줘."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.picky-presentations.1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn these meeting notes into five slides for the team."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 회의 내용을 팀에 공유할 슬라이드 다섯 장으로 만들어 줘."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.picky-presentations.2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update the dates in this deck and check for overlapping text."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 발표 자료에서 날짜를 바꾸고 글자가 겹치는 곳을 찾아 줘."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.picky-documents.1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revise the introduction with tracked changes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 내용이 보이게 서론을 다듬어 줘."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.picky-documents.2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a comment where the delivery dates disagree."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "납품일이 서로 다른 곳에 메모를 달아 줘."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.picky-template-creator.1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save this slide deck as my team meeting template."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 발표 자료를 팀 회의 양식으로 저장해 줘."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.picky-template-creator.2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a reusable template from this weekly report."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 주간 보고서 양식을 다음에도 쓸 수 있게 만들어 줘."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.picky-visualize.1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show how profit changes with the unit price and quantity."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단가와 수량을 바꾸면 이익이 어떻게 달라지는지 보여 줘."
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.picky-visualize.2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a chart I can sort by sales or by store."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "매출이나 매장 이름순으로 정렬할 수 있는 차트를 만들어 줘."
+          }
+        }
+      }
+    },
     "hub.plugins.useCase.pickyUICustomise.1": {
       "localizations": {
         "en": {
@@ -56162,6 +56354,246 @@
           "stringUnit": {
             "state": "translated",
             "value": "Picky Chrome 스킬"
+          }
+        }
+      }
+    },
+    "status.extensions.picky-pdf.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF tools"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 도구"
+          }
+        }
+      }
+    },
+    "status.extensions.picky-pdf.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extract text and tables by page, combine files, or save selected pages as a new PDF."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "쪽별로 글과 표를 추출하고, 여러 PDF를 합치거나 필요한 쪽만 새 파일로 저장해요."
+          }
+        }
+      }
+    },
+    "status.extensions.picky-spreadsheets.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel and CSV"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "엑셀과 CSV"
+          }
+        }
+      }
+    },
+    "status.extensions.picky-spreadsheets.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn CSV data into an editable Excel workbook with formulas and charts. Check totals and flag formula errors."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSV를 수식과 차트가 담긴 엑셀 파일로 만들고 합계와 수식 오류를 확인해요."
+          }
+        }
+      }
+    },
+    "status.extensions.picky-presentations.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PowerPoint slides"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파워포인트 발표 자료"
+          }
+        }
+      }
+    },
+    "status.extensions.picky-presentations.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create editable slides from notes or update an existing presentation and check its layout."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모로 편집 가능한 발표 자료를 만들고, 기존 PPTX를 수정한 뒤 배치를 점검해요."
+          }
+        }
+      }
+    },
+    "status.extensions.picky-documents.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Word documents"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워드 문서"
+          }
+        }
+      }
+    },
+    "status.extensions.picky-documents.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create DOCX files, revise text with tracked changes, and leave comments for review."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DOCX 문서를 만들고, 수정한 부분에 변경 내용과 검토 의견을 남겨요."
+          }
+        }
+      }
+    },
+    "status.extensions.picky-template-creator.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reusable templates"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내 문서 양식"
+          }
+        }
+      }
+    },
+    "status.extensions.picky-template-creator.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the layout of a Word, Excel, PowerPoint, or Markdown file as a personal skill for future reports."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "워드, 엑셀, 파워포인트, Markdown 파일의 양식을 개인 스킬로 저장해 다음에도 사용해요."
+          }
+        }
+      }
+    },
+    "status.extensions.picky-visualize.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interactive charts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인터랙티브 차트"
+          }
+        }
+      }
+    },
+    "status.extensions.picky-visualize.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare values and try different scenarios in an HTML file you open in your Mac browser."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 브라우저에서 여는 HTML 파일로 수치를 비교하고 조건을 바꿔 가며 결과를 확인해요."
+          }
+        }
+      }
+    },
+    "status.extensions.office.setup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires Python 3.11 or later. On first use, the skill downloads its libraries from PyPI into a separate environment on this Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Python 3.11 이상이 필요해요. 처음 사용할 때 PyPI에서 필요한 라이브러리를 내려받아 이 Mac의 스킬별 환경에 설치해요."
+          }
+        }
+      }
+    },
+    "status.extensions.picky-template-creator.setup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires Python 3.11 or later. Review the template before saving. A copy stays in your Pi skills folder on this Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Python 3.11 이상이 필요해요. 저장할 양식의 내용을 먼저 확인하세요. 이 Mac의 Pi 스킬 폴더에 사본이 남아요."
+          }
+        }
+      }
+    },
+    "status.extensions.picky-visualize.setup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires Python 3.11 or later. Open the HTML file on your Mac to use the controls. The file includes the chart data."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Python 3.11 이상이 필요해요. Mac에서 HTML 파일을 열면 값을 바꿀 수 있어요. 파일에 차트 데이터가 함께 저장돼요."
           }
         }
       }

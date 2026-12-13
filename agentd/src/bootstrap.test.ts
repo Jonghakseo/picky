@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
@@ -291,6 +291,33 @@ describe("composeAgentdServices", () => {
     expect(piSdkRuntimeOptions[0]?.asyncProvidersQualified).toBe(true);
     expect(piSdkRuntimeOptions[1]?.asyncProviderPaths).toBeUndefined();
     expect(result.mainRuntime).toBeDefined();
+  });
+
+  it("lets only Pickles report existing output files within their allowed folders", async () => {
+    piSdkRuntimeOptions.length = 0;
+    const root = tmpAppSupportDir();
+    const cwd = join(root, "project");
+    mkdirSync(cwd);
+    composeAgentdServices(baseConfig({ useMockRuntime: false }), { stabilizeCwd: () => ({ ok: true, cwd }) });
+    const [pickles, main] = piSdkRuntimeOptions;
+    expect(main?.customTools?.some((tool) => tool.name === "report_artifact")).toBe(false);
+    const tool = pickles?.customTools?.find((item) => item.name === "report_artifact");
+    expect(tool).toBeDefined();
+    const report = (path: string) => tool!.execute("report", { path }, undefined, undefined, { cwd } as never);
+
+    writeFileSync(join(cwd, "report.md"), "For the user");
+    await expect(report("report.md")).resolves.toMatchObject({ details: { reportedArtifactPath: join(cwd, "report.md") } });
+    for (const file of ["draft.ts", ".hidden.md", "temporary.pdf"]) writeFileSync(join(cwd, file), "Scratch");
+    mkdirSync(join(cwd, "folder.md"));
+    writeFileSync(join(root, "outside.md"), "Outside");
+    symlinkSync(join(root, "outside.md"), join(cwd, "file-link.md"));
+    symlinkSync(root, join(cwd, "folder-link"));
+    symlinkSync(cwd, join(cwd, "internal-link"));
+    mkdirSync(join(cwd, ".private"));
+    writeFileSync(join(cwd, ".private", "secret.md"), "Private");
+    for (const path of ["internal-link/report.md", ".private/secret.md", "draft.ts", ".hidden.md", "temporary.pdf", "folder.md", "missing.md", "../outside.md", "file-link.md", "folder-link/outside.md"]) {
+      await expect(report(path), path).rejects.toThrow("regular file");
+    }
   });
 
   it("gives the Vault tools to the main agent and to Pickles, a child's Pickle included, and has each ask the Host in its own name", async () => {

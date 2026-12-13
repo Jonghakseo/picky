@@ -313,6 +313,9 @@ export class MainTaskService {
     this.writeDecisionContext(decision, input.branch, context);
     this.decisions.set(decision.id, decision);
     this.persistDecisions();
+    // The tool opens its form right after this returns. Sending the decision now, not after the
+    // coalescing delay, lets a client that draws the decision's card see it before that form.
+    this.flushChange();
     this.deps.log("delegation decision pending", { decisionId: decision.id, fromTask: input.fromTaskId !== undefined });
     return structuredClone(decision);
   }
@@ -632,6 +635,14 @@ export class MainTaskService {
       this.emitChange();
     }, 100);
     this.changeTimer.unref?.();
+  }
+
+  /** Sends a scheduled change now. */
+  private flushChange(): void {
+    if (!this.changeTimer) return;
+    clearTimeout(this.changeTimer);
+    this.changeTimer = undefined;
+    this.emitChange();
   }
 
   private emitChange(): void {

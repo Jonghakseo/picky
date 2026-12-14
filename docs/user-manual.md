@@ -390,7 +390,7 @@ Import directly from a Chrome profile on this Mac, or from a password CSV export
 
 Import is a copy, not a sync. Import again to pick up Chrome changes; this can also overwrite a password you changed in Picky. Removing a Vault item does not remove the Chrome password. HTTP sites and IP-address logins are skipped. A CSV contains readable passwords, so the review offers to move the file to the Trash after importing (on by default); empty the Trash too.
 
-The CLI also provides `picky vault-list`, `picky vault-set`, `picky vault-remove`, and `picky vault-add` (which reads a new value from standard input). Run each with `--help` for its options. `picky vault-set <item> --note "<text>"` writes an item's purpose (`""` removes it). Existing values and OTP setup are managed in Hub, not read back through the CLI.
+The CLI also provides `picky vault-list`, `picky vault-set`, `picky vault-remove`, and `picky vault-add` (which reads a new value from standard input). Run each with `--help` for its options. `picky vault-set <item> --note "<text>"` writes an item's purpose (`""` removes it), and `--host`, `--add-host`, `--remove-host`, or `--any-host` change where it may be used. Existing values and OTP setup are managed in Hub, not read back through the CLI.
 
 ## 3. Global shortcuts
 

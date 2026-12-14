@@ -255,15 +255,28 @@ export const VaultItemPatchSchema = z.object({
 });
 export type VaultItemPatch = z.infer<typeof VaultItemPatchSchema>;
 
+const hostListSchema = z.array(hostSchema).max(VAULT_LIMITS.hostsMax).transform(uniqueStrings);
+
 /**
  * The fields one change may set on many items at once (docs/vault-implementation.md 12): whether agents may use them, who may, and what
- * happens before a use. A name, a target, and the one-time code settings belong to one item and are not here. The note is here for
- * `picky vault-set`, which has this one change to send; the app's bulk edit never sets it. At least one field is given.
+ * happens before a use. A name, the rest of a target, and the one-time code settings belong to one item and are not here. The note and
+ * the hosts are here for `picky vault-set`, which has this one change to send; the app's bulk edit never sets them. At least one field
+ * is given.
+ *
+ * The hosts (13) change `target.hosts` of each item: `hosts` replaces the list (empty: a token tied to no destination, 14), or
+ * `removeHosts` then `addHosts` change it. A login keeps at least one site with a domain; the Host refuses the change otherwise.
  */
 export const VaultItemsPatchSchema = VaultItemPatchSchema
   .pick({ enabled: true, subject: true, approval: true, notifySeconds: true, askTimeoutSeconds: true, note: true })
+  .extend({
+    hosts: hostListSchema.optional(),
+    addHosts: hostListSchema.pipe(z.array(z.string()).min(1)).optional(),
+    removeHosts: hostListSchema.pipe(z.array(z.string()).min(1)).optional(),
+  })
   .strict()
-  .refine((patch) => Object.values(patch).some((value) => value !== undefined), "Give at least one field to change.");
+  .refine((patch) => Object.values(patch).some((value) => value !== undefined), "Give at least one field to change.")
+  .refine((patch) => patch.hosts === undefined || (patch.addHosts === undefined && patch.removeHosts === undefined), "Replace the hosts, or add and remove some, not both.")
+  .refine((patch) => !(patch.addHosts ?? []).some((host) => (patch.removeHosts ?? []).includes(host)), "A host cannot be both added and removed.");
 export type VaultItemsPatch = z.infer<typeof VaultItemsPatchSchema>;
 
 /** A new item as the Host stores it: direct additions are on, usable by both, and told to the user with a short wait to cancel (notify). */

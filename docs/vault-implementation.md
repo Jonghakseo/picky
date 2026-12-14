@@ -589,7 +589,7 @@ VaultItem {
 
 ### 13.1 정한 것과 이유
 
-- **할 수 있는 것은 목록 조회, 사용 설정(켬/끔, 쓸 수 있는 쪽, 쓰기 전에), 삭제, 추가다.** 삭제와 추가는 사용자가 같은 날 이어서 요청해 넣었다(추가는 13.3). 있는 항목의 이름·대상·값 바꾸기, OTP(등록과 그 승인 설정), 사용 기록은 CLI에 없다. 저장된 값을 내주는 명령은 없다. 값은 앱의 Keychain에만 있고 Host도 갖지 않으므로 CLI가 값을 내보낼 길은 처음부터 없다.
+- **할 수 있는 것은 목록 조회, 사용 설정(켬/끔, 쓸 수 있는 쪽, 쓰기 전에), 삭제, 추가다.** 삭제와 추가는 사용자가 같은 날 이어서 요청해 넣었다(추가는 13.3). 사용 설정에는 쓰는 곳(토큰의 호스트, 로그인의 사이트)도 든다(`--host`, `--add-host`, `--remove-host`, `--any-host`. 로그인은 사이트가 하나 이상 남아야 한다). 있는 항목의 이름·값 바꾸기, 토큰의 헤더·메서드·경로, OTP(등록과 그 승인 설정), 사용 기록은 CLI에 없다. 저장된 값을 내주는 명령은 없다. 값은 앱의 Keychain에만 있고 Host도 갖지 않으므로 CLI가 값을 내보낼 길은 처음부터 없다.
 - **에이전트가 승인을 스스로 풀 수 있다. 알고 받아들였다.** `picky vault-set <항목> --before direct`는 묻지 않고 쓰게 만든다. 피클의 bash도 같은 CLI를 부를 수 있다. 3절에 적은 대로 같은 토큰으로 프레임을 직접 보내는 길이 이미 있었고, CLI는 그 길을 쉽게 만든다. 사용자 원칙(편의가 평문 노출 가능성보다 먼저)에 따라 승인 절차를 덧붙이지 않았다. 막는 장치는 두 가지뿐이다. 메인 에이전트의 상시 규칙이 "사용자가 요청할 때만, 자기 사용의 승인·대기·거절을 넘기려고는 절대 쓰지 않는다"고 적고(`picky-runtime-contract.ts`), Task 워커 안에서는 `picky vault-*`가 거절된다(`task-worker-cli-policy.ts`의 허용 목록에 없다). 둘 다 약속이지 벽이 아니다.
 - **CLI는 등록하지 않고 한 번 연결한다**(`picky inbox-*`와 같다). `vault`를 등록하면 화면(데스크톱 클라이언트)으로 붙어서, 앱이 꺼져 있는데도 "알리고 N초 뒤 사용"이 보여 줄 화면이 있다고 판단하게 된다. 그래서 Host가 등록 없이 받는 명령을 `listVaultItems`, `updateVaultItems`, `removeVaultItems`, `createVaultItemWithValue` 넷으로 정했다(`VAULT_OPEN_COMMAND_TYPES`). 나머지 관리 명령은 전처럼 `vaultNotRegistered`다.
 - **이름으로 가리킨다.** 인자는 항목의 이름이나 id다. 이름은 Host가 겹침을 보는 키(NFC, 앞뒤 공백 제거, 소문자)로 견준다. 하나라도 못 찾으면 아무것도 바꾸지 않고 끝낸다(종료 코드 1).
@@ -602,7 +602,8 @@ VaultItem {
 ```text
 picky vault-list [--on|--off] [--search <text>] [--json]
 picky vault-set <이름 또는 id>... [--on|--off] [--for main|pickle|both]
-                [--before direct|notify|ask] [--seconds <n>] [--deny-after <30s|5m>] [--json]
+                [--before direct|notify|ask] [--seconds <n>] [--deny-after <30s|5m>]
+                [--host <호스트>...|--any-host] [--add-host <호스트>...] [--remove-host <호스트>...] [--json]
 picky vault-remove <이름 또는 id>... [--yes] [--json]
 ```
 

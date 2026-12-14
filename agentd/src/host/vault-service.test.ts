@@ -1417,3 +1417,48 @@ describe("stopping", () => {
     expect(clock.pending).toBe(0);
   });
 });
+
+describe("changing the hosts of items (13, picky vault-set)", () => {
+  const login = (n: number, hosts: string[]): VaultItemDraft => ({ id: `login-${n}`, name: `Login ${n}`, kind: "login", target: { hosts, username: "me" } });
+
+  it("ties a token to no destination: it then goes to any host and into a command, keeping its header, and the remembered answer is taken back", async () => {
+    service.createItem(draft({ target: { hosts: ["sentry.io"], header: "X-Key", prefix: "", methods: ["GET"] } }));
+    await service.resolve(PICKLE, needsApproval(await begin()).ticketId, "session");
+    expect(screen.latest.grants).toHaveLength(1);
+    expect(await refusal(service.begin(PICKLE, pickle, { route: "command", item: "Sentry API", env: "SENTRY_TOKEN", command: "sentry-cli info", callId: "c-1" }))).toBe("vaultTargetNotAllowed");
+
+    expect(service.updateItems(["item-1"], { hosts: [] })).toEqual(["item-1"]);
+    expect(store.get("item-1")?.target).toEqual({ hosts: [], header: "X-Key", prefix: "", methods: ["GET"] });
+    expect(screen.latest.grants).toEqual([]);
+
+    service.updateItem("item-1", { approval: "direct" });
+    await expect(begin(PICKLE, { url: "https://api.other.example/v1" })).resolves.toMatchObject({ status: "done" });
+    expect(fetchCalls.at(-1)?.headers.get("x-key")).toBe(SECRET);
+    await expect(service.begin(PICKLE, pickle, { route: "command", item: "Sentry API", env: "SENTRY_TOKEN", command: "sentry-cli info", callId: "c-2" })).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("replaces the hosts, or removes and then adds some, on each item; a token tied to a host is again refused elsewhere", async () => {
+    service.createItem(draft({ approval: "direct", target: { hosts: [], header: "Authorization", prefix: "Bearer " } }));
+    service.createItem(login(2, ["a.example.com", "b.example.com"]));
+
+    expect(service.updateItems(["item-1"], { hosts: ["api.anthropic.com"] })).toEqual(["item-1"]);
+    expect(await refusal(begin(PICKLE, { url: "https://api.other.example/v1" }))).toBe("vaultTargetNotAllowed");
+
+    expect(service.updateItems(["item-1", "login-2"], { removeHosts: ["a.example.com", "api.anthropic.com"], addHosts: ["c.example.com"] })).toEqual(["item-1", "login-2"]);
+    expect(store.get("item-1")?.target.hosts).toEqual(["c.example.com"]);
+    expect(store.get("login-2")?.target).toEqual({ hosts: ["b.example.com", "c.example.com"], username: "me" });
+  });
+
+  it("keeps a login's sites: refuses one left without a site, a site without a domain, or more than ten hosts, and then changes none of the items", () => {
+    service.createItem(draft({ target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " } }));
+    service.createItem(login(2, ["a.example.com"]));
+    const before = screen.snapshots.length;
+
+    for (const patch of [{ hosts: [] }, { removeHosts: ["a.example.com"] }, { addHosts: ["localhost"] }, { addHosts: Array.from({ length: 10 }, (_, n) => `h${n}.example.com`) }]) {
+      expect(() => service.updateItems(["item-1", "login-2"], patch), JSON.stringify(patch)).toThrowError(expect.objectContaining({ code: "vaultInvalid" }));
+    }
+    expect(store.get("item-1")?.target.hosts).toEqual(["sentry.io"]);
+    expect(store.get("login-2")?.target.hosts).toEqual(["a.example.com"]);
+    expect(screen.snapshots).toHaveLength(before);
+  });
+});

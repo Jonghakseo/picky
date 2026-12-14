@@ -89,6 +89,9 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("`picky vault-list --from-main`");
     expect(contract).toContain("`picky vault-set <name-or-id>... --from-main`");
     expect(contract).toContain("never to get past an approval, a wait, or a refusal of your own use of an item");
+    // Where an item may be used changes through vault-set too, and widening it is said before it is done.
+    expect(contract).toContain("`--any-host` ties a token to no destination");
+    expect(contract).toContain("letting an item go to more places");
     expect(contract).toContain("`picky vault-remove <name-or-id>... --from-main`");
     expect(contract).toContain("Never pass `--yes` unless the user asked to remove those items");
     // Adding: the value goes to the CLI's standard input, never a command line. A new value comes from the clipboard,

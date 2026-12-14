@@ -59,6 +59,28 @@ describe("picky vault-set: the change it sends", () => {
   });
 });
 
+describe("picky vault-set: the hosts it changes", () => {
+  it("replaces the hosts with --host, ties a token to no destination with --any-host, and adds or removes some", () => {
+    expect(buildVaultSetPatch({ host: [" api.anthropic.com ", "api.example.com"] })).toEqual({ hosts: ["api.anthropic.com", "api.example.com"] });
+    expect(buildVaultSetPatch({ anyHost: true })).toEqual({ hosts: [] });
+    expect(buildVaultSetPatch({ addHost: ["b.example.com"], removeHost: ["a.example.com"], off: true })).toEqual({ addHosts: ["b.example.com"], removeHosts: ["a.example.com"], enabled: false });
+  });
+
+  it("refuses what is not a plain host, naming the option and the host, and what says two things at once", () => {
+    expect(() => buildVaultSetPatch({ host: ["https://api.example.com/v1"] })).toThrow("--host: https://api.example.com/v1 is not a plain host name");
+    expect(() => buildVaultSetPatch({ addHost: ["ok.example.com", "bad host"] })).toThrow("--add-host: bad host is not a plain host name");
+    const refused: Array<Parameters<typeof buildVaultSetPatch>[0]> = [
+      { host: ["a.example.com"], anyHost: true },
+      { host: ["a.example.com"], addHost: ["b.example.com"] },
+      { anyHost: true, removeHost: ["a.example.com"] },
+      { host: [" "] },
+      { addHost: ["a.example.com"], removeHost: ["A.example.com"] },
+      { host: Array.from({ length: 11 }, (_, n) => `h${n}.example.com`) },
+    ];
+    for (const options of refused) expect(() => buildVaultSetPatch(options), JSON.stringify(options)).toThrow(VaultCliInputError);
+  });
+});
+
 describe("picky vault-set: the items it names", () => {
   it("finds an item by its id or by its name whatever the case, each once and in the order named", () => {
     expect(resolveVaultItems(items, ["sentry api", "id-github", " GITHUB ", "Sentry API"])).toEqual({ found: [sentry, github], unknown: [] });

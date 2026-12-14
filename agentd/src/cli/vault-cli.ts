@@ -16,6 +16,13 @@ export interface VaultSetOptions {
   denyAfter?: string;
   /** When to use the item, for agents to read. Empty removes it. */
   note?: string;
+  /** `vault-set`: the item's new hosts, replacing what it had. `vault-add`: the new item's hosts. */
+  host?: string[];
+  /** `vault-set` only: hosts added to, or removed from, what each item has. */
+  addHost?: string[];
+  removeHost?: string[];
+  /** `vault-set` only: a token tied to no destination (any host, and commands). */
+  anyHost?: boolean;
 }
 
 const SUBJECTS: Record<string, VaultItem["subject"]> = { main: "main", picky: "main", pickle: "pickle", pickles: "pickle", both: "both" };
@@ -56,6 +63,46 @@ function approvalPatch(options: VaultSetOptions): Pick<VaultItemsPatch, "approva
   }
 }
 
+const HOST_FLAGS: Record<string, string> = { hosts: "--host", addHosts: "--add-host", removeHosts: "--remove-host" };
+
+function trimmedHosts(values: readonly string[] | undefined): string[] | undefined {
+  return values?.map((host) => host.trim()).filter((host) => host.length > 0);
+}
+
+/** What `--host`, `--add-host`, `--remove-host`, and `--any-host` set (13): a new list, or what to take out and put in. */
+function hostsPatch(options: VaultSetOptions): Pick<VaultItemsPatch, "hosts" | "addHosts" | "removeHosts"> {
+  const replace = trimmedHosts(options.host);
+  const add = trimmedHosts(options.addHost);
+  const remove = trimmedHosts(options.removeHost);
+  const replacing = [replace !== undefined && "--host", options.anyHost && "--any-host"].filter(Boolean);
+  if (replacing.length > 1) throw new VaultCliInputError("Pass --host or --any-host, not both");
+  if (replacing.length === 1 && (add !== undefined || remove !== undefined)) {
+    throw new VaultCliInputError(`${replacing[0]} replaces the hosts: pass it without --add-host or --remove-host`);
+  }
+  if (replace !== undefined && replace.length === 0) throw new VaultCliInputError("--host takes the hosts to keep; for a token tied to no destination, pass --any-host");
+  if (add !== undefined && add.length === 0) throw new VaultCliInputError("--add-host takes at least one host");
+  if (remove !== undefined && remove.length === 0) throw new VaultCliInputError("--remove-host takes at least one host");
+  return {
+    ...(options.anyHost ? { hosts: [] } : {}),
+    ...(replace !== undefined ? { hosts: replace } : {}),
+    ...(add !== undefined ? { addHosts: add } : {}),
+    ...(remove !== undefined ? { removeHosts: remove } : {}),
+  };
+}
+
+/** The Host's refusal of a patch in the words of the options: a host names its option and itself. */
+function patchInputError(patch: VaultItemsPatch, issue: { path: PropertyKey[]; message: string } | undefined): VaultCliInputError {
+  const field = typeof issue?.path[0] === "string" ? issue.path[0] : undefined;
+  const flag = field !== undefined ? HOST_FLAGS[field] : undefined;
+  const index = issue?.path[1];
+  if (flag !== undefined && typeof index === "number") {
+    const host = (patch[field as "hosts" | "addHosts" | "removeHosts"] ?? [])[index];
+    return new VaultCliInputError(`${flag}: ${String(host)} is not a plain host name, such as api.example.com`);
+  }
+  if (flag !== undefined) return new VaultCliInputError(`${flag} takes at most ${VAULT_LIMITS.hostsMax} hosts`);
+  return new VaultCliInputError(issue?.message ?? "That change is not valid");
+}
+
 /**
  * The one change `picky vault-set` sends for every item it names (docs/vault-implementation.md 13): only what the options name.
  * `--before ask` without `--deny-after` waits for the answer without a limit and removes a limit the item had, as "Ask before use"
@@ -72,10 +119,11 @@ export function buildVaultSetPatch(options: VaultSetOptions): VaultItemsPatch {
     patch.subject = subject;
   }
   if (options.note !== undefined) patch.note = options.note;
-  if (Object.keys(patch).length === 0) throw new VaultCliInputError("Pass what to change: --on, --off, --for, --before, or --note");
-  // The Host's own check, here, so a note that is too long is reported before anything is sent.
+  Object.assign(patch, hostsPatch(options));
+  if (Object.keys(patch).length === 0) throw new VaultCliInputError("Pass what to change: --on, --off, --for, --before, --note, or the hosts (--host, --add-host, --remove-host, --any-host)");
+  // The Host's own check, here, so a note that is too long or a host that is not one is reported before anything is sent.
   const checked = VaultItemsPatchSchema.safeParse(patch);
-  if (!checked.success) throw new VaultCliInputError(checked.error.issues[0]?.message ?? "That change is not valid");
+  if (!checked.success) throw patchInputError(patch, checked.error.issues[0]);
   return patch;
 }
 
@@ -316,7 +364,7 @@ An item with a note on when to use it ends with note: and the text.
 function registerSet(program: Command, { deps, send, input, listItems, print }: VaultCommandContext): void {
   program
     .command("vault-set <item...>")
-    .description("Change the settings of Vault items: turn them on or off, choose who may use them, what happens before a use, and the note on when to use one. <item> is a name or an id from vault-list.")
+    .description("Change the settings of Vault items: turn them on or off, choose who may use them, what happens before a use, where they may be used (hosts or sites), and the note on when to use one. <item> is a name or an id from vault-list.")
     .option("--on", "Let agents use the items")
     .option("--off", "Stop agents from using the items")
     .option("--for <who>", "Who may use them: main (the main agent), pickle, or both")
@@ -324,21 +372,35 @@ function registerSet(program: Command, { deps, send, input, listItems, print }: 
     .option("--seconds <n>", `With --before notify: how long the notice waits, ${VAULT_LIMITS.notifySeconds.min} to ${VAULT_LIMITS.notifySeconds.max} seconds`)
     .option("--deny-after <duration>", `With --before ask: deny when no answer comes in time, ${VAULT_LIMITS.askTimeoutSeconds.min}s to ${VAULT_LIMITS.askTimeoutSeconds.max}s, such as 30s or 5m`)
     .option("--note <text>", `For one item: when to use it, up to ${VAULT_LIMITS.noteMax} characters. Agents read it at every turn. Pass "" to remove it`)
+    .option("--host <host...>", "Replace the hosts a token may be sent to, or a login's sites, with these")
+    .option("--add-host <host...>", "Add these hosts (a login's sites) to what each item has")
+    .option("--remove-host <host...>", "Remove these hosts (a login's sites) from what each item has")
+    .option("--any-host", "Tokens only: tie them to no destination, so agents may send them to any host and use them in commands")
     .option("--json", "Emit { schemaVersion: 1, updated, items } to stdout")
     .addHelpText("after", `
 Only what you name changes; every other setting of each item stays.
 --before ask without --deny-after waits without a limit and removes a limit
 the item had. --before notify without --seconds keeps each item's own number.
-A login's one-time code keeps its own setting. Changing an item's value,
-name, or sites, and one-time codes, are on the Vault page of Picky's Hub.
+A login's one-time code keeps its own setting. Changing an item's value or
+name, and one-time codes, are on the Vault page of Picky's Hub.
 A note says what one item is for, so --note takes one item. It is not a
 secret: never put a token or a password in it.
+
+The hosts: --host replaces the list; --remove-host and --add-host change it
+(removing first). A token whose last host is removed, or that gets
+--any-host, is tied to no destination: any host, and commands. A login keeps
+at least one site; each site also covers its subdomains. A token's header,
+methods, and paths, and a login's user name, stay. Changing the hosts takes
+back every "until this Pickle ends" answer given for the item.
 
 Examples:
   $ picky vault-set GitHub "Linear API" --off
   $ picky vault-set GitHub --on --for main --before notify --seconds 10
   $ picky vault-set "AWS Console" --before ask --deny-after 30s
   $ picky vault-set ElevenLabs --note "Narration audio for videos"
+  $ picky vault-set "Claude API" --any-host
+  $ picky vault-set "Linear API" --host api.linear.app
+  $ picky vault-set GitHub --add-host github.example.com --remove-host old.example.com
 `)
     .action(async (references: string[], options: VaultSetOptions & { json?: boolean }) => {
       await deps.run(async () => {

@@ -183,6 +183,7 @@ final class PickyRemoteAccessController: ObservableObject {
     /// The address the reachability result (or the check under way) is for.
     private var reachabilityAddress: String?
     private var reachabilityTask: Task<Void, Never>?
+    @Published private(set) var isRecheckingAddress = false
     /// The last `releaseTailscaleServe`, for tests to wait on.
     private(set) var tailscaleServeRelease: Task<Void, Never>?
     private let appSupportRoot: URL
@@ -352,7 +353,7 @@ final class PickyRemoteAccessController: ObservableObject {
         settings = updated
         defer { reconcileQuickTunnel() }
         if previous.entrance == .tailscale, updated.entrance != .tailscale || (previous.enabled && !updated.enabled) {
-            releaseTailscaleServe(ports: [previous.port])
+            releaseTailscaleServe(port: previous.port)
         }
         // The switch turned on by any way (the row's own switch included) answers a pending `picky telegram-connect`
         // that only asked to turn it on. A request that brings another bot stays: the switch says nothing about the bot.
@@ -436,34 +437,40 @@ final class PickyRemoteAccessController: ObservableObject {
     /// Give the tunnel time to reconnect and discard any edge errors spanning sleep.
     func recheckAfterWake() {
         guard reachabilityTask != nil || quickTunnelReachability.isUnreachable else { return }
-        reachabilityTask?.cancel()
-        reachabilityAddress = nil
-        reconcileReachability()
+        reconcileReachability(recheck: true)
+    }
+
+    func recheckQuickTunnelAddress() {
+        guard isQuickTunnelUnreachable, reachabilityTask == nil else { return }
+        reconcileReachability(recheck: true)
     }
 
     /// Checks a temporary address once it is up and the gateway behind it runs, once per address. A gateway that stops
     /// mid-check leaves the address unchecked, to be checked when it runs again; a finished result stays with its address.
-    private func reconcileReachability() {
+    private func reconcileReachability(recheck: Bool = false) {
         guard let reachabilityCheck else { return }
         guard settings.usesQuickTunnel, let url = quickTunnelState.url, isRunning else {
             let unfinished = reachabilityTask != nil
             reachabilityTask?.cancel()
             reachabilityTask = nil
+            isRecheckingAddress = false
             if unfinished || quickTunnelState.url != reachabilityAddress || !settings.usesQuickTunnel {
                 reachabilityAddress = nil
                 quickTunnelReachability = .unchecked
             }
             return
         }
-        guard reachabilityAddress != url else { return }
+        guard recheck || reachabilityAddress != url else { return }
         reachabilityTask?.cancel()
+        isRecheckingAddress = reachabilityAddress == url && quickTunnelReachability.isUnreachable
         reachabilityAddress = url
-        quickTunnelReachability = .unchecked
+        if !isRecheckingAddress { quickTunnelReachability = .unchecked }
         reachabilityTask = Task { @MainActor [weak self] in
             let result = await reachabilityCheck.run(address: url)
             guard !Task.isCancelled, let self, self.reachabilityAddress == url else { return }
             self.reachabilityTask = nil
             self.quickTunnelReachability = result
+            self.isRecheckingAddress = false
         }
     }
 
@@ -552,8 +559,8 @@ final class PickyRemoteAccessController: ObservableObject {
             .store(in: &cancellables)
         if settings.needsGateway { startGateway() }
         reconcileQuickTunnel()
-        // A switch made before Picky turned its Serve off on its own (or while it could not) may have left one behind.
-        if settings.enabled, settings.entrance == .cloudflare { releaseTailscaleServe(ports: [settings.port]) }
+        // Only a recorded Serve can be cleaned up across launches. Never adopt a legacy/manual proxy.
+        if settings.enabled, settings.entrance == .cloudflare { releaseTailscaleServe(port: settings.port) }
     }
 
     /// The Host came back (or changed): when this launch fell back from a background Host to its own child Host, or the other
@@ -1058,6 +1065,7 @@ final class PickyRemoteAccessController: ObservableObject {
         do {
             let status = try await tailscale.status()
             guard tailscaleServeRevision == revision else { return }
+            if let receipt = serveOwnership.receipt, status.gatewayProxy != receipt { serveOwnership.forget() }
             tailscaleStatus = status
             tailscaleError = nil
         } catch {
@@ -1096,19 +1104,26 @@ final class PickyRemoteAccessController: ObservableObject {
         openURL(url)
     }
 
-    /// The phones no longer come through Tailscale: a Serve left pointing at the gateway would still let any device in the
-    /// tailnet in, past an entrance that now believes Cloudflare's `CF-Connecting-IP`, which such a device can write itself.
-    /// Only a Serve that leads to the gateway and nothing else is turned off (`servesOnlyGateway`); Tailscale being
-    /// off, signed out, or failing never holds up the switch. Switching back to Tailscale shows "Turn Serve on" again.
-    private func releaseTailscaleServe(ports: Set<Int>) {
-        guard tailscale.isInstalled else { return }
-        guard tailscaleServeRelease == nil else { return }
+    private var serveOwnership: PickyServeOwnership { PickyServeOwnership(directory: remoteDataDirectory) }
+
+    /// A matching port alone never authorizes an automatic stop. Consume the receipt before off,
+    /// even on a failed attempt: a later, manually recreated proxy must not inherit it.
+    private func releaseTailscaleServe(port: Int) {
+        guard let receipt = serveOwnership.receipt, tailscaleServeRelease == nil else { return }
+        guard tailscale.isInstalled, receipt.port == port else { serveOwnership.forget(); return }
         let tailscale = tailscale
+        let revision = tailscaleServeRevision
         tailscaleServeRelease = Task { @MainActor [weak self] in
             defer { self?.tailscaleServeRelease = nil }
-            guard (try? await tailscale.servesOnlyGateway(ports: ports)) == true,
-                  let self, !self.isTailscaleBusy,
-                  self.settings.entrance != .tailscale || !self.settings.enabled else { return }
+            let current = try? await tailscale.status()
+            guard let self, self.tailscaleServeRevision == revision, !self.isTailscaleBusy,
+                  self.serveOwnership.receipt == receipt else { return }
+            guard current?.gatewayProxy == receipt, current?.isConnected == true else {
+                self.serveOwnership.forget()
+                return
+            }
+            guard self.settings.entrance != .tailscale || !self.settings.enabled,
+                  self.serveOwnership.forget() else { return }
             self.isTailscaleBusy = true
             defer { self.isTailscaleBusy = false }
             try? await tailscale.stopServe()
@@ -1117,14 +1132,21 @@ final class PickyRemoteAccessController: ObservableObject {
         }
     }
 
-    /// Runs `tailscale serve` only from a button press, never implicitly.
+    /// Explicit user action. Never claim a pre-existing configuration, even if the CLI returns success.
     func setTailscaleServe(enabled: Bool) async {
         guard !isTailscaleBusy else { return }
         isTailscaleBusy = true
         defer { isTailscaleBusy = false }
+        let port = settings.port
+        serveOwnership.forget()
         do {
             if enabled {
-                try await tailscale.startServe(port: settings.port)
+                let wasEmpty = (try? await tailscale.serveIsEmpty()) == true
+                try await tailscale.startServe(port: port)
+                if wasEmpty, let status = try? await tailscale.status(), status.isConnected,
+                   let proxy = status.gatewayProxy, proxy.port == port {
+                    try? serveOwnership.record(proxy)
+                }
             } else {
                 try await tailscale.stopServe()
             }
@@ -1134,6 +1156,7 @@ final class PickyRemoteAccessController: ObservableObject {
         }
         tailscaleServeRevision = UUID()
         await refreshTailscaleStatus()
+        if enabled, settings.entrance != .tailscale || !settings.enabled { releaseTailscaleServe(port: port) }
     }
 
     // MARK: - Keep awake

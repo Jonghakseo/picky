@@ -449,12 +449,20 @@ private struct PickyHubRemoteQuickTunnelRow: View {
                     title: "settings.remote.cloudflare.quick.address",
                     detail: "settings.remote.cloudflare.quick.unreachable"
                 ) {
-                    PickyHubButton(
-                        title: "settings.remote.cloudflare.quick.newAddress",
-                        role: .secondary,
-                        systemImage: "arrow.clockwise",
-                        action: { controller.restartQuickTunnel() }
-                    )
+                    HStack(spacing: PickyHubTheme.Spacing.related) {
+                        PickyHubButton(
+                            title: controller.isRecheckingAddress ? "settings.remote.cloudflare.quick.checking" : "settings.remote.tailscale.recheck",
+                            role: .secondary,
+                            systemImage: "arrow.clockwise",
+                            action: { controller.recheckQuickTunnelAddress() }
+                        )
+                        PickyHubButton(
+                            title: "settings.remote.cloudflare.quick.newAddress",
+                            role: .secondary,
+                            action: { controller.restartQuickTunnel() }
+                        )
+                    }
+                    .disabled(controller.isRecheckingAddress)
                 }
                 PickyHubRemoteRowMessage(tone: .warning, message: L10n.t("settings.remote.cloudflare.quick.unreachable.answer", String(status)))
             } else {

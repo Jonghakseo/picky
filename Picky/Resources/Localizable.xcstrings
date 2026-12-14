@@ -83358,13 +83358,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Got a temporary address, but it doesn't reach Picky. Get a new address below."
+            "value": "The temporary address doesn't reach Picky. Check it again below."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "임시 주소는 받았지만 이 주소로는 Picky에 닿지 않아요. 아래에서 새 주소를 받아 주세요."
+            "value": "임시 주소로 Picky에 닿지 않아요. 아래에서 주소를 다시 확인해 주세요."
           }
         }
       }
@@ -83374,13 +83374,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cloudflare answers this address with something other than Picky. Picky checks again once you get a new address."
+            "value": "Check the current address first. If you get a new address, you'll need to reconnect your devices."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 주소로 열면 Cloudflare가 Picky 대신 다른 응답을 보내요. 새 주소를 받으면 다시 확인해요."
+            "value": "지금 주소를 먼저 다시 확인해 보세요. 새 주소를 받으면 기기를 다시 연결해야 해요."
           }
         }
       }
@@ -83397,6 +83397,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cloudflare 응답: HTTP %@"
+          }
+        }
+      }
+    },
+    "settings.remote.cloudflare.quick.checking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인 중…"
           }
         }
       }
@@ -83422,13 +83438,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The temporary address doesn't reach Picky, so you can't connect a device right now. Get a new address above."
+            "value": "You can't connect a device right now. Check the temporary address again above."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "임시 주소가 Picky에 닿지 않아 지금은 기기를 연결할 수 없어요. 위에서 새 주소를 받아 주세요."
+            "value": "지금은 기기를 연결할 수 없어요. 위에서 임시 주소를 다시 확인해 주세요."
           }
         }
       }
@@ -83438,13 +83454,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This temporary address doesn't reach Picky, so your phone would show an error page. Close this and get a new address on the Remote access page."
+            "value": "The temporary address doesn't reach Picky. Close this window and check the address again in Remote access."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 임시 주소로는 Picky에 닿지 않아 폰에서 열면 오류 화면이 보여요. 이 창을 닫고 원격 접속 화면에서 새 주소를 받아 주세요."
+            "value": "임시 주소로 Picky에 닿지 않아요. 이 창을 닫고 원격 접속 화면에서 주소를 다시 확인해 주세요."
           }
         }
       }

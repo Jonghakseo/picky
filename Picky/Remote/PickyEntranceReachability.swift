@@ -58,15 +58,19 @@ enum PickyReachabilityAttempt: Equatable {
 
 enum PickyReachabilityClassifier {
     static func classify(_ response: PickyReachabilityResponse, nonce: String) -> PickyReachabilityAttempt {
+        // Access challenges and network policy can be specific to this Mac, even behind Cloudflare.
+        guard response.headers["cf-mitigated"] == nil,
+              ![401, 403, 407, 429, 451, 511].contains(response.status) else { return .unknown }
         let json = try? JSONSerialization.jsonObject(with: response.body) as? [String: Any]
         if (200..<300).contains(response.status), json?["picky"] as? String == "gateway", json?["nonce"] as? String == nonce {
             return .picky
         }
         if isPickyGatewayError(json, headers: response.headers) { return .picky }
         guard crossedCloudflareEdge(response.headers) else { return .unknown }
-        // Cloudflare limiting this Mac's requests says nothing about where the address leads.
-        if response.status == 429 { return .unknown }
-        return .notPicky(status: response.status)
+        switch response.status {
+        case 200..<300, 404, 502...504, 530: return .notPicky(status: response.status)
+        default: return .unknown // Includes redirects to an access policy or sign-in page.
+        }
     }
 
     static func classify(error: Error) -> PickyReachabilityAttempt {
@@ -148,7 +152,6 @@ struct PickyEntranceReachabilityCheck {
             case .unknown: break
             }
         }
-        if notPicky.count >= timing.notPickyAnswersNeeded, let last = notPicky.last { return .unreachable(status: last) }
         return .unknown
     }
 }

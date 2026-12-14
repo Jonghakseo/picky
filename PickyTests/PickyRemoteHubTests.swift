@@ -430,6 +430,7 @@ struct PickyRemoteMainAgentAdapterTests {
 struct PickyRemoteAccessControllerTests {
     @MainActor
     private final class Harness {
+        var supportRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let gateway = FakeGateway()
         let transport = FakeHubTransport()
         let overlay = FakeOverlaySource()
@@ -493,7 +494,7 @@ struct PickyRemoteAccessControllerTests {
                 save: { harness.rememberedQuickTunnelURL = $0 }
             ),
             reachabilityCheck: reachabilityCheck,
-            appSupportRoot: URL(fileURLWithPath: NSTemporaryDirectory()),
+            appSupportRoot: harness.supportRoot,
             appVersion: "1.2.3",
             macName: "Test Mac",
             tokenFactory: { "test-token" },
@@ -1798,7 +1799,7 @@ struct PickyRemoteAccessControllerTests {
     }
 
     private func waitForReachability(_ controller: PickyRemoteAccessController) async {
-        for _ in 0..<500 where controller.quickTunnelReachability == .unchecked { await Task.yield() }
+        for _ in 0..<500 where controller.quickTunnelReachability == .unchecked || controller.isRecheckingAddress { await Task.yield() }
     }
 
     private func pairing(_ controller: PickyRemoteAccessController) -> PickyHubRemotePairingAvailability {
@@ -1813,6 +1814,59 @@ struct PickyRemoteAccessControllerTests {
             isEnabled: true, gatewayState: controller.gatewayState, entranceURL: controller.entranceURL,
             isEntranceAddressPending: controller.isEntranceAddressPending, isEntranceUnreachable: controller.isQuickTunnelUnreachable
         )
+    }
+
+    @Test(arguments: [401, 403, 407, 429, 451, 511, 302, 200, 503])
+    func repeatedPolicyOrChallengeResponsesKeepTheAddressAndPairing(_ code: Int) async {
+        let harness = Harness()
+        let addresses = FakeAddresses()
+        let controller = make(harness, settings: Self.temporary, reachabilityCheck: addresses.check { _ in
+            var headers = ["cf-ray": "block-ICN", "server": "cloudflare"]
+            if code == 200 || code == 503 { headers["cf-mitigated"] = "challenge" }
+            return PickyReachabilityResponse(status: code, headers: headers, body: Data())
+        })
+        let url = "https://blocked-here.trycloudflare.com"
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        harness.quickTunnel.transition(to: .running(url: url))
+        await waitForReachability(controller)
+        #expect(addresses.urls.count >= 2)
+        #expect(controller.quickTunnelReachability == .unknown)
+        #expect(status(controller) == .running(address: url))
+        #expect(pairing(controller) == .available)
+    }
+
+    @Test(arguments: [true, false])
+    func retryChecksTheSameAddressOnceWithoutResettingPairing(_ recovers: Bool) async {
+        let harness = Harness()
+        let addresses = FakeAddresses()
+        let controller = make(harness, settings: Self.temporary, reachabilityCheck: addresses.check { url in
+            if addresses.urls.count <= 2 { return FakeAddresses.cloudflare404 }
+            if recovers { return FakeAddresses.picky(url) }
+            throw URLError(.cannotFindHost)
+        })
+        let url = "https://retry-here.trycloudflare.com"
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        harness.quickTunnel.transition(to: .running(url: url))
+        controller.startPairing()
+        harness.transport.onMessage?(.pairing(code: "K7QM-4XTR", expiresAt: Date().addingTimeInterval(240), url: url + "/#pair=K7QM4XTR"))
+        let session = controller.pairing
+        guard case .waiting = session else { Issue.record("Missing pairing session"); return }
+        await waitForReachability(controller)
+        controller.recheckQuickTunnelAddress()
+        controller.recheckQuickTunnelAddress()
+        #expect(controller.isRecheckingAddress)
+        #expect(pairing(controller) == .entranceUnreachable)
+        await waitForReachability(controller)
+        #expect(controller.quickTunnelReachability == (recovers ? .reachable : .unknown))
+        #expect(addresses.urls.count == 3)
+        #expect(addresses.urls.allSatisfy { $0.host == "retry-here.trycloudflare.com" })
+        #expect(controller.pairing == session)
+        #expect(status(controller) == .running(address: url))
+        #expect(pairing(controller) == .available)
+        #expect(harness.quickTunnel.restartPorts.isEmpty)
+        #expect(harness.quickTunnel.stopCount == 0)
     }
 
     @Test func aTemporaryAddressThatDoesNotReachPickyIsNotOfferedAndANewOneIsOnlyAskedForByTheUser() async {
@@ -1834,7 +1888,7 @@ struct PickyRemoteAccessControllerTests {
         #expect(pairing(controller) == .entranceUnreachable)
         let requestsBeforeWake = addresses.urls.count
         controller.recheckAfterWake()
-        #expect(pairing(controller) == .available)
+        #expect(pairing(controller) == .entranceUnreachable)
         await waitForReachability(controller)
         #expect(addresses.urls.count > requestsBeforeWake)
         #expect(pairing(controller) == .entranceUnreachable)
@@ -1892,8 +1946,16 @@ struct PickyRemoteAccessControllerTests {
 
     // MARK: Tailscale Serve after leaving the Tailscale entrance
 
-    /// A fake CLI: `serve status --json` prints `status.json`, every call is logged to `calls`.
-    private func fakeTailscale(serveStatus: String) throws -> (cli: URL, calls: URL, root: URL) {
+    private static let rootProxy = #"{"TCP":{"443":{"HTTPS":true}},"Web":{"mac.tailnet-1234.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"}}}}}"#
+    private typealias ServeFixture = (cli: URL, calls: URL, root: URL)
+
+    private func serveController(_ fake: ServeFixture, settings: PickyRemoteAccessSettings = .init(enabled: true, entrance: .tailscale)) -> PickyRemoteAccessController {
+        let harness = Harness()
+        harness.supportRoot = fake.root
+        return make(harness, settings: settings, tailscale: PickyTailscaleService(executableURL: fake.cli))
+    }
+
+    private func fakeTailscale(serveStatus: String = "{}") throws -> ServeFixture {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("PickyTailscaleServe-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try serveStatus.write(to: root.appendingPathComponent("status.json"), atomically: true, encoding: .utf8)
@@ -1902,6 +1964,11 @@ struct PickyRemoteAccessControllerTests {
         #!/bin/sh
         echo "$*" >> '\(root.path)/calls'
         if [ "$1" = "status" ]; then echo '{"BackendState":"Running","Self":{"DNSName":"mac.tailnet-1234.ts.net."}}'; exit 0; fi
+        if [ "$*" = "serve --bg --https=443 http://127.0.0.1:17640" ]; then
+            echo '\(Self.rootProxy)' > '\(root.path)/status.json'
+            if [ -f '\(root.path)/fail-start' ]; then exit 1; fi
+            exit 0
+        fi
         if [ "$1" = "serve" ] && [ "$3" = "off" ]; then echo '{}' > '\(root.path)/status.json'; exit 0; fi
         if [ "$1" = "serve" ] && [ "$2" = "status" ]; then cat '\(root.path)/status.json'; exit 0; fi
         exit 0
@@ -1915,10 +1982,11 @@ struct PickyRemoteAccessControllerTests {
     }
 
     @Test func leavingTheTailscaleEntranceTurnsOffAServeThatLeadsOnlyToPicky() async throws {
-        let fake = try fakeTailscale(serveStatus: #"{"TCP":{"443":{"HTTPS":true}},"Web":{"mac.tailnet-1234.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"}}}}}"#)
+        let fake = try fakeTailscale()
         defer { try? FileManager.default.removeItem(at: fake.root) }
-        let controller = make(Harness(), settings: PickyRemoteAccessSettings(enabled: true, entrance: .tailscale), tailscale: PickyTailscaleService(executableURL: fake.cli))
-        await controller.tailscaleServeRelease?.value
+        let controller = serveController(fake)
+        await controller.setTailscaleServe(enabled: true)
+        #expect(controller.tailscaleStatus?.isServing == true)
         #expect(!calls(fake.calls).contains("serve --https=443 off"))
 
         controller.apply(settings: Self.temporary)
@@ -1928,9 +1996,10 @@ struct PickyRemoteAccessControllerTests {
     }
 
     @Test func disablingWebWithoutChangingEntranceReleasesTheGatewayServe() async throws {
-        let fake = try fakeTailscale(serveStatus: #"{"Web":{"mac.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"}}}}}"#)
+        let fake = try fakeTailscale()
         defer { try? FileManager.default.removeItem(at: fake.root) }
-        let controller = make(Harness(), settings: PickyRemoteAccessSettings(enabled: true, entrance: .tailscale), tailscale: PickyTailscaleService(executableURL: fake.cli))
+        let controller = serveController(fake)
+        await controller.setTailscaleServe(enabled: true)
         controller.apply(settings: PickyRemoteAccessSettings(enabled: false, entrance: .tailscale))
         await controller.tailscaleServeRelease?.value
         #expect(calls(fake.calls).contains("serve --https=443 off"))
@@ -1938,30 +2007,62 @@ struct PickyRemoteAccessControllerTests {
     }
 
     @Test func returningToTailscaleBeforeCleanupFinishesKeepsServe() async throws {
-        let fake = try fakeTailscale(serveStatus: #"{"Web":{"mac.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"}}}}}"#)
+        let fake = try fakeTailscale()
         defer { try? FileManager.default.removeItem(at: fake.root) }
-        let settings = PickyRemoteAccessSettings(enabled: true, entrance: .tailscale)
-        let controller = make(Harness(), settings: settings, tailscale: PickyTailscaleService(executableURL: fake.cli))
+        let controller = serveController(fake)
+        let settings = controller.settings
+        await controller.setTailscaleServe(enabled: true)
         controller.apply(settings: Self.temporary)
         controller.apply(settings: settings)
         await controller.tailscaleServeRelease?.value
         #expect(!calls(fake.calls).contains("serve --https=443 off"))
     }
 
-    @Test func aServeThatAlsoLeadsSomewhereElseIsLeftAlone() async throws {
-        let fake = try fakeTailscale(serveStatus: #"{"Web":{"mac.tailnet-1234.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"},"/grafana":{"Proxy":"http://127.0.0.1:3000"}}}}}"#)
+    @Test(arguments: ["ipv6", "path", "https", "localhost", "suffix", "port", "mixed", "unknown", "empty", "invalid"])
+    func changedServeIsProtectedAndCannotReviveAnOldReceipt(_ change: String) async throws {
+        let fake = try fakeTailscale()
         defer { try? FileManager.default.removeItem(at: fake.root) }
-        let controller = make(Harness(), settings: PickyRemoteAccessSettings(enabled: true, entrance: .tailscale), tailscale: PickyTailscaleService(executableURL: fake.cli))
-        controller.apply(settings: PickyRemoteAccessSettings(enabled: true, entrance: .localOnly))
+        let controller = serveController(fake)
+        await controller.setTailscaleServe(enabled: true)
+        let edits = ["ipv6": ("127.0.0.1", "[::1]"), "path": ("\"/\"", "\"/custom\""), "https": ("http:", "https:"),
+                     "localhost": ("127.0.0.1", "localhost"), "suffix": ("17640", "17640/custom"), "port": ("17640", "9999"),
+                     "mixed": ("\"/\":", "\"/files\":{\"Path\":\"/srv\"},\"/\":"), "unknown": ("\"Proxy\":", "\"Other\":true,\"Proxy\":"),
+                     "empty": (Self.rootProxy, "{}"), "invalid": (Self.rootProxy, "invalid")]
+        let (from, to) = try #require(edits[change])
+        let file = fake.root.appendingPathComponent("status.json")
+        let modified = Self.rootProxy.replacingOccurrences(of: from, with: to)
+        try modified.write(to: file, atomically: true, encoding: .utf8)
+        controller.apply(settings: Self.temporary)
         await controller.tailscaleServeRelease?.value
-        #expect(calls(fake.calls).contains("serve status --json"))
+        #expect(try String(contentsOf: file, encoding: .utf8) == modified)
+        try Self.rootProxy.write(to: file, atomically: true, encoding: .utf8)
+        let next = serveController(fake, settings: Self.temporary)
+        await next.tailscaleServeRelease?.value
         #expect(!calls(fake.calls).contains("serve --https=443 off"))
     }
 
-    @Test func aServeLeftBehindByAnEarlierSwitchIsTurnedOffWhenPickyStartsWithCloudflare() async throws {
-        let fake = try fakeTailscale(serveStatus: #"{"Web":{"mac.tailnet-1234.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"}}}}}"#)
+    @Test(arguments: ["manual", "alreadyConfigured", "failedStart"])
+    func neverAdoptAnUnownedProxyButAllowExplicitStop(_ scenario: String) async throws {
+        let fake = try fakeTailscale(serveStatus: scenario == "failedStart" ? "{}" : Self.rootProxy)
         defer { try? FileManager.default.removeItem(at: fake.root) }
-        let controller = make(Harness(), settings: Self.temporary, tailscale: PickyTailscaleService(executableURL: fake.cli))
+        let controller = serveController(fake)
+        if scenario == "failedStart" { try Data().write(to: fake.root.appendingPathComponent("fail-start")) }
+        if scenario != "manual" { await controller.setTailscaleServe(enabled: true) }
+        controller.apply(settings: Self.temporary)
+        await controller.tailscaleServeRelease?.value
+        let next = serveController(fake, settings: Self.temporary)
+        await next.tailscaleServeRelease?.value
+        #expect(!calls(fake.calls).contains("serve --https=443 off"))
+        next.apply(settings: PickyRemoteAccessSettings(enabled: true, entrance: .tailscale))
+        await next.setTailscaleServe(enabled: false)
+        #expect(calls(fake.calls).contains("serve --https=443 off"))
+    }
+
+    @Test func aServeLeftBehindByAnEarlierSwitchIsTurnedOffWhenPickyStartsWithCloudflare() async throws {
+        let fake = try fakeTailscale()
+        defer { try? FileManager.default.removeItem(at: fake.root) }
+        await serveController(fake).setTailscaleServe(enabled: true)
+        let controller = serveController(fake, settings: Self.temporary)
         await controller.tailscaleServeRelease?.value
         #expect(calls(fake.calls).contains("serve --https=443 off"))
     }

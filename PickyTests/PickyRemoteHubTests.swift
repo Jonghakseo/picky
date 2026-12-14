@@ -1920,6 +1920,15 @@ struct PickyRemoteAccessControllerTests {
         #expect(controller.settings.entrance == .cloudflare)
     }
 
+    @Test func disablingWebWithoutChangingEntranceReleasesTheGatewayServe() async throws {
+        let fake = try fakeTailscale(serveStatus: #"{"Web":{"mac.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"}}}}}"#)
+        defer { try? FileManager.default.removeItem(at: fake.root) }
+        let controller = make(Harness(), settings: PickyRemoteAccessSettings(enabled: true, entrance: .tailscale), tailscale: PickyTailscaleService(executableURL: fake.cli))
+        controller.apply(settings: PickyRemoteAccessSettings(enabled: false, entrance: .tailscale))
+        await controller.tailscaleServeRelease?.value
+        #expect(calls(fake.calls).contains("serve --https=443 off"))
+    }
+
     @Test func aServeThatAlsoLeadsSomewhereElseIsLeftAlone() async throws {
         let fake = try fakeTailscale(serveStatus: #"{"Web":{"mac.tailnet-1234.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"},"/grafana":{"Proxy":"http://127.0.0.1:3000"}}}}}"#)
         defer { try? FileManager.default.removeItem(at: fake.root) }

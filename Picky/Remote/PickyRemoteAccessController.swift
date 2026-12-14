@@ -351,8 +351,8 @@ final class PickyRemoteAccessController: ObservableObject {
         let previous = settings
         settings = updated
         defer { reconcileQuickTunnel() }
-        if previous.entrance == .tailscale, updated.entrance != .tailscale {
-            releaseTailscaleServe(ports: [previous.port, updated.port])
+        if previous.entrance == .tailscale, updated.entrance != .tailscale || (previous.enabled && !updated.enabled) {
+            releaseTailscaleServe(ports: [previous.port])
         }
         // The switch turned on by any way (the row's own switch included) answers a pending `picky telegram-connect`
         // that only asked to turn it on. A request that brings another bot stays: the switch says nothing about the bot.

@@ -15,6 +15,8 @@ import Foundation
 @MainActor
 final class PickyHubConversationDraftStore: ObservableObject {
     @Published var text = ""
+    /// The message the next send replies to: a message's Reply sets it, the composer shows it and sends it.
+    @Published var replyTo: PickyReplyReference?
     /// Bumps when something outside the composer asks for the field to take focus, such as an example request.
     @Published private(set) var focusRequest = 0
     private var focusIsPending = false
@@ -34,6 +36,13 @@ final class PickyHubConversationDraftStore: ObservableObject {
         focusRequest &+= 1
     }
 
+    /// Quotes `reply` above the field and asks for focus, so the person writes the reply next.
+    func reply(to reply: PickyReplyReference) {
+        replyTo = reply
+        focusIsPending = true
+        focusRequest &+= 1
+    }
+
     /// True once per request. A composer that mounts after the request still sees it.
     func consumeFocusRequest() -> Bool {
         defer { focusIsPending = false }
@@ -46,10 +55,18 @@ final class PickyHubConversationDraftStore: ObservableObject {
     /// - Returns: Whether the message was sent.
     @discardableResult
     func submit(using send: (String) async -> Bool) async -> Bool {
+        await submit(replying: { message, _ in await send(message) })
+    }
+
+    /// `submit(using:)` that also hands over the reply; a sent message clears the reply it carried.
+    @discardableResult
+    func submit(replying send: (String, PickyReplyReference?) async -> Bool) async -> Bool {
         let message = text
+        let reply = replyTo
         guard !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        guard await send(message) else { return false }
+        guard await send(message, reply) else { return false }
         if text == message { text = "" }
+        if replyTo == reply { replyTo = nil }
         return true
     }
 }

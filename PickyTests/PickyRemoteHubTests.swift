@@ -25,10 +25,12 @@ private final class FakeRemoteMainAgent: PickyRemoteMainAgentActions {
 
     var sentContextIDs: [String?] = []
     var sentChannels: [String?] = []
+    var sentReplies: [PickyReplyReference?] = []
 
-    func submitMainFromRemote(text: String, contextId: String?, channel: String?) async throws {
+    func submitMainFromRemote(text: String, contextId: String?, channel: String?, replyTo: PickyReplyReference?) async throws {
         if let sendError { throw sendError }
         sentText.append(text)
+        sentReplies.append(replyTo)
         sentContextIDs.append(contextId)
         sentChannels.append(channel)
     }
@@ -368,6 +370,18 @@ struct PickyRemoteMainAgentAdapterTests {
         try await make(recorder).submitMainFromRemote(text: "status?", contextId: nil, channel: "telegram")
 
         let submission = try #require(recorder.submissions.first)
+        #expect(submission.context.warnings == ["remote=true", "channel=telegram"])
+    }
+
+    /// A phone's Reply or a Telegram reply reaches the agent on the context packet, still with nothing from this Mac's screen.
+    @Test func aReplyRidesOnTheRemoteContext() async throws {
+        let recorder = Recorder()
+        let reply = try #require(PickyReplyReference(role: .assistant, text: "내일 3시에 회의를 잡았어요."))
+        try await make(recorder).submitMainFromRemote(text: "4시로 바꿔", contextId: nil, channel: "telegram", replyTo: reply)
+
+        let submission = try #require(recorder.submissions.first)
+        #expect(submission.context.replyTo == reply)
+        #expect(submission.context.screenshots.isEmpty)
         #expect(submission.context.warnings == ["remote=true", "channel=telegram"])
     }
 

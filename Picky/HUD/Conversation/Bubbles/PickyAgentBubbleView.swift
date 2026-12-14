@@ -11,6 +11,8 @@ struct PickyAgentBubbleView: View {
     let message: PickySessionMessage
     var onOpenAsReport: (() -> Void)? = nil
     var onCopyText: ((String) -> Void)? = nil
+    /// Quotes this reply (or the selected part) in the composer so the next message replies to it.
+    var onReply: ((PickyReplyReference) -> Void)? = nil
     /// Send time shown beside the bubble end on hover. `nil` hides it.
     var timestamp: PickyBubbleTimestamp? = nil
     /// Report the open button toggles. While the side panel shows it, the
@@ -48,7 +50,8 @@ struct PickyAgentBubbleView: View {
                     } else {
                         revealedDiagramSources.insert(source)
                     }
-                }
+                },
+                onReply: PickyReplyAction.make(role: .assistant, text: displayText, onReply: onReply)
             )
             .pickyBubbleTimestampAccessibility(timestamp)
             .frame(width: bubbleMaxWidth, alignment: .leading)

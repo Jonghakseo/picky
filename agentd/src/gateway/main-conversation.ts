@@ -26,6 +26,7 @@ function remoteMainMessage(message: PickyMainAgentMessage, index: number): Remot
     ...(message.screenContext ? { screenContext: message.screenContext } : {}),
     ...(message.inboxItem ? { inboxItem: message.inboxItem } : {}),
     ...(message.meeting ? { meeting: message.meeting } : {}),
+    ...(message.replyTo ? { replyTo: message.replyTo } : {}),
   };
 }
 

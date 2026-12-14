@@ -6,8 +6,12 @@
  * path. Only the main conversation is the app's and becomes a hub request; a new
  * Pickle and the archive are the Host's.
  *
- * Pure: the text is already built (uploads resolved) by the caller.
+ * The text is already built (uploads resolved) by the caller. A reply becomes a screenless context packet (a Pickle message) or a
+ * field of the hub request (the main conversation), so the model reads it as `## Replying to` either way.
  */
+import { randomUUID } from "node:crypto";
+import { remoteReplyContext } from "../domain/remote-context.js";
+import { textWithReplyQuote } from "../protocol-reply-reference.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
 import type { RemoteCommand } from "../remote/protocol.js";
@@ -59,8 +63,13 @@ type CommandPlanners = { [Type in RemoteCommand["type"]]: PlannerFor<Type> };
  * command fails to compile until it is routed somewhere.
  */
 const PLANNERS: CommandPlanners = {
-  "session.send": (command, text) => daemon(command.sessionId, { type: command.kind, sessionId: command.sessionId, text: text ?? command.text }),
-  "session.schedule": (command, text) => daemon(command.sessionId, { type: "scheduleMessage", sessionId: command.sessionId, text: text ?? command.text, delayMs: command.delayMs }),
+  "session.send": (command, text) => daemon(command.sessionId, {
+    type: command.kind,
+    sessionId: command.sessionId,
+    text: text ?? command.text,
+    ...(command.replyTo && !(text ?? command.text).trimStart().startsWith("/") ? { context: remoteReplyContext(command.replyTo, `context-${randomUUID()}`, new Date()) } : {}),
+  }),
+  "session.schedule": (command, text) => daemon(command.sessionId, { type: "scheduleMessage", sessionId: command.sessionId, text: textWithReplyQuote(text ?? command.text, command.replyTo), delayMs: command.delayMs }),
   "session.abort": (command) => daemon(command.sessionId, { type: "abort", sessionId: command.sessionId, scope: command.scope }),
   "session.answer": (command) => daemon(command.sessionId, { type: "answerExtensionUi", sessionId: command.sessionId, requestId: command.requestId, value: command.value }),
   "session.queue.remove": (command) => daemon(command.sessionId, { type: "removeQueuedInput", sessionId: command.sessionId, itemId: command.itemId }),
@@ -106,7 +115,7 @@ const PLANNERS: CommandPlanners = {
   },
   // The Host keeps the folder lists and answers these itself (`pickle-folders-protocol.ts`); no daemon sees them.
   "pickle.folder.pin": (command) => primaryDaemon({ type: command.pinned ? "pinPickleFolder" : "unpinPickleFolder", cwd: command.cwd }),
-  "main.send": (command, text) => ({ target: "hub", request: { type: "main.send", text: text ?? command.text } }),
+  "main.send": (command, text) => ({ target: "hub", request: { type: "main.send", text: text ?? command.text, ...(command.replyTo ? { replyTo: command.replyTo } : {}) } }),
   "main.abort": () => ({ target: "hub", request: { type: "main.abort" } }),
   "main.answer": (command) => ({ target: "hub", request: { type: "main.answer", requestId: command.requestId, value: command.value } }),
   // As Telegram's `/new`: the app's hub (or, with the app closed, the primary through the Host) resets the main conversation.

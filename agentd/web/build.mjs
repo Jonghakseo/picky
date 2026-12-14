@@ -426,8 +426,11 @@ function writeCompressedCopies(compress) {
  * Budget: the first load was 161,377 bytes on 2026-12-13 (main after #66, plus connection diagnostics and photo
  * shrinking); 168,000 leaves about 4% for ordinary growth. Raise it only in a commit that says what grew and why it
  * has to be in the first load.
+ *
+ * 2026-12-14: 169,000. Replying to a message (the bubble action, the composer chip, the quote above a sent bubble and
+ * their strings) added about 0.8 KB; it is part of every room's first screen, so it cannot wait for an import().
  */
-const FIRST_LOAD_GZIP_BUDGET_BYTES = 168_000;
+const FIRST_LOAD_GZIP_BUDGET_BYTES = 169_000;
 
 /** Thrown for a first load over budget: printed without a stack, since the message says everything. */
 class BudgetError extends Error {}

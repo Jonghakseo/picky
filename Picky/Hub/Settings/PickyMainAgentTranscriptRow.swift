@@ -18,6 +18,8 @@ struct PickyMainAgentTranscriptRow: View {
     /// The user's name for the main agent. Defaults for call sites that do not
     /// show a custom name.
     var mainAgentName: String = PickyMainAgentNamePolicy.defaultName
+    /// A message's Reply: quotes it in the composer. Nil offers no Reply.
+    var onReply: ((PickyReplyReference) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -40,8 +42,11 @@ struct PickyMainAgentTranscriptRow: View {
             // blocks). User prompts are plain text—rendering them through the renderer
             // would silently change formatting if the user ever typed `*` or `_`, so keep
             // user turns as-is and only parse markdown for assistant turns.
+            if message.role == .user, let replyTo = message.replyTo {
+                PickyReplyQuoteView(reply: replyTo, bottomSpacing: 0)
+            }
             if message.role == .assistant {
-                PickyMainAgentMarkdownText(markdown: message.displayText)
+                PickyMainAgentMarkdownText(markdown: message.displayText, onReply: onReply)
             } else {
                 Text(message.displayText)
                     .pickyFont(size: 11.5, weight: .medium)
@@ -51,6 +56,11 @@ struct PickyMainAgentTranscriptRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contextMenu {
+            if let onReply, let reply = PickyReplyReference(role: message.role == .user ? .user : .assistant, text: message.displayText) {
+                Button(L10n.t("hud.message.reply"), systemImage: "arrowshape.turn.up.left") { onReply(reply) }
+            }
+        }
     }
 
 }
@@ -66,12 +76,14 @@ struct PickyMainAgentMarkdownText: View {
 
     let markdown: String
     var density: Density = .compact
+    var onReply: ((PickyReplyReference) -> Void)? = nil
     @Environment(\.pickyHubTypographyEnabled) private var usesHubTypography
 
     var body: some View {
         PickyReadingText(
             markdown: markdown,
-            style: density == .reading ? .hubReading : .compact(hubTypography: usesHubTypography)
+            style: density == .reading ? .hubReading : .compact(hubTypography: usesHubTypography),
+            onReply: PickyReplyAction.make(role: .assistant, text: markdown, onReply: onReply)
         )
         .frame(maxWidth: .infinity, alignment: .leading)
     }

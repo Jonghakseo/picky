@@ -650,7 +650,7 @@ struct PickyConversationListView: View {
                 message: message,
                 onOpenAsReport: openMessageReportAction(for: message),
                 onCopyText: { viewModel.copyMessageText($0) },
-                onEditText: { viewModel.replaceComposerDraftText($0, sessionID: session.id) },
+                onEditText: { viewModel.replaceComposerDraftText($0, sessionID: session.id) }, onReply: { viewModel.setComposerReply($0, sessionID: session.id) },
                 timestamp: .sent(at: message.createdAt)
             )
         case .agentText:
@@ -773,7 +773,7 @@ struct PickyConversationListView: View {
         PickyAgentBubbleView(
             message: message,
             onOpenAsReport: openMessageReportAction(for: message),
-            onCopyText: { viewModel.copyMessageText($0) },
+            onCopyText: { viewModel.copyMessageText($0) }, onReply: { viewModel.setComposerReply($0, sessionID: session.id) },
             timestamp: .sent(at: message.createdAt),
             reportDocumentID: PickyReportDocumentID.message(sessionID: session.id, messageID: message.id),
             isLatestAgentResponse: latestAgentResponseOverride ?? isLatestAgentResponse(message),

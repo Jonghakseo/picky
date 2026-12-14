@@ -114,6 +114,10 @@ export interface TelegramMessage {
   forward_date?: number;
   is_automatic_forward?: boolean;
   via_bot?: TelegramUser;
+  /** The message this one replies to, in the same chat. Telegram sends it one level deep: its own `reply_to_message` is absent. */
+  reply_to_message?: TelegramMessage;
+  /** The part of `reply_to_message` the person quoted (Telegram `TextQuote`); `is_manual` when they picked it themselves. */
+  quote?: { text?: string; position?: number; is_manual?: boolean };
 }
 
 export interface TelegramCallbackQuery {

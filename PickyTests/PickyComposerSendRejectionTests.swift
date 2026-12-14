@@ -51,6 +51,16 @@ struct PickyComposerSendRejectionTests {
         #expect(client.acknowledgementRequirements == [true])
     }
 
+    @Test func aReplyDoesNotWrapSlashCommandsButStillGroundsOrdinaryMessages() async throws {
+        let (viewModel, client) = makeViewModel()
+        let reply = try #require(PickyReplyReference(role: .assistant, text: "Release notes"))
+        try await viewModel.composerSender.send(kind: .followUp, text: "  /name release", sessionID: "pickle-1", replyTo: reply)
+        #expect(client.sentCommands.last?.text == "/name release")
+        #expect(client.sentCommands.last?.context == nil)
+        try await viewModel.composerSender.send(kind: .steer, text: "continue", sessionID: "pickle-1", replyTo: reply)
+        #expect(client.sentCommands.last?.context?.replyTo == reply)
+    }
+
     @Test func commandsThatRunBeforeTheirAckAreNotFailedForTakingLong() async throws {
         let (viewModel, client) = makeViewModel()
 

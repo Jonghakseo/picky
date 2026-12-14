@@ -172,6 +172,9 @@ final class PickySessionComposerDraftController {
     @Published private(set) var submissionsInFlight: Set<String> = []
     /// Sent messages the thread shows dimmed until agentd renders them.
     @Published private(set) var optimisticMessagesBySessionID: [String: [PickyComposerOptimisticMessage]] = [:]
+    /// The message each Pickle's next send replies to (a bubble's Reply). Kept here so it survives the composer being
+    /// rebuilt; in memory only, so a relaunch drops it.
+    @Published private(set) var repliesBySessionID: [String: PickyReplyReference] = [:]
     /// After the ack, how long a message agentd never rendered in the thread (a
     /// follow-up queued to the scheduled surface) stays before it is cleared.
     private let acceptedOptimisticLinger: Duration
@@ -204,6 +207,18 @@ final class PickySessionComposerDraftController {
             .map { $0[sessionID] }
             .removeDuplicates()
             .eraseToAnyPublisher()
+    }
+
+    func reply(for sessionID: String) -> PickyReplyReference? {
+        repliesBySessionID[sessionID]
+    }
+
+    func replyPublisher(for sessionID: String) -> AnyPublisher<PickyReplyReference?, Never> {
+        $repliesBySessionID.map { $0[sessionID] }.removeDuplicates().eraseToAnyPublisher()
+    }
+
+    func setReply(_ reply: PickyReplyReference?, sessionID: String) {
+        repliesBySessionID[sessionID] = reply
     }
 
     func consumeRequest(sessionID: String, requestID: String) {

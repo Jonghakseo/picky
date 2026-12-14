@@ -1,4 +1,5 @@
 import type { PickyAgentSession, PickyScheduledMessage } from "../protocol.js";
+import { buildFollowUpPrompt } from "../prompt-builder.js";
 import { queuedSteersToResend, type MaterializedQueueDeliveryIdentity, type PendingQueueDelivery, type QueuedInputResend } from "../domain/queue-policy.js";
 import { logAgentd } from "../local-log.js";
 import type { RuntimeExtensionToolResult, RuntimeSessionHandle } from "../runtime/types.js";
@@ -120,17 +121,20 @@ export class SessionQueueCommandService {
    * Rewrites one queued follow-up in place. Rewriting the pending delivery too keeps the queue
    * item's id (so the HUD row does not flicker as delete-then-add) and makes the user bubble Pi
    * eventually journals show the edited text. Screenshots attached to the original submission
-   * are dropped: the edit affordance is text-only.
+   * are dropped: the edit affordance is text-only. A reply keeps its excerpt, so the model still
+   * reads `## Replying to` with the edited words.
    */
   async editQueuedFollowUp(sessionId: string, itemId: string, text: string): Promise<void> {
     const { handle, location } = await this.locate(sessionId, itemId, "edit queued follow-up");
     if (location.kind !== "followUp") throw queueItemGone(itemId);
     await this.asSelfMutation(sessionId, { action: "rewrite", itemId, text }, async () => {
-      if (!handle.replaceQueuedFollowUpText?.(location.index, text)) throw queueItemGone(itemId);
       const pending = this.pending(sessionId, itemId);
+      const queueText = editedFollowUpQueueText(text, pending);
+      if (!handle.replaceQueuedFollowUpText?.(location.index, queueText)) throw queueItemGone(itemId);
       if (pending) {
         pending.text = text;
-        delete pending.queueText;
+        if (queueText === text) delete pending.queueText;
+        else pending.queueText = queueText;
         delete pending.attachedImagesCount;
       }
       await this.republishQueue(sessionId, handle);
@@ -331,4 +335,12 @@ export class SessionQueueCommandService {
     if (result.isError) throw new Error(result.text || "Scheduling the message failed");
     return result;
   }
+}
+
+/** What an edited follow-up puts in the runtime queue: the plain words, or for a reply the follow-up envelope with its excerpt. */
+function editedFollowUpQueueText(text: string, pending: PendingQueueDelivery | undefined): string {
+  const replyTo = pending?.replyTo;
+  const context = pending?.resend?.context;
+  if (!replyTo || !context) return text;
+  return buildFollowUpPrompt(text, { id: context.id, source: context.source, capturedAt: context.capturedAt, replyTo, screenshots: [], inkMarks: [], warnings: context.warnings }).text;
 }

@@ -1,5 +1,5 @@
 /**
- * The copy, edit and report actions under a tapped bubble.
+ * The copy, reply, edit and report actions under a tapped bubble.
  *
  * The Mac offers these in a bubble's right-click menu and hover icon
  * (PickyUserBubbleSurfaceView / PickyAgentBubbleSurfaceView); a phone has neither, so the
@@ -21,22 +21,29 @@ export interface BubbleActionsProps {
   text: string | null;
   /** Puts the text back in the composer; a user bubble only. */
   onReuseText?: (() => void) | undefined;
+  /** Quotes this message in the composer, so the next message replies to it. */
+  onReply?: (() => void) | undefined;
   onOpenAsReport?: (() => void) | undefined;
   /** Offers Share (to another app on the phone) with this text, where the browser can share; an agent's reply. */
   shareText?: string | null | undefined;
 }
 
-export function BubbleActions({ open, side, text, onReuseText, onOpenAsReport, shareText }: BubbleActionsProps): JSX.Element | null {
+export function BubbleActions({ open, side, text, onReuseText, onReply, onOpenAsReport, shareText }: BubbleActionsProps): JSX.Element | null {
   const { copied, copy } = useCopyFeedback();
   // Most computer browsers cannot share: the button is not drawn there.
   const share = shareText && canShareText() ? shareText : null;
-  if (text === null && !onReuseText && !onOpenAsReport && share === null) return null;
+  if (text === null && !onReuseText && !onReply && !onOpenAsReport && share === null) return null;
 
   return (
     <div class={`bubble-actions bubble-actions--${side}${open ? " is-open" : ""}`}>
       {text !== null ? (
         <button type="button" class="bubble-action" onClick={() => copy(text)}>
           {copied ? t("hud.report.copied") : t("hud.extensionMessage.copy")}
+        </button>
+      ) : null}
+      {onReply ? (
+        <button type="button" class="bubble-action" onClick={onReply}>
+          {t("hud.message.reply")}
         </button>
       ) : null}
       {share !== null ? (

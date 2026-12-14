@@ -31,6 +31,10 @@ protocol PickySessionCommands: AnyObject {
     func composerDraftRequest(for sessionID: String) -> PickyComposerDraftRequest?
     func composerDraftRequestPublisher(for sessionID: String) -> AnyPublisher<PickyComposerDraftRequest?, Never>
     func consumeComposerDraftRequest(sessionID: String, requestID: String)
+    /// The message the Pickle's next send replies to: a bubble's Reply sets it, the composer shows it and sends it.
+    func composerReply(for sessionID: String) -> PickyReplyReference?
+    func composerReplyPublisher(for sessionID: String) -> AnyPublisher<PickyReplyReference?, Never>
+    func setComposerReply(_ reply: PickyReplyReference?, sessionID: String)
     /// One composer send per session at a time; false means one is already waiting.
     func beginComposerSubmission(sessionID: String) -> Bool
     func endComposerSubmission(sessionID: String)

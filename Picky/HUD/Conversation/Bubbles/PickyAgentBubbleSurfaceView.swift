@@ -27,6 +27,8 @@ struct PickyAgentBubbleSurfaceView: NSViewRepresentable {
     /// Mermaid sources the user switched to source text, owned by the bubble.
     var revealedDiagramSources: Set<String> = []
     var onToggleDiagramSource: ((String) -> Void)? = nil
+    /// Quotes the reply in the composer: nil for all of it, a string for the selected part.
+    var onReply: ((String?) -> Void)? = nil
     /// Declared so SwiftUI knows this representable depends on the global app
     /// font scale. Without this, when only the env value changes (no other
     /// input changes), SwiftUI short-circuits and never calls `updateNSView`,
@@ -56,7 +58,8 @@ struct PickyAgentBubbleSurfaceView: NSViewRepresentable {
             reportPanelSide: reportPanelSide,
             reportDocumentID: reportDocumentID,
             revealedDiagramSources: revealedDiagramSources,
-            onToggleDiagramSource: onToggleDiagramSource
+            onToggleDiagramSource: onToggleDiagramSource,
+            onReply: onReply
         )
     }
 
@@ -102,6 +105,7 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
     private var actionText: String?
     private var showsShortcutBadge = false
     private var onCopyText: (() -> Void)?
+    private var onReply: ((String?) -> Void)?
     private var onOpenAsReport: (() -> Void)?
     private var reportSymbolName: String?
     private var reportHelp = ""
@@ -217,7 +221,8 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         reportPanelSide: PickyReportSidePanelSide? = nil,
         reportDocumentID: String? = nil,
         revealedDiagramSources: Set<String> = [],
-        onToggleDiagramSource: ((String) -> Void)? = nil
+        onToggleDiagramSource: ((String) -> Void)? = nil,
+        onReply: ((String?) -> Void)? = nil
     ) {
         timestampAccessory.configure(timestamp)
         let symbolName = PickyReportOpenSymbol.name(for: reportPanelSide)
@@ -239,6 +244,7 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
             onOpenAsReport: onOpenAsReport,
             onCopyText: { [weak self] in self?.copyTextClicked() },
             onEditText: nil,
+            onReply: onReply,
             revealedDiagramSources: revealedDiagramSources,
             onToggleDiagramSource: onToggleDiagramSource
         )
@@ -247,6 +253,7 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         self.showsShortcutBadge = showsShortcutBadge
         self.actionText = markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : markdown
         self.onCopyText = onCopyText
+        self.onReply = onReply
         self.onOpenAsReport = onOpenAsReport
 
         updateAccessibilityActions()
@@ -369,6 +376,11 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
             item.target = self
             menu.addItem(item)
         }
+        if actionText != nil, onReply != nil {
+            let item = NSMenuItem(title: L10n.t("hud.message.reply"), action: #selector(replyClicked), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
         if onOpenAsReport != nil {
             let item = NSMenuItem(title: L10n.t("hud.extensionMessage.openAsReport"), action: #selector(openAsReportClicked), keyEquivalent: "")
             item.target = self
@@ -464,6 +476,10 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
     @objc private func copyTextClicked() {
         guard actionText != nil else { return }
         onCopyText?()
+    }
+
+    @objc private func replyClicked() {
+        onReply?(nil)
     }
 
     @objc private func openAsReportClicked() {

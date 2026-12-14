@@ -1134,6 +1134,59 @@
   white-space: nowrap;
 }
 
+/* ---------- the message a user message replied to ----------
+ * PickyReplyQuoteView.swift: one quiet quoted line above the user bubble,
+ * right-aligned, a thin bar on its leading edge, the excerpt cut at the tail. */
+.reply-quote {
+  margin-bottom: calc(var(--ds-space-1) - var(--ds-space-2));
+}
+
+.reply-quote-body {
+  display: flex;
+  align-items: center;
+  max-width: min(80%, calc(100% - 16px));
+  padding-left: var(--ds-space-2);
+  border-left: 2px solid var(--ds-color-border-strong);
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-tertiary);
+}
+
+.reply-quote-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The reply chip above the composer field: the attachment chip's capsule, full width. */
+.composer-reply {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  margin: 2px 2px 0;
+  padding: 3px 2px 3px 6px;
+  border-radius: var(--ds-radius-pill);
+  background: color-mix(in srgb, var(--ds-color-surface2) 75%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--ds-color-border-subtle) 55%, transparent);
+}
+
+.composer-reply-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--ds-color-text-secondary);
+}
+
+.composer-reply-text {
+  flex: 1;
+  min-width: 0;
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ====================================================================
  * Presence row and tool activity
  * Source prototype: docs/prototypes/picky-remote-pwa/presence-and-activity.css

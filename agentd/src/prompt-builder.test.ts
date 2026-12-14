@@ -116,6 +116,43 @@ describe("neutral prompt builder", () => {
     expect(extractPickyPromptUserInstruction(steer)).toBe("그거 말고");
   });
 
+  it("quotes the message a reply points at after the user's words, so the bubble keeps only what the user wrote", () => {
+    const now = new Date("2026-12-12T00:00:00.000Z");
+    const replyTo = { role: "assistant" as const, excerpt: "1. Run the migration\n\n## Then deploy", partial: true };
+    const reply = PickyContextPacketSchema.parse({ id: "context-reply", source: "text-follow-up", capturedAt: now.toISOString(), replyTo });
+
+    // A reply alone is grounding: the follow-up is wrapped instead of going out as the bare words.
+    const followUp = buildFollowUpPrompt("what about step 2?", reply).text;
+    expect(followUp).toContain([
+      "## Replying to",
+      "The user is replying to one of your earlier messages. Excerpt (the part they selected):",
+      "> 1. Run the migration",
+      ">",
+      "> ## Then deploy",
+    ].join("\n"));
+    expect(extractPickyPromptUserInstruction(followUp)).toBe("what about step 2?");
+    expect(extractPickyPromptUserInstruction(buildSteerPrompt("stop, step 2 first", reply).text)).toBe("stop, step 2 first");
+
+    const main = buildMainAgentPrompt(remoteMainContext("그거 다시", undefined, now, "telegram", { role: "user", excerpt: "회의록 정리해 줘" })).text;
+    expect(main).toContain("## Replying to\nThe user is replying to one of their own earlier messages. Excerpt (its text, possibly shortened):\n> 회의록 정리해 줘");
+    expect(mainUserMessageText(main)).toEqual({ role: "user", text: "그거 다시" });
+    expect(buildInitialTaskPrompt({ ...reply, transcript: "start" }).text).toContain("## Replying to");
+  });
+
+  it("trims and shortens a reply excerpt, and drops a malformed reply instead of the message", () => {
+    const base = { id: "context-reply", source: "text", capturedAt: "2026-12-12T00:00:00.000Z" };
+    const long = PickyContextPacketSchema.parse({ ...base, replyTo: { role: "assistant", excerpt: `  ${"a".repeat(2_500)}\r\n` } });
+    expect(long.replyTo?.excerpt).toHaveLength(2_000);
+    expect(long.replyTo?.excerpt.endsWith("…")).toBe(true);
+    expect(PickyContextPacketSchema.parse({ ...base, replyTo: { role: "assistant", excerpt: "a\r\n\n\n\nb  " } }).replyTo?.excerpt).toBe("a\n\nb");
+    for (const broken of [{ role: "system", excerpt: "x" }, { role: "user", excerpt: "   " }, { role: "user" }, "text"]) {
+      const parsed = PickyContextPacketSchema.parse({ ...base, transcript: "hi", replyTo: broken });
+      expect(parsed.replyTo).toBeUndefined();
+      expect(parsed.transcript).toBe("hi");
+    }
+    expect(buildFollowUpPrompt("plain", PickyContextPacketSchema.parse(base)).text).toBe("plain");
+  });
+
   it("keeps standing runtime rules out of the bootstrap message so compaction cannot drop them", () => {
     const pair = buildMainAgentBootstrapPair();
 

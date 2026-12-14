@@ -321,6 +321,44 @@ describe("the main conversation", () => {
     expect(sentTexts(harness)).not.toContain("중간 단계");
   });
 
+  it("keeps the owner's reply but never attributes a forwarded message or its selected quote to them", async () => {
+    const harness = await connected();
+    const original = { from: OWNER, text: "third party", forward_origin: { type: "user" } };
+    harness.telegram.message(OWNER, "first", { reply_to_message: original });
+    await until(() => mainSends(harness).length === 1, "reply to forwarded message");
+    expect(mainSends(harness)[0].text).toBe("first");
+    expect(mainSends(harness)[0].replyTo).toBeUndefined();
+    reply(harness, 0, "ok");
+    harness.telegram.message(OWNER, "second", { reply_to_message: original, quote: { text: "third", is_manual: true } });
+    await until(() => mainSends(harness).length === 2, "manual quote from forwarded message");
+    expect(mainSends(harness)[1].text).toBe("second");
+    expect(mainSends(harness)[1].replyTo).toBeUndefined();
+  });
+
+  it("sends the words a Telegram reply points at with the message: the agent's, a quoted part, or the owner's own", async () => {
+    const harness = await connected();
+    harness.telegram.reply(OWNER, "이거 왜 그래?", { from: harness.telegram.bot, text: "(2/3)\n배포는 금요일에 해요." });
+    await until(() => mainSends(harness).length === 1, "reply to the bot");
+    // The piece label the bot put on a long answer is not part of what the agent said.
+    expect(mainSends(harness)[0]).toMatchObject({ text: "이거 왜 그래?", channel: "telegram", replyTo: { role: "assistant", excerpt: "배포는 금요일에 해요." } });
+    expect(mainSends(harness)[0].replyTo?.partial).toBeUndefined();
+    reply(harness, 0, "첫 답");
+
+    harness.telegram.reply(OWNER, "이 부분만 다시", { from: harness.telegram.bot, text: "1단계: 빌드\n2단계: 서명" }, { text: "2단계: 서명", position: 7, is_manual: true });
+    await until(() => mainSends(harness).length === 2, "reply with a quote");
+    expect(mainSends(harness)[1].replyTo).toEqual({ role: "assistant", excerpt: "2단계: 서명", partial: true });
+    reply(harness, 1, "둘째 답");
+
+    harness.telegram.reply(OWNER, "이거 다시 해 줘", { from: OWNER, caption: "회의록 정리해 줘" });
+    await until(() => mainSends(harness).length === 3, "reply to the owner's own message");
+    expect(mainSends(harness)[2].replyTo).toEqual({ role: "user", excerpt: "회의록 정리해 줘" });
+    reply(harness, 2, "셋째 답");
+
+    harness.telegram.message(OWNER, "그냥 메시지");
+    await until(() => mainSends(harness).length === 4, "plain message");
+    expect(mainSends(harness)[3].replyTo).toBeUndefined();
+  });
+
   it("waits while the Mac's own turn runs, and sends step texts when the turn ends without a final reply", async () => {
     const harness = await connected();
     harness.service.handleMainEvent({ type: "mainMessageAppended", message: { role: "user", text: "Mac에서 입력", createdAt: "2026-12-10T09:00:00Z" } });
@@ -516,6 +554,14 @@ describe("main-agent questions", () => {
     harness.telegram.message(OWNER, "직접 쓴 답");
     await until(() => answers(harness).length === 1, "answer");
     expect(answers(harness)[0].value).toEqual({ value: { plan: "b", note: "오늘 안에", extra: "직접 쓴 답" } });
+    expect(mainSends(harness)).toHaveLength(1);
+  });
+
+  it("takes a reply typed while a question waits as the answer, as before, rather than a new message to the agent", async () => {
+    const harness = await askedDuringRequest(question({ id: "i-2", method: "input", title: "이름?" }));
+    harness.telegram.reply(OWNER, "피클", { from: harness.telegram.bot, text: "❓ 이름?" });
+    await until(() => answers(harness).length === 1, "answer");
+    expect(answers(harness)[0]).toMatchObject({ requestId: "i-2", value: "피클" });
     expect(mainSends(harness)).toHaveLength(1);
   });
 

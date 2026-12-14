@@ -49,6 +49,7 @@ final class QuickInputPanelManager {
     private var isDraftResizeScheduled = false
     private var draftObservation: AnyCancellable?
     private var errorObservation: AnyCancellable?
+    private var replyObservation: AnyCancellable?
 
     /// Called when the user submits a non-empty message. The host (typically
     /// CompanionManager) is responsible for performing the actual delivery and
@@ -110,6 +111,9 @@ final class QuickInputPanelManager {
         errorObservation = viewModel.$errorMessage.dropFirst().removeDuplicates().sink { [weak self] _ in
             self?.scheduleResizeForContentChange()
         }
+        replyObservation = viewModel.$replyTo.dropFirst().removeDuplicates().sink { [weak self] _ in
+            self?.scheduleResizeForContentChange()
+        }
     }
 
     /// Opens the pill anchored near `cursorLocation` (global AppKit screen
@@ -144,6 +148,7 @@ final class QuickInputPanelManager {
     /// Hides the pill and clears any draft text.
     func dismiss() {
         viewModel.draftText = ""
+        viewModel.replyTo = nil
         viewModel.errorMessage = nil
         viewModel.isSending = false
         removeScrollWheelMonitor()
@@ -178,6 +183,9 @@ final class QuickInputPanelManager {
     func attachMainTasks(_ store: PickyMainTaskStore) {
         mainTasks = store
     }
+
+    /// The main-agent message the draft replies to, read when it is sent.
+    var replyTo: PickyReplyReference? { viewModel.replyTo }
 
     /// Pushes the main-agent transcript into the panel. It is intentionally a
     /// snapshot: `CompanionManager` remains the sole owner of message state.

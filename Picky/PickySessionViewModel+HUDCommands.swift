@@ -3,6 +3,7 @@
 //  Picky
 //
 
+import Combine
 import Foundation
 
 extension PickySessionListViewModel: PickySessionCommands, PickyHUDSessionLifecycle {
@@ -17,6 +18,13 @@ extension PickySessionListViewModel: PickySessionCommands, PickyHUDSessionLifecy
 
     func sessionCard(sessionID: String) -> PickyConversationSessionCard? {
         activeSessionCard(sessionID: sessionID)
+    }
+
+    func composerReply(for sessionID: String) -> PickyReplyReference? { composerDraftController.reply(for: sessionID) }
+    func composerReplyPublisher(for sessionID: String) -> AnyPublisher<PickyReplyReference?, Never> { composerDraftController.replyPublisher(for: sessionID) }
+    func setComposerReply(_ reply: PickyReplyReference?, sessionID: String) {
+        composerDraftController.setReply(reply, sessionID: sessionID)
+        if reply != nil { select(sessionID: sessionID) }
     }
 
     func copyMessageText(_ text: String) {

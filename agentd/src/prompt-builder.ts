@@ -199,7 +199,8 @@ function hasGroundingContext(context: PickyContextPacket): boolean {
     || Boolean(context.browser?.url)
     || Boolean(context.selectedText)
     || Boolean(context.inboxItem)
-    || Boolean(context.meeting);
+    || Boolean(context.meeting)
+    || Boolean(context.replyTo);
 }
 
 function appendContext(lines: string[], context: PickyContextPacket): void {
@@ -211,9 +212,21 @@ function appendContext(lines: string[], context: PickyContextPacket): void {
   if (context.meeting) {
     lines.push("", "## Meeting", `The user is asking about meeting ${context.meeting.id} (${JSON.stringify(context.meeting.title)}). Read it with \`picky meeting-show ${context.meeting.id} --from-main\` before you answer.`);
   }
+  if (context.replyTo) appendReplyTo(lines, context.replyTo);
   if (context.selectedText) lines.push("", "## Selected text", context.selectedText);
   appendScreenshots(lines, context.screenshots);
   appendInkMarks(lines, context.inkMarks);
+}
+
+/**
+ * The earlier message the user replies to, as a quotation. It sits after `## Captured context`, so the user bubble, which reads
+ * only the user section, never shows it; every excerpt line starts with `>`, so a `## ` line inside the excerpt cannot end a section.
+ */
+function appendReplyTo(lines: string[], replyTo: NonNullable<PickyContextPacket["replyTo"]>): void {
+  const whose = replyTo.role === "assistant" ? "one of your earlier messages" : "one of their own earlier messages";
+  const what = replyTo.partial ? "the part they selected" : "its text, possibly shortened";
+  lines.push("", "## Replying to", `The user is replying to ${whose}. Excerpt (${what}):`);
+  for (const line of replyTo.excerpt.split("\n")) lines.push(line.trim() ? `> ${line}` : ">");
 }
 
 function appendApplicationContext(lines: string[], context: PickyContextPacket): void {

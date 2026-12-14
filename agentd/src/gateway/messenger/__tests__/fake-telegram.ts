@@ -111,6 +111,22 @@ export class FakeTelegram {
     });
   }
 
+  /**
+   * A reply from `from` to an earlier message of this chat: the bot's (`original.from` is `bot`) or the person's own. `quote` is
+   * the part they picked (Telegram `TextQuote`).
+   */
+  reply(from: FakeUser, text: string, original: { from: FakeUser | FakeTelegram["bot"]; text?: string; caption?: string }, quote?: { text: string; position?: number; is_manual?: boolean }): number {
+    const replied = {
+      message_id: this.nextMessageId++,
+      from: { is_bot: false, ...original.from },
+      chat: { id: from.id, type: "private" },
+      date: Math.floor(this.now() / 1000) - 60,
+      ...(original.text !== undefined ? { text: original.text } : {}),
+      ...(original.caption !== undefined ? { caption: original.caption } : {}),
+    };
+    return this.message(from, text, { reply_to_message: replied, ...(quote ? { quote } : {}) });
+  }
+
   /** A voice memo from `from`: an OGG file Telegram holds as `fileId`, `duration` seconds long. */
   voice(from: FakeUser, fileId: string, bytes: Buffer, duration = 4, extra: Record<string, unknown> = {}): number {
     this.addFile(fileId, `voice/${fileId}.oga`, bytes);

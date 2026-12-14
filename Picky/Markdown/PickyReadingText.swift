@@ -26,8 +26,11 @@ struct PickyReadingText: NSViewRepresentable {
         self.onBlockFrames = onBlockFrames
     }
 
-    init(markdown: String, style: PickyReadingStyle) {
+    var onReply: ((String?) -> Void)?
+
+    init(markdown: String, style: PickyReadingStyle, onReply: ((String?) -> Void)? = nil) {
         self.init(blocks: PickyReadingBlock.blocks(markdown: markdown), style: style)
+        self.onReply = onReply
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -41,6 +44,7 @@ struct PickyReadingText: NSViewRepresentable {
     func updateNSView(_ view: PickyReadingTextView, context: Context) {
         context.coordinator.linkContext = linkContext
         view.onBlockFrames = onBlockFrames
+        view.onReply = onReply
         let key = Coordinator.Key(blocks: blocks, style: style, scale: scale ?? appFontScale)
         if context.coordinator.lastKey != key {
             context.coordinator.lastKey = key
@@ -71,6 +75,27 @@ final class PickyReadingTextView: NSTextView {
     var blockRanges: [(id: String, range: NSRange)] = []
     var onBlockFrames: (([String: CGRect]) -> Void)?
     private var lastBlockFrames: [String: CGRect] = [:]
+    var onReply: ((String?) -> Void)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let standard = super.menu(for: event)
+        guard onReply != nil else { return standard }
+        let menu = standard ?? NSMenu()
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        menu.addItem(withTitle: L10n.t("hud.message.reply"), action: #selector(replyToMessage), keyEquivalent: "").target = self
+        if selectedRange().length > 0 {
+            menu.addItem(withTitle: L10n.t("hud.message.replyToSelection"), action: #selector(replyToSelection), keyEquivalent: "").target = self
+        }
+        return menu
+    }
+
+    @objc private func replyToMessage() { onReply?(nil) }
+
+    @objc private func replyToSelection() {
+        let range = selectedRange()
+        guard range.length > 0, let text = Range(range, in: string) else { return }
+        onReply?(String(string[text]))
+    }
 
     /// TextKit 1, because `NSTextBlock` and `NSTextTable` draw code boxes and tables only there.
     static func make() -> PickyReadingTextView {

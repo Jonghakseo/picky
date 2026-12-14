@@ -46,6 +46,8 @@ struct PickyConversationComposerView: View {
     let scheduledPanelMaxHeight: CGFloat
     @State private var draft: String = ""
     @State private var attachments: [PickyComposerAttachment] = []
+    /// The message the next send replies to; the session-owned copy lives in `commands.composerReply(for:)`.
+    @State private var replyTo: PickyReplyReference?
     @State private var selectedAutocompleteIndex: Int = 0
     @State private var isAutocompleteDismissed: Bool = false
     @State private var autocompleteCapabilities: PickyAutocompleteCapabilitiesSnapshot?
@@ -232,6 +234,7 @@ struct PickyConversationComposerView: View {
             restorePersistedDraftIfNeeded()
             restorePersistedAttachmentsIfNeeded()
             applyComposerDraftRequestIfNeeded(commands.composerDraftRequest(for: session.id))
+            replyTo = commands.composerReply(for: session.id)
             synchronizeAutocompleteInput(text: draft)
             runtimeControls.loadOptions(commands: commands, sessionID: session.id)
             focusOnOpenIfRequested()
@@ -249,6 +252,11 @@ struct PickyConversationComposerView: View {
         }
         .onReceive(commands.composerDraftRequestPublisher(for: session.id)) { request in
             applyComposerDraftRequestIfNeeded(request)
+        }
+        .onReceive(commands.composerReplyPublisher(for: session.id)) { reply in
+            guard reply != replyTo else { return }
+            replyTo = reply
+            if reply != nil { focusComposerIfPossible() }
         }
         .onChange(of: autocompleteInput.isComposing) { _, isComposing in
             guard !isComposing else { return }
@@ -457,6 +465,9 @@ struct PickyConversationComposerView: View {
 
     private var composerSurface: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+            if let replyTo {
+                PickyComposerReplyChipView(reply: replyTo) { commands.setComposerReply(nil, sessionID: session.id) }
+            }
             composerEditor
             attachmentChipsRow
             actionBar
@@ -1267,7 +1278,9 @@ struct PickyConversationComposerView: View {
         Task {
             defer { commands.endComposerSubmission(sessionID: submission.sessionID) }
             do {
-                try await commands.queueCommands.scheduleMessage(sessionID: submission.sessionID, text: text, delayMs: delayMs)
+                // The delayed-action extension keeps text only, so a reply goes in as a quotation above the words.
+                let scheduledText = submission.replyTo?.quoting(text) ?? text
+                try await commands.queueCommands.scheduleMessage(sessionID: submission.sessionID, text: scheduledText, delayMs: delayMs)
             } catch {
                 restore(submission, notice: nil)
                 scheduled.reportCommandFailure(error)
@@ -1280,6 +1293,7 @@ struct PickyConversationComposerView: View {
         let sessionID: String
         let draft: String
         let attachmentPaths: [String]
+        let replyTo: PickyReplyReference?
     }
 
     /// The draft leaves the composer the moment the user sends, before the daemon
@@ -1294,8 +1308,10 @@ struct PickyConversationComposerView: View {
         let submission = OptimisticSubmission(
             sessionID: sessionID,
             draft: draft,
-            attachmentPaths: attachments.map(\.path)
+            attachmentPaths: attachments.map(\.path),
+            replyTo: replyTo
         )
+        if replyTo != nil { commands.setComposerReply(nil, sessionID: sessionID) }
         draft = ""
         synchronizeAutocompleteInput(text: "")
         attachments = []
@@ -1308,6 +1324,9 @@ struct PickyConversationComposerView: View {
     /// gets it ahead of anything typed since. This Task may outlive the view, so
     /// it touches only session-owned state.
     private func restore(_ submission: OptimisticSubmission, notice: String?, recovery: PickyComposerRecovery? = nil) {
+        if let reply = submission.replyTo, commands.composerReply(for: submission.sessionID) == nil {
+            commands.setComposerReply(reply, sessionID: submission.sessionID)
+        }
         commands.restoreFailedComposerSubmission(
             draft: submission.draft,
             attachmentPaths: submission.attachmentPaths,
@@ -1344,7 +1363,7 @@ struct PickyConversationComposerView: View {
         Task {
             defer { commands.endComposerSubmission(sessionID: submission.sessionID) }
             do {
-                try await sender.send(kind: kind, text: text, sessionID: submission.sessionID)
+                try await sender.send(kind: kind, text: text, sessionID: submission.sessionID, replyTo: submission.replyTo)
                 if let optimisticID { commands.acceptOptimisticComposerMessage(id: optimisticID, sessionID: submission.sessionID) }
             } catch {
                 if let optimisticID { commands.dropOptimisticComposerMessage(id: optimisticID, sessionID: submission.sessionID) }

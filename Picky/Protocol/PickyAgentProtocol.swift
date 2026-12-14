@@ -935,6 +935,7 @@ struct PickyMainAgentMessage: Codable, nonisolated Equatable, Identifiable {
     var screenContext: PickyScreenContextAttachment? = nil
     var inboxItem: PickyInboxItemReference? = nil
     var meeting: PickyMeetingReference? = nil
+    var replyTo: PickyReplyReference? = nil // the earlier message a user message replied to, quoted above the bubble
 
     /// What the conversation shows: Picky's own sentence when it authored the reply, otherwise the message text as it arrived.
     var displayText: String {

@@ -8,6 +8,7 @@
  * duplicate suppression, and notifications are decided by `MessengerChannel`,
  * so a Slack adapter can join without touching that layer.
  */
+import type { PickyReplyReference } from "../../protocol-reply-reference.js";
 import type { MessengerChannelIdWire, MessengerFailureCode } from "../../remote/hub-protocol.js";
 
 export type MessengerChannelId = MessengerChannelIdWire;
@@ -66,6 +67,8 @@ export type MessengerInbound =
     edited: boolean;
     /** When the person sent it (Telegram `message.date`), when the platform says. */
     sentAtMs?: number;
+    /** The earlier message this one replies to: the bot's (`assistant`) or the person's own (`user`), with the quoted words. */
+    replyTo?: PickyReplyReference;
   })
   | (InboundBase & {
     kind: "button";

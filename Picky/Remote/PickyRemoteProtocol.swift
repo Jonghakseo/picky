@@ -475,7 +475,8 @@ enum PickyRemoteHubRequest: Equatable {
     /// `contextId` is set by a messenger channel so it can match the reply to its request, and `channel` names
     /// that channel for the main agent's prompt. A phone sends neither. The name passes through as is, so a
     /// messenger this app does not know yet is still named; agentd checks its shape (`remote-context.ts`).
-    case mainSend(text: String, contextId: String?, channel: String? = nil)
+    /// `replyTo` is the earlier message the text replies to (a phone's Reply, a Telegram reply); the context packet carries it.
+    case mainSend(text: String, contextId: String?, channel: String? = nil, replyTo: PickyReplyReference? = nil)
     case mainAbort
     case mainAnswer(requestId: String, value: JSONValue)
     case dictationTranscribe(filePath: String, mime: String)
@@ -487,7 +488,7 @@ enum PickyRemoteHubRequest: Equatable {
 
 extension PickyRemoteHubRequest: Decodable {
     private enum Key: String, CodingKey {
-        case type, text, requestId, value, filePath, mime, contextId, channel
+        case type, text, requestId, value, filePath, mime, contextId, channel, replyTo
     }
 
     init(from decoder: Decoder) throws {
@@ -498,7 +499,8 @@ extension PickyRemoteHubRequest: Decodable {
             self = .mainSend(
                 text: try container.decode(String.self, forKey: .text),
                 contextId: try container.decodeIfPresent(String.self, forKey: .contextId),
-                channel: try container.decodeIfPresent(String.self, forKey: .channel)
+                channel: try container.decodeIfPresent(String.self, forKey: .channel),
+                replyTo: try container.decodeIfPresent(PickyReplyReference.self, forKey: .replyTo)
             )
         case "main.abort":
             self = .mainAbort

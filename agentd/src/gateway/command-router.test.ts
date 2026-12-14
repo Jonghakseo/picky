@@ -211,6 +211,34 @@ describe("text and uploads", () => {
   });
 });
 
+describe("replies", () => {
+  const replyTo = { role: "assistant" as const, excerpt: "Deploy on Friday.\nThen tag it.", partial: true };
+
+  it.each(["followUp", "steer"] as const)("keeps a %s slash command unwrapped even with a reply selected", (kind) => {
+    const command = daemonCommand({ type: "session.send", sessionId: SESSION, text: "/name release", kind, replyTo });
+    expect(command.text).toBe("/name release");
+    expect(command.context).toBeUndefined();
+  });
+
+  it("gives a Pickle message a screenless remote context that carries only the reply", () => {
+    const command = daemonCommand(RemoteCommandSchema.parse({ type: "session.send", sessionId: SESSION, text: "why?", kind: "steer", replyTo }));
+    expect(command).toMatchObject({ type: "steer", sessionId: SESSION, text: "why?" });
+    expect(command.context).toMatchObject({ source: "text-follow-up", replyTo, screenshots: [], inkMarks: [], warnings: ["remote=true"] });
+    expect((command.context as { id: string }).id).toMatch(/^context-/);
+  });
+
+  it("folds the reply into a timed message, which keeps text only, and hands the main conversation the reply as is", () => {
+    expect(daemonCommand({ type: "session.schedule", sessionId: SESSION, text: "why?", delayMs: 60_000, replyTo }).text)
+      .toBe("> Deploy on Friday.\n> Then tag it.\n\nwhy?");
+    expect(plan({ type: "main.send", text: "why?", replyTo })).toEqual({ target: "hub", request: { type: "main.send", text: "why?", replyTo } });
+  });
+
+  it("sends the message without the reply when the reply is malformed", () => {
+    const parsed = RemoteCommandSchema.parse({ type: "session.send", sessionId: SESSION, text: "why?", kind: "followUp", replyTo: { role: "bot", excerpt: "" } });
+    expect(daemonCommand(parsed)).toEqual({ type: "followUp", sessionId: SESSION, text: "why?" });
+  });
+});
+
 describe("the room a command belongs to", () => {
   it("is the session for session commands and `main` for the main conversation", () => {
     expect(roomIdForCommand({ type: "session.abort", sessionId: SESSION, scope: "response" })).toBe(SESSION);

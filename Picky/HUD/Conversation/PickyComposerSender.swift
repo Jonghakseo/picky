@@ -16,18 +16,21 @@ struct PickyComposerSender {
     /// Throws `PickyCommandRejection` when the daemon refused the message, and
     /// `PickyComposerSendUnconfirmed` when no verdict arrived in time. The composer
     /// has already cleared the draft, so a missing verdict must not pass as success.
-    func send(kind: PickyConversationComposerSubmitKind, text: String, sessionID: String) async throws {
+    /// `replyTo` goes as a context packet that carries only the reply, so the model reads `## Replying to`.
+    func send(kind: PickyConversationComposerSubmitKind, text: String, sessionID: String, replyTo: PickyReplyReference? = nil) async throws {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let type: PickyCommandType = kind == .steer ? .steer : .followUp
         let requiresAcknowledgement = !PickyComposerAcknowledgementPolicy.acknowledgesOnlyAfterRunning(trimmed)
         pickySessionLog("composer \(type.rawValue) session=\(sessionID) textChars=\(trimmed.count) strictAck=\(requiresAcknowledgement)")
         let client = client
+        // Pi dispatches slash commands only when the raw command starts the prompt.
+        let context = trimmed.hasPrefix("/") ? nil : replyTo.map { PickyContextPacket.reply($0) }
         let rejection: PickyErrorEvent?
         do {
             rejection = try await PickyComposerSendDeadline.run(seconds: Self.rejectionWindow + Self.deliveryAllowance) {
                 try await client.sendAwaitingError(
-                    PickyCommandEnvelope(type: type, sessionId: sessionID, text: trimmed),
+                    PickyCommandEnvelope(type: type, context: context, sessionId: sessionID, text: trimmed),
                     timeout: Self.rejectionWindow,
                     requireAcknowledgement: requiresAcknowledgement
                 )

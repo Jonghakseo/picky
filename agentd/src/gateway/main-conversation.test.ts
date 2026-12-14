@@ -276,6 +276,13 @@ describe("images the main agent read", () => {
     expect(main.state().messages.at(-1)?.meeting).toEqual(meeting);
   });
 
+  it("carry the message a user message replied to", () => {
+    const { main } = room();
+    const replyTo = { role: "assistant" as const, excerpt: "내일 3시에 회의를 잡았어요.", partial: true };
+    main.handleEvent({ type: "mainMessageAppended", message: { role: "user", text: "4시로 바꿔", createdAt: "2999-01-01T00:00:00.000Z", replyTo } });
+    expect(main.state().messages.at(-1)?.replyTo).toEqual(replyTo);
+  });
+
   it("carry the screenshots a user message sent, which the room may then open", () => {
     const { main } = room();
     const screenContext = { screenshots: [{ path: "/tmp/Picky/Screenshots/ctx/shot-1.jpg", isCursorScreen: true }], appName: "Safari" };

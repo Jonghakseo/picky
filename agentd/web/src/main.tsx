@@ -211,6 +211,7 @@ function startAppUpdater(store: AppStore): AppUpdater | undefined {
     }),
     attempted: () => readSession(RELOADED_FOR_KEY),
     markAttempted: (buildId) => writeSession(RELOADED_FOR_KEY, buildId),
+    forgetAttempt: () => removeSession(RELOADED_FOR_KEY),
     reload: () => location.reload(),
     later: (check) => {
       const timer = setTimeout(check, RELOAD_RETRY_MS);
@@ -220,6 +221,8 @@ function startAppUpdater(store: AppStore): AppUpdater | undefined {
   effect(() => updater.offer(store.webBuildId.value));
   // Leaving a field is the usual moment a waiting reload becomes safe; wait for focus to settle.
   document.addEventListener("focusout", () => setTimeout(() => updater.check(), 0));
+  // A new build's service worker is in charge and its shell is cached: a reload that met the old shell may try again.
+  navigator.serviceWorker?.addEventListener("controllerchange", () => updater.shellChanged());
   return updater;
 }
 
@@ -228,6 +231,14 @@ function readSession(key: string): string | undefined {
     return globalThis.sessionStorage?.getItem(key) ?? undefined;
   } catch {
     return undefined;
+  }
+}
+
+function removeSession(key: string): void {
+  try {
+    globalThis.sessionStorage?.removeItem(key);
+  } catch {
+    // Nothing stored to remove.
   }
 }
 

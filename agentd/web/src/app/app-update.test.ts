@@ -18,6 +18,9 @@ function phone(initial: Partial<ReloadFacts> = {}) {
       state.attempted = buildId;
       return true;
     },
+    forgetAttempt: () => {
+      state.attempted = undefined;
+    },
     reload: () => {
       state.reloads += 1;
     },
@@ -82,6 +85,27 @@ describe("AppUpdater", () => {
     // A later build is a new attempt.
     updater.offer("newer");
     expect(state.reloads).toBe(1);
+  });
+
+  it("tries once more after a new service worker takes over, when the reload met the old cached shell on a slow network", () => {
+    const { state, updater } = phone();
+    // The reload for `new` already happened, and the slow network left the old cached shell on screen.
+    state.attempted = "new";
+    updater.offer("new");
+    expect(state.reloads).toBe(0);
+
+    updater.shellChanged();
+    expect(state.reloads).toBe(1);
+    // Still the old shell after that reload: no loop, until the next service worker.
+    updater.offer("new");
+    expect(state.reloads).toBe(1);
+  });
+
+  it("stays put when a new service worker takes over a page already on the served build", () => {
+    const { state, updater } = phone();
+    updater.offer("old");
+    updater.shellChanged();
+    expect(state.reloads).toBe(0);
   });
 
   it("leaves the reload to the user when it cannot record the attempt", () => {

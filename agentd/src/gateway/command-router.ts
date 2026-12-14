@@ -67,7 +67,7 @@ const PLANNERS: CommandPlanners = {
     type: command.kind,
     sessionId: command.sessionId,
     text: text ?? command.text,
-    ...(command.replyTo ? { context: remoteReplyContext(command.replyTo, `context-${randomUUID()}`, new Date()) } : {}),
+    ...(command.replyTo && !(text ?? command.text).trimStart().startsWith("/") ? { context: remoteReplyContext(command.replyTo, `context-${randomUUID()}`, new Date()) } : {}),
   }),
   "session.schedule": (command, text) => daemon(command.sessionId, { type: "scheduleMessage", sessionId: command.sessionId, text: textWithReplyQuote(text ?? command.text, command.replyTo), delayMs: command.delayMs }),
   "session.abort": (command) => daemon(command.sessionId, { type: "abort", sessionId: command.sessionId, scope: command.scope }),

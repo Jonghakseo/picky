@@ -172,12 +172,12 @@ interface OpenQuestion {
   closedElsewhere?: boolean;
 }
 
-/** Waits for `work`, but never longer than `ms`. */
 /** The reply a message or a queued request carries, spread into the next step only when there is one. */
 function replyOf(source: { replyTo?: PickyReplyReference }): { replyTo?: PickyReplyReference } {
   return source.replyTo ? { replyTo: source.replyTo } : {};
 }
 
+/** Waits for `work`, but never longer than `ms`. */
 function settleWithin(work: Promise<unknown>, ms: number): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, ms);

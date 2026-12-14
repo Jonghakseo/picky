@@ -321,6 +321,20 @@ describe("the main conversation", () => {
     expect(sentTexts(harness)).not.toContain("중간 단계");
   });
 
+  it("keeps the owner's reply but never attributes a forwarded message or its selected quote to them", async () => {
+    const harness = await connected();
+    const original = { from: OWNER, text: "third party", forward_origin: { type: "user" } };
+    harness.telegram.message(OWNER, "first", { reply_to_message: original });
+    await until(() => mainSends(harness).length === 1, "reply to forwarded message");
+    expect(mainSends(harness)[0].text).toBe("first");
+    expect(mainSends(harness)[0].replyTo).toBeUndefined();
+    reply(harness, 0, "ok");
+    harness.telegram.message(OWNER, "second", { reply_to_message: original, quote: { text: "third", is_manual: true } });
+    await until(() => mainSends(harness).length === 2, "manual quote from forwarded message");
+    expect(mainSends(harness)[1].text).toBe("second");
+    expect(mainSends(harness)[1].replyTo).toBeUndefined();
+  });
+
   it("sends the words a Telegram reply points at with the message: the agent's, a quoted part, or the owner's own", async () => {
     const harness = await connected();
     harness.telegram.reply(OWNER, "이거 왜 그래?", { from: harness.telegram.bot, text: "(2/3)\n배포는 금요일에 해요." });

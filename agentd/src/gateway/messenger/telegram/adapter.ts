@@ -396,7 +396,8 @@ export function normalizeUpdate(update: TelegramUpdate): MessengerInbound | unde
  */
 function replyOf(message: TelegramMessage): { replyTo?: PickyReplyReference } {
   const original = message.reply_to_message;
-  if (!original) return {};
+  // Forwarding does not make third-party words the owner's, even for a manual quote.
+  if (!original || isForwarded(original)) return {};
   const role = original.from?.is_bot === true ? "assistant" : "user";
   const quoted = typeof message.quote?.text === "string" && message.quote.text.trim() ? message.quote.text : undefined;
   const raw = quoted ?? textOf(original);

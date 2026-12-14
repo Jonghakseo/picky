@@ -67,7 +67,7 @@ struct PickyUserBubbleView: View {
                 onCopyText: copyTextAction,
                 onEditText: editTextAction,
                 timestamp: timestamp,
-                onReply: PickyReplyAction.make(role: .user, text: message.text, onReply: onReply)
+                onReply: PickyReplyAction.make(role: .user, text: referenceText.body, onReply: onReply)
             )
             .pickyBubbleTimestampAccessibility(timestamp)
             .frame(width: bubbleMaxWidth, alignment: .trailing)

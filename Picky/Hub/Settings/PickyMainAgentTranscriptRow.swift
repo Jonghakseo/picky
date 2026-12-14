@@ -46,7 +46,7 @@ struct PickyMainAgentTranscriptRow: View {
                 PickyReplyQuoteView(reply: replyTo, bottomSpacing: 0)
             }
             if message.role == .assistant {
-                PickyMainAgentMarkdownText(markdown: message.displayText)
+                PickyMainAgentMarkdownText(markdown: message.displayText, onReply: onReply)
             } else {
                 Text(message.displayText)
                     .pickyFont(size: 11.5, weight: .medium)
@@ -76,12 +76,14 @@ struct PickyMainAgentMarkdownText: View {
 
     let markdown: String
     var density: Density = .compact
+    var onReply: ((PickyReplyReference) -> Void)? = nil
     @Environment(\.pickyHubTypographyEnabled) private var usesHubTypography
 
     var body: some View {
         PickyReadingText(
             markdown: markdown,
-            style: density == .reading ? .hubReading : .compact(hubTypography: usesHubTypography)
+            style: density == .reading ? .hubReading : .compact(hubTypography: usesHubTypography),
+            onReply: PickyReplyAction.make(role: .assistant, text: markdown, onReply: onReply)
         )
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -381,7 +381,7 @@ private struct PickyHubConversationMessage: View {
             }
             content
                 .contextMenu {
-                    if let onReply, let reply = PickyReplyReference(role: message.role == .user ? .user : .assistant, text: message.displayText) {
+                    if let onReply, let reply = PickyReplyReference(role: message.role == .user ? .user : .assistant, text: message.role == .user ? referenceText.body : message.displayText) {
                         Button(L10n.t("hud.message.reply"), systemImage: "arrowshape.turn.up.left") { onReply(reply) }
                     }
                 }
@@ -412,7 +412,7 @@ private struct PickyHubConversationMessage: View {
             Group {
                 if message.role == .assistant {
                     // Picky's answer is the page's reading text: no bubble around it.
-                    PickyMainAgentMarkdownText(markdown: message.displayText, density: .reading)
+                    PickyMainAgentMarkdownText(markdown: message.displayText, density: .reading, onReply: onReply)
                         .frame(maxWidth: PickyHubConversationEntryLayout.maxWidth, alignment: .leading)
                 } else if !referenceText.body.isEmpty {
                     Text(referenceText.body)

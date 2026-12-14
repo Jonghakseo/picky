@@ -1324,7 +1324,9 @@ struct PickyConversationComposerView: View {
     /// gets it ahead of anything typed since. This Task may outlive the view, so
     /// it touches only session-owned state.
     private func restore(_ submission: OptimisticSubmission, notice: String?, recovery: PickyComposerRecovery? = nil) {
-        if let reply = submission.replyTo { commands.setComposerReply(reply, sessionID: submission.sessionID) }
+        if let reply = submission.replyTo, commands.composerReply(for: submission.sessionID) == nil {
+            commands.setComposerReply(reply, sessionID: submission.sessionID)
+        }
         commands.restoreFailedComposerSubmission(
             draft: submission.draft,
             attachmentPaths: submission.attachmentPaths,

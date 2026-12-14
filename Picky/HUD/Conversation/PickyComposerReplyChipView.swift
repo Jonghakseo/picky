@@ -28,7 +28,7 @@ struct PickyComposerReplyChipView: View {
             Button(action: onClear) {
                 Image(systemName: "xmark")
                     .pickyFont(size: 8, weight: .bold)
-                    .foregroundColor(DS.Colors.textTertiary)
+                    .foregroundColor(style == .hub ? PickyHubTheme.Colors.textTertiary : DS.Colors.textTertiary)
                     .frame(width: 14, height: 14)
                     .contentShape(Rectangle())
             }
@@ -40,8 +40,8 @@ struct PickyComposerReplyChipView: View {
         .padding(.leading, DS.Spacing.space2)
         .padding(.trailing, 2) // design-token-exception: the attachment chip's capsule inset, so both chips line up in the composer
         .padding(.vertical, 3) // design-token-exception: the attachment chip's capsule inset, so both chips line up in the composer
-        .background(Capsule().fill(DS.Colors.surface2.opacity(0.75)))
-        .overlay(Capsule().stroke(DS.Colors.borderSubtle.opacity(0.55), lineWidth: 0.5))
+        .background(Capsule().fill(style == .hub ? PickyHubTheme.Colors.navHighlight : DS.Colors.surface2.opacity(0.75)))
+        .overlay(Capsule().stroke(style == .hub ? PickyHubTheme.Colors.border : DS.Colors.borderSubtle.opacity(0.55), lineWidth: 0.5))
         .help(reply.excerpt)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.t("hud.composer.reply.accessibilityLabel", reply.preview))

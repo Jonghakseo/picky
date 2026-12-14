@@ -49,6 +49,7 @@ final class QuickInputPanelManager {
     private var isDraftResizeScheduled = false
     private var draftObservation: AnyCancellable?
     private var errorObservation: AnyCancellable?
+    private var replyObservation: AnyCancellable?
 
     /// Called when the user submits a non-empty message. The host (typically
     /// CompanionManager) is responsible for performing the actual delivery and
@@ -108,6 +109,9 @@ final class QuickInputPanelManager {
         }
         // The error line is inside the card, above the controls, so it changes the card's height like a draft line does.
         errorObservation = viewModel.$errorMessage.dropFirst().removeDuplicates().sink { [weak self] _ in
+            self?.scheduleResizeForContentChange()
+        }
+        replyObservation = viewModel.$replyTo.dropFirst().removeDuplicates().sink { [weak self] _ in
             self?.scheduleResizeForContentChange()
         }
     }

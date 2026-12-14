@@ -214,6 +214,12 @@ describe("text and uploads", () => {
 describe("replies", () => {
   const replyTo = { role: "assistant" as const, excerpt: "Deploy on Friday.\nThen tag it.", partial: true };
 
+  it.each(["followUp", "steer"] as const)("keeps a %s slash command unwrapped even with a reply selected", (kind) => {
+    const command = daemonCommand({ type: "session.send", sessionId: SESSION, text: "/name release", kind, replyTo });
+    expect(command.text).toBe("/name release");
+    expect(command.context).toBeUndefined();
+  });
+
   it("gives a Pickle message a screenless remote context that carries only the reply", () => {
     const command = daemonCommand(RemoteCommandSchema.parse({ type: "session.send", sessionId: SESSION, text: "why?", kind: "steer", replyTo }));
     expect(command).toMatchObject({ type: "steer", sessionId: SESSION, text: "why?" });

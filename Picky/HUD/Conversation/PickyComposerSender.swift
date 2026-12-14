@@ -24,7 +24,8 @@ struct PickyComposerSender {
         let requiresAcknowledgement = !PickyComposerAcknowledgementPolicy.acknowledgesOnlyAfterRunning(trimmed)
         pickySessionLog("composer \(type.rawValue) session=\(sessionID) textChars=\(trimmed.count) strictAck=\(requiresAcknowledgement)")
         let client = client
-        let context = replyTo.map { PickyContextPacket.reply($0) }
+        // Pi dispatches slash commands only when the raw command starts the prompt.
+        let context = trimmed.hasPrefix("/") ? nil : replyTo.map { PickyContextPacket.reply($0) }
         let rejection: PickyErrorEvent?
         do {
             rejection = try await PickyComposerSendDeadline.run(seconds: Self.rejectionWindow + Self.deliveryAllowance) {

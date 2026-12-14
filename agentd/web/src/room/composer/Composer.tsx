@@ -79,7 +79,7 @@ export interface ComposerProps {
   /** The message the next send replies to, shown as a chip above the field. An edit of a queued message leaves it out. */
   replyTo?: PickyReplyReference | null;
   /** Sets or clears the reply: its chip's remove button, a sent message, and a failed send that puts it back. */
-  onReplyChange?: (reply: PickyReplyReference | null) => void;
+  onReplyChange?: (reply: PickyReplyReference | null | ((current: PickyReplyReference | null) => PickyReplyReference | null)) => void;
   actions: RoomActions;
   send: (command: RemoteCommand) => Promise<boolean>;
   /** Ticks once a second while something is live, for the recording timer. */
@@ -339,7 +339,8 @@ function ComposerBody(props: ComposerProps): JSX.Element {
           }
           onDraft(draftAfterFailedSend(latestDraft.current, snapshot.draft));
           setAttachments((list) => [...snapshot.attachments, ...list]);
-          if (snapshot.replyTo) props.onReplyChange?.(snapshot.replyTo);
+          const failedReply = snapshot.replyTo;
+          if (failedReply) props.onReplyChange?.((current) => current ?? failedReply);
         },
       });
     },
@@ -648,7 +649,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
               send,
               onSuccess: () => {
                 clear();
-                props.onReplyChange?.(null);
+                props.onReplyChange?.((current) => current === props.replyTo ? null : current);
               },
             });
           }}

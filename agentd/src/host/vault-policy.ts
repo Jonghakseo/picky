@@ -522,13 +522,17 @@ export function vaultItemSettingsDiffer(before: VaultItem, after: VaultItem): bo
 /**
  * The change one item gets from a change of many (`VaultItemsPatch`, 13): the shared settings as they are, and the host changes as
  * the item's whole new target, checked as that kind's target is. A login without a site, or with a bare label, is refused, and so is a
- * list longer than `VAULT_LIMITS.hostsMax`. The rest of the target (a token's header, methods, paths; a login's user name) stays.
+ * list longer than `VAULT_LIMITS.hostsMax`, and so is removing a token's last host (only `hosts: []` ties it to no destination). The rest of the target (a token's header, methods, paths; a login's user name) stays.
  */
 export function vaultItemPatchForItem(current: VaultItem, patch: VaultItemsPatch): { ok: true; patch: VaultItemPatch } | { ok: false; message: string } {
   const { hosts, addHosts, removeHosts, ...settings } = patch;
   if (hosts === undefined && addHosts === undefined && removeHosts === undefined) return { ok: true, patch: settings };
   const removed = new Set(removeHosts ?? []);
-  const next = hosts ?? [...current.target.hosts.filter((host) => !removed.has(host)), ...(addHosts ?? [])];
+  const next = [...new Set(hosts ?? [...current.target.hosts.filter((host) => !removed.has(host)), ...(addHosts ?? [])])];
+  // Tying a token to no destination lets it go anywhere, so that is only done when asked for in so many words (`hosts: []`).
+  if (hosts === undefined && current.kind === "token" && current.target.hosts.length > 0 && next.length === 0) {
+    return { ok: false, message: `${current.name} would be tied to no destination: pass --any-host for that.` };
+  }
   const checked = current.kind === "login"
     ? VaultLoginTargetSchema.safeParse({ ...current.target, hosts: next })
     : VaultTargetSchema.safeParse({ ...current.target, hosts: next });

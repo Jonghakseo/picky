@@ -387,8 +387,8 @@ A note says what one item is for, so --note takes one item. It is not a
 secret: never put a token or a password in it.
 
 The hosts: --host replaces the list; --remove-host and --add-host change it
-(removing first). A token whose last host is removed, or that gets
---any-host, is tied to no destination: any host, and commands. A login keeps
+(removing first). Only --any-host ties a token to no destination (any host,
+and commands); removing a token's last host is refused. A login keeps
 at least one site; each site also covers its subdomains. A token's header,
 methods, and paths, and a login's user name, stay. Changing the hosts takes
 back every "until this Pickle ends" answer given for the item.

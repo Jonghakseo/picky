@@ -1461,4 +1461,23 @@ describe("changing the hosts of items (13, picky vault-set)", () => {
     expect(store.get("login-2")?.target.hosts).toEqual(["a.example.com"]);
     expect(screen.snapshots).toHaveLength(before);
   });
+
+  it("accepts adding a host an item already has to one with ten hosts, and keeps ten", () => {
+    const ten = Array.from({ length: 10 }, (_, n) => `h${n}.example.com`);
+    service.createItem(draft({ target: { hosts: ten, header: "Authorization", prefix: "Bearer " } }));
+
+    expect(service.updateItems(["item-1"], { addHosts: ["h3.example.com"] })).toEqual(["item-1"]);
+    expect(store.get("item-1")?.target.hosts).toEqual(ten);
+  });
+
+  it("refuses removing a token's last host, which would let it go anywhere, unless asked for with no hosts; a token with none still gets hosts added", () => {
+    service.createItem(draft({ target: { hosts: ["sentry.io"], header: "Authorization", prefix: "Bearer " } }));
+    service.createItem({ ...draft({ target: { hosts: [], header: "Authorization", prefix: "Bearer " } }), id: "item-2", name: "Open API" });
+
+    expect(() => service.updateItems(["item-1"], { removeHosts: ["sentry.io"] })).toThrowError(expect.objectContaining({ code: "vaultInvalid" }));
+    expect(store.get("item-1")?.target.hosts).toEqual(["sentry.io"]);
+
+    expect(service.updateItems(["item-2"], { addHosts: ["api.example.com"] })).toEqual(["item-2"]);
+    expect(store.get("item-2")?.target.hosts).toEqual(["api.example.com"]);
+  });
 });

@@ -172,6 +172,82 @@ build_remote_gateway_for_integration_test() {
   run_step "agentd: build (remote gateway integration test needs dist/gateway/main.js)" pnpm --dir agentd run build
 }
 
+# The phone web app's real-screen checks (headless Chrome over the demo build): tap targets, keyboard and dialogs,
+# and the room flows. They caught the tap overlap of #75 and the path regression of #78 only when run by hand.
+# Include gateway and Mac remote changes as well as inputs outside web/ (domain, protocol and catalog).
+# A manual run, or one whose outgoing range is unknown, runs them. About 2.5 minutes, the three side by side.
+WEB_CHECK_PATHS=(
+  agentd/web/
+  agentd/src/remote/
+  agentd/src/domain/
+  'agentd/src/protocol*.ts'
+  agentd/src/gateway/
+  agentd/src/host/remote-access/
+  agentd/src/platform/cloudflared.ts
+  Picky/Remote/
+  'Picky/Hub/Settings/*Remote*'
+  contracts/remote/
+  contracts/host-remote-access/
+  Picky/Resources/Localizable.xcstrings
+  agentd/package.json
+  pnpm-lock.yaml
+  scripts/pre-push-checks.sh
+)
+
+# Skip only when every outgoing range is known to be unrelated. Git diff errors run the checks too.
+outgoing_touches_web() {
+  [ -s "$PRE_PUSH_REFS" ] || return 0
+  local local_ref local_sha remote_ref remote_sha base
+  while read -r local_ref local_sha remote_ref remote_sha; do
+    [[ "$local_sha" =~ ^0+$ ]] && continue
+    if [[ "$remote_sha" =~ ^0+$ ]]; then
+      # A new branch: what it adds over main. Without a main to compare with, run the checks.
+      base="$(git merge-base "$local_sha" origin/main 2>/dev/null)" || return 0
+    else
+      base="$remote_sha"
+    fi
+    git diff --quiet "$base" "$local_sha" -- "${WEB_CHECK_PATHS[@]}" || return 0
+  done < "$PRE_PUSH_REFS"
+  return 1
+}
+
+run_web_checks() (
+  if ! outgoing_touches_web; then
+    echo "Skipping web screen checks: no outgoing web or remote changes."
+    return 0
+  fi
+  local chrome="${PICKY_CHROME_PATH:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
+  if [ ! -f "$chrome" ] || [ ! -x "$chrome" ]; then
+    echo "❌ pre-push: the web screen checks need Google Chrome and found none at '$chrome'. Install it from https://www.google.com/chrome/, or point PICKY_CHROME_PATH at a Chrome or Chromium binary." >&2
+    return 1
+  fi
+  local log_dir status=0 check start=$SECONDS
+  local checks=(check:web-taps check:web-keyboard check:web-flows)
+  local pids=()
+  log_dir="$(mktemp -d "${TMPDIR:-/tmp}/picky-web-checks.XXXXXX")"
+  trap 'rm -rf "$log_dir"' EXIT
+  # The production gateway build has no demo fixtures. Build once; each Chrome gets its own profile and ports.
+  pnpm --dir agentd run build:web --demo --out "$log_dir/site"
+  for check in "${checks[@]}"; do
+    pnpm --dir agentd run "$check" --demo-dir "$log_dir/site" > "$log_dir/$check.log" 2>&1 &
+    pids+=($!)
+  done
+  local index
+  for index in "${!checks[@]}"; do
+    if wait "${pids[$index]}"; then
+      echo "  ${checks[$index]}: passed ($(grep -c '^ok ' "$log_dir/${checks[$index]}.log" || true) expectations)"
+    else
+      status=1
+      echo "  ${checks[$index]}: FAILED"
+      tail -n 40 "$log_dir/${checks[$index]}.log" >&2
+      grep '^FAIL' "$log_dir/${checks[$index]}.log" >&2 || true
+      echo "❌ pre-push: rerun 'pnpm --dir agentd run ${checks[$index]}' and fix the reported screen or expectation." >&2
+    fi
+  done
+  echo "Web screen checks: $((SECONDS - start))s"
+  return "$status"
+)
+
 # Lower-only ratchet for SwiftLint error-severity violations. The `.swiftlint.yml`
 # error thresholds are themselves pinned just above the current worst offenders,
 # so any violation here means a genuine regression. Never raise this baseline;
@@ -287,6 +363,7 @@ run_step "agentd: typecheck (remote web app)" pnpm --dir agentd run typecheck:we
 run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint
 run_step "Lint suppression guard" pnpm run check:eslint-suppressions
 run_step "agentd: anti-slop lint rule tests" pnpm --dir agentd run test:lint-rules
+run_step "agentd: web screen checks (headless Chrome)" run_web_checks
 # Most files run in Vitest's parallel pool. The e2e and integration suites (and
 # async-control) start real Hosts and child daemons and wait on wall-clock
 # deadlines; on every core at once they starved each other and a different case

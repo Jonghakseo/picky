@@ -7,7 +7,8 @@
  *
  * Every sheet and menu must behave as a dialog: opening it from the keyboard
  * moves focus inside, Tab stays inside, Esc closes it (a sub-page first goes
- * back), and focus returns to the control that opened it. Each screen has
+ * back), and focus returns to the control that opened it (for a sheet a key
+ * opens, ⌘K or ?, to whatever had focus). Each screen has
  * one main landmark and one h1. Real key events are dispatched through the
  * DevTools protocol, so a missing handler fails here the way it fails for a
  * person; `element.click()` alone would not notice.
@@ -22,10 +23,12 @@ import { extname, dirname, join, normalize, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
+import { CHROME, stopChrome } from "./check-chrome.mjs";
 
 const webDir = dirname(dirname(fileURLToPath(import.meta.url)));
-const siteDir = join(tmpdir(), "picky-web-keyboard");
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+// Pre-push owns its shared demo. Standalone runs own a private directory.
+const demo = process.argv[2] === "--demo-dir" && process.argv[3];
+const siteDir = demo ? resolve(demo) : mkdtempSync(join(tmpdir(), "picky-web-keyboard-site-"));
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -38,7 +41,7 @@ const MIME = {
 };
 
 async function buildSite() {
-  rmSync(siteDir, { recursive: true, force: true });
+  if (demo) return;
   await new Promise((done, fail) => {
     const child = spawn(process.execPath, [join(webDir, "build.mjs"), "--demo", "--out", siteDir], { stdio: "inherit" });
     child.on("exit", (code) => (code === 0 ? done() : fail(new Error(`web build failed (${code})`))));
@@ -50,12 +53,16 @@ function serve() {
     const path = new URL(request.url, "http://127.0.0.1").pathname;
     let file = resolve(siteDir, "." + normalize(path));
     if (!file.startsWith(siteDir) || extname(file) === "") file = join(siteDir, "index.html");
+    let body;
     try {
-      response.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
-      response.end(readFileSync(file));
+      body = readFileSync(file);
     } catch {
+      // Read before the head is written: a missing file answered 200 first, then threw on the second head and ended the check.
       response.writeHead(404).end("not found");
+      return;
     }
+    response.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
+    response.end(body);
   });
   return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ server, port: server.address().port })));
 }
@@ -110,10 +117,13 @@ async function main() {
   const failures = [];
   const evaluate = async (expression) => (await tab.send("Runtime.evaluate", { expression, returnByValue: true })).result.value;
   const press = async (key, { shift = false } = {}) => {
-    const modifiers = shift ? 8 : 0;
-    await tab.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code: key, windowsVirtualKeyCode: KEY_CODES[key], modifiers });
+    const event = key === "k" ? { key, code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 4 }
+      : key === "?" ? { key, code: "Slash", windowsVirtualKeyCode: 191, modifiers: 8 }
+      : { key, code: key, windowsVirtualKeyCode: KEY_CODES[key], modifiers: shift ? 8 : 0 };
+    const { modifiers } = event;
+    await tab.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...event });
     if (key === "Enter") await tab.send("Input.dispatchKeyEvent", { type: "char", text: "\r", key, modifiers });
-    await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: KEY_CODES[key], modifiers });
+    await tab.send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
     await sleep(300);
   };
   const open = async (path) => {
@@ -128,12 +138,12 @@ async function main() {
   const focusIs = (selector) => evaluate(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`);
   const isOpen = (selector) => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
 
-  /** Opens a dialog from its control with Return, then checks focus, Tab, Esc and the return of focus. */
-  const dialog = async (name, path, opener, selector, extra, prepare) => {
+  /** A shortcut should return focus to the previously focused control too. */
+  const dialog = async (name, path, opener, selector, extra, prepare, key = "Enter") => {
     await open(path);
     if (prepare) await prepare();
     await evaluate(`document.querySelector(${JSON.stringify(opener)})?.focus()`);
-    await press("Enter");
+    await press(key);
     expect(`${name}: opens with focus inside`, await focusInside(selector));
     for (let i = 0; i < 10; i += 1) await press("Tab");
     await press("Tab", { shift: true });
@@ -186,6 +196,9 @@ async function main() {
       expect("Tool history: Esc on a call goes back to the list and its row", (await isOpen(".tool-sheet .tool-row")) && (await focusIs(".tool-sheet .tool-row")));
     });
 
+    await dialog("Quick switch (⌘K)", "/room/s-archive", ".settings-chip", ".quick-switch", undefined, undefined, "k");
+    await dialog("Shortcut list (?)", "/room/s-archive", ".settings-chip", '.sheet[aria-labelledby="shortcut-help-title"]', undefined, undefined, "?");
+
     for (const path of ["/", "/room/s-archive", "/settings", "/?state=unpaired"]) {
       const structure = await (async () => {
         await open(path);
@@ -195,11 +208,9 @@ async function main() {
     }
   } finally {
     tab.close();
-    chrome.kill("SIGTERM");
     server.close();
-    await sleep(300);
-    rmSync(profile, { recursive: true, force: true });
-    rmSync(siteDir, { recursive: true, force: true });
+    await stopChrome(chrome, profile);
+    if (!demo) rmSync(siteDir, { recursive: true, force: true });
   }
   if (failures.length > 0) {
     console.error(`${failures.length} keyboard expectation(s) failed.`);

@@ -30,10 +30,12 @@ import { extname, dirname, join, normalize, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
+import { CHROME, stopChrome } from "./check-chrome.mjs";
 
 const webDir = dirname(dirname(fileURLToPath(import.meta.url)));
-const siteDir = join(tmpdir(), "picky-web-hittest");
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+// Pre-push owns its shared demo. Standalone runs own a private directory.
+const demo = process.argv[2] === "--demo-dir" && process.argv[3];
+const siteDir = demo ? resolve(demo) : mkdtempSync(join(tmpdir(), "picky-web-hittest-site-"));
 
 /**
  * Screens to check. Sheets and menus are covered by their own screens, not underneath: `{ url, click }` opens one first
@@ -214,7 +216,7 @@ const probe = (scopeSelector, edges = false, require = []) => `(() => {
 })()`;
 
 async function buildSite() {
-  rmSync(siteDir, { recursive: true, force: true });
+  if (demo) return;
   await new Promise((done, fail) => {
     const child = spawn(process.execPath, [join(webDir, "build.mjs"), "--demo", "--out", siteDir], { stdio: "inherit" });
     child.on("exit", (code) => (code === 0 ? done() : fail(new Error(`web build failed (${code})`))));
@@ -226,12 +228,16 @@ function serve() {
     const path = new URL(request.url, "http://127.0.0.1").pathname;
     let file = resolve(siteDir, "." + normalize(path));
     if (!file.startsWith(siteDir) || extname(file) === "") file = join(siteDir, "index.html");
+    let body;
     try {
-      response.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
-      response.end(readFileSync(file));
+      body = readFileSync(file);
     } catch {
+      // Read before the head is written: a missing file answered 200 first, then threw on the second head and ended the check.
       response.writeHead(404).end("not found");
+      return;
     }
+    response.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
+    response.end(body);
   });
   return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ server, port: server.address().port })));
 }
@@ -325,11 +331,9 @@ async function main() {
     }
   } finally {
     tab.close();
-    chrome.kill("SIGTERM");
     server.close();
-    await sleep(300);
-    rmSync(profile, { recursive: true, force: true });
-    rmSync(siteDir, { recursive: true, force: true });
+    await stopChrome(chrome, profile);
+    if (!demo) rmSync(siteDir, { recursive: true, force: true });
   }
   if (failures > 0) {
     console.error(`${failures} control(s) cannot be tapped at their center.`);

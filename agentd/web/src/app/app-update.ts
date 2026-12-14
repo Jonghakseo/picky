@@ -70,6 +70,8 @@ export interface AppUpdaterEnvironment {
   attempted(): string | undefined;
   /** Records the attempt; false when it could not be stored, which leaves the reload to the user. */
   markAttempted(buildId: string): boolean;
+  /** Clears the record of the attempt (`shellChanged`). */
+  forgetAttempt(): void;
   reload(): void;
   /** Runs `check` again later while the reload waits; returns the cancel. */
   later(check: () => void): () => void;
@@ -85,11 +87,23 @@ export class AppUpdater {
   constructor(
     private readonly running: string,
     private readonly environment: AppUpdaterEnvironment,
-  ) {}
+  ) {
+    globalThis.navigator?.serviceWorker?.addEventListener("controllerchange", () => this.shellChanged());
+  }
 
   /** The bundle the gateway serves now (`welcome.webBuildId`). */
   offer(buildId: string | undefined): void {
     this.available = buildId;
+    this.check();
+  }
+
+  /**
+   * A new service worker took this page over, with its build's shell in the cache. A reload that came back
+   * to the old build (the network was too slow, so the old cached shell opened: sw-navigate.ts) may try once
+   * more, since the cache now holds the new one. A page already on the served build stays as it is.
+   */
+  private shellChanged(): void {
+    this.environment.forgetAttempt();
     this.check();
   }
 

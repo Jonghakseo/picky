@@ -73,6 +73,54 @@ function referencedKeys(files) {
 }
 
 /**
+ * Splits the string table in two (`strings` is every key, as `generateStrings` returns it): the copy the first load's
+ * own modules name, inlined as `__STRINGS__`, and the rest, which joins the tables when the first chunk loaded on first
+ * use runs (`lazyStringsPlugin`). Settings, the room's sheets, and the share screen name most of the second
+ * part, so a first open does not download their wording. A key some first-load module names stays inline, so nothing a
+ * first open draws waits for a chunk.
+ */
+function splitStrings(strings, firstLoadFiles) {
+  const firstLoadKeys = referencedKeys(firstLoadFiles);
+  const inline = { ko: {}, en: {} };
+  const later = {};
+  for (const key of Object.keys(strings.en)) {
+    if (firstLoadKeys.has(key)) {
+      inline.ko[key] = strings.ko[key];
+      inline.en[key] = strings.en[key];
+    } else {
+      later[key] = { ko: strings.ko[key], en: strings.en[key] };
+    }
+  }
+  return { inline, later };
+}
+
+const LAZY_STRINGS_MODULE = "picky:lazy-strings";
+
+/**
+ * Every web/src module outside the first load (`lazyFiles`, absolute paths) imports the copy `splitStrings` left out of
+ * it, before its own code runs: esbuild then puts that copy in a chunk of its own, loaded with whichever chunk comes
+ * first, and precached by the service worker with the rest. The import is added on the module's first line, so source
+ * maps keep their lines.
+ */
+function lazyStringsPlugin(lazyFiles, later) {
+  return {
+    name: "picky-lazy-strings",
+    setup(builder) {
+      builder.onResolve({ filter: /^picky:lazy-strings$/ }, () => ({ path: LAZY_STRINGS_MODULE, namespace: "picky-lazy-strings" }));
+      builder.onLoad({ filter: /.*/, namespace: "picky-lazy-strings" }, () => ({
+        contents: `import { addStrings } from ${JSON.stringify(join(webDir, "src/app/i18n.ts"))};\naddStrings(${JSON.stringify(later)});\n`,
+        loader: "js",
+        resolveDir: webDir,
+      }));
+      builder.onLoad({ filter: /\.(ts|tsx)$/ }, ({ path }) => {
+        if (!lazyFiles.has(path)) return undefined;
+        return { contents: `import "${LAZY_STRINGS_MODULE}";${readFileSync(path, "utf8")}`, loader: path.endsWith(".tsx") ? "tsx" : "ts" };
+      });
+    },
+  };
+}
+
+/**
  * Phone-only copy: every JSON file in web/i18n/, merged. Each owner keeps its
  * own file (remote-strings.json for the shell, room-strings.json for the
  * conversation UI) so parallel edits never collide. A key defined twice fails
@@ -214,13 +262,12 @@ function hashOf(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex").slice(0, 10);
 }
 
-async function buildApp() {
-  rmSync(join(outDir, "assets"), { recursive: true, force: true });
-  mkdirSync(join(outDir, "assets"), { recursive: true });
-  const result = await build({
+/** esbuild options both app passes share: the same graph, so the first pass tells which modules the second loads first. */
+function appOptions(plugins) {
+  return {
     ...shared,
     define: { ...shared.define, ...appDefine },
-    plugins: [seamPlugin()],
+    plugins: [seamPlugin(), ...plugins],
     entryPoints: { app: join(webDir, "src/main.tsx") },
     outdir: join(outDir, "assets"),
     // Code splitting keeps `import()`ed code (the QR decoder) out of the first
@@ -234,12 +281,50 @@ async function buildApp() {
     assetNames: dev ? "[name]" : "[name]-[hash]",
     loader: { ".png": "file", ".svg": "file", ".woff2": "file" },
     metafile: true,
-  });
+  };
+}
+
+/**
+ * Which bundled modules the first load carries and which only chunks loaded on first use do (absolute paths), from an
+ * unminified pass that writes nothing. Its string table is empty: the graph does not depend on it.
+ */
+async function moduleLoads() {
+  const options = appOptions([]);
+  const result = await build({ ...options, define: { ...options.define, __STRINGS__: "{}" }, minify: false, write: false });
+  const closure = new Set(staticImportClosure(result.metafile, (file) => file, Object.keys(result.metafile.outputs).find((file) => /\/app(-[A-Z0-9]+)?\.js$/i.test(file))));
+  const first = new Set();
+  const all = new Set();
+  if (closure.size === 0) throw new Error("web: the first pass found no app entry chunk");
+  for (const [file, output] of Object.entries(result.metafile.outputs)) {
+    for (const input of Object.keys(output.inputs)) {
+      const path = join(agentdDir, input);
+      all.add(path);
+      if (closure.has(file)) first.add(path);
+    }
+  }
+  return { first, later: new Set([...all].filter((path) => !first.has(path))) };
+}
+
+async function buildApp(strings) {
+  const files = await moduleLoads();
+  const { inline, later } = splitStrings(strings, [...files.first].filter((path) => path.startsWith(join(webDir, "src"))));
+  const lazyFiles = new Set([...files.later].filter((path) => path.startsWith(join(webDir, "src")) && /\.(ts|tsx)$/.test(path)));
+  if (lazyFiles.size === 0 && Object.keys(later).length > 0) throw new Error("web: copy left out of the first load has no chunk loaded on first use to carry it");
+  appDefine = { __STRINGS__: JSON.stringify(inline) };
+  rmSync(join(outDir, "assets"), { recursive: true, force: true });
+  mkdirSync(join(outDir, "assets"), { recursive: true });
+  const result = await build(appOptions([lazyStringsPlugin(lazyFiles, later)]));
   const toWebPath = (file) => relative(outDir, join(agentdDir, file)).split("\\").join("/");
   const outputs = Object.keys(result.metafile.outputs).map(toWebPath);
   const js = outputs.find((file) => /^assets\/app(-[A-Z0-9]+)?\.js$/i.test(file));
   const css = outputs.find((file) => /^assets\/app(-[A-Z0-9]+)?\.css$/i.test(file));
-  return { js, css, outputs, firstLoad: staticImportClosure(result.metafile, toWebPath, js) };
+  const firstLoad = staticImportClosure(result.metafile, toWebPath, js);
+  // The left-out copy must never reach the first load: it would ship twice there.
+  const byWebPath = new Map(Object.entries(result.metafile.outputs).map(([file, output]) => [toWebPath(file), output]));
+  if (firstLoad.some((file) => Object.keys(byWebPath.get(file)?.inputs ?? {}).some((input) => input.includes(LAZY_STRINGS_MODULE)))) {
+    throw new Error("web: the copy for chunks loaded on first use ended up in the first load (lazyStringsPlugin)");
+  }
+  return { js, css, outputs, firstLoad };
 }
 
 /** The entry chunk and every chunk it imports statically: what a first open downloads before the app runs. */
@@ -362,17 +447,16 @@ function checkFirstLoadBudget(assets) {
       "Raise the budget only with a reason in the comment above it.",
     ].join("\n"));
   }
-  return `first load ${(total / 1024).toFixed(1)} KB gzip of ${(FIRST_LOAD_GZIP_BUDGET_BYTES / 1024).toFixed(1)} KB`;
+  return `first load ${(total / 1024).toFixed(1)} KB gzip of ${(FIRST_LOAD_GZIP_BUDGET_BYTES / 1024).toFixed(1)} KB, ${FIRST_LOAD_GZIP_BUDGET_BYTES - total} bytes left`;
 }
 
 async function buildAll() {
   const started = Date.now();
   const files = sourceFiles();
   const strings = generateStrings(files);
-  appDefine = { __STRINGS__: JSON.stringify(strings) };
   mkdirSync(outDir, { recursive: true });
   if (existsSync(join(webDir, "public"))) cpSync(join(webDir, "public"), outDir, { recursive: true });
-  const assets = await buildApp();
+  const assets = await buildApp(strings);
   writeIndex(assets, buildId(assets.outputs));
   await buildServiceWorker(assets);
   const sizes = [assets.js, assets.css]

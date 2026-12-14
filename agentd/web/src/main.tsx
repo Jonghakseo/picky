@@ -211,6 +211,7 @@ function startAppUpdater(store: AppStore): AppUpdater | undefined {
     }),
     attempted: () => readSession(RELOADED_FOR_KEY),
     markAttempted: (buildId) => writeSession(RELOADED_FOR_KEY, buildId),
+    forgetAttempt: () => removeSession(RELOADED_FOR_KEY),
     reload: () => location.reload(),
     later: (check) => {
       const timer = setTimeout(check, RELOAD_RETRY_MS);
@@ -228,6 +229,14 @@ function readSession(key: string): string | undefined {
     return globalThis.sessionStorage?.getItem(key) ?? undefined;
   } catch {
     return undefined;
+  }
+}
+
+function removeSession(key: string): void {
+  try {
+    globalThis.sessionStorage?.removeItem(key);
+  } catch {
+    // Nothing stored to remove.
   }
 }
 

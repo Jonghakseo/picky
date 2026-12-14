@@ -54,6 +54,8 @@ export const InboxCommandSchema = z.discriminatedUnion("type", [
     deliverAt: isoTimestamp.optional(),
     attachments: z.array(z.string()).optional(),
     key: z.string().min(1).max(200).optional(),
+    /** One attempt that may be sent again after its answer was lost: a repeat gets the first answer (`InboxPostRequest.requestKey`). */
+    requestKey: z.string().min(1).max(512).optional(),
     sourceLabel: z.string().min(1).max(80).optional(),
     sourceKind: z.enum(["cli", "remote"]).optional(),
     callerContext: PickyCliCallerContextSchema.optional(),
@@ -81,6 +83,8 @@ export const InboxCommandResultEventSchema = EventBaseSchema.extend({
   items: z.array(InboxItemSummarySchema).optional(),
   /** `addInboxItem`: the post replaced an item with the same key that had not arrived yet. */
   replaced: z.boolean().optional(),
+  /** No new arrival accompanies a replay of a previous add. */
+  repeated: z.boolean().optional(),
 });
 
 /** The whole mailbox without bodies, to every client that registered `inbox`. Scheduled items first by arrival, then newest first. */

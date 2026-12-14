@@ -24,6 +24,8 @@ struct PickyTailscaleStatus: Equatable {
     /// `NeedsLogin`, `Stopped`, and the rest mean the user has to open
     /// Tailscale first.
     var isConnected: Bool
+    // A nil proxy is evidence of a changed configuration only after a successful observation.
+    var canVerifyServe = false
     var gatewayProxy: PickyServeReceipt?
 }
 
@@ -266,11 +268,14 @@ struct PickyTailscaleService {
         let isConnected = PickyTailscaleParser.isConnected(fromStatusJSON: statusOutput.stdout)
         let serve = try? await run(["serve", "status", "--json"])
         let state = serve.map { PickyTailscaleParser.serveState(fromServeStatusJSON: $0.stdout) } ?? (false, nil)
+        let configuration = serve.flatMap { try? JSONSerialization.jsonObject(with: $0.stdout, options: .fragmentsAllowed) }
+        let canVerify = isConnected && name != nil && (configuration is [String: Any] || configuration is NSNull)
         return PickyTailscaleStatus(
             magicDNSName: name,
             isServing: state.0,
             servedPort: state.1,
             isConnected: isConnected,
+            canVerifyServe: canVerify,
             gatewayProxy: serve.flatMap { PickyServeReceipt.matching($0.stdout, hostname: name, port: state.1) }
         )
     }

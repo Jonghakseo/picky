@@ -1065,7 +1065,9 @@ final class PickyRemoteAccessController: ObservableObject {
         do {
             let status = try await tailscale.status()
             guard tailscaleServeRevision == revision else { return }
-            if let receipt = serveOwnership.receipt, status.gatewayProxy != receipt { serveOwnership.forget() }
+            if status.canVerifyServe, let receipt = serveOwnership.receipt, status.gatewayProxy != receipt {
+                serveOwnership.forget()
+            }
             tailscaleStatus = status
             tailscaleError = nil
         } catch {
@@ -1110,19 +1112,19 @@ final class PickyRemoteAccessController: ObservableObject {
     /// even on a failed attempt: a later, manually recreated proxy must not inherit it.
     private func releaseTailscaleServe(port: Int) {
         guard let receipt = serveOwnership.receipt, tailscaleServeRelease == nil else { return }
-        guard tailscale.isInstalled, receipt.port == port else { serveOwnership.forget(); return }
+        guard tailscale.isInstalled else { return }
         let tailscale = tailscale
         let revision = tailscaleServeRevision
         tailscaleServeRelease = Task { @MainActor [weak self] in
             defer { self?.tailscaleServeRelease = nil }
             let current = try? await tailscale.status()
             guard let self, self.tailscaleServeRevision == revision, !self.isTailscaleBusy,
-                  self.serveOwnership.receipt == receipt else { return }
-            guard current?.gatewayProxy == receipt, current?.isConnected == true else {
+                  self.serveOwnership.receipt == receipt, let current, current.canVerifyServe else { return }
+            guard current.gatewayProxy == receipt else {
                 self.serveOwnership.forget()
                 return
             }
-            guard self.settings.entrance != .tailscale || !self.settings.enabled,
+            guard receipt.port == port, self.settings.entrance != .tailscale || !self.settings.enabled,
                   self.serveOwnership.forget() else { return }
             self.isTailscaleBusy = true
             defer { self.isTailscaleBusy = false }

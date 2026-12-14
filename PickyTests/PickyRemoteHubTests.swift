@@ -1952,7 +1952,11 @@ struct PickyRemoteAccessControllerTests {
     private func serveController(_ fake: ServeFixture, settings: PickyRemoteAccessSettings = .init(enabled: true, entrance: .tailscale)) -> PickyRemoteAccessController {
         let harness = Harness()
         harness.supportRoot = fake.root
-        return make(harness, settings: settings, tailscale: PickyTailscaleService(executableURL: fake.cli))
+        let service = PickyTailscaleService(
+            locateExecutable: { FileManager.default.isExecutableFile(atPath: fake.cli.path) ? fake.cli : nil },
+            locateApp: { nil }
+        )
+        return make(harness, settings: settings, tailscale: service)
     }
 
     private func fakeTailscale(serveStatus: String = "{}") throws -> ServeFixture {
@@ -1963,14 +1967,23 @@ struct PickyRemoteAccessControllerTests {
         try """
         #!/bin/sh
         echo "$*" >> '\(root.path)/calls'
-        if [ "$1" = "status" ]; then echo '{"BackendState":"Running","Self":{"DNSName":"mac.tailnet-1234.ts.net."}}'; exit 0; fi
+        if [ "$1" = "status" ]; then
+            if [ -f '\(root.path)/offline' ]; then echo '{"BackendState":"Stopped"}'; exit 0; fi
+            if [ -f '\(root.path)/no-name' ]; then echo '{"BackendState":"Running"}'; exit 0; fi
+            if [ -f '\(root.path)/status-error' ]; then exit 1; fi
+            echo '{"BackendState":"Running","Self":{"DNSName":"mac.tailnet-1234.ts.net."}}'; exit 0
+        fi
         if [ "$*" = "serve --bg --https=443 http://127.0.0.1:17640" ]; then
             echo '\(Self.rootProxy)' > '\(root.path)/status.json'
             if [ -f '\(root.path)/fail-start' ]; then exit 1; fi
             exit 0
         fi
         if [ "$1" = "serve" ] && [ "$3" = "off" ]; then echo '{}' > '\(root.path)/status.json'; exit 0; fi
-        if [ "$1" = "serve" ] && [ "$2" = "status" ]; then cat '\(root.path)/status.json'; exit 0; fi
+        if [ "$1" = "serve" ] && [ "$2" = "status" ]; then
+            if [ -f '\(root.path)/serve-error' ]; then exit 1; fi
+            if [ -f '\(root.path)/unreadable' ]; then echo 'not json'; exit 0; fi
+            cat '\(root.path)/status.json'; exit 0
+        fi
         exit 0
         """.write(to: script, atomically: true, encoding: .utf8)
         chmod(script.path, 0o755)
@@ -2018,7 +2031,45 @@ struct PickyRemoteAccessControllerTests {
         #expect(!calls(fake.calls).contains("serve --https=443 off"))
     }
 
-    @Test(arguments: ["ipv6", "path", "https", "localhost", "suffix", "port", "mixed", "unknown", "empty", "invalid"])
+    @Test(arguments: ["offline", "no-name", "status-error", "serve-error", "unreadable", "missing-cli"], [false, true])
+    func unavailableServeIsRecheckedAfterRestart(_ failure: String, _ changed: Bool) async throws {
+        let fake = try fakeTailscale()
+        let files = FileManager.default
+        defer { try? files.removeItem(at: fake.root) }
+        let controller = serveController(fake)
+        await controller.setTailscaleServe(enabled: true)
+        let marker = fake.root.appendingPathComponent(failure)
+        if failure == "missing-cli" {
+            try files.moveItem(at: fake.cli, to: marker)
+        } else {
+            try Data().write(to: marker)
+        }
+        await controller.refreshTailscaleStatus()
+        controller.apply(settings: Self.temporary)
+        await controller.tailscaleServeRelease?.value
+        #expect(!calls(fake.calls).contains("serve --https=443 off"))
+
+        let config = fake.root.appendingPathComponent("status.json")
+        if changed {
+            try Self.rootProxy.replacingOccurrences(of: "127.0.0.1", with: "[::1]").write(to: config, atomically: true, encoding: .utf8)
+        }
+        if failure == "missing-cli" {
+            try files.moveItem(at: marker, to: fake.cli)
+        } else {
+            try files.removeItem(at: marker)
+        }
+        let next = serveController(fake, settings: Self.temporary)
+        await next.tailscaleServeRelease?.value
+        #expect(calls(fake.calls).contains("serve --https=443 off") == !changed)
+        if changed {
+            try Self.rootProxy.write(to: config, atomically: true, encoding: .utf8)
+            let later = serveController(fake, settings: Self.temporary)
+            await later.tailscaleServeRelease?.value
+            #expect(!calls(fake.calls).contains("serve --https=443 off"))
+        }
+    }
+
+    @Test(arguments: ["ipv6", "path", "https", "localhost", "suffix", "port", "mixed", "unknown", "empty", "null"])
     func changedServeIsProtectedAndCannotReviveAnOldReceipt(_ change: String) async throws {
         let fake = try fakeTailscale()
         defer { try? FileManager.default.removeItem(at: fake.root) }
@@ -2027,7 +2078,7 @@ struct PickyRemoteAccessControllerTests {
         let edits = ["ipv6": ("127.0.0.1", "[::1]"), "path": ("\"/\"", "\"/custom\""), "https": ("http:", "https:"),
                      "localhost": ("127.0.0.1", "localhost"), "suffix": ("17640", "17640/custom"), "port": ("17640", "9999"),
                      "mixed": ("\"/\":", "\"/files\":{\"Path\":\"/srv\"},\"/\":"), "unknown": ("\"Proxy\":", "\"Other\":true,\"Proxy\":"),
-                     "empty": (Self.rootProxy, "{}"), "invalid": (Self.rootProxy, "invalid")]
+                     "empty": (Self.rootProxy, "{}"), "null": (Self.rootProxy, "null")]
         let (from, to) = try #require(edits[change])
         let file = fake.root.appendingPathComponent("status.json")
         let modified = Self.rootProxy.replacingOccurrences(of: from, with: to)

@@ -417,7 +417,7 @@ async function runForCommand<T>(work: () => Promise<T>): Promise<T> {
   } catch (error) {
     if (!(error instanceof VaultRequestError)) throw error;
     if (error.code === "vaultTargetNotAllowed") {
-      throw new Error("That token is tied to hosts, so it can only be sent to them with vault_http_request and cannot be given to a command. Nothing was run. If the user wants to use it in commands, its hosts can be cleared on the Vault page in Picky's Hub, or by the main agent with `picky vault-set <item> --any-host` when the user asks.");
+      throw new Error("That token is tied to hosts, so it can only be sent to them with vault_http_request and cannot be given to a command. Nothing was run. If the user wants to use it in commands, its hosts can be cleared on the Vault page in Picky's Hub, or by the main agent with `picky vault-set <item> --any-host` when the user explicitly asks. Never change its hosts to get past this refusal.");
     }
     if (error.code === "vaultInvalid") throw new Error("The call is not valid: env must be a plain variable name (letters, digits, and underscores, not starting with a digit) and command must not be empty. Nothing was run.");
     throw new Error(`${refusalText(error)} The command was not run.`);

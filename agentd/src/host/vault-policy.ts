@@ -516,7 +516,7 @@ function patchedCommon(current: VaultItem, patch: VaultItemPatch, updatedAt: str
 export function vaultItemSettingsDiffer(before: VaultItem, after: VaultItem): boolean {
   return before.enabled !== after.enabled || before.subject !== after.subject || before.approval !== after.approval
     || before.notifySeconds !== after.notifySeconds || before.askTimeoutSeconds !== after.askTimeoutSeconds || before.note !== after.note
-    || before.target.hosts.join(",") !== after.target.hosts.join(",");
+    || !sameVaultHosts(before.target.hosts, after.target.hosts);
 }
 
 /**
@@ -527,7 +527,7 @@ export function vaultItemSettingsDiffer(before: VaultItem, after: VaultItem): bo
 export function vaultItemPatchForItem(current: VaultItem, patch: VaultItemsPatch): { ok: true; patch: VaultItemPatch } | { ok: false; message: string } {
   const { hosts, addHosts, removeHosts, ...settings } = patch;
   if (hosts === undefined && addHosts === undefined && removeHosts === undefined) return { ok: true, patch: settings };
-  const removed = new Set(removeHosts ?? []);
+  const removed = new Set(removeHosts);
   const next = [...new Set(hosts ?? [...current.target.hosts.filter((host) => !removed.has(host)), ...(addHosts ?? [])])];
   // Tying a token to no destination lets it go anywhere, so that is only done when asked for in so many words (`hosts: []`).
   if (hosts === undefined && current.kind === "token" && current.target.hosts.length > 0 && next.length === 0) {
@@ -541,7 +541,16 @@ export function vaultItemPatchForItem(current: VaultItem, patch: VaultItemsPatch
     if (next.length > VAULT_LIMITS.hostsMax) return { ok: false, message: `${current.name} would have more than ${VAULT_LIMITS.hostsMax} hosts.` };
     return { ok: false, message: `${current.name}: ${checked.error.issues[0]?.message ?? "those hosts are not valid."}` };
   }
+  // Keep the stored order so an unrelated setting change cannot revoke grants for the same destinations.
+  if (sameVaultHosts(current.target.hosts, checked.data.hosts)) {
+    return { ok: true, patch: settings };
+  }
   return { ok: true, patch: { ...settings, target: checked.data } };
+}
+
+/** Both lists already contain unique, normalized hosts. */
+function sameVaultHosts(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((host) => right.includes(host));
 }
 
 /** The item after the user's patch: what is given replaces what was there. */

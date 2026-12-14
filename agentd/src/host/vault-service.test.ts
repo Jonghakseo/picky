@@ -1462,6 +1462,20 @@ describe("changing the hosts of items (13, picky vault-set)", () => {
     expect(screen.snapshots).toHaveLength(before);
   });
 
+  it("keeps session grants when only the host order changes, even alongside a note", async () => {
+    const hosts = ["sentry.io", "us.sentry.io"];
+    service.createItem(draft({ target: { hosts, header: "Authorization", prefix: "Bearer " } }));
+    await service.resolve(PICKLE, needsApproval(await begin()).ticketId, "session");
+    const before = screen.snapshots.length;
+    const reversed = [...hosts].reverse();
+    service.updateItems(["item-1"], { hosts: reversed });
+    expect(screen.snapshots).toHaveLength(before);
+    service.updateItems(["item-1"], { hosts: reversed, note: "Release" });
+    expect(store.get("item-1")).toMatchObject({ note: "Release", target: { hosts } });
+    expect(screen.latest.grants).toHaveLength(1);
+    expect(await begin()).toMatchObject({ status: "done" });
+  });
+
   it("accepts adding a host an item already has to one with ten hosts, and keeps ten", () => {
     const ten = Array.from({ length: 10 }, (_, n) => `h${n}.example.com`);
     service.createItem(draft({ target: { hosts: ten, header: "Authorization", prefix: "Bearer " } }));

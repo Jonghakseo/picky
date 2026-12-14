@@ -494,7 +494,7 @@ describe("vault_run_command", () => {
     const vault = new FakeVault();
     vault.beginOutcome = new VaultRequestError("vaultTargetNotAllowed", "no");
     const tool = commandTool(vault, async () => { throw new Error("must not run"); });
-    await expect(tool.execute("call-1", params as never, undefined, undefined, cwdContext())).rejects.toThrow(/tied to hosts.*Nothing was run/s);
+    await expect(tool.execute("call-1", params as never, undefined, undefined, cwdContext())).rejects.toThrow(/tied to hosts.*Nothing was run.*explicitly asks.*Never change its hosts to get past this refusal/s);
     vault.beginOutcome = new VaultRequestError("vaultAppUnavailable", "no");
     await expect(tool.execute("call-1", params as never, undefined, undefined, cwdContext())).rejects.toThrow(/The command was not run\.$/);
   });

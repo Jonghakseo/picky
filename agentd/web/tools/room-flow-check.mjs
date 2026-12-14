@@ -86,12 +86,15 @@ function serve() {
     const path = new URL(request.url, "http://127.0.0.1").pathname;
     let file = resolve(siteDir, "." + normalize(path));
     if (!file.startsWith(siteDir) || extname(file) === "") file = join(siteDir, "index.html");
+    let body;
     try {
-      response.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
-      response.end(readFileSync(file));
+      body = readFileSync(file);
     } catch {
       response.writeHead(404).end("not found");
+      return;
     }
+    response.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
+    response.end(body);
   });
   return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ server, port: server.address().port })));
 }
@@ -858,9 +861,6 @@ async function main() {
         && captureDeliverAt >= captureTapped + 59 * 60_000 && captureDeliverAt <= captureTapped + 62 * 60_000 && captureAdded.listNotice?.includes("알려 드릴게요") && (await run(`localStorage.getItem("picky.captureDraft")`)) === null,
       { captureAdded, captureAdds },
     );
-    // An add still on its way when the sheet goes (the layout turns over, as when a Fold unfolds): once it is added the draft
-    // is gone and the list says so, so the same item is not offered again.
-    await run(`${CAPTURE_BUTTON}.click()`);
     // An add whose answer was lost after the Mac kept it: the sheet says it is not known, and Add again with nothing changed
     // sends the same key, so the Mac's inbox still holds one item and the sheet closes as added.
     await run(`${CAPTURE_BUTTON}.click()`);
@@ -886,6 +886,9 @@ async function main() {
         && (await run(`localStorage.getItem("picky.captureRequest")`)) === null,
       { captureLost, captureRetried, lostKeys, keptAfterRetry: keptAfterRetry.length },
     );
+    // An add still on its way when the sheet goes (the layout turns over, as when a Fold unfolds): once it is added the draft
+    // is gone and the list says so, so the same item is not offered again.
+    await run(`${CAPTURE_BUTTON}.click()`);
     await sleep(500);
     await run(TYPE_FIELD("#capture-title", "택배 받기"));
     await control("holdInboxAdds()");

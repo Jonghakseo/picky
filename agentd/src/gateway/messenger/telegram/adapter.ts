@@ -8,6 +8,8 @@
  */
 import { TELEGRAM_CALL_TIMEOUT_MS, TelegramApiError, TelegramBotApi, fetchFailureDetail, type TelegramCallbackQuery, type TelegramChat, type TelegramFetch, type TelegramMessage, type TelegramUpdate, type TelegramUser } from "./bot-api.js";
 import { markdownToTelegramHtml } from "./format.js";
+import { normalizeReplyExcerpt, type PickyReplyReference } from "../../../protocol-reply-reference.js";
+import { withoutPieceLabel } from "../text.js";
 import { errorMessage, logGateway } from "../../log.js";
 import type {
   MessengerAdapter,
@@ -383,7 +385,24 @@ export function normalizeUpdate(update: TelegramUpdate): MessengerInbound | unde
     forwarded: isForwarded(message),
     edited: edited !== undefined,
     ...(typeof message.date === "number" && message.date > 0 ? { sentAtMs: message.date * 1000 } : {}),
+    ...replyOf(message),
   };
+}
+
+/**
+ * What a Telegram reply points at. A reply to the bot is the agent's message, with the piece label taken off; the quoted part,
+ * when the person picked one, stands in for the whole message. Only the words travel: Picky keeps no map from Telegram message
+ * ids to its sessions, so a reply to a Pickle notice still goes to the main conversation.
+ */
+function replyOf(message: TelegramMessage): { replyTo?: PickyReplyReference } {
+  const original = message.reply_to_message;
+  if (!original) return {};
+  const role = original.from?.is_bot === true ? "assistant" : "user";
+  const quoted = typeof message.quote?.text === "string" && message.quote.text.trim() ? message.quote.text : undefined;
+  const raw = quoted ?? textOf(original);
+  if (!raw) return {};
+  const excerpt = normalizeReplyExcerpt(role === "assistant" ? withoutPieceLabel(raw) : raw);
+  return excerpt ? { replyTo: { role, excerpt, ...(quoted ? { partial: true } : {}) } } : {};
 }
 
 function normalizeCallback(eventId: string, query: TelegramCallbackQuery): MessengerInbound {

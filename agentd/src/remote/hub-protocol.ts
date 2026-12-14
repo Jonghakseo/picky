@@ -11,6 +11,7 @@
  * Architecture and rules: docs/remote-pwa-implementation.md.
  */
 import { z } from "zod";
+import { PickyReplyReferenceSchema } from "../protocol-reply-reference.js";
 
 /** 3: messenger channels (`hub.messenger.*`, `gateway.messenger.*`) and `main.send.contextId`. */
 export const HUB_PROTOCOL_VERSION = 3;
@@ -188,6 +189,8 @@ export const HubRequestSchema = z.discriminatedUnion("type", [
     contextId: z.string().regex(MAIN_CONTEXT_ID_PATTERN).optional(),
     /** The messenger channel that sent it, so the main agent's prompt can name it (`- Channel:`). A phone sends none. */
     channel: MessengerChannelIdSchema.optional(),
+    /** The earlier message this one replies to (a phone's Reply, a Telegram reply). The app puts it on the context packet. */
+    replyTo: PickyReplyReferenceSchema.optional().catch(undefined),
   }),
   z.object({ type: z.literal("main.abort") }),
   /** Starts a new main conversation, as the app's New conversation control does. Reply: ok with no data, or an error. */

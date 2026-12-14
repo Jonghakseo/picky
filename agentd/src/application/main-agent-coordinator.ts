@@ -1,4 +1,4 @@
-import { inboxItemReference, meetingReference } from "../domain/inbox-item-reference.js";
+import { inboxItemReference, meetingReference, replyReference } from "../domain/inbox-item-reference.js";
 import { screenContextAttachment } from "../domain/screen-context-attachment.js";
 import { readFile, stat } from "node:fs/promises";
 import { PickleCompletionCoordinator, type ExternalPickleCompletionRequest } from "./pickle-completion-coordinator.js";
@@ -818,7 +818,7 @@ export class MainAgentCoordinator {
       if (interactionGeneration !== this.mainInteractionGeneration) return;
       await this.deliverMainPrompt(this.mainHandle, prompt);
     } finally {
-      if (transcript) await this.appendMainMessage("user", transcript, undefined, { screenContext: screenContextAttachment(context, prompt.imagePaths), inboxItem: inboxItemReference(context), meeting: meetingReference(context) });
+      if (transcript) await this.appendMainMessage("user", transcript, undefined, { screenContext: screenContextAttachment(context, prompt.imagePaths), inboxItem: inboxItemReference(context), meeting: meetingReference(context), replyTo: replyReference(context) });
     }
   }
 

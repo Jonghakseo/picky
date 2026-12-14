@@ -50,6 +50,11 @@ export function labelPieces(pieces: readonly string[], label: (index: number, to
   return pieces.map((piece, index) => `${label(index + 1, pieces.length)}\n${piece}`);
 }
 
+/** A piece's text without the "(1/3)" label `labelPieces` put on its first line, as Telegram hands it back in a reply. */
+export function withoutPieceLabel(text: string): string {
+  return text.replace(/^\(\d+\/\d+\)\n/, "");
+}
+
 function cutPoint(text: string, budget: number): number {
   // `budget` counts code points; convert to a UTF-16 index that never splits a surrogate pair.
   const codePoints = [...text];

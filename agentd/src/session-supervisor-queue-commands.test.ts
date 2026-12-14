@@ -225,6 +225,25 @@ describe("per-item queue commands", () => {
     await vi.waitFor(() => expect(userTexts(supervisor, sessionId)).toEqual(["edited text"]));
   });
 
+  it("keeps a queued reply's excerpt for the model when the follow-up is edited", async () => {
+    const { supervisor, handle, sessionId } = await supervisorWithQueuedFollowUps([]);
+    const replyTo = { role: "assistant" as const, excerpt: "Deploy on Friday." };
+    await supervisor.followUp(sessionId, "why Friday?", { ...context("reply"), replyTo });
+    await vi.waitFor(() => expect(supervisor.get(sessionId)?.queuedFollowUps?.length).toBe(1));
+    const target = supervisor.get(sessionId)!.queuedFollowUps![0]!;
+
+    await supervisor.editQueuedFollowUp(sessionId, target.id!, "why not Monday?");
+
+    expect(handle.followUpQueue).toHaveLength(1);
+    expect(handle.followUpQueue[0]).toContain("## User follow-up\n- Source: text\n\nwhy not Monday?");
+    expect(handle.followUpQueue[0]).toContain("## Replying to\nThe user is replying to one of your earlier messages. Excerpt (its text, possibly shortened):\n> Deploy on Friday.");
+    expect(supervisor.get(sessionId)!.queuedFollowUps![0]).toMatchObject({ id: target.id, displayText: "why not Monday?" });
+    handle.followUpQueue = [];
+    handle.emitQueueUpdate();
+    await vi.waitFor(() => expect(userTexts(supervisor, sessionId)).toEqual(["why not Monday?"]));
+    expect(supervisor.get(sessionId)!.messages!.find((message) => message.kind === "user_text")?.replyTo).toEqual(replyTo);
+  });
+
   // Two queued messages reading the same thing is ordinary ("continue", "ok"). Reconciling the
   // queue by text then mistakes the untouched twin for a delivered message and journals it.
   it("edits the second of two identical follow-ups without journaling the first", async () => {

@@ -303,7 +303,7 @@ export function buildRuntimeSessionReplacementPatch(input: {
 }
 
 /** What a user message was sent with, drawn under its bubble. */
-export type MainMessageReferences = Pick<PickyMainAgentMessage, "screenContext" | "inboxItem" | "meeting">;
+export type MainMessageReferences = Pick<PickyMainAgentMessage, "screenContext" | "inboxItem" | "meeting" | "replyTo">;
 
 export function buildAppendedMainMessageState(
   state: PickyMainAgentState,
@@ -314,7 +314,7 @@ export function buildAppendedMainMessageState(
   presentation?: PickyMainAgentMessage["presentation"],
   references: MainMessageReferences = {},
 ): { message: PickyMainAgentMessage; patch: Partial<PickyMainAgentState> } {
-  const { screenContext, inboxItem, meeting } = references;
+  const { screenContext, inboxItem, meeting, replyTo } = references;
   const message: PickyMainAgentMessage = {
     role,
     text,
@@ -323,6 +323,7 @@ export function buildAppendedMainMessageState(
     ...(screenContext ? { screenContext } : {}),
     ...(inboxItem ? { inboxItem } : {}),
     ...(meeting ? { meeting } : {}),
+    ...(replyTo ? { replyTo } : {}),
   };
   const patch: Partial<PickyMainAgentState> = { messages: [...state.messages, message].slice(-messageLimit) };
   if (role === "user") {

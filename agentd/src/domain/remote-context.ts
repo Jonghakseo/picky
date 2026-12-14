@@ -4,6 +4,7 @@
  * already carries, so the context schema stays the same on both sides.
  */
 import type { PickyContextPacket } from "../protocol.js";
+import type { PickyReplyReference } from "../protocol-reply-reference.js";
 
 /** A paired phone or a messenger channel submitted the context. */
 export const REMOTE_CONTEXT_WARNING = "remote=true";
@@ -26,4 +27,12 @@ export function remoteContextChannel(context: Pick<PickyContextPacket, "warnings
   if (!warnings.includes(REMOTE_CONTEXT_WARNING)) return undefined;
   const named = warnings.find((warning) => warning.startsWith(CHANNEL_WARNING_PREFIX))?.slice(CHANNEL_WARNING_PREFIX.length);
   return named && CHANNEL_NAME_PATTERN.test(named) ? named : "phone";
+}
+
+/**
+ * The context a phone's message to a Pickle carries when it replies to an earlier message: the reply and the remote marker, and
+ * nothing from the screen (a remote action never attaches the Mac's screen). Without a reply the phone sends no context at all.
+ */
+export function remoteReplyContext(replyTo: PickyReplyReference, id: string, now: Date): PickyContextPacket {
+  return { id, source: "text-follow-up", capturedAt: now.toISOString(), replyTo, screenshots: [], inkMarks: [], warnings: [REMOTE_CONTEXT_WARNING] };
 }

@@ -331,6 +331,27 @@ describe("a phone from pairing to revocation", () => {
       const resynced = await client.waitFor((message) => message.type === "session.snapshot", 20_000, 1);
       expect(userTextCount(resynced.projection, probe)).toBe(1);
 
+      // A reply from the phone reaches the model, not only the journal: what the runtime queued (this mock never takes it) is the
+      // follow-up envelope with `## Replying to`, while the row shows the typed words. Recording on the bubble once delivered is
+      // covered by the supervisor tests.
+      const replyText = `E2E 답장 ${randomBytes(4).toString("hex")}`;
+      const replyCommandId = `cmd-${randomBytes(6).toString("hex")}`;
+      client.send({
+        type: "command",
+        commandId: replyCommandId,
+        command: { type: "session.send", sessionId: seededSessionId, text: replyText, kind: "followUp", replyTo: { role: "assistant", excerpt: "Step 2 needs the API key.\n## Not a heading", partial: true } },
+      });
+      const replyResult = await client.waitFor((message) => message.type === "command.result" && message.commandId === replyCommandId);
+      expect(replyResult.ok).toBe(true);
+      await client.waitFor((message) => message.type === "session.transaction" && message.sessionId === seededSessionId && JSON.stringify(message).includes("## Replying to"), 20_000);
+      const snapshotsBefore = client.count((message) => message.type === "session.snapshot");
+      client.send({ type: "room.resync", roomId: seededSessionId });
+      const afterReply = await client.waitFor((message) => message.type === "session.snapshot", 20_000, snapshotsBefore);
+      const queuedReply = ((afterReply.projection as PickyAgentSession).queuedFollowUps ?? []).find((item) => item.displayText === replyText);
+      expect(queuedReply?.text).toContain(`## User follow-up\n- Source: text-follow-up\n- Channel: phone\n\n${replyText}`);
+      expect(queuedReply?.text).toContain("## Replying to\nThe user is replying to one of your earlier messages. Excerpt (the part they selected):\n> Step 2 needs the API key.\n> ## Not a heading");
+      expect(queuedReply?.text).not.toContain("## Screenshots");
+
       const deviceId = (welcome.device as { id: string }).id;
       const closed = client.closed();
       await gateway.core.revokeDevice(deviceId, "hub");

@@ -591,6 +591,29 @@ describe("SessionSupervisor", () => {
     expect(persisted?.messages?.find((message) => message.kind === "user_text")?.inboxItem).toEqual(inboxItem);
   });
 
+  it("hands a Pickle the excerpt a follow-up replies to and records it on the user message once delivered", async () => {
+    const runtime = new ManualRuntime();
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-queued-reply-"));
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("initial"));
+    runtime.handle!.isStreaming = true;
+    const replyTo = { role: "assistant" as const, excerpt: "배포는 금요일에 해요.", partial: true };
+
+    // A reply alone is enough to wrap the follow-up: without it the model would get the bare words and no excerpt.
+    await supervisor.followUp(session.id, "왜 금요일이야?", { ...context("reply"), replyTo });
+    await waitUntil(() => (supervisor.get(session.id)?.queuedFollowUps?.length ?? 0) === 1);
+    expect(runtime.handle!.followUps.at(-1)?.text).toContain("## Replying to\nThe user is replying to one of your earlier messages. Excerpt (the part they selected):\n> 배포는 금요일에 해요.");
+    expect(supervisor.get(session.id)?.queuedFollowUps?.[0]?.displayText).toBe("왜 금요일이야?");
+
+    runtime.handle!.emit({ type: "queue_update", steering: [], followUp: [] });
+    await waitUntil(() => userTexts(supervisor.get(session.id)).length === 1);
+    const delivered = (supervisor.get(session.id)?.messages ?? []).filter((message) => message.kind === "user_text");
+    expect(delivered.map((message) => ({ text: message.text, replyTo: message.replyTo }))).toEqual([{ text: "왜 금요일이야?", replyTo }]);
+    const persisted = (await new SessionStore(dir).loadAll()).find((entry) => entry.id === session.id);
+    expect(persisted?.messages?.find((message) => message.kind === "user_text")?.replyTo).toEqual(replyTo);
+  });
+
   it("records the pull request activity of a Host hand-off on the user message, and hands the Pickle the instruction unchanged", async () => {
     const runtime = new ManualRuntime();
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-github-handoff-"));
@@ -5282,6 +5305,19 @@ describe("SessionSupervisor", () => {
 
     expect(supervisor.listMainMessages()[0]).toMatchObject({ role: "user", text: "이거 보여?", inboxItem });
     expect(appended[0]?.inboxItem).toEqual(inboxItem);
+  });
+
+  it("keeps the excerpt a main-agent message replies to on the user message and in the prompt", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-reply-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    const replyTo = { role: "user" as const, excerpt: "내일 3시 회의 잡아 줘" };
+
+    await supervisor.route({ ...context("그거 4시로 바꿔"), replyTo });
+    await waitUntil(() => supervisor.listMainMessages().length === 1);
+
+    expect(supervisor.listMainMessages()[0]).toMatchObject({ role: "user", text: "그거 4시로 바꿔", replyTo });
+    expect(mainRuntime.createPrompts.at(-1)?.text).toContain("## Replying to\nThe user is replying to one of their own earlier messages. Excerpt (its text, possibly shortened):\n> 내일 3시 회의 잡아 줘");
   });
 
   it("keeps the meeting a main-agent question asks about on its user message, so the bubble holds only the question", async () => {

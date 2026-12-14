@@ -250,6 +250,24 @@ describe("protocol contract fixtures", () => {
     expect(tolerated.mutations[0].message.inboxItem).toBeUndefined();
   });
 
+  it("keeps the message a user message replied to and drops a malformed one", () => {
+    const fixture = JSON.parse(readFileSync(join(contractsRoot, "session-projection-message-reply-to.event.json"), "utf8"));
+    const decoded = EventEnvelopeSchema.parse(fixture);
+    if (decoded.type !== "sessionProjectionTransaction" || decoded.mutations[0]?.type !== "messageAppend") throw new Error("Unexpected shape");
+    expect(decoded.mutations[0].message.replyTo).toEqual({ role: "assistant", excerpt: "Deploy on Friday, after the release notes are merged.", partial: true });
+
+    const broken = structuredClone(fixture);
+    broken.mutations[0].message.replyTo = { role: "system", excerpt: 7 };
+    const tolerated = EventEnvelopeSchema.parse(broken);
+    if (tolerated.type !== "sessionProjectionTransaction" || tolerated.mutations[0]?.type !== "messageAppend") throw new Error("Unexpected shape");
+    expect(tolerated.mutations[0].message.text).toBe("Why Friday?");
+    expect(tolerated.mutations[0].message.replyTo).toBeUndefined();
+
+    const command = CommandEnvelopeSchema.parse(JSON.parse(readFileSync(join(contractsRoot, "follow-up-reply.request.json"), "utf8")));
+    if (command.type !== "followUp") throw new Error("Unexpected command");
+    expect(command.context?.replyTo?.excerpt).toBe("Deploy on Friday, after the release notes are merged.");
+  });
+
   it("keeps the pull request activity a hand-off message carried and drops a malformed one", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "session-projection-message-github-activity.event.json"), "utf8"));
     const decoded = EventEnvelopeSchema.parse(fixture);

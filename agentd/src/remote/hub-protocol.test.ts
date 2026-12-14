@@ -61,6 +61,9 @@ describe("hub wire examples", () => {
   it("takes a messenger's context id only in the gateway's own shape", () => {
     expect(HubRequestSchema.safeParse({ type: "main.send", text: "hi", contextId: "context-3f2b8c1e-9d4a" }).success).toBe(true);
     expect(HubRequestSchema.safeParse({ type: "main.send", text: "hi" }).success).toBe(true);
+    expect(HubRequestSchema.parse({ type: "main.send", text: "hi", replyTo: { role: "assistant", excerpt: "earlier" } })).toMatchObject({ replyTo: { role: "assistant", excerpt: "earlier" } });
+    // An unreadable reply is dropped, never the message.
+    expect(HubRequestSchema.parse({ type: "main.send", text: "hi", replyTo: { role: "tool", excerpt: "" } })).toEqual({ type: "main.send", text: "hi" });
     expect(HubRequestSchema.safeParse({ type: "main.send", text: "hi", contextId: "../../etc" }).success).toBe(false);
   });
 

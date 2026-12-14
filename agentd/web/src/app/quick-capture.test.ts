@@ -99,6 +99,25 @@ describe("the key of an add tried again", () => {
   const makeKey = () => `k_${(made += 1)}`;
   const content = { title: "Pay the invoice", body: "Before Friday", files: ["receipt.jpg:120400:"], when: "inHour" };
 
+  it("starts a new note after clearing the text or after half an hour, not on a quick retry", () => {
+    const storage = memoryStorage();
+    const key = captureRequestKey(storage, content, makeKey, 0);
+    expect(captureRequestKey(storage, content, makeKey, 60_000)).toBe(key);
+    const next = captureRequestKey(storage, content, makeKey, 30 * 60_000);
+    expect(next).not.toBe(key);
+    saveCaptureDraft(storage, { title: "", body: "" });
+    expect(captureRequestKey(storage, content, makeKey, 31 * 60_000)).not.toBe(next);
+  });
+
+  it("keeps a newer retry when the earlier sheet's answer arrives late", () => {
+    const storage = memoryStorage();
+    const first = captureRequestKey(storage, content, makeKey);
+    const changed = { ...content, title: "Other invoice" };
+    const next = captureRequestKey(storage, changed, makeKey);
+    expect(forgetCaptureRequestKey(storage, first)).toBe(false);
+    expect(captureRequestKey(storage, changed, makeKey)).toBe(next);
+  });
+
   it("stays while the same add is tried again, across a reload, and goes once it went in", () => {
     const storage = memoryStorage();
     const first = captureRequestKey(storage, content, makeKey);
@@ -106,7 +125,7 @@ describe("the key of an add tried again", () => {
     expect(captureRequestKey(storage, { ...content }, makeKey)).toBe(first);
     expect(storage.saved.get(CAPTURE_REQUEST_KEY)).not.toContain("invoice");
 
-    forgetCaptureRequestKey(storage);
+    forgetCaptureRequestKey(storage, first);
     expect(captureRequestKey(storage, content, makeKey)).not.toBe(first);
   });
 

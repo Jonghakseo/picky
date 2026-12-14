@@ -46,6 +46,8 @@ export interface InboxPostResult {
   item: InboxItem;
   /** True when the post replaced an item with the same key from the same source that had not arrived yet. */
   replaced: boolean;
+  /** A replay has no new arrival to suppress on the posting device. */
+  repeated?: boolean;
 }
 
 export interface InboxSnapshot {
@@ -85,7 +87,7 @@ export interface InboxServiceOptions {
 
 /** How long a post's `requestKey` is remembered: a person who lost the answer tries again within minutes, rarely the next day. */
 export const INBOX_REQUEST_KEY_TTL_MS = 24 * 60 * 60_000;
-/** At most this many `requestKey`s are remembered; the oldest go first. A post's answer is small. */
+/** At most this many `requestKey`s are remembered; the oldest go first. Each answer retains the original body and attachment metadata, not the files. */
 const MAX_REQUEST_KEYS = 500;
 
 /** How many arrivals are kept for the next client when none is attached; the oldest are dropped first. */
@@ -204,12 +206,13 @@ export class InboxService {
     if (!requestKey) return this.serialize(() => this.postNow(request));
     const now = this.now();
     for (const [key, entry] of this.requestKeys) {
-      if (now - entry.at < INBOX_REQUEST_KEY_TTL_MS && this.requestKeys.size < MAX_REQUEST_KEYS) break;
+      if (now - entry.at < INBOX_REQUEST_KEY_TTL_MS) break;
       this.requestKeys.delete(key);
     }
     const scoped = `${inboxSourceKey(request.source)}\n${requestKey}`;
     const known = this.requestKeys.get(scoped);
-    if (known) return known.result;
+    if (known) return known.result.then((result) => ({ ...result, repeated: true }));
+    if (this.requestKeys.size >= MAX_REQUEST_KEYS) this.requestKeys.delete(this.requestKeys.keys().next().value!);
     const entry = { result: this.serialize(() => this.postNow(request)), at: now };
     this.requestKeys.set(scoped, entry);
     // A post that failed added nothing: trying it again is a new attempt, not a repeat.

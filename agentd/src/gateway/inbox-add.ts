@@ -85,7 +85,7 @@ export async function postInboxItem(
     (event) => event.type === "inboxCommandResult" && event.commandId === commandId,
     INBOX_ADD_TIMEOUT_MS,
   );
-  const itemId = answered.then((event) => itemIdOf(event.item), () => undefined);
+  const itemId = answered.then((event) => event.repeated ? undefined : itemIdOf(event.item), () => undefined);
   onSent?.(itemId);
   const event = await answered.catch((error: unknown) => {
     if (error instanceof DaemonCommandError && error.code?.startsWith("inbox")) throw new InboxAddFailed(error.code, error.message);

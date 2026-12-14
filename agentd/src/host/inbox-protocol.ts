@@ -83,6 +83,8 @@ export const InboxCommandResultEventSchema = EventBaseSchema.extend({
   items: z.array(InboxItemSummarySchema).optional(),
   /** `addInboxItem`: the post replaced an item with the same key that had not arrived yet. */
   replaced: z.boolean().optional(),
+  /** No new arrival accompanies a replay of a previous add. */
+  repeated: z.boolean().optional(),
 });
 
 /** The whole mailbox without bodies, to every client that registered `inbox`. Scheduled items first by arrival, then newest first. */

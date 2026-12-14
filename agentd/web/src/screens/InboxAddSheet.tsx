@@ -144,8 +144,8 @@ export function InboxAddSheet({ store, onClose, prefill, kit }: InboxAddSheetPro
     // The same add tried again (its answer was lost) keeps its key, so the Mac does not add it twice (app/quick-capture.ts).
     const requestKey = captureRequestKey(storage, {
       ...draft,
-      files: chips.attachments.map((item) => `${item.name}:${item.size ?? item.file?.size ?? ""}:${item.original ? "original" : ""}`),
-      when: choice === "custom" ? `custom:${custom}` : choice,
+      files: chips.attachments.map((item) => `${item.name}:${item.size ?? item.file?.size ?? ""}:${item.file?.lastModified ?? ""}:${item.original ? "original" : ""}`),
+      when: choice === "custom" ? `custom:${custom}` : choice === "tonight" || choice === "tomorrow" ? `${choice}:${when?.toISOString()}` : choice,
     });
     const command: RemoteCommand = {
       type: "inbox.add",
@@ -165,9 +165,11 @@ export function InboxAddSheet({ store, onClose, prefill, kit }: InboxAddSheetPro
       // Added, whether or not this sheet is still on screen (a second back, a fold turning the layout over, a notification
       // opening a room): the draft and any files kept for a next sheet go, so the same item is not offered again, and the
       // list says it was added.
-      saveCaptureDraft(storage, { title: "", body: "" });
-      forgetCaptureRequestKey(storage);
-      store.pendingCapture = undefined;
+      const saved = loadCaptureDraft(storage);
+      if (forgetCaptureRequestKey(storage, requestKey) && saved.title === draft.title && saved.body === draft.body) {
+        saveCaptureDraft(storage, { title: "", body: "" });
+        store.pendingCapture = undefined;
+      }
       const added = result.data as RemoteInboxAdded | undefined;
       const arrival = added?.deliverAt ? new Date(added.deliverAt) : when;
       store.captureNotice.value = arrival ? t("capture.added.at", formatWhen(arrival, new Date())) : t("capture.added");

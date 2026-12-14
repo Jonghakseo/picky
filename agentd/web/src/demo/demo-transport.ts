@@ -87,7 +87,7 @@ export interface DemoControl {
    * `inboxOutcomeUnknown`. A later add with the same `requestKey` is answered with that item, as the Host does.
    */
   loseNextInboxAddAnswer(): void;
-  /** The `requestKey` of every `inbox.add` the phone sent, refused, lost, and repeated ones included. */
+  /** The `requestKey` of every `inbox.add` the demo Mac accepted, including lost replies and retries, excluding refusals. */
   inboxAddKeys(): Array<string | undefined>;
   /** `inbox.add` from now on waits for `settleInboxAdds` (a Mac copying large files), which then takes them. */
   holdInboxAdds(): void;

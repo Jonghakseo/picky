@@ -881,7 +881,7 @@ async function main() {
     const keptAfterRetry = (await control("inboxAdds()")).filter((add) => add.title === "보험 서류 보내기");
     expect(
       "capture: an add whose answer was lost, added again unchanged, is one item in the Mac's inbox and the sheet closes as added",
-      captureLost.open && captureLost.reason?.includes("두 번 들어가지 않아요") && lostKeys.length === 2 && typeof lostKeys[0] === "string" && lostKeys[0] === lostKeys[1]
+      captureLost.open && captureLost.reason?.includes("Mac 수신함을 먼저 확인") && lostKeys.length === 2 && typeof lostKeys[0] === "string" && lostKeys[0] === lostKeys[1]
         && keptAfterRetry.length === 1 && !captureRetried.open && captureRetried.listNotice?.includes("알려 드릴게요")
         && (await run(`localStorage.getItem("picky.captureRequest")`)) === null,
       { captureLost, captureRetried, lostKeys, keptAfterRetry: keptAfterRetry.length },

@@ -318,8 +318,9 @@ describe("a post sent again after its answer was lost (requestKey)", () => {
     const [a, b] = await Promise.all([first, repeat]);
     const later = await service.post({ title: "Pay the invoice", deliverAt: START + HOUR + 2 * MINUTE, attachments: [photo], requestKey: "phone-1/k1", source: phone });
 
-    expect(b).toEqual(a);
-    expect(later).toEqual(a);
+    expect(a.repeated).toBeUndefined();
+    expect(b).toEqual({ ...a, repeated: true });
+    expect(later).toEqual({ ...a, repeated: true });
     expect(a.item).toMatchObject({ deliverAt: new Date(START + HOUR).toISOString(), attachments: [{ name: "receipt.png" }] });
     expect((await service.list()).map((item) => item.id)).toEqual([a.item.id]);
   });

@@ -75,7 +75,7 @@ function referencedKeys(files) {
 /**
  * Splits the string table in two (`strings` is every key, as `generateStrings` returns it): the copy the first load's
  * own modules name, inlined as `__STRINGS__`, and the rest, which joins the tables when the first chunk loaded on first
- * use runs (`lazyStringsPlugin`). Settings, pairing, the room's sheets, and the share screen name most of the second
+ * use runs (`lazyStringsPlugin`). Settings, the room's sheets, and the share screen name most of the second
  * part, so a first open does not download their wording. A key some first-load module names stays inline, so nothing a
  * first open draws waits for a chunk.
  */

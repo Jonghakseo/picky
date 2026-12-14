@@ -90,7 +90,7 @@ export class RelayInbox {
     switch (command.type) {
       case "addInboxItem": {
         const source = await this.callerSource(command);
-        const { item, replaced } = await inbox.post({
+        const result = await inbox.post({
           title: command.title,
           ...(command.body !== undefined ? { body: command.body } : {}),
           ...(command.deliverAt !== undefined ? { deliverAt: Date.parse(command.deliverAt) } : {}),
@@ -99,7 +99,7 @@ export class RelayInbox {
           ...(command.requestKey !== undefined ? { requestKey: command.requestKey } : {}),
           source,
         });
-        return { item, replaced };
+        return { ...result };
       }
       case "listInboxItems": return { items: await inbox.list(command.state) };
       case "getInboxItem": return { item: await inbox.get(command.itemId) };

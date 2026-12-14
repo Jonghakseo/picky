@@ -464,7 +464,7 @@ export function refusalText(error: VaultRequestError): string {
     case "vaultUnavailable":
       return unavailableText(error);
     case "vaultPageMismatch":
-      return "That tab is not on a site this login belongs to (it must be https at one of the sites vault_list shows for it, or a subdomain of one), so nothing was filled. Open the login's own page with picky chrome and try again; if the login belongs to another site, the user has to change it on the Vault page in Picky's Hub.";
+      return "That tab is not on a site this login belongs to (it must be https at one of the sites vault_list shows for it, or a subdomain of one), so nothing was filled. Open the login's own page with picky chrome and try again; if the login belongs to another site, the user can change its sites on the Vault page in Picky's Hub, or the main agent can with `picky vault-set <item> --add-host <site>` when the user explicitly asks. Never change its sites to get past this refusal.";
     case "vaultBrowserUnavailable":
       return `${error.message} Picky's Chrome connection must be running and the tab open: use picky chrome list_pages to see the tabs, then try again.`;
     case "vaultFillFailed":

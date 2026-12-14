@@ -280,6 +280,38 @@ struct ProtocolContractTests {
         #expect(meetingMessage.meeting == PickyMeetingReference(id: "m_0123456789", title: "클로드 이관 논의"))
     }
 
+    @Test func decodesTheMessageAUserMessageRepliedToAndDropsABrokenOne() throws {
+        let url = try #require(try fixtureURLs(in: "contracts/protocol").first {
+            $0.lastPathComponent == "session-projection-message-reply-to.event.json"
+        })
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        let envelope = try decoder.decode(PickyEventEnvelope.self, from: Data(contentsOf: url))
+        guard case .sessionProjectionTransaction(let transaction) = envelope.event,
+              case .messageAppend(let message) = transaction.mutations.first else {
+            Issue.record("Expected a messageAppend projection mutation")
+            return
+        }
+        #expect(message.replyTo == PickyReplyReference(role: .assistant, text: "Deploy on Friday, after the release notes are merged.", partial: true))
+
+        // A broken reply (unknown role, empty excerpt) is dropped and the message still loads, on both message kinds.
+        let brokenSession = #"{"id":"m1","kind":"user_text","createdAt":"2026-12-14T03:40:00.000Z","text":"Why?","replyTo":{"role":"robot","excerpt":""}}"#
+        let session = try decoder.decode(PickySessionMessage.self, from: Data(brokenSession.utf8))
+        #expect(session.text == "Why?")
+        #expect(session.replyTo == nil)
+        let brokenMain = #"{"role":"user","text":"Why?","createdAt":"2026-12-14T03:40:00.000Z","replyTo":{"role":"user","excerpt":"   "}}"#
+        #expect(try decoder.decode(PickyMainAgentMessage.self, from: Data(brokenMain.utf8)).replyTo == nil)
+        // A message from before the field existed loads with none.
+        let older = #"{"role":"user","text":"Why?","createdAt":"2026-12-14T03:40:00.000Z"}"#
+        #expect(try decoder.decode(PickyMainAgentMessage.self, from: Data(older.utf8)).replyTo == nil)
+
+        // A follow-up the Mac sends carries the reply on its context, as agentd reads it.
+        let command = try #require(try fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "follow-up-reply.request.json" })
+        let followUp = try decoder.decode(PickyCommandEnvelope.self, from: Data(contentsOf: command))
+        #expect(followUp.context?.replyTo?.role == .assistant)
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(PickyContextPacket.reply(try #require(PickyReplyReference(role: .user, text: " a\r\n\n\n\nb "))))) as? [String: Any]
+        #expect((encoded?["replyTo"] as? [String: Any])?["excerpt"] as? String == "a\n\nb")
+    }
+
     @Test func decodesPickyAuthoredMessagePresentationFromFixture() throws {
         let url = try #require(try fixtureURLs(in: "contracts/protocol").first {
             $0.lastPathComponent == "session-projection-message-presentation.event.json"

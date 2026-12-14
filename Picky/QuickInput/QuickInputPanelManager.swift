@@ -144,6 +144,7 @@ final class QuickInputPanelManager {
     /// Hides the pill and clears any draft text.
     func dismiss() {
         viewModel.draftText = ""
+        viewModel.replyTo = nil
         viewModel.errorMessage = nil
         viewModel.isSending = false
         removeScrollWheelMonitor()
@@ -178,6 +179,9 @@ final class QuickInputPanelManager {
     func attachMainTasks(_ store: PickyMainTaskStore) {
         mainTasks = store
     }
+
+    /// The main-agent message the draft replies to, read when it is sent.
+    var replyTo: PickyReplyReference? { viewModel.replyTo }
 
     /// Pushes the main-agent transcript into the panel. It is intentionally a
     /// snapshot: `CompanionManager` remains the sole owner of message state.

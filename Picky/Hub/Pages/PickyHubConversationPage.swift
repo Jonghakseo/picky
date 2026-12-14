@@ -63,7 +63,8 @@ private struct PickyHubConversationTimeline: View {
                 sessions: sessions,
                 navigator: navigator,
                 onboarding: onboarding,
-                onOpenVoicePractice: onOpenVoicePractice
+                onOpenVoicePractice: onOpenVoicePractice,
+                onReply: { draft.reply(to: $0) }
             )
             // The draft lives in the composer, so typing re-renders only it.
             PickyHubConversationComposer(companionManager: companionManager, identity: identity, draftStore: draft)
@@ -166,6 +167,8 @@ private struct PickyHubConversationTranscript: View {
     let navigator: PickyHubNavigator
     let onboarding: PickyOnboardingStore?
     let onOpenVoicePractice: (() -> Void)?
+    /// A message's Reply: quotes it in the composer.
+    let onReply: (PickyReplyReference) -> Void
     /// The reply a navigation request asked to see, kept until the transcript has it.
     @State private var pendingReplyDate: Date?
     @State private var isNearBottom = true
@@ -308,7 +311,7 @@ private struct PickyHubConversationTranscript: View {
     private func entry(_ item: PickyMainConversationTimelineItem, viewportHeight: CGFloat) -> some View {
         switch item {
         case .message(let message):
-            PickyHubConversationMessage(message: message, mainAgentName: identity.displayName)
+            PickyHubConversationMessage(message: message, mainAgentName: identity.displayName, onReply: onReply)
         case .task(let row):
             PickyHubMainTaskBlock(row: row, store: tasks)
         case .decision(let row) where row.isRecord:
@@ -368,10 +371,20 @@ enum PickyHubConversationEntryLayout {
 private struct PickyHubConversationMessage: View {
     let message: PickyMainAgentMessage
     let mainAgentName: String
+    var onReply: ((PickyReplyReference) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 0) {
+            if message.role == .user, let replyTo = message.replyTo {
+                PickyReplyQuoteView(reply: replyTo, style: .hub, bottomSpacing: PickyHubTheme.Spacing.related)
+                    .frame(maxWidth: PickyHubConversationEntryLayout.maxWidth, alignment: .trailing)
+            }
             content
+                .contextMenu {
+                    if let onReply, let reply = PickyReplyReference(role: message.role == .user ? .user : .assistant, text: message.displayText) {
+                        Button(L10n.t("hud.message.reply"), systemImage: "arrowshape.turn.up.left") { onReply(reply) }
+                    }
+                }
             // Outside the combined element so each thumbnail stays its own button.
             if message.role == .user, let screenContext = message.screenContext {
                 PickyScreenContextThumbnailsView(attachment: screenContext, style: .hub, topSpacing: PickyHubTheme.Spacing.related)

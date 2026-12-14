@@ -13,6 +13,8 @@ struct PickyUserBubbleView: View {
     var onOpenAsReport: (() -> Void)? = nil
     var onCopyText: ((String) -> Void)? = nil
     var onEditText: ((String) -> Void)? = nil
+    /// Quotes this message (or the selected part) in the composer so the next message replies to it.
+    var onReply: ((PickyReplyReference) -> Void)? = nil
     /// Send time shown beside the bubble end on hover. `nil` hides it.
     var timestamp: PickyBubbleTimestamp? = nil
 
@@ -24,6 +26,9 @@ struct PickyUserBubbleView: View {
         HStack(spacing: PickyConversationBubbleLayout.horizontalStackSpacing) {
             Spacer(minLength: PickyConversationBubbleLayout.oppositeSideReserve)
             VStack(alignment: .trailing, spacing: 0) {
+                if let replyTo = message.replyTo, message.githubActivity == nil {
+                    PickyReplyQuoteView(reply: replyTo)
+                }
                 if let githubActivity = message.githubActivity {
                     // A hand-off's text is the model's instruction: the conversation shows this line instead.
                     PickyGithubActivityReferenceView(reference: githubActivity)
@@ -61,7 +66,8 @@ struct PickyUserBubbleView: View {
                 onOpenAsReport: textViewOpenAsReportAction,
                 onCopyText: copyTextAction,
                 onEditText: editTextAction,
-                timestamp: timestamp
+                timestamp: timestamp,
+                onReply: PickyReplyAction.make(role: .user, text: message.text, onReply: onReply)
             )
             .pickyBubbleTimestampAccessibility(timestamp)
             .frame(width: bubbleMaxWidth, alignment: .trailing)

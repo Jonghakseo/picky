@@ -31,6 +31,8 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
     let inboxItem: PickyInboxItemReference?
     /// The meeting the user asks about. Only the id and title travel: the agent reads the meeting with `picky meeting-show`.
     let meeting: PickyMeetingReference?
+    /// The earlier message the user is replying to (excerpt only); the agent reads it as `## Replying to`.
+    let replyTo: PickyReplyReference?
 
     nonisolated init(
         id: String,
@@ -47,7 +49,8 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         warnings: [String],
         displayTranscript: String? = nil,
         inboxItem: PickyInboxItemReference? = nil,
-        meeting: PickyMeetingReference? = nil
+        meeting: PickyMeetingReference? = nil,
+        replyTo: PickyReplyReference? = nil
     ) {
         self.id = id
         self.source = source
@@ -64,10 +67,11 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         self.warnings = warnings
         self.inboxItem = inboxItem
         self.meeting = meeting
+        self.replyTo = replyTo
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, source, capturedAt, transcript, displayTranscript, selectedText, cwd, activeApp, activeWindow, browser, screenshots, inkMarks, warnings, inboxItem, meeting
+        case id, source, capturedAt, transcript, displayTranscript, selectedText, cwd, activeApp, activeWindow, browser, screenshots, inkMarks, warnings, inboxItem, meeting, replyTo
     }
 
     init(from decoder: Decoder) throws {
@@ -87,6 +91,7 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         warnings = try container.decodeIfPresent([String].self, forKey: .warnings) ?? []
         inboxItem = try container.decodeIfPresent(PickyInboxItemReference.self, forKey: .inboxItem)
         meeting = try container.decodeIfPresent(PickyMeetingReference.self, forKey: .meeting)
+        replyTo = try container.decodeIfPresent(PickyReplyReference.self, forKey: .replyTo)
     }
 
     /// Returns a copy with both `screenshots` and `inkMarks` emptied. Used by
@@ -119,7 +124,8 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
             warnings: warnings,
             displayTranscript: displayTranscript,
             inboxItem: inboxItem,
-            meeting: meeting
+            meeting: meeting,
+            replyTo: replyTo
         )
     }
 
@@ -140,7 +146,39 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
             warnings: warnings,
             displayTranscript: String(text.prefix(200)),
             inboxItem: inboxItem,
-            meeting: meeting
+            meeting: meeting,
+            replyTo: replyTo
+        )
+    }
+}
+
+extension PickyContextPacket {
+    /// The context a typed reply carries when nothing else is attached: the reply and no screen. A Pickle follow-up or steer
+    /// without context goes to the model as bare words, so the reply would not reach it otherwise.
+    nonisolated static func reply(_ replyTo: PickyReplyReference, source: String = "text-follow-up", capturedAt: Date = Date()) -> PickyContextPacket {
+        PickyContextPacket(
+            id: "context-\(UUID().uuidString)",
+            source: source,
+            capturedAt: capturedAt,
+            transcript: nil,
+            selectedText: nil,
+            cwd: nil,
+            activeApp: nil,
+            activeWindow: nil,
+            browser: nil,
+            screenshots: [],
+            warnings: [],
+            replyTo: replyTo
+        )
+    }
+
+    /// A copy that also carries `replyTo`.
+    nonisolated func replying(to replyTo: PickyReplyReference?) -> PickyContextPacket {
+        guard let replyTo else { return self }
+        return PickyContextPacket(
+            id: id, source: source, capturedAt: capturedAt, transcript: transcript, selectedText: selectedText, cwd: cwd,
+            activeApp: activeApp, activeWindow: activeWindow, browser: browser, screenshots: screenshots, inkMarks: inkMarks,
+            warnings: warnings, displayTranscript: displayTranscript, inboxItem: inboxItem, meeting: meeting, replyTo: replyTo
         )
     }
 }

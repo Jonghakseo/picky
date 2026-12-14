@@ -95,6 +95,9 @@ final class PickyBubbleMarkdownContentView: NSView {
     var onEditText: (() -> Void)? {
         didSet { blockViews.forEach { $0.onEditText = onEditText } }
     }
+    var onReply: ((String?) -> Void)? {
+        didSet { blockViews.forEach { $0.onReply = onReply } }
+    }
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
@@ -105,6 +108,7 @@ final class PickyBubbleMarkdownContentView: NSView {
         onOpenAsReport: (() -> Void)?,
         onCopyText: (() -> Void)?,
         onEditText: (() -> Void)?,
+        onReply: ((String?) -> Void)? = nil,
         revealedDiagramSources: Set<String> = [],
         onToggleDiagramSource: ((String) -> Void)? = nil
     ) {
@@ -154,6 +158,7 @@ final class PickyBubbleMarkdownContentView: NSView {
         self.onOpenAsReport = onOpenAsReport
         self.onCopyText = onCopyText
         self.onEditText = onEditText
+        self.onReply = onReply
         }
     }
 
@@ -358,6 +363,7 @@ final class PickyBubbleMarkdownContentView: NSView {
         view.onOpenAsReport = onOpenAsReport
         view.onCopyText = onCopyText
         view.onEditText = onEditText
+        view.onReply = onReply
         return view
     }
 }
@@ -366,6 +372,7 @@ class PickyMarkdownBlockNSView: NSView {
     var onOpenAsReport: (() -> Void)?
     var onCopyText: (() -> Void)?
     var onEditText: (() -> Void)?
+    var onReply: ((String?) -> Void)?
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
@@ -422,6 +429,9 @@ private final class PickyInlineMarkdownBlockView: PickyMarkdownBlockNSView {
     }
     override var onEditText: (() -> Void)? {
         didSet { textView.onEditText = onEditText }
+    }
+    override var onReply: ((String?) -> Void)? {
+        didSet { textView.onReply = onReply }
     }
 
     override func computeMeasuredSize(forWidth width: CGFloat) -> NSSize {
@@ -507,6 +517,9 @@ private final class PickyCodeMarkdownBlockView: PickyMarkdownBlockNSView {
     }
     override var onEditText: (() -> Void)? {
         didSet { textView.onEditText = onEditText }
+    }
+    override var onReply: ((String?) -> Void)? {
+        didSet { textView.onReply = onReply }
     }
 
     override func computeMeasuredSize(forWidth width: CGFloat) -> NSSize {

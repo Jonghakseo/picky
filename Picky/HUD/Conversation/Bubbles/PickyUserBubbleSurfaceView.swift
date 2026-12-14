@@ -23,6 +23,8 @@ struct PickyUserBubbleSurfaceView: NSViewRepresentable {
     let onCopyText: (() -> Void)?
     let onEditText: (() -> Void)?
     var timestamp: PickyBubbleTimestamp? = nil
+    /// Quotes the message in the composer: nil for all of it, a string for the selected part.
+    var onReply: ((String?) -> Void)? = nil
     /// See `PickyAgentBubbleSurfaceView.appFontScale` — declaring the env
     /// dependency forces SwiftUI to call `updateNSView` whenever the global
     /// app font scale changes, which lets the underlying markdown view's
@@ -51,7 +53,8 @@ struct PickyUserBubbleSurfaceView: NSViewRepresentable {
             onOpenAsReport: onOpenAsReport,
             onCopyText: onCopyText,
             onEditText: onEditText,
-            timestamp: timestamp
+            timestamp: timestamp,
+            onReply: onReply
         )
     }
 
@@ -107,6 +110,7 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
     private var expansionTitle: String?
     private var onCopyText: (() -> Void)?
     private var onEditText: (() -> Void)?
+    private var onReply: ((String?) -> Void)?
     private var onToggleExpansion: (() -> Void)?
     private var onOpenAsReport: (() -> Void)?
 
@@ -201,14 +205,16 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         onOpenAsReport: (() -> Void)?,
         onCopyText: (() -> Void)?,
         onEditText: (() -> Void)?,
-        timestamp: PickyBubbleTimestamp? = nil
+        timestamp: PickyBubbleTimestamp? = nil,
+        onReply: ((String?) -> Void)? = nil
     ) {
         timestampAccessory.configure(timestamp)
         markdownView.configure(
             markdown: markdown,
             onOpenAsReport: onOpenAsReport,
             onCopyText: { [weak self] in self?.copyTextClicked() },
-            onEditText: { [weak self] in self?.editTextClicked() }
+            onEditText: { [weak self] in self?.editTextClicked() },
+            onReply: onReply
         )
 
         self.header = header
@@ -219,6 +225,7 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         self.expansionTitle = expansionTitle
         self.onCopyText = onCopyText
         self.onEditText = onEditText
+        self.onReply = onReply
         self.onToggleExpansion = onToggleExpansion
         self.onOpenAsReport = onOpenAsReport
 
@@ -293,6 +300,11 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         let menu = NSMenu()
         if onCopyText != nil {
             let item = NSMenuItem(title: L10n.t("hud.extensionMessage.copy"), action: #selector(copyTextClicked), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
+        if onReply != nil {
+            let item = NSMenuItem(title: L10n.t("hud.message.reply"), action: #selector(replyClicked), keyEquivalent: "")
             item.target = self
             menu.addItem(item)
         }
@@ -560,6 +572,10 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
 
     @objc private func editTextClicked() {
         onEditText?()
+    }
+
+    @objc private func replyClicked() {
+        onReply?(nil)
     }
 
     @objc private func openAsReportClicked() {

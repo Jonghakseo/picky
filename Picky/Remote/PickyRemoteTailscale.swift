@@ -5,7 +5,10 @@
 //  Thin wrapper over the Tailscale CLI. Picky never configures the user's
 //  tailnet on its own: it reads status so the settings page can show what is
 //  already set up, and runs `tailscale serve` only when the user presses a
-//  button.
+//  button. The one thing it undoes by itself is its own Serve: when the
+//  entrance moves away from Tailscale, only a recorded, unchanged root
+//  proxy created by Picky can be turned off, so the
+//  tailnet no longer reaches a gateway that now trusts Cloudflare's headers.
 //
 
 import AppKit
@@ -21,6 +24,53 @@ struct PickyTailscaleStatus: Equatable {
     /// `NeedsLogin`, `Stopped`, and the rest mean the user has to open
     /// Tailscale first.
     var isConnected: Bool
+    // A nil proxy is evidence of a changed configuration only after a successful observation.
+    var canVerifyServe = false
+    var gatewayProxy: PickyServeReceipt?
+}
+
+/// A receipt is issued only for a successful transition from empty Serve to this exact configuration.
+struct PickyServeReceipt: Codable, Equatable {
+    let hostname: String
+    let port: Int
+
+    static func matching(_ data: Data, hostname: String?, port: Int?) -> Self? {
+        guard let hostname, let port, (1...65535).contains(port),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        // Compare the whole structure, including TCP mode. Unknown keys, other handlers and even
+        // otherwise equivalent URLs are not evidence of the configuration our CLI command wrote.
+        let expected: [String: Any] = [
+            "TCP": ["443": ["HTTPS": true]],
+            "Web": ["\(hostname):443": ["Handlers": ["/": ["Proxy": "http://127.0.0.1:\(port)"]]]]
+        ]
+        guard let actual = try? JSONSerialization.data(withJSONObject: root, options: .sortedKeys),
+              let wanted = try? JSONSerialization.data(withJSONObject: expected, options: .sortedKeys),
+              actual == wanted else { return nil }
+        return Self(hostname: hostname, port: port)
+    }
+}
+
+struct PickyServeOwnership {
+    let directory: URL
+    private var file: URL { directory.appendingPathComponent("tailscale-serve-owner.json") }
+
+    var receipt: PickyServeReceipt? {
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        return try? JSONDecoder().decode(PickyServeReceipt.self, from: data)
+    }
+
+    func record(_ receipt: PickyServeReceipt) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(receipt).write(to: file, options: .atomic)
+    }
+
+    @discardableResult
+    func forget() -> Bool {
+        file.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return false }
+            return unlink(path) == 0
+        }
+    }
 }
 
 /// What the Tailscale rows of the settings page ask the user to do next.
@@ -218,11 +268,15 @@ struct PickyTailscaleService {
         let isConnected = PickyTailscaleParser.isConnected(fromStatusJSON: statusOutput.stdout)
         let serve = try? await run(["serve", "status", "--json"])
         let state = serve.map { PickyTailscaleParser.serveState(fromServeStatusJSON: $0.stdout) } ?? (false, nil)
+        let configuration = serve.flatMap { try? JSONSerialization.jsonObject(with: $0.stdout, options: .fragmentsAllowed) }
+        let canVerify = isConnected && name != nil && (configuration is [String: Any] || configuration is NSNull)
         return PickyTailscaleStatus(
             magicDNSName: name,
             isServing: state.0,
             servedPort: state.1,
-            isConnected: isConnected
+            isConnected: isConnected,
+            canVerifyServe: canVerify,
+            gatewayProxy: serve.flatMap { PickyServeReceipt.matching($0.stdout, hostname: name, port: state.1) }
         )
     }
 
@@ -232,6 +286,12 @@ struct PickyTailscaleService {
 
     func stopServe() async throws {
         _ = try await run(["serve", "--https=443", "off"])
+    }
+
+    func serveIsEmpty() async throws -> Bool {
+        let status = try await run(["serve", "status", "--json"])
+        let value = try JSONSerialization.jsonObject(with: status.stdout, options: .fragmentsAllowed)
+        return value is NSNull || (value as? [String: Any])?.isEmpty == true
     }
 
     private struct Output {

@@ -607,6 +607,17 @@ async function delayedActionStandIn() {
     timers.add(timer);
   };
   const extension = (pi: ExtensionAPI) => {
+    // Schedule through the same tool as the app: the supervisor reads back the store before
+    // returning. A direct file write raced directory notifications against the due timer.
+    pi.registerCommand("delay-cancel", { description: "Fixture cancellation", handler: async () => {} });
+    pi.registerTool({
+      name: "delay", label: "Delay", description: "Schedule a fixture message",
+      parameters: Type.Object({ delay: Type.String(), prompt: Type.String() }),
+      async execute(_id, { delay, prompt }) {
+        const id = await schedule(prompt, Number.parseInt(delay, 10) * 1_000);
+        return { content: [{ type: "text", text: "scheduled" }], details: { id } };
+      },
+    });
     pi.on("session_start", async (_event, ctx) => {
       counts.starts += 1;
       const persistId = ctx.sessionManager.getSessionId();
@@ -631,8 +642,9 @@ async function delayedActionStandIn() {
     tasks = [...tasks, task];
     await persist(live.persistId);
     arm(task);
+    return task.id;
   };
-  return { extension, schedule, counts };
+  return { extension, counts };
 }
 
 /** A Pickle whose turn the user stopped mid-tool, settled as cancelled, with the delayed-action stand-in installed. */
@@ -690,7 +702,7 @@ it.each(["cancelled", "completed"] as const)("keeps exactly one runtime at resta
     await f.currentSession().waitForIdle(); await f.drainEvents();
   }
   expect(f.supervisor.get("session-sdk")?.status).toBe(status);
-  await delay.schedule("Continue the scheduled work", 60_000);
+  await f.supervisor.scheduleMessage("session-sdk", "Continue the scheduled work", 60_000);
   await projectedSchedule(f.supervisor, ["Continue the scheduled work"]);
   await f.drainEvents();
   const { restarted, since } = await restartDaemon(f, delay.counts);
@@ -703,7 +715,7 @@ it.each(["cancelled", "completed"] as const)("keeps exactly one runtime at resta
 it("starts no runtime at restart for an archived Pickle even when it holds a scheduled message", async () => {
   const delay = await delayedActionStandIn();
   const f = await stoppedPickle(delay.extension);
-  await delay.schedule("Continue the scheduled work", 60_000);
+  await f.supervisor.scheduleMessage("session-sdk", "Continue the scheduled work", 60_000);
   await projectedSchedule(f.supervisor, ["Continue the scheduled work"]);
   await f.drainEvents();
   await f.currentHandle().dispose?.();
@@ -717,7 +729,7 @@ it("sends a stopped Pickle's scheduled message after a restart as the user's mes
   // fell due, but the turn it started died at the closed admission and every event of it was dropped as late output.
   const delay = await delayedActionStandIn();
   const f = await stoppedPickle(delay.extension);
-  await delay.schedule("Continue the scheduled work", 1_500);
+  await f.supervisor.scheduleMessage("session-sdk", "Continue the scheduled work", 2_000);
   await projectedSchedule(f.supervisor, ["Continue the scheduled work"]);
   await f.drainEvents();
   const requestsBefore = f.requests.length;
@@ -737,7 +749,7 @@ it("sends a scheduled message that falls due after the user stopped the Pickle, 
   const delay = await delayedActionStandIn();
   const f = await stoppedPickle(delay.extension);
   const requestsBefore = f.requests.length;
-  await delay.schedule("Continue the scheduled work", 400);
+  await f.supervisor.scheduleMessage("session-sdk", "Continue the scheduled work", 1_000);
   await vi.waitFor(() => expect(JSON.stringify(f.requests.at(-1))).toContain("Continue the scheduled work"), { timeout: 10_000 });
   expect(f.requests).toHaveLength(requestsBefore + 1);
   await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"), { timeout: 5_000 });
@@ -750,15 +762,19 @@ it("sends a scheduled message that falls due after the user stopped the Pickle, 
 it("leaves a scheduled message on Pi's path, as before, when delivering it as the user's input fails", async () => {
   const delay = await delayedActionStandIn();
   const f = await stoppedPickle(delay.extension);
+  const delivery = vi.spyOn(f.currentSession(), "sendUserMessage");
   const steer = vi.spyOn(f.supervisor, "steer").mockRejectedValueOnce(new Error("input refused"));
   const unhandled: unknown[] = [];
   const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
   process.on("unhandledRejection", onUnhandled);
   cleanups.push(async () => { process.off("unhandledRejection", onUnhandled); });
   const requestsBefore = f.requests.length;
-  await delay.schedule("Continue the scheduled work", 200);
+  await f.supervisor.scheduleMessage("session-sdk", "Continue the scheduled work", 1_000);
   await vi.waitFor(() => expect(steer).toHaveBeenCalledWith("session-sdk", "Continue the scheduled work"), { timeout: 5_000 });
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  // Store removal can precede Pi's fallback. Wait for the actual delivery and any turn it started.
+  expect(delivery).toHaveBeenCalledTimes(1);
+  await delivery.mock.results[0]!.value;
+  await f.currentSession().waitForIdle();
   await f.drainEvents();
   // Pi's path meets the admission the stop closed, exactly as it did before the claim existed.
   expect(f.requests).toHaveLength(requestsBefore);

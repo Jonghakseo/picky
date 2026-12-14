@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { hostRemoteAccessStatePath, hostRemoteHubTokenPath, hostRemoteRestartRequestPath, parseHostRemoteAccessState } from "../../remote/host-remote-access.js";
+import {
+  hostRemoteAccessStatePath,
+  hostRemoteHubTokenPath,
+  hostRemoteQuickTunnelRestartRequestPath,
+  hostRemoteRestartRequestPath,
+  parseHostRemoteAccessState,
+} from "../../remote/host-remote-access.js";
 import { appSettingsPath, readRemoteAccessSettings } from "./settings.js";
 import { GATEWAY_PORT_IN_USE_EXIT_STATUS, HostRemoteAccess } from "./supervisor.js";
 import type { RemoteProcess, RemoteProcessSpec } from "./processes.js";
@@ -320,6 +326,35 @@ describe("HostRemoteAccess", () => {
     await waitUntil(() => tunnels()[0]?.terminated === true);
     expect(state()?.quickTunnel.state).toBe("failed");
     await vi.advanceTimersByTimeAsync(2_000);
+    expect(tunnels()).toHaveLength(2);
+  });
+
+  it("gets a new temporary address when the app says the running one does not reach Picky, and only then", async () => {
+    cloudflared = "/fake/cloudflared";
+    writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick" });
+    start();
+    tunnels()[0]?.line("stderr", "2026-12-10T00:00:00Z INF |  https://calm-river.trycloudflare.com  |");
+    tunnels()[0]?.line("stderr", "2026-12-10T00:00:01Z INF Registered tunnel connection connIndex=0");
+    expect(state()?.quickTunnel).toEqual({ state: "running", url: "https://calm-river.trycloudflare.com" });
+
+    // The gateway's "try again" leaves a running tunnel and its address alone.
+    writeFileSync(hostRemoteRestartRequestPath(appSupportDir), `${Date.now()}\n`);
+    remote?.poll();
+    expect(tunnels()).toHaveLength(1);
+    expect(tunnels()[0]?.terminated).toBe(false);
+
+    writeFileSync(hostRemoteQuickTunnelRestartRequestPath(appSupportDir), `${Date.now()}\n`);
+    remote?.poll();
+    await waitUntil(() => tunnels().length === 2);
+    expect(tunnels()[0]?.terminated).toBe(true);
+    expect(state()?.quickTunnel).toEqual({ state: "starting" });
+    expect(state()?.publicUrl).toBeUndefined();
+    tunnels()[1]?.line("stderr", "2026-12-10T00:01:00Z INF |  https://other-words.trycloudflare.com  |");
+    tunnels()[1]?.line("stderr", "2026-12-10T00:01:01Z INF Registered tunnel connection connIndex=0");
+    expect(state()?.publicUrl).toBe("https://other-words.trycloudflare.com");
+
+    // The same request read again is not a new one.
+    remote?.poll();
     expect(tunnels()).toHaveLength(2);
   });
 

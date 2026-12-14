@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { hostRemoteAccessStatePath, hostRemoteHubTokenPath, parseHostRemoteAccessState } from "../../remote/host-remote-access.js";
+import { hostRemoteAccessStatePath, hostRemoteHubTokenPath, hostRemoteQuickTunnelRestartRequestPath, parseHostRemoteAccessState } from "../../remote/host-remote-access.js";
 import { readRemoteNotificationChannel } from "../../gateway/push/remote-alerts.js";
 import { parseRemoteAccessSettings, readRemoteEntrance } from "./settings.js";
 import { ensureHubToken, HostRemoteAccess } from "./supervisor.js";
@@ -51,6 +51,11 @@ describe("remote access files shared with the app", () => {
     mkdirSync(join(dir, "Settings"), { recursive: true });
     copyFileSync(join(fixtures, "settings.json"), join(dir, "Settings", "settings.json"));
     expect(readRemoteEntrance(dir)).toEqual({ entrance: "cloudflare", trustedNetworkPairing: true, webVaultAlwaysAllow: true });
+  });
+
+  it("watches the app's quick tunnel restart file", () => {
+    expect(hostRemoteQuickTunnelRestartRequestPath(fixtures)).toBe(join(fixtures, "Remote", "quick-tunnel-restart-request"));
+    expect(read("quick-tunnel-restart-request").trim()).not.toBe("");
   });
 
   it("reads every state fixture", () => {

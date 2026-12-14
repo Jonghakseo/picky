@@ -8,7 +8,8 @@
 //  settings.json, so a phone keeps working after Picky quits. The app does not
 //  start either process: it reads what the Host runs from
 //  `Remote/host-remote-access.json`, connects its hub with the token in
-//  `Remote/hub-token`, and touches `Remote/restart-request` for "try again".
+//  `Remote/hub-token`, touches `Remote/restart-request` for "try again", and
+//  `Remote/quick-tunnel-restart-request` for a new temporary address.
 //  The wire shape is `agentd/src/remote/host-remote-access.ts`.
 //
 
@@ -77,6 +78,7 @@ struct PickyHostRemoteAccessFiles {
     var stateURL: URL { remoteDirectory.appendingPathComponent("host-remote-access.json") }
     var hubTokenURL: URL { remoteDirectory.appendingPathComponent("hub-token") }
     var restartRequestURL: URL { remoteDirectory.appendingPathComponent("restart-request") }
+    var quickTunnelRestartRequestURL: URL { remoteDirectory.appendingPathComponent("quick-tunnel-restart-request") }
 
     /// Nil while no Host runs remote access: no file, an unreadable one, or one whose Host is gone.
     func readState() -> PickyHostRemoteAccessState? {
@@ -96,8 +98,19 @@ struct PickyHostRemoteAccessFiles {
 
     /// The app's "try again": the Host starts a failed gateway or tunnel now.
     func requestRestart() {
+        touch(restartRequestURL)
+    }
+
+    /// The Host starts `cloudflared` again even while it runs, for a new temporary address. A Host from before this
+    /// file ignores it; `requestRestart` still starts a failed tunnel there.
+    func requestNewQuickTunnel() {
+        touch(quickTunnelRestartRequestURL)
+        requestRestart()
+    }
+
+    private func touch(_ url: URL) {
         try? FileManager.default.createDirectory(at: remoteDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try? "\(Date().timeIntervalSince1970)\n".write(to: restartRequestURL, atomically: true, encoding: .utf8)
+        try? "\(Date().timeIntervalSince1970)\n".write(to: url, atomically: true, encoding: .utf8)
     }
 }
 
@@ -222,15 +235,24 @@ final class PickyHostRemoteGateway: PickyRemoteGatewayControlling {
 /// The temporary Cloudflare address as the Host runs it.
 @MainActor
 final class PickyHostQuickTunnel: PickyQuickTunnelControlling {
+    /// How long the address a restart replaces is shown as "starting" while the Host has not written the new run yet
+    /// (it reads the request file every 2 s). A Host from before the request file never replaces it; then the old address comes back.
+    static let replacedAddressHold: TimeInterval = 20
+
     private(set) var state: PickyQuickTunnelState = .stopped {
         didSet { if state != oldValue { onStateChange?(state) } }
     }
     var onStateChange: ((PickyQuickTunnelState) -> Void)?
     private let monitor: PickyHostRemoteAccessMonitor
+    private let now: () -> Date
     private var subscription: AnyCancellable?
+    private var replaced: (url: String, until: Date)?
+    private var lastHostState: PickyQuickTunnelState = .starting
+    private var holdTask: Task<Void, Never>?
 
-    init(monitor: PickyHostRemoteAccessMonitor) {
+    init(monitor: PickyHostRemoteAccessMonitor, now: @escaping () -> Date = Date.init) {
         self.monitor = monitor
+        self.now = now
     }
 
     /// Idempotent while it runs, as the protocol asks: the controller calls it on every settings save.
@@ -243,14 +265,42 @@ final class PickyHostQuickTunnel: PickyQuickTunnelControlling {
         }
         monitor.retain()
         subscription = monitor.$state.combineLatest(monitor.$hostSilent).sink { [weak self] hostState, silent in
-            self?.state = hostState?.quickTunnelState
-                ?? (silent ? .failed(L10n.t("settings.remote.error.hostNotServing")) : .starting)
+            self?.follow(hostState?.quickTunnelState ?? (silent ? .failed(L10n.t("settings.remote.error.hostNotServing")) : .starting))
         }
+    }
+
+    /// The Host keeps following the settings; it only needs to hear that a new run is wanted.
+    func restart(port: Int) {
+        if let url = state.url {
+            replaced = (url, now().addingTimeInterval(Self.replacedAddressHold))
+            holdTask?.cancel()
+            holdTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(Self.replacedAddressHold))
+                guard !Task.isCancelled, let self else { return }
+                self.follow(self.lastHostState)
+            }
+        }
+        monitor.files.requestNewQuickTunnel()
+        start(port: port)
+        follow(lastHostState)
+    }
+
+    private func follow(_ hostState: PickyQuickTunnelState) {
+        lastHostState = hostState
+        if let replaced, hostState.url == replaced.url, now() < replaced.until {
+            state = .starting
+            return
+        }
+        replaced = nil
+        state = hostState
     }
 
     func stop() {
         guard subscription != nil else { return }
         subscription = nil
+        replaced = nil
+        holdTask?.cancel()
+        holdTask = nil
         monitor.release()
         state = .stopped
     }
@@ -333,6 +383,15 @@ final class PickyQuickTunnelSwitch: PickyQuickTunnelControlling {
             onStateChange?(active.state)
         }
         active.start(port: port)
+    }
+
+    func restart(port: Int) {
+        let next = hostRunsGateway() ? host : app
+        if next !== active {
+            start(port: port)
+            return
+        }
+        active.restart(port: port)
     }
 
     func stop() { active.stop() }

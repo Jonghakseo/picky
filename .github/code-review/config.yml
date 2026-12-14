@@ -13,8 +13,11 @@ identity:
 
 # The model of the review. Written under the same name, `claude` replaces the
 # action's built-in `claude` profile, which sets no model, so the review ran
-# on the subscription token's default model (Sonnet 5.5). Authentication stays
-# the same subscription token (CLAUDE_CODE_OAUTH_TOKEN).
+# on the subscription token's default model (Sonnet 5.5). `claude` uses the
+# subscription token (CLAUDE_CODE_OAUTH_TOKEN). `claude-api` replaces the
+# built-in profile of the same name the same way: it uses the Claude Console
+# API key (ANTHROPIC_API_KEY) and runs the same model, so the review reads the
+# same whichever credential served it.
 # `effort` is left out: the action then runs every agent at `high`, except the
 # orchestrator's finalize run, which runs at `xhigh` when there are findings
 # to check (it merges the reviewers' findings, re-reads the code to confirm
@@ -25,6 +28,20 @@ backends:
   claude:
     use: claude
     model: claude-opus-5-5
+  claude-api:
+    use: claude
+    auth: api-key
+    model: claude-opus-5-5
+
+# Fallback order: the API key first, then the subscription token. Reviews
+# spend the API credits that come with the subscription before its usage
+# limits. When the credits run out (billing error) or the key is refused, the
+# action blocks `claude-api` for the rest of that review and moves to
+# `claude`. A profile whose secret is empty is skipped, so the review keeps
+# running on the subscription token if ANTHROPIC_API_KEY is removed.
+# Codex is left out of the chain: no Codex credential is set.
+chains:
+  default: [claude-api, claude]
 
 # Review pull requests of up to 20,000 changed lines. The default of 8,000
 # skipped the docs audit pull request (#55, 14,981 lines, almost all of them

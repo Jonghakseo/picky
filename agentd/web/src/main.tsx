@@ -221,8 +221,6 @@ function startAppUpdater(store: AppStore): AppUpdater | undefined {
   effect(() => updater.offer(store.webBuildId.value));
   // Leaving a field is the usual moment a waiting reload becomes safe; wait for focus to settle.
   document.addEventListener("focusout", () => setTimeout(() => updater.check(), 0));
-  // A new build's service worker is in charge and its shell is cached: a reload that met the old shell may try again.
-  navigator.serviceWorker?.addEventListener("controllerchange", () => updater.shellChanged());
   return updater;
 }
 

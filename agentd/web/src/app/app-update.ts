@@ -87,7 +87,9 @@ export class AppUpdater {
   constructor(
     private readonly running: string,
     private readonly environment: AppUpdaterEnvironment,
-  ) {}
+  ) {
+    globalThis.navigator?.serviceWorker?.addEventListener("controllerchange", () => this.shellChanged());
+  }
 
   /** The bundle the gateway serves now (`welcome.webBuildId`). */
   offer(buildId: string | undefined): void {
@@ -100,7 +102,7 @@ export class AppUpdater {
    * to the old build (the network was too slow, so the old cached shell opened: sw-navigate.ts) may try once
    * more, since the cache now holds the new one. A page already on the served build stays as it is.
    */
-  shellChanged(): void {
+  private shellChanged(): void {
     this.environment.forgetAttempt();
     this.check();
   }

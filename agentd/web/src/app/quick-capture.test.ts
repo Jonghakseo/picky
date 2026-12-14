@@ -12,7 +12,7 @@ import {
   capturePrefill,
   captureRequestKey,
   customTimeBounds,
-  forgetCaptureRequestKey,
+  captureCleanupOnSuccess,
   loadCaptureDraft,
   localDateTimeValue,
   mergeCaptureDraft,
@@ -111,10 +111,11 @@ describe("the key of an add tried again", () => {
 
   it("keeps a newer retry when the earlier sheet's answer arrives late", () => {
     const storage = memoryStorage();
-    const first = captureRequestKey(storage, content, makeKey);
+    captureRequestKey(storage, content, makeKey);
+    const clearFirst = captureCleanupOnSuccess(storage);
     const changed = { ...content, title: "Other invoice" };
     const next = captureRequestKey(storage, changed, makeKey);
-    expect(forgetCaptureRequestKey(storage, first)).toBe(false);
+    expect(clearFirst()).toBe(false);
     expect(captureRequestKey(storage, changed, makeKey)).toBe(next);
   });
 
@@ -125,8 +126,30 @@ describe("the key of an add tried again", () => {
     expect(captureRequestKey(storage, { ...content }, makeKey)).toBe(first);
     expect(storage.saved.get(CAPTURE_REQUEST_KEY)).not.toContain("invoice");
 
-    forgetCaptureRequestKey(storage, first);
+    captureCleanupOnSuccess(storage)();
     expect(captureRequestKey(storage, content, makeKey)).not.toBe(first);
+  });
+
+  it("clears stale text on success when storage was full, but keeps edits made after submitting", () => {
+    const storage = memoryStorage();
+    saveCaptureDraft(storage, { title: "Old", body: "" });
+    captureRequestKey(storage, { ...content, title: "Old" }, makeKey);
+    const full = { ...storage, setItem: () => { throw new Error("QuotaExceededError"); } };
+    saveCaptureDraft(full, content);
+    captureRequestKey(full, content, makeKey);
+    expect(loadCaptureDraft(full).title).toBe("Old");
+    const clearSubmitted = captureCleanupOnSuccess(full);
+    expect(clearSubmitted()).toBe(true);
+    expect(loadCaptureDraft(storage)).toEqual({ title: "", body: "" });
+    expect(storage.getItem(CAPTURE_REQUEST_KEY)).toBeNull();
+
+    saveCaptureDraft(storage, content);
+    captureRequestKey(storage, content, makeKey);
+    const lateSuccess = captureCleanupOnSuccess(storage);
+    saveCaptureDraft(storage, { title: "Next", body: "" });
+    expect(lateSuccess()).toBe(false);
+    expect(loadCaptureDraft(storage).title).toBe("Next");
+    expect(storage.getItem(CAPTURE_REQUEST_KEY)).toBeNull();
   });
 
   it("changes when the title, the notes, a file, or the time chosen changes", () => {

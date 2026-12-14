@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppUpdater, documentBuildId, isTextEntry, type ReloadFacts } from "./app-update";
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 /** A phone whose page runs build `old`, with storage and timers it can inspect. */
 function phone(initial: Partial<ReloadFacts> = {}) {
@@ -10,6 +12,8 @@ function phone(initial: Partial<ReloadFacts> = {}) {
     reloads: 0,
     pendingRetry: undefined as (() => void) | undefined,
   };
+  const serviceWorker = new EventTarget();
+  vi.stubGlobal("navigator", { serviceWorker });
   const updater = new AppUpdater("old", {
     facts: () => state.facts,
     attempted: () => state.attempted,
@@ -31,7 +35,7 @@ function phone(initial: Partial<ReloadFacts> = {}) {
       };
     },
   });
-  return { state, updater };
+  return { state, updater, serviceWorker };
 }
 
 describe("AppUpdater", () => {
@@ -88,13 +92,13 @@ describe("AppUpdater", () => {
   });
 
   it("tries once more after a new service worker takes over, when the reload met the old cached shell on a slow network", () => {
-    const { state, updater } = phone();
+    const { state, updater, serviceWorker } = phone();
     // The reload for `new` already happened, and the slow network left the old cached shell on screen.
     state.attempted = "new";
     updater.offer("new");
     expect(state.reloads).toBe(0);
 
-    updater.shellChanged();
+    serviceWorker.dispatchEvent(new Event("controllerchange"));
     expect(state.reloads).toBe(1);
     // Still the old shell after that reload: no loop, until the next service worker.
     updater.offer("new");
@@ -102,9 +106,9 @@ describe("AppUpdater", () => {
   });
 
   it("stays put when a new service worker takes over a page already on the served build", () => {
-    const { state, updater } = phone();
+    const { state, updater, serviceWorker } = phone();
     updater.offer("old");
-    updater.shellChanged();
+    serviceWorker.dispatchEvent(new Event("controllerchange"));
     expect(state.reloads).toBe(0);
   });
 

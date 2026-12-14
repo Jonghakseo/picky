@@ -325,17 +325,36 @@ describe("a post sent again after its answer was lost (requestKey)", () => {
     expect((await service.list()).map((item) => item.id)).toEqual([a.item.id]);
   });
 
-  it("treats a key as new after a failed post, from another source, after a day, and treats a post without a key as always new", async () => {
+  it("keeps 500 answers and evicts the oldest on the next distinct key, not on a retry", async () => {
+    // Spread posts across phones to stay below the per-source hourly limit.
+    const post = (n: number) => service.post({ title: `Note ${n}`, requestKey: `key-${n}`, source: { kind: "remote", label: `phone-${n % 20}` } });
+    const first = await post(0);
+    const second = await post(1);
+    for (let n = 2; n < 500; n++) await post(n);
+    expect((await post(0)).item.id).toBe(first.item.id);
+    const newest = await post(500);
+    expect((await post(1)).item.id).toBe(second.item.id);
+    expect((await post(500)).item.id).toBe(newest.item.id);
+    expect((await post(0)).item.id).not.toBe(first.item.id);
+  });
+
+  it("expires one hour from the first post, even after a last-minute retry", async () => {
+    const request = { title: "Reminder", requestKey: "phone-1/expiry", source: phone };
+    const first = await service.post(request);
+    vi.setSystemTime(START + HOUR - 1);
+    expect((await service.post(request)).item.id).toBe(first.item.id);
+    vi.setSystemTime(START + HOUR);
+    expect((await service.post(request)).item.id).not.toBe(first.item.id);
+  });
+
+  it("treats a key as new after a failed post, from another source, and treats a post without a key as always new", async () => {
     await expect(service.post({ title: "  ", requestKey: "phone-1/k2", source: phone })).rejects.toMatchObject({ code: "inboxInvalid" });
     const fixed = await service.post({ title: "Fixed title", requestKey: "phone-1/k2", source: phone });
     const otherSource = await service.post({ title: "Fixed title", requestKey: "phone-1/k2", source: { kind: "remote", label: "iPad" } });
     const noKey = [await service.post({ title: "No key", source: phone }), await service.post({ title: "No key", source: phone })];
-    vi.setSystemTime(START + 24 * HOUR + 1);
-    const nextDay = await service.post({ title: "Fixed title", requestKey: "phone-1/k2", source: phone });
-
-    const ids = new Set([fixed, otherSource, ...noKey, nextDay].map((result) => result.item.id));
-    expect(ids.size).toBe(5);
-    expect(await service.list()).toHaveLength(5);
+    const ids = new Set([fixed, otherSource, ...noKey].map((result) => result.item.id));
+    expect(ids.size).toBe(4);
+    expect(await service.list()).toHaveLength(4);
   });
 });
 

@@ -85,8 +85,8 @@ export interface InboxServiceOptions {
   moveFolder?: (from: string, to: string) => Promise<void>;
 }
 
-/** How long a post's `requestKey` is remembered: a person who lost the answer tries again within minutes, rarely the next day. */
-export const INBOX_REQUEST_KEY_TTL_MS = 24 * 60 * 60_000;
+/** The phone's 30-minute RETRY_WINDOW_MS plus 30 minutes for clock differences and slow delivery. */
+export const INBOX_REQUEST_KEY_TTL_MS = 60 * 60_000;
 /** At most this many `requestKey`s are remembered; the oldest go first. Each answer retains the original body and attachment metadata, not the files. */
 const MAX_REQUEST_KEYS = 500;
 

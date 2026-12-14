@@ -17,7 +17,7 @@ import {
   captureProblem,
   captureRequestKey,
   customTimeBounds,
-  forgetCaptureRequestKey,
+  captureCleanupOnSuccess,
   localDateTimeValue,
   loadCaptureDraft,
   mergeCaptureDraft,
@@ -159,17 +159,14 @@ export function InboxAddSheet({ store, onClose, prefill, kit }: InboxAddSheetPro
     setSending(true);
     sendingRef.current = true;
     setFailure(undefined);
+    const clearSubmitted = captureCleanupOnSuccess(storage);
     const result = await store.command(command);
     sendingRef.current = false;
     if (result.ok) {
       // Added, whether or not this sheet is still on screen (a second back, a fold turning the layout over, a notification
       // opening a room): the draft and any files kept for a next sheet go, so the same item is not offered again, and the
       // list says it was added.
-      const saved = loadCaptureDraft(storage);
-      if (forgetCaptureRequestKey(storage, requestKey) && saved.title === draft.title && saved.body === draft.body) {
-        saveCaptureDraft(storage, { title: "", body: "" });
-        store.pendingCapture = undefined;
-      }
+      if (clearSubmitted()) store.pendingCapture = undefined;
       const added = result.data as RemoteInboxAdded | undefined;
       const arrival = added?.deliverAt ? new Date(added.deliverAt) : when;
       store.captureNotice.value = arrival ? t("capture.added.at", formatWhen(arrival, new Date())) : t("capture.added");

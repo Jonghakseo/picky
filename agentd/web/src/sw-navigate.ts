@@ -6,7 +6,8 @@
  * build, which a cache-first answer would keep serving the old shell to. The cached shell stands in
  * when the network fails and when the answer is a server error: a tunnel in front of a Host that is
  * down (Tailscale Serve, Cloudflare) answers 502 or 530 with its own error page, and the gateway
- * answers 503 without a web bundle. A 4xx is a real answer and is passed through.
+ * answers 503 without a web bundle. A 4xx received within the deadline passes through. With a cached shell,
+ * late replies are discarded even for 4xx.
  *
  * It also stands in when the network says nothing for `NAVIGATION_TIMEOUT_MS`: behind Tailscale a
  * sleeping Mac drops the packets, so the request neither fails nor answers, and the browser's own

@@ -151,7 +151,7 @@ export function saveCaptureDraft(storage: Pick<Storage, "setItem" | "removeItem"
  * the choice ("in an hour"), not the moment it gave, which moves with each tap.
  */
 export const CAPTURE_REQUEST_KEY = "picky.captureRequest";
-// Allow time to reconnect without treating another identical note hours later as a retry.
+// The Host keeps answers for one hour (INBOX_REQUEST_KEY_TTL_MS), allowing another 30 minutes for a slow retry.
 const RETRY_WINDOW_MS = 30 * 60_000;
 
 export interface CaptureContent extends CaptureDraft {
@@ -188,16 +188,26 @@ export function captureRequestKey(storage: Pick<Storage, "getItem" | "setItem"> 
   return key;
 }
 
-/** A late answer must not erase a newer sheet's key or draft. */
-export function forgetCaptureRequestKey(storage: Pick<Storage, "getItem" | "removeItem"> | undefined, key: string): boolean {
+/** Snapshot what actually reached storage at send time: quota failures may have left an older draft or key there.
+ * Run the returned cleanup only on success. A later sheet's edits or retry must survive the old answer. */
+export function captureCleanupOnSuccess(storage: Pick<Storage, "getItem" | "removeItem">): () => boolean {
   try {
-    const saved = JSON.parse(storage?.getItem(CAPTURE_REQUEST_KEY) ?? "null");
-    if (saved?.key && saved.key !== key) return false;
-    storage?.removeItem(CAPTURE_REQUEST_KEY);
+    const draft = storage.getItem(CAPTURE_DRAFT_KEY);
+    const request = storage.getItem(CAPTURE_REQUEST_KEY);
+    return () => {
+      try {
+        if (storage.getItem(CAPTURE_REQUEST_KEY) !== request) return false;
+        storage.removeItem(CAPTURE_REQUEST_KEY);
+        if (storage.getItem(CAPTURE_DRAFT_KEY) !== draft) return false;
+        storage.removeItem(CAPTURE_DRAFT_KEY);
+      } catch {
+        // Storage may have become unavailable. The Mac still accepted the item.
+      }
+      return true;
+    };
   } catch {
-    // Nothing kept to forget.
+    return () => true;
   }
-  return true;
 }
 
 /** What another app shared, for the sheet: its first line as the title (cut to the limit), the rest as the notes. */

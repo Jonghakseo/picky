@@ -890,12 +890,22 @@ async function main() {
     // is gone and the list says so, so the same item is not offered again.
     await run(`${CAPTURE_BUTTON}.click()`);
     await sleep(500);
+    await run(TYPE_FIELD("#capture-title", "택배"));
+    // A full store leaves the previous text on disk. A successful send still clears it.
+    await run(`globalThis.restoreCaptureStorage = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === "picky.captureDraft" || key === "picky.captureRequest") throw new DOMException("Full", "QuotaExceededError");
+        return globalThis.restoreCaptureStorage.call(this, key, value);
+      }; true`);
     await run(TYPE_FIELD("#capture-title", "택배 받기"));
+    const staleTitle = await run(`JSON.parse(localStorage.getItem("picky.captureDraft")).title`);
+    expect("capture: a full store kept the earlier text while the sheet has the edit", staleTitle === "택배" && (await run(CAPTURE)).title === "택배 받기", staleTitle);
     await control("holdInboxAdds()");
     await run(`document.querySelector(".capture-sheet .primary-button").click()`);
     await sleep(200);
     await tab.send("Emulation.setDeviceMetricsOverride", DESKTOP);
     await sleep(500);
+    await run(`Storage.prototype.setItem = globalThis.restoreCaptureStorage; delete globalThis.restoreCaptureStorage`);
     const goneWhileSending = await run(CAPTURE);
     await control("settleInboxAdds()");
     await sleep(500);

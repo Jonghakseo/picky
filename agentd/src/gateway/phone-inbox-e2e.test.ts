@@ -139,4 +139,24 @@ describe("quick capture from the phone", () => {
     expect(list.items).toEqual([]);
     expect(existsSync(join(host!.supportDir, "Host", "inbox-attachments"))).toBe(false);
   }, 300_000);
+
+  it("adds one item when the phone sends an add again after its answer was lost, and answers the repeat with that item", async () => {
+    const { app, uploads, arrivals, phone } = await start();
+    const upload = await uploads.saveAttachment(PNG, "receipt.png");
+    const add = { type: "inbox.add", title: "Pay the invoice", uploadIds: [upload.uploadId], requestKey: "k_retry0000000001" };
+
+    // The first answer never reached the phone; the person taps Add again: a new command id, the same key and files.
+    const first = await phone(add) as { itemId: string };
+    const repeat = await phone(add) as { itemId: string };
+
+    expect(repeat).toEqual(first);
+    const list = await app.request({ type: "listInboxItems" });
+    expect((list.items as Item[]).map((item) => item.id)).toEqual([first.itemId]);
+    expect((await readItem(app, first.itemId)).attachments).toHaveLength(1);
+    expect(arrivals.map((event) => (event.item as { id: string }).id)).toEqual([first.itemId]);
+
+    // Without a key, as an older phone sends it, the same add is a new item each time.
+    const older = [await phone({ type: "inbox.add", title: "Pay the invoice" }), await phone({ type: "inbox.add", title: "Pay the invoice" })] as Array<{ itemId: string }>;
+    expect(new Set([first.itemId, ...older.map((answer) => answer.itemId)]).size).toBe(3);
+  }, 300_000);
 });

@@ -64,7 +64,7 @@ export class InboxAddFailed extends Error {
  */
 export async function postInboxItem(
   host: DaemonLink,
-  item: { title: string; body?: string; deliverAt?: string; attachments: readonly string[]; deviceName: string | undefined },
+  item: { title: string; body?: string; deliverAt?: string; attachments: readonly string[]; deviceName: string | undefined; requestKey?: string },
   onSent?: (itemId: Promise<string | undefined>) => void,
 ): Promise<RemoteInboxAdded> {
   let commandId = "";
@@ -77,6 +77,7 @@ export async function postInboxItem(
         ...(item.body !== undefined ? { body: item.body } : {}),
         ...(item.deliverAt !== undefined ? { deliverAt: item.deliverAt } : {}),
         ...(item.attachments.length > 0 ? { attachments: [...item.attachments] } : {}),
+        ...(item.requestKey !== undefined ? { requestKey: item.requestKey } : {}),
         sourceKind: "remote",
         ...(deviceLabel(item.deviceName) ? { sourceLabel: deviceLabel(item.deviceName) } : {}),
       };
@@ -84,7 +85,7 @@ export async function postInboxItem(
     (event) => event.type === "inboxCommandResult" && event.commandId === commandId,
     INBOX_ADD_TIMEOUT_MS,
   );
-  const itemId = answered.then((event) => itemIdOf(event.item), () => undefined);
+  const itemId = answered.then((event) => event.repeated ? undefined : itemIdOf(event.item), () => undefined);
   onSent?.(itemId);
   const event = await answered.catch((error: unknown) => {
     if (error instanceof DaemonCommandError && error.code?.startsWith("inbox")) throw new InboxAddFailed(error.code, error.message);

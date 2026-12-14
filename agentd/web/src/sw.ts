@@ -40,12 +40,14 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
 
   // A navigation always tries the network first (the shell may have been rebuilt) and falls back to
-  // the cached shell when offline or answered with a server error (sw-navigate.ts).
+  // the cached shell when offline, answered with a server error, or silent for a few seconds (sw-navigate.ts).
   if (request.mode === "navigate") {
     event.respondWith(answerNavigation(() => fetch(request), () => caches.match("/")));
     return;
   }
 
+  // Everything else is precached with the shell (web/build.mjs), so it never waits on the network
+  // while the shell is cached; only a newer build's file not cached yet is fetched.
   event.respondWith(
     caches.match(request).then((cached) => cached ?? fetch(request)),
   );

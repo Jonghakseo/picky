@@ -6,10 +6,13 @@ import { describe, expect, it } from "vitest";
 import { REMOTE_INBOX_LIMITS } from "../../../src/remote/constants";
 import {
   CAPTURE_DRAFT_KEY,
+  CAPTURE_REQUEST_KEY,
   captureFailureKey,
   captureProblem,
   capturePrefill,
+  captureRequestKey,
   customTimeBounds,
+  captureCleanupOnSuccess,
   loadCaptureDraft,
   localDateTimeValue,
   mergeCaptureDraft,
@@ -81,9 +84,84 @@ describe("a failed add", () => {
     expect(captureFailureKey({ code: "rejected" })).toBe("capture.error.failed");
   });
 
-  it("asks to look in the Mac's inbox first when the add left and no answer came", () => {
+  it("says it is not known whether the add went in when it left and no answer came", () => {
     expect(captureFailureKey({ code: "timeout", reason: "inboxOutcomeUnknown" })).toBe("capture.error.unknown");
     expect(captureFailureKey({ code: "timeout" })).toBe("capture.error.unknown");
+  });
+});
+
+describe("the key of an add tried again", () => {
+  function memoryStorage() {
+    const saved = new Map<string, string>();
+    return { saved, getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => void saved.set(key, value), removeItem: (key: string) => void saved.delete(key) };
+  }
+  let made = 0;
+  const makeKey = () => `k_${(made += 1)}`;
+  const content = { title: "Pay the invoice", body: "Before Friday", files: ["receipt.jpg:120400:"], when: "inHour" };
+
+  it("starts a new note after clearing the text or after half an hour, not on a quick retry", () => {
+    const storage = memoryStorage();
+    const key = captureRequestKey(storage, content, makeKey, 0);
+    expect(captureRequestKey(storage, content, makeKey, 60_000)).toBe(key);
+    const next = captureRequestKey(storage, content, makeKey, 30 * 60_000);
+    expect(next).not.toBe(key);
+    saveCaptureDraft(storage, { title: "", body: "" });
+    expect(captureRequestKey(storage, content, makeKey, 31 * 60_000)).not.toBe(next);
+  });
+
+  it("keeps a newer retry when the earlier sheet's answer arrives late", () => {
+    const storage = memoryStorage();
+    captureRequestKey(storage, content, makeKey);
+    const clearFirst = captureCleanupOnSuccess(storage);
+    const changed = { ...content, title: "Other invoice" };
+    const next = captureRequestKey(storage, changed, makeKey);
+    expect(clearFirst()).toBe(false);
+    expect(captureRequestKey(storage, changed, makeKey)).toBe(next);
+  });
+
+  it("stays while the same add is tried again, across a reload, and goes once it went in", () => {
+    const storage = memoryStorage();
+    const first = captureRequestKey(storage, content, makeKey);
+    // "In an hour" gives another moment on the retry; the choice is the same, so the add is the same.
+    expect(captureRequestKey(storage, { ...content }, makeKey)).toBe(first);
+    expect(storage.saved.get(CAPTURE_REQUEST_KEY)).not.toContain("invoice");
+
+    captureCleanupOnSuccess(storage)();
+    expect(captureRequestKey(storage, content, makeKey)).not.toBe(first);
+  });
+
+  it("clears stale text on success when storage was full, but keeps edits made after submitting", () => {
+    const storage = memoryStorage();
+    saveCaptureDraft(storage, { title: "Old", body: "" });
+    captureRequestKey(storage, { ...content, title: "Old" }, makeKey);
+    const full = { ...storage, setItem: () => { throw new Error("QuotaExceededError"); } };
+    saveCaptureDraft(full, content);
+    captureRequestKey(full, content, makeKey);
+    expect(loadCaptureDraft(full).title).toBe("Old");
+    const clearSubmitted = captureCleanupOnSuccess(full);
+    expect(clearSubmitted()).toBe(true);
+    expect(loadCaptureDraft(storage)).toEqual({ title: "", body: "" });
+    expect(storage.getItem(CAPTURE_REQUEST_KEY)).toBeNull();
+
+    saveCaptureDraft(storage, content);
+    captureRequestKey(storage, content, makeKey);
+    const lateSuccess = captureCleanupOnSuccess(storage);
+    saveCaptureDraft(storage, { title: "Next", body: "" });
+    expect(lateSuccess()).toBe(false);
+    expect(loadCaptureDraft(storage).title).toBe("Next");
+    expect(storage.getItem(CAPTURE_REQUEST_KEY)).toBeNull();
+  });
+
+  it("changes when the title, the notes, a file, or the time chosen changes", () => {
+    const storage = memoryStorage();
+    const keys = [
+      captureRequestKey(storage, content, makeKey),
+      captureRequestKey(storage, { ...content, title: "Pay the invoices" }, makeKey),
+      captureRequestKey(storage, { ...content, title: "Pay the invoices", body: "" }, makeKey),
+      captureRequestKey(storage, { ...content, title: "Pay the invoices", body: "", files: [] }, makeKey),
+      captureRequestKey(storage, { ...content, title: "Pay the invoices", body: "", files: [], when: "tomorrow" }, makeKey),
+    ];
+    expect(new Set(keys).size).toBe(5);
   });
 });
 

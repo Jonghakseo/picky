@@ -32,6 +32,13 @@ export interface InboxPostRequest {
   /** Absolute paths of files to copy into the mailbox. */
   attachments?: string[];
   key?: string;
+  /**
+   * One post that may be sent again because its answer was lost (the phone's quick capture after a dropped link or a wait that
+   * ran out). A post with a key seen in the last `INBOX_REQUEST_KEY_TTL_MS` from the same source adds nothing and gets the first
+   * post's answer, even while that one is still copying its files. Unlike `key`, which gathers posts on one topic, it names one
+   * attempt. Kept in memory only: a retry across a Host restart is a new post.
+   */
+  requestKey?: string;
   source: InboxSource;
 }
 
@@ -39,6 +46,8 @@ export interface InboxPostResult {
   item: InboxItem;
   /** True when the post replaced an item with the same key from the same source that had not arrived yet. */
   replaced: boolean;
+  /** A replay has no new arrival to suppress on the posting device. */
+  repeated?: boolean;
 }
 
 export interface InboxSnapshot {
@@ -75,6 +84,11 @@ export interface InboxServiceOptions {
   /** Moves a folder; the file system's own unless a test makes a move fail. */
   moveFolder?: (from: string, to: string) => Promise<void>;
 }
+
+/** The phone's 30-minute RETRY_WINDOW_MS plus 30 minutes for clock differences and slow delivery. */
+export const INBOX_REQUEST_KEY_TTL_MS = 60 * 60_000;
+/** At most this many `requestKey`s are remembered; the oldest go first. Each answer retains the original body and attachment metadata, not the files. */
+const MAX_REQUEST_KEYS = 500;
 
 /** How many arrivals are kept for the next client when none is attached; the oldest are dropped first. */
 const MAX_PENDING_ARRIVALS = 20;
@@ -114,6 +128,8 @@ export class InboxService {
   /** Items that arrived while no client was attached (the Mac app was quit), announced to the next one. */
   private pendingArrivals: string[] = [];
   private tail: Promise<unknown> = Promise.resolve();
+  /** The first answer of each recent post that named a `requestKey`, by source and key, oldest first. */
+  private readonly requestKeys = new Map<string, { result: Promise<InboxPostResult>; at: number }>();
   private timer: NodeJS.Timeout | undefined;
   private stopped = false;
   private readonly now: () => number;
@@ -186,7 +202,24 @@ export class InboxService {
   }
 
   post(request: InboxPostRequest): Promise<InboxPostResult> {
-    return this.serialize(() => this.postNow(request));
+    const requestKey = request.requestKey?.trim();
+    if (!requestKey) return this.serialize(() => this.postNow(request));
+    const now = this.now();
+    for (const [key, entry] of this.requestKeys) {
+      if (now - entry.at < INBOX_REQUEST_KEY_TTL_MS) break;
+      this.requestKeys.delete(key);
+    }
+    const scoped = `${inboxSourceKey(request.source)}\n${requestKey}`;
+    const known = this.requestKeys.get(scoped);
+    if (known) return known.result.then((result) => ({ ...result, repeated: true }));
+    if (this.requestKeys.size >= MAX_REQUEST_KEYS) this.requestKeys.delete(this.requestKeys.keys().next().value!);
+    const entry = { result: this.serialize(() => this.postNow(request)), at: now };
+    this.requestKeys.set(scoped, entry);
+    // A post that failed added nothing: trying it again is a new attempt, not a repeat.
+    entry.result.catch(() => {
+      if (this.requestKeys.get(scoped) === entry) this.requestKeys.delete(scoped);
+    });
+    return entry.result;
   }
 
   /**

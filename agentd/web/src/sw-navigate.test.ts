@@ -1,10 +1,11 @@
 /**
  * The service worker's answer to a navigation: the network's page when it has one, the cached shell
- * when the network fails or answers with a server error (a tunnel's 502 or 530 page while the Mac is
- * down), so the app opens and shows what it last received.
+ * when the network fails, answers with a server error (a tunnel's 502 or 530 page while the Mac is
+ * down), or says nothing for a few seconds (a sleeping Mac behind Tailscale), so the app opens and shows
+ * what it last received.
  */
 import { describe, expect, it } from "vitest";
-import { answerNavigation } from "./sw-navigate";
+import { answerNavigation, NAVIGATION_TIMEOUT_MS } from "./sw-navigate";
 
 const shell = () => new Response("<!doctype html><title>Picky</title>", { status: 200 });
 const page = (status: number) => async () => new Response(`page ${status}`, { status });
@@ -37,5 +38,80 @@ describe("answering a navigation", () => {
   it("passes the server error through when nothing is cached yet", async () => {
     const answer = await answerNavigation(page(502), async () => undefined);
     expect(answer.status).toBe(502);
+  });
+});
+
+/** A request the network never answers until the test says so, and a clock the test moves. */
+function stalledNetwork() {
+  let answer: (response: Response) => void = () => {};
+  const fetchPage = () => new Promise<Response>((resolve) => (answer = resolve));
+  let pending: { fire: () => void; at: number } | undefined;
+  let now = 0;
+  const schedule = (fire: () => void, ms: number) => {
+    const entry = { fire, at: now + ms };
+    pending = entry;
+    return () => {
+      if (pending === entry) pending = undefined;
+    };
+  };
+  const advance = async (ms: number) => {
+    now += ms;
+    if (pending && pending.at <= now) {
+      const { fire } = pending;
+      pending = undefined;
+      fire();
+    }
+    // Let the answer's awaits run.
+    for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+  };
+  return { fetchPage, schedule, advance, answer: (response: Response) => answer(response), timerPending: () => pending !== undefined };
+}
+
+describe("a navigation the network does not answer", () => {
+  it("opens the cached shell once the wait runs out", async () => {
+    const network = stalledNetwork();
+    let settled: Response | undefined;
+    void answerNavigation(network.fetchPage, async () => shell(), { schedule: network.schedule }).then((response) => (settled = response));
+
+    await network.advance(NAVIGATION_TIMEOUT_MS - 1);
+    expect(settled).toBeUndefined();
+    await network.advance(1);
+    expect(await settled?.text()).toContain("<title>Picky</title>");
+  });
+
+  it("keeps waiting on a first visit, with no shell cached, and serves the page when it comes", async () => {
+    const network = stalledNetwork();
+    let settled: Response | undefined;
+    void answerNavigation(network.fetchPage, async () => undefined, { schedule: network.schedule }).then((response) => (settled = response));
+
+    await network.advance(NAVIGATION_TIMEOUT_MS * 10);
+    expect(settled).toBeUndefined();
+    network.answer(new Response("page 200", { status: 200 }));
+    await network.advance(0);
+    expect(await settled?.text()).toBe("page 200");
+  });
+
+  it("serves a page that comes in time, and leaves no timer behind", async () => {
+    const network = stalledNetwork();
+    let settled: Response | undefined;
+    void answerNavigation(network.fetchPage, async () => shell(), { schedule: network.schedule }).then((response) => (settled = response));
+
+    await network.advance(NAVIGATION_TIMEOUT_MS - 1);
+    network.answer(new Response("page 200", { status: 200 }));
+    await network.advance(0);
+    expect(await settled?.text()).toBe("page 200");
+    expect(network.timerPending()).toBe(false);
+  });
+
+  it("keeps the cached shell when the page comes after the wait ran out", async () => {
+    const network = stalledNetwork();
+    const answers: Response[] = [];
+    void answerNavigation(network.fetchPage, async () => shell(), { schedule: network.schedule }).then((response) => answers.push(response));
+
+    await network.advance(NAVIGATION_TIMEOUT_MS);
+    network.answer(new Response("late page", { status: 200 }));
+    await network.advance(0);
+    expect(answers).toHaveLength(1);
+    expect(await answers[0]!.text()).toContain("<title>Picky</title>");
   });
 });

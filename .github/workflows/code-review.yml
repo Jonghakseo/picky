@@ -25,8 +25,9 @@
 # troubleshooting are in docs/guide/ of the action repository.
 #
 # The action is used at its main branch while it is being tested here. All three
-# action steps must use the same ref. Secrets: CLAUDE_CODE_OAUTH_TOKEN
-# (`claude setup-token`; a profile whose credential is empty is skipped) and
+# action steps must use the same ref. Secrets: ANTHROPIC_API_KEY (a Claude
+# Console API key, tried first), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`,
+# used when the key fails; a profile whose credential is empty is skipped), and
 # CODE_REVIEW_APP_PRIVATE_KEY with the variable CODE_REVIEW_APP_CLIENT_ID (the App).
 # .github/code-review/config.yml names the App under identity.botLogins so that
 # its earlier reviews are recognized on a re-review.
@@ -107,8 +108,10 @@ jobs:
         if: steps.prepare.outputs.run == 'true'
         uses: Jonghakseo/code-review-action/actions/review@main
         # Model credentials are given as this step's environment only, never as inputs.
-        # The default chain is claude, codex, claude-api, codex-api.
+        # The chain is claude-api, then claude (chains.default in
+        # .github/code-review/config.yml). CODEX_AUTH_JSON is not in that chain.
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
 

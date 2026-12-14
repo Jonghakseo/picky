@@ -520,6 +520,10 @@ export const RemoteCommandSchema = z.discriminatedUnion("type", [
    * Quick capture: an item for Picky's inbox, the Host's `addInboxItem`, with no model turn. `deliverAt` (an absolute time, at
    * most 90 days ahead) makes it a reminder; without it the item arrives now. Files are the phone's uploads, never a path. The
    * gateway checks the limits in `REMOTE_INBOX_LIMITS` (the title once its whitespace is folded) and answers `RemoteInboxAdded`.
+   *
+   * `requestKey` names one add the phone may send again after its answer was lost (a dropped link, a wait that ran out): the
+   * phone keeps it while what was written stays the same, the time chosen included, and drops it once added. A repeat
+   * within a day adds nothing and is answered with the first add's item (the Host's `requestKey`). Without it, each add is new.
    */
   z.object({
     type: z.literal("inbox.add"),
@@ -527,6 +531,7 @@ export const RemoteCommandSchema = z.discriminatedUnion("type", [
     body: z.string().max(REMOTE_INBOX_LIMITS.bodyChars).optional(),
     deliverAt: z.string().datetime({ offset: true }).optional(),
     uploadIds: UploadIdsSchema,
+    requestKey: IdSchema.optional(),
   }),
   // Main Tasks. These go to the primary daemon, which owns Task state; the
   // phone never starts a Task itself, it only stops, resumes, or answers a

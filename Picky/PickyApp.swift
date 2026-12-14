@@ -747,6 +747,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             dictationReadiness: { transcriber.readiness() },
             mainAgentDisplayName: mainAgentIdentity.displayName,
             quickTunnel: processes.quickTunnel,
+            reachabilityCheck: Self.isRunningUnitTests ? nil : .live,
             appSupportRoot: appSupportRoot,
             // `picky telegram-*` writes the switch through the Hub's own settings model, as the switch does,
             // so the Hub never shows a value the file no longer has.

@@ -262,6 +262,74 @@ struct PickyHubRemoteRenderGalleryTests {
         }
     }
 
+    /// The Cloudflare temporary address once the app checked it: reaching Picky (the page as before), and not reaching
+    /// it (the warning, "Get a new address", connecting a device turned off), plus a pairing sheet opened before the check
+    /// answered.
+    @Test func writesQuickTunnelReachabilityGalleryWhenOutputDirectoryIsRequested() async throws {
+        guard let rawOutput = ProcessInfo.processInfo.environment["PICKY_REMOTE_GALLERY_OUTPUT"], !rawOutput.isEmpty else { return }
+        let output = URL(fileURLWithPath: rawOutput, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PickyReachabilityGallery-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for reaches in [true, false] {
+            let name = reaches ? "reachable" : "unreachable"
+            let check = PickyEntranceReachabilityCheck(
+                fetch: { url in
+                    let nonce = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value ?? ""
+                    return reaches
+                        ? PickyReachabilityResponse(status: 200, headers: ["cf-ray": "a-ICN"], body: Data(#"{"picky":"gateway","nonce":"\#(nonce)"}"#.utf8))
+                        : PickyReachabilityResponse(status: 404, headers: ["cf-ray": "a-ICN", "server": "cloudflare"], body: Data())
+                },
+                sleep: { _ in }
+            )
+            let tunnel = GalleryQuickTunnel()
+            let transport = GalleryTransport()
+            let settings = PickyRemoteAccessSettings(enabled: true, entrance: .cloudflare, cloudflareMode: .quick, keepAwake: true)
+            let controller = PickyRemoteAccessController(
+                settings: settings,
+                gateway: GalleryGateway(),
+                transport: transport,
+                overlaySource: nil,
+                hostEndpointSource: nil,
+                requestHandler: PickyRemoteHubRequestHandler(mainAgent: nil, dictation: nil),
+                dictationReadiness: { .ready },
+                tailscale: PickyTailscaleService(executableURL: nil),
+                quickTunnel: tunnel,
+                quickTunnelAddressMemory: PickyQuickTunnelAddressMemory(load: { nil }, save: { _ in }),
+                reachabilityCheck: check,
+                appSupportRoot: root,
+                appVersion: "gallery",
+                macName: "Gallery Mac",
+                tokenFactory: { "gallery-token" },
+                secretStore: PickyInMemorySecretStore(),
+                pairingAttention: GalleryPairingAttention()
+            )
+            transport.connect(url: URL(string: "ws://127.0.0.1:17640/hub")!, token: "gallery-token")
+            // The sheet a user opened while the check was still running.
+            controller.startPairing()
+            transport.deliver(.pairing(code: "K7QM-4XTR", expiresAt: Date().addingTimeInterval(240), url: "https://argued-libraries-affiliate.trycloudflare.com/#pair=K7QM4XTR"))
+            tunnel.set(.running(url: "https://argued-libraries-affiliate.trycloudflare.com"))
+            for _ in 0..<500 where controller.quickTunnelReachability == .unchecked { await Task.yield() }
+            #expect(controller.quickTunnelReachability == (reaches ? .reachable : .unreachable(status: 404)))
+            let viewModel = PickySettingsViewModel(store: PickySettingsStore(appSupportRoot: root))
+            viewModel.settings.remoteAccess = settings
+            try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+                for dark in [false, true] {
+                    let suffix = dark ? "dark" : "light"
+                    try render(
+                        PickyHubRemoteAccessSection(settingsViewModel: viewModel, controller: controller, modalHost: PickyHubModalHost()),
+                        width: Self.width, dark: dark, to: output.appendingPathComponent("quick-tunnel-\(name)-\(suffix).png")
+                    )
+                    if !reaches {
+                        try render(PickyHubRemotePairingSheet(controller: controller, onClose: {}), width: 520, dark: dark,
+                                   to: output.appendingPathComponent("pairing-quick-tunnel-unreachable-\(suffix).png"))
+                    }
+                }
+            }
+        }
+    }
+
     private func makePairingController(root: URL, entrance: PickyRemoteEntrance, trusted: Bool) -> (PickyRemoteAccessController, GalleryTransport) {
         let transport = GalleryTransport()
         let settings = PickyRemoteAccessSettings(
@@ -387,6 +455,10 @@ private final class GalleryPairingAttention: PickyRemotePairingAttending {
 private final class GalleryQuickTunnel: PickyQuickTunnelControlling {
     private(set) var state: PickyQuickTunnelState = .stopped
     var onStateChange: ((PickyQuickTunnelState) -> Void)?
+    func set(_ next: PickyQuickTunnelState) {
+        state = next
+        onStateChange?(next)
+    }
     func start(port: Int) {}
     func stop() {}
     func stopAndWaitForExit() {}

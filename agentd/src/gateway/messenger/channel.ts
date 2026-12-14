@@ -13,6 +13,7 @@ import { join } from "node:path";
 import type { InboxItemSummary } from "../../domain/inbox.js";
 import type { Alarm } from "../../features/alarms/schema.js";
 import type { PickyExtensionUiRequest } from "../../protocol.js";
+import type { PickyReplyReference } from "../../protocol-reply-reference.js";
 import type { HubRequest, MessengerApprovalResult, MessengerChannelStatus, MessengerFailureCode, MessengerOwnerLinkAnswer } from "../../remote/hub-protocol.js";
 import { MAIN_ROOM_ID } from "../../remote/constants.js";
 import type { RemoteRoom } from "../../remote/protocol.js";
@@ -149,6 +150,8 @@ export interface MessengerTiming {
 interface QueuedRequest {
   chatId: string;
   text: string;
+  /** The earlier message the owner replied to; the main agent reads it as `## Replying to`. */
+  replyTo?: PickyReplyReference;
   language: MessengerLanguage;
   queuedNoticeSent: boolean;
 }
@@ -167,6 +170,11 @@ interface OpenQuestion {
   language: MessengerLanguage;
   /** The daemon closed the question while our answer was on its way; a failed answer then ends it instead of reopening. */
   closedElsewhere?: boolean;
+}
+
+/** The reply a message or a queued request carries, spread into the next step only when there is one. */
+function replyOf(source: { replyTo?: PickyReplyReference }): { replyTo?: PickyReplyReference } {
+  return source.replyTo ? { replyTo: source.replyTo } : {};
 }
 
 /** Waits for `work`, but never longer than `ms`. */
@@ -635,7 +643,7 @@ export class MessengerChannel {
       else await this.say(event.chatId, asked.session.answerFirstNotice);
       return;
     }
-    this.enqueue({ chatId: event.chatId, text: submissionTextWithAttachments(text, paths), language, queuedNoticeSent: false });
+    this.enqueue({ chatId: event.chatId, text: submissionTextWithAttachments(text, paths), language, queuedNoticeSent: false, ...replyOf(event) });
   }
 
   /**
@@ -674,7 +682,7 @@ export class MessengerChannel {
       await this.applyQuestionEffect(asked, asked.session.text(text));
       return;
     }
-    this.enqueue({ chatId: event.chatId, text, language, queuedNoticeSent: false });
+    this.enqueue({ chatId: event.chatId, text, language, queuedNoticeSent: false, ...replyOf(event) });
   }
 
   /** Shows "typing" in `chatId` until the returned function is called, where the platform has it. */
@@ -948,7 +956,7 @@ export class MessengerChannel {
     this.deps.onMainSend();
     this.deps.audit.record({ action: "messenger.command", channel: this.channel, type: "main.send", textChars: request.text.length });
     try {
-      await this.deps.hubRequest(this.deviceId(), { type: "main.send", text: request.text, contextId, channel: this.channel });
+      await this.deps.hubRequest(this.deviceId(), { type: "main.send", text: request.text, contextId, channel: this.channel, ...replyOf(request) });
     } catch (error) {
       logGateway("messenger main send failed", { channel: this.channel, error: errorMessage(error) });
       if (this.running === running && error instanceof HubRequestError && error.code === "timeout") {

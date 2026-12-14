@@ -1,0 +1,10 @@
+{
+  "type": "gateway.request",
+  "requestId": "req-012",
+  "deviceId": "dev_7c2f9a1b4d",
+  "request": {
+    "type": "main.send",
+    "text": "그거 4시로 바꿔 줘",
+    "replyTo": { "role": "assistant", "excerpt": "내일 오후 3시에 회의를 잡았어요." }
+  }
+}

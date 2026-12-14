@@ -1,6 +1,7 @@
 import type { PickyContextPacket, PickyQueueItem, PickyScreenContextAttachment } from "../protocol.js";
 import type { PickyGithubActivityReference } from "../protocol-github-activity.js";
 import type { PickyInboxItemReference } from "../protocol-inbox-item.js";
+import type { PickyReplyReference } from "../protocol-reply-reference.js";
 
 export interface PendingQueueDeliveryIdentity {
   id: string;
@@ -27,9 +28,18 @@ export interface PendingQueueDelivery extends MaterializedQueueDeliveryIdentity 
   inboxItem?: PickyInboxItemReference;
   /** The pull request activity this delivery handed over, recorded on its user bubble. Never queued. */
   githubActivity?: PickyGithubActivityReference;
+  /** The earlier message this delivery replies to, recorded on its user bubble. Never queued. */
+  replyTo?: PickyReplyReference;
   visualDslLeaseId?: string;
   /** What the sender gave, kept in memory so the delivery can be sent again after a turn was stopped for a newer message. Never queued or stored. */
   resend?: { context?: PickyContextPacket; visualDslEnabled: boolean };
+}
+
+/** What a delivery was sent with, recorded on its user bubble once the model takes it. */
+export type DeliveryReferences = Pick<PendingQueueDelivery, "attachedImagesCount" | "screenContext" | "inboxItem" | "githubActivity" | "replyTo">;
+
+export function deliveryReferences(entry: PendingQueueDelivery): DeliveryReferences {
+  return { attachedImagesCount: entry.attachedImagesCount, screenContext: entry.screenContext, inboxItem: entry.inboxItem, githubActivity: entry.githubActivity, replyTo: entry.replyTo };
 }
 
 export function resendInputs(context: PickyContextPacket | undefined, visualDslEnabled: boolean): NonNullable<PendingQueueDelivery["resend"]> {

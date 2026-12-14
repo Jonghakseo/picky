@@ -9,6 +9,7 @@ import { normalizeMainAgentName } from "./domain/main-agent-name.js";
 import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema, PickyCliIdentitySchema, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
 import { PickyGithubActivityReferenceSchema } from "./protocol-github-activity.js";
 import { PickyInboxItemReferenceSchema } from "./protocol-inbox-item.js";
+import { PickyReplyReferenceSchema } from "./protocol-reply-reference.js";
 import { PickyMeetingReferenceSchema } from "./protocol-meeting-reference.js";
 import { BrowserMetadataSchema } from "./protocol-browser-metadata.js";
 export { BrowserMetadataSchema } from "./protocol-browser-metadata.js";
@@ -142,6 +143,8 @@ export const PickyContextPacketSchema = z.object({
   // Set only on the Host's pull request hand-off (docs/github-connector-plan.md 5.3). The model reads `transcript`/the command text; the
   // conversation draws this reference instead. A malformed value is dropped so the hand-off still reaches the Pickle.
   githubActivity: PickyGithubActivityReferenceSchema.optional().catch(undefined),
+  // The earlier message the user is replying to (excerpt only). A malformed value is dropped so the message itself still goes.
+  replyTo: PickyReplyReferenceSchema.optional().catch(undefined),
   screenshots: z.array(ScreenshotSchema).default([]),
   inkMarks: z.array(InkMarkSchema).default([]),
   warnings: z.array(z.string()).default([]),
@@ -162,6 +165,7 @@ export const PickyMainAgentMessageSchema = z.object({
   screenContext: PickyScreenContextAttachmentSchema.optional().catch(undefined),
   inboxItem: PickyInboxItemReferenceSchema.optional().catch(undefined),
   meeting: PickyMeetingReferenceSchema.optional().catch(undefined),
+  replyTo: PickyReplyReferenceSchema.optional().catch(undefined),
 });
 export type PickyMainAgentMessage = z.infer<typeof PickyMainAgentMessageSchema>;
 const PickyMainAgentContextUsageSchema = z.object({
@@ -482,6 +486,8 @@ export const PickySessionMessageSchema = z.object({
   // The pull request activity a Host hand-off carried; clients draw it as one line instead of `text`, the instruction for the model.
   // Absent on older entries; malformed values are dropped and `text` shows as before.
   githubActivity: PickyGithubActivityReferenceSchema.optional().catch(undefined),
+  // The earlier message this user_text replied to, drawn above the bubble. Absent on older entries; malformed values are dropped.
+  replyTo: PickyReplyReferenceSchema.optional().catch(undefined),
   // Carried on a `system` message (not a new kind) so an older daemon still loads the journal
   // and an older app falls back to the plain `text`. Malformed values are dropped.
   toolImage: PickyToolImageSchema.optional().catch(undefined),

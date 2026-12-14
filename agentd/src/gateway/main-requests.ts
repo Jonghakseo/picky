@@ -10,6 +10,7 @@
 import { randomUUID } from "node:crypto";
 import { REMOTE_CONTEXT_WARNING, remoteChannelWarning } from "../domain/remote-context.js";
 import { PickyContextPacketSchema, type PickyContextPacket } from "../protocol.js";
+import type { PickyReplyReference } from "../protocol-reply-reference.js";
 import type { HubRequest } from "../remote/hub-protocol.js";
 import { DaemonCommandError, type DaemonLink } from "./daemon-link.js";
 import { HUB_REQUEST_TIMEOUT_MS, HubRequestError } from "./hub-link.js";
@@ -18,12 +19,13 @@ import { HUB_REQUEST_TIMEOUT_MS, HubRequestError } from "./hub-link.js";
 export const APP_CLOSED_CODE = "appClosed";
 
 /** The context the app's remote adapter builds: the typed text, the messenger channel that sent it, and nothing from the screen. */
-export function remoteMainContext(text: string, contextId: string | undefined, now: Date, channel?: string): PickyContextPacket {
+export function remoteMainContext(text: string, contextId: string | undefined, now: Date, channel?: string, replyTo?: PickyReplyReference): PickyContextPacket {
   return PickyContextPacketSchema.parse({
     id: contextId ?? `context-${randomUUID()}`,
     source: "text",
     capturedAt: now.toISOString(),
     transcript: text,
+    ...(replyTo ? { replyTo } : {}),
     screenshots: [],
     warnings: channel ? [REMOTE_CONTEXT_WARNING, remoteChannelWarning(channel)] : [REMOTE_CONTEXT_WARNING],
   });
@@ -36,7 +38,7 @@ export async function mainRequestWithoutApp(host: DaemonLink, request: HubReques
       case "main.send": {
         const text = request.text.trim();
         if (!text) throw new HubRequestError("invalid", "The message is empty.");
-        await host.send({ type: "routeTask", context: remoteMainContext(text, request.contextId, now, request.channel) }, HUB_REQUEST_TIMEOUT_MS);
+        await host.send({ type: "routeTask", context: remoteMainContext(text, request.contextId, now, request.channel, request.replyTo) }, HUB_REQUEST_TIMEOUT_MS);
         return undefined;
       }
       case "main.abort":

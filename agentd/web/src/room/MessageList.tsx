@@ -34,7 +34,7 @@ import {
 import { ErrorBubble } from "./bubbles/ErrorBubble";
 import { GithubActivityLine } from "./bubbles/GithubActivityLine";
 import { QuestionBubble } from "./bubbles/QuestionBubble";
-import { MessageReferenceLinks } from "./bubbles/ReferenceLines";
+import { MessageReferenceLinks, ReplyQuoteLine } from "./bubbles/ReferenceLines";
 import { MainBlock } from "./MainTaskBlocks";
 import {
   CompactCompletionRow,
@@ -48,6 +48,8 @@ import { locale, t } from "./i18n";
 import { ClockArrowCirclepath, Flag } from "./icons";
 import { Markdown } from "./markdown/Markdown";
 import { queueItemText } from "./policy/composer";
+import { replyReference } from "./policy/reply";
+import type { PickyReplyReference } from "../../../src/protocol-reply-reference";
 import {
   LOAD_MORE_TURN_STEP,
   anchorIdAfterLoadingMore,
@@ -108,6 +110,8 @@ export interface MessageListProps {
    * "입력창에서 수정".
    */
   onReuseText?: (text: string) => void;
+  /** Quotes a message in the composer so the next message replies to it. Keep it stable like `onReuseText`; without it no "답장". */
+  onReply?: (reply: PickyReplyReference) => void;
   /** Live retry state of this Pickle (`session.autoRetry`); the presence line shows it before anything else. */
   autoRetry?: RemoteAutoRetry;
   /**
@@ -142,6 +146,7 @@ interface RowEnvironment {
   /** Opens one message as a report; stable, it reads the Pickle's name when called. */
   openReport: (message: PickySessionMessage) => void;
   onReuseText?: ((text: string) => void) | undefined;
+  onReply?: ((reply: PickyReplyReference) => void) | undefined;
   /** Opens one activity block's tool history; the range comes from the messages the room draws. */
   openActivity?: ((messageId: string, label: string) => void) | undefined;
 }
@@ -156,6 +161,7 @@ function SessionRows({
   now,
   cronRuns,
   onReuseText,
+  onReply,
   autoRetry,
   readAnchorId,
   pendingSends,
@@ -181,8 +187,8 @@ function SessionRows({
     [onOpenToolHistory],
   );
   const env = useMemo<RowEnvironment>(
-    () => ({ sessionId, actions, send, openReport, onReuseText, openActivity }),
-    [sessionId, actions, send, openReport, onReuseText, openActivity],
+    () => ({ sessionId, actions, send, openReport, onReuseText, onReply, openActivity }),
+    [sessionId, actions, send, openReport, onReuseText, onReply, openActivity],
   );
   const pending = session.pendingExtensionUiRequest;
   const history = useHistoryWindow(sessionId, messages, pending, readAnchorId);
@@ -380,8 +386,10 @@ export const MessageRow = memo(function MessageRow({
   switch (kind) {
     case "userText":
       return <UserMessage message={message} time={time} env={env} />;
-    case "agentText":
-      return <AgentBubble text={messageBodyText(message)} time={time} onOpenAsReport={offersReport(message) ? report : undefined} {...links} />;
+    case "agentText": {
+      const text = messageBodyText(message);
+      return <AgentBubble text={text} time={time} onOpenAsReport={offersReport(message) ? report : undefined} onReply={replyAction(env.onReply, "assistant", text)} {...links} />;
+    }
     case "question": {
       const copy = message.question;
       if (!copy) return null;
@@ -463,6 +471,7 @@ function UserMessage({ message, time, env }: UserMessageProps): JSX.Element {
   const github = message.githubActivity;
   return (
     <>
+      {message.replyTo && !github ? <ReplyQuoteLine reply={message.replyTo} /> : null}
       {github ? (
         <GithubActivityLine reference={github} onOpenExternal={actions.openExternal} />
       ) : content.onlyReferences ? null : (
@@ -477,6 +486,7 @@ function UserMessage({ message, time, env }: UserMessageProps): JSX.Element {
           time={time}
           actionText={actionText}
           onReuseText={env.onReuseText && actionText !== null ? () => env.onReuseText?.(actionText) : undefined}
+          onReply={actionText !== null ? replyAction(env.onReply, "user", actionText) : undefined}
           onOpenAsReport={offersReport(message) ? () => env.openReport(message) : undefined}
           onOpenExternal={actions.openExternal}
           onOpenFile={actions.openFile}
@@ -558,7 +568,7 @@ function useHistoryWindow(
  * The main room has no journal projection: the gateway keeps a short transcript
  * and one activity line, which is what the HUD's main card shows too.
  */
-function MainRows({ main, send, actions, now, onReuseText, pendingSends }: MessageListProps & { main: RemoteMainState }): JSX.Element {
+function MainRows({ main, send, actions, now, onReuseText, onReply, pendingSends }: MessageListProps & { main: RemoteMainState }): JSX.Element {
   const language = locale();
   let previousDay: number | null = null;
   const rows: JSX.Element[] = [];
@@ -587,6 +597,7 @@ function MainRows({ main, send, actions, now, onReuseText, pendingSends }: Messa
       );
       continue;
     }
+    if (message.role === "user" && message.replyTo) rows.push(<ReplyQuoteLine key={`${message.id}-reply`} reply={message.replyTo} />);
     rows.push(
       message.role === "user" ? (
         <UserBubble
@@ -595,6 +606,7 @@ function MainRows({ main, send, actions, now, onReuseText, pendingSends }: Messa
           time={time}
           actionText={message.text.trim().length > 0 ? message.text : null}
           onReuseText={onReuseText && message.text.trim().length > 0 ? () => onReuseText(message.text) : undefined}
+          onReply={replyAction(onReply, "user", message.text)}
           onOpenExternal={actions.openExternal}
           onOpenFile={actions.openFile}
         />
@@ -603,6 +615,7 @@ function MainRows({ main, send, actions, now, onReuseText, pendingSends }: Messa
           key={message.id}
           text={message.text}
           time={time}
+          onReply={replyAction(onReply, "assistant", message.text)}
           onOpenExternal={actions.openExternal}
           onOpenFile={actions.openFile}
         />
@@ -702,3 +715,12 @@ function mainActivityText(main: RemoteMainState): string | null {
 
 /** Re-exported so the room view can render a bare markdown block (empty states). */
 export { Markdown };
+
+/** The bubble's Reply action, when the room offers replies and the message has words to quote. */
+function replyAction(onReply: ((reply: PickyReplyReference) => void) | undefined, role: PickyReplyReference["role"], text: string): (() => void) | undefined {
+  if (!onReply || text.trim().length === 0) return undefined;
+  return () => {
+    const reply = replyReference(role, text);
+    if (reply) onReply(reply);
+  };
+}

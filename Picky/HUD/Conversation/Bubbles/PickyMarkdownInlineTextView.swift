@@ -66,6 +66,8 @@ struct PickyMarkdownInlineTextView: NSViewRepresentable {
     var onOpenAsReport: (() -> Void)?
     var onCopyText: (() -> Void)?
     var onEditText: (() -> Void)?
+    /// Reply to the message: nil quotes all of it, a string quotes the selected part.
+    var onReply: ((String?) -> Void)?
 
     /// Global app font scale. Both declared so SwiftUI re-invokes
     /// `updateNSView` on ⌘+ / ⌘- and threaded into the cache key /
@@ -120,6 +122,7 @@ struct PickyMarkdownInlineTextView: NSViewRepresentable {
         view.onOpenAsReport = onOpenAsReport
         view.onCopyText = onCopyText
         view.onEditText = onEditText
+        view.onReply = onReply
     }
 
     /// Reports the layout-measured size for the SwiftUI parent's width
@@ -548,6 +551,7 @@ final class SelfSizingMarkdownTextView: NSTextView {
     var onOpenAsReport: (() -> Void)?
     var onCopyText: (() -> Void)?
     var onEditText: (() -> Void)?
+    var onReply: ((String?) -> Void)?
 
     init() {
         let storage = NSTextStorage()
@@ -683,8 +687,18 @@ final class SelfSizingMarkdownTextView: NSTextView {
     /// live in the SwiftUI `.contextMenu`.
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event) ?? NSMenu()
-        if onCopyText != nil || onEditText != nil || onOpenAsReport != nil {
+        if onCopyText != nil || onEditText != nil || onOpenAsReport != nil || onReply != nil {
             menu.addItem(.separator())
+        }
+        if onReply != nil {
+            let item = NSMenuItem(title: L10n.t("hud.message.reply"), action: #selector(replyClicked), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+            if selectedReplyText != nil {
+                let selection = NSMenuItem(title: L10n.t("hud.message.replyToSelection"), action: #selector(replyToSelectionClicked), keyEquivalent: "")
+                selection.target = self
+                menu.addItem(selection)
+            }
         }
         if onCopyText != nil {
             let item = NSMenuItem(title: L10n.t("hud.extensionMessage.copy"), action: #selector(copyTextClicked), keyEquivalent: "")
@@ -714,6 +728,23 @@ final class SelfSizingMarkdownTextView: NSTextView {
 
     @objc private func editTextClicked() {
         onEditText?()
+    }
+
+    /// The selected words, or nil when nothing but whitespace is selected.
+    private var selectedReplyText: String? {
+        let range = selectedRange()
+        guard range.length > 0, let storage = textStorage, NSMaxRange(range) <= storage.length else { return nil }
+        let text = storage.attributedSubstring(from: range).string
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+    }
+
+    @objc private func replyClicked() {
+        onReply?(nil)
+    }
+
+    @objc private func replyToSelectionClicked() {
+        guard let text = selectedReplyText else { return }
+        onReply?(text)
     }
 
     @objc private func openAsReportClicked() {

@@ -329,6 +329,8 @@ final class CompanionManager: ObservableObject {
     var invalidatedVoiceInputIDs = Set<UUID>()
     var screenContextDisplayOverridesByTextInputID: [UUID: PickyScreenContextDisplayOverrides] = [:]
     var screenContextDisplaySelectionSnapshotsByTextInputID: [UUID: PickyScreenContextDisplaySelectionSnapshot] = [:]
+    /// The message a typed main-agent message replies to, until its context is captured.
+    var replyByTextInputID: [UUID: PickyReplyReference] = [:]
     private var failedQuickInputInkCapture: PickyInkCapture?
     var screenContextControlHitTest: (CGPoint) -> Bool = { _ in false }
     /// True when the point sits over visibly rendered HUD chrome (dock rail,
@@ -1154,7 +1156,8 @@ final class CompanionManager: ObservableObject {
                 inkCapture: inkCapture,
                 displayOverrides: displayOverrides,
                 displaySelectionSnapshot: displaySelectionSnapshot,
-                quickInputRecipient: recipient
+                quickInputRecipient: recipient,
+                replyTo: recipient == .main ? self.quickInputPanelManager.replyTo : nil
             )
 
             // The panel hides optimistically while the send is in flight. Do
@@ -1557,7 +1560,8 @@ final class CompanionManager: ObservableObject {
         displayOverrides: PickyScreenContextDisplayOverrides = [:],
         displaySelectionSnapshot: PickyScreenContextDisplaySelectionSnapshot? = nil,
         quickInputRecipient: QuickInputRecipientProjection? = nil,
-        inputID: UUID = UUID()
+        inputID: UUID = UUID(),
+        replyTo: PickyReplyReference? = nil
     ) async -> Bool {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty else { return false }
@@ -1607,6 +1611,7 @@ final class CompanionManager: ObservableObject {
         if let inkCapture, inkCapture.hasVisibleInk {
             pendingInkCaptures.store(inkCapture, for: inputID)
         }
+        if let replyTo { replyByTextInputID[inputID] = replyTo }
         return await withCheckedContinuation { continuation in
             directMessageContinuations[inputID] = continuation
             interactionCoordinator.accept(

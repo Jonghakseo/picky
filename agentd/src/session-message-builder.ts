@@ -3,6 +3,7 @@ import { hasActivity } from "./domain/activity-summary.js";
 import { stripAnsiEscapeSequences } from "./domain/ansi.js";
 import type { PickyGithubActivityReference } from "./protocol-github-activity.js";
 import type { PickyInboxItemReference } from "./protocol-inbox-item.js";
+import type { PickyReplyReference } from "./protocol-reply-reference.js";
 import { toolImageMessage } from "./domain/tool-image-message.js";
 import type { PickyActivitySummary, PickyAssistantRunMetadata, PickyCommandReceipt, PickyCompactionResult, PickyExtensionUiRequest, PickyMessagePresentation, PickyQuestionAnswerRow, PickyQuestionAnswerValues, PickyScreenContextAttachment, PickySessionMessage, PickySubagentInvocation, PickyToolImage } from "./protocol.js";
 
@@ -60,7 +61,7 @@ export class SessionMessageBuilder {
     sessionId: string,
     text: string,
     originatedBy: MessageOrigin,
-    options: { attachedImagesCount?: number; screenContext?: PickyScreenContextAttachment; inboxItem?: PickyInboxItemReference; githubActivity?: PickyGithubActivityReference } = {},
+    options: { attachedImagesCount?: number; screenContext?: PickyScreenContextAttachment; inboxItem?: PickyInboxItemReference; githubActivity?: PickyGithubActivityReference; replyTo?: PickyReplyReference } = {},
   ): Promise<void> {
     await this.flushAssistantText(sessionId);
     await this.flushThinking(sessionId);
@@ -80,6 +81,7 @@ export class SessionMessageBuilder {
       ...(options.screenContext ? { screenContext: options.screenContext } : {}),
       ...(options.inboxItem ? { inboxItem: options.inboxItem } : {}),
       ...(options.githubActivity ? { githubActivity: options.githubActivity } : {}),
+      ...(options.replyTo ? { replyTo: options.replyTo } : {}),
     });
   }
 

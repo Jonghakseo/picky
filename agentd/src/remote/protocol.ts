@@ -21,6 +21,7 @@ import {
 } from "../protocol.js";
 import type { PickyInboxItemReference } from "../protocol-inbox-item.js";
 import type { PickyMeetingReference } from "../protocol-meeting-reference.js";
+import { PickyReplyReferenceSchema, type PickyReplyReference } from "../protocol-reply-reference.js";
 import type { MainDelegationDecision, MainTaskStatus } from "../features/main-tasks/schema.js";
 
 import { REMOTE_INBOX_LIMITS, REMOTE_LIMITS } from "./constants.js";
@@ -151,6 +152,8 @@ export interface RemoteMainMessage {
   inboxItem?: PickyInboxItemReference;
   /** The meeting the user message asked about. */
   meeting?: PickyMeetingReference;
+  /** The earlier message the user message replied to (excerpt only). */
+  replyTo?: PickyReplyReference;
 }
 
 /**
@@ -459,12 +462,15 @@ const TextSchema = z.string().min(1).max(REMOTE_LIMITS.textChars);
  */
 const MessageTextSchema = z.string().max(REMOTE_LIMITS.textChars);
 const UploadIdsSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{8,64}$/)).max(REMOTE_LIMITS.uploadsPerMessage).optional();
+/** The message a send replies to. A malformed one is dropped rather than refusing the message. */
+const ReplyToSchema = PickyReplyReferenceSchema.optional().catch(undefined);
 
 export const RemoteCommandSchema = z.discriminatedUnion("type", [
   // Session commands. The gateway sends the same daemon command the HUD sends
   // to the daemon that owns the session (docs/remote-pwa-implementation.md 4.2).
-  z.object({ type: z.literal("session.send"), sessionId: IdSchema, text: MessageTextSchema, kind: z.enum(["steer", "followUp"]), uploadIds: UploadIdsSchema }),
-  z.object({ type: z.literal("session.schedule"), sessionId: IdSchema, text: MessageTextSchema, delayMs: z.number().int().positive().max(REMOTE_LIMITS.scheduleMaxDelayMs), uploadIds: UploadIdsSchema }),
+  z.object({ type: z.literal("session.send"), sessionId: IdSchema, text: MessageTextSchema, kind: z.enum(["steer", "followUp"]), uploadIds: UploadIdsSchema, replyTo: ReplyToSchema }),
+  /** The delayed-action extension keeps text only, so a reply is folded into the text as a quotation (`textWithReplyQuote`). */
+  z.object({ type: z.literal("session.schedule"), sessionId: IdSchema, text: MessageTextSchema, delayMs: z.number().int().positive().max(REMOTE_LIMITS.scheduleMaxDelayMs), uploadIds: UploadIdsSchema, replyTo: ReplyToSchema }),
   z.object({ type: z.literal("session.abort"), sessionId: IdSchema, scope: z.enum(["response", "all"]) }),
   z.object({ type: z.literal("session.answer"), sessionId: IdSchema, requestId: IdSchema, value: z.unknown() }),
   z.object({ type: z.literal("session.queue.remove"), sessionId: IdSchema, itemId: IdSchema }),
@@ -503,7 +509,7 @@ export const RemoteCommandSchema = z.discriminatedUnion("type", [
   }),
   /** Pins a folder the New Pickle sheet lists, or unpins a pinned one (the Host's `pinPickleFolder` / `unpinPickleFolder`). */
   z.object({ type: z.literal("pickle.folder.pin"), cwd: z.string().min(1).max(4096), pinned: z.boolean() }),
-  z.object({ type: z.literal("main.send"), text: MessageTextSchema, uploadIds: UploadIdsSchema }),
+  z.object({ type: z.literal("main.send"), text: MessageTextSchema, uploadIds: UploadIdsSchema, replyTo: ReplyToSchema }),
   z.object({ type: z.literal("main.abort") }),
   z.object({ type: z.literal("main.answer"), requestId: IdSchema, value: z.unknown() }),
   /** A new main conversation, as Telegram's `/new`: refused while a turn or a question is under way. */

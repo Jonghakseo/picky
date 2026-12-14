@@ -72,7 +72,8 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
     func submitMainFromRemote(
         text: String,
         contextId: String? = nil,
-        channel: String? = nil
+        channel: String? = nil,
+        replyTo: PickyReplyReference? = nil
     ) async throws {
         let host = try requireHost()
         let transcript = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -82,7 +83,7 @@ final class PickyRemoteMainAgentAdapter: PickyRemoteMainAgentActions {
                 message: L10n.t("settings.remote.error.emptyMessage")
             )
         }
-        let context = Self.remoteContext(transcript: transcript, id: contextId, channel: channel)
+        let context = Self.remoteContext(transcript: transcript, id: contextId, channel: channel).replying(to: replyTo)
         host.noteSubmission(context)
         try await host.submit(PickyAgentSubmission(transcript: transcript, context: context))
         // The main-agent message itself is counted where every submission passes, in the client router.

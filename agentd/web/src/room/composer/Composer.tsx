@@ -11,10 +11,11 @@ import type { JSX } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PickyAgentSession, ThinkingLevel } from "../../../../src/protocol";
+import type { PickyReplyReference } from "../../../../src/protocol-reply-reference";
 import type { RemoteCommand, RemoteDictationAvailability } from "../../../../src/remote/protocol";
 import { currentPlatform } from "../../app/platform";
 import type { RoomActions } from "../contract";
-import { ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, Photo, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
+import { ArrowshapeTurnUpLeft, ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, Photo, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
 import { CameraIcon, DocumentIcon } from "../../ui/icons";
 import { useDialog } from "../../ui/use-dialog";
 import type { AttachChoice } from "../policy/attachment";
@@ -39,6 +40,7 @@ import {
   submitStatus,
 } from "../policy/composer";
 import { pastedImageFiles, pastedImageName } from "../policy/composer-extras";
+import { replyPreview } from "../policy/reply";
 import { stopInsideMenu } from "./sheet-anchor";
 import { showsPendingBubble, type PendingImage } from "../policy/pending-send";
 import type { HistoryPosition } from "../policy/history";
@@ -74,6 +76,10 @@ export interface ComposerProps {
   onDraft: (text: string) => void;
   edit: QueueEdit | null;
   onCancelEdit: () => void;
+  /** The message the next send replies to, shown as a chip above the field. An edit of a queued message leaves it out. */
+  replyTo?: PickyReplyReference | null;
+  /** Sets or clears the reply: its chip's remove button, a sent message, and a failed send that puts it back. */
+  onReplyChange?: (reply: PickyReplyReference | null | ((current: PickyReplyReference | null) => PickyReplyReference | null)) => void;
   actions: RoomActions;
   send: (command: RemoteCommand) => Promise<boolean>;
   /** Ticks once a second while something is live, for the recording timer. */
@@ -296,21 +302,24 @@ function ComposerBody(props: ComposerProps): JSX.Element {
         });
         return;
       }
+      const replyTo = props.replyTo ?? undefined;
       await submitter.run({
         take: () => {
           if (text.length === 0 && uploadIds.length === 0) return null;
+          const reply = replyTo ? { replyTo } : {};
           const command: RemoteCommand = isMain
-            ? { type: "main.send", text, uploadIds: uploadIds.length > 0 ? uploadIds : undefined }
-            : { type: "session.send", sessionId, text, kind, uploadIds: uploadIds.length > 0 ? uploadIds : undefined };
+            ? { type: "main.send", text, uploadIds: uploadIds.length > 0 ? uploadIds : undefined, ...reply }
+            : { type: "session.send", sessionId, text, kind, uploadIds: uploadIds.length > 0 ? uploadIds : undefined, ...reply };
           const images: PendingImage[] = attachments
             .filter((item) => item.uploadId)
             .map((item) => (item.previewUrl ? { name: item.name, previewUrl: item.previewUrl } : { name: item.name }));
           // The bubble shows the moment the text leaves, not when the Mac's copy of it comes back.
           const pendingId = showsPendingBubble(text, images.length, isMain) ? props.onSendStart?.(text, images) : undefined;
-          const snapshot = { command, draft, attachments, pendingId };
+          const snapshot = { command, draft, attachments, pendingId, replyTo };
           // Clear before the round trip so Return visibly worked.
           onDraft("");
           setAttachments([]);
+          if (replyTo) props.onReplyChange?.(null);
           return snapshot;
         },
         send: async (snapshot) => {
@@ -330,11 +339,18 @@ function ComposerBody(props: ComposerProps): JSX.Element {
           }
           onDraft(draftAfterFailedSend(latestDraft.current, snapshot.draft));
           setAttachments((list) => [...snapshot.attachments, ...list]);
+          const failedReply = snapshot.replyTo;
+          if (failedReply) props.onReplyChange?.((current) => current ?? failedReply);
         },
       });
     },
     [attachments, clear, draft, isMain, onDraft, props, send, sessionId, submitter, uploadIds],
   );
+
+  // A bubble's "답장" puts its quote above the field: the person writes the reply next.
+  useEffect(() => {
+    if (props.replyTo) editor.current?.focus();
+  }, [props.replyTo]);
 
   // Files another app shared to this room (screens/ShareScreen.tsx) become chips once the composer is here. Not sent.
   useEffect(() => {
@@ -442,6 +458,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
           />
         ) : null}
         <div class={`composer is-${border}`}>
+          {props.replyTo && !props.edit ? <ReplyChip reply={props.replyTo} onClear={() => props.onReplyChange?.(null)} /> : null}
           <AttachmentChipList chips={chips} />
           <textarea
             ref={editor}
@@ -628,9 +645,12 @@ function ComposerBody(props: ComposerProps): JSX.Element {
               take: () =>
                 text.length === 0 && uploadIds.length === 0
                   ? null
-                  : { type: "session.schedule", sessionId, text, delayMs, ...(uploadIds.length > 0 ? { uploadIds } : {}) },
+                  : { type: "session.schedule", sessionId, text, delayMs, ...(uploadIds.length > 0 ? { uploadIds } : {}), ...(props.replyTo ? { replyTo: props.replyTo } : {}) },
               send,
-              onSuccess: clear,
+              onSuccess: () => {
+                clear();
+                props.onReplyChange?.((current) => current === props.replyTo ? null : current);
+              },
             });
           }}
           onDismiss={closeTiming}
@@ -962,4 +982,20 @@ function Note({
 function elapsed(startedAt: number, now: number): string {
   const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** The message the next send replies to (PickyComposerReplyChipView.swift): its words on one line, and a button that drops it. */
+function ReplyChip({ reply, onClear }: { reply: PickyReplyReference; onClear: () => void }): JSX.Element {
+  const preview = replyPreview(reply.excerpt);
+  return (
+    <div class="composer-reply" role="group" aria-label={t("hud.composer.reply.accessibilityLabel", preview)}>
+      <span class="composer-reply-icon" aria-hidden="true">
+        <ArrowshapeTurnUpLeft />
+      </span>
+      <span class="composer-reply-text" aria-hidden="true">{preview}</span>
+      <button class="attachment-remove composer-reply-clear" type="button" aria-label={t("hud.composer.reply.cancel")} onClick={onClear}>
+        <Xmark />
+      </button>
+    </div>
+  );
 }

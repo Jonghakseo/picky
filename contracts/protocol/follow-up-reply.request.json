@@ -1,0 +1,16 @@
+{
+  "id": "cmd-follow-reply-001",
+  "protocolVersion": "2026-08-25",
+  "type": "followUp",
+  "sessionId": "session-001",
+  "text": "Why Friday?",
+  "context": {
+    "id": "context-follow-reply-001",
+    "source": "text-follow-up",
+    "capturedAt": "2026-12-14T03:40:00.000Z",
+    "replyTo": { "role": "assistant", "excerpt": "Deploy on Friday, after the release notes are merged.", "partial": true },
+    "screenshots": [],
+    "inkMarks": [],
+    "warnings": []
+  }
+}

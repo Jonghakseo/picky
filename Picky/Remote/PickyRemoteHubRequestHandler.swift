@@ -32,7 +32,7 @@ protocol PickyRemoteMainAgentActions: AnyObject {
     /// screen capture, no cursor bubble, no TTS. `contextId` is the id a
     /// messenger channel chose so it can match the reply; nil picks a new one.
     /// `channel` is that messenger; nil means the phone.
-    func submitMainFromRemote(text: String, contextId: String?, channel: String?) async throws
+    func submitMainFromRemote(text: String, contextId: String?, channel: String?, replyTo: PickyReplyReference?) async throws
     func abortMainFromRemote() async throws
     func answerMainQuestionFromRemote(requestID: String, value: JSONValue) async throws
     /// The app's New conversation control, for a messenger's `/new`. Throws when none was started.
@@ -78,8 +78,8 @@ final class PickyRemoteHubRequestHandler {
 
     private func perform(_ request: PickyRemoteHubRequest) async throws -> JSONValue? {
         switch request {
-        case .mainSend(let text, let contextId, let channel):
-            try await requireMainAgent().submitMainFromRemote(text: text, contextId: contextId, channel: channel)
+        case .mainSend(let text, let contextId, let channel, let replyTo):
+            try await requireMainAgent().submitMainFromRemote(text: text, contextId: contextId, channel: channel, replyTo: replyTo)
             return nil
         case .mainAbort:
             try await requireMainAgent().abortMainFromRemote()

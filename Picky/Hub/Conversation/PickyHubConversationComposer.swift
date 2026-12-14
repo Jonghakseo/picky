@@ -23,6 +23,9 @@ struct PickyHubConversationComposer: View {
             if let error = companionManager.directMessageError {
                 PickyHubInlineStatus(tone: .error, message: error)
             }
+            if let reply = draftStore.replyTo {
+                PickyComposerReplyChipView(reply: reply, onClear: { draftStore.replyTo = nil }, style: .hub)
+            }
             // One outlined field with the send action inside it, as in the approved home.
             HStack(alignment: .bottom, spacing: PickyHubTheme.Spacing.related) {
                 ZStack(alignment: .topLeading) {
@@ -119,7 +122,7 @@ struct PickyHubConversationComposer: View {
         guard canSubmit else { return }
         Task { @MainActor in
             // A reply may arrive after the user has started the next draft.
-            if await draftStore.submit(using: { await companionManager.sendDirectMessage($0) }) {
+            if await draftStore.submit(replying: { await companionManager.sendDirectMessage($0, replyTo: $1) }) {
                 composerFocused = true
             }
         }

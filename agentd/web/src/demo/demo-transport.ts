@@ -26,6 +26,7 @@ import type {
   RemoteServerMessage,
   RemoteUploadResponse,
 } from "../../../src/remote/protocol";
+import type { PickyReplyReference } from "../../../src/protocol-reply-reference";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
 import type { PairApprovalClient, PairOutcome, Transport, TransportHandlers } from "../app/transport";
 import { cloneDemoSessions, demoFolders, demoGroups, demoMac, demoMain, demoRooms } from "./fixtures";
@@ -473,11 +474,11 @@ export class DemoTransport implements Transport {
     }
     switch (command.type) {
       case "session.send":
-        this.appendUserMessage(command.sessionId, command.text);
+        this.appendUserMessage(command.sessionId, command.text, command.replyTo);
         this.ok(commandId);
         return;
       case "main.send":
-        this.appendMainMessage(command.text);
+        this.appendMainMessage(command.text, command.replyTo);
         this.ok(commandId);
         return;
       case "main.abort":
@@ -725,7 +726,7 @@ export class DemoTransport implements Transport {
     this.emit({ type: "command.result", commandId, ok: true });
   }
 
-  private appendUserMessage(sessionId: string, text: string): void {
+  private appendUserMessage(sessionId: string, text: string, replyTo?: PickyReplyReference): void {
     const session = this.sessions.get(sessionId);
     if (!session) return;
     const user: PickySessionMessage = {
@@ -734,6 +735,7 @@ export class DemoTransport implements Transport {
       text,
       createdAt: new Date().toISOString(),
       originatedBy: "user",
+      ...(replyTo ? { replyTo } : {}),
     };
     session.messages = [...(session.messages ?? []), user];
     session.status = "running";
@@ -762,8 +764,8 @@ export class DemoTransport implements Transport {
     }, REPLY_DELAY_MS);
   }
 
-  private appendMainMessage(text: string): void {
-    const user: RemoteMainMessage = { id: `demo-m-${(this.counter += 1)}`, role: "user", text, createdAt: new Date().toISOString() };
+  private appendMainMessage(text: string, replyTo?: PickyReplyReference): void {
+    const user: RemoteMainMessage = { id: `demo-m-${(this.counter += 1)}`, role: "user", text, createdAt: new Date().toISOString(), ...(replyTo ? { replyTo } : {}) };
     this.main = { ...this.main, messages: [...this.main.messages, user], busy: true };
     this.emit({ type: "main.message", message: user });
     this.emit({ type: "main.activity", activity: { kind: "thinking", thinkingPreview: "무엇을 해야 할지 정하는 중" }, busy: true });

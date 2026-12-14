@@ -65,7 +65,9 @@ struct PickyRemoteProtocolTests {
                 #expect(!request.contested)
                 #expect(request.ingress == nil)
                 #expect(request.confirmCode == "83")
-            case ("request-main-send-messenger.json", .request(_, let deviceId, .mainSend(_, let contextId, let channel))):
+            case ("request-main-send-reply.json", .request(_, _, .mainSend(_, nil, nil, let replyTo))):
+                #expect(replyTo == PickyReplyReference(role: .assistant, text: "내일 오후 3시에 회의를 잡았어요."))
+            case ("request-main-send-messenger.json", .request(_, let deviceId, .mainSend(_, let contextId, let channel, _))):
                 #expect(deviceId == "messenger:telegram")
                 #expect(channel == "telegram")
                 #expect(contextId.flatMap(PickyRemoteMainAgentAdapter.validatedContextID) == contextId)
@@ -205,7 +207,7 @@ struct PickyRemoteProtocolTests {
     /// A messenger the gateway added before this app learned its name is still named in the prompt, not shown as the phone.
     @Test func aMessengerThisAppDoesNotKnowKeepsItsChannelName() throws {
         let message = Data(#"{"type":"gateway.request","requestId":"r1","deviceId":"messenger:line","request":{"type":"main.send","text":"hi","channel":"line"}}"#.utf8)
-        guard case .request(_, _, .mainSend(_, _, let channel)) = try PickyRemoteProtocolCodec.decodeGatewayMessage(message) else {
+        guard case .request(_, _, .mainSend(_, _, let channel, _)) = try PickyRemoteProtocolCodec.decodeGatewayMessage(message) else {
             Issue.record("expected a main.send request")
             return
         }
@@ -249,7 +251,8 @@ struct PickyRemoteProtocolTests {
 
     private static func requestName(_ request: PickyRemoteHubRequest) -> String {
         switch request {
-        case .mainSend(_, nil, _): "request-main-send.json"
+        case .mainSend(_, nil, _, .some): "request-main-send-reply.json"
+        case .mainSend(_, nil, _, nil): "request-main-send.json"
         case .mainSend: "request-main-send-messenger.json"
         case .mainAbort: "request-main-abort.json"
         case .mainNew: "request-main-new.json"

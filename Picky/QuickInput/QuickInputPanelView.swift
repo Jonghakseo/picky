@@ -110,6 +110,8 @@ enum QuickInputPanelLayout {
 @MainActor
 final class QuickInputPanelViewModel: ObservableObject {
     @Published var draftText: String = ""
+    /// The main-agent message the next send replies to (a transcript row's Reply). A Pickle recipient does not take it.
+    @Published var replyTo: PickyReplyReference?
     @Published var isSending: Bool = false
     @Published var errorMessage: String?
     @Published var recentMessages: [PickyMainAgentMessage] = []
@@ -238,6 +240,11 @@ struct QuickInputPanelView: View {
     private var composerCard: some View {
         let prompt = viewModel.recipient.prompt(mainAgentName: identity.displayName)
         return VStack(alignment: .leading, spacing: 0) {
+            if let reply = viewModel.replyTo, viewModel.recipient == .main {
+                PickyComposerReplyChipView(reply: reply) { viewModel.replyTo = nil }
+                    .padding(.horizontal, QuickInputPanelLayout.contentInset)
+                    .padding(.top, DS.Spacing.space2)
+            }
             PickyGrowingTextEditor(
                 text: $viewModel.draftText, placeholder: prompt,
                 lines: 1...QuickInputPanelLayout.maxDraftLines, fontSize: PickyHUDTypography.bodyNSFont(fontScale: 1).pointSize,
@@ -697,7 +704,7 @@ private struct QuickInputHistoryCard: View {
     private func entry(_ item: PickyMainConversationTimelineItem) -> some View {
         switch item {
         case .message(let message):
-            PickyMainAgentTranscriptRow(message: message, mainAgentName: mainAgentName)
+            PickyMainAgentTranscriptRow(message: message, mainAgentName: mainAgentName, onReply: { viewModel.replyTo = $0 })
         case .task(let row):
             QuickInputMainTaskRow(row: row)
         case .decision(let row) where row.isRecord:

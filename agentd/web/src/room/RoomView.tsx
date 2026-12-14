@@ -9,6 +9,7 @@ import type { JSX, RefObject } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PickyExtensionUiRequest, PickyQueueItem, PickySessionMessage } from "../../../src/protocol";
+import type { PickyReplyReference } from "../../../src/protocol-reply-reference";
 import type { RemoteCommand, RemoteError } from "../../../src/remote/protocol";
 import { BackgroundWorkFooter } from "./BackgroundWorkFooter";
 import { Composer } from "./composer/Composer";
@@ -73,6 +74,8 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const [draft, setDraft] = useState(() => actions.loadDraft());
   // The edit and the draft the composer had before it began, so cancel and save give the writing back.
   const [editing, setEditing] = useState<EditInProgress<QueueEdit> | null>(null);
+  // The message the next send replies to (a bubble's "답장"); it belongs to this room only.
+  const [replyTo, setReplyTo] = useState<PickyReplyReference | null>(null);
   const edit = editing?.target ?? null;
   const [notice, setNotice] = useState<string | null>(null);
   const [workOpen, setWorkOpen] = useState(false);
@@ -115,6 +118,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   useEffect(() => {
     setDraft(actions.loadDraft());
     setEditing(null);
+    setReplyTo(null);
     setFailure(null);
     setNotice(null);
     setWorkOpen(false);
@@ -179,6 +183,8 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     },
     [onDraft],
   );
+
+  const onReply = useCallback((reply: PickyReplyReference) => setReplyTo(reply), []);
 
   // A rewound message joins what the user was already writing (`appendComposerDraftText`), and leaves again on undo.
   const onRewindRestoreText = useCallback(
@@ -647,6 +653,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
             onRestore={onRestoreQueued}
             now={now}
             onReuseText={onReuseText}
+            onReply={onReply}
             autoRetry={vm.autoRetry}
             onOpenToolHistory={vm.toolHistory && !isMain ? openToolHistory : undefined}
           />
@@ -716,6 +723,8 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           onDraft={onDraft}
           edit={edit}
           onCancelEdit={onCancelEdit}
+          replyTo={replyTo}
+          onReplyChange={setReplyTo}
           actions={actions}
           send={send}
           now={now}

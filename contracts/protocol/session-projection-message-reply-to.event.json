@@ -1,0 +1,23 @@
+{
+  "id": "event-projection-message-reply-to",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-14T03:40:00.000Z",
+  "type": "sessionProjectionTransaction",
+  "sessionId": "session-001",
+  "epoch": "epoch-001",
+  "baseRevision": 0,
+  "revision": 1,
+  "mutations": [
+    {
+      "type": "messageAppend",
+      "message": {
+        "id": "message-005",
+        "kind": "user_text",
+        "createdAt": "2026-12-14T03:40:00.000Z",
+        "originatedBy": "user",
+        "text": "Why Friday?",
+        "replyTo": { "role": "assistant", "excerpt": "Deploy on Friday, after the release notes are merged.", "partial": true }
+      }
+    }
+  ]
+}

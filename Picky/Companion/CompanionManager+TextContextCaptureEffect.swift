@@ -14,6 +14,7 @@ extension CompanionManager {
                 .removeValue(forKey: inputID) ?? [:]
             let displaySelectionSnapshot = screenContextDisplaySelectionSnapshotsByTextInputID
                 .removeValue(forKey: inputID)
+            let replyTo = replyByTextInputID.removeValue(forKey: inputID)
             do {
                 let inkCapture = pendingInkCaptures.consume(for: inputID)
                 guard let captureResult = try await voiceContextCaptureCoordinator.captureContext(
@@ -34,7 +35,7 @@ extension CompanionManager {
                     return
                 }
                 interactionCoordinator.effectCompleted(
-                    .textContextCaptured(inputID: inputID, context: captureResult.contextPacket),
+                    .textContextCaptured(inputID: inputID, context: captureResult.contextPacket.replying(to: replyTo)),
                     correlation: PickyInteractionCorrelation(
                         inputID: inputID,
                         contextID: captureResult.contextPacket.id,

@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       live:
-        description: Send a short real request per profile (uses a little of the subscription)
+        description: Send a short real request per profile (uses a little of the API credits and the subscription)
         type: boolean
         default: false
       pr-number:
@@ -69,5 +69,6 @@ jobs:
           live: ${{ inputs.live }}
           pr-number: ${{ inputs.pr-number }}
         env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}

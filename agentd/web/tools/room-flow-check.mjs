@@ -24,8 +24,9 @@
  * - The phone's back (app/history-layers.ts): a sheet or menu is one history entry, back closes it and keeps the room, a
  *   call opened in the tool list closes before the list, a sheet closed by Esc or ✕ takes its entry with it, a reload
  *   leaves no empty entry, and the wide layout adds none. `history.back()` is the browser's own.
- * - Quick capture (screens/InboxAddSheet.tsx): title required, a refusal keeps the text, an added item's absolute time, the
- *   draft kept across closing, a share filling the sheet without adding, the Mac away, an older gateway, the shortcut.
+ * - Quick capture (screens/InboxAddSheet.tsx): title required, a refusal keeps the text, an added item's absolute time, a
+ *   lost answer added again staying one item, the draft kept across closing, a share filling the sheet without adding, the
+ *   Mac away, an older gateway, the shortcut.
  * - A share from another app (screens/ShareScreen.tsx): what was shared is shown, the search narrows the rooms, picking
  *   one fills its composer with the text and the files as chips without sending, cancel deletes it, and an unpaired phone
  *   is told why. Sharing out: the reply's Share button exists only where the browser has a share sheet.
@@ -807,7 +808,8 @@ async function main() {
     expect("pairing: Connect on the Mac opens the rooms", !pairApproved.waiting && pairApproved.rooms > 0, pairApproved);
 
     // 11b. Quick capture (screens/InboxAddSheet.tsx): the room list's tray button opens the sheet; nothing leaves without a
-    // title, a refusal keeps what was written, an added item closes the sheet with its reminder time, a closed sheet keeps its
+    // title, a refusal keeps what was written, an added item closes the sheet with its reminder time, an add whose answer was
+    // lost and is added again stays one item, a closed sheet keeps its
     // draft, a share fills it without adding, the Mac away blocks Add with the reason, and an older gateway shows no button.
     const CAPTURE = `({
       open: !!document.querySelector(".capture-sheet"),
@@ -859,6 +861,31 @@ async function main() {
     // An add still on its way when the sheet goes (the layout turns over, as when a Fold unfolds): once it is added the draft
     // is gone and the list says so, so the same item is not offered again.
     await run(`${CAPTURE_BUTTON}.click()`);
+    // An add whose answer was lost after the Mac kept it: the sheet says it is not known, and Add again with nothing changed
+    // sends the same key, so the Mac's inbox still holds one item and the sheet closes as added.
+    await run(`${CAPTURE_BUTTON}.click()`);
+    await sleep(500);
+    await run(TYPE_FIELD("#capture-title", "보험 서류 보내기"));
+    await run(`[...document.querySelectorAll(".capture-when .group-choice")].find((chip) => chip.textContent === "1시간 뒤").click()`);
+    await sleep(100);
+    const keysBeforeLost = (await control("inboxAddKeys()")).length;
+    await control("loseNextInboxAddAnswer()");
+    await run(`document.querySelector(".capture-sheet .primary-button").click()`);
+    await sleep(500);
+    const captureLost = await run(CAPTURE);
+    await sleep(1_100);
+    await run(`document.querySelector(".capture-sheet .primary-button").click()`);
+    await sleep(600);
+    const captureRetried = await run(CAPTURE);
+    const lostKeys = (await control("inboxAddKeys()")).slice(keysBeforeLost);
+    const keptAfterRetry = (await control("inboxAdds()")).filter((add) => add.title === "보험 서류 보내기");
+    expect(
+      "capture: an add whose answer was lost, added again unchanged, is one item in the Mac's inbox and the sheet closes as added",
+      captureLost.open && captureLost.reason?.includes("두 번 들어가지 않아요") && lostKeys.length === 2 && typeof lostKeys[0] === "string" && lostKeys[0] === lostKeys[1]
+        && keptAfterRetry.length === 1 && !captureRetried.open && captureRetried.listNotice?.includes("알려 드릴게요")
+        && (await run(`localStorage.getItem("picky.captureRequest")`)) === null,
+      { captureLost, captureRetried, lostKeys, keptAfterRetry: keptAfterRetry.length },
+    );
     await sleep(500);
     await run(TYPE_FIELD("#capture-title", "택배 받기"));
     await control("holdInboxAdds()");

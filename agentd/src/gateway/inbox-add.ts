@@ -64,7 +64,7 @@ export class InboxAddFailed extends Error {
  */
 export async function postInboxItem(
   host: DaemonLink,
-  item: { title: string; body?: string; deliverAt?: string; attachments: readonly string[]; deviceName: string | undefined },
+  item: { title: string; body?: string; deliverAt?: string; attachments: readonly string[]; deviceName: string | undefined; requestKey?: string },
   onSent?: (itemId: Promise<string | undefined>) => void,
 ): Promise<RemoteInboxAdded> {
   let commandId = "";
@@ -77,6 +77,7 @@ export async function postInboxItem(
         ...(item.body !== undefined ? { body: item.body } : {}),
         ...(item.deliverAt !== undefined ? { deliverAt: item.deliverAt } : {}),
         ...(item.attachments.length > 0 ? { attachments: [...item.attachments] } : {}),
+        ...(item.requestKey !== undefined ? { requestKey: item.requestKey } : {}),
         sourceKind: "remote",
         ...(deviceLabel(item.deviceName) ? { sourceLabel: deviceLabel(item.deviceName) } : {}),
       };

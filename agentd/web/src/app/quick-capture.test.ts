@@ -6,10 +6,13 @@ import { describe, expect, it } from "vitest";
 import { REMOTE_INBOX_LIMITS } from "../../../src/remote/constants";
 import {
   CAPTURE_DRAFT_KEY,
+  CAPTURE_REQUEST_KEY,
   captureFailureKey,
   captureProblem,
   capturePrefill,
+  captureRequestKey,
   customTimeBounds,
+  forgetCaptureRequestKey,
   loadCaptureDraft,
   localDateTimeValue,
   mergeCaptureDraft,
@@ -81,9 +84,42 @@ describe("a failed add", () => {
     expect(captureFailureKey({ code: "rejected" })).toBe("capture.error.failed");
   });
 
-  it("asks to look in the Mac's inbox first when the add left and no answer came", () => {
+  it("says it is not known whether the add went in when it left and no answer came", () => {
     expect(captureFailureKey({ code: "timeout", reason: "inboxOutcomeUnknown" })).toBe("capture.error.unknown");
     expect(captureFailureKey({ code: "timeout" })).toBe("capture.error.unknown");
+  });
+});
+
+describe("the key of an add tried again", () => {
+  function memoryStorage() {
+    const saved = new Map<string, string>();
+    return { saved, getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => void saved.set(key, value), removeItem: (key: string) => void saved.delete(key) };
+  }
+  let made = 0;
+  const makeKey = () => `k_${(made += 1)}`;
+  const content = { title: "Pay the invoice", body: "Before Friday", files: ["receipt.jpg:120400:"], when: "inHour" };
+
+  it("stays while the same add is tried again, across a reload, and goes once it went in", () => {
+    const storage = memoryStorage();
+    const first = captureRequestKey(storage, content, makeKey);
+    // "In an hour" gives another moment on the retry; the choice is the same, so the add is the same.
+    expect(captureRequestKey(storage, { ...content }, makeKey)).toBe(first);
+    expect(storage.saved.get(CAPTURE_REQUEST_KEY)).not.toContain("invoice");
+
+    forgetCaptureRequestKey(storage);
+    expect(captureRequestKey(storage, content, makeKey)).not.toBe(first);
+  });
+
+  it("changes when the title, the notes, a file, or the time chosen changes", () => {
+    const storage = memoryStorage();
+    const keys = [
+      captureRequestKey(storage, content, makeKey),
+      captureRequestKey(storage, { ...content, title: "Pay the invoices" }, makeKey),
+      captureRequestKey(storage, { ...content, title: "Pay the invoices", body: "" }, makeKey),
+      captureRequestKey(storage, { ...content, title: "Pay the invoices", body: "", files: [] }, makeKey),
+      captureRequestKey(storage, { ...content, title: "Pay the invoices", body: "", files: [], when: "tomorrow" }, makeKey),
+    ];
+    expect(new Set(keys).size).toBe(5);
   });
 });
 

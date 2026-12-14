@@ -96,6 +96,7 @@ export class RelayInbox {
           ...(command.deliverAt !== undefined ? { deliverAt: Date.parse(command.deliverAt) } : {}),
           ...(command.attachments ? { attachments: command.attachments } : {}),
           ...(command.key !== undefined ? { key: command.key } : {}),
+          ...(command.requestKey !== undefined ? { requestKey: command.requestKey } : {}),
           source,
         });
         return { item, replaced };

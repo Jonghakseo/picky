@@ -306,6 +306,38 @@ describe("keys and limits", () => {
   });
 });
 
+describe("a post sent again after its answer was lost (requestKey)", () => {
+  const phone: InboxSource = { kind: "remote", label: "Galaxy Fold" };
+
+  it("adds one item and answers the repeat with the first post's item, its files and time included, even while the first is still copying", async () => {
+    const photo = path.join(root, "receipt.png");
+    await writeFile(photo, "png");
+    const first = service.post({ title: "Pay the invoice", deliverAt: START + HOUR, attachments: [photo], requestKey: "phone-1/k1", source: phone });
+    // The retry left before the first answer: "in an hour" was worked out again a minute later.
+    const repeat = service.post({ title: "Pay the invoice", deliverAt: START + HOUR + MINUTE, attachments: [photo], requestKey: "phone-1/k1", source: phone });
+    const [a, b] = await Promise.all([first, repeat]);
+    const later = await service.post({ title: "Pay the invoice", deliverAt: START + HOUR + 2 * MINUTE, attachments: [photo], requestKey: "phone-1/k1", source: phone });
+
+    expect(b).toEqual(a);
+    expect(later).toEqual(a);
+    expect(a.item).toMatchObject({ deliverAt: new Date(START + HOUR).toISOString(), attachments: [{ name: "receipt.png" }] });
+    expect((await service.list()).map((item) => item.id)).toEqual([a.item.id]);
+  });
+
+  it("treats a key as new after a failed post, from another source, after a day, and treats a post without a key as always new", async () => {
+    await expect(service.post({ title: "  ", requestKey: "phone-1/k2", source: phone })).rejects.toMatchObject({ code: "inboxInvalid" });
+    const fixed = await service.post({ title: "Fixed title", requestKey: "phone-1/k2", source: phone });
+    const otherSource = await service.post({ title: "Fixed title", requestKey: "phone-1/k2", source: { kind: "remote", label: "iPad" } });
+    const noKey = [await service.post({ title: "No key", source: phone }), await service.post({ title: "No key", source: phone })];
+    vi.setSystemTime(START + 24 * HOUR + 1);
+    const nextDay = await service.post({ title: "Fixed title", requestKey: "phone-1/k2", source: phone });
+
+    const ids = new Set([fixed, otherSource, ...noKey, nextDay].map((result) => result.item.id));
+    expect(ids.size).toBe(5);
+    expect(await service.list()).toHaveLength(5);
+  });
+});
+
 describe("attachments", () => {
   it("keeps its own copy of each file, which survives the original and goes with the item", async () => {
     const original = path.join(root, "pricing.xlsx");

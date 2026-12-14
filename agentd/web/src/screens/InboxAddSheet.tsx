@@ -15,7 +15,9 @@ import { currentLocale, t } from "../app/i18n";
 import {
   captureFailureKey,
   captureProblem,
+  captureRequestKey,
   customTimeBounds,
+  forgetCaptureRequestKey,
   localDateTimeValue,
   loadCaptureDraft,
   mergeCaptureDraft,
@@ -139,6 +141,12 @@ export function InboxAddSheet({ store, onClose, prefill, kit }: InboxAddSheetPro
     const when = choice === "custom" ? parseLocalDateTime(custom) : reminderTime(choice, moment);
     if (blocked || captureProblem(draft, when, moment, chips.attachments.length)) return;
     const uploadIds = chips.attachments.map((item) => item.uploadId).filter((id): id is string => typeof id === "string");
+    // The same add tried again (its answer was lost) keeps its key, so the Mac does not add it twice (app/quick-capture.ts).
+    const requestKey = captureRequestKey(storage, {
+      ...draft,
+      files: chips.attachments.map((item) => `${item.name}:${item.size ?? item.file?.size ?? ""}:${item.original ? "original" : ""}`),
+      when: choice === "custom" ? `custom:${custom}` : choice,
+    });
     const command: RemoteCommand = {
       type: "inbox.add",
       title: draft.title,
@@ -146,6 +154,7 @@ export function InboxAddSheet({ store, onClose, prefill, kit }: InboxAddSheetPro
       // An absolute moment: the Mac may keep another time zone than this phone.
       ...(when ? { deliverAt: when.toISOString() } : {}),
       ...(uploadIds.length > 0 ? { uploadIds } : {}),
+      requestKey,
     };
     setSending(true);
     sendingRef.current = true;
@@ -157,6 +166,7 @@ export function InboxAddSheet({ store, onClose, prefill, kit }: InboxAddSheetPro
       // opening a room): the draft and any files kept for a next sheet go, so the same item is not offered again, and the
       // list says it was added.
       saveCaptureDraft(storage, { title: "", body: "" });
+      forgetCaptureRequestKey(storage);
       store.pendingCapture = undefined;
       const added = result.data as RemoteInboxAdded | undefined;
       const arrival = added?.deliverAt ? new Date(added.deliverAt) : when;

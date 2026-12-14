@@ -9,6 +9,7 @@ import { REMOTE_INBOX_LIMITS } from "../../../src/remote/constants";
 import type { RemoteError } from "../../../src/remote/protocol";
 import type { SharedItem } from "../share-target";
 import { sharedDraft } from "../share-target";
+import { newCommandId } from "./commands";
 
 /** `now`: no reminder, the item arrives at once. `custom`: the device's own date and time field. */
 export type ReminderChoice = "now" | "inHour" | "tonight" | "tomorrow" | "custom";
@@ -136,6 +137,57 @@ export function saveCaptureDraft(storage: Pick<Storage, "setItem" | "removeItem"
     else storage?.setItem(CAPTURE_DRAFT_KEY, JSON.stringify(draft));
   } catch {
     // Private mode or a full quota: the sheet still holds the text while it is open.
+  }
+}
+
+/**
+ * The key of the add being tried (`inbox.add`'s `requestKey`), with what it was made of. An add whose answer was lost (the link
+ * dropped, the wait ran out) may be in the Mac's inbox already; sending it again with the same key adds nothing and brings back
+ * that item. So the key stays while what is added stays the same, across closing the sheet and reloading, and goes once the add
+ * succeeds. Changing the title, the notes, a file, or the time chosen makes it another add with a new key. The time is kept as
+ * the choice ("in an hour"), not the moment it gave, which moves with each tap.
+ */
+export const CAPTURE_REQUEST_KEY = "picky.captureRequest";
+
+export interface CaptureContent extends CaptureDraft {
+  /** One entry per file: what makes the file itself (its name, the size sent, "Original"), not its upload id, which a re-upload changes. */
+  files: readonly string[];
+  /** The choice, and for `custom` the field's value. */
+  when: string;
+}
+
+/** A short digest of the content, so the saved key does not keep a second copy of what was written. */
+function contentDigest(content: CaptureContent): string {
+  const text = JSON.stringify([content.title, content.body, [...content.files], content.when]);
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  return `${text.length}:${(hash >>> 0).toString(36)}`;
+}
+
+/** The key for adding `content`: the saved one when it was made for the same content, otherwise a new one, saved. */
+export function captureRequestKey(storage: Pick<Storage, "getItem" | "setItem"> | undefined, content: CaptureContent, makeKey: () => string = () => newCommandId().replace(/^c_/, "k_")): string {
+  const digest = contentDigest(content);
+  try {
+    const saved = JSON.parse(storage?.getItem(CAPTURE_REQUEST_KEY) ?? "null") as { key?: unknown; digest?: unknown } | null;
+    if (saved && typeof saved.key === "string" && saved.key && saved.digest === digest) return saved.key;
+  } catch {
+    // An unreadable entry is replaced below.
+  }
+  const key = makeKey();
+  try {
+    storage?.setItem(CAPTURE_REQUEST_KEY, JSON.stringify({ key, digest }));
+  } catch {
+    // Private mode or a full quota: this add still carries the key; a retry after a reload gets a new one.
+  }
+  return key;
+}
+
+/** The add went in: the next one, even with the same words, is a new item. */
+export function forgetCaptureRequestKey(storage: Pick<Storage, "removeItem"> | undefined): void {
+  try {
+    storage?.removeItem(CAPTURE_REQUEST_KEY);
+  } catch {
+    // Nothing kept to forget.
   }
 }
 

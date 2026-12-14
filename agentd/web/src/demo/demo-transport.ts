@@ -82,6 +82,13 @@ export interface DemoControl {
   inboxAdds(): RemoteCommand[];
   /** The next `inbox.add` is refused with this Host reason (`inboxRateLimited`, `inboxFull`), as the gateway relays it. */
   refuseNextInboxAdd(reason: string): void;
+  /**
+   * The next `inbox.add` is kept by the Mac but its answer is lost (the gateway's wait ran out): the phone hears
+   * `inboxOutcomeUnknown`. A later add with the same `requestKey` is answered with that item, as the Host does.
+   */
+  loseNextInboxAddAnswer(): void;
+  /** The `requestKey` of every `inbox.add` the phone sent, refused, lost, and repeated ones included. */
+  inboxAddKeys(): Array<string | undefined>;
   /** `inbox.add` from now on waits for `settleInboxAdds` (a Mac copying large files), which then takes them. */
   holdInboxAdds(): void;
   settleInboxAdds(): void;
@@ -131,6 +138,10 @@ export class DemoTransport implements Transport {
   private sendsHeld = false;
   private readonly inboxAdded: RemoteCommand[] = [];
   private inboxRefusal: string | undefined;
+  private inboxAnswerLost = false;
+  private readonly inboxAddKeysSent: Array<string | undefined> = [];
+  /** The Host's memory of `requestKey`s: the first answer of each. */
+  private readonly inboxAnswersByKey = new Map<string, { itemId: string; deliverAt?: string }>();
   private inboxAddsHeld = false;
   private readonly heldInboxAdds: Array<{ commandId: string; command: RemoteCommand }> = [];
   private readonly heldSends: Array<{ commandId: string; command: RemoteCommand }> = [];
@@ -188,6 +199,10 @@ export class DemoTransport implements Transport {
     },
     sendsMade: () => this.sendCount,
     inboxAdds: () => structuredClone(this.inboxAdded),
+    loseNextInboxAddAnswer: () => {
+      this.inboxAnswerLost = true;
+    },
+    inboxAddKeys: () => [...this.inboxAddKeysSent],
     refuseNextInboxAdd: (reason) => {
       this.inboxRefusal = reason;
     },
@@ -558,8 +573,21 @@ export class DemoTransport implements Transport {
           this.emit({ type: "command.result", commandId, ok: false, error: { code: reason === "inboxRateLimited" ? "rateLimited" : "rejected", message: "demo", reason } });
           return;
         }
+        this.inboxAddKeysSent.push(command.requestKey);
+        const known = command.requestKey ? this.inboxAnswersByKey.get(command.requestKey) : undefined;
+        if (known) {
+          this.emit({ type: "command.result", commandId, ok: true, data: known });
+          return;
+        }
         this.inboxAdded.push(command);
-        this.emit({ type: "command.result", commandId, ok: true, data: { itemId: `inbox-demo-${this.inboxAdded.length}`, ...(command.deliverAt ? { deliverAt: command.deliverAt } : {}) } });
+        const answer = { itemId: `inbox-demo-${this.inboxAdded.length}`, ...(command.deliverAt ? { deliverAt: command.deliverAt } : {}) };
+        if (command.requestKey) this.inboxAnswersByKey.set(command.requestKey, answer);
+        if (this.inboxAnswerLost) {
+          this.inboxAnswerLost = false;
+          this.emit({ type: "command.result", commandId, ok: false, error: { code: "timeout", message: "demo", reason: "inboxOutcomeUnknown" } });
+          return;
+        }
+        this.emit({ type: "command.result", commandId, ok: true, data: answer });
         return;
       }
       case "session.markRead":

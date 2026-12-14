@@ -55,6 +55,7 @@ private struct PickyHubRemoteAccessControls: View {
             gatewayState: controller.gatewayState,
             entranceURL: controller.entranceURL,
             isEntranceAddressPending: controller.isEntranceAddressPending,
+            isEntranceUnreachable: controller.isQuickTunnelUnreachable,
             isLocalOnly: remote.entrance == .localOnly
         )
     }
@@ -442,11 +443,35 @@ private struct PickyHubRemoteQuickTunnelRow: View {
                 )
             }
         case .running(let url):
-            PickyHubSettingsRow(
-                title: "settings.remote.cloudflare.quick.address",
-                detail: "settings.remote.cloudflare.quick.address.detail"
-            ) {
-                PickyHubRemoteAddressLabel(address: url)
+            if case .unreachable(let status) = controller.quickTunnelReachability {
+                // Not the address itself: a phone shown it would only get Cloudflare's error page.
+                PickyHubSettingsRow(
+                    title: "settings.remote.cloudflare.quick.address",
+                    detail: "settings.remote.cloudflare.quick.unreachable"
+                ) {
+                    HStack(spacing: PickyHubTheme.Spacing.related) {
+                        PickyHubButton(
+                            title: controller.isRecheckingAddress ? "settings.remote.cloudflare.quick.checking" : "settings.remote.tailscale.recheck",
+                            role: .secondary,
+                            systemImage: "arrow.clockwise",
+                            action: { controller.recheckQuickTunnelAddress() }
+                        )
+                        PickyHubButton(
+                            title: "settings.remote.cloudflare.quick.newAddress",
+                            role: .secondary,
+                            action: { controller.restartQuickTunnel() }
+                        )
+                    }
+                    .disabled(controller.isRecheckingAddress)
+                }
+                PickyHubRemoteRowMessage(tone: .warning, message: L10n.t("settings.remote.cloudflare.quick.unreachable.answer", String(status)))
+            } else {
+                PickyHubSettingsRow(
+                    title: "settings.remote.cloudflare.quick.address",
+                    detail: "settings.remote.cloudflare.quick.address.detail"
+                ) {
+                    PickyHubRemoteAddressLabel(address: url)
+                }
             }
         case .starting:
             PickyHubSettingsRow(

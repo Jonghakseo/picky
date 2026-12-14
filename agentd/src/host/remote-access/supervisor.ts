@@ -19,6 +19,7 @@ import { join } from "node:path";
 import {
   hostRemoteAccessStatePath,
   hostRemoteHubTokenPath,
+  hostRemoteQuickTunnelRestartRequestPath,
   hostRemoteRestartRequestPath,
   remoteDataDir,
   type HostRemoteAccessState,
@@ -93,6 +94,7 @@ export class HostRemoteAccess {
   private pollTimer?: NodeJS.Timeout;
   private settingsStamp = "";
   private restartStamp = "";
+  private tunnelRestartStamp = "";
   private stopped = false;
   private readonly spawnProcess: RemoteProcessSpawner;
   private readonly readSettings: () => RemoteAccessSettings | undefined;
@@ -119,6 +121,7 @@ export class HostRemoteAccess {
   start(): void {
     this.settingsStamp = fileStamp(appSettingsPath(this.options.appSupportDir));
     this.restartStamp = fileStamp(hostRemoteRestartRequestPath(this.options.appSupportDir));
+    this.tunnelRestartStamp = fileStamp(hostRemoteQuickTunnelRestartRequestPath(this.options.appSupportDir));
     this.reconcile();
     this.pollTimer = setInterval(() => this.poll(), this.options.pollIntervalMs ?? SETTINGS_POLL_MS);
     this.pollTimer.unref();
@@ -147,13 +150,17 @@ export class HostRemoteAccess {
     };
   }
 
-  /** Reads the settings file and the restart request again; for tests and the poll timer. */
+  /** Reads the settings file and the restart requests again; for tests and the poll timer. */
   poll(): void {
     if (this.stopped) return;
     const restartStamp = fileStamp(hostRemoteRestartRequestPath(this.options.appSupportDir));
+    const tunnelRestartStamp = fileStamp(hostRemoteQuickTunnelRestartRequestPath(this.options.appSupportDir));
     const settingsStamp = fileStamp(appSettingsPath(this.options.appSupportDir));
     const restartRequested = restartStamp !== this.restartStamp && restartStamp !== "";
+    const newTunnelRequested = tunnelRestartStamp !== this.tunnelRestartStamp && tunnelRestartStamp !== "";
     this.restartStamp = restartStamp;
+    this.tunnelRestartStamp = tunnelRestartStamp;
+    if (newTunnelRequested) this.restartTunnel();
     if (settingsStamp === this.settingsStamp && !restartRequested) return;
     this.settingsStamp = settingsStamp;
     const previous = this.settings;
@@ -191,6 +198,17 @@ export class HostRemoteAccess {
       const port = this.tunnelPort;
       void this.stopTunnel().then(() => this.startTunnel(port));
     }
+  }
+
+  /**
+   * The app found that the temporary address does not reach Picky: a new `cloudflared` run, with a new address, whatever
+   * state the tunnel is in. Only on this request, never on a timer: Cloudflare refuses Quick Tunnels asked for too often.
+   */
+  private restartTunnel(): void {
+    const port = this.tunnelPort;
+    if (port === undefined) return;
+    this.options.log?.("quick tunnel restart requested");
+    void this.stopTunnel().then(() => this.startTunnel(port));
   }
 
   /* ----------------------------------------------------------------- */

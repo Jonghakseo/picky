@@ -9,7 +9,9 @@
  */
 import type { IncomingMessage } from "node:http";
 import { readRemoteEntrance, type RemoteEntrance, type RemoteGatewaySettings } from "../host/remote-access/settings.js";
-import { clientIpOf, isLoopbackPeer, isLocalHost, requestHostOf } from "./http/request-context.js";
+import { cameThroughTailscaleServe, clientIpOf, isLoopbackPeer, isLocalHost, isTailnetAddress, requestHostOf } from "./http/request-context.js";
+
+export { isTailnetAddress };
 
 export type GatewayIngress = RemoteEntrance;
 
@@ -84,14 +86,6 @@ function crossedCloudflare(request: IncomingMessage): boolean {
   return (Array.isArray(cdnLoop) ? cdnLoop.join(",") : cdnLoop ?? "").toLowerCase().includes("cloudflare");
 }
 
-/** Tailscale's own addresses: 100.64.0.0/10 (CGNAT) and fd7a:115c:a1e0::/48. Tailscale Funnel brings public addresses. */
-export function isTailnetAddress(address: string): boolean {
-  const value = address.trim().toLowerCase().replace(/^::ffff:/, "");
-  const v4 = value.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
-  if (v4) return Number(v4[1]) === 100 && Number(v4[2]) >= 64 && Number(v4[2]) <= 127;
-  return value.startsWith("fd7a:115c:a1e0:");
-}
-
 /** Why a pairing may skip the Mac's confirmation, or why it may not. */
 export type PairingTrust =
   | { trusted: true; via: "local" | "tailscale" }
@@ -124,5 +118,7 @@ export type RequestIngress = "local" | "tailscale" | "cloudflare";
 
 export function requestIngress(request: IncomingMessage, entrance: GatewayIngress | undefined): RequestIngress | undefined {
   if (isLoopbackPeer(request) && isLocalHost(requestHostOf(request))) return "local";
+  // A Serve left on after the switch to Cloudflare: the activity list names the way it really came.
+  if (entrance === "cloudflare" && cameThroughTailscaleServe(request)) return "tailscale";
   return entrance === "tailscale" || entrance === "cloudflare" ? entrance : undefined;
 }

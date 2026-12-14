@@ -29,6 +29,31 @@ function headerValue(headers: IncomingHttpHeaders, name: string): string | undef
   return value;
 }
 
+/** Tailscale's own addresses: 100.64.0.0/10 (CGNAT) and fd7a:115c:a1e0::/48. Tailscale Funnel brings public addresses. */
+export function isTailnetAddress(address: string): boolean {
+  const value = address.trim().toLowerCase().replace(/^::ffff:/, "");
+  const v4 = value.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+  if (v4) return Number(v4[1]) === 100 && Number(v4[2]) >= 64 && Number(v4[2]) <= 127;
+  return value.startsWith("fd7a:115c:a1e0:");
+}
+
+function lastForwardedFor(headers: IncomingHttpHeaders): string | undefined {
+  return headerValue(headers, "x-forwarded-for")?.split(",").map((entry) => entry.trim()).filter(Boolean).at(-1);
+}
+
+/**
+ * The request came in through Tailscale Serve, whatever the entrance setting says: a Serve left on after the user moved
+ * to Cloudflare still forwards the tailnet to the gateway. Serve replaces `X-Forwarded-For` with the tailnet address
+ * that connected (`addProxyForwardedHeaders` in tailscale `ipn/ipnlocal/serve.go`), so a device cannot choose it.
+ * Cloudflare appends the address that reached its edge, which is never a tailnet one (100.64.0.0/10 and
+ * fd7a:115c:a1e0::/48 are not routed on the internet), so a phone behind Cloudflare is never taken for one, and a client
+ * that writes a tailnet address into its own `X-Forwarded-For` still ends with its real address after Cloudflare's.
+ */
+export function cameThroughTailscaleServe(request: IncomingMessage): boolean {
+  const last = lastForwardedFor(request.headers);
+  return last !== undefined && isTailnetAddress(last);
+}
+
 /**
  * `CF-Connecting-IP` first, then the right-most `X-Forwarded-For` entry, then
  * the socket. The gateway listens on loopback only, so the one hop in front of
@@ -42,15 +67,15 @@ function headerValue(headers: IncomingHttpHeaders, name: string): string | undef
  * could name any address and dodge its lockout. An unknown entrance (no
  * setting to read) keeps the old reading: behind Cloudflare without it, every
  * phone would share the tunnel's address and one person's typos would lock
- * everyone out.
+ * everyone out. Nor is it believed on a request that came through Tailscale
+ * Serve (`cameThroughTailscaleServe`), for the same reason as above.
  */
 export function clientIpOf(request: IncomingMessage, ingress?: GatewayIngress): string {
-  if (ingress === undefined || ingress === "cloudflare") {
+  if ((ingress === undefined || ingress === "cloudflare") && !cameThroughTailscaleServe(request)) {
     const cloudflare = headerValue(request.headers, "cf-connecting-ip")?.trim();
     if (cloudflare) return cloudflare;
   }
-  const forwarded = headerValue(request.headers, "x-forwarded-for");
-  const last = forwarded?.split(",").map((entry) => entry.trim()).filter(Boolean).at(-1);
+  const last = lastForwardedFor(request.headers);
   if (last) return last;
   return request.socket.remoteAddress ?? "unknown";
 }

@@ -71,6 +71,20 @@ struct PickyHubRemotePairingSheet: View {
 
     @ViewBuilder
     private func waiting(_ session: PickyRemotePairingSession) -> some View {
+        // The check finished after the sheet opened: the code still works, the address does not.
+        if controller.isQuickTunnelUnreachable {
+            PickyHubInlineStatus(tone: .warning, message: L10n.t("settings.remote.pair.unreachable"))
+        } else {
+            pairingInstructions(session)
+        }
+        HStack {
+            Spacer(minLength: 0)
+            PickyHubButton(title: "settings.remote.pair.cancel", role: .secondary, action: onClose)
+        }
+    }
+
+    @ViewBuilder
+    private func pairingInstructions(_ session: PickyRemotePairingSession) -> some View {
         HStack(alignment: .top, spacing: PickyHubTheme.Spacing.cardInset) {
             qrCode(session)
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
@@ -91,10 +105,6 @@ struct PickyHubRemotePairingSheet: View {
             step(3, L10n.t("settings.remote.pair.step3"))
         }
         PickyHubInlineStatus(tone: .neutral, message: L10n.t(waitingKey))
-        HStack {
-            Spacer(minLength: 0)
-            PickyHubButton(title: "settings.remote.pair.cancel", role: .secondary, action: onClose)
-        }
     }
 
     @ViewBuilder

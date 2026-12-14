@@ -66,6 +66,12 @@ const SHOTS = [
     url: "/?demo=1",
     steps: [{ click: ".capture-open" }, { wait: 400 }, { type: ["#capture-title", "분기 보고서 초안 보내기"] }, { click: ".capture-when .group-choice:last-child" }],
   },
+  // An add whose answer was lost: the Mac may have it, and adding it again unchanged does not add it twice.
+  {
+    name: "capture-unknown",
+    url: "/?demo=1",
+    steps: [{ click: ".capture-open" }, { wait: 400 }, { type: ["#capture-title", "치과 예약 전화하기"] }, { eval: `globalThis.__pickyDemo.control.refuseNextInboxAdd("inboxOutcomeUnknown")` }, { click: ".capture-sheet .primary-button" }, { wait: 500 }],
+  },
   {
     name: "capture-added",
     url: "/?demo=1",

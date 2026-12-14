@@ -233,7 +233,13 @@ async function addInboxItem(context: CommandContext, deviceId: string, command: 
   const arrivesNow = item.deliverAt === undefined;
   return await postInboxItem(
     host,
-    { ...item, attachments, deviceName: context.deviceName?.(deviceId) },
+    {
+      ...item,
+      attachments,
+      deviceName: context.deviceName?.(deviceId),
+      // Scoped to the device, so one phone's key never answers another's add.
+      ...(command.requestKey !== undefined ? { requestKey: `${deviceId}/${command.requestKey}` } : {}),
+    },
     arrivesNow ? (itemId) => context.onInboxPost?.(deviceId, itemId) : undefined,
   ).catch((error: unknown) => {
     if (error instanceof InboxAddFailed) {

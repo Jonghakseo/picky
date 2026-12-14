@@ -53,8 +53,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { extname, dirname, join, normalize, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import WebSocket from "ws";
-import { CHROME, devToolsSender, stopChrome } from "./check-chrome.mjs";
+import { openCheckTab } from "./check-chrome.mjs";
 
 const webDir = dirname(dirname(fileURLToPath(import.meta.url)));
 // Pre-push owns its shared demo. Standalone runs own a private directory.
@@ -100,34 +99,6 @@ function serve() {
     response.end(body);
   });
   return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ server, port: server.address().port })));
-}
-
-function startChrome(profile) {
-  const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "about:blank"]);
-  return new Promise((done, fail) => {
-    let log = "";
-    const timer = setTimeout(() => fail(new Error(`Chrome did not report a DevTools port:\n${log}`)), 20_000);
-    chrome.stderr.on("data", (chunk) => {
-      log += chunk;
-      const match = log.match(/ws:\/\/127\.0\.0\.1:(\d+)\//);
-      if (!match) return;
-      clearTimeout(timer);
-      done({ chrome, port: Number(match[1]) });
-    });
-  });
-}
-
-async function openTab(port) {
-  const target = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json());
-  const socket = new WebSocket(target.webSocketDebuggerUrl, { perMessageDeflate: false });
-  await new Promise((done, fail) => socket.once("open", done).once("error", fail));
-  const send = devToolsSender(socket);
-  const evaluate = async (expression) => {
-    const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? "page threw");
-    return result.result.value;
-  };
-  return { send, evaluate, close: () => socket.close() };
 }
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -178,9 +149,7 @@ const TYPE_FIELD = (selector, text) => `(() => {
 async function main() {
   await buildSite();
   const { server, port } = await serve();
-  const profile = mkdtempSync(join(tmpdir(), "picky-web-room-flows-profile."));
-  const { chrome, port: debugPort } = await startChrome(profile);
-  const tab = await openTab(debugPort);
+  let tab;
   const base = `http://127.0.0.1:${port}`;
   const failures = [];
   const expect = (label, ok, detail) => {
@@ -204,6 +173,7 @@ async function main() {
   };
 
   try {
+    tab = await openCheckTab();
     await tab.send("Page.enable");
 
     // 1. Closed and opened again on a phone.
@@ -1342,9 +1312,8 @@ async function main() {
     const diffPaths = await run(PATHS(".diff-index-path"));
     expect("diff file list: each path reads in order with its end shown", pathsRead(diffPaths), diffPaths);
   } finally {
-    tab.close();
     server.close();
-    await stopChrome(chrome, profile);
+    await tab?.close();
     if (!demo) rmSync(siteDir, { recursive: true, force: true });
   }
   if (failures.length > 0) {

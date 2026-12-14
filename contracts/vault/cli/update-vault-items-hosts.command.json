@@ -1,0 +1,16 @@
+{
+  "id": "vault-cmd-update-hosts-402",
+  "protocolVersion": "2026-08-25",
+  "type": "updateVaultItems",
+  "itemIds": [
+    "a1000000-0000-4000-8000-000000000003"
+  ],
+  "patch": {
+    "removeHosts": [
+      "old.example.com"
+    ],
+    "addHosts": [
+      "api.example.com"
+    ]
+  }
+}

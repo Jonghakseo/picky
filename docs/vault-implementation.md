@@ -22,7 +22,7 @@
 - **웹 로그인과 브라우저 채우기.** 채우기와 제출을 한 동작으로 묶고 그동안 탭의 스크립트와 스냅샷을 막는 일은 `picky chrome`의 기기 제어 레이어를 고친다. 그 레이어에 도구를 붙이는 설계는 구현 전에 사용자와 논의하기로 돼 있다. 쓸 길이 없는 로그인 항목을 먼저 내면 에이전트가 목록에서 보고도 못 쓰므로 항목 종류도 2차에 넣는다.
 - **OTP.** 에이전트가 OTP를 쓰는 길은 브라우저 채우기뿐이다.
 - **일회성 요청 카드.** 값이 갈 곳이 명령 실행(4차)이다.
-- **`picky vault` CLI.** CLI는 세션 endpoint 토큰을 가진 누구나 부른다. 설정을 바꾸는 CLI는 에이전트에게 승인을 푸는 길을 준다. 그래서 1차에서는 관리 화면을 Hub만 뒀다. 2026-11-14에 사용자가 목록 조회, 사용 설정 변경, 항목 삭제, 항목 추가를 CLI로도 하기로 정했다(13절). 있는 항목의 값·이름·대상을 바꾸는 일과 OTP는 여전히 Hub에서만 한다.
+- **`picky vault` CLI.** CLI는 세션 endpoint 토큰을 가진 누구나 부른다. 설정을 바꾸는 CLI는 에이전트에게 승인을 푸는 길을 준다. 그래서 1차에서는 관리 화면을 Hub만 뒀다. 2026-11-14에 사용자가 목록 조회, 사용 설정 변경, 항목 삭제, 항목 추가를 CLI로도 하기로 정했다(13절). 2026-12-14부터 쓰는 곳(토큰의 호스트, 로그인의 사이트)도 CLI로 바꾼다. 있는 항목의 값·이름, 토큰의 헤더·메서드·경로, OTP는 여전히 Hub에서만 한다.
 - **기획 0단계(선행).** 아래 3절.
 - **메인의 Task 워커.** 1차에서는 도구를 붙이지 않았다. 2026-11-14에 사용자가 열기로 정했다(15절).
 
@@ -172,7 +172,7 @@ VaultItem {
 | `createVaultItemWithValue` | `item`(`createVaultItem`과 같다), `value`(1~16,384자). 답은 `item`. CLI가 쓴다(13.3) |
 | `completeVaultValueStore` | `requestId`, 실패면 `errorCode`(`vaultKeychainFailed`). `vaultValueStoreRequested`의 답(13.3) |
 | `updateVaultItem` | `itemId`, `patch`: `name`, `target`, `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 준 것만 |
-| `updateVaultItems` | `itemIds`: 1~500개, `patch`: `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 하나 이상. 답은 `updated`(12) |
+| `updateVaultItems` | `itemIds`: 1~500개, `patch`: `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움), `hosts` 또는 `addHosts`/`removeHosts`(13.1) 가운데 하나 이상. 답은 `updated`(12) |
 | `removeVaultItem` | `itemId` |
 | `removeVaultItems` | `itemIds`: 1~500개. 답은 `removed`(11.7) |
 | `listVaultUses` | 선택으로 `itemId`, `limit`(기본 50, 최대 200) |
@@ -547,7 +547,7 @@ VaultItem {
 
 | 명령 | 필드 |
 | --- | --- |
-| `updateVaultItems` | `itemIds`: 1~500개. `patch`: `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움) 가운데 하나 이상 |
+| `updateVaultItems` | `itemIds`: 1~500개. `patch`: `enabled`, `subject`, `approval`, `notifySeconds`, `askTimeoutSeconds`(null이면 지움), `hosts`(전체 교체) 또는 `addHosts`/`removeHosts`(삭제 후 추가, 같은 호스트를 동시에 추가·삭제할 수 없음) 가운데 하나 이상. 로그인은 도메인 있는 사이트가 하나 이상 남아야 하고, 토큰의 마지막 호스트를 빼는 것은 거절한다(보낼 곳을 비우려면 `hosts: []`). 호스트 필드는 `picky vault-set`만 보낸다 |
 
 답은 `vaultCommandResult { commandId, updated: string[] }`와 ack다.
 
@@ -589,8 +589,9 @@ VaultItem {
 
 ### 13.1 정한 것과 이유
 
-- **할 수 있는 것은 목록 조회, 사용 설정(켬/끔, 쓸 수 있는 쪽, 쓰기 전에), 삭제, 추가다.** 삭제와 추가는 사용자가 같은 날 이어서 요청해 넣었다(추가는 13.3). 있는 항목의 이름·대상·값 바꾸기, OTP(등록과 그 승인 설정), 사용 기록은 CLI에 없다. 저장된 값을 내주는 명령은 없다. 값은 앱의 Keychain에만 있고 Host도 갖지 않으므로 CLI가 값을 내보낼 길은 처음부터 없다.
+- **할 수 있는 것은 목록 조회, 사용 설정(켬/끔, 쓸 수 있는 쪽, 쓰기 전에), 삭제, 추가다.** 삭제와 추가는 사용자가 같은 날 이어서 요청해 넣었다(추가는 13.3). 사용 설정에는 쓰는 곳(토큰의 호스트, 로그인의 사이트)도 든다(`--host`, `--add-host`, `--remove-host`, `--any-host`. 로그인은 사이트가 하나 이상 남아야 한다). 있는 항목의 이름·값 바꾸기, 토큰의 헤더·메서드·경로, OTP(등록과 그 승인 설정), 사용 기록은 CLI에 없다. 저장된 값을 내주는 명령은 없다. 값은 앱의 Keychain에만 있고 Host도 갖지 않으므로 CLI가 값을 내보낼 길은 처음부터 없다.
 - **에이전트가 승인을 스스로 풀 수 있다. 알고 받아들였다.** `picky vault-set <항목> --before direct`는 묻지 않고 쓰게 만든다. 피클의 bash도 같은 CLI를 부를 수 있다. 3절에 적은 대로 같은 토큰으로 프레임을 직접 보내는 길이 이미 있었고, CLI는 그 길을 쉽게 만든다. 사용자 원칙(편의가 평문 노출 가능성보다 먼저)에 따라 승인 절차를 덧붙이지 않았다. 막는 장치는 두 가지뿐이다. 메인 에이전트의 상시 규칙이 "사용자가 요청할 때만, 자기 사용의 승인·대기·거절을 넘기려고는 절대 쓰지 않는다"고 적고(`picky-runtime-contract.ts`), Task 워커 안에서는 `picky vault-*`가 거절된다(`task-worker-cli-policy.ts`의 허용 목록에 없다). 둘 다 약속이지 벽이 아니다.
+- **쓰는 곳도 승인 없이 바뀐다. 사용자가 받아들였다(2026-12-14).** `--any-host`, `--add-host`, 새 호스트로 바꾸는 `--host`는 값이 갈 수 있는 곳을 넓힌다(어느 호스트로든, 명령으로, 로그인의 다른 사이트로). 막는 것은 "넓히기 전에 항목과 호스트를 말한다"는 메인 에이전트의 규칙뿐이다. 호스트를 바꾸면 그 항목의 "이 피클이 끝날 때까지" 허용은 모두 사라진다.
 - **CLI는 등록하지 않고 한 번 연결한다**(`picky inbox-*`와 같다). `vault`를 등록하면 화면(데스크톱 클라이언트)으로 붙어서, 앱이 꺼져 있는데도 "알리고 N초 뒤 사용"이 보여 줄 화면이 있다고 판단하게 된다. 그래서 Host가 등록 없이 받는 명령을 `listVaultItems`, `updateVaultItems`, `removeVaultItems`, `createVaultItemWithValue` 넷으로 정했다(`VAULT_OPEN_COMMAND_TYPES`). 나머지 관리 명령은 전처럼 `vaultNotRegistered`다.
 - **이름으로 가리킨다.** 인자는 항목의 이름이나 id다. 이름은 Host가 겹침을 보는 키(NFC, 앞뒤 공백 제거, 소문자)로 견준다. 하나라도 못 찾으면 아무것도 바꾸지 않고 끝낸다(종료 코드 1).
 - **`--for`의 `picky`는 `main`의 다른 말이다.** 사용자는 메인 에이전트를 Picky라고 부른다.
@@ -602,7 +603,8 @@ VaultItem {
 ```text
 picky vault-list [--on|--off] [--search <text>] [--json]
 picky vault-set <이름 또는 id>... [--on|--off] [--for main|pickle|both]
-                [--before direct|notify|ask] [--seconds <n>] [--deny-after <30s|5m>] [--json]
+                [--before direct|notify|ask] [--seconds <n>] [--deny-after <30s|5m>]
+                [--host <호스트>...|--any-host] [--add-host <호스트>...] [--remove-host <호스트>...] [--json]
 picky vault-remove <이름 또는 id>... [--yes] [--json]
 ```
 
@@ -637,6 +639,7 @@ picky vault-add <이름> --kind token --host <호스트>... [--header <이름>] 
 ### 13.4 알려진 한계
 
 - **에이전트가 승인을 스스로 풀 수 있다**(13.1). 바꾼 것은 Hub 페이지에 바로 보이지만, 누가 언제 바꿨는지는 기록하지 않는다.
+- **에이전트(피클의 bash 포함)가 항목의 쓰는 곳을 넓힐 수 있다**(13.1). 누가 바꿨는지는 기록하지 않는다.
 - **에이전트가 항목을 지울 수 있고, 지운 것은 되돌릴 수 없다**(13.1). 누가 지웠는지도 기록하지 않는다. 사용 기록은 남는다(지워진 항목의 이름으로).
 - **앱이 꺼져 있는 동안 지운 항목의 값은 앱이 다시 켜질 때까지 Keychain에 남는다.**
 - **`vault-add`의 값은 Host의 메모리와 프레임 두 개를 지난다.** CLI에서 Host로, Host에서 앱으로. 로그에는 남기지 않지만, 같은 사용자의 프로세스가 세션 endpoint의 토큰으로 값 제공자인 척 등록해 두면 그동안 추가한 항목의 새 값을 받는다(3절의 "가짜 값 제공자"). 이미 저장된 값은 여전히 얻지 못한다. 편의 우선 원칙에 따라 받아들였다.
@@ -661,7 +664,7 @@ picky vault-add <이름> --kind token --host <호스트>... [--header <이름>] 
 
 - **보낼 곳은 선택이다.** 토큰의 `target.hosts`가 비어 있을 수 있다. 로그인은 여전히 사이트가 있어야 한다(채우기가 탭의 주소를 사이트와 대조한다).
 - **보낼 곳이 없는 토큰은 두 가지로 쓴다.** `vault_http_request`로는 어느 호스트로든 보낸다(https, 443, 메서드와 경로 제한은 그대로). `vault_run_command`로는 명령의 환경 변수로 넣는다.
-- **보낼 곳이 있는 토큰은 명령에 못 쓴다.** 호스트를 적은 것은 "그 주소로만"이라는 뜻이다. 명령에 넘기면 어디로든 갈 수 있어 그 제한이 뜻을 잃는다. 명령에 쓰려면 사용자가 보낼 곳을 비운다.
+- **보낼 곳이 있는 토큰은 명령에 못 쓴다.** 호스트를 적은 것은 "그 주소로만"이라는 뜻이다. 명령에 넘기면 어디로든 갈 수 있어 그 제한이 뜻을 잃는다. 명령에 쓰려면 사용자가 보낼 곳을 비운다(Hub, 또는 `picky vault-set <항목> --any-host`).
 - **값을 돌려주는 도구는 여전히 없다.** 값은 Host에서 그 세션의 데몬으로 가고, 데몬은 명령의 환경에만 넣는다. 모델이 받는 것은 명령의 종료 코드와 출력이고, 출력에서 값을 지운다(6절과 같은 변형들: 그대로, base64, hex, URL 인코딩, JSON 이스케이프).
 - **명령은 값을 읽을 수 있다. 알고 받아들였다.** 명령이 값을 뒤집어 찍거나, 파일에 쓰거나, 다른 곳으로 보내면 막지 못한다. 기획 6.5가 이 경로에 대해 미리 적은 대로 승인 창이 "명령은 그 값을 읽을 수 있어요"라고 말하고 명령을 쓴 그대로 보여 준다. 도구 설명은 값을 찍거나 파일에 쓰거나 다른 곳으로 보내지 말라고 적는다. 편의 우선 원칙에 따라 승인 설정은 다른 경로와 같다. "바로 쓰기"면 묻지 않고 실행한다.
 - **기획 6.5의 일회용 표와 `picky vault run`은 만들지 않았다.** 도구가 승인부터 실행까지 한 번에 한다. 에이전트가 표를 받아 자기 bash로 명령을 감싸는 구조는 단계가 늘고, 표가 살아 있는 동안 다른 명령에 쓰일 틈이 생긴다. 자격 헬퍼(`git` credential helper, AWS `credential_process`)는 4차에 남긴다.

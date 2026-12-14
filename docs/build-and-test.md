@@ -14,6 +14,8 @@ cd agentd && pnpm run build
 ./scripts/package-signed-app.sh
 ```
 
+Local pre-push runs `check:web-taps`, `check:web-keyboard` and `check:web-flows` together on one demo build for web, gateway, remote or shared input changes, and when no range is known. Install `/Applications/Google Chrome.app` or set `PICKY_CHROME_PATH` to the executable; a missing browser fails the check. Rerun one with e.g. `pnpm --dir agentd run check:web-flows` (builds its own demo).
+
 Use targeted tests while iterating, for example:
 
 ```bash

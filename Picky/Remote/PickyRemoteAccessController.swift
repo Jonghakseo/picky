@@ -433,6 +433,14 @@ final class PickyRemoteAccessController: ObservableObject {
         reconcileReachability()
     }
 
+    /// Give the tunnel time to reconnect and discard any edge errors spanning sleep.
+    func recheckAfterWake() {
+        guard reachabilityTask != nil || quickTunnelReachability.isUnreachable else { return }
+        reachabilityTask?.cancel()
+        reachabilityAddress = nil
+        reconcileReachability()
+    }
+
     /// Checks a temporary address once it is up and the gateway behind it runs, once per address. A gateway that stops
     /// mid-check leaves the address unchecked, to be checked when it runs again; a finished result stays with its address.
     private func reconcileReachability() {
@@ -537,6 +545,10 @@ final class PickyRemoteAccessController: ObservableObject {
                 self?.followHostLifetime()
                 self?.sendHost(endpoint)
             }
+            .store(in: &cancellables)
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.recheckAfterWake() }
             .store(in: &cancellables)
         if settings.needsGateway { startGateway() }
         reconcileQuickTunnel()
@@ -1029,9 +1041,14 @@ final class PickyRemoteAccessController: ObservableObject {
 
     // MARK: - Tailscale
 
+    // Discard a slow status read that started before a newer refresh after Serve was turned off.
+    private var tailscaleRefreshID = UUID()
+
     /// Looks for the CLI again before asking it anything, so a Tailscale
     /// installed after launch shows up here without restarting Picky.
     func refreshTailscaleStatus() async {
+        let id = UUID()
+        tailscaleRefreshID = id
         guard tailscale.isInstalled else {
             tailscaleStatus = nil
             tailscaleError = nil
@@ -1039,9 +1056,12 @@ final class PickyRemoteAccessController: ObservableObject {
             return
         }
         do {
-            tailscaleStatus = try await tailscale.status()
+            let status = try await tailscale.status()
+            guard tailscaleRefreshID == id else { return }
+            tailscaleStatus = status
             tailscaleError = nil
         } catch {
+            guard tailscaleRefreshID == id else { return }
             tailscaleStatus = nil
             tailscaleError = error.localizedDescription
         }
@@ -1078,14 +1098,21 @@ final class PickyRemoteAccessController: ObservableObject {
 
     /// The phones no longer come through Tailscale: a Serve left pointing at the gateway would still let any device in the
     /// tailnet in, past an entrance that now believes Cloudflare's `CF-Connecting-IP`, which such a device can write itself.
-    /// Only a Serve that leads to the gateway and nothing else is turned off (`stopServeIfOnlyServing`); Tailscale being
+    /// Only a Serve that leads to the gateway and nothing else is turned off (`servesOnlyGateway`); Tailscale being
     /// off, signed out, or failing never holds up the switch. Switching back to Tailscale shows "Turn Serve on" again.
     private func releaseTailscaleServe(ports: Set<Int>) {
         guard tailscale.isInstalled else { return }
+        guard tailscaleServeRelease == nil else { return }
         let tailscale = tailscale
         tailscaleServeRelease = Task { @MainActor [weak self] in
-            _ = try? await tailscale.stopServeIfOnlyServing(ports: ports)
-            self?.tailscaleServeRelease = nil
+            defer { self?.tailscaleServeRelease = nil }
+            guard (try? await tailscale.servesOnlyGateway(ports: ports)) == true,
+                  let self, !self.isTailscaleBusy,
+                  self.settings.entrance != .tailscale || !self.settings.enabled else { return }
+            self.isTailscaleBusy = true
+            defer { self.isTailscaleBusy = false }
+            try? await tailscale.stopServe()
+            await self.refreshTailscaleStatus()
         }
     }
 

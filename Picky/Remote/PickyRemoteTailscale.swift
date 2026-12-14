@@ -7,7 +7,7 @@
 //  already set up, and runs `tailscale serve` only when the user presses a
 //  button. The one thing it undoes by itself is its own Serve: when the
 //  entrance moves away from Tailscale, a Serve on 443 that leads only to
-//  Picky's gateway port is turned off (`stopServeIfOnlyServing`), so the
+//  Picky's gateway port is turned off (`servesOnlyGateway`), so the
 //  tailnet no longer reaches a gateway that now trusts Cloudflare's headers.
 //
 
@@ -269,13 +269,10 @@ struct PickyTailscaleService {
         _ = try await run(["serve", "--https=443", "off"])
     }
 
-    /// Turns 443 off only when it serves Picky's gateway on one of `ports` and nothing else. Returns whether it did.
-    @discardableResult
-    func stopServeIfOnlyServing(ports: Set<Int>) async throws -> Bool {
+    /// Keep the read separate so the controller can recheck the selected entrance before switching Serve off.
+    func servesOnlyGateway(ports: Set<Int>) async throws -> Bool {
         let status = try await run(["serve", "status", "--json"])
-        guard PickyTailscaleParser.servesOnlyGateway(fromServeStatusJSON: status.stdout, ports: ports) else { return false }
-        try await stopServe()
-        return true
+        return PickyTailscaleParser.servesOnlyGateway(fromServeStatusJSON: status.stdout, ports: ports)
     }
 
     private struct Output {

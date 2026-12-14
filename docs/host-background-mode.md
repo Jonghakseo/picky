@@ -347,6 +347,7 @@ Host는 70MB 안팎, 확장·MCP가 없는 primary는 150~250MB다. 2026-11-04�
 | `Remote/host-remote-access.json` | Host(바뀔 때마다, 끝날 때 지움) | 앱, 게이트웨이(공개 주소) |
 | `Remote/hub-token`(0600) | Host가 한 번 만들고 계속 씀 | 앱의 hub |
 | `Remote/restart-request` | 앱의 "다시 시도" | Host(크기·수정 시각만 본다) |
+| `Remote/quick-tunnel-restart-request` | 앱의 "새 주소 받기" | Host(실행 중인 임시 터널도 다시 시작한다. 구버전은 무시한다) |
 
 Host 생명주기 명령(위 "생명주기 명령")을 더하지 않고 파일로 주고받는다. 고정 명령 집합을 건드리지 않고, Hub·CLI·Host 재시작 어느 쪽의 설정 변경도 같은 길로 닿게 하려는 것이다.
 

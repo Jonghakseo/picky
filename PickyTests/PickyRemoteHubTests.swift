@@ -1832,6 +1832,12 @@ struct PickyRemoteAccessControllerTests {
         #expect(addresses.urls.allSatisfy { $0.path == "/api/reachability" && $0.host == "misrouted-words.trycloudflare.com" })
         #expect(status(controller) == .unreachable)
         #expect(pairing(controller) == .entranceUnreachable)
+        let requestsBeforeWake = addresses.urls.count
+        controller.recheckAfterWake()
+        #expect(pairing(controller) == .available)
+        await waitForReachability(controller)
+        #expect(addresses.urls.count > requestsBeforeWake)
+        #expect(pairing(controller) == .entranceUnreachable)
         // Cloudflare refuses Quick Tunnels asked for too often: a failed check never restarts the tunnel by itself.
         #expect(harness.quickTunnel.restartPorts.isEmpty)
         #expect(harness.quickTunnel.stopCount == 0)
@@ -1896,6 +1902,7 @@ struct PickyRemoteAccessControllerTests {
         #!/bin/sh
         echo "$*" >> '\(root.path)/calls'
         if [ "$1" = "status" ]; then echo '{"BackendState":"Running","Self":{"DNSName":"mac.tailnet-1234.ts.net."}}'; exit 0; fi
+        if [ "$1" = "serve" ] && [ "$3" = "off" ]; then echo '{}' > '\(root.path)/status.json'; exit 0; fi
         if [ "$1" = "serve" ] && [ "$2" = "status" ]; then cat '\(root.path)/status.json'; exit 0; fi
         exit 0
         """.write(to: script, atomically: true, encoding: .utf8)
@@ -1927,6 +1934,18 @@ struct PickyRemoteAccessControllerTests {
         controller.apply(settings: PickyRemoteAccessSettings(enabled: false, entrance: .tailscale))
         await controller.tailscaleServeRelease?.value
         #expect(calls(fake.calls).contains("serve --https=443 off"))
+        #expect(controller.tailscaleStatus?.isServing == false)
+    }
+
+    @Test func returningToTailscaleBeforeCleanupFinishesKeepsServe() async throws {
+        let fake = try fakeTailscale(serveStatus: #"{"Web":{"mac.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"}}}}}"#)
+        defer { try? FileManager.default.removeItem(at: fake.root) }
+        let settings = PickyRemoteAccessSettings(enabled: true, entrance: .tailscale)
+        let controller = make(Harness(), settings: settings, tailscale: PickyTailscaleService(executableURL: fake.cli))
+        controller.apply(settings: Self.temporary)
+        controller.apply(settings: settings)
+        await controller.tailscaleServeRelease?.value
+        #expect(!calls(fake.calls).contains("serve --https=443 off"))
     }
 
     @Test func aServeThatAlsoLeadsSomewhereElseIsLeftAlone() async throws {

@@ -22,6 +22,14 @@ struct PickyHostRemoteAccessContractTests {
         throw CocoaError(.fileNoSuchFile)
     }
 
+    @Test @MainActor func theAppUsesTheHostsTunnelRestartFile() throws {
+        let directory = try fixtureDirectory()
+        let files = PickyHostRemoteAccessFiles(appSupportRoot: directory)
+        let name = files.quickTunnelRestartRequestURL.lastPathComponent
+        #expect(name == "quick-tunnel-restart-request")
+        #expect(try !Data(contentsOf: directory.appendingPathComponent(name)).isEmpty)
+    }
+
     /// The Host reads exactly what the app writes for `remoteAccess`.
     @Test func theAppWritesTheSettingsTheHostReads() throws {
         let settings = PickyRemoteAccessSettings(

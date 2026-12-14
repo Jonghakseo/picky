@@ -72,6 +72,8 @@ export interface UserBubbleProps extends LinkHandlers {
   actionText?: string | null | undefined;
   /** Puts the message back in the composer to edit and send again. */
   onReuseText?: (() => void) | undefined;
+  /** Quotes the message in the composer to reply to it. */
+  onReply?: (() => void) | undefined;
   onOpenAsReport?: (() => void) | undefined;
 }
 
@@ -115,6 +117,7 @@ export const UserBubble = memo(function UserBubble({
   pending,
   actionText,
   onReuseText,
+  onReply,
   onOpenAsReport,
   onOpenExternal,
   onOpenFile,
@@ -160,7 +163,7 @@ export const UserBubble = memo(function UserBubble({
           ) : null}
         </div>
       </div>
-      <BubbleActions open={tapped} side="user" text={actionText ?? null} onReuseText={onReuseText} onOpenAsReport={onOpenAsReport} />
+      <BubbleActions open={tapped} side="user" text={actionText ?? null} onReuseText={onReuseText} onReply={onReply} onOpenAsReport={onOpenAsReport} />
     </div>
   );
 });
@@ -264,6 +267,8 @@ export interface AgentBubbleProps extends LinkHandlers {
   onOpenAsReport?: (() => void) | undefined;
   /** Offers Copy under the tapped bubble; `false` for a placeholder that is not the message. */
   copyable?: boolean | undefined;
+  /** Quotes the message in the composer to reply to it. */
+  onReply?: (() => void) | undefined;
 }
 
 /** Memoized like `UserBubble`. */
@@ -272,6 +277,7 @@ export const AgentBubble = memo(function AgentBubble({
   time,
   onOpenAsReport,
   copyable = true,
+  onReply,
   onOpenExternal,
   onOpenFile,
 }: AgentBubbleProps): JSX.Element {
@@ -301,6 +307,7 @@ export const AgentBubble = memo(function AgentBubble({
         open={tapped}
         side="agent"
         text={copyable && text.trim().length > 0 ? text : null}
+        onReply={onReply}
         shareText={copyable && text.trim().length > 0 ? text : null}
       />
     </div>

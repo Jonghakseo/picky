@@ -6,7 +6,10 @@
  */
 import type { JSX } from "preact";
 
+import type { PickyReplyReference } from "../../../../src/protocol-reply-reference";
+import { t } from "../i18n";
 import { Envelope, ListBullet, Waveform } from "../icons";
+import { replyPreview } from "../policy/reply";
 import type { ReferenceLink } from "../policy/reference-link";
 import { referenceLabel } from "../policy/reference-link";
 import { Gearshape } from "./transcript-icons";
@@ -35,6 +38,22 @@ export function MessageReferenceLinks({ links, grouped }: { links: readonly Refe
             <span class="inbox-reference-title">{referenceLabel(link)}</span>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The message a user message replied to, as a quiet quote above its bubble (PickyReplyQuoteView.swift). Only the excerpt was
+ * sent, so there is nothing to jump to: it is plain text, one line, cut at the tail.
+ */
+export function ReplyQuoteLine({ reply }: { reply: PickyReplyReference }): JSX.Element {
+  const preview = replyPreview(reply.excerpt);
+  return (
+    <div class="row row--user reply-quote">
+      <div class="reply-quote-body">
+        <span class="reply-quote-text" aria-hidden="true">{preview}</span>
+        <span class="sr-only">{t("hud.message.replyQuote.accessibilityLabel", preview)}</span>
       </div>
     </div>
   );

@@ -316,6 +316,23 @@ async function main() {
     const refused = await run(`({ pending: document.querySelectorAll(".pending-send").length, draft: document.querySelector(".composer-editor").value, note: document.querySelector(".composer-note.is-error")?.textContent ?? null })`);
     expect("refused: the bubble gone, the text back in the composer, the reason shown", refused.pending === 0 && refused.draft === "거절될 메시지" && refused.note !== null, refused);
 
+    // 5b. Replying to a message (room/policy/reply.ts): a tapped agent bubble's "답장" puts its words above the field, the
+    // send carries them, and the sent bubble shows the quote above it.
+    await reset();
+    await go("/room/s-release?demo=1");
+    await run(`[...document.querySelectorAll(".bubble--agent")].at(-1).click()`);
+    await sleep(150);
+    await run(`[...document.querySelectorAll(".bubble-actions.is-open .bubble-action")].find((n) => n.textContent === "답장").click()`);
+    await sleep(150);
+    const chip = await run(`({ chip: document.querySelector(".composer-reply-text")?.textContent ?? null, focused: document.activeElement?.classList.contains("composer-editor") === true })`);
+    expect("reply: the quoted words above the field, the field focused", chip.chip !== null && chip.chip.length > 0 && chip.focused, chip);
+    await run(TYPE_COMPOSER("답장 흐름 확인"));
+    await sleep(100);
+    await run(`document.querySelector(".send-main").click()`);
+    await sleep(600);
+    const replied = await run(`({ chip: document.querySelector(".composer-reply") !== null, quote: document.querySelector(".reply-quote-text")?.textContent ?? null, mine: [...document.querySelectorAll(".bubble--user")].some((n) => n.textContent.includes("답장 흐름 확인")) })`);
+    expect("reply sent: the chip gone, the quote above the sent bubble", !replied.chip && replied.mine && replied.quote === chip.chip, replied);
+
     // 6. The tool history sheet (room/ToolHistorySheet.tsx).
     await reset();
     await go("/room/s-release?demo=1");

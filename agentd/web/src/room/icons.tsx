@@ -255,6 +255,15 @@ export function ArrowTurnDownRight({ size = 11, class: className }: IconProps): 
   );
 }
 
+/** SF Symbol `arrowshape.turn.up.left`: Reply. */
+export function ArrowshapeTurnUpLeft({ size = 11, class: className }: IconProps): JSX.Element {
+  return (
+    <svg {...svgProps("arrowshape.turn.up.left", size, className)} viewBox="0 0 12 12">
+      <path d="M5 2.6 1.9 5.4 5 8.2V6.6c2.4 0 4 .6 5.1 2.6-.3-2.8-1.9-4.6-5.1-4.8V2.6Z" fill="none" stroke="currentColor" stroke-width={1.2} stroke-linejoin="round" />
+    </svg>
+  );
+}
+
 export function PlayFill({ size = 10, class: className }: IconProps): JSX.Element {
   return (
     <svg {...svgProps("play.fill", size, className)} viewBox="0 0 12 12">

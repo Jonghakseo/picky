@@ -762,6 +762,7 @@ it("sends a scheduled message that falls due after the user stopped the Pickle, 
 it("leaves a scheduled message on Pi's path, as before, when delivering it as the user's input fails", async () => {
   const delay = await delayedActionStandIn();
   const f = await stoppedPickle(delay.extension);
+  const delivery = vi.spyOn(f.currentSession(), "sendUserMessage");
   const steer = vi.spyOn(f.supervisor, "steer").mockRejectedValueOnce(new Error("input refused"));
   const unhandled: unknown[] = [];
   const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
@@ -770,7 +771,10 @@ it("leaves a scheduled message on Pi's path, as before, when delivering it as th
   const requestsBefore = f.requests.length;
   await f.supervisor.scheduleMessage("session-sdk", "Continue the scheduled work", 1_000);
   await vi.waitFor(() => expect(steer).toHaveBeenCalledWith("session-sdk", "Continue the scheduled work"), { timeout: 5_000 });
-  await projectedSchedule(f.supervisor, []);
+  // Store removal can precede Pi's fallback. Wait for the actual delivery and any turn it started.
+  expect(delivery).toHaveBeenCalledTimes(1);
+  await delivery.mock.results[0]!.value;
+  await f.currentSession().waitForIdle();
   await f.drainEvents();
   // Pi's path meets the admission the stop closed, exactly as it did before the claim existed.
   expect(f.requests).toHaveLength(requestsBefore);

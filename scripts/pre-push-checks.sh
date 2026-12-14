@@ -181,6 +181,7 @@ WEB_CHECK_PATHS=(
   agentd/src/remote/
   agentd/src/domain/
   'agentd/src/protocol*.ts'
+  agentd/src/features/
   agentd/src/gateway/
   agentd/src/host/remote-access/
   agentd/src/platform/cloudflared.ts

@@ -30,7 +30,7 @@ import { extname, dirname, join, normalize, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
-import { CHROME, stopChrome } from "./check-chrome.mjs";
+import { CHROME, devToolsSender, stopChrome } from "./check-chrome.mjs";
 
 const webDir = dirname(dirname(fileURLToPath(import.meta.url)));
 // Pre-push owns its shared demo. Standalone runs own a private directory.
@@ -261,21 +261,7 @@ async function openTab(port) {
   const target = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json());
   const socket = new WebSocket(target.webSocketDebuggerUrl, { perMessageDeflate: false });
   await new Promise((done, fail) => socket.once("open", done).once("error", fail));
-  let next = 1;
-  const pending = new Map();
-  socket.on("message", (data) => {
-    const message = JSON.parse(data.toString());
-    const entry = pending.get(message.id);
-    if (!entry) return;
-    pending.delete(message.id);
-    message.error ? entry.fail(new Error(message.error.message)) : entry.done(message.result);
-  });
-  const send = (method, params = {}) =>
-    new Promise((done, fail) => {
-      const id = next++;
-      pending.set(id, { done, fail });
-      socket.send(JSON.stringify({ id, method, params }));
-    });
+  const send = devToolsSender(socket);
   return { send, close: () => socket.close() };
 }
 

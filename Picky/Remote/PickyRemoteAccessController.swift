@@ -1041,14 +1041,14 @@ final class PickyRemoteAccessController: ObservableObject {
 
     // MARK: - Tailscale
 
-    // Discard a slow status read that started before a newer refresh after Serve was turned off.
-    private var tailscaleRefreshID = UUID()
+    // Only a Serve mutation invalidates in-flight reads. Concurrent reads (e.g. launch and
+    // opening settings) must each have a result available when their caller resumes.
+    private var tailscaleServeRevision = UUID()
 
     /// Looks for the CLI again before asking it anything, so a Tailscale
     /// installed after launch shows up here without restarting Picky.
     func refreshTailscaleStatus() async {
-        let id = UUID()
-        tailscaleRefreshID = id
+        let revision = tailscaleServeRevision
         guard tailscale.isInstalled else {
             tailscaleStatus = nil
             tailscaleError = nil
@@ -1057,11 +1057,11 @@ final class PickyRemoteAccessController: ObservableObject {
         }
         do {
             let status = try await tailscale.status()
-            guard tailscaleRefreshID == id else { return }
+            guard tailscaleServeRevision == revision else { return }
             tailscaleStatus = status
             tailscaleError = nil
         } catch {
-            guard tailscaleRefreshID == id else { return }
+            guard tailscaleServeRevision == revision else { return }
             tailscaleStatus = nil
             tailscaleError = error.localizedDescription
         }
@@ -1112,6 +1112,7 @@ final class PickyRemoteAccessController: ObservableObject {
             self.isTailscaleBusy = true
             defer { self.isTailscaleBusy = false }
             try? await tailscale.stopServe()
+            self.tailscaleServeRevision = UUID()
             await self.refreshTailscaleStatus()
         }
     }
@@ -1131,6 +1132,7 @@ final class PickyRemoteAccessController: ObservableObject {
         } catch {
             tailscaleError = error.localizedDescription
         }
+        tailscaleServeRevision = UUID()
         await refreshTailscaleStatus()
     }
 

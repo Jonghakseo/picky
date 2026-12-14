@@ -83352,6 +83352,102 @@
           }
         }
       }
+    },
+    "settings.remote.status.unreachable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got a temporary address, but it doesn't reach Picky. Get a new address below."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "임시 주소는 받았지만 이 주소로는 Picky에 닿지 않아요. 아래에서 새 주소를 받아 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.cloudflare.quick.unreachable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloudflare answers this address with something other than Picky. Picky checks again once you get a new address."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 주소로 열면 Cloudflare가 Picky 대신 다른 응답을 보내요. 새 주소를 받으면 다시 확인해요."
+          }
+        }
+      }
+    },
+    "settings.remote.cloudflare.quick.unreachable.answer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloudflare's answer: HTTP %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloudflare 응답: HTTP %@"
+          }
+        }
+      }
+    },
+    "settings.remote.cloudflare.quick.newAddress": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get a new address"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 주소 받기"
+          }
+        }
+      }
+    },
+    "settings.remote.pair.disabledUnreachable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The temporary address doesn't reach Picky, so you can't connect a device right now. Get a new address above."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "임시 주소가 Picky에 닿지 않아 지금은 기기를 연결할 수 없어요. 위에서 새 주소를 받아 주세요."
+          }
+        }
+      }
+    },
+    "settings.remote.pair.unreachable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This temporary address doesn't reach Picky, so your phone would show an error page. Close this and get a new address on the Remote access page."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 임시 주소로는 Picky에 닿지 않아 폰에서 열면 오류 화면이 보여요. 이 창을 닫고 원격 접속 화면에서 새 주소를 받아 주세요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

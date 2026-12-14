@@ -17,6 +17,7 @@ import { GATEWAY_LOOPBACK_HOST, type GatewayConfig } from "./config.js";
 import { GatewayCore, type GatewayCoreOptions } from "./core.js";
 import { CLOSE_REMOTE_LOCKED } from "./remote-lock.js";
 import { requestIngress } from "./ingress.js";
+import { REACHABILITY_PATH, sendReachability } from "./reachability.js";
 import { HUB_PROTOCOL_VERSION } from "../remote/hub-protocol.js";
 import { checkSameOrigin, deviceTokenOf, isLoopbackPeer, requestFacts } from "./http/request-context.js";
 import { remoteError, sendError } from "./http/responses.js";
@@ -133,6 +134,11 @@ export class GatewayServer {
       if (!this.options.config.webEnabled) {
         // Only a messenger is on: there is no web app, no pairing, and no API to reach.
         sendError(response, remoteError("notFound", "Unknown endpoint."));
+        return;
+      }
+      if (facts.method === "GET" && facts.path === REACHABILITY_PATH) {
+        // Before `/api`'s lockout and lock: the app checks its own address from the Mac's public IP (`reachability.ts`).
+        sendReachability(response, facts.url);
         return;
       }
       if (facts.path.startsWith("/api/")) {

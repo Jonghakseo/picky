@@ -36,6 +36,22 @@ describe("client IP", () => {
     expect(clientIpOf(viaCloudflare, "cloudflare")).toBe("203.0.113.7");
     expect(clientIpOf(viaCloudflare, undefined)).toBe("203.0.113.7");
   });
+
+  it("ignores CF-Connecting-IP on a request a Serve left behind forwarded, even with the Cloudflare entrance chosen", () => {
+    // Serve replaces X-Forwarded-For with the tailnet device; the device wrote the Cloudflare headers itself.
+    const throughServe = request({ "cf-connecting-ip": "203.0.113.99", "cf-ray": "forged", "x-forwarded-for": "100.101.4.22" });
+    expect(clientIpOf(throughServe, "cloudflare")).toBe("100.101.4.22");
+    expect(clientIpOf(throughServe, undefined)).toBe("100.101.4.22");
+    expect(clientIpOf(request({ "cf-connecting-ip": "203.0.113.99", "x-forwarded-for": "fd7a:115c:a1e0::5" }), "cloudflare")).toBe("fd7a:115c:a1e0::5");
+  });
+
+  it("still believes CF-Connecting-IP for a phone that put a tailnet address in its own X-Forwarded-For", () => {
+    // Cloudflare appends the address that reached its edge, so the client's entry is never the last one.
+    const phone = request({ "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "100.101.4.22, 203.0.113.7" });
+    expect(clientIpOf(phone, "cloudflare")).toBe("203.0.113.7");
+    // A phone on a carrier's own 100.64/10 network reaches Cloudflare from the carrier's public address.
+    expect(clientIpOf(request({ "cf-connecting-ip": "198.51.100.20", "x-forwarded-for": "198.51.100.20" }), "cloudflare")).toBe("198.51.100.20");
+  });
 });
 
 describe("request scheme", () => {

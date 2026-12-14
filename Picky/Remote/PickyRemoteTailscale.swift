@@ -5,7 +5,10 @@
 //  Thin wrapper over the Tailscale CLI. Picky never configures the user's
 //  tailnet on its own: it reads status so the settings page can show what is
 //  already set up, and runs `tailscale serve` only when the user presses a
-//  button.
+//  button. The one thing it undoes by itself is its own Serve: when the
+//  entrance moves away from Tailscale, a Serve on 443 that leads only to
+//  Picky's gateway port is turned off (`stopServeIfOnlyServing`), so the
+//  tailnet no longer reaches a gateway that now trusts Cloudflare's headers.
 //
 
 import AppKit
@@ -98,6 +101,38 @@ enum PickyTailscaleParser {
             }
         }
         return (false, nil)
+    }
+
+    /// Every `Proxy` target of the Serve handlers on port 443 (`Web` keys `<host>:443`). Empty when nothing web-like is
+    /// served there (a raw TCP forward on 443 has no handlers).
+    static func proxyTargetsOn443(fromServeStatusJSON data: Data) -> [String] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let web = root["Web"] as? [String: Any]
+        else { return [] }
+        var targets: [String] = []
+        for (hostPort, value) in web where hostPort.hasSuffix(":443") {
+            guard let handlers = (value as? [String: Any])?["Handlers"] as? [String: Any] else { continue }
+            for (_, handler) in handlers {
+                // A handler serving files or text instead of proxying is someone else's: keep it as a non-Picky target.
+                targets.append(((handler as? [String: Any])?["Proxy"] as? String) ?? "")
+            }
+        }
+        return targets
+    }
+
+    /// Whether 443 serves Picky's gateway and nothing else: every handler proxies to a loopback address on one of
+    /// `ports`. Then turning 443 off removes only what Picky set up; anything else on it stays the user's.
+    static func servesOnlyGateway(fromServeStatusJSON data: Data, ports: Set<Int>) -> Bool {
+        let targets = proxyTargetsOn443(fromServeStatusJSON: data)
+        guard !targets.isEmpty else { return false }
+        return targets.allSatisfy { target in
+            guard let components = URLComponents(string: target),
+                  let host = components.host?.lowercased(),
+                  ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host),
+                  let port = components.port
+            else { return false }
+            return ports.contains(port)
+        }
     }
 
     /// Tailscale prints actionable advice on stderr (most often a link to enable
@@ -232,6 +267,15 @@ struct PickyTailscaleService {
 
     func stopServe() async throws {
         _ = try await run(["serve", "--https=443", "off"])
+    }
+
+    /// Turns 443 off only when it serves Picky's gateway on one of `ports` and nothing else. Returns whether it did.
+    @discardableResult
+    func stopServeIfOnlyServing(ports: Set<Int>) async throws -> Bool {
+        let status = try await run(["serve", "status", "--json"])
+        guard PickyTailscaleParser.servesOnlyGateway(fromServeStatusJSON: status.stdout, ports: ports) else { return false }
+        try await stopServe()
+        return true
     }
 
     private struct Output {

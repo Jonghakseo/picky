@@ -22,7 +22,8 @@ struct PickyHubRemoteDevicesSection: View {
             isHubConnected: controller.isHubConnected,
             isLocked: lockState.isLocked,
             entrance: controller.settings.entrance,
-            publicURL: controller.publicURL
+            publicURL: controller.publicURL,
+            isEntranceUnreachable: controller.isQuickTunnelUnreachable
         )
     }
 

@@ -144,6 +144,8 @@ final class PickyRemoteAccessController: ObservableObject {
     /// The temporary address differs from the one phones last paired through.
     /// Cleared by the next successful pairing or when the user dismisses it.
     @Published private(set) var quickTunnelAddressChanged = false
+    /// Whether the temporary address really reaches the gateway (`PickyEntranceReachability`), for the address it names.
+    @Published private(set) var quickTunnelReachability: PickyEntranceReachability = .unchecked
     /// "Open in browser" is waiting for the gateway's one-time link.
     @Published private(set) var isOpeningBrowser = false
     /// The Telegram channel as the gateway last reported it; nil while no gateway is connected.
@@ -176,6 +178,13 @@ final class PickyRemoteAccessController: ObservableObject {
     private let tailscale: PickyTailscaleService
     private let quickTunnel: any PickyQuickTunnelControlling
     private let quickTunnelAddressMemory: PickyQuickTunnelAddressMemory
+    /// Nil: never checks (tests that do not drive it). The app passes `.live`.
+    private let reachabilityCheck: PickyEntranceReachabilityCheck?
+    /// The address the reachability result (or the check under way) is for.
+    private var reachabilityAddress: String?
+    private var reachabilityTask: Task<Void, Never>?
+    /// The last `releaseTailscaleServe`, for tests to wait on.
+    private(set) var tailscaleServeRelease: Task<Void, Never>?
     private let appSupportRoot: URL
     private let appVersion: String
     private let tokenFactory: () -> String
@@ -235,6 +244,7 @@ final class PickyRemoteAccessController: ObservableObject {
         tailscale: PickyTailscaleService = PickyTailscaleService(),
         quickTunnel: (any PickyQuickTunnelControlling)? = nil,
         quickTunnelAddressMemory: PickyQuickTunnelAddressMemory = .userDefaults,
+        reachabilityCheck: PickyEntranceReachabilityCheck? = nil,
         appSupportRoot: URL = PickyAppSupport.defaultRoot(),
         appVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown",
         macName: String = PickyRemoteAccessController.localMacName(),
@@ -261,6 +271,7 @@ final class PickyRemoteAccessController: ObservableObject {
         self.tailscale = tailscale
         self.quickTunnel = quickTunnel ?? PickyCloudflareQuickTunnel(appSupportRoot: appSupportRoot)
         self.quickTunnelAddressMemory = quickTunnelAddressMemory
+        self.reachabilityCheck = reachabilityCheck
         self.appSupportRoot = appSupportRoot
         self.appVersion = appVersion
         self.macName = macName
@@ -299,6 +310,11 @@ final class PickyRemoteAccessController: ObservableObject {
         settings.usesQuickTunnel && (quickTunnelState == .starting || quickTunnelState == .stopped)
     }
 
+    /// The temporary address came up, but Cloudflare answers it with something other than Picky.
+    var isQuickTunnelUnreachable: Bool {
+        settings.usesQuickTunnel && quickTunnelState.url != nil && quickTunnelReachability.isUnreachable
+    }
+
     /// Only worth saying while some phone still holds the old address.
     var showsQuickTunnelAddressChange: Bool {
         settings.usesQuickTunnel && quickTunnelAddressChanged && !devices.isEmpty
@@ -335,6 +351,9 @@ final class PickyRemoteAccessController: ObservableObject {
         let previous = settings
         settings = updated
         defer { reconcileQuickTunnel() }
+        if previous.entrance == .tailscale, updated.entrance != .tailscale {
+            releaseTailscaleServe(ports: [previous.port, updated.port])
+        }
         // The switch turned on by any way (the row's own switch included) answers a pending `picky telegram-connect`
         // that only asked to turn it on. A request that brings another bot stays: the switch says nothing about the bot.
         // Its token (there was none saved, or it was the same one) is what that request came to save.
@@ -389,12 +408,13 @@ final class PickyRemoteAccessController: ObservableObject {
         gateway.stopAndWaitForExit()
     }
 
-    /// "Check again" after installing `cloudflared`, or "try again" after a
-    /// failure the backoff has not retried yet.
+    /// "Check again" after installing `cloudflared`, "try again" after a
+    /// failure the backoff has not retried yet, or after the address turned out
+    /// not to reach Picky. Only ever from the user: Cloudflare refuses Quick
+    /// Tunnels asked for too often, so a failed check never restarts on its own.
     func restartQuickTunnel() {
         guard settings.usesQuickTunnel else { return }
-        quickTunnel.stop()
-        quickTunnel.start(port: settings.port)
+        quickTunnel.restart(port: settings.port)
     }
 
     func dismissQuickTunnelAddressChange() {
@@ -410,6 +430,33 @@ final class PickyRemoteAccessController: ObservableObject {
         } else if quickTunnel.state != .stopped {
             quickTunnel.stop()
         }
+        reconcileReachability()
+    }
+
+    /// Checks a temporary address once it is up and the gateway behind it runs, once per address. A gateway that stops
+    /// mid-check leaves the address unchecked, to be checked when it runs again; a finished result stays with its address.
+    private func reconcileReachability() {
+        guard let reachabilityCheck else { return }
+        guard settings.usesQuickTunnel, let url = quickTunnelState.url, isRunning else {
+            let unfinished = reachabilityTask != nil
+            reachabilityTask?.cancel()
+            reachabilityTask = nil
+            if unfinished || quickTunnelState.url != reachabilityAddress || !settings.usesQuickTunnel {
+                reachabilityAddress = nil
+                quickTunnelReachability = .unchecked
+            }
+            return
+        }
+        guard reachabilityAddress != url else { return }
+        reachabilityTask?.cancel()
+        reachabilityAddress = url
+        quickTunnelReachability = .unchecked
+        reachabilityTask = Task { @MainActor [weak self] in
+            let result = await reachabilityCheck.run(address: url)
+            guard !Task.isCancelled, let self, self.reachabilityAddress == url else { return }
+            self.reachabilityTask = nil
+            self.quickTunnelReachability = result
+        }
     }
 
     private func handleQuickTunnelState(_ state: PickyQuickTunnelState) {
@@ -419,6 +466,7 @@ final class PickyRemoteAccessController: ObservableObject {
             if let previous, previous != url { quickTunnelAddressChanged = true }
             quickTunnelAddressMemory.save(url)
         }
+        reconcileReachability()
         sendConfig()
     }
 
@@ -453,6 +501,7 @@ final class PickyRemoteAccessController: ObservableObject {
             guard let self else { return }
             gatewayState = state
             updateKeepAwake()
+            reconcileReachability()
             if case .running(let port) = state, let token = gateway.hubToken ?? hubToken {
                 transport.connect(url: URL(string: "ws://127.0.0.1:\(port)/hub")!, token: token)
             }
@@ -491,6 +540,8 @@ final class PickyRemoteAccessController: ObservableObject {
             .store(in: &cancellables)
         if settings.needsGateway { startGateway() }
         reconcileQuickTunnel()
+        // A switch made before Picky turned its Serve off on its own (or while it could not) may have left one behind.
+        if settings.enabled, settings.entrance == .cloudflare { releaseTailscaleServe(ports: [settings.port]) }
     }
 
     /// The Host came back (or changed): when this launch fell back from a background Host to its own child Host, or the other
@@ -1023,6 +1074,19 @@ final class PickyRemoteAccessController: ObservableObject {
     func openTailscaleApp() {
         guard let url = tailscale.appURL else { return }
         openURL(url)
+    }
+
+    /// The phones no longer come through Tailscale: a Serve left pointing at the gateway would still let any device in the
+    /// tailnet in, past an entrance that now believes Cloudflare's `CF-Connecting-IP`, which such a device can write itself.
+    /// Only a Serve that leads to the gateway and nothing else is turned off (`stopServeIfOnlyServing`); Tailscale being
+    /// off, signed out, or failing never holds up the switch. Switching back to Tailscale shows "Turn Serve on" again.
+    private func releaseTailscaleServe(ports: Set<Int>) {
+        guard tailscale.isInstalled else { return }
+        let tailscale = tailscale
+        tailscaleServeRelease = Task { @MainActor [weak self] in
+            _ = try? await tailscale.stopServeIfOnlyServing(ports: ports)
+            self?.tailscaleServeRelease = nil
+        }
     }
 
     /// Runs `tailscale serve` only from a button press, never implicitly.

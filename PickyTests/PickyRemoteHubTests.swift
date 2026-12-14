@@ -142,12 +142,18 @@ private final class FakeQuickTunnel: PickyQuickTunnelControlling {
     private(set) var state: PickyQuickTunnelState = .stopped
     var onStateChange: ((PickyQuickTunnelState) -> Void)?
     private(set) var startPorts: [Int] = []
+    private(set) var restartPorts: [Int] = []
     private(set) var stopCount = 0
     private(set) var waitedStopCount = 0
 
     func start(port: Int) {
         startPorts.append(port)
         if state == .stopped { transition(to: .starting) }
+    }
+
+    func restart(port: Int) {
+        restartPorts.append(port)
+        transition(to: .starting)
     }
 
     func stop() {
@@ -447,11 +453,15 @@ struct PickyRemoteAccessControllerTests {
         settings: PickyRemoteAccessSettings = PickyRemoteAccessSettings(enabled: true, entrance: .cloudflare, cloudflareURL: "https://picky.example.com"),
         mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName,
         tailscale: PickyTailscaleService = PickyTailscaleService(executableURL: nil),
+        reachabilityCheck: PickyEntranceReachabilityCheck? = nil,
         timeouts: PickyRemoteMessengerControlTimeouts = PickyRemoteMessengerControlTimeouts(
             confirmation: .seconds(5), channel: .seconds(5), ownerLink: .seconds(5), settings: .seconds(5), poll: .milliseconds(10)
         )
     ) -> PickyRemoteAccessController {
-        let controller = makeController(harness, settings: settings, mainAgentDisplayName: mainAgentDisplayName, tailscale: tailscale, timeouts: timeouts)
+        let controller = makeController(
+            harness, settings: settings, mainAgentDisplayName: mainAgentDisplayName, tailscale: tailscale,
+            reachabilityCheck: reachabilityCheck, timeouts: timeouts
+        )
         harness.controller = controller
         return controller
     }
@@ -461,6 +471,7 @@ struct PickyRemoteAccessControllerTests {
         settings: PickyRemoteAccessSettings,
         mainAgentDisplayName: String,
         tailscale: PickyTailscaleService,
+        reachabilityCheck: PickyEntranceReachabilityCheck?,
         timeouts: PickyRemoteMessengerControlTimeouts
     ) -> PickyRemoteAccessController {
         PickyRemoteAccessController(
@@ -481,6 +492,7 @@ struct PickyRemoteAccessControllerTests {
                 load: { harness.rememberedQuickTunnelURL },
                 save: { harness.rememberedQuickTunnelURL = $0 }
             ),
+            reachabilityCheck: reachabilityCheck,
             appSupportRoot: URL(fileURLWithPath: NSTemporaryDirectory()),
             appVersion: "1.2.3",
             macName: "Test Mac",
@@ -1756,6 +1768,176 @@ struct PickyRemoteAccessControllerTests {
         #expect(!controller.showsQuickTunnelAddressChange)
     }
 
+    // MARK: Reachability of the temporary address
+
+    /// Answers like the address would: Picky's gateway repeats the nonce, a misrouted address gets Cloudflare's 404.
+    private final class FakeAddresses: @unchecked Sendable {
+        private let lock = NSLock()
+        private var fetched: [URL] = []
+        var urls: [URL] { lock.withLock { fetched } }
+
+        func check(answer: @escaping @Sendable (URL) throws -> PickyReachabilityResponse) -> PickyEntranceReachabilityCheck {
+            PickyEntranceReachabilityCheck(
+                fetch: { [self] url in
+                    lock.withLock { fetched.append(url) }
+                    return try answer(url)
+                },
+                sleep: { _ in await Task.yield() }
+            )
+        }
+
+        static func picky(_ url: URL) -> PickyReachabilityResponse {
+            let nonce = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "nonce" }?.value ?? ""
+            return PickyReachabilityResponse(
+                status: 200, headers: ["cf-ray": "a-ICN", "content-type": "application/json"],
+                body: Data(#"{"picky":"gateway","nonce":"\#(nonce)"}"#.utf8)
+            )
+        }
+
+        static let cloudflare404 = PickyReachabilityResponse(status: 404, headers: ["cf-ray": "b-ICN", "server": "cloudflare"], body: Data())
+    }
+
+    private func waitForReachability(_ controller: PickyRemoteAccessController) async {
+        for _ in 0..<500 where controller.quickTunnelReachability == .unchecked { await Task.yield() }
+    }
+
+    private func pairing(_ controller: PickyRemoteAccessController) -> PickyHubRemotePairingAvailability {
+        PickyHubRemotePairingAvailability.resolve(
+            isRunning: controller.isRunning, isHubConnected: controller.isHubConnected, entrance: controller.settings.entrance,
+            publicURL: controller.publicURL, isEntranceUnreachable: controller.isQuickTunnelUnreachable
+        )
+    }
+
+    private func status(_ controller: PickyRemoteAccessController) -> PickyHubRemoteAccessStatus {
+        PickyHubRemoteAccessStatus.resolve(
+            isEnabled: true, gatewayState: controller.gatewayState, entranceURL: controller.entranceURL,
+            isEntranceAddressPending: controller.isEntranceAddressPending, isEntranceUnreachable: controller.isQuickTunnelUnreachable
+        )
+    }
+
+    @Test func aTemporaryAddressThatDoesNotReachPickyIsNotOfferedAndANewOneIsOnlyAskedForByTheUser() async {
+        let harness = Harness()
+        let addresses = FakeAddresses()
+        let controller = make(harness, settings: Self.temporary, reachabilityCheck: addresses.check { url in
+            url.host == "misrouted-words.trycloudflare.com" ? FakeAddresses.cloudflare404 : FakeAddresses.picky(url)
+        })
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        harness.quickTunnel.transition(to: .running(url: "https://misrouted-words.trycloudflare.com"))
+        // Until the check answers, the address is shown and offered as before.
+        #expect(pairing(controller) == .available)
+
+        await waitForReachability(controller)
+        #expect(controller.quickTunnelReachability == .unreachable(status: 404))
+        #expect(addresses.urls.allSatisfy { $0.path == "/api/reachability" && $0.host == "misrouted-words.trycloudflare.com" })
+        #expect(status(controller) == .unreachable)
+        #expect(pairing(controller) == .entranceUnreachable)
+        // Cloudflare refuses Quick Tunnels asked for too often: a failed check never restarts the tunnel by itself.
+        #expect(harness.quickTunnel.restartPorts.isEmpty)
+        #expect(harness.quickTunnel.stopCount == 0)
+
+        controller.restartQuickTunnel()
+        #expect(harness.quickTunnel.restartPorts == [17640])
+        #expect(!controller.isQuickTunnelUnreachable)
+        harness.quickTunnel.transition(to: .running(url: "https://fresh-words.trycloudflare.com"))
+        await waitForReachability(controller)
+        #expect(controller.quickTunnelReachability == .reachable)
+        #expect(status(controller) == .running(address: "https://fresh-words.trycloudflare.com"))
+        #expect(pairing(controller) == .available)
+    }
+
+    @Test func anAddressTheMacCouldNotCheckStaysConnectedAndIsNotLookedUpAgain() async {
+        let harness = Harness()
+        let addresses = FakeAddresses()
+        let controller = make(harness, settings: Self.temporary, reachabilityCheck: addresses.check { _ in
+            throw URLError(.cannotFindHost)
+        })
+        harness.gateway.transition(to: .running(port: 17640))
+        harness.transport.simulateConnected()
+        harness.quickTunnel.transition(to: .running(url: "https://new-words.trycloudflare.com"))
+        await waitForReachability(controller)
+        #expect(controller.quickTunnelReachability == .unknown)
+        // One lookup only: asking again would renew macOS's cached "no such name" for this Mac's browser too.
+        #expect(addresses.urls.count == 1)
+        #expect(!controller.isQuickTunnelUnreachable)
+        #expect(status(controller) == .running(address: "https://new-words.trycloudflare.com"))
+        #expect(pairing(controller) == .available)
+    }
+
+    @Test func theAddressIsCheckedOnlyOnceTheGatewayBehindItRuns() async {
+        let harness = Harness()
+        let addresses = FakeAddresses()
+        let controller = make(harness, settings: Self.temporary, reachabilityCheck: addresses.check { FakeAddresses.picky($0) })
+        harness.quickTunnel.transition(to: .running(url: "https://calm-river.trycloudflare.com"))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(addresses.urls.isEmpty)
+        #expect(controller.quickTunnelReachability == .unchecked)
+
+        harness.gateway.transition(to: .running(port: 17640))
+        await waitForReachability(controller)
+        #expect(controller.quickTunnelReachability == .reachable)
+        // A gateway restart keeps the address and its result; nothing is asked again.
+        harness.gateway.transition(to: .starting)
+        harness.gateway.transition(to: .running(port: 17640))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(addresses.urls.count == 1)
+        #expect(controller.quickTunnelReachability == .reachable)
+    }
+
+    // MARK: Tailscale Serve after leaving the Tailscale entrance
+
+    /// A fake CLI: `serve status --json` prints `status.json`, every call is logged to `calls`.
+    private func fakeTailscale(serveStatus: String) throws -> (cli: URL, calls: URL, root: URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PickyTailscaleServe-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try serveStatus.write(to: root.appendingPathComponent("status.json"), atomically: true, encoding: .utf8)
+        let script = root.appendingPathComponent("tailscale")
+        try """
+        #!/bin/sh
+        echo "$*" >> '\(root.path)/calls'
+        if [ "$1" = "status" ]; then echo '{"BackendState":"Running","Self":{"DNSName":"mac.tailnet-1234.ts.net."}}'; exit 0; fi
+        if [ "$1" = "serve" ] && [ "$2" = "status" ]; then cat '\(root.path)/status.json'; exit 0; fi
+        exit 0
+        """.write(to: script, atomically: true, encoding: .utf8)
+        chmod(script.path, 0o755)
+        return (script, root.appendingPathComponent("calls"), root)
+    }
+
+    private func calls(_ url: URL) -> [String] {
+        ((try? String(contentsOf: url, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+
+    @Test func leavingTheTailscaleEntranceTurnsOffAServeThatLeadsOnlyToPicky() async throws {
+        let fake = try fakeTailscale(serveStatus: #"{"TCP":{"443":{"HTTPS":true}},"Web":{"mac.tailnet-1234.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"}}}}}"#)
+        defer { try? FileManager.default.removeItem(at: fake.root) }
+        let controller = make(Harness(), settings: PickyRemoteAccessSettings(enabled: true, entrance: .tailscale), tailscale: PickyTailscaleService(executableURL: fake.cli))
+        await controller.tailscaleServeRelease?.value
+        #expect(!calls(fake.calls).contains("serve --https=443 off"))
+
+        controller.apply(settings: Self.temporary)
+        await controller.tailscaleServeRelease?.value
+        #expect(calls(fake.calls).contains("serve --https=443 off"))
+        #expect(controller.settings.entrance == .cloudflare)
+    }
+
+    @Test func aServeThatAlsoLeadsSomewhereElseIsLeftAlone() async throws {
+        let fake = try fakeTailscale(serveStatus: #"{"Web":{"mac.tailnet-1234.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"},"/grafana":{"Proxy":"http://127.0.0.1:3000"}}}}}"#)
+        defer { try? FileManager.default.removeItem(at: fake.root) }
+        let controller = make(Harness(), settings: PickyRemoteAccessSettings(enabled: true, entrance: .tailscale), tailscale: PickyTailscaleService(executableURL: fake.cli))
+        controller.apply(settings: PickyRemoteAccessSettings(enabled: true, entrance: .localOnly))
+        await controller.tailscaleServeRelease?.value
+        #expect(calls(fake.calls).contains("serve status --json"))
+        #expect(!calls(fake.calls).contains("serve --https=443 off"))
+    }
+
+    @Test func aServeLeftBehindByAnEarlierSwitchIsTurnedOffWhenPickyStartsWithCloudflare() async throws {
+        let fake = try fakeTailscale(serveStatus: #"{"Web":{"mac.tailnet-1234.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"}}}}}"#)
+        defer { try? FileManager.default.removeItem(at: fake.root) }
+        let controller = make(Harness(), settings: Self.temporary, tailscale: PickyTailscaleService(executableURL: fake.cli))
+        await controller.tailscaleServeRelease?.value
+        #expect(calls(fake.calls).contains("serve --https=443 off"))
+    }
+
     @Test func theLocalOnlyEntranceHasNoPublicURLButStillHasAnAddressToOpen() {
         let harness = Harness()
         let controller = make(harness, settings: PickyRemoteAccessSettings(enabled: false, entrance: .localOnly, port: 17641))
@@ -2006,6 +2188,29 @@ struct PickyHostRemoteAccessControllerTests {
         try FileManager.default.removeItem(at: fixture.files.restartRequestURL)
         controller.restartQuickTunnel()
         #expect(FileManager.default.fileExists(atPath: fixture.files.restartRequestURL.path))
+    }
+
+    /// "Get a new address" while the Host's tunnel runs: the Host hears it through its own request file (the plain
+    /// restart request only restarts a failed tunnel), and the address it replaces is not shown again meanwhile.
+    @Test func aNewTemporaryAddressIsAskedOfTheHostWhileItsTunnelRuns() throws {
+        let fixture = try Fixture()
+        try fixture.writeState(gateway: #"{"state":"running","port":18126}"#, quickTunnel: #"{"state":"running","url":"https://misrouted-words.trycloudflare.com"}"#)
+        let monitor = PickyHostRemoteAccessMonitor(files: fixture.files)
+        let controller = make(fixture, transport: FakeHubTransport(), monitor: monitor, port: 18126)
+        #expect(controller.quickTunnelState == .running(url: "https://misrouted-words.trycloudflare.com"))
+        #expect(!FileManager.default.fileExists(atPath: fixture.files.quickTunnelRestartRequestURL.path))
+
+        controller.restartQuickTunnel()
+        #expect(FileManager.default.fileExists(atPath: fixture.files.quickTunnelRestartRequestURL.path))
+        #expect(controller.quickTunnelState == .starting)
+        #expect(controller.publicURL == nil)
+        // The Host has not read the request yet: its file still names the old address.
+        monitor.refresh()
+        #expect(controller.quickTunnelState == .starting)
+
+        try fixture.writeState(gateway: #"{"state":"running","port":18126}"#, quickTunnel: #"{"state":"running","url":"https://fresh-words.trycloudflare.com"}"#)
+        monitor.refresh()
+        #expect(controller.quickTunnelState == .running(url: "https://fresh-words.trycloudflare.com"))
     }
 
     /// The app and a background Host never both run a gateway: the side follows the launch's Host lifetime at every

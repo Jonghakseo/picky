@@ -40,8 +40,19 @@ protocol PickyQuickTunnelControlling: AnyObject {
     var onStateChange: ((PickyQuickTunnelState) -> Void)? { get set }
     /// Idempotent for the same port: a running tunnel keeps its address.
     func start(port: Int)
+    /// A new run now, even while one runs: the user's "try again" after a
+    /// failure, or after the address turned out not to reach Picky. A new run
+    /// brings a new address.
+    func restart(port: Int)
     func stop()
     func stopAndWaitForExit()
+}
+
+extension PickyQuickTunnelControlling {
+    func restart(port: Int) {
+        stop()
+        start(port: port)
+    }
 }
 
 enum PickyCloudflaredCLI {

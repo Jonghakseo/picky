@@ -10,6 +10,9 @@
  * - `host-remote-access.json` (`HostRemoteAccessState`): what the Host runs right now. The Host writes it on every
  *   change and removes it when it stops; the app reads it for the settings page, the gateway for the public address.
  * - `restart-request`: the app touches it for "try again"; the Host starts a failed gateway or tunnel again.
+ * - `quick-tunnel-restart-request`: the app touches it when the temporary address does not reach Picky ("try again" on
+ *   that line); the Host starts `cloudflared` again even while it runs, which brings a new address. A Host from before
+ *   this file ignores it.
  *
  * The settings themselves stay the app's: the Host only reads `remoteAccess` in `Settings/settings.json`.
  */
@@ -18,6 +21,7 @@ import { join } from "node:path";
 export const HOST_REMOTE_ACCESS_STATE_FILE = "host-remote-access.json";
 export const HOST_REMOTE_HUB_TOKEN_FILE = "hub-token";
 export const HOST_REMOTE_RESTART_REQUEST_FILE = "restart-request";
+export const HOST_REMOTE_QUICK_TUNNEL_RESTART_REQUEST_FILE = "quick-tunnel-restart-request";
 
 /**
  * The gateway as the Host runs it. `portInUse` is retried with the backoff and then once a minute, never given up (another
@@ -65,6 +69,10 @@ export function hostRemoteHubTokenPath(appSupportDir: string): string {
 
 export function hostRemoteRestartRequestPath(appSupportDir: string): string {
   return join(remoteDataDir(appSupportDir), HOST_REMOTE_RESTART_REQUEST_FILE);
+}
+
+export function hostRemoteQuickTunnelRestartRequestPath(appSupportDir: string): string {
+  return join(remoteDataDir(appSupportDir), HOST_REMOTE_QUICK_TUNNEL_RESTART_REQUEST_FILE);
 }
 
 /** A file written by a Host whose pid is gone, or not one this build understands, reads as undefined. */

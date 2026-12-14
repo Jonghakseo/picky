@@ -28,6 +28,10 @@ enum PickyHubRemoteAccessStatus: Equatable {
     /// The gateway is up and Picky's own temporary tunnel is still getting its
     /// address. Nothing for the user to fix yet.
     case waitingForAddress
+    /// The temporary address came up, but Cloudflare answers it with something
+    /// other than Picky (`PickyEntranceReachability.unreachable`). Not checked
+    /// yet, or could not tell, stays `running`.
+    case unreachable
     case failed(reason: String)
 
     static func resolve(
@@ -35,6 +39,7 @@ enum PickyHubRemoteAccessStatus: Equatable {
         gatewayState: PickyRemoteGatewayState,
         entranceURL: String?,
         isEntranceAddressPending: Bool = false,
+        isEntranceUnreachable: Bool = false,
         isLocalOnly: Bool = false
     ) -> PickyHubRemoteAccessStatus {
         guard isEnabled else { return .off }
@@ -50,7 +55,7 @@ enum PickyHubRemoteAccessStatus: Equatable {
             guard let entranceURL, !entranceURL.isEmpty else {
                 return isEntranceAddressPending ? .waitingForAddress : .runningWithoutAddress
             }
-            return .running(address: entranceURL)
+            return isEntranceUnreachable ? .unreachable : .running(address: entranceURL)
         }
     }
 
@@ -62,6 +67,7 @@ enum PickyHubRemoteAccessStatus: Equatable {
         case .runningLocalOnly: .success
         case .runningWithoutAddress: .warning
         case .waitingForAddress: .neutral
+        case .unreachable: .warning
         case .failed: .error
         }
     }
@@ -74,6 +80,7 @@ enum PickyHubRemoteAccessStatus: Equatable {
         case .runningLocalOnly: L10n.t("settings.remote.status.runningLocalOnly")
         case .runningWithoutAddress: L10n.t("settings.remote.status.runningWithoutAddress")
         case .waitingForAddress: L10n.t("settings.remote.status.waitingForAddress")
+        case .unreachable: L10n.t("settings.remote.status.unreachable")
         case .failed(let reason): reason
         }
     }
@@ -97,13 +104,16 @@ enum PickyHubRemotePairingAvailability: Equatable {
     case needsConnection
     /// Remote access is locked: the gateway takes no new device until it is turned back on.
     case locked
+    /// The temporary address does not reach Picky, so a phone given it would only see an error page.
+    case entranceUnreachable
 
     static func resolve(
         isRunning: Bool,
         isHubConnected: Bool,
         isLocked: Bool = false,
         entrance: PickyRemoteEntrance,
-        publicURL: String?
+        publicURL: String?,
+        isEntranceUnreachable: Bool = false
     ) -> PickyHubRemotePairingAvailability {
         guard isRunning else { return .needsRemoteAccessOn }
         guard isHubConnected else { return .needsConnection }
@@ -112,7 +122,7 @@ enum PickyHubRemotePairingAvailability: Equatable {
         // how the PWA is tested before a tunnel exists.
         if entrance == .localOnly { return .available }
         guard let publicURL, !publicURL.isEmpty else { return .needsEntrance }
-        return .available
+        return isEntranceUnreachable ? .entranceUnreachable : .available
     }
 
     var isAvailable: Bool { self == .available }
@@ -125,6 +135,7 @@ enum PickyHubRemotePairingAvailability: Equatable {
         case .needsEntrance: "settings.remote.pair.disabledEntrance"
         case .needsConnection: "settings.remote.pair.disabledDisconnected"
         case .locked: "settings.remote.pair.disabledLocked"
+        case .entranceUnreachable: "settings.remote.pair.disabledUnreachable"
         }
     }
 }

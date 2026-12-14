@@ -71,6 +71,10 @@ struct PickyHubRemotePairingSheet: View {
 
     @ViewBuilder
     private func waiting(_ session: PickyRemotePairingSession) -> some View {
+        // The check finished after the sheet opened: the code still works, the address does not.
+        if controller.isQuickTunnelUnreachable {
+            PickyHubInlineStatus(tone: .warning, message: L10n.t("settings.remote.pair.unreachable"))
+        }
         HStack(alignment: .top, spacing: PickyHubTheme.Spacing.cardInset) {
             qrCode(session)
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {

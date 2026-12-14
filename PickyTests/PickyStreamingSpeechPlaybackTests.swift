@@ -20,8 +20,10 @@ private final class StreamingTTSURLProtocol: URLProtocol, @unchecked Sendable {
     /// test calls `end()`, so a cut-off can follow audio the reader consumed.
     nonisolated(unsafe) static var holdsEnd = false
     nonisolated(unsafe) static weak var pending: StreamingTTSURLProtocol?
-    /// Every request held by `holdsResponse`, oldest first, until released.
-    nonisolated(unsafe) static var held: [StreamingTTSURLProtocol] = []
+    // URLSession publishes a held request only after recording its body and open count.
+    private static let heldLock = NSLock()
+    nonisolated(unsafe) private static var held: [StreamingTTSURLProtocol] = []
+    static var heldCount: Int { heldLock.withLock { held.count } }
     nonisolated(unsafe) static var requests: [URLRequest] = []
     nonisolated(unsafe) static var bodies: [Data] = []
     /// Per-request status codes, consumed in order; `statusCode` afterwards.
@@ -39,18 +41,17 @@ private final class StreamingTTSURLProtocol: URLProtocol, @unchecked Sendable {
         self.holdsResponse = holdsResponse
         self.holdsEnd = holdsEnd
         pending = nil
-        held = []
+        heldLock.withLock { held = [] }
         requests = []
         bodies = []
         openCount = 0
         maxOpenCount = 0
     }
 
-    /// Answers every held request.
-    static func releaseHeld() {
-        let released = held
-        held = []
-        for request in released { request.respond() }
+    /// Free just one slot, leaving the first sentence in flight while prefetches finish.
+    static func releaseLatest() {
+        let request = heldLock.withLock { held.popLast() }
+        request?.respond()
     }
 
     /// Sentences sent so far, decoded from the request bodies.
@@ -75,7 +76,7 @@ private final class StreamingTTSURLProtocol: URLProtocol, @unchecked Sendable {
         Self.maxOpenCount = max(Self.maxOpenCount, Self.openCount)
         if Self.holdsResponse {
             Self.pending = self
-            Self.held.append(self)
+            Self.heldLock.withLock { Self.held.append(self) }
             return
         }
         respond()
@@ -381,18 +382,17 @@ struct PickyStreamingSpeechPlaybackTests {
 
         var completions: [Bool] = []
         #expect(provider.speak(sentences[0]) { completions.append($0) })
+        // Concurrent URLSession tasks can reach startLoading in either order. Hold the
+        // spoken request first, then observe the queue through a single free slot.
+        try await waitForStreamingCondition { StreamingTTSURLProtocol.heldCount == 1 }
         for sentence in sentences.dropFirst() { provider.prefetch(sentence) }
-        try await waitForStreamingCondition { StreamingTTSURLProtocol.requests.count == 2 }
-        try await Task.sleep(nanoseconds: 50_000_000)
-        #expect(StreamingTTSURLProtocol.sentTexts() == Array(sentences.prefix(2)))
-
-        // Each answered prefetch frees its slot for the next sentence in order.
-        while StreamingTTSURLProtocol.requests.count < sentences.count {
-            let sent = StreamingTTSURLProtocol.requests.count
-            StreamingTTSURLProtocol.releaseHeld()
-            try await waitForStreamingCondition { StreamingTTSURLProtocol.requests.count > sent }
+        for count in 2...sentences.count {
+            try await waitForStreamingCondition { StreamingTTSURLProtocol.heldCount == 2 }
+            try #require(StreamingTTSURLProtocol.heldCount == 2)
+            #expect(StreamingTTSURLProtocol.sentTexts() == Array(sentences.prefix(count)))
+            StreamingTTSURLProtocol.releaseLatest()
         }
-        StreamingTTSURLProtocol.releaseHeld()
+        StreamingTTSURLProtocol.releaseLatest()
         try await waitForStreamingCondition { completions.count == 1 }
 
         for sentence in sentences.dropFirst() {

@@ -54,6 +54,7 @@ import {
   vaultErrorMessage,
   vaultFillShapeProblem,
   vaultItemChangeEffects,
+  vaultItemPatchForItem,
   vaultItemSettingsDiffer,
   vaultPromptSecrets,
   vaultRequestShapeProblem,
@@ -554,7 +555,9 @@ export class VaultService {
       const before = store.get(itemId);
       if (!before) continue;
       found.push(itemId);
-      const patched = applyVaultItemPatch(before, patch, nowIso);
+      const itemPatch = vaultItemPatchForItem(before, patch);
+      if (!itemPatch.ok) throw new VaultError("vaultInvalid", itemPatch.message);
+      const patched = applyVaultItemPatch(before, itemPatch.patch, nowIso);
       if (!patched.ok) throw new VaultError("vaultInvalid", patched.message);
       if (vaultItemSettingsDiffer(before, patched.item)) changes.push({ before, after: patched.item });
     }

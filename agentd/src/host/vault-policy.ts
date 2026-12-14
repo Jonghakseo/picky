@@ -4,11 +4,14 @@ import {
   VAULT_OTP_DEFAULTS,
   VAULT_MAIN_SESSION_ID,
   VAULT_METHODS,
+  VaultLoginTargetSchema,
+  VaultTargetSchema,
   vaultUrlHost,
   type VaultAgentErrorCode,
   type VaultApprovalBasis,
   type VaultItem,
   type VaultItemPatch,
+  type VaultItemsPatch,
   type VaultLoginItem,
   type VaultMethod,
   type VaultRequesterKind,
@@ -512,7 +515,42 @@ function patchedCommon(current: VaultItem, patch: VaultItemPatch, updatedAt: str
 /** Whether a patch of the fields many items may get at once (`VaultItemsPatch`) changed anything of the item. */
 export function vaultItemSettingsDiffer(before: VaultItem, after: VaultItem): boolean {
   return before.enabled !== after.enabled || before.subject !== after.subject || before.approval !== after.approval
-    || before.notifySeconds !== after.notifySeconds || before.askTimeoutSeconds !== after.askTimeoutSeconds || before.note !== after.note;
+    || before.notifySeconds !== after.notifySeconds || before.askTimeoutSeconds !== after.askTimeoutSeconds || before.note !== after.note
+    || !sameVaultHosts(before.target.hosts, after.target.hosts);
+}
+
+/**
+ * The change one item gets from a change of many (`VaultItemsPatch`, 13): the shared settings as they are, and the host changes as
+ * the item's whole new target, checked as that kind's target is. A login without a site, or with a bare label, is refused, and so is a
+ * list longer than `VAULT_LIMITS.hostsMax`, and so is removing a token's last host (only `hosts: []` ties it to no destination). The rest of the target (a token's header, methods, paths; a login's user name) stays.
+ */
+export function vaultItemPatchForItem(current: VaultItem, patch: VaultItemsPatch): { ok: true; patch: VaultItemPatch } | { ok: false; message: string } {
+  const { hosts, addHosts, removeHosts, ...settings } = patch;
+  if (hosts === undefined && addHosts === undefined && removeHosts === undefined) return { ok: true, patch: settings };
+  const removed = new Set(removeHosts);
+  const next = [...new Set(hosts ?? [...current.target.hosts.filter((host) => !removed.has(host)), ...(addHosts ?? [])])];
+  // Tying a token to no destination lets it go anywhere, so that is only done when asked for in so many words (`hosts: []`).
+  if (hosts === undefined && current.kind === "token" && current.target.hosts.length > 0 && next.length === 0) {
+    return { ok: false, message: `${current.name} would be tied to no destination: pass --any-host for that.` };
+  }
+  const checked = current.kind === "login"
+    ? VaultLoginTargetSchema.safeParse({ ...current.target, hosts: next })
+    : VaultTargetSchema.safeParse({ ...current.target, hosts: next });
+  if (!checked.success) {
+    if (current.kind === "login" && next.length === 0) return { ok: false, message: `${current.name} is a login and keeps at least one site.` };
+    if (next.length > VAULT_LIMITS.hostsMax) return { ok: false, message: `${current.name} would have more than ${VAULT_LIMITS.hostsMax} hosts.` };
+    return { ok: false, message: `${current.name}: ${checked.error.issues[0]?.message ?? "those hosts are not valid."}` };
+  }
+  // Keep the stored order so an unrelated setting change cannot revoke grants for the same destinations.
+  if (sameVaultHosts(current.target.hosts, checked.data.hosts)) {
+    return { ok: true, patch: settings };
+  }
+  return { ok: true, patch: { ...settings, target: checked.data } };
+}
+
+/** Both lists already contain unique, normalized hosts. */
+function sameVaultHosts(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((host) => right.includes(host));
 }
 
 /** The item after the user's patch: what is given replaces what was there. */

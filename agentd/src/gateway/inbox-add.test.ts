@@ -24,7 +24,7 @@ interface Harness {
 }
 
 /** A Host that answers `addInboxItem` as `session-relay-inbox.ts` does, or refuses it with `refuse`. */
-function harness(options: { refuse?: { code: string; message: string }; lost?: Error; uploads?: Record<string, string> } = {}): Harness {
+function harness(options: { repeated?: boolean; refuse?: { code: string; message: string }; lost?: Error; uploads?: Record<string, string> } = {}): Harness {
   const sent: DaemonCommand[] = [];
   const hub: unknown[] = [];
   const audit: AuditEvent[] = [];
@@ -40,7 +40,7 @@ function harness(options: { refuse?: { code: string; message: string }; lost?: E
       if (options.refuse) throw new DaemonCommandError(options.refuse.message, options.refuse.code);
       if (options.lost) throw options.lost;
       const item = { id: "inbox-7", ...(typeof command.deliverAt === "string" ? { deliverAt: command.deliverAt } : {}) };
-      const event = { type: "inboxCommandResult", commandId: "host-cmd-1", item };
+      const event = { type: "inboxCommandResult", commandId: "host-cmd-1", item, repeated: options.repeated };
       expect(match(event)).toBe(true);
       return event;
     },
@@ -96,6 +96,14 @@ describe("putting an item in the inbox from a phone", () => {
     }]);
     // No hub request: the Mac's screen, selected conversation, voice and permission prompts stay untouched.
     expect(hub).toEqual([]);
+  });
+
+  it("returns the original item on a retry without suppressing a later rescheduled push", async () => {
+    const { context, posts } = harness({ repeated: true });
+    expect(await add(context, { requestKey: "k_retry0000000001" })).toEqual({ itemId: "inbox-7" });
+    const own = new OwnInboxPosts();
+    for (const post of posts) own.track(post.deviceId, post.itemId);
+    await expect(own.posterOf("inbox-7")).resolves.toBeUndefined();
   });
 
   it("sends a reminder time as an absolute UTC time and answers when it arrives", async () => {

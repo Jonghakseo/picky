@@ -306,6 +306,58 @@ describe("keys and limits", () => {
   });
 });
 
+describe("a post sent again after its answer was lost (requestKey)", () => {
+  const phone: InboxSource = { kind: "remote", label: "Galaxy Fold" };
+
+  it("adds one item and answers the repeat with the first post's item, its files and time included, even while the first is still copying", async () => {
+    const photo = path.join(root, "receipt.png");
+    await writeFile(photo, "png");
+    const first = service.post({ title: "Pay the invoice", deliverAt: START + HOUR, attachments: [photo], requestKey: "phone-1/k1", source: phone });
+    // The retry left before the first answer: "in an hour" was worked out again a minute later.
+    const repeat = service.post({ title: "Pay the invoice", deliverAt: START + HOUR + MINUTE, attachments: [photo], requestKey: "phone-1/k1", source: phone });
+    const [a, b] = await Promise.all([first, repeat]);
+    const later = await service.post({ title: "Pay the invoice", deliverAt: START + HOUR + 2 * MINUTE, attachments: [photo], requestKey: "phone-1/k1", source: phone });
+
+    expect(a.repeated).toBeUndefined();
+    expect(b).toEqual({ ...a, repeated: true });
+    expect(later).toEqual({ ...a, repeated: true });
+    expect(a.item).toMatchObject({ deliverAt: new Date(START + HOUR).toISOString(), attachments: [{ name: "receipt.png" }] });
+    expect((await service.list()).map((item) => item.id)).toEqual([a.item.id]);
+  });
+
+  it("keeps 500 answers and evicts the oldest on the next distinct key, not on a retry", async () => {
+    // Spread posts across phones to stay below the per-source hourly limit.
+    const post = (n: number) => service.post({ title: `Note ${n}`, requestKey: `key-${n}`, source: { kind: "remote", label: `phone-${n % 20}` } });
+    const first = await post(0);
+    const second = await post(1);
+    for (let n = 2; n < 500; n++) await post(n);
+    expect((await post(0)).item.id).toBe(first.item.id);
+    const newest = await post(500);
+    expect((await post(1)).item.id).toBe(second.item.id);
+    expect((await post(500)).item.id).toBe(newest.item.id);
+    expect((await post(0)).item.id).not.toBe(first.item.id);
+  });
+
+  it("expires one hour from the first post, even after a last-minute retry", async () => {
+    const request = { title: "Reminder", requestKey: "phone-1/expiry", source: phone };
+    const first = await service.post(request);
+    vi.setSystemTime(START + HOUR - 1);
+    expect((await service.post(request)).item.id).toBe(first.item.id);
+    vi.setSystemTime(START + HOUR);
+    expect((await service.post(request)).item.id).not.toBe(first.item.id);
+  });
+
+  it("treats a key as new after a failed post, from another source, and treats a post without a key as always new", async () => {
+    await expect(service.post({ title: "  ", requestKey: "phone-1/k2", source: phone })).rejects.toMatchObject({ code: "inboxInvalid" });
+    const fixed = await service.post({ title: "Fixed title", requestKey: "phone-1/k2", source: phone });
+    const otherSource = await service.post({ title: "Fixed title", requestKey: "phone-1/k2", source: { kind: "remote", label: "iPad" } });
+    const noKey = [await service.post({ title: "No key", source: phone }), await service.post({ title: "No key", source: phone })];
+    const ids = new Set([fixed, otherSource, ...noKey].map((result) => result.item.id));
+    expect(ids.size).toBe(4);
+    expect(await service.list()).toHaveLength(4);
+  });
+});
+
 describe("attachments", () => {
   it("keeps its own copy of each file, which survives the original and goes with the item", async () => {
     const original = path.join(root, "pricing.xlsx");

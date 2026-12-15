@@ -4,7 +4,7 @@ extension PickySkillInstaller {
     /// Only optional, already installed Picky skills participate. The subagent feature
     /// separately owns the decision to install its missing skills.
     static func updateInstalledSkills(
-        build: String, bundleResourceURL: URL?, homeURL: URL, defaults: UserDefaults = .standard
+        build: String, bundleResourceURL: URL?, homeURL: URL, defaults: UserDefaults = PickyRuntimeEnvironment.userDefaults
     ) -> [String] {
         guard !build.isEmpty, let bundleResourceURL else { return [] }
         let directory = targetURL(for: "picky-cli", homeURL: homeURL).deletingLastPathComponent()

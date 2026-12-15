@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RemoteRoom } from "../../../src/remote/protocol";
-import { captureCleanupOnSuccess, loadCaptureDraft, saveCaptureDraft } from "./quick-capture";
+import { captureCleanupOnSuccess, captureRequestKey, loadCaptureDraft, saveCaptureDraft } from "./quick-capture";
 import { AppStore } from "./store";
 import type { Transport, TransportHandlers } from "./transport";
 
@@ -25,14 +25,67 @@ describe("drafts belong to a pairing", () => {
     expect(store.loadDraft("main")).toBe("");
   });
 
-  it("removes legacy room and capture data on revocation, not on a drop, lock or reload", () => {
-    const saved = new Map([["picky.captureDraft", "private"], ["picky.captureRequest", "key"], ["picky.draft.closed", "other"], ["pref", "keep"]]);
+  function sharedStorage(saved = new Map<string, string>()) {
     vi.stubGlobal("localStorage", {
       get length() { return saved.size; }, key: (i: number) => [...saved.keys()][i] ?? null,
       getItem: (key: string) => saved.get(key) ?? null,
       setItem: (key: string, value: string) => saved.set(key, value),
       removeItem: (key: string) => saved.delete(key),
     });
+  }
+
+  function welcome(handlers: TransportHandlers, id: string) {
+    handlers.message({ type: "welcome", protocolVersion: 1, device: { id, name: "Phone" }, mac: { connected: true, dictation: { available: true } }, serverTime: "2026-12-12T00:00:00Z" });
+  }
+
+  it.each(["D1", "D2", undefined])("rejoins the new owner's saved drafts and retry key on welcome (previous: %s)", (previous) => {
+    sharedStorage();
+    const { store, handlers } = tab();
+    if (previous) welcome(handlers, previous);
+    const old = store.drafts;
+    const revision = store.draftRevision.value;
+    handlers.status("offline");
+    const other = tab();
+    other.store.beginPairing();
+    welcome(other.handlers, "D2");
+    other.store.saveDraft("main", "saved by D2");
+    const capture = { title: "remember", body: "notes" };
+    saveCaptureDraft(other.store.drafts, capture);
+    const content = { ...capture, files: [], when: "now" };
+    captureRequestKey(other.store.drafts, content, () => "pending");
+
+    handlers.status("open");
+    welcome(handlers, "D2");
+    expect(store.loadDraft("main")).toBe("saved by D2");
+    expect(store.draftRevision.value).toBeGreaterThan(revision);
+    expect(loadCaptureDraft(store.drafts)).toEqual(capture);
+    expect(captureRequestKey(store.drafts, content, () => "duplicate")).toBe("pending");
+    store.saveDraft("main", "edited after reconnect");
+    store.saveDraft("main", "late old send", old);
+    saveCaptureDraft(old, { title: "", body: "" });
+    expect(other.store.loadDraft("main")).toBe("edited after reconnect");
+    expect(loadCaptureDraft(other.store.drafts)).toEqual(capture);
+    expect(captureCleanupOnSuccess(store.drafts)()).toBe(true);
+    expect(loadCaptureDraft(other.store.drafts).title).toBe("");
+  });
+
+  it("ignores a stale device welcome and revoke instead of joining or wiping a different owner", () => {
+    sharedStorage();
+    const old = tab();
+    welcome(old.handlers, "D1");
+    const current = tab();
+    current.store.bindDraftDevice("D2", "D1");
+    current.store.saveDraft("main", "private D2");
+    welcome(old.handlers, "D1");
+    expect(old.store.loadDraft("main")).toBe("");
+    old.store.saveDraft("main", "late D1");
+    old.handlers.message({ type: "revoked" });
+    expect(current.store.loadDraft("main")).toBe("private D2");
+  });
+
+  it("removes legacy room and capture data on revocation, not on a drop, lock or reload", () => {
+    const saved = new Map([["picky.captureDraft", "private"], ["picky.captureRequest", "key"], ["picky.draft.closed", "other"], ["pref", "keep"]]);
+    sharedStorage(saved);
     const { store, handlers } = tab();
     store.saveDraft("main", "unsent");
     handlers.status("offline");

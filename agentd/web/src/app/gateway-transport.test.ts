@@ -336,6 +336,26 @@ describe("keeping the socket alive", () => {
     expect(FakeSocket.all).toHaveLength(2);
   });
 
+  it("keeps the new device when the old socket sends a late welcome or revoke", () => {
+    const gateway = transport();
+    const store = new AppStore(gateway);
+    const welcome = (id: string) => ({ type: "welcome", device: { id, name: "phone" }, mac: { connected: true } });
+    store.start();
+    const old = FakeSocket.all[0]!;
+    old.serverOpens();
+    old.serverSays(welcome("D1"));
+    gateway.reconnectNow();
+    vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
+    const fresh = FakeSocket.all[1]!;
+    fresh.serverOpens();
+    fresh.serverSays(welcome("D2"));
+    old.serverSays(welcome("D1"));
+    old.serverSays({ type: "revoked" });
+    expect(store.device.value?.id).toBe("D2");
+    expect(store.pairing.value).toBe("paired");
+    store.stop();
+  });
+
   it("ignores a replaced socket that speaks or closes late", () => {
     const { gateway, socket: old } = connected();
     gateway.reconnectNow();

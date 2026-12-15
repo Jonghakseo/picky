@@ -419,17 +419,19 @@ export class AppStore {
 
   /** A local-open link can replace an expired cookie without ever showing the pairing screen. */
   bindDraftDevice(id: string, savedBy?: string): void {
-    const owner = this.drafts.deviceId;
-    const previous = owner ?? this.device.value?.id ?? savedBy;
-    if (previous && previous !== id) {
-      // Only retire the namespace this tab opened. A newer tab may already own another one.
-      const current = this.drafts.current;
+    const current = this.drafts.current;
+    const previous = this.drafts.deviceId ?? this.device.value?.id ?? savedBy;
+    if (!current || (previous && previous !== id)) {
+      // Retire only this tab's old view. A reconnect may now share another tab's cookie,
+      // but a late welcome must never claim an unbound generation or a different device's drafts.
       this.forgetDrafts();
-      if (current) this.drafts = new PairingDrafts();
-      // The saved copy may already have mounted a composer with the old text in component state.
+      const latest = new PairingDrafts();
+      const owner = latest.deviceId;
+      if (owner === id || (current && !owner)) this.drafts = latest;
+      // Remount even when the device id stayed the same: callbacks captured the stale view.
       this.draftRevision.value++;
     }
-    if (owner !== id) this.drafts.rememberDevice(id);
+    if (this.drafts.current && !this.drafts.deviceId) this.drafts.rememberDevice(id);
   }
 
   forgetDrafts(previous = this.drafts): void {
@@ -487,11 +489,11 @@ export class AppStore {
 
   /* ---- transport events ---------------------------------------------- */
 
-  private setStatus(status: ConnectionStatus, reason?: "silent"): void {
+  private setStatus(status: ConnectionStatus, reason?: "pongTimeout"): void {
     batch(() => {
       if (status === "open") this.failedAttempts.value = 0;
       // An attempt made without a network says nothing about the Mac; once it is back, only new failures count.
-      else if (status === "offline" && (this.connection.value === "connecting" || reason === "silent") && this.deviceOnline.value) this.failedAttempts.value += 1;
+      else if (status === "offline" && (this.connection.value === "connecting" || reason === "pongTimeout") && this.deviceOnline.value) this.failedAttempts.value += 1;
       this.connection.value = status;
     });
     if (status !== "open") return;

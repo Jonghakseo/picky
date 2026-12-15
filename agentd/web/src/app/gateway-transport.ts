@@ -205,19 +205,19 @@ export class GatewayTransport implements Transport {
     const timer = setTimeout(() => {
       if (this.socket !== socket || this.check?.timer !== timer) return;
       // A short resume probe only replaces a suspect socket. A full foreground timeout is itself a failure.
-      this.replace(socket, !immediate && visible && this.options.isVisible());
+      this.replace(socket, !immediate && visible && this.options.isVisible() ? "pongTimeout" : undefined);
     }, timeout);
     this.check = { immediate, timer };
     this.send({ type: "ping", t: Date.now() });
   }
 
   /** Gives up on a socket that stopped answering and connects again right away. */
-  private replace(socket: WebSocket, silent = false): void {
+  private replace(socket: WebSocket, reason?: "pongTimeout"): void {
     if (this.socket !== socket) return;
     this.forget();
     socket.close();
     if (this.stopped) return;
-    this.handlers?.status("offline", silent ? "silent" : undefined);
+    this.handlers?.status("offline", reason);
     clearTimeout(this.reconnectTimer);
     this.reconnectDelay = RECONNECT_MIN_MS;
     this.open();

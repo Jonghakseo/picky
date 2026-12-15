@@ -135,7 +135,11 @@ async function boot(): Promise<void> {
       const me = result.me;
       store.pairLockedUntil.value = undefined;
       store.insecure.value = me.insecure;
-      if (me.device) store.device.value = me.device;
+      if (me.paired && me.device) {
+        store.bindDraftDevice(me.device.id, savedBy);
+        store.device.value = me.device;
+      }
+      if (me.paired === false) store.forgetDrafts();
       if (!me.paired || (savedBy && me.device && me.device.id !== savedBy)) await offline?.forget();
       if (afterLockout && store.pairing.value !== "unpaired") return;
       store.pairing.value = me.paired ? "paired" : "unpaired";

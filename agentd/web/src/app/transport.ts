@@ -19,7 +19,7 @@ export type ConnectionStatus = "connecting" | "open" | "offline";
 
 export interface TransportHandlers {
   message(message: RemoteServerMessage): void;
-  status(status: ConnectionStatus): void;
+  status(status: ConnectionStatus, reason?: "pongTimeout"): void;
 }
 
 /** A right code the Mac is asked to confirm (`/api/pair` 202). The ticket lives in memory only: a reload starts over. */
@@ -67,7 +67,7 @@ export interface Transport {
   dictate(audio: Blob): Promise<RemoteDictationResponse>;
 
   fileMeta(roomId: string, path: string): Promise<RemoteFileMetaResponse>;
-  fileUrl(roomId: string, path: string): string;
+  fileUrl(roomId: string, path: string, meta?: RemoteFileMetaResponse): string;
 
   pushSubscribe(subscription: RemotePushSubscription): Promise<void>;
   /** Pass the endpoint while the browser still has it; without one the gateway drops every subscription of this device. */

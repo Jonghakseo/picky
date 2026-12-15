@@ -33,8 +33,7 @@ export function canShareFiles(files: File[], navigator: ShareCapableNavigator | 
 }
 
 /**
- * `notAllowed`: the browser refused because the tap that asked is too long ago (a share has to follow a tap within a few
- * seconds, and a large file over a slow tunnel takes longer to arrive).
+ * `notAllowed`: the tap may have expired during download, or browser policy rejected the file.
  */
 export type ShareOutcome = "shared" | "cancelled" | "notAllowed" | "failed";
 
@@ -59,7 +58,7 @@ export type PreviewShareKind = "image" | "pdf" | "text" | "markdown" | "html" | 
  */
 export function previewSharePlan(
   file: { kind: PreviewShareKind; truncated?: boolean | undefined },
-  support: { files: boolean; text: boolean },
+  support: { files: boolean; text: boolean; android?: boolean },
 ): "file" | "text" | null {
   switch (file.kind) {
     case "image":
@@ -67,6 +66,8 @@ export function previewSharePlan(
       return support.files ? "file" : null;
     case "text":
     case "markdown":
+      // Android Chrome can approve .md in canShare and still deny the actual share.
+      if (file.kind === "markdown" && support.android && support.text && !file.truncated) return "text";
       if (support.files) return "file";
       return support.text && file.truncated !== true ? "text" : null;
     default:

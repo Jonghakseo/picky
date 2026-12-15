@@ -7,13 +7,14 @@
  */
 import { ImageViewer } from "./ImageViewer";
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { Markdown } from "picky:markdown";
 import type { RemoteFileMetaResponse } from "../../../src/remote/protocol";
 import { fileName, formatBytes } from "../app/format";
 import { t } from "../app/i18n";
 import { goBack } from "../app/navigation";
+import { currentPlatform } from "../app/platform";
 import type { AppStore } from "../app/store";
 import { canShareFiles, canShareText, previewSharePlan, previewShareType, shareOut } from "../app/share-out";
 import { ChevronLeftIcon, DocumentIcon, ShareIcon, Spinner } from "../ui/icons";
@@ -78,6 +79,10 @@ export function FilePreviewScreen({
     return () => clearTimeout(timer);
   }, [askAgain]);
 
+  // App keys this screen by room and path. Do not open a share sheet for a pane already replaced.
+  const [lifetime] = useState(() => new AbortController());
+  useLayoutEffect(() => () => lifetime.abort(), [lifetime]);
+  const url = held.kind === "loaded" ? store.transport.fileUrl(roomId, path, held.meta) : "";
   const plan = held.kind === "loaded" ? sharePlan(held.meta) : null;
 
   /** The file as the preview got it (the same reference check and audit line as opening it), handed to the share sheet. */
@@ -89,14 +94,16 @@ export function FilePreviewScreen({
     if (how === "text") {
       outcome = await shareOut({ title: meta.name, text: meta.text ?? "" });
     } else {
+      const retry = ready.current !== null;
       let file = ready.current;
       if (!file) {
-        const response = await fetch(store.transport.fileUrl(roomId, path)).catch(() => undefined);
+        const response = await fetch(url, { signal: lifetime.signal }).catch(() => undefined);
         const blob = response?.ok ? await response.blob().catch(() => undefined) : undefined;
+        if (lifetime.signal.aborted) return;
         file = blob ? new File([blob], meta.name, { type: previewShareType(meta.kind, meta.name) }) : null;
       }
       outcome = file ? await shareOut({ title: meta.name, files: [file] }) : "failed";
-      ready.current = outcome === "notAllowed" ? file : null;
+      ready.current = !retry && outcome === "notAllowed" ? file : null;
     }
     setSharing(false);
     setAskAgain(outcome === "notAllowed" && ready.current !== null);
@@ -118,7 +125,7 @@ export function FilePreviewScreen({
 
   if (!onClose && held.kind === "loaded" && held.meta.kind === "image") {
     return (
-      <ImageViewer name={title} url={store.transport.fileUrl(roomId, path)} share={shareButton}
+      <ImageViewer name={title} url={url} share={shareButton}
         notice={askAgain ? t("remote.share.again") : shareFailed ? t("remote.share.failed") : undefined} />
     );
   }
@@ -179,7 +186,7 @@ export function FilePreviewScreen({
               <span class="preview-path">{held.meta.path}</span>
               <span class="preview-size">{formatBytes(held.meta.size, store.locale)}</span>
             </div>
-            <PreviewBody store={store} roomId={roomId} path={path} meta={held.meta} />
+            <PreviewBody store={store} url={url} meta={held.meta} />
           </>
         )}
       </div>
@@ -187,18 +194,7 @@ export function FilePreviewScreen({
   );
 }
 
-function PreviewBody({
-  store,
-  roomId,
-  path,
-  meta,
-}: {
-  store: AppStore;
-  roomId: string;
-  path: string;
-  meta: RemoteFileMetaResponse;
-}): JSX.Element {
-  const url = store.transport.fileUrl(roomId, path);
+function PreviewBody({ store, url, meta }: { store: AppStore; url: string; meta: RemoteFileMetaResponse }): JSX.Element {
   switch (meta.kind) {
     case "text":
       return (
@@ -245,9 +241,9 @@ function PreviewBody({
 
 /** Share is offered only for what this browser can hand to another app (most computer browsers: nothing). */
 function sharePlan(meta: RemoteFileMetaResponse): "file" | "text" | null {
-  if (!canShareText()) return null;
+  const text = !!meta.text && canShareText();
   const probe = new File([], meta.name, { type: previewShareType(meta.kind, meta.name) });
-  return previewSharePlan(meta, { files: canShareFiles([probe]), text: true });
+  return previewSharePlan(meta, { files: canShareFiles([probe]), text, android: currentPlatform().android });
 }
 
 /** HUD copy for a missing file or an unresolvable path, with a phone-shaped next step. */

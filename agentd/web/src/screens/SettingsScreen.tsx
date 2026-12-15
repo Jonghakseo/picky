@@ -114,7 +114,10 @@ export function SettingsScreen({
   }
 
   async function unpair(): Promise<void> {
+    const drafts = store.drafts;
     await store.transport.unpair();
+    // The socket's revoke can arrive first and the user may already have paired again.
+    if (store.drafts !== drafts) return;
     store.stop();
     store.markRevoked();
     confirming.value = false;

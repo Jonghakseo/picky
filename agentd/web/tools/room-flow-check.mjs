@@ -1270,6 +1270,26 @@ async function main() {
     await sleep(100);
     const sharedText = await run(`window.__shared?.text ?? null`);
     expect("share out: the reply's Share button hands its text to the share sheet", shown.share && typeof sharedText === "string" && sharedText.length > 0, { shown, sharedText });
+    const android = await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `Object.defineProperty(navigator, "userAgent", { value: "Android Chrome/158" });
+        navigator.share = async data => {
+          window.__shared = data;
+          if (data.files) throw new DOMException("Permission denied", "NotAllowedError");
+        };`,
+    });
+    await go("/preview?room=s-release&path=notes.md&demo=1");
+    await run(`document.querySelector(".preview-share").click()`);
+    const markdown = await run(`window.__shared?.text ?? ""`);
+    expect("Android: the first tap shares Markdown source despite canShare(files)", markdown.startsWith("# notes.md\n") && markdown.endsWith("- 둘째 줄\n"), markdown);
+    await go("/preview?room=s-release&path=photo.png&demo=1");
+    await run(`document.querySelector(".preview-share").click()`);
+    await sleep(200);
+    const retry = await run(`document.querySelector('.image-viewer [role=status]')?.textContent.includes('한 번 더') && window.__shared?.files?.[0]?.name === 'photo.png'`);
+    await run(`document.querySelector(".preview-share").click()`);
+    await sleep(100);
+    const failed = await run(`document.querySelector('.image-viewer [role=status]')?.textContent === '공유하지 못했어요'`);
+    expect("file permission denied twice: one retry then failure", retry && failed, { retry, failed });
+    await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: android.identifier });
     await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: withShare.identifier });
 
     // 13. Code loaded on first use that does not arrive (ui/lazy.tsx): a page still on an older build after Picky
@@ -1366,6 +1386,40 @@ async function main() {
     await sleep(500);
     const diffPaths = await run(PATHS(".diff-index-path"));
     expect("diff file list: each path reads in order with its end shown", pathsRead(diffPaths), diffPaths);
+
+    // Both the settings action and the launch answer must work without a socket revoke event.
+    await go("/settings?demo=1");
+    const seedDrafts = `localStorage.setItem("picky.draft.main", "private"); localStorage.setItem("picky.captureDraft", "private")`;
+    const forgotten = `!!document.querySelector("#pair-code") && !localStorage.getItem("picky.draft.main") && !localStorage.getItem("picky.captureDraft")`;
+    await run(seedDrafts);
+    await run(`[...document.querySelectorAll(".settings-action.destructive")].at(-1).click()`);
+    await sleep(200);
+    await run(`document.querySelector(".dialog .secondary-button.destructive").click()`);
+    await sleep(300);
+    expect("phone disconnect: both drafts gone at the pairing screen", await run(forgotten), {});
+    await reset();
+    await run(seedDrafts);
+    await run(`__pickyDemo.openOfflineCache().saveRoomList({ deviceId: "old", savedAt: Date.now(), rooms: [], groups: [], folders: { pinned: [], recent: [] } })`);
+    const localOpen = await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `const realFetch = window.fetch; window.fetch = (url, init) => url === "/api/me"
+        ? new Promise(done => { window.answerMe = () => done(Response.json({ paired: true, device: { id: "new", name: "Mac" }, insecure: true })); })
+        : realFetch(url, init);`,
+    });
+    await go("/room/main");
+    const beforeSwitch = await run(`document.querySelector(".composer-editor")?.value`);
+    await run("window.answerMe()");
+    await sleep(500);
+    const clearedOnDeviceChange = await run(`document.querySelector(".composer-editor")?.value === "" && !localStorage.getItem("picky.captureDraft")`);
+    expect("local open with a new device: no old text in the mounted composer or capture", beforeSwitch === "private" && clearedOnDeviceChange, { beforeSwitch, clearedOnDeviceChange });
+    await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: localOpen.identifier });
+    await reset();
+    await run(seedDrafts);
+    await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `const realFetch = window.fetch; window.fetch = (url, init) => url === "/api/me"
+        ? Promise.resolve(Response.json({ paired: false, insecure: false })) : realFetch(url, init);`,
+    });
+    await go("/");
+    expect("revoked while closed: launch discards both drafts before pairing", await run(forgotten), {});
   } finally {
     server.close();
     await tab?.close();

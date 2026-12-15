@@ -120,6 +120,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
               revokedForInactivity={store.revokedForInactivity.value}
               onLockChange={(untilMs) => (store.pairLockedUntil.value = untilMs)}
               onPaired={() => {
+                store.beginPairing();
                 store.setRevokedForInactivity(false);
                 store.pairing.value = "paired";
                 store.start();
@@ -149,6 +150,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
       <ConnectionBanner store={store} roomId={location.route.name === "room" || location.route.name === "preview" ? location.route.roomId : undefined} />
       {wide && location.route.name !== "pair" ? (
         <WideShell
+          key={store.draftRevision.value}
           store={store}
           platform={platform}
           route={location.route}
@@ -158,7 +160,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
           {renderWideMain(location.route)}
         </WideShell>
       ) : (
-        <main class="app-main">{renderRoute()}</main>
+        <main key={store.draftRevision.value} class="app-main">{renderRoute()}</main>
       )}
       <ArchiveUndoToast store={store} />
       <RoomAttentionNotice store={store} openRoomId={location.route.name === "room" ? location.route.roomId : undefined} wide={wide} />

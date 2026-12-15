@@ -25,6 +25,7 @@
         "plan": "Plus",
         "checkedAt": "2026-10-05T14:35:00.000Z",
         "errorMessage": "HTTP 503",
+        "credits": { "balance": 125.5, "availability": "available" },
         "session": null,
         "weekly": { "usedPercent": 20, "resetsAt": "2026-10-09T20:30:02.000Z" },
         "resets": { "available": 2, "nextExpiresAt": "2026-10-22T20:31:42.482Z" }

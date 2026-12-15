@@ -454,11 +454,11 @@ final class PickySessionListViewModel: ObservableObject {
             warnings: ["manualPickle=true"]
         )
         pickySessionLog("create empty Pickle session context=\(context.id) cwd=\(context.cwd ?? "none") newWorktree=\(inNewWorktree)")
+        let sessionID = manualPickleSessionIdFactory()
+        if inNewWorktree { dockState.beginWorktree(id: sessionID, cwd: trimmedCwd, groupID: dockGroupID) }
+        onNamed(sessionID)
         do {
-            let sessionID = manualPickleSessionIdFactory()
-            onNamed(sessionID)
-            // The command names the Pickle it creates. The Host starts that Pickle's daemon, holds the command until it is
-            // ready, and delivers it there, so nothing is spawned here; a failed start comes back as the command's error.
+            // The Host starts the named daemon and holds the command until it is ready.
             let command = PickyCommandEnvelope(
                 type: .createEmptyPickleSession,
                 context: context,
@@ -469,6 +469,7 @@ final class PickySessionListViewModel: ObservableObject {
                 newWorktree: inNewWorktree ? true : nil
             )
             try await sendCreation(command)
+            if inNewWorktree { dockState.finishWorktree(id: sessionID, failed: false) }
             lastError = nil
             // For a Pickle in a new worktree this is the repository the user chose, not the worktree the Host made.
             if let cwd = context.cwd {
@@ -476,6 +477,7 @@ final class PickySessionListViewModel: ObservableObject {
             }
             return sessionID
         } catch {
+            if inNewWorktree { dockState.finishWorktree(id: sessionID, failed: true) }
             lastError = error.localizedDescription
             throw error
         }

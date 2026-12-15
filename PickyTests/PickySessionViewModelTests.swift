@@ -341,6 +341,46 @@ struct PickySessionViewModelTests {
         #expect(client.sentCommands.map(\.context?.cwd) == ["/tmp/manual-project", "/tmp/manual-project"])
     }
 
+    @Test func worktreeSlotIsVisibleBeforeAcknowledgementAndYieldsToTheRealPickle() async throws {
+        let client = FakePickyAgentClient()
+        let model = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
+        let dock = model.dockState
+        let layout = PickyDockLayout(entries: [.group(PickyDockGroup(id: "g", isCollapsed: false))])
+        let id = try await model.createEmptyPickleSession(cwd: "/tmp/repo", dockGroupID: "g", inNewWorktree: true) { id in
+            let plan = dock.projection(layout: layout)
+            #expect(plan.visibleMemberIDs(inGroup: "g") == [id])
+            #expect(plan.scrollTargetID(forSessionID: id) == "session:\(id)")
+            #expect(plan.shortcutSessionIDs.isEmpty)
+            #expect(plan.worktrees.first?.repository == "repo")
+        }
+        let row = try #require(dock.worktrees.first)
+        #expect(row.elapsed(at: row.started.addingTimeInterval(2.9)) == nil)
+        #expect(row.elapsed(at: row.started.addingTimeInterval(3)) == "0:03")
+        model.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: id, status: "queued"))))
+        model.flushDockStateForTesting()
+        let plan = dock.projection(layout: .empty)
+        #expect(plan.worktrees.isEmpty)
+        #expect(plan.shortcutSessionIDs == [id])
+        #expect(plan.slots.count == 1)
+    }
+
+    @Test func rejectedWorktreeLeavesOnlyAFailureSlotUntilThePickleAppears() async throws {
+        let client = FakePickyAgentClient()
+        let model = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
+        client.sendAwaitingErrorResult = PickyErrorEvent(code: "runtime_error", message: "Failed", commandId: nil)
+        await #expect(throws: PickyCommandRejection.self) {
+            _ = try await model.createEmptyPickleSession(cwd: "/tmp/repo", inNewWorktree: true)
+        }
+        let plan = model.dockState.projection(layout: .empty)
+        let row = try #require(plan.worktrees.first)
+        #expect(row.failed)
+        #expect(row.elapsed(at: row.started.addingTimeInterval(12)) == nil)
+        #expect(plan.shortcutSessionIDs.isEmpty)
+        model.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: row.id, status: "queued"))))
+        model.flushDockStateForTesting()
+        #expect(model.dockState.worktrees.isEmpty)
+    }
+
     @Test func createEmptyPickleSessionSnapshotsBothCompletionDefaults() async throws {
         let client = FakePickyAgentClient()
         let preferences = PickyStubNotificationPreferences(notificationPreferences: PickyNotificationPreferences(

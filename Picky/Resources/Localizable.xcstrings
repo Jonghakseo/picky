@@ -36559,6 +36559,66 @@
       },
       "comment": "Plugins page: shown after every listed update finished."
     },
+    "hub.skills.changed": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "The skill changed. Review it before updating."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "스킬이 변경됐어요. 수정 내용을 다시 확인해 주세요."}}
+      }
+    },
+    "hub.skills.modified": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Updating will replace your edits."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "업데이트하면 직접 수정한 내용이 사라져요."}}
+      }
+    },
+    "hub.skills.compare": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Compare changes"}},
+        "ko": {"stringUnit": {"state": "translated", "value": "수정 내용 비교"}}
+      }
+    },
+    "hub.skills.close": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Close comparison"}},
+        "ko": {"stringUnit": {"state": "translated", "value": "비교 닫기"}}
+      }
+    },
+    "hub.skills.open": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Open SKILL.md"}},
+        "ko": {"stringUnit": {"state": "translated", "value": "SKILL.md 열기"}}
+      }
+    },
+    "hub.skills.openHelp": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Open the installed SKILL.md in the default app."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "현재 설치된 SKILL.md를 기본 앱에서 열어요."}}
+      }
+    },
+    "hub.skills.openFailed": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Couldn’t open the installed SKILL.md."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "설치된 SKILL.md를 열 수 없어요."}}
+      }
+    },
+    "hub.skills.current": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "− Installed"}},
+        "ko": {"stringUnit": {"state": "translated", "value": "− 현재 설치본"}}
+      }
+    },
+    "hub.skills.new": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "+ New version"}},
+        "ko": {"stringUnit": {"state": "translated", "value": "+ 새 버전"}}
+      }
+    },
+    "hub.skills.unavailable": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Can’t display the changes for this file."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "이 파일의 변경 내용을 표시할 수 없어요."}}
+      }
+    },
     "hub.plugins.updates.bundledVersion": {
       "localizations": {
         "en": {

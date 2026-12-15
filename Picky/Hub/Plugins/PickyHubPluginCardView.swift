@@ -120,7 +120,7 @@ struct PickyHubPluginCardView: View {
                 detailButton
                 removeDuplicatesButton
                 if item.canRemove {
-                    if item.hasUpdate {
+                    if item.allowsBulkUpdate {
                         PickyHubButton(title: "hub.plugins.card.update", role: .secondary, isBusy: item.isBusy, action: onUpdate)
                     }
                     installedAction
@@ -134,7 +134,7 @@ struct PickyHubPluginCardView: View {
                 detailButton
                 removeDuplicatesButton
                 if item.canRemove {
-                    if item.hasUpdate {
+                    if item.allowsBulkUpdate {
                         PickyHubButton(title: "hub.plugins.card.update", role: .secondary, isBusy: item.isBusy, action: onUpdate)
                     }
                     installedAction

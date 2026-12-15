@@ -172,6 +172,58 @@ struct PickySkillInstallerTests {
         #expect(PickySkillInstaller.ensureInstalled(bundleResourceURL: scratch.bundleResources, homeURL: scratch.home, log: { _ in }) == [])
     }
 
+    @Test func launchOnlyUpdatesUnmodifiedInstalledBundledSkillsOncePerBuild() throws {
+        let scratch = try SkillScratch()
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: scratch.tmp) }
+        func launch(_ build: String) -> [String] {
+            PickySkillInstaller.updateInstalledSkills(build: build, bundleResourceURL: scratch.bundleResources,
+                                                       homeURL: scratch.home, defaults: defaults)
+        }
+        for name in ["picky-cli", "picky-device", "picky-chrome", "external"] {
+            let source = try scratch.makeBundledSkill(named: name)
+            if name != "picky-chrome" {
+                try PickySkillInstaller.install(named: name, bundleResourceURL: scratch.bundleResources, homeURL: scratch.home).get()
+            }
+            try Data("new".utf8).write(to: source.appendingPathComponent("SKILL.md"))
+        }
+        let custom = scratch.targetURL(for: "picky-device").appendingPathComponent("custom.txt")
+        try Data("local".utf8).write(to: custom)
+        #expect(launch("1") == ["picky-cli"])
+        #expect(try Data(contentsOf: custom) == Data("local".utf8))
+        #expect(!FileManager.default.fileExists(atPath: scratch.targetURL(for: "picky-chrome").path))
+        #expect(try Data(contentsOf: scratch.targetURL(for: "external").appendingPathComponent("SKILL.md")) == Data("# Stub\n".utf8))
+        let cli = scratch.targetURL(for: "picky-cli").appendingPathComponent("SKILL.md")
+        try Data("next".utf8).write(to: scratch.bundleResources.appendingPathComponent("pi-skills/picky-cli/SKILL.md"))
+        #expect(launch("1").isEmpty)
+        #expect(try Data(contentsOf: cli) == Data("new".utf8))
+        #expect(launch("2") == ["picky-cli"])
+        #expect(try Data(contentsOf: cli) == Data("next".utf8))
+    }
+
+    @Test func unsafeLocalEntryKeepsOriginalAndLaunchRetriesAfterRepair() throws {
+        let scratch = try SkillScratch()
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: scratch.tmp) }
+        let name = "picky-cli"
+        let source = try scratch.makeBundledSkill(named: name)
+        try PickySkillInstaller.install(named: name, bundleResourceURL: scratch.bundleResources, homeURL: scratch.home).get()
+        let target = scratch.targetURL(for: name)
+        let link = target.appendingPathComponent("local-link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: scratch.home)
+        try Data("new".utf8).write(to: source.appendingPathComponent("SKILL.md"))
+        func launch() -> [String] {
+            PickySkillInstaller.updateInstalledSkills(build: "1", bundleResourceURL: scratch.bundleResources,
+                                                       homeURL: scratch.home, defaults: defaults)
+        }
+        #expect(launch().isEmpty)
+        #expect(try Data(contentsOf: target.appendingPathComponent("SKILL.md")) == Data("# Stub\n".utf8))
+        try FileManager.default.removeItem(at: link)
+        #expect(launch() == [name])
+    }
+
     @Test func ensureInstalledUpdatesAnOutdatedCopyAndSkipsASkillThisBuildLacks() throws {
         let scratch = try SkillScratch()
         _ = try scratch.makeBundledSkill(named: "self-healing")

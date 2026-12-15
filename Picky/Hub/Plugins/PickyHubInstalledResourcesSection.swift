@@ -275,7 +275,7 @@ struct PickyHubInstalledMenuEntry: Identifiable {
         switch row.origin {
         case .catalog(let item):
             add("detail", "hub.plugins.card.detail") { actions.catalogDetail(item) }
-            if item.hasUpdate { add("update", "hub.plugins.card.update") { actions.catalogUpdate(item) } }
+            if item.allowsBulkUpdate { add("update", "hub.plugins.card.update") { actions.catalogUpdate(item) } }
             if item.plugin.kind == .cron {
                 add("cronJobs", "hub.plugins.card.viewJobs") { actions.viewCronJobs() }
                 add("cronSetup", "hub.plugins.card.setupDaemon") { actions.catalogSetup(item) }

@@ -129,6 +129,8 @@ struct PickyHubPluginItem: Identifiable, Equatable {
     let hasUpdate: Bool
     let isBusy: Bool
     var bundledStatus: PickyBundledPluginStatus?
+    var modifiedSkill: PickySkillInstaller.Revision?
+    var allowsBulkUpdate: Bool { hasUpdate && modifiedSkill == nil }
     /// Other installed copies of this plugin's tools or skills (curated packages only).
     var conflicts: [PickyPackageConflict] = []
     /// Registry version an available update moves to (curated packages only, when known).
@@ -256,7 +258,7 @@ struct PickyHubPluginItem: Identifiable, Equatable {
             && lhs.progressMessage == rhs.progressMessage
             && lhs.hasUpdate == rhs.hasUpdate
             && lhs.isBusy == rhs.isBusy
-            && lhs.bundledStatus == rhs.bundledStatus
+            && lhs.bundledStatus == rhs.bundledStatus && lhs.modifiedSkill == rhs.modifiedSkill
             && lhs.conflicts == rhs.conflicts
             && lhs.latestVersion == rhs.latestVersion
             && lhs.recommendation == rhs.recommendation
@@ -497,7 +499,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
                 installedVersion: nil, errorMessage: errorsByPluginID[row.name],
                 successMessage: successesByPluginID[row.name], progressMessage: nil,
                 hasUpdate: row.status == .outdated, isBusy: row.isBusy, bundledStatus: row.status,
-                summaryMainAgentName: copy.namesMainAgent
+                modifiedSkill: row.modifiedSkill, summaryMainAgentName: copy.namesMainAgent
                     ? mainAgentIdentity?.displayName ?? PickyMainAgentNamePolicy.defaultName : nil
             )
         }
@@ -643,7 +645,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
 
     func updateAll() {
         guard bulkUpdate == nil else { return }
-        let ids = items.filter { $0.hasUpdate && !$0.isBusy && pendingFeedbackByPluginID[$0.id] == nil }.map(\.id)
+        let ids = items.filter { $0.allowsBulkUpdate && !$0.isBusy && pendingFeedbackByPluginID[$0.id] == nil }.map(\.id)
         guard !ids.isEmpty else { return }
         bulkUpdate = BulkUpdate(queue: ids, total: ids.count)
         advanceBulkUpdate()
@@ -653,7 +655,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
         guard var bulk = bulkUpdate else { return }
         while !bulk.queue.isEmpty {
             let id = bulk.queue.removeFirst()
-            guard let item = item(id: id), item.hasUpdate else {
+            guard let item = item(id: id), item.allowsBulkUpdate else {
                 bulk.finished += 1
                 continue
             }
@@ -728,11 +730,11 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
             return
         }
         if let row = bundled?.rows.first(where: { $0.name == item.id }) {
-            guard self.item(id: item.id)?.hasUpdate == true else { return }
+            guard self.item(id: item.id)?.hasUpdate == true, row.modifiedSkill == item.modifiedSkill else { return }
             beginMutation(
                 item, successKey: "hub.plugins.feedback.updated",
                 retry: { [weak self] in self?.update(item) },
-                start: { bundled?.install(row) ?? false }
+                start: { bundled?.install(row, replacing: item.modifiedSkill) ?? false }
             )
             return
         }

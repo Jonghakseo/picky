@@ -13,6 +13,7 @@ struct PickyHubPluginUpdatesSection: View {
     let onUpdateAll: () -> Void
     let onUpdate: (PickyHubPluginItem) -> Void
 
+    @State private var expanded: String?
     private static let iconSize: CGFloat = 34
 
     var body: some View {
@@ -58,8 +59,10 @@ struct PickyHubPluginUpdatesSection: View {
                 PickyHubButton(title: L10n.t("hub.plugins.updates.updatingAll", Int64(done), Int64(total)), isBusy: true, action: {})
                     .fixedSize()
             default:
-                PickyHubButton(title: "hub.plugins.updates.updateAll", systemImage: "arrow.down", action: onUpdateAll)
-                    .fixedSize()
+                if updates.pendingEntries.contains(where: { $0.item.allowsBulkUpdate }) {
+                    PickyHubButton(title: "hub.plugins.updates.updateAll", systemImage: "arrow.down", action: onUpdateAll)
+                        .fixedSize()
+                }
             }
         }
         .padding(.vertical, PickyHubTheme.Spacing.field)
@@ -79,7 +82,53 @@ struct PickyHubPluginUpdatesSection: View {
     private func row(_ entry: PickyHubPluginUpdates.Entry) -> some View {
         let item = entry.item
         return VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            HStack(alignment: .center, spacing: PickyHubTheme.Spacing.field) {
+            if let revision = item.modifiedSkill {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: PickyHubTheme.Spacing.field) {
+                        modifiedTitle(item).fixedSize(); Spacer(); modifiedActions(entry)
+                    }
+                    VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                        modifiedTitle(item); modifiedActions(entry)
+                    }
+                }
+                if expanded == item.id { PickySkillComparisonView(revision: revision) }
+            } else {
+                standardRow(entry)
+            }
+            if case .failed(let message) = entry.state {
+                PickyHubInlineStatus(tone: .error, message: message)
+                    .padding(.leading, Self.iconSize + PickyHubTheme.Spacing.field)
+            }
+        }
+        .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
+        .padding(.horizontal, PickyHubTheme.Spacing.cardInset)
+    }
+
+    private func modifiedTitle(_ item: PickyHubPluginItem) -> some View {
+        HStack(spacing: PickyHubTheme.Spacing.field) {
+            iconTile(systemImage: item.metadata.systemImage)
+            VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                Text(item.title).pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
+                Text("hub.skills.modified").pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func modifiedActions(_ entry: PickyHubPluginUpdates.Entry) -> some View {
+        let open = expanded == entry.item.id
+        return HStack(spacing: PickyHubTheme.Spacing.related) {
+            PickyHubButton(title: open ? "hub.skills.close" : "hub.skills.compare", role: .secondary,
+                           systemImage: open ? "chevron.up" : "arrow.left.arrow.right") {
+                expanded = open ? nil : entry.item.id
+            }
+            trailing(entry)
+        }.fixedSize()
+    }
+
+    private func standardRow(_ entry: PickyHubPluginUpdates.Entry) -> some View {
+        let item = entry.item
+        return HStack(alignment: .center, spacing: PickyHubTheme.Spacing.field) {
                 iconTile(systemImage: item.metadata.systemImage)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: PickyHubTheme.Spacing.related) {
@@ -99,14 +148,7 @@ struct PickyHubPluginUpdatesSection: View {
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: PickyHubTheme.Spacing.related)
                 trailing(entry)
-            }
-            if case .failed(let message) = entry.state {
-                PickyHubInlineStatus(tone: .error, message: message)
-                    .padding(.leading, Self.iconSize + PickyHubTheme.Spacing.field)
-            }
         }
-        .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
-        .padding(.horizontal, PickyHubTheme.Spacing.cardInset)
     }
 
     private func versionText(_ entry: PickyHubPluginUpdates.Entry) -> String? {

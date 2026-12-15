@@ -552,6 +552,38 @@ struct PickyHubPluginCatalogTests {
         try await waitUntil { fixture.client.reloadRequestCount > 0 }
     }
 
+    @Test func modifiedSkillSurvivesBulkUpdateAndOnlyReviewedRevisionCanBeReplaced() async throws {
+        let fixture = try BundledCatalogFixture(plugins: [])
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        let id = "picky-cli"
+        catalog.install(try #require(catalog.item(id: id)))
+        try await waitUntil { catalog.item(id: id)?.bundledStatus == .installed }
+        let target = fixture.targetFile(id)
+        try Data("mine".utf8).write(to: target)
+        try Data("new".utf8).write(to: fixture.sourceFile(id))
+        fixture.bundled.refresh()
+        let item = try #require(catalog.updatesSection?.pendingEntries.first?.item)
+        let revision = try #require(item.modifiedSkill)
+        let diff = try #require(PickySkillComparison(revision))
+        #expect(diff.canOpen)
+        #expect(diff.changes.first?.path == "SKILL.md")
+        #expect(diff.changes.first?.lines?.map { $0.mark + $0.text } == ["−mine", "+new"])
+        catalog.updateAll()
+        #expect(catalog.item(id: id)?.isBusy == false)
+        #expect(try Data(contentsOf: target) == Data("mine".utf8))
+        try Data("later edit".utf8).write(to: target)
+        catalog.update(item)
+        try await waitUntil { catalog.item(id: id)?.isBusy == false }
+        #expect(try Data(contentsOf: target) == Data("later edit".utf8))
+        let refreshed = try #require(catalog.item(id: id))
+        #expect(refreshed.modifiedSkill != revision)
+        catalog.update(refreshed)
+        try await waitUntil { catalog.item(id: id)?.bundledStatus == .installed }
+        #expect(try Data(contentsOf: target) == Data("new".utf8))
+        #expect(catalog.item(id: id)?.modifiedSkill == nil)
+    }
+
     @Test func bundledFailureRemainsOnItsCardAndCanRetryAfterFilesystemRepair() async throws {
         let fixture = try BundledCatalogFixture()
         defer { fixture.cleanUp() }

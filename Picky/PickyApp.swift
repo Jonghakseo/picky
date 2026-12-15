@@ -628,6 +628,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         if !Self.isRunningUnitTests {
             // Subagents come with their skills; a Mac that lacks them gets them now, not when the Plugins page first opens.
             hubDependencies.pluginCatalog.bundled?.ensureSubagentSkills()
+            hubDependencies.pluginCatalog.bundled?.updateInstalledSkillsOnLaunch()
             startHubLinkedStores(hubWindowController: hubWindowController)
             wireDaemonHealth()
             attachDockNotices()

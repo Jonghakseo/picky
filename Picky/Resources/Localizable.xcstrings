@@ -36559,6 +36559,30 @@
       },
       "comment": "Plugins page: shown after every listed update finished."
     },
+    "hub.skills.unverified": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Update paused. Check the skill folder for unreadable files, links, or more than 16 MB of data."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "업데이트를 보류했어요. 스킬 폴더에 읽을 수 없는 파일이나 링크가 있는지, 전체 용량이 16MB를 넘는지 확인해 주세요."}}
+      }
+    },
+    "hub.skills.reviewAtTop": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "You edited this skill. Compare and update it in Updates at the top of the Plugins page."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "직접 수정한 스킬이에요. 플러그인 페이지 상단의 업데이트 목록에서 비교하고 업데이트할 수 있어요."}}
+      }
+    },
+    "hub.skills.compareItem": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Compare changes to %@"}},
+        "ko": {"stringUnit": {"state": "translated", "value": "%@ 수정 내용 비교"}}
+      }
+    },
+    "hub.skills.closeItem": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Close comparison for %@"}},
+        "ko": {"stringUnit": {"state": "translated", "value": "%@ 비교 닫기"}}
+      }
+    },
     "hub.skills.changed": {
       "localizations": {
         "en": {"stringUnit": {"state": "translated", "value": "The skill changed. Review it before updating."}},

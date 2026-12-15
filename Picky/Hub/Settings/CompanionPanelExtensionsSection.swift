@@ -169,7 +169,7 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
     /// Called on the main actor after `ensureSubagentSkills` put skills in the user's folder, so the installed list can show them.
     var onSubagentSkillsInstalled: (() -> Void)?
 
-    /// Subagents come with their skills: installs the ones this Mac lacks and updates Picky's outdated copies, off the main thread.
+    /// Installs missing subagent skills and updates only unmodified Picky copies off the main thread.
     /// A user's own folder of the same name is left alone, and a failure is logged rather than shown.
     func ensureSubagentSkills() {
         let bundleResourceURL = self.bundleResourceURL

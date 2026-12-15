@@ -82,7 +82,9 @@ struct PickyHubPluginUpdatesSection: View {
     private func row(_ entry: PickyHubPluginUpdates.Entry) -> some View {
         let item = entry.item
         return VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            if let revision = item.modifiedSkill {
+            if let revision = item.modifiedSkill, revision.fingerprint == nil {
+                modifiedTitle(item)
+            } else if let revision = item.modifiedSkill {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: PickyHubTheme.Spacing.field) {
                         modifiedTitle(item).fixedSize(); Spacer(); modifiedActions(entry)
@@ -109,9 +111,11 @@ struct PickyHubPluginUpdatesSection: View {
             iconTile(systemImage: item.metadata.systemImage)
             VStack(alignment: .leading, spacing: DS.Spacing.space1) {
                 Text(item.title).pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
-                Text("hub.skills.modified").pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                Text(item.modifiedSkill?.fingerprint == nil ? "hub.skills.unverified" : "hub.skills.modified")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
+            .accessibilityElement(children: .combine)
         }
     }
 
@@ -122,6 +126,7 @@ struct PickyHubPluginUpdatesSection: View {
                            systemImage: open ? "chevron.up" : "arrow.left.arrow.right") {
                 expanded = open ? nil : entry.item.id
             }
+            .accessibilityLabel(Text(L10n.t(open ? "hub.skills.closeItem" : "hub.skills.compareItem", entry.item.title)))
             trailing(entry)
         }.fixedSize()
     }

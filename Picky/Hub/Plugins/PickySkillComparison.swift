@@ -51,7 +51,7 @@ nonisolated struct PickySkillComparison: Sendable {
         for index in result.indices where result[index].mark != " " { context.formUnion((index - 2)...(index + 2)) }
         return result.indices.compactMap { index in
             if context.contains(index) { return result[index] }
-            return context.contains(index - 1) ? Line(mark: "…", text: "") : nil
+            return index == 0 || context.contains(index - 1) ? Line(mark: "…", text: "") : nil
         }
     }
 }
@@ -76,18 +76,19 @@ struct PickySkillComparisonView: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(comparison.changes, id: \.path) { change in
                             if comparison.changes.count > 1 || change.path != "SKILL.md" {
-                                Text(verbatim: change.path).font(.headline).padding(.vertical, Theme.Spacing.related)
+                                Text(verbatim: change.path).pickyFont(size: Theme.Typography.body, weight: .semibold)
+                                    .padding(.vertical, Theme.Spacing.related)
                             }
                             if let lines = change.lines {
                                 ForEach(lines.indices, id: \.self) { index in line(lines[index]) }
-                            } else { Text("hub.skills.unavailable") }
+                            } else { unavailable }
                         }
                     }
                 }
                 .frame(maxHeight: 260)
                 .scrollBounceBehavior(.basedOnSize)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.nav))
-            } else if loaded { Text("hub.skills.unavailable") }
+            } else if loaded { unavailable }
             else { ProgressView().controlSize(.small) }
         }
         .task(id: revision.fingerprint) {
@@ -98,6 +99,11 @@ struct PickySkillComparisonView: View {
             comparison = result
             loaded = true
         }
+    }
+
+    private var unavailable: some View {
+        Text("hub.skills.unavailable").pickyFont(size: Theme.Typography.bodySmall, weight: .regular)
+            .foregroundColor(Theme.Colors.textSecondary)
     }
 
     private var fileButton: some View {

@@ -565,6 +565,7 @@ struct PickyHubPluginCatalogTests {
         fixture.bundled.refresh()
         let item = try #require(catalog.updatesSection?.pendingEntries.first?.item)
         let revision = try #require(item.modifiedSkill)
+        #expect(item.statusExplanation == L10n.t("hub.skills.reviewAtTop"))
         let diff = try #require(PickySkillComparison(revision))
         #expect(diff.canOpen)
         #expect(diff.changes.first?.path == "SKILL.md")
@@ -578,10 +579,37 @@ struct PickyHubPluginCatalogTests {
         #expect(try Data(contentsOf: target) == Data("later edit".utf8))
         let refreshed = try #require(catalog.item(id: id))
         #expect(refreshed.modifiedSkill != revision)
+        #expect(!catalog.canRetryFeedback)
+        catalog.retryFeedback()
+        #expect(catalog.item(id: id)?.isBusy == false)
         catalog.update(refreshed)
         try await waitUntil { catalog.item(id: id)?.bundledStatus == .installed }
         #expect(try Data(contentsOf: target) == Data("new".utf8))
         #expect(catalog.item(id: id)?.modifiedSkill == nil)
+    }
+
+    @Test func unreadableSkillBlocksUpdatesUntilRepairedAndDiffMarksOmittedPrefix() async throws {
+        let fixture = try BundledCatalogFixture(plugins: [])
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        let id = "picky-cli"
+        catalog.install(try #require(catalog.item(id: id)))
+        try await waitUntil { catalog.item(id: id)?.bundledStatus == .installed }
+        let target = fixture.targetFile(id)
+        let link = target.deletingLastPathComponent().appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        try Data("a\nb\nc\nd\nnew".utf8).write(to: fixture.sourceFile(id))
+        fixture.bundled.refresh()
+        let blocked = try #require(catalog.updatesSection?.pendingEntries.first?.item)
+        #expect(!blocked.allowsBulkUpdate)
+        #expect(blocked.statusExplanation == L10n.t("hub.skills.unverified"))
+        catalog.update(blocked)
+        #expect(catalog.item(id: id)?.isBusy == false)
+        try FileManager.default.removeItem(at: link)
+        try Data("a\nb\nc\nd\nmine".utf8).write(to: target)
+        fixture.bundled.refresh()
+        let revision = try #require(catalog.item(id: id)?.modifiedSkill)
+        #expect(PickySkillComparison(revision)?.changes.first?.lines?.first?.mark == "…")
     }
 
     @Test func bundledFailureRemainsOnItsCardAndCanRetryAfterFilesystemRepair() async throws {

@@ -13,8 +13,11 @@ extension PickySkillInstaller {
         var changed: [String] = []
         var failed = false
         for name in bundledSkills {
-            guard status(named: name, bundleResourceURL: bundleResourceURL, homeURL: homeURL) == .outdated,
-                  modifiedRevision(named: name, bundleResourceURL: bundleResourceURL, homeURL: homeURL) == nil else { continue }
+            guard status(named: name, bundleResourceURL: bundleResourceURL, homeURL: homeURL) == .outdated else { continue }
+            if let revision = modifiedRevision(named: name, bundleResourceURL: bundleResourceURL, homeURL: homeURL) {
+                if revision.fingerprint == nil { failed = true }
+                continue
+            }
             switch install(named: name, updateOnly: true, bundleResourceURL: bundleResourceURL, homeURL: homeURL) {
             case .success: changed.append(name)
             case .failure(let error):

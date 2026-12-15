@@ -317,7 +317,7 @@ struct PickyHubPluginsPage: View {
             PickyHubInlineStatus(
                 tone: catalog.feedbackIsError ? .error : .success,
                 message: feedback,
-                actionTitle: catalog.feedbackIsError ? "hub.plugins.feedback.retry" : nil
+                actionTitle: catalog.canRetryFeedback ? "hub.plugins.feedback.retry" : nil
             ) {
                 catalog.retryFeedback()
             }

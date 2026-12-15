@@ -190,7 +190,12 @@ struct PickySkillInstallerTests {
         }
         let custom = scratch.targetURL(for: "picky-device").appendingPathComponent("custom.txt")
         try Data("local".utf8).write(to: custom)
+        let cliDir = scratch.targetURL(for: "picky-cli")
+        try Data("finder".utf8).write(to: cliDir.appendingPathComponent(".DS_Store"))
+        try Data([0, 5, 22, 7]).write(to: cliDir.appendingPathComponent("._SKILL.md"))
         #expect(launch("1") == ["picky-cli"])
+        try PickySkillInstaller.install(named: "picky-cli", updateOnly: true, bundleResourceURL: scratch.bundleResources,
+                                        homeURL: scratch.home).get()
         #expect(try Data(contentsOf: custom) == Data("local".utf8))
         #expect(!FileManager.default.fileExists(atPath: scratch.targetURL(for: "picky-chrome").path))
         #expect(try Data(contentsOf: scratch.targetURL(for: "external").appendingPathComponent("SKILL.md")) == Data("# Stub\n".utf8))
@@ -200,6 +205,45 @@ struct PickySkillInstallerTests {
         #expect(try Data(contentsOf: cli) == Data("new".utf8))
         #expect(launch("2") == ["picky-cli"])
         #expect(try Data(contentsOf: cli) == Data("next".utf8))
+    }
+
+    @Test func unsupportedRenameFlagsFallBackAndRestoreOnFailure() throws {
+        let scratch = try SkillScratch()
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: scratch.tmp) }
+        let staged = scratch.tmp.appendingPathComponent("staged")
+        let target = scratch.tmp.appendingPathComponent("target")
+        func publish(_ replacing: Bool) throws {
+            try PickySkillInstaller.publish(staged, to: target, replacing: replacing, fileManager: fm) { _, _, _ in
+                replacing ? ENOTSUP : EINVAL
+            }
+        }
+        try Data("original".utf8).write(to: staged)
+        try publish(false)
+        #expect(throws: (any Error).self) { try publish(true) }
+        #expect(try Data(contentsOf: target) == Data("original".utf8))
+        try Data("updated".utf8).write(to: staged)
+        try publish(true)
+        #expect(try Data(contentsOf: target) == Data("updated".utf8))
+    }
+
+    @Test func ensureInstalledKeepsModifiedSubagentCopyAndLogsSkip() throws {
+        let scratch = try SkillScratch()
+        defer { try? FileManager.default.removeItem(at: scratch.tmp) }
+        let name = "self-healing"
+        let source = try scratch.makeBundledSkill(named: name)
+        var logs: [String] = []
+        func ensure() -> [String] {
+            PickySkillInstaller.ensureInstalled(bundleResourceURL: scratch.bundleResources, homeURL: scratch.home) { logs.append($0) }
+        }
+        #expect(ensure() == [name])
+        logs.removeAll()
+        let file = scratch.targetURL(for: name).appendingPathComponent("SKILL.md")
+        try Data("mine".utf8).write(to: file)
+        try Data("new".utf8).write(to: source.appendingPathComponent("SKILL.md"))
+        #expect(ensure().isEmpty)
+        #expect(logs.contains { $0.contains(name) })
+        #expect(try Data(contentsOf: file) == Data("mine".utf8))
     }
 
     @Test func unsafeLocalEntryKeepsOriginalAndLaunchRetriesAfterRepair() throws {

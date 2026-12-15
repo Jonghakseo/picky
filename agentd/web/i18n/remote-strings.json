@@ -143,6 +143,8 @@
   "remote.settings.unpair.confirm.body": { "ko": "연결이 바로 끊기고, 다시 연결하려면 Mac에서 새 코드를 띄워야 해요", "en": "The connection ends right away. To come back, show a new code on your Mac." },
 
   "remote.preview.truncated": { "ko": "파일이 커서 앞부분만 보여 줘요", "en": "This file is large, so only the beginning is shown" },
+  "remote.preview.fit": { "ko": "화면 맞춤", "en": "Fit" },
+  "remote.preview.save": { "ko": "원본 저장", "en": "Save original" },
   "remote.preview.directory": { "ko": "폴더는 내용을 보여 주지 않아요", "en": "Folders have no preview" },
   "remote.preview.unsupported": { "ko": "이 형식은 폰에서 열 수 없어요", "en": "This format can't be opened on your phone" },
   "remote.preview.cannotOpen.help": { "ko": "Mac에서 이 파일을 열어 확인해 주세요", "en": "Open this file on your Mac to see it." },

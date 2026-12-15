@@ -303,7 +303,7 @@ export function planChromeCommand(command: string, args: string[], cwd: string =
 }
 
 /**
- * The engine's CLI gives up on its daemon after 60 s, or 60 s past the command's own `--timeout` (daemon/client.js).
+ * The engine CLI's `--rpc-timeout` defaults to 180 s independently of the tool's `--timeout` (daemon/chrome-devtools-cli.js).
  * Before Picky turned the page's own developer tools off, a tab's open alert caused this; anything that still holds
  * the engine's queue does too.
  */

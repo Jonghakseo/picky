@@ -8,9 +8,9 @@ patchedDependencies:
   '@earendil-works/pi-coding-agent@1.10.0':
     hash: 3839bb7b5f5346affffb5930a5f622bb0d8cf8bc00d7118108177bdfb6f99bda
     path: patches/pi-coding-agent@1.10.0.patch
-  chrome-devtools-mcp@1.15.0:
-    hash: 7e3be10023ba0127bc23321250024d94100cf77130bafd74bc9cf641cb3e4a3c
-    path: patches/chrome-devtools-mcp@1.15.0.patch
+  chrome-devtools-mcp@1.16.0:
+    hash: 25c024fb8c624c6b8cfc18232cc9d8ce03c5b57f812b5a6d322934af8c56ad19
+    path: patches/chrome-devtools-mcp@1.16.0.patch
 
 importers:
 
@@ -35,8 +35,8 @@ importers:
         specifier: 1.10.0
         version: 1.10.0
       chrome-devtools-mcp:
-        specifier: 1.15.0
-        version: 1.15.0(patch_hash=7e3be10023ba0127bc23321250024d94100cf77130bafd74bc9cf641cb3e4a3c)
+        specifier: 1.16.0
+        version: 1.16.0(patch_hash=25c024fb8c624c6b8cfc18232cc9d8ce03c5b57f812b5a6d322934af8c56ad19)
       commander:
         specifier: ^14.0.3
         version: 14.0.3
@@ -963,8 +963,8 @@ packages:
     resolution: {integrity: sha512-2uNTXIuTTxk7ciZgAU1BQcgnchcG0xXnrs6jzkQfj9SsRa9M2s5zE8WT96hS6KmG4MzWHSrvH43DF1m4XRkrFg==}
     engines: {node: '>=22'}
 
-  chrome-devtools-mcp@1.15.0:
-    resolution: {integrity: sha512-aTzn91oqq4e/uHE8NJvXF21yGS4svisILdBisKJ1jx1BZEuxRbuZTokCAYe2cD7KimB3MY/PTJH4gkIPMu67Pw==}
+  chrome-devtools-mcp@1.16.0:
+    resolution: {integrity: sha512-0t1cGc7vJ/msIvAqCklLOA7APphfSSkwdzQiO7wYbLXoJD1aswPfiBpR3K271i/5/6Den7seXCnkeXGVO0G1aw==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=23}
     hasBin: true
     peerDependencies:
@@ -2720,7 +2720,7 @@ snapshots:
 
   chalk@6.0.0: {}
 
-  chrome-devtools-mcp@1.15.0(patch_hash=7e3be10023ba0127bc23321250024d94100cf77130bafd74bc9cf641cb3e4a3c): {}
+  chrome-devtools-mcp@1.16.0(patch_hash=25c024fb8c624c6b8cfc18232cc9d8ce03c5b57f812b5a6d322934af8c56ad19): {}
 
   cliui@8.0.1:
     dependencies:

@@ -14,7 +14,7 @@ import { chromeEngineSourcePath, chromeSessionID } from "./engine.js";
  * every message when `NODE_DEBUG=mcp:log` is set, and a value must not reach a log from the Host. Nothing here logs.
  */
 
-export const PINNED_ENGINE_VERSION = "1.15.0";
+export const PINNED_ENGINE_VERSION = "1.16.0";
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 /** The daemon is not running (no socket) or closed the connection without an answer. */

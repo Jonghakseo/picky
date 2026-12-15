@@ -102,7 +102,7 @@ async function boot(): Promise<void> {
   dismissSplashWhen(() => store.pairing.value !== "unknown");
   const updater = startAppUpdater(store);
 
-  // The banner tells "this device is offline" from "the Mac is out of reach"; the transport reconnects on `online` itself.
+  // The banner distinguishes an offline device from an unreachable Mac; the transport reconnects on `online` itself.
   const readOnline = () => (store.deviceOnline.value = navigator.onLine !== false);
   readOnline();
   window.addEventListener("online", readOnline);

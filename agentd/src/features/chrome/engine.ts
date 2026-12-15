@@ -69,6 +69,8 @@ export const LEFT_OUT_COMMANDS: ReadonlyMap<string, string> = new Map([
     .map((name): [string, string] => [name, "Chrome allows web app installs only for a browser the engine launched, not for your running Chrome."]),
   ...["list_3p_developer_tools", "execute_3p_developer_tool"]
     .map((name): [string, string] => [name, "Picky leaves a page's own developer tools off: looking for them runs a script in the selected tab, and while that tab shows an alert, the script never ends and every picky chrome command waits behind it."]),
+  ...["get_devtools_comments", "resolve_devtools_comment", "open_devtools", "reveal_in_devtools"]
+    .map((name): [string, string] => [name, "Picky leaves the user's DevTools windows and comment threads alone."]),
   ...["mock_network", "remove_network_mock"]
     .map((name): [string, string] => [name, "Picky leaves network mocks off: a mock stays on the tab and answers the page's requests in place of the site, with the cache off, until it is removed, so one left behind would change what the user sees in their own signed-in tab."]),
   ["configure_webauthn", "Picky leaves the virtual authenticator off: while it is on, the tab's passkey prompts are answered by it and not by the user's own passkeys, and a passkey registered through it belongs to no device of the user's."],
@@ -99,7 +101,7 @@ export const CHROME_DAEMON_ARGS = [
   "--autoConnect", "--usageStatistics=false", "--redactNetworkHeaders", "--performanceCrux=false",
   "--memoryDebugging=true", "--experimentalVision=true",
   "--categoryExperimentalWebmcp=true", "--categoryExperimentalThirdParty=false", "--categoryExtensions=false",
-  "--categoryNetworkMocks=false", "--categoryWebauthn=false",
+  "--categoryNetworkMocks=false", "--categoryWebauthn=false", "--devtoolsComments=false",
 ];
 
 /** Google's usage statistics and the npm update check stay off (AGENTS.md: no remote analytics). */

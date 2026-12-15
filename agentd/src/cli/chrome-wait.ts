@@ -1,6 +1,6 @@
 /**
  * `picky chrome wait_for`: waits in Picky, not in the engine, for something to happen in one tab. The engine's own
- * wait_for is not in its CLI, and one engine call ends after 60 s, while a phone sign-in can take minutes. Picky asks
+ * wait_for is not in its CLI, and the default 180 s RPC deadline can be shorter than a phone sign-in. Picky asks
  * the engine again with read-only commands (every second at first, then less often, see WAIT_POLL_STEPS_MS): list_pages for the tab's address (or its absence), and
  * take_snapshot for its text. take_snapshot runs no page script and refuses at once while the tab shows a dialog,
  * printing it, so a dialog ends the wait instead of being answered (evaluate_script would accept it on its own).

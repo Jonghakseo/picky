@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { UsageLimitsSnapshotSchema } from "../features/usage-limits/schema.js";
 import { UsageLimitsService, type UsageLimitsFetch } from "./usage-limits-service.js";
 import type { UsageLimitsProviderId } from "../domain/usage-limits.js";
 
@@ -39,6 +40,29 @@ function harness(): Harness {
 }
 
 describe("UsageLimitsService", () => {
+  it("sends only the active Codex balance through the snapshot schema and clears missing data on refresh", async () => {
+    let active = "a";
+    let missing = false;
+    const service = new UsageLimitsService({
+      credentials: {
+        accounts: async (provider) => provider === "openai-codex" ? ["a", "b"].map((id) => ({ id, active: id === active })) : [],
+        oauthAccessToken: async (_, id) => id,
+      },
+      fetch: async (url, { headers }) => {
+        if (!url.endsWith("/wham/usage")) return { status: 200, json: async () => ({ available_count: 3 }) };
+        const first = headers.Authorization === "Bearer a";
+        const credits = missing ? undefined : { balance: first ? "125.50" : 0, has_credits: first, unlimited: false };
+        return { status: 200, json: async () => ({ ...codexUsage, credits }) };
+      },
+    });
+    const current = async () => UsageLimitsSnapshotSchema.parse(await service.snapshot({ force: true })).providers[0];
+    expect(await current()).toMatchObject({ credits: { balance: 125.5, availability: "available" }, resets: { available: 3 } });
+    active = "b";
+    expect((await current()).credits?.balance).toBe(0);
+    missing = true;
+    expect((await current()).credits).toBeUndefined();
+  });
+
   it("returns only signed-in, subscribed providers", async () => {
     const { service, tokens, respond } = harness();
     tokens["openai-codex"] = undefined;

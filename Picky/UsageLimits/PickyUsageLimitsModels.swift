@@ -42,7 +42,7 @@ enum PickyUsageLimitsProviderID: String, Codable, CaseIterable, Identifiable {
     var dashboardURL: URL {
         switch self {
         case .anthropic: URL(string: "https://claude.ai/settings/usage")!
-        case .openaiCodex: URL(string: "https://chatgpt.com/codex/settings/usage")!
+        case .openaiCodex: URL(string: "https://chatgpt.com/settings/usage?tab=overview")!
         }
     }
 
@@ -119,13 +119,44 @@ struct PickyUsageLimitModelResets: Codable, Equatable, Identifiable {
     var resets: PickyUsageLimitResets { PickyUsageLimitResets(available: available, nextExpiresAt: nextExpiresAt) }
 }
 
+struct PickyCodexCredits: Codable, Equatable {
+    let balance: Double?
+    let availability: String
+}
+
+struct PickyCodexCreditPresentation: Equatable {
+    let balanceText: String
+    let statusText: String
+
+    init(_ credits: PickyCodexCredits?) {
+        if let balance = credits?.balance {
+            let format = FloatingPointFormatStyle<Double>.number
+                .precision(.fractionLength(0...3)).rounded(rule: .down)
+                .locale(LocaleManager.nonisolatedEffectiveLocale)
+            let amount = balance > 0 && balance < 0.001 ? "<" + format.format(0.001) : format.format(balance)
+            balanceText = L10n.t("usageLimits.credits.remaining", amount)
+        } else {
+            balanceText = L10n.t("usageLimits.credits.noBalance")
+        }
+        if credits?.balance == 0 {
+            statusText = L10n.t("usageLimits.credits.empty")
+        } else if credits?.availability == "blocked" {
+            statusText = L10n.t("usageLimits.credits.blocked")
+        } else if credits?.availability == "available", let balance = credits?.balance, balance > 0 {
+            statusText = L10n.t("usageLimits.credits.available")
+        } else {
+            statusText = L10n.t("usageLimits.credits.unknown")
+        }
+    }
+}
+
 struct PickyUsageLimitsProvider: Codable, nonisolated Equatable, Identifiable {
     let provider: PickyUsageLimitsProviderID
     let plan: String?
     /// Last successful check.
     let checkedAt: Date?
     /// Present when the latest check failed; the windows then hold the last known values.
-    let errorMessage: String?
+    var errorMessage: String?
     let session: PickyUsageLimitWindow?
     let weekly: PickyUsageLimitWindow?
     /// Resets that refill the whole weekly window. A model's own resets are in `modelResets`.
@@ -133,6 +164,12 @@ struct PickyUsageLimitsProvider: Codable, nonisolated Equatable, Identifiable {
     /// Absent when the provider reports no per-model allowance, and from an older daemon.
     var models: [PickyUsageLimitModelWindow]? = nil
     var modelResets: [PickyUsageLimitModelResets]? = nil
+    var credits: PickyCodexCredits? = nil
+
+    var creditPresentation: PickyCodexCreditPresentation? {
+        guard provider == .openaiCodex else { return nil }
+        return PickyCodexCreditPresentation(isStale ? nil : credits)
+    }
 
     var id: String { provider.rawValue }
     var isStale: Bool { errorMessage != nil }

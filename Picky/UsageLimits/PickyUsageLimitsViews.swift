@@ -56,7 +56,7 @@ struct PickyHubUsageLimitsSection: View {
     }
 
     var body: some View {
-        let providers = store.providers
+        let providers = store.hubProviders
         if !providers.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
@@ -156,6 +156,22 @@ struct PickyHubUsageLimitCard: View {
                     .help(provider.errorMessage ?? "")
             }
             Divider().overlay(PickyHubTheme.Colors.borderSoft)
+            if let credits = provider.creditPresentation {
+                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("usageLimits.credits.title")
+                        Spacer(minLength: PickyHubTheme.Spacing.related)
+                        Text(verbatim: credits.balanceText).monospacedDigit()
+                    }
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    Text(verbatim: credits.statusText)
+                        .pickyFont(size: PickyHubTheme.Typography.caption)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
             resetsRow(title: "usageLimits.resets.title", resets: provider.resets)
             ForEach(provider.modelResets ?? []) { model in
                 resetsRow(title: PickyL10nKey("usageLimits.model.resets", argument: model.model), resets: model.resets)

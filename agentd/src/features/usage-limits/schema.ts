@@ -30,6 +30,10 @@ export const UsageLimitsProviderSchema = z.object({
   session: UsageLimitWindowSchema.nullable(),
   weekly: UsageLimitWindowSchema.nullable(),
   resets: UsageLimitResetsSchema.nullable(),
+  credits: z.object({
+    balance: z.number().nonnegative().nullable(),
+    availability: z.enum(["available", "blocked", "unknown"]),
+  }).optional(),
   models: z.array(UsageLimitModelWindowSchema).optional(),
   modelResets: z.array(UsageLimitModelResetsSchema).optional(),
 });

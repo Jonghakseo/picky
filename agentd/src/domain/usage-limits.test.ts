@@ -88,6 +88,22 @@ describe("mapClaudeUsage", () => {
 });
 
 describe("mapCodexUsage", () => {
+  it("never infers post-limit access from balance, reset grants or workspace membership", () => {
+    const credits = { balance: "42.75", has_credits: true, unlimited: false };
+    const read = (fields: Record<string, unknown>) => mapCodexUsage({ plan_type: "plus", credits, ...fields }, codexResetCredits, now).credits;
+    expect(read({ rate_limit: { primary_window: { used_percent: 100 } } })).toEqual({ balance: 42.75, availability: "available" });
+    expect(read({ credits: { balance: 4 } })).toEqual({ balance: 4, availability: "unknown" });
+    expect(read({ plan_type: "business" })?.availability).toBe("unknown");
+    expect(read({ rate_limit: { allowed: false } })?.availability).toBe("unknown");
+    expect(read({ spend_control: { reached: true } })?.availability).toBe("blocked");
+    expect(read({ credits: { ...credits, has_credits: false } })?.availability).toBe("unknown");
+    expect(read({ credits: { ...credits, unlimited: true, balance: "0" } })).toBeUndefined();
+    expect(read({ credits: null })).toBeUndefined();
+    for (const balance of [null, "", " ", "n/a", "9 USD", -1, false, Infinity]) {
+      expect(read({ credits: { ...credits, balance } })).toEqual({ balance: null, availability: "unknown" });
+    }
+  });
+
   it("classifies a single weekly primary window as weekly, not session", () => {
     expect(mapCodexUsage(codexUsage, codexResetCredits, now)).toEqual({
       provider: "openai-codex",

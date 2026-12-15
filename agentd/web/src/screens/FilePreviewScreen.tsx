@@ -7,7 +7,7 @@
  */
 import { ImageViewer } from "./ImageViewer";
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { Markdown } from "picky:markdown";
 import type { RemoteFileMetaResponse } from "../../../src/remote/protocol";
@@ -78,6 +78,10 @@ export function FilePreviewScreen({
     return () => clearTimeout(timer);
   }, [askAgain]);
 
+  // App keys this screen by room and path. Do not open a share sheet for a pane already replaced.
+  const [lifetime] = useState(() => new AbortController());
+  useLayoutEffect(() => () => lifetime.abort(), [lifetime]);
+  const url = held.kind === "loaded" ? store.transport.fileUrl(roomId, path, held.meta) : "";
   const plan = held.kind === "loaded" ? sharePlan(held.meta) : null;
 
   /** The file as the preview got it (the same reference check and audit line as opening it), handed to the share sheet. */
@@ -91,8 +95,9 @@ export function FilePreviewScreen({
     } else {
       let file = ready.current;
       if (!file) {
-        const response = await fetch(store.transport.fileUrl(roomId, path)).catch(() => undefined);
+        const response = await fetch(url, { signal: lifetime.signal }).catch(() => undefined);
         const blob = response?.ok ? await response.blob().catch(() => undefined) : undefined;
+        if (lifetime.signal.aborted) return;
         file = blob ? new File([blob], meta.name, { type: previewShareType(meta.kind, meta.name) }) : null;
       }
       outcome = file ? await shareOut({ title: meta.name, files: [file] }) : "failed";
@@ -179,7 +184,7 @@ export function FilePreviewScreen({
               <span class="preview-path">{held.meta.path}</span>
               <span class="preview-size">{formatBytes(held.meta.size, store.locale)}</span>
             </div>
-            <PreviewBody store={store} roomId={roomId} path={path} meta={held.meta} />
+            <PreviewBody store={store} url={url} meta={held.meta} />
           </>
         )}
       </div>
@@ -187,18 +192,7 @@ export function FilePreviewScreen({
   );
 }
 
-function PreviewBody({
-  store,
-  roomId,
-  path,
-  meta,
-}: {
-  store: AppStore;
-  roomId: string;
-  path: string;
-  meta: RemoteFileMetaResponse;
-}): JSX.Element {
-  const url = store.transport.fileUrl(roomId, path);
+function PreviewBody({ store, url, meta }: { store: AppStore; url: string; meta: RemoteFileMetaResponse }): JSX.Element {
   switch (meta.kind) {
     case "text":
       return (

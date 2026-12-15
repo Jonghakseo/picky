@@ -67,7 +67,7 @@ export interface Transport {
   dictate(audio: Blob): Promise<RemoteDictationResponse>;
 
   fileMeta(roomId: string, path: string): Promise<RemoteFileMetaResponse>;
-  fileUrl(roomId: string, path: string): string;
+  fileUrl(roomId: string, path: string, meta?: RemoteFileMetaResponse): string;
 
   pushSubscribe(subscription: RemotePushSubscription): Promise<void>;
   /** Pass the endpoint while the browser still has it; without one the gateway drops every subscription of this device. */

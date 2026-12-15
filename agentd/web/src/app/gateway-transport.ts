@@ -330,8 +330,10 @@ export class GatewayTransport implements Transport {
     return await requestJson<RemoteFileMetaResponse>(`/api/files/meta?${query.toString()}`, { method: "GET" });
   }
 
-  fileUrl(roomId: string, path: string): string {
+  fileUrl(roomId: string, path: string, meta?: RemoteFileMetaResponse): string {
     const query = new URLSearchParams({ sessionId: roomId, path });
+    // Chrome may reuse a decoded image without revalidating even a no-cache response.
+    if (meta) query.set("v", `${meta.modifiedAt ?? ""}:${meta.size}`);
     return `/api/files/raw?${query.toString()}`;
   }
 

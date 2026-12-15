@@ -20,6 +20,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("reuses a preview URL only while the same path still has the same version", async () => {
+  const gateway = transport();
+  const path = "a & b.png";
+  async function open(modifiedAt: string) {
+    answer(200, { path, name: path, kind: "image", size: 42, modifiedAt });
+    return gateway.fileUrl("room", path, await gateway.fileMeta("room", path));
+  }
+  const red = await open("2026-12-15T01:00:00.000Z");
+  expect(await open("2026-12-15T01:00:00.000Z")).toBe(red);
+  const blue = await open("2026-12-15T01:00:00.001Z");
+  expect(blue).not.toBe(red);
+  expect(Object.fromEntries(new URL(blue, "https://example.org").searchParams)).toMatchObject({ sessionId: "room", path });
+});
+
 describe("pairing answers", () => {
   it("tells a code another device entered first from one that is gone", async () => {
     answer(409, { error: { code: "rejected", message: "", reason: "codeTaken" } });

@@ -126,7 +126,7 @@ export function ShareScreen({ store, route, paired }: ShareScreenProps): JSX.Ele
   const pickInbox = (overDraftAllowed = false): void => {
     if (state.kind !== "ready") return;
     if (unverified && !overDraftAllowed) {
-      const draft = loadCaptureDraft(globalThis.localStorage);
+      const draft = loadCaptureDraft(store.drafts);
       if (draft.title.trim() || draft.body.trim()) {
         pickedRow.current = "inbox";
         setOverDraft({ inbox: true });

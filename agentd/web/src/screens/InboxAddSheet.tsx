@@ -54,7 +54,7 @@ const CHOICE_KEYS: Record<ReminderChoice, string> = {
 
 export function InboxAddSheet({ store, onClose, prefill, kit }: InboxAddSheetProps): JSX.Element {
   const { AttachMenu, AttachmentChipList, VoiceRow, Mic, Paperclip, Waveform, ANY_ATTACHMENT_ACCEPT, FILE_ACCEPT } = kit;
-  const storage = globalThis.localStorage;
+  const storage = store.drafts;
   const [draft, setDraft] = useState(() => mergeCaptureDraft(loadCaptureDraft(storage), prefill));
   const [choice, setChoice] = useState<ReminderChoice>("now");
   // Read when the sheet opens and on each change, so "1 hour later" means an hour from the tap that chose it.
@@ -162,7 +162,7 @@ export function InboxAddSheet({ store, onClose, prefill, kit }: InboxAddSheetPro
     const clearSubmitted = captureCleanupOnSuccess(storage);
     const result = await store.command(command);
     sendingRef.current = false;
-    if (result.ok) {
+    if (result.ok && storage.current) {
       // Added, whether or not this sheet is still on screen (a second back, a fold turning the layout over, a notification
       // opening a room): the draft and any files kept for a next sheet go, so the same item is not offered again, and the
       // list says it was added.

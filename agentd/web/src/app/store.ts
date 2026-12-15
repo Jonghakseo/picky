@@ -8,6 +8,7 @@
  * phone and the HUD showing the same session.
  */
 import { vaultAlwaysOffered } from "../room/vault-scope";
+import { PairingDrafts, ROOM_DRAFT_PREFIX } from "./pairing-drafts";
 import type { CapturePrefill } from "./quick-capture";
 import { batch, signal, type Signal } from "@preact/signals";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
@@ -80,8 +81,6 @@ const emptyRuntime: RoomRuntime = { loading: true, awaitingSnapshot: false };
 const emptyMac: RemoteMacState = { connected: false, dictation: { available: true } };
 
 const emptyMain: RemoteMainState = { messages: [], busy: false, tasks: [], decisions: [] };
-
-const DRAFT_PREFIX = "picky.draft.";
 
 /**
  * A Pickle nobody has named yet arrives as "New Pickle · <folder>" (the Mac does not know this phone's language).
@@ -197,6 +196,7 @@ export class AppStore {
   }
 
   markRevoked(): void {
+    this.forgetDrafts();
     this.pairing.value = "revoked";
     this.commands.failAll({ code: "unauthorized", message: "device revoked" });
     for (const listener of this.revokedListeners) listener();
@@ -401,18 +401,33 @@ export class AppStore {
 
   /* ---- drafts -------------------------------------------------------- */
 
-  loadDraft(roomId: string): string {
+  drafts = new PairingDrafts();
+
+  forgetDrafts(previous = this.drafts): void {
+    previous.forget();
+    this.sharedFiles.clear();
+    this.pendingCapture = undefined;
+    this.captureNotice.value = undefined;
+  }
+
+  beginPairing(): void {
+    // Fence off even tabs that began checking /api/me between disconnection and approval.
+    this.forgetDrafts(new PairingDrafts());
+    this.drafts = new PairingDrafts();
+  }
+
+  loadDraft(roomId: string, drafts = this.drafts): string {
     try {
-      return globalThis.localStorage?.getItem(DRAFT_PREFIX + roomId) ?? "";
+      return drafts.getItem(ROOM_DRAFT_PREFIX + roomId) ?? "";
     } catch {
       return "";
     }
   }
 
-  saveDraft(roomId: string, text: string): void {
+  saveDraft(roomId: string, text: string, drafts = this.drafts): void {
     try {
-      if (text.length === 0) globalThis.localStorage?.removeItem(DRAFT_PREFIX + roomId);
-      else globalThis.localStorage?.setItem(DRAFT_PREFIX + roomId, text);
+      if (text.length === 0) drafts.removeItem(ROOM_DRAFT_PREFIX + roomId);
+      else drafts.setItem(ROOM_DRAFT_PREFIX + roomId, text);
     } catch {
       // Private mode or a full quota: a lost draft is not worth an error screen.
     }

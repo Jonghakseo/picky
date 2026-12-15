@@ -1386,6 +1386,25 @@ async function main() {
     await sleep(500);
     const diffPaths = await run(PATHS(".diff-index-path"));
     expect("diff file list: each path reads in order with its end shown", pathsRead(diffPaths), diffPaths);
+
+    // Both the settings action and the launch answer must work without a socket revoke event.
+    await go("/settings?demo=1");
+    const seedDrafts = `localStorage.setItem("picky.draft.main", "private"); localStorage.setItem("picky.captureDraft", "private")`;
+    const forgotten = `!!document.querySelector("#pair-code") && !localStorage.getItem("picky.draft.main") && !localStorage.getItem("picky.captureDraft")`;
+    await run(seedDrafts);
+    await run(`[...document.querySelectorAll(".settings-action.destructive")].at(-1).click()`);
+    await sleep(200);
+    await run(`document.querySelector(".dialog .secondary-button.destructive").click()`);
+    await sleep(300);
+    expect("phone disconnect: both drafts gone at the pairing screen", await run(forgotten), {});
+    await reset();
+    await run(seedDrafts);
+    await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `const realFetch = window.fetch; window.fetch = (url, init) => url === "/api/me"
+        ? Promise.resolve(Response.json({ paired: false, insecure: false })) : realFetch(url, init);`,
+    });
+    await go("/");
+    expect("revoked while closed: launch discards both drafts before pairing", await run(forgotten), {});
   } finally {
     server.close();
     await tab?.close();

@@ -120,6 +120,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
               revokedForInactivity={store.revokedForInactivity.value}
               onLockChange={(untilMs) => (store.pairLockedUntil.value = untilMs)}
               onPaired={() => {
+                store.beginPairing();
                 store.setRevokedForInactivity(false);
                 store.pairing.value = "paired";
                 store.start();

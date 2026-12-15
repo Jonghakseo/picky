@@ -78,6 +78,8 @@ export function RoomScreen({
 }
 
 function roomActions(store: AppStore, roomId: string): RoomActions {
+  // A failed send can restore text after this room has gone and a new pairing has started.
+  const drafts = store.drafts;
   return {
     command: (command) => store.command(command),
     query: (query) => store.query(query),
@@ -103,9 +105,9 @@ function roomActions(store: AppStore, roomId: string): RoomActions {
     setPushMuted: (muted) => store.setRoomMuted(roomId, muted),
     loadReadPosition: () => store.readPositions.lastReadMessageId(roomId),
     saveReadPosition: (messageId) => store.readPositions.setLastReadMessageId(roomId, messageId),
-    loadDraft: () => store.loadDraft(roomId),
+    loadDraft: () => store.loadDraft(roomId, drafts),
     takeSharedFiles: () => store.takeSharedFiles(roomId),
-    saveDraft: (text) => store.saveDraft(roomId, text),
+    saveDraft: (text) => store.saveDraft(roomId, text, drafts),
     holdReload: () => store.holdReload(),
     feedback: (kind) => {
       // Taptic Engine is not reachable from the web; vibration is the closest

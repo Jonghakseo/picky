@@ -8,8 +8,8 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { EngineUnavailableError, invokeEngineTool, PINNED_ENGINE_VERSION } from "./engine-client.js";
-import { chromeEnginePackageRoot } from "./engine.js";
+import { EngineUnavailableError, invokeEngineTool } from "./engine-client.js";
+import { chromeEnginePackageRoot, PINNED_ENGINE_VERSION } from "./engine.js";
 
 let dir: string;
 let socketPath: string;

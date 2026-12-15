@@ -15,11 +15,20 @@ struct PickyDockWorktree: Identifiable, Equatable {
 }
 
 extension PickyHUDDockState {
+    func projection(layout: PickyDockLayout) -> PickyDockProjection {
+        PickyDockProjector.project(layout: layout, visibleSessionIDs: snapshot.activeSessions.reversed().map(\.id),
+                                   worktrees: worktrees)
+    }
+}
+
+extension PickyDockProjector {
     // Only the display plan gets these slots. The Host layout, drag destinations,
     // card universe and keyboard shortcuts must never acquire a placeholder.
-    func projection(layout: PickyDockLayout) -> PickyDockProjection {
+    static func project(
+        layout: PickyDockLayout, visibleSessionIDs: [String], worktrees: [PickyDockWorktree]
+    ) -> PickyDockProjection {
         var layout = layout
-        var ids = snapshot.activeSessions.reversed().map(\.id)
+        var ids = visibleSessionIDs
         for request in worktrees {
             ids.append(request.id)
             guard let groupID = request.groupID, layout.container(forSessionID: request.id) == nil,
@@ -46,7 +55,8 @@ struct PickyDockWorktreeRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var status: String {
-        request.failed ? L10n.t("dock.worktree.failed") : L10n.t("dock.worktree.creating")
+        request.failed ? L10n.t("dock.worktree.failed.accessibility", request.repository)
+            : L10n.t("dock.worktree.creating.accessibility", request.repository)
     }
 
     private var label: some View { PickyDockWorktreeLabel(request: request) }
@@ -77,8 +87,8 @@ struct PickyDockWorktreeRow: View {
         .background(request.failed ? DS.Colors.surface2 : DS.Colors.accentSubtle,
                     in: RoundedRectangle(cornerRadius: metrics.rowCornerRadius))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(status) · \(request.repository)"))
-        .help("\(status) · \(request.repository)")
+        .accessibilityLabel(Text(verbatim: status))
+        .help(status)
         .id("session:\(request.id)")
     }
 

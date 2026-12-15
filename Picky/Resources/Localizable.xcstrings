@@ -11814,10 +11814,16 @@
         }
       }
     },
-    "dock.worktree.creating": {
+    "dock.worktree.creating.accessibility": {
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Creating worktree" } },
-        "ko": { "stringUnit": { "state": "translated", "value": "워크트리 만드는 중" } }
+        "en": { "stringUnit": { "state": "translated", "value": "Creating a worktree for %@" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "%@ 워크트리 만드는 중" } }
+      }
+    },
+    "dock.worktree.failed.accessibility": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Failed to create a Pickle for %@" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "%@ 피클 생성 실패" } }
       }
     },
     "dock.worktree.failed": {

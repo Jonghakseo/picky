@@ -73,6 +73,7 @@ final class PickyBubbleTimestampAccessory {
     private(set) var timestamp: PickyBubbleTimestamp?
     private let replyButton = NSButton(title: "", target: nil, action: nil)
     private var canReply = false
+    private var reservesReply = false
     private var hasReport = false
 
     func installReply(in view: NSView, action: Selector) {
@@ -108,10 +109,10 @@ final class PickyBubbleTimestampAccessory {
 
     // Reserve the whole stack before hover so short rows never jump under the pointer.
     func topInset(bubbleHeight: CGFloat) -> CGFloat {
-        guard timestamp != nil, canReply || hasReport else { return 0 }
+        guard timestamp != nil, reservesReply || hasReport else { return 0 }
         return PickyBubbleReportButtonLayout.topInset(
             bubbleHeight: bubbleHeight, timeLabelHeight: labelHeight, timeLabelBottomInset: Self.bottomInset,
-            buttonCount: canReply && hasReport ? 2 : 1
+            buttonCount: reservesReply && hasReport ? 2 : 1
         )
     }
 
@@ -186,9 +187,10 @@ final class PickyBubbleTimestampAccessory {
         view.addSubview(iconView)
     }
 
-    func configure(_ timestamp: PickyBubbleTimestamp?, canReply: Bool = false, hasReport: Bool = false) {
+    func configure(_ timestamp: PickyBubbleTimestamp?, canReply: Bool = false, hasReport: Bool = false, reservesPendingReply: Bool = false) {
         self.timestamp = timestamp
-        if case .time = timestamp?.content { self.canReply = canReply } else { self.canReply = false }
+        self.canReply = false
+        reservesReply = false
         self.hasReport = hasReport
         // The app font scale can change between configurations, and an AppKit
         // font set once at install time would keep the old size.
@@ -196,6 +198,9 @@ final class PickyBubbleTimestampAccessory {
         field.font = Self.metaFont(size: fontSize)
         switch timestamp?.content {
         case .time(let text):
+            self.canReply = canReply
+            // Pending user rows gain a reply action on acknowledgement, not a taller layout.
+            reservesReply = canReply || reservesPendingReply
             field.stringValue = text
             iconView.image = nil
         case .symbol(let name, let label):

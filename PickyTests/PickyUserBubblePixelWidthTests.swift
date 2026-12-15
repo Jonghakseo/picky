@@ -124,6 +124,13 @@ struct PickyUserBubblePixelWidthTests {
         }
     }
 
+    @Test func acknowledgingOneLineDoesNotMoveTheBubbleOrGrowItsRow() throws {
+        let pending = try layoutUserBubble(text: "네", cardWidth: 400, optimistic: true)
+        let delivered = try layoutUserBubble(text: "네", cardWidth: 400)
+        #expect(pending.lastBubbleRect.minY == delivered.lastBubbleRect.minY)
+        #expect(pending.intrinsicContentSize.height == delivered.intrinsicContentSize.height)
+    }
+
     @Test func shortUserMessageHugsToTextWidthInsteadOfStretchingToFullColumn() throws {
         let cardWidth: CGFloat = 600
         let cap = bubbleInteriorCap(forCardWidth: cardWidth)

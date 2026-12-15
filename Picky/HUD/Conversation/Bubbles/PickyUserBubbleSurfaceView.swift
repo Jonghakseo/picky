@@ -210,7 +210,7 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         timestamp: PickyBubbleTimestamp? = nil,
         onReply: ((String?) -> Void)? = nil
     ) {
-        timestampAccessory.configure(timestamp, canReply: onReply != nil)
+        timestampAccessory.configure(timestamp, canReply: onReply != nil, reservesPendingReply: true)
         markdownView.configure(
             markdown: markdown,
             onOpenAsReport: onOpenAsReport,

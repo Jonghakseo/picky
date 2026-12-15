@@ -1409,8 +1409,8 @@ async function main() {
     const beforeSwitch = await run(`document.querySelector(".composer-editor")?.value`);
     await run("window.answerMe()");
     await sleep(500);
-    const switched = await run(`document.querySelector(".composer-editor")?.value === "" && !localStorage.getItem("picky.captureDraft")`);
-    expect("local open with a new device: no old text in the mounted composer or capture", beforeSwitch === "private" && switched, { beforeSwitch, switched });
+    const clearedOnDeviceChange = await run(`document.querySelector(".composer-editor")?.value === "" && !localStorage.getItem("picky.captureDraft")`);
+    expect("local open with a new device: no old text in the mounted composer or capture", beforeSwitch === "private" && clearedOnDeviceChange, { beforeSwitch, clearedOnDeviceChange });
     await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: localOpen.identifier });
     await reset();
     await run(seedDrafts);

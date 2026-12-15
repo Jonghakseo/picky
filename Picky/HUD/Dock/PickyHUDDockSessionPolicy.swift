@@ -115,8 +115,33 @@ final class PickyHUDDockState: ObservableObject {
         self.snapshot = snapshot
     }
 
+    @Published private(set) var worktrees: [PickyDockWorktree] = []
+
+    func beginWorktree(id: String, cwd: String, groupID: String?) {
+        guard !snapshot.activeSessions.contains(where: { $0.id == id }) else { return }
+        worktrees.append(.init(id: id, repository: (cwd as NSString).lastPathComponent, groupID: groupID, started: Date()))
+    }
+
+    func finishWorktree(id: String, failed: Bool) {
+        guard let index = worktrees.firstIndex(where: { $0.id == id }) else { return }
+        if failed { worktrees[index].failed = true }
+        // Acknowledgement and the first snapshot can arrive in either order.
+        // Bound the grace period if the Host never delivers a matching card.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard let self, worktrees.contains(where: { $0.id == id }) else { return }
+            worktrees.removeAll { $0.id == id }
+        }
+    }
+
     func publish(_ snapshot: PickyHUDDockSnapshot) {
         guard self.snapshot != snapshot else { return }
+        if !worktrees.isEmpty {
+            let visible = Set(snapshot.activeSessions.map(\.id))
+            if worktrees.contains(where: { visible.contains($0.id) }) {
+                worktrees.removeAll { visible.contains($0.id) }
+            }
+        }
         self.snapshot = snapshot
     }
 }

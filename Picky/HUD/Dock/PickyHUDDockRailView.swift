@@ -167,7 +167,7 @@ struct PickyHUDDockRailView: View {
         ))
     }
 
-    private var activeSessionIDSet: Set<String> { Set(sessions.map(\.id)) }
+    private var activeSessionIDSet: Set<String> { Set(sessions.map(\.id)).union(baseProjection.worktrees.map(\.id)) }
 
     private var selectedGroupID: String? {
         PickyHUDDockRenderPolicy.selectedGroupID(
@@ -313,7 +313,11 @@ struct PickyHUDDockRailView: View {
     private var horizontalCellSide: CGFloat { metrics.horizontalCompactCellSide(fontScale: fontScale) }
 
     var resolvedHorizontalPreviewTarget: PickyHUDDockPreviewTarget {
-        PickyHUDDockPreviewTargetPolicy.resolve(isDockHovered: isDockHovered, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil,
+        if let request = baseProjection.worktrees.last, dockAlarm == nil, dockMail == nil,
+           !isDockHovered || expansion.previewTarget == .newPickle || expansion.previewTarget == nil {
+            return .session(request.id)
+        }
+        return PickyHUDDockPreviewTargetPolicy.resolve(isDockHovered: isDockHovered, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil,
                                                 hasMeeting: dockMeeting != nil, activeSessionID: activeSessionID, hovered: expansion.previewTarget)
     }
 
@@ -336,14 +340,14 @@ struct PickyHUDDockRailView: View {
         // activation would keep the rail open after the pointer leaves it.
         (isExpansionPinned && orientation == .vertical)
             || (orientation == .horizontal && (dockAlarm != nil || dockMail != nil))
-            || activeSessionID != nil || isCommandShortcutHintVisible
+            || !baseProjection.worktrees.isEmpty || activeSessionID != nil || isCommandShortcutHintVisible
             || isRecentPickleFolderPickerPresented || isArchivePresented || isMenuTracking
             || isHandleDragging || draggingSessionID != nil || draggingGroupID != nil
             || isResizeTabHovered || resizeDragStartPreset != nil
     }
 
     private func updateExpansion() {
-        let hasPreview = orientation == .vertical || expansion.previewTarget != nil || activeSessionID != nil || dockAlarm != nil || dockMail != nil
+        let hasPreview = orientation == .vertical || !baseProjection.worktrees.isEmpty || expansion.previewTarget != nil || activeSessionID != nil || dockAlarm != nil || dockMail != nil
         expansion.update(pointerInside: isDockHovered && hasPreview, heldOpen: holdsExpansion && hasPreview,
                          keepsExpanded: expansion.isMeetingCardHovered && hasPreview)
     }
@@ -487,6 +491,10 @@ struct PickyHUDDockRailView: View {
             .mask(PickyHUDDockScrollFadeMask(orientation: orientation, fades: fades, length: metrics.scrollFadeLength))
             .onAppear { revealActiveSession(using: proxy) }
             .onChange(of: activeSessionID) { _, _ in revealActiveSession(using: proxy) }
+            .onChange(of: baseProjection.worktrees.last?.id) { _, id in
+                guard let id, let target = projection.scrollTargetID(forSessionID: id) else { return }
+                PickyHUDDockScrollReveal.center(target, in: proxy, reduceMotion: accessibilityReduceMotion)
+            }
         }
     }
 
@@ -507,7 +515,9 @@ struct PickyHUDDockRailView: View {
         ForEach(Array(items.enumerated()), id: \.element.stableID) { index, item in
             switch item {
             case .session(let id):
-                if let session = session(withID: id) {
+                if let request = projection.worktrees.first(where: { $0.id == id }) {
+                    worktreeRow(request)
+                } else if let session = session(withID: id) {
                     sessionRow(session, container: .topLevel(index: layoutIndex(ofSession: id)))
                         .publishDockTopEntryExtent(entryID: "session:\(id)", orientation: orientation)
                         .transaction { applySlotShiftAnimation(&$0, to: item) }
@@ -518,6 +528,11 @@ struct PickyHUDDockRailView: View {
                     .transaction { applySlotShiftAnimation(&$0, to: item) }
             }
         }
+    }
+
+    private func worktreeRow(_ request: PickyDockWorktree) -> some View {
+        PickyDockWorktreeRow(request: request, orientation: orientation, metrics: metrics)
+            .onHover { horizontalHover(.session(request.id), inside: $0) }
     }
 
     private func session(withID id: String) -> PickyHUDDockSession? {
@@ -667,7 +682,9 @@ struct PickyHUDDockRailView: View {
             .onHover { horizontalHover(.group(group.id), inside: $0) }
         } else {
             ForEach(renderedMemberIDs, id: \.self) { id in
-                if let session = session(withID: id),
+                if let request = projection.worktrees.first(where: { $0.id == id }) {
+                    worktreeRow(request)
+                } else if let session = session(withID: id),
                    let memberIndex = group.memberSessionIDs.firstIndex(of: id) {
                     sessionRow(session, container: .group(id: group.id, memberIndex: memberIndex))
                 }

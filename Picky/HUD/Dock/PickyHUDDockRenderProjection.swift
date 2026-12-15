@@ -38,6 +38,10 @@ struct PickyHUDDockRenderProjection: Equatable {
     }
 
     private static func projection(for inputs: Inputs) -> PickyDockProjection {
+        func project(_ preview: PickyDockLayout) -> PickyDockProjection {
+            PickyDockProjector.project(layout: preview, visibleSessionIDs: inputs.sessions.map(\.id),
+                                       worktrees: inputs.baseProjection.worktrees)
+        }
         let layout = inputs.layout
         if let draggingSessionID = inputs.draggingSessionID, let destination = inputs.pendingDropContainer {
             let preview = PickyHUDDockRenderPolicy.sessionPreviewLayout(
@@ -45,9 +49,7 @@ struct PickyHUDDockRenderProjection: Equatable {
                 draggedSessionID: draggingSessionID,
                 destination: destination
             )
-            if preview != layout {
-                return PickyDockProjector.project(layout: preview, visibleSessionIDs: inputs.sessions.map(\.id))
-            }
+            if preview != layout { return project(preview) }
         }
         if let draggingGroupID = inputs.draggingGroupID,
            let target = inputs.pendingGroupTopLevelIndex,
@@ -60,7 +62,7 @@ struct PickyHUDDockRenderProjection: Equatable {
                 draggedGroupID: draggingGroupID,
                 toTopLevelIndex: target
             )
-            return PickyDockProjector.project(layout: preview, visibleSessionIDs: inputs.sessions.map(\.id))
+            return project(preview)
         }
         return inputs.baseProjection
     }

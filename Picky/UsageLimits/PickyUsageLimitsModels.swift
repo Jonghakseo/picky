@@ -119,6 +119,34 @@ struct PickyUsageLimitModelResets: Codable, Equatable, Identifiable {
     var resets: PickyUsageLimitResets { PickyUsageLimitResets(available: available, nextExpiresAt: nextExpiresAt) }
 }
 
+struct PickyCodexCredits: Codable, Equatable {
+    let balance: Double?
+    let availability: String
+}
+
+struct PickyCodexCreditPresentation: Equatable {
+    let balanceText: String
+    let statusText: String
+
+    init(_ credits: PickyCodexCredits?) {
+        if let balance = credits?.balance {
+            let amount = balance > 0 && balance < 0.001 ? "<0.001" : balance.formatted(.number.precision(.fractionLength(0...3)).rounded(rule: .down))
+            balanceText = L10n.t("usageLimits.credits.remaining", amount)
+        } else {
+            balanceText = L10n.t("usageLimits.credits.noBalance")
+        }
+        if credits?.balance == 0 {
+            statusText = L10n.t("usageLimits.credits.empty")
+        } else if credits?.availability == "blocked" {
+            statusText = L10n.t("usageLimits.credits.blocked")
+        } else if credits?.availability == "available", let balance = credits?.balance, balance > 0 {
+            statusText = L10n.t("usageLimits.credits.available")
+        } else {
+            statusText = L10n.t("usageLimits.credits.unknown")
+        }
+    }
+}
+
 struct PickyUsageLimitsProvider: Codable, nonisolated Equatable, Identifiable {
     let provider: PickyUsageLimitsProviderID
     let plan: String?
@@ -133,6 +161,12 @@ struct PickyUsageLimitsProvider: Codable, nonisolated Equatable, Identifiable {
     /// Absent when the provider reports no per-model allowance, and from an older daemon.
     var models: [PickyUsageLimitModelWindow]? = nil
     var modelResets: [PickyUsageLimitModelResets]? = nil
+    var credits: PickyCodexCredits? = nil
+
+    func creditPresentation(refreshFailed: Bool) -> PickyCodexCreditPresentation? {
+        guard provider == .openaiCodex else { return nil }
+        return PickyCodexCreditPresentation(isStale || refreshFailed ? nil : credits)
+    }
 
     var id: String { provider.rawValue }
     var isStale: Bool { errorMessage != nil }

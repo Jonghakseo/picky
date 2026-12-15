@@ -32,7 +32,13 @@ export interface UsageLimitModelResets extends UsageLimitResets {
   model: string;
 }
 
+export interface CodexCredits {
+  balance: number | null;
+  availability: "available" | "blocked" | "unknown";
+}
+
 export interface MappedProviderUsageLimits {
+  credits?: CodexCredits;
   provider: UsageLimitsProviderId;
   plan: string | null;
   /** False for a free plan: Picky only shows limits for paid subscriptions. */
@@ -241,6 +247,25 @@ function codexResets(usageBody: Record<string, unknown>, resetCredits: unknown):
   return { available: Math.floor(count), nextExpiresAt };
 }
 
+function creditBalance(raw: unknown): number | null {
+  const value = typeof raw === "string" && /^\d+(?:\.\d+)?$/.test(raw.trim()) ? Number(raw) : raw;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/** WHAM subscription credits only. A balance alone does not authorize spending. */
+function codexCredits(body: Record<string, unknown>): CodexCredits | undefined {
+  const credits = record(body.credits);
+  if (!credits || credits.unlimited === true) return undefined;
+  const balance = creditBalance(credits.balance);
+  const spend = record(body.spend_control);
+  if (spend?.reached === true) return { balance, availability: "blocked" };
+  // Personal plans support fallback. Workspace policies and unknown plans need separate evidence.
+  const personal = typeof body.plan_type === "string" && ["plus", "prolite", "pro", "promax"].includes(body.plan_type.trim().toLowerCase());
+  const available = personal && balance !== null && balance > 0 && credits.has_credits === true
+    && (body.spend_control == null || spend?.reached === false) && record(body.rate_limit)?.allowed !== false;
+  return { balance, availability: available ? "available" : "unknown" };
+}
+
 export function mapCodexUsage(usage: unknown, resetCredits: unknown, now: Date): MappedProviderUsageLimits {
   const body = record(usage) ?? {};
   const { session, weekly } = classifyCodexWindows(body.rate_limit, now);
@@ -252,6 +277,7 @@ export function mapCodexUsage(usage: unknown, resetCredits: unknown, now: Date):
     session,
     weekly,
     resets: codexResets(body, resetCredits),
+    credits: codexCredits(body),
     models: [],
     modelResets: [],
   };
@@ -273,6 +299,7 @@ export function chatgptAccountId(accessToken: string): string | undefined {
 // MARK: - Snapshot
 
 export interface ProviderUsageLimitsEntry {
+  credits?: CodexCredits;
   provider: UsageLimitsProviderId;
   plan: string | null;
   /** Last successful check. */

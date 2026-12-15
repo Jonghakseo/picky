@@ -88,6 +88,7 @@ struct PickyHubUsageLimitsSection: View {
                                 provider: provider,
                                 now: context.date,
                                 mode: store.displayMode,
+                                refreshFailed: store.lastErrorMessage != nil,
                                 isPinned: Binding(
                                     get: { store.isPinned(provider.provider) },
                                     set: { store.setPinned($0, for: provider.provider) }
@@ -127,6 +128,7 @@ struct PickyHubUsageLimitCard: View {
     let provider: PickyUsageLimitsProvider
     let now: Date
     let mode: PickyUsageLimitDisplayMode
+    let refreshFailed: Bool
     @Binding var isPinned: Bool
     /// The provider's stored accounts. Empty for a daemon that keeps a single sign-in.
     var accounts = PickyUsageAccountsPresentation()
@@ -156,6 +158,22 @@ struct PickyHubUsageLimitCard: View {
                     .help(provider.errorMessage ?? "")
             }
             Divider().overlay(PickyHubTheme.Colors.borderSoft)
+            if let credits = provider.creditPresentation(refreshFailed: refreshFailed) {
+                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("usageLimits.credits.title")
+                        Spacer(minLength: PickyHubTheme.Spacing.related)
+                        Text(verbatim: credits.balanceText).monospacedDigit()
+                    }
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    Text(verbatim: credits.statusText)
+                        .pickyFont(size: PickyHubTheme.Typography.caption)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
             resetsRow(title: "usageLimits.resets.title", resets: provider.resets)
             ForEach(provider.modelResets ?? []) { model in
                 resetsRow(title: PickyL10nKey("usageLimits.model.resets", argument: model.model), resets: model.resets)

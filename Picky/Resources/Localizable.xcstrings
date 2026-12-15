@@ -39575,6 +39575,48 @@
         }
       }
     },
+    "usageLimits.credits.title": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Codex credits" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Codex 크레딧" } }
+      }
+    },
+    "usageLimits.credits.remaining": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ left" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "%@ 남음" } }
+      }
+    },
+    "usageLimits.credits.noBalance": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Balance unavailable" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "잔액 확인 불가" } }
+      }
+    },
+    "usageLimits.credits.available": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Credits are available after you reach your plan limit and may be used automatically." } },
+        "ko": { "stringUnit": { "state": "translated", "value": "구독 한도 소진 후 사용 가능 · 자동 차감될 수 있어요." } }
+      }
+    },
+    "usageLimits.credits.empty": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "No credits left." } },
+        "ko": { "stringUnit": { "state": "translated", "value": "남은 크레딧이 없어요." } }
+      }
+    },
+    "usageLimits.credits.blocked": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "You’ve reached your spending limit and can’t use credits right now." } },
+        "ko": { "stringUnit": { "state": "translated", "value": "지출 한도에 도달해 지금은 크레딧을 쓸 수 없어요." } }
+      }
+    },
+    "usageLimits.credits.unknown": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Can’t confirm whether credits can be used after you reach your plan limit." } },
+        "ko": { "stringUnit": { "state": "translated", "value": "한도 소진 후 사용 가능한지 확인할 수 없어요." } }
+      }
+    },
     "usageLimits.resets.title": {
       "localizations": {
         "en": {

@@ -78,15 +78,37 @@ struct PickyUsageLimitsStoreTests {
         }
         let codex = try #require(snapshot.provider(.openaiCodex))
         #expect(codex.isStale)
+        #expect(codex.credits?.balance == 125.5)
+        #expect(codex.creditPresentation(refreshFailed: false)?.balanceText == L10n.t("usageLimits.credits.noBalance"))
         #expect(codex.session == nil)
         #expect(codex.weekly?.remainingPercent == 80)
         let claude = try #require(snapshot.provider(.anthropic))
         #expect(claude.resets?.available == 1)
+        #expect(claude.creditPresentation(refreshFailed: false) == nil)
         // A model's weekly allowance and its resets arrive apart from the weekly ones.
         #expect(claude.models?.map(\.model) == ["Fable"])
         #expect(claude.models?.first?.window.remainingPercent == 18)
         #expect(claude.modelResets?.first?.resets.available == 2)
         #expect(snapshot.accounts(of: .anthropic).first?.models?.first?.window.remainingPercent == 18)
+    }
+
+    @Test func codexCreditsDistinguishZeroUnknownAndConfirmedFallback() throws {
+        var provider = PickyUsageLimitsProvider(provider: .openaiCodex, plan: "Plus", checkedAt: Date(), errorMessage: nil, session: nil, weekly: nil, resets: nil)
+        let unknown = try #require(provider.creditPresentation(refreshFailed: false))
+        #expect(unknown.balanceText == L10n.t("usageLimits.credits.noBalance"))
+        #expect(unknown.statusText == L10n.t("usageLimits.credits.unknown"))
+        provider.credits = .init(balance: 0, availability: "unknown")
+        let empty = try #require(provider.creditPresentation(refreshFailed: false))
+        #expect(empty.balanceText == L10n.t("usageLimits.credits.remaining", "0"))
+        #expect(empty.statusText == L10n.t("usageLimits.credits.empty"))
+        provider.credits = .init(balance: 0.0001, availability: "unknown")
+        #expect(provider.creditPresentation(refreshFailed: false)?.balanceText != empty.balanceText)
+        #expect(provider.creditPresentation(refreshFailed: false)?.statusText == unknown.statusText)
+        provider.credits = .init(balance: 125.5, availability: "available")
+        #expect(provider.creditPresentation(refreshFailed: false)?.statusText == L10n.t("usageLimits.credits.available"))
+        #expect(provider.creditPresentation(refreshFailed: true) == unknown)
+        provider.credits = .init(balance: 125.5, availability: "blocked")
+        #expect(provider.creditPresentation(refreshFailed: false)?.statusText == L10n.t("usageLimits.credits.blocked"))
     }
 
     @Test func presentationUsesRemainingShareAndModelProvider() {

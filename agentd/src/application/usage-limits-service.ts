@@ -186,6 +186,7 @@ export class UsageLimitsService {
       session: result.mapped.session,
       weekly: result.mapped.weekly,
       resets: result.mapped.resets,
+      ...(result.mapped.credits ? { credits: result.mapped.credits } : {}),
       ...(result.mapped.models.length > 0 ? { models: result.mapped.models } : {}),
       ...(result.mapped.modelResets.length > 0 ? { modelResets: result.mapped.modelResets } : {}),
     };

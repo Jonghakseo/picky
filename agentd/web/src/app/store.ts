@@ -8,6 +8,7 @@
  * phone and the HUD showing the same session.
  */
 import { vaultAlwaysOffered } from "../room/vault-scope";
+import { PairingDrafts, ROOM_DRAFT_PREFIX } from "./pairing-drafts";
 import type { CapturePrefill } from "./quick-capture";
 import { batch, signal, type Signal } from "@preact/signals";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
@@ -81,8 +82,6 @@ const emptyMac: RemoteMacState = { connected: false, dictation: { available: tru
 
 const emptyMain: RemoteMainState = { messages: [], busy: false, tasks: [], decisions: [] };
 
-const DRAFT_PREFIX = "picky.draft.";
-
 /**
  * A Pickle nobody has named yet arrives as "New Pickle · <folder>" (the Mac does not know this phone's language).
  * Every screen reads rooms from the store, so the word is put in this phone's language here, once.
@@ -94,11 +93,18 @@ function withShownTitle(room: RemoteRoom): RemoteRoom {
   return title === room.title ? room : { ...room, title };
 }
 
+function browserStorage(): Storage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 export class AppStore {
   readonly connection = signal<ConnectionStatus>("connecting");
   /**
-   * Connection attempts that failed before opening since the socket was last open. A socket that
-   * drops is not one; the attempts after it are, which is when the gateway is out of reach.
+   * Failed connections and unanswered foreground checks since the last open. A drop alone is not a failure.
    */
   readonly failedAttempts = signal(0);
   /** The browser's own `navigator.onLine`, kept by main.tsx. False means this device has no network. */
@@ -138,7 +144,7 @@ export class AppStore {
    * The gateway revoked this phone because nobody used it (`/api/me` `revoked: "inactivity"`, plan decision 28): the pairing
    * screen says so. Kept in `localStorage` until the phone pairs again, since the gateway clears the old cookie at once.
    */
-  readonly revokedForInactivity = signal(globalThis.localStorage?.getItem(INACTIVE_REVOKED_KEY) === "1");
+  readonly revokedForInactivity = signal(false);
   /** True once a `rooms` message has arrived, so the list can tell empty from not-yet-loaded. */
   readonly roomsLoaded = signal(false);
   /**
@@ -146,7 +152,7 @@ export class AppStore {
    * screen, so opening a Pickle and coming back keeps them folded; persisted so
    * a reload does too.
    */
-  readonly collapsedGroups = signal<ReadonlySet<string>>(loadCollapsedGroups(globalThis.localStorage));
+  readonly collapsedGroups = signal<ReadonlySet<string>>(loadCollapsedGroups(browserStorage()));
   /**
    * The room list's search and "needs answer" chip. Here rather than in the list screen so that opening a room and coming
    * back finds the same results; not saved, so a new launch starts with the whole list.
@@ -158,7 +164,7 @@ export class AppStore {
    */
   readonly savedCopyAt = signal<number | undefined>(undefined);
   /** How far each Pickle room was read on this device (app/read-positions.ts). */
-  readonly readPositions = new ReadPositionStore(globalThis.localStorage);
+  readonly readPositions = new ReadPositionStore(browserStorage());
   /** Each Pickle room's session after a live snapshot or transaction, for the saved copy. */
   onLiveSession?: (roomId: string, session: PickyAgentSession) => void;
 
@@ -176,6 +182,11 @@ export class AppStore {
   private readonly revokedListeners = new Set<() => void>();
 
   constructor(readonly transport: Transport) {
+    try {
+      this.revokedForInactivity.value = browserStorage()?.getItem(INACTIVE_REVOKED_KEY) === "1";
+    } catch {
+      // A blocked storage read must not block pairing.
+    }
     this.commands = new CommandRegistry((id, command) => {
       this.transport.send({ type: "command", commandId: id, command });
     });
@@ -184,7 +195,7 @@ export class AppStore {
   start(): void {
     this.transport.start({
       message: (message) => this.handle(message),
-      status: (status) => this.setStatus(status),
+      status: (status, reason) => this.setStatus(status, reason),
     });
   }
 
@@ -198,6 +209,7 @@ export class AppStore {
   }
 
   markRevoked(): void {
+    this.forgetDrafts();
     this.pairing.value = "revoked";
     this.commands.failAll({ code: "unauthorized", message: "device revoked" });
     for (const listener of this.revokedListeners) listener();
@@ -397,23 +409,57 @@ export class AppStore {
     const next = new Set(this.collapsedGroups.value);
     if (!next.delete(groupId)) next.add(groupId);
     this.collapsedGroups.value = next;
-    saveCollapsedGroups(globalThis.localStorage, next);
+    saveCollapsedGroups(browserStorage(), next);
   }
 
   /* ---- drafts -------------------------------------------------------- */
 
-  loadDraft(roomId: string): string {
+  drafts = new PairingDrafts();
+  readonly draftRevision = signal(0);
+
+  /** A local-open link can replace an expired cookie without ever showing the pairing screen. */
+  bindDraftDevice(id: string, savedBy?: string): void {
+    const current = this.drafts.current;
+    const previous = this.drafts.deviceId ?? this.device.value?.id ?? savedBy;
+    if (!current || (previous && previous !== id)) {
+      // Retire only this tab's old view. A reconnect may now share another tab's cookie,
+      // but a late welcome must never claim an unbound generation or a different device's drafts.
+      this.forgetDrafts();
+      const latest = new PairingDrafts();
+      const owner = latest.deviceId;
+      if (owner === id || (current && !owner)) this.drafts = latest;
+      // Remount even when the device id stayed the same: callbacks captured the stale view.
+      this.draftRevision.value++;
+    }
+    if (this.drafts.current && !this.drafts.deviceId) this.drafts.rememberDevice(id);
+  }
+
+  forgetDrafts(previous = this.drafts): void {
+    previous.forget();
+    this.sharedFiles.clear();
+    this.pendingCapture = undefined;
+    this.captureNotice.value = undefined;
+  }
+
+  beginPairing(): void {
+    // Fence off even tabs that began checking /api/me between disconnection and approval.
+    this.forgetDrafts(new PairingDrafts());
+    this.device.value = undefined;
+    this.drafts = new PairingDrafts();
+  }
+
+  loadDraft(roomId: string, drafts = this.drafts): string {
     try {
-      return globalThis.localStorage?.getItem(DRAFT_PREFIX + roomId) ?? "";
+      return drafts.getItem(ROOM_DRAFT_PREFIX + roomId) ?? "";
     } catch {
       return "";
     }
   }
 
-  saveDraft(roomId: string, text: string): void {
+  saveDraft(roomId: string, text: string, drafts = this.drafts): void {
     try {
-      if (text.length === 0) globalThis.localStorage?.removeItem(DRAFT_PREFIX + roomId);
-      else globalThis.localStorage?.setItem(DRAFT_PREFIX + roomId, text);
+      if (text.length === 0) drafts.removeItem(ROOM_DRAFT_PREFIX + roomId);
+      else drafts.setItem(ROOM_DRAFT_PREFIX + roomId, text);
     } catch {
       // Private mode or a full quota: a lost draft is not worth an error screen.
     }
@@ -443,11 +489,11 @@ export class AppStore {
 
   /* ---- transport events ---------------------------------------------- */
 
-  private setStatus(status: ConnectionStatus): void {
+  private setStatus(status: ConnectionStatus, reason?: "pongTimeout"): void {
     batch(() => {
       if (status === "open") this.failedAttempts.value = 0;
       // An attempt made without a network says nothing about the Mac; once it is back, only new failures count.
-      else if (status === "offline" && this.connection.value === "connecting" && this.deviceOnline.value) this.failedAttempts.value += 1;
+      else if (status === "offline" && (this.connection.value === "connecting" || reason === "pongTimeout") && this.deviceOnline.value) this.failedAttempts.value += 1;
       this.connection.value = status;
     });
     if (status !== "open") return;
@@ -467,6 +513,7 @@ export class AppStore {
         // Only an unlocked gateway welcomes a device.
         this.clearRemoteLock();
         this.pairing.value = "paired";
+        this.bindDraftDevice(message.device.id);
         this.device.value = message.device;
         this.mac.value = message.mac;
         vaultAlwaysOffered.value = message.mac.vaultAlwaysAllow === true;

@@ -39774,13 +39774,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dashboard"
+            "value": "View usage"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대시보드"
+            "value": "사용량 보기"
           }
         }
       },

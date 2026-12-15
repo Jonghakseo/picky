@@ -1284,10 +1284,10 @@ async function main() {
     await go("/preview?room=s-release&path=photo.png&demo=1");
     await run(`document.querySelector(".preview-share").click()`);
     await sleep(200);
-    const retry = await run(`!!document.querySelector('.notice[role=status]') && window.__shared?.files?.[0]?.name === 'photo.png'`);
+    const retry = await run(`document.querySelector('.image-viewer [role=status]')?.textContent.includes('한 번 더') && window.__shared?.files?.[0]?.name === 'photo.png'`);
     await run(`document.querySelector(".preview-share").click()`);
     await sleep(100);
-    const failed = await run(`!!document.querySelector('.notice[role=alert]') && !document.querySelector('.notice[role=status]')`);
+    const failed = await run(`document.querySelector('.image-viewer [role=status]')?.textContent === '공유하지 못했어요'`);
     expect("file permission denied twice: one retry then failure", retry && failed, { retry, failed });
     await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: android.identifier });
     await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: withShare.identifier });

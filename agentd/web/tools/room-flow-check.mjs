@@ -1399,6 +1399,21 @@ async function main() {
     expect("phone disconnect: both drafts gone at the pairing screen", await run(forgotten), {});
     await reset();
     await run(seedDrafts);
+    await run(`__pickyDemo.openOfflineCache().saveRoomList({ deviceId: "old", savedAt: Date.now(), rooms: [], groups: [], folders: { pinned: [], recent: [] } })`);
+    const localOpen = await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `const realFetch = window.fetch; window.fetch = (url, init) => url === "/api/me"
+        ? new Promise(done => { window.answerMe = () => done(Response.json({ paired: true, device: { id: "new", name: "Mac" }, insecure: true })); })
+        : realFetch(url, init);`,
+    });
+    await go("/room/main");
+    const beforeSwitch = await run(`document.querySelector(".composer-editor")?.value`);
+    await run("window.answerMe()");
+    await sleep(500);
+    const switched = await run(`document.querySelector(".composer-editor")?.value === "" && !localStorage.getItem("picky.captureDraft")`);
+    expect("local open with a new device: no old text in the mounted composer or capture", beforeSwitch === "private" && switched, { beforeSwitch, switched });
+    await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: localOpen.identifier });
+    await reset();
+    await run(seedDrafts);
     await tab.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `const realFetch = window.fetch; window.fetch = (url, init) => url === "/api/me"
         ? Promise.resolve(Response.json({ paired: false, insecure: false })) : realFetch(url, init);`,

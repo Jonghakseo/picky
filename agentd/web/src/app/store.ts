@@ -93,6 +93,14 @@ function withShownTitle(room: RemoteRoom): RemoteRoom {
   return title === room.title ? room : { ...room, title };
 }
 
+function browserStorage(): Storage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 export class AppStore {
   readonly connection = signal<ConnectionStatus>("connecting");
   /**
@@ -136,7 +144,7 @@ export class AppStore {
    * The gateway revoked this phone because nobody used it (`/api/me` `revoked: "inactivity"`, plan decision 28): the pairing
    * screen says so. Kept in `localStorage` until the phone pairs again, since the gateway clears the old cookie at once.
    */
-  readonly revokedForInactivity = signal(globalThis.localStorage?.getItem(INACTIVE_REVOKED_KEY) === "1");
+  readonly revokedForInactivity = signal(false);
   /** True once a `rooms` message has arrived, so the list can tell empty from not-yet-loaded. */
   readonly roomsLoaded = signal(false);
   /**
@@ -144,7 +152,7 @@ export class AppStore {
    * screen, so opening a Pickle and coming back keeps them folded; persisted so
    * a reload does too.
    */
-  readonly collapsedGroups = signal<ReadonlySet<string>>(loadCollapsedGroups(globalThis.localStorage));
+  readonly collapsedGroups = signal<ReadonlySet<string>>(loadCollapsedGroups(browserStorage()));
   /**
    * The room list's search and "needs answer" chip. Here rather than in the list screen so that opening a room and coming
    * back finds the same results; not saved, so a new launch starts with the whole list.
@@ -156,7 +164,7 @@ export class AppStore {
    */
   readonly savedCopyAt = signal<number | undefined>(undefined);
   /** How far each Pickle room was read on this device (app/read-positions.ts). */
-  readonly readPositions = new ReadPositionStore(globalThis.localStorage);
+  readonly readPositions = new ReadPositionStore(browserStorage());
   /** Each Pickle room's session after a live snapshot or transaction, for the saved copy. */
   onLiveSession?: (roomId: string, session: PickyAgentSession) => void;
 
@@ -174,6 +182,11 @@ export class AppStore {
   private readonly revokedListeners = new Set<() => void>();
 
   constructor(readonly transport: Transport) {
+    try {
+      this.revokedForInactivity.value = browserStorage()?.getItem(INACTIVE_REVOKED_KEY) === "1";
+    } catch {
+      // A blocked storage read must not block pairing.
+    }
     this.commands = new CommandRegistry((id, command) => {
       this.transport.send({ type: "command", commandId: id, command });
     });
@@ -396,12 +409,28 @@ export class AppStore {
     const next = new Set(this.collapsedGroups.value);
     if (!next.delete(groupId)) next.add(groupId);
     this.collapsedGroups.value = next;
-    saveCollapsedGroups(globalThis.localStorage, next);
+    saveCollapsedGroups(browserStorage(), next);
   }
 
   /* ---- drafts -------------------------------------------------------- */
 
   drafts = new PairingDrafts();
+  readonly draftRevision = signal(0);
+
+  /** A local-open link can replace an expired cookie without ever showing the pairing screen. */
+  bindDraftDevice(id: string, savedBy?: string): void {
+    const owner = this.drafts.deviceId;
+    const previous = owner ?? this.device.value?.id ?? savedBy;
+    if (previous && previous !== id) {
+      // Only retire the namespace this tab opened. A newer tab may already own another one.
+      const current = this.drafts.current;
+      this.forgetDrafts();
+      if (current) this.drafts = new PairingDrafts();
+      // The saved copy may already have mounted a composer with the old text in component state.
+      this.draftRevision.value++;
+    }
+    if (owner !== id) this.drafts.rememberDevice(id);
+  }
 
   forgetDrafts(previous = this.drafts): void {
     previous.forget();
@@ -413,6 +442,7 @@ export class AppStore {
   beginPairing(): void {
     // Fence off even tabs that began checking /api/me between disconnection and approval.
     this.forgetDrafts(new PairingDrafts());
+    this.device.value = undefined;
     this.drafts = new PairingDrafts();
   }
 
@@ -481,6 +511,7 @@ export class AppStore {
         // Only an unlocked gateway welcomes a device.
         this.clearRemoteLock();
         this.pairing.value = "paired";
+        this.bindDraftDevice(message.device.id);
         this.device.value = message.device;
         this.mac.value = message.mac;
         vaultAlwaysOffered.value = message.mac.vaultAlwaysAllow === true;

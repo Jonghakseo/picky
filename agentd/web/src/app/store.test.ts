@@ -18,6 +18,13 @@ describe("drafts belong to a pairing", () => {
     return { store, handlers };
   }
 
+  it("can start and pair when the browser refuses storage reads", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new DOMException("Blocked", "SecurityError"); } });
+    const { store } = tab();
+    store.beginPairing();
+    expect(store.loadDraft("main")).toBe("");
+  });
+
   it("removes legacy room and capture data on revocation, not on a drop, lock or reload", () => {
     const saved = new Map([["picky.captureDraft", "private"], ["picky.captureRequest", "key"], ["picky.draft.closed", "other"], ["pref", "keep"]]);
     vi.stubGlobal("localStorage", {
@@ -48,6 +55,7 @@ describe("drafts belong to a pairing", () => {
 
     const checkingWhileDisconnected = tab();
     other.store.beginPairing();
+    other.store.bindDraftDevice("new-device");
     other.store.saveDraft("main", "new");
     saveCaptureDraft(other.store.drafts, { title: "new capture", body: "" });
     // A late failed send, a stale tab and an old capture completion must all be harmless.
@@ -56,8 +64,11 @@ describe("drafts belong to a pairing", () => {
     saveCaptureDraft(store.drafts, { title: "late", body: "" });
     cleanup();
     handlers.message({ type: "revoked" });
+    checkingWhileDisconnected.store.bindDraftDevice("other-device", "old-device");
     checkingWhileDisconnected.store.forgetDrafts();
     const reopened = tab();
+    // Another tab already saved under the new cookie while IndexedDB still identifies the old device.
+    reopened.store.bindDraftDevice("new-device", "old-device");
     expect(reopened.store.loadDraft("main")).toBe("new");
     expect(loadCaptureDraft(reopened.store.drafts).title).toBe("new capture");
     reopened.handlers.message({ type: "revoked" });

@@ -26,6 +26,9 @@ export const RECONNECT_MAX_MS = 15_000;
  * socket counts as dead. A network that dies without closing leaves a socket that is "open" forever.
  */
 export const PONG_TIMEOUT_MS = 10_000;
+// Bound foreground silence to 18s without changing the background cadence or the gateway idle limit.
+export const VISIBLE_PING_INTERVAL_MS = 12_000;
+const VISIBLE_PONG_TIMEOUT_MS = 6_000;
 /**
  * The same wait when the app comes back to the foreground or the browser goes back online: the socket
  * held from before is likely dead then, and the user is looking at the screen.
@@ -63,10 +66,7 @@ export class GatewayTransport implements Transport {
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private pingTimer?: ReturnType<typeof setInterval>;
   private connectTimer?: ReturnType<typeof setTimeout>;
-  /** The pending liveness check of the current socket: when it gives up, and its timer. */
-  private check?: { deadline: number; timer: ReturnType<typeof setTimeout> };
-  /** The current socket said something since the pending check began. */
-  private heard = false;
+  private check?: { immediate: boolean; timer: ReturnType<typeof setTimeout> };
   private connectStartedAt = 0;
   private stopped = false;
   private readonly onOnline = (): void => this.reconnectNow();
@@ -106,6 +106,7 @@ export class GatewayTransport implements Transport {
   send(message: RemoteClientMessage): void {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
     this.socket.send(JSON.stringify(message));
+    if (message.type === "visibility") this.schedulePings();
   }
 
   private open(): void {
@@ -140,13 +141,13 @@ export class GatewayTransport implements Transport {
         roomUpdates: true,
       });
       this.handlers?.status("open");
-      clearInterval(this.pingTimer);
-      this.pingTimer = setInterval(() => this.checkAlive(PONG_TIMEOUT_MS), REMOTE_PING_INTERVAL_MS);
+      this.schedulePings();
     });
 
     socket.addEventListener("message", (event) => {
       if (this.socket !== socket) return;
-      this.heard = true;
+      clearTimeout(this.check?.timer);
+      this.check = undefined;
       if (typeof event.data !== "string") return;
       const received = performance.now();
       let parsed: RemoteServerMessage;
@@ -185,34 +186,38 @@ export class GatewayTransport implements Transport {
     this.socket = undefined;
   }
 
-  /**
-   * Pings, and replaces the socket when the gateway says nothing within `timeoutMs`. A check already
-   * pending with an earlier deadline stands, unless it was already answered: the socket may have died
-   * since, so this ping needs its own wait. A stricter check takes the pending one's place.
-   */
-  private checkAlive(timeoutMs: number): void {
+  /** A deadline from before suspension says nothing about the resumed connection. */
+  private schedulePings(): void {
+    clearInterval(this.pingTimer);
+    clearTimeout(this.check?.timer);
+    this.check = undefined;
+    this.pingTimer = setInterval(() => this.checkAlive(false), this.options.isVisible() ? VISIBLE_PING_INTERVAL_MS : REMOTE_PING_INTERVAL_MS);
+  }
+
+  private checkAlive(immediate: boolean): void {
     const socket = this.socket;
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    const deadline = Date.now() + timeoutMs;
-    if (!this.check || this.heard || deadline < this.check.deadline) {
-      clearTimeout(this.check?.timer);
-      this.heard = false;
-      const timer = setTimeout(() => {
-        this.check = undefined;
-        if (this.socket === socket && !this.heard) this.replace(socket);
-      }, timeoutMs);
-      this.check = { deadline, timer };
-    }
+    // Online/resume gets a fresh probe, but repeated retries must not keep extending it.
+    if (this.check && (!immediate || this.check.immediate)) return;
+    clearTimeout(this.check?.timer);
+    const visible = this.options.isVisible();
+    const timeout = immediate ? FOREGROUND_CHECK_TIMEOUT_MS : visible ? VISIBLE_PONG_TIMEOUT_MS : PONG_TIMEOUT_MS;
+    const timer = setTimeout(() => {
+      if (this.socket !== socket || this.check?.timer !== timer) return;
+      // A short resume probe only replaces a suspect socket. A full foreground timeout is itself a failure.
+      this.replace(socket, !immediate && visible && this.options.isVisible());
+    }, timeout);
+    this.check = { immediate, timer };
     this.send({ type: "ping", t: Date.now() });
   }
 
   /** Gives up on a socket that stopped answering and connects again right away. */
-  private replace(socket: WebSocket): void {
+  private replace(socket: WebSocket, silent = false): void {
     if (this.socket !== socket) return;
     this.forget();
     socket.close();
     if (this.stopped) return;
-    this.handlers?.status("offline");
+    this.handlers?.status("offline", silent ? "silent" : undefined);
     clearTimeout(this.reconnectTimer);
     this.reconnectDelay = RECONNECT_MIN_MS;
     this.open();
@@ -235,7 +240,7 @@ export class GatewayTransport implements Transport {
     if (this.stopped) return;
     const socket = this.socket;
     if (socket?.readyState === WebSocket.OPEN) {
-      this.checkAlive(FOREGROUND_CHECK_TIMEOUT_MS);
+      this.checkAlive(true);
       return;
     }
     if (socket?.readyState === WebSocket.CONNECTING && Date.now() - this.connectStartedAt < STALLED_CONNECT_MS) return;

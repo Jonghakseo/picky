@@ -5,7 +5,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REMOTE_PING_INTERVAL_MS } from "../../../src/remote/constants";
-import { CONNECT_TIMEOUT_MS, FOREGROUND_CHECK_TIMEOUT_MS, GatewayTransport, PONG_TIMEOUT_MS } from "./gateway-transport";
+import { CONNECT_TIMEOUT_MS, FOREGROUND_CHECK_TIMEOUT_MS, GatewayTransport, VISIBLE_PING_INTERVAL_MS } from "./gateway-transport";
+import { AppStore } from "./store";
+import { connectionNotice } from "./connection-notice";
 import { askMe } from "./me-answer";
 
 function answer(status: number, body: unknown, headers: Record<string, string> = {}): void {
@@ -205,13 +207,32 @@ describe("keeping the socket alive", () => {
     expect(FakeSocket.all).toHaveLength(1);
   });
 
+  it("shows unreachable within 20s even just after a pong, before the replacement times out", () => {
+    const store = new AppStore(transport());
+    const notice = () => connectionNotice({ status: store.connection.value, deviceOnline: store.deviceOnline.value, failedAttempts: store.failedAttempts.value });
+    store.start();
+    const socket = FakeSocket.all[0]!;
+    socket.serverOpens();
+    vi.advanceTimersToNextTimer();
+    expect(socket.pings()).toBe(1);
+    socket.serverSays({ type: "pong", t: Date.now() });
+    vi.advanceTimersByTime(10_000);
+    expect(notice()).toBeUndefined();
+    vi.advanceTimersByTime(10_000);
+    expect(notice()).toBe("unreachable");
+    const next = FakeSocket.all[1]!;
+    next.serverOpens();
+    expect(notice()).toBeUndefined();
+    store.stop();
+  });
+
   it("keeps a socket that answers its pings", () => {
     const { socket } = connected();
     for (let ping = 0; ping < 4; ping += 1) {
-      vi.advanceTimersByTime(REMOTE_PING_INTERVAL_MS);
+      vi.advanceTimersByTime(VISIBLE_PING_INTERVAL_MS);
       socket.serverSays({ type: "pong", t: Date.now() });
     }
-    vi.advanceTimersByTime(PONG_TIMEOUT_MS);
+    vi.advanceTimersByTime(VISIBLE_PING_INTERVAL_MS - 1);
     expect(socket.pings()).toBe(4);
     expect(FakeSocket.all).toHaveLength(1);
     expect(socket.closeCalls).toBe(0);
@@ -219,12 +240,43 @@ describe("keeping the socket alive", () => {
 
   it("closes a socket that stops answering and connects again", () => {
     const { socket } = connected();
-    vi.advanceTimersByTime(REMOTE_PING_INTERVAL_MS);
+    vi.advanceTimersByTime(VISIBLE_PING_INTERVAL_MS);
     expect(socket.pings()).toBe(1);
-    vi.advanceTimersByTime(PONG_TIMEOUT_MS);
+    vi.advanceTimersToNextTimer();
     expect(socket.closeCalls).toBe(1);
     expect(FakeSocket.all).toHaveLength(2);
     expect(statuses.slice(-2)).toEqual(["offline", "connecting"]);
+  });
+
+  it("keeps background cadence and gives a returning tab a fresh check across the old deadline", () => {
+    let visible = true;
+    const gateway = new GatewayTransport({ locale: "ko", isVisible: () => visible, onRevoked: () => {}, connectivity });
+    const store = new AppStore(gateway);
+    store.start();
+    const socket = FakeSocket.all[0]!;
+    socket.serverOpens();
+    vi.advanceTimersByTime(VISIBLE_PING_INTERVAL_MS);
+    visible = false;
+    gateway.send({ type: "visibility", visible });
+    vi.advanceTimersByTime(REMOTE_PING_INTERVAL_MS - 1);
+    expect(socket.pings()).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(socket.pings()).toBe(2);
+    vi.advanceTimersByTime(9_999);
+    visible = true;
+    gateway.send({ type: "visibility", visible });
+    gateway.reconnectNow();
+    vi.advanceTimersByTime(100);
+    socket.serverSays({ type: "pong", t: Date.now() });
+    vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
+    expect(socket.closeCalls).toBe(0);
+    connectivity.dispatchEvent(new Event("online"));
+    vi.advanceTimersByTime(2_000);
+    gateway.reconnectNow();
+    vi.advanceTimersByTime(1_000);
+    expect(socket.closeCalls).toBe(1);
+    expect(store.failedAttempts.value).toBe(0);
+    store.stop();
   });
 
   it("replaces a dead socket at once when asked to reconnect now", () => {
@@ -264,7 +316,7 @@ describe("keeping the socket alive", () => {
 
   it("checks again when asked to reconnect after the last ping was already answered", () => {
     const { gateway, socket } = connected();
-    vi.advanceTimersByTime(REMOTE_PING_INTERVAL_MS);
+    vi.advanceTimersByTime(VISIBLE_PING_INTERVAL_MS);
     socket.serverSays({ type: "pong", t: Date.now() });
     vi.advanceTimersByTime(7_000);
     gateway.reconnectNow();

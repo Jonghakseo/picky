@@ -97,8 +97,7 @@ function withShownTitle(room: RemoteRoom): RemoteRoom {
 export class AppStore {
   readonly connection = signal<ConnectionStatus>("connecting");
   /**
-   * Connection attempts that failed before opening since the socket was last open. A socket that
-   * drops is not one; the attempts after it are, which is when the gateway is out of reach.
+   * Failed connections and unanswered foreground checks since the last open. A drop alone is not a failure.
    */
   readonly failedAttempts = signal(0);
   /** The browser's own `navigator.onLine`, kept by main.tsx. False means this device has no network. */
@@ -184,7 +183,7 @@ export class AppStore {
   start(): void {
     this.transport.start({
       message: (message) => this.handle(message),
-      status: (status) => this.setStatus(status),
+      status: (status, reason) => this.setStatus(status, reason),
     });
   }
 
@@ -443,11 +442,11 @@ export class AppStore {
 
   /* ---- transport events ---------------------------------------------- */
 
-  private setStatus(status: ConnectionStatus): void {
+  private setStatus(status: ConnectionStatus, reason?: "silent"): void {
     batch(() => {
       if (status === "open") this.failedAttempts.value = 0;
       // An attempt made without a network says nothing about the Mac; once it is back, only new failures count.
-      else if (status === "offline" && this.connection.value === "connecting" && this.deviceOnline.value) this.failedAttempts.value += 1;
+      else if (status === "offline" && (this.connection.value === "connecting" || reason === "silent") && this.deviceOnline.value) this.failedAttempts.value += 1;
       this.connection.value = status;
     });
     if (status !== "open") return;

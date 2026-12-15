@@ -19,7 +19,7 @@ export type ConnectionStatus = "connecting" | "open" | "offline";
 
 export interface TransportHandlers {
   message(message: RemoteServerMessage): void;
-  status(status: ConnectionStatus): void;
+  status(status: ConnectionStatus, reason?: "silent"): void;
 }
 
 /** A right code the Mac is asked to confirm (`/api/pair` 202). The ticket lives in memory only: a reload starts over. */

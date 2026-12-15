@@ -42,7 +42,7 @@ enum PickyUsageLimitsProviderID: String, Codable, CaseIterable, Identifiable {
     var dashboardURL: URL {
         switch self {
         case .anthropic: URL(string: "https://claude.ai/settings/usage")!
-        case .openaiCodex: URL(string: "https://chatgpt.com/codex/settings/usage")!
+        case .openaiCodex: URL(string: "https://chatgpt.com/settings/usage?tab=overview")!
         }
     }
 

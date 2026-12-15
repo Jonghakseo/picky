@@ -33,6 +33,10 @@ describe("whether Share is offered", () => {
     expect(previewSharePlan({ kind: "pdf" }, files)).toBe("file");
     expect(previewSharePlan({ kind: "image" }, textOnly)).toBeNull();
     expect(previewSharePlan({ kind: "markdown" }, textOnly)).toBe("text");
+    expect(previewSharePlan({ kind: "markdown" }, files)).toBe("file");
+    const partial = { kind: "markdown", truncated: true } as const;
+    expect(previewSharePlan(partial, { ...files, android: true })).toBe("file");
+    expect(previewSharePlan(partial, { ...textOnly, android: true })).toBeNull();
     // Only part of a long file came to the phone: sharing it as text would pass on a cut copy.
     expect(previewSharePlan({ kind: "text", truncated: true }, textOnly)).toBeNull();
     expect(previewSharePlan({ kind: "html" }, files)).toBeNull();

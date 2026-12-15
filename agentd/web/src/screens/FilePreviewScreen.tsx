@@ -14,6 +14,7 @@ import type { RemoteFileMetaResponse } from "../../../src/remote/protocol";
 import { fileName, formatBytes } from "../app/format";
 import { t } from "../app/i18n";
 import { goBack } from "../app/navigation";
+import { currentPlatform } from "../app/platform";
 import type { AppStore } from "../app/store";
 import { canShareFiles, canShareText, previewSharePlan, previewShareType, shareOut } from "../app/share-out";
 import { ChevronLeftIcon, DocumentIcon, ShareIcon, Spinner } from "../ui/icons";
@@ -93,6 +94,7 @@ export function FilePreviewScreen({
     if (how === "text") {
       outcome = await shareOut({ title: meta.name, text: meta.text ?? "" });
     } else {
+      const retry = ready.current !== null;
       let file = ready.current;
       if (!file) {
         const response = await fetch(url, { signal: lifetime.signal }).catch(() => undefined);
@@ -101,7 +103,7 @@ export function FilePreviewScreen({
         file = blob ? new File([blob], meta.name, { type: previewShareType(meta.kind, meta.name) }) : null;
       }
       outcome = file ? await shareOut({ title: meta.name, files: [file] }) : "failed";
-      ready.current = outcome === "notAllowed" ? file : null;
+      ready.current = !retry && outcome === "notAllowed" ? file : null;
     }
     setSharing(false);
     setAskAgain(outcome === "notAllowed" && ready.current !== null);
@@ -239,9 +241,9 @@ function PreviewBody({ store, url, meta }: { store: AppStore; url: string; meta:
 
 /** Share is offered only for what this browser can hand to another app (most computer browsers: nothing). */
 function sharePlan(meta: RemoteFileMetaResponse): "file" | "text" | null {
-  if (!canShareText()) return null;
+  const text = !!meta.text && canShareText();
   const probe = new File([], meta.name, { type: previewShareType(meta.kind, meta.name) });
-  return previewSharePlan(meta, { files: canShareFiles([probe]), text: true });
+  return previewSharePlan(meta, { files: canShareFiles([probe]), text, android: currentPlatform().android });
 }
 
 /** HUD copy for a missing file or an unresolvable path, with a phone-shaped next step. */

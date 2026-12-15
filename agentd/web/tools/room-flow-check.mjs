@@ -1270,6 +1270,26 @@ async function main() {
     await sleep(100);
     const sharedText = await run(`window.__shared?.text ?? null`);
     expect("share out: the reply's Share button hands its text to the share sheet", shown.share && typeof sharedText === "string" && sharedText.length > 0, { shown, sharedText });
+    const android = await tab.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `Object.defineProperty(navigator, "userAgent", { value: "Android Chrome/158" });
+        navigator.share = async data => {
+          window.__shared = data;
+          if (data.files) throw new DOMException("Permission denied", "NotAllowedError");
+        };`,
+    });
+    await go("/preview?room=s-release&path=notes.md&demo=1");
+    await run(`document.querySelector(".preview-share").click()`);
+    const markdown = await run(`window.__shared?.text ?? ""`);
+    expect("Android: the first tap shares Markdown source despite canShare(files)", markdown.startsWith("# notes.md\n") && markdown.endsWith("- 둘째 줄\n"), markdown);
+    await go("/preview?room=s-release&path=photo.png&demo=1");
+    await run(`document.querySelector(".preview-share").click()`);
+    await sleep(200);
+    const retry = await run(`!!document.querySelector('.notice[role=status]') && window.__shared?.files?.[0]?.name === 'photo.png'`);
+    await run(`document.querySelector(".preview-share").click()`);
+    await sleep(100);
+    const failed = await run(`!!document.querySelector('.notice[role=alert]') && !document.querySelector('.notice[role=status]')`);
+    expect("file permission denied twice: one retry then failure", retry && failed, { retry, failed });
+    await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: android.identifier });
     await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: withShare.identifier });
 
     // 13. Code loaded on first use that does not arrive (ui/lazy.tsx): a page still on an older build after Picky

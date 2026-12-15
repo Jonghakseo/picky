@@ -5,7 +5,7 @@
 //  Replying to a message: what a bubble's Reply quotes, what goes out with the next send, and when the reply is dropped.
 //
 
-import Foundation
+import AppKit
 import Testing
 @testable import Picky
 
@@ -24,6 +24,49 @@ struct PickyReplyReferenceTests {
         #expect(sent.last?.partial == true)
         // A message without words offers no Reply.
         #expect(PickyReplyAction.make(role: .user, text: "  \n", onReply: { _ in }) == nil)
+    }
+
+    @Test func hoverRepliesBesideEitherBubbleWithoutMovingTheTranscript() throws {
+        let time = PickyBubbleTimestamp.sent(at: Date(timeIntervalSince1970: 0))
+        var replies: [PickyReplyReference] = []
+        let agent = PickyAgentBubbleSurfaceNSView()
+        agent.configure(markdown: "Answer", maxBubbleWidth: 320, codeBlockMaxLines: 0,
+                        showsShortcutBadge: false, onOpenAsReport: {}, onCopyText: nil, timestamp: time,
+                        onReply: PickyReplyAction.make(role: .assistant, text: "Answer", onReply: { replies.append($0) }))
+        let user = PickyUserBubbleSurfaceNSView()
+        user.configure(markdown: "Question", header: nil, originLabel: nil, isPiExtensionMessage: false,
+                       maxBubbleWidth: 320, expansionTitle: nil, expansionSystemImageName: nil,
+                       onToggleExpansion: nil, onOpenAsReport: nil, onCopyText: nil, onEditText: nil, timestamp: time,
+                       onReply: PickyReplyAction.make(role: .user, text: "Question", onReply: { replies.append($0) }))
+        for surface: NSView in [agent, user] {
+            let size = surface.intrinsicContentSize
+            surface.frame = NSRect(origin: .zero, size: size)
+            surface.layoutSubtreeIfNeeded()
+            let buttons = surface.subviews.compactMap { $0 as? NSButton }
+            let reply = try #require(buttons.first { $0.toolTip == L10n.t("hud.message.reply") })
+            #expect(reply.isHidden)
+            let event = try #require(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero,
+                modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+            surface.mouseEntered(with: event)
+            surface.layoutSubtreeIfNeeded()
+            #expect(!reply.isHidden)
+            #expect(surface.bounds.contains(reply.frame))
+            #expect(surface.intrinsicContentSize == size)
+            if surface === agent {
+                let report = try #require(buttons.first { !$0.isHidden && $0 !== reply })
+                #expect(reply.frame.maxY < report.frame.minY)
+                #expect(reply.frame.minX == report.frame.minX)
+                #expect(reply.frame.minX >= agent.lastBubbleRect.maxX)
+            } else {
+                #expect(reply.frame.maxX <= user.lastBubbleRect.minX)
+            }
+            reply.performClick(nil)
+            surface.mouseExited(with: event)
+            surface.layoutSubtreeIfNeeded()
+            #expect(reply.isHidden)
+        }
+        #expect(replies.map(\.excerpt) == ["Answer", "Question"])
+        #expect(replies.map(\.role) == [.assistant, .user])
     }
 
     @Test func aLongExcerptIsCutToWhatTheDaemonAccepts() throws {

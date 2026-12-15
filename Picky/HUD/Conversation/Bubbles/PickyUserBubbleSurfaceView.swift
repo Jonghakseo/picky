@@ -141,6 +141,7 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         expansionButton.setButtonType(.momentaryChange)
         addSubview(expansionButton)
         timestampAccessory.install(in: self)
+        timestampAccessory.installReply(in: self, action: #selector(replyClicked))
         applyExpansionButtonAppearance()
     }
 
@@ -176,6 +177,7 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
     }
 
     private func applyExpansionButtonAppearance() {
+        timestampAccessory.refreshReplyAppearance()
         effectiveAppearance.performAsCurrentDrawingAppearance {
             expansionButton.contentTintColor = NSColor(DS.Colors.UserBubble.text)
             expansionButton.attributedTitle = NSAttributedString(
@@ -208,7 +210,7 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         timestamp: PickyBubbleTimestamp? = nil,
         onReply: ((String?) -> Void)? = nil
     ) {
-        timestampAccessory.configure(timestamp)
+        timestampAccessory.configure(timestamp, canReply: onReply != nil)
         markdownView.configure(
             markdown: markdown,
             onOpenAsReport: onOpenAsReport,
@@ -226,6 +228,15 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         self.onCopyText = onCopyText
         self.onEditText = onEditText
         self.onReply = onReply
+        setAccessibilityElement(onReply != nil)
+        setAccessibilityRole(.group)
+        setAccessibilityCustomActions(onReply == nil ? [] : [
+            NSAccessibilityCustomAction(name: L10n.t("hud.message.reply")) { [weak self] in
+                guard let self, self.onReply != nil else { return false }
+                self.replyClicked()
+                return true
+            }
+        ])
         self.onToggleExpansion = onToggleExpansion
         self.onOpenAsReport = onOpenAsReport
 
@@ -253,14 +264,15 @@ final class PickyUserBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
     func measuredSize(forRootWidth rootWidth: CGFloat) -> NSSize {
         let rootWidth = max(0, rootWidth)
         let metrics = bubbleMetrics(rootWidth: rootWidth)
-        return NSSize(width: rootWidth, height: ceil(metrics.bubbleHeight))
+        return NSSize(width: rootWidth, height: ceil(timestampAccessory.topInset(bubbleHeight: metrics.bubbleHeight) + metrics.bubbleHeight))
     }
 
     override func layout() {
         super.layout()
         let metrics = bubbleMetrics(rootWidth: bounds.width)
         let bubbleX = max(0, bounds.width - metrics.bubbleWidth)
-        let bubbleRect = NSRect(x: bubbleX, y: 0, width: metrics.bubbleWidth, height: metrics.bubbleHeight)
+        let topInset = timestampAccessory.topInset(bubbleHeight: metrics.bubbleHeight)
+        let bubbleRect = NSRect(x: bubbleX, y: topInset, width: metrics.bubbleWidth, height: metrics.bubbleHeight)
         lastBubbleRect = bubbleRect
 
         let textWidth = max(0, bubbleRect.width - 2 * Metrics.horizontalPadding)

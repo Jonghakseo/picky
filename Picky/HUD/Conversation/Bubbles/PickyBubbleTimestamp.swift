@@ -71,6 +71,49 @@ final class PickyBubbleTimestampAccessory {
     let field = NSTextField(labelWithString: "")
     let iconView = NSImageView()
     private(set) var timestamp: PickyBubbleTimestamp?
+    private let replyButton = NSButton(title: "", target: nil, action: nil)
+    private var canReply = false
+    private var hasReport = false
+
+    func installReply(in view: NSView, action: Selector) {
+        let title = L10n.t("hud.message.reply")
+        replyButton.target = view
+        replyButton.action = action
+        replyButton.toolTip = title
+        replyButton.setAccessibilityLabel(title)
+        replyButton.image = NSImage(systemSymbolName: "arrowshape.turn.up.left", accessibilityDescription: title)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
+        replyButton.isBordered = false
+        replyButton.bezelStyle = .regularSquare
+        replyButton.imagePosition = .imageOnly
+        replyButton.isHidden = true
+        replyButton.wantsLayer = true
+        replyButton.layer?.cornerRadius = DS.CornerRadius.compact
+        replyButton.layer?.borderWidth = 0.5
+        view.addSubview(replyButton)
+    }
+
+    static func applyIdleStyle(to button: NSButton) {
+        button.contentTintColor = NSColor(DS.Colors.textSecondary)
+        button.layer?.backgroundColor = NSColor(DS.Colors.surface1).withAlphaComponent(0.78).cgColor
+        button.layer?.borderColor = NSColor(DS.Colors.borderSubtle).withAlphaComponent(0.55).cgColor
+    }
+
+    func refreshReplyAppearance() {
+        // The hidden button may still have its previous appearance when its parent changes theme.
+        replyButton.superview?.effectiveAppearance.performAsCurrentDrawingAppearance {
+            Self.applyIdleStyle(to: replyButton)
+        }
+    }
+
+    // Reserve the whole stack before hover so short rows never jump under the pointer.
+    func topInset(bubbleHeight: CGFloat) -> CGFloat {
+        guard timestamp != nil, canReply || hasReport else { return 0 }
+        return PickyBubbleReportButtonLayout.topInset(
+            bubbleHeight: bubbleHeight, timeLabelHeight: labelHeight, timeLabelBottomInset: Self.bottomInset,
+            buttonCount: canReply && hasReport ? 2 : 1
+        )
+    }
 
     /// Width kept free beside the bubble so a time label never overlaps it.
     /// Measured in the current app font scale, because the label grows with it.
@@ -143,8 +186,10 @@ final class PickyBubbleTimestampAccessory {
         view.addSubview(iconView)
     }
 
-    func configure(_ timestamp: PickyBubbleTimestamp?) {
+    func configure(_ timestamp: PickyBubbleTimestamp?, canReply: Bool = false, hasReport: Bool = false) {
         self.timestamp = timestamp
+        if case .time = timestamp?.content { self.canReply = canReply } else { self.canReply = false }
+        self.hasReport = hasReport
         // The app font scale can change between configurations, and an AppKit
         // font set once at install time would keep the old size.
         let fontSize = PickyHUDTypography.Size.meta
@@ -165,6 +210,7 @@ final class PickyBubbleTimestampAccessory {
 
     /// `bubbleRect` is in the flipped surface coordinate space.
     func layout(beside bubbleRect: NSRect, side: PickyConversationBubbleLayout.BubbleSide, isPointerInside: Bool) {
+        replyButton.isHidden = !canReply || !isPointerInside || timestamp == nil
         guard let timestamp else {
             field.isHidden = true
             iconView.isHidden = true
@@ -195,5 +241,11 @@ final class PickyBubbleTimestampAccessory {
             height: ceil(size.height)
         )
         field.isHidden = !isVisible
+        if !replyButton.isHidden {
+            let anchor = hasReport ? PickyBubbleReportButtonLayout.frame(timeLabelFrame: field.frame) : field.frame
+            var frame = PickyBubbleReportButtonLayout.frame(timeLabelFrame: anchor)
+            if side == .user { frame.origin.x = field.frame.maxX - frame.width }
+            replyButton.frame = frame
+        }
     }
 }

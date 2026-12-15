@@ -63,6 +63,16 @@ final class PickyUsageLimitsStore: ObservableObject {
         return PickyUsageLimitsProviderID.allCases.compactMap { id in providers.first { $0.provider == id } }
     }
 
+    /// A failed request leaves the snapshot intact, but every Hub card is now stale.
+    var hubProviders: [PickyUsageLimitsProvider] {
+        guard let lastErrorMessage else { return providers }
+        return providers.map { provider in
+            var card = provider
+            card.errorMessage = provider.errorMessage ?? lastErrorMessage
+            return card
+        }
+    }
+
     func provider(_ id: PickyUsageLimitsProviderID) -> PickyUsageLimitsProvider? {
         snapshot?.provider(id)
     }

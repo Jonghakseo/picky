@@ -30,7 +30,7 @@ struct PickyUsageLimitsStoreTests {
         let client = FakePickyAgentClient()
         let replyOK = Flag(true)
         client.beforeSend = { command in
-            await MainActor.run { client.emit(Self.reply(commandID: command.id, ok: replyOK.value)) }
+            await MainActor.run { client.emit(Self.reply(commandID: command.id, ok: replyOK.value, providers: ["anthropic", "openai-codex"])) }
         }
         let store = PickyUsageLimitsStore(client: client, defaults: Self.defaults())
         store.refresh()
@@ -43,6 +43,17 @@ struct PickyUsageLimitsStoreTests {
         #expect(store.provider(.anthropic)?.plan == "Max 20x")
         #expect(store.lastErrorMessage == "Usage limits unavailable")
         #expect(!store.isRefreshing)
+        let stale = try #require(store.hubProviders.first { $0.provider == .openaiCodex })
+        #expect(stale.isStale)
+        #expect(stale.weekly?.remainingPercent == 80)
+        #expect(stale.creditPresentation?.balanceText == L10n.t("usageLimits.credits.noBalance"))
+        #expect(store.provider(.openaiCodex)?.isStale == false)
+
+        replyOK.value = true
+        #expect(await store.load(force: true))
+        let restored = try #require(store.hubProviders.first { $0.provider == .openaiCodex })
+        #expect(!restored.isStale)
+        #expect(restored.creditPresentation?.statusText == L10n.t("usageLimits.credits.available"))
     }
 
     @Test func menuBarPinsPersistAndOnlyShowSubscribedProvidersInDisplayOrder() async throws {
@@ -79,12 +90,12 @@ struct PickyUsageLimitsStoreTests {
         let codex = try #require(snapshot.provider(.openaiCodex))
         #expect(codex.isStale)
         #expect(codex.credits?.balance == 125.5)
-        #expect(codex.creditPresentation(refreshFailed: false)?.balanceText == L10n.t("usageLimits.credits.noBalance"))
+        #expect(codex.creditPresentation?.balanceText == L10n.t("usageLimits.credits.noBalance"))
         #expect(codex.session == nil)
         #expect(codex.weekly?.remainingPercent == 80)
         let claude = try #require(snapshot.provider(.anthropic))
         #expect(claude.resets?.available == 1)
-        #expect(claude.creditPresentation(refreshFailed: false) == nil)
+        #expect(claude.creditPresentation == nil)
         // A model's weekly allowance and its resets arrive apart from the weekly ones.
         #expect(claude.models?.map(\.model) == ["Fable"])
         #expect(claude.models?.first?.window.remainingPercent == 18)
@@ -94,21 +105,23 @@ struct PickyUsageLimitsStoreTests {
 
     @Test func codexCreditsDistinguishZeroUnknownAndConfirmedFallback() throws {
         var provider = PickyUsageLimitsProvider(provider: .openaiCodex, plan: "Plus", checkedAt: Date(), errorMessage: nil, session: nil, weekly: nil, resets: nil)
-        let unknown = try #require(provider.creditPresentation(refreshFailed: false))
+        let unknown = try #require(provider.creditPresentation)
         #expect(unknown.balanceText == L10n.t("usageLimits.credits.noBalance"))
         #expect(unknown.statusText == L10n.t("usageLimits.credits.unknown"))
         provider.credits = .init(balance: 0, availability: "unknown")
-        let empty = try #require(provider.creditPresentation(refreshFailed: false))
+        let empty = try #require(provider.creditPresentation)
         #expect(empty.balanceText == L10n.t("usageLimits.credits.remaining", "0"))
         #expect(empty.statusText == L10n.t("usageLimits.credits.empty"))
         provider.credits = .init(balance: 0.0001, availability: "unknown")
-        #expect(provider.creditPresentation(refreshFailed: false)?.balanceText != empty.balanceText)
-        #expect(provider.creditPresentation(refreshFailed: false)?.statusText == unknown.statusText)
-        provider.credits = .init(balance: 125.5, availability: "available")
-        #expect(provider.creditPresentation(refreshFailed: false)?.statusText == L10n.t("usageLimits.credits.available"))
-        #expect(provider.creditPresentation(refreshFailed: true) == unknown)
+        #expect(provider.creditPresentation?.statusText == unknown.statusText)
+        LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            #expect(provider.creditPresentation?.balanceText == "<0.001 left")
+            provider.credits = .init(balance: 125.5, availability: "available")
+            #expect(provider.creditPresentation?.balanceText == "125.5 left")
+        }
+        #expect(provider.creditPresentation?.statusText == L10n.t("usageLimits.credits.available"))
         provider.credits = .init(balance: 125.5, availability: "blocked")
-        #expect(provider.creditPresentation(refreshFailed: false)?.statusText == L10n.t("usageLimits.credits.blocked"))
+        #expect(provider.creditPresentation?.statusText == L10n.t("usageLimits.credits.blocked"))
     }
 
     @Test func presentationUsesRemainingShareAndModelProvider() {
@@ -213,7 +226,7 @@ struct PickyUsageLimitsStoreTests {
         let entries = providers.map { provider in
             provider == "anthropic"
                 ? #"{"provider":"anthropic","plan":"Max 20x","checkedAt":"2026-10-05T15:00:00.000Z","errorMessage":null,"session":{"usedPercent":7,"resetsAt":"2026-10-05T17:40:00.000Z"},"weekly":{"usedPercent":3,"resetsAt":null},"resets":{"available":1,"nextExpiresAt":null}}"#
-                : #"{"provider":"openai-codex","plan":"Plus","checkedAt":"2026-10-05T15:00:00.000Z","errorMessage":null,"session":null,"weekly":{"usedPercent":20,"resetsAt":null},"resets":null}"#
+                : #"{"provider":"openai-codex","plan":"Plus","checkedAt":"2026-10-05T15:00:00.000Z","errorMessage":null,"credits":{"balance":125.5,"availability":"available"},"session":null,"weekly":{"usedPercent":20,"resetsAt":null},"resets":null}"#
         }
         let body = ok
             ? #""ok":true,"errorMessage":null,"snapshot":{"checkedAt":"2026-10-05T15:00:00.000Z","providers":[\#(entries.joined(separator: ","))]}"#

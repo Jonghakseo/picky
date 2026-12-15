@@ -130,7 +130,10 @@ struct PickyCodexCreditPresentation: Equatable {
 
     init(_ credits: PickyCodexCredits?) {
         if let balance = credits?.balance {
-            let amount = balance > 0 && balance < 0.001 ? "<0.001" : balance.formatted(.number.precision(.fractionLength(0...3)).rounded(rule: .down))
+            let format = FloatingPointFormatStyle<Double>.number
+                .precision(.fractionLength(0...3)).rounded(rule: .down)
+                .locale(LocaleManager.nonisolatedEffectiveLocale)
+            let amount = balance > 0 && balance < 0.001 ? "<" + format.format(0.001) : format.format(balance)
             balanceText = L10n.t("usageLimits.credits.remaining", amount)
         } else {
             balanceText = L10n.t("usageLimits.credits.noBalance")
@@ -153,7 +156,7 @@ struct PickyUsageLimitsProvider: Codable, nonisolated Equatable, Identifiable {
     /// Last successful check.
     let checkedAt: Date?
     /// Present when the latest check failed; the windows then hold the last known values.
-    let errorMessage: String?
+    var errorMessage: String?
     let session: PickyUsageLimitWindow?
     let weekly: PickyUsageLimitWindow?
     /// Resets that refill the whole weekly window. A model's own resets are in `modelResets`.
@@ -163,9 +166,9 @@ struct PickyUsageLimitsProvider: Codable, nonisolated Equatable, Identifiable {
     var modelResets: [PickyUsageLimitModelResets]? = nil
     var credits: PickyCodexCredits? = nil
 
-    func creditPresentation(refreshFailed: Bool) -> PickyCodexCreditPresentation? {
+    var creditPresentation: PickyCodexCreditPresentation? {
         guard provider == .openaiCodex else { return nil }
-        return PickyCodexCreditPresentation(isStale || refreshFailed ? nil : credits)
+        return PickyCodexCreditPresentation(isStale ? nil : credits)
     }
 
     var id: String { provider.rawValue }

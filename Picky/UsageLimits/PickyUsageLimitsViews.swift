@@ -56,7 +56,7 @@ struct PickyHubUsageLimitsSection: View {
     }
 
     var body: some View {
-        let providers = store.providers
+        let providers = store.hubProviders
         if !providers.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
@@ -88,7 +88,6 @@ struct PickyHubUsageLimitsSection: View {
                                 provider: provider,
                                 now: context.date,
                                 mode: store.displayMode,
-                                refreshFailed: store.lastErrorMessage != nil,
                                 isPinned: Binding(
                                     get: { store.isPinned(provider.provider) },
                                     set: { store.setPinned($0, for: provider.provider) }
@@ -128,7 +127,6 @@ struct PickyHubUsageLimitCard: View {
     let provider: PickyUsageLimitsProvider
     let now: Date
     let mode: PickyUsageLimitDisplayMode
-    let refreshFailed: Bool
     @Binding var isPinned: Bool
     /// The provider's stored accounts. Empty for a daemon that keeps a single sign-in.
     var accounts = PickyUsageAccountsPresentation()
@@ -158,7 +156,7 @@ struct PickyHubUsageLimitCard: View {
                     .help(provider.errorMessage ?? "")
             }
             Divider().overlay(PickyHubTheme.Colors.borderSoft)
-            if let credits = provider.creditPresentation(refreshFailed: refreshFailed) {
+            if let credits = provider.creditPresentation {
                 VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
                     HStack(alignment: .firstTextBaseline) {
                         Text("usageLimits.credits.title")

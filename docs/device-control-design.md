@@ -614,7 +614,7 @@ picky device status [--json]                           # 앱 연결 여부(엔�
 - raw CDP는 넣지 않는다. 엔진에 그런 명령이 없어서 Picky가 Chrome에 두 번째 연결을 열어야 하는데, 이번 재설계에서 지운 `PickyDevToolsConnection`의 길(탭마다 허용 창, 끊기는 연결)이 돌아온다. 또 `Storage.getCookies`(모든 사이트의 httpOnly 세션 쿠키), `Network.clearBrowserCookies`(모든 사이트 로그아웃), `Browser.close`처럼 피해가 브라우저 전체로 번진다. 빠져서 못 하는 일은 httpOnly 쿠키와 origin 저장소 지우기, 엔진에 없는 CDP 메서드 부르기 정도다.
 - Hub 카탈로그: chrome-cdp(Chrome DevTools)는 대시보드 추천 풀과 카탈로그 카드에서 빠졌다. `PickyPluginRecommendation.chromeCDP`가 번들 `picky-chrome`을 대체로 지정해서, 설치하지 않은 사용자에게는 보이지 않고 설치한 사용자에게는 지우라는 교체 추천이 뜬다. 에이전트 규칙과 `picky-chrome` 스킬은 Chrome 페이지에 다른 Chrome 스킬 대신 `picky chrome`을 쓰라고 한다. 다른 스킬은 raw CDP가 필요할 때만 쓴다.
 
-**엔진 1.16.0.** DevTools 창 열기·요소 표시와 댓글 조회·해결은 명령 목록에서 제외하고 데몬에서도 `--devtoolsComments=false`로 끈다.
+**엔진 1.16.0.** Chrome DevTools 창을 열고, 댓글을 읽거나 답변과 함께 해결하고, 요소나 네트워크 요청을 강조할 수 있다. 댓글과 강조는 Chrome 159 이상에서 해당 탭의 DevTools가 열려 있어야 한다. 페이지 자체의 개발자 도구(3p)와는 별개다. 엔진이 기본값인 댓글 켜기를 데몬 인자에 남기지 않으므로, 같은 인자를 쓰던 1.15.0을 재사용하지 않도록 `status`의 버전도 확인한다.
 - 엔진의 컴파일된 소스가 1.13.0에서 `build/src`에서 `out/Default/gen/src`로 옮겨졌다. 이 폴더 이름은 `engine.ts`의 `chromeEngineSourcePath` 한 곳에만 둔다. CLI 스크립트, `daemon/utils.js`, 테스트가 같이 쓴다.
 - 새 명령은 4개다. `set_logpoints`(스크립트의 줄이 실행될 때마다 식을 콘솔에 찍음)는 내놓고, 탭을 바꾸는 명령으로 쳐서 창 표시도 붙인다. `mock_network`·`remove_network_mock`(탭에 남아 사이트 대신 응답하고 그동안 캐시를 끔)과 `configure_webauthn`(탭의 패스키 요청을 가상 인증기가 대신 답함)은 뺀다. 둘 다 테스트가 소유한 브라우저용이고, Picky는 사용자가 로그인한 브라우저에서 일하기 때문이다. `CHROME_COMMANDS`는 61개 가운데 47개, `LEFT_OUT_COMMANDS`는 14개다.
 - 1.14.0부터 엔진 CLI가 꺼져 있던 범주를 PWA만 빼고 스스로 켠다. 그래서 데몬 스위치에 `--categoryNetworkMocks=false`, `--categoryWebauthn=false`를 더했다. 허용 목록이 막는 것에 더해 데몬에도 도구가 등록되지 않는다. 스위치가 바뀌었으므로 이전 스위치로 떠 있던 데몬은 첫 명령에서 한 번 바뀐다.

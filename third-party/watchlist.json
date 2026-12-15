@@ -122,6 +122,7 @@
       ],
       "watchFor": [
         "New CLI commands, which Picky must add to its allow list before agents can use them, and new tool categories: since 1.14.0 the engine's CLI turns every optional category but web apps on by itself, so one Picky leaves out has to be turned off in CHROME_DAEMON_ARGS (engine.ts).",
+        "DevTools comments and highlighting: 1.16.0 omits the default-on devtoolsComments switch from status, and tools/comments.js returns success messages even for unsupported Chrome, closed DevTools, and missing targets. Check the version and args in engine.ts and the text and JSON failure handling in chrome-cli.ts.",
         "`fill_form` or `wait_for` reaching the CLI (Picky omits the first and reimplements the second in chrome-wait.ts).",
         "A way to remember the remote-debugging permission (chrome-devtools-mcp#825), which would remove Picky's auto-allow click.",
         "Changes to `--autoConnect`, session ids, snapshot uids, the per-call limit (CLI `--rpc-timeout` defaults to 180 seconds independently of the tool's `--timeout` since 1.16.0), or the CLI's exit codes (1 for a tool that failed since 1.15.0), which picky chrome passes on.",

@@ -5,6 +5,7 @@
  *
  * No editing, no "open on the Mac", and links inside a preview are not followed.
  */
+import { ImageViewer } from "./ImageViewer";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
@@ -114,6 +115,13 @@ export function FilePreviewScreen({
       {sharing ? <Spinner /> : <ShareIcon size={16} />}
     </button>
   ) : null;
+
+  if (!onClose && held.kind === "loaded" && held.meta.kind === "image") {
+    return (
+      <ImageViewer name={title} url={store.transport.fileUrl(roomId, path)} share={shareButton}
+        notice={askAgain ? t("remote.share.again") : shareFailed ? t("remote.share.failed") : undefined} />
+    );
+  }
 
   return (
     <div class="app-shell">

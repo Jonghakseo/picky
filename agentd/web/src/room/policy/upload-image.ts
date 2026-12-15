@@ -7,7 +7,7 @@
  * loses transparency), a GIF (animation), SVG, WebP (may carry transparency), and any file the browser cannot decode
  * or draw. Encoding again drops the photo's metadata, its location (EXIF GPS) included; the picture keeps its
  * orientation because it is drawn upright. If the smaller copy is not actually smaller, or anything fails, the original
- * goes. There is no "send original" choice.
+ * goes. The attachment chip can send the original instead, subject to the upload limit.
  *
  * A JPEG's size and orientation are read from its header first, so the browser can decode it straight at the target
  * size (`createImageBitmap`'s `resizeWidth`/`resizeHeight`): a 48-megapixel photo decoded whole needs about 190 MB, which

@@ -513,6 +513,44 @@ async function main() {
       { belowBefore, copyAt, after },
     );
 
+    // The phone must let a reader inspect small print, not just show a phone-width copy.
+    await go("/preview?room=s-webhook&path=/Users/you/Pickles/picky/shot.png&demo=1");
+    const picture = () => run(`(() => {
+      const img = document.querySelector('.viewer-stage > img');
+      const save = document.querySelector('a[download]');
+      const rect = img.getBoundingClientRect();
+      return { width: rect.width, left: rect.left, original: img.naturalWidth,
+        save: save?.download === 'shot.png' && save.href === img.src };
+    })()`);
+    const fitted = await picture();
+    expect("phone: fit wide screenshot and offer its original file", fitted.width === PHONE.width && fitted.original > fitted.width && fitted.save, fitted);
+    const touch = (type, ...xs) => tab.send("Input.dispatchTouchEvent", {
+      type, touchPoints: xs.map((x, id) => ({ x, y: 300, id })),
+    });
+    const doubleTap = async () => {
+      for (let i = 0; i < 2; i++) {
+        await touch("touchStart", 195);
+        await touch("touchEnd");
+      }
+      await sleep(100);
+    };
+    await doubleTap();
+    const native = await picture();
+    expect("double tap: original resolution", native.width === fitted.original, native);
+    await touch("touchStart", 195);
+    await touch("touchMove", 90);
+    await touch("touchEnd");
+    const moved = await picture();
+    expect("drag: see the right side", moved.left < native.left, moved);
+    await doubleTap();
+    const restored = await picture();
+    expect("double tap: back to fit", restored.width === fitted.width && restored.left === fitted.left, restored);
+    await touch("touchStart", 150, 240);
+    await touch("touchMove", 105, 285);
+    await touch("touchEnd");
+    const pinched = await picture();
+    expect("pinch: enlarge the image, not the page", Math.abs(pinched.width - 2 * fitted.width) < 1, pinched);
+
     // 8. A file preview beside the room from 1200px.
     await go("/room/s-release?demo=1", DESKTOP);
     await run(`[...document.querySelectorAll(".bubble--agent .md-file-link")].find((link) => link.textContent.includes("release-0.9.3")).click()`);

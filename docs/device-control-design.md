@@ -614,16 +614,22 @@ picky device status [--json]                           # 앱 연결 여부(엔�
 - raw CDP는 넣지 않는다. 엔진에 그런 명령이 없어서 Picky가 Chrome에 두 번째 연결을 열어야 하는데, 이번 재설계에서 지운 `PickyDevToolsConnection`의 길(탭마다 허용 창, 끊기는 연결)이 돌아온다. 또 `Storage.getCookies`(모든 사이트의 httpOnly 세션 쿠키), `Network.clearBrowserCookies`(모든 사이트 로그아웃), `Browser.close`처럼 피해가 브라우저 전체로 번진다. 빠져서 못 하는 일은 httpOnly 쿠키와 origin 저장소 지우기, 엔진에 없는 CDP 메서드 부르기 정도다.
 - Hub 카탈로그: chrome-cdp(Chrome DevTools)는 대시보드 추천 풀과 카탈로그 카드에서 빠졌다. `PickyPluginRecommendation.chromeCDP`가 번들 `picky-chrome`을 대체로 지정해서, 설치하지 않은 사용자에게는 보이지 않고 설치한 사용자에게는 지우라는 교체 추천이 뜬다. 에이전트 규칙과 `picky-chrome` 스킬은 Chrome 페이지에 다른 Chrome 스킬 대신 `picky chrome`을 쓰라고 한다. 다른 스킬은 raw CDP가 필요할 때만 쓴다.
 
-**엔진 1.16.0.** Chrome DevTools 창을 열고, 댓글을 읽거나 답변과 함께 해결하고, 요소나 네트워크 요청을 강조할 수 있다. 댓글과 강조는 Chrome 159 이상에서 해당 탭의 DevTools가 열려 있어야 한다. 페이지 자체의 개발자 도구(3p)와는 별개다. 엔진이 기본값인 댓글 켜기를 데몬 인자에 남기지 않으므로, 같은 인자를 쓰던 1.15.0을 재사용하지 않도록 `status`의 버전도 확인한다.
+**엔진 1.16.0.** 새 DevTools 명령 4개를 모두 제공한다. 엔진 CLI 명령 65개 중 `CHROME_COMMANDS`는 51개, `LEFT_OUT_COMMANDS`는 14개다.
+- Chrome DevTools 창 열기(`open_devtools`), 댓글 조회(`get_devtools_comments`), 답변을 선택적으로 덧붙여 댓글 해결(`resolve_devtools_comment`), 요소나 네트워크 요청 강조(`reveal_in_devtools`)를 지원한다. 댓글과 강조는 Chrome 159 이상에서 해당 탭의 DevTools가 열려 있어야 한다. 페이지 자체의 개발자 도구(3p)와는 별개다.
+- 엔진이 기본값인 댓글 켜기를 데몬 인자에 남기지 않으므로, 같은 인자를 쓰던 1.15.0을 재사용하지 않도록 `status`의 버전도 확인한다.
+- 엔진 CLI가 데몬의 답을 기다리는 시간은 `--rpc-timeout`(기본 180초)이 정한다. 도구의 `--timeout`을 늘려도 RPC 대기 시간은 늘어나지 않는다.
+- `console.table` 패치는 `patches/chrome-devtools-mcp@1.16.0.patch`로 옮겼다. 새 명령은 가짜 데몬과 탭으로 검증했고 실제 Chrome 159에서는 확인하지 않았다.
+
+**엔진 1.15.0 (2026-12-04).** 주간 서드파티 검토(#12, #13)에 따라 1.12.0에서 올렸다.
 - 엔진의 컴파일된 소스가 1.13.0에서 `build/src`에서 `out/Default/gen/src`로 옮겨졌다. 이 폴더 이름은 `engine.ts`의 `chromeEngineSourcePath` 한 곳에만 둔다. CLI 스크립트, `daemon/utils.js`, 테스트가 같이 쓴다.
 - 새 명령은 4개다. `set_logpoints`(스크립트의 줄이 실행될 때마다 식을 콘솔에 찍음)는 내놓고, 탭을 바꾸는 명령으로 쳐서 창 표시도 붙인다. `mock_network`·`remove_network_mock`(탭에 남아 사이트 대신 응답하고 그동안 캐시를 끔)과 `configure_webauthn`(탭의 패스키 요청을 가상 인증기가 대신 답함)은 뺀다. 둘 다 테스트가 소유한 브라우저용이고, Picky는 사용자가 로그인한 브라우저에서 일하기 때문이다. `CHROME_COMMANDS`는 61개 가운데 47개, `LEFT_OUT_COMMANDS`는 14개다.
 - 1.14.0부터 엔진 CLI가 꺼져 있던 범주를 PWA만 빼고 스스로 켠다. 그래서 데몬 스위치에 `--categoryNetworkMocks=false`, `--categoryWebauthn=false`를 더했다. 허용 목록이 막는 것에 더해 데몬에도 도구가 등록되지 않는다. 스위치가 바뀌었으므로 이전 스위치로 떠 있던 데몬은 첫 명령에서 한 번 바뀐다.
 - 1.15.0부터 도구가 실패하면(`isError`) 엔진 CLI가 종료 코드 1로 끝난다(전에는 0). `picky chrome`은 엔진의 코드를 그대로 넘기므로, 사라진 uid나 예외를 던진 스크립트가 1로 끝나고 실패한 명령 뒤에는 창 표시를 하지 않는다. 연결 실패 문구(`Could not connect to Chrome`)가 도구 오류로 올 때도 이제 Picky의 안내로 바뀐다.
 - 1.14.0부터 명령이 도는 동안 페이지가 낸 오류를 `## Console errors during this call` 아래에 붙인다. 탭 목록 뒤에 오므로 탭 구간을 끝내는 제목 목록(`ENGINE_HEADING`)에 더했다. 빠져 있으면 탭 줄로 읽혀 버려진다.
-- 엔진 CLI가 데몬의 답을 기다리는 시간은 `--rpc-timeout`(기본 180초)이 정한다. 도구의 `--timeout`을 늘려도 RPC 대기 시간은 늘어나지 않는다.
+- 엔진 CLI가 데몬의 답을 기다리는 시간은 60초, 또는 명령의 `--timeout`에 60초를 더한 값이다(1.14.0). 시간 초과 안내의 "60초"를 빼고 "제때 답하지 않았다"로 바꿨다.
 - 1.15.0에서 엔진의 클라이언트가 연결 전에 소켓과 그 폴더를 확인한다(현재 사용자 소유, 링크 아님, 폴더는 다른 사용자가 들어올 수 없음). 데몬 폴더가 공용 `/tmp` 아래에 있어서다. Vault가 값을 보내는 직접 연결(`engine-client.ts`)도 엔진의 같은 함수(`assertSecureSocketPath`)를 거치고, 통과하지 못하면 아무것도 보내지 않는다.
 - `--backgroundNewPages`(새 탭을 기본으로 뒤에서 엶)와 `--idleTimeout`은 쓰지 않았다. 새 탭을 뒤에서 열지는 지금처럼 명령마다 `--background`로 고른다.
-- `console.table` 패치는 같은 내용으로 `patches/chrome-devtools-mcp@1.16.0.patch`에 다시 만들었다.
+- `console.table` 패치는 같은 내용으로 `patches/chrome-devtools-mcp@1.15.0.patch`에 다시 만들었다.
 - 확인: 엔진의 실제 CLI 표와 `start` 파싱을 거치는 엔진 테스트, 그리고 임시 프로필 헤드리스 Chrome 158에 별도 세션으로 띄운 실제 데몬에서 26개 항목(스위치 echo, 탭 목록과 제목 자르기, 스냅샷과 입력, `console.table` 패치, 실패 종료 코드, alert가 떠 있는 동안의 `list_pages`, logpoint, 꺼진 범주의 거절, 직접 소켓 연결의 `list_pages`·`press_key`·`take_screenshot`). 사용자 Chrome에 `--autoConnect`로 붙는 경로와 허용 창은 앱을 다시 띄워야 해서 확인하지 못했다.
 
 ## 8.11 조작 중인 창 표시 (2026-10-31)

@@ -158,6 +158,7 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         addSubview(hoverButton)
 
         timestampAccessory.install(in: self)
+        timestampAccessory.installReply(in: self, action: #selector(replyClicked))
 
         applyHoverButtonAppearance()
         reportPanelCancellable = PickyReportSidePanelState.shared.$presentedDocumentID
@@ -186,15 +187,14 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
     }
 
     private func applyHoverButtonAppearance() {
+        timestampAccessory.refreshReplyAppearance()
         effectiveAppearance.performAsCurrentDrawingAppearance {
             if isReportActive {
                 hoverButton.contentTintColor = NSColor(DS.Colors.accentText)
                 hoverButton.layer?.backgroundColor = NSColor(DS.Colors.accentSubtle).cgColor
                 hoverButton.layer?.borderColor = NSColor(DS.Colors.accentText).withAlphaComponent(0.35).cgColor
             } else {
-                hoverButton.contentTintColor = NSColor(DS.Colors.textSecondary)
-                hoverButton.layer?.backgroundColor = NSColor(DS.Colors.surface1).withAlphaComponent(0.78).cgColor
-                hoverButton.layer?.borderColor = NSColor(DS.Colors.borderSubtle).withAlphaComponent(0.55).cgColor
+                PickyBubbleTimestampAccessory.applyIdleStyle(to: hoverButton)
             }
         }
         hoverButton.toolTip = isReportActive ? L10n.t("hud.report.sidePanel.close") : reportHelp
@@ -224,7 +224,7 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         onToggleDiagramSource: ((String) -> Void)? = nil,
         onReply: ((String?) -> Void)? = nil
     ) {
-        timestampAccessory.configure(timestamp)
+        timestampAccessory.configure(timestamp, canReply: onReply != nil, hasReport: onOpenAsReport != nil)
         let symbolName = PickyReportOpenSymbol.name(for: reportPanelSide)
         let help = L10n.t(PickyReportOpenSymbol.helpKey(for: reportPanelSide))
         if reportSymbolName != symbolName {
@@ -264,8 +264,16 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
     }
 
     private func updateAccessibilityActions() {
+        var actions = [NSAccessibilityCustomAction]()
+        if onReply != nil {
+            actions.append(NSAccessibilityCustomAction(name: L10n.t("hud.message.reply")) { [weak self] in
+                guard let self, self.onReply != nil else { return false }
+                self.replyClicked()
+                return true
+            })
+        }
         guard onOpenAsReport != nil else {
-            setAccessibilityCustomActions([])
+            setAccessibilityCustomActions(actions)
             return
         }
         let action = NSAccessibilityCustomAction(name: L10n.t("hud.extensionMessage.openAsReport")) { [weak self] in
@@ -273,7 +281,7 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
             self.openAsReportClicked()
             return true
         }
-        setAccessibilityCustomActions([action])
+        setAccessibilityCustomActions(actions + [action])
     }
 
     override var intrinsicContentSize: NSSize {
@@ -283,7 +291,7 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
     func measuredSize(forRootWidth rootWidth: CGFloat) -> NSSize {
         let rootWidth = max(0, rootWidth)
         let metrics = bubbleMetrics(rootWidth: rootWidth)
-        return NSSize(width: rootWidth, height: ceil(reportButtonTopInset(bubbleHeight: metrics.bubbleHeight) + metrics.bubbleHeight))
+        return NSSize(width: rootWidth, height: ceil(timestampAccessory.topInset(bubbleHeight: metrics.bubbleHeight) + metrics.bubbleHeight))
     }
 
     /// The open button sits on the time label beside the bubble. It needs a
@@ -292,19 +300,10 @@ final class PickyAgentBubbleSurfaceNSView: NSView, PickyThemeRefreshing {
         onOpenAsReport != nil && timestampAccessory.timestamp != nil
     }
 
-    private func reportButtonTopInset(bubbleHeight: CGFloat) -> CGFloat {
-        guard stacksReportButtonOnTime else { return 0 }
-        return PickyBubbleReportButtonLayout.topInset(
-            bubbleHeight: bubbleHeight,
-            timeLabelHeight: timestampAccessory.labelHeight,
-            timeLabelBottomInset: PickyBubbleTimestampAccessory.bottomInset
-        )
-    }
-
     override func layout() {
         super.layout()
         let metrics = bubbleMetrics(rootWidth: bounds.width)
-        let topInset = reportButtonTopInset(bubbleHeight: metrics.bubbleHeight)
+        let topInset = timestampAccessory.topInset(bubbleHeight: metrics.bubbleHeight)
         let bubbleRect = NSRect(x: 0, y: topInset, width: metrics.bubbleWidth, height: metrics.bubbleHeight)
         lastBubbleRect = bubbleRect
 

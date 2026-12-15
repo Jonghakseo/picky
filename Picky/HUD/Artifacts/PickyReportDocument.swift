@@ -284,7 +284,7 @@ enum PickyBubbleReportButtonLayout {
 
     /// Space added above a bubble shorter than the button and time stack, so
     /// the button stays inside the surface where it can be clicked.
-    static func topInset(bubbleHeight: CGFloat, timeLabelHeight: CGFloat, timeLabelBottomInset: CGFloat) -> CGFloat {
-        max(0, ceil(size + gap + timeLabelHeight + timeLabelBottomInset - bubbleHeight))
+    static func topInset(bubbleHeight: CGFloat, timeLabelHeight: CGFloat, timeLabelBottomInset: CGFloat, buttonCount: Int = 1) -> CGFloat {
+        max(0, ceil(CGFloat(buttonCount) * (size + gap) + timeLabelHeight + timeLabelBottomInset - bubbleHeight))
     }
 }

@@ -107,10 +107,7 @@ struct PickyHUDView: View {
     }
 
     private var dockProjection: PickyDockProjection {
-        PickyDockProjector.project(
-            layout: displayDockLayout,
-            visibleSessionIDs: visibleSessionUniverse
-        )
+        dockState.projection(layout: displayDockLayout)
     }
 
     /// Close the expanded HUD card for `sessionID`, mirroring the manual
@@ -584,7 +581,7 @@ struct PickyHUDView: View {
             dockSide: placement.dockSide,
             metrics: dockMetrics,
             projection: dockProjection,
-            activeSessionIDs: Set(visibleSessionUniverse),
+            activeSessionIDs: Set(visibleSessionUniverse).union(dockState.worktrees.map(\.id)),
             availableRailLength: placement.availableDockRailLength,
             activeSessionID: activeSession?.id,
             unreadCount: dockSnapshot.unreadSessionIDs.count,

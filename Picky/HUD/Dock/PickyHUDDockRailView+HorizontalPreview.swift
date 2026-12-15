@@ -7,7 +7,9 @@ extension PickyHUDDockRailView {
         HStack(spacing: DS.Spacing.space2) {
             switch resolvedHorizontalPreviewTarget {
             case .session(let id):
-                if let session = sessions.first(where: { $0.id == id }) {
+                if let request = baseProjection.worktrees.first(where: { $0.id == id }) {
+                    PickyDockWorktreeLabel(request: request)
+                } else if let session = sessions.first(where: { $0.id == id }) {
                     Text(PickyHUDDockRowStatusPresentation.title(for: session))
                         .pickyFont(size: metrics.pickleTitleFontSize, weight: .medium)
                         .foregroundStyle(DS.Colors.textPrimary)

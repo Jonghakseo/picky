@@ -232,12 +232,9 @@ final class PickyHUDOverlayManager {
     }
 
     func projectedDockProjection(for displayID: CGDirectDisplayID) -> PickyDockProjection {
-        PickyDockProjector.project(
-            layout: viewModel.dockState.snapshot.dockLayout.applyingGroupCollapseOverrides(
-                currentGroupCollapseByDisplayID[String(displayID)] ?? [:]
-            ),
-            visibleSessionIDs: Array(viewModel.dockState.snapshot.activeSessions.reversed().map(\.id))
-        )
+        viewModel.dockState.projection(layout: viewModel.dockState.snapshot.dockLayout.applyingGroupCollapseOverrides(
+            currentGroupCollapseByDisplayID[String(displayID)] ?? [:]
+        ))
     }
 
     private func horizontalDockRailLength(
@@ -249,7 +246,7 @@ final class PickyHUDOverlayManager {
         let projection = projectedDockProjection(for: displayID)
         let contentLength = PickyHUDDockRailLayoutPolicy.contentLength(
             projection: projection,
-            activeSessionIDs: Set(viewModel.dockState.snapshot.activeSessions.map(\.id)),
+            activeSessionIDs: Set(viewModel.dockState.snapshot.activeSessions.map(\.id)).union(projection.worktrees.map(\.id)),
             dockSide: dockSide,
             metrics: metrics,
             fontScale: fontScaleStore.cgValue,

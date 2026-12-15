@@ -78,7 +78,14 @@ struct PickyDockProjection: Equatable {
 
     /// Visible session rows in rendered order. `⌘1`…`⌘9` map onto this list,
     /// so members of a collapsed group take no number.
-    var shortcutSessionIDs: [String] { slots.compactMap(\.sessionID) }
+    var shortcutSessionIDs: [String] {
+        let ids = slots.compactMap(\.sessionID)
+        guard !worktrees.isEmpty else { return ids }
+        let pending = Set(worktrees.map(\.id))
+        return ids.filter { !pending.contains($0) }
+    }
+
+    var worktrees: [PickyDockWorktree] = []
 
     func shortcutNumber(forSessionID sessionID: String) -> Int? {
         guard let index = shortcutSessionIDs.firstIndex(of: sessionID) else { return nil }

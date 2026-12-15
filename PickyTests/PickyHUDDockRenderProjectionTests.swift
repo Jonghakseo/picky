@@ -70,6 +70,27 @@ struct PickyHUDDockRenderProjectionTests {
         #expect(cache.value(for: inputs(layout: layout, visible: visible)) == resting)
     }
 
+    @Test func dragPreviewsKeepWorktreeSlotsWithoutAssigningShortcuts() {
+        let layout = PickyDockLayout(entries: [
+            .session(id: "a"), .group(PickyDockGroup(id: "g", memberSessionIDs: ["b"], isCollapsed: false)),
+        ])
+        let visible = ["a", "b"]
+        let requests = [
+            PickyDockWorktree(id: "pending", repository: "repo", groupID: "g", started: .distantPast),
+            PickyDockWorktree(id: "failed", repository: "other", groupID: nil, started: .distantPast, failed: true),
+        ]
+        for var drag in [
+            inputs(layout: layout, visible: visible, draggingSessionID: "a", pendingDropContainer: .topLevel(index: 1)),
+            inputs(layout: layout, visible: visible, draggingGroupID: "g", pendingGroupTopLevelIndex: 0),
+        ] {
+            drag.baseProjection = PickyDockProjector.project(layout: layout, visibleSessionIDs: visible, worktrees: requests)
+            let preview = PickyHUDDockRenderProjection.resolve(drag)
+            #expect(preview.projection.slots.compactMap(\.sessionID) == ["b", "pending", "a", "failed"])
+            #expect(preview.projection.worktrees == requests)
+            #expect(preview.shortcutNumbers == ["b": 1, "a": 2])
+        }
+    }
+
     /// Rows read their `⌘` number from the dictionary; it has to be the number
     /// the projection itself gives, including none past nine and none inside a
     /// collapsed group.

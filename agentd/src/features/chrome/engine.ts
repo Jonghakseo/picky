@@ -21,6 +21,9 @@ export function chromeSessionID(env: NodeJS.ProcessEnv = process.env): string {
 }
 /** The browser the daemon attaches to (`--autoConnect`, stable channel). */
 export const CHROME_BUNDLE_ID = "com.google.Chrome";
+export const PINNED_ENGINE_VERSION = "1.16.0";
+
+export const DEVTOOLS_COMMANDS = ["open_devtools", "get_devtools_comments", "resolve_devtools_comment", "reveal_in_devtools"];
 
 /**
  * The engine commands `picky chrome` offers: every command of the pinned engine's CLI that works in the user's own
@@ -37,6 +40,7 @@ export const CHROME_COMMANDS: ReadonlySet<string> = new Set([
   // Reading the page, scripts, console, and recording
   "take_snapshot", "take_screenshot", "evaluate_script", "get_css_styles", "list_console_messages",
   "get_console_message", "set_logpoints", "screencast_start", "screencast_stop", "lighthouse_audit",
+  ...DEVTOOLS_COMMANDS,
   // Network
   "list_network_requests", "get_network_request",
   // Emulation
@@ -166,13 +170,15 @@ function isRunning(statusOutput: string): boolean {
   return /is running/.test(statusOutput) && !/not running/.test(statusOutput);
 }
 
-/** True when a running daemon was started with Picky's switches: another agent's chrome-devtools start would not have them. */
+/** 1.15 has the same switches but no DevTools commands. 1.16 omits the default-on comments flag from status. */
 export function daemonHasPickysSwitches(statusOutput: string): boolean {
+  if (/^pid=.* version=(\S+)$/m.exec(statusOutput)?.[1] !== PINNED_ENGINE_VERSION) return false;
   const line = statusOutput.split("\n").find((candidate) => candidate.startsWith("args="));
   if (!line) return false;
   try {
     const args = JSON.parse(line.slice("args=".length)) as unknown;
-    return Array.isArray(args) && requiredDaemonSwitches().every((required) => args.includes(required));
+    return Array.isArray(args) && !args.includes("--no-devtools-comments")
+      && requiredDaemonSwitches().every((required) => args.includes(required));
   } catch {
     return false;
   }

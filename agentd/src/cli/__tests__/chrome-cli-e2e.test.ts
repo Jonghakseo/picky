@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeConnectionInfo } from "../../connection-info-store.js";
 import type { DeviceControlRequest, DeviceControlRunResult } from "../../features/device-control/schema.js";
 import { PROTOCOL_VERSION } from "../../protocol.js";
-import { chromeSessionID, CHROME_DAEMON_ARGS, requiredDaemonSwitches } from "../../features/chrome/engine.js";
+import { chromeSessionID, CHROME_DAEMON_ARGS, PINNED_ENGINE_VERSION, requiredDaemonSwitches } from "../../features/chrome/engine.js";
 import { MockRuntime } from "../../runtime/mock-runtime.js";
 import { AgentdServer } from "../../server.js";
 import { SessionStore } from "../../session-store.js";
@@ -92,7 +92,7 @@ const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(engineLog)}, JSON.stringify({ args, stats: process.env.CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS, updates: process.env.CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS }) + "\\n");
 if (config.delays[args[0]]) await new Promise((resolve) => setTimeout(resolve, config.delays[args[0]]));
 const flag = (name) => ${JSON.stringify(engineLog)} + "." + name;
-const running = (pid, daemonArgs) => console.log("chrome-devtools-mcp daemon is running.\\npid=" + pid + " socket=/tmp/s start-date=x version=1.12.0\\nargs=" + JSON.stringify(daemonArgs));
+const running = (pid, daemonArgs) => console.log("chrome-devtools-mcp daemon is running.\\npid=" + pid + " socket=/tmp/s start-date=x version=${PINNED_ENGINE_VERSION}\\nargs=" + JSON.stringify(daemonArgs));
 if (args[0] === "status") {
   if (config.after && existsSync(flag("ran"))) running(2, config.after);
   else if (existsSync(flag("started"))) running(3, ${JSON.stringify(["--viaCli", ...requiredDaemonSwitches()])});
@@ -216,6 +216,47 @@ describe("picky chrome", () => {
     { id: 1, url: "https://mail.example.com/", title: "Inbox - Mail", selected: false },
     { id: 3, url: "https://www.notion.so/team/roadmap", title: "Roadmap", selected: true },
   ] });
+
+  it.each([
+    ["open_devtools", [], true],
+    ["get_devtools_comments", ["--timeout", "0", "--includeTransmitted"], false],
+    ["resolve_devtools_comment", ["comment-1", "--replyText", "Fixed the spacing"], true],
+    ["reveal_in_devtools", ["--uid", "1_12"], true],
+  ] as const)("authorizes %s for the named tab and marks actions but not reads", async (command, args, marks) => {
+    const requests = await connectApp("completed");
+    const comments = [{ text: "Failed to open DevTools: this is comment text" }];
+    await writeEngine({ outputs: { list_pages: tabs, open_devtools: tabs, get_devtools_comments: JSON.stringify({ comments }) } });
+    const input = [command, "3", ...args, "--output-format", "json"];
+    const result = await runChrome(input);
+    expect(result.code, result.stderr).toBe(0);
+    expect(requests.map((r) => r.steps[0]?.op)).toEqual(marks ? ["authorize", "indicate"] : ["authorize"]);
+    expect((await engineCalls()).find((call) => call.args[0] === command)?.args.slice(0, -2)).toEqual(input);
+    if (command === "open_devtools") expect(result.stdout).not.toContain("mail.example.com");
+    if (command === "get_devtools_comments") expect(JSON.parse(result.stdout)).toEqual({ comments });
+  });
+
+  it("reports the Chrome requirement even when the engine returned success, without suggesting a different channel", async () => {
+    await connectApp("completed");
+    const message = "DevTools comments are not supported by the connected browser. They require Chrome 159 or later. Try --channel=canary.";
+    await writeEngine({ outputs: { get_devtools_comments: message, reveal_in_devtools: JSON.stringify({ message }) } });
+    const read = await runChrome(["get_devtools_comments", "3"]);
+    expect(read.code).toBe(1);
+    expect(read.stdout).toContain("Chrome 159");
+    expect(read.stdout).not.toContain("--channel");
+    const reveal = await runChrome(["reveal_in_devtools", "3", "--reqid", "4", "--output-format", "json"]);
+    expect(reveal.code).toBe(1);
+    expect(JSON.parse(reveal.stdout)).toEqual({ message: read.stdout.trim() });
+    expect((await engineCalls()).some((call) => call.args[0] === "list_pages")).toBe(false);
+  });
+
+  it("does not report a missing thread as resolved or mark its tab", async () => {
+    const requests = await connectApp("completed");
+    await writeEngine({ output: 'Failed to resolve comment thread "comment-1". Thread not found.' });
+    const result = await runChrome(["resolve_devtools_comment", "3", "comment-1"]);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("Thread not found");
+    expect(requests.map((r) => r.steps[0]?.op)).toEqual(["authorize"]);
+  });
 
   it("after a command acts on a tab, asks the app to mark the window showing it, by the tab's title read after the command", async () => {
     const requests = await connectApp("completed");

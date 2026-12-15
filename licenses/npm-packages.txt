@@ -568,7 +568,7 @@ SOFTWARE.
 ------------------------------------------------------------------------------
 [6] Applies to:
     @google/genai@3.6.1
-    chrome-devtools-mcp@1.15.0
+    chrome-devtools-mcp@1.16.0
     gaxios@7.3.0
     gcp-metadata@8.1.2
     google-auth-library@10.9.1

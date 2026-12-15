@@ -30,7 +30,7 @@ index 001dd7ae53fa3448d7a10758399657ba90bfe505..fb6a60374bdf39a70e15fbb2f5c47a14
              this.dispose();
          }
      }
-+    // Picky patch (patches/chrome-devtools-mcp@1.15.0.patch). Puppeteer turns on
++    // Picky patch (patches/chrome-devtools-mcp@1.16.0.patch). Puppeteer turns on
 +    // Runtime for every page it drives, and Chrome then builds a preview of each
 +    // console argument. That makes console.table of a large array much slower
 +    // than console.log of it, which anti-debugging scripts on Korean finance

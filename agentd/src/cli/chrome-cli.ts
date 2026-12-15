@@ -1,6 +1,6 @@
 import { isAbsolute, resolve as resolvePath } from "node:path";
 import {
-  CHROME_BUNDLE_ID, CHROME_COMMANDS, chromeConnectFailureGuidance, ChromeEngineError, DAEMON_COMMANDS, ensureDaemon, isChromeConnectFailure,
+  CHROME_BUNDLE_ID, CHROME_COMMANDS, chromeConnectFailureGuidance, ChromeEngineError, DAEMON_COMMANDS, DEVTOOLS_COMMANDS, ensureDaemon, isChromeConnectFailure,
   pickyDaemonRunning, runEngine, stopForeignDaemon, UPLOAD_COMMAND,
 } from "../features/chrome/engine.js";
 import { DEVICE_CONTROL_MAX_TITLE_LENGTH } from "../features/device-control/schema.js";
@@ -28,6 +28,7 @@ export { CHROME_COMMANDS } from "../features/chrome/engine.js";
  */
 export const TAB_ACTION_COMMANDS: ReadonlySet<string> = new Set([
   "click", "click_at", "hover", "fill", "type_text", "press_key", "drag", "handle_dialog", "upload_file", "navigate_page",
+  "open_devtools", "reveal_in_devtools", "resolve_devtools_comment",
   "evaluate_script", "set_logpoints", "emulate", "resize_page", "performance_start_trace", "lighthouse_audit", "execute_webmcp_tool",
 ]);
 
@@ -303,7 +304,7 @@ export function planChromeCommand(command: string, args: string[], cwd: string =
 }
 
 /**
- * The engine's CLI gives up on its daemon after 60 s, or 60 s past the command's own `--timeout` (daemon/client.js).
+ * The engine CLI's `--rpc-timeout` defaults to 180 s independently of the tool's `--timeout` (daemon/chrome-devtools-cli.js).
  * Before Picky turned the page's own developer tools off, a tab's open alert caused this; anything that still holds
  * the engine's queue does too.
  */
@@ -522,9 +523,37 @@ async function runWithoutBrowser(plan: ChromePlan): Promise<boolean> {
   return false;
 }
 
+/** The 1.16 DevTools tools report some failures as successful messages. Never match inside a comment or reply. */
+function devToolsFailure(output: string): string | undefined {
+  let parsed: { message?: unknown } | undefined;
+  if (output.startsWith("{")) {
+    try {
+      parsed = JSON.parse(output) as { message?: unknown };
+    } catch {
+      return undefined;
+    }
+  }
+  const message = parsed ? parsed.message : output.replace(/^Note: the browser was restarted or reconnected .*\n/, "").split("\n", 1)[0];
+  if (typeof message !== "string") return undefined;
+  if (message.startsWith("DevTools comments are not supported by the connected browser.")) {
+    // The engine also suggests switching to Canary, but Picky connects only to stable Chrome.
+    const guidance = "DevTools comments and highlighting require Chrome 159 or later. Update Google Chrome and reopen DevTools for this tab.";
+    return parsed ? `${JSON.stringify({ ...parsed, message: guidance })}\n` : output.replace(message, guidance);
+  }
+  return /^(?:DevTools window is not open for this page\.|Failed to open DevTools:|Failed to resolve comment thread |Warning: Could not resolve (?:snapshot UID|network request ID) )/.test(message)
+    ? output : undefined;
+}
+
 /** An engine command, once the app has allowed it and Picky's daemon runs. */
 async function runEngineCommand(plan: ChromePlan): Promise<void> {
   const answer = await runEngine([plan.command, ...plan.args], { inherit: false });
+  if (answer.code === 0 && DEVTOOLS_COMMANDS.includes(plan.command)) {
+    const failure = devToolsFailure(answer.stdout);
+    if (failure !== undefined) {
+      answer.code = 1;
+      answer.stdout = failure;
+    }
+  }
   const markedTitle = await operatedTabTitle(plan, answer.code);
   if (await stopForeignDaemon()) {
     throw new ChromeCommandError(

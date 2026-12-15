@@ -2,7 +2,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   CHROME_COMMANDS, CHROME_DAEMON_ARGS, chromeEngineSourcePath, DAEMON_COMMANDS, daemonHasPickysSwitches, LEFT_OUT_COMMANDS,
-  requiredDaemonSwitches, UPLOAD_COMMAND,
+  PINNED_ENGINE_VERSION, requiredDaemonSwitches, UPLOAD_COMMAND,
 } from "./engine.js";
 
 /** A module of the pinned chrome-devtools-mcp build, by its path under the engine's compiled sources. */
@@ -32,6 +32,10 @@ describe("picky chrome's command list", () => {
   });
 });
 
+function daemonStatus(args: string[], version = PINNED_ENGINE_VERSION): string {
+  return `chrome-devtools-mcp daemon is running.\npid=1 socket=/tmp/s start-date=x version=${version}\nargs=${JSON.stringify(args)}\n`;
+}
+
 describe("the daemon Picky starts", () => {
   it("is one the engine accepts and then reports as Picky's, so commands do not restart it each time", async () => {
     // The engine's start: strict yargs over its CLI options, then the switches the daemon is started with (bin/chrome-devtools.js).
@@ -40,8 +44,8 @@ describe("the daemon Picky starts", () => {
     const { serializeArgs } = await engineModule<{ serializeArgs: (options: unknown, argv: unknown) => string[] }>("daemon/utils.js");
     const { ConfigParser } = await engineModule<{ ConfigParser: new (version: string, argv: string[]) => { parse: () => Record<string, unknown> } }>("config/ConfigParser.js");
     const started = ["--viaCli", ...serializeArgs(getCliOptions(), yargs(CHROME_DAEMON_ARGS).options(getCliOptions()).strict().parseSync())];
-    const config = new ConfigParser("1.15.0", [process.execPath, "chrome-devtools", ...started]).parse();
-    expect(daemonHasPickysSwitches(`chrome-devtools-mcp daemon is running.\nargs=${JSON.stringify(started)}\n`)).toBe(true);
+    const config = new ConfigParser(PINNED_ENGINE_VERSION, [process.execPath, "chrome-devtools", ...started]).parse();
+    expect(daemonHasPickysSwitches(daemonStatus(started))).toBe(true);
     // Every tool the offered commands need is on (logpoints are debugging tools), and traces keep their addresses on this
     // Mac. The page's own developer tools stay off: looking for them evaluates a script in the selected tab, which hangs
     // behind an open alert and, through list_pages's exclusive queue, every later command with it (CHROME_DAEMON_ARGS).
@@ -49,23 +53,29 @@ describe("the daemon Picky starts", () => {
     expect(config).toMatchObject({
       autoConnect: true, usageStatistics: false, performanceCrux: false, categoryPerformance: true, categoryEmulation: true,
       categoryDebugging: true, memoryDebugging: true, experimentalVision: true, categoryExperimentalWebmcp: true,
-      categoryExperimentalThirdParty: false, categoryExtensions: false, categoryNetworkMocks: false, categoryWebauthn: false,
+      categoryExperimentalThirdParty: false, categoryExtensions: false, categoryNetworkMocks: false, categoryWebauthn: false, devtoolsComments: true,
     });
   });
 });
 
 describe("a running daemon is Picky's only when it carries Picky's switches", () => {
-  const picky = `chrome-devtools-mcp daemon is running.\npid=1 socket=/tmp/s start-date=x version=1.15.0\nargs=${JSON.stringify(["--viaCli", ...requiredDaemonSwitches()])}\n`;
+  const args = ["--viaCli", ...requiredDaemonSwitches()];
 
   it("accepts the arguments the engine echoes for Picky's own start", () => {
     expect(requiredDaemonSwitches()).toContain("--auto-connect");
     expect(requiredDaemonSwitches()).toContain("--no-usage-statistics");
-    expect(daemonHasPickysSwitches(picky)).toBe(true);
+    expect(daemonHasPickysSwitches(daemonStatus(args))).toBe(true);
+  });
+
+  it("does not reuse an older daemon or one with DevTools comments disabled", () => {
+    expect(daemonHasPickysSwitches(daemonStatus(args, "1.15.0"))).toBe(false);
+    expect(daemonHasPickysSwitches(daemonStatus([...args, "--no-devtools-comments"]))).toBe(false);
   });
 
   it("refuses a daemon another agent started, one with usage statistics on, and an answer with no args line", () => {
-    expect(daemonHasPickysSwitches(`chrome-devtools-mcp daemon is running.\nargs=${JSON.stringify(["--viaCli", "--auto-connect"])}\n`)).toBe(false);
-    expect(daemonHasPickysSwitches("chrome-devtools-mcp daemon is running.\n")).toBe(false);
-    expect(daemonHasPickysSwitches("chrome-devtools-mcp daemon is running.\nargs=not json\n")).toBe(false);
+    expect(daemonHasPickysSwitches(daemonStatus(["--viaCli", "--auto-connect"]))).toBe(false);
+    expect(daemonHasPickysSwitches(daemonStatus([...args, "--usage-statistics"].filter((arg) => arg !== "--no-usage-statistics")))).toBe(false);
+    expect(daemonHasPickysSwitches(daemonStatus(args).replace(/^args=.*$/m, ""))).toBe(false);
+    expect(daemonHasPickysSwitches(daemonStatus(args).replace(/^args=.*$/m, "args=not json"))).toBe(false);
   });
 });

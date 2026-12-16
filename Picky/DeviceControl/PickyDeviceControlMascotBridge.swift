@@ -36,6 +36,8 @@ final class PickyDeviceControlMascotBridge: ObservableObject {
 
     /// The pointer this bridge currently holds with the reducer.
     private(set) var pointerID: String?
+    /// How fast the mascot flies for this bridge: the pace of the last `fly`, kept for the park that follows it.
+    private var pace: PickyPointerFlightPace = PickyDeviceControlActionSpeed.standard.pacing.flight
     private var arrivalWaiters: [String: CheckedContinuation<Bool, Never>] = [:]
     private var pointerCount = 0
     private var effectCount = 0
@@ -46,6 +48,9 @@ final class PickyDeviceControlMascotBridge: ObservableObject {
 
     func isHolding(pointerID id: String) -> Bool { pointerID == id }
 
+    /// The pace the overlay flies `id` at; nil when this bridge does not hold that pointer.
+    func flightPace(pointerID id: String) -> PickyPointerFlightPace? { isHolding(pointerID: id) ? pace : nil }
+
     /// Asks the mascot to fly to `location` (global AppKit coordinates) and resolves when the overlay reports
     /// the landing (true), when `timeout` passes first (false), or when the calling task is cancelled (false).
     /// Any pointer an agent was showing is replaced by this one.
@@ -53,8 +58,10 @@ final class PickyDeviceControlMascotBridge: ObservableObject {
         to location: CGPoint,
         displayFrame: CGRect,
         timeout: Duration,
+        pace: PickyPointerFlightPace = PickyDeviceControlActionSpeed.standard.pacing.flight,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) async -> Bool {
+        self.pace = pace
         pointerCount += 1
         let id = "device-control-\(pointerCount)"
         pointerID = id

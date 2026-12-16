@@ -4,8 +4,10 @@
 //
 //  What the user sees while a device control run is active (design 8.5, plan section 5): the
 //  cursor activity chip ("<app> operating"), the guide-mode target ring on the element an
-//  input step acts on, and the mascot. The mascot flies to the element, lands at the ring's
-//  bottom-right (the guide buddy anchor), presses, and the executor then dispatches the action.
+//  input step acts on, and the mascot. The ring appears before the action is dispatched; the mascot
+//  flies to the element, lands at the ring's bottom-right (the guide buddy anchor), and presses. How
+//  long the action waits for the mascot is the user's action speed (`PickyDeviceControlPacing`): at
+//  the slowest it goes after the press, at the fastest at once, with the mascot following.
 //  A success spreads a ripple from the element, a failure shakes the mascot's head. The window an
 //  input goes to, or the window showing the tab `picky chrome` acted on, carries a border and a tag
 //  naming the operator (design 8.11). When a run completes, the marks, the chip, and the mascot stay in a
@@ -55,10 +57,10 @@ struct PickyDeviceControlPresenterEnvironment {
     var reduceMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     /// Draws the ring around an element (global AppKit coordinates); nil draws nothing.
     var makeRing: @MainActor (CGRect) -> PickyDeviceControlRingShowing? = { PickyDeviceControlRingController(around: $0) }
-    /// `approach` never takes longer than this from its call, landing and press included.
-    var approachBound: Duration = .seconds(2)
-    /// How long the mascot stays pressed before the action is dispatched (motion.fast).
-    var pressDuration: Duration = .milliseconds(150)
+    /// The user's action speed, read when a run starts.
+    var pacing: @MainActor () -> PickyDeviceControlPacing = { PickyDeviceControlActionSpeed.standard.pacing }
+    /// The longest the mascot gets to land. A flight that has not landed by then is not pressed.
+    var landingLimit: Duration = .seconds(2)
     /// How long the ring fades after a step (motion.slow family).
     var ringFade: Duration = .milliseconds(450)
     /// The ring is hidden at the latest this long after it appeared, in case the step never reports its end.
@@ -96,6 +98,12 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
     private var stepHasApproach = false
     /// A ripple or a shake is still playing, so the mascot should not leave yet.
     private var effectIsPlaying = false
+    /// The current run's pacing (design 8.12).
+    private lazy var pacing = environment.pacing()
+    /// The mascot's flight to the current step's target, which may still be under way after the input went.
+    private var flightTask: Task<Void, Never>?
+    /// Counts approaches, so a flight landing late knows whether its step is still the current one.
+    private var approachCount = 0
 
     /// Whose run is active, or whose marks wait for the next run: the caller's session, or one key for every
     /// caller outside Picky's sessions (they have no turn to end, so only the time limit and the user end their wait).
@@ -145,6 +153,7 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
         callerKey = key
         runWindows = []
         runIsActive = true
+        pacing = environment.pacing()
         tabChipTask?.cancel()
         tabChipTask = nil
         activity.setDeviceControl(PickyDeviceControlActivity(appName: appName))
@@ -187,6 +196,8 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
     func runEnded(awaitsNextRun: Bool) {
         runIsActive = false
         stepHasApproach = false
+        flightTask?.cancel()
+        flightTask = nil
         if !ringIsFading { hideRing() }
         let windows = runWindows
         runWindows = []
@@ -293,6 +304,9 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
 
     func approach(_ target: PickyDeviceControlMascotTarget) async {
         hideRing()
+        flightTask?.cancel()
+        flightTask = nil
+        approachCount += 1
         stepHasApproach = false
         effectIsPlaying = false
         guard environment.isEnabled(), !Task.isCancelled else { return }
@@ -328,13 +342,32 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
         // Reduce Motion: the ring alone marks the element, and the step goes ahead at once.
         guard !environment.reduceMotion() else { return }
 
-        let landed = await mascot.fly(
-            to: landing, displayFrame: display,
-            timeout: environment.approachBound - environment.pressDuration, sleep: environment.sleep
-        )
-        guard landed, !Task.isCancelled else { return }
-        mascot.press()
-        try? await environment.sleep(environment.pressDuration)
+        // The flight belongs to the presenter, not to the step: the input may go before the mascot lands, and the
+        // mascot then keeps flying and presses on landing.
+        let pacing = self.pacing
+        let gate = PickyDeviceControlLandingGate()
+        let approachID = approachCount
+        let sleep = environment.sleep
+        let limit = environment.landingLimit
+        flightTask = Task { @MainActor [weak self, mascot] in
+            // At Fast the step can end, and the run with it, before this task first runs: a flight sent then would
+            // hold the mascot after its release.
+            guard !Task.isCancelled else {
+                gate.settle(landed: false)
+                return
+            }
+            let landed = await mascot.fly(to: landing, displayFrame: display, timeout: limit, pace: pacing.flight, sleep: sleep)
+            // A press after the step ended would point at an action already reported by its ripple or shake.
+            guard landed, !Task.isCancelled, let self, self.approachCount == approachID, self.stepHasApproach else {
+                gate.settle(landed: false)
+                return
+            }
+            mascot.press()
+            gate.settle(landed: true)
+        }
+        let landedInTime = await gate.wait(atMost: pacing.landingWait, sleep: sleep)
+        guard landedInTime, let hold = pacing.pressHold, !Task.isCancelled else { return }
+        try? await sleep(hold)
     }
 
     func stepEnded(succeeded: Bool) {

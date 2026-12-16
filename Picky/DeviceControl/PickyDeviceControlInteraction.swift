@@ -64,9 +64,11 @@ protocol PickyDeviceControlPresenting: AnyObject {
     /// the mark for a few seconds, and the chip says what was operated. No run is involved. `titleIsCut`: the title
     /// is only its beginning.
     func tabOperated(bundleID: String, appName: String?, pageTitle: String, titleIsCut: Bool, caller: PickyDeviceControlCaller)
-    /// The mascot goes to the target and presses it; the step's action is dispatched when this returns.
-    /// Returns at once when nothing can be shown (Reduce Motion, a covered or unknown window) and
-    /// never later than two seconds after the call. Returns early when the calling task is cancelled.
+    /// The ring marks the target and the mascot sets off for it; the step's action is dispatched when this returns.
+    /// How long that is follows the user's action speed: after the mascot lands and presses, after a short landing,
+    /// or at once, the mascot then landing and pressing on its own. Returns at once when nothing can be shown
+    /// (Reduce Motion, a covered or unknown window) and never later than two seconds after the call. Returns early
+    /// when the calling task is cancelled.
     func approach(_ target: PickyDeviceControlMascotTarget) async
     /// The step that began with `approach` is done. A success spreads a ripple, a failure shakes the
     /// mascot's head. Does nothing when that step showed no target.

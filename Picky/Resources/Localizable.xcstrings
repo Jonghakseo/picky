@@ -56313,6 +56313,91 @@
         }
       }
     },
+    "settings.deviceControl.actionSpeed.title": {
+      "comment": "Operate apps setting: how long a click or typing step waits for the mascot to reach its target.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action speed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "동작 속도"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.actionSpeed.detail": {
+      "comment": "Explains the action speed choices. Reduce Motion is the macOS accessibility setting (ko: 동작 줄이기).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long Picky waits for the mascot before it clicks or types in an app. Deliberate sends after the mascot reaches and presses the target, Balanced waits only for a nearby target, and Fast sends right away. A highlight around the target shows where Picky acts. With Reduce Motion on, or on Chrome pages, actions go right away without the mascot."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 앱에서 클릭하거나 입력할 때 마스코트를 얼마나 기다릴지 정해요. 신중하게는 마스코트가 대상에 닿아 누른 뒤에 보내고, 보통은 가까운 대상일 때만 기다리고, 빠르게는 바로 보내요. 어디를 누르는지는 대상 둘레의 표시로 보여요. 동작 줄이기를 켰거나 Chrome 페이지를 조작할 때는 마스코트 없이 바로 보내요."
+          }
+        }
+      }
+    },
+    "settings.deviceControl.actionSpeed.deliberate": {
+      "comment": "Action speed: each input goes after the mascot reaches and presses the target.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deliberate"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "신중하게"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.actionSpeed.balanced": {
+      "comment": "Action speed (default): waits for the mascot only when the target is near.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balanced"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보통"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.actionSpeed.fast": {
+      "comment": "Action speed: each input goes at once and the mascot follows.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠르게"
+          }
+        }
+      }
+    },
     "settings.deviceControl.blocked.add": {
       "comment": "Button that opens a file chooser to add an app to the blocked list.",
       "localizations": {

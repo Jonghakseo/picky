@@ -2,8 +2,8 @@
 //  PickyDeviceControlSettings.swift
 //  Picky
 //
-//  The user's device control settings as the executor reads them: whether the tool is on and which
-//  apps the user blocked. Picky does not ask before operating (docs/device-control-design.md 8.10), so
+//  The user's device control settings as the executor reads them: whether the tool is on, which
+//  apps the user blocked, and how long an input waits for the mascot (the action speed). Picky does not ask before operating (docs/device-control-design.md 8.10), so
 //  there is no approval state here; the answer a `confirm` question can end in lives with its asker.
 //
 
@@ -23,16 +23,19 @@ struct PickyDeviceControlUserSettings: Equatable, Sendable {
     var isEnabled = true
     /// Bundle identifiers the user blocked, on top of the fixed list.
     var blockedBundleIDs: Set<String> = []
+    var actionSpeed: PickyDeviceControlActionSpeed = .standard
 
-    init(isEnabled: Bool = true, blockedBundleIDs: Set<String> = []) {
+    init(isEnabled: Bool = true, blockedBundleIDs: Set<String> = [], actionSpeed: PickyDeviceControlActionSpeed = .standard) {
         self.isEnabled = isEnabled
         self.blockedBundleIDs = blockedBundleIDs
+        self.actionSpeed = actionSpeed
     }
 
     init(_ settings: PickySettings) {
         self.init(
             isEnabled: !settings.disabledBuiltinTools.contains(.deviceControl),
-            blockedBundleIDs: Set(settings.deviceControlBlockedBundleIDs)
+            blockedBundleIDs: Set(settings.deviceControlBlockedBundleIDs),
+            actionSpeed: settings.deviceControlActionSpeed
         )
     }
 }

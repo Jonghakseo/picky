@@ -24,7 +24,7 @@ MONITOR = ROOT / "scripts/distribution-health-monitor.py"
 FAKE_CHECK = """import pathlib, sys
 pathlib.Path(sys.argv[1]).with_suffix(".ran").touch()
 if pathlib.Path(sys.argv[1]).read_text().strip() == "fail":
-    print("ok   github feed answers")
+    print("ok   site answers")
     print("FAIL r2 feed answers (404 https://dl.picky.day/appcast.xml)")
     sys.exit(1)
 print("all distribution checks passed")
@@ -88,7 +88,7 @@ class DistributionHealthMonitorTests(unittest.TestCase):
         alert = SlackStub.posts[0]
         self.assertEqual((alert["channel"], alert["auth"]), ("C123", "Bearer xoxb-test"))
         self.assertIn("FAIL r2 feed answers", alert["text"])
-        self.assertNotIn("ok   github", alert["text"])
+        self.assertNotIn("ok   site", alert["text"])
 
         self.run_monitor("fail")
         self.assertEqual(len(SlackStub.posts), 1, "no repeat alert on every run")

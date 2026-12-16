@@ -15,7 +15,7 @@
 | 사이트맵 | `/sitemap-index.xml`. 번역 없는 `/ko/` 대체 페이지는 제외. robots.txt에 등록하고 Search Console에 제출함 | `astro.config.mjs`, `public/robots.txt` |
 | 색인 제어 | 번역 없는 `/ko/` 페이지는 `noindex, follow`, hreflang 짝 제거. 404는 hreflang 없음 | `src/route-middleware.ts` |
 | 메타데이터 | 페이지별 description, canonical, 언어별 `og:image`(1920×1200). 랜딩에는 `WebSite`·`SoftwareApplication` JSON-LD | frontmatter, `route-middleware.ts`, `Landing.astro` |
-| 다운로드 집계 | Cloudflare의 `dl.picky.day` `*.dmg` 성공 응답(스크립트·봇·제외 IP 빼고)에 GitHub 릴리즈 dmg 수를 더함. 주 1회 자동 실행 | `pnpm run downloads`, `~/Documents/picky-metrics/` |
+| 다운로드 집계 | Cloudflare의 `dl.picky.day` `*.dmg` 성공 응답(스크립트·봇·제외 IP 빼고)에 GitHub 릴리즈 dmg 고정 합계(2026-12-16 백업값)를 더함. 주 1회 자동 실행 | `pnpm run downloads`, `~/Documents/picky-metrics/` |
 | 유입 경로 보존 | `/`→`/ko/` 리디렉션 전에 원래 referrer를 저장하고, `/ko/`에서 GA의 `page_referrer`로 넘김 | `Landing.astro`, `src/analytics.ts` |
 | UTM 링크 | 외부에 공유하는 링크는 생성기로 만들고 기록함 | `pnpm run utm`, `~/Documents/picky-metrics/utm-links.csv` |
 | GA4 보관 기간 | 이벤트·사용자 데이터 모두 14개월 | GA4 관리 > 데이터 수집 및 수정 > 데이터 보관 |
@@ -69,7 +69,7 @@
 정식(stable) 릴리즈를 배포한 뒤 사이트에도 올린다. beta는 올리지 않는다. 릴리즈 절차에서는 [runbook/release.md](release.md) 5.1절이 이 단계를 부른다.
 
 1. `picky-day/src/content/docs/changelog/<version>.md`를 만든다. 형식은 README "Adding a release to the changelog"를 따른다(`slug: changelog/<version>`, `releaseDate`, `description`, `sidebar.hidden: true`, `###` 제목).
-2. 내용은 GitHub 릴리즈 노트의 Highlights와 Changes를 옮긴다. GitHub compare 링크, 빌드 메타데이터 블록, 내부 파이프라인 설명(릴리즈 스크립트, CI 게이트 등 사용자와 무관한 항목)은 뺀다.
+2. 내용은 릴리즈 노트 초안([runbook/release.md](release.md) 3절)의 Highlights와 Changes를 옮긴다. 옛 노트에서 옮길 때는 GitHub compare 링크, 빌드 메타데이터 블록, 내부 파이프라인 설명(릴리즈 스크립트, CI 게이트 등 사용자와 무관한 항목)은 뺀다.
 3. 한국어 업데이트 페이지(`/ko/changelog/`)는 같은 목록을 자동으로 보여 주므로 따로 만들지 않는다. 개별 버전 페이지는 영어만 있고 `/ko/` 쪽은 `noindex`다.
 4. 2절 절차대로 점검하고 배포한다.
 
@@ -137,7 +137,7 @@ GTM에 태그를 추가하는 일은 사이트 코드를 고치지 않아도 수
 퀘스트나 보고에 쓰는 다운로드 수는 GA의 `download_click`이 아니라 서버 집계를 정본으로 한다. GA는 광고 차단기를 쓰는 방문자와 dmg 직링크로 받은 사람을 놓친다.
 
 1. `cd picky-day && pnpm run downloads`. 마지막 줄의 `Total downloads (quest count)`가 퀘스트 기준 숫자다.
-2. 기록은 `~/Documents/picky-metrics/downloads-daily.csv`(일별 Cloudflare 집계)와 `downloads-github.csv`(GitHub 누적 스냅숏)에 남는다. 이 폴더는 저장소 밖에 있으니 지우지 않는다.
+2. 기록은 `~/Documents/picky-metrics/downloads-daily.csv`(일별 Cloudflare 집계)에 남는다. 이 폴더는 저장소 밖에 있으니 지우지 않는다. GitHub 릴리즈 dmg 수는 더 기록하지 않고, 스크립트의 고정 합계(2026-12-16 백업값)를 더한다. 예전 `downloads-github.csv`는 그날 이후 갱신되지 않는다.
 3. Cloudflare 데이터는 약 30일만 남는다. 4주 넘게 실행하지 않으면 그 사이 기록이 사라진다. 주간 예약 작업(`picky-day-download-stats`)이 실행되는지 가끔 확인한다.
 4. 본인 기기에서 받은 다운로드를 빼려면 그 기기의 공인 IP를 `config.json`의 `excludeIps`에 넣는다. 사무실 IP는 넣지 않는다. 같은 IP를 쓰는 동료 사용자까지 빠진다.
 5. 테스트 중인 브라우저는 `https://picky.day/?picky_internal=1`을 한 번 열어 GA에서 뺀다. 새 브라우저나 시크릿 창에서는 다시 해야 한다.

@@ -99,7 +99,7 @@ sidebar:
 - ...
 ```
 
-Use `###` headings so they nest under the version heading on `/changelog/`. The `slug` keeps the dots in the URL (`/changelog/0.18.0/`). Only stable releases are listed. Copy Highlights and Changes from the release notes, without the GitHub compare link (the repository is private). Automating this from `scripts/release-local.sh` is a planned follow-up.
+Use `###` headings so they nest under the version heading on `/changelog/`. The `slug` keeps the dots in the URL (`/changelog/0.18.0/`). Only stable releases are listed. Copy Highlights and Changes from the release notes draft (`runbook/release.md` section 3); GitHub Releases are no longer published. Automating this from `scripts/release-local.sh` is a planned follow-up.
 
 ### Writing a blog post
 
@@ -201,7 +201,7 @@ pnpm run downloads            # update ~/Documents/picky-metrics and print total
 pnpm run downloads -- --dry   # print only
 ```
 
-`scripts/download-stats.mjs` counts successful `GET` requests for any `*.dmg` on `dl.picky.day` per UTC day from Cloudflare's GraphQL Analytics API, excluding scripted clients, crawlers, link previewers, and the IPs in `~/Documents/picky-metrics/config.json` (`excludeIps`). It adds the GitHub release dmg `download_count` total, which covers downloads from before `dl.picky.day`. Cloudflare keeps about 30 days of this data; each run rewrites the last 28 days, so a weekly run keeps the record complete. The record holds counts only, never IP addresses. Authentication uses `CLOUDFLARE_API_TOKEN` when set, otherwise the `picky` cf profile token (refreshed through `cf auth whoami` when it is about to expire).
+`scripts/download-stats.mjs` counts successful `GET` requests for any `*.dmg` on `dl.picky.day` per UTC day from Cloudflare's GraphQL Analytics API, excluding scripted clients, crawlers, link previewers, and the IPs in `~/Documents/picky-metrics/config.json` (`excludeIps`). It adds a fixed GitHub release dmg total (the `download_count` sum backed up on 2026-12-16, when GitHub stopped hosting release files), which covers downloads from before `dl.picky.day`. Cloudflare keeps about 30 days of this data; each run rewrites the last 28 days, so a weekly run keeps the record complete. The record holds counts only, never IP addresses. Authentication uses `CLOUDFLARE_API_TOKEN` when set, otherwise the `picky` cf profile token (refreshed through `cf auth whoami` when it is about to expire).
 
 `/privacy/` describes what the site and the app collect. Update it in both languages, and its `lastUpdated` date, whenever analytics, hosting, or any app network call changes.
 

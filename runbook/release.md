@@ -4,19 +4,19 @@
 
 ## 0. 버전 정책
 
-향후 생성하는 태그와 GitHub Release에는 다음 규칙을 적용한다.
+향후 생성하는 태그에는 다음 규칙을 적용한다. GitHub Release는 만들지 않는다. 배포 파일과 appcast는 `dl.picky.day`에만 있다.
 
-| 채널 | Git 태그 | GitHub Release | 앱 `MARKETING_VERSION` |
-| --- | --- | --- | --- |
-| beta | `X.Y.Z-beta.N` | Pre-release, Latest 아님 | `X.Y.Z` |
-| stable | `X.Y.Z` | 일반 Release, Latest | `X.Y.Z` |
-| alpha(공개 CI 사용 시) | `X.Y.Z-alpha.N` | Pre-release, Latest 아님 | `X.Y.Z` |
+| 채널 | Git 태그 | 앱 `MARKETING_VERSION` |
+| --- | --- | --- |
+| beta | `X.Y.Z-beta.N` | `X.Y.Z` |
+| stable | `X.Y.Z` | `X.Y.Z` |
+| alpha(공개 CI 사용 시) | `X.Y.Z-alpha.N` | `X.Y.Z` |
 
 - 태그에는 `v` 접두사를 붙이지 않는다.
 - stable 태그에 `-stable`을 붙이지 않는다.
 - beta 번호 `N`은 1부터 시작하고 같은 버전 트레인에서 1씩 증가시킨다. 어느 자리를 올릴지는 2절의 버전 증가 규칙을 따른다.
 - `CFBundleVersion`/build number는 같은 채널의 후속 소스에서 감소하면 안 된다. 같은 커밋을 beta에서 stable로 승격할 때는 명시적으로 같은 build number를 공유할 수 있다.
-- 이미 존재하는 숫자형 beta 태그와 `*-stable` 태그·릴리즈는 이름을 바꾸거나 삭제하지 않는다.
+- 이미 존재하는 숫자형 beta 태그와 `*-stable` 태그는 이름을 바꾸거나 삭제하지 않는다.
 - 과거 legacy 태그의 재빌드는 로컬 릴리즈 스크립트가 지원하지 않는다. 새 릴리즈는 항상 canonical 태그로 낸다.
 - 공개된 태그는 이동하거나 덮어쓰지 않는다. 추가 수정이 필요하면 2절 규칙으로 다음 버전을 정한다.
 
@@ -38,9 +38,9 @@
 ## 2. 현재 릴리즈와 기준 태그 확인
 
 ```bash
-gh release list --limit 20
 git fetch --tags origin
 git tag --sort=-v:refname | head -20
+curl -fsSL https://dl.picky.day/appcast.xml | grep -E "<sparkle:(shortVersionString|channel)>" | head -12
 ```
 
 ### Beta 버전 결정 (버전 증가 규칙)
@@ -95,6 +95,8 @@ git diff --stat <previous-release-tag>..HEAD
 
 ## 3. 릴리즈 노트 작성
 
+릴리즈 노트는 저장소 밖 파일(예: `$TMPDIR/picky-<tag>-notes.md`)에 쓰는 초안이다. GitHub Release에 올리지 않는다. stable은 5.1절에서 picky.day 변경 기록의 원문이 되고, beta·stable 모두 6절 보고의 주요 노트가 된다.
+
 ### Beta
 
 직전 beta(없으면 직전 실제 stable) 이후 변경사항을 기록한다.
@@ -111,11 +113,7 @@ git log <previous-release-tag>..<new-beta-tag-or-HEAD> --oneline --no-merges
 git log <previous-stable-tag>..<new-stable-tag-or-HEAD> --oneline --no-merges
 ```
 
-기존 마지막 stable이 legacy 태그여도 비교 기준으로 그대로 사용한다. 예:
-
-```markdown
-**Full Changelog**: https://github.com/Jonghakseo/picky/compare/0.7.25-stable...0.8.5
-```
+기존 마지막 stable이 legacy 태그(예: `0.7.25-stable`)여도 비교 기준으로 그대로 사용한다.
 
 릴리즈 노트 템플릿:
 
@@ -125,8 +123,6 @@ git log <previous-stable-tag>..<new-stable-tag-or-HEAD> --oneline --no-merges
 
 ## Changes
 - (그 외 커밋을 type prefix를 살려 정리)
-
-**Full Changelog**: https://github.com/Jonghakseo/picky/compare/<base-tag>...<new-tag>
 ```
 
 릴리즈 노트 작성 시 사용자에게 다시 묻지 않는다.
@@ -140,7 +136,7 @@ git log <previous-stable-tag>..<new-stable-tag-or-HEAD> --oneline --no-merges
 ```bash
 git tag -a <X.Y.Z-beta.N> -m "<X.Y.Z-beta.N>"
 git push origin <X.Y.Z-beta.N>
-caffeinate -d -i scripts/release-local.sh <X.Y.Z-beta.N> --notes-file <release-notes-file>
+caffeinate -d -i scripts/release-local.sh <X.Y.Z-beta.N>
 ```
 
 ### Stable
@@ -148,11 +144,11 @@ caffeinate -d -i scripts/release-local.sh <X.Y.Z-beta.N> --notes-file <release-n
 ```bash
 git tag -a <X.Y.Z> <tested-beta-commit> -m "<X.Y.Z>"
 git push origin <X.Y.Z>
-caffeinate -d -i scripts/release-local.sh <X.Y.Z> --notes-file <release-notes-file>
+caffeinate -d -i scripts/release-local.sh <X.Y.Z>
 ```
 
-- 채널은 태그 형식으로 정해진다: `X.Y.Z` stable(GitHub Latest), `-beta.N` beta, `-alpha.N` alpha(둘 다 Pre-release).
-- GitHub Release는 스크립트가 게이트(stable은 UI 게이트 포함) 통과 후에 만든다. 미리 `gh release create`하지 않는다. 이미 있으면 prerelease 상태가 태그와 맞는지만 확인하고 노트를 유지한다.
+- 채널은 태그 형식으로 정해진다: `X.Y.Z` stable, `-beta.N` beta, `-alpha.N` alpha.
+- 스크립트는 게이트(stable은 UI 게이트 포함)를 통과한 뒤에만 `dl.picky.day`에 올린다. GitHub Release는 만들지 않으며, `gh`는 저장소 이름 확인과 `--github-ui-gate` 실행·대기에만 쓴다. `gh release create`를 따로 하지 않는다.
 - 30~40분에 로컬 UI 게이트 몇 분이 더 걸리므로 에이전트는 백그라운드 bash(`bash`의 `runInBackground` 또는 `bash_async`)로 실행하고 완료 알림을 기다린다. 다른 `xcodebuild`가 돌고 있으면 끝난 뒤 실행한다.
 - `git push origin <tag>`의 pre-push hook이 실패하면 로그를 확인한다. **`--no-verify` 사용 금지.**
 - 필요한 로컬 입력(레포 밖): `~/.config/picky/release.env`(서명 identity, 팀, notarytool 키체인 프로필 `picky-notary`, Slack 토큰·채널), `~/.config/picky/r2-release-credentials.env`, 키체인의 Developer ID 인증서와 Sparkle EdDSA 키(계정 `ed25519`). 처음 실행하면 `sign_update`의 키체인 접근 허용 창이 뜰 수 있다.
@@ -166,7 +162,7 @@ caffeinate -d -i scripts/release-local.sh <X.Y.Z> --notes-file <release-notes-fi
 - UI 게이트 실패: 배포하지 않고 멈춘다. 측정 불가도 실패다. 원인을 고친 뒤 다음 버전으로 다시 낸다.
 - 설치 게이트 실패(`the update did not install over the previous build`): 배포하지 않고 멈춘다. `scripts/sparkle-install-smoke.py`가 같은 채널에 게시된 직전 build 앱에 새 update zip을 Sparkle 자체 업데이터로 설치해 본 결과다. 출력의 Sparkle 오류(예: `error 4005`)로 원인을 찾아 고친 뒤 다시 빌드한다. 건너뛰는 옵션은 없다.
 - 배포 점검 실패(`the distribution check failed`): 이미 게시된 상태다. `scripts/check-distribution-health.py`의 `FAIL` 줄을 보고 고치거나 `runbook/rollback.md`로 회수한다. Slack 알림은 나가지 않는다.
-- 배포 단계 중간 실패: 빌드 산출물은 worktree에 남아 있다. 통과한 게이트를 재사용해 배포만 다시 한다. 업로드는 `--clobber`, appcast는 같은 build·채널 항목 교체라 재실행해도 중복되지 않는다.
+- 배포 단계 중간 실패: 빌드 산출물은 worktree에 남아 있다. 통과한 게이트를 재사용해 배포만 다시 한다. R2 업로드는 같은 키를 덮어쓰고, appcast는 같은 build·채널 항목 교체라 재실행해도 중복되지 않는다.
 
   ```bash
   scripts/release-local.sh <tag> --publish-only --local-ui-gate ~/Library/Logs/picky-vm-ui-gate-<tag>.log
@@ -194,15 +190,15 @@ VM 환경 문제가 의심되면 사용자에게 알리고, 사용자가 요청�
 - 패키지된 agentd에서 백그라운드 bash와 subagent가 끝까지 돌고, subagent 사용량이 Pickle 세션에 기록됨(패키지 agentd 점검)
 - Developer ID 서명 및 Apple notarization 성공
 - 같은 채널의 직전 게시 build 앱에 새 update zip이 Sparkle로 실제 설치됨(설치 게이트, 게시 전)
-- DMG와 Sparkle update zip을 GitHub Release와 R2(`dl.picky.day`)에 업로드
-- 두 appcast(GitHub `auto-update`, `https://dl.picky.day/appcast.xml`)에 beta/stable 채널 등록. R2는 공개 URL에서 새 build를 다시 읽어 확인한다.
-- stable이면 GitHub `Latest` 지정, `https://picky.day`의 `Picky.dmg`·`latest.json` 갱신
-- 릴리즈 노트에 build number, Git SHA, SHA256, notary submission ID 기록
-- 게시 후 배포 점검 통과: 두 피드, 채널별 최신 zip(크기와 구조), `latest.json`, `Picky.dmg`, `picky.day` 리다이렉트
+- DMG와 Sparkle update zip을 R2(`dl.picky.day/releases/<tag>/`)에 업로드
+- `https://dl.picky.day/appcast.xml`에 beta/stable 채널 등록. 공개 URL에서 새 build를 다시 읽어 확인한다.
+- stable이면 `https://dl.picky.day`의 `Picky.dmg`·`latest.json` 갱신
+- 게시 후 배포 점검 통과: R2 피드, 채널별 최신 zip(크기와 구조), `latest.json`, `Picky.dmg`, `picky.day` 리다이렉트
+- Slack 알림에 DMG 주소, build number, Git SHA, SHA256, notary submission ID, UI 게이트 결과 기록
 
 ```bash
-gh release view <tag>
 curl -fsSL https://dl.picky.day/appcast.xml | grep -c "<sparkle:version>"
+curl -fsSI "https://dl.picky.day/releases/<tag>/<dmg 파일명>" | head -1
 ```
 
 실패한 릴리즈를 성공한 배포로 보고하지 않는다.
@@ -221,7 +217,7 @@ curl -fsSL https://dl.picky.day/appcast.xml | grep -c "<sparkle:version>"
 
 ## 6. 보고
 
-릴리즈 URL, 채널, 버전/build, UI 게이트 run 결과와 주요 노트를 짧게 보고한다. stable이면 사이트 배포 결과(changelog 페이지 URL, `check:distribution` 결과)도 함께 보고한다.
+DMG 주소(`https://dl.picky.day/releases/<tag>/<dmg>`, 스크립트 마지막 줄), 채널, 버전/build, UI 게이트 run 결과와 주요 노트를 짧게 보고한다. stable이면 사이트 배포 결과(changelog 페이지 URL, `check:distribution` 결과)도 함께 보고한다.
 
 ---
 
@@ -229,12 +225,12 @@ curl -fsSL https://dl.picky.day/appcast.xml | grep -c "<sparkle:version>"
 
 정식 채널(stable/beta) 릴리즈는 `scripts/release-local.sh`가 notarize + Sparkle appcast 갱신까지 처리한다. 전체 설계는 `docs/auto-update.md` 참고.
 
-- **appcast는 두 곳**: 설치된 앱은 R2 피드 `https://dl.picky.day/appcast.xml`(버킷 `picky-releases`)을 읽는다. 2026-10-17 private 전환 뒤에도 스크립트는 GitHub `auto-update` 릴리즈의 `appcast.xml`을 인증이 필요한 기록용 사본으로 갱신한다. 0.17.0 이전 빌드의 옛 GitHub 주소는 익명 요청에 404를 반환한다. `auto-update` 태그/릴리즈는 **절대 삭제 금지.** 전환 기록과 의도적으로 미룬 후속 작업은 `docs/private-distribution-migration.md`를 따른다.
+- **appcast는 R2 하나**: 설치된 앱은 R2 피드 `https://dl.picky.day/appcast.xml`(버킷 `picky-releases`)만 읽고, 스크립트도 이것만 갱신한다. GitHub `auto-update` 릴리즈의 `appcast.xml`은 0.17.0 이전 빌드가 읽던 옛 피드로, 더는 갱신하지 않는다. 그 빌드들을 dl.picky.day 빌드로 넘기는 고정 피드이므로 `auto-update` 태그/릴리즈와 그 `appcast.xml`은 지우지 않는다. 전환 기록은 `docs/private-distribution-migration.md`를 따른다.
 - **R2 배포**: `scripts/publish-r2-release.sh`가 dmg·update zip·R2 appcast(stable이면 `Picky.dmg`, `latest.json`까지)를 올리고 공개 URL에 새 build가 보이는지 확인한다.
 - **UI 게이트**: stable 릴리즈에서 스크립트가 빌드 뒤 `scripts/vm-ui-gate/run.sh --source <worktree>`를 돌린다. 게스트 스크립트와 검사는 현재 체크아웃의 것을 쓴다. `--github-ui-gate`면 `.github/workflows/isolated-ui-tests.yml`(수동 실행 전용)을 `gh workflow run ... -f ref=<tag>`로 띄우고 기본 브랜치의 정책 스크립트로 태그 소스를 검사한다. beta·alpha는 게이트 옵션을 줄 때만 기다린다. self-hosted runner나 로컬 데스크톱에서 대신 돌리지 않는다(`docs/test-desktop-isolation.md`).
 - **나머지 CI**: agentd lint·typecheck·테스트, UI 토큰 가드, 릴리즈 헬퍼 테스트는 push 때 `scripts/pre-push-checks.sh`가, 릴리즈 때 스크립트가 태그 소스로 다시 돌린다. GitHub Actions에는 더 이상 없다.
 - **새 태그 검증**: stable=`X.Y.Z`, beta=`X.Y.Z-beta.N`, alpha=`X.Y.Z-alpha.N`. 숫자형 beta나 `*-stable` 같은 legacy 태그 재실행은 로컬 스크립트가 지원하지 않는다.
-- **동작**: 태그 checkout → agentd 테스트 → build → 중첩 Mach-O 재서명 → 패키지 agentd 점검(`scripts/verify-packaged-async-runtime.mjs`) → DMG notarize/staple → Sparkle update zip(`scripts/sparkle-update-zip.py`, 구조 검사) + `sign_update` → 설치 게이트(`scripts/sparkle-install-smoke.py`) → (UI 게이트: 로컬 VM 실행 또는 GitHub run 대기) → GitHub Release·`auto-update` appcast → R2 → 릴리즈 노트 → 배포 점검(`scripts/check-distribution-health.py`) → Slack.
+- **동작**: 태그 checkout → agentd 테스트 → build → 중첩 Mach-O 재서명 → 패키지 agentd 점검(`scripts/verify-packaged-async-runtime.mjs`) → DMG notarize/staple → Sparkle update zip(`scripts/sparkle-update-zip.py`, 구조 검사) + `sign_update` → 설치 게이트(`scripts/sparkle-install-smoke.py`) → (UI 게이트: 로컬 VM 실행 또는 GitHub run 대기) → R2(`scripts/publish-r2-release.sh`) → 배포 점검(`scripts/check-distribution-health.py`) → Slack.
 - **패키지 agentd 점검**: 소스 테스트는 provider를 직접 불러오지만, 앱은 잠금 파일로 설치한 provider를 별도 로더로 합쳐 싣는다. 이 경로는 패키지에서만 돈다. 0.23.15는 다른 검사를 모두 통과하고도 subagent 사용량을 기록하지 못했다(합성 로더가 Pi 1.8.0의 `appendUsage`를 provider에 넘기지 않음). 점검은 실행 중인 Picky와 무관하게 임시 폴더에서 약 30초 돈다. 손으로 돌릴 때는 `node scripts/verify-packaged-async-runtime.mjs <Picky.app>`.
 - **설치 게이트**: Sparkle 바이너리 배포본에는 명령줄 업데이터가 없어서, 앱의 `Package.resolved`에 고정된 Sparkle 태그(커밋까지 확인)로 `sparkle-cli`를 한 번 빌드해 `~/Library/Caches/Picky/sparkle-cli/<버전>/`에 캐시한다. 기준 앱은 `https://dl.picky.day/appcast.xml`에서 같은 채널의, 새 build보다 낮은 최신 항목이다. 임시 폴더의 앱 사본만 바꾸고, Sparkle이 남기는 `SULastCheckTime`은 원래 값으로 되돌린다.
 - **동시 실행 금지**: 스크립트가 `$TMPDIR/picky-release-local.lock`으로 막는다. appcast는 통째로 읽고 다시 쓰므로 두 릴리즈가 겹치면 한쪽 항목이 사라진다.

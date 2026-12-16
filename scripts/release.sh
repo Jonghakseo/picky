@@ -5,8 +5,8 @@ set -euo pipefail
 # does not notarize, build a DMG, or publish anything.
 #
 # The real release pipeline (Developer ID signing, notarization, DMG, Sparkle
-# update zip and appcast, GitHub Release, R2 upload to dl.picky.day, Slack
-# notification) is scripts/release-local.sh. See runbook/release.md. Use this
+# update zip and appcast, R2 upload to dl.picky.day, Slack notification) is
+# scripts/release-local.sh. See runbook/release.md. Use this
 # script only for local packaging smoke tests.
 #
 # For a local ad-hoc signed package:

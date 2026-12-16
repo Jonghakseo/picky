@@ -6,7 +6,7 @@
 
 - Picky는 Sparkle로 업데이트한다. 앱은 `appcast.xml`에서 **자기 채널 항목**(stable 앱은 `stable`, beta 앱은 `beta`)만 보고, 설치된 build number(`<sparkle:version>`)보다 높은 항목만 제안받는다. 다운그레이드를 제안하는 기능은 없다.
 - 따라서 appcast에서 항목을 빼면 **아직 업데이트하지 않은 사용자**에게 그 버전을 더는 제안하지 않는다. **이미 설치한 사용자**는 그대로 남고, 더 높은 build의 수정본이 나와야 벗어난다.
-- 설치본이 읽는 appcast는 R2 피드(`https://dl.picky.day/appcast.xml`) 하나다. 0.17.0 이전 빌드가 읽던 GitHub `auto-update` 릴리즈의 `appcast.xml`은 레포가 private가 된 뒤 익명 요청에 404를 주므로, 이제 비공개 보관용이다. 기록을 맞추려고 같은 편집을 하지만 사용자 영향은 R2 쪽만 있다. `auto-update` 태그/릴리즈는 보관용이므로 지우지 않는다.
+- 설치본이 읽는 appcast는 R2 피드(`https://dl.picky.day/appcast.xml`) 하나다. GitHub `auto-update` 릴리즈의 `appcast.xml`은 0.17.0 이전 빌드를 dl.picky.day 빌드로 넘기는 고정 피드라 롤백 때 고치지 않는다. 지우지도 않는다.
 - 공개된 태그는 이동하거나 덮어쓰지 않는다(`runbook/release.md` 2절).
 - alpha는 Sparkle이 꺼져 있어 appcast 대상이 아니다. alpha 회수는 배포한 zip/패키지를 직접 거두는 수동 작업이다.
 - 업데이트 확인은 4시간마다, 앱 시작 20초 뒤 첫 확인이 돈다. Hub의 **Check for updates**나 앱 메뉴의 `Check for Updates…`로 바로 확인할 수도 있다. 자동 다운로드는 꺼져 있어, 사용자가 Hub의 **Update**를 눌러야 설치가 시작된다.
@@ -17,7 +17,7 @@
 
 ## 1. 신규 제안 중단: appcast 항목 제거
 
-`scripts/update-sparkle-appcast.py`는 항목을 추가하거나 같은 build number·채널 항목을 교체만 한다. **제거 모드는 없으므로** 릴리즈 스크립트가 하는 방식(`gh release download` → 수정 → `gh release upload --clobber`)으로 직접 편집한다.
+`scripts/update-sparkle-appcast.py`는 항목을 추가하거나 같은 build number·채널 항목을 교체만 한다. **제거 모드는 없으므로** R2의 `appcast.xml`을 내려받아 직접 편집하고 다시 올린다. 자격 증명은 `~/.config/picky/r2-release-credentials.env`(레포 밖, `docs/private-distribution-migration.md` 참고)에 있다.
 
 1. 진행 중인 `scripts/release-local.sh`가 없는지 확인한다. 다른 실행이 같은 시간에 appcast를 읽고 쓰면 한쪽 변경이 덮어써질 수 있다.
 
@@ -29,7 +29,9 @@
 
    ```bash
    work="$(mktemp -d)"
-   gh release download auto-update --pattern appcast.xml --dir "$work"
+   source ~/.config/picky/r2-release-credentials.env
+   export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto
+   aws s3 cp "s3://$R2_BUCKET/appcast.xml" "$work/appcast.xml" --endpoint-url "$R2_ENDPOINT"
    cp "$work/appcast.xml" "$work/appcast.before.xml"
    ```
 
@@ -42,31 +44,19 @@
    diff "$work/appcast.before.xml" "$work/appcast.xml"
    ```
 
-5. 올리고, 공개 URL에서 실제로 빠졌는지 확인한다.
+5. 올리고, 공개 URL에서 실제로 빠졌는지 확인한다. 반드시 `no-cache`로 올려야 바로 반영된다.
 
    ```bash
-   gh release upload auto-update "$work/appcast.xml" --clobber
-   gh release download auto-update --pattern appcast.xml --output - | grep -c "<sparkle:version>"
-   ```
-
-6. R2 피드에도 같은 편집을 한다. 자격 증명은 `~/.config/picky/r2-release-credentials.env`(레포 밖, `docs/private-distribution-migration.md` 참고)에 있다. 반드시 `no-cache`로 올려야 바로 반영된다.
-
-   ```bash
-   source ~/.config/picky/r2-release-credentials.env
-   export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto
-   aws s3 cp "s3://$R2_BUCKET/appcast.xml" "$work/r2-appcast.xml" --endpoint-url "$R2_ENDPOINT"
-   cp "$work/r2-appcast.xml" "$work/r2-appcast.before.xml"
-   # 3~4단계와 같은 방법으로 $work/r2-appcast.xml 편집·검증
-   aws s3 cp "$work/r2-appcast.xml" "s3://$R2_BUCKET/appcast.xml" --endpoint-url "$R2_ENDPOINT" \
+   aws s3 cp "$work/appcast.xml" "s3://$R2_BUCKET/appcast.xml" --endpoint-url "$R2_ENDPOINT" \
      --content-type application/xml --cache-control no-cache
    curl -fsSL https://dl.picky.day/appcast.xml | grep -c "<sparkle:version>"
    ```
 
-   문제 버전이 stable이면 `Picky.dmg`와 `latest.json`도 직전 정상 stable을 가리키게 다시 올린다(`scripts/publish-r2-release.sh`의 stable 분기 참고).
+6. 문제 버전이 stable이면 `Picky.dmg`와 `latest.json`도 직전 정상 stable을 가리키게 다시 올린다(`scripts/publish-r2-release.sh`의 stable 분기 참고).
 
 7. 문제 버전으로 `scripts/release-local.sh`를 **다시 실행하지 않는다.** 재실행하면 appcast 갱신 단계가 같은 항목을 다시 추가한다.
 
-릴리즈 페이지의 DMG와 Sparkle zip 자산은 appcast와 별개다. 수동 다운로드를 막으려면 릴리즈 노트 맨 위에 문제와 대체 버전을 적고, 필요하면 해당 자산을 삭제한다. 태그는 지우지 않는다. 자산 삭제는 되돌릴 수 없으니 판단은 릴리즈 담당자가 한다.
+`dl.picky.day/releases/<tag>/`의 DMG와 Sparkle zip은 appcast와 별개다. 그 주소로 직접 받는 것까지 막으려면 해당 R2 객체를 삭제한다. 태그는 지우지 않는다. 삭제는 되돌릴 수 없으니 판단은 릴리즈 담당자가 한다.
 
 ## 2. 수정본 내기: 더 높은 build number
 
@@ -97,12 +87,12 @@
 
 ## 4. 사용자 안내
 
-- 릴리즈 노트에 영향받는 버전, 증상, 대체 버전, 해결 방법을 적는다. 사용자가 이미 설치했다면 수정본이 나올 때까지 기다리거나 이전 DMG를 직접 설치해야 한다는 점을 분명히 쓴다.
+- 안내문에 영향받는 버전, 증상, 대체 버전, 해결 방법을 적는다. stable이면 picky.day 변경 기록의 해당 버전 페이지에도 적는다. 사용자가 이미 설치했다면 수정본이 나올 때까지 기다리거나 이전 DMG를 직접 설치해야 한다는 점을 분명히 쓴다.
 - 수정본이 나오면 Hub 대시보드의 업데이트 카드에 표시된다. 앱이 열려 있으면 4시간 안에, 바로 받으려면 Hub의 **Check for updates**를 누르라고 안내한다. Sparkle은 진행 중인 세션이 있으면 예약 확인을 건너뛴다.
-- 앱이 실행되지 않아 업데이트 카드를 볼 수 없는 경우는 수정본 릴리즈의 DMG를 내려받아 덮어 설치하도록 안내한다.
+- 앱이 실행되지 않아 업데이트 카드를 볼 수 없는 경우는 `https://picky.day`에서 수정본 DMG를 내려받아 덮어 설치하도록 안내한다.
 - 피드백이 들어오는 채널(Slack 피드백, GitHub 이슈)에 같은 문구를 올린다. 문구는 `picky-ux-writing` 기준으로 쓴다.
 
 ## 5. 마무리 기록
 
-- 무엇을 어느 시각에 제거했는지(항목의 build number, 채널), 백업한 `appcast.before.xml` 위치, 수정본 태그를 릴리즈 노트나 이슈에 남긴다.
+- 무엇을 어느 시각에 제거했는지(항목의 build number, 채널), 백업한 `appcast.before.xml` 위치, 수정본 태그를 GitHub 이슈에 남긴다.
 - 원인이 릴리즈 절차의 빈틈이면 `runbook/release.md`나 `docs/release-readiness-checklist.md`에 후속 항목을 추가한다.

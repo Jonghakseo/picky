@@ -114,6 +114,11 @@ final class PickyOutputSilenceGatedSpeechPlaybackProvider: PickySpeechPlaybackPr
         paid.prepareForUpcomingSpeech()
     }
 
+    /// The silent stand-in plays nothing, so only the paid provider reports.
+    func setPlaybackMilestoneHandler(_ handler: ((PickySpeechPlaybackMilestone) -> Void)?) {
+        paid.setPlaybackMilestoneHandler(handler)
+    }
+
     /// Reads the detector and logs only when the state flips, so a long reply
     /// does not log once per sentence.
     private func isOutputSilenced() -> Bool {

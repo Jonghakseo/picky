@@ -215,6 +215,8 @@ final class PickyStreamingSpeechPlayback {
     private lazy var player: any PickyPCMStreamPlaying = makePlayer()
 
     private var active: ActiveUtterance?
+    /// Diagnostics: told when the spoken utterance's first samples reach the output.
+    var milestoneHandler: ((PickySpeechPlaybackMilestone) -> Void)?
     /// Prefetched sentences in reply order, started or still waiting for a slot.
     private var prefetchOrder: [String] = []
     private var prefetched: [String: PickyStreamingAudioDownload] = [:]
@@ -372,8 +374,13 @@ final class PickyStreamingSpeechPlayback {
         let evenCount = bytes.count & ~1
         utterance.carry = evenCount < bytes.count ? Data(bytes.suffix(1)) : Data()
         guard evenCount > 0 else { return }
+        let isFirstAudio = utterance.queuedBytes == 0
         utterance.queuedBytes += evenCount
         utterance.player.enqueue(Data(bytes.prefix(evenCount)))
+        // The output node is already playing, so the first queued buffer is heard at once.
+        if isFirstAudio {
+            milestoneHandler?(PickySpeechPlaybackMilestone(kind: .audioStarted, provider: providerLabel.lowercased()))
+        }
     }
 
     private func downloadEnded(_ error: Error?, utteranceID: UUID) {

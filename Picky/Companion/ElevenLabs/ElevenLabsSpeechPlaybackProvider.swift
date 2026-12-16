@@ -245,6 +245,10 @@ final class ElevenLabsSpeechPlaybackProvider: PickySpeechPlaybackProvider {
         playback.stop()
     }
 
+    func setPlaybackMilestoneHandler(_ handler: ((PickySpeechPlaybackMilestone) -> Void)?) {
+        playback.milestoneHandler = handler
+    }
+
     static func makeRequest(text: String, configuration: ElevenLabsSpeechConfiguration) throws -> URLRequest {
         guard let speechURL = configuration.speechURL() else {
             throw ElevenLabsSpeechProviderError.invalidEndpoint

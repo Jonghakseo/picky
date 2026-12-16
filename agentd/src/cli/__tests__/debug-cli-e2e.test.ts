@@ -178,6 +178,40 @@ describe("picky-debug CLI against a real isolated daemon", () => {
     expect(JSON.parse(bounded.stdout).records).toHaveLength(20);
   });
 
+  it("lays out a published voice turn stage by stage as JSON and as a table", async () => {
+    await connectApp(() => {});
+    const socket = app!;
+    const contextId = `latency-${randomUUID()}`;
+    const at = (monotonicMs: number) => new Date(Date.parse("2026-12-16T04:00:00.000Z") + monotonicMs).toISOString();
+    const record = (name: string, monotonicMs: number, fields: Record<string, unknown>) => ({ source: "app", name, timestamp: at(monotonicMs), monotonicMs, ...fields });
+    send(socket, { type: "publishDebugTrace", records: [
+      record("interaction.voiceReleased", 1_000, { inputId: "latency-input", modality: "audio" }),
+      record("interaction.transcriptFinal", 1_700, { inputId: "latency-input", modality: "audio" }),
+      record("interaction.voiceContextCaptured", 1_710, { inputId: "latency-input", contextId, modality: "audio" }),
+      record("agent.submit.sent", 1_720, { contextId }),
+      record("speech.audioStarted", 9_000, { contextId, outcome: "edge" }),
+    ] });
+    const barrier = new Promise<void>((resolve) => {
+      const receive = (data: WebSocket.RawData) => {
+        if (JSON.parse(data.toString()).commandId === "latency-barrier") { socket.off("message", receive); resolve(); }
+      };
+      socket.on("message", receive);
+    });
+    send(socket, { id: "latency-barrier", type: "readDebugTrace", limit: 1 });
+    await barrier;
+
+    const json = await run(["latency", "--context", contextId]);
+    expect(json, json.stderr).toMatchObject({ code: 0 });
+    const report = JSON.parse(json.stdout);
+    expect(report).toMatchObject({ type: "debugLatency", turns: [{ contextId, anchor: "pttReleased", alignment: { method: "appOnly" } }] });
+    expect(report.turns[0].stages.map((stage: { stage: string; atMs: number }) => [stage.stage, stage.atMs])).toEqual([
+      ["pttReleased", 0], ["transcriptFinal", 700], ["contextCaptured", 710], ["packetSent", 720], ["firstSound", 8_000],
+    ]);
+    const table = await run(["latency", "--context", contextId, "--table"]);
+    expect(table, table.stderr).toMatchObject({ code: 0 });
+    expect(table.stdout).toMatch(/firstSound\s+8000\s+7280\s+app/);
+  });
+
   it("watches metadata pages on a bounded connection without app control requests", async () => {
     let requests = 0;
     await connectApp((event) => { if (event.type === "debugAppRequested") requests += 1; });

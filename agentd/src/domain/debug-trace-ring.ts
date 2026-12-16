@@ -110,6 +110,7 @@ export function normalizeDebugTraceRecord(record: DebugTraceRecord): DebugTraceR
     ...optional("target", label(record.target)),
     ...(record.modality ? { modality: record.modality } : {}),
     ...(textLength === undefined ? {} : { textLength }),
+    ...(typeof record.durationMs === "number" && Number.isFinite(record.durationMs) ? { durationMs: Math.max(0, record.durationMs) } : {}),
   };
 }
 

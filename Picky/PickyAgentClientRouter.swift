@@ -217,6 +217,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     }
 
     func submit(_ submission: PickyAgentSubmission) async throws -> PickyAgentSubmissionReceipt {
+        debugChannel.onSubmitSent?(submission.context.id)
         let receipt = try await primaryClient.submit(submission)
         activityLedger.recordMainSubmission(submission.context)
         return receipt

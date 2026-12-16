@@ -23,6 +23,7 @@ import { buildMainAgentRolloverSummary, MAIN_AGENT_COMPACT_IDLE_MS, MAIN_AGENT_M
 import { logAgentd } from "../local-log.js";
 import { DEFAULT_MAIN_AGENT_DISPLAY_NAME } from "../domain/main-agent-name.js";
 import { debugInputModality, recordDaemonTrace } from "../domain/debug-trace-ring.js";
+import { MainTurnLatency } from "./main-turn-latency.js";
 
 /** The context sources of text the user typed or said in Picky. Every other source started a turn from outside. */
 const USER_TURN_SOURCES: ReadonlySet<string> = new Set(["voice", "text", "voice-follow-up", "text-follow-up"]);
@@ -144,6 +145,7 @@ export class MainAgentCoordinator {
   // events with this id, interrupted-turn terminal events can be dropped by exact id instead of by
   // broad counters that may also match the replacement turn.
   private mainTurnId = 0;
+  private readonly turnLatency = new MainTurnLatency();
   private activeMainRuntimeInputId?: string;
   private interruptedMainInputIds = new Set<string>();
   // Session ids that this supervisor does NOT host locally but that should still be tagged as
@@ -656,6 +658,7 @@ export class MainAgentCoordinator {
     this.mainIsProcessing = false;
     this.mainTurnRemote = false;
     this.mainTerminalProcessed = false;
+    this.turnLatency.settle("reset");
     this.mainTurnId += 1;
     this.mainVisualNarrationTurnToken = `main-turn-${this.mainTurnId}`;
     this.activeMainRuntimeInputId = undefined;
@@ -960,6 +963,7 @@ export class MainAgentCoordinator {
 
   private recordMainPromptDelivery(): void {
     this.mainPromptDeliveredAt = Date.now();
+    this.turnLatency.promptDelivered();
     logAgentd("main prompt delivered", { contextId: this.mainReplyContextId, turnId: this.mainTurnId });
     recordDaemonTrace("main.prompt.delivered", {
       ...(this.mainReplyContextId ? { contextId: this.mainReplyContextId } : {}),
@@ -975,6 +979,7 @@ export class MainAgentCoordinator {
       });
     }
     this.mainTurnId += 1;
+    this.turnLatency.begin(contextId, `main-turn-${this.mainTurnId}`, this.mainTurnId);
     this.mainVisualNarrationTurnToken = `main-turn-${this.mainTurnId}`;
     this.mainVisualNarration.beginTurn();
     recordDaemonTrace("main.turn.started", { contextId, inputId: `main-turn-${this.mainTurnId}`, previousState: this.mainIsProcessing ? "turnActive" : "idle", state: "turnActive" });
@@ -1144,6 +1149,8 @@ export class MainAgentCoordinator {
   // eslint-disable-next-line complexity, max-lines-per-function -- Main-turn streaming and terminal guards share one ordered state owner to prevent duplicate replies.
   private async applyMainRuntimeEvent(event: RuntimeEvent, eventGeneration: number): Promise<void> {
     if (eventGeneration !== this.mainHandleEventGeneration || this.mainHandleAwaitingPostAbortInput) return;
+    // Before any await, so the trace record carries the moment the request changed phase.
+    if (event.type === "model_request") return this.turnLatency.modelRequest(event);
     if (event.type === "log") {
       const sessionFilePath = piSessionFilePathFromLogLine(event.line);
       if (sessionFilePath) await this.patchMainState({ sessionFilePath });
@@ -1158,6 +1165,7 @@ export class MainAgentCoordinator {
       return;
     }
     if (event.type === "tool") {
+      this.turnLatency.tool(event);
       // A queued thinking update must not replace the more actionable tool
       // activity after its throttle window expires.
       this.discardQueuedMainThinkingActivity();
@@ -1218,6 +1226,7 @@ export class MainAgentCoordinator {
           turnId: this.mainTurnId,
           msSincePrompt,
         });
+        this.turnLatency.firstDelta();
         recordDaemonTrace("main.response.firstDelta", {
           ...(this.mainReplyContextId ? { contextId: this.mainReplyContextId } : {}),
           ...(this.activeMainRuntimeInputId ? { inputId: this.activeMainRuntimeInputId } : {}),
@@ -1289,6 +1298,7 @@ export class MainAgentCoordinator {
           outcome: event.status,
           state: "idle",
         });
+        this.turnLatency.settle(event.status);
         this.clearMainActivity();
         // Guard B: snapshot and clear `mainDraft` synchronously before any await,
         // so a racing terminal event that slipped past Guard A (e.g. via a custom

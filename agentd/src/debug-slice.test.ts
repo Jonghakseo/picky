@@ -232,6 +232,43 @@ describe("debug slice", () => {
   });
 });
 
+describe("debug slice main-turn latency", () => {
+  it("links each model request and tool run of a main turn to its context with the measured duration", async () => {
+    const mainRuntime = await useMainRuntime();
+    const cli = await connect();
+    const baseline = await readTrace(cli, "latency-baseline");
+
+    cli.send(JSON.stringify({ id: "latency-route", protocolVersion: PROTOCOL_VERSION, type: "routeTask", context: context("context-latency") }));
+    await waitForMatchingEvent(cli, (event) => event.type === "ack" && event.commandId === "latency-route");
+    const handle = mainRuntime.handle!;
+    handle.emit({ type: "model_request", requestId: "model#1", phase: "started" });
+    handle.emit({ type: "model_request", requestId: "model#1", phase: "firstEvent", elapsedMs: 830 });
+    handle.emit({ type: "model_request", requestId: "model#1", phase: "settled", elapsedMs: 2_400, stopReason: "toolUse" });
+    handle.emit({ type: "tool", toolCallId: "call-1", name: "bash", status: "running", argsPreview: "$ cat secret.txt" });
+    handle.emit({ type: "tool", toolCallId: "call-1", name: "bash", status: "succeeded" });
+    handle.emit({ type: "assistant_delta", delta: "Done." });
+    handle.emit({ type: "status", status: "completed", summary: "Completed" });
+    await waitForEvent(cli, "quickReply");
+
+    const page = await readTrace(cli, "latency-trace", { afterSequence: baseline.nextSequence, limit: 500 });
+    const mine = page.records.filter((record) => record.contextId === "context-latency");
+    const turnInputId = mine.find((record) => record.name === "main.turn.started")?.inputId;
+    expect(mine.map((record) => record.name)).toEqual([
+      "main.input.accepted", "main.turn.started", "main.prompt.delivered",
+      "main.model.started", "main.model.firstEvent", "main.model.settled",
+      "main.tool.started", "main.tool.finished",
+      "main.response.firstDelta", "main.turn.settled", "main.reply.emitted",
+    ]);
+    expect(mine.find((record) => record.name === "main.model.firstEvent")).toMatchObject({ target: "model#1", durationMs: 830, inputId: turnInputId });
+    expect(mine.find((record) => record.name === "main.model.settled")).toMatchObject({ target: "model#1", durationMs: 2_400, outcome: "toolUse" });
+    expect(mine.find((record) => record.name === "main.tool.finished")).toMatchObject({ target: "bash", outcome: "succeeded", inputId: turnInputId });
+    expect(mine.find((record) => record.name === "main.tool.finished")?.durationMs).toBeGreaterThanOrEqual(0);
+    // Tool names only: arguments never reach the trace.
+    expect(JSON.stringify(page)).not.toContain("secret.txt");
+    cli.close();
+  });
+});
+
 async function useMainRuntime(): Promise<TrackingMainRuntime> {
   await server.stop();
   const dir = await mkdtemp(join(tmpdir(), "picky-agentd-debug-main-"));
@@ -259,7 +296,7 @@ interface TracePage {
   oldestSequence: number;
   nextSequence: number;
   truncated: boolean;
-  records: { name: string; sequence: number; receivedAt: string; source: string; contextId?: string; inputId?: string }[];
+  records: { name: string; sequence: number; receivedAt: string; source: string; contextId?: string; inputId?: string; durationMs?: number }[];
 }
 
 async function readTrace(ws: WebSocket, id: string, query: { afterSequence?: number; limit?: number } = {}): Promise<TracePage> {

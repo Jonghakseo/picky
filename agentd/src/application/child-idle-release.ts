@@ -27,8 +27,8 @@ const HOST_HOUSEKEEPING_COMMANDS: ReadonlySet<string> = new Set([
 ]);
 /** A child started for one of these exists to create the Pickle, so the Pickle is not a mere view target. */
 const CREATING_COMMANDS: ReadonlySet<string> = new Set(["createEmptyPickleSession", "createPickleFromHandoff", "duplicatePickleSession"]);
-/** Runtime events that report nothing happening in the Pickle. Pi's idle cache warming sends `prompt_cache`. */
-const QUIET_RUNTIME_EVENTS: ReadonlySet<RuntimeEvent["type"]> = new Set(["context_usage", "log", "prompt_cache"]);
+/** Runtime events that report nothing happening in the Pickle. Pi's idle cache warming sends `prompt_cache`; `model_request` is latency evidence only. */
+const QUIET_RUNTIME_EVENTS: ReadonlySet<RuntimeEvent["type"]> = new Set(["context_usage", "log", "prompt_cache", "model_request"]);
 
 export interface ChildIdleReleaseDeps {
   sessionId: string;

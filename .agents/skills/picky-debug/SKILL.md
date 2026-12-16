@@ -80,7 +80,7 @@ TRACE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/picky-debug.XXXXXX")"
 
 ## 시간을 해석한다
 
-`sourceElapsedMs`, `sourceDeltaMs`는 같은 소스의 기록끼리만 비교한다. 앱과 데몬의 `monotonicMs`를 서로 빼지 않는다. 데몬 `sequence`는 수신 순서이지 프로세스 간 발생 순서가 아니다.
+`sourceElapsedMs`, `sourceDeltaMs`는 같은 소스의 기록끼리만 비교한다. 앱과 데몬의 `monotonicMs`를 서로 빼지 않는다. PTT 뗌부터 첫 소리까지 한 타임라인이 필요하면 `latency --table`을 쓰고, 그 정렬 방식과 `alignment` 해석은 [문서](../../../docs/picky-debug.md)의 "턴 지연 읽기"를 따른다. 데몬 `sequence`는 수신 순서이지 프로세스 간 발생 순서가 아니다.
 
 `timingDiscontinuity: true`와 `null` 지연은 시계 역전 구간이다. 이를 `0ms`나 프로세스 재시작 확정으로 바꾸지 않는다. `truncated`, `captureLimitReached`, 앱의 `trace.droppedCount`를 먼저 확인한다. 기록이 유실됐다면 없는 이벤트를 실패의 증거로 단정하지 않는다. 앱 전송 실패는 데몬 순번의 빈칸으로 나타나지 않을 수 있다.
 

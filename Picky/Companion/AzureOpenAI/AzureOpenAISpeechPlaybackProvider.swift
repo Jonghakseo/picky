@@ -90,6 +90,10 @@ final class AzureOpenAISpeechPlaybackProvider: PickySpeechPlaybackProvider {
         playback.stop()
     }
 
+    func setPlaybackMilestoneHandler(_ handler: ((PickySpeechPlaybackMilestone) -> Void)?) {
+        playback.milestoneHandler = handler
+    }
+
     private var requestModel: String {
         modelName ?? configuration.deploymentName ?? "tts-1"
     }

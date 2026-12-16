@@ -88,6 +88,10 @@ final class OpenAISpeechPlaybackProvider: PickySpeechPlaybackProvider {
         playback.stop()
     }
 
+    func setPlaybackMilestoneHandler(_ handler: ((PickySpeechPlaybackMilestone) -> Void)?) {
+        playback.milestoneHandler = handler
+    }
+
     func makeRequest(input: String) throws -> URLRequest {
         var request = URLRequest(url: configuration.audioURL(forPath: "audio/speech"), timeoutInterval: configuration.requestTimeout)
         request.httpMethod = "POST"

@@ -247,7 +247,15 @@ export type RuntimeEvent =
   | { type: "resource_reload_fence_released" }
   | { type: "context_usage"; usage: { tokens: number | null; contextWindow: number; percent: number | null } | undefined }
   /** A model request finished and wrote a prompt cache entry that lapses at `expiresAt` (epoch ms). */
-  | { type: "prompt_cache"; usedAt: number; expiresAt: number; freeCompaction: boolean };
+  | { type: "prompt_cache"; usedAt: number; expiresAt: number; freeCompaction: boolean }
+  /**
+   * Adapter-only latency evidence: one model request (not a cache warm) started, got its first
+   * provider event, or settled. Emitted when it happens, so a listener's own clock is accurate;
+   * `elapsedMs` is measured from the request's start. Diagnostics only, never turn output.
+   */
+  | { type: "model_request"; requestId: string; phase: ModelRequestPhase; elapsedMs?: number; stopReason?: string };
+
+export type ModelRequestPhase = "started" | "firstEvent" | "settled";
 
 export interface RuntimeExtensionToolResult {
   isError: boolean;

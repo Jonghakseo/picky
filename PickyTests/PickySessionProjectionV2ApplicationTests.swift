@@ -7,6 +7,7 @@ import AppKit
 import Combine
 import Foundation
 import Observation
+import SwiftUI
 import Testing
 @testable import Picky
 
@@ -194,6 +195,103 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(model.history.scope == source.scope)
         #expect(model.entries.map(\.id) == expected)
         #expect(model.selectedEntry?.id == expected[0])
+    }
+
+    /// The reported turn: the Pickle asked a question after 55 calls, ran 3 more once
+    /// answered, and a finished background job woke it for 4 more. Each block commits
+    /// its own snapshot. The chip read "Completed in 30m 32s · 4 tool calls" because the
+    /// registry-backed list drew the stored last block, not the turn's sum. It must show
+    /// one chip for the whole turn, the same calls in its list, panel, and window, and
+    /// stay one chip while the question waits and after the answer.
+    @Test func turnWokenAfterAQuestionAndABackgroundJobShowsOneChipOverTheWholeTurn() async throws {
+        let panelHost = ToolCallPanelHostDouble()
+        let presenter = ToolHistoryCapturePresenter()
+        let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: PickyRegistrySessionProjectionStorage(),
+                                      toolHistoryPresenter: presenter)
+        viewModel.reportSidePanelHost = panelHost
+
+        func at(_ time: String) -> String { "2026-12-16T\(time).000Z" }
+        func activity(_ id: String, _ time: String, read: Int = 0, bash: Int = 0, edit: Int = 0) -> String {
+            #"{"id":"\#(id)","kind":"agent_activity","createdAt":"\#(at(time))","activitySnapshot":{"read":\#(read),"bash":\#(bash),"edit":\#(edit),"write":0,"thinking":0,"other":0}}"#
+        }
+        let journal = [
+            #"{"id":"u0","kind":"user_text","createdAt":"\#(at("07:30:00"))","text":"Earlier request"}"#,
+            activity("a0", "07:31:00", read: 1),
+            #"{"id":"u1","kind":"user_text","createdAt":"\#(at("07:45:38"))","text":"Ship it"}"#,
+            activity("a1", "07:55:52", read: 20, bash: 30, edit: 5),
+            #"{"id":"q1","kind":"agent_question","createdAt":"\#(at("07:55:52"))","text":"Which branch?"}"#,
+            activity("a2", "08:06:56", bash: 3),
+            #"{"id":"s1","kind":"system","createdAt":"\#(at("08:15:10"))","originatedBy":"pi_extension","customType":"bash-async-completion","text":"[bash_async job-1] succeeded"}"#,
+            activity("a3", "08:16:10", bash: 4),
+        ]
+        func tool(_ id: String, _ time: String) -> String {
+            #"{"toolCallId":"\#(id)","name":"bash","status":"succeeded","startedAt":"\#(at(time))"}"#
+        }
+        let earlier = [tool("t-earlier", "07:30:30")]
+        let beforeQuestion = (0..<55).map { tool("t1-\($0)", String(format: "07:%02d:%02d", 46 + $0 / 6, ($0 % 6) * 10)) }
+        let afterAnswer = (0..<3).map { tool("t2-\($0)", "08:0\($0 + 1):00") }
+        let afterJob = (0..<4).map { tool("t3-\($0)", "08:15:\($0 + 2)0") }
+
+        // The registry-backed list, mounted: each leaf reports the chip it hands its content.
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: PickyHUDDockLayout.detailWidth, height: 900),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        func drawnChips(revision: Int, status: PickySessionStatus, messages: ArraySlice<String>,
+                        tools: [String]) async throws -> (chips: [PickyActivityChip], count: Int) {
+            apply(snapshot(sessionID: "turn", title: "Turn", status: status, revision: revision, extraProjectionFields:
+                #","piSessionFilePath":"/tmp/turn.jsonl","messages":[\#(messages.joined(separator: ","))],"tools":[\#(tools.joined(separator: ","))]"#),
+                  to: viewModel)
+            let card = try #require(viewModel.sessions.first { $0.id == "turn" })
+            let store = try #require(viewModel.sessionStore(sessionID: "turn"))
+            var drawn: [String: PickyActivityChip] = [:]
+            let list = PickyConversationListView(
+                session: card, viewModel: viewModel, conversationStore: store.conversationStore, toolStore: store.toolStore,
+                onMessageLeafBodyEvaluation: { id, _, _, chip in if let chip { drawn[id] = chip } }
+            )
+            window.contentView = NSHostingView(rootView: list.frame(width: PickyHUDDockLayout.detailWidth, height: 900))
+            for _ in 0..<10 {
+                window.contentView?.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            return (drawn.values.sorted { $0.messageID < $1.messageID }, list.renderSnapshot.activitySummaryCount)
+        }
+        let earlierChip = PickyActivityChip(messageID: "a0", summary: PickyActivitySummary(read: 1), elapsedSeconds: 60)
+
+        // Waiting for the answer: the calls so far are one chip, 07:45:38 to 07:55:52.
+        let waiting = try await drawnChips(revision: 1, status: .waiting_for_input, messages: journal[0..<5],
+                                           tools: earlier + beforeQuestion)
+        #expect(waiting.count == 2)
+        #expect(waiting.chips == [earlierChip, PickyActivityChip(
+            messageID: "a1", summary: PickyActivitySummary(edit: 5, bash: 30, read: 20), elapsedSeconds: 10 * 60 + 14)])
+
+        // Answered, the next block joins the same chip.
+        let answered = try await drawnChips(revision: 2, status: .completed, messages: journal[0..<6],
+                                            tools: earlier + beforeQuestion + afterAnswer)
+        #expect(answered.count == 2)
+        #expect(answered.chips == [earlierChip, PickyActivityChip(
+            messageID: "a2", summary: PickyActivitySummary(edit: 5, bash: 33, read: 20), elapsedSeconds: 21 * 60 + 18)])
+
+        // Woken by the finished job: still one chip, "30m 32s · 62 tool calls", not the last block's 4.
+        let woken = try await drawnChips(revision: 3, status: .completed, messages: journal[0..<8],
+                                         tools: earlier + beforeQuestion + afterAnswer + afterJob)
+        #expect(woken.count == 2)
+        #expect(woken.chips == [earlierChip, PickyActivityChip(
+            messageID: "a3", summary: PickyActivitySummary(edit: 5, bash: 37, read: 20), elapsedSeconds: 30 * 60 + 32)])
+
+        // Its list, the call it opens beside the card, and the window cut the same 62 calls.
+        let card = try #require(viewModel.sessions.first { $0.id == "turn" })
+        let lastBlock = try #require(card.messages.first { $0.id == "a3" })
+        let toolStore = try #require(viewModel.sessionStore(sessionID: "turn")).toolStore
+        let source = PickyActivityCallSource(activity: lastBlock, sessionID: "turn", workingDirectory: nil,
+                                             toolStore: toolStore, commands: viewModel)
+        let listed = card.tools.filter { PickyToolHistoryRenderer.matches(scope: source.scope, tool: $0) }.map(\.toolCallId)
+        #expect(listed.count == 62)
+        #expect(!listed.contains("t-earlier"))
+        source.onOpen("t1-0")
+        #expect(try #require(panelHost.models.last).entries.count == 62)
+        viewModel.openToolHistoryForAgentActivity(sessionID: "turn", messageID: "a3")
+        #expect(try #require(presenter.model).entries.count == 62)
     }
 
     @Test func toolHistoryReceivesWorkingDirectoryForRelativeFileActions() throws {

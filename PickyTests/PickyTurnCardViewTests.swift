@@ -288,9 +288,8 @@ struct PickyTurnCardViewTests {
     // MARK: - Summary chip
 
     @Test func completedSummaryReportsToolsAndElapsedWithoutSteps() {
-        // agentActivity snapshots are cumulative across the live turn, so the
-        // last snapshot in the body holds the turn's running total. Earlier
-        // snapshots are subsumed by it; the summary uses only the latest.
+        // Each agentActivity snapshot counts only its own block (the calls
+        // since the block before it), so the turn's tools are their sum.
         let group = PickyTurnGroup(
             id: "u1",
             userMessage: msg("u1", kind: .userText, secondsOffset: 0),
@@ -305,9 +304,9 @@ struct PickyTurnCardViewTests {
 
         #expect(group.summary.stepCount == 4)
         #expect(!group.summary.showsStepCount)
-        #expect(group.summary.toolCount == 4)
+        #expect(group.summary.toolCount == 7)
         #expect(group.summary.elapsedSeconds == 12)
-        #expect(group.summary.displayText == "\(L10n.t("hud.conversation.turn.tool.many", Int64(4))) · \(L10n.t("hud.conversation.duration.seconds", Int64(12)))")
+        #expect(group.summary.displayText == "\(L10n.t("hud.conversation.turn.tool.many", Int64(7))) · \(L10n.t("hud.conversation.duration.seconds", Int64(12)))")
         #expect(group.summary.expandedDisplayText == L10n.t("hud.conversation.duration.seconds", Int64(12)))
     }
 

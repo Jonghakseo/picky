@@ -96,7 +96,7 @@ protocol PickySessionCommands: AnyObject {
     func openToolHistoryForCurrentTurn(sessionID: String)
     func openToolHistoryForAgentActivity(sessionID: String, messageID: String)
     func openToolCall(sessionID: String, messageID: String, toolCallID: String)
-    /// The calls an activity block lists, the same slice `openToolCall` opens.
+    /// The calls an activity chip lists, its whole turn: the same slice `openToolCall` opens.
     func toolCallScope(sessionID: String, messageID: String) -> PickyToolHistoryScope
     /// The current request's thinking and tool calls beside the card; the presence line opens it.
     func openWorkProcessForCurrentTurn(sessionID: String)

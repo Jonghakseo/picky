@@ -38,7 +38,8 @@ export function instrumentProviderStreamTiming(runtime: ModelRuntime | undefined
   const marked = runtime as ModelRuntime & { [INSTRUMENTED]?: true };
   if (marked[INSTRUMENTED]) return;
   marked[INSTRUMENTED] = true;
-  const now = options.now ?? Date.now;
+  // Monotonic, like the debug trace records these durations end up beside.
+  const now = options.now ?? (() => performance.now());
   const log = options.log ?? logAgentd;
   const original: StreamSimple = runtime.streamSimple.bind(runtime);
   let requestCount = 0;

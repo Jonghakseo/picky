@@ -100,6 +100,11 @@ export class MainTurnLatency {
   }
 
   settle(outcome: string): void {
+    if (outcome === "reset") {
+      // A reset drops the handle's pending events, so in-flight runs never report back.
+      this.models.clear();
+      this.tools.clear();
+    }
     if (!this.turn || this.turn.settled) return;
     this.summarize(this.turn, outcome);
   }

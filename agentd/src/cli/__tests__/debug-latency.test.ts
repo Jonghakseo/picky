@@ -101,6 +101,12 @@ describe("picky-debug latency", () => {
     expect(recentTurnContextIds([...first, ...next], 5)).toEqual(["ctx-c", "ctx-d"]);
   });
 
+  it("says a context has no records instead of calling it app-only", () => {
+    const report = turnLatency(voiceTurn("ctx-f", "input-f"), "ctx-typo");
+    expect(report).toMatchObject({ anchor: "none", alignment: { method: "noRecords" }, stages: [] });
+    expect(formatLatencyTable([report])).toContain("context ctx-typo · from none · no records for this context in the retained trace");
+  });
+
   it("prints a readable table with the alignment and per-call detail", () => {
     const table = formatLatencyTable([turnLatency(voiceTurn("ctx-e", "input-e"), "ctx-e")]);
     expect(table).toContain("context ctx-e · audio · from pttReleased · daemon placed by wall clock (bounds 900..960 ms)");

@@ -16,7 +16,7 @@ type TraceRecord = Extract<EventEnvelope, { type: "debugTrace" }>["records"][num
  * inside one process stay exact; only the hop between the processes carries the window's width.
  */
 
-export type LatencyAlignmentMethod = "wallClock" | "wallClockClamped" | "appOnly" | "daemonOnly";
+export type LatencyAlignmentMethod = "wallClock" | "wallClockClamped" | "appOnly" | "daemonOnly" | "noRecords";
 
 export interface LatencyStage {
   stage: string;
@@ -135,7 +135,7 @@ export function turnLatency(records: TraceRecord[], contextId: string): TurnLate
   return {
     contextId,
     ...(modality ? { modality } : {}),
-    anchor: appAnchor ? stageName(appAnchor) : "inputAccepted",
+    anchor: appAnchor ? stageName(appAnchor) : daemonAnchor ? "inputAccepted" : "none",
     alignment,
     stages,
     summary: {
@@ -161,7 +161,7 @@ function align(
   daemonAnchor: TraceRecord | undefined,
   appAt: (record: TraceRecord) => number,
 ): TurnLatencyReport["alignment"] {
-  if (!daemonAnchor) return { method: "appOnly" };
+  if (!daemonAnchor) return { method: appAnchor ? "appOnly" : "noRecords" };
   if (!appAnchor) return { method: "daemonOnly", daemonOffsetMs: 0 };
   const sent = app.find((record) => record.name === "agent.submit.sent");
   const received = app.find((record) => record.name === "interaction.quickReply" || record.name === "interaction.streamedQuickReplyFinal");
@@ -234,6 +234,7 @@ const ALIGNMENT_TEXT: Record<LatencyAlignmentMethod, string> = {
   wallClockClamped: "wall clock fell outside the round trip; daemon clamped into it",
   appOnly: "app stages only (no daemon records for this context)",
   daemonOnly: "daemon stages only (no app records for this context)",
+  noRecords: "no records for this context in the retained trace",
 };
 
 /** Human-readable table, one block per turn. JSON stays the default output. */

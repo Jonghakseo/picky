@@ -1,0 +1,347 @@
+/* The cursor playground on the desk: ink, picked and kept objects, tips. */
+.cursor-tag img:first-child {
+  width: 0.64em;
+  max-width: none;
+}
+.cursor-tag img + img {
+  position: absolute;
+  left: 0.54em;
+  top: 0.13em;
+  width: 0.9em;
+  max-width: none;
+  rotate: 6deg;
+  filter: drop-shadow(0 0 3px #fff8);
+}
+.statement .this {
+  pointer-events: auto;
+  vertical-align: baseline;
+}
+.statement .this:hover .circle {
+  transform: rotate(-3deg) scale(1.03);
+}
+.statement .circle {
+  transition: transform 0.3s var(--ease);
+}
+.cursor-on .board {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cursor-on .board img {
+  -webkit-user-drag: none;
+}
+.ink-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+  overflow: visible;
+  fill: none;
+  stroke: #3380ff;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1px #ffffffb0) drop-shadow(0 1px 3px #3380ff40);
+}
+.drawing .object .piece {
+  transition: none;
+  transform: rotate(var(--angle));
+}
+.object.picked:before {
+  content: '';
+  position: absolute;
+  inset: -10% -12%;
+  border-radius: 47% 53% 57% 43% / 50% 42% 58% 50%;
+  rotate: -11deg;
+  border: 3px solid #3380ff;
+  z-index: 5;
+  pointer-events: none;
+  animation: ink-in 0.36s var(--ease);
+}
+@keyframes ink-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+.keepsake,
+.plus .i-check,
+.done .plus .i-plus {
+  display: none;
+}
+.done .plus .i-check {
+  display: block;
+  stroke-width: 2.6;
+}
+.done .plus {
+  background: #117849;
+}
+.done .keepsake {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: stamp 0.41s var(--ease);
+  font-family: var(--round);
+  font-weight: 850;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    scale: 1.28;
+    rotate: 4deg;
+  }
+  60% {
+    opacity: 1;
+    scale: 0.91;
+  }
+}
+.pin-label,
+.list-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqw;
+  font-size: 9cqw;
+  left: 6%;
+  bottom: 0;
+  width: 88%;
+  height: 20%;
+  background: #fff;
+  color: var(--blue);
+}
+.pin-label .ic {
+  stroke-width: 2.4;
+}
+.done .post {
+  background: #ffffff;
+  border-radius: 8cqw;
+  box-shadow:
+    0 1px 5px #0002,
+    1cqw 4cqw 8cqw #2b2a251a;
+}
+.done .post :is(strong, i),
+.done .print > span,
+.done .post:before {
+  visibility: hidden;
+}
+.done .post > span {
+  rotate: 0deg;
+  font-size: 8.6cqw;
+  line-height: 1.75;
+}
+.done .post > span:before {
+  border-radius: 50%;
+  width: 0.86em;
+  height: 0.86em;
+  color: #737680;
+}
+.list-label {
+  inset: 11% 0 auto 8%;
+  background: transparent;
+  justify-content: start;
+  font: 710 9cqw 'Pretendard Variable', sans-serif;
+  letter-spacing: -0.03em;
+  gap: 3cqw;
+}
+.list-label img {
+  width: 17cqw;
+}
+.list-label b {
+  margin-left: auto;
+  margin-right: 8cqw;
+}
+.calendar-label {
+  display: grid;
+  position: absolute;
+  right: 1cqw;
+  bottom: 8cqw;
+  width: 23cqw;
+  padding-bottom: 1cqw;
+  rotate: 6deg;
+  border-radius: 5cqw;
+  background: white;
+  box-shadow:
+    0 1px 3px #0002,
+    0 1cqw 3cqw #010a3322;
+  font-size: 13cqw;
+  line-height: 1.15;
+  overflow: hidden;
+}
+.calendar-label small {
+  font-size: 5cqw;
+  line-height: 1.6;
+  background: #eb513e;
+  color: white;
+}
+.sorted-label {
+  position: absolute;
+  display: flex;
+  inset: 16% 0 0;
+  height: max-content;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  flex-wrap: wrap;
+}
+.sorted-label b {
+  padding: 1.4cqw 3cqw;
+  border-radius: 3cqw;
+  color: #084478;
+  background: #dff3ff;
+  font-size: 6.6cqw;
+  font-weight: 800;
+}
+.done .folder-back .smile {
+  visibility: hidden;
+}
+.try-hint {
+  font-size: clamp(16px, 1.4vw, 21px);
+  rotate: 0deg;
+  transform: translateX(-50%) rotate(-2deg);
+  pointer-events: none;
+}
+@media (min-width: 801px) and (max-width: 1090px) {
+  .try-hint .curve {
+    width: 2.4em;
+    left: -2.8em;
+  }
+}
+@media (min-width: 801px) and (max-height: 790px) {
+  .try-hint {
+    bottom: 6%;
+  }
+  .statement > p {
+    margin-top: 39px;
+    margin-bottom: 20px;
+  }
+  .try-hint .curve {
+    width: 2.8em;
+    left: -3.2em;
+    bottom: 0.6em;
+  }
+}
+.touch-tip {
+  display: none;
+}
+body:has(.buddy-toggle[aria-pressed='false']) .desktop-tip {
+  display: none;
+}
+body:has(.buddy-toggle[aria-pressed='false']) .touch-tip {
+  display: inline;
+}
+.scraps .object:not(.done):is(:hover, :focus-visible) .plus {
+  transform: rotate(90deg);
+}
+.scraps .folder-back img {
+  transition: 0.42s var(--ease);
+}
+.scraps .folder:hover .folder-back img {
+  rotate: -19deg;
+  translate: -3% -18%;
+}
+.scraps .folder:hover .folder-back img + img {
+  rotate: 17deg;
+  translate: 3% -17%;
+}
+.scraps .memo:hover .post i {
+  rotate: -5deg;
+  scale: 1.3;
+}
+.post i {
+  transition: 0.33s var(--ease);
+}
+.scraps .photo:hover .print b {
+  scale: 1.3;
+}
+.print b {
+  display: inline-block;
+  transition: scale 0.31s var(--ease);
+}
+.scraps .ticket:hover .airline svg {
+  translate: 15% -15%;
+}
+.airline svg {
+  transition: translate 0.3s var(--ease);
+}
+.cursor-on .thread {
+  transition: rotate 0.32s var(--ease);
+}
+.cursor-on .thread:hover {
+  rotate: 0.1deg;
+}
+.pack .scribble {
+  display: flex;
+  gap: 0.38em;
+  align-items: center;
+  z-index: 1;
+  max-width: 48%;
+  font-size: 3.8cqw;
+  letter-spacing: -0.04em;
+  text-align: left;
+}
+.pack .scribble .ic {
+  border-radius: 50%;
+  width: 1.46em;
+  height: 1.46em;
+  color: white;
+  background: #2056ff;
+  padding: 0.27em;
+  rotate: -35deg;
+  transition: rotate 0.3s var(--ease);
+}
+.scribble:hover .ic {
+  rotate: 0deg;
+}
+.pack .scribble .underline {
+  width: 78%;
+}
+.pack .curve {
+  left: 30%;
+  bottom: 31%;
+}
+.high-five {
+  position: relative;
+}
+.high-five i {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  height: 11px;
+  width: 6px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.high-five:hover {
+  transform: rotate(10deg) scale(1.08);
+}
+@media (any-hover: none), (max-width: 800px) {
+  .touch-tip {
+    display: inline;
+  }
+  .desktop-tip {
+    display: none;
+  }
+  .cursor-on .object .hint {
+    display: none;
+  }
+  .try-hint {
+    font-size: 15px;
+  }
+  .try-hint .curve {
+    width: 2em;
+    left: -2.2em;
+    bottom: 0.8em;
+  }
+}
+@media (max-width: 370px) {
+  .try-hint .curve {
+    display: none;
+  }
+  .try-hint {
+    font-size: 14px;
+  }
+}

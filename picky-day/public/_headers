@@ -11,6 +11,8 @@ https://:preview.picky.day/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /fonts/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/desk/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /film/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 

@@ -1,0 +1,177 @@
+---
+// The home page body for `/` (en) and `/ko/` (ko): top bar, the desk, and the footer.
+// The page reads in full without JavaScript; src/desk/home.js adds the menu, the
+// demos, and the cursor playground (src/desk/play.js) on top of this markup.
+import { app, deskCopy, doodles, dotBar, type Lang } from "../desk/content.ts";
+import { ic, smile, wave } from "../desk/icons.js";
+
+interface Props {
+	lang: Lang;
+	blogLinks: boolean;
+}
+
+const { lang, blogLinks } = Astro.props;
+const t = deskCopy(lang);
+const prefix = lang === "ko" ? "/ko/" : "/";
+const dmg = "https://dl.picky.day/Picky.dmg";
+const { circle, star, arrow, rays, underline, tag } = doodles;
+
+const navLinks = (["try", "mail", "stories", "faq"] as const).map((id) => [id, t.nav[id]]);
+const footerLinks = [
+	["docs/getting-started/", t.footer.docs],
+	["guides/", t.footer.guides],
+	...(blogLinks ? [["blog/", t.footer.blog]] : []),
+	["changelog/", t.footer.updates],
+	["privacy/", t.footer.privacy],
+];
+const storyArt = [
+	`<div class="file-art">${ic("file")}<span>PDF</span></div>`,
+	`<div class="bill-art"><b>${t.stories.bill}</b><i></i><i></i><i></i><strong>₩ 330,000</strong></div>`,
+	`<div class="mic-art">${ic("mic")}${wave(27)}</div>`,
+	`<img class="review-art" loading="lazy" src="/desk/review-${lang}.webp" alt="${t.stories.reviewAlt}">`,
+];
+const brand = `<span></span>${smile}`;
+---
+
+<header class="topbar">
+	<div class="navwrap wrap">
+		<a href="#top" class="brand" aria-label={t.home} set:html={brand} />
+		<nav id="pages">
+			{navLinks.map(([id, text]) => <a href={`#${id}`}>{text}</a>)}
+			<a href={`${prefix}guides/`}>{t.nav.guides} <Fragment set:html={ic("up")} /></a>
+		</nav>
+		<div class="nav-end">
+			<a class="lang-switch" href={t.switchLang.href} lang={t.switchLang.code} hreflang={t.switchLang.code} data-lang-switch={t.switchLang.code}>{t.switchLang.label}</a>
+			<a class="nav-get" href={dmg} data-download="nav">{t.navGet}</a>
+			<button class="menu" type="button" aria-expanded="false" aria-controls="pages" aria-label={t.menu} set:html={ic("menu")} />
+		</div>
+	</div>
+</header>
+<main>
+	<section id="try" class="desk">
+		<div class="board">
+			<div class="statement">
+				<h1>
+					{t.hero.lead}<Fragment set:html={rays} /><br /><button class="this" type="button" aria-label={t.hero.wordLabel}>{t.hero.word}<Fragment set:html={circle + tag} /></button>{t.hero.tail}
+				</h1>
+				<p set:html={t.hero.body} />
+				<div class="actions">
+					<a class="primary action" href={dmg} data-download="hero"><Fragment set:html={ic("apple")} />{t.get}</a>
+					<button class="watch action" type="button" data-film="main" aria-haspopup="dialog"><i set:html={ic("play")} />{t.watch}</button>
+				</div>
+			</div>
+			<div class="scraps">
+				{
+					t.items.map(({ name, art, label, ask, keepsake }, i) => (
+						<button class={`object ${name}`} type="button" data-object={i} aria-label={t.objectLabel(label, ask)}>
+							<span class="piece">
+								<Fragment set:html={art} />
+								<span class="keepsake" aria-hidden="true" set:html={keepsake} />
+								<i class="plus" set:html={ic("plus") + ic("check")} />
+							</span>
+							<span class="hint">{ask}</span>
+						</button>
+					))
+				}
+			</div>
+			<div class="hand try-hint">
+				<Fragment set:html={arrow} /><span class="desktop-tip">{t.hero.desktopTip}</span><span class="touch-tip">{t.hero.touchTip}</span>
+			</div>
+			<svg class="ink-layer" aria-hidden="true"><path></path></svg>
+			<div class="hand flourish" set:html={star + star} />
+		</div>
+	</section>
+
+	<section class="office" id="mail" aria-labelledby="mail-title">
+		<div class="wrap mail-grid">
+			<div class="mail-copy">
+				<div class="hand">{t.mail.hand} <Fragment set:html={rays} /></div>
+				<h2 id="mail-title" set:html={t.mail.title} />
+				<p set:html={t.mail.body} />
+				<div class="prompts" role="group" aria-label={t.mail.promptsLabel}>
+					{t.mail.examples.map(({ label }, i) => <button type="button" aria-controls="mail-result" aria-pressed={String(i === 0)}>{label}</button>)}
+				</div>
+			</div>
+			<div class="mail-demo" data-rise>
+				<article class="thread" aria-label={t.mail.threadLabel} data-focus={t.mail.examples[0].key}>
+					<header><Fragment set:html={dotBar} /><span>{t.mail.inbox}</span><Fragment set:html={app("Mail")} /></header>
+					<h3>{t.mail.subject} <small>3</small></h3>
+					{
+						t.mail.messages.map(([from, time, body]) => (
+							<div class="message"><b>{from}</b><time>{time}</time><p set:html={body} /></div>
+						))
+					}
+				</article>
+				<div id="mail-result" role="status" aria-live="polite" aria-atomic="true">
+					<div class="mail-answer"><b><Fragment set:html={smile} />{t.mail.examples[0].label}</b><Fragment set:html={t.mail.examples[0].answer} /></div>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<section id="stories" class="stories wrap">
+		<div class="hand">Picky in action <Fragment set:html={star} /></div>
+		<h2 set:html={t.stories.title} />
+		<div class="stories-index" data-rise>
+			{
+				t.stories.films.map(({ id, category, title, body }, i) => (
+					<button type="button" data-film={id} aria-haspopup="dialog">
+						<span class="num">0{i + 1}</span>
+						<div class="icon-art" set:html={storyArt[i]} />
+						<div><small>{category}</small><h3>“{title}”</h3><p>{body}</p></div>
+						<span class="story-play"><b set:html={ic("play")} />{t.stories.length}</span>
+					</button>
+				))
+			}
+		</div>
+	</section>
+
+	<section class="away">
+		<div class="wrap">
+			<div class="away-copy">
+				<div class="hand">{t.away.hand}</div>
+				<h2>{t.away.title}</h2>
+				<p>{t.away.body}</p>
+				<a href={`${prefix}guides/advanced/phone-access/`}>{t.away.link} <Fragment set:html={ic("up")} /></a>
+			</div>
+			<div class="pack" data-rise>
+				<img class="city" loading="lazy" src="/desk/kyoto.webp" alt="" />
+				<img class="mobile" loading="lazy" src={`/desk/phone-${lang}.webp`} alt={t.away.phoneAlt} />
+				<button class="scribble hand" type="button">{t.away.scribble} <Fragment set:html={underline + ic("arrow")} /></button>
+				<Fragment set:html={arrow} />
+			</div>
+		</div>
+	</section>
+
+	<section class="questions wrap" id="faq">
+		<h2 set:html={t.faqTitle} />
+		<div>
+			{
+				t.faqs.map(([q, a, path, text]) => (
+					<details>
+						<summary>{q}<Fragment set:html={ic("plus")} /></summary>
+						<p>{a}<br /><a href={prefix + path}>{text} <Fragment set:html={ic("up")} /></a></p>
+					</details>
+				))
+			}
+		</div>
+	</section>
+
+	<section class="end">
+		<div class="wrap">
+			<button class="high-five" type="button" aria-label={t.end.highFive} set:html={smile} />
+			<h2 set:html={t.end.title} />
+			<a class="primary action" href={dmg} data-download="footer"><Fragment set:html={ic("apple")} />{t.get}</a>
+			<p class="spec"><span data-version></span>{t.spec}</p>
+		</div>
+	</section>
+</main>
+<footer class="wrap">
+	<a href="#top" class="brand" aria-label={t.home} set:html={brand} />
+	<span>© Picky</span>
+	<div>{footerLinks.map(([path, text]) => <a href={prefix + path}>{text}</a>)}</div>
+</footer>
+
+<script>
+	import "../desk/home.js";
+</script>

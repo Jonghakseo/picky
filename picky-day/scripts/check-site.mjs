@@ -73,6 +73,22 @@ for (const [url, page] of pages) {
 		if (!resolves(value)) report(url, `broken ${attr} ${value}`);
 	}
 
+	// These files load on demand, so the ordinary src/href walk cannot catch a missing
+	// translation or a broken player after replacing the home page film.
+	if (url === "/" || url === "/ko/") {
+		const lang = url === "/ko/" ? "ko" : "en";
+		const ids = Array.from(html.matchAll(/\sdata-film="([^"]+)"/g), (match) => match[1]);
+		for (const expected of ["main", "a", "b", "c", "d"]) {
+			if (!ids.includes(expected)) report(url, `missing film button ${expected}`);
+		}
+		for (const id of ids) {
+			const base = `/film/${id === "main" ? "film" : `feature-${id}`}-${lang}`;
+			for (const ext of ["mp4", "vtt", id === "main" ? "jpg" : "webp"]) {
+				if (!resolves(`${base}.${ext}`)) report(url, `missing ${base}.${ext}`);
+			}
+		}
+	}
+
 	const description = html.match(/<meta name="description" content="([^"]*)"/)?.[1];
 	if (url !== "/404.html" && !description) report(url, "missing meta description");
 	if (description === DEFAULT_DESCRIPTION && !DEFAULT_DESCRIPTION_ALLOWED.has(url) && !page.noindex) {

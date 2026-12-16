@@ -1,0 +1,13 @@
+Picky · Desk
+
+Picky wordmark, cursor expressions, and product images: Picky.
+The phone and code review cards are crops of assets/screenshots/{ko,en}/08-phone.jpg and 09-review.jpg.
+
+Nunito 3.602, converted to WOFF2: https://github.com/google/fonts/tree/main/ofl/nunito
+NanumSquareRound ExtraBold 1.000: https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareRound/NanumSquareRoundEB.woff2
+Both fonts are distributed under the SIL Open Font License 1.1; see the accompanying licenses.
+
+Travel photography, cropped and resized under the Unsplash License (https://unsplash.com/license):
+Fuji   https://images.unsplash.com/photo-1490806843957-31f4c9a91c65
+Kyoto  https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e
+Tokyo  https://images.unsplash.com/photo-1540959733332-eab4deabeeaf

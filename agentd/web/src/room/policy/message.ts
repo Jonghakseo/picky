@@ -7,7 +7,9 @@
  * `policy/system-message.ts`, which is where the HUD keeps it too.
  */
 import type { PickyAgentSession, PickySessionMessage } from "../../../../src/protocol";
+import { parseTimestamp } from "../format";
 import { t } from "../i18n";
+import type { ToolHistoryRange } from "./tool-history-scope";
 import {
   extensionCustomMessagePresentation,
   isBackgroundWorkVisible,
@@ -62,6 +64,17 @@ export function activityCompletionText(seconds: number): string {
   if (minutes > 0) parts.push(t("hud.activity.summary.duration.minutes", minutes));
   if (rest > 0) parts.push(t("hud.activity.summary.duration.seconds", rest));
   return t("hud.activity.summary.completedAfter", parts.join(" "));
+}
+
+/**
+ * An activity summary's label, timed over the range its tap opens (`activityTurnRanges`), so the duration and the
+ * calls cover the same turn. A range with no start (activity before the first request) reads plain "완료".
+ */
+export function activitySummaryLabel(range: ToolHistoryRange | undefined): string {
+  const start = parseTimestamp(range?.start);
+  const end = parseTimestamp(range?.end);
+  if (start === null || end === null) return t("hud.activity.summary.completed");
+  return activityCompletionText((end - start) / 1000);
 }
 
 type ActivitySnapshot = NonNullable<PickySessionMessage["activitySnapshot"]>;

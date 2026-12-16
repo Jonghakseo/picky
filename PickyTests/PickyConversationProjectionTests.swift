@@ -224,7 +224,7 @@ struct PickyConversationProjectionTests {
             viewModel: viewModel,
             conversationStore: conversation,
             onBodyEvaluation: { listEvaluations.increment() },
-            onMessageLeafBodyEvaluation: { id, _, _ in
+            onMessageLeafBodyEvaluation: { id, _, _, _ in
                 if id == first.id { firstLeafEvaluations.increment() }
             }
         )))
@@ -389,7 +389,7 @@ private struct MountedConversationProjectionList: View {
     let state: ConversationProjectionMountedListState
     let conversationStore: PickyConversationStore
     let viewModel: any PickySessionCommands
-    let onMessageLeafBodyEvaluation: (String, Bool, Bool) -> Void
+    let onMessageLeafBodyEvaluation: (String, Bool, Bool, PickyActivityChip?) -> Void
 
     var body: some View {
         PickyConversationListView(
@@ -415,7 +415,8 @@ private final class ConversationProjectionMessageEvaluationRecorder: @unchecked 
     func record(
         _ messageID: String,
         _ isLatestAgentResponse: Bool,
-        _ isLatestResponseShortcutHintVisible: Bool
+        _ isLatestResponseShortcutHintVisible: Bool,
+        _: PickyActivityChip?
     ) {
         lock.withLock {
             evaluations.append(Evaluation(

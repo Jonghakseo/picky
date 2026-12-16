@@ -23,7 +23,7 @@ struct PickyConversationListView: View {
     var onBodyEvaluation: () -> Void = { }
     /// Test-only leaf hook. It verifies that a same-ID streaming replacement
     /// wakes its own stable store and not a sibling bubble.
-    var onMessageLeafBodyEvaluation: (String, Bool, Bool) -> Void = { _, _, _ in }
+    var onMessageLeafBodyEvaluation: (String, Bool, Bool, PickyActivityChip?) -> Void = { _, _, _, _ in }
 
     init(
         session: PickyConversationSessionCard,
@@ -37,7 +37,7 @@ struct PickyConversationListView: View {
         onViewportHeightChanged: ((CGFloat) -> Void)? = nil,
         onInitialBottomPinReady: @escaping () -> Void = { },
         onBodyEvaluation: @escaping () -> Void = { },
-        onMessageLeafBodyEvaluation: @escaping (String, Bool, Bool) -> Void = { _, _, _ in }
+        onMessageLeafBodyEvaluation: @escaping (String, Bool, Bool, PickyActivityChip?) -> Void = { _, _, _, _ in }
     ) {
         self.session = session
         self.viewModel = viewModel
@@ -507,14 +507,13 @@ struct PickyConversationListView: View {
         return snapshot
     }
 
-    /// `visibleMessages` 를 turn boundary(=`userText`) 기준으로 그룹화한 결과.
-    /// 마지막 그룹은 session 이 active 상태일 때 자동 expanded(`isCurrent = true`).
-    /// `session.activitySummary` 는 현재 턴의 라이브 누적 카운트 (agentd가
-    /// turn commit 시점에만 agentActivity 메시지로 flush). active turn header가
-    /// "N tools"를 실시간으로 입데이트하도록 넘겨줌.
+    /// `visibleMessages` 를 turn boundary 기준으로 그룹화한 결과. 활동 칩은 창으로 자르기 전 메시지로
+    /// 턴 전체를 센다. `session.activitySummary` 는 현재 턴의 라이브 누적 카운트다.
     var turnGroups: [PickyTurnGroup] {
-        PickyTurnGrouper.groups(
-            from: visibleMessages,
+        let ordered = orderedMessages
+        return PickyTurnGrouper.groups(
+            from: visibleMessages(of: ordered),
+            turnMessages: ordered,
             sessionStatus: session.status,
             liveActivitySummary: session.activitySummary,
             pendingQuestionRequestID: session.pendingExtensionUiRequest?.id
@@ -612,21 +611,24 @@ struct PickyConversationListView: View {
                 rendersFullAgentResponse: rendersFullAgentResponse,
                 isLatestResponseShortcutHintVisible: latestResponseShortcutHintVisible,
                 subagentPresentation: subagentPresentation,
-                onBodyEvaluation: {
+                activityChip: group.activityChip(at: message.id),
+                onBodyEvaluation: { drawnChip in
                     onMessageLeafBodyEvaluation(
                         message.id,
                         latestAgentResponse,
-                        latestResponseShortcutHintVisible
+                        latestResponseShortcutHintVisible,
+                        drawnChip
                     )
                 }
-            ) { currentMessage, isLatestAgentResponse, rendersFullAgentResponse, isLatestResponseShortcutHintVisible, subagentPresentation in
+            ) { currentMessage, isLatestAgentResponse, rendersFullAgentResponse, isLatestResponseShortcutHintVisible, subagentPresentation, activityChip in
                 messageView(
                     currentMessage,
                     in: group,
                     latestAgentResponseOverride: isLatestAgentResponse,
                     rendersFullAgentResponseOverride: rendersFullAgentResponse,
                     latestResponseShortcutHintVisibleOverride: isLatestResponseShortcutHintVisible,
-                    subagentPresentationOverride: subagentPresentation
+                    subagentPresentationOverride: subagentPresentation,
+                    activityChipOverride: activityChip
                 )
             }
             .equatable()
@@ -642,7 +644,8 @@ struct PickyConversationListView: View {
         latestAgentResponseOverride: Bool? = nil,
         rendersFullAgentResponseOverride: Bool? = nil,
         latestResponseShortcutHintVisibleOverride: Bool? = nil,
-        subagentPresentationOverride: PickySubagentInvocationPresentation? = nil
+        subagentPresentationOverride: PickySubagentInvocationPresentation? = nil,
+        activityChipOverride: PickyActivityChip? = nil
     ) -> some View {
         switch PickyConversationBubbleKind(message: message) {
         case .userText, .commandReceipt:
@@ -719,25 +722,18 @@ struct PickyConversationListView: View {
                 onRetry: retryAction(for: message),
                 onConnectAccount: connectAccountAction(for: message)
             )
-        case .activitySummary:
-            // Every agentActivity message renders as the compact aggregate
-            // chip regardless of turn state. "What's running right now" is
-            // surfaced separately by the active-tool indicator pinned to the
-            // current turn's body — see `PickyTurnCardView.expandedBody`.
-            if let snapshot = message.activitySnapshot {
+        case .activitySummary, .hiddenActivity:
+            // A turn's activity renders as one chip summed by the group; the stored
+            // message holds only its own block, which alone may show nothing.
+            if let chip = activityChipOverride ?? group.activityChip(at: message.id), !chip.summary.visibleToolCallItems.isEmpty {
                 PickyActivitySummaryView(
-                    summary: snapshot,
-                    elapsedSeconds: PickyActivityDurationFormat.elapsedSeconds(
-                        from: group.userMessage?.createdAt,
-                        to: message.createdAt
-                    ),
+                    summary: chip.summary,
+                    elapsedSeconds: chip.elapsedSeconds,
                     onTap: { openToolHistory(forAgentActivityID: message.id) },
                     calls: toolStore.map { PickyActivityCallSource(activity: message, sessionID: session.id,
                                                                    workingDirectory: session.cwd, toolStore: $0, commands: viewModel) }
                 )
             }
-        case .hiddenActivity:
-            EmptyView()
         case .compactCompletion:
             PickyCompactCompletionBubbleView(message: message, onOpenAsReport: openMessageReportAction(for: message))
         case .compactFailure:
@@ -961,8 +957,9 @@ struct PickyConversationListView: View {
     /// "이전 턴 더 보기" 버튼이 anchor(user_text id)를 뒤로 옮겨 5턴씩 확장하며,
     /// anchor는 절대 id라 새 턴이 스트리밍돼도 펼친 히스토리는 유지된다.
     /// 정책은 `PickyConversationHistoryWindowPolicy` 참조.
-    var visibleMessages: [PickySessionMessage] {
-        let messages = orderedMessages
+    var visibleMessages: [PickySessionMessage] { visibleMessages(of: orderedMessages) }
+
+    private func visibleMessages(of messages: [PickySessionMessage]) -> [PickySessionMessage] {
         guard let start = PickyConversationHistoryWindowPolicy.visibleStartIndex(
             messages: messages,
             expandedAnchorID: expandedHistoryAnchorID
@@ -1469,12 +1466,13 @@ private struct PickyConversationMessageLeafView<Content: View>: View, Equatable 
     let isLatestAgentResponse: Bool
     let rendersFullAgentResponse: Bool
     let isLatestResponseShortcutHintVisible: Bool
-    /// Subagent run updates live outside the message store, so their projected
-    /// bubble value must participate in leaf equality instead of being trapped
-    /// inside an otherwise-equal content closure.
+    /// Subagent run updates and a turn's summed activity chip live outside the
+    /// message store, so their projected values must participate in leaf equality
+    /// instead of being trapped inside an otherwise-equal content closure.
     let subagentPresentation: PickySubagentInvocationPresentation?
-    let onBodyEvaluation: () -> Void
-    @ViewBuilder let content: (PickySessionMessage, Bool, Bool, Bool, PickySubagentInvocationPresentation?) -> Content
+    let activityChip: PickyActivityChip?
+    let onBodyEvaluation: (PickyActivityChip?) -> Void // Receives the chip handed to `content`.
+    @ViewBuilder let content: (PickySessionMessage, Bool, Bool, Bool, PickySubagentInvocationPresentation?, PickyActivityChip?) -> Content
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.messageStore.messageID == rhs.messageStore.messageID
@@ -1482,17 +1480,19 @@ private struct PickyConversationMessageLeafView<Content: View>: View, Equatable 
             && lhs.rendersFullAgentResponse == rhs.rendersFullAgentResponse
             && lhs.isLatestResponseShortcutHintVisible == rhs.isLatestResponseShortcutHintVisible
             && lhs.subagentPresentation == rhs.subagentPresentation
+            && lhs.activityChip == rhs.activityChip
     }
 
     var body: some View {
-        let _ = onBodyEvaluation()
+        let _ = onBodyEvaluation(activityChip)
         if case .loaded(let message) = messageStore.messageState {
             content(
                 message,
                 isLatestAgentResponse,
                 rendersFullAgentResponse,
                 isLatestResponseShortcutHintVisible,
-                subagentPresentation
+                subagentPresentation,
+                activityChip
             )
         }
     }

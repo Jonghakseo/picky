@@ -2,7 +2,7 @@
 //  PickyActivityCallListView.swift
 //  Picky
 //
-//  The tool calls of one activity block, one line each, under the open
+//  The tool calls of one turn's activity chip, one line each, under the open
 //  activity summary. A line opens that call in the side panel beside the
 //  card; the line the panel shows stays marked.
 //
@@ -19,8 +19,8 @@ struct PickyActivityCallSource {
 }
 
 extension PickyActivityCallSource {
-    /// The calls the summary `activity` counts, cut from the session's full
-    /// messages by the same path the panel and the tool history window use.
+    /// The calls of the turn the chip at `activity` sums, cut from the session's
+    /// full messages by the same path the panel and the tool history window use.
     init(activity: PickySessionMessage, sessionID: String, workingDirectory: String?,
          toolStore: PickySessionToolStore, commands: any PickySessionCommands) {
         let scope = commands.toolCallScope(sessionID: sessionID, messageID: activity.id)

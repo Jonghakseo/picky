@@ -1244,7 +1244,7 @@ struct BlueCursorView: View {
 
         let flightDurationSeconds = PickyPointerMotionPolicy.flightDuration(
             distance: distance,
-            isDeviceControl: mainActivity.deviceControlMascot.isHolding(pointerID: pointerID)
+            pace: mainActivity.deviceControlMascot.flightPace(pointerID: pointerID) ?? .standard
         )
         let frameInterval: Double = 1.0 / 60.0
         let totalFrames = Int(flightDurationSeconds / frameInterval)

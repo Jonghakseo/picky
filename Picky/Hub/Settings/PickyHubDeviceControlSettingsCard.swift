@@ -2,9 +2,9 @@
 //  PickyHubDeviceControlSettingsCard.swift
 //  Picky
 //
-//  The device control choices that belong to the user (docs/device-control-design.md 8.8, 8.10):
-//  whether Picky presses Allow in Chrome's own remote debugging dialog, and which apps Picky never
-//  operates. Picky does not ask before it operates an app or a Chrome page, so the block list is the
+//  The device control choices that belong to the user (docs/device-control-design.md 8.8, 8.10, 8.12):
+//  how long an input waits for the mascot, whether Picky presses Allow in Chrome's own remote
+//  debugging dialog, and which apps Picky never operates. Picky does not ask before it operates an app or a Chrome page, so the block list is the
 //  only per-app control. The card is hidden while the built-in tool is off, because nothing here
 //  would apply.
 //
@@ -38,6 +38,24 @@ struct PickyHubDeviceControlSettingsCard: View {
     var body: some View {
         if !settingsViewModel.settings.disabledBuiltinTools.contains(.deviceControl) {
             PickyHubSettingsCard("settings.deviceControl.title") {
+                PickyHubSettingsRow(
+                    title: "settings.deviceControl.actionSpeed.title",
+                    detail: "settings.deviceControl.actionSpeed.detail",
+                    controlMaxWidth: PickyHubSettingsLayout.nativeMenuWidth
+                ) {
+                    PickyHubMenuPicker(
+                        title: L10n.t("settings.deviceControl.actionSpeed.title"),
+                        selection: Binding(
+                            get: { settingsViewModel.settings.deviceControlActionSpeed },
+                            set: { speed in
+                                settingsViewModel.settings.deviceControlActionSpeed = speed
+                                settingsViewModel.save()
+                            }
+                        ),
+                        options: PickyDeviceControlActionSpeed.allCases.map { PickyNativeMenuOption(value: $0, title: L10n.t($0.titleKey)) }
+                    )
+                    .pickyHubSettingsMenuWidth()
+                }
                 PickyHubSettingsRow(
                     title: "settings.deviceControl.chromeAutoAllow.title",
                     detail: "settings.deviceControl.chromeAutoAllow.detail",

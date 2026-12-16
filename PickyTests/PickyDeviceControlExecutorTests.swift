@@ -485,7 +485,7 @@ struct PickyDeviceControlExecutorTests {
 
     // MARK: Mascot
 
-    @Test func theMascotArrivesBeforeTheActionIsSentAndEachStepReportsHowItWent() async throws {
+    @Test func theMascotIsSentBeforeTheActionAndEachStepReportsHowItWent() async throws {
         let h = Harness()
         var clicksWhenTheMascotWasSent: [Int] = []
         let world = h.world
@@ -541,12 +541,42 @@ struct PickyDeviceControlExecutorTests {
     @Test func aClickThatChangesNothingStopsTheRunAsSuspectedNoop() async throws {
         let h = Harness()
         h.world.buttonChangesWindow = false
+        let clock = h.clock
+        var clickedAt: TimeInterval?
+        var lastReadAt: TimeInterval?
+        h.world.afterCall = { tool in
+            if tool == "click" { clickedAt = clock.seconds }
+            if tool == "get_window_state" { lastReadAt = clock.seconds }
+        }
         let result = await h.makeExecutor().run(request([.init(op: .click, target: button()), snapshotStep]))
+        // The verdict comes from a read that began after the window was watched for 350 ms.
+        #expect(try #require(lastReadAt) - #require(clickedAt) >= 0.35)
         #expect(result.status == .stopped)
         #expect(result.steps.count == 1)
         let step = result.steps[0]
         #expect(step.effect == .suspectedNoop && step.dispatched && step.next == .observeBeforeRetry && step.retrySafe == false)
         #expect(step.snapshot?.contains("Increment") == true)
+    }
+
+    @Test func aChangeThatShowsAMomentAfterTheClickIsSeenWithoutWaitingOutTheWatch() async throws {
+        let h = Harness()
+        h.world.buttonChangesWindow = false
+        let clock = h.clock
+        let world = h.world
+        var clickedAt: TimeInterval?
+        var readsAfterClick = 0
+        var changeSeenAt: TimeInterval?
+        // The app shows the new count only on the second read after the click, as a slow app would.
+        world.afterCall = { tool in
+            if tool == "click" { clickedAt = clock.seconds }
+            guard tool == "get_window_state", clickedAt != nil else { return }
+            readsAfterClick += 1
+            if readsAfterClick == 2 { world.counter += 1; changeSeenAt = clock.seconds }
+        }
+        let result = await h.makeExecutor().run(request([.init(op: .click, target: button())]))
+        #expect(result.status == .completed)
+        #expect(result.steps[0].effect == .changed && result.steps[0].dispatched)
+        #expect(try #require(changeSeenAt) - #require(clickedAt) < 0.35)
     }
 
     @Test func aRefIsGoodUntilAnInputInItsWindowAndStaleAfter() async throws {

@@ -40,7 +40,8 @@ final class PickyDeviceControlCoordinator {
                 mascot: mascot ?? PickyDeviceControlMascotBridge(),
                 indicator: PickyDeviceControlWindowIndicatorController(),
                 mainAgentName: mainAgentName,
-                pickleTitle: pickleTitle
+                pickleTitle: pickleTitle,
+                environment: PickyDeviceControlPresenterEnvironment(pacing: { userSettings.read().actionSpeed.pacing })
             ),
             intervention: PickyDeviceControlInterventionMonitor(),
             consentWatcher: consentWatcher,

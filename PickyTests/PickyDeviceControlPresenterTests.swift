@@ -23,7 +23,8 @@ struct PickyDeviceControlPresenterTests {
         var enabled = true
         /// What stands above the target window; nil means the window is not on screen.
         var occluders: [CGRect]? = []
-        var approachBound: Duration = .seconds(5)
+        /// How the input waits for the mascot: by default it waits for the landing and a 1 ms press, like Deliberate.
+        var pacing: PickyDeviceControlPacing
         var waitLimit: Duration = .seconds(60)
         /// The watch on the user's input started for the waiting marks, and whether it was stopped.
         var userInput: (@MainActor () -> Void)?
@@ -43,8 +44,8 @@ struct PickyDeviceControlPresenterTests {
                     rings.append(ring)
                     return ring
                 },
-                approachBound: approachBound,
-                pressDuration: .milliseconds(1),
+                pacing: { [unowned self] in pacing },
+                landingLimit: .seconds(5),
                 ringFade: .milliseconds(1),
                 ringHoldLimit: .seconds(60),
                 waitLimit: waitLimit,
@@ -55,8 +56,8 @@ struct PickyDeviceControlPresenterTests {
             )
         )
 
-        init(approachBound: Duration = .seconds(5)) {
-            self.approachBound = approachBound
+        init(approachBound: Duration = .seconds(5), pacing: PickyDeviceControlPacing? = nil) {
+            self.pacing = pacing ?? PickyDeviceControlPacing(flight: .standard, landingWait: approachBound, pressHold: .milliseconds(1))
             bridge.sink = { [unowned self] event, _ in events.append(event) }
         }
 
@@ -197,6 +198,67 @@ struct PickyDeviceControlPresenterTests {
 
         let release = rig.events.last
         #expect(release == .pointerCancelled(pointerID: pointer.id, reason: .unknown))
+    }
+
+    // MARK: Action speed (design 8.12)
+
+    /// Lets the presenter's own tasks run until `done` holds, for at most a few hundred yields.
+    private func settle(until done: () -> Bool) async {
+        for _ in 0..<500 where !done() { await Task.yield() }
+    }
+
+    @Test func atFastSpeedTheInputGoesBeforeTheMascotLandsAndTheMascotPressesWhenItGetsThere() async throws {
+        let rig = Rig(pacing: PickyDeviceControlActionSpeed.fast.pacing)
+        await rig.presenter.approach(target)
+        // The approach is over and nothing has landed: the step sends its input now. The ring already marks the element.
+        #expect(rig.rings.count == 1)
+        #expect(rig.bridge.effectRequest == nil)
+
+        await settle { rig.requestedTarget != nil }
+        let pointer = try #require(rig.requestedTarget)
+        rig.bridge.arrived(pointerID: pointer.id)
+        await settle { rig.bridge.effectRequest != nil }
+        #expect(rig.bridge.effectRequest?.effect == .press)
+    }
+
+    @Test func aMascotThatLandsAfterItsStepEndedDoesNotPress() async throws {
+        let rig = Rig(pacing: PickyDeviceControlActionSpeed.fast.pacing)
+        await rig.presenter.approach(target)
+        await settle { rig.requestedTarget != nil }
+        let pointer = try #require(rig.requestedTarget)
+
+        rig.presenter.stepEnded(succeeded: true)
+        rig.bridge.arrived(pointerID: pointer.id)
+        await settle { false }
+
+        // The ripple told the user the step went through; a press now would point at an action already done.
+        #expect(rig.rings[0].ripples == 1)
+        #expect(rig.bridge.effectRequest == nil)
+    }
+
+    @Test func aFastRunThatEndsBeforeTheMascotSetsOffLeavesTheMascotFree() async throws {
+        let rig = Rig(pacing: PickyDeviceControlActionSpeed.fast.pacing)
+        rig.presenter.runStarted(caller: pickle)
+        await rig.presenter.approach(target)
+        rig.presenter.stepEnded(succeeded: true)
+        rig.presenter.runEnded(awaitsNextRun: false)
+        await settle { false }
+        #expect(rig.bridge.pointerID == nil)
+        #expect(rig.requestedTarget == nil)
+    }
+
+    @Test func atBalancedSpeedANearbyLandingIsWaitedForAndAFarOneIsNot() async throws {
+        let near = Rig(pacing: PickyDeviceControlActionSpeed.balanced.pacing)
+        let approach = await startApproach(near)
+        near.bridge.arrived(pointerID: try #require(near.requestedTarget).id)
+        await approach.value
+        #expect(near.bridge.effectRequest?.effect == .press)
+
+        let far = Rig(pacing: PickyDeviceControlActionSpeed.balanced.pacing)
+        let started = ContinuousClock.now
+        await far.presenter.approach(target)
+        #expect(started.duration(to: .now) < .seconds(1))
+        #expect(far.bridge.effectRequest == nil)
     }
 
     // MARK: Waiting for the caller's next run (design 8.12)

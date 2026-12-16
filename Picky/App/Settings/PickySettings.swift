@@ -536,6 +536,8 @@ struct PickySettings: Codable, Equatable {
     /// Whether Picky presses Allow, or Cancel to deny, in Chrome's own "Allow remote debugging?" dialog while
     /// `picky chrome` connects, and after how long a countdown the user can stop.
     var chromeAutoAllow: PickyChromeAutoAllowMode
+    /// How long a `picky device` input waits for the mascot to reach and press its target.
+    var deviceControlActionSpeed: PickyDeviceControlActionSpeed
     // Voice provider API keys live in `PickySecretStore` (Keychain), not here.
     /// Full Azure OpenAI audio/transcriptions URL copied from the Azure portal.
     /// Picky parses the base endpoint, deployment name, and api-version from it.
@@ -786,6 +788,7 @@ struct PickySettings: Codable, Equatable {
         disabledBuiltinTools: Set<PickyBuiltinTool> = [],
         deviceControlBlockedBundleIDs: [String] = [],
         chromeAutoAllow: PickyChromeAutoAllowMode = .standard,
+        deviceControlActionSpeed: PickyDeviceControlActionSpeed = .standard,
         azureOpenAIEndpoint: String = "",
         azureOpenAITTSEndpoint: String = "",
         azureOpenAITTSVoice: String = "",
@@ -884,6 +887,7 @@ struct PickySettings: Codable, Equatable {
         self.disabledBuiltinTools = disabledBuiltinTools
         self.deviceControlBlockedBundleIDs = deviceControlBlockedBundleIDs
         self.chromeAutoAllow = chromeAutoAllow
+        self.deviceControlActionSpeed = deviceControlActionSpeed
         self.azureOpenAIEndpoint = azureOpenAIEndpoint
         self.azureOpenAITTSEndpoint = azureOpenAITTSEndpoint
         self.azureOpenAITTSVoice = azureOpenAITTSVoice
@@ -1150,6 +1154,7 @@ struct PickySettings: Codable, Equatable {
         case disabledBuiltinTools
         case deviceControlBlockedBundleIDs
         case chromeAutoAllow
+        case deviceControlActionSpeed
         case azureOpenAIEndpoint
         case azureOpenAITTSEndpoint
         case azureOpenAITTSVoice
@@ -1264,6 +1269,8 @@ struct PickySettings: Codable, Equatable {
         // An unknown value from a newer build falls back to the default instead of failing the whole file.
         chromeAutoAllow = (try? container.decodeIfPresent(String.self, forKey: .chromeAutoAllow))
             .flatMap { $0.flatMap(PickyChromeAutoAllowMode.init(rawValue:)) } ?? defaults.chromeAutoAllow
+        deviceControlActionSpeed = (try? container.decodeIfPresent(String.self, forKey: .deviceControlActionSpeed))
+            .flatMap { $0.flatMap(PickyDeviceControlActionSpeed.init(rawValue:)) } ?? defaults.deviceControlActionSpeed
         azureOpenAIEndpoint = try container.decodeIfPresent(String.self, forKey: .azureOpenAIEndpoint) ?? defaults.azureOpenAIEndpoint
         azureOpenAITTSEndpoint = try container.decodeIfPresent(String.self, forKey: .azureOpenAITTSEndpoint) ?? defaults.azureOpenAITTSEndpoint
         azureOpenAITTSVoice = try container.decodeIfPresent(String.self, forKey: .azureOpenAITTSVoice) ?? defaults.azureOpenAITTSVoice

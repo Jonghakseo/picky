@@ -20,6 +20,8 @@ swiftc -O tools/ax-control-poc/fixture-app.swift -o /tmp/axpoc/fixture
 
 `build-fixture-app.sh`는 `EditProbe.app`(번들 ID `day.picky.devctl.editprobe`, `edit-probe-app.swift`)도 만든다. 입력칸이 받은 편집 콜백, 명령(`insertTab:` 등), 입력칸 액션, 기본 버튼, 키 창 변화를 한 줄씩 출력하는 앱이다. 엔진의 `set_value`·`type_text`·키 입력을 "엔진이 뭐라고 답했나"가 아니라 "앱이 무엇을 봤나"로 판정할 때 쓴다. 인자는 파일 머리 주석에 있다.
 
+`build-fixture-app.sh`는 `PanelProbe.app`(번들 ID `day.picky.devctl.panelprobe`, `panel-probe-app.swift`)도 만든다. 샌드박스로 서명한 채팅 창 흉내 앱으로, Attach 버튼이 팝업 메뉴를 별도 창으로 열고(텔레그램의 첨부 메뉴처럼), File 항목이 Open 패널을 시트로 띄우며, Show Alert가 앱 모달 알림을, Attach Menu가 NSMenu를 띄운다. 일이 생길 때마다 한 줄씩 출력한다. 창을 화면에 띄우므로 VM에서만 쓴다. `PickyDeviceControlLiveTests.attachesAFileThroughAPopupMenuAndAnOpenPanelThroughARealDaemon`이 이 앱을 조작한다(`PICKY_LIVE_CUA_SOCKET`, 사이드바 장소 아래의 파일 `PICKY_LIVE_PANEL_FILE`). 패널 탐색은 Picky가 직접 손쉬운 사용으로 하므로 테스트 호스트(빌드한 `Picky.app`)에도 손쉬운 사용 권한이 있어야 한다. 2026-12-16에는 `scripts/vm-ui-gate`의 골든 VM을 복제해, 권한을 받은 작은 호스트 앱이 엔진을 자식으로 띄우게 하고 `build-for-testing` 산출물을 `test-without-building`으로 돌렸다.
+
 `event-probe [초] [--synthetic-only]`(`event-probe.swift`)는 `keyDown`·`leftMouseDown` 전역 모니터를 달고 이벤트마다 `eventSourceStateID`, `eventSourceUnixProcessID`, `PickyDeviceControlInterventionPolicy.Origin.classify`의 답을 JSON 한 줄로 낸다. 전역 모니터는 다른 앱이 받는 이벤트만 보므로 픽스처를 앞에 두고 쓴다. `--synthetic-only`를 주면 하드웨어로 분류된 이벤트(사용자의 실제 타이핑과 클릭)는 개수만 세고 키 코드나 위치를 읽지 않는다. 사용자가 Mac을 쓰는 중에 돌릴 때는 이 옵션을 쓴다.
 
 `focus-probe <pid>`(`focus-probe.swift`)는 읽기 전용이다. 그 앱에서 손쉬운 사용이 보고하는 키 창·주 창, 포커스된 요소의 역할·값·선택 범위, 앱 활성 여부, 사용자가 고른 입력 소스를 JSON 한 줄로 낸다.

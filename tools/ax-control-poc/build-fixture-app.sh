@@ -3,7 +3,7 @@
 # Builds the PoC fixture (fixture-app.swift) as a .app bundle whose bundle identifier is
 # `day.picky.devctl.fixture`, the one PickyDeviceControlLiveTests drives, the holder (holder-app.swift,
 # `day.picky.devctl.holder`), and the edit probe (edit-probe-app.swift, `day.picky.devctl.editprobe`) that
-# engine-check.py drives. Nothing is launched.
+# engine-check.py drives, and the panel probe (panel-probe-app.swift, `day.picky.devctl.panelprobe`). Nothing is launched.
 #
 # Usage: tools/ax-control-poc/build-fixture-app.sh [output-dir]   (default /tmp/axpoc)
 #
@@ -90,6 +90,41 @@ cat > "$probe/Contents/Info.plist" <<'PLIST'
 PLIST
 codesign --force --sign - "$probe" >/dev/null 2>&1 || true
 
+# The panel probe (day.picky.devctl.panelprobe): a popup menu window, an alert, and an Open panel. Signed sandboxed, so
+# its Open panel comes from the system's panel service, as a sandboxed app's (Telegram's) does.
+panel="$out/PanelProbe.app"
+rm -rf "$panel"
+mkdir -p "$panel/Contents/MacOS"
+swiftc -O -target "$(uname -m)-apple-macos14.0" "$here/panel-probe-app.swift" -o "$panel/Contents/MacOS/panelprobe"
+cat > "$panel/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>day.picky.devctl.panelprobe</string>
+  <key>CFBundleName</key><string>PanelProbe</string>
+  <key>CFBundleExecutable</key><string>panelprobe</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict>
+</plist>
+PLIST
+entitlements="$(mktemp)"
+cat > "$entitlements" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>com.apple.security.app-sandbox</key><true/>
+  <key>com.apple.security.files.user-selected.read-only</key><true/>
+</dict></plist>
+PLIST
+codesign --force --sign - --entitlements "$entitlements" "$panel" >/dev/null 2>&1 || true
+rm -f "$entitlements"
+
 echo "$app"
 echo "$holder"
 echo "$probe"
+echo "$panel"

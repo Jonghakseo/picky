@@ -831,7 +831,7 @@ Steps (at most 32), with their fields (? is optional; unknown fields are rejecte
   read      target
   wait_for  target, gone?, value?, timeoutMs?
   expect    target, value?, checked?
-  click     target, action? (press | open | confirm | show_menu), timeoutMs?, optional?
+  click     target, action? (press | open | confirm | show_menu | show_alternate_ui), timeoutMs?, optional?
   set       target, value or checked, timeoutMs?, optional?
   type      target, text, replace?, timeoutMs?, optional?
   key       app, window?, combo (for example enter, cmd+s)
@@ -840,8 +840,10 @@ Steps (at most 32), with their fields (? is optional; unknown fields are rejecte
   confirm   label
   scroll    target (the area to scroll) or app and window?, direction (up | down | left | right), amount?
   pointer   target (its center, or x and y from its top-left) or app, window?, x, y (points from the window's top-left),
-            gesture? (click | double_click | right_click | hover)
+            gesture? (click | double_click | right_click)
   screenshot app, window? (saves the window as an image; the step prints image=<path>, one pixel per window point)
+  choose_file app, window?, files (absolute paths in one folder), timeoutMs? (chooses them in the app's open Open panel and
+            presses Open; open the panel first with the app's own attach button or File > Open)
 pointer and screenshot are the fallback for what accessibility cannot reach: use pointer only after a click on the
 element did nothing or the element is missing from the snapshot, and screenshot to see what the snapshot cannot show.
 A target is a ref copied from a snapshot ({ "ref": "w<window>:s<snapshot>:<row>" }) or
@@ -850,7 +852,9 @@ inside it, so target it with nameContains. To open a list item, click it and the
 set on a text field finishes the edit as pressing tab does, so the focus can move to the next control. To press enter in a field
 after filling it, fill it with type and then send key enter: type leaves the focus in the field.
 A snapshot's first line names the window: window <id> "<title>". A window field takes that id too, which keeps naming
-the same window when its title changes.
+the same window when its title changes. Without --window, a snapshot also shows the app's open popups, menus, and alerts
+below the window (window <id> menu, window <id> dialog) and names its other windows; a target without a window looks
+in those popups first. A row's controls that show only on hover appear with click action show_alternate_ui.
 A run that ends with an input prints the window's new state: do not snapshot again just to check.
 Picky does not ask before a step runs. It refuses when Operate apps is turned off (turned_off) or the app is blocked (blocked_target); a confirm step stops the run until the user answers (needs_approval: the detail says whether they declined or the wait ran out).
 Run it in the foreground (bash without runInBackground, not bash_async) with a bash timeout of at least 200 seconds: a confirm step may wait for the user.

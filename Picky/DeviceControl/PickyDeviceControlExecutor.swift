@@ -61,6 +61,9 @@ final class PickyDeviceControlExecutor {
     private let runningAppName: (String) -> String?
     private let activateApplication: (PickyDeviceControlFrontRestorePolicy.App) -> Void
     private let sleep: (Duration) async throws -> Void
+    private let chooseInOpenPanel: (PickyOpenPanelRequest) async -> PickyDeviceControlOpenPanel.Outcome
+    /// Raised by `cancel()` for a `choose_file` walk, which runs off the main actor.
+    private var openPanelCancel = PickyOpenPanelCancelFlag()
 
     private var receipts = PickyDeviceControlReceiptStore()
     private var windows: [Int: TrackedWindow] = [:]
@@ -98,7 +101,8 @@ final class PickyDeviceControlExecutor {
         windowStackOrder: @escaping () -> [Int] = PickyDeviceControlSystem.windowStackOrder,
         runningAppName: @escaping (String) -> String? = PickyDeviceControlSystem.runningAppName,
         activateApplication: @escaping (PickyDeviceControlFrontRestorePolicy.App) -> Void = PickyDeviceControlSystem.activate,
-        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        chooseInOpenPanel: @escaping (PickyOpenPanelRequest) async -> PickyDeviceControlOpenPanel.Outcome = PickyDeviceControlOpenPanel.chooseInApp
     ) {
         self.engine = engine
         self.approver = approver
@@ -118,6 +122,7 @@ final class PickyDeviceControlExecutor {
         self.runningAppName = runningAppName
         self.activateApplication = activateApplication
         self.sleep = sleep
+        self.chooseInOpenPanel = chooseInOpenPanel
     }
 
     /// Stops the active run: the engine call in flight is abandoned (an input already sent may still land,
@@ -126,6 +131,7 @@ final class PickyDeviceControlExecutor {
     func cancel() {
         guard activeRun != nil else { return }
         cancelRequested = true
+        openPanelCancel.raise()
         approver.cancelPending()
         abortInFlightCall?()
         approachTask?.cancel()
@@ -166,6 +172,7 @@ final class PickyDeviceControlExecutor {
         let run = Run(request: request, started: now(), settings: settings)
         activeRun = run
         cancelRequested = false
+        openPanelCancel = PickyOpenPanelCancelFlag()
         intervention.begin()
         presenter.runStarted(caller: request.caller)
         // Only a run that went through to its end leaves its marks waiting for the caller's next run.
@@ -313,7 +320,7 @@ final class PickyDeviceControlExecutor {
         if state == nil, interruptionStop(run) == nil {
             state = try? await readWindow(input.located, run: run, settle: false)
         }
-        if let state { results[last].snapshot = render(state, query: nil, max: nil) }
+        if let state { results[last].snapshot = [render(state, query: nil, max: nil), input.opened].compactMap { $0 }.joined(separator: "\n\n") }
     }
 
     // MARK: - Preflight and gating
@@ -544,6 +551,7 @@ final class PickyDeviceControlExecutor {
         case .scroll: return try await executeScroll(step, index: index, run: run)
         case .pointer: return try await executePointer(step, index: index, run: run)
         case .screenshot: return try await executeScreenshot(step, index: index, run: run)
+        case .chooseFile: return try await executeChooseFile(step, index: index, run: run)
         case .authorize, .indicate, .consentWatch: return try await executeAuthorize(step, index: index, run: run)
         }
     }
@@ -559,10 +567,21 @@ final class PickyDeviceControlExecutor {
 
     private func executeSnapshot(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
         guard let app = step.app else { throw StepStop.refused(.correctRequest, "snapshot needs an app.") }
-        let located = try await locate(app: app, window: step.window, run: run)
+        let (located, siblings) = try await locateWithSiblings(app: app, window: step.window, run: run)
         let tracked = try await readWindow(located, run: run, settle: true)
         var result = base(step, index)
         result.snapshot = render(tracked, query: step.query, max: step.max, frames: step.frames == true)
+        // Named windows are shown alone; the app's window comes with its popups and the names of its other windows.
+        if step.window == nil {
+            for popup in await readAuxiliary(siblings, main: tracked, run: run) {
+                let text = render(popup.window, query: step.query, max: step.max, frames: step.frames == true, kind: popup.kind)
+                // With a query, a popup with no matching row (only its header and window line) is left out.
+                if step.query == nil || text.split(separator: "\n").count > 2 { result.snapshot? += "\n\n" + text }
+            }
+            if let line = PickyDeviceControlAppWindows.othersLine(PickyDeviceControlAppWindows.others(of: siblings, besides: located.windowID)) {
+                result.snapshot? += "\n\n" + line
+            }
+        }
         if step.frames == true, let frame = windowFrame(of: tracked) { seenWindowSizes[located.windowID] = frame.size }
         if let first = tracked.elements.first(where: { $0.role == .window }) ?? tracked.elements.first {
             run.snapshotRefs.append(PickyDeviceControlSnapshotRenderer.ref(windowID: located.windowID, snapshotID: tracked.snapshotID, row: first.row))
@@ -665,21 +684,33 @@ final class PickyDeviceControlExecutor {
             }
         case .selector(let selector):
             try checkNotBlocked(selector.app, run: run)
-            let located = try await locate(app: selector.app, window: selector.window, run: run)
+            let (located, siblings) = try await locateWithSiblings(app: selector.app, window: selector.window, run: run)
             let tracked = try await readWindow(located, run: run, settle: false)
-            switch PickyDeviceControlSelectorResolver.resolve(selector, in: tracked.elements) {
-            case .match(let element): return .found(tracked, element)
-            case .none:
-                guard includesText, !tracked.textRows.isEmpty else { return .missing(tracked) }
-                switch PickyDeviceControlSelectorResolver.resolve(selector, in: tracked.textRows) {
-                case .match(let element): return .found(tracked, element)
-                case .none: return .missing(tracked)
-                case .ambiguous(let candidates): return .ambiguous(tracked, candidates)
-                case .indexOutOfRange(let matches): return .indexOutOfRange(tracked, matches: matches)
+            // Without a window, a popup, menu, or alert the app shows in front is looked in first: it is what covers the window.
+            if selector.window == nil {
+                for popup in await readAuxiliary(siblings, main: tracked, run: run) {
+                    let outcome = resolveSelector(selector, in: popup.window, includesText: includesText)
+                    if case .missing = outcome { continue }
+                    return outcome
                 }
+            }
+            return resolveSelector(selector, in: tracked, includesText: includesText)
+        }
+    }
+
+    private func resolveSelector(_ selector: PickyDeviceControlSelector, in tracked: TrackedWindow, includesText: Bool) -> Lookup {
+        switch PickyDeviceControlSelectorResolver.resolve(selector, in: tracked.elements) {
+        case .match(let element): return .found(tracked, element)
+        case .none:
+            guard includesText, !tracked.textRows.isEmpty else { return .missing(tracked) }
+            switch PickyDeviceControlSelectorResolver.resolve(selector, in: tracked.textRows) {
+            case .match(let element): return .found(tracked, element)
+            case .none: return .missing(tracked)
             case .ambiguous(let candidates): return .ambiguous(tracked, candidates)
             case .indexOutOfRange(let matches): return .indexOutOfRange(tracked, matches: matches)
             }
+        case .ambiguous(let candidates): return .ambiguous(tracked, candidates)
+        case .indexOutOfRange(let matches): return .indexOutOfRange(tracked, matches: matches)
         }
     }
 
@@ -723,12 +754,35 @@ final class PickyDeviceControlExecutor {
     }
 
     /// `frames` adds the window's size and each row's place in it, for a `pointer` step.
-    private func render(_ tracked: TrackedWindow, query: String?, max: Int?, frames: Bool = false) -> String {
+    private func render(_ tracked: TrackedWindow, query: String?, max: Int?, frames: Bool = false, kind: PickyDeviceControlAppWindows.Kind? = nil) -> String {
         PickyDeviceControlSnapshotRenderer.render(
             windowID: tracked.located.windowID, snapshotID: tracked.snapshotID, title: tracked.located.title,
             elements: tracked.elements, query: query, max: max, truncated: tracked.truncated, textRows: tracked.textRows,
-            framesIn: frames ? windowFrame(of: tracked) : nil
+            framesIn: frames ? windowFrame(of: tracked) : nil, kind: kind?.rawValue
         )
+    }
+
+    /// The app's popups, menus, and alerts in front of `main`, read; one that cannot be read, has no rows, or is a menu
+    /// the main tree already lists is left out.
+    private func readAuxiliary(_ siblings: [PickyCuaWindowInfo], main: TrackedWindow, run: Run) async -> [(window: TrackedWindow, kind: PickyDeviceControlAppWindows.Kind)] {
+        var read: [(window: TrackedWindow, kind: PickyDeviceControlAppWindows.Kind)] = []
+        for popup in PickyDeviceControlAppWindows.auxiliary(of: siblings, besides: main.located.windowID)
+        where !PickyDeviceControlAppWindows.isShownByMainTree(popup.window, mainElements: main.elements) {
+            let located = LocatedWindow(pid: popup.window.pid, windowID: popup.window.windowID, title: popup.window.title, bundleID: main.located.bundleID, frame: popup.window.bounds)
+            guard let tracked = try? await readWindow(located, run: run, settle: false), tracked.elements.contains(where: { $0.role != .window }) else { continue }
+            read.append((tracked, popup.kind))
+        }
+        return read
+    }
+
+    /// The ids of the app's popups, menus, and alerts now (the one acted in included), to tell whether an input opened or closed one.
+    private func auxiliaryIDs(of located: LocatedWindow, run: Run) async -> Set<Int>? {
+        guard let siblings = try? await windowCandidates(located.bundleID, run: run) else { return nil }
+        return Self.popupIDs(siblings)
+    }
+
+    private static func popupIDs(_ siblings: [PickyCuaWindowInfo]) -> Set<Int> {
+        Set(PickyDeviceControlAppWindows.auxiliary(of: siblings, besides: -1).map(\.window.windowID))
     }
 
     /// The window's frame in global points: its accessibility frame, else the one the window list gave.
@@ -740,17 +794,26 @@ final class PickyDeviceControlExecutor {
 
     /// `windowID` names one exact window of the app (the engine's own answer), skipping the title filter.
     private func locate(app bundleID: String, window filter: String?, run: Run, windowID exactID: Int? = nil) async throws -> LocatedWindow {
+        try await locateWithSiblings(app: bundleID, window: filter, run: run, windowID: exactID).window
+    }
+
+    /// The window a step names, and every window of the app as listed then.
+    private func locateWithSiblings(
+        app bundleID: String, window filter: String?, run: Run, windowID exactID: Int? = nil
+    ) async throws -> (window: LocatedWindow, siblings: [PickyCuaWindowInfo]) {
         try checkNotBlocked(bundleID, run: run)
         if PickyDeviceControlSafetyPolicy.browserBundleIDs.contains(bundleID) { throw StepStop.refused(.correctRequest, Self.browserDetail(bundleID)) }
         let candidates = try await windowCandidates(bundleID, run: run)
+        let window: PickyCuaWindowInfo
         if let exactID {
-            guard let window = candidates.first(where: { $0.windowID == exactID }) else {
+            guard let found = candidates.first(where: { $0.windowID == exactID }) else {
                 throw StepStop.refused(.observeBeforeRetry, "Window \(exactID) of \(displayName(forBundleID: bundleID)) is gone.")
             }
-            return LocatedWindow(pid: window.pid, windowID: window.windowID, title: window.title, bundleID: bundleID, frame: window.bounds)
+            window = found
+        } else {
+            window = try pickWindow(candidates, matching: filter, bundleID: bundleID)
         }
-        let window = try pickWindow(candidates, matching: filter, bundleID: bundleID)
-        return LocatedWindow(pid: window.pid, windowID: window.windowID, title: window.title, bundleID: bundleID, frame: window.bounds)
+        return (LocatedWindow(pid: window.pid, windowID: window.windowID, title: window.title, bundleID: bundleID, frame: window.bounds), candidates)
     }
 
     /// Every window of the app's running processes: the engine's and macOS's together, since the engine may list one
@@ -817,7 +880,7 @@ final class PickyDeviceControlExecutor {
         if result.isError {
             let code = result.code ?? ""
             if code == "window_id_not_found" { receipts.forget(windowID: located.windowID); windows[located.windowID] = nil }
-            throw StepStop.refused(.observeBeforeRetry, code == "window_id_not_found" ? "The window is gone." : result.message)
+            throw StepStop.refused(.observeBeforeRetry, code == "window_id_not_found" ? "The window is gone." : PickyDeviceControlEngineWording.detail(result.message, code: code))
         }
         guard var state = PickyCuaEngineParsing.windowState(from: result) else {
             throw StepStop.refused(.observeBeforeRetry, "The engine returned a window state this build cannot read: \(String(result.text.prefix(160)))")
@@ -849,10 +912,13 @@ final class PickyDeviceControlExecutor {
     // MARK: - Front app
 
     /// An input is about to go to this window: it carries the operated-window mark (design 8.11), and the user's
-    /// front app is remembered so Picky's step does not leave the target in front.
-    private func beginInput(_ run: Run, op: PickyDeviceControlOp, located: LocatedWindow) {
+    /// front app is remembered so Picky's step does not leave the target in front. Reading the app's popups waits on
+    /// the engine, so a cancel or the user taking over meanwhile is checked again before anything is sent.
+    private func beginInput(_ run: Run, op: PickyDeviceControlOp, located: LocatedWindow) async throws {
         presenter.operating(windowID: located.windowID, caller: run.request.caller)
         recordFront(run, op: op, located: located)
+        run.popupsBeforeInput = await auxiliaryIDs(of: located, run: run)
+        if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
     }
 
     /// Remembers the user's front app right before an accessibility input is sent, so Picky's own step does not
@@ -920,7 +986,7 @@ final class PickyDeviceControlExecutor {
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         try await approachMascot(element: element.frame, window: tracked, run: run)
 
-        beginInput(run, op: step.op, located: tracked.located)
+        try await beginInput(run, op: step.op, located: tracked.located)
         let outcome = try await dispatching(step, windowID: tracked.located.windowID) { try await perform(step, tracked: tracked, element: element, run: run) }
         return try await finishInput(step, index: index, tracked: tracked, element: element, outcome: outcome, run: run)
     }
@@ -1015,6 +1081,12 @@ final class PickyDeviceControlExecutor {
         outcome: ActionOutcome, run: Run
     ) async throws -> PickyDeviceControlStepResult {
         var result = base(step, index)
+        var outcome = outcome
+        if let engineResult = outcome.result, engineResult.isError, PickyDeviceControlEngineWording.isAppBusyAnswer(engineResult.message) {
+            // The press reached the app, which is busy with what it opened (a menu tracking the mouse, a modal alert).
+            outcome.result = PickyCuaToolResult(isError: false, text: "", structured: ["effect": .string("unverifiable")])
+            outcome.note = "The app did not answer in time, as it does while a menu or an alert it opened is up."
+        }
         if let engineResult = outcome.result, engineResult.isError {
             let next = PickyDeviceControlGrading.next(forEngineCode: engineResult.code)
             let stale = engineResult.code == "stale_element_token"
@@ -1022,12 +1094,18 @@ final class PickyDeviceControlExecutor {
             result.evidence = .requestRefused
             result.retrySafe = true
             result.next = stale ? .observeBeforeRetry : next
-            result.detail = engineResult.message
+            result.detail = PickyDeviceControlEngineWording.detail(engineResult.message, code: engineResult.code, appName: displayName(forBundleID: tracked.located.bundleID))
             if step.op == .click, PickyDeviceControlGrading.isUnsupportedAction(code: engineResult.code, message: engineResult.message) {
                 result.next = .correctRequest
                 result.detail = PickyDeviceControlGrading.unsupportedActionDetail(action: step.action ?? .press)
             }
             result.snapshot = render(tracked, query: nil, max: nil)
+            // The window that holds the keyboard is shown, so it can be answered without another look.
+            if let focused = PickyDeviceControlEngineWording.focusedWindowID(in: engineResult.message), focused != tracked.located.windowID,
+               let window = try? await locate(app: tracked.located.bundleID, window: nil, run: run, windowID: focused),
+               let state = try? await readWindow(window, run: run, settle: false) {
+                result.snapshot = render(state, query: nil, max: nil)
+            }
             return result
         }
         result.dispatched = true
@@ -1061,9 +1139,24 @@ final class PickyDeviceControlExecutor {
                 if diff != .unchanged || readStarted >= watchEnds { break }
             }
         }
-        let note = outcome.note
+        var note = outcome.note
+        // A popup, menu, or alert is a window of its own: opening or closing one changes nothing in this window's tree.
+        var opened: String?
+        if let before = run.popupsBeforeInput, let siblings = try? await windowCandidates(tracked.located.bundleID, run: run) {
+            let main = after ?? tracked
+            let nowShown = Self.popupIDs(siblings)
+            let popups = await readAuxiliary(siblings.filter { !before.contains($0.windowID) }, main: main, run: run)
+            if !popups.isEmpty {
+                if diff != .changed { diff = .changed }
+                note = [note, "It opened " + popups.map { "\($0.kind.rawValue) window \($0.window.located.windowID)" }.joined(separator: ", ") + ", shown below."].compactMap { $0 }.joined(separator: " ")
+                opened = popups.map { render($0.window, query: nil, max: nil, kind: $0.kind) }.joined(separator: "\n\n")
+            } else if diff != .changed, !before.subtracting(nowShown).isEmpty {
+                diff = .changed
+                note = [note, "A popup or menu of the app closed."].compactMap { $0 }.joined(separator: " ")
+            }
+        }
 
-        run.lastInput = LastInput(index: index, located: tracked.located, after: after)
+        run.lastInput = LastInput(index: index, located: tracked.located, after: after, opened: opened)
 
         var verified = false
         if let after, let counterpart = counterpart(of: element, in: after.elements) {
@@ -1080,7 +1173,7 @@ final class PickyDeviceControlExecutor {
         result.next = grade.next
         result.detail = [note, PickyDeviceControlGrading.detail(for: grade.effect, op: step.op)].compactMap { $0 }.joined(separator: " ")
         if result.detail?.isEmpty == true { result.detail = nil }
-        if !result.allowsContinuing, let after { result.snapshot = render(after, query: nil, max: nil) }
+        if !result.allowsContinuing, let after { result.snapshot = [render(after, query: nil, max: nil), opened].compactMap { $0 }.joined(separator: "\n\n") }
         return result
     }
 
@@ -1109,7 +1202,7 @@ final class PickyDeviceControlExecutor {
             tool = "hotkey"
             args["keys"] = .array((combo.modifiers + [key]).map(JSONValue.string))
         }
-        beginInput(run, op: step.op, located: located)
+        try await beginInput(run, op: step.op, located: located)
         let result = try await dispatching(step, windowID: located.windowID) { try await call(tool, args, run: run) }
         return try await finishInput(step, index: index, tracked: tracked, element: PickyDeviceControlElement(row: -1, role: .window), outcome: ActionOutcome(result: result), run: run)
     }
@@ -1120,7 +1213,7 @@ final class PickyDeviceControlExecutor {
         var tracked = try await readWindow(located, run: run, settle: false)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         try await approachMascot(element: nil, window: tracked, run: run)
-        beginInput(run, op: step.op, located: located)
+        try await beginInput(run, op: step.op, located: located)
         var result = try await invokeMenu(step, path: path, located: located, run: run)
         // An app's menu belongs to its key window. The engine names that window when it refuses ours;
         // nothing was sent, so asking again with the window it names is safe. Once only.
@@ -1168,12 +1261,84 @@ final class PickyDeviceControlExecutor {
         return out
     }
 
+    // MARK: - Choosing files
+
+    /// Chooses files in the app's Open panel and presses Open (design 8.13). A sandboxed app's panel takes neither keys nor
+    /// clicks sent to the app, so the panel is walked through accessibility instead: a sidebar place, folders, files.
+    private func executeChooseFile(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        guard let app = step.app, let files = step.files, !files.isEmpty else { throw StepStop.refused(.correctRequest, "choose_file needs an app and files.") }
+        if let refusal = PickyDeviceControlSafetyPolicy.uploadRefusal(files) { throw StepStop.refused(.blockedTarget, refusal) }
+        let paths = files.map { ($0 as NSString).standardizingPath }
+        guard Set(paths.map { ($0 as NSString).deletingLastPathComponent }).count == 1 else {
+            throw StepStop.refused(.correctRequest, "choose_file takes files from one folder. Use one step per folder.")
+        }
+        let (located, siblings) = try await locateWithSiblings(app: app, window: step.window, run: run)
+        let tracked = try await readWindow(located, run: run, settle: false)
+        if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
+        // A named window narrows the walk to a panel on it; without its position no panel can be told to be on it.
+        let namedFrame = step.window == nil ? nil : windowFrame(of: tracked)
+        if step.window != nil, namedFrame == nil {
+            throw StepStop.refused(.observeBeforeRetry, "Picky could not read where window \(located.windowID) is, so it cannot tell which Open panel is on it. Nothing was chosen; snapshot the app and try again.")
+        }
+        try await approachMascot(element: nil, window: tracked, run: run)
+        try await beginInput(run, op: step.op, located: located)
+        let panelWait = TimeInterval(step.timeoutMs ?? configuration.defaultTargetTimeoutMs) / 1000
+        // The walk runs off the main actor for seconds and sends several inputs; the user taking over the target meanwhile
+        // (seen here, on the main actor) stops it before its next one, as a cancel does.
+        let stopFlag = openPanelCancel
+        let watcher = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                if self.cancelRequested || self.intervention.interruption != nil { stopFlag.raise(); return }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        defer { watcher.cancel() }
+        let outcome = await chooseInOpenPanel(.init(
+            pids: Array(Set(siblings.map(\.pid))), window: namedFrame, files: paths, panelWait: panelWait,
+            budget: max(1, run.deadline - now()), cancel: openPanelCancel
+        ))
+        let shownApp = displayName(forBundleID: app)
+        let names = paths.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+        switch outcome {
+        case .chosen:
+            let confirmed = PickyCuaToolResult(isError: false, text: "", structured: ["effect": .string("confirmed")])
+            return try await finishInput(
+                step, index: index, tracked: tracked, element: PickyDeviceControlElement(row: -1, role: .window),
+                outcome: ActionOutcome(result: confirmed, note: "Chose \(names) and pressed Open."), run: run
+            )
+        case .cancelled:
+            throw interruptionStop(run) ?? StepStop.refused(.cancelled, "The run was cancelled.")
+        case .noPanel:
+            let place = step.window == nil ? shownApp : "\(shownApp) on window \(located.windowID)"
+            throw StepStop.refused(.observeBeforeRetry, "No Open panel is open in \(place). Open it first with the app's own control (an attach button and its File item, or File > Open…), then choose_file.", snapshot: render(tracked, query: nil, max: nil))
+        case .severalPanels:
+            throw StepStop.refused(.correctRequest, "More than one Open panel is open in \(shownApp). Name the window whose panel to use with window (its id from a snapshot).")
+        case .noStartingPlace:
+            throw StepStop.refused(.correctRequest, "The Open panel's sidebar shows no place that holds \(names): it starts from the startup disk, the home folder, Desktop, Documents, Downloads, or Applications.")
+        case .missing(let name, let folder):
+            throw StepStop.refused(.observeBeforeRetry, "The Open panel does not list \"\(name)\" in \(folder): it is hidden or not there. The panel is still open.")
+        case .stillLoading(let folder):
+            throw StepStop.refused(.observeBeforeRetry, "The Open panel had not listed anything in \(folder) yet (still loading, or empty). Nothing was opened and the panel is still open: run choose_file again.")
+        case .ambiguous(let name, let folder):
+            throw StepStop.refused(.needsTakeover, "More than one item in \(folder) shows as \"\(name)\" in the Open panel (Finder hides some extensions), so Picky chose none. Ask the user to choose it in the panel, which is still open.")
+        case .selectionNotApplied:
+            throw StepStop.refused(.observeBeforeRetry, "The Open panel did not take the selection, so Picky did not press Open. The panel is still open: run choose_file again, or ask the user to choose the file.")
+        case .notAccepted:
+            throw StepStop.refused(.correctRequest, "\(shownApp) does not take \(names) here: the Open panel greys it out or keeps Open disabled. The panel is still open.")
+        case .unsupportedView:
+            throw StepStop.refused(.observeBeforeRetry, "The Open panel shows files in a view Picky cannot walk, and it could not be switched to columns. The panel is still open.")
+        case .stillOpen:
+            throw StepStop(effect: .partial, evidence: .deliveryAccepted, retrySafe: false, next: .observeBeforeRetry, detail: "\(names) was chosen and Open pressed, but the panel is still open.", dispatched: true)
+        }
+    }
+
     private func refused(_ out: PickyDeviceControlStepResult, by result: PickyCuaToolResult) -> PickyDeviceControlStepResult {
         var out = out
         out.effect = .refused
         out.evidence = .requestRefused
         out.next = PickyDeviceControlGrading.next(forEngineCode: result.code)
-        out.detail = result.message
+        out.detail = PickyDeviceControlEngineWording.detail(result.message, code: result.code)
         return out
     }
 
@@ -1217,7 +1382,7 @@ final class PickyDeviceControlExecutor {
             "direction": .string(direction.rawValue), "amount": .number(Double(amount)),
         ]
         if let element { args["element_token"] = token(tracked, element) } else { args["by"] = .string("page") }
-        beginInput(run, op: step.op, located: tracked.located)
+        try await beginInput(run, op: step.op, located: tracked.located)
         let outcome = ActionOutcome(result: try await dispatching(step, windowID: tracked.located.windowID) { try await call("scroll", args, run: run) })
         return try await finishInput(step, index: index, tracked: tracked, element: element ?? PickyDeviceControlElement(row: -1, role: .window), outcome: outcome, run: run)
     }
@@ -1228,6 +1393,8 @@ final class PickyDeviceControlExecutor {
     /// control that ignores an accessibility press). Same gates as every input. The engine sends it to the window in the
     /// background through a picture it takes right before, so the user's pointer never moves.
     private func executePointer(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        // The engine moves a pointer only on its own overlay, which Picky turns off: refused before anything is read.
+        if step.gesture == .hover { throw StepStop.refused(.correctRequest, PickyDeviceControlEngineWording.hoverUnavailable) }
         let tracked: TrackedWindow
         var element: PickyDeviceControlElement?
         if let target = step.target {
@@ -1265,21 +1432,14 @@ final class PickyDeviceControlExecutor {
         }
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         let gesture = step.gesture ?? .click
-        let windowArgs: [String: JSONValue] = ["pid": .number(Double(tracked.located.pid)), "window_id": .number(Double(tracked.located.windowID))]
-        var args: [String: JSONValue] = windowArgs.merging(["x": .number(pixel.x), "y": .number(pixel.y)]) { $1 }
-        let tool: String
-        switch gesture {
-        case .hover:
-            tool = "move_cursor"
-            args = ["target": .object(windowArgs.merging(["kind": .string("window")]) { $1 }), "x": .number(pixel.x), "y": .number(pixel.y)]
-        case .click, .doubleClick, .rightClick:
-            tool = "click"
-            if let captureID = capture.captureID { args["capture_id"] = .string(captureID) }
-            if gesture == .doubleClick { args["count"] = .number(2) }
-            if gesture == .rightClick { args["button"] = .string("right") }
-        }
-        beginInput(run, op: step.op, located: tracked.located)
-        let result = try await dispatching(step, windowID: tracked.located.windowID) { try await call(tool, args, run: run) }
+        var args: [String: JSONValue] = [
+            "pid": .number(Double(tracked.located.pid)), "window_id": .number(Double(tracked.located.windowID)), "x": .number(pixel.x), "y": .number(pixel.y),
+        ]
+        if let captureID = capture.captureID { args["capture_id"] = .string(captureID) }
+        if gesture == .doubleClick { args["count"] = .number(2) }
+        if gesture == .rightClick { args["button"] = .string("right") }
+        try await beginInput(run, op: step.op, located: tracked.located)
+        let result = try await dispatching(step, windowID: tracked.located.windowID) { try await call("click", args, run: run) }
         let note = "\(Self.pointerVerb(gesture)) at \(Int(point.x)),\(Int(point.y)) in window \(tracked.located.windowID)."
         return try await finishInput(
             step, index: index, tracked: tracked, element: element ?? PickyDeviceControlElement(row: -1, role: .window),
@@ -1295,7 +1455,7 @@ final class PickyDeviceControlExecutor {
         case .click: "Clicked"
         case .doubleClick: "Double-clicked"
         case .rightClick: "Right-clicked"
-        case .hover: "Hovered"
+        case .hover: "Hovered" // Refused before this point.
         }
     }
 
@@ -1327,7 +1487,7 @@ final class PickyDeviceControlExecutor {
         if let dimension = PickyDeviceControlPointer.imageDimension(for: size) { args["max_image_dimension"] = .number(Double(dimension)) }
         let result = try await call("get_window_state", args, run: run)
         if result.isError {
-            throw StepStop.refused(PickyDeviceControlGrading.next(forEngineCode: result.code), result.message)
+            throw StepStop.refused(PickyDeviceControlGrading.next(forEngineCode: result.code), PickyDeviceControlEngineWording.detail(result.message, code: result.code))
         }
         guard let capture = PickyDeviceControlPointer.capture(from: result) else { throw StepStop.refused(.needsPermission, Self.noCaptureDetail) }
         return capture

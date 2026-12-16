@@ -345,6 +345,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "Whether this Mac's app presses Allow or Cancel in Chrome's remote debugging dialog while picky chrome connects; only the Mac app's accessibility code can see that dialog.",
   }],
+  ["settings:deviceControlActionSpeed", {
+    owner: "mac-app",
+    reason: "How long the Mac app's device control executor waits for the mascot on screen before it sends an input; only the Mac app's presenter reads it.",
+  }],
   ["settings:ttsSkipWhileMuted", {
     owner: "mac-app",
     reason: "Skips desktop speech synthesis while this Mac's audio output is muted; only the Mac app's speech playback reads it, and remote clients never trigger desktop voice.",

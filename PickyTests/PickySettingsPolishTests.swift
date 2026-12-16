@@ -174,6 +174,22 @@ struct PickySettingsPolishTests {
         #expect(newer.disabledBuiltinTools == settings.disabledBuiltinTools)
     }
 
+    @Test func theActionSpeedReachesTheExecutorAndAnOlderOrNewerFileGetsBalanced() throws {
+        var settings = PickySettings.defaults()
+        #expect(PickyDeviceControlUserSettings(settings).actionSpeed == .balanced)
+        settings.deviceControlActionSpeed = .fast
+        let reloaded = try JSONDecoder().decode(PickySettings.self, from: JSONEncoder().encode(settings))
+        #expect(PickyDeviceControlUserSettings(reloaded).actionSpeed == .fast)
+
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any])
+        object["deviceControlActionSpeed"] = "instant"
+        let newer = try JSONDecoder().decode(PickySettings.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(newer.deviceControlActionSpeed == .balanced)
+        object["deviceControlActionSpeed"] = nil
+        let older = try JSONDecoder().decode(PickySettings.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(older.deviceControlActionSpeed == .balanced)
+    }
+
     @Test func settingsNoLongerPersistPerPickleRuntimeAndIgnoreLegacyField() throws {
         let defaults = PickySettings.defaults()
         let encoded = try JSONEncoder().encode(defaults)

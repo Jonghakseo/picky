@@ -20,7 +20,14 @@ final class PickyDeviceControlExecutor {
     struct Configuration {
         var pickyBundleID: String? = Bundle.main.bundleIdentifier
         var defaultTargetTimeoutMs = 5000
-        var pollInterval: Duration = .milliseconds(300)
+        /// The pause between two reads while a target is not there yet. Each poll is a whole window read, which took
+        /// 15 to 150 ms in Telegram and Zed and up to 1 s in KakaoTalk (2026-12-16), so a longer pause mostly adds lag.
+        var pollInterval: Duration = .milliseconds(150)
+        /// After an input whose first re-read shows no change, the window is watched this long before the step is
+        /// called a no-op: apps can apply an action a moment after it is delivered.
+        var noChangeWatch: TimeInterval = 0.35
+        /// How often the window is read again while it is watched, when a read is quick enough to fit in.
+        var noChangeRecheck: TimeInterval = 0.1
         var callTimeout: TimeInterval = 30
         /// Where `screenshot` steps save window pictures, and pointer steps keep theirs for a moment.
         var screenshotDirectory: URL = PickyDeviceControlPointer.defaultScreenshotDirectory
@@ -875,9 +882,9 @@ final class PickyDeviceControlExecutor {
 
     // MARK: - Input
 
-    /// The mascot goes to the element (or, for `key` and `menu`, to the window) and presses it; the caller
-    /// dispatches right after. A cancel or the user taking over during the flight ends the step before anything
-    /// is sent.
+    /// The ring marks the element and the mascot sets off for it (or, for `key` and `menu`, for the window); the
+    /// caller dispatches when the presenter says so, which may be before the mascot lands (the action speed). A cancel
+    /// or the user taking over before then ends the step before anything is sent.
     private func approachMascot(element: CGRect?, window tracked: TrackedWindow, run: Run) async throws {
         let target = PickyDeviceControlMascotTarget(element: element, window: windowFrame(of: tracked), windowID: tracked.located.windowID)
         let flightStarted = now()
@@ -1033,14 +1040,25 @@ final class PickyDeviceControlExecutor {
             )
         }
         func reread() async -> TrackedWindow? { try? await readWindow(tracked.located, run: run, settle: false) }
+        var readStarted = now()
         var after = await reread()
         var diff: PickyDeviceControlGrading.Diff = after.map(compare) ?? .unavailable
         if diff == .unchanged {
-            // Apps can apply an action a moment after it is delivered; read once more before calling it a no-op.
-            try? await sleep(.milliseconds(350))
-            if let again = await reread() {
+            // Apps can apply an action a moment after it is delivered. The window is read again until it shows a
+            // change, and a no-op is called only from a read that began after the whole watch, as with the single
+            // late read this replaced. A read too slow to finish inside the watch is not started early.
+            let watchEnds = now() + configuration.noChangeWatch
+            var readTime = max(0, now() - readStarted)
+            for _ in 0..<8 {
+                let left = watchEnds - now()
+                let pause = left > configuration.noChangeRecheck + readTime ? configuration.noChangeRecheck : max(0, left)
+                if pause > 0 { try? await sleep(.milliseconds(Int((pause * 1000).rounded(.up)))) }
+                readStarted = now()
+                guard let again = await reread() else { break }
+                readTime = max(0, now() - readStarted)
                 after = again
                 diff = compare(again)
+                if diff != .unchanged || readStarted >= watchEnds { break }
             }
         }
         let note = outcome.note

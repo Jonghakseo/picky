@@ -5,7 +5,7 @@ import type { PickyGithubActivityReference } from "../../protocol-github-activit
 import { GithubConnectorError } from "./connector-service.js";
 import type { GithubFollowStore, FollowedPrRecord } from "./follow-store.js";
 import { newFollowedRecord } from "./follow-store.js";
-import { pullRequestHints } from "./pr-creation-hints.js";
+import { prChangeHints, pullRequestHints } from "./pr-creation-hints.js";
 import {
   afterAutoHandOff,
   afterOpenedOnGitHub,
@@ -171,6 +171,8 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 const BATCH_SLACK_MS = 30_000;
 /** A card reveal can advance a stale summary, never start a new polling cadence. */
 const BADGE_FRESH_MS = 30_000;
+/** Let GitHub publish the change and combine commands in the same burst. */
+const COMMAND_SETTLE_MS = 1_500;
 /** Looking at the branches of the shown Pickles: how often. */
 const LINK_INTERVAL_MS = 2 * 60_000;
 /** A branch with no pull request is not asked about again for this long. */
@@ -217,6 +219,7 @@ export class GithubFollowService {
   private readonly statuses = new Map<string, CachedStatus>();
   private readonly dueAtMs = new Map<string, number>();
   private readonly popovers = new Map<string, number>();
+  private readonly commandDue = new Map<string, number>();
   private readonly linkChecks = new Map<string, LinkCheck>();
   /**
    * The branch each folder was on, for the link pass that is running. Pickles in one folder are on one branch, and asking costs
@@ -577,6 +580,22 @@ export class GithubFollowService {
   /** A projection frame the Host relayed to a client: a Pickle that just opened a pull request gets its badge and chip on the next pass. */
   projectionSeen(sessionId: string, frame: Record<string, unknown>): void {
     this.pullRequestHinted(sessionId, pullRequestHints(frame));
+    const changes = prChangeHints(frame);
+    if (!changes.length || !this.isTracked(sessionId) || !this.watching()) return;
+    const fresh = this.rememberHints(sessionId, changes.map((change) => change.key));
+    if (!fresh.size || !this.active() || this.deps.queue.throttle().mode !== "normal") return;
+    const now = this.now();
+    let scheduled = false;
+    for (const record of this.deps.store.listFollowed()) {
+      if (record.sessionId !== sessionId || (record.state !== "open" && (record.followUntilMs ?? 0) <= now)) continue;
+      const key = prKey(record);
+      if (this.unreadable.has(key) || this.statuses.get(key)?.retryPending) continue;
+      if (!changes.some((hint) => fresh.has(hint.key) && (hint.reopen ? record.state === "closed" : record.state === "open")
+        && (!hint.repo || hint.repo.toLowerCase() === record.repo.toLowerCase()) && (!hint.number || hint.number === record.number))) continue;
+      this.commandDue.set(key, now + COMMAND_SETTLE_MS);
+      scheduled = true;
+    }
+    if (scheduled) this.kick();
   }
 
   /**
@@ -590,18 +609,22 @@ export class GithubFollowService {
    */
   pullRequestHinted(sessionId: string, hints: readonly string[]): void {
     if (hints.length === 0 || !this.watching() || !this.isTracked(sessionId)) return;
+    if (!this.rememberHints(sessionId, hints).size) return;
+    const { lookedUpAtMs: _lookedUp, ...rest } = this.linkChecks.get(sessionId) ?? {};
+    this.linkChecks.set(sessionId, { ...rest, checkedAtMs: 0 });
+    this.kick();
+  }
+
+  private rememberHints(sessionId: string, hints: readonly string[]): Set<string> {
     const seen = this.hintsSeen.get(sessionId) ?? new Set<string>();
-    const fresh = hints.filter((hint) => !seen.has(hint));
-    if (fresh.length === 0) return;
+    const fresh = new Set(hints.filter((hint) => !seen.has(hint)));
     for (const hint of fresh) seen.add(hint);
     for (const hint of seen) {
       if (seen.size <= MAX_HINTS_PER_SESSION) break;
       seen.delete(hint);
     }
     this.hintsSeen.set(sessionId, seen);
-    const { lookedUpAtMs: _lookedUp, ...rest } = this.linkChecks.get(sessionId) ?? {};
-    this.linkChecks.set(sessionId, { ...rest, checkedAtMs: 0 });
-    this.kick();
+    return fresh;
   }
 
   /** A branch change makes the old branch's open PR no longer this Pickle's. A merged or closed one keeps its 14 days. */
@@ -609,6 +632,8 @@ export class GithubFollowService {
     if (branch === undefined) return;
     for (const row of this.deps.store.listFollowed()) {
       if (row.sessionId !== sessionId || row.origin !== "auto" || row.state !== "open" || row.branch === undefined || row.branch === branch) continue;
+      // `gh pr merge` can switch branches before this pass. Read the old PR once before dropping it.
+      if (this.commandDue.has(prKey(row))) continue;
       this.deps.store.removeFollowed(row);
       this.forgetPullRequest(row);
       this.dirty.add(sessionId);
@@ -629,6 +654,7 @@ export class GithubFollowService {
   private forgetPullRequest(ref: PrRef): void {
     const key = prKey(ref);
     this.statuses.delete(key);
+    this.commandDue.delete(key);
     this.dueAtMs.delete(key);
     this.popovers.delete(key);
     this.handOffRetryAtMs.delete(key);
@@ -747,11 +773,29 @@ export class GithubFollowService {
     return cadence.fullBatchMs;
   }
 
+  // A read already in flight when the command finishes must not overwrite its follow-up.
+  // Keep the deadline separate, and fold any other automatic read into the same request.
+  private settleCommands(nowMs: number): void {
+    if (!this.commandDue.size) return;
+    const normal = this.deps.queue.throttle().mode === "normal";
+    for (const [key, at] of this.commandDue) {
+      if (!normal || this.statuses.get(key)?.retryPending || this.unreadable.has(key)) {
+        this.commandDue.delete(key);
+      } else if (at <= nowMs) {
+        this.commandDue.delete(key);
+        this.dueAtMs.set(key, 0);
+      } else {
+        this.wakeAt(at);
+      }
+    }
+  }
+
   private async readPass(cadence: WatchCadence): Promise<void> {
     const nowMs = this.now();
+    this.settleCommands(nowMs);
     const records = this.deps.store
       .listFollowed()
-      .filter((record) => (record.state === "open" || (record.followUntilMs ?? 0) > nowMs) && !this.unreadable.has(prKey(record)));
+      .filter((record) => (record.state === "open" || (record.followUntilMs ?? 0) > nowMs) && !this.unreadable.has(prKey(record)) && !this.commandDue.has(prKey(record)));
     const due = records.filter((record) => (this.dueAtMs.get(prKey(record)) ?? 0) <= nowMs);
     if (due.length > 0) {
       const slack = records.filter((record) => !due.includes(record) && !this.statuses.get(prKey(record))?.retryPending && (this.dueAtMs.get(prKey(record)) ?? 0) <= nowMs + BATCH_SLACK_MS);

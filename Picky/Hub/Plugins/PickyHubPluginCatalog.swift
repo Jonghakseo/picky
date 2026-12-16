@@ -129,6 +129,8 @@ struct PickyHubPluginItem: Identifiable, Equatable {
     let hasUpdate: Bool
     let isBusy: Bool
     var bundledStatus: PickyBundledPluginStatus?
+    var modifiedSkill: PickySkillInstaller.Revision?
+    var allowsBulkUpdate: Bool { hasUpdate && modifiedSkill == nil }
     /// Other installed copies of this plugin's tools or skills (curated packages only).
     var conflicts: [PickyPackageConflict] = []
     /// Registry version an available update moves to (curated packages only, when known).
@@ -203,6 +205,9 @@ struct PickyHubPluginItem: Identifiable, Equatable {
         }
     }
     var statusExplanation: String? {
+        if let modifiedSkill {
+            return L10n.t(modifiedSkill.fingerprint == nil ? "hub.skills.unverified" : "hub.skills.reviewAtTop")
+        }
         if !blockingConflicts.isEmpty {
             // Owners are paths, not translatable text; one line per other copy.
             let owners = Array(Set(blockingConflicts.map(\.ownerPath))).sorted().joined(separator: "\n")
@@ -256,7 +261,7 @@ struct PickyHubPluginItem: Identifiable, Equatable {
             && lhs.progressMessage == rhs.progressMessage
             && lhs.hasUpdate == rhs.hasUpdate
             && lhs.isBusy == rhs.isBusy
-            && lhs.bundledStatus == rhs.bundledStatus
+            && lhs.bundledStatus == rhs.bundledStatus && lhs.modifiedSkill == rhs.modifiedSkill
             && lhs.conflicts == rhs.conflicts
             && lhs.latestVersion == rhs.latestVersion
             && lhs.recommendation == rhs.recommendation
@@ -319,7 +324,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
         let successKey: String
         let progressMessage: String?
         let title: String
-        let retry: () -> Void
+        let retry: (() -> Void)?
     }
     /// Dashboard recommendation pool, in priority order. Plugins Picky already ships stay out of it.
     static let recommendedIDs = [
@@ -497,7 +502,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
                 installedVersion: nil, errorMessage: errorsByPluginID[row.name],
                 successMessage: successesByPluginID[row.name], progressMessage: nil,
                 hasUpdate: row.status == .outdated, isBusy: row.isBusy, bundledStatus: row.status,
-                summaryMainAgentName: copy.namesMainAgent
+                modifiedSkill: row.modifiedSkill, summaryMainAgentName: copy.namesMainAgent
                     ? mainAgentIdentity?.displayName ?? PickyMainAgentNamePolicy.defaultName : nil
             )
         }
@@ -643,7 +648,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
 
     func updateAll() {
         guard bulkUpdate == nil else { return }
-        let ids = items.filter { $0.hasUpdate && !$0.isBusy && pendingFeedbackByPluginID[$0.id] == nil }.map(\.id)
+        let ids = items.filter { $0.allowsBulkUpdate && !$0.isBusy && pendingFeedbackByPluginID[$0.id] == nil }.map(\.id)
         guard !ids.isEmpty else { return }
         bulkUpdate = BulkUpdate(queue: ids, total: ids.count)
         advanceBulkUpdate()
@@ -653,7 +658,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
         guard var bulk = bulkUpdate else { return }
         while !bulk.queue.isEmpty {
             let id = bulk.queue.removeFirst()
-            guard let item = item(id: id), item.hasUpdate else {
+            guard let item = item(id: id), item.allowsBulkUpdate else {
                 bulk.finished += 1
                 continue
             }
@@ -728,11 +733,12 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
             return
         }
         if let row = bundled?.rows.first(where: { $0.name == item.id }) {
-            guard self.item(id: item.id)?.hasUpdate == true else { return }
+            guard self.item(id: item.id)?.hasUpdate == true, row.modifiedSkill == item.modifiedSkill,
+                  row.modifiedSkill == nil || row.modifiedSkill?.fingerprint != nil else { return }
             beginMutation(
                 item, successKey: "hub.plugins.feedback.updated",
                 retry: { [weak self] in self?.update(item) },
-                start: { bundled?.install(row) ?? false }
+                start: { bundled?.install(row, replacing: item.modifiedSkill) ?? false }
             )
             return
         }
@@ -783,7 +789,8 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     ) {
         guard pendingFeedbackByPluginID[item.id] == nil else { return }
         pendingFeedbackByPluginID[item.id] = PendingFeedback(
-            successKey: successKey, progressMessage: progressMessage, title: item.title, retry: retry
+            successKey: successKey, progressMessage: progressMessage, title: item.title,
+            retry: item.modifiedSkill == nil ? retry : nil
         )
         errorsByPluginID[item.id] = nil
         guard start() else {
@@ -807,8 +814,13 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
         }
     }
 
+    var canRetryFeedback: Bool {
+        guard feedbackIsError, let feedbackPluginID else { return false }
+        return failedRetriesByPluginID[feedbackPluginID] != nil && item(id: feedbackPluginID)?.modifiedSkill == nil
+    }
+
     func retryFeedback() {
-        guard feedbackIsError, let feedbackPluginID else { return }
+        guard canRetryFeedback, let feedbackPluginID else { return }
         failedRetriesByPluginID[feedbackPluginID]?()
     }
 
@@ -837,7 +849,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
             lastError = message
             finishBulkStep(for: outcome.pluginID)
             guard let pending else { return }
-            failedRetriesByPluginID[outcome.pluginID] = pending.retry
+            failedRetriesByPluginID[outcome.pluginID] = item(id: outcome.pluginID)?.modifiedSkill == nil ? pending.retry : nil
             feedbackPluginID = outcome.pluginID
             feedback = L10n.t("hub.plugins.feedback.failed", pending.title, message)
             feedbackIsError = true

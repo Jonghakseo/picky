@@ -77,6 +77,7 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
         let kind: PickyBundledPluginKind
         var status: PickyBundledPluginStatus
         var isBusy: Bool
+        var modifiedSkill: PickySkillInstaller.Revision?
     }
 
     @Published private(set) var rows: [Row] = []
@@ -125,7 +126,7 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
             )
         }
         let skillRows = PickySkillInstaller.bundledSkills.map { name in
-            Row(
+            var row = Row(
                 id: Self.rowID(kind: .skill, name: name),
                 name: name,
                 kind: .skill,
@@ -134,6 +135,10 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
                 ),
                 isBusy: false
             )
+            if row.status == .outdated {
+                row.modifiedSkill = PickySkillInstaller.modifiedRevision(named: name, bundleResourceURL: bundleResourceURL, homeURL: homeURL)
+            }
+            return row
         }
         let featureRows = features.map { name in
             Row(id: Self.rowID(kind: .feature, name: name), name: name, kind: .feature, status: featureStatus(name), isBusy: false)
@@ -145,12 +150,26 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
         }
     }
 
+    func updateInstalledSkillsOnLaunch() {
+        guard let build = AppBundleConfiguration.buildLabel ?? AppBundleConfiguration.appVersionDisplay else { return }
+        let bundle = bundleResourceURL, home = homeURL
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let changed = PickySkillInstaller.updateInstalledSkills(build: build, bundleResourceURL: bundle, homeURL: home)
+            guard !changed.isEmpty else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.refresh()
+                self?.onPluginStateChanged?()
+                self?.onSubagentSkillsInstalled?()
+            }
+        }
+    }
+
     /// The owning surface flags its reload controller after a successful mutation.
     var onPluginStateChanged: (() -> Void)?
     /// Called on the main actor after `ensureSubagentSkills` put skills in the user's folder, so the installed list can show them.
     var onSubagentSkillsInstalled: (() -> Void)?
 
-    /// Subagents come with their skills: installs the ones this Mac lacks and updates Picky's outdated copies, off the main thread.
+    /// Installs missing subagent skills and updates only unmodified Picky copies off the main thread.
     /// A user's own folder of the same name is left alone, and a failure is logged rather than shown.
     func ensureSubagentSkills() {
         let bundleResourceURL = self.bundleResourceURL
@@ -186,8 +205,9 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
     }
 
     @discardableResult
-    func install(_ row: Row) -> Bool {
+    func install(_ row: Row, replacing revision: PickySkillInstaller.Revision? = nil) -> Bool {
         if row.kind == .feature { return setFeature(row, enabled: true) }
+        let updateOnly = row.status == .outdated
         guard let index = rows.firstIndex(where: { $0.id == row.id }), !rows[index].isBusy else { return false }
         rows[index].isBusy = true
         lastError = nil
@@ -202,7 +222,8 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
                 ).mapError { $0 as Error }
             case .skill:
                 result = PickySkillInstaller.install(
-                    named: row.name, bundleResourceURL: bundleResourceURL, homeURL: homeURL
+                    named: row.name, replacing: revision, updateOnly: updateOnly,
+                    bundleResourceURL: bundleResourceURL, homeURL: homeURL
                 ).mapError { $0 as Error }
             case .feature: return // handled above: a feature has no files
             }
@@ -251,7 +272,10 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
         }
         if let index = rows.firstIndex(where: { $0.id == rowID }) {
             rows[index].isBusy = false
-            rows[index].status = status(for: rows[index])
+            let row = rows[index]
+            rows[index].status = status(for: row)
+            rows[index].modifiedSkill = row.kind == .skill && rows[index].status == .outdated
+                ? PickySkillInstaller.modifiedRevision(named: row.name, bundleResourceURL: bundleResourceURL, homeURL: homeURL) : nil
         }
         mutationOutcome = .init(
             pluginID: rows.first(where: { $0.id == rowID })?.name ?? rowID,

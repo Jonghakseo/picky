@@ -214,6 +214,15 @@ private final class ElevenLabsTranscriptionSession: BuddyStreamingTranscriptionS
             deliverErrorIfNeeded(ElevenLabsTranscriptionProviderError.noAudioCaptured)
             return
         }
+        guard BuddyTranscriptionSilenceGuard.containsSpeechLevelAudio(audioData, sampleRate: targetSampleRate) else {
+            PickyLog.notice(
+                .latency,
+                prefix: "⏱️ Picky latency —",
+                message: "event=sttRequestSkipped provider=elevenlabs reason=noSpeechLevelAudio audioBytes=\(audioData.count)"
+            )
+            deliverFinalTranscriptIfNeeded("", onFinalTranscriptReady: onFinalTranscriptReady)
+            return
+        }
 
         let wavData = BuddyWAVFileBuilder.buildWAVData(
             fromPCM16MonoAudio: audioData,
@@ -244,7 +253,10 @@ private final class ElevenLabsTranscriptionSession: BuddyStreamingTranscriptionS
                     message: "event=sttRequestFinished provider=elevenlabs ms=\(requestMilliseconds) audioBytes=\(audioByteCount) chars=\(transcript.count)"
                 )
                 guard !Task.isCancelled else { return }
-                self.deliverFinalTranscriptIfNeeded(transcript, onFinalTranscriptReady: onFinalTranscriptReady)
+                self.deliverFinalTranscriptIfNeeded(
+                    BuddyTranscriptionSilenceGuard.removingSilenceHallucination(from: transcript, provider: "elevenlabs"),
+                    onFinalTranscriptReady: onFinalTranscriptReady
+                )
             } catch {
                 let requestMilliseconds = Int(Date().timeIntervalSince(requestStartedAt) * 1_000)
                 PickyLog.notice(

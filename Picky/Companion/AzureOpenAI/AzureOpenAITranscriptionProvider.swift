@@ -172,13 +172,13 @@ private final class AzureOpenAITranscriptionSession: BuddyStreamingTranscription
             deliverErrorIfNeeded(AzureOpenAIAudioProviderError.noAudioCaptured)
             return
         }
-        guard !BuddyPCM16AudioSignalDetector.isDigitallySilent(audioData) else {
+        guard BuddyTranscriptionSilenceGuard.containsSpeechLevelAudio(audioData, sampleRate: targetSampleRate) else {
             PickyLog.notice(
                 .latency,
                 prefix: "⏱️ Picky latency —",
-                message: "event=sttRequestSkipped provider=azure reason=digitalSilence audioBytes=\(audioData.count)"
+                message: "event=sttRequestSkipped provider=azure reason=noSpeechLevelAudio audioBytes=\(audioData.count)"
             )
-            deliverErrorIfNeeded(AzureOpenAIAudioProviderError.noSpeechDetected)
+            deliverFinalTranscriptIfNeeded("", onFinalTranscriptReady: onFinalTranscriptReady)
             return
         }
 
@@ -211,7 +211,10 @@ private final class AzureOpenAITranscriptionSession: BuddyStreamingTranscription
                     message: "event=sttRequestFinished provider=azure ms=\(requestMilliseconds) audioBytes=\(audioByteCount) chars=\(transcript.count)"
                 )
                 guard !Task.isCancelled else { return }
-                self.deliverFinalTranscriptIfNeeded(transcript, onFinalTranscriptReady: onFinalTranscriptReady)
+                self.deliverFinalTranscriptIfNeeded(
+                    BuddyTranscriptionSilenceGuard.removingSilenceHallucination(from: transcript, provider: "azure"),
+                    onFinalTranscriptReady: onFinalTranscriptReady
+                )
             } catch {
                 let requestMilliseconds = Int(Date().timeIntervalSince(requestStartedAt) * 1_000)
                 PickyLog.notice(

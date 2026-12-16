@@ -237,10 +237,7 @@ struct GroqTranscriptionSettingsTests {
             onFinalTranscriptReady: { _ in finished.continuation.finish() },
             onError: { _ in finished.continuation.finish() }
         )
-        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1_600))
-        buffer.frameLength = 1_600
-        session.appendAudioBuffer(buffer)
+        session.appendAudioBuffer(BuddyTranscriptionAudioTestSupport.toneBuffer(frames: 1_600))
         session.requestFinalTranscript()
         for await _ in finished.stream {}
         return GroqStubURLProtocol.lastBodyText

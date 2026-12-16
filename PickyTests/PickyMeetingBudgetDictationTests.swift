@@ -21,7 +21,7 @@ struct PickyMeetingBudgetDictationTests {
         return PickyGroqAudioBudget(fileURL: file, limits: .init(totalPerHour: 100))
     }
 
-    private func dictate(seconds: Double, statusCode: Int, budget: PickyGroqAudioBudget) async throws {
+    private func dictate(seconds: Double, statusCode: Int, budget: PickyGroqAudioBudget, amplitude: Float = 0.1) async throws {
         DictationStubURLProtocol.statusCode = statusCode
         let provider = GroqTranscriptionProvider(
             preferredLanguage: nil,
@@ -38,11 +38,8 @@ struct PickyMeetingBudgetDictationTests {
             onFinalTranscriptReady: { _ in finished.continuation.finish() },
             onError: { _ in finished.continuation.finish() }
         )
-        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false))
         for _ in 0..<Int(seconds * 2) {
-            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8_000))
-            buffer.frameLength = 8_000
-            session.appendAudioBuffer(buffer)
+            session.appendAudioBuffer(BuddyTranscriptionAudioTestSupport.toneBuffer(frames: 8_000, amplitude: amplitude))
         }
         session.requestFinalTranscript()
         for await _ in finished.stream {}
@@ -63,6 +60,15 @@ struct PickyMeetingBudgetDictationTests {
         try await dictate(seconds: 2, statusCode: 200, budget: budget)
 
         #expect(budget.meetingAllowance(now: Date()) == .available(seconds: 90))
+    }
+
+    /// A press that caught only room noise is never sent, so Groq never bills it.
+    @Test func aSilentGroqDictationCostsNothing() async throws {
+        let budget = makeBudget()
+
+        try await dictate(seconds: 12, statusCode: 200, budget: budget, amplitude: 0.001)
+
+        #expect(budget.meetingAllowance(now: Date()) == .available(seconds: 100))
     }
 
     @Test func aFailedGroqDictationCostsNothing() async throws {

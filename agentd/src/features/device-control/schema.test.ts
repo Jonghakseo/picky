@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DeviceControlRequestSchema, DeviceControlRunInputSchema, DeviceControlRunResultSchema, DeviceControlStepSchema } from "./schema.js";
+import { parseDeviceRunInput } from "../../cli/device-control-cli.js";
+import {
+  DEVICE_CONTROL_NO_HOVER_MESSAGE,
+  DeviceControlRequestSchema,
+  DeviceControlRunInputSchema,
+  DeviceControlRunResultSchema,
+  DeviceControlStepSchema,
+} from "./schema.js";
 
 const click = { op: "click", target: { ref: "w123:s00000001:4" } };
 
@@ -27,8 +34,11 @@ describe("device control IR", () => {
       { op: "snapshot", app: "com.apple.TextEdit", frames: true },
       { op: "pointer", target: { ref: "w1:s0000000a:2" } },
       { op: "pointer", target: { app: "a", role: "combobox", name: "Levels" }, x: 4, y: 8, gesture: "right_click" },
-      { op: "pointer", app: "com.openai.codex", window: "Settings", x: 640.5, y: 0, gesture: "hover" },
+      { op: "pointer", app: "com.openai.codex", window: "Settings", x: 640.5, y: 0, gesture: "double_click" },
       { op: "screenshot", app: "com.openai.codex", window: "Settings" },
+      { op: "click", target: { app: "ru.keepcoder.Telegram", role: "cell", nameContains: "Saved" }, action: "show_alternate_ui" },
+      { op: "choose_file", app: "ru.keepcoder.Telegram", files: ["/Users/me/Downloads/notes.md"] },
+      { op: "choose_file", app: "ru.keepcoder.Telegram", window: "123", files: ["/Users/me/a.md", "/Users/me/b.md"], timeoutMs: 8000 },
     ];
     for (const step of steps) expect(DeviceControlStepSchema.safeParse(step).success, JSON.stringify(step)).toBe(true);
   });
@@ -42,11 +52,26 @@ describe("device control IR", () => {
       { op: "pointer", target: { ref: "w1:s0000000a:2" }, window: "Settings" },
       { op: "pointer", app: "a", x: -1, y: 5 },
       { op: "pointer", app: "a", x: 1, y: 5, gesture: "drag" },
+      // Picky cannot move a pointer in another app; hover-only controls show with click action show_alternate_ui.
+      { op: "pointer", app: "a", x: 1, y: 5, gesture: "hover" },
       { op: "pointer", app: "a", x: 1, y: 5, action: "press" },
       { op: "screenshot" },
       { op: "screenshot", app: "a", path: "/tmp/a.png" },
     ];
     for (const step of refused) expect(DeviceControlStepSchema.safeParse(step).success, JSON.stringify(step)).toBe(false);
+  });
+
+  it("tells a caller that asks for hover to use click with show_alternate_ui", () => {
+    const body = JSON.stringify({ steps: [{ op: "pointer", app: "a", x: 1, y: 5, gesture: "hover" }] });
+    expect(() => parseDeviceRunInput(body)).toThrow(DEVICE_CONTROL_NO_HOVER_MESSAGE);
+  });
+
+  it("takes a choose_file step only with absolute files, at most ten", () => {
+    for (const files of [[], ["notes.md"], ["~/Downloads/notes.md"], Array.from({ length: 11 }, (_, i) => `/f${i}`)]) {
+      expect(DeviceControlStepSchema.safeParse({ op: "choose_file", app: "a", files }).success, JSON.stringify(files)).toBe(false);
+    }
+    expect(DeviceControlStepSchema.safeParse({ op: "choose_file", files: ["/a"] }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "choose_file", app: "a", file: "/a" }).success).toBe(false);
   });
 
   it("takes a consent_watch step only with whether the watch begins or ends", () => {

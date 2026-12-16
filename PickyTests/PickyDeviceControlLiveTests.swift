@@ -320,6 +320,51 @@ struct PickyDeviceControlLiveTests {
         #expect((report["alreadyFront"] as? [String: Any])?["frontAfter"] as? String == fixture)
     }
 
+    /// The 2026-12-16 Telegram attempt against the panel probe (tools/ax-control-poc/panel-probe-app.swift, sandboxed like
+    /// Telegram): open the attach menu, pick File in that menu window without naming it, choose a file in the Open panel,
+    /// then answer an alert. Needs `PICKY_LIVE_PANEL_FILE`, a file under one of the panel's sidebar places, and
+    /// Accessibility for the test host (the panel walk is Picky's own). Run it in a VM: the probe shows windows.
+    @Test(.enabled(if: PickyDeviceControlLiveTests.socketPath != nil && PickyDeviceControlLiveTests.environment["PICKY_LIVE_PANEL_FILE"] != nil))
+    func attachesAFileThroughAPopupMenuAndAnOpenPanelThroughARealDaemon() async throws {
+        let engine = ExternalDaemonEngine(socketPath: try #require(Self.socketPath))
+        let file = try #require(Self.environment["PICKY_LIVE_PANEL_FILE"])
+        let app = "day.picky.devctl.panelprobe"
+        let executor = PickyDeviceControlExecutor(
+            engine: engine, approver: PickyDeviceControlExecutorTests.FakeApprover(), presenter: PickyDeviceControlExecutorTests.FakePresenter(),
+            intervention: PickyDeviceControlExecutorTests.FakeIntervention(), isAccessibilityTrusted: { true }, isEngineAvailable: { true }
+        )
+        func target(_ role: PickyDeviceControlRole, _ name: String) -> PickyDeviceControlTarget { .selector(.init(app: app, role: role, name: name)) }
+        var report: [String: Any] = [:]
+
+        let opened = await executor.run(request([.init(op: .click, target: target(.button, "Attach"))]))
+        report["openMenu"] = try opened.jsonValue().foundationObject
+        #expect(opened.steps.first?.effect == .changed)
+        #expect(opened.steps.first?.snapshot?.contains(" menu") == true)
+
+        // The probe's window, by id (a title needs Screen Recording): "window <id> ..." heads the snapshot.
+        let mainWindow = try #require(opened.steps.first?.snapshot?.split(whereSeparator: \.isWhitespace).dropFirst().first.map(String.init))
+
+        let attached = await executor.run(request([
+            .init(op: .click, target: target(.menuitem, "File")),
+            // Named, so only the panel on the probe's window may be walked (its sheet).
+            .init(op: .chooseFile, app: app, window: mainWindow, files: [file]),
+            .init(op: .snapshot, app: app, query: "Attached"),
+        ]))
+        report["attach"] = try attached.jsonValue().foundationObject
+        #expect(attached.status == .completed)
+        #expect(attached.steps[1].effect == .confirmed, "\(attached.steps.map { $0.detail ?? "" })")
+        #expect(attached.steps[2].snapshot?.contains("Attached: " + (file as NSString).lastPathComponent) == true)
+
+        let alert = await executor.run(request([
+            .init(op: .click, target: target(.button, "Show Alert")),
+            .init(op: .click, target: target(.button, "OK")),
+        ]))
+        report["alert"] = try alert.jsonValue().foundationObject
+        try writeReport(report, suffix: "-panel")
+        #expect(alert.status == .completed)
+        #expect(alert.steps[0].effect == .changed && alert.steps[0].detail?.contains("It opened") == true)
+    }
+
     private func writeReport(_ report: [String: Any], suffix: String) throws {
         guard let path = Self.environment["PICKY_LIVE_RESULTS"] else { return }
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])

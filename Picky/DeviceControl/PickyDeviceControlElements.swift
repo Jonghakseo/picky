@@ -182,7 +182,8 @@ enum PickyDeviceControlSnapshotRenderer {
         max: Int?,
         truncated: Bool,
         textRows: [PickyDeviceControlElement] = [],
-        framesIn window: CGRect? = nil
+        framesIn window: CGRect? = nil,
+        kind: String? = nil
     ) -> String {
         let frameOrigin = window?.origin
         let limit = Swift.max(1, max ?? defaultMax)
@@ -210,6 +211,8 @@ enum PickyDeviceControlSnapshotRenderer {
         if truncated { lines.append("… the window has more elements than were read") }
         if lines.isEmpty { lines.append("(no matching rows)") }
         var header = "window \(windowID)"
+        // A popup, menu, or alert the app shows besides the window it was asked for says which it is.
+        if let kind { header += " \(kind)" }
         if let title, !title.isEmpty { header += " \"\(clip(title))\"" }
         if let window { header += " \(Int(window.width.rounded()))x\(Int(window.height.rounded()))" }
         lines.insert(header, at: 0)

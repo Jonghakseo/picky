@@ -19,7 +19,7 @@ struct PickyDeviceControlProtocolTests {
         #expect(event.request.caller == .init(surface: .cli, origin: .desktop, sessionId: "pickle-1", label: "Release notes", turn: 3))
         #expect(event.request.limits.maxDurationMs == 60_000)
         #expect(event.request.steps.map(\.op) == [
-            .snapshot, .click, .set, .set, .type, .waitFor, .expect, .read, .key, .menu, .scroll, .open, .authorize, .authorize, .indicate, .indicate, .consentWatch, .confirm, .pointer, .pointer, .screenshot,
+            .snapshot, .click, .set, .set, .type, .waitFor, .expect, .read, .key, .menu, .scroll, .open, .authorize, .authorize, .indicate, .indicate, .consentWatch, .confirm, .pointer, .pointer, .screenshot, .click, .chooseFile,
         ])
         let steps = event.request.steps
         #expect(steps[0].app == "com.apple.TextEdit" && steps[0].query == "Save" && steps[0].max == 40 && steps[0].frames == true)
@@ -42,6 +42,8 @@ struct PickyDeviceControlProtocolTests {
         #expect(steps[18].target == .ref("w123:s00000001:4") && steps[18].x == nil && steps[18].gesture == nil)
         #expect(steps[19].app == "com.openai.codex" && steps[19].window == "Settings" && steps[19].x == 640.5 && steps[19].y == 320 && steps[19].gesture == .doubleClick)
         #expect(steps[20].op == .screenshot && steps[20].app == "com.openai.codex")
+        #expect(steps[21].action == .showAlternateUI)
+        #expect(steps[22].app == "ru.keepcoder.Telegram" && steps[22].files == ["/Users/me/Downloads/notes.md"] && steps[22].timeoutMs == 8000)
         #expect(try JSONDecoder().decode(PickyDeviceControlRequest.self, from: JSONEncoder().encode(event.request)) == event.request)
     }
 

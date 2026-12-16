@@ -23,7 +23,10 @@ enum PickyDeviceControlSafetyPolicy {
     /// Why these files may not be uploaded, or nil. Each must be an absolute path to a regular file (not a folder or
     /// a link). Nothing hidden (a path part starting with "."), and nothing from keychains, browser profiles and
     /// cookies, or Picky's and the engine's own data: those hold sign-ins and keys, not documents a page asks for.
-    static func uploadRefusal(_ files: [String], home: String = NSHomeDirectory(), fileManager: FileManager = .default) -> String? {
+    /// The kind of each path is read with `lstat`, not `FileManager.attributesOfItem`: that also reads extended
+    /// attributes, which in Downloads, Documents, or Desktop raises macOS's folder access question and holds the calling
+    /// thread (the main actor) until the user answers it (measured 2026-12-16 in a VM: ten minutes). `lstat` asks nothing.
+    static func uploadRefusal(_ files: [String], home: String = NSHomeDirectory()) -> String? {
         let guarded = [
             "Library/Keychains", "Library/Cookies", "Library/Application Support/Google/Chrome",
             "Library/Application Support/BraveSoftware", "Library/Application Support/Microsoft Edge",
@@ -35,8 +38,9 @@ enum PickyDeviceControlSafetyPolicy {
             if path.split(separator: "/").contains(where: { $0.hasPrefix(".") }) || guarded.contains(where: { path.hasPrefix($0) }) {
                 return "Picky does not upload \(path): it is hidden, or holds sign-ins or keys (keychains, browser profiles, Picky's own data)."
             }
-            guard let type = try? fileManager.attributesOfItem(atPath: path)[.type] as? FileAttributeType else { return "\(path) does not exist." }
-            guard type == .typeRegular else { return "\(path) is not a regular file (a folder or a link)." }
+            var info = stat()
+            guard lstat(path, &info) == 0 else { return "\(path) does not exist." }
+            guard info.st_mode & S_IFMT == S_IFREG else { return "\(path) is not a regular file (a folder or a link)." }
         }
         return nil
     }

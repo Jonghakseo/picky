@@ -77,12 +77,14 @@ enum PickyDeviceControlOp: String, Codable, Equatable, Sendable {
     case pointer
     /// A picture of a window, saved to a file: the fallback for what the accessibility tree does not show.
     case screenshot
+    /// Chooses `files` in the app's open Open panel and presses Open (design 8.13).
+    case chooseFile = "choose_file"
 
     /// Operations that send something into another app. Everything else only looks; `authorize` only checks, and
     /// `indicate` only draws Picky's mark on the window another surface operated.
     var isInput: Bool {
         switch self {
-        case .click, .set, .type, .key, .menu, .open, .scroll, .pointer: true
+        case .click, .set, .type, .key, .menu, .open, .scroll, .pointer, .chooseFile: true
         case .snapshot, .read, .waitFor, .expect, .confirm, .authorize, .indicate, .consentWatch, .screenshot: false
         }
     }
@@ -94,13 +96,16 @@ enum PickyDeviceControlOp: String, Codable, Equatable, Sendable {
 
 enum PickyDeviceControlClickAction: String, Codable, Equatable, Sendable {
     case press, open, confirm, showMenu = "show_menu"
+    /// Shows the controls a row reveals only under the pointer, without moving one.
+    case showAlternateUI = "show_alternate_ui"
 }
 
 enum PickyDeviceControlScrollDirection: String, Codable, Equatable, Sendable {
     case up, down, left, right
 }
 
-/// What a `pointer` step does at its point. `hover` moves only Picky's own cursor; the user's pointer stays.
+/// What a `pointer` step does at its point. `hover` is no longer offered (the engine cannot move a pointer in another
+/// app with Picky's settings); it stays decodable so the executor can answer an old request with what to do instead.
 enum PickyDeviceControlPointerGesture: String, Codable, Equatable, Sendable {
     case click, hover
     case doubleClick = "double_click"

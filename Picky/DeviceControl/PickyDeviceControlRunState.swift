@@ -58,6 +58,8 @@ struct PickyDeviceControlLastInput {
     var index: Int
     var located: PickyDeviceControlLocatedWindow
     var after: PickyDeviceControlTrackedWindow?
+    /// The popups, menus, or alerts the step opened, as text to show after the window.
+    var opened: String? = nil
 }
 
 /// The front app recorded just before an input step was dispatched, when that step's target was not in front.
@@ -90,6 +92,8 @@ final class PickyDeviceControlRun {
     var engineRestarted = false
     /// The user's front app that the latest input step may have pulled the target away from.
     var pendingFront: PickyDeviceControlPendingFront?
+    /// The app's popups, menus, and alerts just before the current input was sent, by window id.
+    var popupsBeforeInput: Set<Int>?
 
     init(request: PickyDeviceControlRequest, started: TimeInterval, settings: PickyDeviceControlUserSettings) {
         self.request = request

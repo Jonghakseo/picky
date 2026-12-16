@@ -43,10 +43,19 @@ export const DeviceControlTargetSchema = z.union([
   }).strict(),
 ]);
 
-const ClickActionSchema = z.enum(["press", "open", "confirm", "show_menu"]);
+/** `show_alternate_ui` shows the controls a row reveals only under the pointer, without moving one. */
+const ClickActionSchema = z.enum(["press", "open", "confirm", "show_menu", "show_alternate_ui"]);
 const ScrollDirectionSchema = z.enum(["up", "down", "left", "right"]);
-/** What a `pointer` step does at its point. `hover` moves only Picky's own cursor there (the user's pointer stays). */
-export const DeviceControlPointerGestureSchema = z.enum(["click", "double_click", "right_click", "hover"]);
+/** What a caller that asks for the removed `hover` gesture is told to do instead. */
+export const DEVICE_CONTROL_NO_HOVER_MESSAGE =
+  'There is no hover: Picky cannot move a pointer in another app. Show a row\'s hover-only controls with a click step and action "show_alternate_ui".';
+/**
+ * What a `pointer` step does at its point. There is no hover: Picky cannot move a pointer in another app; a row's
+ * hover-only controls show with `click` `action: "show_alternate_ui"`, and a `hover` request is told so.
+ */
+export const DeviceControlPointerGestureSchema = z.enum(["click", "double_click", "right_click"], {
+  error: (issue) => (issue.input === "hover" ? DEVICE_CONTROL_NO_HOVER_MESSAGE : undefined),
+});
 /** A `pointer` coordinate: points from the top-left of the window, or of the target element when there is one. */
 const PointerCoordinate = z.number().finite().min(0).max(100_000);
 /** At most this many files in one upload step. */
@@ -95,6 +104,10 @@ export const DeviceControlStepSchema = z.discriminatedUnion("op", [
     .refine((step) => step.target !== undefined || step.x !== undefined, "pointer with an app needs x and y"),
   // Saves a picture of the window to a file the step names (`imagePath`); one image pixel is one window point.
   z.object({ op: z.literal("screenshot"), app: nonEmpty, window: nonEmpty.optional() }).strict(),
+  // Chooses files (one folder) in the app's open Open panel and presses Open (design 8.13). The panel of a sandboxed app
+  // takes no keys or clicks sent to the app, so the app walks it through accessibility. `timeoutMs` is how long to wait
+  // for the panel to appear. Hidden paths, key stores, browser profiles, and Picky's data are refused, as for uploads.
+  z.object({ op: z.literal("choose_file"), app: nonEmpty, window: nonEmpty.optional(), files: z.array(AbsolutePath).min(1).max(DEVICE_CONTROL_MAX_UPLOAD_FILES), timeoutMs: TimeoutMs.optional() }).strict(),
 ]);
 
 const StepsSchema = z.array(DeviceControlStepSchema).min(1).max(DEVICE_CONTROL_MAX_STEPS);

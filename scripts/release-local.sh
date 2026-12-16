@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Build, notarize, and publish one Picky release from this Mac.
+# Build, notarize, and publish one Picky release from this Mac to dl.picky.day.
+# GitHub hosts only the tag and, with --github-ui-gate, the UI gate run; no
+# GitHub Release, asset, or appcast is written.
 #
 # Replaces the build and publish jobs of the former GitHub Actions release
 # workflow. The WindowServer UI-effect gate must run in an isolated macOS VM
@@ -11,13 +13,12 @@
 # is given; the stable release of the same commit still has to pass it.
 #
 # Usage:
-#   scripts/release-local.sh <tag> [--notes-file FILE] [--title TITLE]
+#   scripts/release-local.sh <tag> [--title TITLE]
 #                            [--github-ui-gate | --ui-gate-run RUN_ID | --local-ui-gate LOG]
 #                            [--publish-only | --build-only]
 #
 #   <tag>           Pushed tag: X.Y.Z (stable), X.Y.Z-beta.N, or X.Y.Z-alpha.N.
-#   --notes-file    Release notes for a GitHub Release that does not exist yet.
-#   --title         Release title (default: the tag).
+#   --title         Title of the Slack notice (default: the tag).
 #   --github-ui-gate Run the gate on a GitHub-hosted VM instead of the local
 #                   VM. Only when the user asks for GitHub. On a beta/alpha
 #                   tag it opts into the gate.
@@ -30,7 +31,7 @@
 #   --publish-only  Skip the build and publish the artifacts a previous run left
 #                   in the release worktree (after a publish-step failure).
 #   --build-only    Build, notarize, and sign the update zip, then stop. No UI
-#                   gate, no GitHub Release, no R2 or Slack side effects.
+#                   gate, no R2 or Slack side effects.
 #
 # Inputs outside the repo (never committed):
 #   ~/.config/picky/release.env                 signing identity, team, notary
@@ -73,7 +74,6 @@ install_gate() {
 }
 
 tag=""
-notes_file=""
 title=""
 ui_gate_run=""
 local_ui_gate=""
@@ -82,23 +82,19 @@ publish_only=false
 build_only=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --notes-file) notes_file="$2"; shift 2 ;;
+    --notes-file) die "--notes-file was removed with the GitHub Release step; stable notes go to the picky.day changelog (runbook/release.md)" ;;
     --title) title="$2"; shift 2 ;;
     --github-ui-gate) github_ui_gate=true; shift ;;
     --ui-gate-run) ui_gate_run="$2"; shift 2 ;;
     --local-ui-gate) local_ui_gate="$2"; shift 2 ;;
     --publish-only) publish_only=true; shift ;;
     --build-only) build_only=true; shift ;;
-    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) [[ -z "${tag}" ]] || die "only one tag"; tag="$1"; shift ;;
   esac
 done
-[[ -n "${tag}" ]] || die "usage: scripts/release-local.sh <tag> [--notes-file FILE]"
-[[ -z "${notes_file}" || -f "${notes_file}" ]] || die "notes file not found: ${notes_file}"
-if [[ -n "${notes_file}" ]]; then
-  notes_file="$(cd "$(dirname "${notes_file}")" && pwd)/$(basename "${notes_file}")"
-fi
+[[ -n "${tag}" ]] || die "usage: scripts/release-local.sh <tag> [--title TITLE]"
 title="${title:-${tag}}"
 gate_options=0
 [[ "${github_ui_gate}" == true ]] && gate_options=$((gate_options + 1))
@@ -172,11 +168,6 @@ metadata="$(python3 "${POLICY_ROOT}/scripts/release-version-policy.py" resolve \
   || die "${tag} is not a canonical tag; legacy reruns are not supported locally"
 python3 "${POLICY_ROOT}/scripts/release-version-policy.py" check-lineage --tag "${tag}" --repo "${POLICY_ROOT}"
 marketing_version="$(jq -r .marketingVersion <<<"${metadata}")"
-
-if release_json="$(gh release view "${tag}" -R "${repo}" --json isPrerelease 2>/dev/null)"; then
-  [[ "$(jq -r .isPrerelease <<<"${release_json}")" == "${prerelease}" ]] \
-    || die "existing GitHub Release ${tag} has the wrong prerelease state"
-fi
 
 mkdir "${LOCK_DIR}" 2>/dev/null || die "another release-local run holds ${LOCK_DIR}"
 trap 'rm -rf "${LOCK_DIR}"' EXIT
@@ -422,62 +413,14 @@ elif [[ "${channel}" == stable ]]; then
   die "stable releases need the isolated UI gate"
 fi
 gate_text="UI gate skipped (${channel})"
-gate_note="skipped (${channel})"
 if [[ -n "${ui_gate_run}" ]]; then
   gate_text="<https://github.com/${repo}/actions/runs/${ui_gate_run}|UI gate run>"
-  gate_note="https://github.com/${repo}/actions/runs/${ui_gate_run}"
 elif [[ -n "${local_ui_gate}" ]]; then
   gate_text="UI gate passed in a disposable local macOS VM"
-  gate_note="passed in a disposable local macOS VM (scripts/vm-ui-gate)"
 fi
+dmg_url="https://dl.picky.day/releases/${tag}/$(m final_dmg_name)"
 
 # --- Publish -----------------------------------------------------------------
-log "Publishing GitHub Release ${tag}"
-if ! gh release view "${tag}" -R "${repo}" >/dev/null 2>&1; then
-  create_args=(release create "${tag}" -R "${repo}" --verify-tag --title "${title}")
-  if [[ -n "${notes_file}" ]]; then
-    create_args+=(--notes-file "${notes_file}")
-  else
-    create_args+=(--notes "Automated ${APP_NAME} ${channel} release.")
-  fi
-  if [[ "${prerelease}" == true ]]; then
-    create_args+=(--prerelease --latest=false)
-  else
-    create_args+=(--latest)
-  fi
-  gh "${create_args[@]}"
-fi
-release_url="$(gh release view "${tag}" -R "${repo}" --json url --jq .url)"
-gh release upload "${tag}" -R "${repo}" "${final_dmg}" --clobber
-
-if [[ "${channel}" != alpha ]]; then
-  gh release upload "${tag}" -R "${repo}" "${update_zip}" --clobber
-
-  # GitHub feed read by builds before 0.17.0. The repository is private, so it
-  # is a maintainer-only archive now; installs read the R2 feed. Only a
-  # release without appcast.xml may bootstrap a feed.
-  log "Updating the GitHub auto-update appcast"
-  appcast_dir="$(mktemp -d "${TMPDIR:-/tmp}/picky-appcast.XXXXXX")"
-  appcast_args=()
-  if gh release view auto-update -R "${repo}" --json assets --jq '.assets[].name' | grep -qxF appcast.xml; then
-    gh release download auto-update -R "${repo}" --pattern appcast.xml --dir "${appcast_dir}"
-    appcast_args+=(--require-existing)
-  fi
-  python3 "${POLICY_ROOT}/scripts/update-sparkle-appcast.py" \
-    ${appcast_args[@]+"${appcast_args[@]}"} \
-    --require-no-shrink \
-    --appcast "${appcast_dir}/appcast.xml" \
-    --repository "${repo}" \
-    --marketing-version "$(m marketing_version)" \
-    --build-number "$(m build_number)" \
-    --release-channel "${channel}" \
-    --download-url "https://github.com/${repo}/releases/download/${tag}/$(m update_zip_name)" \
-    --ed-signature "$(m ed_signature)" \
-    --length-bytes "$(m length_bytes)"
-  gh release upload auto-update -R "${repo}" "${appcast_dir}/appcast.xml" --clobber
-  rm -rf "${appcast_dir}"
-fi
-
 log "Publishing to R2 (dl.picky.day)"
 (
   set -a
@@ -493,47 +436,6 @@ log "Publishing to R2 (dl.picky.day)"
     "${POLICY_ROOT}/scripts/publish-r2-release.sh"
 )
 
-log "Recording build metadata in the release notes"
-notes_dir="$(mktemp -d "${TMPDIR:-/tmp}/picky-notes.XXXXXX")"
-gh release view "${tag}" -R "${repo}" --json body --jq .body > "${notes_dir}/current.md"
-cat > "${notes_dir}/block.md" <<EOF
-<!-- picky-notarized-build:start -->
-### Notarized macOS ${channel} build
-
-- Download: [$(m final_dmg_name)](https://dl.picky.day/releases/${tag}/$(m final_dmg_name))
-- Version: $(m marketing_version) ($(m build_number))
-- Build label: $(m build_label)
-- Release channel: ${channel}
-- Git SHA: $(m git_sha)
-- SHA256: \`$(m sha256)\`
-- Apple notary submission ID: \`$(m dmg_submission_id)\`
-- UI gate: ${gate_note}
-
-Install:
-1. Double-click the dmg to mount it.
-2. Drag \`${APP_NAME}.app\` onto the \`Applications\` shortcut.
-3. Open \`${APP_NAME}\` and grant requested macOS permissions.
-<!-- picky-notarized-build:end -->
-EOF
-python3 - "${notes_dir}/current.md" "${notes_dir}/block.md" "${notes_dir}/updated.md" <<'PY'
-import re, sys
-from pathlib import Path
-current = Path(sys.argv[1]).read_text()
-block = Path(sys.argv[2]).read_text().strip() + "\n"
-pattern = re.compile(r"<!-- picky-notarized-build:start -->.*?<!-- picky-notarized-build:end -->\n?", re.S)
-if pattern.search(current):
-    updated = pattern.sub(block, current)
-else:
-    updated = current.rstrip()
-    updated = f"{updated}\n\n{block}" if updated else block
-Path(sys.argv[3]).write_text(updated, encoding="utf-8")
-PY
-gh release edit "${tag}" -R "${repo}" --notes-file "${notes_dir}/updated.md"
-if [[ "${channel}" == stable ]]; then
-  gh release edit "${tag}" -R "${repo}" --latest
-fi
-rm -rf "${notes_dir}"
-
 # Every public endpoint installed apps depend on, read back from the internet.
 # Runs before Slack so a broken distribution is never announced as released.
 log "Checking the public distribution"
@@ -544,17 +446,16 @@ if [[ -n "${PICKY_SLACK_BOT_TOKEN:-}" && -n "${PICKY_RELEASE_SLACK_CHANNEL_ID}" 
   log "Notifying Slack"
   payload="$(jq -n \
     --arg channel "${PICKY_RELEASE_SLACK_CHANNEL_ID}" --arg tag "${tag}" --arg title "${title}" \
-    --arg release_url "${release_url}" --arg dmg "$(m final_dmg_name)" \
-    --arg dmg_url "https://dl.picky.day/releases/${tag}/$(m final_dmg_name)" \
+    --arg dmg "$(m final_dmg_name)" --arg dmg_url "${dmg_url}" \
     --arg version "$(m marketing_version) ($(m build_number))" --arg release_channel "${channel}" \
     --arg build_label "$(m build_label)" --arg sha "$(m git_sha)" --arg sha256 "$(m sha256)" \
-    --arg gate "${gate_text}" '
+    --arg notary "$(m dmg_submission_id)" --arg gate "${gate_text}" '
     {channel: $channel, text: ("Picky notarized DMG is ready: " + $dmg),
      unfurl_links: false, unfurl_media: false,
      blocks: [
        {type: "header", text: {type: "plain_text", text: "Picky notarized DMG is ready"}},
        {type: "section", text: {type: "mrkdwn",
-         text: ("*<" + $release_url + "|" + $title + ">*\nBuilt, notarized, and published from a local release run.")}},
+         text: ("*<" + $dmg_url + "|" + $title + ">*\nBuilt, notarized, and published from a local release run.")}},
        {type: "section", fields: [
          {type: "mrkdwn", text: ("*Version*\n" + $version)},
          {type: "mrkdwn", text: ("*Channel*\n" + $release_channel)},
@@ -564,6 +465,7 @@ if [[ -n "${PICKY_SLACK_BOT_TOKEN:-}" && -n "${PICKY_RELEASE_SLACK_CHANNEL_ID}" 
          {type: "mrkdwn", text: ("*DMG*\n<" + $dmg_url + "|" + $dmg + ">")}]},
        {type: "context", elements: [
          {type: "mrkdwn", text: ("SHA256: `" + $sha256 + "`")},
+         {type: "mrkdwn", text: ("Notary submission: `" + $notary + "`")},
          {type: "mrkdwn", text: $gate}]}]}')"
   response="$(curl -fsS -X POST https://slack.com/api/chat.postMessage \
     -H "Authorization: Bearer ${PICKY_SLACK_BOT_TOKEN}" \
@@ -571,4 +473,4 @@ if [[ -n "${PICKY_SLACK_BOT_TOKEN:-}" && -n "${PICKY_RELEASE_SLACK_CHANNEL_ID}" 
   [[ "$(jq -r .ok <<<"${response}")" == true ]] || echo "Slack notification failed: $(jq -r .error <<<"${response}")" >&2
 fi
 
-log "Released ${tag}: ${release_url}"
+log "Released ${tag}: ${dmg_url}"

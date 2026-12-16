@@ -3,10 +3,8 @@
 
 Exit 1 if any public distribution endpoint is broken. Checks:
 
-- https://dl.picky.day/appcast.xml returns XML with a newest stable and beta
-  item (with --github-feed, the GitHub `auto-update` archive feed is checked
-  too and must agree on those builds; off by default because the repository
-  is private and every install reads only R2);
+- https://dl.picky.day/appcast.xml, the only feed installs read, returns XML
+  with a newest stable and beta item;
 - each newest enclosure answers 200 with the advertised length, and its zip
   layout passes scripts/sparkle-update-zip.py (read through HTTP Range
   requests, so only the zip directory is downloaded);
@@ -130,7 +128,7 @@ def newest_items(xml_text: str) -> dict[str, Item]:
 def check_feed(report: Report, name: str, url: str) -> dict[str, Item]:
     response = request(url)
     body = response.read()
-    # Sparkle ignores Content-Type (GitHub serves application/octet-stream), so
+    # Sparkle ignores Content-Type (a feed may come as application/octet-stream), so
     # judge by status and whether the body parses as an appcast.
     if not report.check(response.status == 200, f"{name} feed answers", f"{response.status} {url}"):
         return {}
@@ -162,22 +160,15 @@ def check_enclosure(report: Report, label: str, item: Item, app_name: str, layou
 
 def run(args: argparse.Namespace) -> int:
     report = Report()
-    feeds = {"github": check_feed(report, "github", args.github_feed) if args.github_feed else {},
-             "r2": check_feed(report, "r2", args.r2_feed)}
-    checked_urls: set[str] = set()
+    feed = check_feed(report, "r2", args.r2_feed)
     for channel in CHANNELS:
-        github, r2 = feeds["github"].get(channel), feeds["r2"].get(channel)
-        if github and r2:
-            report.check(github.build == r2.build, f"{channel} build matches across feeds",
-                         f"github {github.build}, r2 {r2.build}")
-        for name, item in (("github", github), ("r2", r2)):
-            if item and item.url not in checked_urls:
-                checked_urls.add(item.url)
-                check_enclosure(report, f"{name} {channel} {item.version} ({item.build})", item, args.app_name,
-                                layout=not args.skip_zip_layout)
+        item = feed.get(channel)
+        if item:
+            check_enclosure(report, f"r2 {channel} {item.version} ({item.build})", item, args.app_name,
+                            layout=not args.skip_zip_layout)
 
     latest = request(f"{args.dl_base}/latest.json")
-    stable = feeds["r2"].get("stable")
+    stable = feed.get("stable")
     if report.check(latest.status == 200, "latest.json answers", str(latest.status)):
         try:
             data = json.loads(latest.read())
@@ -208,9 +199,6 @@ def run(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    # The GitHub archive feed needs authentication once the repo is private;
-    # pass a reachable URL to compare it with R2.
-    parser.add_argument("--github-feed", default="")
     parser.add_argument("--r2-feed", default="https://dl.picky.day/appcast.xml")
     parser.add_argument("--dl-base", default="https://dl.picky.day")
     parser.add_argument("--site", default="https://picky.day")

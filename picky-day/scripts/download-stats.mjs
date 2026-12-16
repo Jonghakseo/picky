@@ -9,18 +9,17 @@
 //   (/Picky.dmg and /releases/<version>/*.dmg), per day. Cloudflare keeps
 //   this data for about 30 days, so every run recomputes the last 28 days
 //   and rewrites those rows. Running at least every 4 weeks loses nothing.
-// - GitHub releases: download_count of every *.dmg asset (downloads made
-//   before dl.picky.day existed). GitHub only exposes a running total, so each
-//   run appends a snapshot.
+// - GitHub releases: dmg downloads made before dl.picky.day existed. GitHub
+//   no longer hosts release files, so this is the fixed total GitHub reported
+//   when they were backed up (~/Documents/picky-release-backup).
 //
 // Excluded from the Cloudflare count: HEAD and non-200 responses (probes,
 // resumed or failed transfers), scripted clients and crawlers/link previewers
 // by user agent, and IP addresses listed in the local config (your own
-// machines). GitHub counts cannot be filtered.
+// machines). The GitHub total was never filtered.
 //
 // Output (default ~/Documents/picky-metrics, override with PICKY_METRICS_DIR):
 // - downloads-daily.csv   date,downloads,unique_ips   (Cloudflare, per UTC day)
-// - downloads-github.csv  snapshot_date,dmg_total,stable_dmg_total
 // - config.json           { "excludeIps": ["203.0.113.7"] }   (edit by hand)
 // IP addresses are only used inside the query; the files hold counts only.
 import { execFileSync } from "node:child_process";
@@ -30,7 +29,8 @@ import { join } from "node:path";
 
 const ZONE_NAME = "picky.day";
 const DOWNLOAD_HOST = "dl.picky.day";
-const GITHUB_REPO = "Jonghakseo/picky";
+// Sum of download_count over every GitHub release *.dmg asset, read from the 2026-12-16 backup.
+const GITHUB_DMG_DOWNLOADS = { total: 20, asOf: "2026-12-16" };
 const LOOKBACK_DAYS = 28;
 const PROFILE_FILE = join(homedir(), "Library/Preferences/cloudflare/config/picky.json");
 const siteDir = new URL("..", import.meta.url).pathname;
@@ -47,7 +47,6 @@ const dryRun = process.argv.includes("--dry");
 const metricsDir = process.env.PICKY_METRICS_DIR ?? join(homedir(), "Documents/picky-metrics");
 const files = {
 	daily: join(metricsDir, "downloads-daily.csv"),
-	github: join(metricsDir, "downloads-github.csv"),
 	config: join(metricsDir, "config.json"),
 };
 
@@ -125,27 +124,6 @@ async function cloudflareDaily(token, excludeIps) {
 	return { since: since.toISOString().slice(0, 10), rows };
 }
 
-function githubDmgTotals() {
-	try {
-		const out = execFileSync(
-			"gh",
-			["api", `repos/${GITHUB_REPO}/releases?per_page=100`, "--paginate", "--jq",
-				'.[] | [.prerelease, ([.assets[] | select(.name | endswith(".dmg")) | .download_count] | add // 0)] | @tsv'],
-			{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-		);
-		let total = 0;
-		let stable = 0;
-		for (const line of out.trim().split("\n").filter(Boolean)) {
-			const [prerelease, count] = line.split("\t");
-			total += Number(count);
-			if (prerelease === "false") stable += Number(count);
-		}
-		return { total, stable };
-	} catch {
-		return null; // gh missing or not signed in; the Cloudflare count still works.
-	}
-}
-
 function readCsv(file) {
 	if (!existsSync(file)) return [];
 	const [header, ...lines] = readFileSync(file, "utf8").trim().split("\n");
@@ -170,23 +148,15 @@ const daily = new Map(readCsv(files.daily).map((r) => [r.date, r]));
 for (const [date, value] of rows) daily.set(date, { date, ...value });
 const dailyRows = [...daily.values()].sort((a, b) => a.date.localeCompare(b.date));
 
-const github = githubDmgTotals();
-const today = new Date().toISOString().slice(0, 10);
-const githubRows = readCsv(files.github).filter((r) => r.snapshot_date !== today);
-if (github) githubRows.push({ snapshot_date: today, dmg_total: github.total, stable_dmg_total: github.stable });
-
-if (!dryRun) {
-	writeCsv(files.daily, ["date", "downloads", "unique_ips"], dailyRows);
-	writeCsv(files.github, ["snapshot_date", "dmg_total", "stable_dmg_total"], githubRows);
-}
+if (!dryRun) writeCsv(files.daily, ["date", "downloads", "unique_ips"], dailyRows);
 
 const sum = (list) => list.reduce((n, r) => n + Number(r.downloads), 0);
 const lastWeek = dailyRows.filter((r) => r.date > new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10));
 const cloudflareTotal = sum(dailyRows);
-const githubTotal = github?.total ?? Number(githubRows.at(-1)?.dmg_total ?? 0);
+const githubTotal = GITHUB_DMG_DOWNLOADS.total;
 
 console.log(`dl.picky.day dmg downloads: ${cloudflareTotal} total since ${dailyRows[0]?.date ?? since}, ${sum(lastWeek)} in the last 7 days`);
-console.log(`GitHub release dmg downloads: ${githubTotal}${github ? "" : " (last snapshot; gh unavailable)"}`);
+console.log(`GitHub release dmg downloads: ${githubTotal} (fixed, as of ${GITHUB_DMG_DOWNLOADS.asOf})`);
 console.log(`Total downloads (quest count): ${cloudflareTotal + githubTotal}`);
 console.log(`Excluded IPs: ${(config.excludeIps ?? []).length} (edit ${files.config})`);
-console.log(dryRun ? "Dry run: nothing written." : `Wrote ${files.daily} and ${files.github}`);
+console.log(dryRun ? "Dry run: nothing written." : `Wrote ${files.daily}`);

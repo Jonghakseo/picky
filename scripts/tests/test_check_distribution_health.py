@@ -78,13 +78,11 @@ class DistributionHealthTests(unittest.TestCase):
         self.good_zip = update_zip()
 
     def publish(self, stable_zip: bytes, dl_down: bool = False):
-        zips = {"/gh/stable.zip": stable_zip, "/gh/beta.zip": self.good_zip,
-                "/dl/stable.zip": stable_zip, "/dl/beta.zip": self.good_zip}
+        zips = {"/dl/stable.zip": stable_zip, "/dl/beta.zip": self.good_zip}
         routes = {path: (200, {"Content-Type": "application/zip"}, data) for path, data in zips.items()}
-        for host in ("gh", "dl"):
-            feed = appcast(self.base, [("stable", 10, f"/{host}/stable.zip", len(stable_zip)),
-                                       ("beta", 11, f"/{host}/beta.zip", len(self.good_zip))])
-            routes[f"/{host}/appcast.xml"] = (200, {"Content-Type": "application/octet-stream"}, feed)
+        feed = appcast(self.base, [("stable", 10, "/dl/stable.zip", len(stable_zip)),
+                                   ("beta", 11, "/dl/beta.zip", len(self.good_zip))])
+        routes["/dl/appcast.xml"] = (200, {"Content-Type": "application/xml"}, feed)
         routes["/dl/latest.json"] = (200, {"Content-Type": "application/json"},
                                      f'{{"build": "10", "dmg": "{self.base}/dl/Picky.dmg"}}'.encode())
         routes["/dl/Picky.dmg"] = (200, {"Content-Type": "application/x-apple-diskimage"}, b"dmg")
@@ -94,19 +92,11 @@ class DistributionHealthTests(unittest.TestCase):
             routes = {path: route for path, route in routes.items() if not path.startswith("/dl/")}
         Handler.routes = routes
 
-    def run_check(self, github_feed: bool = True):
-        feed_args = ["--github-feed", f"{self.base}/gh/appcast.xml"] if github_feed else []
+    def run_check(self):
         return subprocess.run(
-            [sys.executable, str(SCRIPT), *feed_args,
+            [sys.executable, str(SCRIPT),
              "--r2-feed", f"{self.base}/dl/appcast.xml", "--dl-base", f"{self.base}/dl", "--site", f"{self.base}/site"],
             capture_output=True, text=True, timeout=120)
-
-    def test_default_checks_only_r2_when_the_github_feed_is_unreachable(self):
-        self.publish(self.good_zip)
-        Handler.routes = {path: route for path, route in Handler.routes.items() if not path.startswith("/gh/")}
-        result = self.run_check(github_feed=False)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertNotIn("github", result.stdout)
 
     def test_healthy_distribution_passes(self):
         self.publish(self.good_zip)

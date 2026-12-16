@@ -4,9 +4,9 @@ Goal: make `Jonghakseo/picky` private and ship the dmg and Sparkle updates from 
 
 Status legend: `[x]` done and verified, `[~]` in progress or partly done, `[ ]` not started, `[?]` needs a decision.
 
-Last updated: 2026-10-17
+Last updated: 2026-12-16
 
-**Current state:** the migration is complete. The repository has been private since 2026-10-17, installs read `https://dl.picky.day/appcast.xml`, R2 keeps only the newest 3 betas, and releases run from `scripts/release-local.sh`. The rollout instructions below are historical records, not steps to repeat. What remains open: dropping the GitHub upload and `auto-update` appcast steps (kept on purpose as a private archive), and moving release-notes and Slack links fully to `dl.picky.day`.
+**Current state:** the migration is complete. The repository has been private since 2026-10-17, installs read `https://dl.picky.day/appcast.xml`, R2 keeps only the newest 3 betas, and releases run from `scripts/release-local.sh`. The rollout instructions below are historical records, not steps to repeat. Since 2026-12-16 the release script writes nothing to GitHub Releases: no release, asset, notes, or `auto-update` appcast. Slack and the script's last line link the `dl.picky.day` DMG. Nothing in this migration remains open.
 
 ## Why the order matters
 
@@ -19,7 +19,7 @@ flowchart LR
   C --> D[Release with SUFeedURL = dl.picky.day, shipped via both feeds]
   D --> E[Wait for adoption]
   E --> G[Repo private]
-  G --> F[GitHub publishing retained as a private archive]
+  G --> F[GitHub publishing dropped 2026-12-16]
 ```
 
 ## Cloudflare (account `<maintainer-email>'s Account`, id `<cloudflare-account-id>`)
@@ -58,14 +58,14 @@ The S3 API endpoint returned TLS handshake failures for roughly 15 minutes right
 
 History: the R2 step was first added to the GitHub Actions release workflow (`f505be97d`), then the whole pipeline moved to `scripts/release-local.sh` on this Mac (see "CI moved to local" below).
 
-- [x] `scripts/publish-r2-release.sh`: dmg + update zip under `releases/<tag>/`, R2 appcast, stable `Picky.dmg` + `latest.json`, public feed re-read. Called by `scripts/release-local.sh` after the GitHub publish.
+- [x] `scripts/publish-r2-release.sh`: dmg + update zip under `releases/<tag>/`, R2 appcast, stable `Picky.dmg` + `latest.json`, public feed re-read. Called by `scripts/release-local.sh` after the gates; it is the only publish step.
 - [x] `scripts/update-sparkle-appcast.py --channel-link` (feed `<link>` for a new feed; R2 uses `https://picky.day`).
 - [x] Publish script verified against the real bucket under `_smoke/` prefixes (deleted afterwards): beta bootstrap, stable publish, rerun of the same build replaces its item, enclosure URLs, cache headers, `latest.json`, and a forced `head-object` 403 aborts with the feed unchanged.
 - [x] GitHub secrets `PICKY_R2_*` registered on 2026-10-17. No workflow reads them since the move to local; kept as a backup.
 - [x] Seeded the R2 feed with the newest GitHub stable (0.15.0, build 2097) and beta (0.16.2-beta.1, build 2183) through `scripts/publish-r2-release.sh`, reusing their original EdDSA signatures. The R2 zips match the GitHub assets byte for byte (SHA-256), so the signatures stay valid; `Picky.dmg` and `latest.json` point at 0.15.0.
 - [x] First real release with `scripts/release-local.sh`: `0.17.0-beta.1` (build 2188). UI gate succeeded, GitHub Release has the dmg, zip, and notes block, both appcasts list 2188 first, the R2 zip matches the locally signed zip.
 - [x] Prune old betas on R2 (keep the newest 3): `scripts/prune-r2-betas.sh`, called at the end of `scripts/publish-r2-release.sh`.
-- [ ] Deferred on purpose: drop the GitHub upload/appcast steps and switch release-notes and Slack links fully to `dl.picky.day`. The steps still work on the private repo and keep an authenticated archive, so this is not blocking anything.
+- [x] Dropped the GitHub upload, `auto-update` appcast, and release-notes steps from `scripts/release-local.sh` (2026-12-16). Slack and the final log line link the `dl.picky.day` DMG, the notary submission ID moved into the Slack notice, and `scripts/check-distribution-health.py` lost `--github-feed`.
 
 ## App changes (one intermediate release)
 
@@ -95,7 +95,7 @@ All installs reported 0.17.1 or later, so the GitHub feed is no longer needed by
 
 - [x] UI gate runs for stable releases only (`scripts/release-local.sh`); beta and alpha skip it to save billed macOS minutes. Same-commit stable promotion still has to pass it.
 - [x] Ruleset "main: owner-only updates" (id 24834552: branch `refs/heads/main`, rules `update` and `pull_request`) deleted; GitHub Free does not enforce rulesets on private repos and the user chose not to subscribe to Pro.
-- [x] GitHub Releases and the `auto-update` appcast stay as a private archive; the release script keeps writing them.
+- [x] GitHub Releases and the `auto-update` appcast stayed as a private archive until 2026-12-16, when the release script stopped writing them (see "Release pipeline").
 - [x] R2 keeps only the newest 3 betas (`scripts/prune-r2-betas.sh`, run at the end of every `publish-r2-release.sh`; `PICKY_R2_KEEP_BETAS`). It drops the old items from the R2 appcast, re-reads the public feed, then deletes `releases/<tag>/`. Stable releases are never pruned. Three because the install gate installs over the previous beta. Verified on the real bucket under a `_smoke/` prefix.
 - [x] Bug reports: in-app Slack feedback only.
 - [x] License: proprietary (`LICENSE`, "All rights reserved", with a use grant for official builds); `THIRD_PARTY_NOTICES.md`, READMEs, and `package.json` (`UNLICENSED`) updated. Sources published under Apache-2.0 before 2026-10-17 stay Apache for those who received them. The text was drafted without legal review.
@@ -108,15 +108,32 @@ All installs reported 0.17.1 or later, so the GitHub feed is no longer needed by
 Record of the steps. They ran after the intermediate release was out and adopted; do not run step 1 again.
 
 1. `gh repo edit Jonghakseo/picky --visibility private --accept-visibility-change-consequences`.
-2. Leave the release script's GitHub upload and `auto-update` steps in place for now; they still work on a private repo and keep a private archive. Removing them, switching release notes and Slack links to `dl.picky.day`, and cleaning up old GitHub releases are deferred follow-ups.
+2. Leave the release script's GitHub upload and `auto-update` steps in place for now; they still work on a private repo and keep a private archive. (Removed on 2026-12-16, see "Release pipeline".)
 3. Installs that never took the intermediate release lose updates; they reinstall from `https://picky.day`.
 
 ## Repo settings and docs
 
 - [x] Ruleset "main: owner-only updates" was not enforced on private repos under GitHub Free, so it was deleted (see "Decisions before going private").
 - [x] Bug reports: issues disappear for outsiders; in-app Slack feedback remains (decided: in-app Slack feedback only).
-- [x] `runbook/release.md`, `runbook/rollback.md` (edit both feeds; R2 commands), `docs/auto-update.md` describe the two feeds.
+- [x] `runbook/release.md`, `runbook/rollback.md` (R2 commands), and `docs/auto-update.md` describe the R2 feed as the only one written; the GitHub `auto-update` feed is described as a fixed bridge.
 - [x] README download links: `README.md` and `README.ko.md` point to `https://picky.day`. `docs/release-readiness-checklist.md` has no GitHub download link left to switch.
+
+## GitHub release cleanup (2026-12-16)
+
+Before going public, the old GitHub release files were removed (user decision: delete the DMG and zip assets, keep the releases, notes, and tags). Backup outside the repo: `~/Documents/picky-release-backup/` (`releases-full.json` with every release, note, and asset download count; `releases-assets.csv`; the old `auto-update` `appcast.xml`; the R2 feed of that day; `delete-log.txt`). Files that existed only on GitHub (about 90 GB: 324 old betas and 20 stables before 0.15.0) were not kept.
+
+- [x] `auto-update` now holds only a bridge `appcast.xml`: one stable and one beta item, both 0.23.23 (3824), whose enclosures point at the `dl.picky.day` zips with the same EdDSA signatures and lengths. The beta zip is pruned from R2 after three more betas; from then on the bridge beta item answers 404 and old beta installs reinstall from `https://picky.day`.
+- [x] Release notes edited (bodies only; tags, titles, prerelease, Latest, and assets unchanged): in the notarized-build block the `Apple notary submission ID` and `UI gate:` lines were removed; download links of every beta and of every stable that no longer answers became `Download: no longer available. Get the current version at https://picky.day`, without the `Install:` steps (stable `dl.picky.day` links that answer stay); notes with Korean were translated to English, and version-bump memos in them were dropped. `auto-update` was renamed "Update feed for Picky builds before 0.17.0" with a short body. Original bodies: `releases-before-notes-edit.json` in the backup; the one-off scripts, new bodies, diffs, and `apply-log.txt` are in its `notes-edit/`. To undo one release, `gh release edit <tag> --notes-file` with its `body` from that JSON.
+- [x] Second pass: the `Version:` / `Version note:` paragraphs (version-bump reasoning) were removed from the English notes too. Where one carried something a user needs, it became a plain sentence: a downgrade warning (`Compatibility: ...`), a promotion (`Same commit as ...`), a tag that was never published, or a known limit. Failed UI gate remarks were cut from the 0.20.4 and 0.19.20 notes. Bodies before this pass: `releases-before-memo-edit.json`; script, diffs, and log in `notes-edit/memo/`.
+- [ ] After the repository goes public, check from a signed-out client:
+
+  ```bash
+  curl -sI https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml | head -1   # 302, then 200
+  curl -sL https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml | grep -c '<item>'   # 2
+  curl -sI -L https://github.com/Jonghakseo/picky/releases/download/0.23.23/Picky-0.23.23-stable.3824-c3f8c10c-20261216T060730Z-update.zip | grep HTTP   # ends in 404
+  gh api 'repos/Jonghakseo/picky/releases?per_page=100' --paginate --jq '.[].assets[].name' | sort | uniq -c   # only appcast.xml
+  python3 scripts/check-distribution-health.py
+  ```
 
 ## Formerly deferred decisions (resolved)
 
@@ -141,3 +158,7 @@ Record of the steps. They ran after the intermediate release was out and adopted
 - 2026-10-17: Scheduled monitoring: LaunchAgent `com.picky.distribution-health` on the maintainer Mac runs the distribution check every 10 minutes and alerts the release Slack channel after two failed runs in a row (`scripts/distribution-health-monitor.py`, installed by `scripts/install-distribution-health-monitor.sh`). This covers Cloudflare/R2/DNS changes made outside the release script and `pnpm run deploy`.
 - 2026-10-17: Pre-private decisions applied: stable-only UI gate, ruleset deleted, R2 beta pruning, proprietary license, agentd minification.
 - 2026-10-17: Repository switched to private after the audit.
+- 2026-12-16: `scripts/release-local.sh` stopped writing GitHub Releases (release, DMG and zip assets, notes block, `--latest`, `auto-update` appcast); `--notes-file` removed, Slack links the `dl.picky.day` DMG. Old releases and the `auto-update` feed backed up to `~/Documents/picky-release-backup/` (outside the repo).
+- 2026-12-16: GitHub release cleanup: 786 DMG and zip assets deleted from 392 releases (0 failures, see `delete-log.txt` in the backup); 411 releases, notes, and tags kept; `auto-update` holds only the bridge `appcast.xml`. `check-distribution-health.py` passed afterwards.
+- 2026-12-16: GitHub release notes edited before going public: 394 bodies (348 dead or beta download links replaced, 44 live stable links kept, 392 notary ID and 108 UI gate lines removed, 57 notes translated from Korean) plus the `auto-update` title and body, 0 failures. Afterwards no note has Korean, a notary ID, or a dead download link; tags, prerelease, Latest (0.23.23), and assets matched the backup; `check-distribution-health.py` passed.
+- 2026-12-16: Second notes pass: 83 bodies (64 version memos removed, 17 rewritten as user-facing sentences, 2 UI gate remarks cut), 0 failures. Afterwards no note has a version memo or a UI gate paragraph, the first pass's checks still hold, and `check-distribution-health.py` passed.

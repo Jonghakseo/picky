@@ -11,6 +11,7 @@ type FollowCommand = Extract<
   {
     type:
       | "githubTrackSessions"
+      | "githubFollowedPullRequests"
       | "githubSetAutoManage"
       | "githubUnlink"
       | "githubRelink"
@@ -125,6 +126,11 @@ export class RelayGithub {
   private async runFollow(command: FollowCommand): Promise<void> {
     switch (command.type) {
       case "githubTrackSessions": return this.following().trackSessions(this.followClient, command.sessionIds, command.language, command.sessionId);
+      case "githubFollowedPullRequests": {
+        const reply = this.following().followedBy(command.sessionId);
+        if (!this.port.stopped()) this.port.send({ type: "githubFollowedPullRequests", commandId: command.id, ...reply });
+        return;
+      }
       case "githubSetAutoManage": return this.following().setAutoManage(command.sessionId, ref(command), command.on, { mode: command.mode, styleId: command.styleId, note: command.note });
       case "githubUnlink": return this.following().unlink(command.sessionId, ref(command));
       case "githubRelink": return this.following().relink(command.sessionId, ref(command));
@@ -174,6 +180,7 @@ export class RelayGithub {
 
 const FOLLOW_COMMAND_TYPES: ReadonlySet<string> = new Set([
   "githubTrackSessions",
+  "githubFollowedPullRequests",
   "githubSetAutoManage",
   "githubUnlink",
   "githubRelink",

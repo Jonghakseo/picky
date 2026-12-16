@@ -742,9 +742,9 @@ describe("auto-management", () => {
     await h.after(6 * MIN);
     h.service.setAutoManage("s1", REF, true, { styleId: "act" });
 
-    // The user's own approval and a bot's are never news; another person's is, with the name.
+    // The user's own approval and a bot's comment are never news.
     pr.reviews.push({ id: 2, state: "APPROVED", author: "me", atMs: h.nowMs + 1_000 });
-    pr.reviews.push({ id: 3, state: "APPROVED", author: "review-bot", bot: true, atMs: h.nowMs + 1_000 });
+    pr.reviews.push({ id: 3, state: "COMMENTED", author: "review-bot", bot: true, atMs: h.nowMs + 1_000 });
     pr.reviews.push({ id: 4, state: "APPROVED", author: "dave", atMs: h.nowMs + 2_000 });
     pr.jobs = [{ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }, { name: "tests", status: "IN_PROGRESS" }];
     await h.after(6 * MIN);
@@ -765,6 +765,28 @@ describe("auto-management", () => {
 
     // The same head read again is not a second pass.
     await h.after(6 * MIN);
+    await h.after(6 * MIN);
+    expect(h.handOffs).toHaveLength(2);
+  });
+
+  it("hands off a bot approval once after CI already passed so actAndMerge can reassess the same head", async () => {
+    const pr = await h.linked("s1", { author: "pr-author", jobs: RUNNING });
+    h.service.setAutoManage("s1", REF, true, { styleId: "actAndMerge" });
+    pr.jobs = PASSED;
+    await h.after(6 * MIN);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.reference.ciPassed).toBe(true);
+
+    const bot = "jonghakseo-code-review[bot]";
+    pr.reviews.push({ id: 1, state: "APPROVED", author: "PR-Author", atMs: h.nowMs + 1_000 });
+    pr.reviews.push({ id: 2, state: "APPROVED", author: bot, atMs: h.nowMs + 2_000 });
+    await h.after(6 * MIN);
+    expect(h.handOffs).toHaveLength(2);
+    expect(h.handOffs[1]!.text).toContain(`Came in: approved by @${bot}.`);
+    expect(h.handOffs[1]!.reference).toMatchObject({ trigger: "autoManage", approvedBy: [bot] });
+    expect(h.handOffs[1]!.reference.ciPassed).toBeUndefined();
+    expect(h.summary("s1")?.activity).toMatchObject({ kind: "approval", actor: bot, approvers: [bot] });
     await h.after(6 * MIN);
     expect(h.handOffs).toHaveLength(2);
   });
@@ -873,8 +895,8 @@ describe("auto-management", () => {
     h.service.setAutoManage("s1", REF, true, { styleId: "actAndMerge" });
     await h.after(1_000);
     expect(h.handOffs).toHaveLength(1);
-    expect(h.handOffs[0]!.text).toContain("Came in: approved by @carol, and every CI check passed.");
-    expect(h.handOffs[0]!.reference).toMatchObject({ trigger: "autoManage", approvedBy: ["carol"], ciPassed: true });
+    expect(h.handOffs[0]!.text).toContain("Came in: approved by @carol and @review-bot, and every CI check passed.");
+    expect(h.handOffs[0]!.reference).toMatchObject({ trigger: "autoManage", approvedBy: ["carol", "review-bot"], ciPassed: true });
     // It is said once: nothing more comes while nothing changes.
     await h.after(6 * MIN);
     await h.after(6 * MIN);

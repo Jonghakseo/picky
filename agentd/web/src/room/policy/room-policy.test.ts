@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { classifyLink } from "./links";
 import { setLocale } from "../i18n";
 import type { PickySessionMessage } from "../../../../src/protocol";
-import { activityCompletionText, isTruncated, mergeTurnActivitySnapshots, truncatedMarkdown } from "./message";
+import { activityCompletionText, activitySummaryLabel, isTruncated, mergeTurnActivitySnapshots, truncatedMarkdown, visibleActivityCounts } from "./message";
+import { activityTurnRanges } from "./tool-history-scope";
 import { delayMilliseconds, PRESET_DELAY_SECONDS, resolveCustomTime, sendTimingOptions, tomorrowPreset, TOMORROW_PRESET_HOUR } from "./schedule";
 import { stopAlertActions, stopChoice } from "./stop";
 
@@ -118,6 +119,38 @@ describe("activity summary per turn", () => {
       ["b1", "2026-11-05T05:00:10Z", 1, 1],
     ]);
     expect(merged.map((entry) => entry.id)).toEqual(["u1", "s1", "t1", "a3", "u2", "b1"]);
+  });
+
+  it("times a turn woken after a question and a background job over the same calls it counts", () => {
+    installDurationStrings();
+    setLocale("ko");
+    // The reported turn: 55 calls up to a question, 3 after the answer, 4 after a finished job woke it.
+    const merged = mergeTurnActivitySnapshots([
+      message("u0", "user_text", "2026-12-16T07:30:00Z", { text: "이전 요청" }),
+      activity("a0", 1, "2026-12-16T07:31:00Z"),
+      message("u1", "user_text", "2026-12-16T07:45:38Z", { text: "요청" }),
+      activity("a1", 55, "2026-12-16T07:55:52Z"),
+      message("q1", "agent_question", "2026-12-16T07:55:52Z"),
+      activity("a2", 3, "2026-12-16T08:06:56Z"),
+      message("s1", "system", "2026-12-16T08:15:10Z", { originatedBy: "pi_extension", customType: "bash-async-completion", text: "[bash_async job-1] succeeded" }),
+      activity("a3", 4, "2026-12-16T08:16:10Z"),
+    ]);
+    const summaries = merged.filter((entry) => entry.kind === "agent_activity");
+    expect(summaries.map((entry) => entry.id)).toEqual(["a0", "a3"]);
+    expect(visibleActivityCounts(summaries[1]!.activitySnapshot)).toEqual([{ category: "bash", count: 62 }]);
+
+    const ranges = activityTurnRanges(merged);
+    expect(ranges.get("a3")).toEqual({ start: "2026-12-16T07:45:38Z", end: "2026-12-16T08:16:10Z" });
+    expect(activitySummaryLabel(ranges.get("a3"))).toBe("30분 32초 동안 완료");
+    expect(activitySummaryLabel(ranges.get("a0"))).toBe("1분 동안 완료");
+  });
+
+  it("reads plain completed for activity before the first request", () => {
+    installDurationStrings();
+    setLocale("ko");
+    const ranges = activityTurnRanges([activity("a0", 1, "2026-12-16T07:31:00Z")]);
+    expect(ranges.get("a0")).toEqual({ end: "2026-12-16T07:31:00Z" });
+    expect(activitySummaryLabel(ranges.get("a0"))).toBe("hud.activity.summary.completed");
   });
 });
 

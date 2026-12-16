@@ -108,7 +108,7 @@ describe("which calls a tap opens", () => {
     expect(currentTurnRange([])).toEqual({});
   });
 
-  it("an activity summary: from the request (or the summary before it) up to the summary, a slash command not splitting it", () => {
+  it("an activity summary: its whole turn, from the request up to the turn's last summary, a slash command mid-request not splitting it", () => {
     const messages = [
       message("u1", "user_text", 1),
       message("c1", "command_receipt", 2),
@@ -116,11 +116,17 @@ describe("which calls a tap opens", () => {
       message("u2", "user_text", 4),
       message("s2", "agent_activity", 6, { activitySnapshot: snapshot }),
       message("s3", "agent_activity", 8, { activitySnapshot: snapshot }),
+      message("c2", "command_receipt", 9),
+      message("s4", "agent_activity", 10, { activitySnapshot: snapshot }),
     ];
     expect(activityRange("s1", messages)).toEqual({ start: "2026-12-12T10:01:00.000Z", end: "2026-12-12T10:03:00.000Z" });
-    expect(activityRange("s3", messages)).toEqual({ start: "2026-12-12T10:06:00.000Z", end: "2026-12-12T10:08:00.000Z" });
-    // The room draws one summary per turn, summed into the last: its calls are the whole turn's.
-    expect(activityRange("s3", mergeTurnActivitySnapshots(messages))).toEqual({ start: "2026-12-12T10:04:00.000Z", end: "2026-12-12T10:08:00.000Z" });
+    const wholeTurn = { start: "2026-12-12T10:04:00.000Z", end: "2026-12-12T10:08:00.000Z" };
+    expect(activityRange("s2", messages)).toEqual(wholeTurn);
+    expect(activityRange("s3", messages)).toEqual(wholeTurn);
+    // The room draws one summary per turn, summed into the last: the same range.
+    expect(activityRange("s3", mergeTurnActivitySnapshots(messages))).toEqual(wholeTurn);
+    // A command after a finished turn starts its own range.
+    expect(activityRange("s4", messages)).toEqual({ start: "2026-12-12T10:09:00.000Z", end: "2026-12-12T10:10:00.000Z" });
     expect(activityRange("missing", messages)).toEqual({});
   });
 });

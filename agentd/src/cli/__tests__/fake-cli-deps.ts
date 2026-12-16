@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import { expect } from "vitest";
 import { CommandEnvelopeSchema, PROTOCOL_VERSION, type EventEnvelope, type PickyAgentSession } from "../../protocol.js";
+import { GithubCommandSchema } from "../../host/github/protocol.js";
 import { InboxCommandSchema } from "../../host/inbox-protocol.js";
 import { MeetingCommandSchema } from "../../host/meeting-protocol.js";
 import type { CliCommandFrame, CliDeps, CliWaitForReplyOptions } from "../cli-deps.js";
@@ -29,6 +30,9 @@ export interface FakeRun {
 const HOST_COMMANDS: Record<string, { safeParse(value: unknown): { success: boolean } }> = {
   listInboxItems: InboxCommandSchema,
   listMeetings: MeetingCommandSchema,
+  githubFollowedPullRequests: GithubCommandSchema,
+  githubResponseStyles: GithubCommandSchema,
+  githubSetAutoManage: GithubCommandSchema,
 };
 
 let nextId = 0;

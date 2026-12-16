@@ -124,7 +124,7 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 - **자동.** Pickle의 작업 폴더가 git worktree이고, 그 브랜치에서 열린 PR이 있으면 이 Pickle이 그 PR을 지켜본다. 판별은 HUD의 PR 배지가 이미 하는 Host 질의(`agentd/src/host/repository/pull-request-query.ts`)를 쓴다. DSH가 브랜치 이름으로 PR을 작업에 묶는 것과 같은 방식이다.
 - **직접.** "PR #812 지켜봐 줘"처럼 말하면 Pickle이 남이 만든 PR이나 다른 저장소의 PR도 지켜볼 수 있다. 도구는 `pr_follow`, `pr_unfollow` 두 개로, Pickle 런타임에만 둔다.
 - 한 PR은 한 Pickle만 지켜본다. 다른 Pickle이 지켜보는 PR을 지정하면 옮길지 묻는다.
-- 자동관리는 Pickle 카드의 PR 칩을 눌러 여는 팝오버에서 켜고 끈다(5.5). 통합 카드의 목록은 전체를 훑어보는 곳이고, 행을 누르면 그 Pickle이 열린다.
+- 자동관리는 Pickle 카드의 PR 칩을 눌러 여는 팝오버에서 켜고 끈다(5.5). 같은 스위치와 대응 방식, PR 메모는 `picky pr-auto-manage <pickle> [on|off] [--style] [--note] [--pr]`(Pickle 안에서는 `--self`)로도 바꾼다. 팝오버와 같은 `githubSetAutoManage`를 보내므로 켤 때 멈춤이 풀리고 서 있는 것이 한 번 넘어가는 것도 같다. 상태 인자 없이 실행하면 지금 설정을 보여 준다. 통합 카드의 목록은 전체를 훑어보는 곳이고, 행을 누르면 그 Pickle이 열린다.
 - **PR과의 연결 끊기.** 브랜치로 자동 연결된 PR이 이 Pickle과 상관없을 때가 있다(남이 같은 브랜치 이름으로 연 PR, 이어받기 전의 옛 PR). 팝오버 아래쪽의 "PR과의 연결 끊기"로 이 Pickle과 PR의 연결을 끊는다. 자동관리 토글과 다르다. 자동관리를 끄면 칩, 새 활동 점, 리뷰·CI 표시는 그대로이고 Pickle에게만 넘기지 않는다. 연결을 끊으면 이 Pickle의 칩, 새 활동 점, 자동관리, 감시가 모두 사라진다.
   - 끊은 연결은 `(sessionId, 저장소, 번호)`로 기억한다. 같은 PR은 브랜치가 맞아도 다시 자동 연결하지 않는다. 같은 브랜치에 새 PR(다른 번호)이 열리면 그 PR은 자동 연결한다.
   - 연결을 끊은 뒤 그 PR 링크는 맥락 상세(맥락 줄의 ▾)의 링크 목록에 일반 링크로 남고, 옆에 "다시 연결"을 둔다. 대화에서 "PR #812 다시 연결해 줘"라고 해도 된다(`pr_follow`).
@@ -392,14 +392,15 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 - **새 활동.** 연결한 시각 뒤에 사람이 쓴 리뷰(승인 제외)와 코멘트, 그리고 모든 작업이 끝난 head의 CI 실패다. 봇의 리뷰(승인, 코멘트 리뷰, 변경 요청)는 자동관리가 켜진 열린 PR에서만 새 활동으로 넘기고, 봇의 일반 코멘트는 넘기지 않는다(5.3, 2026-12-16). 감시 계정이 쓴 리뷰와 코멘트, 그리고 PR 작성자(`author { login }`)가 쓴 코멘트와 리뷰는 시각과 상관없이 건너뛴다. 시간 창과 id 기록은 쓰지 않는다. 통합 카드의 스위치가 꺼지면 새 활동과 넘기기는 멈추고 칩의 리뷰·CI 데이터만 읽는다. 스위치를 켜도 꺼져 있던 동안의 글은 새 활동이 아니다.
 - **넘기기.** 자동관리가 켜진 열린 PR의 활동은 첫 이벤트에서 2분 뒤 한 번에 넘긴다(기존 `followUp`을 Host가 그 Pickle의 데몬에 보내고, 잠든 child는 `wakeForHost`로 깨운다). 실패하면 1분 뒤 다시 시도한다. 고리 막기는 head당 CI 실패 1회, 같은 CI 작업 5번 연속 실패 시 넘기기 중단(`activity.ciAttempts`로 앱에 알림), 24시간 30회 초과 시 자동관리 일시 중지(`autoManagePaused`)다. Pickle이 1분 넘게 쉬면 "대응하고 있어요" 표시(`handling`)가 끝난다.
 - **동작.** 병합, 자동 병합 켜기·끄기, 브랜치 최신화(병합 또는 리베이스), 리뷰어 다시 요청은 `queue.write()`를 거쳐 Pickle 폴더에서 그 폴더의 환경으로 `gh`를 실행한다. 저장소가 허용하지 않는 방식, 쓰기 권한 없음, 닫힌 PR, 형식이 틀린 인자는 `gh`를 시작하지 않고 `githubActionResult { ok: false }`로 이유를 돌려준다. 성공하면 Pickle 대화에 시스템 줄을 남기고(턴 없음) 그 PR을 다시 읽는다.
-- **Pickle 도구.** `pr_follow`(`pr` 인자는 URL, `owner/name#N`, `#N`; 다른 Pickle이 지켜보면 `githubFollowedElsewhere`로 사용자에게 묻게 하고 `move: true`로 옮긴다)와 `pr_unfollow`는 Pickle 런타임에만 있다. 우편함과 같은 길(`githubRequests` 능력, `githubRequested` 이벤트, `completeGithubRequest` 명령)로 Host에 닿는다.
+- **Pickle 도구.** `pr_follow`(`pr` 인자는 URL, `owner/name#N`, `#N`; 다른 Pickle이 지켜보면 `githubFollowedElsewhere`로 사용자에게 묻게 하고 `move: true`로 옮긴다)와 `pr_unfollow`는 Pickle 런타임에만 있다. 우편함과 같은 길(`githubRequests` 능력, `githubRequested` 이벤트, `completeGithubRequest` 명령)로 Host에 닿는다. 자동관리 켜기·끄기는 도구가 아니라 `picky pr-auto-manage --self`이고, `pr_follow` 설명이 사용자가 시킬 때만 쓰라고 가리킨다(5.1).
 
 **Host 프로토콜 추가.** 이벤트는 `github` 능력을 등록한 모든 클라이언트에 간다. 모양은 `agentd/src/host/github/protocol.ts`와 `contracts/github-protocol/`가 정본이다.
 
 | 명령 | 필드 | 답 |
 | --- | --- | --- |
 | `githubTrackSessions` | `sessionIds[]` (이 연결의 앞선 목록을 바꾼다) | ack |
-| `githubSetAutoManage` | `sessionId, repo, number, on, mode?` (`ask` \| `act`) | ack |
+| `githubFollowedPullRequests` | `sessionId` (`github`를 등록하지 않는 CLI용) | `githubFollowedPullRequests`를 묻는 쪽에 보내고 ack |
+| `githubSetAutoManage` | `sessionId, repo, number, on?, styleId?, note?` (`mode?`는 옛 클라이언트용. `on`을 빼면 스위치와 멈춤을 그대로 둔다) | ack |
 | `githubUnlink`, `githubRelink` | `sessionId, repo, number` | ack (그 뒤 `githubPullRequestsUpdated`) |
 | `githubHandOff` | `sessionId, repo, number` | ack, 못 닿으면 `githubUnavailable` 오류 |
 | `githubDismissActivity` | `sessionId, repo, number` (GitHub에서 연 사용자) | ack |
@@ -411,6 +412,7 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 | `githubPullRequestsUpdated` | `revision, full, watching, sessions[]`. 항목은 `sessionId`, `pullRequests[]`(요약), `unlinked[]`(`repo, number, url, title?`). `full`이면 앞선 것을 모두 바꾸고(등록 직후 한 번), 아니면 항목마다 그 세션의 것을 바꾼다. 빈 `pullRequests`와 `unlinked`는 "지워라"다 |
 | `githubPullRequestDetail` | `commandId, sessionId, repo, number, threads[≤3], unresolvedTotal, threadsTotal, moreThreads, ciJobs[](failing\|running, url?), passedCount, checkedAt` |
 | `githubActionResult` | `commandId, sessionId, repo, number, kind, ok, message?` (`message`는 `gh`의 사유) |
+| `githubFollowedPullRequests` | `commandId, sessionId, watching, pullRequests[]`(`repo, number, url, title?, state, autoManage, autoManagePaused, responseStyleId, responseStyleName, note?`). GitHub를 읽지 않고 Host의 기록으로 답한다 |
 
 요약(`GithubPullRequestSummary`)은 `repo, number, title, url, state, isDraft, headRef, baseRef, headSha, reviewDecision, reviewers[](login, verdict, reviewedBeforeHead), requestedReviewers[], threads{unresolved,total}, ci{state,total,passed,failing,running}, mergeStateStatus, autoMerge{enabledBy}|null, repository{mergeMethods[], defaultMergeMethod, deleteBranchOnMerge, autoMergeAllowed}, viewerCanWrite, origin, autoManage, responseMode, autoManagePaused, followUntil?, activity{kind, actor?, counts{reviews,comments,ciFailures}, failingJob?, ciAttempts?, at, handling}|null, checkedAt`다. 앱이 요약을 받는 법: `registerAppCapabilities`에 `github`를 넣어 `githubPullRequestsUpdated`(전체)를 받고, 보이는 세션을 `githubTrackSessions`로 알린다.
 

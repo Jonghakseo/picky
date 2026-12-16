@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import type { GithubAgentResult, GithubFollowAccess } from "../domain/github-follow.js";
-import { createPickyGithubTools, parsePullRequestReference } from "./picky-github-extension.js";
+import { parsePullRequestReference, type GithubAgentResult, type GithubFollowAccess } from "../domain/github-follow.js";
+import { createPickyGithubTools } from "./picky-github-extension.js";
 
 class FakeAccess implements GithubFollowAccess {
   calls: Array<[string, string, object]> = [];

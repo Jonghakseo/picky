@@ -1,6 +1,6 @@
 ---
 name: picky-cli
-description: Use the Picky CLI only when the user explicitly asks to control Picky.app, create or steer Pickles, submit to the main Picky session, start or manage a meeting or a virtual meeting (a spoken 1:1 with a persona), operate Picky push-to-talk, or connect Telegram to Picky ("Telegram 연결해 줘", "connect Telegram to Picky", talk to Picky from Telegram).
+description: Use the Picky CLI only when the user explicitly asks to control Picky.app, create or steer Pickles, turn a Pickle's pull request auto-management on or off, submit to the main Picky session, start or manage a meeting or a virtual meeting (a spoken 1:1 with a persona), operate Picky push-to-talk, or connect Telegram to Picky ("Telegram 연결해 줘", "connect Telegram to Picky", talk to Picky from Telegram).
 ---
 
 # Picky CLI
@@ -82,6 +82,8 @@ The examples below are for ordinary Pi terminals and Pickles, which never pass `
 - `picky pickle-archive <pickle>` hides a Pickle from the dock; `picky pickle-unarchive <session-id>` restores it within the retention window. When the Pickle still has background work running, the archive needs `--archive-mode continue` (the work keeps running) or `--archive-mode stopThenArchive` (stop it first); without one it fails with `archive_mode_required`.
 
 - `picky pickle-notify <pickle>` shows a Pickle's completion notifications (`main` = report completion to the main agent, `macos` = macOS notification). Change them only when asked, with `--main on|off` and/or `--macos on|off`; omitted channels stay unchanged. Add `--json` for `{ schemaVersion: 1, id, notifications: { main, macos }, changed }`. New-Pickle defaults in Settings are not affected.
+
+- `picky pr-auto-manage <pickle>` shows the pull requests a Pickle watches with their auto-management switch, response style, note, and whether the safety net paused it. Change them only when the user asks: `on` or `off`, `--style <id or name>` (`ask`, `act`, `actAndMerge`, or a custom style; an unknown one lists the styles), and `--note "<text>"` (`""` removes it); `--style` or `--note` without `on`/`off` keeps the switch. `on` is the popover's switch: it ends a pause, and what already stands on the pull request (approvals, a conflict, a finished CI result) goes to the Pickle at once. A Pickle changes its own pull request with `--self` in place of `<pickle>`. With several watched pull requests, add `--pr <url | owner/name#N | #N>`; with none, or several and no `--pr`, it changes nothing and says why. Add `--json` for `{ schemaVersion: 1, sessionId, watching, pullRequests, changed }`.
 
 - `picky alarm-add "<message>" --at <HH:MM>` (or `--in <duration>` such as `10m` or `1h30m`) sets an alarm. At that time Picky shows the message in the dock until it is dismissed, plays a sound, and reads it aloud when idle. Add `--label <name>` to find it again. A time that already passed today is an error; pass `--at "YYYY-MM-DD HH:MM"` for another day. Use it when the user only needs to be told something at a time; an alarm runs no work.
 

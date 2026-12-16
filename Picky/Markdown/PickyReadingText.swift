@@ -100,7 +100,7 @@ final class PickyReadingTextView: NSTextView {
     /// TextKit 1, because `NSTextBlock` and `NSTextTable` draw code boxes and tables only there.
     static func make() -> PickyReadingTextView {
         let storage = NSTextStorage()
-        let manager = NSLayoutManager()
+        let manager = PickyReadingLayoutManager()
         storage.addLayoutManager(manager)
         let container = NSTextContainer(size: NSSize(width: 600, height: CGFloat.greatestFiniteMagnitude))
         container.lineFragmentPadding = 0

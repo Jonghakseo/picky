@@ -727,7 +727,6 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           onReplyChange={setReplyTo}
           actions={actions}
           send={send}
-          now={now}
           onSendStart={onSendStart}
           onSendEnd={onSendEnd}
         />

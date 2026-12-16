@@ -237,7 +237,7 @@ export function InboxAddSheet({ store, onClose, prefill, kit }: InboxAddSheetPro
               />
             </div>
             <AttachmentChipList chips={chips} />
-            <VoiceRow dictation={dictation} now={Date.now()} />
+            <VoiceRow dictation={dictation} />
             <div class="capture-tools">
               <button class="toolbar-icon" type="button" aria-label={t("hud.composer.attachment.accessibilityLabel")} aria-haspopup={attachMenu === null ? undefined : "menu"} onClick={() => (attachMenu === null ? fileInput.current?.click() : setAttachMenuOpen(true))}>
                 <Paperclip />

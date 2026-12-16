@@ -82,8 +82,6 @@ export interface ComposerProps {
   onReplyChange?: (reply: PickyReplyReference | null | ((current: PickyReplyReference | null) => PickyReplyReference | null)) => void;
   actions: RoomActions;
   send: (command: RemoteCommand) => Promise<boolean>;
-  /** Ticks once a second while something is live, for the recording timer. */
-  now: number;
   /**
    * A message is leaving: the room shows it as "sending" until the conversation has it (policy/pending-send.ts). Returns
    * the bubble's id, which `onSendEnd` settles with the Mac's answer. Not called for sends that get no bubble.
@@ -441,7 +439,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
 
   return (
     <>
-      <VoiceRow dictation={dictation} now={props.now} />
+      <VoiceRow dictation={dictation} />
       <Note edit={props.edit} online={props.online} macConnected={props.macConnected} attachments={attachments} />
       <div class="room-composer">
         {/* How many suggestions there are, said once when the list changes. */}
@@ -851,14 +849,9 @@ function SettingsChip({ session, onOpen }: { session?: PickyAgentSession; onOpen
 }
 
 /** The one-line voice status the HUD shows above the composer while dictating. */
-export function VoiceRow({
-  dictation,
-  now,
-}: {
-  dictation: ReturnType<typeof useDictation>;
-  now: number;
-}): JSX.Element | null {
+export function VoiceRow({ dictation }: { dictation: ReturnType<typeof useDictation> }): JSX.Element | null {
   const state = dictation.state;
+  const now = useRecordingClock(state.kind === "listening" ? state.startedAt : undefined);
   if (state.kind === "idle") return null;
   let tone = "";
   let primary = "";
@@ -901,13 +894,16 @@ export function VoiceRow({
       break;
   }
   const recording = state.kind === "listening" || state.kind === "preparing";
+  // The row is a live region: the timer changes every second, so a screen reader hears the state without it, once.
+  const ticking = state.kind === "listening";
   return (
     <div class={`voice-row${tone}`} role="status">
       <span class="voice-icon" aria-hidden="true">
         {tone === " is-failed" ? <VoiceWarning /> : recording ? <Waveform /> : <Mic />}
       </span>
       <span class="voice-text">
-        <span class="voice-primary">{primary}</span>
+        <span class="voice-primary" aria-hidden={ticking ? "true" : undefined}>{primary}</span>
+        {ticking ? <span class="sr-only">{t("remote.room.voice.listening")}</span> : null}
         {hint ? <span class="voice-hint">{hint}</span> : null}
       </span>
       {recording ? (
@@ -977,6 +973,21 @@ function Note({
     );
   }
   return null;
+}
+
+/**
+ * The recording timer's own clock: it ticks once a second while a recording runs, whatever the screen around it is doing.
+ * A room's clock stops while the room is idle, which is exactly when the user dictates.
+ */
+function useRecordingClock(startedAt: number | undefined): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (startedAt === undefined) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [startedAt]);
+  return now;
 }
 
 function elapsed(startedAt: number, now: number): string {

@@ -1,6 +1,8 @@
 # Launch video
 
-The Picky launch film (60 s and a 20 s cut, Korean and English), built in code with [Remotion](https://www.remotion.dev). It is not a screen recording. Real 4K shots of Picky running in a macOS VM are joined by a camera, a drawn pointer, type, music and sound effects. The concept, look, and shot-by-shot plan are in [docs/brief.md](docs/brief.md); read it before changing a scene. Four narrated feature films, one feature each, are made on the same project and look, in Korean and English ([Feature films](#feature-films) below): their scripts and what is real, rendered, or drawn in each are in [docs/feature-films.md](docs/feature-films.md).
+For the current 30 s home page film, install the pnpm dependencies here and in `picky-day/`. Run `studio/desk.sh proof` for contact sheets or `studio/web.sh film` for both languages (append `ko` or `en` for one). This entry uses `src/desk/`, the web desk's art and cursor spring, and `audio/desk.py` (FFmpeg and Python with NumPy; set `PYTHON` to the interpreter). It is an animation, not footage or a measure of response time. Check the first encode in `build/launch-video/desk/` and the compressed MP4 and poster in `picky-day/public/film/`; keep the two hand-timed `film-<lang>.vtt` files in sync. No shooting VM or private assets are needed.
+
+The original Picky launch film (60 s and a 20 s cut, Korean and English) was built in code with [Remotion](https://www.remotion.dev). It is not a screen recording. Real 4K shots of Picky running in a macOS VM are joined by a camera, a drawn pointer, type, music and sound effects. The concept, look, and shot-by-shot plan are in [docs/brief.md](docs/brief.md); read it before changing a scene. Four narrated feature films, one feature each, are made on the same project and look, in Korean and English ([Feature films](#feature-films) below): their scripts and what is real, rendered, or drawn in each are in [docs/feature-films.md](docs/feature-films.md).
 
 This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 
@@ -9,7 +11,7 @@ This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 | `studio/vm.sh` | The shooting VM: a clone of the UI gate's golden VM (`scripts/vm-ui-gate/`), 1920x1080 @2x, headless. |
 | `studio/vnc.py` | Takes shots and sends clicks and keys through the VM's framebuffer. |
 | `studio/master.sh` | Renders the four masters at 60 fps and brings their sound to -14 LUFS. |
-| `studio/web.sh` | Makes the files picky.day plays (`picky-day/public/film/`): the wordless backdrop loop and the 60 second film of the first screen, and with `features` each feature film for the web, its card picture, and its captions. |
+| `studio/web.sh` | Runs `studio/desk.sh web` for the home page, or with `features` makes each narrated film, its card picture, and its captions. |
 | `studio/fonts.sh` | Fetches the film's typeface, Paperlogy (SIL OFL 1.1), into `public/fonts/` from a pinned commit, with checksums. |
 | `src/lib/design.ts` | The film's colors, frame, and type family. |
 | `src/lib/motion.ts` | Easing curves, keyframe tracks. |

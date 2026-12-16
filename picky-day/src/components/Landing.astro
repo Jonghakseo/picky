@@ -1,287 +1,35 @@
 ---
-// The landing page in both languages: `/` (en) and `/ko/` (ko). Kept outside
-// Starlight so it can use its own full-width layout.
-// Inlined into the page (see <style> in <head>): a separate stylesheet costs one more round trip before
-// the first paint, and this page is the first one most visitors load.
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import landingCss from "../styles/landing.css?inline";
-import { LANGUAGE_STORAGE_KEY, REDIRECT_REFERRER_KEY } from "../language.ts";
-import { showBlogLinks } from "../blog-status.mjs";
+// Both home pages have the same server-rendered desk. Nothing plays or loads a film until a click.
+import HomeDesk from './HomeDesk.astro';
+import { showBlogLinks } from '../blog-status.mjs';
+import { LANGUAGE_STORAGE_KEY, REDIRECT_REFERRER_KEY, type SiteLang } from '../language.ts';
+import landing from '../styles/landing.css?inline';
+import desk from '../styles/desk.css?inline';
+import play from '../styles/play.css?inline';
+import companion from '../styles/companion.css?inline';
+import { ic } from '../desk/icons.js';
 
-interface Props {
-	lang: "en" | "ko";
-}
-
+interface Props { lang: SiteLang }
 const { lang } = Astro.props;
-const prefix = lang === "ko" ? "/ko" : "";
-const images = lang === "ko" ? "/images/ko" : "/images";
-// Pages show the WebP copies that picky-content.mjs writes next to each JPG at
-// build time. The JPGs stay for og:image, where WebP support is uneven.
-const webp = (file: string) => file.replace(/\.jpg$/, ".webp");
-// Blog links appear once the blog is published (always in `astro dev`).
+const ko = lang === 'ko';
 const blogLinks = showBlogLinks(import.meta.env.DEV);
-// Footer links, joined with " · " so optional entries keep even spacing.
-const footerLinks = [
-	[`${prefix}/docs/getting-started/`, "docs"],
-	[`${prefix}/guides/`, "guides"],
-	...(blogLinks ? [[`${prefix}/blog/`, "blog"]] : []),
-	[`${prefix}/changelog/`, "updates"],
-	[`${prefix}/privacy/`, "privacy"],
-] as const;
-
+const url = ko ? 'https://picky.day/ko/' : 'https://picky.day/';
+const image = `https://picky.day/film/film-${lang}.jpg`;
 const copy = {
 	en: {
 		title: "Picky: A Mac AI app for asking about what is on your screen",
 		description: "Picky is a Mac AI app for asking about what is on your screen. Ask by voice or text, read the answer next to what you need to click, and hand off longer work such as comparing documents.",
-		headline: [
-			"Skip the screenshot.",
-			"Just ask."
-		],
-		summary: "Ask by voice or text about the screen in front of you. Picky looks at it with you and explains right away.",
-		nav: {
-			docs: "Docs",
-			guides: "Guides",
-			blog: "Blog",
-			updates: "Updates"
-		},
-		switchLabel: "한국어",
-		switchLang: "ko",
-		download: "Download for macOS",
-		meta: "Apple silicon, macOS 14.2 or later",
-		// The first screen's film. Chapter names and the lines people say are the film's own
-		// (tools/launch-video/src/film/copy.ts); `scenes` follows the backdrop loop's order.
-		film: {
-			label: "Picky launch film, 60 seconds",
-			watch: "Watch the 60-second film",
-			soundOn: "Sound on",
-			soundOff: "Sound off",
-			close: "Close",
-			pause: "Pause background video",
-			play: "Play background video",
-			chapters: ["Ask.", "Have it done.", "Hand it off."],
-			scenes: [
-				{ chapter: 1, said: "Where do I click for sales per client?" },
-				{ chapter: 2, said: "Show this page in English" },
-				{ chapter: 2, said: "Add these three to Reminders" },
-				{ chapter: 3, said: "Have a Pickle compare the three quotes" },
-				{ chapter: 3, said: "Fix the checkout button that won’t click" },
-				{ chapter: 3, fact: "No bot in the call" },
-				{ chapter: 3, said: "Summarize yesterday’s sales every day at 9" },
-				{ chapter: 3, said: "Tell me to leave at 6:15" }
-			]
-		},
-		intro: [
-			"“Where do I click to see total sales by client?”<br>Mark the part you mean and ask."
-		],
-		tour: [
-			{
-				file: "02-voice.jpg",
-				alt: "“Ask right on a busy screen” A voice question asking where to click to group a sales sheet by client",
-				title: "Ask right on a busy screen.",
-				body: "Hold the Push to Talk shortcut (Control\u00a0+\u00a0Option by default), speak, and release to send."
-			},
-			{
-				file: "03-annotate.jpg",
-				alt: "“Answers on the screen” A numbered card next to Pivot table in the Insert menu, with a reply beside the cursor",
-				title: "Answers on the screen.",
-				body: "A numbered card attaches beside the menu item to click, and a bubble beside the cursor explains the next step."
-			},
-			{
-				file: "04-pickles.jpg",
-				alt: "“Let the research run. Keep writing.” A quote-comparison Pickle runs in the Dock while shoot notes stay open",
-				title: "Let the research run. Keep writing.",
-				body: "Ask for a Pickle to compare the extra costs in two quotes. Keep writing your shoot notes while the job runs in the Dock."
-			},
-			{
-				file: "05-conversation.jpg",
-				alt: "“Include this condition too.” A request in the same quote conversation to compare totals for two revisions",
-				title: "“Include this condition too.”",
-				body: "Missed a condition? Add it in the same conversation, like “Compare the total for two revisions.”"
-			}
-		],
-		codingLink: "See how coding work runs \u2193",
-		coding: {
-			title: "From a quick question to real code changes",
-			lead: "Get quick answers on the spot, hand coding work to a Pickle per project, and review the diff in Picky.",
-			figures: [
-				{
-					file: "09-review.jpg",
-					wide: true,
-					alt: "Picky review window with a file tree, a TypeScript diff, and a line comment asking to cap retries at three",
-					title: "Review the diff in Picky.",
-					body: "Click the line counts (+39\u00a0\u22123) at the top of a Pickle conversation to open it. Fold the files you have checked, comment from the line-number gutter, and send every comment with Send to Pickle."
-				},
-				{
-					file: "10-projects.jpg",
-					wide: false,
-					alt: "Picky Dock with Shop, Payments, and Handbook groups beside a finished coding Pickle with its branch and line counts",
-					title: "Every project, at the same time.",
-					body: "Create a New Group from the Dock\u2019s <code>+</code> and drag Pickles into it, or ask Picky to \u201cgroup my shop Pickles.\u201d"
-				},
-				{
-					file: "11-terminal.jpg",
-					wide: false,
-					alt: "A Pickle conversation with its Local Terminal open below, showing three passing tests",
-					title: "Check it yourself in the terminal below.",
-					body: "Open or close it with the terminal button in the input box or <kbd>\u2318E</kbd>, and drag the bar above it to resize."
-				}
-			]
-		},
-		// The feature films, 50 seconds each (tools/launch-video/docs/feature-films.md). Titles are the films' own.
-		films: {
-			title: "Hand off the whole chore.",
-			lead: "A certificate, a quote comparison, meeting notes, a pull request. Fifty seconds each.",
-			watch: "Watch",
-			length: "50 seconds",
-			captions: "English",
-			items: [
-				{ id: "a", title: "How to get proof of employment", body: "Ask in one line. Picky signs in, fills in the form, and downloads the PDF in Chrome." },
-				{ id: "b", title: "How to compare quotes", body: "A Pickle compares them on its own and reaches your phone when it has a question." },
-				{ id: "c", title: "How to write meeting notes", body: "Picky records on your Mac with no bot in the call, and the action items go to a Pickle." },
-				{ id: "d", title: "How to babysit a PR", body: "When CI breaks or a review comes in, the Pickle that opened the PR fixes it and pushes again." }
-			]
-		},
-		privacy: "Conversations are saved on your Mac. <a href=\"/privacy/\">Privacy</a>",
-		footerDownload: "Download Picky",
-		privacyLink: "Privacy"
 	},
 	ko: {
 		title: "Picky: 보고 있는 화면에서 바로 묻는 Mac AI 앱",
 		description: "Picky는 보고 있는 화면에서 바로 묻는 Mac AI 앱이에요. 말이나 글로 물으면 눌러야 할 곳 옆에서 답을 읽고, 자료 비교처럼 시간이 걸리는 일은 따로 맡길 수 있어요.",
-		headline: [
-			"캡처해서 붙여넣지 마세요.",
-			"그냥 물어보세요."
-		],
-		summary: "보고 있는 화면에서 말이나 글로 물으면, 화면을 함께 보고 바로 설명해줘요.",
-		nav: {
-			docs: "문서",
-			guides: "가이드",
-			blog: "블로그",
-			updates: "업데이트"
-		},
-		switchLabel: "English",
-		switchLang: "en",
-		download: "macOS용 다운로드",
-		meta: "Apple silicon, macOS 14.2 이상",
-		film: {
-			label: "Picky 소개 영상, 60초",
-			watch: "60초 영상 보기",
-			soundOn: "소리 켜기",
-			soundOff: "소리 끄기",
-			close: "닫기",
-			pause: "배경 영상 일시정지",
-			play: "배경 영상 재생",
-			chapters: ["물어보세요", "요청하세요", "맡겨두세요"],
-			scenes: [
-				{ chapter: 1, said: "거래처별 매출 합계를 보려면 어디 눌러?" },
-				{ chapter: 2, said: "이 페이지 한국어로 보여줘" },
-				{ chapter: 2, said: "이 세 가지, 미리 알림에 추가해줘" },
-				{ chapter: 3, said: "피클로 견적서 세 개 비교해줘" },
-				{ chapter: 3, said: "결제 버튼 안 눌리는 거 고쳐줘" },
-				{ chapter: 3, fact: "회의방에 봇 없이" },
-				{ chapter: 3, said: "매일 오전 9시에 어제 매출 요약해줘" },
-				{ chapter: 3, said: "6시 50분에 퇴근하라고 알려줘" }
-			]
-		},
-		intro: [
-			"“거래처별 매출 합계를 보려면 어디 눌러?”<br>막힌 곳을 표시하고 바로 물어보세요."
-		],
-		tour: [
-			{
-				file: "02-voice.jpg",
-				alt: "“복잡한 화면에서 바로 질문하세요” 매출표에서 거래처별 합계를 만드는 위치를 묻는 음성 질문이 표시된 화면",
-				title: "복잡한 화면에서 바로 질문하세요.",
-				body: "눌러서 말하기 단축키(기본값 Control\u00a0+\u00a0Option)를 누른 채 말하고, 손을 떼면 바로 보내요."
-			},
-			{
-				file: "03-annotate.jpg",
-				alt: "“답은 화면 위에 바로” 삽입 메뉴의 피벗 테이블 항목 옆 번호 카드와 커서 옆 답변",
-				title: "답은 화면 위에 바로.",
-				body: "눌러야 할 메뉴 항목 옆에 번호 카드가 붙고, 커서 옆 말풍선이 다음 단계를 알려줘요."
-			},
-			{
-				file: "04-pickles.jpg",
-				alt: "“조사는 맡겨두고, 문서는 계속 쓰세요” 견적 비교가 도크에서 실행되는 동안 촬영 준비 메모가 열린 화면",
-				title: "조사는 맡겨두고, 문서는 계속 쓰세요.",
-				body: "견적서의 추가 비용 비교를 피클에 맡겨보세요. 진행 상황은 도크에서 보고, 촬영 준비 메모는 계속 쓰세요."
-			},
-			{
-				file: "05-conversation.jpg",
-				alt: "“이 조건도 추가해줘.” 견적 비교 대화에 수정 2회 기준으로 다시 계산해 달라는 요청을 보낸 화면",
-				title: "“이 조건도 추가해줘.”",
-				body: "빠뜨린 조건이 있으면 같은 대화에서 “수정\u00a02회\u00a0기준으로\u00a0비교해줘.”라고 덧붙여요."
-			}
-		],
-		codingLink: "코드 작업은 이렇게 맡겨요 \u2193",
-		coding: {
-			title: "간단한 질문부터 실제 코드 작업까지",
-			lead: "질문에는 바로 답을 받고, 코드 작업은 프로젝트별 피클에 맡긴 뒤 diff로 검토하세요.",
-			figures: [
-				{
-					file: "09-review.jpg",
-					wide: true,
-					alt: "파일 트리와 TypeScript diff, 재시도를 3번으로 줄여 달라는 줄 코멘트가 보이는 Picky 리뷰 창",
-					title: "고친 코드는 diff로 검토.",
-					body: "피클 대화 위쪽의 변경 줄 수(+39\u00a0\u22123)를 누르면 열려요. 확인한 파일은 접어 두고, 줄 번호 옆을 눌러 남긴 코멘트는 \u2018피클에 보내기\u2019로 한 번에 전달해요."
-				},
-				{
-					file: "10-projects.jpg",
-					wide: false,
-					alt: "쇼핑몰, 결제 API, 사내 문서 그룹이 있는 Picky 도크와 브랜치·변경 줄 수가 보이는 코딩 피클 대화",
-					title: "프로젝트마다, 동시에.",
-					body: "도크의 <code>+</code>에서 \u2018새 그룹\u2019을 만들고 피클을 끌어다 넣으세요. \u201c쇼핑몰 피클끼리 묶어줘\u201d처럼 Picky에게 정리를 맡겨도 돼요."
-				},
-				{
-					file: "11-terminal.jpg",
-					wide: false,
-					alt: "피클 대화 아래에 로컬 터미널이 열려 테스트 3개 통과가 보이는 화면",
-					title: "직접 확인은 바로 아래 터미널에서.",
-					body: "입력란의 터미널 버튼이나 <kbd>\u2318E</kbd>로 열고 닫아요. 터미널 위의 막대를 끌면 높이를 바꿀 수 있어요."
-				}
-			]
-		},
-		films: {
-			title: "번거로운 일은 통째로 맡기세요.",
-			lead: "증명서 발급, 견적 비교, 회의록, PR 대응. 편마다 50초예요.",
-			watch: "영상 보기",
-			length: "50초",
-			captions: "한국어",
-			items: [
-				{ id: "a", title: "재직증명서 떼는 법", body: "한마디로 요청하면 Picky가 Chrome에서 로그인하고, 양식을 채우고, PDF를 내려받아요." },
-				{ id: "b", title: "견적서 비교하는 법", body: "비교는 피클이 따로 하고, 물어볼 게 생기면 폰으로 알려요." },
-				{ id: "c", title: "회의록 쓰는 법", body: "회의방에 봇 없이 Mac에서 기록하고, 정리된 할 일은 피클에 맡겨요." },
-				{ id: "d", title: "PR 챙기는 법", body: "CI가 깨지거나 리뷰가 달리면 그 PR을 올린 피클이 고쳐서 다시 올려요." }
-			]
-		},
-		privacy: "대화는 내 Mac에 저장돼요. <a href=\"/ko/privacy/\">개인정보 처리 안내</a>",
-		footerDownload: "Picky 다운로드",
-		privacyLink: "개인정보 처리 안내"
-	}
+	},
 }[lang];
 
-// What the caption under the first screen shows for each scene of the backdrop loop.
-const scenes = copy.film.scenes.map((scene) => ({
-	verb: copy.film.chapters[scene.chapter - 1],
-	line: "said" in scene ? `\u201c${scene.said}\u201d` : scene.fact,
-	said: "said" in scene,
-}));
-
-// The feature films are a section of their own once a language's four files are in public/film/
-// (tools/launch-video/studio/web.sh features). A language without them shows no section.
-const featureFilms = copy.films.items.every((item) => existsSync(join(process.cwd(), "public/film", `feature-${item.id}-${lang}.mp4`)))
-	? copy.films.items.map((item) => ({ ...item, base: `/film/feature-${item.id}-${lang}` }))
-	: [];
-
-const url = `https://picky.day${prefix}/`;
-const image = `https://picky.day${images}/01-hero.jpg`;
-
-// Lets search engines show "Picky" as the site name and understand the app.
-// No `offers`: pricing is not stated on the site.
+// Ids are shared with blog JSON-LD (src/blog-seo.ts). No price is stated on the site.
 const structuredData = {
 	"@context": "https://schema.org",
 	"@graph": [
-		// Ids shared with blog JSON-LD (src/blog-seo.ts).
 		{ "@type": "WebSite", "@id": "https://picky.day/#website", name: "Picky", alternateName: ["Picky for Mac", "picky.day"], url: "https://picky.day/", inLanguage: ["en", "ko"], publisher: { "@id": "https://picky.day/#organization" } },
 		{
 			"@type": "Organization",
@@ -320,6 +68,8 @@ const structuredData = {
 				// search crawlers, which do not prefer Korean, stay on `/`.
 				<script is:inline define:vars={{ storageKey: LANGUAGE_STORAGE_KEY, referrerKey: REDIRECT_REFERRER_KEY }}>
 					(function () {
+						// A link explicitly shared in English should also work on Korean browsers.
+						if (new URLSearchParams(location.search).get('lang') === 'en') return;
 						try {
 							if (localStorage.getItem(storageKey)) return;
 						} catch (e) {}
@@ -349,8 +99,8 @@ const structuredData = {
 		<meta property="og:title" content={copy.title} />
 		<meta property="og:description" content={copy.description} />
 		<meta property="og:image" content={image} />
-		<meta property="og:image:width" content="1920" />
-		<meta property="og:image:height" content="1200" />
+		<meta property="og:image:width" content="1600" />
+		<meta property="og:image:height" content="900" />
 		<meta property="og:url" content={url} />
 		<meta property="og:locale" content={lang === "ko" ? "ko_KR" : "en_US"} />
 		<meta property="og:locale:alternate" content={lang === "ko" ? "en_US" : "ko_KR"} />
@@ -363,188 +113,16 @@ const structuredData = {
 		<link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48" />
 		<link rel="icon" href="/favicon-192.png" type="image/png" sizes="192x192" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-		<!-- The first screen's picture until the loop starts: one file per layout, so a phone loads the small one. -->
-		<link rel="preload" as="image" type="image/webp" href={`/film/backdrop-${lang}.webp`} media="(min-width: 761px)" fetchpriority="high" />
-		<link rel="preload" as="image" type="image/webp" href={`/film/backdrop-${lang}-small.webp`} media="(max-width: 760px)" fetchpriority="high" />
-		<style set:html={landingCss}></style>
+		<link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css" />
+		<style set:html={[landing, desk, play, companion].join('\n')}></style>
 	</head>
-	<body>
-		<nav class="site-nav" aria-label={lang === "ko" ? "사이트" : "Site"}>
-			<a href={`${prefix}/docs/getting-started/`}>{copy.nav.docs}</a>
-			<a href={`${prefix}/guides/`}>{copy.nav.guides}</a>
-			{blogLinks && <a href={`${prefix}/blog/`}>{copy.nav.blog}</a>}
-			<a href={`${prefix}/changelog/`}>{copy.nav.updates}</a>
-			<a href={lang === "ko" ? "/" : "/ko/"} lang={copy.switchLang} hreflang={copy.switchLang} data-lang-switch={copy.switchLang}>
-				{copy.switchLabel}
-			</a>
-		</nav>
-
-		<!--
-			The first screen: the film's wordless loop plays large behind the page's own words.
-			Files come from tools/launch-video/studio/web.sh; the script is src/landing-film.ts.
-		-->
-		<header class="hero">
-			<!--
-				No source and no poster here. The picture is the element's CSS background (landing.css), and
-				src/landing-film.ts attaches the loop after the page has loaded, so megabytes of video never
-				compete with the text, the picture, and the images below.
-			-->
-			<video
-				class="hero-film"
-				style={`--poster: url(/film/backdrop-${lang}.webp); --poster-small: url(/film/backdrop-${lang}-small.webp)`}
-				muted
-				loop
-				playsinline
-				preload="none"
-				disablepictureinpicture
-				aria-hidden="true"
-				tabindex="-1"
-				data-film-backdrop
-				data-src={`/film/backdrop-${lang}.mp4`}
-				data-src-small={`/film/backdrop-${lang}-small.mp4`}
-			></video>
-			<div class="hero-shade"></div>
-			<div class="hero-copy">
-				<!-- Sized from the SVG (1940x512) so nothing moves when it arrives. -->
-				<img class="logo" src="/images/logo.svg" alt="Picky" width="150" height="40" />
-				<h1 class="tagline">{copy.headline.map((line) => <span>{line}</span>)}</h1>
-				<p class="hero-summary">{copy.summary}</p>
-				<div class="hero-actions">
-					<a class="download" href="https://dl.picky.day/Picky.dmg" data-download="hero">{copy.download}</a>
-					<button
-						class="hero-watch"
-						type="button"
-						data-film-open
-						data-film-src={`/film/film-${lang}.mp4`}
-						data-film-poster={`/film/film-${lang}.jpg`}
-						data-film-label={copy.film.label}
-					>
-						<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" /></svg>
-						{copy.film.watch}
-					</button>
-				</div>
-				<p class="meta"><span data-version></span>{copy.meta}</p>
-			</div>
-			<div class="hero-foot">
-				<!-- Names the scene playing behind. Decorative, so screen readers skip its changes. -->
-				<p class="hero-caption" aria-hidden="true" data-film-caption data-scenes={JSON.stringify(scenes)}>
-					<b>{scenes[0].verb}</b>
-					<q data-said={String(scenes[0].said)}>{scenes[0].line}</q>
-				</p>
-				<a class="coding-link" href="#coding">{copy.codingLink}</a>
-				<button class="hero-pause" type="button" aria-label={copy.film.pause} data-film-pause data-label-pause={copy.film.pause} data-label-play={copy.film.play}>
-					<svg class="when-playing" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2" /><rect x="14" y="5" width="4" height="14" rx="1.2" /></svg>
-					<svg class="when-paused" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" /></svg>
-				</button>
-			</div>
-		</header>
-
-		<!--
-			Where a film plays: the launch film from the first screen, a feature film from its card further
-			down. It opens silent; sound is one button away. The button that opens it names the file, its
-			poster, and its captions (data-film-*), so nothing of a film loads before it is asked for.
-		-->
-		<dialog class="theater" aria-label={copy.film.label} data-film-theater>
-			<video controls muted playsinline preload="none"></video>
-			<div class="theater-bar">
-				<button class="theater-button" type="button" aria-pressed="false" data-film-sound data-label-on={copy.film.soundOn} data-label-off={copy.film.soundOff}>
-					<svg class="when-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3l5-4v13l-5-4H4z" fill="currentColor" /><path d="M16.5 9.5l5 5m0-5l-5 5" /></svg>
-					<svg class="when-sounding" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3l5-4v13l-5-4H4z" fill="currentColor" /><path d="M16 9a4.5 4.5 0 0 1 0 6m2.8-8.5a8.5 8.5 0 0 1 0 11" /></svg>
-					<span>{copy.film.soundOn}</span>
-				</button>
-				<button class="theater-button" type="button" aria-label={copy.film.close} data-film-close>
-					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-				</button>
+	<body id="top">
+		<HomeDesk lang={lang} blogLinks={blogLinks} />
+		<dialog class="viewer movie" data-film-theater aria-label={ko ? 'Picky 소개 영상' : 'Picky film'}>
+			<div class="inside">
+				<button class="x" type="button" aria-label={ko ? '닫기' : 'Close'} set:html={ic('close')}></button>
 			</div>
 		</dialog>
-
-		<main>
-			<section class="intro">
-				{copy.intro.map((paragraph) => <p set:html={paragraph} />)}
-			</section>
-
-			<section class="tour">
-				{
-					copy.tour.map((item) => (
-						<figure>
-							<img src={`${images}/${webp(item.file)}`} alt={item.alt} width="1920" height="1200" loading="lazy" />
-							<figcaption>
-								<b>{item.title}</b> {item.body}
-							</figcaption>
-						</figure>
-					))
-				}
-			</section>
-
-			<section class="coding" id="coding">
-				<h2>{copy.coding.title}</h2>
-				<p class="coding-lead">{copy.coding.lead}</p>
-				<div class="coding-grid">
-					{
-						copy.coding.figures.map((item) => (
-							<figure class={item.wide ? "wide" : undefined}>
-								<img src={`${images}/${webp(item.file)}`} alt={item.alt} width="1920" height="1200" loading="lazy" />
-								<figcaption>
-									<b>{item.title}</b> <Fragment set:html={item.body} />
-								</figcaption>
-							</figure>
-						))
-					}
-				</div>
-			</section>
-
-			{
-				featureFilms.length > 0 && (
-					<section class="films" id="films">
-						<h2>{copy.films.title}</h2>
-						<p class="films-lead">{copy.films.lead}</p>
-						<div class="films-grid">
-							{featureFilms.map((item) => (
-								<figure>
-									<button
-										class="film-card"
-										type="button"
-										aria-label={`${copy.films.watch}: ${item.title} (${copy.films.length})`}
-										data-film-open
-										data-film-src={`${item.base}.mp4`}
-										data-film-poster={`${item.base}.webp`}
-										data-film-captions={`${item.base}.vtt`}
-										data-film-captions-label={copy.films.captions}
-										data-film-label={`${item.title}, ${copy.films.length}`}
-									>
-										<img src={`${item.base}.webp`} alt="" width="1280" height="720" loading="lazy" />
-										<span class="film-length" aria-hidden="true">0:50</span>
-										<span class="film-play" aria-hidden="true">
-											<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" /></svg>
-										</span>
-									</button>
-									<figcaption>
-										<b>{item.title}</b> {item.body}
-									</figcaption>
-								</figure>
-							))}
-						</div>
-					</section>
-				)
-			}
-
-			<section class="privacy">
-				<p set:html={copy.privacy} />
-			</section>
-		</main>
-
-		<footer>
-			<a href="https://dl.picky.day/Picky.dmg" data-download="footer">{copy.footerDownload}</a>
-			<p class="footer-links">
-				{footerLinks.map(([href, key], index) => (
-					<>
-						{index > 0 && " · "}
-						<a href={href}>{key === "privacy" ? copy.privacyLink : copy.nav[key]}</a>
-					</>
-				))}
-			</p>
-		</footer>
-
 		<script>
 			import "../analytics.ts";
 			import "../landing-version.ts";

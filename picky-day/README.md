@@ -30,32 +30,25 @@ Korean pages live under `/ko/`. When a Korean page is missing, Starlight serves 
 
 Each language has its own URL (`/path` and `/ko/path`), and every page lists both in `hreflang` links. Language handling never hides a page behind the browser setting:
 
-- **Landing redirect**: only `/` redirects. An inline script at the top of its `<head>` sends a visitor to `/ko/` when the browser prefers Korean (the first of `navigator.languages` that is `ko*` or `en*`), the visitor has not chosen a language, and they did not arrive from another picky.day page. Search crawlers do not prefer Korean, so they index `/`. `/ko/` never redirects.
+- **Landing redirect**: only `/` redirects. An inline script at the top of its `<head>` sends a visitor to `/ko/` when the browser prefers Korean (the first of `navigator.languages` that is `ko*` or `en*`), the visitor has not chosen a language, and they did not arrive from another picky.day page. Search crawlers do not prefer Korean, so they index `/`. `/ko/` and an explicit `/?lang=en` link never redirect.
 - **Suggestion banner** (`src/language-suggestion.ts`): on Starlight pages, a small banner offers the same page in the other language when the browser prefers it. It never redirects.
 - **Remembered choice**: the landing language link (`data-lang-switch`), the banner's link or close button, and Starlight's language picker store `en` or `ko` in `localStorage["picky-day:language"]` (`src/language.ts`). Once set, the landing does not redirect and the banner stays hidden.
 
 ### The landing film
 
-The landing page's first screen plays the launch film (`tools/launch-video/`). Three things are on it:
+`HomeDesk.astro` renders the desk and `src/desk/` runs its local examples. V and Q are demo keys, not the app shortcuts. Keep the examples local: do not capture a screen, open a microphone or send typed input.
 
-- **The backdrop**: a wordless, silent loop of the film's screens fills the first screen behind the headline (`public/film/backdrop-<lang>.mp4`, a 540p copy, and a WebP still for each layout). It plays only while the first screen is in view, has a pause button, and does not start for people who ask for reduced motion. On screens up to 760px wide it sits under the words as a 16:9 band instead of behind them.
-- **The caption** under it names the scene playing: the chapter's verb and what the person says. Its text is `copy.film.scenes` in `Landing.astro`; its timing is `LENGTHS` in `src/landing-film.ts`, which must match the loop (see the comment there).
-- **The film**: "Watch the 60-second film" opens `public/film/film-<lang>.mp4` in a dialog. It starts muted; the Sound on button and the player's own volume control turn sound on.
+**Loading order.** The page must not request a video or poster on first paint. `src/landing-film.ts` creates a player only when a `data-film` button is pressed, with native controls and an error link. `main` opens `public/film/film-<lang>.mp4` (30 seconds); the matching JPG is also the social preview. The words are on screen, so the VTT captions are optional.
 
-**Loading order.** The first screen must not wait for video. The page's CSS is inlined (`landing.css?inline` in `Landing.astro`), the still is the video element's CSS background and the only preloaded file (about 40 KB, 18 KB on narrow screens), and `src/landing-film.ts` attaches the loop only after the page's `load` event. A narrow screen, Save-Data, a connection the browser rates below 4g, or a page request that took over 450 ms gets the 540p loop, which plays at about 50 KB/s; the 1080p one needs about 130 KB/s. The 60-second film and its poster load when the dialog opens. Keep it this way when editing: a `poster`, `preload`, or `<source>` on either video puts megabytes back in front of the first paint.
+**Byte ranges.** Cloudflare serves static assets without byte ranges: a `Range` request gets `200` and the whole file ([Workers static assets limitations](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)). Films still play that way, in Safari too, but a jump to a later point waits for everything before it: 20 s to reach 0:40 of the original 60-second film in iOS Safari at 300 KB/s, 4 s with ranges. So `cloudflare.config.ts` sends `/film/*.mp4` (`runWorkerFirst`) to `src/worker/film-ranges.mjs`, which cuts the range out of the asset. The assets give a Worker no `Content-Length`, so the build writes each film's size next to the Worker (`film-sizes.mjs` in the bundle). Stills, pages, and everything else never reach the Worker; do not widen the pattern, because each matching request is a Worker invocation.
 
-**Byte ranges.** Cloudflare serves static assets without byte ranges: a `Range` request gets `200` and the whole file ([Workers static assets limitations](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)). Films still play that way, in Safari too, but a jump to a later point waits for everything before it: 20 s to reach 0:40 of the 60-second film in iOS Safari at 300 KB/s, 4 s with ranges. So `cloudflare.config.ts` sends `/film/*.mp4` (`runWorkerFirst`) to `src/worker/film-ranges.mjs`, which cuts the range out of the asset. The assets give a Worker no `Content-Length`, so the build writes each film's size next to the Worker (`film-sizes.mjs` in the bundle). Stills, pages, and everything else never reach the Worker; do not widen the pattern, because each matching request is a Worker invocation.
-
-The files in `public/film/` are written by `tools/launch-video/studio/web.sh` and committed, because the site deploys from git and the film's source shots are not in the repository. They keep their names, so `_headers` caches them for a day.
+Run `tools/launch-video/studio/web.sh film` for the home page movie and poster ([render requirements](../tools/launch-video/README.md)). Edit the two `film-<lang>.vtt` tracks together. Commit the assets because the site deploys from git. `_headers` caches them for a day.
 
 ### The feature films
 
 Near the bottom of the landing page, a section of four cards plays the feature films, 50 seconds each (`tools/launch-video/docs/feature-films.md`): proof of employment from a company portal, a quote comparison, meeting notes, a pull request.
 
-- **A card is a button** that opens its film in the dialog the launch film plays in. Every button with `data-film-open` names its film (`data-film-src`, `-poster`, `-captions`, `-captions-label`, `-label`), and `src/landing-film.ts` puts it in the dialog when pressed. The dialog's video has no source of its own.
-- **Nothing of a film loads before its card is pressed.** The card's picture is a 1280px WebP of the film's title card (5 to 13 KB), loaded lazily.
-- **A film opens silent, like the launch film, with its narration as captions.** The captions are WebVTT made from the film's cue sheet (`tools/launch-video/audio/captions.py`), so a sentence shows while it is spoken.
-- **The section shows for a language only when its four films are in `public/film/`** (`feature-<a|b|c|d>-<lang>.mp4`, checked by `Landing.astro` at build time). `tools/launch-video/studio/web.sh features` writes each film, its WebP, and its VTT from the masters. Titles and the line under each card are `copy.films` in `Landing.astro`.
+`data-film="a"` through `"d"` open `feature-<id>-<lang>.mp4` in the same player with narration captions on by default. `tools/launch-video/studio/web.sh features` writes each film, its WebP, and its VTT from the masters. `pnpm check` verifies the assets for both languages.
 
 Korean landing screenshots in `public/images/ko/` are copies of `assets/screenshots/ko/`. Embedded image titles and captions come from [`assets/screenshots/copy.json`](../assets/screenshots/copy.json); see the [screenshot refresh notes](../assets/screenshots/README.md) when changing product wording.
 
@@ -74,7 +67,7 @@ Hand-written pages (download, getting started, privacy, changelog entries) live 
 
 Use the bilingual positioning and claim boundaries in [the UX Writing Guide](../design/UX_WRITING.md). Lead with what people can do, then explain the interaction and its conditions. Keep Pi/runtime details in setup or technical explanations; users should not need to understand sessions to see why Picky is useful.
 
-The landing page keeps `headline` and `summary` separate from `title` and `description` in its language-specific `copy` objects. The latter supply search, sharing, and structured metadata. When the site-wide English description changes, update `astro.config.mjs` and the matching default-description guard in `scripts/check-site.mjs` as well. Keep page-specific descriptions useful and distinct. Historical release notes are not rewritten to match new positioning.
+Keep the visible `hero` copy in `src/desk/content.ts` separate from `title` and `description` in `Landing.astro`. The latter supply search, sharing, and structured metadata. When the site-wide English description changes, update `astro.config.mjs` and the matching default-description guard in `scripts/check-site.mjs` as well. Keep page-specific descriptions useful and distinct. Historical release notes are not rewritten to match new positioning.
 
 ### Adding a release to the changelog
 

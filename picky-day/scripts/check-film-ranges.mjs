@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const site = fileURLToPath(new URL("..", import.meta.url));
 const live = process.argv.includes("--live");
 const FILM = "/film/film-en.mp4";
-const STILL = "/film/backdrop-en.webp";
+const STILL = "/film/film-en.jpg";
 
 async function serveBuildOutput() {
 	const require = createRequire(import.meta.url);

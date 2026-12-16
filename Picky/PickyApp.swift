@@ -951,6 +951,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         companionManager.interactionCoordinator.onEventTraced = { [weak recorder] sample in
             recorder?.recordInteraction(sample)
         }
+        PickyLatencyTrace.install(recorder: recorder, companion: companionManager, channel: router.debugChannel)
 
         let handler = PickyDebugControlHandler(
             dependencies: PickyDebugControlHandler.Dependencies(

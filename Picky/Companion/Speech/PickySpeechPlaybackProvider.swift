@@ -37,6 +37,12 @@ protocol PickySpeechPlaybackProvider: AnyObject {
     /// an utterance that belongs to no reply. A provider that can change voice
     /// between utterances uses it to keep one reply in one voice. Default is a no-op.
     func setCurrentReply(_ replyID: String?)
+
+    /// Diagnostics only (`picky-debug latency`): reports when the utterance the
+    /// latest `speak` started finished synthesis or began to sound. A provider
+    /// reports only for that utterance, never for a prefetch or a stopped one.
+    /// Default is a no-op.
+    func setPlaybackMilestoneHandler(_ handler: ((PickySpeechPlaybackMilestone) -> Void)?)
 }
 
 extension PickySpeechPlaybackProvider {
@@ -44,6 +50,22 @@ extension PickySpeechPlaybackProvider {
     func prefetch(_ utterance: String) {}
     func prepareForUpcomingSpeech() {}
     func setCurrentReply(_ replyID: String?) {}
+    func setPlaybackMilestoneHandler(_ handler: ((PickySpeechPlaybackMilestone) -> Void)?) {}
+}
+
+/// Where an utterance's audio got to. `audioStarted` is the closest point each
+/// provider can observe to the first sound: Edge's player started, the first
+/// streamed PCM buffer was queued on the running output, or the system voice
+/// is about to speak its first word.
+struct PickySpeechPlaybackMilestone: Equatable {
+    enum Kind: String {
+        case synthesisFinished
+        case audioStarted
+    }
+
+    let kind: Kind
+    /// Short provider label for the trace, such as `edge` or `system`.
+    let provider: String
 }
 
 enum PickySpeechPlaybackProviderFactory {
@@ -348,6 +370,11 @@ final class PickyFallbackSpeechPlaybackProvider: PickySpeechPlaybackProvider {
         fallback.prepareForUpcomingSpeech()
     }
 
+    func setPlaybackMilestoneHandler(_ handler: ((PickySpeechPlaybackMilestone) -> Void)?) {
+        primary.setPlaybackMilestoneHandler(handler)
+        fallback.setPlaybackMilestoneHandler(handler)
+    }
+
     // Internal (not private) so factory routing tests can assert the wiring.
     let primary: any PickySpeechPlaybackProvider
     let fallback: any PickySpeechPlaybackProvider
@@ -484,9 +511,17 @@ private final class PickySilentNSSpeechSynthesizer: PickyNSSpeechSynthesizing {
 @diagnose(DeprecatedDeclaration, as: ignored)
 private final class PickyNSSpeechSynthesizerDelegate: NSObject, NSSpeechSynthesizerDelegate {
     private let onFinish: @MainActor (Bool) -> Void
+    private let onWillSpeakWord: @MainActor () -> Void
 
-    init(onFinish: @escaping @MainActor (Bool) -> Void) {
+    init(onWillSpeakWord: @escaping @MainActor () -> Void = {}, onFinish: @escaping @MainActor (Bool) -> Void) {
+        self.onWillSpeakWord = onWillSpeakWord
         self.onFinish = onFinish
+    }
+
+    func speechSynthesizer(_ sender: NSSpeechSynthesizer, willSpeakWord characterRange: NSRange, of string: String) {
+        Task { @MainActor [onWillSpeakWord] in
+            onWillSpeakWord()
+        }
     }
 
     func speechSynthesizer(_ sender: NSSpeechSynthesizer, didFinishSpeaking finishedSpeaking: Bool) {
@@ -524,6 +559,8 @@ final class PickySystemSpeechPlaybackProvider: PickySpeechPlaybackProvider {
     private var activeSpeechID: UUID?
     private var onFinish: ((Bool) -> Void)?
     private var prerollTask: Task<Void, Never>?
+    private var milestoneHandler: ((PickySpeechPlaybackMilestone) -> Void)?
+    private var audioStartedSpeechID: UUID?
 
     @diagnose(DeprecatedDeclaration, as: ignored)
     init(
@@ -556,9 +593,11 @@ final class PickySystemSpeechPlaybackProvider: PickySpeechPlaybackProvider {
         let speechID = UUID()
         let preparedUtterance = PickySpeechPlaybackPreparation.prepareForPlayback(trimmedUtterance)
 
-        let delegate = PickyNSSpeechSynthesizerDelegate { [weak self] didFinish in
+        let delegate = PickyNSSpeechSynthesizerDelegate(onWillSpeakWord: { [weak self] in
+            self?.noteFirstWord(speechID: speechID)
+        }, onFinish: { [weak self] didFinish in
             self?.handleDelegateFinish(speechID: speechID, didFinish: didFinish)
-        }
+        })
         speechSynthesizer.delegate = delegate
         speechSynthesizerDelegate = delegate
         activeSpeechID = speechID
@@ -620,6 +659,17 @@ final class PickySystemSpeechPlaybackProvider: PickySpeechPlaybackProvider {
         speechSynthesizer.stopSpeaking()
         clearActiveSpeech()
         PickyLog.notice(.speech, prefix: "🔊 Picky speech —", message: "system provider stop completed speakingAfter=\(isSpeaking) engineSpeakingAfter=\(speechSynthesizer.isSpeaking)")
+    }
+
+    func setPlaybackMilestoneHandler(_ handler: ((PickySpeechPlaybackMilestone) -> Void)?) {
+        milestoneHandler = handler
+    }
+
+    /// The system voice has no "started" callback; its first word is the first sound.
+    private func noteFirstWord(speechID: UUID) {
+        guard activeSpeechID == speechID, audioStartedSpeechID != speechID else { return }
+        audioStartedSpeechID = speechID
+        milestoneHandler?(PickySpeechPlaybackMilestone(kind: .audioStarted, provider: "system"))
     }
 
     func handleDelegateFinish(speechID: UUID, didFinish: Bool) {

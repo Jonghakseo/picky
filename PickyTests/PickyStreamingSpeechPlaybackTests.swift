@@ -274,6 +274,23 @@ struct PickyStreamingSpeechPlaybackTests {
     }
 
     @MainActor
+    @Test func firstSoundIsReportedOncePerSpokenSentenceThroughTheFallbackWrapper() async throws {
+        StreamingTTSURLProtocol.reset(chunks: [pcmBytes(3_001), pcmBytes(1_999, offset: 7)])
+        let player = FakePCMStreamPlayer()
+        player.finishesImmediately = false
+        let wrapper = PickyFallbackSpeechPlaybackProvider(primary: makeElevenLabsProvider(player: player), fallback: RecordingFallbackProvider())
+        var milestones: [PickySpeechPlaybackMilestone] = []
+        wrapper.setPlaybackMilestoneHandler { milestones.append($0) }
+
+        #expect(wrapper.speak("첫 소리를 잽니다.") { _ in })
+        try await waitForStreamingCondition { player.inputFinished }
+
+        // Several chunks, one first sound, reported while the sentence is still playing.
+        #expect(milestones == [PickySpeechPlaybackMilestone(kind: .audioStarted, provider: "elevenlabs")])
+        player.finishPlayback()
+    }
+
+    @MainActor
     @Test func failureBeforeAnyAudioLetsTheFallbackSpeakTheSentence() async throws {
         StreamingTTSURLProtocol.reset(statusCode: 401, chunks: [Data("{\"detail\":\"invalid key\"}".utf8)])
         let player = FakePCMStreamPlayer()

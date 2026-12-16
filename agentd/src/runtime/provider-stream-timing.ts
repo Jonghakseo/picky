@@ -1,6 +1,7 @@
 import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
 import { logAgentd, type LogField } from "../local-log.js";
 import { isCacheWarmRequest } from "./cache-warm-request.js";
+import type { ModelRequestPhase } from "./types.js";
 
 /**
  * Logs how long each model request waited for its first provider event and the longest silence between two
@@ -25,6 +26,11 @@ export interface ProviderStreamTimingOptions {
   sessionId: string;
   now?: () => number;
   log?: (event: string, fields: Record<string, LogField>) => void;
+  /**
+   * Called as a turn request (never a cache warm) starts, sees its first provider event, and settles, so the
+   * session can attribute it to the turn it belongs to. `elapsedMs` is measured from the request's start.
+   */
+  onRequestPhase?: (phase: { requestId: string; phase: ModelRequestPhase; elapsedMs?: number; stopReason?: string }) => void;
 }
 
 export function instrumentProviderStreamTiming(runtime: ModelRuntime | undefined, options: ProviderStreamTimingOptions): void {
@@ -32,13 +38,22 @@ export function instrumentProviderStreamTiming(runtime: ModelRuntime | undefined
   const marked = runtime as ModelRuntime & { [INSTRUMENTED]?: true };
   if (marked[INSTRUMENTED]) return;
   marked[INSTRUMENTED] = true;
-  const now = options.now ?? Date.now;
+  // Monotonic, like the debug trace records these durations end up beside.
+  const now = options.now ?? (() => performance.now());
   const log = options.log ?? logAgentd;
   const original: StreamSimple = runtime.streamSimple.bind(runtime);
+  let requestCount = 0;
 
   runtime.streamSimple = ((model, context, callOptions) => {
     if (callOptions && TRACKED_OPTIONS in callOptions) return original(model, context, callOptions);
     const startedAt = now();
+    const purpose = isCacheWarmRequest(callOptions) ? "cacheWarm" : "request";
+    requestCount += 1;
+    const requestId = `model#${requestCount}`;
+    const listener = purpose === "request" ? options.onRequestPhase : undefined;
+    // Diagnostics must never break the request they observe.
+    const phase = listener ? (update: Parameters<typeof listener>[0]) => { try { listener(update); } catch { /* ignored */ } } : undefined;
+    phase?.({ requestId, phase: "started" });
     let lastEventAt: number | undefined;
     let firstEventMs: number | undefined;
     let maxGapMs = 0;
@@ -50,8 +65,10 @@ export function instrumentProviderStreamTiming(runtime: ModelRuntime | undefined
       [TRACKED_OPTIONS]: true,
       onProviderStreamEvent: (data, streamModel) => {
         const at = now();
-        if (lastEventAt === undefined) firstEventMs = at - startedAt;
-        else maxGapMs = Math.max(maxGapMs, at - lastEventAt);
+        if (lastEventAt === undefined) {
+          firstEventMs = at - startedAt;
+          phase?.({ requestId, phase: "firstEvent", elapsedMs: firstEventMs });
+        } else maxGapMs = Math.max(maxGapMs, at - lastEventAt);
         lastEventAt = at;
         events += 1;
         eventModel = streamModel;
@@ -67,9 +84,11 @@ export function instrumentProviderStreamTiming(runtime: ModelRuntime | undefined
 
     function report(stopReason: string): void {
       const reported = eventModel ?? model;
+      const durationMs = now() - startedAt;
+      phase?.({ requestId, phase: "settled", elapsedMs: durationMs, stopReason });
       log("pi provider stream timing", {
         sessionId: options.sessionId,
-        purpose: isCacheWarmRequest(callOptions) ? "cacheWarm" : "request",
+        purpose,
         provider: reported.provider,
         api: reported.api,
         model: reported.id,
@@ -78,7 +97,7 @@ export function instrumentProviderStreamTiming(runtime: ModelRuntime | undefined
         events,
         firstEventMs,
         maxGapMs: events > 1 ? maxGapMs : undefined,
-        durationMs: now() - startedAt,
+        durationMs,
       });
     }
   }) as StreamSimple;

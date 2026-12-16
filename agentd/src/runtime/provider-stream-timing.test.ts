@@ -14,6 +14,7 @@ const virtualModel = { provider: "picky", api: "virtual", id: "auto" };
 function harness(eventTimes: number[], settleAt: number, opts: { routeVirtual?: boolean; stopReason?: string } = {}) {
   let clock = 0;
   const lines: Array<Record<string, LogField>> = [];
+  const phases: unknown[] = [];
   let finish!: () => void;
   const runtime = {
     streamSimple(model: unknown, context: unknown, options?: Options): ReturnType<StreamSimple> {
@@ -31,8 +32,8 @@ function harness(eventTimes: number[], settleAt: number, opts: { routeVirtual?: 
       return { result: () => settled } as unknown as ReturnType<StreamSimple>;
     },
   } as unknown as ModelRuntime;
-  instrumentProviderStreamTiming(runtime, { sessionId: "picky", now: () => clock, log: (_event, fields) => lines.push(fields) });
-  return { runtime, lines, finishRequest: async () => { finish(); await vi.waitFor(() => expect(lines).toHaveLength(1)); } };
+  instrumentProviderStreamTiming(runtime, { sessionId: "picky", now: () => clock, log: (_event, fields) => lines.push(fields), onRequestPhase: (phase) => phases.push(phase) });
+  return { runtime, lines, phases, finishRequest: async () => { finish(); await vi.waitFor(() => expect(lines).toHaveLength(1)); } };
 }
 
 describe("provider stream timing log", () => {
@@ -63,5 +64,22 @@ describe("provider stream timing log", () => {
     runtime.streamSimple(realModel as never, { messages: [] } as never, { maxTokens: 1, maxRetries: 0 } as Options);
     await finishRequest();
     expect(lines).toEqual([expect.objectContaining({ purpose: "cacheWarm", stopReason: "error", events: 0, firstEventMs: undefined, maxGapMs: undefined, durationMs: 81_000 })]);
+  });
+
+  it("tells the session when a turn request starts, first answers, and settles, but not a cache warm", async () => {
+    const turn = harness([1_200, 1_500], 2_000, { stopReason: "toolUse" });
+    turn.runtime.streamSimple(realModel as never, { messages: [] } as never, {} as Options);
+    expect(turn.phases).toEqual([{ requestId: "model#1", phase: "started" }]);
+    await turn.finishRequest();
+    expect(turn.phases).toEqual([
+      { requestId: "model#1", phase: "started" },
+      { requestId: "model#1", phase: "firstEvent", elapsedMs: 1_200 },
+      { requestId: "model#1", phase: "settled", elapsedMs: 2_000, stopReason: "toolUse" },
+    ]);
+
+    const warm = harness([], 500);
+    warm.runtime.streamSimple(realModel as never, { messages: [] } as never, { maxTokens: 1, maxRetries: 0 } as Options);
+    await warm.finishRequest();
+    expect(warm.phases).toEqual([]);
   });
 });

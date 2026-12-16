@@ -63,6 +63,19 @@ pnpm --dir agentd dev:debug state
 
 `main.input.accepted`는 최초 수신, `main.input.buffered`는 compaction 대기, `main.input.resumed`는 대기 후 재진입이다. 같은 입력의 재진입을 새 입력 수신으로 세지 않는다. `main.reply.emitted`는 중간 응답을 포함한 실제 응답 방출이며, `main.turn.settled`의 `outcome`에서 완료·실패·취소를 구분한다. `main.turn.superseded`는 이전 턴의 문맥이 새 턴으로 교체됐다는 뜻이고 `target`은 새 런타임 입력 ID다. 실제 런타임 취소 완료를 보장하지 않는다.
 
+## 턴 지연 읽기
+
+```sh
+./scripts/picky-debug latency --last 5 --table
+./scripts/picky-debug latency --context CONTEXT_ID   # JSON
+```
+
+한 턴(컨텍스트 ID)의 단계를 PTT 뗌(텍스트는 제출) 기준 ms로 한 줄씩 보여준다. 앱 단계는 `pttReleased`, `transcriptFinal`, `contextCaptured`, `packetSent`, `firstQuickReply`, `firstNarrationChunk`, `speechRequested`, `ttsSynthFinished`(Edge만), `firstSound`이고, 데몬 단계는 `inputAccepted`, `promptDelivered`, 모델 호출(`model#N`: 첫 응답·소요·stopReason), 도구 실행(이름·소요·결과), `firstDelta`, `replyEmitted`, `turnSettled`이다. `firstSound`는 provider가 관찰할 수 있는 가장 가까운 시점이다. Edge는 플레이어 시작, 스트리밍 PCM은 첫 버퍼를 출력에 넣은 때, 시스템 음성은 첫 단어 직전이다.
+
+시간은 프로세스마다 자기 단조 시계로 잰다. 데몬 단계는 `inputAccepted`부터 잰 값이고, 이 한 점만 앱 타임라인에 놓는다. 위치는 두 프로세스가 공유하는 Mac 벽시계로 정하고 왕복으로 확인한다. 데몬은 앱이 보내기(`packetSent`) 전에 받을 수 없고, 첫 응답을 앱이 받기(`firstQuickReply`) 전에 보냈어야 하므로 `alignment.earliestMs..latestMs` 안에 있어야 한다. 벽시계가 그 밖이면(턴 중 시계 조정) 경계로 옮기고 `wallClockClamped`와 어긋난 양을 표시한다. 같은 프로세스 안의 간격은 정확하고, 앱과 데몬 사이 간격만 경계 폭만큼 불확실하다. `appOnly`·`daemonOnly`는 한쪽 기록이 없는 턴이다(Pickle로 간 음성, CLI 입력). 도구 시간 합은 병렬 실행을 겹쳐 더한 값이다.
+
+데몬은 메인 턴이 끝날 때 `agentd.stdout.log`에 `main turn latency` 한 줄(모델 호출 수·시간 합, 첫 응답, 도구 수·시간 합, 프롬프트에서 첫 delta까지, 턴 전체)을 남긴다. 링에서 밀려난 턴도 이 줄로 확인한다.
+
 ## 기록과 손실 표시
 
 데몬은 최근 2,000개 메타데이터 기록만 메모리에 유지한다. 기본 연결은 Host의 세션 엔드포인트이고, 디버그 명령은 세션 ID가 없어 primary 데몬에 닿는다. 별도 프로세스의 Pickle 데몬 내부 기록을 합쳐 주지는 않는다. 앱의 입력·라우팅 관측과 primary의 메인 턴 관측을 구분한다. `trace`는 한 번에 최대 500개를 반환한다. `nextSequence`를 다음 호출의 `--after`에 그대로 전달한다. 필터로 출력이 비어도 커서는 진행한다.

@@ -61,6 +61,7 @@ struct PickyGithubPullRequestProtocolContractTests {
         let sha = "9fceb02d0ae598e95dc970b74767f19372d61af8"
         let built: [String: PickyCommandEnvelope] = [
             "github-track-sessions.command.json": .githubTrackSessions(["pickle-3f9a", "pickle-77c1"], id: "github-cmd-track-001"),
+            "github-track-sessions-visible.command.json": .githubTrackSessions(["pickle-3f9a", "pickle-77c1"], visibleSessionID: "pickle-77c1", id: "github-cmd-track-004"),
             "github-track-sessions-none.command.json": .githubTrackSessions([], id: "github-cmd-track-002"),
             "github-track-sessions-language.command.json": .githubTrackSessions(["pickle-3f9a"], language: .ko, id: "github-cmd-track-003"),
             "github-set-auto-manage-on.command.json": .githubSetAutoManage(

@@ -52,7 +52,7 @@ class Harness {
   /** Answers for the next `gh` runs, in order, before `ghOutput` takes over. */
   ghOutputQueue: GhActionOutput[] = [];
   handOffError: Error | undefined;
-  throttle: { mode: "normal" | "stopped"; untilMs?: number } = { mode: "normal" };
+  throttle: { mode: "normal" | "slow" | "stopped"; untilMs?: number } = { mode: "normal" };
   /** The `gh` account the card reports, and the ways the service hears about a change of it. */
   connectorLogin = "me";
   /** The card's state, and the one a look at `gh` finds (unset: the look changes nothing). */
@@ -162,6 +162,11 @@ class Harness {
     await this.service.pass();
     return fake;
   }
+}
+
+function commandFrame(toolCallId: string, command: string, extra = {}) {
+  const tool = { toolCallId, name: "bash", status: "succeeded", argsPreview: JSON.stringify({ command }), ...extra };
+  return { type: "sessionProjectionTransaction", mutations: [{ type: "toolUpsert", tool }] };
 }
 
 let h: Harness;
@@ -1428,6 +1433,176 @@ describe("reading", () => {
     expect(h.github.graphqlQueries).toHaveLength(4);
   });
 
+  it("refreshes only a stale visible Pickle's summary without waiting for the five-minute round", async ({ onTestFinished }) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    h.service.start();
+    onTestFinished(() => {
+      h.service.stop();
+      vi.useRealTimers();
+    });
+    const pr = await h.linked();
+    h.session("s2", "other");
+    h.github.add(fakePr({ repo: REPO, number: 813, branch: "other" }));
+    const show = () => h.service.trackSessions(h.client, ["s1", "s2"], undefined, "s1");
+    show();
+    await vi.advanceTimersByTimeAsync(0);
+    const before = h.github.graphqlQueries.length;
+    pr.headSha = "b".repeat(40);
+    pr.state = "MERGED";
+    h.nowMs += 29_000;
+    show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.github.graphqlQueries).toHaveLength(before);
+    h.nowMs += 1_000;
+    show();
+    show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.summary("s1")).toMatchObject({ state: "merged", headSha: pr.headSha });
+    expect(h.github.graphqlQueries).toHaveLength(before + 1);
+    expect(h.github.graphqlQueries.at(-1)).not.toContain("813");
+  });
+
+  it("coalesces successful Pickle commands and refreshes before a branch switch can discard the merged PR", async ({ onTestFinished }) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    h.service.start();
+    onTestFinished(() => {
+      h.service.stop();
+      vi.useRealTimers();
+    });
+    const pr = await h.linked();
+    await vi.advanceTimersByTimeAsync(0);
+    const before = h.github.graphqlQueries.length;
+    pr.state = "MERGED";
+    h.session("s1", "main");
+    const merge = commandFrame("merge", "gh pr merge 812 --squash && git switch main", { resultPreview: `https://github.com/${REPO}/pull/812` });
+    h.service.projectionSeen("s1", commandFrame("push", "git push origin feature"));
+    h.service.projectionSeen("s1", merge);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.github.graphqlQueries).toHaveLength(before);
+    h.nowMs += 1_500;
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(h.summary("s1")?.state).toBe("merged");
+    h.service.projectionSeen("s1", merge);
+    h.nowMs += 2_000;
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(h.github.graphqlQueries).toHaveLength(before + 1);
+  });
+
+  it("keeps a PR through a branch check between the merge's local switch and tool completion", async () => {
+    const pr = await h.linked();
+    const command = "gh pr merge 812 --squash --delete-branch";
+    const before = h.github.graphqlQueries.length;
+    h.service.projectionSeen("s1", commandFrame("merge", command, { status: "running" }));
+    h.session("s1", "main");
+    await h.after(2 * MIN);
+    expect(h.summary("s1")?.state).toBe("open");
+    expect(h.github.graphqlQueries).toHaveLength(before);
+    pr.state = "MERGED";
+    h.service.projectionSeen("s1", commandFrame("merge", command));
+    await h.after(1_500);
+    expect(h.summary("s1")?.state).toBe("merged");
+    expect(h.github.graphqlQueries).toHaveLength(before + 1);
+  });
+
+  it("releases the old branch when a merge fails and expires a missing completion", async () => {
+    await h.linked();
+    const command = "gh pr merge 812 && git switch main";
+    const run = commandFrame("merge", command, { status: "running" });
+    h.service.projectionSeen("s1", run);
+    h.service.projectionSeen("s1", commandFrame("merge", command, { status: "failed", argsPreview: undefined }));
+    h.session("s1", "main");
+    await h.after(2 * MIN);
+    expect(h.summary("s1")).toBeUndefined();
+    h.session("s1", "feature");
+    await h.after(2 * MIN);
+    expect(h.summary("s1")?.state).toBe("open");
+    h.service.projectionSeen("s1", commandFrame("lost", command, { status: "running" }));
+    h.session("s1", "main");
+    await h.after(15 * MIN);
+    expect(h.summary("s1")).toBeUndefined();
+  });
+
+  it("does not refresh on user shell input, output text, failed tools or a local merge", async () => {
+    await h.linked();
+    const before = h.github.graphqlQueries.length;
+    for (const frame of [
+      commandFrame("user-bash-1", "git push"), commandFrame("local", "git merge main"),
+      commandFrame("output", "git status", { preview: "gh pr merge 812" }), commandFrame("echo", "echo 'example && git push'"),
+      commandFrame("fail", "git push", { status: "failed" }), commandFrame("running", "git push", { status: "running" }),
+      commandFrame("other", "gh pr close 999"), commandFrame("otherTool", "git push", { name: "read" }),
+      commandFrame("repo", "gh pr merge 812 -R other/repo"), commandFrame("dry", "git push --dry-run"),
+      commandFrame("script", "cat <<EOF\ngit push\nEOF"), commandFrame("fallback", "gh pr merge 812 || true"),
+    ]) h.service.projectionSeen("s1", frame);
+    await h.after(2_000);
+    expect(h.github.graphqlQueries).toHaveLength(before);
+  });
+
+  it("preserves a command arriving during a read and respects a throttle imposed before the next read", async () => {
+    const pr = await h.linked();
+    h.onGraphqlAnswered = () => {
+      h.onGraphqlAnswered = undefined;
+      pr.headSha = "c".repeat(40);
+      h.service.projectionSeen("s1", commandFrame("1", "git push"));
+    };
+    await h.after(5 * MIN);
+    expect(h.summary("s1")?.headSha).not.toBe(pr.headSha);
+    await h.after(2_000);
+    expect(h.summary("s1")?.headSha).toBe(pr.headSha);
+    const before = h.github.graphqlQueries.length;
+    h.service.projectionSeen("s1", commandFrame("2", "gh pr merge 812 --auto"));
+    h.throttle = { mode: "slow" };
+    await h.after(2_000);
+    expect(h.github.graphqlQueries).toHaveLength(before);
+    expect(h.summary("s1")?.state).toBe("open");
+  });
+
+  it("refreshes push, review, close and reopen from GitHub even inside the badge freshness window", async () => {
+    const pr = await h.linked();
+    pr.headSha = "b".repeat(40);
+    h.service.projectionSeen("s1", commandFrame("1", "git commit -m 'fix' && git push"));
+    await h.after(2_000);
+    expect(h.summary("s1")?.headSha).toBe(pr.headSha);
+    pr.reviewDecision = "APPROVED";
+    h.service.projectionSeen("s1", commandFrame("2", "gh pr review 812 --approve"));
+    await h.after(2_000);
+    expect(h.summary("s1")?.reviewDecision).toBe("approved");
+    pr.state = "CLOSED";
+    h.service.projectionSeen("s1", commandFrame("3", "gh pr close 812"));
+    await h.after(2_000);
+    expect(h.summary("s1")?.state).toBe("closed");
+    pr.state = "OPEN";
+    h.service.projectionSeen("s1", commandFrame("4", "gh pr reopen 812"));
+    await h.after(2_000);
+    expect(h.summary("s1")?.state).toBe("open");
+  });
+
+  it("keeps visible badges within the automatic throttle and a failed read's retry window", async () => {
+    const pr = await h.linked();
+    const show = async () => {
+      h.service.trackSessions(h.client, ["s1"], undefined, "s1");
+      await h.after(0);
+    };
+    const before = h.github.graphqlQueries.length;
+    h.nowMs += 45_000;
+    for (const mode of ["slow", "stopped"] as const) {
+      h.throttle = { mode };
+      await show();
+    }
+    expect(h.github.graphqlQueries).toHaveLength(before);
+    h.throttle = { mode: "normal" };
+    pr.visible = false;
+    h.github.statusErrors = [{ type: "SERVICE_UNAVAILABLE", message: "try again" }];
+    await show();
+    pr.visible = true;
+    pr.state = "MERGED";
+    h.github.statusErrors = [];
+    await show();
+    expect(h.github.graphqlQueries).toHaveLength(before + 1);
+    expect(h.summary("s1")?.state).toBe("open");
+    await h.after(5 * MIN);
+    expect(h.summary("s1")?.state).toBe("merged");
+  });
+
   it("reads a PR whose CI runs every minute, and a PR the notification feed named at once", async () => {
     const pr = await h.linked("s1", { jobs: [{ name: "tests", status: "IN_PROGRESS" }] });
     const reads = (): number => h.github.graphqlQueries.filter((query) => query.includes("PrStatus")).length;
@@ -1496,6 +1671,24 @@ describe("reading", () => {
     await h.after(0);
     const sent = h.github.graphqlQueries.slice(before).map((query) => (query.includes("PrDetail") ? "detail" : query.includes("PrStatus") ? "status" : "other"));
     expect(sent.slice(0, 2)).toEqual(["detail", "status"]);
+  });
+
+  it("wakes the sleeping watch at the first popover deadline without a manual pass", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    h.service.start();
+    try {
+      const pr = await h.linked();
+      await vi.advanceTimersByTimeAsync(0);
+      await h.service.detail("s1", REF, true);
+      await vi.advanceTimersByTimeAsync(0);
+      pr.state = "MERGED";
+      h.nowMs += 30_000;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(h.summary("s1")?.state).toBe("merged");
+    } finally {
+      h.service.stop();
+      vi.useRealTimers();
+    }
   });
 
   it("reads a PR whose popover is open every 30 seconds until it closes", async () => {

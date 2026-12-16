@@ -663,6 +663,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         hudOverlayManager.githubPullRequestStore = Self.isRunningUnitTests ? nil : githubPullRequestStore
         if !Self.isRunningUnitTests {
             let store = githubPullRequestStore
+            hudActualPanelVisibilityStore.onConversationShown = { [weak store] in store?.refreshBadge(sessionID: $0) }
             githubTrackedSessionsCancellable = hudSessionViewModel.$sessions
                 .map { $0.map(\.id) }
                 .removeDuplicates()
@@ -1091,6 +1092,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             }
         )
         return .terminateLater
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        hudActualPanelVisibilityStore.revisitVisibleConversations()
     }
 
     func applicationWillTerminate(_ notification: Notification) {

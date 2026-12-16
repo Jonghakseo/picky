@@ -749,7 +749,7 @@ describe("auto-management", () => {
 
     // The user's own approval and a bot's comment are never news.
     pr.reviews.push({ id: 2, state: "APPROVED", author: "me", atMs: h.nowMs + 1_000 });
-    pr.reviews.push({ id: 3, state: "COMMENTED", author: "review-bot", bot: true, atMs: h.nowMs + 1_000 });
+    pr.comments.push({ id: 3, author: "review-bot", bot: true, atMs: h.nowMs + 1_000 });
     pr.reviews.push({ id: 4, state: "APPROVED", author: "dave", atMs: h.nowMs + 2_000 });
     pr.jobs = [{ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }, { name: "tests", status: "IN_PROGRESS" }];
     await h.after(6 * MIN);
@@ -772,6 +772,33 @@ describe("auto-management", () => {
     await h.after(6 * MIN);
     await h.after(6 * MIN);
     expect(h.handOffs).toHaveLength(2);
+  });
+
+  it("hands over a bot's review while auto-management runs, but not its plain comments or the watching account's review", async () => {
+    const pr = await h.linked("s1", { jobs: RUNNING });
+    // Without auto-management a bot's review is not news.
+    pr.reviews.push({ id: 1, state: "COMMENTED", author: "jonghakseo-code-review", bot: true, atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+    expect(h.summary("s1")?.activity).toBeNull();
+
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    await h.after(6 * MIN);
+    expect(h.handOffs).toHaveLength(0);
+
+    pr.reviews.push({ id: 2, state: "COMMENTED", author: "me", atMs: h.nowMs + 1_000 });
+    pr.comments.push({ id: 3, author: "codecov[bot]", bot: true, atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(0);
+    expect(h.summary("s1")?.activity).toBeNull();
+
+    pr.reviews.push({ id: 4, state: "COMMENTED", author: "jonghakseo-code-review", bot: true, atMs: h.nowMs + 1_000 });
+    pr.reviews.push({ id: 5, state: "CHANGES_REQUESTED", author: "other-review[bot]", atMs: h.nowMs + 2_000 });
+    await h.after(6 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.text).toContain("Came in: 2 new reviews from @jonghakseo-code-review and @other-review[bot].");
+    expect(h.handOffs[0]!.reference).toMatchObject({ trigger: "autoManage", reviews: 2 });
+    expect(h.summary("s1")?.activity).toMatchObject({ kind: "review", actor: "other-review[bot]", counts: { reviews: 2, comments: 0 }, handling: "acting" });
   });
 
   it("hands off a bot approval once after CI already passed so actAndMerge can reassess the same head", async () => {

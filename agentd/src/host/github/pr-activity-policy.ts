@@ -48,6 +48,16 @@ export function isHumanActivity(event: RecentEvent, context: ActivityContext): b
   return !event.author.isBot && isOtherAccount(event.author.login, context);
 }
 
+/**
+ * A review a bot submitted (a comment review or a request for changes) from another account. News only while auto-management runs
+ * (2026-12-16, PR #109): an AI review App may be the only reviewer a repository has. A bot's plain comments stay out, at any time:
+ * dependabot, coverage, and CI bots write those.
+ */
+function isBotReview(event: RecentEvent, context: ActivityContext): boolean {
+  if (event.kind !== "review" || !event.author.isBot || event.verdict === "approved" || event.verdict === "dismissed") return false;
+  return isOtherAccount(event.author.login, context);
+}
+
 /** Bot approvals, unlike bot comments, can change whether the Pickle should merge. */
 function isApproval(event: RecentEvent, context: ActivityContext): boolean {
   return event.kind === "review" && event.verdict === "approved" && isOtherAccount(event.author.login, context);
@@ -74,8 +84,8 @@ export interface Observation {
 /**
  * Folds a fresh read of the PR into its record: the state (a merge ends auto-management and starts the 14 days), new human
  * reviews and comments after the cursor, a CI failure of a head not raised yet, and the loop guards' counters. While
- * auto-management runs, approvals from people or bots, a full CI pass of a head not raised yet, and a head that conflicts with the base branch are
- * news too. A CI result that waits to be handed over and is no longer true (a pass after a new commit, a failure after a pass) is
+ * auto-management runs, reviews submitted by bots, approvals from people or bots, a full CI pass of a head not raised yet, and a
+ * head that conflicts with the base branch are news too. A CI result that waits to be handed over and is no longer true (a pass after a new commit, a failure after a pass) is
  * taken back, and so is a conflict a read shows gone.
  */
 export function observe(record: FollowedPrRecord, status: PullRequestStatus, context: ActivityContext): Observation {
@@ -96,12 +106,13 @@ export function observe(record: FollowedPrRecord, status: PullRequestStatus, con
   if (fresh.length > 0) {
     // With the card's switch off the cursor still moves, so what happened meanwhile is not news when it is turned on.
     next.cursorAtMs = Math.max(next.cursorAtMs, ...fresh.map((event) => event.atMs));
-    const human = context.watching ? fresh.filter((event) => isHumanActivity(event, context)) : [];
-    if (human.length > 0) {
-      next = addHumanEvents(next, human);
+    const managing = autoManaging(next, context);
+    const reviewsAndComments = context.watching ? fresh.filter((event) => isHumanActivity(event, context) || (managing && isBotReview(event, context))) : [];
+    if (reviewsAndComments.length > 0) {
+      next = addReviewsAndComments(next, reviewsAndComments);
       changed = true;
     }
-    const approvals = autoManaging(next, context) ? fresh.filter((event) => isApproval(event, context)) : [];
+    const approvals = managing ? fresh.filter((event) => isApproval(event, context)) : [];
     if (approvals.length > 0) {
       next = addApprovals(next, approvals);
       changed = true;
@@ -212,7 +223,11 @@ function withActivityUnlessEmpty(record: FollowedPrRecord, activity: StoredActiv
   return next;
 }
 
-function addHumanEvents(record: FollowedPrRecord, events: readonly RecentEvent[]): FollowedPrRecord {
+/**
+ * Reviews and comments go into one count each, whoever wrote them: the message names the writers (a bot's login says it is one),
+ * and the chip, the popover, and the conversation line need no kind of their own for a bot's review.
+ */
+function addReviewsAndComments(record: FollowedPrRecord, events: readonly RecentEvent[]): FollowedPrRecord {
   const activity = record.activity ?? emptyActivity(Math.min(...events.map((event) => event.atMs)));
   const counts = { ...activity.counts };
   const actors = [...activity.actors];

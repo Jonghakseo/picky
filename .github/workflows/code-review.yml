@@ -80,10 +80,14 @@ jobs:
       # - fetch-depth: 0 gives the merge base and the base branch's settings.
       # - persist-credentials: false keeps the token out of .git/config, because
       #   the agents read repository files. The prepare step fails if it is there.
+      # - filter: blob:none skips the file contents of past commits (the history
+      #   is about 700MB), which saves about 10 seconds. The prepare step fetches
+      #   the few it needs with the read token.
       - uses: actions/checkout@v7
         with:
           ref: refs/pull/${{ github.event.pull_request.number || github.event.issue.number }}/head
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       # Do not add steps to this job that run the PR's code (dependency install,

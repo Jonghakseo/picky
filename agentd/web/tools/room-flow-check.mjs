@@ -44,6 +44,7 @@
  *   the room says so, the next tap opens it; a screen shows "Try again", which loads it.
  * - Paths cut from their start (New Pickle sheet, tool history, the diff's file list): the characters read in the path's
  *   order (the first one left of the last), a short or Korean one shows whole, and a long one hides its start, not its end.
+ * - Dictation (room/composer/Composer.tsx `VoiceRow`): the recording timer counts in a room that is not working.
  *
  * Exits 1 and lists every failed expectation. Chrome runs with a throwaway profile and is killed by pid.
  */
@@ -1386,6 +1387,23 @@ async function main() {
     await sleep(500);
     const diffPaths = await run(PATHS(".diff-index-path"));
     expect("diff file list: each path reads in order with its end shown", pathsRead(diffPaths), diffPaths);
+
+    // 15. The recording timer counts in a room that is not working (room/composer/Composer.tsx `VoiceRow`): the room's own
+    // clock stops while it is idle, which is when people dictate. The microphone is a silent Web Audio stream.
+    await go("/room/s-release?demo=1");
+    await run(`navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext();
+      const tone = audio.createOscillator();
+      const out = audio.createMediaStreamDestination();
+      tone.connect(out);
+      tone.start();
+      return out.stream;
+    }`);
+    await run(`document.querySelector('button[aria-label="음성 입력"]').click()`);
+    await sleep(2400);
+    const timer = await run(`document.querySelector(".voice-row.is-listening .voice-primary")?.textContent ?? null`);
+    expect("dictation in an idle room: the timer counts the seconds", /0:0[23]$/.test(timer ?? ""), { timer });
+    await run(`document.querySelector(".voice-cancel")?.click()`);
 
     // Both the settings action and the launch answer must work without a socket revoke event.
     await go("/settings?demo=1");

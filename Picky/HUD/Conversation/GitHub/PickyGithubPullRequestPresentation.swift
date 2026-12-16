@@ -57,7 +57,7 @@ struct PickyGithubChipPresentation: Equatable {
     /// Unresolved review threads; shown after the review glyph when above zero.
     let unresolvedThreads: Int
     let ci: CI
-    /// A human review, a human comment, or a CI failure the user has not handled yet.
+    /// New activity the user has not handled yet: a human review or comment, a CI failure, and while auto-management runs a bot's review too.
     let hasUnreadActivity: Bool
 
     /// Review and CI belong to an open pull request; a merged or closed one keeps its result only.

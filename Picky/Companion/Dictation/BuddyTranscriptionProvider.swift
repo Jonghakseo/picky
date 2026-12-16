@@ -231,7 +231,7 @@ final class GroqTranscriptionProvider: BuddyTranscriptionProvider {
         onError: @escaping (Error) -> Void
     ) async throws -> any BuddyStreamingTranscriptionSession {
         // Groq's limits are shared with meeting transcription, which keeps its own tally of what Picky sent
-        // (plan 3.2). A request that succeeded counts; one that failed does not.
+        // (plan 3.2). A request that succeeded counts; one that failed or was never sent (silence) does not.
         let meter = GroqDictationAudioMeter(budget: audioBudget)
         let session = try await OpenAITranscriptionProvider(
             configuration: configuration,
@@ -239,14 +239,12 @@ final class GroqTranscriptionProvider: BuddyTranscriptionProvider {
             modelName: modelName,
             vocabulary: vocabulary,
             displayName: displayName,
-            urlSession: urlSession
+            urlSession: urlSession,
+            onRequestSucceeded: { meter.recordSuccessfulRequest() }
         ).startStreamingSession(
             hints: hints,
             onTranscriptUpdate: onTranscriptUpdate,
-            onFinalTranscriptReady: { transcript in
-                meter.recordSuccessfulRequest()
-                onFinalTranscriptReady(transcript)
-            },
+            onFinalTranscriptReady: onFinalTranscriptReady,
             onError: onError
         )
         return GroqMeteredTranscriptionSession(wrapping: session, meter: meter)

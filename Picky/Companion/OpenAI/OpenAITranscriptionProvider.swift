@@ -58,15 +58,20 @@ final class OpenAITranscriptionProvider: BuddyTranscriptionProvider {
     private let modelName: String
     private let vocabulary: PickyTranscriptionVocabulary?
     private let urlSession: URLSession
+    private let onRequestSucceeded: (@Sendable () -> Void)?
 
+    /// `onRequestSucceeded` runs once per session when the transcription
+    /// request went out and came back successfully, whatever the transcript.
     init(
         configuration: OpenAIAudioConfiguration = .fromEnvironment(),
         preferredLanguage: String? = nil,
         modelName: String = OpenAITranscriptionProvider.defaultModelName,
         vocabulary: PickyTranscriptionVocabulary? = nil,
         displayName: String = OpenAITranscriptionProvider.defaultDisplayName,
-        urlSession: URLSession = .shared
+        urlSession: URLSession = .shared,
+        onRequestSucceeded: (@Sendable () -> Void)? = nil
     ) {
+        self.onRequestSucceeded = onRequestSucceeded
         self.configuration = configuration
         self.vocabulary = vocabulary
         self.displayName = displayName
@@ -100,6 +105,7 @@ final class OpenAITranscriptionProvider: BuddyTranscriptionProvider {
             ),
             urlSession: urlSession,
             targetSampleRate: Self.targetSampleRate,
+            onRequestSucceeded: onRequestSucceeded,
             onTranscriptUpdate: onTranscriptUpdate,
             onFinalTranscriptReady: onFinalTranscriptReady,
             onError: onError
@@ -117,6 +123,7 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
     private let transcriptionPrompt: String?
     private let urlSession: URLSession
     private let targetSampleRate: Int
+    private let onRequestSucceeded: (@Sendable () -> Void)?
     private let onTranscriptUpdate: (String) -> Void
     private let onFinalTranscriptReady: (String) -> Void
     private let onError: (Error) -> Void
@@ -136,6 +143,7 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
         transcriptionPrompt: String?,
         urlSession: URLSession,
         targetSampleRate: Int,
+        onRequestSucceeded: (@Sendable () -> Void)?,
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
@@ -147,6 +155,7 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
         self.transcriptionPrompt = transcriptionPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.urlSession = urlSession
         self.targetSampleRate = targetSampleRate
+        self.onRequestSucceeded = onRequestSucceeded
         self.onTranscriptUpdate = onTranscriptUpdate
         self.onFinalTranscriptReady = onFinalTranscriptReady
         self.onError = onError
@@ -178,6 +187,15 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
             deliverErrorIfNeeded(OpenAIAudioProviderError.noAudioCaptured)
             return
         }
+        guard BuddyTranscriptionSilenceGuard.containsSpeechLevelAudio(audioData, sampleRate: targetSampleRate) else {
+            PickyLog.notice(
+                .latency,
+                prefix: "⏱️ Picky latency —",
+                message: "event=sttRequestSkipped provider=openai reason=noSpeechLevelAudio audioBytes=\(audioData.count)"
+            )
+            deliverFinalTranscriptIfNeeded("", onFinalTranscriptReady: onFinalTranscriptReady)
+            return
+        }
 
         let wavData = BuddyWAVFileBuilder.buildWAVData(
             fromPCM16MonoAudio: audioData,
@@ -191,7 +209,7 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
             message: "event=sttRequestStarted provider=openai audioBytes=\(audioByteCount)"
         )
 
-        transcriptionTask = Task { [configuration, transcriptionURL, modelName, preferredLanguage, transcriptionPrompt, urlSession, onFinalTranscriptReady, requestStartedAt, audioByteCount] in
+        transcriptionTask = Task { [configuration, transcriptionURL, modelName, preferredLanguage, transcriptionPrompt, urlSession, onRequestSucceeded, onFinalTranscriptReady, requestStartedAt, audioByteCount] in
             do {
                 let transcript = try await Self.transcribe(
                     wavData: wavData,
@@ -208,8 +226,12 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
                     prefix: "⏱️ Picky latency —",
                     message: "event=sttRequestFinished provider=openai ms=\(requestMilliseconds) audioBytes=\(audioByteCount) chars=\(transcript.count)"
                 )
+                onRequestSucceeded?()
                 guard !Task.isCancelled else { return }
-                self.deliverFinalTranscriptIfNeeded(transcript, onFinalTranscriptReady: onFinalTranscriptReady)
+                self.deliverFinalTranscriptIfNeeded(
+                    BuddyTranscriptionSilenceGuard.removingSilenceHallucination(from: transcript, provider: "openai"),
+                    onFinalTranscriptReady: onFinalTranscriptReady
+                )
             } catch {
                 let requestMilliseconds = Int(Date().timeIntervalSince(requestStartedAt) * 1_000)
                 PickyLog.notice(

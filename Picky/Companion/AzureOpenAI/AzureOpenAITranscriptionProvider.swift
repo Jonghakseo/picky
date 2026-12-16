@@ -178,7 +178,7 @@ private final class AzureOpenAITranscriptionSession: BuddyStreamingTranscription
                 prefix: "⏱️ Picky latency —",
                 message: "event=sttRequestSkipped provider=azure reason=noSpeechLevelAudio audioBytes=\(audioData.count)"
             )
-            deliverErrorIfNeeded(AzureOpenAIAudioProviderError.noSpeechDetected)
+            deliverFinalTranscriptIfNeeded("", onFinalTranscriptReady: onFinalTranscriptReady)
             return
         }
 

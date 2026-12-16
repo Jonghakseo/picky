@@ -66,6 +66,7 @@ struct BuddyTranscriptionSilenceGuardTests {
         "시청해 주셔서 감사합니다!",
         "시청해주셔서 감사합니다. 시청해주셔서 감사합니다.",
         "구독과 좋아요 부탁드립니다.",
+        "구독과 좋아요 그리고 알림설정 부탁드립니다.",
         "MBC 뉴스 이덕영입니다.",
         "Thank you for watching!",
     ])
@@ -79,12 +80,48 @@ struct BuddyTranscriptionSilenceGuardTests {
     @Test(arguments: [
         "피키, 오늘 일정 알려줘",
         "영상 끝에 시청해주셔서 감사합니다 문구를 넣어 줘",
+        "구독 좋아요 버튼 추가 부탁해요",
     ])
     func spokenRequestsAreKept(modelReply: String) async throws {
         let outcome = try await dictateWithGroq(amplitude: 0.1, modelReply: modelReply)
 
         #expect(outcome.requestCount == 1)
         #expect(outcome.finalTranscript == modelReply)
+    }
+
+    /// Azure ends a silent press the way the other providers do, so the meeting conversation and the phone
+    /// treat it as "no speech" instead of a failure.
+    @Test func aSilentAzurePressEndsWithAnEmptyTranscriptInsteadOfAnError() async throws {
+        SilenceGuardStubURLProtocol.reset(replyText: "시청해주셔서 감사합니다.")
+        let provider = AzureOpenAITranscriptionProvider(
+            configuration: .fromTranscriptionEndpointURL(
+                "https://picky-resource.openai.azure.com/openai/deployments/whisper-stt/audio/transcriptions?api-version=2024-02-01",
+                apiKey: "test-key"
+            ),
+            urlSession: SilenceGuardStubURLProtocol.session()
+        )
+        let finished = AsyncStream<Result<String, Error>>.makeStream()
+        let session = try await provider.startStreamingSession(
+            hints: BuddyTranscriptionHints(),
+            onTranscriptUpdate: { _ in },
+            onFinalTranscriptReady: { text in
+                finished.continuation.yield(.success(text))
+                finished.continuation.finish()
+            },
+            onError: { error in
+                finished.continuation.yield(.failure(error))
+                finished.continuation.finish()
+            }
+        )
+        for _ in 0..<15 {
+            session.appendAudioBuffer(BuddyTranscriptionAudioTestSupport.toneBuffer(frames: 1_600, amplitude: 0.001))
+        }
+        session.requestFinalTranscript()
+        var outcome: Result<String, Error>?
+        for await result in finished.stream { outcome = result }
+
+        #expect(SilenceGuardStubURLProtocol.requestCount == 0)
+        #expect((try? outcome?.get()) == "")
     }
 }
 

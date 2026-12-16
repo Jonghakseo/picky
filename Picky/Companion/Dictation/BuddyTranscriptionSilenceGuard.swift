@@ -59,7 +59,7 @@ enum BuddyTranscriptionSilenceGuard {
     /// removed, so a real request that merely contains one is kept.
     private static let silenceHallucinationPatterns = [
         "시청(해|하여)?주셔서(정말)?(대단히)?(감사|고맙)(합|습)니다",
-        "구독(과|이랑|하고)?좋아요.{0,12}부탁(드립니다|드려요|해요)",
+        "구독(과|이랑|하고)?좋아요(그리고)?(알림설정(까지)?)?부탁(드립니다|드려요|해요)",
         "다음영상에서(만나요|뵙겠습니다|봐요)",
         "(mbc|kbs|sbs|ytn|jtbc)뉴스[가-힣]{2,4}입니다",
         "thank(s|you)(verymuch|somuch)?forwatching",

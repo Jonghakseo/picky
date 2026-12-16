@@ -15,7 +15,7 @@
 | 사이트맵 | `/sitemap-index.xml`. 번역 없는 `/ko/` 대체 페이지는 제외. robots.txt에 등록하고 Search Console에 제출함 | `astro.config.mjs`, `public/robots.txt` |
 | 색인 제어 | 번역 없는 `/ko/` 페이지는 `noindex, follow`, hreflang 짝 제거. 404는 hreflang 없음 | `src/route-middleware.ts` |
 | 메타데이터 | 페이지별 description, canonical, 언어별 `og:image`(1920×1200). 랜딩에는 `WebSite`·`SoftwareApplication` JSON-LD | frontmatter, `route-middleware.ts`, `Landing.astro` |
-| 다운로드 집계 | Cloudflare의 `dl.picky.day` `*.dmg` 성공 응답(스크립트·봇·제외 IP 빼고)에 GitHub 릴리즈 dmg 수를 더함. 주 1회 자동 실행 | `pnpm run downloads`, `~/Documents/picky-metrics/` |
+| 다운로드 집계 | Cloudflare의 `dl.picky.day` `*.dmg` 성공 응답(스크립트·봇·제외 IP 빼고)에 GitHub 릴리즈 dmg 고정 합계(2026-12-16 백업값)를 더함. 주 1회 자동 실행 | `pnpm run downloads`, `~/Documents/picky-metrics/` |
 | 유입 경로 보존 | `/`→`/ko/` 리디렉션 전에 원래 referrer를 저장하고, `/ko/`에서 GA의 `page_referrer`로 넘김 | `Landing.astro`, `src/analytics.ts` |
 | UTM 링크 | 외부에 공유하는 링크는 생성기로 만들고 기록함 | `pnpm run utm`, `~/Documents/picky-metrics/utm-links.csv` |
 | GA4 보관 기간 | 이벤트·사용자 데이터 모두 14개월 | GA4 관리 > 데이터 수집 및 수정 > 데이터 보관 |
@@ -69,7 +69,7 @@
 정식(stable) 릴리즈를 배포한 뒤 사이트에도 올린다. beta는 올리지 않는다. 릴리즈 절차에서는 [runbook/release.md](release.md) 5.1절이 이 단계를 부른다.
 
 1. `picky-day/src/content/docs/changelog/<version>.md`를 만든다. 형식은 README "Adding a release to the changelog"를 따른다(`slug: changelog/<version>`, `releaseDate`, `description`, `sidebar.hidden: true`, `###` 제목).
-2. 내용은 GitHub 릴리즈 노트의 Highlights와 Changes를 옮긴다. GitHub compare 링크, 빌드 메타데이터 블록, 내부 파이프라인 설명(릴리즈 스크립트, CI 게이트 등 사용자와 무관한 항목)은 뺀다.
+2. 내용은 릴리즈 노트 초안([runbook/release.md](release.md) 3절)의 Highlights와 Changes를 옮긴다. 옛 노트에서 옮길 때는 GitHub compare 링크, 빌드 메타데이터 블록, 내부 파이프라인 설명(릴리즈 스크립트, CI 게이트 등 사용자와 무관한 항목)은 뺀다.
 3. 한국어 업데이트 페이지(`/ko/changelog/`)는 같은 목록을 자동으로 보여 주므로 따로 만들지 않는다. 개별 버전 페이지는 영어만 있고 `/ko/` 쪽은 `noindex`다.
 4. 2절 절차대로 점검하고 배포한다.
 

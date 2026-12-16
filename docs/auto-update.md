@@ -4,9 +4,9 @@ Picky uses [Sparkle 2](https://sparkle-project.org) for in-app updates. Updates
 are signed with EdDSA, hosted on Cloudflare R2 behind `https://dl.picky.day`,
 and delivered through a single appcast that splits stable and beta into
 channels. Builds released before 0.17.0 read the GitHub `auto-update` feed.
-The repository has been private since 2026-10-17, so that feed now answers
-anonymous requests with 404; the release script still writes it as an
-authenticated archive (`docs/private-distribution-migration.md`).
+That feed is no longer written: it is a fixed bridge whose newest stable and
+beta items point at `dl.picky.day` builds, which read the R2 feed from then on.
+GitHub hosts no other release files (`docs/private-distribution-migration.md`).
 
 ## Design summary
 
@@ -15,7 +15,7 @@ authenticated archive (`docs/private-distribution-migration.md`).
 | Framework         | Sparkle 2 via SwiftPM (`https://github.com/sparkle-project/Sparkle`)               |
 | Signature         | EdDSA (`SUPublicEDKey` in `Info.plist`, private key in the release Mac's login keychain, account `ed25519`) |
 | Update payload    | Notarized `.zip` (separate from the user-facing `.dmg`)                            |
-| Appcast hosting   | `https://dl.picky.day/appcast.xml` (R2 bucket `picky-releases`, never edge-cached); GitHub `auto-update` asset kept as a private archive |
+| Appcast hosting   | `https://dl.picky.day/appcast.xml` (R2 bucket `picky-releases`, never edge-cached); GitHub `auto-update` asset is a fixed bridge for builds before 0.17.0 |
 | Channels          | Single `appcast.xml` with explicit `<sparkle:channel>` tags on every item          |
 | stable on appcast | Items with `<sparkle:channel>stable</sparkle:channel>` only                        |
 | beta on appcast   | Items with `<sparkle:channel>beta</sparkle:channel>` only                          |
@@ -171,18 +171,15 @@ and `PICKY_SLACK_CHANNEL_ID` are baked into the app for in-app feedback.
 References:
 - Slack `chat.postMessage`: <https://api.slack.com/methods/chat.postMessage>
 
-### 4. Preserve the existing `auto-update` tag
+### 4. Keep the `auto-update` bridge feed
 
-The legacy appcast lived at a stable GitHub URL. The `auto-update` tag and
-release already exist, and the release script still updates their private
-archive. Do not recreate or delete them during routine releases. The commands
-below record the original setup, not a pending step.
-
-```bash
-git tag -a auto-update -m "Sparkle appcast asset anchor"
-git push origin auto-update
-gh release create auto-update --title "Picky appcast" --notes "Sparkle appcast asset anchor — do not delete."
-```
+Builds before 0.17.0 read
+`https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml`.
+That asset is frozen: its newest stable and beta items point at update zips
+on `dl.picky.day`, so an old build that can reach it moves to a build that reads
+the R2 feed. The release script does not write it. Do not delete the
+`auto-update` tag, release, or asset, and do not attach release files to
+GitHub again.
 
 `SUFeedURL` in `Info.plist` (since 0.17.0):
 
@@ -190,29 +187,26 @@ gh release create auto-update --title "Picky appcast" --notes "Sparkle appcast a
 https://dl.picky.day/appcast.xml
 ```
 
-The `auto-update` release asset was the feed for builds before 0.17.0. The
-repository is private now, so it serves only as an authenticated archive.
-
 ## Release version policy
 
 New releases use channel-canonical SemVer tags while keeping the bundle's
 marketing version numeric:
 
-| Channel | Tag | GitHub Release | `CFBundleShortVersionString` |
-| --- | --- | --- | --- |
-| stable | `X.Y.Z` | normal release, Latest | `X.Y.Z` |
-| beta | `X.Y.Z-beta.N` | Pre-release, not Latest | `X.Y.Z` |
-| alpha (when published) | `X.Y.Z-alpha.N` | Pre-release, not Latest | `X.Y.Z` |
+| Channel | Tag | `CFBundleShortVersionString` |
+| --- | --- | --- |
+| stable | `X.Y.Z` | `X.Y.Z` |
+| beta | `X.Y.Z-beta.N` | `X.Y.Z` |
+| alpha (when published) | `X.Y.Z-alpha.N` | `X.Y.Z` |
 
 The tag has no `v` prefix. Existing plain-number beta and `*-stable` releases
 remain untouched; the local release script refuses to rebuild them.
-`scripts/release-version-policy.py` validates the tag, channel, GitHub
-prerelease state, and numeric marketing version before packaging.
+`scripts/release-version-policy.py` validates the tag, channel, prerelease
+flag, and numeric marketing version before packaging.
 
 ## Release flow
 
 1. Push a canonical tag (`X.Y.Z` stable, `X.Y.Z-beta.N` beta) and run
-   `scripts/release-local.sh <tag> --notes-file <notes>` on the release Mac
+   `scripts/release-local.sh <tag>` on the release Mac
    (`runbook/release.md`).
 2. The script:
    - For stable tags, runs the WindowServer UI gate in a local VM after the build, or dispatches it on GitHub with `--github-ui-gate` (beta and alpha skip it).
@@ -224,12 +218,12 @@ prerelease state, and numeric marketing version before packaging.
    - Builds an additional **zip enclosure** (`Picky-<ver>-<label>-update.zip`)
      and signs it with `sign_update` using the keychain EdDSA key.
    - Waits for the UI gate on stable; nothing below runs unless it succeeded.
-   - Creates the GitHub Release, uploads the `.dmg` and update `.zip`, and
-     updates the GitHub `auto-update` appcast (same build/channel item replaced
-     on rerun, new `<item>` prepended).
-   - Publishes the same files and an R2 appcast to `https://dl.picky.day` via
-     `scripts/publish-r2-release.sh`, then re-reads the public feed.
-   - Records build metadata in the release notes and notifies Slack.
+   - Publishes the `.dmg`, the update `.zip`, and the R2 appcast to
+     `https://dl.picky.day` via `scripts/publish-r2-release.sh` (same
+     build/channel item replaced on rerun, new `<item>` prepended), then
+     re-reads the public feed.
+   - Runs `scripts/check-distribution-health.py` and posts the build metadata
+     to Slack.
 3. When users running stable launch the app, Picky reads `appcast.xml` every
    4 hours, finds the newest item tagged `stable`, and shows the Hub card.
    Nothing is downloaded until the user presses Update.

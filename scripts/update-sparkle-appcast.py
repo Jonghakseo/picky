@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Create or update Picky's Sparkle appcast.
 
-The release workflow calls this after the signed Sparkle update zip is uploaded.
-It prepends the new item and removes an older item with the same Sparkle build
-number on the same channel so GitHub Actions reruns replace the appcast entry
-instead of duplicating it.
+scripts/publish-r2-release.sh calls this after the signed Sparkle update zip is
+uploaded to dl.picky.day. It prepends the new item and removes an older item with
+the same Sparkle build number on the same channel so release reruns replace the
+appcast entry instead of duplicating it.
 
-The release workflow also passes ``--require-existing`` (every publish after the
-first one) so a failed or empty download cannot silently bootstrap a fresh feed,
-and ``--require-no-shrink`` so a publish can never drop a previously listed
-update from the feed it uploads.
+The publisher also passes ``--require-existing`` (every publish after the first
+one) so a failed or empty download cannot silently bootstrap a fresh feed, and
+``--require-no-shrink`` so a publish can never drop a previously listed update
+from the feed it uploads.
 """
 
 from __future__ import annotations
@@ -34,11 +34,14 @@ def normalized_channel(raw: str) -> str:
     raise ValueError(f"unsupported release channel for Sparkle appcast: {raw!r}")
 
 
-def create_empty_appcast(repository: str, channel_link: str | None = None) -> ET.ElementTree:
+DEFAULT_CHANNEL_LINK = "https://picky.day"
+
+
+def create_empty_appcast(channel_link: str = DEFAULT_CHANNEL_LINK) -> ET.ElementTree:
     root = ET.Element("rss", {"version": "2.0"})
     channel = ET.SubElement(root, "channel")
     ET.SubElement(channel, "title").text = "Picky"
-    ET.SubElement(channel, "link").text = channel_link or f"https://github.com/{repository}"
+    ET.SubElement(channel, "link").text = channel_link
     ET.SubElement(channel, "description").text = "Picky release feed"
     ET.SubElement(channel, "language").text = "en"
     return ET.ElementTree(root)
@@ -49,7 +52,7 @@ class AppcastError(ValueError):
 
 
 def load_or_create_appcast(
-    path: Path, repository: str, *, require_existing: bool = False, channel_link: str | None = None
+    path: Path, *, require_existing: bool = False, channel_link: str = DEFAULT_CHANNEL_LINK
 ) -> ET.ElementTree:
     if path.exists() and path.stat().st_size > 0:
         return ET.parse(path)
@@ -58,7 +61,7 @@ def load_or_create_appcast(
             f"existing appcast {path} is missing or empty; refusing to bootstrap a new feed "
             "over a published one"
         )
-    return create_empty_appcast(repository, channel_link)
+    return create_empty_appcast(channel_link)
 
 
 def appcast_channel(tree: ET.ElementTree) -> ET.Element:
@@ -162,7 +165,6 @@ def write_appcast(tree: ET.ElementTree, path: Path) -> None:
 def update_appcast(
     *,
     appcast_path: Path,
-    repository: str,
     marketing_version: str,
     build_number: str,
     release_channel: str,
@@ -172,11 +174,11 @@ def update_appcast(
     pub_date: str | None = None,
     require_existing: bool = False,
     require_no_shrink: bool = False,
-    channel_link: str | None = None,
+    channel_link: str = DEFAULT_CHANNEL_LINK,
 ) -> None:
     resolved_pub_date = pub_date or email.utils.formatdate(usegmt=True)
     tree = load_or_create_appcast(
-        appcast_path, repository, require_existing=require_existing, channel_link=channel_link
+        appcast_path, require_existing=require_existing, channel_link=channel_link
     )
     keys_before = item_keys(tree)
     new_item = build_item(
@@ -197,11 +199,10 @@ def update_appcast(
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Update Picky Sparkle appcast.xml")
     parser.add_argument("--appcast", required=True, type=Path)
-    parser.add_argument("--repository", required=True, help="owner/repo, used for the appcast <link>")
     parser.add_argument(
         "--channel-link",
-        default=None,
-        help="<link> for a newly created feed (defaults to the GitHub repository URL)",
+        default=DEFAULT_CHANNEL_LINK,
+        help=f"<link> for a newly created feed (default {DEFAULT_CHANNEL_LINK})",
     )
     parser.add_argument("--marketing-version", required=True)
     parser.add_argument("--build-number", required=True)
@@ -228,7 +229,6 @@ def main(argv: list[str]) -> int:
     try:
         update_appcast(
             appcast_path=args.appcast,
-            repository=args.repository,
             marketing_version=args.marketing_version,
             build_number=args.build_number,
             release_channel=args.release_channel,

@@ -2,9 +2,9 @@
 # Publish one notarized Picky release to the Cloudflare R2 bucket behind
 # https://dl.picky.day and update the R2-hosted Sparkle appcast.
 #
-# The release workflow runs this from the default-branch checkout, after the
-# GitHub Release publish. It can also run locally against a throwaway key
-# prefix (PICKY_R2_KEY_PREFIX) to verify the upload contract.
+# scripts/release-local.sh runs this from the policy checkout once every gate
+# has passed; it is the only publish step. It can also run locally against a
+# throwaway key prefix (PICKY_R2_KEY_PREFIX) to verify the upload contract.
 #
 # Object layout and cache contract (see docs/private-distribution-migration.md):
 #   appcast.xml                    no-cache                         (Sparkle feed)
@@ -106,7 +106,6 @@ python3 "${SCRIPT_DIR}/update-sparkle-appcast.py" \
   ${appcast_args[@]+"${appcast_args[@]}"} \
   --require-no-shrink \
   --appcast "${appcast_path}" \
-  --repository "Jonghakseo/picky" \
   --channel-link "https://picky.day" \
   --marketing-version "${MARKETING_VERSION}" \
   --build-number "${BUILD_NUMBER}" \

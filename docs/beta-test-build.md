@@ -26,14 +26,13 @@ Notarized releases are built on the release Mac by `scripts/release-local.sh` (s
 4. creates a styled DMG with `scripts/dmg/create-styled-dmg.sh`,
 5. signs, notarizes (`notarytool --keychain-profile picky-notary`), staples, and validates the DMG,
 6. creates and Sparkle-signs a separate update zip from the notarized app,
-7. after the gates succeed, uploads the DMG and update zip to the GitHub Release and to `https://dl.picky.day`,
-8. updates both appcasts (GitHub `auto-update` and R2), and
-9. inserts/updates a release-note block between `<!-- picky-notarized-build:start -->` and `<!-- picky-notarized-build:end -->`.
+7. after the gates succeed, uploads the DMG and update zip to `https://dl.picky.day/releases/<tag>/`,
+8. updates the R2 appcast (`https://dl.picky.day/appcast.xml`), and
+9. checks the public distribution and posts the build metadata to Slack.
 
 New beta tags must use `X.Y.Z-beta.N` with `N` starting at 1. The app bundle
 keeps numeric `CFBundleShortVersionString=X.Y.Z`; channel identity stays in
-`PickyBuildInfo.json`, the build label, GitHub release metadata, and Sparkle's
-explicit channel. Existing historical plain-number beta tags are not renamed,
+`PickyBuildInfo.json`, the build label, and Sparkle's explicit channel. Existing historical plain-number beta tags are not renamed,
 and the local release script refuses to rebuild them.
 
 ### Release machine inputs

@@ -18,11 +18,10 @@ class UpdateSparkleAppcastTests(unittest.TestCase):
     def update(self, path: Path, **overrides):
         args = {
             "appcast_path": path,
-            "repository": "Jonghakseo/picky",
             "marketing_version": "0.7.1",
             "build_number": "992",
             "release_channel": "stable",
-            "download_url": "https://github.com/Jonghakseo/picky/releases/download/0.7.1/Picky.zip",
+            "download_url": "https://dl.picky.day/releases/0.7.1/Picky.zip",
             "ed_signature": "signature",
             "length_bytes": "123",
             "pub_date": "Fri, 15 May 2026 12:34:14 GMT",
@@ -39,12 +38,13 @@ class UpdateSparkleAppcastTests(unittest.TestCase):
 
             self.update(path)
 
+            self.assertEqual(ET.parse(path).getroot().findtext("./channel/link"), "https://picky.day")
             items = self.items(path)
             self.assertEqual(len(items), 1)
             self.assertEqual(items[0].findtext("title"), "Picky 0.7.1")
             self.assertEqual(items[0].findtext(f"{SPARKLE}version"), "992")
             self.assertEqual(items[0].findtext(f"{SPARKLE}channel"), "stable")
-            self.assertEqual(items[0].find("enclosure").attrib["url"], "https://github.com/Jonghakseo/picky/releases/download/0.7.1/Picky.zip")
+            self.assertEqual(items[0].find("enclosure").attrib["url"], "https://dl.picky.day/releases/0.7.1/Picky.zip")
 
     def test_beta_appcast_item_includes_beta_channel(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -152,7 +152,6 @@ class UpdateSparkleAppcastTests(unittest.TestCase):
             status = update_sparkle_appcast.main(
                 [
                     "--appcast", str(path),
-                    "--repository", "Jonghakseo/picky",
                     "--marketing-version", "0.7.1",
                     "--build-number", "992",
                     "--release-channel", "stable",
@@ -173,7 +172,6 @@ class UpdateSparkleAppcastTests(unittest.TestCase):
             status = update_sparkle_appcast.main(
                 [
                     "--appcast", str(path),
-                    "--repository", "Jonghakseo/picky",
                     "--channel-link", "https://picky.day",
                     "--marketing-version", "0.7.1",
                     "--build-number", "992",

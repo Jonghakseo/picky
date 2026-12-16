@@ -213,7 +213,7 @@ struct PickyHubPluginDetailDialog: View {
             }
             .accessibilityLabel(Text(L10n.t("hub.plugins.duplicate.remove.accessibility", item.title)))
         }
-        if item.hasUpdate {
+        if item.allowsBulkUpdate {
             PickyHubButton(title: "hub.plugins.card.update", role: .secondary, isBusy: item.isBusy) {
                 pluginCatalog.update(item)
             }

@@ -10,6 +10,7 @@
 //
 
 import CryptoKit
+import Darwin
 import Foundation
 
 /// Optional file skills installed independently from the app bundle.
@@ -33,7 +34,7 @@ enum PickySkillInstaller {
 
     /// Filename written inside an installed skill directory to mark it as a
     /// Picky-managed copy and record which bundle version produced it.
-    fileprivate static let metadataFilename = ".picky-skill-install.json"
+    nonisolated fileprivate static let metadataFilename = ".picky-skill-install.json"
 
     /// Sentinel string in the metadata's `managedBy` field. Used to refuse
     /// uninstalling user-owned skill directories that happen to share the name.
@@ -83,6 +84,22 @@ enum PickySkillInstaller {
         }
     }
 
+    struct Revision: Equatable, Sendable {
+        let installed: URL
+        let bundled: URL
+        /// A nil fingerprint means the installed copy could not be verified. Never authorize replacement.
+        let fingerprint: String?
+    }
+
+    static func modifiedRevision(named name: String, bundleResourceURL: URL?, homeURL: URL) -> Revision? {
+        guard let source = bundledSource(named: name, bundleResourceURL: bundleResourceURL, fileManager: .default) else { return nil }
+        let target = targetURL(for: name, homeURL: homeURL)
+        let original = readMetadataFingerprint(at: target.appendingPathComponent(metadataFilename))
+        let current = fingerprint(of: target, fileManager: .default)
+        if let original, original == current { return nil }
+        return Revision(installed: target, bundled: source, fingerprint: current)
+    }
+
     // MARK: - Public API
 
     static func status(
@@ -107,6 +124,8 @@ enum PickySkillInstaller {
     @discardableResult
     static func install(
         named name: String,
+        replacing revision: Revision? = nil,
+        updateOnly: Bool = false,
         bundleResourceURL: URL? = Bundle.main.resourceURL,
         homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
         fileManager: FileManager = .default,
@@ -141,11 +160,15 @@ enum PickySkillInstaller {
             bundleFingerprint: bundleFingerprint,
             fileManager: fileManager
         )
+        if (updateOnly || revision != nil) && currentStatus != .outdated && currentStatus != .installed {
+            return .failure(.conflict(name: name, reason: L10n.t("hub.skills.changed")))
+        }
         switch currentStatus {
         case .installed:
             return .success(())
         case .notInstalled, .outdated, .legacySymlink:
             return atomicInstall(
+                previous: currentStatus, revision: revision,
                 source: source,
                 target: target,
                 bundleFingerprint: bundleFingerprint,
@@ -166,8 +189,8 @@ enum PickySkillInstaller {
         }
     }
 
-    /// Brings the named skills up to date with this build: a missing one is installed and an outdated Picky copy is
-    /// replaced. A folder the user owns, a developer symlink, and a skill this build does not bundle are left alone.
+    /// Installs missing subagent skills and updates only unmodified Picky copies. User edits are preserved
+    /// even for required skills; these have no catalog action to replace them.
     /// Returns the names that were installed or updated; failures are logged, not thrown.
     @discardableResult
     static func ensureInstalled(
@@ -186,7 +209,10 @@ enum PickySkillInstaller {
                     named: name, bundleResourceURL: bundleResourceURL, homeURL: homeURL, fileManager: fileManager,
                     appBuildLabel: appBuildLabel, log: log
                 )
-                if case .success = result { changed.append(name) }
+                switch result {
+                case .success: changed.append(name)
+                case .failure(let error): log("Picky skipped \(name): \(error.localizedDescription)")
+                }
             case .installed, .legacySymlink, .developerOverride, .conflict, .bundleMissing:
                 continue
             }
@@ -272,6 +298,7 @@ enum PickySkillInstaller {
     // MARK: - Atomic install
 
     private static func atomicInstall(
+        previous: Status, revision: Revision?,
         source: URL,
         target: URL,
         bundleFingerprint: String,
@@ -284,6 +311,7 @@ enum PickySkillInstaller {
         let stagingName = ".\(target.lastPathComponent).installing-\(UUID().uuidString)"
         let staging = parent.appendingPathComponent(stagingName, isDirectory: true)
 
+        defer { try? fileManager.removeItem(at: staging) }
         do {
             try fileManager.copyItem(at: source, to: staging)
         } catch {
@@ -304,18 +332,26 @@ enum PickySkillInstaller {
             )
             try data.write(to: staging.appendingPathComponent(metadataFilename))
         } catch {
-            try? fileManager.removeItem(at: staging)
             log("⚠️ Picky: Failed to write install metadata for '\(name)': \(error.localizedDescription)")
             return .failure(.ioFailure(name: name, underlying: error))
         }
 
-        try? fileManager.removeItem(at: target)
-
+        // Swap in one filesystem operation. A failed replacement must leave the old copy intact.
+        let latest = classify(target: target, source: source, bundleFingerprint: bundleFingerprint, fileManager: fileManager)
+        if latest == .installed { return .success(()) }
+        guard latest == previous else {
+            return .failure(.conflict(name: name, reason: L10n.t("hub.skills.changed")))
+        }
+        if previous == .outdated {
+            guard let original = readMetadataFingerprint(at: target.appendingPathComponent(metadataFilename)),
+                  let current = fingerprint(of: target, fileManager: fileManager),
+                  revision.map({ $0 == Revision(installed: target, bundled: source, fingerprint: current) }) ?? (current == original) else {
+                return .failure(.conflict(name: name, reason: L10n.t("hub.skills.changed")))
+            }
+        }
         do {
-            try fileManager.moveItem(at: staging, to: target)
+            try publish(staging, to: target, replacing: previous != .notInstalled, fileManager: fileManager)
         } catch {
-            try? fileManager.removeItem(at: staging)
-            log("⚠️ Picky: Failed to move pi-skill '\(name)' into place: \(error.localizedDescription)")
             return .failure(.ioFailure(name: name, underlying: error))
         }
 
@@ -323,34 +359,74 @@ enum PickySkillInstaller {
         return .success(())
     }
 
+    static func publish(
+        _ staging: URL, to target: URL, replacing: Bool, fileManager: FileManager,
+        rename: (URL, URL, UInt32) -> Int32 = { source, destination, flags in
+            renamex_np(source.path, destination.path, flags) == 0 ? 0 : errno
+        }
+    ) throws {
+        let code = rename(staging, target, UInt32(replacing ? RENAME_SWAP : RENAME_EXCL))
+        if code == 0 { return }
+        guard code == ENOTSUP || code == EINVAL || code == EOPNOTSUPP else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+        }
+        // Some external volumes cannot swap directories. Never delete the old copy before publication.
+        guard replacing else { return try fileManager.moveItem(at: staging, to: target) }
+        let backup = target.deletingLastPathComponent().appendingPathComponent(".\(target.lastPathComponent).backup-\(UUID())")
+        try fileManager.moveItem(at: target, to: backup)
+        do {
+            try fileManager.moveItem(at: staging, to: target)
+        } catch {
+            // If another writer occupied the path, keep the backup rather than overwriting either copy.
+            try fileManager.moveItem(at: backup, to: target)
+            throw error
+        }
+        try? fileManager.removeItem(at: backup)
+    }
+
     // MARK: - Fingerprint
 
-    fileprivate static func fingerprint(of root: URL, fileManager: FileManager) -> String? {
+    nonisolated static func files(in root: URL, fileManager: FileManager) -> [(relPath: String, data: Data)]? {
+        guard (try? fileManager.attributesOfItem(atPath: root.path)[.type] as? FileAttributeType) == .typeDirectory else { return nil }
+        var failed = false
         guard let enumerator = fileManager.enumerator(
             at: root,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: []
+            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey],
+            options: [], errorHandler: { _, _ in failed = true; return false }
         ) else {
             return nil
         }
         let rootPath = (root.path as NSString).standardizingPath
         var entries: [(relPath: String, data: Data)] = []
+        // Bundled skills are small. Fail closed rather than loading arbitrary user assets into memory.
+        var remaining = 16 * 1024 * 1024
         while let item = enumerator.nextObject() {
             guard let url = item as? URL else { continue }
-            if url.lastPathComponent == metadataFilename { continue }
-            let values = try? url.resourceValues(forKeys: [.isRegularFileKey])
-            guard values?.isRegularFile == true else { continue }
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey]),
+                  values.isSymbolicLink != true else { return nil }
+            if values.isDirectory == true { continue }
+            guard values.isRegularFile == true else { return nil }
             let resolved = (url.path as NSString).standardizingPath
             let relPath: String
             if resolved.hasPrefix(rootPath + "/") {
                 relPath = String(resolved.dropFirst(rootPath.count + 1))
             } else {
-                relPath = resolved
+                return nil
             }
-            guard let data = try? Data(contentsOf: url) else { return nil }
+            if relPath == metadataFilename || url.lastPathComponent == ".DS_Store" { continue }
+            guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= remaining,
+                  let data = try? Data(contentsOf: url), data.count <= remaining else { return nil }
+            // Only ignore actual AppleDouble metadata, not user files that happen to start with ._.
+            if url.lastPathComponent.hasPrefix("._"), data.starts(with: [0x00, 0x05, 0x16, 0x07]) { continue }
+            remaining -= data.count
             entries.append((relPath, data))
         }
-        entries.sort { $0.relPath < $1.relPath }
+        guard !failed else { return nil }
+        return entries.sorted { $0.relPath < $1.relPath }
+    }
+
+    nonisolated static func fingerprint(of root: URL, fileManager: FileManager) -> String? {
+        guard let entries = files(in: root, fileManager: fileManager) else { return nil }
         var hasher = SHA256()
         for entry in entries {
             hasher.update(data: Data(entry.relPath.utf8))
@@ -386,7 +462,7 @@ enum PickySkillInstaller {
         return fileManager.fileExists(atPath: skillFile.path) ? source : nil
     }
 
-    fileprivate static func targetURL(for name: String, homeURL: URL) -> URL {
+    static func targetURL(for name: String, homeURL: URL) -> URL {
         let isDefaultHome = homeURL.path == FileManager.default.homeDirectoryForCurrentUser.path
         let preferences: PickyPiInstallationPreferences = isDefaultHome
             ? PickyPiInstallation.preferences(from: PickySettingsStore().load())

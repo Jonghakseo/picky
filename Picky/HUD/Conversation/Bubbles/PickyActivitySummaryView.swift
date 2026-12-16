@@ -9,12 +9,12 @@ import SwiftUI
 
 struct PickyActivitySummaryView: View {
     let summary: PickyActivitySummary
-    /// Seconds from the turn's leading user/command message to this summary.
-    /// Nil when the turn has no leading message; the label then reads only "Completed".
+    /// The turn's duration over the range its calls are cut from (`PickyActivityTurn`).
+    /// Nil when that range has no start; the label then reads only "Completed".
     var elapsedSeconds: Int? = nil
-    /// Opens the block in the tool history window.
+    /// Opens the turn's calls in the tool history window.
     var onTap: (() -> Void)? = nil
-    /// The block's calls. With them the open summary lists each call, which opens
+    /// The turn's calls. With them the open summary lists each call, which opens
     /// beside the card; without them it shows counts per kind of tool.
     var calls: PickyActivityCallSource? = nil
 
@@ -93,7 +93,7 @@ struct PickyActivitySummaryView: View {
         return L10n.t("hud.activity.summary.toolCount", Int64(toolCallCount))
     }
 
-    /// Every call the block lists, todo updates included. Read from the summary so a
+    /// Every call the turn lists, todo updates included. Read from the summary so a
     /// closed summary does not follow the session's tool list.
     private var toolCallCount: Int {
         summary.read + summary.bash + summary.edit + summary.write + summary.todo + summary.subagent + summary.other
@@ -184,12 +184,6 @@ enum PickyActivityDurationFormat {
             .map { L10n.t($0.key, Int64($0.value)) }
             .joined(separator: " ")
         return L10n.t("hud.activity.summary.completedAfter", duration)
-    }
-
-    /// Seconds between the turn start and the summary's commit time.
-    static func elapsedSeconds(from start: Date?, to end: Date) -> Int? {
-        guard let start else { return nil }
-        return max(0, Int(end.timeIntervalSince(start)))
     }
 }
 

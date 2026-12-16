@@ -63,7 +63,7 @@ import { mainQuestionForm, mainTimeline } from "./policy/main-tasks";
 import type { BubbleKind, ErrorRecovery } from "./policy/message";
 import {
   CONTINUE_PROMPT_KEY,
-  activityCompletionText,
+  activitySummaryLabel,
   bubbleKind,
   errorRecovery,
   mergeTurnActivitySnapshots,
@@ -78,7 +78,7 @@ import { offersReport, openAsReportMarkdown, reportTitle } from "./policy/report
 import { absoluteDetail, relativeTitle } from "./policy/schedule";
 import { extensionCustomMessagePresentation } from "./policy/system-message";
 import type { PendingSend } from "./policy/pending-send";
-import { activityRange } from "./policy/tool-history-scope";
+import { activityTurnRanges } from "./policy/tool-history-scope";
 import type { ToolHistoryRequest } from "./ToolHistorySheet";
 import { userBubbleContent } from "./policy/user-message";
 import { ReportSheet } from "./lazy-sheets";
@@ -177,12 +177,14 @@ function SessionRows({
     const markdown = openAsReportMarkdown(message);
     if (markdown !== null) setReport({ title: reportTitle(message, pickleTitle.current), markdown });
   }, []);
-  const latestMessages = useRef(messages);
-  latestMessages.current = messages;
+  // One range per turn: the row's duration and the calls its tap opens (PickyToolHistoryScopePolicy.activityTurns).
+  const activityRanges = useMemo(() => activityTurnRanges(messages), [messages]);
+  const latestRanges = useRef(activityRanges);
+  latestRanges.current = activityRanges;
   const openActivity = useMemo(
     () =>
       onOpenToolHistory
-        ? (messageId: string, label: string) => onOpenToolHistory({ kind: "activity", range: activityRange(messageId, latestMessages.current), label })
+        ? (messageId: string, label: string) => onOpenToolHistory({ kind: "activity", range: latestRanges.current.get(messageId) ?? {}, label })
         : undefined,
     [onOpenToolHistory],
   );
@@ -199,9 +201,6 @@ function SessionRows({
   // A conversation that stays within one day needs no divider above its first message.
   const leadingDivider = firstAt === null || lastAt === null || showsLeadingDivider(firstAt, lastAt, history.showsTopMarker);
   let previousDay: number | null = null;
-  // createdAt of the visible user/command message that opened the current turn,
-  // the same boundary PickyTurnGrouper uses for the HUD's turn duration.
-  let turnStartedAt: number | null = null;
   const rows: JSX.Element[] = [];
 
   if (history.hiddenTurns > 0) {
@@ -231,14 +230,8 @@ function SessionRows({
     }
     const kind = bubbleKind(message);
     if (kind === "hidden") continue;
-    if (kind === "userText") turnStartedAt = at;
     if (message.id === readAnchorId) rows.push(<div key="read-anchor" class="read-anchor" data-read-anchor="" aria-hidden="true" />);
-    const activityLabel =
-      kind !== "activitySummary"
-        ? undefined
-        : turnStartedAt === null || at === null
-          ? t("hud.activity.summary.completed")
-          : activityCompletionText((at - turnStartedAt) / 1000);
+    const activityLabel = kind === "activitySummary" ? activitySummaryLabel(activityRanges.get(message.id)) : undefined;
     rows.push(
       <MessageRow
         key={message.id}

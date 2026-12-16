@@ -57,12 +57,12 @@ final class PickyToolCallRouter {
         openHistory(sessionID: sessionID, scope: agentActivity(sessionID, messageID: messageID))
     }
 
-    /// The calls of one activity block, as its call list and its panel both cut them.
+    /// The calls of the turn an activity chip sums, as its call list and its panel both cut them.
     func activityScope(sessionID: String, messageID: String) -> PickyToolHistoryScope {
         agentActivity(sessionID, messageID: messageID)
     }
 
-    /// Shows one call of an activity block beside the card; the block's other calls are a step away.
+    /// Shows one call of an activity chip beside the card; the turn's other calls are a step away.
     func openCall(sessionID: String, messageID: String, toolCallID: String) {
         present(sessionID: sessionID, scope: agentActivity(sessionID, messageID: messageID), selecting: toolCallID)
     }

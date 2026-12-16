@@ -45,6 +45,10 @@ struct PickyTurnGroup: Identifiable, Equatable {
     /// directly to keep the header `N tools` count current. Always nil for
     /// completed turns — those rely on the committed agentActivity snapshot.
     let liveActivitySummary: PickyActivitySummary?
+    /// The turn's one activity chip, when it committed any activity. The
+    /// conversation draws it in place of the stored activity message, which
+    /// holds only its own block.
+    let activityChip: PickyActivityChip?
 
     init(
         id: String,
@@ -53,7 +57,8 @@ struct PickyTurnGroup: Identifiable, Equatable {
         trailingMessages: [PickySessionMessage] = [],
         isCurrent: Bool,
         isLatest: Bool = false,
-        liveActivitySummary: PickyActivitySummary? = nil
+        liveActivitySummary: PickyActivitySummary? = nil,
+        activityChip: PickyActivityChip? = nil
     ) {
         self.id = id
         self.userMessage = userMessage
@@ -62,6 +67,12 @@ struct PickyTurnGroup: Identifiable, Equatable {
         self.isCurrent = isCurrent
         self.isLatest = isLatest
         self.liveActivitySummary = liveActivitySummary
+        self.activityChip = activityChip
+    }
+
+    /// The chip drawn at `messageID`, or nil when the turn's chip sits elsewhere.
+    func activityChip(at messageID: String) -> PickyActivityChip? {
+        activityChip?.messageID == messageID ? activityChip : nil
     }
 
     static let preTurnID = "__picky_pre_turn__"
@@ -90,17 +101,15 @@ struct PickyTurnGroup: Identifiable, Equatable {
         // For the in-progress turn the agentActivity *message* hasn't been
         // committed yet (agentd emits it only on turn boundary), so fall
         // through to the live session counter that increments per tool call.
-        // Completed turns read the committed snapshot embedded in the last
-        // agentActivity body message; earlier snapshots are subsumed by it.
+        // Completed turns add up their committed snapshots: each one counts
+        // only its own block, the calls since the block before it.
         let toolCount: Int = {
             if isCurrent, let live = liveActivitySummary {
                 return live.totalToolCalls
             }
-            return bodyMessages
-                .reversed()
-                .first(where: { $0.kind == .agentActivity && $0.activitySnapshot != nil })?
-                .activitySnapshot?
-                .totalToolCalls ?? 0
+            return bodyMessages.reduce(0) { total, message in
+                total + (message.kind == .agentActivity ? message.activitySnapshot?.totalToolCalls ?? 0 : 0)
+            }
         }()
         return PickyTurnSummary(
             stepCount: stepCount,
@@ -166,6 +175,15 @@ struct PickyTurnSummary: Equatable {
 }
 
 
+/// What a turn's one activity chip shows: every block of the turn summed, and
+/// the duration of the range its calls are cut from (`PickyActivityTurn`).
+struct PickyActivityChip: Equatable {
+    /// The turn's last activity message, where the chip sits.
+    let messageID: String
+    let summary: PickyActivitySummary
+    let elapsedSeconds: Int?
+}
+
 /// Builds turn groups from a flat slice of `visibleMessages`. Marks the last
 /// group as `isCurrent` when the session is still in an active state.
 enum PickyTurnGrouper {
@@ -179,9 +197,13 @@ enum PickyTurnGrouper {
     /// chips. Live sessions already commit a single per-turn snapshot via
     /// `commitTurnActivityNow`, so this is a no-op for them.
     ///
-    /// The synthesized message keeps the last activity's `id` and `createdAt`
-    /// so `agentActivityScope` still walks back to the prior `user_text` and
-    /// the resulting tool-history scope covers every tool in the turn.
+    /// The synthesized message keeps the last activity's `id` and `createdAt`.
+    /// The registry-backed list draws the stored message under that id, which
+    /// holds only the last block, so the summed snapshot reaches the chip as the
+    /// group's `activityChip`, not through this message.
+    ///
+    /// The tool-history scope for that id covers every block of the turn
+    /// (`PickyToolHistoryScopePolicy.activityTurns`).
     /// Removes auto-compaction system messages from the in-card body and
     /// returns them as a separate list so the conversation list can render
     /// them outside the (possibly collapsed) turn card. Tail compactions that
@@ -207,17 +229,8 @@ enum PickyTurnGrouper {
         }
         guard activityIndices.count > 1 else { return messages }
 
-        var combined = PickyActivitySummary.zero
-        for idx in activityIndices {
-            guard let snap = messages[idx].activitySnapshot else { continue }
-            combined.read += snap.read
-            combined.bash += snap.bash
-            combined.edit += snap.edit
-            combined.write += snap.write
-            combined.todo += snap.todo
-            combined.subagent += snap.subagent
-            combined.thinking += snap.thinking
-            combined.other += snap.other
+        let combined = activityIndices.reduce(PickyActivitySummary.zero) { total, idx in
+            total.adding(messages[idx].activitySnapshot ?? .zero)
         }
 
         let lastIdx = activityIndices.last!
@@ -296,8 +309,13 @@ enum PickyTurnGrouper {
         return output
     }
 
+    /// `turnMessages` is the conversation before the history window cut it
+    /// (`messages` when nil). A chip reads its turn from there, so a turn the
+    /// window cuts through still counts and times all of its blocks, the same
+    /// slice the tool router opens from the session's full messages.
     static func groups(
         from messages: [PickySessionMessage],
+        turnMessages: [PickySessionMessage]? = nil,
         sessionStatus: PickySessionStatus,
         liveActivitySummary: PickyActivitySummary? = nil,
         pendingQuestionRequestID: String? = nil
@@ -357,10 +375,19 @@ enum PickyTurnGrouper {
 
         guard !output.isEmpty else { return [] }
 
+        var turnByActivityID: [String: PickyActivityTurn] = [:]
+        for turn in PickyToolHistoryScopePolicy.activityTurns(messages: turnMessages ?? messages) {
+            for activityID in turn.activityIDs { turnByActivityID[activityID] = turn }
+        }
         let latestIndex = output.count - 1
         let latestIsCurrent = activeStatuses.contains(sessionStatus)
         return output.enumerated().map { index, group in
             let isLatest = index == latestIndex
+            let chip = group.bodyMessages.last { $0.kind == .agentActivity && $0.activitySnapshot != nil }.flatMap { activity in
+                turnByActivityID[activity.id].map { turn in
+                    PickyActivityChip(messageID: activity.id, summary: turn.summary, elapsedSeconds: turn.elapsedSeconds)
+                }
+            }
             return PickyTurnGroup(
                 id: group.id,
                 userMessage: group.userMessage,
@@ -368,7 +395,8 @@ enum PickyTurnGrouper {
                 trailingMessages: group.trailingMessages,
                 isCurrent: isLatest && latestIsCurrent,
                 isLatest: isLatest,
-                liveActivitySummary: isLatest && latestIsCurrent ? liveActivitySummary : nil
+                liveActivitySummary: isLatest && latestIsCurrent ? liveActivitySummary : nil,
+                activityChip: chip
             )
         }
     }

@@ -341,14 +341,18 @@ struct PickyDeviceControlLiveTests {
         #expect(opened.steps.first?.effect == .changed)
         #expect(opened.steps.first?.snapshot?.contains(" menu") == true)
 
+        // The probe's window, by id (a title needs Screen Recording): "window <id> ..." heads the snapshot.
+        let mainWindow = try #require(opened.steps.first?.snapshot?.split(whereSeparator: \.isWhitespace).dropFirst().first.map(String.init))
+
         let attached = await executor.run(request([
             .init(op: .click, target: target(.menuitem, "File")),
-            .init(op: .chooseFile, app: app, files: [file]),
+            // Named, so only the panel on the probe's window may be walked (its sheet).
+            .init(op: .chooseFile, app: app, window: mainWindow, files: [file]),
             .init(op: .snapshot, app: app, query: "Attached"),
         ]))
         report["attach"] = try attached.jsonValue().foundationObject
         #expect(attached.status == .completed)
-        #expect(attached.steps[1].effect == .confirmed)
+        #expect(attached.steps[1].effect == .confirmed, "\(attached.steps.map { $0.detail ?? "" })")
         #expect(attached.steps[2].snapshot?.contains("Attached: " + (file as NSString).lastPathComponent) == true)
 
         let alert = await executor.run(request([

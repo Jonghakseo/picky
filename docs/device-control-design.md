@@ -147,11 +147,12 @@ flowchart TB
 | `READ` | 대상 | 값·상태(`checked`, `selected`, `enabled`)를 돌려준다 | 스냅샷에서 | 없음 |
 | `WAIT_FOR` | 대상, `gone`, `value`, `timeout` | 나타남·사라짐·값이 될 때까지 기다린다 | 스냅샷 diff 폴링 | 없음 |
 | `EXPECT` | 대상, `value`, `checked` | 조건이 아니면 여기서 멈추고 스냅샷을 돌려준다 | 스냅샷 | 없음 |
-| `CLICK` | 대상, `action`(`press` 기본, `open`, `confirm`, `show_menu`) | 요소의 기본 동작 | AX `click` / CDP `browser_click` | 없음. `show_menu`는 팝업 규칙 |
+| `CLICK` | 대상, `action`(`press` 기본, `open`, `confirm`, `show_menu`, `show_alternate_ui`) | 요소의 기본 동작. `show_alternate_ui`는 포인터 아래에서만 보이는 행의 컨트롤을 보이게 한다 | AX `click` / CDP `browser_click` | 없음. `show_menu`는 팝업 규칙 |
 | `SET` | 대상, `value` 또는 `checked` | 그 값으로 만든다. 입력칸은 값 쓰기(엔진 0.73.0부터 네이티브 한 줄 입력칸은 전체 선택, 타이핑, Tab으로 편집을 끝낸다. 8.7절), 팝업·select는 항목 선택, 체크박스는 상태가 다를 때만 누름 | 네이티브 `set_value`, 웹 select `browser_select`, 웹 입력칸은 `TYPE replace=true`로 바꿔 실행 | 네이티브 팝업은 30초 규칙(계획 2.6절 4번) |
 | `TYPE` | 대상, `text`, `replace` | 글자를 넣는다. 키를 누르지 않는다 | 네이티브 AX 삽입, Chromium `browser_type`, WKWebView 합성 키(포커스 확인) | 포커스가 다른 창이면 `needs_takeover` |
 | `KEY` | `combo`(`enter`, `cmd+s`), 대상 창 | 키 하나·조합 | AX 가능한 것 먼저, 아니면 대상 프로세스로 합성 키 | 포커스 확인. 주소창·탭 전환 조합은 거부 |
 | `MENU` | `path="파일 > 내보내기…"`, `app` | 메뉴 막대 명령 | `invoke_menu` | 없음 |
+| `CHOOSE_FILE` | `app`, `files`(한 폴더의 절대 경로 1~10개), `window`, `timeoutMs`(패널을 기다리는 시간) | 앱의 Open 패널에서 파일을 고르고 Open을 누른다(8.13절) | Picky가 패널을 직접 AX로 걷는다. 엔진을 거치지 않는다 | 업로드 경로 정책 |
 | `OPEN` | `url` 또는 `app` | URL은 Picky 브라우저 창(격리 프로필)에서 연다. 앱은 백그라운드로 실행 | `browser_prepare`+`browser_navigate` / `launch_app` | 없음. 실행된 앱이 앞으로 와도 멈추지 않는다(2026-10-25, 8.5절 사용자 개입) |
 | `CONFIRM` | `label` | 여기서 멈추고 HUD에 승인 카드를 띄운다 | 실행기 | 없음 |
 
@@ -388,7 +389,7 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
        | { op: "read", target: Target }
        | { op: "wait_for", target: Target, gone?: boolean, value?: string, timeoutMs?: number }
        | { op: "expect", target: Target, value?: string, checked?: boolean }
-       | { op: "click", target: Target, action?: "press"|"open"|"confirm"|"show_menu", timeoutMs?: number, optional?: boolean }
+       | { op: "click", target: Target, action?: "press"|"open"|"confirm"|"show_menu"|"show_alternate_ui", timeoutMs?: number, optional?: boolean }
        | { op: "set", target: Target, value?: string, checked?: boolean, timeoutMs?: number, optional?: boolean }
        | { op: "type", target: Target, text: string, replace?: boolean, timeoutMs?: number, optional?: boolean }
        | { op: "key", app: string, window?: string, combo: string }
@@ -397,8 +398,9 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
        | { op: "confirm", label: string }
        | { op: "scroll", target?: Target, app?: string, window?: string, direction: "up"|"down"|"left"|"right", amount?: number }
        | { op: "pointer", target?: Target, app?: string, window?: string, x?: number, y?: number,
-           gesture?: "click"|"double_click"|"right_click"|"hover" }   // target 또는 app+x+y
+           gesture?: "click"|"double_click"|"right_click" }   // target 또는 app+x+y. hover는 없다(8.13절)
        | { op: "screenshot", app: string, window?: string }
+       | { op: "choose_file", app: string, window?: string, files: string[], timeoutMs?: number }   // files 1..10, 한 폴더
 ```
 
 `pointer`와 `screenshot`은 손쉬운 사용이 모자란 앱(Electron·웹 기반 앱에서 트리에 안 나오는 팝업, 접근성 누르기를 무시하는 버튼)을 위한 대체 수단이다. 좌표는 창 왼쪽 위에서 잰 포인트이고(대상이 있으면 그 요소의 왼쪽 위, x·y가 없으면 요소 가운데), `snapshot`의 `frames`가 행마다 `@x,y wxh`로 같은 좌표를 보여 준다. 실행기는 보내기 직전에 엔진(`get_window_state`, 트리 없이 그림만, 긴 변 = 창의 포인트 크기)으로 창 그림을 받아 좌표를 그 그림의 픽셀로 바꾸고, `capture_id`를 붙여 Cua `click`(`count`, `button`)이나 `move_cursor`(창 대상)로 백그라운드 전달한다. 트리를 읽은 뒤 창 크기가 바뀌었거나, 창 좌표(`app`)일 때 호출자가 마지막으로 본 `screenshot`·`frames` 스냅샷 이후 창 크기가 바뀌었으면 보내지 않는다(`observe_before_retry`). 창 이동은 좌표가 창 기준이라 상관없다. 다른 입력과 같은 차단·설정·개입 검사를 거치고, 트리에 변화가 없으면 `suspected_noop`이 아니라 `unverifiable`로 실행을 이어 간다. `screenshot`은 관찰 단계라 입력 표시를 남기지 않고 ref도 무효로 만들지 않으며, 그림을 앱 임시 폴더의 `PickyDeviceScreenshots`에 저장해 `imagePath`로 알린다(1시간 지난 그림은 다음 저장 때 지운다). 그림을 받지 못하면 화면 기록 권한 안내와 함께 `needs_permission`이다. 폰에서 시작한 요청(메인 턴과 그 서브에이전트)도 `screenshot`을 쓸 수 있다. "원격 동작은 Mac 화면을 찍지 않는다"의 예외로, 사용자 편의를 우선해 2026-12-13에 정했다. 저장한 그림은 다른 단계 결과처럼 에이전트가 읽을 수 있다.
@@ -694,7 +696,7 @@ picky device status [--json]                           # 앱 연결 여부(엔�
 **바꾼 것.**
 - **보조 창.** 창을 지정하지 않은 스냅샷은 주 창 아래에 앱의 팝업·메뉴·알림을 각자의 머리줄(`window <id> menu|dialog|panel|popup`)과 ref로 보여 주고, 다른 일반 창을 한 줄로 이름 댄다. 보조 창은 화면에 있는 같은 앱의 창 가운데 레벨이 0보다 크고 1000보다 작은 것(메뉴 막대 레벨 24·25 제외), 그리고 주 창보다 앞에 있는 제목 없는 일반 레벨 창이다(`PickyDeviceControlAppWindows`). 주 창 트리가 이미 메뉴 항목을 보여 주는 `NSMenu` 창은 한 번만 보인다. 창 없는 선택자는 보조 창을 먼저 찾고 없으면 주 창에서 찾는다.
 - **보조 창의 변화도 변화다.** 입력을 보내기 직전과 판정할 때 앱의 보조 창 목록을 비교해, 새로 열렸으면 `changed`로 판정하고 그 창을 결과에 붙인다. 닫혔어도 `changed`다. `-25204`는 거절이 아니라 보낸 입력으로 보고 같은 판정을 거친다.
-- **`choose_file` 단계.** `app`, `files`(한 폴더의 절대 경로 1~10개), `timeoutMs?`(패널이 뜨기를 기다리는 시간). Picky가 패널을 직접 손쉬운 사용으로 걷는다(`PickyDeviceControlOpenPanel`): 검색어를 지우고, 파일을 담은 가장 깊은 사이드바 장소(시동 디스크, 홈, 데스크탑, 문서, 다운로드, 응용 프로그램)를 고르고, 컬럼 보기나 목록 보기에서 폴더를 따라가 파일을 고르고 Open을 누른 뒤 패널이 닫혔는지 본다. 이름은 Finder 표시 이름(확장자 숨김, 현지화 폴더 이름)과 실제 이름을 모두 비교하고, 유니코드 조합형으로 맞춘다(한글 파일 이름은 파일 시스템에서 분해형으로 온다). 경로는 업로드와 같은 정책으로 거른다(숨김 경로, 키 저장소, 브라우저 프로필, Picky 데이터). 숨김 폴더를 지나는 경로는 패널이 보여 주지 않아 `missing`으로 끝난다. 손쉬운 사용 호출이 앱을 기다리며 막힐 수 있어 메인 액터 밖에서 돈다.
+- **`choose_file` 단계.** `app`, `files`(한 폴더의 절대 경로 1~10개), `timeoutMs?`(패널이 뜨기를 기다리는 시간). Picky가 패널을 직접 손쉬운 사용으로 걷는다(`PickyDeviceControlOpenPanel`): 검색어를 지우고, 파일을 담은 가장 깊은 사이드바 장소(시동 디스크, 홈, 데스크탑, 문서, 다운로드, 응용 프로그램)를 고르고, 컬럼 보기나 목록 보기에서 폴더를 따라가 파일을 고르고 Open을 누른 뒤 패널이 닫혔는지 본다. 이름은 실제 이름을 먼저 찾고, 없을 때만 Finder 표시 이름(확장자 숨김, 현지화 폴더 이름)으로 찾되 그 이름을 보이는 항목이 하나일 때만 받는다. 둘 이상이면 고르지 않고 `needs_takeover`로 멈춘다(`notes.md`를 폴더 `notes`로 고르지 않도록). 유니코드 조합형으로 맞춘다(한글 파일 이름은 파일 시스템에서 분해형으로 온다). Open은 고른 선택이 패널에 실제로 보일 때만 누른다(다시 읽어 확인하고, 안 보이면 한 번 더 준다). 선택이 빠진 채 누르면 지나온 폴더가 첨부되기 때문이다. 폴더가 아무것도 보여 주지 않은 채 기다림(폴더마다 6초)이 끝나면 `missing`이 아니라 아직 불러오는 중이라고 답한다. `window`를 주면 그 창에 붙은 패널만 쓰고(창 자신이거나 창 위쪽에 매달린 시트), 주지 않았는데 패널이 둘 이상이면 고르지 않는다. 패널 걷기는 몇 초 걸리며 여러 입력을 보내므로, 그동안 메인 액터가 사용자 개입과 취소를 보고 걷기를 멈춘다. 손쉬운 사용 요소마다 1초 메시지 제한 시간을 건다. 경로는 업로드와 같은 정책으로 거른다(숨김 경로, 키 저장소, 브라우저 프로필, Picky 데이터). 숨김 폴더를 지나는 경로는 패널이 보여 주지 않아 `missing`으로 끝난다. 손쉬운 사용 호출이 앱을 기다리며 막힐 수 있어 메인 액터 밖에서 돈다.
 - **경로 검사.** 업로드 경로 정책이 파일 종류를 `FileManager.attributesOfItem` 대신 `lstat`으로 읽는다. 앞의 것은 확장 속성까지 읽어 다운로드·문서·데스크탑 폴더에서 macOS의 폴더 접근 질문을 띄우고 답이 올 때까지 메인 스레드를 붙잡았다(VM에서 10분). `lstat`은 묻지 않았다.
 - **엔진 문구.** 엔진의 거절 문구를 CLI 말로 바꾼다(`PickyDeviceControlEngineWording`). `window_not_key`는 키보드를 잡은 창 id를 대고 그 창을 결과에 보여 주며, 팝업이 가린 지점은 그 팝업 id를 댄다. 그 밖의 문구도 엔진 도구 이름을 CLI 단계 이름으로 바꾸고 포그라운드 전달 권유를 지운다.
 - **hover 제거.** 엔진은 Picky가 끈 자기 오버레이에서만 포인터를 움직여 `pointer`의 `hover`는 늘 거절됐다. IR에서 뺐고, 앱은 옛 요청에 할 일을 알려 준다. 포인터 아래에서만 보이는 행의 컨트롤은 `click`의 `action: "show_alternate_ui"`로 보인다.

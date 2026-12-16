@@ -230,7 +230,7 @@ describe("buildPickyRuntimeContract", () => {
 
     // The attach menu was a window of its own that no snapshot or selector reached, and the Open panel took no keys.
     expect(contract).toContain("a snapshot also shows the app's open popups, menus, and alerts below its window");
-    expect(contract).toContain("`choose_file` app, files[] (absolute paths in one folder), timeoutMs?");
+    expect(contract).toContain("`choose_file` app, window?, files[] (absolute paths in one folder), timeoutMs?");
     expect(contract).toContain("Do not type a path or press keys in the panel");
     // The engine has no hover for Picky; the same controls show through the alternate UI action.
     expect(contract).not.toContain("`right_click`, `hover`");

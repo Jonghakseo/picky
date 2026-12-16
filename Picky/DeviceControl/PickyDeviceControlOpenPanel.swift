@@ -10,11 +10,14 @@
 //
 
 import ApplicationServices
+import CoreGraphics
 import Foundation
 
 /// What the executor hands the chooser for one `choose_file` step.
 nonisolated struct PickyOpenPanelRequest: Sendable {
     var pids: [Int]
+    /// The frame of the window the step names (screen points, top-left origin): only a panel on that window is used.
+    var window: CGRect?
     var files: [String]
     /// How long to wait for the panel to appear.
     var panelWait: TimeInterval
@@ -23,7 +26,8 @@ nonisolated struct PickyOpenPanelRequest: Sendable {
     var cancel: PickyOpenPanelCancelFlag
 }
 
-/// Raised when the run is cancelled; the chooser, running off the main actor, looks at it between waits.
+/// Raised when the run is cancelled or the user takes over; the chooser, running off the main actor, looks at it
+/// between reads.
 nonisolated final class PickyOpenPanelCancelFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var raised = false
@@ -40,6 +44,10 @@ nonisolated protocol PickyOpenPanelElement: AnyObject {
     var shownName: String? { get }
     var stringValue: String? { get }
     var isEnabled: Bool { get }
+    /// Where the element is on screen (top-left origin), when it says.
+    var frame: CGRect? { get }
+    /// What a list (a column of the column view) or an outline (the list view) has selected now; nil when unreadable.
+    var selection: [PickyOpenPanelElement]? { get }
     /// An outline row's depth: 0 for the folder the outline shows, 1 for what an open row holds.
     var disclosureLevel: Int? { get }
     /// An outline's rows, open rows' contents included.
@@ -66,12 +74,20 @@ nonisolated struct PickyOpenPanelPlace: Equatable, Sendable {
 nonisolated struct PickyDeviceControlOpenPanel {
     enum Outcome: Equatable, Sendable {
         case chosen
-        /// No Open panel was open in the app before the time ran out.
+        /// No Open panel was open in the app (on the named window) before the time ran out.
         case noPanel
+        /// More than one Open panel is open in the app and no window was named.
+        case severalPanels
         /// None of the sidebar's places holds the file.
         case noStartingPlace
-        /// `name` was not listed in `folder` (hidden, or not there).
+        /// `folder` listed its contents and `name` was not among them (hidden, or not there).
         case missing(name: String, folder: String)
+        /// `folder` had not listed anything by the time the wait ended (still loading, or empty).
+        case stillLoading(folder: String)
+        /// More than one item of `folder` shows as `name` (a hidden extension), so none was chosen.
+        case ambiguous(name: String, folder: String)
+        /// The panel did not take the selection, so Open was not pressed (it would open what was selected before).
+        case selectionNotApplied
         /// The file is greyed out or the Open button stayed disabled: the app does not take this kind of file here.
         case notAccepted
         /// Open was pressed and the panel is still there.
@@ -96,14 +112,18 @@ nonisolated struct PickyDeviceControlOpenPanel {
     static let columnsMenuItemPrefix = "cmdViewAsColumns"
     private static let pollInterval: TimeInterval = 0.12
     /// How long one folder may take to list its contents after it is selected.
-    private static let folderWait: TimeInterval = 4
+    private static let folderWait: TimeInterval = 6
+    /// How long the panel may take to show a selection it was given, before it is given again once.
+    private static let selectionWait: TimeInterval = 1.5
 
     /// Chooses `files` (absolute paths, one folder) in the app's Open panel and presses Open. Waits up to `panelWait`
-    /// for the panel to appear. Every wait ends by `deadline` (the clock of `now`).
-    func choose(files: [String], places: [PickyOpenPanelPlace], panelWait: TimeInterval, deadline: TimeInterval) -> Outcome {
+    /// for the panel to appear; with `window`, only a panel on that window counts. Every wait ends by `deadline`
+    /// (the clock of `now`).
+    func choose(files: [String], places: [PickyOpenPanelPlace], window: CGRect? = nil, panelWait: TimeInterval, deadline: TimeInterval) -> Outcome {
         guard let first = files.first else { return .missing(name: "", folder: "") }
         let panelDeadline = min(deadline, now() + panelWait)
-        guard let panel = waitFor(until: panelDeadline, { findPanel() }) else { return isCancelled() ? .cancelled : .noPanel }
+        guard let look = waitFor(until: panelDeadline, { lookForPanel(on: window) }) else { return isCancelled() ? .cancelled : .noPanel }
+        guard case .one(let panel) = look else { return .severalPanels }
 
         // A search shows its results in place of the folder, so it goes first.
         clearSearch(in: panel)
@@ -119,12 +139,21 @@ nonisolated struct PickyDeviceControlOpenPanel {
         var walked = Self.components(start.place.path)
         let remaining = Array(folderParts.dropFirst(walked.count))
 
+        func failure<T>(_ lookup: Lookup<T>, name: String) -> Outcome {
+            if isCancelled() { return .cancelled }
+            switch lookup {
+            case .found: return .chosen
+            case .ambiguous: return .ambiguous(name: name, folder: Self.join(walked))
+            case .loading: return .stillLoading(folder: Self.join(walked))
+            case .missing: return .missing(name: name, folder: Self.join(walked))
+            }
+        }
+
         switch view {
         case .columns:
             for (column, name) in remaining.enumerated() {
-                guard let (list, item) = waitForItem(named: name, path: Self.join(walked + [name]), inColumn: column, panel: panel, deadline: deadline) else {
-                    return isCancelled() ? .cancelled : .missing(name: name, folder: Self.join(walked))
-                }
+                let lookup = waitForItem(named: name, path: Self.join(walked + [name]), inColumn: column, panel: panel, deadline: deadline)
+                guard case .found(let (list, item)) = lookup else { return failure(lookup, name: name) }
                 _ = list.selectChildren([item])
                 walked.append(name)
             }
@@ -132,20 +161,22 @@ nonisolated struct PickyDeviceControlOpenPanel {
             var column: PickyOpenPanelElement?
             for file in files {
                 let name = (file as NSString).lastPathComponent
-                guard let (list, item) = waitForItem(named: name, path: file, inColumn: remaining.count, panel: panel, deadline: deadline) else {
-                    return isCancelled() ? .cancelled : .missing(name: name, folder: Self.join(walked))
-                }
+                let lookup = waitForItem(named: name, path: file, inColumn: remaining.count, panel: panel, deadline: deadline)
+                guard case .found(let (list, item)) = lookup else { return failure(lookup, name: name) }
                 column = list
                 chosen.append(item)
             }
             guard chosen.allSatisfy(\.isEnabled) else { return .notAccepted }
-            _ = column?.selectChildren(chosen)
+            let index = remaining.count
+            let applied = select(chosen, deadline: deadline, write: { _ = column?.selectChildren(chosen) }, read: {
+                Self.columns(in: panel).flatMap { index < $0.count ? $0[index].selection : nil } ?? column?.selection
+            })
+            guard applied else { return isCancelled() ? .cancelled : .selectionNotApplied }
         case .list:
             var parent: PickyOpenPanelElement?
             for (level, name) in remaining.enumerated() {
-                guard let row = waitForRow(named: name, path: Self.join(walked + [name]), level: level, under: parent, panel: panel, deadline: deadline) else {
-                    return isCancelled() ? .cancelled : .missing(name: name, folder: Self.join(walked))
-                }
+                let lookup = waitForRow(named: name, path: Self.join(walked + [name]), level: level, under: parent, panel: panel, deadline: deadline)
+                guard case .found(let row) = lookup else { return failure(lookup, name: name) }
                 _ = row.setDisclosing(true)
                 parent = row
                 walked.append(name)
@@ -153,21 +184,40 @@ nonisolated struct PickyDeviceControlOpenPanel {
             var chosen: [PickyOpenPanelElement] = []
             for file in files {
                 let name = (file as NSString).lastPathComponent
-                guard let row = waitForRow(named: name, path: file, level: remaining.count, under: parent, panel: panel, deadline: deadline) else {
-                    return isCancelled() ? .cancelled : .missing(name: name, folder: Self.join(walked))
-                }
+                let lookup = waitForRow(named: name, path: file, level: remaining.count, under: parent, panel: panel, deadline: deadline)
+                guard case .found(let row) = lookup else { return failure(lookup, name: name) }
                 chosen.append(row)
             }
             guard chosen.allSatisfy(\.isEnabled) else { return .notAccepted }
-            if listView(in: panel)?.selectRows(chosen) != true, chosen.count == 1 { _ = chosen[0].setSelected(true) }
+            let applied = select(chosen, deadline: deadline, write: {
+                if listView(in: panel)?.selectRows(chosen) != true, chosen.count == 1 { _ = chosen[0].setSelected(true) }
+            }, read: { listView(in: panel)?.selection })
+            guard applied else { return isCancelled() ? .cancelled : .selectionNotApplied }
         }
 
         guard let ok = waitFor(until: min(deadline, now() + 1), { okButton(in: panel).flatMap { $0.isEnabled ? $0 : nil } }) else {
             return isCancelled() ? .cancelled : .notAccepted
         }
+        if isCancelled() { return .cancelled }
         _ = ok.press()
-        let closed = waitFor(until: min(deadline, now() + 3)) { findPanel() == nil ? true : nil } ?? false
+        let closed = waitFor(until: min(deadline, now() + 3)) { panels().contains(where: { $0.panel.isSame(as: panel) }) ? nil : true } ?? false
         return closed ? .chosen : .stillOpen
+    }
+
+    /// Gives the panel the selection and waits to see it there, twice at most. Open is pressed only after this: with
+    /// a selection the panel dropped, Open would open what was selected before, a folder the walk went through.
+    private func select(_ chosen: [PickyOpenPanelElement], deadline: TimeInterval, write: () -> Void, read: () -> [PickyOpenPanelElement]?) -> Bool {
+        for _ in 0..<2 {
+            write()
+            let shown = waitFor(until: min(deadline, now() + Self.selectionWait)) { () -> Bool? in
+                guard let selection = read(), selection.count == chosen.count,
+                      chosen.allSatisfy({ item in selection.contains(where: { $0.isSame(as: item) }) }) else { return nil }
+                return true
+            }
+            if shown == true { return true }
+            if isCancelled() || now() >= deadline { return false }
+        }
+        return false
     }
 
     /// The chooser against the app's real panel, off the main actor: accessibility calls block while the app answers.
@@ -178,7 +228,9 @@ nonisolated struct PickyDeviceControlOpenPanel {
                 windows: { PickyAXOpenPanelElement.windows(pids: request.pids) },
                 isCancelled: { request.cancel.isRaised }
             )
-            return chooser.choose(files: request.files, places: standardPlaces(), panelWait: request.panelWait, deadline: clock + request.budget)
+            return chooser.choose(
+                files: request.files, places: standardPlaces(), window: request.window, panelWait: request.panelWait, deadline: clock + request.budget
+            )
         }.value
     }
 
@@ -188,11 +240,45 @@ nonisolated struct PickyDeviceControlOpenPanel {
         case columns, list
     }
 
-    func findPanel() -> PickyOpenPanelElement? {
-        for window in windows() {
-            if let panel = Self.first(in: window, maxDepth: 3, where: { $0.identifier == Self.panelIdentifier }) { return panel }
+    private enum PanelLook {
+        case one(PickyOpenPanelElement)
+        case several
+    }
+
+    /// What one look for an item found: it, more than one item with its shown name, a folder that lists nothing yet,
+    /// or a folder that lists other things.
+    private enum Lookup<Found> {
+        case found(Found)
+        case ambiguous
+        case loading
+        case missing
+    }
+
+    /// Every Open panel of the app, with the window it is on.
+    private func panels() -> [(window: PickyOpenPanelElement, panel: PickyOpenPanelElement)] {
+        windows().compactMap { window in
+            Self.first(in: window, maxDepth: 3, where: { $0.identifier == Self.panelIdentifier }).map { (window, $0) }
         }
-        return nil
+    }
+
+    /// The panel to walk. With a named window, only a panel on it: a sheet is the window itself or a window hanging
+    /// from its top, centered on it. Without one, the app's only panel; with several, none is guessed.
+    private func lookForPanel(on window: CGRect?) -> PanelLook? {
+        var found = panels()
+        if let window {
+            found = found.filter { $0.window.frame.map { Self.hangs($0, on: window) } ?? false }
+        }
+        switch found.count {
+        case 0: return nil
+        case 1: return .one(found[0].panel)
+        default: return .several
+        }
+    }
+
+    static func hangs(_ sheet: CGRect, on window: CGRect) -> Bool {
+        let slack: CGFloat = 4
+        return sheet.midX >= window.minX - slack && sheet.midX <= window.maxX + slack
+            && sheet.minY >= window.minY - slack && sheet.minY <= window.maxY + slack
     }
 
     /// The column view or the list view. Icons and gallery cannot be walked (a folder there only opens as the choice), so the
@@ -244,28 +330,69 @@ nonisolated struct PickyDeviceControlOpenPanel {
         Self.first(in: panel, where: { $0.role == "AXButton" && $0.identifier == Self.okButtonIdentifier })
     }
 
+    /// The lists of the column view, left to right.
+    private static func columns(in panel: PickyOpenPanelElement) -> [PickyOpenPanelElement]? {
+        guard let browser = first(in: panel, where: { $0.role == "AXBrowser" }) else { return nil }
+        return all(in: browser, where: { $0.role == "AXList" })
+    }
+
     /// The `column`-th list of the column view (0 is the starting place), once it lists the item.
-    private func waitForItem(named name: String, path: String, inColumn column: Int, panel: PickyOpenPanelElement, deadline: TimeInterval) -> (PickyOpenPanelElement, PickyOpenPanelElement)? {
-        let names = shownNames(path) + [name]
-        return waitFor(until: min(deadline, now() + Self.folderWait)) {
-            guard let browser = Self.first(in: panel, where: { $0.role == "AXBrowser" }) else { return nil }
-            let columns = Self.all(in: browser, where: { $0.role == "AXList" })
-            guard column < columns.count else { return nil }
+    private func waitForItem(named name: String, path: String, inColumn column: Int, panel: PickyOpenPanelElement, deadline: TimeInterval) -> Lookup<(PickyOpenPanelElement, PickyOpenPanelElement)> {
+        waitForListing(deadline: deadline) {
+            guard let columns = Self.columns(in: panel), column < columns.count else { return .loading }
             let list = columns[column]
-            return list.children.first(where: { Self.matches($0.shownName, names) }).map { (list, $0) }
+            switch pick(named: name, path: path, among: list.children) {
+            case .found(let item): return .found((list, item))
+            case .ambiguous: return .ambiguous
+            case .loading: return .loading
+            case .missing: return .missing
+            }
         }
     }
 
     /// The row named `name` at `level`, among what `parent` holds (or the top rows without one).
-    private func waitForRow(named name: String, path: String, level: Int, under parent: PickyOpenPanelElement?, panel: PickyOpenPanelElement, deadline: TimeInterval) -> PickyOpenPanelElement? {
-        let names = shownNames(path) + [name]
-        return waitFor(until: min(deadline, now() + Self.folderWait)) {
-            guard var rows = listView(in: panel)?.rows else { return nil }
+    private func waitForRow(named name: String, path: String, level: Int, under parent: PickyOpenPanelElement?, panel: PickyOpenPanelElement, deadline: TimeInterval) -> Lookup<PickyOpenPanelElement> {
+        waitForListing(deadline: deadline) {
+            guard var rows = listView(in: panel)?.rows else { return .loading }
             if let parent {
-                guard let start = rows.firstIndex(where: { $0.isSame(as: parent) }) else { return nil }
+                guard let start = rows.firstIndex(where: { $0.isSame(as: parent) }) else { return .loading }
                 rows = Array(rows[(start + 1)...].prefix(while: { ($0.disclosureLevel ?? 0) > level - 1 }))
             }
-            return rows.first(where: { ($0.disclosureLevel ?? 0) == level && Self.matches($0.shownName, names) })
+            return pick(named: name, path: path, among: rows.filter { ($0.disclosureLevel ?? 0) == level })
+        }
+    }
+
+    /// The entry for `path`. Its real name first; a name Finder shows instead (a hidden extension, a localized folder)
+    /// only when one entry shows it, so `notes.md` is never taken for a folder `notes` or a `notes.txt`.
+    private func pick(named name: String, path: String, among entries: [PickyOpenPanelElement]) -> Lookup<PickyOpenPanelElement> {
+        guard !entries.isEmpty else { return .loading }
+        let real = entries.filter { Self.matches($0.shownName, [name]) }
+        if real.count == 1 { return .found(real[0]) }
+        if real.count > 1 {
+            // A case-sensitive volume can hold names that differ only by case.
+            let sameCase = real.filter { $0.shownName?.precomposedStringWithCanonicalMapping == name.precomposedStringWithCanonicalMapping }
+            return sameCase.count == 1 ? .found(sameCase[0]) : .ambiguous
+        }
+        let others = shownNames(path).filter { !Self.matches($0, [name]) }
+        let shown = entries.filter { Self.matches($0.shownName, others) }
+        switch shown.count {
+        case 0: return .missing
+        case 1: return .found(shown[0])
+        default: return .ambiguous
+        }
+    }
+
+    /// Looks until the entry is found or is ambiguous, or the folder's wait ends; the last look says why it ended.
+    private func waitForListing<T>(deadline: TimeInterval, _ look: () -> Lookup<T>) -> Lookup<T> {
+        let until = min(deadline, now() + Self.folderWait)
+        while true {
+            let result = look()
+            switch result {
+            case .found, .ambiguous: return result
+            case .loading, .missing: break
+            }
+            if isCancelled() || now() >= until { return result }
+            pause(Self.pollInterval)
         }
     }
 
@@ -332,19 +459,22 @@ nonisolated struct PickyDeviceControlOpenPanel {
     }
 }
 
-/// An app's accessibility element. Every call is bounded by the app's messaging timeout, so a busy app cannot hold
-/// the chooser long; the chooser runs off the main actor for the same reason.
+/// An app's accessibility element. Every call is bounded by a short messaging timeout, set on each element (the
+/// timeout belongs to the element it is set on), so a busy app cannot hold the chooser long; the chooser runs off
+/// the main actor for the same reason.
 nonisolated final class PickyAXOpenPanelElement: PickyOpenPanelElement {
+    private static let messagingTimeout: Float = 1
     let element: AXUIElement
 
-    init(_ element: AXUIElement) { self.element = element }
+    init(_ element: AXUIElement) {
+        self.element = element
+        AXUIElementSetMessagingTimeout(element, Self.messagingTimeout)
+    }
 
-    /// The windows of the app's processes, each process asked with a short messaging timeout.
+    /// The windows of the app's processes.
     static func windows(pids: [Int]) -> [PickyOpenPanelElement] {
         pids.flatMap { pid -> [PickyOpenPanelElement] in
-            let app = AXUIElementCreateApplication(pid_t(pid))
-            AXUIElementSetMessagingTimeout(app, 1)
-            return PickyAXOpenPanelElement(app).elements(kAXWindowsAttribute)
+            PickyAXOpenPanelElement(AXUIElementCreateApplication(pid_t(pid))).elements(kAXWindowsAttribute)
         }
     }
 
@@ -371,6 +501,21 @@ nonisolated final class PickyAXOpenPanelElement: PickyOpenPanelElement {
     var isEnabled: Bool { (value(kAXEnabledAttribute) as? Bool) ?? true }
     var disclosureLevel: Int? { (value(kAXDisclosureLevelAttribute) as? NSNumber)?.intValue }
     var rows: [PickyOpenPanelElement] { elements(kAXRowsAttribute) }
+
+    var frame: CGRect? {
+        guard let position = value(kAXPositionAttribute), let size = value(kAXSizeAttribute),
+              CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero
+        var extent = CGSize.zero
+        guard AXValueGetValue(position as! AXValue, .cgPoint, &origin), AXValueGetValue(size as! AXValue, .cgSize, &extent) else { return nil }
+        return CGRect(origin: origin, size: extent)
+    }
+
+    var selection: [PickyOpenPanelElement]? {
+        let attribute = role == kAXOutlineRole ? kAXSelectedRowsAttribute : kAXSelectedChildrenAttribute
+        guard let list = value(attribute) as? [AXUIElement] else { return nil }
+        return list.map(PickyAXOpenPanelElement.init)
+    }
 
     var shownName: String? {
         if let title = string(kAXTitleAttribute) ?? string(kAXDescriptionAttribute) { return title }

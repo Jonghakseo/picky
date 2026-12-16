@@ -842,7 +842,7 @@ Steps (at most 32), with their fields (? is optional; unknown fields are rejecte
   pointer   target (its center, or x and y from its top-left) or app, window?, x, y (points from the window's top-left),
             gesture? (click | double_click | right_click)
   screenshot app, window? (saves the window as an image; the step prints image=<path>, one pixel per window point)
-  choose_file app, files (absolute paths in one folder), timeoutMs? (chooses them in the app's open Open panel and
+  choose_file app, window?, files (absolute paths in one folder), timeoutMs? (chooses them in the app's open Open panel and
             presses Open; open the panel first with the app's own attach button or File > Open)
 pointer and screenshot are the fallback for what accessibility cannot reach: use pointer only after a click on the
 element did nothing or the element is missing from the snapshot, and screenshot to see what the snapshot cannot show.

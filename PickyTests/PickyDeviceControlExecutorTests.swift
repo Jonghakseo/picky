@@ -948,6 +948,19 @@ struct PickyDeviceControlExecutorTests {
         #expect(result.steps[1].effect == .partial && result.steps[1].next == .userTookOver && result.steps[1].dispatched == false)
     }
 
+    @Test func aUserActionWhileThePopupsAreReadRightBeforeAnInputStopsItUnsent() async throws {
+        let h = Harness()
+        let intervention = h.intervention
+        var approached = false
+        h.presenter.onApproach = { _ in approached = true }
+        // The last look at the app's popups, after the mascot set off, is when the user clicks.
+        h.world.afterCall = { tool in if tool == "list_windows", approached { intervention.interruption = .userInteractedWithTarget } }
+        let result = await h.makeExecutor().run(request([.init(op: .click, target: button())]))
+        #expect(h.world.count("click") == 0)
+        #expect(result.status == .stopped)
+        #expect(result.steps[0].next == .userTookOver && result.steps[0].dispatched == false)
+    }
+
     // MARK: Front app restore
 
     private let userApp = PickyDeviceControlFrontRestorePolicy.App(pid: 9001, bundleID: "com.example.editor")

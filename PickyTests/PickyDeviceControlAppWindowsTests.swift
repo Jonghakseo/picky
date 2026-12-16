@@ -113,7 +113,32 @@ struct PickyDeviceControlAppWindowsTests {
         #expect(result.steps[0].effect == .confirmed && result.steps[0].dispatched)
         #expect(result.steps[0].detail?.contains("Chose 2026-회고-총정리.md and pressed Open") == true)
         #expect(asked?.files == [file] && asked?.pids == [h.world.pid])
+        #expect(asked?.window == nil)
         #expect(h.presenter.operated.map(\.windowID) == [77])
+        // A named window narrows the walk to a panel on that window.
+        _ = await executor.run(request([.init(op: .chooseFile, app: World.bundleID, window: "77", files: [file])]))
+        #expect(asked?.window != nil)
+    }
+
+    @Test func theUserTakingOverWhileThePanelIsWalkedStopsTheWalkBeforeOpen() async throws {
+        let h = Harness()
+        let file = try Self.temporaryFile("notes.md")
+        let intervention = h.intervention
+        var pressedOpen = false
+        let executor = h.makeExecutor(chooseInOpenPanel: { request in
+            // The user clicks in the target while the walk waits for a folder.
+            intervention.interruption = .userInteractedWithTarget
+            for _ in 0..<200 {
+                if request.cancel.isRaised { return .cancelled }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            pressedOpen = true
+            return .chosen
+        })
+        let result = await executor.run(request([.init(op: .chooseFile, app: World.bundleID, files: [file])]))
+        #expect(!pressedOpen)
+        #expect(result.status == .stopped)
+        #expect(result.steps[0].next == .userTookOver && !result.steps[0].dispatched)
     }
 
     @Test func chooseFileSaysWhatToDoWhenNoPanelIsOpenOrTheFileIsNotListed() async throws {

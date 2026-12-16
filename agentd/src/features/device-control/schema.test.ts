@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DeviceControlRequestSchema, DeviceControlRunInputSchema, DeviceControlRunResultSchema, DeviceControlStepSchema } from "./schema.js";
+import { parseDeviceRunInput } from "../../cli/device-control-cli.js";
+import {
+  DEVICE_CONTROL_NO_HOVER_MESSAGE,
+  DeviceControlRequestSchema,
+  DeviceControlRunInputSchema,
+  DeviceControlRunResultSchema,
+  DeviceControlStepSchema,
+} from "./schema.js";
 
 const click = { op: "click", target: { ref: "w123:s00000001:4" } };
 
@@ -52,6 +59,11 @@ describe("device control IR", () => {
       { op: "screenshot", app: "a", path: "/tmp/a.png" },
     ];
     for (const step of refused) expect(DeviceControlStepSchema.safeParse(step).success, JSON.stringify(step)).toBe(false);
+  });
+
+  it("tells a caller that asks for hover to use click with show_alternate_ui", () => {
+    const body = JSON.stringify({ steps: [{ op: "pointer", app: "a", x: 1, y: 5, gesture: "hover" }] });
+    expect(() => parseDeviceRunInput(body)).toThrow(DEVICE_CONTROL_NO_HOVER_MESSAGE);
   });
 
   it("takes a choose_file step only with absolute files, at most ten", () => {

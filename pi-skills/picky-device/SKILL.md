@@ -74,7 +74,7 @@ picky device run --stdin <<'EOF'
 EOF
 ```
 
-If the attach button is missing from the snapshot, click it with a `pointer` step and check the result: the menu it opens is listed below the window. `files` holds up to 10 files of one folder. Paths in hidden folders, key stores, browser profiles, or Picky's own data are refused (`blocked_target`). A file the app does not take is refused with `correct_request`, and the panel stays open. The run then prints the app's window: check what it shows (a send preview, the open document) before you send or save.
+If the attach button is missing from the snapshot, click it with a `pointer` step and check the result: the menu it opens is listed below the window. `files` holds up to 10 files of one folder. Paths in hidden folders, key stores, browser profiles, or Picky's own data are refused (`blocked_target`). A file the app does not take is refused with `correct_request`, and the panel stays open. With two Open panels open in the app, name the window whose panel to use with `window`. When the panel shows two items by the file's name (a hidden extension), Picky chooses nothing and answers `needs_takeover`: ask the user to choose it. The run then prints the app's window: check what it shows (a send preview, the open document) before you send or save.
 
 Refs come from a snapshot and are single-use after an input in that window: snapshot again before using one after a click, type, or key press. Check the app for a bundle id with `osascript -e 'id of app "TextEdit"'`.
 
@@ -114,7 +114,7 @@ A **target** is `{ "ref": "w<window>:s<snapshot>:<row>" }` copied from a snapsho
 | `scroll` | `target` (the area to scroll, a wheel at that element) or `app` (and `window?`, scrolls by pages), `direction` (up, down, left, right), `amount?` (1 to 20 steps, default 3). "Nothing new came into view" means the end |
 | `pointer` | fallback only: `target` (its center, or `x`, `y` from its top-left) or `app`, `window?`, `x`, `y` (points from the window's top-left), `gesture?` (click, double_click, right_click) |
 | `screenshot` | `app`, `window?`: saves the window as an image; the step line ends with `image=<path>` |
-| `choose_file` | `app`, `files` (absolute paths in one folder), `timeoutMs?`: chooses them in the app's open Open panel and presses Open |
+| `choose_file` | `app`, `window?`, `files` (absolute paths in one folder), `timeoutMs?`: chooses them in the app's open Open panel and presses Open |
 
 Unknown fields are rejected. Add an `expect` or `read` after an input when the outcome matters.
 

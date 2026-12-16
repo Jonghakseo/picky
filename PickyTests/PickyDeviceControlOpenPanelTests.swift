@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import Picky
@@ -23,6 +24,15 @@ struct PickyDeviceControlOpenPanelTests {
         var selected: [String] = []
         var selectedPlace: String?
         private(set) var chosen: [String]?
+        /// Takes a folder as the choice, as Telegram's panel does: Open stays enabled and opens the folder selected (or shown).
+        var choosesFolders = true
+        /// Drops a selection of files it is given, as a remote panel might: the folder the walk went through stays selected.
+        var dropsFileSelection = false
+        /// A name Finder shows instead of the real one (a hidden extension), by path.
+        var shown: [String: String] = [:]
+        /// Folders that list nothing yet.
+        var loading: Set<String> = []
+        var frame = CGRect(x: 100, y: 100, width: 800, height: 600)
 
         init(folders: [String: [String]], places: [(String, String)], view: View) {
             self.folders = folders
@@ -33,26 +43,38 @@ struct PickyDeviceControlOpenPanelTests {
         func go(to path: String) { columns = [path]; expanded = []; selected = []; search = "" }
 
         func entries(_ folder: String) -> [(name: String, path: String, isFolder: Bool)] {
-            (folders[folder] ?? []).map { entry in
+            guard !loading.contains(folder) else { return [] }
+            return (folders[folder] ?? []).map { entry in
                 let isFolder = entry.hasSuffix("/")
                 let name = isFolder ? String(entry.dropLast()) : entry
                 return (name, (folder as NSString).appendingPathComponent(name), isFolder)
             }
         }
 
+        private func isFolder(_ path: String) -> Bool { folders[path] != nil }
+
+        private var openEnabled: Bool { !selected.isEmpty || choosesFolders }
+
         func choose() {
-            guard !selected.isEmpty, selected.allSatisfy({ !disabled.contains($0) }) else { return }
-            chosen = selected
+            let choice = selected.isEmpty && choosesFolders ? [columns.last ?? ""] : selected
+            guard !choice.isEmpty, choice.allSatisfy({ !disabled.contains($0) }) else { return }
+            guard choosesFolders || !choice.contains(where: isFolder) else { return }
+            chosen = choice
             open = false
+        }
+
+        private func select(_ keys: [String]) {
+            if dropsFileSelection, keys.contains(where: { !isFolder($0) }) { return }
+            selected = keys
         }
 
         // MARK: The tree a look reads
 
         func windows() -> [PickyOpenPanelElement] {
-            guard open else { return [Node(role: "AXWindow", name: "Chat")] }
+            guard open else { return [Node(role: "AXWindow", name: "Chat", frame: frame)] }
             // The sheet is live like an accessibility element: every look at its children reads the panel as it is now.
-            let sheet = Node(role: "AXSheet", identifier: "open-panel", build: { [unowned self] in sheetChildren() })
-            return [Node(role: "AXWindow", name: "Chat", children: [sheet])]
+            let sheet = Node(role: "AXSheet", identifier: "open-panel", key: "sheet:\(ObjectIdentifier(self))", build: { [unowned self] in sheetChildren() })
+            return [Node(role: "AXWindow", name: "Chat", frame: frame, children: [sheet])]
         }
 
         private func sheetChildren() -> [Node] {
@@ -66,7 +88,7 @@ struct PickyDeviceControlOpenPanelTests {
             }
             children.append(fileView())
             children.append(Node(role: "AXTextField", identifier: "Search", value: search, onSetValue: { [unowned self] in search = $0 }))
-            children.append(Node(role: "AXButton", identifier: "OKButton", name: "Open", enabled: !selected.isEmpty, onPress: { [unowned self] in choose(); return true }))
+            children.append(Node(role: "AXButton", identifier: "OKButton", name: "Open", enabled: openEnabled, onPress: { [unowned self] in choose(); return true }))
             return children
         }
 
@@ -87,13 +109,17 @@ struct PickyDeviceControlOpenPanelTests {
             case .columns:
                 let lists = columns.enumerated().map { index, folder in
                     Node(role: "AXList", children: entries(folder).map { entry in
-                        Node(role: "AXGroup", key: entry.path, name: entry.name, enabled: !disabled.contains(entry.path))
+                        Node(role: "AXGroup", key: entry.path, name: shown[entry.path] ?? entry.name, enabled: !disabled.contains(entry.path))
                     }, onSelectChildren: { [unowned self] keys in
                         if keys.count == 1, let key = keys.first, entries(folder).first(where: { $0.path == key })?.isFolder == true {
+                            // A folder selected in a column is the selection too, and opens in the next column.
                             columns = Array(columns.prefix(index + 1)) + [key]
+                            selected = [key]
                         } else {
-                            selected = keys
+                            select(keys)
                         }
+                    }, selection: { [unowned self] in
+                        selected.filter { key in entries(folder).contains(where: { $0.path == key }) }
                     })
                 }
                 return Node(role: "AXBrowser", children: [Node(role: "AXScrollArea", children: lists)])
@@ -101,13 +127,14 @@ struct PickyDeviceControlOpenPanelTests {
                 var rows: [Node] = []
                 func add(_ folder: String, level: Int) {
                     for entry in entries(folder) {
-                        rows.append(Node(role: "AXRow", key: entry.path, name: entry.name, level: level, enabled: !disabled.contains(entry.path),
+                        rows.append(Node(role: "AXRow", key: entry.path, name: shown[entry.path] ?? entry.name, level: level, enabled: !disabled.contains(entry.path),
                                          onDisclose: { [unowned self] in if entry.isFolder { expanded.insert(entry.path) } }))
                         if entry.isFolder, expanded.contains(entry.path) { add(entry.path, level: level + 1) }
                     }
                 }
                 add(columns[0], level: 0)
-                return Node(role: "AXOutline", identifier: "ListView", rows: rows, onSelectRows: { [unowned self] in selected = $0 })
+                return Node(role: "AXOutline", identifier: "ListView", rows: rows, onSelectRows: { [unowned self] in select($0) },
+                            selection: { [unowned self] in selected })
             }
         }
     }
@@ -120,6 +147,9 @@ struct PickyDeviceControlOpenPanelTests {
         let stringValue: String?
         let isEnabled: Bool
         let disclosureLevel: Int?
+        let frame: CGRect?
+        private let selectionKeys: (() -> [String])?
+        var selection: [PickyOpenPanelElement]? { selectionKeys.map { $0().map { Node(role: "AXGroup", key: $0) } } }
         private let fixedChildren: [Node]
         private let build: (() -> [Node])?
         var children: [PickyOpenPanelElement] { build?() ?? fixedChildren }
@@ -132,9 +162,10 @@ struct PickyDeviceControlOpenPanelTests {
         var onSetValue: ((String) -> Void)?
 
         init(role: String, identifier: String? = nil, key: String? = nil, name: String? = nil, value: String? = nil, level: Int? = nil,
-             enabled: Bool = true, children: [Node] = [], rows: [Node] = [], onPress: (() -> Bool)? = nil, onSelect: ((Bool) -> Void)? = nil,
-             onDisclose: (() -> Void)? = nil, onSelectChildren: (([String]) -> Void)? = nil, onSelectRows: (([String]) -> Void)? = nil,
-             onSetValue: ((String) -> Void)? = nil, build: (() -> [Node])? = nil) {
+             enabled: Bool = true, frame: CGRect? = nil, children: [Node] = [], rows: [Node] = [], onPress: (() -> Bool)? = nil,
+             onSelect: ((Bool) -> Void)? = nil, onDisclose: (() -> Void)? = nil, onSelectChildren: (([String]) -> Void)? = nil,
+             onSelectRows: (([String]) -> Void)? = nil, selection: (() -> [String])? = nil, onSetValue: ((String) -> Void)? = nil,
+             build: (() -> [Node])? = nil) {
             self.role = role
             self.identifier = identifier
             self.key = key ?? UUID().uuidString
@@ -142,6 +173,8 @@ struct PickyDeviceControlOpenPanelTests {
             stringValue = value
             disclosureLevel = level
             isEnabled = enabled
+            self.frame = frame
+            selectionKeys = selection
             fixedChildren = children + rows
             self.build = build
             self.rows = rows
@@ -175,14 +208,18 @@ struct PickyDeviceControlOpenPanelTests {
 
     private static let places = [("Macintosh HD", "/"), ("me", "/Users/me"), ("Downloads", "/Users/me/Downloads")]
 
-    private func choose(_ panel: Panel, _ files: [String]) -> PickyDeviceControlOpenPanel.Outcome {
+    private func choose(_ panel: Panel, _ files: [String], also others: [Panel] = [], window: CGRect? = nil) -> PickyDeviceControlOpenPanel.Outcome {
         var clock: TimeInterval = 0
         let chooser = PickyDeviceControlOpenPanel(
-            windows: { panel.windows() }, now: { clock }, pause: { clock += $0 },
-            shownNames: { [($0 as NSString).lastPathComponent] }
+            windows: { ([panel] + others).flatMap { $0.windows() } }, now: { clock }, pause: { clock += $0 },
+            // Finder's display name may hide the extension.
+            shownNames: { path in
+                let name = (path as NSString).lastPathComponent
+                return [(name as NSString).deletingPathExtension, name]
+            }
         )
         let places = panel.places.map { PickyOpenPanelPlace(path: $0.path, names: [$0.name]) }
-        return chooser.choose(files: files, places: places, panelWait: 2, deadline: 60)
+        return chooser.choose(files: files, places: places, window: window, panelWait: 2, deadline: 60)
     }
 
     @Test(arguments: [View.columns, .list, .icons])
@@ -240,5 +277,64 @@ struct PickyDeviceControlOpenPanelTests {
         let noPlace = Panel(folders: Self.folders, places: [("Downloads", "/Users/me/Downloads")], view: .columns)
         #expect(choose(noPlace, ["/Users/Shared/handoff.pdf"]) == .noStartingPlace)
         #expect(noPlace.chosen == nil)
+    }
+
+    @Test(arguments: [View.columns, .list])
+    func aFileSelectionThePanelDropsIsNotOpenedSoTheFolderWalkedThroughIsNotAttached(view: View) {
+        let panel = Panel(folders: Self.folders, places: Self.places, view: view)
+        panel.dropsFileSelection = true
+        #expect(choose(panel, ["/Users/me/Downloads/sub/inner.txt"]) == .selectionNotApplied)
+        #expect(panel.chosen == nil && panel.open)
+    }
+
+    @Test(arguments: [View.columns, .list])
+    func theRealNameWinsAndANameShownByTwoEntriesChoosesNothing(view: View) {
+        var folders = Self.folders
+        folders["/Users/me/Downloads"] = ["report/", "report.pdf"]
+        folders["/Users/me/Downloads/report"] = ["draft.md"]
+        let panel = Panel(folders: folders, places: Self.places, view: view)
+        #expect(choose(panel, ["/Users/me/Downloads/report.pdf"]) == .chosen)
+        #expect(panel.chosen == ["/Users/me/Downloads/report.pdf"])
+        // With its extension hidden, the file shows as "report", like the folder next to it.
+        let hidden = Panel(folders: folders, places: Self.places, view: view)
+        hidden.shown = ["/Users/me/Downloads/report.pdf": "report"]
+        #expect(choose(hidden, ["/Users/me/Downloads/report.pdf"]) == .ambiguous(name: "report.pdf", folder: "/Users/me/Downloads"))
+        #expect(hidden.chosen == nil && hidden.open)
+        // Shown alone, a name without its extension is still found.
+        var single = Self.folders
+        single["/Users/me/Downloads"] = ["report.pdf"]
+        let alone = Panel(folders: single, places: Self.places, view: view)
+        alone.shown = ["/Users/me/Downloads/report.pdf": "report"]
+        #expect(choose(alone, ["/Users/me/Downloads/report.pdf"]) == .chosen)
+    }
+
+    @Test(arguments: [View.columns, .list])
+    func aFolderThatListsNothingYetIsReportedAsLoadingNotAsMissing(view: View) {
+        let panel = Panel(folders: Self.folders, places: Self.places, view: view)
+        panel.loading = ["/Users/me/Downloads/sub"]
+        #expect(choose(panel, ["/Users/me/Downloads/sub/inner.txt"]) == .stillLoading(folder: "/Users/me/Downloads/sub"))
+        #expect(panel.chosen == nil)
+    }
+
+    @Test func withTwoPanelsOpenOnlyTheNamedWindowsPanelIsUsed() {
+        let first = Panel(folders: Self.folders, places: Self.places, view: .columns)
+        let second = Panel(folders: Self.folders, places: Self.places, view: .columns)
+        second.frame = CGRect(x: 1000, y: 100, width: 800, height: 600)
+        let file = "/Users/me/Downloads/photo.heic"
+        #expect(choose(first, [file], also: [second]) == .severalPanels)
+        #expect(first.chosen == nil && second.chosen == nil)
+        #expect(choose(first, [file], also: [second], window: second.frame) == .chosen)
+        #expect(second.chosen == [file] && first.chosen == nil && first.open)
+        // A window with no panel on it does not borrow another window's.
+        let elsewhere = Panel(folders: Self.folders, places: Self.places, view: .columns)
+        #expect(choose(elsewhere, [file], window: CGRect(x: 3000, y: 0, width: 500, height: 500)) == .noPanel)
+        #expect(elsewhere.open)
+    }
+
+    @Test func aSheetHangingFromTheNamedWindowIsOnIt() {
+        let window = CGRect(x: 100, y: 100, width: 800, height: 600)
+        #expect(PickyDeviceControlOpenPanel.hangs(CGRect(x: 150, y: 128, width: 700, height: 500), on: window))
+        #expect(PickyDeviceControlOpenPanel.hangs(window, on: window))
+        #expect(!PickyDeviceControlOpenPanel.hangs(CGRect(x: 1000, y: 128, width: 700, height: 500), on: window))
     }
 }

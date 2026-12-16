@@ -41,25 +41,20 @@ export interface ActivityContext {
 /**
  * Whether an event is something another person wrote that a Pickle should hear about. What the watching account or the PR's author
  * wrote is never news, at any time: Pickles write as one of them, and the user's own words need no hand-off. An approval is not
- * among them: it is news only while auto-management runs (`isHumanApproval`).
+ * among them: it is news only while auto-management runs (`isApproval`).
  */
 export function isHumanActivity(event: RecentEvent, context: ActivityContext): boolean {
   if (event.verdict === "approved" || event.verdict === "dismissed") return false;
-  return isFromAnotherPerson(event, context);
+  return !event.author.isBot && isOtherAccount(event.author.login, context);
 }
 
-/** An approval another person gave. Without auto-management it is only shown in the chip and the popover. */
-export function isHumanApproval(event: RecentEvent, context: ActivityContext): boolean {
-  return event.kind === "review" && event.verdict === "approved" && isFromAnotherPerson(event, context);
+/** Bot approvals, unlike bot comments, can change whether the Pickle should merge. */
+function isApproval(event: RecentEvent, context: ActivityContext): boolean {
+  return event.kind === "review" && event.verdict === "approved" && isOtherAccount(event.author.login, context);
 }
 
-function isFromAnotherPerson(event: RecentEvent, context: ActivityContext): boolean {
-  return isAnotherPerson(event.author, context);
-}
-
-function isAnotherPerson(actor: { login: string; isBot: boolean }, context: ActivityContext): boolean {
-  if (actor.isBot) return false;
-  const login = actor.login.toLowerCase();
+function isOtherAccount(actorLogin: string, context: ActivityContext): boolean {
+  const login = actorLogin.toLowerCase();
   if (context.watchLogin !== undefined && login === context.watchLogin.toLowerCase()) return false;
   if (context.prAuthorLogin !== undefined && login === context.prAuthorLogin.toLowerCase()) return false;
   return true;
@@ -79,7 +74,7 @@ export interface Observation {
 /**
  * Folds a fresh read of the PR into its record: the state (a merge ends auto-management and starts the 14 days), new human
  * reviews and comments after the cursor, a CI failure of a head not raised yet, and the loop guards' counters. While
- * auto-management runs, human approvals, a full CI pass of a head not raised yet, and a head that conflicts with the base branch are
+ * auto-management runs, approvals from people or bots, a full CI pass of a head not raised yet, and a head that conflicts with the base branch are
  * news too. A CI result that waits to be handed over and is no longer true (a pass after a new commit, a failure after a pass) is
  * taken back, and so is a conflict a read shows gone.
  */
@@ -106,7 +101,7 @@ export function observe(record: FollowedPrRecord, status: PullRequestStatus, con
       next = addHumanEvents(next, human);
       changed = true;
     }
-    const approvals = autoManaging(next, context) ? fresh.filter((event) => isHumanApproval(event, context)) : [];
+    const approvals = autoManaging(next, context) ? fresh.filter((event) => isApproval(event, context)) : [];
     if (approvals.length > 0) {
       next = addApprovals(next, approvals);
       changed = true;
@@ -404,7 +399,7 @@ export function turnsAutoManageOn(record: FollowedPrRecord, on: boolean | undefi
 /**
  * Auto-management was just turned on (docs/github-connector-plan.md 5.3, 2026-11-12): what stands on the pull request now goes to
  * the Pickle once, so a PR that was approved and green before the switch does not sit there untouched. `status` is the Host's last
- * read. Raised: the approvals of other people that stand, a conflict with the base branch, and the finished CI result of the head
+ * read. Raised: standing approvals from other accounts, a conflict with the base branch, and the finished CI result of the head
  * (a pass, or a failure unless that job is held back as stuck). They are facts of before now, so they wait for no batch window; a
  * review that is still inside its own window keeps it. While CI still runs, or with nothing read, the head's CI memories go instead,
  * and the result is news when it is in.
@@ -419,7 +414,7 @@ export function raiseStanding(record: FollowedPrRecord, status: PullRequestStatu
 }
 
 function raiseStandingApprovals(record: FollowedPrRecord, status: PullRequestStatus, context: ActivityContext): FollowedPrRecord {
-  const approvers = status.reviewers.filter((reviewer) => reviewer.verdict === "approved" && isAnotherPerson(reviewer, context)).map((reviewer) => reviewer.login);
+  const approvers = status.reviewers.filter((reviewer) => reviewer.verdict === "approved" && isOtherAccount(reviewer.login, context)).map((reviewer) => reviewer.login);
   if (approvers.length === 0 || unsentCounts(record).approvals > 0) return record;
   // After a hand-off the names start over, as in `addApprovals`.
   const names = !record.activity || isFullySent(record.activity) ? [] : [...(record.activity.approvers ?? [])];

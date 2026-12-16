@@ -163,6 +163,54 @@ struct PickyReadingTextTests {
         #expect(NSFontManager.shared.weight(of: bold) > NSFontManager.shared.weight(of: plain))
     }
 
+    /// 2026-12: scrolling a report redraws the text in strips. A strip near a table's row edge drew nothing,
+    /// so a cell's last line was cut and the band between rows lost its fill and borders. Drawing the text
+    /// strip by strip must give the same picture as drawing it at once.
+    @Test(arguments: [7, 13, 29])
+    func aTableDrawnStripByStripMatchesOneWholeDraw(strip: Int) throws {
+        let presentations = PickyReportBlockPresentation.blocks(from: """
+        | # | 제안 | 효과 | 난이도 | 리스크 |
+        |---|---|---|---|---|
+        | 7 | **2단 구조.** 계획과 판단은 메인(Opus)이 하고, 화면 조작의 짧은 반복은 빠른 모델이 맡습니다. Skydive가 최상위 모델 대신 Terra를 고른 것과 같은 방향입니다. | 조작 루프 단계당 2.4초 → 1초 미만 가능 | 중상 | 정확도와 역할 경계 설계가 걸립니다. |
+        | 8 | **조작 중 관찰 강화.** 실행 결과에 바뀐 부분과 저해상도 프레임을 붙여도 되는지 확인합니다. | 다시 보기 위한 모델 왕복이 줄어듭니다. | 중간 | 엔진(Cua)이 지원하는지 확인이 필요합니다. |
+        | 9 | **부분 전사로 선행 실행.** PTT 중 중간 결과로 프롬프트 앞부분을 미리 처리합니다. | 0.5~2초 | 상 | 잘못 짚으면 오동작합니다. |
+
+        ```
+        let answer = 42
+        ```
+        """)
+        let view = view(presentations.map { .markdown($0.block, id: $0.id) }, style: .report)
+        let bounds = view.bounds
+        let width = Int(bounds.width), height = Int(ceil(bounds.height))
+        func draw(_ rects: [NSRect]) throws -> Data {
+            let rep = try #require(NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            // The view is flipped like the scroll view that hosts it.
+            let flip = NSAffineTransform()
+            flip.translateX(by: 0, yBy: CGFloat(height))
+            flip.scaleX(by: 1, yBy: -1)
+            flip.concat()
+            for rect in rects {
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(rect: rect).setClip()
+                view.draw(rect)
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            NSGraphicsContext.current?.flushGraphics()
+            return Data(bytes: try #require(rep.bitmapData), count: rep.bytesPerRow * height)
+        }
+        let whole = try draw([bounds])
+        let strips = try draw(stride(from: 0, to: height, by: strip).map {
+            NSRect(x: 0, y: CGFloat($0), width: bounds.width, height: CGFloat(min(strip, height - $0)))
+        })
+        let differing = zip(whole, strips).reduce(0) { $0 + ($1.0 == $1.1 ? 0 : 1) }
+        #expect(differing == 0, "\(differing) bytes differ when drawn in \(strip) pt strips")
+    }
+
     /// Lines drawn at the bubble's pitch must not collapse the code boxes and tables that share the text.
     @Test func hubDocumentBlocksKeepTheirOwnPlaces() throws {
         let presentations = PickyReportBlockPresentation.blocks(from: """

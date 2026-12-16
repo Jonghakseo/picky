@@ -57,16 +57,23 @@ struct PickyDeviceControlPointerTests {
         let result = await h.makeExecutor().run(request([
             pointer(x: 20, y: 30, gesture: .doubleClick),
             pointer(x: 20, y: 30, gesture: .rightClick),
-            pointer(x: 200, y: 150, gesture: .hover),
         ]))
         #expect(result.status == .completed)
         #expect(h.world.counter == 2)
         #expect(h.world.pixelClicks.map(\.count) == [2, 1])
         #expect(h.world.pixelClicks.map(\.button) == [nil, "right"])
         #expect(h.world.pixelClicks.allSatisfy { $0.x == 20 && $0.y == 30 })
-        #expect(h.world.hovered == CGPoint(x: 200, y: 150))
-        let hover = try #require(h.world.calls.last { $0.tool == "move_cursor" })
-        #expect(hover.args["target"]?["kind"] == .string("window") && hover.args["target"]?["window_id"] == .number(77))
+    }
+
+    /// The engine moves a pointer only on its own overlay, which Picky turns off: the 2026-12-16 attempt got the engine's
+    /// "no certified AppKit main-thread host adapter". A hover now says what to do instead and sends nothing.
+    @Test func aHoverIsRefusedWithWhatToDoInsteadAndNothingIsSent() async throws {
+        let h = Harness()
+        let result = await h.makeExecutor().run(request([pointer(x: 200, y: 150, gesture: .hover)]))
+        #expect(result.status == .stopped)
+        #expect(result.steps[0].next == .correctRequest && !result.steps[0].dispatched)
+        #expect(result.steps[0].detail?.contains("show_alternate_ui") == true)
+        #expect(h.world.count("move_cursor") == 0 && h.world.pixelClicks.isEmpty)
     }
 
     @Test func aPositionThatChangesNothingTheTreeShowsIsUnverifiableAndTheRunGoesOn() async throws {

@@ -50,6 +50,20 @@ struct PickyDeviceControlExecutorTests {
         let otherPID = 6262
         /// A window of the app's other process. Cua numbers each `list_windows` answer from 0 (0.39 on).
         var otherProcessWindowID: Int?
+        /// The Attach button (row 6) opens a popup menu as a window of its own, as Telegram's attach menu is.
+        var hasAttachButton = false
+        var popupOpen = false
+        let popupWindowID = 90
+        private(set) var chosenPopupItem: String?
+        /// The app answers the Attach press with -25204, as an app does while the menu it opened tracks the mouse.
+        var attachAnswersBusy = false
+        /// An alert of the app holds the keyboard: keys to the main window are refused naming it, as the engine does.
+        var alertOpen = false
+        let alertWindowID = 91
+        /// An alert of an app in the background was at the normal level with no title (2026-12-16); in front, at 8.
+        var alertLayer = 8
+        /// The latest snapshot of each window: a read replaces only that window's tokens, as in Cua.
+        private var latestSnapshot: [Int: String] = [:]
 
         func count(_ tool: String) -> Int { calls.filter { $0.tool == tool }.count }
 
@@ -75,15 +89,35 @@ struct PickyDeviceControlExecutorTests {
                 // Cua's z_index grows toward the front: the second window is below the first.
                 var listed: [JSONValue] = [windowRecord(windowID, title: "Fixture window", zIndex: 2)]
                 if hasSecondWindow { listed.append(windowRecord(secondWindowID, title: "Second window", zIndex: 1)) }
+                if popupOpen { listed.append(windowRecord(popupWindowID, title: "", zIndex: 3, layer: 101, size: CGSize(width: 180, height: 96))) }
+                if alertOpen { listed.append(windowRecord(alertWindowID, title: "", zIndex: 4, layer: alertLayer, size: CGSize(width: 260, height: 160))) }
                 return ok(["windows": .array(listed)])
+            case "get_window_state" where arguments["window_id"]?.intValue == popupWindowID && arguments["include_accessibility_tree"] != .bool(false):
+                guard popupOpen else { return refusal("window_id_not_found") }
+                return windowState(popupWindowID, title: "", elements: [
+                    element(0, "AXWindow", frame: [52, 130, 180, 96]),
+                    element(1, "AXMenuItem", label: "Photo or Video", frame: [52, 134, 180, 28]),
+                    element(2, "AXMenuItem", label: "File", frame: [52, 164, 180, 28]),
+                ], markdown: "- [0] AXWindow\n  - [1] AXMenuItem \"Photo or Video\"\n  - [2] AXMenuItem \"File\"")
+            case "get_window_state" where arguments["window_id"]?.intValue == alertWindowID && arguments["include_accessibility_tree"] != .bool(false):
+                guard alertOpen else { return refusal("window_id_not_found") }
+                return windowState(alertWindowID, title: "", elements: [
+                    element(0, "AXWindow", frame: [90, 100, 260, 160]),
+                    element(1, "AXButton", label: "OK", frame: [250, 220, 80, 24]),
+                ], markdown: "- [0] AXWindow (alert)\n  - AXStaticText = \"Fixture cannot open files in Markdown format.\"\n  - [1] AXButton \"OK\"")
+            case "click" where arguments["window_id"]?.intValue == popupWindowID:
+                guard let row = tokenRow(arguments), popupOpen else { return refusal("stale_element_token") }
+                chosenPopupItem = row == 1 ? "Photo or Video" : "File"
+                popupOpen = false
+                return ok(["effect": .string("unverifiable")])
+            case "click" where arguments["window_id"]?.intValue == alertWindowID:
+                guard tokenRow(arguments) == 1, alertOpen else { return refusal("stale_element_token") }
+                alertOpen = false
+                return ok(["effect": .string("unverifiable")])
             case "get_window_state" where arguments["include_accessibility_tree"] == .bool(false):
                 return capture(arguments)
             case "get_window_state":
-                snapshotCounter += 1
-                return ok([
-                    "snapshot_id": .string(snapshotID), "window_title": .string("Fixture window"), "truncated": .bool(false),
-                    "elements": .array(elements), "tree_markdown": .string(treeMarkdown),
-                ])
+                return windowState(arguments["window_id"]?.intValue ?? windowID, title: "Fixture window", elements: elements, markdown: treeMarkdown)
             case "click" where arguments["x"] != nil:
                 return pixelClick(arguments)
             case "move_cursor":
@@ -112,6 +146,12 @@ struct PickyDeviceControlExecutorTests {
             case "scroll":
                 return ok(["effect": .string("unverifiable")])
             case "press_key", "hotkey":
+                if alertOpen, arguments["window_id"]?.intValue != alertWindowID {
+                    let reason = "window \(arguments["window_id"]?.intValue ?? 0) is not key (focused=Some(\(alertWindowID)), main=Some(\(windowID))). Answer that dialog with its own window_id via get_window_state, then retry press_key, or use delivery_mode:\"foreground\"."
+                    return PickyCuaToolResult(isError: true, text: reason, structured: [
+                        "code": .string("window_not_key"), "effect": .string("refused"), "reason": .string(reason),
+                    ])
+                }
                 counter += 1
                 return ok(["effect": .string("unverifiable")])
             default:
@@ -119,11 +159,22 @@ struct PickyDeviceControlExecutorTests {
             }
         }
 
-        private func windowRecord(_ id: Int, title: String, zIndex: Int, pid: Int? = nil) -> JSONValue {
-            .object([
+        private func windowRecord(_ id: Int, title: String, zIndex: Int, pid: Int? = nil, layer: Int = 0, size: CGSize? = nil) -> JSONValue {
+            let size = size ?? windowSize
+            let origin: (Double, Double) = id == popupWindowID ? (52, 130) : id == alertWindowID ? (90, 100) : (40, 80)
+            return .object([
                 "window_id": .number(Double(id)), "pid": .number(Double(pid ?? self.pid)), "title": .string(title),
-                "is_on_screen": .bool(true), "layer": .number(0), "z_index": .number(Double(zIndex)),
-                "bounds": .object(["x": .number(40), "y": .number(80), "width": .number(Double(windowSize.width)), "height": .number(Double(windowSize.height))]),
+                "is_on_screen": .bool(true), "layer": .number(Double(layer)), "z_index": .number(Double(zIndex)),
+                "bounds": .object(["x": .number(origin.0), "y": .number(origin.1), "width": .number(Double(size.width)), "height": .number(Double(size.height))]),
+            ])
+        }
+
+        private func windowState(_ id: Int, title: String, elements: [JSONValue], markdown: String) -> PickyCuaToolResult {
+            snapshotCounter += 1
+            latestSnapshot[id] = snapshotID
+            return ok([
+                "snapshot_id": .string(snapshotID), "window_title": .string(title), "truncated": .bool(false),
+                "elements": .array(elements), "tree_markdown": .string(markdown),
             ])
         }
 
@@ -186,7 +237,8 @@ struct PickyDeviceControlExecutorTests {
         private func tokenRow(_ arguments: [String: JSONValue]) -> Int? {
             guard case .string(let token)? = arguments["element_token"] else { return nil }
             let parts = token.split(separator: ":")
-            guard parts.count == 2, String(parts[0]) == snapshotID else { return nil }
+            let window = arguments["window_id"]?.intValue ?? windowID
+            guard parts.count == 2, String(parts[0]) == latestSnapshot[window] else { return nil }
             return Int(parts[1])
         }
 
@@ -196,6 +248,9 @@ struct PickyDeviceControlExecutorTests {
                 return PickyCuaToolResult(isError: true, text: "AXOpen returned -25205 for element [\(row)]; background delivery will not improvise a pointer fallback", structured: [:])
             }
             switch row {
+            case 6 where hasAttachButton:
+                popupOpen.toggle()
+                if attachAnswersBusy { return PickyCuaToolResult(isError: true, text: "AX action failed: AXUIElementPerformAction(AXPress) returned -25204", structured: [:]) }
             case 1, 5:
                 if buttonChangesWindow { counter += 1 }
             case 3:
@@ -217,6 +272,7 @@ struct PickyDeviceControlExecutorTests {
                 element(3, "AXCheckBox", label: "Agree", value: agree ? "1" : "0", frame: [51, 160, 62, 18]),
             ]
             if duplicateButton { rows.append(element(5, "AXButton", label: "Increment", frame: [200, 100, 83, 22])) }
+            if hasAttachButton { rows.append(element(6, "AXButton", label: "Attach", frame: [51, 250, 60, 22])) }
             for index in chatRows.indices { rows.append(element(10 + index, "AXCell", frame: [40, 200 + Double(index) * 30, 360, 28])) }
             return rows
         }
@@ -231,6 +287,7 @@ struct PickyDeviceControlExecutorTests {
                 "  - AXStaticText = \"count=\(counter)\"",
             ]
             if duplicateButton { lines.append("  - [5] AXButton \"Increment\" [actions=[press]]") }
+            if hasAttachButton { lines.append("  - [6] AXButton \"Attach\" [actions=[press]]") }
             for (index, texts) in chatRows.enumerated() {
                 lines.append("  - [\(10 + index)] AXCell [actions=[press]]")
                 lines.append(contentsOf: texts.map { "    - AXStaticText = \"\($0)\"" })
@@ -381,7 +438,9 @@ struct PickyDeviceControlExecutorTests {
             nonmutating set { settingsBox.value = newValue }
         }
 
-        func makeExecutor() -> PickyDeviceControlExecutor {
+        func makeExecutor(
+            chooseInOpenPanel: @escaping (PickyOpenPanelRequest) async -> PickyDeviceControlOpenPanel.Outcome = { _ in .noPanel }
+        ) -> PickyDeviceControlExecutor {
             let clock = self.clock
             let front = self.front
             return PickyDeviceControlExecutor(
@@ -399,7 +458,8 @@ struct PickyDeviceControlExecutorTests {
                 windowStackOrder: { [running] in running.frontToBack },
                 runningAppName: { [running] bundleID in running.names[bundleID] },
                 activateApplication: { front.activate($0) },
-                sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 }
+                sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 },
+                chooseInOpenPanel: chooseInOpenPanel
             )
         }
     }

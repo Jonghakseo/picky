@@ -28,6 +28,8 @@ struct PickyCuaWindowInfo: Equatable, Sendable {
     var isOnScreen: Bool
     var layer: Int
     var zIndex: Int
+    /// Set on a record that is not one of the app's windows (`window_sharing_indicator`).
+    var kind: String? = nil
 }
 
 struct PickyCuaAppInfo: Equatable, Sendable {
@@ -69,7 +71,8 @@ enum PickyCuaEngineParsing {
                 bounds: bounds,
                 isOnScreen: item["is_on_screen"]?.boolValue ?? false,
                 layer: item["layer"]?.intValue ?? 0,
-                zIndex: item["z_index"]?.intValue ?? Int.max
+                zIndex: item["z_index"]?.intValue ?? Int.max,
+                kind: item["kind"]?.stringValue
             )
         }
     }

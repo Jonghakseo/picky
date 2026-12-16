@@ -225,11 +225,23 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("`observe_before_retry`");
   });
 
+  it("tells the main agent to attach a file through choose_file and to find popups without a window id (2026-12-16 Telegram attempt)", () => {
+    const contract = buildPickyRuntimeContract(new Set());
+
+    // The attach menu was a window of its own that no snapshot or selector reached, and the Open panel took no keys.
+    expect(contract).toContain("a snapshot also shows the app's open popups, menus, and alerts below its window");
+    expect(contract).toContain("`choose_file` app, files[] (absolute paths in one folder), timeoutMs?");
+    expect(contract).toContain("Do not type a path or press keys in the panel");
+    // The engine has no hover for Picky; the same controls show through the alternate UI action.
+    expect(contract).not.toContain("`right_click`, `hover`");
+    expect(contract).toContain("`\"action\":\"show_alternate_ui\"`");
+  });
+
   it("lists the step fields, so a key step is written with combo and a list item is opened with click then enter", () => {
     const contract = buildPickyRuntimeContract(new Set());
 
     expect(contract).toContain("`key` app, window?, combo (`enter`, `cmd+s`)");
-    expect(contract).toContain("action? (`press`, `open`, `confirm`, `show_menu`)");
+    expect(contract).toContain("action? (`press`, `open`, `confirm`, `show_menu`, `show_alternate_ui`)");
     expect(contract).toContain("click it and then send key `enter`; use `\"action\":\"open\"` only if that does not work");
     expect(contract).not.toContain("opens on double-click");
     expect(contract).toContain("Prefer `--query <text>`");

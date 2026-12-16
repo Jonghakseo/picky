@@ -42,6 +42,8 @@ Prefer `--query <text>`: it keeps only the matching rows, so the output is short
 
 A snapshot's first line names the window: `window <id> "<title>"`. A title can change, so once you have the id, give it as `--window` (or `"window"`) to keep naming the same window.
 
+Without `--window`, a snapshot also shows the app's open popups, menus, and alerts below its window, each under its own header (`window 102040 menu`, `window 9812 dialog`), and ends with the app's other windows (`other windows: 129 "Open"`). A target without `"window"` looks in those popups first, so `{"app":"…","role":"menuitem","name":"File"}` reaches an item of a menu the app opened as a window of its own, and `{"app":"…","role":"button","name":"OK"}` reaches an alert's button. A step whose only effect was opening or closing one of them counts as a change and prints it. When a key step is refused because another window of the app holds the keyboard, the detail names that window and the result shows it: answer it first.
+
 A run that ends with an input prints the window's new state after the step lines. Read that instead of taking another snapshot to check the result.
 
 Batch the steps you can already predict into one run, even the first time you operate an app, and put a check where the next step depends on the screen: `wait_for` until a dialog or sheet appears, `expect` a value or a checked state. The run stops at the first check that fails and prints the window, so sending more steps costs nothing when a guess is wrong. End the run and snapshot only where you must read the screen to decide, such as choosing a row from a list you have not seen. For example, saving a TextEdit document under a new name:
@@ -58,6 +60,22 @@ picky device run --stdin <<'EOF'
 EOF
 ```
 
+## Attaching or opening a file
+
+To attach a file in a chat app or open one in an editor, open the app's Open panel with the app's own control, then `choose_file` with the absolute path in the same run. It waits for the panel (`timeoutMs`, default 5 seconds), goes to the file from the panel's sidebar, selects it, and presses Open. Do not type a path, press keys (`cmd+shift+g`), or click rows in the panel: the panel of a sandboxed app (Telegram, TextEdit, most App Store apps) is drawn by another process, so keys and clicks sent to the app never reach it, and a folder pressed there is chosen as the attachment. Pasting a file into the app is no better. For example, attaching a note in a chat app:
+
+```bash
+picky device run --stdin <<'EOF'
+{"steps":[
+  {"op":"click","target":{"app":"ru.keepcoder.Telegram","role":"button","name":"Attach"}},
+  {"op":"click","target":{"app":"ru.keepcoder.Telegram","role":"menuitem","name":"File"}},
+  {"op":"choose_file","app":"ru.keepcoder.Telegram","files":["/Users/me/Downloads/notes.md"]}
+]}
+EOF
+```
+
+If the attach button is missing from the snapshot, click it with a `pointer` step and check the result: the menu it opens is listed below the window. `files` holds up to 10 files of one folder. Paths in hidden folders, key stores, browser profiles, or Picky's own data are refused (`blocked_target`). A file the app does not take is refused with `correct_request`, and the panel stays open. The run then prints the app's window: check what it shows (a send preview, the open document) before you send or save.
+
 Refs come from a snapshot and are single-use after an input in that window: snapshot again before using one after a click, type, or key press. Check the app for a bundle id with `osascript -e 'id of app "TextEdit"'`.
 
 `picky device status` shows whether the Picky app is connected.
@@ -66,10 +84,10 @@ Refs come from a snapshot and are single-use after an input in that window: snap
 
 Some apps (Electron and web-based ones especially) do not show everything to accessibility: a dropdown opens but its items never appear in the snapshot, or a `click` on a button does nothing. Only then, fall back to positions:
 
-1. Try the accessibility way first: `click`, then `click` with `"action":"press"` or `"show_menu"`, then a snapshot (with `--query`) to see what appeared.
+1. Try the accessibility way first: `click`, then `click` with `"action":"press"` or `"show_menu"`, then a snapshot (with `--query`) to see what appeared. Controls a row shows only under the pointer appear with `click` `"action":"show_alternate_ui"` on the row; there is no hover.
 2. To see what the snapshot cannot show, take a picture of the window: `picky device screenshot --app <bundle-id> [--window <id>]` (or a `screenshot` step). It prints `image=<path>`; read that file to look at it. One pixel is one point from the window's top-left unless the line says otherwise.
 3. Find the spot: `picky device snapshot --app <bundle-id> --frames` adds each row's place as `@x,y wxh` (points from the window's top-left) and the window's size to the first line; or read it off the screenshot.
-4. Act with a `pointer` step: `{"op":"pointer","target":{"ref":"..."}}` clicks the element's center (add `x`, `y` to aim from its top-left), and `{"op":"pointer","app":"<bundle-id>","window":"<id>","x":640,"y":320}` clicks that window point. `gesture` is `click` (default), `double_click`, `right_click`, or `hover` (moves only Picky's cursor).
+4. Act with a `pointer` step: `{"op":"pointer","target":{"ref":"..."}}` clicks the element's center (add `x`, `y` to aim from its top-left), and `{"op":"pointer","app":"<bundle-id>","window":"<id>","x":640,"y":320}` clicks that window point. `gesture` is `click` (default), `double_click`, or `right_click`.
 5. A `pointer` step whose effect the tree does not show ends `unverifiable` and the run goes on: take a screenshot to check it before relying on it.
 
 Do not reach for `pointer` while the accessibility way works: it is blind to what it hits. Moving the window is fine (positions are window-relative), but a window whose size changed since your last screenshot or `--frames` snapshot is refused (`observe_before_retry`), so look again. Do not chain several `pointer` steps blind: when the tree cannot confirm one, check it with a screenshot before the next. The same limits apply as for every step: `turned_off`, `blocked_target`, `needs_takeover`, and `user_took_over` stop it, and it is sent in the background without moving the user's pointer. If a screenshot fails with `needs_permission`, Picky likely lacks Screen Recording access: tell the user.
@@ -86,7 +104,7 @@ A **target** is `{ "ref": "w<window>:s<snapshot>:<row>" }` copied from a snapsho
 | `read` | `target` |
 | `wait_for` | `target`, `gone?`, `value?`, `timeoutMs?` |
 | `expect` | `target`, `value?`, `checked?` |
-| `click` | `target`, `action?` (press, open, confirm, show_menu; to open a list item, click it and then send `key` `enter`; use `open` only if that does not work), `timeoutMs?`, `optional?` |
+| `click` | `target`, `action?` (press, open, confirm, show_menu, show_alternate_ui; to open a list item, click it and then send `key` `enter`; use `open` only if that does not work), `timeoutMs?`, `optional?` |
 | `set` | `target`, `value` or `checked`, `timeoutMs?`, `optional?` |
 | `type` | `target`, `text`, `replace?`, `timeoutMs?`, `optional?` |
 | `key` | `app`, `window?`, `combo` (for example `enter` or `cmd+s`) |
@@ -94,8 +112,9 @@ A **target** is `{ "ref": "w<window>:s<snapshot>:<row>" }` copied from a snapsho
 | `open` | `app` (launch it) |
 | `confirm` | `label` (stops the run and asks the user; the only step that asks) |
 | `scroll` | `target` (the area to scroll, a wheel at that element) or `app` (and `window?`, scrolls by pages), `direction` (up, down, left, right), `amount?` (1 to 20 steps, default 3). "Nothing new came into view" means the end |
-| `pointer` | fallback only: `target` (its center, or `x`, `y` from its top-left) or `app`, `window?`, `x`, `y` (points from the window's top-left), `gesture?` (click, double_click, right_click, hover) |
+| `pointer` | fallback only: `target` (its center, or `x`, `y` from its top-left) or `app`, `window?`, `x`, `y` (points from the window's top-left), `gesture?` (click, double_click, right_click) |
 | `screenshot` | `app`, `window?`: saves the window as an image; the step line ends with `image=<path>` |
+| `choose_file` | `app`, `files` (absolute paths in one folder), `timeoutMs?`: chooses them in the app's open Open panel and presses Open |
 
 Unknown fields are rejected. Add an `expect` or `read` after an input when the outcome matters.
 

@@ -52,7 +52,7 @@ class Harness {
   /** Answers for the next `gh` runs, in order, before `ghOutput` takes over. */
   ghOutputQueue: GhActionOutput[] = [];
   handOffError: Error | undefined;
-  throttle: { mode: "normal" | "stopped"; untilMs?: number } = { mode: "normal" };
+  throttle: { mode: "normal" | "slow" | "stopped"; untilMs?: number } = { mode: "normal" };
   /** The `gh` account the card reports, and the ways the service hears about a change of it. */
   connectorLogin = "me";
   /** The card's state, and the one a look at `gh` finds (unset: the look changes nothing). */
@@ -1428,6 +1428,62 @@ describe("reading", () => {
     expect(h.github.graphqlQueries).toHaveLength(4);
   });
 
+  it("refreshes only a stale visible Pickle's summary without waiting for the five-minute round", async ({ onTestFinished }) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    h.service.start();
+    onTestFinished(() => {
+      h.service.stop();
+      vi.useRealTimers();
+    });
+    const pr = await h.linked();
+    h.session("s2", "other");
+    h.github.add(fakePr({ repo: REPO, number: 813, branch: "other" }));
+    const show = () => h.service.trackSessions(h.client, ["s1", "s2"], undefined, "s1");
+    show();
+    await vi.advanceTimersByTimeAsync(0);
+    const before = h.github.graphqlQueries.length;
+    pr.headSha = "b".repeat(40);
+    pr.state = "MERGED";
+    h.nowMs += 29_000;
+    show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.github.graphqlQueries).toHaveLength(before);
+    h.nowMs += 1_000;
+    show();
+    show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.summary("s1")).toMatchObject({ state: "merged", headSha: pr.headSha });
+    expect(h.github.graphqlQueries).toHaveLength(before + 1);
+    expect(h.github.graphqlQueries.at(-1)).not.toContain("813");
+  });
+
+  it("keeps visible badges within the automatic throttle and a failed read's retry window", async () => {
+    const pr = await h.linked();
+    const show = async () => {
+      h.service.trackSessions(h.client, ["s1"], undefined, "s1");
+      await h.after(0);
+    };
+    const before = h.github.graphqlQueries.length;
+    h.nowMs += 45_000;
+    for (const mode of ["slow", "stopped"] as const) {
+      h.throttle = { mode };
+      await show();
+    }
+    expect(h.github.graphqlQueries).toHaveLength(before);
+    h.throttle = { mode: "normal" };
+    pr.visible = false;
+    h.github.statusErrors = [{ type: "SERVICE_UNAVAILABLE", message: "try again" }];
+    await show();
+    pr.visible = true;
+    pr.state = "MERGED";
+    h.github.statusErrors = [];
+    await show();
+    expect(h.github.graphqlQueries).toHaveLength(before + 1);
+    expect(h.summary("s1")?.state).toBe("open");
+    await h.after(5 * MIN);
+    expect(h.summary("s1")?.state).toBe("merged");
+  });
+
   it("reads a PR whose CI runs every minute, and a PR the notification feed named at once", async () => {
     const pr = await h.linked("s1", { jobs: [{ name: "tests", status: "IN_PROGRESS" }] });
     const reads = (): number => h.github.graphqlQueries.filter((query) => query.includes("PrStatus")).length;
@@ -1496,6 +1552,24 @@ describe("reading", () => {
     await h.after(0);
     const sent = h.github.graphqlQueries.slice(before).map((query) => (query.includes("PrDetail") ? "detail" : query.includes("PrStatus") ? "status" : "other"));
     expect(sent.slice(0, 2)).toEqual(["detail", "status"]);
+  });
+
+  it("wakes the sleeping watch at the first popover deadline without a manual pass", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    h.service.start();
+    try {
+      const pr = await h.linked();
+      await vi.advanceTimersByTimeAsync(0);
+      await h.service.detail("s1", REF, true);
+      await vi.advanceTimersByTimeAsync(0);
+      pr.state = "MERGED";
+      h.nowMs += 30_000;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(h.summary("s1")?.state).toBe("merged");
+    } finally {
+      h.service.stop();
+      vi.useRealTimers();
+    }
   });
 
   it("reads a PR whose popover is open every 30 seconds until it closes", async () => {

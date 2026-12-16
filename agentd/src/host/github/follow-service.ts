@@ -169,6 +169,8 @@ const MIN_WAKE_MS = 1_000;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 /** A read of one PR also takes the PRs that are due within this long, so a batch is full rather than many small ones. */
 const BATCH_SLACK_MS = 30_000;
+/** A card reveal can advance a stale summary, never start a new polling cadence. */
+const BADGE_FRESH_MS = 30_000;
 /** Looking at the branches of the shown Pickles: how often. */
 const LINK_INTERVAL_MS = 2 * 60_000;
 /** A branch with no pull request is not asked about again for this long. */
@@ -196,6 +198,7 @@ const INACTIVE_RECHECK_FIRST_MS = 60_000;
 
 interface CachedStatus {
   status: PullRequestStatus;
+  retryPending?: true;
   checkedAtMs: number;
 }
 
@@ -288,16 +291,38 @@ export class GithubFollowService {
   }
 
   /** The sessions this client shows: their branches are looked at, and their pull requests followed. */
-  trackSessions(client: FollowClient, sessionIds: readonly string[], language?: StyleLanguage): void {
+  trackSessions(client: FollowClient, sessionIds: readonly string[], language?: StyleLanguage, visibleSessionId?: string): void {
     if (language !== undefined && this.noteLanguage(language)) this.stylesChanged();
     const before = this.tracked.get(client) ?? new Set<string>();
-    this.tracked.set(client, new Set(sessionIds));
+    const tracked = new Set(sessionIds);
+    this.tracked.set(client, tracked);
+    let needsPass = before.size !== tracked.size;
     for (const sessionId of sessionIds) {
       // A session shown for the first time is looked at now; what was learned about its branch before is kept.
       const check = this.linkChecks.get(sessionId);
-      if (!before.has(sessionId) && check) this.linkChecks.set(sessionId, { ...check, checkedAtMs: 0 });
+      if (before.has(sessionId)) continue;
+      needsPass = true;
+      if (check) this.linkChecks.set(sessionId, { ...check, checkedAtMs: 0 });
     }
-    this.kick();
+    const advanced = visibleSessionId && tracked.has(visibleSessionId) && this.advanceVisibleBadge(visibleSessionId);
+    if (!visibleSessionId || needsPass || advanced) this.kick();
+  }
+
+  // Only advance the existing automatic batch. A card is not an open popover and must not
+  // bypass a failed read's retry time, spend the user reserve or mark activity as seen.
+  private advanceVisibleBadge(sessionId: string): boolean {
+    if (!this.active() || this.deps.queue.throttle().mode !== "normal") return false;
+    const now = this.now();
+    let advanced = false;
+    for (const record of this.deps.store.listFollowed()) {
+      if (record.sessionId !== sessionId || record.state !== "open") continue;
+      const key = prKey(record);
+      const cached = this.statuses.get(key);
+      if (!cached || cached.retryPending || this.unreadable.has(key) || now - cached.checkedAtMs < BADGE_FRESH_MS) continue;
+      this.dueAtMs.set(key, 0);
+      advanced = true;
+    }
+    return advanced;
   }
 
   private connectorChanged(): void {
@@ -729,7 +754,7 @@ export class GithubFollowService {
       .filter((record) => (record.state === "open" || (record.followUntilMs ?? 0) > nowMs) && !this.unreadable.has(prKey(record)));
     const due = records.filter((record) => (this.dueAtMs.get(prKey(record)) ?? 0) <= nowMs);
     if (due.length > 0) {
-      const slack = records.filter((record) => !due.includes(record) && (this.dueAtMs.get(prKey(record)) ?? 0) <= nowMs + BATCH_SLACK_MS);
+      const slack = records.filter((record) => !due.includes(record) && !this.statuses.get(prKey(record))?.retryPending && (this.dueAtMs.get(prKey(record)) ?? 0) <= nowMs + BATCH_SLACK_MS);
       await this.readBatches([...due, ...slack], "automatic", cadence);
     }
     for (const record of records) this.wakeAt(this.dueAtMs.get(prKey(record)) ?? nowMs + IDLE_WAKE_MS);
@@ -775,7 +800,7 @@ export class GithubFollowService {
         continue;
       }
       // An answer that could not be read: it is tried again with the next round.
-      this.dueAtMs.set(prKey(ref), this.now() + cadence.fullBatchMs);
+      this.deferRead(ref, this.now() + cadence.fullBatchMs);
       this.log("github pull request not readable", { repo: ref.repo, number: ref.number });
     }
     return true;
@@ -796,7 +821,14 @@ export class GithubFollowService {
     const nowMs = this.now();
     const until = error instanceof GithubReadError && error.untilMs !== undefined && (error.kind === "rateLimited" || error.kind === "deferred") ? error.untilMs : nowMs + FAILURE_RETRY_MS;
     if (!(error instanceof GithubReadError) || error.kind === "failed") this.log("github read failed", { error: message(error) });
-    for (const record of group) this.dueAtMs.set(prKey(record), until);
+    for (const record of group) this.deferRead(record, until);
+  }
+
+  private deferRead(ref: PrRef, until: number): void {
+    const key = prKey(ref);
+    const cached = this.statuses.get(key);
+    if (cached) cached.retryPending = true;
+    this.dueAtMs.set(key, until);
   }
 
   /**
@@ -1029,7 +1061,11 @@ export class GithubFollowService {
     // trip, and the summary read queued right behind it refreshes the chip without holding the list back.
     const detailRead = this.deps.queue.graphql(DETAIL_QUERY, { owner: split.owner, name: split.name, number: record.number }, { priority: "user", key: `detail:${key}` });
     const statusRead = this.readBatches([record], "user", cadenceFor(this.deps.queue.throttle().mode))
-      .then(() => this.flush())
+      .then(() => {
+        this.flush();
+        // The sleeping loop may still be waiting for the old five-minute deadline.
+        this.kick();
+      })
       .catch(() => undefined);
     let read: GraphqlRead;
     try {

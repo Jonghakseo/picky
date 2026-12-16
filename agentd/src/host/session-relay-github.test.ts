@@ -136,7 +136,7 @@ describe("the followed pull request commands", () => {
         client.sendPullRequests({ revision: 1, full: true, watching: true, sessions: [] });
       },
       detach: (client: FollowClient) => void clients.delete(client),
-      trackSessions: (_client: FollowClient, ids: string[], language?: string) => void calls.push(language === undefined ? ["track", ids] : ["track", ids, language]),
+      trackSessions: (_client: FollowClient, ids: string[], language?: string, visible?: string) => void calls.push(["track", ids, language, visible]),
       listStyles: (_client: FollowClient, id: string, language?: string) => void calls.push(["listStyles", id, language]),
       saveStyle: (_client: FollowClient, id: string, input: unknown) => void calls.push(["saveStyle", id, input]),
       deleteStyle: (_client: FollowClient, id: string, styleId: string) => void calls.push(["deleteStyle", id, styleId]),
@@ -167,7 +167,7 @@ describe("the followed pull request commands", () => {
     expect(clients.size).toBe(1);
     app.send(command("t1", "githubTrackSessions", { sessionIds: ["s1", "s2"] }));
     await expect.poll(() => app.client.framesOfType("ack").length).toBe(1);
-    expect(calls).toEqual([["track", ["s1", "s2"]]]);
+    expect(calls).toEqual([["track", ["s1", "s2"], undefined, undefined]]);
   });
 
   it("pass each command's session, pull request, and fields to the follow, and acknowledge it", async () => {
@@ -203,7 +203,7 @@ describe("the followed pull request commands", () => {
       app.send(command(id, type, fields));
       await expect.poll(() => app.client.framesOfType("ack").length).toBe(acks + 1);
     };
-    await send("t1", "githubTrackSessions", { sessionIds: ["s1"], language: "ko" });
+    await send("t1", "githubTrackSessions", { sessionIds: ["s1"], language: "ko", sessionId: "s1" });
     await send("s1", "githubResponseStyles", { language: "en" });
     await send("s2", "githubSaveResponseStyle", { name: "Mine", instruction: "My way.", makeDefault: true });
     await send("s3", "githubDeleteResponseStyle", { styleId: "style-1" });
@@ -211,7 +211,7 @@ describe("the followed pull request commands", () => {
     await send("s5", "githubSetDefaultResponseStyle", { styleId: "act" });
     await send("p1", "githubResponsePreview", { instruction: "Draft" });
     expect(calls).toEqual([
-      ["track", ["s1"], "ko"],
+      ["track", ["s1"], "ko", "s1"],
       ["listStyles", "s1", "en"],
       ["saveStyle", "s2", expect.objectContaining({ name: "Mine", instruction: "My way.", makeDefault: true })],
       ["deleteStyle", "s3", "style-1"],

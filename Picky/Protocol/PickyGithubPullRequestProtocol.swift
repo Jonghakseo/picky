@@ -326,8 +326,8 @@ nonisolated extension PickyGithubEventDecoding {
 extension PickyCommandEnvelope {
     /// The sessions this client shows; the Host follows the pull request of each and keeps the answers for them up to date.
     /// `language` is the app's UI language: the Host keeps the last one, and the unedited built-in styles use it.
-    static func githubTrackSessions(_ sessionIds: [String], language: PickyGithubStyleLanguage? = nil, id: String = PickyGithubCommandID.makePullRequest()) -> PickyCommandEnvelope {
-        var command = PickyCommandEnvelope(id: id, type: .githubTrackSessions)
+    static func githubTrackSessions(_ sessionIds: [String], language: PickyGithubStyleLanguage? = nil, visibleSessionID: String? = nil, id: String = PickyGithubCommandID.makePullRequest()) -> PickyCommandEnvelope {
+        var command = PickyCommandEnvelope(id: id, type: .githubTrackSessions, sessionId: visibleSessionID)
         command.sessionIds = sessionIds
         command.language = language
         return command

@@ -120,6 +120,18 @@ struct PickyDeviceControlAppWindowsTests {
         #expect(asked?.window != nil)
     }
 
+    @Test func aNamedWindowWhosePositionIsUnknownChoosesNothing() async throws {
+        let h = Harness()
+        h.world.hidesWindowFrame = true
+        let file = try Self.temporaryFile("notes.md")
+        var called = false
+        let result = await h.makeExecutor(chooseInOpenPanel: { _ in called = true; return .chosen })
+            .run(request([.init(op: .chooseFile, app: World.bundleID, window: "77", files: [file])]))
+        #expect(!called)
+        #expect(result.steps[0].next == .observeBeforeRetry && !result.steps[0].dispatched)
+        #expect(result.steps[0].detail?.contains("could not read where window 77 is") == true)
+    }
+
     @Test func theUserTakingOverWhileThePanelIsWalkedStopsTheWalkBeforeOpen() async throws {
         let h = Harness()
         let file = try Self.temporaryFile("notes.md")

@@ -212,10 +212,10 @@ struct PickyDeviceControlOpenPanelTests {
         var clock: TimeInterval = 0
         let chooser = PickyDeviceControlOpenPanel(
             windows: { ([panel] + others).flatMap { $0.windows() } }, now: { clock }, pause: { clock += $0 },
-            // Finder's display name may hide the extension.
+            // Finder's display name: what the panel shows for the file (a hidden extension), else its name.
             shownNames: { path in
                 let name = (path as NSString).lastPathComponent
-                return [(name as NSString).deletingPathExtension, name]
+                return [panel.shown[path] ?? name, name]
             }
         )
         let places = panel.places.map { PickyOpenPanelPlace(path: $0.path, names: [$0.name]) }
@@ -300,6 +300,13 @@ struct PickyDeviceControlOpenPanelTests {
         hidden.shown = ["/Users/me/Downloads/report.pdf": "report"]
         #expect(choose(hidden, ["/Users/me/Downloads/report.pdf"]) == .ambiguous(name: "report.pdf", folder: "/Users/me/Downloads"))
         #expect(hidden.chosen == nil && hidden.open)
+        // Another file shows the requested name while the requested file shows its name without the extension.
+        var zipped = Self.folders
+        zipped["/Users/me/Downloads"] = ["report.pdf.zip", "report.pdf"]
+        let both = Panel(folders: zipped, places: Self.places, view: view)
+        both.shown = ["/Users/me/Downloads/report.pdf.zip": "report.pdf", "/Users/me/Downloads/report.pdf": "report"]
+        #expect(choose(both, ["/Users/me/Downloads/report.pdf"]) == .ambiguous(name: "report.pdf", folder: "/Users/me/Downloads"))
+        #expect(both.chosen == nil)
         // Shown alone, a name without its extension is still found.
         var single = Self.folders
         single["/Users/me/Downloads"] = ["report.pdf"]

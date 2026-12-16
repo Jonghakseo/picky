@@ -52,6 +52,8 @@ struct PickyDeviceControlExecutorTests {
         var otherProcessWindowID: Int?
         /// The Attach button (row 6) opens a popup menu as a window of its own, as Telegram's attach menu is.
         var hasAttachButton = false
+        /// The engine reports no position for the main window, in its list or its tree.
+        var hidesWindowFrame = false
         var popupOpen = false
         let popupWindowID = 90
         private(set) var chosenPopupItem: String?
@@ -162,11 +164,14 @@ struct PickyDeviceControlExecutorTests {
         private func windowRecord(_ id: Int, title: String, zIndex: Int, pid: Int? = nil, layer: Int = 0, size: CGSize? = nil) -> JSONValue {
             let size = size ?? windowSize
             let origin: (Double, Double) = id == popupWindowID ? (52, 130) : id == alertWindowID ? (90, 100) : (40, 80)
-            return .object([
+            var record: [String: JSONValue] = [
                 "window_id": .number(Double(id)), "pid": .number(Double(pid ?? self.pid)), "title": .string(title),
                 "is_on_screen": .bool(true), "layer": .number(Double(layer)), "z_index": .number(Double(zIndex)),
-                "bounds": .object(["x": .number(origin.0), "y": .number(origin.1), "width": .number(Double(size.width)), "height": .number(Double(size.height))]),
-            ])
+            ]
+            if !(hidesWindowFrame && id == windowID) {
+                record["bounds"] = .object(["x": .number(origin.0), "y": .number(origin.1), "width": .number(Double(size.width)), "height": .number(Double(size.height))])
+            }
+            return .object(record)
         }
 
         private func windowState(_ id: Int, title: String, elements: [JSONValue], markdown: String) -> PickyCuaToolResult {
@@ -266,7 +271,7 @@ struct PickyDeviceControlExecutorTests {
 
         private var elements: [JSONValue] {
             var rows: [JSONValue] = [
-                element(0, "AXWindow", label: "Fixture window", frame: [40, 80, Double(windowSize.width), Double(windowSize.height)]),
+                element(0, "AXWindow", label: "Fixture window", frame: hidesWindowFrame ? [] : [40, 80, Double(windowSize.width), Double(windowSize.height)]),
                 element(1, "AXButton", label: "Increment", frame: [51, 100, 83, 22]),
                 element(2, "AXTextField", label: "Name", value: name, frame: [51, 130, 300, 23]),
                 element(3, "AXCheckBox", label: "Agree", value: agree ? "1" : "0", frame: [51, 160, 62, 18]),
@@ -298,9 +303,11 @@ struct PickyDeviceControlExecutorTests {
         private func element(_ row: Int, _ role: String, label: String? = nil, value: String? = nil, frame: [Double]) -> JSONValue {
             var object: [String: JSONValue] = [
                 "element_index": .number(Double(row)), "role": .string(role), "enabled": .bool(true),
-                "frame": .object(["x": .number(frame[0]), "y": .number(frame[1]), "w": .number(frame[2]), "h": .number(frame[3])]),
                 "actions": .array([.string("AXPress")]),
             ]
+            if frame.count == 4 {
+                object["frame"] = .object(["x": .number(frame[0]), "y": .number(frame[1]), "w": .number(frame[2]), "h": .number(frame[3])])
+            }
             if let label { object["label"] = .string(label) }
             if let value { object["value"] = .string(value) }
             return .object(object)

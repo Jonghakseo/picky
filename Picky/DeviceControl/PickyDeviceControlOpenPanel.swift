@@ -366,14 +366,17 @@ nonisolated struct PickyDeviceControlOpenPanel {
     /// only when one entry shows it, so `notes.md` is never taken for a folder `notes` or a `notes.txt`.
     private func pick(named name: String, path: String, among entries: [PickyOpenPanelElement]) -> Lookup<PickyOpenPanelElement> {
         guard !entries.isEmpty else { return .loading }
+        let others = shownNames(path).filter { !Self.matches($0, [name]) }
         let real = entries.filter { Self.matches($0.shownName, [name]) }
-        if real.count == 1 { return .found(real[0]) }
-        if real.count > 1 {
+        if !real.isEmpty {
             // A case-sensitive volume can hold names that differ only by case.
             let sameCase = real.filter { $0.shownName?.precomposedStringWithCanonicalMapping == name.precomposedStringWithCanonicalMapping }
-            return sameCase.count == 1 ? .found(sameCase[0]) : .ambiguous
+            guard let match = real.count == 1 ? real.first : (sameCase.count == 1 ? sameCase.first : nil) else { return .ambiguous }
+            // Another entry showing the file's own Finder name means the file itself may be that one: `report.pdf` with its
+            // extension hidden shows as "report", while a `report.pdf.zip` with its extension hidden shows as "report.pdf".
+            if entries.contains(where: { !$0.isSame(as: match) && Self.matches($0.shownName, others) }) { return .ambiguous }
+            return .found(match)
         }
-        let others = shownNames(path).filter { !Self.matches($0, [name]) }
         let shown = entries.filter { Self.matches($0.shownName, others) }
         switch shown.count {
         case 0: return .missing

@@ -1275,6 +1275,11 @@ final class PickyDeviceControlExecutor {
         let (located, siblings) = try await locateWithSiblings(app: app, window: step.window, run: run)
         let tracked = try await readWindow(located, run: run, settle: false)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
+        // A named window narrows the walk to a panel on it; without its position no panel can be told to be on it.
+        let namedFrame = step.window == nil ? nil : windowFrame(of: tracked)
+        if step.window != nil, namedFrame == nil {
+            throw StepStop.refused(.observeBeforeRetry, "Picky could not read where window \(located.windowID) is, so it cannot tell which Open panel is on it. Nothing was chosen; snapshot the app and try again.")
+        }
         try await approachMascot(element: nil, window: tracked, run: run)
         try await beginInput(run, op: step.op, located: located)
         let panelWait = TimeInterval(step.timeoutMs ?? configuration.defaultTargetTimeoutMs) / 1000
@@ -1290,7 +1295,7 @@ final class PickyDeviceControlExecutor {
         }
         defer { watcher.cancel() }
         let outcome = await chooseInOpenPanel(.init(
-            pids: Array(Set(siblings.map(\.pid))), window: step.window == nil ? nil : located.frame, files: paths, panelWait: panelWait,
+            pids: Array(Set(siblings.map(\.pid))), window: namedFrame, files: paths, panelWait: panelWait,
             budget: max(1, run.deadline - now()), cancel: openPanelCancel
         ))
         let shownApp = displayName(forBundleID: app)

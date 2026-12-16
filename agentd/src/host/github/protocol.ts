@@ -290,7 +290,10 @@ export const GithubActivitySchema = z.object({
    * a kind reads it as `comment`.
    */
   kind: z.enum(["review", "comment", "ci", "conflict", "approval", "ciPassed"]),
-  /** Who wrote the latest human review or comment, or, for `approval`, who approved last. */
+  /**
+   * Who wrote the latest review or comment (a person, or a bot whose review came while auto-management ran), or, for `approval`, who
+   * approved last.
+   */
   actor: z.string().optional(),
   counts: z.object({
     reviews: z.number().int().nonnegative(),

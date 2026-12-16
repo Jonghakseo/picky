@@ -34,7 +34,7 @@ export interface StoredActivity {
   counts: ActivityCounts;
   /** The part of `counts` already in a hand-off message. */
   sent: ActivityCounts;
-  /** Who wrote the human reviews and comments, oldest first, each once. */
+  /** Who wrote the reviews and comments (people, and bots whose reviews came while auto-management ran), oldest first, each once. */
   actors: string[];
   /** Who approved, oldest first, each once. Absent when nobody did. */
   approvers?: string[];

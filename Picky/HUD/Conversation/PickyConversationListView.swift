@@ -507,14 +507,13 @@ struct PickyConversationListView: View {
         return snapshot
     }
 
-    /// `visibleMessages` 를 turn boundary(=`userText`) 기준으로 그룹화한 결과.
-    /// 마지막 그룹은 session 이 active 상태일 때 자동 expanded(`isCurrent = true`).
-    /// `session.activitySummary` 는 현재 턴의 라이브 누적 카운트 (agentd가
-    /// turn commit 시점에만 agentActivity 메시지로 flush). active turn header가
-    /// "N tools"를 실시간으로 입데이트하도록 넘겨줌.
+    /// `visibleMessages` 를 turn boundary 기준으로 그룹화한 결과. 활동 칩은 창으로 자르기 전 메시지로
+    /// 턴 전체를 센다. `session.activitySummary` 는 현재 턴의 라이브 누적 카운트다.
     var turnGroups: [PickyTurnGroup] {
-        PickyTurnGrouper.groups(
-            from: visibleMessages,
+        let ordered = orderedMessages
+        return PickyTurnGrouper.groups(
+            from: visibleMessages(of: ordered),
+            turnMessages: ordered,
             sessionStatus: session.status,
             liveActivitySummary: session.activitySummary,
             pendingQuestionRequestID: session.pendingExtensionUiRequest?.id
@@ -958,8 +957,9 @@ struct PickyConversationListView: View {
     /// "이전 턴 더 보기" 버튼이 anchor(user_text id)를 뒤로 옮겨 5턴씩 확장하며,
     /// anchor는 절대 id라 새 턴이 스트리밍돼도 펼친 히스토리는 유지된다.
     /// 정책은 `PickyConversationHistoryWindowPolicy` 참조.
-    var visibleMessages: [PickySessionMessage] {
-        let messages = orderedMessages
+    var visibleMessages: [PickySessionMessage] { visibleMessages(of: orderedMessages) }
+
+    private func visibleMessages(of messages: [PickySessionMessage]) -> [PickySessionMessage] {
         guard let start = PickyConversationHistoryWindowPolicy.visibleStartIndex(
             messages: messages,
             expandedAnchorID: expandedHistoryAnchorID

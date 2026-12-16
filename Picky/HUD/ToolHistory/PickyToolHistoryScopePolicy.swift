@@ -13,6 +13,8 @@ struct PickyActivityTurn: Equatable {
     /// The turn's `agentActivity` messages, oldest first. The chip sits at the last one
     /// (`PickyTurnGrouper.mergeActivitySnapshots`).
     let activityIDs: [String]
+    /// Every block of the turn added up; each snapshot counts only its own block.
+    let summary: PickyActivitySummary
     /// Nil before the session's first request; the calls then start with the session.
     let start: Date?
     /// When the turn's last block was committed.
@@ -23,6 +25,15 @@ struct PickyActivityTurn: Equatable {
     /// The chip's "completed in" duration; nil when the range has no start.
     var elapsedSeconds: Int? {
         start.map { max(0, Int(end.timeIntervalSince($0))) }
+    }
+}
+
+extension PickyActivitySummary {
+    /// Two blocks' counts together.
+    func adding(_ other: PickyActivitySummary) -> PickyActivitySummary {
+        PickyActivitySummary(edit: edit + other.edit, bash: bash + other.bash, thinking: thinking + other.thinking,
+                             other: self.other + other.other, read: read + other.read, write: write + other.write,
+                             todo: todo + other.todo, subagent: subagent + other.subagent)
     }
 }
 
@@ -57,10 +68,12 @@ enum PickyToolHistoryScopePolicy {
         var boundary: PickySessionMessage?
         // The later of the last request and the last block: where agentd started counting.
         var countingFrom: PickySessionMessage?
-        var open: (start: Date?, ids: [String], end: Date)?
+        var open: (start: Date?, ids: [String], summary: PickyActivitySummary, end: Date)?
 
         func close() {
-            if let open { turns.append(PickyActivityTurn(activityIDs: open.ids, start: open.start, end: open.end)) }
+            if let open {
+                turns.append(PickyActivityTurn(activityIDs: open.ids, summary: open.summary, start: open.start, end: open.end))
+            }
             open = nil
         }
 
@@ -71,13 +84,15 @@ enum PickyToolHistoryScopePolicy {
                 boundary = message
                 if message.kind == .userText { countingFrom = message }
             case .agentActivity:
+                let block = message.activitySnapshot ?? .zero
                 if var current = open {
                     current.ids.append(message.id)
+                    current.summary = current.summary.adding(block)
                     current.end = message.createdAt
                     open = current
                 } else {
                     let start = countingFrom?.kind == .userText ? countingFrom?.createdAt : boundary?.createdAt
-                    open = (start, [message.id], message.createdAt)
+                    open = (start, [message.id], block, message.createdAt)
                 }
                 countingFrom = message
             default:

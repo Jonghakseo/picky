@@ -294,6 +294,53 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(try #require(presenter.model).entries.count == 62)
     }
 
+    /// A turn longer than the history window's message budget is cut through, so its request
+    /// and first block leave the list. The chip still counts and times the whole turn, the
+    /// same calls its list, panel, and window open from the session's full messages.
+    @Test func turnCutByTheHistoryWindowStillChipsTheWholeTurn() async throws {
+        let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: PickyRegistrySessionProjectionStorage())
+        func at(_ second: Int) -> String {
+            ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: 1_800_000_000 + TimeInterval(second)))
+        }
+        func activity(_ id: String, _ second: Int, bash: Int) -> String {
+            #"{"id":"\#(id)","kind":"agent_activity","createdAt":"\#(at(second))","activitySnapshot":{"read":0,"bash":\#(bash),"edit":0,"write":0,"thinking":0,"other":0}}"#
+        }
+        let replies = (0..<PickyConversationHistoryWindowPolicy.messageBudget).map {
+            #"{"id":"r\#($0)","kind":"agent_text","createdAt":"\#(at(700 + $0))","text":"step \#($0)"}"#
+        }
+        let journal = [#"{"id":"u1","kind":"user_text","createdAt":"\#(at(0))","text":"Long run"}"#, activity("a1", 600, bash: 55)]
+            + replies + [activity("a2", 1_000, bash: 7)]
+        let tools = (0..<55).map { #"{"toolCallId":"t1-\#($0)","name":"bash","status":"succeeded","startedAt":"\#(at(10 + $0))"}"# }
+            + (0..<7).map { #"{"toolCallId":"t2-\#($0)","name":"bash","status":"succeeded","startedAt":"\#(at(900 + $0))"}"# }
+        apply(snapshot(sessionID: "long", title: "Long", status: .completed, revision: 1, extraProjectionFields:
+            #","piSessionFilePath":"/tmp/long.jsonl","messages":[\#(journal.joined(separator: ","))],"tools":[\#(tools.joined(separator: ","))]"#),
+              to: viewModel)
+        let card = try #require(viewModel.sessions.first { $0.id == "long" })
+        let store = try #require(viewModel.sessionStore(sessionID: "long"))
+
+        var drawn: [String: PickyActivityChip] = [:]
+        let list = PickyConversationListView(
+            session: card, viewModel: viewModel, conversationStore: store.conversationStore, toolStore: store.toolStore,
+            onMessageLeafBodyEvaluation: { id, _, _, chip in if let chip { drawn[id] = chip } }
+        )
+        #expect(!list.visibleMessages.contains { $0.id == "u1" || $0.id == "a1" }, "the window must cut the turn")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: PickyHUDDockLayout.detailWidth, height: 900),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: list.frame(width: PickyHUDDockLayout.detailWidth, height: 900))
+        for _ in 0..<10 {
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(drawn["a2"] == PickyActivityChip(messageID: "a2", summary: PickyActivitySummary(bash: 62), elapsedSeconds: 1_000))
+
+        let lastBlock = try #require(card.messages.first { $0.id == "a2" })
+        let source = PickyActivityCallSource(activity: lastBlock, sessionID: "long", workingDirectory: nil,
+                                             toolStore: store.toolStore, commands: viewModel)
+        #expect(card.tools.filter { PickyToolHistoryRenderer.matches(scope: source.scope, tool: $0) }.count == 62)
+    }
+
     @Test func toolHistoryReceivesWorkingDirectoryForRelativeFileActions() throws {
         let presenter = ToolHistoryCapturePresenter()
         let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: PickyRegistrySessionProjectionStorage(), toolHistoryPresenter: presenter)

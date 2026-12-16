@@ -229,17 +229,8 @@ enum PickyTurnGrouper {
         }
         guard activityIndices.count > 1 else { return messages }
 
-        var combined = PickyActivitySummary.zero
-        for idx in activityIndices {
-            guard let snap = messages[idx].activitySnapshot else { continue }
-            combined.read += snap.read
-            combined.bash += snap.bash
-            combined.edit += snap.edit
-            combined.write += snap.write
-            combined.todo += snap.todo
-            combined.subagent += snap.subagent
-            combined.thinking += snap.thinking
-            combined.other += snap.other
+        let combined = activityIndices.reduce(PickyActivitySummary.zero) { total, idx in
+            total.adding(messages[idx].activitySnapshot ?? .zero)
         }
 
         let lastIdx = activityIndices.last!
@@ -318,8 +309,13 @@ enum PickyTurnGrouper {
         return output
     }
 
+    /// `turnMessages` is the conversation before the history window cut it
+    /// (`messages` when nil). A chip reads its turn from there, so a turn the
+    /// window cuts through still counts and times all of its blocks, the same
+    /// slice the tool router opens from the session's full messages.
     static func groups(
         from messages: [PickySessionMessage],
+        turnMessages: [PickySessionMessage]? = nil,
         sessionStatus: PickySessionStatus,
         liveActivitySummary: PickyActivitySummary? = nil,
         pendingQuestionRequestID: String? = nil
@@ -380,7 +376,7 @@ enum PickyTurnGrouper {
         guard !output.isEmpty else { return [] }
 
         var turnByActivityID: [String: PickyActivityTurn] = [:]
-        for turn in PickyToolHistoryScopePolicy.activityTurns(messages: messages) {
+        for turn in PickyToolHistoryScopePolicy.activityTurns(messages: turnMessages ?? messages) {
             for activityID in turn.activityIDs { turnByActivityID[activityID] = turn }
         }
         let latestIndex = output.count - 1
@@ -388,9 +384,8 @@ enum PickyTurnGrouper {
         return output.enumerated().map { index, group in
             let isLatest = index == latestIndex
             let chip = group.bodyMessages.last { $0.kind == .agentActivity && $0.activitySnapshot != nil }.flatMap { activity in
-                activity.activitySnapshot.map { summary in
-                    PickyActivityChip(messageID: activity.id, summary: summary,
-                                      elapsedSeconds: turnByActivityID[activity.id]?.elapsedSeconds)
+                turnByActivityID[activity.id].map { turn in
+                    PickyActivityChip(messageID: activity.id, summary: turn.summary, elapsedSeconds: turn.elapsedSeconds)
                 }
             }
             return PickyTurnGroup(

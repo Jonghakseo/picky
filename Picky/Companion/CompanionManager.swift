@@ -177,7 +177,8 @@ final class CompanionManager: ObservableObject {
     private let speechPlaybackProviderFactory: (PickySettings) -> any PickySpeechPlaybackProvider
     private let interactionTimerScheduler: any PickyInteractionTimerScheduling
     // Mutated only by CompanionManager; read and driven by its speech-lifecycle extension.
-    var speechPlaybackProvider: any PickySpeechPlaybackProvider
+    var speechPlaybackProvider: any PickySpeechPlaybackProvider { didSet { speechPlaybackProvider.setPlaybackMilestoneHandler(onSpeechPlaybackMilestone) } }
+    var onSpeechPlaybackMilestone: ((PickySpeechPlaybackMilestone) -> Void)? { didSet { speechPlaybackProvider.setPlaybackMilestoneHandler(onSpeechPlaybackMilestone) } } // picky-debug latency
     private var appliedVoiceProviderSettings: PickyVoiceProviderSettings
     var ttsPlaybackEnabled: Bool
     private let speechWatchdogTimeoutOverride: TimeInterval?

@@ -59,6 +59,12 @@ export const DebugTraceRecordSchema = z.object({
   target: TraceLabel.optional(),
   modality: z.enum(["audio", "text"]).optional(),
   textLength: z.number().int().nonnegative().optional(),
+  /**
+   * Length of the span this record closes (a model request, a tool run), on the source clock. The
+   * span started `durationMs` before this record's `monotonicMs`. Daemon records only so far: an app
+   * that sent it to an older daemon would have its whole batch refused by `.strict()`.
+   */
+  durationMs: z.number().finite().nonnegative().optional(),
 }).strict();
 export type DebugTraceRecord = z.infer<typeof DebugTraceRecordSchema>;
 

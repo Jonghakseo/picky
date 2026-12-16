@@ -826,6 +826,8 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
 
   /** A model request wrote a prompt cache entry (prompt-cache-lifetime.ts); a cache warm while idle does too. */
   reportPromptCache(event: Extract<RuntimeEvent, { type: "prompt_cache" }>): void { if (!this.disposed) this.emit(event); }
+  /** A turn's model request started, answered, or settled (provider-stream-timing.ts); latency evidence only. */
+  reportModelRequest(event: Extract<RuntimeEvent, { type: "model_request" }>): void { if (!this.disposed) this.emit(event); }
   reportDiagnostics(): void {
     if (this.transcriptRepairLogLine) this.emit({ type: "log", line: this.transcriptRepairLogLine });
     for (const diagnostic of this.runtime.diagnostics) {

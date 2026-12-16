@@ -117,6 +117,7 @@ final class PickyDebugTraceRecorder {
         contextID: String? = nil,
         sessionID: String? = nil,
         outcome: String? = nil,
+        target: String? = nil,
         modality: PickyDebugTraceModality? = nil,
         textLength: Int? = nil
     ) {
@@ -130,6 +131,7 @@ final class PickyDebugTraceRecorder {
             sessionId: sessionID,
             commandId: commandId,
             outcome: outcome,
+            target: target,
             modality: modality,
             textLength: textLength
         ))

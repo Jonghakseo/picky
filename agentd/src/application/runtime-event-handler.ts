@@ -225,6 +225,8 @@ export class RuntimeEventHandler {
     if (event.type === "context_usage") return this.applyContextUsageEvent(sessionId, event.usage);
     // Cache warms arrive while the Pickle is idle, so this too bypasses the late-turn guard.
     if (event.type === "prompt_cache") return this.applyPromptCacheEvent(sessionId, event);
+    // Latency evidence for the main agent's turn trace; a Pickle's own turn does not use it.
+    if (event.type === "model_request") return;
     const current = this.dependencies.getSession(sessionId);
     // Extension UI is not turn output. A no-turn extension command (e.g. `/delay-list`) on an
     // async-task Pickle runs while the session is aggregated back to `completed`; dropping its

@@ -257,6 +257,7 @@ final class EdgeTTSSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvider
     private var activeSpeechID: UUID?
     private var activeSpeechCharacterCount: Int?
     private var onFinish: ((Bool) -> Void)?
+    private var milestoneHandler: ((PickySpeechPlaybackMilestone) -> Void)?
     private var isPlaybackInProgress = false
     // Warmed audio for upcoming sentences, keyed by normalized text. Prefetching
     // the next sentence during the current one hides its ~synth+network latency.
@@ -349,6 +350,9 @@ final class EdgeTTSSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvider
                     message: "event=ttsSynthFinished provider=edge speechID=\(speechID) ms=\(synthesisMilliseconds) chars=\(characterCount) audioBytes=\(audio.count) prefetchHit=\(prefetchedAudioHit)"
                 )
                 guard !Task.isCancelled else { return }
+                if self.activeSpeechID == speechID {
+                    self.milestoneHandler?(PickySpeechPlaybackMilestone(kind: .synthesisFinished, provider: "edge"))
+                }
                 self.playAudioData(audio, speechID: speechID, characterCount: characterCount)
             } catch {
                 let synthesisMilliseconds = Int(Date().timeIntervalSince(synthesisStartedAt) * 1_000)
@@ -390,6 +394,10 @@ final class EdgeTTSSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvider
             let connection = try connectionInfoStore.readConnectionInfo()
             return try await Self.generateSpeechAudio(input: input, voice: voice, connection: connection, urlSession: urlSession)
         }
+    }
+
+    func setPlaybackMilestoneHandler(_ handler: ((PickySpeechPlaybackMilestone) -> Void)?) {
+        milestoneHandler = handler
     }
 
     func stopSpeaking() {
@@ -435,6 +443,7 @@ final class EdgeTTSSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvider
                 return
             }
             audioPlayer = player
+            milestoneHandler?(PickySpeechPlaybackMilestone(kind: .audioStarted, provider: "edge"))
             PickyLog.notice(
                 .latency,
                 prefix: "⏱️ Picky latency —",

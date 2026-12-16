@@ -2,6 +2,7 @@ import { Command, InvalidArgumentError } from "commander";
 import { setTimeout as delay } from "node:timers/promises";
 import { loadCliConnection, PickyCliDaemonNotRunningError } from "./cli/connection-loader.js";
 import { DebugClient } from "./cli/debug-client.js";
+import { formatLatencyTable, recentTurnContextIds, turnLatency } from "./cli/debug-latency.js";
 import { debugTimeline, filterDebugTrace, type DebugTraceFilter } from "./cli/debug-timeline.js";
 import { PickyCliConnectionError, PickyCliServerError, PickyCliTimeoutError } from "./cli/ws-client.js";
 
@@ -29,6 +30,7 @@ Examples:
   picky-debug ptt press --execute
   picky-debug ptt release --execute
   picky-debug timeline --input <input-id>
+  picky-debug latency --last 5 --table
 
 Controls use the app's normal input path and may capture desktop context, use
 configured STT/model providers, or play speech. PTT uses the real microphone,
@@ -70,21 +72,44 @@ traceOptions(program.command("trace").description("Read one bounded page; filter
     output({ ...page, records: filterDebugTrace(page.records, options) });
   }));
 
+/** A bounded snapshot of retained history, not an endless catch-up when events arrive continuously. */
+async function readRetained(client: DebugClient, timeout: number, after: number, limit: number) {
+  const first = await client.request({ type: "readDebugTrace", afterSequence: after, limit }, "debugTrace", timeout);
+  const records = [...first.records];
+  let page = first;
+  for (let count = 1; page.records.length === limit && count < 10; count += 1) {
+    page = await client.request({ type: "readDebugTrace", afterSequence: page.nextSequence, limit }, "debugTrace", timeout);
+    if (page.instanceId !== first.instanceId) throw new PickyCliConnectionError("Daemon changed during capture; capture again.");
+    records.push(...page.records);
+    if (page.truncated) first.truncated = true;
+  }
+  return { first, records, nextSequence: page.nextSequence, captureLimitReached: page.records.length === limit };
+}
+
 traceOptions(program.command("timeline").description("Read retained history and measure per-source durations using explicit ID links"))
   .action(async (options: TraceOptions) => withClient(async (client, timeout) => {
-    const first = await client.request({ type: "readDebugTrace", afterSequence: options.after, limit: options.limit }, "debugTrace", timeout);
-    const records = [...first.records];
-    let page = first;
-    // A bounded snapshot, not an endless catch-up when events arrive continuously.
-    for (let count = 1; page.records.length === options.limit && count < 10; count += 1) {
-      page = await client.request({ type: "readDebugTrace", afterSequence: page.nextSequence, limit: options.limit }, "debugTrace", timeout);
-      if (page.instanceId !== first.instanceId) throw new PickyCliConnectionError("Daemon changed during timeline capture; capture again.");
-      records.push(...page.records);
-      if (page.truncated) first.truncated = true;
-    }
-    output({ ...first, nextSequence: page.nextSequence, captureLimitReached: page.records.length === options.limit,
+    const { first, records, nextSequence, captureLimitReached } = await readRetained(client, timeout, options.after, options.limit);
+    output({ ...first, nextSequence, captureLimitReached,
       timing: "Durations use each source clock separately; receipt order is not cross-process causal order.",
       records: debugTimeline(records, options) });
+  }));
+
+program.command("latency")
+  .description("Lay out recent turns stage by stage, from PTT release (or text submit) to the first sound")
+  .option("--last <count>", "How many recent turns", integer(1, 50), 5)
+  .option("--context <id>", "Only this context ID")
+  .option("--table", "Print a text table instead of JSON")
+  .action(async (options: { last: number; context?: string; table?: boolean }) => withClient(async (client, timeout) => {
+    const { first, records, captureLimitReached } = await readRetained(client, timeout, 0, 500);
+    const contextIds = options.context ? [options.context] : recentTurnContextIds(records, options.last);
+    const turns = contextIds.map((contextId) => turnLatency(records, contextId));
+    if (options.table) {
+      process.stdout.write(turns.length ? formatLatencyTable(turns) : "No turns in the retained trace.\n");
+      return;
+    }
+    output({ type: "debugLatency", instanceId: first.instanceId, truncated: first.truncated, captureLimitReached,
+      timing: "App and daemon stages each use their own monotonic clock. The daemon input acceptance is placed on the app timeline by wall clock, bounded by the submit and first-reply round trip.",
+      turns });
   }));
 
 traceOptions(program.command("watch").description("Stream bounded trace pages as JSONL, stopping on disconnect without replaying controls"))

@@ -19,6 +19,11 @@ final class PickyDebugRouterChannel {
     /// app composition root; this channel only moves the request and reply.
     var appRequestHandler: ((PickyDebugAppRequest) async throws -> JSONValue)?
 
+    /// Called with the context id just before a main-agent submission leaves
+    /// the app. `picky-debug latency` uses it as the earliest moment the daemon
+    /// could have accepted that input.
+    var onSubmitSent: ((String) -> Void)?
+
     private let send: Send
 
     init(send: @escaping Send) {

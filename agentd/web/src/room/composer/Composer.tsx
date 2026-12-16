@@ -894,13 +894,16 @@ export function VoiceRow({ dictation }: { dictation: ReturnType<typeof useDictat
       break;
   }
   const recording = state.kind === "listening" || state.kind === "preparing";
+  // The row is a live region: the timer changes every second, so a screen reader hears the state without it, once.
+  const ticking = state.kind === "listening";
   return (
     <div class={`voice-row${tone}`} role="status">
       <span class="voice-icon" aria-hidden="true">
         {tone === " is-failed" ? <VoiceWarning /> : recording ? <Waveform /> : <Mic />}
       </span>
       <span class="voice-text">
-        <span class="voice-primary">{primary}</span>
+        <span class="voice-primary" aria-hidden={ticking ? "true" : undefined}>{primary}</span>
+        {ticking ? <span class="sr-only">{t("remote.room.voice.listening")}</span> : null}
         {hint ? <span class="voice-hint">{hint}</span> : null}
       </span>
       {recording ? (

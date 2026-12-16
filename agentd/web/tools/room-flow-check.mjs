@@ -1389,7 +1389,8 @@ async function main() {
     expect("diff file list: each path reads in order with its end shown", pathsRead(diffPaths), diffPaths);
 
     // 15. The recording timer counts in a room that is not working (room/composer/Composer.tsx `VoiceRow`): the room's own
-    // clock stops while it is idle, which is when people dictate. The microphone is a silent Web Audio stream.
+    // clock stops while it is idle, which is when people dictate. The microphone is a Web Audio stream of a steady tone.
+    // The row is a live region, so what a screen reader reads of it holds no ticking time.
     await go("/room/s-release?demo=1");
     await run(`navigator.mediaDevices.getUserMedia = async () => {
       const audio = new AudioContext();
@@ -1403,6 +1404,12 @@ async function main() {
     await sleep(2400);
     const timer = await run(`document.querySelector(".voice-row.is-listening .voice-primary")?.textContent ?? null`);
     expect("dictation in an idle room: the timer counts the seconds", /0:0[23]$/.test(timer ?? ""), { timer });
+    const spoken = await run(`(() => {
+      const row = document.querySelector(".voice-row[role=status]").cloneNode(true);
+      row.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
+      return row.textContent;
+    })()`);
+    expect("dictation: the live region reads the state without the ticking time", spoken?.includes("듣는 중") && !/\d:\d\d/.test(spoken), { spoken });
     await run(`document.querySelector(".voice-cancel")?.click()`);
 
     // Both the settings action and the launch answer must work without a socket revoke event.

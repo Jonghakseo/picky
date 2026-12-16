@@ -33,7 +33,8 @@ extension IntermediateGuides {
         let flyAt: Double
         var flyFor: Double = 0.55
         var land: Double { flyAt + flyFor }
-        /// The press holds for `pressDuration` (150 ms) before the executor dispatches.
+        /// The press holds for `PickyDeviceControlPacing.pressHold` (150 ms) before the executor dispatches. That is the
+        /// Deliberate action speed's order; at Balanced (the default) and Fast the input does not wait for the press.
         var dispatch: Double { land + 0.15 }
     }
 

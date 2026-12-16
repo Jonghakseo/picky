@@ -137,7 +137,7 @@ GTM에 태그를 추가하는 일은 사이트 코드를 고치지 않아도 수
 퀘스트나 보고에 쓰는 다운로드 수는 GA의 `download_click`이 아니라 서버 집계를 정본으로 한다. GA는 광고 차단기를 쓰는 방문자와 dmg 직링크로 받은 사람을 놓친다.
 
 1. `cd picky-day && pnpm run downloads`. 마지막 줄의 `Total downloads (quest count)`가 퀘스트 기준 숫자다.
-2. 기록은 `~/Documents/picky-metrics/downloads-daily.csv`(일별 Cloudflare 집계)와 `downloads-github.csv`(GitHub 누적 스냅숏)에 남는다. 이 폴더는 저장소 밖에 있으니 지우지 않는다.
+2. 기록은 `~/Documents/picky-metrics/downloads-daily.csv`(일별 Cloudflare 집계)에 남는다. 이 폴더는 저장소 밖에 있으니 지우지 않는다. GitHub 릴리즈 dmg 수는 더 기록하지 않고, 스크립트의 고정 합계(2026-12-16 백업값)를 더한다. 예전 `downloads-github.csv`는 그날 이후 갱신되지 않는다.
 3. Cloudflare 데이터는 약 30일만 남는다. 4주 넘게 실행하지 않으면 그 사이 기록이 사라진다. 주간 예약 작업(`picky-day-download-stats`)이 실행되는지 가끔 확인한다.
 4. 본인 기기에서 받은 다운로드를 빼려면 그 기기의 공인 IP를 `config.json`의 `excludeIps`에 넣는다. 사무실 IP는 넣지 않는다. 같은 IP를 쓰는 동료 사용자까지 빠진다.
 5. 테스트 중인 브라우저는 `https://picky.day/?picky_internal=1`을 한 번 열어 GA에서 뺀다. 새 브라우저나 시크릿 창에서는 다시 해야 한다.

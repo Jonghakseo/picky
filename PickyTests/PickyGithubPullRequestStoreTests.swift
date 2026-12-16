@@ -144,6 +144,27 @@ struct PickyGithubPullRequestStoreTests {
         #expect(recorder.sent.compactMap(\.sessionIds) == [["a", "b"], ["a"], ["a"]])
     }
 
+    @Test func showingOrRevisitingAVisibleCardChecksItsBadgeWithoutReadingActivity() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let panels = PickyHUDActualPanelVisibilityStore()
+        panels.onConversationShown = { store.refreshBadge(sessionID: $0) }
+        store.track(sessionIDs: ["a", "b"])
+        store.apply(F.update([("a", [F.summary(activity: F.activity())], [])]))
+        panels.setOpenedSession("a", for: 1)
+        panels.revisitVisibleConversations() // ordered out
+        panels.setVisible(true, for: 1)
+        panels.setVisible(false, for: 1)
+        panels.setVisible(true, for: 1)
+        panels.revisitVisibleConversations()
+        panels.setOpenedSession("b", for: 1) // no PR
+        panels.setOpenedSession("a", for: 1)
+        await store.settleForTesting()
+        #expect(recorder.sent.compactMap(\.sessionId) == ["a", "a", "a", "a"])
+        #expect(recorder.sent.allSatisfy { $0.type == .githubTrackSessions && $0.sessionIds == ["a", "b"] })
+        #expect(store.model(for: "a").hasUnreadActivity)
+    }
+
     @Test func anOpenPopoverTellsTheHostToReadItFastAndClosingStopsIt() async {
         let recorder = Recorder()
         let store = makeStore(recorder)

@@ -1226,6 +1226,7 @@ struct PickyConversationContextLineView: View {
         guard inFlightGitAction == nil else { return }
         guard let cwd = session.cwd?.trimmingCharacters(in: .whitespacesAndNewlines), !cwd.isEmpty else { return }
         inFlightGitAction = action
+        let sessionID = session.id
         Task {
             let result = await PickyGitRepositoryStatus.runRemote(action.wireAction, cwd: cwd)
             await MainActor.run {
@@ -1235,6 +1236,8 @@ struct PickyConversationContextLineView: View {
                 manualRefreshTick &+= 1
                 if result.reportsFailure {
                     deliverGitFailureNotification(action: action)
+                } else if action == .push, case .finished = result {
+                    githubStore?.refreshBadge(sessionID: sessionID)
                 }
             }
         }

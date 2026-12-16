@@ -336,6 +336,13 @@ final class PickyGithubPullRequestStore {
         sendTracked(ids)
     }
 
+    /// A visible badge is not a read receipt. The Host coalesces checks across displays and clients.
+    func refreshBadge(sessionID: String) {
+        guard let tracked, tracked.contains(sessionID), openPopovers[sessionID] == nil,
+              let summary = models[sessionID]?.primary, summary.state == .open, !summary.isUnreadable else { return }
+        send(.githubTrackSessions(tracked, visibleSessionID: sessionID), label: "refresh badge")
+    }
+
     private func sendTracked(_ ids: [String]) {
         send(.githubTrackSessions(ids), label: "track sessions")
     }

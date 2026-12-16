@@ -111,6 +111,8 @@ export const GithubCommandSchema = z.discriminatedUnion("type", [
    */
   CommandBaseSchema.extend({
     type: z.literal("githubTrackSessions"),
+    /** A shown card requesting a freshness check, not a popover or a read receipt. */
+    sessionId: z.string().min(1).optional(),
     sessionIds: z.array(z.string().min(1)).max(500),
     /**
      * The language the app shows. The built-in response styles that are not edited use it for their name and instruction, and the Host

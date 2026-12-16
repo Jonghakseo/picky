@@ -34,6 +34,14 @@ final class PickyHUDActualPanelVisibilityStore: ObservableObject {
     @Published private(set) var snapshot = PickyHUDActualPanelVisibilitySnapshot()
     private var openedSessionIDsByDisplayID: [CGDirectDisplayID: String] = [:]
 
+    var onConversationShown: ((String) -> Void)?
+
+    func revisitVisibleConversations() {
+        for id in Set(openedSessionIDsByDisplayID.values) where isConversationCardVisible(sessionID: id) {
+            onConversationShown?(id)
+        }
+    }
+
     /// A retained open card on an ordered-out HUD is not being shown.
     func isConversationCardVisible(sessionID: String) -> Bool {
         openedSessionIDsByDisplayID.contains { displayID, openedSessionID in
@@ -46,7 +54,9 @@ final class PickyHUDActualPanelVisibilityStore: ObservableObject {
     }
 
     func setOpenedSession(_ sessionID: String?, for displayID: CGDirectDisplayID) {
+        guard openedSessionIDsByDisplayID[displayID] != sessionID else { return }
         openedSessionIDsByDisplayID[displayID] = sessionID
+        if let sessionID, isVisible(for: displayID) { onConversationShown?(sessionID) }
     }
 
     func isVisible(for displayID: CGDirectDisplayID?) -> Bool {
@@ -67,6 +77,7 @@ final class PickyHUDActualPanelVisibilityStore: ObservableObject {
         var next = snapshot
         next.setVisible(isVisible, for: displayID)
         snapshot = next
+        if isVisible, let id = openedSessionID(for: displayID) { onConversationShown?(id) }
     }
 
     func removePanel(for displayID: CGDirectDisplayID) {

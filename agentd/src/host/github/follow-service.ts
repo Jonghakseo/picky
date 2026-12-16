@@ -5,7 +5,7 @@ import type { PickyGithubActivityReference } from "../../protocol-github-activit
 import { GithubConnectorError } from "./connector-service.js";
 import type { GithubFollowStore, FollowedPrRecord } from "./follow-store.js";
 import { newFollowedRecord } from "./follow-store.js";
-import { prChangeHints, pullRequestHints } from "./pr-creation-hints.js";
+import { prChangeHints, pullRequestHints, type PrChangeHint } from "./pr-creation-hints.js";
 import {
   afterAutoHandOff,
   afterOpenedOnGitHub,
@@ -173,6 +173,12 @@ const BATCH_SLACK_MS = 30_000;
 const BADGE_FRESH_MS = 30_000;
 /** Let GitHub publish the change and combine commands in the same burst. */
 const COMMAND_SETTLE_MS = 1_500;
+/** A lost terminal frame must not pin the old branch indefinitely. */
+const MERGE_GUARD_MS = 10 * 60_000;
+
+function targetsPr(hint: PrChangeHint, record: PrRef): boolean {
+  return (!hint.repo || hint.repo.toLowerCase() === record.repo.toLowerCase()) && (!hint.number || hint.number === record.number);
+}
 /** Looking at the branches of the shown Pickles: how often. */
 const LINK_INTERVAL_MS = 2 * 60_000;
 /** A branch with no pull request is not asked about again for this long. */
@@ -220,6 +226,7 @@ export class GithubFollowService {
   private readonly dueAtMs = new Map<string, number>();
   private readonly popovers = new Map<string, number>();
   private readonly commandDue = new Map<string, number>();
+  private readonly merging = new Map<string, { sessionId: string; hints: PrChangeHint[]; until: number }>();
   private readonly linkChecks = new Map<string, LinkCheck>();
   /**
    * The branch each folder was on, for the link pass that is running. Pickles in one folder are on one branch, and asking costs
@@ -580,8 +587,17 @@ export class GithubFollowService {
   /** A projection frame the Host relayed to a client: a Pickle that just opened a pull request gets its badge and chip on the next pass. */
   projectionSeen(sessionId: string, frame: Record<string, unknown>): void {
     this.pullRequestHinted(sessionId, pullRequestHints(frame));
-    const changes = prChangeHints(frame);
-    if (!changes.length || !this.isTracked(sessionId) || !this.watching()) return;
+    const { changes, merges } = prChangeHints(frame);
+    for (const [call, hints] of merges) {
+      const key = `${sessionId}\0${call}`;
+      if (!hints) this.merging.delete(key);
+      else if (this.isTracked(sessionId)) this.merging.set(key, { sessionId, hints, until: this.now() + MERGE_GUARD_MS });
+    }
+    if (changes.length) this.scheduleCommandReads(sessionId, changes);
+  }
+
+  private scheduleCommandReads(sessionId: string, changes: PrChangeHint[]): void {
+    if (!this.isTracked(sessionId) || !this.watching()) return;
     const fresh = this.rememberHints(sessionId, changes.map((change) => change.key));
     if (!fresh.size || !this.active() || this.deps.queue.throttle().mode !== "normal") return;
     const now = this.now();
@@ -591,7 +607,7 @@ export class GithubFollowService {
       const key = prKey(record);
       if (this.unreadable.has(key) || this.statuses.get(key)?.retryPending) continue;
       if (!changes.some((hint) => fresh.has(hint.key) && (hint.reopen ? record.state === "closed" : record.state === "open")
-        && (!hint.repo || hint.repo.toLowerCase() === record.repo.toLowerCase()) && (!hint.number || hint.number === record.number))) continue;
+        && targetsPr(hint, record))) continue;
       this.commandDue.set(key, now + COMMAND_SETTLE_MS);
       scheduled = true;
     }
@@ -633,7 +649,8 @@ export class GithubFollowService {
     for (const row of this.deps.store.listFollowed()) {
       if (row.sessionId !== sessionId || row.origin !== "auto" || row.state !== "open" || row.branch === undefined || row.branch === branch) continue;
       // `gh pr merge` can switch branches before this pass. Read the old PR once before dropping it.
-      if (this.commandDue.has(prKey(row))) continue;
+      if (this.commandDue.has(prKey(row)) || [...this.merging.values()].some((merge) =>
+        merge.sessionId === sessionId && merge.until > this.now() && merge.hints.some((hint) => targetsPr(hint, row)))) continue;
       this.deps.store.removeFollowed(row);
       this.forgetPullRequest(row);
       this.dirty.add(sessionId);
@@ -672,6 +689,7 @@ export class GithubFollowService {
     }
     for (const sessionId of this.hintsSeen.keys()) if (!live.has(sessionId)) this.hintsSeen.delete(sessionId);
     for (const [key, until] of this.popovers) if (until <= nowMs) this.popovers.delete(key);
+    for (const [key, merge] of this.merging) if (merge.until <= nowMs || !live.has(merge.sessionId)) this.merging.delete(key);
   }
 
   private isTracked(sessionId: string): boolean {

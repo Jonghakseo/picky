@@ -1488,6 +1488,40 @@ describe("reading", () => {
     expect(h.github.graphqlQueries).toHaveLength(before + 1);
   });
 
+  it("keeps a PR through a branch check between the merge's local switch and tool completion", async () => {
+    const pr = await h.linked();
+    const command = "gh pr merge 812 --squash --delete-branch";
+    const before = h.github.graphqlQueries.length;
+    h.service.projectionSeen("s1", commandFrame("merge", command, { status: "running" }));
+    h.session("s1", "main");
+    await h.after(2 * MIN);
+    expect(h.summary("s1")?.state).toBe("open");
+    expect(h.github.graphqlQueries).toHaveLength(before);
+    pr.state = "MERGED";
+    h.service.projectionSeen("s1", commandFrame("merge", command));
+    await h.after(1_500);
+    expect(h.summary("s1")?.state).toBe("merged");
+    expect(h.github.graphqlQueries).toHaveLength(before + 1);
+  });
+
+  it("releases the old branch when a merge fails and expires a missing completion", async () => {
+    await h.linked();
+    const command = "gh pr merge 812 && git switch main";
+    const run = commandFrame("merge", command, { status: "running" });
+    h.service.projectionSeen("s1", run);
+    h.service.projectionSeen("s1", commandFrame("merge", command, { status: "failed", argsPreview: undefined }));
+    h.session("s1", "main");
+    await h.after(2 * MIN);
+    expect(h.summary("s1")).toBeUndefined();
+    h.session("s1", "feature");
+    await h.after(2 * MIN);
+    expect(h.summary("s1")?.state).toBe("open");
+    h.service.projectionSeen("s1", commandFrame("lost", command, { status: "running" }));
+    h.session("s1", "main");
+    await h.after(15 * MIN);
+    expect(h.summary("s1")).toBeUndefined();
+  });
+
   it("does not refresh on user shell input, output text, failed tools or a local merge", async () => {
     await h.linked();
     const before = h.github.graphqlQueries.length;

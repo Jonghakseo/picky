@@ -118,6 +118,21 @@ Record of the steps. They ran after the intermediate release was out and adopted
 - [x] `runbook/release.md`, `runbook/rollback.md` (R2 commands), and `docs/auto-update.md` describe the R2 feed as the only one written; the GitHub `auto-update` feed is described as a fixed bridge.
 - [x] README download links: `README.md` and `README.ko.md` point to `https://picky.day`. `docs/release-readiness-checklist.md` has no GitHub download link left to switch.
 
+## GitHub release cleanup (2026-12-16)
+
+Before going public, the old GitHub release files were removed (user decision: delete the DMG and zip assets, keep the releases, notes, and tags). Backup outside the repo: `~/Documents/picky-release-backup/` (`releases-full.json` with every release, note, and asset download count; `releases-assets.csv`; the old `auto-update` `appcast.xml`; the R2 feed of that day; `delete-log.txt`). Files that existed only on GitHub (about 90 GB: 324 old betas and 20 stables before 0.15.0) were not kept.
+
+- [x] `auto-update` now holds only a bridge `appcast.xml`: one stable and one beta item, both 0.23.23 (3824), whose enclosures point at the `dl.picky.day` zips with the same EdDSA signatures and lengths. The beta zip is pruned from R2 after three more betas; from then on the bridge beta item answers 404 and old beta installs reinstall from `https://picky.day`.
+- [ ] After the repository goes public, check from a signed-out client:
+
+  ```bash
+  curl -sI https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml | head -1   # 302, then 200
+  curl -sL https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml | grep -c '<item>'   # 2
+  curl -sI -L https://github.com/Jonghakseo/picky/releases/download/0.23.23/Picky-0.23.23-stable.3824-c3f8c10c-20261216T060730Z-update.zip | grep HTTP   # ends in 404
+  gh api 'repos/Jonghakseo/picky/releases?per_page=100' --paginate --jq '.[].assets[].name' | sort | uniq -c   # only appcast.xml
+  python3 scripts/check-distribution-health.py
+  ```
+
 ## Formerly deferred decisions (resolved)
 
 - [x] License change (`LICENSE`, first line of `THIRD_PARTY_NOTICES.md`): decided and applied as proprietary on 2026-10-17, drafted without legal review (see "Decisions before going private"). Versions already published under Apache 2.0 stay Apache 2.0. An EULA is not part of this record.
@@ -142,3 +157,4 @@ Record of the steps. They ran after the intermediate release was out and adopted
 - 2026-10-17: Pre-private decisions applied: stable-only UI gate, ruleset deleted, R2 beta pruning, proprietary license, agentd minification.
 - 2026-10-17: Repository switched to private after the audit.
 - 2026-12-16: `scripts/release-local.sh` stopped writing GitHub Releases (release, DMG and zip assets, notes block, `--latest`, `auto-update` appcast); `--notes-file` removed, Slack links the `dl.picky.day` DMG. Old releases and the `auto-update` feed backed up to `~/Documents/picky-release-backup/` (outside the repo).
+- 2026-12-16: GitHub release cleanup: 786 DMG and zip assets deleted from 392 releases (0 failures, see `delete-log.txt` in the backup); 411 releases, notes, and tags kept; `auto-update` holds only the bridge `appcast.xml`. `check-distribution-health.py` passed afterwards.

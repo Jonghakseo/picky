@@ -22,6 +22,7 @@ import { registerMessengerCommands } from "./cli/messenger-cli.js";
 import { registerStatusCommand } from "./cli/status-cli.js";
 import { registerMcpCommands } from "./cli/mcp-cli.js";
 import { registerAlarmCommands } from "./cli/alarm-cli.js";
+import { registerPrAutoManageCommand } from "./cli/pr-auto-manage-cli.js";
 import { sliceUtf16Safe } from "./domain/safe-truncate.js";
 import { normalizePickleRenameTitle } from "./domain/session-rename-policy.js";
 import { taskWorkerCliRefusal } from "./domain/task-worker-cli-policy.js";
@@ -164,6 +165,7 @@ Examples:
   $ picky pickle-archive pickle-abc
   $ picky pickle-unarchive pickle-abc
   $ picky pickle-notify pickle-abc --macos on
+  $ picky pr-auto-manage pickle-abc on --style actAndMerge
   $ picky pickle-steer pickle-abc "production 환경으로 다시"
   $ picky pickle-abort pickle-abc
   $ picky pickle-group-list
@@ -676,6 +678,8 @@ Examples:
 void ptt;
 
 registerAlarmCommands(program, cliDeps);
+
+registerPrAutoManageCommand(program, cliDeps);
 
 registerInboxCommands(program, {
   send: async (command, matchEvent) => sendCommand(await loadCliConnection(), { ...command, ...callerFields }, { matchEvent, timeoutMs: 30_000 }),

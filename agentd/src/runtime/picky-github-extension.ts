@@ -1,6 +1,6 @@
 import { defineTool, type InlineExtension, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { GithubAgentResult, GithubFollowAccess } from "../domain/github-follow.js";
+import { parsePullRequestReference, type GithubAgentResult, type GithubFollowAccess } from "../domain/github-follow.js";
 
 /**
  * The pull request tools of one Pickle (docs/github-connector-plan.md 5.1). One extension belongs to one runtime handle, so the tools
@@ -18,6 +18,7 @@ const FOLLOW_DESCRIPTION = [
   "Give a pull request URL, or owner/name together with the number, or just the number for the repository of your folder.",
   "One pull request belongs to one Pickle. If another Pickle watches it, the result says so: ask the user whether to move it here, and only then call again with move set to true.",
   "It needs the user's GitHub connection; if it is missing, tell the user to connect GitHub in Hub > Integrations.",
+  "Auto-management of a watched pull request is turned on or off with `picky pr-auto-manage --self on|off` (see its --help), only when the user asks.",
 ].join(" ");
 
 const UNFOLLOW_DESCRIPTION = [
@@ -33,23 +34,6 @@ const FollowParams = Type.Object({
 const UnfollowParams = Type.Object({
   pr: Type.String({ description: "A pull request URL, owner/name#812, #812, or 812." }),
 });
-
-export interface PullRequestReference {
-  repo?: string;
-  number: number;
-}
-
-/** Reads what the model passed for a pull request. Rejects text that names no pull request. */
-export function parsePullRequestReference(value: string): PullRequestReference {
-  const text = value.trim();
-  const url = /^https?:\/\/github\.com\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/pull\/(\d+)(?:[/?#].*)?$/i.exec(text);
-  if (url) return { repo: url[1] as string, number: Number(url[2]) };
-  const short = /^([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#(\d+)$/.exec(text);
-  if (short) return { repo: short[1] as string, number: Number(short[2]) };
-  const bare = /^#?(\d+)$/.exec(text);
-  if (bare) return { number: Number(bare[1]) };
-  throw new Error("Give a pull request URL, owner/name#number, or a number.");
-}
 
 export function createPickyGithubExtension(access: GithubFollowAccess, sessionId: string): InlineExtension {
   return {

@@ -1,6 +1,12 @@
 import type { StoredActivity, FollowedPrRecord } from "./follow-store.js";
-import type { GithubActivity, GithubPullRequestSummary } from "./protocol.js";
-import type { PullRequestStatus } from "./pr-types.js";
+import type { GithubActivity, GithubFollowedPullRequest, GithubFollowedPullRequestsEvent, GithubPullRequestDetailEvent, GithubPullRequestSummary } from "./protocol.js";
+import { DETAIL_THREAD_LIMIT } from "./pr-status-query.js";
+import type { PullRequestDetail, PullRequestStatus } from "./pr-types.js";
+
+/** What the popover's detail request answers, without the envelope. */
+export type DetailReply = Omit<GithubPullRequestDetailEvent, "id" | "protocolVersion" | "timestamp" | "type" | "commandId">;
+/** What `githubFollowedPullRequests` answers, without the envelope. */
+export type FollowedReply = Omit<GithubFollowedPullRequestsEvent, "id" | "protocolVersion" | "timestamp" | "type" | "commandId">;
 
 /** The response style a hand-off of the PR uses, already resolved (a deleted or never chosen style is the default). */
 export interface SummaryStyle {
@@ -45,6 +51,42 @@ export function buildSummary(record: FollowedPrRecord, style: SummaryStyle, stat
     activity: watching && !unreadable && record.activity ? activityOf(record.activity) : null,
     checkedAt: new Date(checkedAtMs).toISOString(),
     ...(unreadable ? { unreadable: true } : {}),
+  };
+}
+
+/**
+ * A followed PR as `picky pr-auto-manage` shows it: the auto-management settings, and the title and address the last read kept
+ * (the record keeps them, so this needs no read and holds after a restart).
+ */
+export function buildFollowedPullRequest(record: FollowedPrRecord, style: SummaryStyle): GithubFollowedPullRequest {
+  return {
+    repo: record.repo,
+    number: record.number,
+    url: record.lastUrl ?? `https://github.com/${record.repo}/pull/${record.number}`,
+    ...(record.lastTitle ? { title: record.lastTitle } : {}),
+    state: record.state,
+    autoManage: record.autoManage,
+    autoManagePaused: record.autoManagePaused,
+    responseStyleId: style.id,
+    responseStyleName: style.name,
+    ...(record.note === undefined ? {} : { note: record.note }),
+  };
+}
+
+/** The answer to an opened popover: at most `DETAIL_THREAD_LIMIT` threads, and the CI jobs that fail or run. */
+export function detailReply(sessionId: string, detail: PullRequestDetail, nowMs: number): DetailReply {
+  const listed = detail.threads.slice(0, DETAIL_THREAD_LIMIT);
+  return {
+    sessionId,
+    repo: detail.repo,
+    number: detail.number,
+    threads: listed,
+    unresolvedTotal: detail.unresolvedTotal,
+    threadsTotal: detail.threadsTotal,
+    moreThreads: Math.max(detail.unresolvedTotal - listed.length, 0),
+    ciJobs: detail.ciJobs.flatMap((job) => (job.state === "passed" ? [] : [{ name: job.name, state: job.state, ...(job.url ? { url: job.url } : {}) }])),
+    passedCount: detail.passedCount,
+    checkedAt: new Date(nowMs).toISOString(),
   };
 }
 

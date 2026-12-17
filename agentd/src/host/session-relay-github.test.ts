@@ -146,6 +146,10 @@ describe("the followed pull request commands", () => {
         calls.push(["preview", input]);
         return { text: "T", context: "C", instruction: "I", example: true };
       },
+      followedBy: (sessionId: string) => {
+        calls.push(["followedBy", sessionId]);
+        return { sessionId, watching: true, pullRequests: [] };
+      },
       setAutoManage: (...args: unknown[]) => void calls.push(["setAutoManage", ...args]),
       unlink: (...args: unknown[]) => void calls.push(["unlink", ...args]),
       relink: (...args: unknown[]) => guard("relink", args, undefined),
@@ -232,6 +236,22 @@ describe("the followed pull request commands", () => {
     await expect.poll(() => app.client.framesOfType("error").length).toBe(4);
     expect(app.client.framesOfType("error")).toMatchObject([{ commandId: "e1", code: "githubInvalid" }, { commandId: "e2", code: "githubInvalid" }, { commandId: "e3", code: "githubInvalid" }, { commandId: "e4", code: "githubInvalid" }]);
     expect(calls).toEqual([]);
+  });
+
+  it("answer the followed pull requests of a session to the asker alone, before the ack, for a client that never registered", async () => {
+    const { follow, calls } = fakeFollow();
+    const endpoint = endpointWith(service, follow);
+    const cli = connect(endpoint);
+    const app = connect(endpoint);
+    app.send(register("r1", ["github"]));
+    await network.quiesce();
+    cli.send(command("f1", "githubFollowedPullRequests", { sessionId: "s1" }));
+    await expect.poll(() => cli.client.framesOfType("ack").length).toBe(1);
+    expect(cli.client.frames.map((frame) => frame.type).filter((type) => type === "githubFollowedPullRequests" || type === "ack")).toEqual(["githubFollowedPullRequests", "ack"]);
+    expect(cli.client.framesOfType("githubFollowedPullRequests")[0]).toMatchObject({ commandId: "f1", sessionId: "s1", watching: true, pullRequests: [] });
+    expect(app.client.framesOfType("githubFollowedPullRequests")).toEqual([]);
+    expect(calls).toEqual([["followedBy", "s1"]]);
+    expect(primary.current.frames.filter((frame) => frame.type === "githubFollowedPullRequests")).toEqual([]);
   });
 
   it("answer an opened popover with the detail for the asker alone, and a closed one with nothing", async () => {

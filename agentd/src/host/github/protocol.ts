@@ -135,6 +135,11 @@ export const GithubCommandSchema = z.discriminatedUnion("type", [
     styleId: z.string().min(1).max(100).optional(),
     note: z.string().max(GITHUB_NOTE_MAX).optional(),
   }),
+  /**
+   * What one session follows and how auto-management is set on each, for a client that does not register `github` (`picky
+   * pr-auto-manage`). Answers with `githubFollowedPullRequests` to the asker, from what the Host keeps: nothing is read from GitHub.
+   */
+  CommandBaseSchema.extend({ type: z.literal("githubFollowedPullRequests"), sessionId: z.string().min(1) }),
   /** "PR과의 연결 끊기": the PR leaves the session's chip, dot, and auto-management, and auto linking skips it. */
   CommandBaseSchema.extend({ type: z.literal("githubUnlink"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema }),
   /** "다시 연결". */
@@ -509,8 +514,38 @@ export const GithubResponsePreviewEventSchema = EventBaseSchema.extend({
 });
 export type GithubResponsePreviewEvent = z.infer<typeof GithubResponsePreviewEventSchema>;
 
+/** One pull request a session follows, as `githubFollowedPullRequests` lists it: the auto-management settings and what names the PR. */
+export const GithubFollowedPullRequestSchema = z.object({
+  repo: z.string(),
+  number: z.number().int().positive(),
+  url: z.string().url(),
+  /** The title last read from GitHub; absent before the first read. */
+  title: z.string().optional(),
+  state: z.enum(["open", "closed", "merged"]),
+  autoManage: z.boolean(),
+  /** The safety net stopped auto-management; `githubSetAutoManage` with `on: true` ends it. */
+  autoManagePaused: z.boolean(),
+  /** As in the summary: the chosen style, or the default when it chose none or the chosen one was deleted. */
+  responseStyleId: z.string(),
+  responseStyleName: z.string(),
+  note: z.string().optional(),
+});
+export type GithubFollowedPullRequest = z.infer<typeof GithubFollowedPullRequestSchema>;
+
+/** The answer to `githubFollowedPullRequests`. `watching` is the card's switch: off, nothing is handed to a Pickle. */
+export const GithubFollowedPullRequestsEventSchema = EventBaseSchema.extend({
+  type: z.literal("githubFollowedPullRequests"),
+  commandId: z.string(),
+  sessionId: z.string(),
+  watching: z.boolean(),
+  /** Oldest followed first. Empty when the session follows none. */
+  pullRequests: z.array(GithubFollowedPullRequestSchema),
+});
+export type GithubFollowedPullRequestsEvent = z.infer<typeof GithubFollowedPullRequestsEventSchema>;
+
 /** Every event the Host sends for the connector, by `type`. */
 export const GithubEventSchema = z.discriminatedUnion("type", [
+  GithubFollowedPullRequestsEventSchema,
   GithubResponseStylesUpdatedEventSchema,
   GithubResponsePreviewEventSchema,
   GithubConnectorUpdatedEventSchema,

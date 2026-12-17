@@ -35,3 +35,20 @@ export interface GithubFollowAccess {
   follow(sessionId: string, input: { repo?: string; number: number; move?: boolean }): Promise<GithubAgentResult>;
   unfollow(sessionId: string, input: { repo?: string; number: number }): Promise<GithubAgentResult>;
 }
+
+export interface PullRequestReference {
+  repo?: string;
+  number: number;
+}
+
+/** Reads a pull request the model or a `picky` command line named. Rejects text that names no pull request. */
+export function parsePullRequestReference(value: string): PullRequestReference {
+  const text = value.trim();
+  const url = /^https?:\/\/github\.com\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/pull\/(\d+)(?:[/?#].*)?$/i.exec(text);
+  if (url) return { repo: url[1] as string, number: Number(url[2]) };
+  const short = /^([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#(\d+)$/.exec(text);
+  if (short) return { repo: short[1] as string, number: Number(short[2]) };
+  const bare = /^#?(\d+)$/.exec(text);
+  if (bare) return { number: Number(bare[1]) };
+  throw new Error("Give a pull request URL, owner/name#number, or a number.");
+}

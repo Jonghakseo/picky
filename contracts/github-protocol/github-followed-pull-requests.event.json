@@ -1,0 +1,33 @@
+{
+  "id": "github-event-041",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-16T13:30:00.000Z",
+  "type": "githubFollowedPullRequests",
+  "commandId": "cli-followed-001",
+  "sessionId": "pickle-3f9a",
+  "watching": true,
+  "pullRequests": [
+    {
+      "repo": "orbitlab/picky",
+      "number": 812,
+      "url": "https://github.com/orbitlab/picky/pull/812",
+      "title": "Watch pull requests from the Host",
+      "state": "open",
+      "autoManage": true,
+      "autoManagePaused": false,
+      "responseStyleId": "actAndMerge",
+      "responseStyleName": "Act and merge",
+      "note": "e2e 테스트까지 돌려줘"
+    },
+    {
+      "repo": "orbitlab/docs",
+      "number": 77,
+      "url": "https://github.com/orbitlab/docs/pull/77",
+      "state": "merged",
+      "autoManage": false,
+      "autoManagePaused": false,
+      "responseStyleId": "ask",
+      "responseStyleName": "Ask first"
+    }
+  ]
+}

@@ -25,13 +25,12 @@ import {
 } from "./pr-activity-policy.js";
 import { branchDeletionPlan, checkAction, ghArguments, ghFailureMessage, isBranchAlreadyGone, PrActionRefusal, readAction, systemNote, type PrActionRequest, type SystemNote } from "./pr-actions.js";
 import { buildHandOffContext, buildHandOffReference, joinHandOff, type HandOffInput, type HandOffTrigger } from "./pr-handoff-message.js";
-import { buildStatusQuery, DETAIL_QUERY, DETAIL_THREAD_LIMIT, MAX_BATCH, parseDetail, parseStatusBatch, splitRepo } from "./pr-status-query.js";
-import { buildSummary, buildUnreadableSummary } from "./pr-summary.js";
-import { prKey, type PrRef, type PrState, type PullRequestDetail, type PullRequestStatus } from "./pr-types.js";
+import { buildStatusQuery, DETAIL_QUERY, MAX_BATCH, parseDetail, parseStatusBatch, splitRepo } from "./pr-status-query.js";
+import { buildFollowedPullRequest, buildSummary, buildUnreadableSummary, detailReply, type DetailReply, type FollowedReply } from "./pr-summary.js";
+import { prKey, type PrRef, type PrState, type PullRequestStatus } from "./pr-types.js";
 import type {
   GithubActionResultEvent,
   GithubConnectorSnapshot,
-  GithubPullRequestDetailEvent,
   GithubPullRequestsUpdatedEvent,
   GithubResponsePreviewEvent,
   GithubResponseStylesUpdatedEvent,
@@ -148,8 +147,7 @@ const EXAMPLE_HAND_OFF: HandOffInput = {
   trigger: "user",
 };
 
-/** What the popover's detail request answers, without the envelope. */
-export type DetailReply = Omit<GithubPullRequestDetailEvent, "id" | "protocolVersion" | "timestamp" | "type" | "commandId">;
+export type { DetailReply };
 export type ActionReply = Omit<GithubActionResultEvent, "id" | "protocolVersion" | "timestamp" | "type" | "commandId">;
 
 /** What a Pickle's `pr_follow` gets back. */
@@ -1312,6 +1310,13 @@ export class GithubFollowService {
     return { repo: record.repo, number: record.number };
   }
 
+  /** `githubFollowedPullRequests` (`picky pr-auto-manage`): the session's PRs and their auto-management, from the records alone. */
+  followedBy(sessionId: string): FollowedReply {
+    const styles = this.styleList();
+    const pullRequests = this.deps.store.listFollowed().filter((record) => record.sessionId === sessionId).sort((a, b) => a.followedAtMs - b.followedAtMs);
+    return { sessionId, watching: this.watching(), pullRequests: pullRequests.map((record) => buildFollowedPullRequest(record, styleOrDefault(styles, record.responseStyleId))) };
+  }
+
   private async follow(sessionId: string, ref: PrRef, move: boolean): Promise<FollowedPullRequest> {
     await this.ensureConnected();
     if (!splitRepo(ref.repo)) throw new GithubConnectorError("githubInvalid", "The repository must be owner/name.");
@@ -1454,22 +1459,6 @@ export class GithubFollowService {
   private log(event: string, fields?: Record<string, LogField>): void {
     this.deps.log?.(event, fields);
   }
-}
-
-function detailReply(sessionId: string, detail: PullRequestDetail, nowMs: number): DetailReply {
-  const listed = detail.threads.slice(0, DETAIL_THREAD_LIMIT);
-  return {
-    sessionId,
-    repo: detail.repo,
-    number: detail.number,
-    threads: listed,
-    unresolvedTotal: detail.unresolvedTotal,
-    threadsTotal: detail.threadsTotal,
-    moreThreads: Math.max(detail.unresolvedTotal - listed.length, 0),
-    ciJobs: detail.ciJobs.flatMap((job) => (job.state === "passed" ? [] : [{ name: job.name, state: job.state, ...(job.url ? { url: job.url } : {}) }])),
-    passedCount: detail.passedCount,
-    checkedAt: new Date(nowMs).toISOString(),
-  };
 }
 
 /** What an automatic hand-off is recorded as: "asking" and "acting" only for a built-in style as it was written, and a neutral mark for anything else. */

@@ -1060,8 +1060,27 @@ describe("auto-management", () => {
     }
     expect(h.handOffs).toHaveLength(30);
     expect(h.summary("s1")).toMatchObject({ autoManagePaused: true, autoManage: true });
+    expect(h.service.followedBy("s1").pullRequests).toMatchObject([{ autoManage: true, autoManagePaused: true }]);
     h.service.setAutoManage("s1", REF, true);
     expect(h.summary("s1")).toMatchObject({ autoManagePaused: false });
+  });
+
+  it("tells a client that never registered what a session follows and how auto-management is set, from the records alone", async () => {
+    await h.linked();
+    h.github.add(fakePr({ repo: "orbitlab/docs", number: 77 }));
+    await h.service.followFromAgent("s1", { repo: "orbitlab/docs", number: 77 });
+    h.service.setAutoManage("s1", REF, true, { styleId: "actAndMerge", note: "Run e2e" });
+    const reads = h.github.graphqlQueries.length;
+    expect(h.service.followedBy("s1")).toEqual({
+      sessionId: "s1",
+      watching: true,
+      pullRequests: [
+        { repo: REPO, number: 812, url: `https://github.com/${REPO}/pull/812`, title: "PR 812", state: "open", autoManage: true, autoManagePaused: false, responseStyleId: "actAndMerge", responseStyleName: "Act and merge", note: "Run e2e" },
+        { repo: "orbitlab/docs", number: 77, url: "https://github.com/orbitlab/docs/pull/77", title: "PR 77", state: "open", autoManage: false, autoManagePaused: false, responseStyleId: "ask", responseStyleName: "Ask first" },
+      ],
+    });
+    expect(h.github.graphqlQueries.length).toBe(reads);
+    expect(h.service.followedBy("s2")).toEqual({ sessionId: "s2", watching: true, pullRequests: [] });
   });
 
   it("does nothing by itself while the card's switch is off or once the PR is merged", async () => {

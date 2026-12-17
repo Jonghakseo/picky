@@ -5,12 +5,8 @@
  * The gateway runs with its real daemon pool against a socket that answers as the Host does (registration snapshots,
  * then the completion, then the ack; `getSessionProjectionSnapshot` answered with a snapshot).
  */
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { WebSocketServer } from "ws";
-import type { PickyAgentSession, PickySessionMessage, PickySessionProjectionMutation } from "../protocol.js";
+import type { PickyAgentSession, PickySessionMessage } from "../protocol.js";
 import type { RemoteServerMessage } from "../remote/protocol.js";
 import {
   applySessionProjectionSnapshot,
@@ -18,73 +14,9 @@ import {
   materializeSessionProjection,
   type SessionProjectionState,
 } from "../domain/session-projection-reducer.js";
-import { parseGatewayConfig } from "./config.js";
-import { GatewayCore, type ClientHandle } from "./core.js";
-
-interface FakeHost {
-  url: string;
-  epoch: string;
-  revision: number;
-  sessions: Map<string, { projection: PickyAgentSession; omittedFields: string[] }>;
-  snapshotRequests: string[];
-  /** A transaction for `sessionId` that continues the Host's revision. */
-  commit: (sessionId: string, mutations: PickySessionProjectionMutation[]) => void;
-  dropClients: () => void;
-  close: () => Promise<void>;
-}
-
-async function startFakeHost(): Promise<FakeHost> {
-  const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
-  await new Promise<void>((done) => server.once("listening", done));
-  const address = server.address();
-  const host: FakeHost = {
-    url: `ws://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`,
-    epoch: "host-1",
-    revision: 1,
-    sessions: new Map(),
-    snapshotRequests: [],
-    commit: (sessionId, mutations) => {
-      const frame = { type: "sessionProjectionTransaction", sessionId, epoch: host.epoch, baseRevision: host.revision, revision: host.revision + 1, mutations };
-      host.revision += 1;
-      for (const socket of server.clients) socket.send(JSON.stringify(frame));
-    },
-    dropClients: () => {
-      for (const socket of server.clients) socket.close(1012);
-    },
-    close: () => new Promise<void>((done) => {
-      for (const socket of server.clients) socket.terminate();
-      server.close(() => done());
-    }),
-  };
-  const snapshot = (sessionId: string, requestId?: string) => {
-    const held = host.sessions.get(sessionId);
-    return JSON.stringify({
-      type: "sessionProjectionSnapshot",
-      ...(requestId ? { requestId } : {}),
-      sessionId,
-      epoch: host.epoch,
-      revision: host.revision,
-      complete: held?.omittedFields.length === 0,
-      omittedFields: held?.omittedFields ?? [],
-      projection: held?.projection,
-    });
-  };
-  server.on("connection", (socket) => {
-    socket.send(JSON.stringify({ type: "hello" }));
-    socket.on("message", (data) => {
-      const command = JSON.parse(data.toString()) as { id: string; type: string; sessionId?: string; requestId?: string };
-      if (command.type === "registerAppCapabilities") {
-        for (const sessionId of host.sessions.keys()) socket.send(snapshot(sessionId));
-        socket.send(JSON.stringify({ type: "sessionProjectionBootstrapComplete", epoch: host.epoch, bootstrapId: command.id, sessionIds: [...host.sessions.keys()] }));
-      } else if (command.type === "getSessionProjectionSnapshot" && command.sessionId) {
-        host.snapshotRequests.push(command.sessionId);
-        socket.send(snapshot(command.sessionId, command.requestId));
-      }
-      socket.send(JSON.stringify({ type: "ack", commandId: command.id }));
-    });
-  });
-  return host;
-}
+import { knownOf, mergeKept } from "../remote/room-digest.js";
+import type { ClientHandle, GatewayCore } from "./core.js";
+import { connectedGateway, waitUntil as until, type FakeSessionHost } from "./__tests__/fake-session-host.js";
 
 function message(id: string, text: string): PickySessionMessage {
   return { id, kind: "agent_text", text, createdAt: "2026-12-17T10:00:00.000Z" } as PickySessionMessage;
@@ -110,18 +42,29 @@ function pickle(id: string): PickyAgentSession {
 interface Phone extends ClientHandle {
   received: RemoteServerMessage[];
   rooms: Map<string, { epoch: string; revision: number; base?: string; state: SessionProjectionState }>;
+  /** Snapshots it could not use because they assumed what it does not hold: the PWA asks for `room.resync` then. */
+  refused: string[];
 }
 
 function phone(): Phone {
   const received: RemoteServerMessage[] = [];
   const rooms: Phone["rooms"] = new Map();
+  const refused: string[] = [];
   const fold = (incoming: RemoteServerMessage) => {
     if (incoming.type === "session.snapshot") {
+      const held = rooms.get(incoming.sessionId);
+      const projection = incoming.kept
+        ? mergeKept(held ? materializeSessionProjection(held.state) : undefined, incoming.projection, incoming.kept)
+        : incoming.projection;
+      if (!projection) {
+        refused.push(incoming.sessionId);
+        return;
+      }
       rooms.set(incoming.sessionId, {
         epoch: incoming.epoch,
         revision: incoming.revision,
         ...(incoming.base ? { base: incoming.base } : {}),
-        state: applySessionProjectionSnapshot(undefined, { sessionId: incoming.sessionId, revision: incoming.revision, omittedFields: incoming.omittedFields, projection: incoming.projection }),
+        state: applySessionProjectionSnapshot(undefined, { sessionId: incoming.sessionId, revision: incoming.revision, omittedFields: incoming.omittedFields, projection }),
       });
     } else if (incoming.type === "session.transaction" || incoming.type === "session.resumed") {
       const room = rooms.get(incoming.sessionId);
@@ -135,8 +78,10 @@ function phone(): Phone {
     deviceId: "device-1",
     visible: true,
     openRooms: new Set(),
+    appliesKept: true,
     received,
     rooms,
+    refused,
     send: (incoming) => {
       received.push(incoming);
       fold(incoming);
@@ -155,34 +100,21 @@ function have(target: Phone, sessionId: string) {
   return { epoch: room.epoch, revision: room.revision, base: room.base! };
 }
 
-async function until(condition: () => boolean, label: string): Promise<void> {
-  const deadline = Date.now() + 3_000;
-  while (!condition()) {
-    if (Date.now() > deadline) throw new Error(label);
-    await new Promise((done) => setTimeout(done, 10));
-  }
+function known(target: Phone, sessionId: string) {
+  return knownOf(shown(target, sessionId)!);
+}
+
+/** The room as the gateway would send it whole right now, for comparing with what a phone ended with. */
+function macRoom(core: GatewayCore, sessionId: string): PickyAgentSession | undefined {
+  const probe = phone();
+  core.sendSessionSnapshot(probe, sessionId);
+  return shown(probe, sessionId);
 }
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
-
-async function gatewayWith(sessions: Array<{ projection: PickyAgentSession; omittedFields?: string[] }>): Promise<{ core: GatewayCore; host: FakeHost }> {
-  const host = await startFakeHost();
-  for (const entry of sessions) host.sessions.set(entry.projection.id, { projection: entry.projection, omittedFields: entry.omittedFields ?? [] });
-  const supportDir = await mkdtemp(join(tmpdir(), "picky-room-resume-"));
-  const core = new GatewayCore({
-    config: parseGatewayConfig({ env: { PICKY_GATEWAY_HUB_TOKEN: "hub-token", PICKY_APP_SUPPORT_DIR: supportDir }, entryDir: join(supportDir, "dist", "gateway") }),
-  });
-  cleanups.push(async () => {
-    core.stop();
-    await host.close();
-    await rm(supportDir, { recursive: true, force: true });
-  });
-  core.daemons.setHost({ token: "t", url: host.url });
-  return { core, host };
-}
 
 describe("a phone opening a room it already holds", () => {
   it("gets only what it missed, in one message, and ends where a phone that stayed ends", async () => {
@@ -221,7 +153,7 @@ describe("a phone opening a room it already holds", () => {
     expect(shown(returning, "p1")).toEqual(shown(stayed, "p1"));
   });
 
-  it("is told it is current, with nothing to apply, when nothing changed", async () => {
+  it("is told it is current, with only the room's tool calls, when nothing changed", async () => {
     const { core } = await connected([{ projection: pickle("p1") }]);
     const returning = phone();
     core.addClient(returning);
@@ -229,7 +161,26 @@ describe("a phone opening a room it already holds", () => {
     returning.openRooms.delete("p1");
 
     await core.openRoom(returning, "p1", false, have(returning, "p1"));
-    expect(returning.received.at(-1)).toMatchObject({ type: "session.resumed", sessionId: "p1", mutations: [] });
+    expect(returning.received.at(-1)).toMatchObject({ type: "session.resumed", sessionId: "p1", mutations: [{ type: "toolsSet", tools: [] }] });
+  });
+
+  it("gets back the tool previews a copy kept on the device leaves out", async () => {
+    const { core, host } = await connected([{ projection: pickle("p1") }]);
+    const returning = phone();
+    core.addClient(returning);
+    await core.openRoom(returning, "p1");
+    host.commit("p1", [{ type: "toolUpsert", tool: { toolCallId: "t1", name: "bash", status: "running", startedAt: "2026-12-17T10:00:01.000Z", argsPreview: "npm test" } as never }]);
+    await until(() => returning.rooms.get("p1")?.revision === host.revision, "the tool call never arrived");
+    returning.openRooms.delete("p1");
+    // What the device keeps: the call's name and status, not what it ran.
+    const room = returning.rooms.get("p1")!;
+    const stripped = { ...materializeSessionProjection(room.state)!, tools: [{ toolCallId: "t1", name: "bash", status: "running" } as never] };
+    returning.rooms.set("p1", { ...room, state: applySessionProjectionSnapshot(undefined, { sessionId: "p1", revision: room.revision, omittedFields: ["logs"], projection: stripped }) });
+
+    await core.openRoom(returning, "p1", false, have(returning, "p1"));
+    expect(returning.received.at(-1)?.type).toBe("session.resumed");
+    expect(shown(returning, "p1")?.tools).toEqual(macRoom(core, "p1")?.tools);
+    expect(JSON.stringify(shown(returning, "p1")?.tools)).toContain("npm test");
   });
 
   it("gets a snapshot when what it holds started before the gateway's newest snapshot", async () => {
@@ -277,10 +228,141 @@ describe("a room whose snapshot is cut to fit a frame", () => {
     expect(host.snapshotRequests).toEqual(["big"]);
     expect(viewer.received.filter((entry) => entry.type === "session.snapshot")).toHaveLength(3);
   });
+
+  it("is not asked for again when its daemon restarts and cuts it the same way, but is when the cut changes", async () => {
+    const { core, host } = await connected([{ projection: pickle("big"), omittedFields: ["tools", "subagentRuns"] }]);
+    const viewer = phone();
+    core.addClient(viewer);
+    const reopenAfterRestart = async (epoch: string, omittedFields: string[]) => {
+      host.epoch = epoch;
+      host.sessions.set("big", { projection: pickle("big"), omittedFields });
+      host.dropClients();
+      await until(() => core.daemons.entry("big")?.epoch === epoch, "the new epoch never arrived");
+      viewer.openRooms.delete("big");
+      await core.openRoom(viewer, "big");
+    };
+    await core.openRoom(viewer, "big");
+    expect(host.snapshotRequests).toEqual(["big"]);
+
+    await reopenAfterRestart("host-2", ["subagentRuns", "tools"]);
+    expect(host.snapshotRequests).toEqual(["big"]);
+
+    await reopenAfterRestart("host-3", ["tools"]);
+    expect(host.snapshotRequests).toEqual(["big", "big"]);
+    expect(shown(viewer, "big")).toEqual(macRoom(core, "big"));
+  });
 });
 
-async function connected(sessions: Array<{ projection: PickyAgentSession; omittedFields?: string[] }>): Promise<{ core: GatewayCore; host: FakeHost }> {
-  const { core, host } = await gatewayWith(sessions);
-  await until(() => sessions.every((entry) => core.daemons.entry(entry.projection.id) !== undefined), "the gateway never saw the sessions");
-  return { core, host };
+async function connected(sessions: Array<{ projection: PickyAgentSession; omittedFields?: string[] }>): Promise<{ core: GatewayCore; host: FakeSessionHost }> {
+  const gateway = await connectedGateway(sessions);
+  cleanups.push(gateway.stop);
+  return gateway;
 }
+
+function longPickle(id: string, count: number): PickyAgentSession {
+  return { ...pickle(id), messages: Array.from({ length: count }, (_, index) => message(`${id}-m${index}`, `reply ${index}`)) } as PickyAgentSession;
+}
+
+describe("a phone that holds a room the gateway can no longer resume", () => {
+  it("gets only the messages after what it holds once the Pickle's daemon restarted", async () => {
+    const before = longPickle("p1", 100);
+    const { core, host } = await connected([{ projection: before }]);
+    const returning = phone();
+    core.addClient(returning);
+    await core.openRoom(returning, "p1");
+    returning.openRooms.delete("p1");
+    const held = have(returning, "p1");
+    const holds = known(returning, "p1");
+
+    // The daemon slept and came back with a new epoch and one more reply.
+    host.epoch = "host-2";
+    host.sessions.set("p1", { projection: { ...before, messages: [...before.messages!, message("p1-new", "after the restart")] }, omittedFields: [] });
+    host.dropClients();
+    await until(() => core.daemons.entry("p1")?.epoch === "host-2", "the new epoch never arrived");
+
+    await core.openRoom(returning, "p1", false, held, holds);
+    const answer = returning.received.at(-1);
+    expect(answer).toMatchObject({ type: "session.snapshot", epoch: "host-2", kept: { messages: { count: 100 } } });
+    expect(answer?.type === "session.snapshot" ? answer.projection.messages?.map((entry) => entry.id) : undefined).toEqual(["p1-new"]);
+    expect(shown(returning, "p1")).toEqual(macRoom(core, "p1"));
+    expect(returning.refused).toEqual([]);
+  });
+
+  it("gets the replacement against what it holds when it had the room open", async () => {
+    const before = longPickle("p1", 70);
+    const { core, host } = await connected([{ projection: before }]);
+    const watching = phone();
+    core.addClient(watching);
+    await core.openRoom(watching, "p1");
+    host.commit("p1", [{ type: "messageAppend", message: message("p1-live", "while watching") }]);
+    await until(() => watching.rooms.get("p1")?.revision === host.revision, "the live frame never arrived");
+
+    host.epoch = "host-2";
+    const after = { ...before, messages: [...before.messages!, message("p1-live", "while watching"), message("p1-next", "after the restart")] };
+    host.sessions.set("p1", { projection: after, omittedFields: [] });
+    const sentBefore = watching.received.length;
+    host.dropClients();
+    await until(() => watching.rooms.get("p1")?.epoch === "host-2", "the phone never got the new epoch");
+
+    const pushed = watching.received.slice(sentBefore).filter((entry) => entry.type === "session.snapshot");
+    expect(pushed).toHaveLength(1);
+    // Everything it held matched, the last partial block included: only the new reply travels.
+    expect(pushed[0]).toMatchObject({ kept: { messages: { count: 71 } } });
+    expect(pushed[0]?.type === "session.snapshot" ? pushed[0].projection.messages?.map((entry) => entry.id) : []).toEqual(["p1-next"]);
+    expect(shown(watching, "p1")).toEqual(macRoom(core, "p1"));
+    expect(watching.refused).toEqual([]);
+  });
+
+  it("gets the whole room when it had the room open but is a page that does not apply kept", async () => {
+    const before = longPickle("p1", 70);
+    const { core, host } = await connected([{ projection: before }]);
+    const older = { ...phone(), appliesKept: false };
+    core.addClient(older);
+    await core.openRoom(older, "p1");
+    host.epoch = "host-2";
+    host.sessions.set("p1", { projection: { ...before, messages: [...before.messages!, message("p1-next", "after the restart")] }, omittedFields: [] });
+    const sentBefore = older.received.length;
+    host.dropClients();
+    await until(() => older.rooms.get("p1")?.epoch === "host-2", "the older page never got the new epoch");
+    const pushed = older.received.slice(sentBefore).filter((entry) => entry.type === "session.snapshot");
+    expect(pushed).toHaveLength(1);
+    expect(pushed[0]?.type === "session.snapshot" ? pushed[0].kept : "none").toBeUndefined();
+    expect(shown(older, "p1")).toEqual(macRoom(core, "p1"));
+  });
+
+  it("gets a whole snapshot when it lost track, whatever it says it holds", async () => {
+    const { core } = await connected([{ projection: longPickle("p1", 40) }]);
+    const lost = phone();
+    core.addClient(lost);
+    await core.openRoom(lost, "p1");
+
+    await core.openRoom(lost, "p1", true, undefined, known(lost, "p1"));
+    const answer = lost.received.at(-1);
+    expect(answer?.type).toBe("session.snapshot");
+    expect(answer?.type === "session.snapshot" ? answer.kept : "none").toBeUndefined();
+  });
+
+  it("gets its answer to the refresh of a room cut to fit a frame against what it holds, once", async () => {
+    const before = longPickle("big", 90);
+    const { core, host } = await connected([{ projection: before }]);
+    const returning = phone();
+    core.addClient(returning);
+    await core.openRoom(returning, "big");
+    returning.openRooms.delete("big");
+    const holds = known(returning, "big");
+
+    // The daemon came back with the room grown past one frame: its snapshot is cut, so the gateway asks for it first.
+    host.epoch = "host-2";
+    host.sessions.set("big", { projection: { ...before, messages: [...before.messages!, message("big-new", "new")] }, omittedFields: ["subagentRuns"] });
+    host.dropClients();
+    await until(() => core.daemons.entry("big")?.epoch === "host-2", "the new epoch never arrived");
+    const sentBefore = returning.received.length;
+
+    await core.openRoom(returning, "big", false, undefined, holds);
+    expect(host.snapshotRequests).toEqual(["big"]);
+    const answers = returning.received.slice(sentBefore).filter((entry) => entry.type === "session.snapshot");
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatchObject({ kept: { messages: { count: 90 } } });
+    expect(shown(returning, "big")).toEqual(macRoom(core, "big"));
+  });
+});

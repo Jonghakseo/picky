@@ -25,6 +25,7 @@ import { PickyReplyReferenceSchema, type PickyReplyReference } from "../protocol
 import type { MainDelegationDecision, MainTaskStatus } from "../features/main-tasks/schema.js";
 
 import { REMOTE_INBOX_LIMITS, REMOTE_LIMITS } from "./constants.js";
+import { KEPT_FIELDS, MAX_KNOWN_BLOCKS, MESSAGE_BLOCK, type KeptField, type RoomKept } from "./room-digest.js";
 
 export { MAIN_ROOM_ID, REMOTE_INBOX_LIMITS, REMOTE_LIMITS, REMOTE_PROTOCOL_VERSION } from "./constants.js";
 
@@ -388,6 +389,13 @@ export interface RemoteSessionSnapshotMessage {
    * gateway still holds what came after. Absent from an older gateway.
    */
   base?: string;
+  /**
+   * What this snapshot left out because the phone holds it as it is (`room-digest.ts`): `projection.messages` are the
+   * messages after the first `kept.messages.count`, and the `kept.fields` collections are missing from `projection`.
+   * The phone checks the digests against what it holds and asks for `room.resync` when they differ. Sent for a
+   * `room.open` with `known`, and to phones that had the room open when the gateway replaced it (they hold what it held).
+   */
+  kept?: RoomKept;
 }
 
 /**
@@ -476,6 +484,12 @@ export type RemoteServerMessage =
 /* ------------------------------------------------------------------ */
 
 const IdSchema = z.string().min(1).max(200);
+const DigestSchema = z.string().min(1).max(16);
+const RoomKnownSchema = z.object({
+  count: z.number().int().nonnegative().max(MAX_KNOWN_BLOCKS * MESSAGE_BLOCK),
+  blocks: z.array(DigestSchema).max(MAX_KNOWN_BLOCKS),
+  fields: z.object(Object.fromEntries(KEPT_FIELDS.map((field) => [field, DigestSchema.optional()])) as Record<KeptField, z.ZodOptional<typeof DigestSchema>>),
+});
 const TextSchema = z.string().min(1).max(REMOTE_LIMITS.textChars);
 /**
  * Text of a message that may carry uploads. A message of images only has no text of its own (the Mac sends the attachment paths
@@ -642,6 +656,11 @@ export const RemoteClientMessageSchema = z.discriminatedUnion("type", [
     visible: z.boolean(),
     /** The phone applies `rooms.update`; without it every room list change is a full `rooms`. */
     roomUpdates: z.boolean().optional(),
+    /**
+     * The phone applies `session.snapshot.kept`, so a room it has open can be replaced with a snapshot of what changed
+     * (`gateway/room-subscriptions.ts`); without it such a phone gets the whole room.
+     */
+    kept: z.boolean().optional(),
   }),
   z.object({ type: z.literal("visibility"), visible: z.boolean() }),
   /**
@@ -654,6 +673,8 @@ export const RemoteClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("room.open"),
     roomId: IdSchema,
     have: z.object({ epoch: IdSchema, revision: z.number().int().nonnegative(), base: IdSchema }).optional().catch(undefined),
+    /** Digests of what the phone holds (`room-digest.ts`), for a snapshot of the rest when `have` cannot be served. */
+    known: RoomKnownSchema.optional().catch(undefined),
   }),
   z.object({ type: z.literal("room.close"), roomId: IdSchema }),
   /** Ask for a fresh snapshot after a revision gap or epoch change. */

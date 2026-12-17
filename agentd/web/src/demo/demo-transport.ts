@@ -28,6 +28,7 @@ import type {
 } from "../../../src/remote/protocol";
 import type { PickyReplyReference } from "../../../src/protocol-reply-reference";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
+import { snapshotAgainst, type RoomKnown } from "../../../src/remote/room-digest";
 import type { PairApprovalClient, PairOutcome, Transport, TransportHandlers } from "../app/transport";
 import { cloneDemoSessions, demoFolders, demoGroups, demoMac, demoMain, demoRooms } from "./fixtures";
 
@@ -74,6 +75,11 @@ export interface DemoControl {
   /** Rooms opened from now on get their snapshot only on `releaseSnapshots`. */
   holdSnapshots(): void;
   releaseSnapshots(): void;
+  /**
+   * Every Pickle room snapshot sent so far: how many messages it carried, and how many it left out because the phone
+   * said it holds them (`room.open.known`, as the gateway answers).
+   */
+  snapshotLog(): Array<{ roomId: string; messages: number; kept: number }>;
   /** Sends from now on wait for `settleSends`. */
   holdSends(): void;
   settleSends(ok: boolean): void;
@@ -135,7 +141,9 @@ export class DemoTransport implements Transport {
 
   private alarms: typeof DEMO_ALARM[] = [];
   private snapshotsHeld = false;
-  private readonly heldSnapshots = new Set<string>();
+  /** Rooms whose snapshot waits for `releaseSnapshots`, with what the phone said it holds. */
+  private readonly heldSnapshots = new Map<string, RoomKnown | undefined>();
+  private readonly snapshotsSent: Array<{ roomId: string; messages: number; kept: number }> = [];
   private sendsHeld = false;
   private readonly inboxAdded: RemoteCommand[] = [];
   private inboxRefusal: string | undefined;
@@ -192,9 +200,10 @@ export class DemoTransport implements Transport {
     },
     releaseSnapshots: () => {
       this.snapshotsHeld = false;
-      for (const roomId of this.heldSnapshots) this.sendRoomState(roomId);
+      for (const [roomId, known] of this.heldSnapshots) this.sendRoomState(roomId, known);
       this.heldSnapshots.clear();
     },
+    snapshotLog: () => [...this.snapshotsSent],
     holdSends: () => {
       this.sendsHeld = true;
     },
@@ -285,8 +294,8 @@ export class DemoTransport implements Transport {
         // The gateway clears unread for a room a phone is looking at.
         this.later(() => this.patchRoom(message.roomId, { unread: false }), 0);
         this.later(() => {
-          if (this.snapshotsHeld) this.heldSnapshots.add(message.roomId);
-          else this.sendRoomState(message.roomId);
+          if (this.snapshotsHeld) this.heldSnapshots.set(message.roomId, message.known);
+          else this.sendRoomState(message.roomId, message.known);
         }, 0);
         break;
       case "room.resync":
@@ -425,7 +434,8 @@ export class DemoTransport implements Transport {
     phoneDiagnostics.receivedMessage(message.type, text, 0, performance.now() - started);
   }
 
-  private sendRoomState(roomId: string): void {
+  /** As the gateway answers an opening: a phone that said what it holds (`known`) gets only the rest. */
+  private sendRoomState(roomId: string, known?: RoomKnown): void {
     if (roomId === MAIN_ROOM_ID) {
       this.emit({ type: "main.state", state: this.main });
       return;
@@ -437,6 +447,9 @@ export class DemoTransport implements Transport {
     }
     const revision = this.revisions.get(roomId) ?? session.revision ?? 1;
     this.revisions.set(roomId, revision);
+    const whole = { ...session, revision };
+    const { projection, kept } = known ? snapshotAgainst(whole, known) : { projection: whole, kept: undefined };
+    this.snapshotsSent.push({ roomId, messages: projection.messages?.length ?? 0, kept: kept?.messages.count ?? 0 });
     this.emit({
       type: "session.snapshot",
       sessionId: roomId,
@@ -444,7 +457,8 @@ export class DemoTransport implements Transport {
       revision,
       complete: true,
       omittedFields: [],
-      projection: { ...session, revision },
+      projection,
+      ...(kept ? { kept } : {}),
     });
   }
 

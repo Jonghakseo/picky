@@ -115,17 +115,17 @@ export class RoomBacklog {
   }
 
   /**
-   * Everything after the phone's cursor, as one compacted list of mutations, or undefined when the phone needs a
-   * snapshot. An empty list means the phone is current.
+   * Everything after the phone's cursor followed by `after`, as one compacted list of mutations, or undefined when the
+   * phone needs a snapshot. An empty list means the phone is current.
    */
-  catchUp(sessionId: string, cursor: RoomCursor): PickySessionProjectionMutation[] | undefined {
+  catchUp(sessionId: string, cursor: RoomCursor, after: readonly PickySessionProjectionMutation[] = []): PickySessionProjectionMutation[] | undefined {
     const lineage = this.lineages.get(sessionId);
     if (!lineage || lineage.base !== cursor.base || lineage.epoch !== cursor.epoch) return undefined;
-    if (cursor.revision === lineage.tipRevision) return [];
+    if (cursor.revision === lineage.tipRevision) return compactRoomMutations(after);
     if (cursor.revision < lineage.startRevision || cursor.revision > lineage.tipRevision) return undefined;
     const first = lineage.frames.findIndex((frame) => frame.baseRevision === cursor.revision);
     if (first < 0) return undefined;
-    return compactRoomMutations(lineage.frames.slice(first).flatMap((frame) => frame.mutations));
+    return compactRoomMutations([...lineage.frames.slice(first).flatMap((frame) => frame.mutations), ...after]);
   }
 
   /** Where the lineage is now; a resumed phone is left there. */

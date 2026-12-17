@@ -18,6 +18,7 @@ import {
   materializeSessionProjection,
   type SessionProjectionState,
 } from "../../../src/domain/session-projection-reducer";
+import { knownOf, mergeKept } from "../../../src/remote/room-digest";
 import type { PickyAgentSession } from "../../../src/protocol";
 import type {
   RemoteAlarm,
@@ -36,7 +37,7 @@ import type {
 import { CommandRegistry, type CommandResult } from "./commands";
 import { shownPickleTitle } from "../../../src/domain/pickle-placeholder-title";
 import { currentLocale, t, type Locale } from "./i18n";
-import { decideResume, decideSnapshot, decideTransaction, resumeCursor } from "./room-sync";
+import { decideResume, decideSnapshot, decideTransaction, resumeCursor, type RoomCursor } from "./room-sync";
 import { ReadPositionStore } from "./read-positions";
 import { NO_FILTER, type RoomFilter } from "./room-filter";
 import { loadCollapsedGroups, saveCollapsedGroups } from "./room-sections";
@@ -70,13 +71,29 @@ export interface RoomRuntime {
   awaitingLive?: boolean;
 }
 
+/** A Pickle room as this phone kept it (`offline-cache.ts` `CachedSession`). */
+export interface SavedSession {
+  savedAt: number;
+  session: PickyAgentSession;
+  /** Every message is there: the room can be named to the gateway (`room.open.known`) and live frames apply to it. */
+  complete?: boolean;
+  /** Where it was in the gateway's lineage, for `room.open.have`. */
+  cursor?: RoomCursor;
+}
+
 /** What `showSavedCopy` puts on screen; records come from `offline-cache.ts`. */
 export interface SavedCopy {
   rooms?: { savedAt: number; rooms: RemoteRoom[]; groups: RemoteDockGroup[]; folders: RemoteFolders };
   main?: { savedAt: number; main: RemoteMainState };
-  /** A saved Pickle room, read when the room opens without live data. */
-  loadSession?: (roomId: string) => Promise<{ savedAt: number; session: PickyAgentSession } | undefined>;
+  /** A saved Pickle room, read when a room opens with nothing held. */
+  loadSession?: (roomId: string) => Promise<SavedSession | undefined>;
 }
+
+/**
+ * How long an opening waits for its room's saved copy to be read before it goes without it. Reading takes tens of
+ * milliseconds; a database held by another tab's upgrade can take much longer, and must not hold the room back.
+ */
+export const SAVED_READ_WAIT_MS = 400;
 
 const emptyRuntime: RoomRuntime = { loading: true, awaitingSnapshot: false };
 
@@ -167,8 +184,8 @@ export class AppStore {
   readonly savedCopyAt = signal<number | undefined>(undefined);
   /** How far each Pickle room was read on this device (app/read-positions.ts). */
   readonly readPositions = new ReadPositionStore(browserStorage());
-  /** Each Pickle room's session after a live snapshot or transaction, for the saved copy. */
-  onLiveSession?: (roomId: string, session: PickyAgentSession) => void;
+  /** Each Pickle room's session after a live snapshot or transaction, for the saved copy, with where it is. */
+  onLiveSession?: (roomId: string, session: PickyAgentSession, cursor: RoomCursor | undefined) => void;
 
   readonly locale: Locale = currentLocale();
 
@@ -181,6 +198,12 @@ export class AppStore {
   /** The Picky room came from the gateway (`main.state`), not from the saved copy. */
   private mainLive = false;
   private loadSavedSession?: SavedCopy["loadSession"];
+  /** Saved rooms being read from the device; an opening waits for its room's read so it can name what is held. */
+  private readonly savedReads = new Map<string, Promise<void>>();
+  /** Moves on every connection that opens: an opening sent on an earlier one is sent again. */
+  private connectionGeneration = 0;
+  /** The connection each open room's `room.open` went out on, so one opening is not sent twice. */
+  private readonly openedOn = new Map<string, number>();
   private readonly revokedListeners = new Set<() => void>();
 
   constructor(readonly transport: Transport) {
@@ -280,7 +303,7 @@ export class AppStore {
       const held = this.runtime(MAIN_ROOM_ID);
       held.value = { ...held.value, loading: false, savedAt: copy.main.savedAt };
     }
-    for (const roomId of this.openRooms) this.showSavedSession(roomId);
+    for (const roomId of this.openRooms) void this.readSaved(roomId);
   }
 
   /** Takes the saved copy off screen: it belongs to another device, or this phone is no longer paired. */
@@ -301,22 +324,31 @@ export class AppStore {
     }
   }
 
-  private showSavedSession(roomId: string): void {
+  /**
+   * Reads the room's saved copy when the room holds nothing yet; undefined when there is nothing to read. A whole copy
+   * is held as the live state it was, so the opening can name it and what arrives applies to it.
+   */
+  private readSaved(roomId: string): Promise<void> | undefined {
+    const pending = this.savedReads.get(roomId);
+    if (pending) return pending;
     const load = this.loadSavedSession;
-    if (!load || roomId === MAIN_ROOM_ID) return;
+    if (!load || roomId === MAIN_ROOM_ID) return undefined;
     const held = this.runtime(roomId);
-    if (held.value.projection || held.value.session) return;
-    void load(roomId).then(
-      (saved) => {
-        // A snapshot that arrived while the copy was read is newer; keep it.
-        if (!saved || held.value.projection || held.value.session || this.loadSavedSession !== load) return;
-        // Still not the Mac's current state: the opening's snapshot has yet to come.
-        held.value = { loading: false, awaitingSnapshot: false, session: saved.session, savedAt: saved.savedAt, awaitingLive: true };
-      },
-      () => {
-        // An unreadable copy leaves the room loading, as it was before there was a copy.
-      },
-    );
+    if (held.value.projection || held.value.session) return undefined;
+    const read = load(roomId)
+      .then(
+        (saved) => {
+          // A snapshot that arrived while the copy was read is newer; keep it.
+          if (!saved || held.value.projection || held.value.session || this.loadSavedSession !== load) return;
+          held.value = savedRuntime(roomId, saved);
+        },
+        () => {
+          // An unreadable copy leaves the room loading, as it was before there was a copy.
+        },
+      )
+      .finally(() => this.savedReads.delete(roomId));
+    this.savedReads.set(roomId, read);
+    return read;
   }
 
   /* ---- rooms --------------------------------------------------------- */
@@ -334,19 +366,46 @@ export class AppStore {
     this.openRooms.add(roomId);
     // Usually set already (`closeRoom`, a room never opened is still loading); this covers a room the page held otherwise.
     this.markAwaitingLive(roomId);
-    this.sendRoomOpen(roomId);
-    if (this.connection.value !== "open") this.showSavedSession(roomId);
+    this.openWhenRead(roomId);
   }
 
-  /** Names what this phone holds of the room, if anything, so the gateway can send only what it missed. */
+  /**
+   * Sends `room.open` once the room's saved copy, if one is being read, is in, so the opening names what the phone
+   * holds; after `SAVED_READ_WAIT_MS` it goes without it. Once per room per connection.
+   */
+  private openWhenRead(roomId: string): void {
+    const generation = this.connectionGeneration;
+    const send = (): void => {
+      if (!this.openRooms.has(roomId) || generation !== this.connectionGeneration || this.openedOn.get(roomId) === generation) return;
+      this.openedOn.set(roomId, generation);
+      this.sendRoomOpen(roomId);
+    };
+    const read = this.readSaved(roomId);
+    if (!read) {
+      send();
+      return;
+    }
+    const timer = setTimeout(send, SAVED_READ_WAIT_MS);
+    void read.then(() => {
+      clearTimeout(timer);
+      send();
+    });
+  }
+
+  /**
+   * Names what this phone holds of the room, if anything: its place in the gateway's lineage (`have`), and digests of
+   * its content (`known`), so the gateway sends only what it missed.
+   */
   private sendRoomOpen(roomId: string): void {
     const held = roomId === MAIN_ROOM_ID ? undefined : this.runtimes.get(roomId)?.value;
     const have = held ? resumeCursor(held) : undefined;
-    this.transport.send({ type: "room.open", roomId, ...(have ? { have } : {}) });
+    const known = held?.projection && held.session && !held.awaitingSnapshot ? knownOf(held.session) : undefined;
+    this.transport.send({ type: "room.open", roomId, ...(have ? { have } : {}), ...(known ? { known } : {}) });
   }
 
   closeRoom(roomId: string): void {
     this.openRooms.delete(roomId);
+    this.openedOn.delete(roomId);
     this.transport.send({ type: "room.close", roomId });
     // A closed room gets no frames, so what it holds goes stale. Marked now, not when it opens again: the room's first
     // render comes before the opening's effect, and must already know.
@@ -512,7 +571,8 @@ export class AppStore {
     }
     // Re-subscribe, then resend commands whose result we never saw. The gateway
     // dedupes by command id, so a command that did run is not run twice.
-    for (const roomId of this.openRooms) this.sendRoomOpen(roomId);
+    this.connectionGeneration += 1;
+    for (const roomId of this.openRooms) this.openWhenRead(roomId);
     this.commands.resend();
   }
 
@@ -640,7 +700,17 @@ export class AppStore {
     );
     if (decision === "ignore") {
       // The snapshot has nothing newer than what is held: what is held is current.
-      if (current.awaitingLive) held.value = { ...current, awaitingLive: undefined };
+      if (current.awaitingLive || current.savedAt !== undefined) held.value = { ...current, awaitingLive: undefined, savedAt: undefined };
+      return;
+    }
+    // A snapshot that left out what this phone said it holds: put it back, or ask for all of it when what is held is
+    // no longer what the gateway compared (it changed meanwhile, or the copy was discarded).
+    const whole = message.kept ? mergeKept(current.session, message.projection, message.kept) : message.projection;
+    if (!whole) {
+      if (!current.awaitingSnapshot) {
+        held.value = { ...current, awaitingSnapshot: true };
+        this.transport.send({ type: "room.resync", roomId: message.sessionId });
+      }
       return;
     }
     // A snapshot from a different epoch replaces the state; the same epoch rehydrates it.
@@ -649,7 +719,7 @@ export class AppStore {
       sessionId: message.sessionId,
       revision: message.revision,
       omittedFields: message.omittedFields,
-      projection: message.projection,
+      projection: whole,
     });
     held.value = {
       loading: false,
@@ -662,7 +732,7 @@ export class AppStore {
       // Not part of a snapshot: a retry under way stays until the gateway says it ended.
       ...(current.autoRetry ? { autoRetry: current.autoRetry } : {}),
     };
-    if (held.value.session) this.onLiveSession?.(message.sessionId, held.value.session);
+    this.liveSession(message.sessionId, held.value);
   }
 
   private applyTransaction(message: Extract<RemoteServerMessage, { type: "session.transaction" }>): void {
@@ -702,7 +772,12 @@ export class AppStore {
       projection,
       session: materializeSharing(projection, current) ?? current.session,
     };
-    if (held.value.session) this.onLiveSession?.(message.sessionId, held.value.session);
+    this.liveSession(message.sessionId, held.value);
+  }
+
+  /** Hands a room's live session to the saved copy, with where it is in the gateway's lineage. */
+  private liveSession(roomId: string, held: RoomRuntime): void {
+    if (held.session) this.onLiveSession?.(roomId, held.session, resumeCursor(held));
   }
 
   /**
@@ -715,7 +790,7 @@ export class AppStore {
     const decision = decideResume(resumeCursor(current), message, current.awaitingSnapshot);
     if (decision === "ignore") return;
     if (decision === "current") {
-      if (current.awaitingLive) held.value = { ...current, awaitingLive: undefined };
+      if (current.awaitingLive || current.savedAt !== undefined) held.value = { ...current, awaitingLive: undefined, savedAt: undefined };
       return;
     }
     const projection = decision === "apply"
@@ -731,12 +806,33 @@ export class AppStore {
       ...current,
       loading: false,
       awaitingLive: undefined,
+      savedAt: undefined,
       revision: message.revision,
       projection,
       session: changed ? materializeSharing(projection, current) ?? current.session : current.session,
     };
-    if (changed && held.value.session) this.onLiveSession?.(message.sessionId, held.value.session);
+    // The copy saved on the device moves to the new revision even when nothing else changed.
+    this.liveSession(message.sessionId, held.value);
   }
+}
+
+/**
+ * A room read from the device. A whole copy is held as the live state it was (its projection, and its place in the
+ * gateway's lineage when it has one), so the opening names it and frames apply to it; a cut one is only shown.
+ */
+function savedRuntime(roomId: string, saved: SavedSession): RoomRuntime {
+  const shown: RoomRuntime = { loading: false, awaitingSnapshot: false, session: saved.session, savedAt: saved.savedAt, awaitingLive: true };
+  if (!saved.complete) return shown;
+  const projection = applySessionProjectionSnapshot(undefined, {
+    sessionId: roomId,
+    revision: saved.cursor?.revision ?? saved.session.revision ?? 0,
+    // As the gateway sends a room: without its log lines (`REMOTE_OMITTED_FIELDS`).
+    omittedFields: ["logs"],
+    projection: saved.session,
+  });
+  const session = materializeSessionProjection(projection);
+  if (!session) return shown;
+  return { ...shown, projection, session, ...(saved.cursor ? { epoch: saved.cursor.epoch, revision: saved.cursor.revision, base: saved.cursor.base } : {}) };
 }
 
 /**

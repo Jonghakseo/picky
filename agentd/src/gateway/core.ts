@@ -9,7 +9,7 @@ import { AuditLog, type AuditAddress, type AuditEvent } from "./audit.js";
 import { DeviceStore } from "./device-store.js";
 import { ReachableClock, type ReachableClockOptions } from "./reachable-clock.js";
 import { RevokedDevices } from "./revoked-devices.js";
-import { DaemonPool } from "./daemon-pool.js";
+import { DaemonPool, type SessionProjectionEntry } from "./daemon-pool.js";
 import { HubLink, type HubConfig, type HubHost, type HubHello, type HubMessengerChannel, type HubMessengerConfig, type HubOverlay } from "./hub-link.js";
 import { LocalOpenTokens } from "./local-open.js";
 import { PublicAddress } from "./public-address.js";
@@ -48,8 +48,9 @@ import { mainAgentDisplayName } from "../domain/main-agent-name.js";
 import { RepositoryFolders } from "./repository-folders.js";
 import { ToolListAuditThrottle } from "./tool-history.js";
 import { buildRoomList, diffRoomList, pickleArchivedState, type PublishedRoomList, type RoomListResult } from "./rooms.js";
-import { REMOTE_OMITTED_FIELDS, remoteSnapshotProjection, remoteTransactionMutations } from "./remote-projection.js";
-import { RoomBacklog, type RoomCursor } from "./room-backlog.js";
+import type { RoomCursor } from "./room-backlog.js";
+import { RoomSubscriptions } from "./room-subscriptions.js";
+import type { RoomKnown } from "../remote/room-digest.js";
 import { errorMessage, logGateway } from "./log.js";
 import { dataPath, pruneOlderThan } from "./storage.js";
 import { MAIN_ROOM_ID, REMOTE_CLIENT_IDLE_TIMEOUT_MS } from "../remote/constants.js";
@@ -100,6 +101,8 @@ export interface ClientHandle {
   lastHeardAt?: number;
   /** Set when the phone's `hello` asked for `rooms.update` and was answered with a full `rooms`. */
   roomUpdates?: boolean;
+  /** The phone's `hello` said it applies `session.snapshot.kept`. */
+  appliesKept?: boolean;
   send: (message: RemoteServerMessage) => void;
   close: (code: number, reason: string) => void;
 }
@@ -182,8 +185,8 @@ export class GatewayCore {
   private readonly markReadInFlight = new Set<string>();
   /** When each Pickle room last sent its sleeping child a warm-up hint, so a reconnect that re-opens every room hints once. */
   private readonly warmHintAt = new Map<string, number>();
-  /** What phones were sent of each room since its last snapshot, so one that opens it again gets only what it missed. */
-  private readonly backlog = new RoomBacklog();
+  /** What phones are sent of the rooms they open (`room-subscriptions.ts`). */
+  private readonly subscriptions: RoomSubscriptions;
   /** One audit line per device and room for a tool history sheet that keeps asking (`tool-history.ts`). */
   private readonly toolListAudit = new ToolListAuditThrottle();
   private macPresenceAnswer?: { askedAtMs: number; presence: Promise<MacPresence | undefined> };
@@ -272,6 +275,7 @@ export class GatewayCore {
     });
     this.hub = new HubLink(this.hubListener());
     this.daemons = new DaemonPool(this.daemonListener());
+    this.subscriptions = new RoomSubscriptions({ daemons: this.daemons, clients: () => this.clients, roomsReachable: () => this.roomsReachable() });
     this.messenger = new MessengerService({
       dataDir: this.config.dataDir,
       audit: this.audit,
@@ -1117,33 +1121,10 @@ export class GatewayCore {
 
   private daemonListener() {
     return {
-      onSessionReset: (sessionId: string) => {
-        // First, so the snapshots below already name the lineage they start.
-        const entry = this.daemons.entry(sessionId);
-        if (entry) this.backlog.restart(sessionId, entry.epoch, entry.revision);
-        else this.backlog.forget(sessionId);
-        for (const client of this.clients) {
-          if (client.openRooms.has(sessionId)) this.sendSessionSnapshot(client, sessionId);
-        }
-      },
+      onSessionReset: (sessionId: string, previous?: SessionProjectionEntry) => this.subscriptions.reset(sessionId, previous),
       onSessionTransaction: (frame: { sessionId: string; epoch: string; baseRevision: number; revision: number; mutations: PickySessionProjectionMutation[] }, logOnly: boolean) => {
         this.diagnostics.recordTransaction(logOnly);
-        const mutations = remoteTransactionMutations(frame.mutations);
-        this.backlog.record(frame.sessionId, { epoch: frame.epoch, baseRevision: frame.baseRevision, revision: frame.revision, mutations });
-        for (const client of this.clients) {
-          if (!client.openRooms.has(frame.sessionId)) continue;
-          // Field by field, not a spread: the daemon frame carries its own
-          // `type` (`sessionProjectionTransaction`), which would overwrite the
-          // remote message type and leave the phone unable to apply the diff.
-          client.send({
-            type: "session.transaction",
-            sessionId: frame.sessionId,
-            epoch: frame.epoch,
-            baseRevision: frame.baseRevision,
-            revision: frame.revision,
-            mutations,
-          } as RemoteServerMessage);
-        }
+        this.subscriptions.transaction(frame);
       },
       onSessionsChanged: () => this.scheduleRoomRebuild(),
       onMainEvent: (event: { type: string; [key: string]: unknown }) => this.handleMainEvent(event),
@@ -1184,66 +1165,16 @@ export class GatewayCore {
   /* Room subscription                                                */
   /* --------------------------------------------------------------- */
 
-  /**
-   * Opening a room: a phone that still holds it (`have`) gets what it missed since, when the gateway kept that
-   * (`room-backlog.ts`); otherwise the newest snapshot the gateway holds, but the owner is asked first when that
-   * snapshot was partial, so the phone never renders a section the daemon merely omitted as if it were empty. A
-   * snapshot cut to fit a frame stays partial however often it is asked for, so that is asked once per epoch.
-   */
-  async openRoom(client: ClientHandle, sessionId: string, forceRefresh = false, have?: RoomCursor): Promise<void> {
+  /** Opening a room: what the phone is sent is `room-subscriptions.ts`'s call. */
+  async openRoom(client: ClientHandle, sessionId: string, forceRefresh = false, have?: RoomCursor, known?: RoomKnown): Promise<void> {
     client.openRooms.add(sessionId);
     this.markViewedRoomsRead();
     this.warmRoom(sessionId);
-    const entry = this.daemons.entry(sessionId);
-    if (entry && have && !forceRefresh && this.resumeRoom(client, sessionId, entry.epoch, entry.revision, have)) return;
-    if (entry && (entry.complete || entry.refreshed) && !forceRefresh) {
-      this.sendSessionSnapshot(client, sessionId);
-      return;
-    }
-    // A successful refresh re-enters through `onSessionReset`, which sends the
-    // snapshot to every client with this room open, including this one.
-    const refreshed = await this.daemons.refreshSnapshot(sessionId).then(() => true).catch(() => false);
-    if (!refreshed) this.sendSessionSnapshot(client, sessionId);
+    await this.subscriptions.open(client, sessionId, { resync: forceRefresh, ...(have ? { have } : {}), ...(known ? { known } : {}) });
   }
 
   sendSessionSnapshot(client: ClientHandle, sessionId: string): void {
-    const entry = this.daemons.entry(sessionId);
-    const projection = this.daemons.projection(sessionId);
-    if (!entry || !projection) {
-      client.send({ type: "session.unavailable", sessionId, reason: this.roomsReachable() ? "notFound" : "macOffline" });
-      return;
-    }
-    const base = this.backlog.tip(sessionId) === entry.revision ? this.backlog.base(sessionId) : undefined;
-    client.send({
-      type: "session.snapshot",
-      sessionId,
-      epoch: entry.epoch,
-      revision: entry.revision,
-      complete: entry.complete,
-      omittedFields: [...REMOTE_OMITTED_FIELDS],
-      projection: remoteSnapshotProjection(projection),
-      base: base ?? this.backlog.restart(sessionId, entry.epoch, entry.revision),
-    });
-    this.sendAutoRetry(client, sessionId);
-  }
-
-  /**
-   * The phone holds the room at `have`: send what it missed as one transaction and say it is current. False when the
-   * gateway no longer has that (another lineage or epoch, frames trimmed away), and the caller sends a snapshot.
-   */
-  private resumeRoom(client: ClientHandle, sessionId: string, epoch: string, revision: number, have: RoomCursor): boolean {
-    if (have.epoch !== epoch || this.backlog.tip(sessionId) !== revision) return false;
-    const mutations = this.backlog.catchUp(sessionId, have);
-    if (!mutations) return false;
-    client.send({ type: "session.resumed", sessionId, epoch, base: have.base, baseRevision: have.revision, revision, mutations });
-    this.sendAutoRetry(client, sessionId);
-    return true;
-  }
-
-  /** A retry already under way is not part of the room's state: a phone that opens the room now has to be told. */
-  private sendAutoRetry(client: ClientHandle, sessionId: string): void {
-    const retry = this.daemons.autoRetry(sessionId);
-    if (retry) client.send({ type: "session.autoRetry", sessionId, retry });
+    this.subscriptions.sendSnapshot(client, sessionId);
   }
 }
 

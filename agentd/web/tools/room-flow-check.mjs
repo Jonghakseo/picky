@@ -9,7 +9,8 @@
  * snapshot late, answer a send late or refuse it.
  *
  * - Reading position (room/policy/read-position.ts): a room closed and opened again, a cold start that shows the saved
- *   copy first, and the wide layout moving between rooms all decide where to open only from the Mac's current snapshot.
+ *   copy first, a cold start from the copy kept in IndexedDB (only the reply written meanwhile travels), and the wide
+ *   layout moving between rooms all decide where to open only from the Mac's current snapshot.
  *   Before it nothing is decided or recorded; after it the new reply's first line is the target and is not recorded as
  *   read. A reader who scrolled before the snapshot came is left where they are.
  * - Sending bubble (room/policy/pending-send.ts): it shows the moment the text leaves, one bubble becomes one message, and
@@ -236,6 +237,45 @@ async function main() {
       coldLive.anchorText?.startsWith("새 답 첫 줄") && coldLive.fromBottom > 28 && coldLive.stored === before.stored,
       coldLive,
     );
+
+    // 3b. Cold start from the copy kept on the device (app/offline-cache.ts, real IndexedDB): the room is read back, the
+    //     opening names what it holds (`room.open.known`), and only the reply the Mac wrote meanwhile travels.
+    await reset();
+    await run(`new Promise((done) => { const drop = indexedDB.deleteDatabase("picky-offline"); drop.onsuccess = drop.onerror = drop.onblocked = done; })`);
+    await go("/?demo=1");
+    await openRow("s-archive");
+    const onDevice = await run(`(async () => {
+      const demo = globalThis.__pickyDemo;
+      const session = demo.store.runtime("s-archive").value.session;
+      await demo.openOfflineCache().saveSession({ roomId: "s-archive", deviceId: "demo-device", savedAt: Date.now(), session });
+      return { stored: ${ROOM_STATE("s-archive")}.stored, messages: session.messages.length };
+    })()`);
+    await go("/?demo=1");
+    await run(`(() => {
+      const demo = globalThis.__pickyDemo;
+      const cache = demo.openOfflineCache();
+      demo.store.showSavedCopy({ loadSession: (id) => cache.loadSession(id) });
+      demo.control.appendQuietReply("s-archive", "n-device", ${JSON.stringify(NEW_REPLY)});
+    })()`);
+    await openRow("s-archive");
+    await sleep(600);
+    const fromDevice = await run(ROOM_STATE("s-archive"));
+    const travelled = await run(`({
+      log: globalThis.__pickyDemo.control.snapshotLog().filter((entry) => entry.roomId === "s-archive"),
+      savedAt: globalThis.__pickyDemo.store.runtime("s-archive").value.savedAt ?? null,
+      messages: globalThis.__pickyDemo.store.runtime("s-archive").value.session?.messages.length ?? 0,
+    })`);
+    expect(
+      "cold start from the device's copy: only the new reply travels",
+      travelled.log.length === 1 && travelled.log[0].messages === 1 && travelled.log[0].kept === onDevice.messages && travelled.messages === onDevice.messages + 1 && travelled.savedAt === null,
+      { onDevice, travelled },
+    );
+    expect(
+      "cold start from the device's copy: the new reply's first line, not recorded as read",
+      fromDevice.anchorText?.startsWith("새 답 첫 줄") && fromDevice.fromBottom > 28 && fromDevice.stored === onDevice.stored,
+      fromDevice,
+    );
+    await run(`new Promise((done) => { const drop = indexedDB.deleteDatabase("picky-offline"); drop.onsuccess = drop.onerror = drop.onblocked = done; })`);
 
     // 4. The wide layout moving between rooms.
     await reset();

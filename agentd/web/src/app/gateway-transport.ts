@@ -157,6 +157,8 @@ export class GatewayTransport implements Transport {
         visible: this.options.isVisible(),
         // The store applies `rooms.update`, so the gateway can send only the rooms that changed.
         roomUpdates: true,
+        // It also applies `session.snapshot.kept`, so a room it has open can be replaced with what changed.
+        kept: true,
       });
       this.handlers?.status("open");
       this.schedulePings();

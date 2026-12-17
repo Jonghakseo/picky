@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REMOTE_CLIENT_IDLE_TIMEOUT_MS, REMOTE_PING_INTERVAL_MS } from "../../../src/remote/constants";
 import { CONNECT_TIMEOUT_MS, FOREGROUND_CHECK_TIMEOUT_MS, GatewayTransport, RECONNECT_MIN_MS, VISIBLE_PING_INTERVAL_MS } from "./gateway-transport";
+import { RemoteClientMessageSchema } from "../../../src/remote/protocol";
 import { AppStore } from "./store";
 import { connectionNotice } from "./connection-notice";
 import { askMe } from "./me-answer";
@@ -286,6 +287,12 @@ describe("keeping the socket alive", () => {
     vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
     expect(socket.closeCalls).toBe(1);
     expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("says in its hello that it applies room list updates and snapshots of what changed, as the gateway reads it", () => {
+    const { socket } = connected();
+    const hello = RemoteClientMessageSchema.parse(socket.sent[0]);
+    expect(hello).toMatchObject({ type: "hello", roomUpdates: true, kept: true });
   });
 
   it("replaces a socket the gateway already dropped as soon as the app is back, without waiting on a ping", () => {

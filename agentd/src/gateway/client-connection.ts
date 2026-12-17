@@ -20,12 +20,14 @@ import type { AuditAddress } from "./audit.js";
 import { GATEWAY_FEATURES, type ClientHandle, type GatewayCore } from "./core.js";
 import type { ConnectionTally } from "./diagnostics.js";
 import type { RoomCursor } from "./room-backlog.js";
+import type { RoomKnown } from "../remote/room-digest.js";
 import { errorMessage, logGateway } from "./log.js";
 
 export class ClientConnection implements ClientHandle {
   visible = true;
   locale?: string;
   roomUpdates = false;
+  appliesKept = false;
   readonly openRooms = new Set<string>();
   /** When the phone last sent anything; it pings every `REMOTE_PING_INTERVAL_MS`. */
   lastHeardAt = Date.now();
@@ -128,6 +130,7 @@ export class ClientConnection implements ClientHandle {
         // Set together with the full list it builds on: an update sent before that list would patch
         // whatever the phone held from an earlier connection or its saved copy.
         this.roomUpdates = message.roomUpdates === true;
+        this.appliesKept = message.kept === true;
         this.send({ type: "rooms", ...this.core.rooms() });
         // An older page ignores both: it has no alarm row and no muted rooms.
         this.send({ type: "alarms", alarms: this.core.alarms() });
@@ -143,7 +146,7 @@ export class ClientConnection implements ClientHandle {
         }
         return;
       case "room.open":
-        await this.openRoom(message.roomId, false, message.have);
+        await this.openRoom(message.roomId, false, message.have, message.known);
         return;
       case "room.close":
         this.openRooms.delete(message.roomId);
@@ -163,14 +166,14 @@ export class ClientConnection implements ClientHandle {
     }
   }
 
-  private async openRoom(roomId: string, resync: boolean, have?: RoomCursor): Promise<void> {
+  private async openRoom(roomId: string, resync: boolean, have?: RoomCursor, known?: RoomKnown): Promise<void> {
     this.core.markRoomViewed(this.deviceId, roomId);
     if (roomId === MAIN_ROOM_ID) {
       this.openRooms.add(roomId);
       this.send({ type: "main.state", state: this.core.main.state() });
       return;
     }
-    await this.core.openRoom(this, roomId, resync, have);
+    await this.core.openRoom(this, roomId, resync, have, known);
   }
 
   private async runCommand(commandId: string, command: RemoteCommand): Promise<void> {

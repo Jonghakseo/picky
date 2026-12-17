@@ -80,6 +80,11 @@ export interface SessionProjectionEntry {
   /** False while the newest snapshot omitted fields: a room open must refresh first. */
   complete: boolean;
   /**
+   * The owner was asked for a snapshot in this epoch and answered. A session too large for one frame answers partial
+   * every time (`app-session-snapshot-policy.ts`), so asking again on every room open only repeats that work.
+   */
+  refreshed?: boolean;
+  /**
    * Moves on every snapshot and every transaction that changed more than log lines, never otherwise: what a cache of
    * something read from the session (its file references) is keyed by. Unique across sessions and epochs.
    */
@@ -230,6 +235,8 @@ export class DaemonPool {
       (commandId) => ({ type: "getSessionProjectionSnapshot", requestId: commandId, sessionId }),
       (event) => event.type === "sessionProjectionSnapshot" && event.sessionId === sessionId,
     );
+    const entry = this.projections.get(sessionId);
+    if (entry) this.projections.set(sessionId, { ...entry, refreshed: true });
   }
 
   private handleSnapshot(link: DaemonLink, frame: DaemonSnapshotFrame): void {
@@ -250,6 +257,7 @@ export class DaemonPool {
       // Completeness is sticky within an epoch: a later partial snapshot layers
       // onto state a complete one already filled in.
       complete: frame.complete || (continues ? previous.complete : false),
+      ...(continues && previous.refreshed ? { refreshed: true } : {}),
       contentVersion: ++this.lastContentVersion,
       toolsComplete: !frame.omittedFields.includes("tools"),
     });

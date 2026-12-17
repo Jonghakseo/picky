@@ -382,6 +382,26 @@ export interface RemoteSessionSnapshotMessage {
   complete: boolean;
   omittedFields: string[];
   projection: PickyAgentSession;
+  /**
+   * Names the gateway's copy this snapshot starts (`gateway/room-backlog.ts`). A phone that sends it back in
+   * `room.open.have` with the revision it reached gets `session.resumed` instead of another snapshot while the
+   * gateway still holds what came after. Absent from an older gateway.
+   */
+  base?: string;
+}
+
+/**
+ * The answer to `room.open` with `have` the gateway could serve: everything after `baseRevision`, as one transaction
+ * (possibly empty), after which the phone is current at `revision` and live frames follow.
+ */
+export interface RemoteSessionResumedMessage {
+  type: "session.resumed";
+  sessionId: string;
+  epoch: string;
+  base: string;
+  baseRevision: number;
+  revision: number;
+  mutations: PickySessionProjectionMutation[];
 }
 
 export interface RemoteSessionTransactionMessage {
@@ -425,6 +445,7 @@ export type RemoteServerMessage =
   | { type: "rooms.update"; rooms: RemoteRoom[] }
   | RemoteSessionSnapshotMessage
   | RemoteSessionTransactionMessage
+  | RemoteSessionResumedMessage
   | { type: "session.unavailable"; sessionId: string; reason: "notFound" | "macOffline" }
   /**
    * Live retry state of an open Pickle room (`sessionAutoRetryUpdated`): not part of the projection, so it
@@ -623,8 +644,17 @@ export const RemoteClientMessageSchema = z.discriminatedUnion("type", [
     roomUpdates: z.boolean().optional(),
   }),
   z.object({ type: z.literal("visibility"), visible: z.boolean() }),
-  /** Subscribe to a room. `MAIN_ROOM_ID` opens the main conversation. Also marks the room as viewed for push suppression. */
-  z.object({ type: z.literal("room.open"), roomId: IdSchema }),
+  /**
+   * Subscribe to a room. `MAIN_ROOM_ID` opens the main conversation. Also marks the room as viewed for push suppression.
+   * `have`: the room as this phone holds it (the snapshot's `base`, and the epoch and revision it reached since), so the
+   * gateway can answer with `session.resumed` instead of a snapshot. One it cannot read is dropped, not refused, so the
+   * room still opens with a snapshot; an older gateway drops it the same way.
+   */
+  z.object({
+    type: z.literal("room.open"),
+    roomId: IdSchema,
+    have: z.object({ epoch: IdSchema, revision: z.number().int().nonnegative(), base: IdSchema }).optional().catch(undefined),
+  }),
   z.object({ type: z.literal("room.close"), roomId: IdSchema }),
   /** Ask for a fresh snapshot after a revision gap or epoch change. */
   z.object({ type: z.literal("room.resync"), roomId: IdSchema }),

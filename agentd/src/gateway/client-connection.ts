@@ -19,6 +19,7 @@ import { executeCommand, executeQuery, RemoteCommandError } from "./command-exec
 import type { AuditAddress } from "./audit.js";
 import { GATEWAY_FEATURES, type ClientHandle, type GatewayCore } from "./core.js";
 import type { ConnectionTally } from "./diagnostics.js";
+import type { RoomCursor } from "./room-backlog.js";
 import { errorMessage, logGateway } from "./log.js";
 
 export class ClientConnection implements ClientHandle {
@@ -142,7 +143,7 @@ export class ClientConnection implements ClientHandle {
         }
         return;
       case "room.open":
-        await this.openRoom(message.roomId, false);
+        await this.openRoom(message.roomId, false, message.have);
         return;
       case "room.close":
         this.openRooms.delete(message.roomId);
@@ -162,14 +163,14 @@ export class ClientConnection implements ClientHandle {
     }
   }
 
-  private async openRoom(roomId: string, resync: boolean): Promise<void> {
+  private async openRoom(roomId: string, resync: boolean, have?: RoomCursor): Promise<void> {
     this.core.markRoomViewed(this.deviceId, roomId);
     if (roomId === MAIN_ROOM_ID) {
       this.openRooms.add(roomId);
       this.send({ type: "main.state", state: this.core.main.state() });
       return;
     }
-    await this.core.openRoom(this, roomId, resync);
+    await this.core.openRoom(this, roomId, resync, have);
   }
 
   private async runCommand(commandId: string, command: RemoteCommand): Promise<void> {

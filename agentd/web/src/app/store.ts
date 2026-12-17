@@ -36,7 +36,7 @@ import type {
 import { CommandRegistry, type CommandResult } from "./commands";
 import { shownPickleTitle } from "../../../src/domain/pickle-placeholder-title";
 import { currentLocale, t, type Locale } from "./i18n";
-import { decideSnapshot, decideTransaction } from "./room-sync";
+import { decideResume, decideSnapshot, decideTransaction, resumeCursor } from "./room-sync";
 import { ReadPositionStore } from "./read-positions";
 import { NO_FILTER, type RoomFilter } from "./room-filter";
 import { loadCollapsedGroups, saveCollapsedGroups } from "./room-sections";
@@ -54,6 +54,8 @@ export interface RoomRuntime {
   awaitingSnapshot: boolean;
   epoch?: string;
   revision?: number;
+  /** The gateway's name for the snapshot this state started from (`session.snapshot.base`); sent back to resume. */
+  base?: string;
   projection?: SessionProjectionState;
   session?: PickyAgentSession;
   unavailable?: "notFound" | "macOffline";
@@ -332,8 +334,15 @@ export class AppStore {
     this.openRooms.add(roomId);
     // Usually set already (`closeRoom`, a room never opened is still loading); this covers a room the page held otherwise.
     this.markAwaitingLive(roomId);
-    this.transport.send({ type: "room.open", roomId });
+    this.sendRoomOpen(roomId);
     if (this.connection.value !== "open") this.showSavedSession(roomId);
+  }
+
+  /** Names what this phone holds of the room, if anything, so the gateway can send only what it missed. */
+  private sendRoomOpen(roomId: string): void {
+    const held = roomId === MAIN_ROOM_ID ? undefined : this.runtimes.get(roomId)?.value;
+    const have = held ? resumeCursor(held) : undefined;
+    this.transport.send({ type: "room.open", roomId, ...(have ? { have } : {}) });
   }
 
   closeRoom(roomId: string): void {
@@ -503,7 +512,7 @@ export class AppStore {
     }
     // Re-subscribe, then resend commands whose result we never saw. The gateway
     // dedupes by command id, so a command that did run is not run twice.
-    for (const roomId of this.openRooms) this.transport.send({ type: "room.open", roomId });
+    for (const roomId of this.openRooms) this.sendRoomOpen(roomId);
     this.commands.resend();
   }
 
@@ -554,6 +563,9 @@ export class AppStore {
         break;
       case "session.transaction":
         this.applyTransaction(message);
+        break;
+      case "session.resumed":
+        this.applyResumed(message);
         break;
       case "session.unavailable": {
         const held = this.runtime(message.sessionId);
@@ -644,6 +656,7 @@ export class AppStore {
       awaitingSnapshot: false,
       epoch: message.epoch,
       revision: message.revision,
+      ...(message.base ? { base: message.base } : {}),
       projection,
       session: materializeSessionProjection(projection),
       // Not part of a snapshot: a retry under way stays until the gateway says it ended.
@@ -690,6 +703,39 @@ export class AppStore {
       session: materializeSharing(projection, current) ?? current.session,
     };
     if (held.value.session) this.onLiveSession?.(message.sessionId, held.value.session);
+  }
+
+  /**
+   * The answer to an opening that named what this phone held: what it missed, as one transaction, after which the
+   * room is live. It ends the wait for this opening the way a snapshot does.
+   */
+  private applyResumed(message: Extract<RemoteServerMessage, { type: "session.resumed" }>): void {
+    const held = this.runtime(message.sessionId);
+    const current = held.value;
+    const decision = decideResume(resumeCursor(current), message, current.awaitingSnapshot);
+    if (decision === "ignore") return;
+    if (decision === "current") {
+      if (current.awaitingLive) held.value = { ...current, awaitingLive: undefined };
+      return;
+    }
+    const projection = decision === "apply"
+      ? applySessionProjectionTransaction(current.projection, { sessionId: message.sessionId, revision: message.revision, mutations: message.mutations })
+      : undefined;
+    if (!projection) {
+      held.value = { ...current, awaitingSnapshot: true };
+      this.transport.send({ type: "room.resync", roomId: message.sessionId });
+      return;
+    }
+    const changed = message.mutations.length > 0;
+    held.value = {
+      ...current,
+      loading: false,
+      awaitingLive: undefined,
+      revision: message.revision,
+      projection,
+      session: changed ? materializeSharing(projection, current) ?? current.session : current.session,
+    };
+    if (changed && held.value.session) this.onLiveSession?.(message.sessionId, held.value.session);
   }
 }
 

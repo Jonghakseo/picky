@@ -49,6 +49,7 @@ import { RepositoryFolders } from "./repository-folders.js";
 import { ToolListAuditThrottle } from "./tool-history.js";
 import { buildRoomList, diffRoomList, pickleArchivedState, type PublishedRoomList, type RoomListResult } from "./rooms.js";
 import { REMOTE_OMITTED_FIELDS, remoteSnapshotProjection, remoteTransactionMutations } from "./remote-projection.js";
+import { RoomBacklog, type RoomCursor } from "./room-backlog.js";
 import { errorMessage, logGateway } from "./log.js";
 import { dataPath, pruneOlderThan } from "./storage.js";
 import { MAIN_ROOM_ID, REMOTE_CLIENT_IDLE_TIMEOUT_MS } from "../remote/constants.js";
@@ -181,6 +182,8 @@ export class GatewayCore {
   private readonly markReadInFlight = new Set<string>();
   /** When each Pickle room last sent its sleeping child a warm-up hint, so a reconnect that re-opens every room hints once. */
   private readonly warmHintAt = new Map<string, number>();
+  /** What phones were sent of each room since its last snapshot, so one that opens it again gets only what it missed. */
+  private readonly backlog = new RoomBacklog();
   /** One audit line per device and room for a tool history sheet that keeps asking (`tool-history.ts`). */
   private readonly toolListAudit = new ToolListAuditThrottle();
   private macPresenceAnswer?: { askedAtMs: number; presence: Promise<MacPresence | undefined> };
@@ -1115,16 +1118,20 @@ export class GatewayCore {
   private daemonListener() {
     return {
       onSessionReset: (sessionId: string) => {
+        // First, so the snapshots below already name the lineage they start.
+        const entry = this.daemons.entry(sessionId);
+        if (entry) this.backlog.restart(sessionId, entry.epoch, entry.revision);
+        else this.backlog.forget(sessionId);
         for (const client of this.clients) {
           if (client.openRooms.has(sessionId)) this.sendSessionSnapshot(client, sessionId);
         }
       },
       onSessionTransaction: (frame: { sessionId: string; epoch: string; baseRevision: number; revision: number; mutations: PickySessionProjectionMutation[] }, logOnly: boolean) => {
         this.diagnostics.recordTransaction(logOnly);
-        let mutations: PickySessionProjectionMutation[] | undefined;
+        const mutations = remoteTransactionMutations(frame.mutations);
+        this.backlog.record(frame.sessionId, { epoch: frame.epoch, baseRevision: frame.baseRevision, revision: frame.revision, mutations });
         for (const client of this.clients) {
           if (!client.openRooms.has(frame.sessionId)) continue;
-          mutations ??= remoteTransactionMutations(frame.mutations);
           // Field by field, not a spread: the daemon frame carries its own
           // `type` (`sessionProjectionTransaction`), which would overwrite the
           // remote message type and leave the phone unable to apply the diff.
@@ -1178,16 +1185,18 @@ export class GatewayCore {
   /* --------------------------------------------------------------- */
 
   /**
-   * Opening a room: send the newest snapshot the gateway holds, but ask the
-   * owner first when that snapshot was partial, so the phone never renders a
-   * section the daemon merely omitted as if it were empty.
+   * Opening a room: a phone that still holds it (`have`) gets what it missed since, when the gateway kept that
+   * (`room-backlog.ts`); otherwise the newest snapshot the gateway holds, but the owner is asked first when that
+   * snapshot was partial, so the phone never renders a section the daemon merely omitted as if it were empty. A
+   * snapshot cut to fit a frame stays partial however often it is asked for, so that is asked once per epoch.
    */
-  async openRoom(client: ClientHandle, sessionId: string, forceRefresh = false): Promise<void> {
+  async openRoom(client: ClientHandle, sessionId: string, forceRefresh = false, have?: RoomCursor): Promise<void> {
     client.openRooms.add(sessionId);
     this.markViewedRoomsRead();
     this.warmRoom(sessionId);
     const entry = this.daemons.entry(sessionId);
-    if (entry && entry.complete && !forceRefresh) {
+    if (entry && have && !forceRefresh && this.resumeRoom(client, sessionId, entry.epoch, entry.revision, have)) return;
+    if (entry && (entry.complete || entry.refreshed) && !forceRefresh) {
       this.sendSessionSnapshot(client, sessionId);
       return;
     }
@@ -1204,6 +1213,7 @@ export class GatewayCore {
       client.send({ type: "session.unavailable", sessionId, reason: this.roomsReachable() ? "notFound" : "macOffline" });
       return;
     }
+    const base = this.backlog.tip(sessionId) === entry.revision ? this.backlog.base(sessionId) : undefined;
     client.send({
       type: "session.snapshot",
       sessionId,
@@ -1212,8 +1222,26 @@ export class GatewayCore {
       complete: entry.complete,
       omittedFields: [...REMOTE_OMITTED_FIELDS],
       projection: remoteSnapshotProjection(projection),
+      base: base ?? this.backlog.restart(sessionId, entry.epoch, entry.revision),
     });
-    // A retry already under way is not part of the snapshot: a phone that opens the room now has to be told.
+    this.sendAutoRetry(client, sessionId);
+  }
+
+  /**
+   * The phone holds the room at `have`: send what it missed as one transaction and say it is current. False when the
+   * gateway no longer has that (another lineage or epoch, frames trimmed away), and the caller sends a snapshot.
+   */
+  private resumeRoom(client: ClientHandle, sessionId: string, epoch: string, revision: number, have: RoomCursor): boolean {
+    if (have.epoch !== epoch || this.backlog.tip(sessionId) !== revision) return false;
+    const mutations = this.backlog.catchUp(sessionId, have);
+    if (!mutations) return false;
+    client.send({ type: "session.resumed", sessionId, epoch, base: have.base, baseRevision: have.revision, revision, mutations });
+    this.sendAutoRetry(client, sessionId);
+    return true;
+  }
+
+  /** A retry already under way is not part of the room's state: a phone that opens the room now has to be told. */
+  private sendAutoRetry(client: ClientHandle, sessionId: string): void {
     const retry = this.daemons.autoRetry(sessionId);
     if (retry) client.send({ type: "session.autoRetry", sessionId, retry });
   }

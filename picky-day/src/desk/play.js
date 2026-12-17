@@ -109,7 +109,8 @@ export function startPlayground({ items, demo, prompts, showMailExample }) {
     ask: $('summary', el).textContent.trim(),
     result: text($('p', el).firstChild),
     pattern: [
-      /무료|공짜|유료|요금|비용|free|paid|cost|pricing/i,
+      // Asked before the quote example, so only words about Picky's own price.
+      /무료|공짜|유료|요금|free|paid|pricing|(picky|피키).*(가격|비용|얼마|price|cost|how much)|(가격|비용|price|cost).*(picky|피키)/i,
       /개인정보|수집|전송|대화 기록|privacy|collect|telemetry|my data|history/i,
       /사양|맥북|지원 기기|which mac|requirement|macbook|macos|apple silicon/i,
       /계정|구독|account|subscription|chatgpt|claude/i,
@@ -134,7 +135,7 @@ export function startPlayground({ items, demo, prompts, showMailExample }) {
   }
   // Match specific requests (such as sorting photos) before generic ones (a photo).
   const buddy = createCompanion(
-    [...stories, desk[3], desk[1], desk[2], desk[0], mail[2], mail[1], mail[0], phone, ...faqs, how],
+    [...stories, desk[3], desk[1], desk[2], desk[0], mail[2], mail[1], mail[0], faqs[0], phone, ...faqs.slice(1), how],
     context,
   );
   objects.forEach((object, i) => {

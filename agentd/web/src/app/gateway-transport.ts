@@ -3,7 +3,7 @@
  * docs/remote-pwa-implementation.md 2.2. Everything is same origin, so the
  * device cookie rides along and no token is kept in JavaScript.
  */
-import { REMOTE_PING_INTERVAL_MS, REMOTE_PROTOCOL_VERSION } from "../../../src/remote/constants";
+import { REMOTE_CLIENT_IDLE_TIMEOUT_MS, REMOTE_PING_INTERVAL_MS, REMOTE_PROTOCOL_VERSION } from "../../../src/remote/constants";
 import type {
   RemoteClientMessage,
   RemoteDictationResponse,
@@ -68,6 +68,14 @@ export class GatewayTransport implements Transport {
   private connectTimer?: ReturnType<typeof setTimeout>;
   private check?: { immediate: boolean; timer: ReturnType<typeof setTimeout> };
   private connectStartedAt = 0;
+  /**
+   * When this socket last carried anything to the gateway (epoch ms, which keeps counting while the page is suspended).
+   * The gateway drops a socket silent for `REMOTE_CLIENT_IDLE_TIMEOUT_MS`, so one silent longer is closed whatever the
+   * browser still says about it.
+   */
+  private lastSentAt = 0;
+  /** The socket that just closed had opened: the first attempt after it goes at once, the backoff after that. */
+  private retryAtOnce = false;
   private stopped = false;
   private readonly onOnline = (): void => this.reconnectNow();
   /**
@@ -105,12 +113,20 @@ export class GatewayTransport implements Transport {
 
   send(message: RemoteClientMessage): void {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
+    // Checked before sending: a socket the gateway already dropped is replaced, not written to and probed.
+    if (message.type === "visibility" && message.visible && this.silentTooLong()) return;
     this.socket.send(JSON.stringify(message));
+    this.lastSentAt = Date.now();
     if (message.type === "visibility") this.schedulePings();
+  }
+
+  private silentTooLong(): boolean {
+    return Date.now() - this.lastSentAt >= REMOTE_CLIENT_IDLE_TIMEOUT_MS;
   }
 
   private open(): void {
     if (this.stopped) return;
+    this.retryAtOnce = false;
     this.handlers?.status("connecting");
     const url = new URL("/api/ws", location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
@@ -131,6 +147,8 @@ export class GatewayTransport implements Transport {
       if (this.socket !== socket) return;
       clearTimeout(this.connectTimer);
       this.reconnectDelay = RECONNECT_MIN_MS;
+      this.retryAtOnce = true;
+      this.lastSentAt = Date.now();
       this.diagnostics.socketOpened();
       this.send({
         type: "hello",
@@ -225,6 +243,13 @@ export class GatewayTransport implements Transport {
 
   private scheduleReconnect(): void {
     clearTimeout(this.reconnectTimer);
+    // A connection that worked and dropped (the app back from the background, a network change) is tried again
+    // right away; only attempts that fail wait, doubling.
+    if (this.retryAtOnce) {
+      this.retryAtOnce = false;
+      this.reconnectTimer = setTimeout(() => this.open(), 0);
+      return;
+    }
     const delay = this.reconnectDelay;
     this.reconnectDelay = Math.min(delay * 2, RECONNECT_MAX_MS);
     this.reconnectTimer = setTimeout(() => this.open(), delay);
@@ -240,7 +265,10 @@ export class GatewayTransport implements Transport {
     if (this.stopped) return;
     const socket = this.socket;
     if (socket?.readyState === WebSocket.OPEN) {
-      this.checkAlive(true);
+      // Suspended past the gateway's idle limit (a phone asleep in a pocket): the gateway closed it, so waiting for a
+      // reply that cannot come would only delay the new connection.
+      if (this.silentTooLong()) this.replace(socket);
+      else this.checkAlive(true);
       return;
     }
     if (socket?.readyState === WebSocket.CONNECTING && Date.now() - this.connectStartedAt < STALLED_CONNECT_MS) return;

@@ -4,8 +4,8 @@
  * notices a socket that died without closing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { REMOTE_PING_INTERVAL_MS } from "../../../src/remote/constants";
-import { CONNECT_TIMEOUT_MS, FOREGROUND_CHECK_TIMEOUT_MS, GatewayTransport, VISIBLE_PING_INTERVAL_MS } from "./gateway-transport";
+import { REMOTE_CLIENT_IDLE_TIMEOUT_MS, REMOTE_PING_INTERVAL_MS } from "../../../src/remote/constants";
+import { CONNECT_TIMEOUT_MS, FOREGROUND_CHECK_TIMEOUT_MS, GatewayTransport, RECONNECT_MIN_MS, VISIBLE_PING_INTERVAL_MS } from "./gateway-transport";
 import { AppStore } from "./store";
 import { connectionNotice } from "./connection-notice";
 import { askMe } from "./me-answer";
@@ -286,6 +286,33 @@ describe("keeping the socket alive", () => {
     vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
     expect(socket.closeCalls).toBe(1);
     expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("replaces a socket the gateway already dropped as soon as the app is back, without waiting on a ping", () => {
+    const { gateway, socket } = connected();
+    // Suspended in the background: no timer runs while the clock passes the gateway's idle limit.
+    vi.setSystemTime(Date.now() + REMOTE_CLIENT_IDLE_TIMEOUT_MS + 1_000);
+    gateway.send({ type: "visibility", visible: true });
+    gateway.reconnectNow();
+    expect(socket.sent.filter((message) => message.type === "ping" || message.type === "visibility")).toEqual([]);
+    expect(socket.closeCalls).toBe(1);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("connects again at once when an open socket drops, and waits only after a failed attempt", () => {
+    const { socket } = connected();
+    socket.readyState = FakeSocket.CLOSED;
+    socket.dispatchEvent(new CloseEvent("close", { code: 1006 }));
+    vi.advanceTimersByTime(0);
+    expect(FakeSocket.all).toHaveLength(2);
+
+    const failed = FakeSocket.all[1]!;
+    failed.readyState = FakeSocket.CLOSED;
+    failed.dispatchEvent(new CloseEvent("close", { code: 1006 }));
+    vi.advanceTimersByTime(RECONNECT_MIN_MS - 1);
+    expect(FakeSocket.all).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(FakeSocket.all).toHaveLength(3);
   });
 
   it("keeps a live socket when asked to reconnect now", () => {

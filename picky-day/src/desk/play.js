@@ -99,18 +99,21 @@ export function startPlayground({ items, demo, prompts, showMailExample }) {
   const questions = $$('.questions details');
   const faqs = questions.map((el, i) => ({
     label: [
+      t('가격', 'Price'),
+      t('개인정보', 'Privacy'),
       t('지원 기기', 'Requirements'),
       t('AI 계정', 'AI account'),
-      t('개인정보', 'Privacy'),
       t('작업 중지', 'Stopping a task'),
       t('폰 연결', 'Phone access'),
     ][i],
     ask: $('summary', el).textContent.trim(),
     result: text($('p', el).firstChild),
     pattern: [
+      // Asked before the quote example, so only words about Picky's own price.
+      /무료|공짜|유료|요금|free|paid|pricing|(picky|피키).*(가격|비용|얼마|price|cost|how much)|(가격|비용|price|cost).*(picky|피키)/i,
+      /개인정보|수집|전송|대화 기록|privacy|collect|telemetry|my data|history/i,
       /사양|맥북|지원 기기|which mac|requirement|macbook|macos|apple silicon/i,
       /계정|구독|account|subscription|chatgpt|claude/i,
-      /개인정보|전송|대화 기록|privacy|my data|history/i,
       /중지|멈추|stop|pause|cancel/i,
       /모바일|휴대폰|폰 연결|phone|mobile|iphone/i,
     ][i],
@@ -121,7 +124,7 @@ export function startPlayground({ items, demo, prompts, showMailExample }) {
     const section =
       el?.closest('section') || document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('section');
     if (section?.id === 'mail') return first(mail, mail[prompts.indexOf(el?.closest('button'))]);
-    if (section?.classList.contains('away')) return [phone, faqs[4], how];
+    if (section?.classList.contains('away')) return [phone, faqs[5], how];
     if (section?.id === 'try') {
       if (el?.closest('.this')) return [how, ...desk.slice(0, 3)];
       return first(desk, desk[objects.indexOf(el?.closest('[data-object]'))]);
@@ -132,7 +135,7 @@ export function startPlayground({ items, demo, prompts, showMailExample }) {
   }
   // Match specific requests (such as sorting photos) before generic ones (a photo).
   const buddy = createCompanion(
-    [...stories, desk[3], desk[1], desk[2], desk[0], mail[2], mail[1], mail[0], phone, ...faqs, how],
+    [...stories, desk[3], desk[1], desk[2], desk[0], mail[2], mail[1], mail[0], faqs[0], phone, ...faqs.slice(1), how],
     context,
   );
   objects.forEach((object, i) => {

@@ -1651,12 +1651,6 @@ footer {
   .away a {
     font-size: 16px;
   }
-  .questions br {
-    display: none;
-  }
-  .questions h2 br {
-    display: block;
-  }
   .end {
     padding: 75px 0;
   }

@@ -26,7 +26,7 @@ const copy = {
 	},
 }[lang];
 
-// Ids are shared with blog JSON-LD (src/blog-seo.ts). No price is stated on the site.
+// Ids are shared with blog JSON-LD (src/blog-seo.ts). The landing FAQ states that Picky is free.
 const structuredData = {
 	"@context": "https://schema.org",
 	"@graph": [
@@ -48,6 +48,7 @@ const structuredData = {
 			applicationCategory: "ProductivityApplication",
 			operatingSystem: "macOS 14.2 or later (Apple silicon)",
 			downloadUrl: "https://dl.picky.day/Picky.dmg",
+			offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 			image,
 			inLanguage: lang,
 		},

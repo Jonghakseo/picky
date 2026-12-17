@@ -123,7 +123,7 @@ GTM에 태그를 추가하는 일은 사이트 코드를 고치지 않아도 수
 - 첫 화면의 배경 영상과 60초 영상은 `picky-day/public/film/`에 있고 `tools/launch-video/studio/web.sh`가 만든다. 영상을 다시 만들면 이 스크립트를 돌려 파일을 바꾸고 함께 커밋한다. 배경 루프의 사례 순서나 길이가 바뀌면 `src/landing-film.ts`의 `LENGTHS`와 `Landing.astro`의 `copy.film.scenes`도 같이 고친다. 어긋나면 첫 화면 아래 자막이 다른 장면을 가리킨다. 구성은 [picky-day/README.md](../picky-day/README.md)의 "The landing film"에 있다.
 - 랜딩 하단의 기능 영상 구역(카드 네 장)은 `public/film/feature-<a|b|c|d>-<lang>.mp4`가 네 편 모두 있는 언어에만 나온다. 파일(영상, 카드 그림 WebP, 자막 VTT)은 `tools/launch-video/studio/web.sh features`가 마스터에서 만든다. 영상을 다시 만들면 그 스크립트를 돌려 파일을 바꾸고 함께 커밋하고, 배포 전에 `pnpm check:ranges`를 돌린다. 제목과 카드 아래 한 줄은 `Landing.astro`의 `copy.films`이고 en과 ko를 함께 고친다. 영상 속 동작이 출시된 앱과 같은지(영상이 릴리즈보다 앞서 가지 않는지) 배포 전에 확인한다. 구성은 [picky-day/README.md](../picky-day/README.md)의 "The feature films"에 있다.
 - 대표 이미지(`01-hero.jpg`)는 페이지에는 더 나오지 않고 `og:image`로만 쓴다. 크기가 1920×1200에서 바뀌면 `Landing.astro`와 `src/route-middleware.ts`의 `og:image:width`/`height`도 고친다.
-- Picky의 가격 정책이 사이트에 공개되면 `Landing.astro`의 JSON-LD `SoftwareApplication`에 `offers`를 추가한다. 공개 전에는 넣지 않는다.
+- 랜딩 FAQ가 Picky를 무료로 안내한다. `Landing.astro`의 JSON-LD `SoftwareApplication`의 `offers`(가격 0)는 이 안내와 같이 고친다.
 - `<head>` 맨 앞의 리디렉션 스크립트는 `/`에서만 돈다. `/ko/`나 다른 페이지에 리디렉션을 추가하지 않는다. 검색 크롤러와 공유 링크가 꼬인다.
 
 ### 3.9 분석 이벤트 추가

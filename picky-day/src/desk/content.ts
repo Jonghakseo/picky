@@ -154,9 +154,10 @@ const ko = {
 	},
 	faqTitle: "잠깐, 이것도<br>궁금해요.",
 	faqs: [
+		["Picky는 무료인가요?", "네, 무료예요. 내려받아 바로 쓸 수 있어요. AI 사용 요금과 한도는 연결한 ChatGPT나 Claude 구독을 따라요.", "download/", "다운로드"],
+		["Picky가 내 데이터를 수집하나요?", "아니요. Picky 앱은 사용 기록이나 분석 데이터를 보내지 않고, 대화 기록은 내 Mac에 저장돼요. 요청과 함께 포함한 화면은 연결한 AI 서비스로 전송돼요. 보낼 화면은 파란 테두리로 확인하고, 원치 않는 화면은 뺄 수 있어요.", "privacy/", "개인정보 처리 안내"],
 		["어떤 Mac에서 쓸 수 있나요?", "macOS 14.2 이상이 설치된 Apple silicon Mac이 필요해요. Picky를 응용 프로그램 폴더에 넣고 실행한 뒤 AI 계정을 연결하고 Mac 권한을 설정하세요.", "docs/getting-started/", "처음 시작하기"],
 		["사용하던 AI 계정을 연결할 수 있나요?", "네. ChatGPT Plus·Pro 또는 Claude Pro·Max 계정을 연결해서 써요. Picky 계정을 따로 만들 필요는 없어요. AI 서비스의 요금과 사용 한도는 해당 구독을 따라요.", "docs/getting-started/", "계정 연결 방법"],
-		["화면과 대화는 어디로 가나요?", "대화 기록은 내 Mac에 저장돼요. 요청과 함께 포함한 화면은 연결한 AI 서비스로 전송돼요. 보낼 화면은 파란 테두리로 확인하고, 원치 않는 화면은 뺄 수 있어요.", "privacy/", "개인정보 처리 안내"],
 		["맡겨둔 일을 바꾸거나 멈출 수 있나요?", "도크에서 해당 피클을 열고 진행 상황을 확인하세요. 중간에 지시를 추가하거나 작업을 중지할 수 있어요.", "guides/beginner/follow-up-steer/", "작업 중 지시하기"],
 		["폰에서 이어가려면 어떻게 하나요?", "Mac에서 원격 접속을 설정하고 폰을 연결하세요. 폰에서 작업을 확인하는 동안 Mac이 깨어 있고 Picky가 실행 중이어야 해요.", "guides/advanced/phone-access/", "폰 연결하기"],
 	],
@@ -281,9 +282,10 @@ const en: DeskCopy = {
 	},
 	faqTitle: "Before you<br>ask.",
 	faqs: [
+		["Is Picky free?", "Yes. Picky is free to download and use. AI usage and limits follow the ChatGPT or Claude subscription you connect.", "download/", "Download"],
+		["Does Picky collect my data?", "No. The Picky app sends no usage data or analytics, and your conversations are saved on your Mac. Screens you include with a request go to the AI service you connected. A blue outline shows what will be sent, and you can leave out any screen you don’t want to share.", "privacy/", "Privacy"],
 		["Which Macs does it run on?", "An Apple silicon Mac with macOS 14.2 or later. Move Picky to your Applications folder, open it, connect your AI account, and set up Mac permissions.", "docs/getting-started/", "Getting started"],
 		["Can I use the AI account I already have?", "Yes. Connect a ChatGPT Plus or Pro account, or a Claude Pro or Max account. You don’t need a separate Picky account. Pricing and usage limits follow your AI subscription.", "docs/getting-started/", "Connect your account"],
-		["Where do my screen and conversations go?", "Conversations are saved on your Mac. Screens you include with a request go to the AI service you connected. A blue outline shows what will be sent, and you can leave out any screen you don’t want to share.", "privacy/", "Privacy"],
 		["Can I change or stop work I handed off?", "Open the Pickle from the Dock to see its progress. You can add instructions or stop it partway.", "guides/beginner/follow-up-steer/", "Steer work in progress"],
 		["How do I continue from my phone?", "Set up remote access on your Mac and pair your phone. Keep your Mac awake with Picky running while you check in from your phone.", "guides/advanced/phone-access/", "Connect your phone"],
 	],

@@ -4,8 +4,9 @@ Picky uses [Sparkle 2](https://sparkle-project.org) for in-app updates. Updates
 are signed with EdDSA, hosted on Cloudflare R2 behind `https://dl.picky.day`,
 and delivered through a single appcast that splits stable and beta into
 channels. Builds released before 0.17.0 read the GitHub `auto-update` feed.
-That feed is no longer written: it is a fixed bridge whose newest stable and
-beta items point at `dl.picky.day` builds, which read the R2 feed from then on.
+That feed is no longer written: it is a fixed bridge whose stable and beta
+items point at the stable 0.23.23 build on `dl.picky.day`, which reads the R2
+feed from then on.
 GitHub hosts no other release files (`docs/private-distribution-migration.md`).
 
 ## Design summary
@@ -175,8 +176,8 @@ References:
 
 Builds before 0.17.0 read
 `https://github.com/Jonghakseo/picky/releases/download/auto-update/appcast.xml`.
-That asset is frozen: its newest stable and beta items point at update zips
-on `dl.picky.day`, so an old build that can reach it moves to a build that reads
+That asset is frozen: its stable and beta items both point at the stable
+0.23.23 update zip on `dl.picky.day`, which R2 never prunes, so an old build that can reach it moves to a build that reads
 the R2 feed. The release script does not write it. Do not delete the
 `auto-update` tag, release, or asset, and do not attach release files to
 GitHub again.

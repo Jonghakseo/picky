@@ -127,6 +127,23 @@ async function boot(): Promise<void> {
   const savedBy = await offline?.restore().catch(() => undefined);
   if (savedBy && store.pairing.value === "unknown") store.pairing.value = "paired";
 
+  // The socket started for this launch, at most once until an answer stops it.
+  let socketStarted = false;
+  const startSocket = (): void => {
+    if (socketStarted) return;
+    socketStarted = true;
+    store.start();
+  };
+  const stopSocket = (): void => {
+    if (!socketStarted) return;
+    socketStarted = false;
+    store.stop();
+  };
+  // A phone that was paired opens its socket now rather than after `/api/me` answers: that answer is another round trip
+  // through the tunnel, and the socket's cookie is the one `/api/me` checks. An answer that says otherwise (unpaired,
+  // locked) stops it below.
+  if (savedBy && !store.remoteLocked.value) startSocket();
+
   const apply = async (result: MeAnswer, afterLockout = false): Promise<void> => {
     // The pairing screen stays usable during a lockout, so the phone may have paired
     // while the check after it was on its way; that answer is then out of date.
@@ -145,11 +162,14 @@ async function boot(): Promise<void> {
       store.pairing.value = me.paired ? "paired" : "unpaired";
       // The old cookie is cleared with this answer, so the reason is kept on the phone until it pairs again.
       if (me.paired || me.revoked) store.setRevokedForInactivity(me.revoked === "inactivity");
-      if (me.paired) store.start();
+      if (me.paired) startSocket();
+      else stopSocket();
     } else if (result.kind === "remoteLocked") {
       // Every device is locked out until the Mac turns it back on: the lock screen, asked again below.
       store.markRemoteLocked();
+      socketStarted = false;
     } else if (result.kind === "locked") {
+      stopSocket();
       // The gateway's lockout answers every request from this address with 429, so it is
       // not "unreachable": reconnecting would only fail again. Show the pairing screen with
       // the time left, keep the saved copy, and ask again once the block lifts.
@@ -169,7 +189,7 @@ async function boot(): Promise<void> {
       // paired: the shell shows its reconnecting banner instead of asking the
       // user to pair again, which would be wrong and alarming.
       store.pairing.value = "paired";
-      store.start();
+      startSocket();
     }
   };
   // While locked, `/api/me` is asked again on the reconnect schedule; the first answer that is not "locked" carries on.
@@ -179,6 +199,7 @@ async function boot(): Promise<void> {
     unlocked: async (next) => {
       // A socket a launch with no answer kept retrying is replaced by the one `apply` starts.
       store.stop();
+      socketStarted = false;
       store.clearRemoteLock();
       await apply(next);
     },

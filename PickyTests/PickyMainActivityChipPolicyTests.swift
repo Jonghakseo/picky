@@ -3,6 +3,7 @@
 //  PickyTests
 //
 
+import Foundation
 import Testing
 @testable import Picky
 
@@ -219,8 +220,8 @@ struct PickyMainActivityChipPolicyTests {
 
     @Test func conciseChipsHideRawToolsButKeepMemoryWebSearchAndMcpServer() {
         // A finished hidden tool keeps the neutral chip until the turn clears the stack.
-        #expect(concise(.init(kind: .tool, toolCallId: "r", toolName: "read", status: "completed",
-                              argsPreview: #"{"path":"/repo/a.swift"}"#)).map(\.label) == [L10n.t("hud.liveStep.working")])
+        #expect(concise(.init(kind: .tool, toolCallId: "t", toolName: "todo_write", status: "completed",
+                              argsPreview: #"{"todos":[]}"#)).map(\.label) == [L10n.t("hud.liveStep.working")])
         #expect(PickyMainActivityConcisePolicy.models(for: []).isEmpty)
         #expect(concise(.init(kind: .tool, toolCallId: "m", toolName: "recall", status: "running",
                               argsPreview: #"{"query":"메신저 디자인"}"#)).map(\.detail) == ["메신저 디자인"])
@@ -243,6 +244,104 @@ struct PickyMainActivityChipPolicyTests {
         #expect(direct.map(\.label) == [expected])
         #expect(viaCodemode.map(\.label) == [expected])
         #expect(direct.first?.detail == nil)
+    }
+
+    @Test func untitledCommandsNameTheAppOrServiceTheyWorkOn() {
+        let chrome = L10n.t("deviceControl.activity.operating", "Google Chrome")
+        let cases: [(String, String, PickyMainActivityIcon)] = [
+            ("picky chrome navigate_page 3 https://github.com", chrome, PickyMainActivityConcisePolicy.chrome),
+            ("cd /repo && GH_TOKEN=x gh pr view 812 --json reviews", L10n.t("overlay.activity.github"), .brand(asset: "github-logo", template: true)),
+            ("DEVELOPER_DIR=/x xcodebuild -scheme Picky build", L10n.t("overlay.activity.xcodeBuild"), PickyMainActivityConcisePolicy.xcode),
+            ("curl -s https://example.com | head", L10n.t("overlay.activity.webPage"), .symbol("globe")),
+            ("rg -n liveStep Picky", L10n.t("overlay.activity.readingFiles"), .symbol("doc.text")),
+        ]
+        for (command, label, icon) in cases {
+            let models = concise(bash(command: command))
+            #expect(models.map(\.label) == [label], "\(command)")
+            #expect(models.first?.icon == icon, "\(command)")
+            #expect(models.contains { ($0.detail ?? "").contains("github.com") || $0.label.contains("--json") } == false)
+        }
+        // Programs that tell the user nothing still read "working"; `picky device` has its own chip.
+        for command in ["git status --short", "pnpm --dir agentd test", "./scripts/run.sh", "picky device click 3"] {
+            #expect(concise(bash(command: command)).map(\.label) == [L10n.t("hud.liveStep.working")], "\(command)")
+        }
+    }
+
+    @Test func titledCommandKeepsItsTitleAndGainsTheTargetMark() {
+        let models = concise(bash(command: "picky chrome navigate_page 3 https://github.com/login", title: "로그인 페이지 열기"))
+        #expect(models.map(\.label) == ["로그인 페이지 열기"])
+        #expect(models.first?.icon == PickyMainActivityConcisePolicy.chrome)
+        #expect(concise(bash(command: "git push", title: "브랜치 올리기")).first?.icon == nil)
+    }
+
+    @Test func fileWebAndGoogleToolsReadAsTheirTarget() {
+        let cases: [(String, String, PickyMainActivityIcon)] = [
+            ("read", "overlay.activity.readingFiles", .symbol("doc.text")),
+            ("grep", "overlay.activity.readingFiles", .symbol("doc.text")),
+            ("edit", "overlay.activity.editingFiles", .symbol("pencil")),
+            ("write", "overlay.activity.editingFiles", .symbol("pencil")),
+            ("fetch_content", "overlay.activity.webPage", .symbol("globe")),
+            ("google_calendar_list_events", "overlay.activity.calendar", .brand(asset: "google-logo", template: false)),
+            ("google_gmail_search", "overlay.activity.mail", .brand(asset: "gmail-logo", template: false)),
+            ("google_sheets_read_range", "overlay.activity.documents", .brand(asset: "google-sheets-logo", template: false)),
+        ]
+        for (name, key, icon) in cases {
+            let models = concise(.init(kind: .tool, toolCallId: name, toolName: name, status: "running",
+                                       argsPreview: #"{"path":"/Users/me/secret/plan.md","url":"https://example.com/a"}"#))
+            #expect(models.map(\.label) == [L10n.t(key)], "\(name)")
+            #expect(models.first?.icon == icon, "\(name)")
+            #expect(models.first?.detail == nil, "\(name)")
+        }
+        let fill = concise(.init(kind: .tool, toolCallId: "v", toolName: "vault_browser_fill", status: "running", argsPreview: "{}"))
+        #expect(fill.map(\.label) == [L10n.t("deviceControl.activity.operating", "Google Chrome")])
+    }
+
+    @Test func consecutiveStepsOnTheSameTargetShowAsOneLine() {
+        let read = PickyMainActivity(kind: .tool, toolCallId: "r", toolName: "read", status: "succeeded", argsPreview: #"{"path":"a"}"#)
+        let grep = PickyMainActivity(kind: .tool, toolCallId: "g", toolName: "grep", status: "running", argsPreview: #"{"pattern":"x"}"#)
+        let edit = PickyMainActivity(kind: .tool, toolCallId: "e", toolName: "edit", status: "running", argsPreview: #"{"path":"a"}"#)
+
+        let same = PickyMainActivityConcisePolicy.models(for: [read, grep])
+        #expect(same.map(\.label) == [L10n.t("overlay.activity.readingFiles")])
+        #expect(same.map(\.isRunning) == [true])
+
+        let different = PickyMainActivityConcisePolicy.models(for: [read, edit])
+        #expect(different.map(\.label) == [L10n.t("overlay.activity.readingFiles"), L10n.t("overlay.activity.editingFiles")])
+        #expect(different.map(\.isRunning) == [false, true])
+    }
+
+    @MainActor @Test func cardKeepsOneChromeLineWhenDeviceControlNamesTheSameApp() {
+        let cache = PickyMainActivityChipPresentationCache()
+        cache.update(activities: [bash(command: "picky chrome click 3 12")], isQuestionPending: false,
+                     deviceControl: PickyDeviceControlActivity(appName: "Google Chrome"))
+        #expect(cache.presentation.models.map(\.label) == [L10n.t("deviceControl.activity.operating", "Google Chrome")])
+
+        cache.update(activities: [bash(command: "git status")], isQuestionPending: false,
+                     deviceControl: PickyDeviceControlActivity(appName: "Safari"))
+        #expect(cache.presentation.models.map(\.label) == [L10n.t("hud.liveStep.working"), L10n.t("deviceControl.activity.operating", "Safari")])
+    }
+
+    @MainActor @Test func runningLineKeepsTheTimeItWasFirstSeen() {
+        let cache = PickyMainActivityChipPresentationCache()
+        let start = Date(timeIntervalSince1970: 1_000)
+        let running = bash(command: "xcodebuild build", id: "x")
+        cache.update(activities: [running], isQuestionPending: false, now: start)
+        cache.update(activities: [running], isQuestionPending: false, now: start.addingTimeInterval(30))
+        #expect(cache.presentation.models.first?.startedAt == start)
+
+        let finished = PickyMainActivity(kind: .tool, toolCallId: "x", toolName: "bash", status: "succeeded",
+                                         argsPreview: running.argsPreview)
+        cache.update(activities: [finished], isQuestionPending: false, now: start.addingTimeInterval(40))
+        #expect(cache.presentation.models.first?.startedAt == nil)
+        #expect(cache.presentation.models.first?.isRunning == false)
+    }
+
+    private func bash(command: String, title: String? = nil, id: String = "bash") -> PickyMainActivity {
+        var args = ["command": command]
+        if let title { args["title"] = title }
+        let data = try! JSONSerialization.data(withJSONObject: args, options: [.sortedKeys])
+        return PickyMainActivity(kind: .tool, toolCallId: id, toolName: "bash", status: "running",
+                                 argsPreview: String(data: data, encoding: .utf8))
     }
 
     private func concise(_ activity: PickyMainActivity) -> [PickyMainActivityChipModel] {

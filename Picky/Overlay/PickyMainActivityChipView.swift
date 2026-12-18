@@ -25,15 +25,35 @@ final class PickyMainActivityChipPresentationCache: ObservableObject {
         isQuestionPending: false
     )
 
-    func update(activities: [PickyMainActivity], isQuestionPending: Bool, deviceControl: PickyDeviceControlActivity? = nil) {
-        var models = PickyMainActivityConcisePolicy.models(for: activities)
-        if let deviceControl { models.append(deviceControl.chipModel) }
+    /// When each running tool call was first seen, for the elapsed time on long steps.
+    private var startedAt: [String: Date] = [:]
+
+    func update(
+        activities: [PickyMainActivity],
+        isQuestionPending: Bool,
+        deviceControl: PickyDeviceControlActivity? = nil,
+        now: Date = Date()
+    ) {
+        let runningIDs = Set(activities.filter { $0.status == "running" }.compactMap(\.toolCallId))
+        startedAt = startedAt.filter { runningIDs.contains($0.key) }
+        for id in runningIDs where startedAt[id] == nil { startedAt[id] = now }
+        var models = PickyMainActivityConcisePolicy.models(for: activities, startedAt: startedAt)
+        if let deviceControl {
+            let device = deviceControl.chipModel
+            // A `picky chrome` line already names the app the device control chip would repeat.
+            if !models.contains(where: { Self.sameApp($0.icon, device.icon) }) { models.append(device) }
+        }
         let updated = PickyMainActivityChipPresentation(
             models: models,
             isQuestionPending: isQuestionPending
         )
         guard updated != presentation else { return }
         presentation = updated
+    }
+
+    private static func sameApp(_ lhs: PickyMainActivityIcon?, _ rhs: PickyMainActivityIcon?) -> Bool {
+        guard case .app(let left, _) = lhs, case .app(let right, _) = rhs else { return false }
+        return left == right
     }
 }
 
@@ -105,6 +125,16 @@ private struct PickyMainActivityLine: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
+            if model.isRunning, let startedAt = model.startedAt {
+                PickyMainActivityElapsedTime(startedAt: startedAt)
+            }
+            if !model.isRunning, model.icon != nil {
+                // The mark stays to say what finished; the check says it finished.
+                Text(Image(systemName: "checkmark"))
+                    .font(PickyHUDTypography.metaSemibold)
+                    .foregroundStyle(DS.Colors.textTertiary)
+                    .accessibilityHidden(true)
+            }
         }
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(model.isRunning ? L10n.t("hud.conversation.status.running") : L10n.t("hud.activity.summary.completed"))
@@ -119,6 +149,9 @@ private struct PickyMainActivityLine: View {
                 Circle().frame(width: 3, height: 3)
             }
             .foregroundStyle(DS.Colors.textSecondary)
+        } else if let icon = model.icon, model.category == .normal {
+            PickyMainActivityIconView(icon: icon)
+                .pickyRepeatingPulse(isActive: model.isRunning, dimmedOpacity: Self.iconPulseOpacity, halfPeriod: 0.75)
         } else if !model.isRunning {
             Image(systemName: "checkmark")
                 .pickyFont(size: 9, weight: .semibold)
@@ -136,8 +169,91 @@ private struct PickyMainActivityLine: View {
         }
     }
 
+    /// A logo fades less than the plain dot: at the dot's depth it reads as blinking.
+    private static let iconPulseOpacity = 0.55
+
     private var accessibilityLabel: String {
         [model.label, model.detail].compactMap { $0 }.joined(separator: ": ")
+    }
+}
+
+/// The app, service, or step mark in front of an activity line.
+private struct PickyMainActivityIconView: View {
+    let icon: PickyMainActivityIcon
+
+    var body: some View {
+        switch icon {
+        case .app(let name, let bundleID):
+            if let image = PickyMainActivityAppIcons.icon(name: name, bundleID: bundleID) {
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+            } else {
+                symbol("macwindow")
+            }
+        case .brand(let asset, let template):
+            Image(asset)
+                .renderingMode(template ? .template : .original)
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(DS.Colors.textPrimary)
+                .padding(PickyMainActivityAppIcons.brandInset)
+        case .symbol(let name):
+            symbol(name)
+        }
+    }
+
+    private func symbol(_ name: String) -> some View {
+        Text(Image(systemName: name))
+            .font(PickyHUDTypography.labelMedium)
+            .foregroundStyle(DS.Colors.textSecondary)
+    }
+}
+
+/// App icons by name, looked up once: the card redraws on every activity change.
+@MainActor
+enum PickyMainActivityAppIcons {
+    /// Brand marks fill their box, app icons carry a margin; the inset lines their artwork up.
+    static let brandInset: CGFloat = 1 // design-token-exception: optical inset that matches a brand mark to an app icon's built-in margin
+    private static var cache: [String: NSImage?] = [:]
+
+    static func icon(name: String, bundleID: String?) -> NSImage? {
+        let key = bundleID ?? name
+        if let cached = cache[key] { return cached }
+        let workspace = NSWorkspace.shared
+        let url = bundleID.flatMap { workspace.urlForApplication(withBundleIdentifier: $0) }
+            ?? workspace.runningApplications.first { $0.localizedName == name }?.bundleURL
+        let image = url.map { workspace.icon(forFile: $0.path) }
+        cache[key] = image
+        return image
+    }
+}
+
+/// Elapsed time of a running step, shown only once it has run for `threshold`: short steps
+/// would only flash a number.
+private struct PickyMainActivityElapsedTime: View {
+    static let threshold: TimeInterval = 10
+    let startedAt: Date
+    @State private var isShown = false
+
+    var body: some View {
+        Group {
+            if isShown {
+                Text(startedAt, style: .timer)
+                    .font(PickyHUDTypography.metaMonospacedMedium)
+                    .monospacedDigit()
+                    .foregroundStyle(DS.Colors.textTertiary)
+                    .fixedSize()
+                    .accessibilityHidden(true)
+            }
+        }
+        .task(id: startedAt) {
+            let remaining = startedAt.addingTimeInterval(Self.threshold).timeIntervalSinceNow
+            if remaining > 0 {
+                isShown = false
+                try? await Task.sleep(for: .seconds(remaining))
+                guard !Task.isCancelled else { return }
+            }
+            isShown = true
+        }
     }
 }
 

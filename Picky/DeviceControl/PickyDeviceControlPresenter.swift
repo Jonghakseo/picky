@@ -42,7 +42,13 @@ struct PickyDeviceControlActivity: Equatable {
         } else {
             text = appName.map { L10n.t("deviceControl.activity.operating", $0) } ?? L10n.t("deviceControl.activity.operatingGeneric")
         }
-        return PickyMainActivityChipModel(category: .normal, label: text, detail: nil, isRunning: true)
+        return PickyMainActivityChipModel(
+            category: .normal,
+            label: text,
+            detail: nil,
+            isRunning: true,
+            icon: appName.map { .app(name: $0, bundleID: nil) }
+        )
     }
 }
 

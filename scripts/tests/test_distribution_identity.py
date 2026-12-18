@@ -39,7 +39,7 @@ class DistributionIdentityTests(unittest.TestCase):
         for path, service in [
             ("Picky/App/Settings/PickySecretStore.swift", f"{BUNDLE_IDENTIFIER}.secrets"),
             ("Picky/Companion/AzureOpenAI/AzureOpenAIKeychainStore.swift", f"{BUNDLE_IDENTIFIER}.azure-openai"),
-            ("Picky/Vault/PickyVaultValueStore.swift", f"{BUNDLE_IDENTIFIER}.vault"),
+            ("Picky/Vault/PickyVaultKeychain.swift", f"{BUNDLE_IDENTIFIER}.vault"),
         ]:
             source = (ROOT / path).read_text(encoding="utf-8")
             self.assertIn(f'static let service = "{service}"', source, path)

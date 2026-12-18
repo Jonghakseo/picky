@@ -70,8 +70,8 @@ nonisolated struct PickyVaultImportPlan: Equatable, Sendable {
 
     static let maxPasswordLength = 16_384
 
-    /// `passwordMatches(item, password)`: whether the Keychain holds `password` for `item`. The plan is built off the main actor;
-    /// that closure is where the Keychain is read, and the plan carries no value out of it.
+    /// `passwordMatches(item, password)`: whether the Keychain holds `password` for `item`, answered from the kept passwords read once
+    /// before the plan (`PickyVaultStore.importPlan`). The plan is built off the main actor and carries no value out of it.
     static func make(
         candidates: [PickyVaultImportCandidate],
         existing: [PickyVaultItem],

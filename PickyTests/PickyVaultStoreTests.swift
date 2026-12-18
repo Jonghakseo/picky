@@ -315,7 +315,7 @@ struct PickyVaultStoreTests {
         await store.settleForTesting()
         #expect(store.itemsWithoutValue == ["b"])
 
-        try store.replaceValue(of: "b", with: "token-2")
+        try await store.replaceValue(of: "b", with: "token-2")
         await store.settleForTesting()
         #expect(store.itemsWithoutValue.isEmpty)
         #expect(try values.read(itemID: "b") == "token-2")
@@ -348,13 +348,13 @@ struct PickyVaultStoreTests {
         #expect(store.item(id: "a") != nil)
     }
 
-    @Test func replacingAValueChangesOnlyTheKeychain() throws {
+    @Test func replacingAValueChangesOnlyTheKeychain() async throws {
         let (store, host, values) = makeStore()
         try values.write("old", itemID: "a")
-        try store.replaceValue(of: "a", with: " new ")
+        try await store.replaceValue(of: "a", with: " new ")
         #expect(try values.read(itemID: "a") == "new")
         #expect(host.commands.isEmpty)
-        #expect(throws: PickyVaultStoreError.emptyValue) { try store.replaceValue(of: "a", with: "") }
+        await #expect(throws: PickyVaultStoreError.emptyValue) { try await store.replaceValue(of: "a", with: "") }
     }
 
     // MARK: - The Host asks for a value

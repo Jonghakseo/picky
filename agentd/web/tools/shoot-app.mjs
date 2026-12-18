@@ -47,6 +47,9 @@ const SHOTS = [
   { name: "room-list-empty", url: "/?demo=1&state=empty" },
   { name: "room-list-mac-offline", url: "/?demo=1&state=offline" },
   { name: "room-list-unreachable", url: "/?demo=1&state=unreachable" },
+  { name: "room-list-unreachable-safari", url: "/?demo=1&state=unreachableSafari", steps: [{ wait: 400 }] },
+  // A phone never paired here whose launch got no answer: what to check instead of an empty room list.
+  { name: "never-reached", url: "/?demo=1&state=neverReached" },
   { name: "room-list-device-offline", url: "/?demo=1&state=deviceOffline" },
   { name: "new-pickle-sheet", url: "/?demo=1", steps: [{ click: ".app-topbar .list-new" }] },
   // A group chosen for the new Pickle; the folder rows keep their worktree and pin buttons.

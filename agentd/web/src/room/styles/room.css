@@ -3477,6 +3477,34 @@ textarea.composer-editor::placeholder {
   color: var(--ds-color-text-secondary);
 }
 
+/* The app, service, or step the line names (MainActivityMark.tsx). The slot keeps its size before the SVG arrives. */
+.main-activity-mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* Step symbols and one-color brand marks take the text color; color marks keep their own. */
+.main-activity-mark--template {
+  color: var(--ds-color-text-secondary);
+}
+
+.main-activity-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--hud-type-label-medium);
+  color: var(--ds-color-text-tertiary);
+}
+
+.main-activity-elapsed {
+  flex: none;
+  font: var(--hud-type-meta-monospaced-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-color-text-tertiary);
+}
+
 /* ---------- markdown blocks the prototypes did not draw ------------------ */
 
 .md ol {

@@ -217,6 +217,10 @@ struct PickyMessengerUXRenderGalleryTests {
             [mainTool("t6", "bash", #"{"command":"git log --oneline -5"}"#)],
             [mainTool("t7", "web_search", #"{"query":"SwiftUI TimelineView 성능"}"#)],
             [mainTool("t8", "codemode", #"{"code":"const r = await tools.mcp__orbitlab__jira_search({ jql: \"project = PK\" })"}"#)],
+            [mainTool("t9", "bash", #"{"command":"gh pr view 812 --json reviews"}"#, status: "completed"),
+             mainTool("t10", "bash", #"{"command":"picky chrome navigate_page 3 https://github.com/login"}"#)],
+            [mainTool("t11", "google_gmail_search", #"{"query":"from:alice"}"#)],
+            [mainTool("t12", "mcp__notion__search", #"{"query":"roadmap"}"#)],
         ]
         return VStack(alignment: .leading, spacing: DS.Spacing.space4) {
             ForEach(Array(scenarios.enumerated()), id: \.offset) { _, activities in

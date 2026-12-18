@@ -24,8 +24,11 @@
 
 | 활동 | 표시 | 예시 |
 |---|---|---|
-| bash / bash_async + `title` | title만, 도구명 없이 | `● 런타임 계약 파일 조사` |
-| bash / bash_async, title 없음 | 숨김 | 명령 원문은 노출하지 않는다 |
+| bash / bash_async + `title` | title만, 도구명 없이. 대상을 알면 앞에 그 표시 | `[Chrome] 로그인 페이지 열기` |
+| bash / bash_async, title 없음 | 첫 프로그램으로 대상을 알 때만 대상 이름(`picky chrome`, `gh`, `xcodebuild`, `curl`, `rg`·`ls` 등), 그 외 숨김 | `[GitHub] GitHub 확인 중`. 명령 원문은 노출하지 않는다 |
+| read·grep·find / edit·write / fetch_content | `파일 보는 중` / `파일 고치는 중` / `웹 페이지 읽는 중`, 경로·URL 없이 | |
+| google_calendar·gmail·docs·sheets·drive | `캘린더 확인 중` / `메일 확인 중` / `문서 확인 중` + 서비스 로고 | |
+| 줄 앞 표시 | 설치된 앱은 앱 아이콘, 에셋에 있는 서비스는 로고, 나머지는 단색 SF Symbol. 모르면 지금의 점 | 같은 대상이 이어지면 한 줄로 합치고, 10초가 넘은 줄에 경과 시간 |
 | recall / vcc_recall | `기억 찾기` + query | `◈ 기억 찾기  메신저 디자인` |
 | remember | `기억 저장` + title | `◈ 기억 저장  번역 오버레이 규칙` |
 | forget | `기억 삭제` | `◈ 기억 삭제` |
@@ -34,7 +37,7 @@
 | 질문 대기 | 기존 waiting 칩 유지 | |
 | web_search | `웹 검색` + 검색어 | `● 웹 검색  SwiftUI TimelineView 성능` |
 | MCP 도구(직접 `mcp__서버__도구` 또는 codemode 안의 호출) | `{서버} MCP 사용 중` 으로 통일, 인자 없음 | `● orbitlab MCP 사용 중` |
-| 그 외(read, grep, edit, fetch_content, todo …) | 숨김 | |
+| 그 외(git, pnpm, todo, 모르는 도구 …) | 숨김 | |
 | 위 규칙으로 보일 칩이 없지만 이번 응답에서 도구를 쓰는 중 | `작업 중` 한 개, 응답이 끝날 때까지 유지 | 숨김 도구 사이에서 깜빡이지 않게 |
 
 규칙은 `PickyMainActivityConcisePolicy.models(for:)` 한 곳에 둔다. 피클 대화 UI(`PickyToolCallInlineRow`)는 바꾸지 않는다. 사용자가 범위를 Picky 메인으로 한정했다.

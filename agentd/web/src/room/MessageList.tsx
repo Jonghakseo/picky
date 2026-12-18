@@ -6,7 +6,7 @@
  * and their order come from `policy/message.ts`, so the phone never decides on
  * its own what a message looks like.
  */
-import type { JSX } from "preact";
+import type { ComponentProps, JSX } from "preact";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type {
@@ -84,6 +84,8 @@ import { userBubbleContent } from "./policy/user-message";
 import { ReportSheet } from "./lazy-sheets";
 import type { ReportDocument } from "./ReportSheet";
 import { memo } from "../ui/memo";
+import { lazyComponent } from "../ui/lazy";
+import type { MainActivityRow as MainActivityRowType } from "./MainActivityRow";
 import "./styles/transcript-parity.css";
 
 export type QueueEdit =
@@ -649,19 +651,7 @@ function MainRows({ main, send, actions, now, onReuseText, onReply, pendingSends
     );
   }
 
-  const activityText = mainActivityText(main);
-  if (activityText) {
-    rows.push(
-      <div class="main-activity" key="main-activity">
-        <span class="presence-dots" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
-        <span class="main-activity-text">{activityText}</span>
-      </div>,
-    );
-  }
+  if (main.activity || main.busy) rows.push(<MainActivityRow key="main-activity" activity={main.activity} busy={main.busy} now={now} />);
 
   return <div class="msgs">{rows}</div>;
 }
@@ -697,14 +687,22 @@ function PendingSendRow({ sent }: { sent: PendingSend }): JSX.Element {
   );
 }
 
-/** One line for what the main agent is doing: a tool name, or its thinking preview. */
-function mainActivityText(main: RemoteMainState): string | null {
-  const activity = main.activity;
-  if (!activity) return main.busy ? t("hud.presence.thinking") : null;
-  if (activity.kind === "thinking") return activity.thinkingPreview?.trim() || t("hud.presence.thinking");
-  const name = activity.toolName?.trim();
-  return name && name.length > 0 ? name : t("hud.liveStep.working");
-}
+/**
+ * What the main agent is doing (`MainActivityRow.tsx`). Its wording, marks, and policy load on first use so the first
+ * load keeps its budget (web/build.mjs); until then the row shows the dots alone.
+ */
+const MainActivityRow = lazyComponent<ComponentProps<typeof MainActivityRowType>>(
+  () => import("./MainActivityRow").then((module) => module.MainActivityRow),
+  () => (
+    <div class="main-activity">
+      <span class="presence-dots" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+    </div>
+  ),
+);
 
 /** Re-exported so the room view can render a bare markdown block (empty states). */
 export { Markdown };

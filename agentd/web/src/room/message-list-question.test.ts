@@ -105,6 +105,8 @@ function questionRows(node: ComponentChildren, out: VNode<Record<string, unknown
   }
   const vnode = node as VNode<Record<string, unknown> & { children?: ComponentChildren }>;
   if (vnode.type === MainBlock || vnode.type === QuestionBubble) out.push(vnode);
+  // The activity line holds no question, and its lazy component uses hooks.
+  else if (vnode.key === "main-activity") return out;
   else if (typeof vnode.type === "function") questionRows(call(vnode.type as FunctionComponent<object>, vnode.props), out);
   else questionRows(vnode.props?.children, out);
   return out;

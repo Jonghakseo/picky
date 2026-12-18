@@ -11,7 +11,7 @@ import { vaultAlwaysOffered } from "../room/vault-scope";
 import { PairingDrafts, ROOM_DRAFT_PREFIX } from "./pairing-drafts";
 import type { CapturePrefill } from "./quick-capture";
 import { batch, signal, type Signal } from "@preact/signals";
-import { MAIN_ROOM_ID } from "../../../src/remote/constants";
+import { MAIN_ROOM_ID, REMOTE_OMITTED_FIELDS } from "../../../src/remote/constants";
 import {
   applySessionProjectionSnapshot,
   applySessionProjectionTransaction,
@@ -262,7 +262,7 @@ export class AppStore {
 
   /** `room.open` for each open room that is not waiting on its saved copy: what a new socket's address carries. */
   private openings(): RemoteClientMessage[] {
-    return [...this.openRooms].filter((roomId) => this.readSaved(roomId) === undefined).map((roomId) => this.roomOpen(roomId));
+    return [...this.openRooms].filter((roomId) => !this.savedReads.has(roomId)).map((roomId) => this.roomOpen(roomId));
   }
 
   /** "Try now" on the connection banner. */
@@ -872,8 +872,8 @@ function savedRuntime(roomId: string, saved: SavedSession): RoomRuntime {
   const projection = applySessionProjectionSnapshot(undefined, {
     sessionId: roomId,
     revision: saved.cursor?.revision ?? saved.session.revision ?? 0,
-    // As the gateway sends a room: without its log lines (`REMOTE_OMITTED_FIELDS`).
-    omittedFields: ["logs"],
+    // As the gateway sends a room.
+    omittedFields: [...REMOTE_OMITTED_FIELDS],
     projection: saved.session,
   });
   const session = materializeSessionProjection(projection);

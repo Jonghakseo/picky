@@ -61,7 +61,8 @@ export class RoomSubscriptions {
     this.wait(client, sessionId, asked);
     const refreshed = await this.dependencies.daemons.refreshSnapshot(sessionId).then(() => true, () => false);
     const unanswered = this.take(client, sessionId);
-    if (!refreshed || unanswered) this.sendSnapshot(client, sessionId, unanswered ?? asked);
+    // A phone that closed the room while the Host answered gets nothing.
+    if ((!refreshed || unanswered) && client.openRooms.has(sessionId)) this.sendSnapshot(client, sessionId, unanswered ?? asked);
   }
 
   /** `known`: what the phone holds, or "whole" for everything. */

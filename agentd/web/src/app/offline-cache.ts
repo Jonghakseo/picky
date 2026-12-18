@@ -95,15 +95,18 @@ export interface OfflineCache {
   clear(): Promise<void>;
 }
 
-const DATABASE = "picky-offline";
 /**
- * 2 added the `savedAt` index on `sessions`; 3 removed the tool previews rooms saved before (`sessionForCache`); 4 split
- * each room into a record without its messages (`rooms`) and one record per message (`messages`), moving `sessions`.
+ * Its own name, not the earlier `picky-offline` at a higher version: a build from before this one (a Picky rolled back)
+ * opens `picky-offline` at version 3 and could neither read nor clear a database a newer build had moved on. The first
+ * open moves what the earlier database holds (`moveEarlierCopy`) and deletes it, so that build starts an empty one.
  */
-const VERSION = 4;
+const DATABASE = "picky-rooms";
+const VERSION = 1;
+/** Versions 1 to 3 kept one record per room with its messages under `sessions`, and the same `state`. */
+const EARLIER_DATABASE = "picky-offline";
 /** Single records under fixed keys: "rooms" and "main". */
 const STATE = "state";
-/** Versions 1 to 3: one record per room with its messages. The upgrade to 4 moves it and removes it. */
+/** In `EARLIER_DATABASE`: one record per room with its messages. */
 const LEGACY_SESSIONS = "sessions";
 /** One record per Pickle room, keyed by `roomId`, without its messages (`RoomRecord`). */
 const ROOMS = "rooms";
@@ -148,27 +151,13 @@ export function openOfflineCache(factory: IDBFactory | undefined = globalThis.in
   const database = (): Promise<IDBDatabase> => {
     opened ??= new Promise<IDBDatabase>((resolve, reject) => {
       const request = factory.open(DATABASE, VERSION);
-      request.onupgradeneeded = () => {
+      let created = false;
+      request.onupgradeneeded = (event) => {
+        created = event.oldVersion === 0;
         const db = request.result;
-        const upgrade = request.transaction!;
         if (!db.objectStoreNames.contains(STATE)) db.createObjectStore(STATE);
-        const rooms = db.objectStoreNames.contains(ROOMS) ? upgrade.objectStore(ROOMS) : db.createObjectStore(ROOMS, { keyPath: "roomId" });
-        if (!rooms.indexNames.contains(SAVED_AT)) rooms.createIndex(SAVED_AT, "savedAt");
-        const messages = db.objectStoreNames.contains(MESSAGES) ? upgrade.objectStore(MESSAGES) : db.createObjectStore(MESSAGES, { keyPath: ["roomId", "id"] });
-        if (!db.objectStoreNames.contains(LEGACY_SESSIONS)) return;
-        // Rooms an earlier version saved, moved as they are (tool previews removed, as version 3 did), with no cursor.
-        const walk = upgrade.objectStore(LEGACY_SESSIONS).openCursor();
-        walk.onsuccess = () => {
-          const cursor = walk.result;
-          if (!cursor) {
-            db.deleteObjectStore(LEGACY_SESSIONS);
-            return;
-          }
-          const entry = cursor.value as CachedSession;
-          const list = entry.session.messages ?? [];
-          putRoom(rooms, messages, { ...entry, session: sessionForCache(entry.session, LEGACY_MESSAGES_LIMIT) }, list.length < LEGACY_MESSAGES_LIMIT);
-          cursor.continue();
-        };
+        if (!db.objectStoreNames.contains(ROOMS)) db.createObjectStore(ROOMS, { keyPath: "roomId" }).createIndex(SAVED_AT, "savedAt");
+        if (!db.objectStoreNames.contains(MESSAGES)) db.createObjectStore(MESSAGES, { keyPath: ["roomId", "id"] });
       };
       let blocked = false;
       request.onsuccess = () => {
@@ -184,7 +173,7 @@ export function openOfflineCache(factory: IDBFactory | undefined = globalThis.in
           db.close();
           opened = undefined;
         };
-        resolve(db);
+        void moveEarlierCopy(factory, db, created).then(() => resolve(db));
       };
       // An older tab of this origin still holds the database open, so the upgrade waits for it. The app does not wait
       // with it: this read or write fails (as a saved copy that cannot be read does), and the next one tries again.
@@ -290,8 +279,60 @@ export function openOfflineCache(factory: IDBFactory | undefined = globalThis.in
       tx.objectStore(MESSAGES).clear();
       await finished(tx);
       written.clear();
+      // A build from before may have made the earlier database again (a Picky rolled back and forward).
+      dropEarlierCopy(factory);
     },
   };
+}
+
+/**
+ * Rooms an earlier build saved in `EARLIER_DATABASE`, moved into a database just made (tool previews removed, no cursor,
+ * whole only when shorter than its limit), and the earlier database deleted. Whatever fails leaves the new one empty,
+ * as a phone that never saved anything.
+ */
+async function moveEarlierCopy(factory: IDBFactory, db: IDBDatabase, created: boolean): Promise<void> {
+  if (created) {
+    try {
+      const earlier = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = factory.open(EARLIER_DATABASE);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));
+      });
+      const names = [STATE, LEGACY_SESSIONS].filter((name) => earlier.objectStoreNames.contains(name));
+      let state: Array<[string, unknown]> = [];
+      let sessions: CachedSession[] = [];
+      if (names.length > 0) {
+        const tx = earlier.transaction(names, "readonly");
+        const [list, main, saved] = await Promise.all([
+          names.includes(STATE) ? settle<unknown>(tx.objectStore(STATE).get("rooms")) : undefined,
+          names.includes(STATE) ? settle<unknown>(tx.objectStore(STATE).get("main")) : undefined,
+          names.includes(LEGACY_SESSIONS) ? settle<CachedSession[]>(tx.objectStore(LEGACY_SESSIONS).getAll()) : [],
+        ]);
+        state = ([["rooms", list], ["main", main]] as Array<[string, unknown]>).filter(([, value]) => value !== undefined);
+        sessions = saved ?? [];
+      }
+      earlier.close();
+      const tx = db.transaction([STATE, ROOMS, MESSAGES], "readwrite");
+      for (const [key, value] of state) tx.objectStore(STATE).put(value, key);
+      for (const entry of sessions) {
+        const list = entry.session.messages ?? [];
+        putRoom(tx.objectStore(ROOMS), tx.objectStore(MESSAGES), { ...entry, cursor: undefined, session: sessionForCache(entry.session, LEGACY_MESSAGES_LIMIT) }, list.length < LEGACY_MESSAGES_LIMIT);
+      }
+      await finished(tx);
+    } catch {
+      // An earlier copy that cannot be read is not moved; the rooms fill in from the gateway.
+    }
+  }
+  dropEarlierCopy(factory);
+}
+
+function dropEarlierCopy(factory: IDBFactory): void {
+  try {
+    const request = factory.deleteDatabase(EARLIER_DATABASE);
+    request.onerror = () => {};
+  } catch {
+    // Nothing to delete where the browser refuses.
+  }
 }
 
 /**

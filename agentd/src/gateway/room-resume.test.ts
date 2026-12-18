@@ -229,6 +229,18 @@ describe("a room whose snapshot is cut to fit a frame", () => {
     expect(viewer.received.filter((entry) => entry.type === "session.snapshot")).toHaveLength(3);
   });
 
+  it("is not sent to a phone that closed the room while the Host answered", async () => {
+    const { core, host } = await connected([{ projection: pickle("big"), omittedFields: ["tools", "subagentRuns"] }]);
+    const viewer = phone();
+    core.addClient(viewer);
+    const opening = core.openRoom(viewer, "big");
+    // `room.close` while the refresh is on its way.
+    viewer.openRooms.delete("big");
+    await opening;
+    expect(host.snapshotRequests).toEqual(["big"]);
+    expect(viewer.received.filter((entry) => entry.type === "session.snapshot")).toEqual([]);
+  });
+
   it("is not asked for again when its daemon restarts and cuts it the same way, but is when the cut changes", async () => {
     const { core, host } = await connected([{ projection: pickle("big"), omittedFields: ["tools", "subagentRuns"] }]);
     const viewer = phone();

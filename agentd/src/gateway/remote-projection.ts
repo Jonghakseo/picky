@@ -11,8 +11,7 @@
  */
 import type { PickyAgentSession, PickySessionProjectionMutation, PickyToolActivity } from "../protocol.js";
 
-/** Sections the phone is told are unavailable; its reducer then treats them as empty. */
-export const REMOTE_OMITTED_FIELDS = ["logs"] as const;
+export { REMOTE_OMITTED_FIELDS } from "../remote/constants.js";
 
 /** The running tools, plus the newest one so a finished step can still show briefly. */
 export function remoteTools(tools: readonly PickyToolActivity[] | undefined): PickyToolActivity[] {

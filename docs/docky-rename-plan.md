@@ -67,7 +67,7 @@
 | Pi 확장 이름 (Picky 내장) | `picky-auto-name`, `picky-cli-context`, `picky-connectors`, `picky-fast-mode`, `picky-github`, `picky-inbox`, `picky-main-compaction`, `picky-memory`, `picky-runtime-contract`, `picky-system-prompt`, `picky-vault` | `docky-*` | 확장이 세션 파일에 남긴 기록(예: 메모리 색인)을 읽을 때 두 이름을 받는다 |
 | 시스템 프롬프트 섹션 이름 | `picky_main_agent` 등 | `docky_main_agent` | 섹션은 Pi 세션 파일에 저장된다. 이름을 바꾸면 기존 세션에서 옛 섹션이 그대로 남고 새 섹션이 더해질 수 있다. 단계 2 전에 Pi의 섹션 동작을 확인하고, 필요하면 섹션 id는 브랜드 없는 이름(`main_agent_rules`)으로 한 번만 바꾼다 |
 | 메인 에이전트 기본 이름, 가상 회의 기본 페르소나 | `"Picky"` | `"Docky"` | 사용자가 직접 지은 이름은 그대로 둔다 |
-| PWA | 이름 `Picky`, 저장 키와 이벤트 이름 `picky.*`, `picky:*`, 캐시 `picky-shell-*`, IndexedDB `picky-offline`, 빌드 표시 `<meta name="picky-build">` | `docky*` | 첫 로드에서 저장 키와 오프라인 DB를 옮기고 옛 캐시를 지운다. 게이트웨이는 캐시된 옛 PWA가 보낸 옛 빌드 표시도 알아본다 |
+| PWA | 이름 `Picky`, 저장 키와 이벤트 이름 `picky.*`, `picky:*`, 캐시 `picky-shell-*`, IndexedDB `picky-rooms`, 빌드 표시 `<meta name="picky-build">` | `docky*` | 첫 로드에서 저장 키와 오프라인 DB를 옮기고 옛 캐시를 지운다. 게이트웨이는 캐시된 옛 PWA가 보낸 옛 빌드 표시도 알아본다 |
 | 폰 기기 쿠키 | `picky_remote` (`agentd/src/gateway/http/request-context.ts`) | `docky_remote` | **두 이름을 모두 읽는다.** 이름만 바꾸면 페어링된 폰이 모두 로그아웃된다. 옛 쿠키로 들어오면 새 이름으로 다시 내려 준다 |
 | Notion 연결 클라이언트 이름 | MCP OAuth `clientName: "Picky"` (`agentd/src/features/connectors/connectors-service.ts`) | `"Docky"` | 이미 받은 토큰은 그대로 쓴다. 새로 연결할 때부터 새 이름이 Notion 동의 화면에 보인다. 다시 연결을 요구하지 않는지 단계 2에서 확인한다 |
 | 백엔드 | Worker `picky-backend`, D1 `picky-backend-auth`, `appName: "Picky"`, 쿠키 접두어 `picky`, `api.picky.day` | `docky-*`, `api.<새 도메인>` | 앱에 연결되기 전이라 호환이 필요 없다(6.2절) |

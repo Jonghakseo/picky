@@ -57,7 +57,7 @@ async function messagePuts(run: () => Promise<void>): Promise<string[]> {
 /** Every record in a store, as the device holds it. */
 async function everything(store: string): Promise<unknown[]> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const open = (factory as unknown as globalThis.IDBFactory).open("picky-offline");
+    const open = (factory as unknown as globalThis.IDBFactory).open("picky-rooms");
     open.onsuccess = () => resolve(open.result);
     open.onerror = () => reject(open.error);
   });
@@ -138,7 +138,7 @@ describe("a room kept on the device", () => {
   it("is shown but not named when one of its message records is missing", async () => {
     await cache.saveSession({ roomId: "p1", deviceId: "dev_1", savedAt: 1, session: room("p1", 10), cursor });
     const db = await new Promise<IDBDatabase>((resolve) => {
-      const open = (factory as unknown as globalThis.IDBFactory).open("picky-offline");
+      const open = (factory as unknown as globalThis.IDBFactory).open("picky-rooms");
       open.onsuccess = () => resolve(open.result);
     });
     await new Promise<void>((resolve) => {
@@ -209,13 +209,28 @@ describe("rooms an earlier version saved", () => {
     expect(JSON.stringify(short)).not.toContain("old-secret");
     expect((await cache.loadSession("cut"))?.complete).toBe(false);
 
-    const stores = await new Promise<string[]>((resolve) => {
-      const open = (factory as unknown as globalThis.IDBFactory).open("picky-offline");
-      open.onsuccess = () => {
-        resolve([...open.result.objectStoreNames]);
-        open.result.close();
-      };
-    });
-    expect(stores.sort()).toEqual(["messages", "rooms", "state"]);
+    expect(await databases()).toEqual(["picky-rooms"]);
+  });
+
+  it("leave a database a build from before can open again, and clear what it left there", async () => {
+    await version3([{ roomId: "old", session: room("old", 3) }]);
+    expect(await cache.loadSession("old")).toBeDefined();
+    // A Picky rolled back: its page opens the earlier database at version 3 and saves a room there.
+    await version3([{ roomId: "rolled-back", session: room("rolled-back", 2) }]);
+    expect(await databases()).toEqual(["picky-offline", "picky-rooms"]);
+    // Forward again, and the phone unpaired: nothing of either build is left.
+    await openOfflineCache(factory as unknown as globalThis.IDBFactory)!.clear();
+    await until(async () => (await databases()).length === 1);
+    expect(await databases()).toEqual(["picky-rooms"]);
+    expect(await everything("rooms")).toEqual([]);
   });
 });
+
+async function databases(): Promise<string[]> {
+  const list = await (factory as unknown as globalThis.IDBFactory).databases();
+  return list.map((entry) => entry.name ?? "").sort();
+}
+
+async function until(condition: () => Promise<boolean>): Promise<void> {
+  for (let attempt = 0; attempt < 100 && !(await condition()); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+}

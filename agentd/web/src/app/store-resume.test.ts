@@ -324,6 +324,19 @@ describe("a launch into a room this phone kept on the device", () => {
     expect(send.mock.calls.map(([sent]) => sent)).toEqual([expect.objectContaining({ type: "room.open", roomId: "p1", have: cursor })]);
   });
 
+  it("carries the opening of a room with no copy on the device once the read finds none", async () => {
+    vi.useFakeTimers();
+    let handlers: TransportHandlers | undefined;
+    const start = vi.fn((value: TransportHandlers) => void (handlers = value));
+    const store = new AppStore({ start, stop: vi.fn(), send: vi.fn() } as unknown as Transport);
+    store.showSavedCopy({ loadSession: () => new Promise((resolve) => setTimeout(() => resolve(undefined), 30)) });
+    store.openRoom("p-new");
+    store.start();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(handlers?.opening?.()).toEqual([{ type: "room.open", roomId: "p-new" }]);
+  });
+
   it("does not connect once stopped while it waited", async () => {
     vi.useFakeTimers();
     const { store, start } = launching(30);

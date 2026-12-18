@@ -19,6 +19,12 @@ export const REMOTE_OPENING_PARAM = "open";
  */
 export const REMOTE_OPENING_MAX_URL_CHARS = 8_000;
 
+/**
+ * Sections of a session the phone is told are unavailable (`session.snapshot.omittedFields`); its reducer treats them as
+ * empty. The gateway never sends them (`gateway/remote-projection.ts`), and the phone restores its saved rooms the same way.
+ */
+export const REMOTE_OMITTED_FIELDS = ["logs"] as const;
+
 /** Room id of the main agent conversation ("Picky" room). Session ids never equal it. */
 export const MAIN_ROOM_ID = "main";
 

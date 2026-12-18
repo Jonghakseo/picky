@@ -8,7 +8,14 @@
 # Only the repository owner, organization members, and collaborators can ask.
 # The review itself is written in Korean.
 #
-# Two jobs keep the permissions apart:
+# Pull requests from forks are not reviewed. The review agents read the PR, and an
+# `/review` run has the model credentials (issue_comment runs from the default
+# branch with secrets), so a fork's PR could steer an agent into leaking them.
+#
+# Three jobs keep the permissions apart:
+# - gate:    no secrets, no checkout. Decides whether the PR is from this
+#            repository. On `/review` for a fork's PR it comments that the review
+#            does not run for forks.
 # - review:  gets the model credential and a read-only GitHub token.
 # - publish: no model credential. It mints a short-lived token of the GitHub App
 #            jonghakseo-code-review, validates the review job's result (a job
@@ -44,19 +51,58 @@ on:
 permissions: {}
 
 jobs:
-  review:
-    name: Review
-    # pull_request: drafts are not reviewed.
+  gate:
+    name: Gate
+    # pull_request: drafts and PRs from forks are not reviewed.
     # issue_comment: only a comment on a PR that starts with `/review`, written by
     # the repository owner, an organization member, or a collaborator. An
     # issue_comment workflow runs from the default branch and receives secrets,
     # so this check keeps other people from spending the subscription.
     # "OWNER", "MEMBER", and "COLLABORATOR" are GitHub's author_association values.
+    # The comment event does not say where the PR comes from, so the step below asks.
     if: >-
-      (github.event_name == 'pull_request' && !github.event.pull_request.draft) ||
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+       github.event.pull_request.head.repo.full_name == github.repository) ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        startsWith(github.event.comment.body, '/review') &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # No secrets and no checkout in this job: it must stay safe to run for any PR.
+    permissions:
+      pull-requests: write # read the PR, and comment when a fork's PR is skipped
+    outputs:
+      same-repo: ${{ steps.source.outputs.same-repo }}
+    steps:
+      - id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            # The job condition already checked the head repository.
+            echo "same-repo=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A deleted fork has no head repository; that counts as a fork.
+          head_repo=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.repo.full_name // ""')
+          if [ "$head_repo" = "$REPO" ]; then
+            echo "same-repo=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "same-repo=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::PR #$PR_NUMBER comes from ${head_repo:-a deleted fork}. The AI code review does not run for pull requests from forks."
+          # Same language as the review. A failed comment does not fail the job.
+          gh api "repos/$REPO/issues/$PR_NUMBER/comments" \
+            -f body='포크에서 온 PR에는 AI 코드 리뷰를 실행하지 않습니다.' > /dev/null \
+            || echo "::warning::Could not comment on PR #$PR_NUMBER."
+
+  review:
+    name: Review
+    needs: gate
+    if: needs.gate.outputs.same-repo == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     # One review per PR. At job level on purpose: at workflow level any PR comment

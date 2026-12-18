@@ -19,7 +19,16 @@ export type ConnectionStatus = "connecting" | "open" | "offline";
 
 export interface TransportHandlers {
   message(message: RemoteServerMessage): void;
-  status(status: ConnectionStatus, reason?: "pongTimeout"): void;
+  /**
+   * `opened`, with "open": the rooms the gateway opened from the socket's address (`opening`), so they are not opened
+   * again on the socket.
+   */
+  status(status: ConnectionStatus, reason?: "pongTimeout", opened?: readonly string[]): void;
+  /**
+   * What the store sends first on a new socket after `hello`: `room.open` for each room it has open. The gateway
+   * transport carries them in the socket's address (`REMOTE_OPENING_PARAM`), so the rooms arrive with the socket.
+   */
+  opening?(): RemoteClientMessage[];
 }
 
 /** A right code the Mac is asked to confirm (`/api/pair` 202). The ticket lives in memory only: a reload starts over. */

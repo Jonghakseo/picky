@@ -4,6 +4,7 @@
  * (web/build.mjs); the service worker precaches their chunks, so later opens are instant and work offline.
  */
 import type { JSX } from "preact";
+import { reloadFromNetwork } from "../app/app-update";
 import { t } from "../app/i18n";
 import { DocumentIcon, Spinner } from "../ui/icons";
 import { lazyComponent, lazyFailureIsNewBuild, type LazyOptions } from "../ui/lazy";
@@ -41,7 +42,7 @@ function LoadFailed({ retry }: { retry: () => void }): JSX.Element {
           <DocumentIcon size={24} />
           <span class="preview-unsupported-title">{t(updated ? "remote.lazy.updated" : "remote.lazy.failed")}</span>
           <span class="preview-unsupported-body">{t(updated ? "remote.lazy.updated.body" : "remote.lazy.failed.body")}</span>
-          <button class="primary-button lazy-retry" type="button" onClick={updated ? () => globalThis.location.reload() : retry}>
+          <button class="primary-button lazy-retry" type="button" onClick={updated ? reloadFromNetwork : retry}>
             {t(updated ? "remote.lazy.reload" : "remote.lazy.retry")}
           </button>
         </div>

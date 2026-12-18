@@ -8,7 +8,7 @@
  * app shows then is its own saved copy (app/offline-copy.ts), labeled with the
  * time it was received, which a cached response could not be.
  */
-import { answerNavigation } from "./sw-navigate";
+import { answerNavigation, isFreshNavigation } from "./sw-navigate";
 import { isShareTargetPost, keepSharePost, pruneShares, shareScreenUrl } from "./share-target";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -39,10 +39,10 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
-  // A navigation always tries the network first (the shell may have been rebuilt) and falls back to
-  // the cached shell when offline, answered with a server error, or silent for a few seconds (sw-navigate.ts).
+  // A navigation opens the cached shell at once; a reload into a new build and a first visit ask the network
+  // first, with the cached shell when offline, answered with a server error, or silent for a few seconds (sw-navigate.ts).
   if (request.mode === "navigate") {
-    event.respondWith(answerNavigation(() => fetch(request), () => caches.match("/")));
+    event.respondWith(answerNavigation(() => fetch(request), () => caches.match("/"), { fresh: isFreshNavigation(request.url) }));
     return;
   }
 

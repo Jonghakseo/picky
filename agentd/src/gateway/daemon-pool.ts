@@ -80,6 +80,14 @@ export interface SessionProjectionEntry {
   /** False while the newest snapshot omitted fields: a room open must refresh first. */
   complete: boolean;
   /**
+   * The owner was asked for a snapshot in this epoch and answered, or need not be: a session too large for one frame
+   * answers partial every time (`app-session-snapshot-policy.ts`), so asking again on every room open only repeats that
+   * work, and a new epoch cut the same way as an answer already was is taken as it is.
+   */
+  refreshed?: boolean;
+  /** The fields the newest snapshot left out, sorted and joined (`omittedKey`). */
+  omitted?: string;
+  /**
    * Moves on every snapshot and every transaction that changed more than log lines, never otherwise: what a cache of
    * something read from the session (its file references) is keyed by. Unique across sessions and epochs.
    */
@@ -93,8 +101,11 @@ export interface SessionProjectionEntry {
 }
 
 export interface DaemonPoolListener {
-  /** A session's folded state was replaced or dropped; open rooms need a fresh snapshot. */
-  onSessionReset: (sessionId: string) => void;
+  /**
+   * A session's folded state was replaced or dropped; open rooms need a fresh snapshot. `previous` is what the pool held
+   * before a replacement, which phones that had the room open still hold.
+   */
+  onSessionReset: (sessionId: string, previous?: SessionProjectionEntry) => void;
   /** A transaction the gateway accepted, ready to forward verbatim. `logOnly`: it changed nothing but log lines. */
   onSessionTransaction: (frame: DaemonTransactionFrame, logOnly: boolean) => void;
   /** Projection content changed in a way the room list may care about. */
@@ -133,9 +144,19 @@ const MAIN_EVENT_TYPES = new Set([
   "quickReply",
 ]);
 
+/** One string for a snapshot's omitted fields, so two cuts compare. */
+function omittedKey(fields: readonly string[]): string {
+  return [...fields].sort().join(",");
+}
+
 export class DaemonPool {
   private link?: DaemonLink;
   private readonly projections = new Map<string, SessionProjectionEntry>();
+  /**
+   * Sessions an answer to `getSessionProjectionSnapshot` came back cut anyway, with that cut: the owner cuts a session to
+   * fit one frame the same way every time, so a later epoch's snapshot cut the same way needs no asking.
+   */
+  private readonly cutToFit = new Map<string, string>();
   /**
    * Live retry state per session. Like the Mac's `autoRetry`, it is not a projection field and is not
    * replayed by a bootstrap, so it lives only as long as the link and the session do.
@@ -180,6 +201,7 @@ export class DaemonPool {
     this.link?.stop();
     this.link = undefined;
     this.projections.clear();
+    this.cutToFit.clear();
     this.autoRetries.clear();
     this.hostDockLayout = undefined;
     this.hostFolders = undefined;
@@ -230,6 +252,11 @@ export class DaemonPool {
       (commandId) => ({ type: "getSessionProjectionSnapshot", requestId: commandId, sessionId }),
       (event) => event.type === "sessionProjectionSnapshot" && event.sessionId === sessionId,
     );
+    const entry = this.projections.get(sessionId);
+    if (!entry) return;
+    this.projections.set(sessionId, { ...entry, refreshed: true });
+    if (entry.complete) this.cutToFit.delete(sessionId);
+    else this.cutToFit.set(sessionId, entry.omitted ?? "");
   }
 
   private handleSnapshot(link: DaemonLink, frame: DaemonSnapshotFrame): void {
@@ -250,10 +277,12 @@ export class DaemonPool {
       // Completeness is sticky within an epoch: a later partial snapshot layers
       // onto state a complete one already filled in.
       complete: frame.complete || (continues ? previous.complete : false),
+      ...((continues && previous.refreshed) || (!frame.complete && this.cutToFit.get(frame.sessionId) === omittedKey(frame.omittedFields)) ? { refreshed: true } : {}),
+      omitted: omittedKey(frame.omittedFields),
       contentVersion: ++this.lastContentVersion,
       toolsComplete: !frame.omittedFields.includes("tools"),
     });
-    this.listener.onSessionReset(frame.sessionId);
+    this.listener.onSessionReset(frame.sessionId, previous);
     this.listener.onSessionsChanged();
   }
 
@@ -304,6 +333,7 @@ export class DaemonPool {
     for (const sessionId of [...this.projections.keys()]) {
       if (listed.has(sessionId)) continue;
       this.projections.delete(sessionId);
+      this.cutToFit.delete(sessionId);
       this.setAutoRetry(sessionId, undefined);
       removed = true;
       this.listener.onSessionReset(sessionId);
@@ -322,6 +352,7 @@ export class DaemonPool {
   /** Another client deleted the session: its room closes now rather than at the next bootstrap. */
   private handleSessionRemoved(link: DaemonLink, sessionId: string): void {
     if (link !== this.link || !this.projections.delete(sessionId)) return;
+    this.cutToFit.delete(sessionId);
     this.setAutoRetry(sessionId, undefined);
     this.listener.onSessionReset(sessionId);
     this.listener.onSessionGone?.(sessionId);

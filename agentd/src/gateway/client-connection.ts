@@ -6,7 +6,13 @@
  * the Mac turns into a daemon command.
  */
 import type { WebSocket } from "ws";
-import { REMOTE_CLIENT_IDLE_TIMEOUT_MS, REMOTE_PROTOCOL_VERSION, MAIN_ROOM_ID } from "../remote/constants.js";
+import {
+  REMOTE_CLIENT_IDLE_TIMEOUT_MS,
+  REMOTE_OPENING_MAX_URL_CHARS,
+  REMOTE_OPENING_PARAM,
+  REMOTE_PROTOCOL_VERSION,
+  MAIN_ROOM_ID,
+} from "../remote/constants.js";
 import {
   RemoteClientMessageSchema,
   type RemoteClientMessage,
@@ -19,12 +25,40 @@ import { executeCommand, executeQuery, RemoteCommandError } from "./command-exec
 import type { AuditAddress } from "./audit.js";
 import { GATEWAY_FEATURES, type ClientHandle, type GatewayCore } from "./core.js";
 import type { ConnectionTally } from "./diagnostics.js";
+import type { RoomCursor } from "./room-backlog.js";
+import type { RoomKnown } from "../remote/room-digest.js";
 import { errorMessage, logGateway } from "./log.js";
+
+/**
+ * The page's first messages, carried in the socket's address (`REMOTE_OPENING_PARAM`): its `hello`, then the rooms it
+ * opens. Undefined when the address carries none, or anything that does not read as exactly that: a page told `opened`
+ * sends none of them on the socket, so all of them are answered or none. Nothing that changes the Mac rides in an
+ * address; the socket checked the cookie and the origin before this is read.
+ */
+export function openingCarried(url: URL): RemoteClientMessage[] | undefined {
+  const raw = url.searchParams.get(REMOTE_OPENING_PARAM);
+  if (!raw || raw.length > REMOTE_OPENING_MAX_URL_CHARS) return undefined;
+  let entries: unknown;
+  try {
+    entries = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(entries) || entries.length === 0) return undefined;
+  const messages: RemoteClientMessage[] = [];
+  for (const entry of entries) {
+    const parsed = RemoteClientMessageSchema.safeParse(entry);
+    if (!parsed.success || parsed.data.type !== (messages.length === 0 ? "hello" : "room.open")) return undefined;
+    messages.push(parsed.data);
+  }
+  return messages;
+}
 
 export class ClientConnection implements ClientHandle {
   visible = true;
   locale?: string;
   roomUpdates = false;
+  appliesKept = false;
   readonly openRooms = new Set<string>();
   /** When the phone last sent anything; it pings every `REMOTE_PING_INTERVAL_MS`. */
   lastHeardAt = Date.now();
@@ -41,6 +75,8 @@ export class ClientConnection implements ClientHandle {
     private readonly core: GatewayCore,
     /** Where this connection came from, carried by the audit lines of what it does. */
     private readonly address?: AuditAddress,
+    /** What the socket's address carried as the page's first messages (`openingCarried`). */
+    opening?: readonly RemoteClientMessage[],
   ) {
     this.tally = core.diagnostics.openConnection();
     socket.on("message", (data) => {
@@ -67,7 +103,10 @@ export class ClientConnection implements ClientHandle {
       ...(core.push.publicKey ? { vapidPublicKey: core.push.publicKey } : {}),
       ...(webBuildId ? { webBuildId } : {}),
       features: [...GATEWAY_FEATURES],
+      ...(opening ? { opened: true as const } : {}),
     });
+    // Answered as the first messages on the socket would be, so the rooms and their contents follow the welcome at once.
+    for (const message of opening ?? []) void this.dispatch(message);
     core.publishDevices();
   }
 
@@ -127,6 +166,7 @@ export class ClientConnection implements ClientHandle {
         // Set together with the full list it builds on: an update sent before that list would patch
         // whatever the phone held from an earlier connection or its saved copy.
         this.roomUpdates = message.roomUpdates === true;
+        this.appliesKept = message.kept === true;
         this.send({ type: "rooms", ...this.core.rooms() });
         // An older page ignores both: it has no alarm row and no muted rooms.
         this.send({ type: "alarms", alarms: this.core.alarms() });
@@ -142,7 +182,7 @@ export class ClientConnection implements ClientHandle {
         }
         return;
       case "room.open":
-        await this.openRoom(message.roomId, false);
+        await this.openRoom(message.roomId, false, message.have, message.known);
         return;
       case "room.close":
         this.openRooms.delete(message.roomId);
@@ -162,14 +202,14 @@ export class ClientConnection implements ClientHandle {
     }
   }
 
-  private async openRoom(roomId: string, resync: boolean): Promise<void> {
+  private async openRoom(roomId: string, resync: boolean, have?: RoomCursor, known?: RoomKnown): Promise<void> {
     this.core.markRoomViewed(this.deviceId, roomId);
     if (roomId === MAIN_ROOM_ID) {
       this.openRooms.add(roomId);
       this.send({ type: "main.state", state: this.core.main.state() });
       return;
     }
-    await this.core.openRoom(this, roomId, resync);
+    await this.core.openRoom(this, roomId, resync, have, known);
   }
 
   private async runCommand(commandId: string, command: RemoteCommand): Promise<void> {

@@ -11,7 +11,7 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { REMOTE_LIMITS, SHARE_TARGET_PATH } from "../remote/constants.js";
 import { ApiRouter } from "./api-routes.js";
-import { ClientConnection } from "./client-connection.js";
+import { ClientConnection, openingCarried } from "./client-connection.js";
 import { hashDeviceToken } from "./device-store.js";
 import { GATEWAY_LOOPBACK_HOST, type GatewayConfig } from "./config.js";
 import { GatewayCore, type GatewayCoreOptions } from "./core.js";
@@ -210,7 +210,7 @@ export class GatewayServer {
       const address = { ip: facts.clientIp, ...(ingress ? { ingress } : {}) };
       // Noted before the connection publishes the device list, so the Mac sees the address with the device online.
       void this.core.deviceConnected(device.id, address).finally(() => this.core.publishDevices());
-      new ClientConnection(ws, device.id, device.name, this.core, address);
+      new ClientConnection(ws, device.id, device.name, this.core, address, openingCarried(facts.url));
       logGateway("client connected", { deviceId: device.id });
     });
   }

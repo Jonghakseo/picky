@@ -25,6 +25,7 @@ import { PickyReplyReferenceSchema, type PickyReplyReference } from "../protocol
 import type { MainDelegationDecision, MainTaskStatus } from "../features/main-tasks/schema.js";
 
 import { REMOTE_INBOX_LIMITS, REMOTE_LIMITS } from "./constants.js";
+import { KEPT_FIELDS, MAX_KNOWN_BLOCKS, MESSAGE_BLOCK, type KeptField, type RoomKept } from "./room-digest.js";
 
 export { MAIN_ROOM_ID, REMOTE_INBOX_LIMITS, REMOTE_LIMITS, REMOTE_PROTOCOL_VERSION } from "./constants.js";
 
@@ -382,6 +383,33 @@ export interface RemoteSessionSnapshotMessage {
   complete: boolean;
   omittedFields: string[];
   projection: PickyAgentSession;
+  /**
+   * Names the gateway's copy this snapshot starts (`gateway/room-backlog.ts`). A phone that sends it back in
+   * `room.open.have` with the revision it reached gets `session.resumed` instead of another snapshot while the
+   * gateway still holds what came after. Absent from an older gateway.
+   */
+  base?: string;
+  /**
+   * What this snapshot left out because the phone holds it as it is (`room-digest.ts`): `projection.messages` are the
+   * messages after the first `kept.messages.count`, and the `kept.fields` collections are missing from `projection`.
+   * The phone checks the digests against what it holds and asks for `room.resync` when they differ. Sent for a
+   * `room.open` with `known`, and to phones that had the room open when the gateway replaced it (they hold what it held).
+   */
+  kept?: RoomKept;
+}
+
+/**
+ * The answer to `room.open` with `have` the gateway could serve: everything after `baseRevision`, as one transaction
+ * (possibly empty), after which the phone is current at `revision` and live frames follow.
+ */
+export interface RemoteSessionResumedMessage {
+  type: "session.resumed";
+  sessionId: string;
+  epoch: string;
+  base: string;
+  baseRevision: number;
+  revision: number;
+  mutations: PickySessionProjectionMutation[];
 }
 
 export interface RemoteSessionTransactionMessage {
@@ -410,6 +438,12 @@ export type RemoteServerMessage =
       webBuildId?: string;
       /** Absent from an older gateway, which has none of these. */
       features?: RemoteGatewayFeature[];
+      /**
+       * The socket's address carried the page's first messages (`REMOTE_OPENING_PARAM`) and the gateway answers them as
+       * it would on the socket, all of them. Absent from an older gateway and for an address it could not read in full:
+       * the page then sends them on the socket.
+       */
+      opened?: true;
     }
   | { type: "mac"; mac: RemoteMacState }
   /** The alarms ringing on the Mac, after `hello` and on every change; an empty list once none rings. */
@@ -425,6 +459,7 @@ export type RemoteServerMessage =
   | { type: "rooms.update"; rooms: RemoteRoom[] }
   | RemoteSessionSnapshotMessage
   | RemoteSessionTransactionMessage
+  | RemoteSessionResumedMessage
   | { type: "session.unavailable"; sessionId: string; reason: "notFound" | "macOffline" }
   /**
    * Live retry state of an open Pickle room (`sessionAutoRetryUpdated`): not part of the projection, so it
@@ -455,6 +490,12 @@ export type RemoteServerMessage =
 /* ------------------------------------------------------------------ */
 
 const IdSchema = z.string().min(1).max(200);
+const DigestSchema = z.string().min(1).max(16);
+const RoomKnownSchema = z.object({
+  count: z.number().int().nonnegative().max(MAX_KNOWN_BLOCKS * MESSAGE_BLOCK),
+  blocks: z.array(DigestSchema).max(MAX_KNOWN_BLOCKS),
+  fields: z.object(Object.fromEntries(KEPT_FIELDS.map((field) => [field, DigestSchema.optional()])) as Record<KeptField, z.ZodOptional<typeof DigestSchema>>),
+});
 const TextSchema = z.string().min(1).max(REMOTE_LIMITS.textChars);
 /**
  * Text of a message that may carry uploads. A message of images only has no text of its own (the Mac sends the attachment paths
@@ -621,10 +662,26 @@ export const RemoteClientMessageSchema = z.discriminatedUnion("type", [
     visible: z.boolean(),
     /** The phone applies `rooms.update`; without it every room list change is a full `rooms`. */
     roomUpdates: z.boolean().optional(),
+    /**
+     * The phone applies `session.snapshot.kept`, so a room it has open can be replaced with a snapshot of what changed
+     * (`gateway/room-subscriptions.ts`); without it such a phone gets the whole room.
+     */
+    kept: z.boolean().optional(),
   }),
   z.object({ type: z.literal("visibility"), visible: z.boolean() }),
-  /** Subscribe to a room. `MAIN_ROOM_ID` opens the main conversation. Also marks the room as viewed for push suppression. */
-  z.object({ type: z.literal("room.open"), roomId: IdSchema }),
+  /**
+   * Subscribe to a room. `MAIN_ROOM_ID` opens the main conversation. Also marks the room as viewed for push suppression.
+   * `have`: the room as this phone holds it (the snapshot's `base`, and the epoch and revision it reached since), so the
+   * gateway can answer with `session.resumed` instead of a snapshot. One it cannot read is dropped, not refused, so the
+   * room still opens with a snapshot; an older gateway drops it the same way.
+   */
+  z.object({
+    type: z.literal("room.open"),
+    roomId: IdSchema,
+    have: z.object({ epoch: IdSchema, revision: z.number().int().nonnegative(), base: IdSchema }).optional().catch(undefined),
+    /** Digests of what the phone holds (`room-digest.ts`), for a snapshot of the rest when `have` cannot be served. */
+    known: RoomKnownSchema.optional().catch(undefined),
+  }),
   z.object({ type: z.literal("room.close"), roomId: IdSchema }),
   /** Ask for a fresh snapshot after a revision gap or epoch change. */
   z.object({ type: z.literal("room.resync"), roomId: IdSchema }),

@@ -114,7 +114,11 @@ async function boot(): Promise<void> {
   const updater = startAppUpdater(store);
 
   // The banner distinguishes an offline device from an unreachable Mac; the transport reconnects on `online` itself.
-  const readOnline = () => (store.deviceOnline.value = navigator.onLine !== false);
+  const readOnline = (): void => {
+    store.deviceOnline.value = navigator.onLine !== false;
+    // Back online on the "can't reach your Mac" screen: ask now rather than at the end of the backoff.
+    if (store.deviceOnline.value && store.pairing.value === "unreachable") reachWatcher.ask(true);
+  };
   readOnline();
   window.addEventListener("online", readOnline);
   window.addEventListener("offline", readOnline);

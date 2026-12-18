@@ -5,7 +5,7 @@
  * stuck on "reconnecting", with no way to pair.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GatewayTransport, RECONNECT_MIN_MS, RECONNECT_MAX_MS } from "./gateway-transport";
+import { GatewayTransport, ME_TIMEOUT_MS, RECONNECT_MIN_MS, RECONNECT_MAX_MS } from "./gateway-transport";
 import { launchVerdict, rememberedPaired, watchReach, type LaunchFacts } from "./launch-pairing";
 import { askMe, type MeAnswer } from "./me-answer";
 import { AppStore } from "./store";
@@ -19,6 +19,7 @@ const launch = (facts: Partial<LaunchFacts> = {}): LaunchFacts => ({ pairedBefor
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("a launch's screen", () => {
@@ -128,6 +129,31 @@ describe("the can't-reach screen", () => {
     expect(watcher.checking).toEqual([true, false, true, false, true, false]);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(asked).toHaveLength(3);
+  });
+
+  it("gives up on a check the Mac never answers, so the next one and Retry are not held back", async () => {
+    // A Mac asleep behind Tailscale drops the packets: the request hangs until its signal aborts it. The browser's timer
+    // behind `AbortSignal.timeout` is stood in for by one the test clock moves.
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
+      return controller.signal;
+    });
+    vi.stubGlobal("fetch", vi.fn((_path: string, init: RequestInit) => {
+      asked.push(Date.now());
+      return new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+    }));
+    const watcher = watch();
+    const start = Date.now();
+    watcher.ask();
+    await vi.advanceTimersByTimeAsync(RECONNECT_MIN_MS + ME_TIMEOUT_MS + 2 * RECONNECT_MIN_MS);
+    expect(asked.map((at) => at - start)).toEqual([RECONNECT_MIN_MS, RECONNECT_MIN_MS + ME_TIMEOUT_MS + 2 * RECONNECT_MIN_MS]);
+    expect(watcher.checking.at(-1)).toBe(true);
+    await vi.advanceTimersByTimeAsync(ME_TIMEOUT_MS);
+    watcher.ask(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toHaveLength(3);
+    expect(watcher.reached).toEqual([]);
   });
 
   it("asks at once on Retry, once however often it is tapped", async () => {

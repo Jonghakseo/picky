@@ -47,6 +47,11 @@ const STALLED_CONNECT_MS = FOREGROUND_CHECK_TIMEOUT_MS;
  * A path that drops packets (a Mac asleep behind Tailscale) can leave the browser connecting for minutes.
  */
 export const CONNECT_TIMEOUT_MS = 10_000;
+/**
+ * How long `/api/me` may go unanswered before it counts as "unreachable". A Mac asleep behind Tailscale drops the packets,
+ * and the browser alone would wait tens of seconds, holding back the next check and the "can't reach" screen's Retry.
+ */
+export const ME_TIMEOUT_MS = 10_000;
 
 /** Device revoked by the Mac: the gateway closes with this code and the cookie is dead. */
 export const CLOSE_REVOKED = 4401;
@@ -350,7 +355,8 @@ export class GatewayTransport implements Transport {
   /* ---- REST ---------------------------------------------------------- */
 
   async me(): Promise<RemoteMeResponse> {
-    return await this.oneAtATime(() => requestJson<RemoteMeResponse>("/api/me", { method: "GET" }));
+    // The time limit starts when the request goes, not while it waits its turn. Only here: uploads may take longer.
+    return await this.oneAtATime(() => requestJson<RemoteMeResponse>("/api/me", { method: "GET", signal: timeoutSignal(ME_TIMEOUT_MS) }));
   }
 
   async pair(code: string, deviceName: string): Promise<PairOutcome> {
@@ -482,6 +488,11 @@ async function readPairReason(response: Response): Promise<"invalid" | "expired"
   } catch {
     return "invalid";
   }
+}
+
+/** Undefined where `AbortSignal.timeout` is missing (Safari before 16): the browser's own limit applies there. */
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  return typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(ms) : undefined;
 }
 
 async function requestJson<Value>(path: string, init: RequestInit): Promise<Value> {

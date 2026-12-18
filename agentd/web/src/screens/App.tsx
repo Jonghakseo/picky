@@ -97,7 +97,12 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
       <>
         <IconSprite />
         <main class="app-main">
-          <UnreachableScreen platform={platform} checking={store.reachChecking.value} onRetry={() => store.retryReach()} />
+          <UnreachableScreen
+            platform={platform}
+            deviceOnline={store.deviceOnline.value}
+            checking={store.reachChecking.value}
+            onRetry={() => store.retryReach()}
+          />
         </main>
       </>
     );

@@ -3,6 +3,8 @@
  * say "reconnecting" with no way to pair, so this says what to check on each side and asks again, by itself on the
  * reconnect schedule and at once on "Retry now". Once the gateway answers, the pairing screen (or the Home Screen guide)
  * follows. Part of the first load: on this screen the gateway that serves the other chunks is out of reach.
+ * With no network on the phone (`navigator.onLine` false) it says so instead, as the connection banner does: the Mac and
+ * the phone's settings are not the cause then, and the check goes again once the network is back (main.tsx).
  */
 import type { JSX } from "preact";
 import { t } from "../app/i18n";
@@ -17,7 +19,17 @@ export function unreachableChecks(platform: Pick<PlatformFacts, "tailnet" | "ios
   return checks;
 }
 
-export function UnreachableScreen({ platform, checking, onRetry }: { platform: PlatformFacts; checking: boolean; onRetry: () => void }): JSX.Element {
+export function UnreachableScreen({
+  platform,
+  deviceOnline,
+  checking,
+  onRetry,
+}: {
+  platform: PlatformFacts;
+  deviceOnline: boolean;
+  checking: boolean;
+  onRetry: () => void;
+}): JSX.Element {
   return (
     <div class="app-shell">
       <div class="app-topbar app-side-inset" />
@@ -26,25 +38,32 @@ export function UnreachableScreen({ platform, checking, onRetry }: { platform: P
           <span class="page-brand">
             <PickyMark class="avatar-glyph" />
           </span>
-          <h1 class="page-title">{t("remote.connection.unreachable")}</h1>
-          <p class="page-body">{t("remote.unreachable.body")}</p>
-
-          <div class="steps">
-            {unreachableChecks(platform).map((key, index) => (
-              <div class="step" key={key}>
-                <span class="step-index">{index + 1}</span>
-                <span class="step-text">{t(key)}</span>
-              </div>
-            ))}
-          </div>
-
-          <button class="primary-button" type="button" disabled={checking} aria-busy={checking} onClick={onRetry}>
-            {checking && <Spinner />}
-            {t("remote.connection.retry")}
-          </button>
-          <p class="page-hint">{t("remote.unreachable.auto")}</p>
+          <h1 class="page-title">{t(deviceOnline ? "remote.connection.unreachable" : "remote.connection.deviceOffline")}</h1>
+          <p class="page-body">{t(deviceOnline ? "remote.unreachable.body" : "remote.connection.deviceOffline.body")}</p>
+          {deviceOnline && <UnreachableChecks platform={platform} checking={checking} onRetry={onRetry} />}
         </div>
       </div>
     </div>
+  );
+}
+
+function UnreachableChecks({ platform, checking, onRetry }: { platform: PlatformFacts; checking: boolean; onRetry: () => void }): JSX.Element {
+  return (
+    <>
+      <div class="steps">
+        {unreachableChecks(platform).map((key, index) => (
+          <div class="step" key={key}>
+            <span class="step-index">{index + 1}</span>
+            <span class="step-text">{t(key)}</span>
+          </div>
+        ))}
+      </div>
+
+      <button class="primary-button" type="button" disabled={checking} aria-busy={checking} onClick={onRetry}>
+        {checking && <Spinner />}
+        {t("remote.connection.retry")}
+      </button>
+      <p class="page-hint">{t("remote.unreachable.auto")}</p>
+    </>
   );
 }

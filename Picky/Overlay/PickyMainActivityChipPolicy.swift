@@ -151,31 +151,43 @@ enum PickyMainActivityConcisePolicy {
         case xcodeBuild
         case webPage
         case files
+        /// A file-reading program whose output is redirected into a file (`cat > a <<EOF`).
+        case editingFiles
     }
 
     /// `startedAt` maps a tool call id to when the app first saw it running.
     static func models(for activities: [PickyMainActivity], startedAt: [String: Date] = [:]) -> [PickyMainActivityChipModel] {
         var visible: [PickyMainActivityChipModel] = []
+        var hidesRunningTool = false
         for activity in activities {
-            guard var model = model(for: activity) else { continue }
+            guard var model = model(for: activity) else {
+                if activity.kind == .tool, activity.status == "running" { hidesRunningTool = true }
+                continue
+            }
             if model.isRunning, let id = activity.toolCallId { model.startedAt = startedAt[id] }
-            // Two steps in a row on the same target read as one line, the latest.
+            // Two steps in a row on the same target read as one line, the latest, unless the
+            // earlier one is still running and the later one finished first (parallel calls).
             if let last = visible.last, last.label == model.label, last.icon == model.icon, last.category == model.category {
+                if last.isRunning, !model.isRunning { continue }
                 visible.removeLast()
             }
             visible.append(model)
         }
-        if !visible.isEmpty { return visible }
+        // A finished line alone would read as done while a hidden tool (git, a test run) is
+        // still running, so that tool gets the neutral running line.
+        if !visible.isEmpty {
+            if hidesRunningTool, !visible.contains(where: \.isRunning) { visible.append(workingModel) }
+            return visible
+        }
         // The activity stack is cleared when the main turn ends, so any tool entry
         // means the turn is still working. Keeping the chip between hidden tools
         // stops it from blinking off after each call.
         guard activities.contains(where: { $0.kind == .tool }) else { return [] }
-        return [PickyMainActivityChipModel(
-            category: .normal,
-            label: L10n.t("hud.liveStep.working"),
-            detail: nil,
-            isRunning: true
-        )]
+        return [workingModel]
+    }
+
+    private static var workingModel: PickyMainActivityChipModel {
+        PickyMainActivityChipModel(category: .normal, label: L10n.t("hud.liveStep.working"), detail: nil, isRunning: true)
     }
 
     static func model(for activity: PickyMainActivity) -> PickyMainActivityChipModel? {
@@ -270,6 +282,7 @@ enum PickyMainActivityConcisePolicy {
         case .xcodeBuild: L10n.t("overlay.activity.xcodeBuild")
         case .webPage: L10n.t("overlay.activity.webPage")
         case .files: L10n.t("overlay.activity.readingFiles")
+        case .editingFiles: L10n.t("overlay.activity.editingFiles")
         }
     }
 
@@ -281,6 +294,7 @@ enum PickyMainActivityConcisePolicy {
         case .xcodeBuild: xcode
         case .webPage: .symbol("globe")
         case .files: .symbol("doc.text")
+        case .editingFiles: .symbol("pencil")
         }
     }
 
@@ -312,11 +326,25 @@ enum PickyMainActivityConcisePolicy {
             case "gh": return .github
             case "xcodebuild": return .xcodeBuild
             case "curl", "wget": return .webPage
-            case "rg", "grep", "find", "fd", "ls", "cat", "head", "tail", "wc", "tree": return .files
+            case "rg", "grep", "find", "fd", "ls", "cat", "head", "tail", "wc", "tree":
+                return redirectsIntoFile(words) ? .editingFiles : .files
             default: return nil
             }
         }
         return nil
+    }
+
+    /// True when standard output goes into a file (`> a`, `>>a`). Redirects of another stream
+    /// (`2>`, `&>`), duplications (`>&2`), and `/dev/null` do not count.
+    private static func redirectsIntoFile(_ words: ArraySlice<String>) -> Bool {
+        var words = words
+        while let word = words.popFirst() {
+            guard word.hasPrefix(">") else { continue }
+            var target = word.drop { $0 == ">" }
+            if target.isEmpty, let next = words.first { target = Substring(next) }
+            if !target.isEmpty, !target.hasPrefix("&"), target != "/dev/null" { return true }
+        }
+        return false
     }
 
     private static func isAssignment(_ word: String) -> Bool {

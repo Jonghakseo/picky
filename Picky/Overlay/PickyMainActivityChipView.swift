@@ -40,8 +40,14 @@ final class PickyMainActivityChipPresentationCache: ObservableObject {
         var models = PickyMainActivityConcisePolicy.models(for: activities, startedAt: startedAt)
         if let deviceControl {
             let device = deviceControl.chipModel
-            // A `picky chrome` line already names the app the device control chip would repeat.
-            if !models.contains(where: { Self.sameApp($0.icon, device.icon) }) { models.append(device) }
+            // A `picky chrome` line can say exactly what the device control chip says; one line is
+            // enough, and the chip's live state replaces it once it has finished. Any other wording
+            // (another tab, waiting for the next step) is news the chip alone carries.
+            if let index = models.lastIndex(where: { Self.sameApp($0.icon, device.icon) && $0.label == device.label }) {
+                if !models[index].isRunning { models[index] = device }
+            } else {
+                models.append(device)
+            }
         }
         let updated = PickyMainActivityChipPresentation(
             models: models,
@@ -213,7 +219,7 @@ private struct PickyMainActivityIconView: View {
 enum PickyMainActivityAppIcons {
     /// Brand marks fill their box, app icons carry a margin; the inset lines their artwork up.
     static let brandInset: CGFloat = 1 // design-token-exception: optical inset that matches a brand mark to an app icon's built-in margin
-    private static var cache: [String: NSImage?] = [:]
+    private static var cache: [String: NSImage] = [:]
 
     static func icon(name: String, bundleID: String?) -> NSImage? {
         let key = bundleID ?? name
@@ -222,7 +228,8 @@ enum PickyMainActivityAppIcons {
         let url = bundleID.flatMap { workspace.urlForApplication(withBundleIdentifier: $0) }
             ?? workspace.runningApplications.first { $0.localizedName == name }?.bundleURL
         let image = url.map { workspace.icon(forFile: $0.path) }
-        cache[key] = image
+        // A miss is not kept: an app named before it launches is found once it runs.
+        if let image { cache[key] = image }
         return image
     }
 }

@@ -261,6 +261,11 @@ struct PickyMainActivityChipPolicyTests {
             #expect(models.first?.icon == icon, "\(command)")
             #expect(models.contains { ($0.detail ?? "").contains("github.com") || $0.label.contains("--json") } == false)
         }
+        // Writing a file through a redirect is editing; discarded or merged streams are not.
+        let writes = concise(bash(command: "cat > notes.md <<'EOF'"))
+        #expect(writes.map(\.label) == [L10n.t("overlay.activity.editingFiles")])
+        #expect(writes.first?.icon == .symbol("pencil"))
+        #expect(concise(bash(command: "rg -n x Picky 2>/dev/null >&2")).map(\.label) == [L10n.t("overlay.activity.readingFiles")])
         // Programs that tell the user nothing still read "working"; `picky device` has its own chip.
         for command in ["git status --short", "pnpm --dir agentd test", "./scripts/run.sh", "picky device click 3"] {
             #expect(concise(bash(command: command)).map(\.label) == [L10n.t("hud.liveStep.working")], "\(command)")
@@ -308,6 +313,19 @@ struct PickyMainActivityChipPolicyTests {
         let different = PickyMainActivityConcisePolicy.models(for: [read, edit])
         #expect(different.map(\.label) == [L10n.t("overlay.activity.readingFiles"), L10n.t("overlay.activity.editingFiles")])
         #expect(different.map(\.isRunning) == [false, true])
+
+        // Parallel calls: the later one finished first, the earlier one is still running.
+        let runningGrep = PickyMainActivity(kind: .tool, toolCallId: "g", toolName: "grep", status: "running", argsPreview: #"{"pattern":"x"}"#)
+        let parallel = PickyMainActivityConcisePolicy.models(for: [runningGrep, read])
+        #expect(parallel.map(\.label) == [L10n.t("overlay.activity.readingFiles")])
+        #expect(parallel.map(\.isRunning) == [true])
+    }
+
+    @Test func hiddenRunningToolAfterAFinishedLineStillReadsWorking() {
+        let read = PickyMainActivity(kind: .tool, toolCallId: "r", toolName: "read", status: "succeeded", argsPreview: #"{"path":"a"}"#)
+        let models = PickyMainActivityConcisePolicy.models(for: [read, bash(command: "pnpm test", id: "p")])
+        #expect(models.map(\.label) == [L10n.t("overlay.activity.readingFiles"), L10n.t("hud.liveStep.working")])
+        #expect(models.map(\.isRunning) == [false, true])
     }
 
     @MainActor @Test func cardKeepsOneChromeLineWhenDeviceControlNamesTheSameApp() {
@@ -319,6 +337,28 @@ struct PickyMainActivityChipPolicyTests {
         cache.update(activities: [bash(command: "git status")], isQuestionPending: false,
                      deviceControl: PickyDeviceControlActivity(appName: "Safari"))
         #expect(cache.presentation.models.map(\.label) == [L10n.t("hud.liveStep.working"), L10n.t("deviceControl.activity.operating", "Safari")])
+    }
+
+    @MainActor @Test func deviceControlNewsAboutTheSameAppStaysOnTheCard() {
+        let cache = PickyMainActivityChipPresentationCache()
+        let operating = L10n.t("deviceControl.activity.operating", "Google Chrome")
+        let otherTab = L10n.t("deviceControl.activity.operatingOtherTab", "Google Chrome")
+        cache.update(activities: [bash(command: "picky chrome click 3 12")], isQuestionPending: false,
+                     deviceControl: PickyDeviceControlActivity(appName: "Google Chrome", label: otherTab))
+        #expect(cache.presentation.models.map(\.label) == [operating, otherTab])
+
+        // A finished Chrome line gives way to the live device control chip instead of hiding it.
+        let finished = PickyMainActivity(kind: .tool, toolCallId: "bash", toolName: "bash", status: "succeeded",
+                                         argsPreview: bash(command: "picky chrome click 3 12").argsPreview)
+        cache.update(activities: [finished], isQuestionPending: false,
+                     deviceControl: PickyDeviceControlActivity(appName: "Google Chrome"))
+        #expect(cache.presentation.models.map(\.label) == [operating])
+        #expect(cache.presentation.models.map(\.isRunning) == [true])
+
+        let waiting = L10n.t("deviceControl.activity.waiting", "Google Chrome")
+        cache.update(activities: [finished], isQuestionPending: false,
+                     deviceControl: PickyDeviceControlActivity(appName: "Google Chrome", isWaiting: true))
+        #expect(cache.presentation.models.map(\.label) == [operating, waiting])
     }
 
     @MainActor @Test func runningLineKeepsTheTimeItWasFirstSeen() {

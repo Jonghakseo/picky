@@ -92,7 +92,8 @@ nonisolated struct PickyChromeKeychainKeyProvider: PickyChromeSafeStorageKeyProv
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var found: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &found)
+        // Not while Vault has the Keychain's prompts turned off for a moment: this read needs its prompt.
+        let status = PickyKeychainPromptGate.shared.call(askingUser: true) { SecItemCopyMatching(query as CFDictionary, &found) }
         switch status {
         case errSecSuccess:
             guard let data = found as? Data, !data.isEmpty else { throw PickyVaultImportFailure.keychainKeyMissing }

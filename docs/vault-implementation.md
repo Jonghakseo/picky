@@ -39,7 +39,7 @@ Hub "인증 정보" 페이지 <-> Host 세션 endpoint(vault capability)   agent
 ```
 
 - 항목의 이름, 대상, 사용 설정, 사용 기록은 Host의 `picky.db`에 둔다. 값은 두지 않는다.
-- 값은 앱이 Keychain에 쓴다(service `com.jonghakseo.picky.vault`, account `<itemId>.token`). 쓸 때마다 값은 앱에서 Host로 간다. Host가 값을 클라이언트에게 보내는 경우는 하나뿐이다. `picky vault-add`가 준 새 값을 값 제공자(앱)에게 한 번 넘겨 Keychain에 넣게 하는 것이다(13.3). 저장된 값을 Host가 내주는 길은 없다.
+- 값은 앱이 Keychain에 쓴다. 모든 값이 항목 하나(service `com.jonghakseo.picky.vault`, account `vault-values`)에 `<itemId>.token` 같은 이름별 JSON으로 들어 있고, 그 이름 목록(값 없음)은 항목의 generic 속성에 있어 값을 열지 않고 읽는다. 전에는 값 하나가 항목 하나(account `<itemId>.token`)였다. 옮기는 방법은 3절의 키체인 확인 창 항목에 있다. 쓸 때마다 값은 앱에서 Host로 간다. Host가 값을 클라이언트에게 보내는 경우는 하나뿐이다. `picky vault-add`가 준 새 값을 값 제공자(앱)에게 한 번 넘겨 Keychain에 넣게 하는 것이다(13.3). 저장된 값을 Host가 내주는 길은 없다.
 - 값이 지나가는 프레임(`completeVaultValueRequest`, `createVaultItemWithValue`, `vaultValueStoreRequested`, 그리고 명령 경로의 `completeVaultRequest`, 14절)은 어떤 로그에도 본문을 남기지 않는다.
 
 ## 3. 알려진 한계와 미룬 것
@@ -53,7 +53,7 @@ Hub "인증 정보" 페이지 <-> Host 세션 endpoint(vault capability)   agent
 - **"이 피클에서 계속 허용"은 피클이 지워지거나 Host가 다시 뜰 때까지다.** 작업 하나가 끝날 때 풀리지 않는다.
 - **앱이 꺼져 있으면 쓰지 못한다.** Host는 `vaultAppUnavailable`로 거절한다.
 - **사설 CA로 서명한 사이트에는 토큰 요청을 보내지 못한다.** 번들 Node는 macOS 키체인이 신뢰하는 CA를 쓰지 않아, 회사가 직접 만든 인증서를 쓰는 사내 API는 `UNABLE_TO_VERIFY_LEAF_SIGNATURE`로 실패한다(2026-11-14 VM 검증에서 확인). 웹 로그인 채우기와 OTP는 Chrome 안에서 일어나므로 해당 없다. Host를 `--use-system-ca`로 띄우면 풀리지만 Vault만이 아니라 Host의 모든 요청에 적용되므로, 실제로 막히는 사내 API가 나올 때 넣기로 했다(사용자 결정, 2026-11-14).
-- **ad-hoc 서명 빌드는 빌드할 때마다 키체인 확인 창을 다시 띄운다.** 값은 파일 기반 키체인에 있고, 그 항목의 허용 목록은 앱의 designated requirement로 앱을 알아본다. ad-hoc 빌드의 requirement는 cdhash라 "항상 허용"이 다음 빌드로 이어지지 않는다. 같은 Apple Development 인증서로 서명한 빌드는 cdhash가 바뀌어도 묻지 않는다(2026-12-05, 두 번 빌드한 도구로 확인: 팀 서명은 상호작용 없이 읽혔고 ad-hoc은 `errSecAuthFailed`). 그래서 개발 Mac에서는 `Signing.local.xcconfig`로 디버그 빌드를 팀 서명하고, `.githooks/post-checkout`이 새 워크트리에 메인 체크아웃의 그 파일을 링크한다. 서명이 바뀐 뒤 처음 읽을 때 항목마다 한 번은 묻는다. 데이터 보호 키체인(`kSecUseDataProtectionKeychain`)과 `keychain-access-groups`로 옮기면 허용 목록 대신 팀 접근 그룹으로 바뀌지만, macOS에서 이 엔타이틀먼트는 프로비저닝 프로파일이 있어야 하고(TN3137) 배포용 Developer ID 빌드에도 프로파일을 넣어야 해서 하지 않았다.
+- **ad-hoc 서명 빌드는 빌드할 때마다 키체인 확인 창을 다시 띄운다.** 값은 파일 기반 키체인에 있고, 그 항목의 허용 목록은 앱의 designated requirement로 앱을 알아본다. ad-hoc 빌드의 requirement는 cdhash라 "항상 허용"이 다음 빌드로 이어지지 않는다. 같은 Apple Development 인증서로 서명한 빌드는 cdhash가 바뀌어도 묻지 않는다(2026-12-05, 두 번 빌드한 도구로 확인: 팀 서명은 상호작용 없이 읽혔고 ad-hoc은 `errSecAuthFailed`). 그래서 개발 Mac에서는 `Signing.local.xcconfig`로 디버그 빌드를 팀 서명하고, `.githooks/post-checkout`이 새 워크트리에 메인 체크아웃의 그 파일을 링크한다. 서명이 바뀐 뒤 처음 읽을 때 항목마다 한 번 묻기 때문에, 값마다 항목이 따로 있던 때는 다른 서명의 빌드(배포판과 다른 팀으로 서명한 디버그 빌드)가 값을 수백 번 물었다. 다시 가져오기가 남겨 둔 비밀번호를 하나씩 읽어 비교했기 때문이다(2026-12-18 보고: 항목 343개, 그중 267개가 배포판만 허용). 그래서 값을 항목 하나로 묶었다(2절). 서명이 바뀌어도 묻는 것은 한 번이고 "항상 허용"이 모든 값에 걸린다. 가져오기의 비교는 그 항목을 한 번 읽는다. 이전 항목은 이렇게 옮긴다. 앱이 켜진 뒤 첫 값 확인에서 처음 보는 이전 항목은 프로세스의 사용자 상호작용을 끈 채(`SecKeychainSetUserInteractionAllowed`. 파일 기반 키체인은 `kSecUseAuthenticationUIFail`을 무시한다) 한 번씩 읽어, 읽히면 옮기고 지운다. 묻게 되는 항목은 남겨 두었다가 그 값을 쓸 때 그 항목 하나만 묻고 옮기거나, 가져오기의 갱신·바꾸기처럼 값을 새로 쓸 때 읽지 않고 대신한다. 값 항목이 대신한 이전 항목은 같은 쓰기에서 그 수정 시각과 함께 "대신함"으로 적는다. 그 시각 그대로 남은 이전 항목(이 빌드가 지울 수 없는 다른 서명의 항목)은 무시하고, 시각이 달라진 것은 그 뒤 이전 빌드가 다시 쓴 값(다운그레이드, 배포판과 디버그 빌드를 함께 씀)이라 더 새 값으로 다시 옮긴다. 그 뒤의 시작은 거절당한 적 있는 이전 항목을 첫 거절까지만 다시 시도하고, 값 항목 자체를 묻지 않고 읽을 수 없으면(다른 서명의 빌드가 만든 값 항목) 이전 항목을 읽지 않으므로, 상호작용을 끄는 횟수는 시작마다 옮기거나 지우는 수보다 두 번 많은 정도다. 상호작용을 끈 호출은 Vault와 Chrome 키 읽기가 함께 쓰는 게이트(`PickyKeychainPromptGate`)를 혼자 잡아, 그동안 물어야 하는 그 읽기들은 기다린다. 값 항목의 이름은 고정돼 있어 다른 프로그램이 먼저 만들 수 있으므로, 접근 목록이 모든 앱에 열린 값 항목은 읽지도 쓰지도 않는다. 남은 위험: 상호작용이 꺼진 순간에 게이트를 지나지 않는 다른 키체인 읽기(설정의 API 키 등)가 물어야 했다면 묻지 않고 실패한다. 다른 프로그램이 자기만 허용한 값 항목을 먼저 만들면 Picky가 읽을 때 창이 뜨고, 사용자가 허용하면 그 프로그램도 값을 읽는다. 이 변경 전 빌드로 내리면 옮긴 값은 "값 없음"으로 보인다(그때 다시 넣은 값은 다시 올릴 때 옮겨 온다). 배포판과 디버그 빌드를 동시에 켜고 둘 다 값을 쓰면 한쪽의 쓰기가 덮일 수 있다. 데이터 보호 키체인(`kSecUseDataProtectionKeychain`)과 `keychain-access-groups`로 옮기면 허용 목록 대신 팀 접근 그룹으로 바뀌지만, macOS에서 이 엔타이틀먼트는 프로비저닝 프로파일이 있어야 하고(TN3137) 배포용 Developer ID 빌드에도 프로파일을 넣어야 해서 하지 않았다.
 
 ## 4. 항목
 
@@ -317,7 +317,7 @@ VaultItem {
 }
 ```
 
-`picky.db`의 다음 마이그레이션이 `vault_items`에 `otp` 열(JSON, NULL 가능)을 더한다. 그 다음(26번)은 `vault_uses`에 `secrets` 열(JSON 배열, NULL 가능)을, 그 다음(27번)은 `vault_items`에 `source` 열(JSON, NULL 가능. 11.7)을 더한다. 열이 이미 있으면 건너뛴다. 이전 행은 그대로 두고 값을 채우지 않는다. Keychain account는 `<itemId>.password`, `<itemId>.otp`(otpauth URI)다.
+`picky.db`의 다음 마이그레이션이 `vault_items`에 `otp` 열(JSON, NULL 가능)을 더한다. 그 다음(26번)은 `vault_uses`에 `secrets` 열(JSON 배열, NULL 가능)을, 그 다음(27번)은 `vault_items`에 `source` 열(JSON, NULL 가능. 11.7)을 더한다. 열이 이미 있으면 건너뛴다. 이전 행은 그대로 두고 값을 채우지 않는다. Keychain의 값 항목(2절) 안에서 이름은 `<itemId>.password`, `<itemId>.otp`(otpauth URI)다.
 
 기억한 허용은 `(itemId, sessionId, secret)`에 묶인다. `secret`은 `primary`(토큰, 비밀번호) 또는 `otp`다.
 
@@ -442,6 +442,7 @@ list item += { username?: string, hasOtp?: boolean, otpApproval?: ... }
 | 못 가져옴 | 비밀번호가 비었거나 16,384자 초과, 주소가 `https`가 아님(`http`, `android://` 등), 호스트가 4절의 규칙에 안 맞음(점 없는 이름, IP, 포트), 아이디가 200자 초과 | 없음. 수와 이유를 보여 줌 |
 
 - 호스트는 주소의 호스트 전체를 소문자로 쓴다(`accounts.google.com`). 채우기는 그 호스트와 하위 도메인에서만 된다(10.4).
+- 비교는 Keychain의 값 항목을 한 번 읽어서 한다. 아직 이전 방식(값마다 항목 하나)으로만 있는 비밀번호는 읽으면 항목마다 물을 수 있어 읽지 않고 "갱신"으로 센다(3절).
 - "같은 호스트와 아이디"는 기존 항목의 `target.hosts`에 그 호스트가 있고 `target.username`이 글자 그대로 같은 것이다.
 - 한 번에 들어온 것 가운데 호스트와 아이디가 같은 것이 여럿이면 가장 최근에 쓴 것(Chrome) 또는 파일에서 뒤에 있는 것을 쓴다.
 - 호스트가 여럿인 로그인 항목 하나에 출처의 여러 줄이 맞아도 항목은 계획에 한 번만 나온다. 맞는 줄 가운데 하나라도 Keychain의 비밀번호와 같으면 "그대로"이고, 하나도 같지 않으면 가장 최근에 쓴 줄(같으면 뒤의 줄)의 비밀번호로 "갱신"한다. 쓰이지 않은 줄은 합친 수에 센다.
@@ -462,7 +463,7 @@ list item += { username?: string, hasOtp?: boolean, otpApproval?: ... }
 - 스냅샷은 끝난 뒤 한 번 나간다. 하나도 만들지 못했으면 나가지 않는다.
 - `items`가 배열이 아니거나 비었거나 500개를 넘으면 명령 전체가 `vaultInvalid` 오류다.
 
-앱의 순서. 새 항목: id를 만든다, Keychain에 비밀번호를 쓴다(`<itemId>.password`), 500개씩 `createVaultItems`를 보낸다, `rejected`에 든 것과 명령이 실패한 묶음의 Keychain 값을 지운다. 갱신: 그 항목의 Keychain 값만 바꾼다(Host 명령 없음. 상세의 "바꾸기"와 같다). 2차의 고아 정리(스냅샷에 없는 id의 Keychain 값을 지움)가 가져오는 도중의 값을 지우지 않게 한다.
+앱의 순서. 새 항목: id를 만든다, 500개 묶음의 비밀번호를 Keychain의 값 항목(2절)에 `<itemId>.password`로 한 번에 쓴다, 500개씩 `createVaultItems`를 보낸다, `rejected`에 든 것과 명령이 실패한 묶음의 Keychain 값을 지운다. 갱신: 그 항목의 Keychain 값만 바꾼다(Host 명령 없음. 상세의 "바꾸기"와 같다). 2차의 고아 정리(스냅샷에 없는 id의 Keychain 값을 지움)가 가져오는 도중의 값을 지우지 않게 한다.
 
 ### 11.5 알려진 한계 (3차)
 

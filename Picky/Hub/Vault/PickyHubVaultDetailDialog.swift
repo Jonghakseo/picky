@@ -665,12 +665,15 @@ struct PickyHubVaultDetailDialog: View {
 
     private func saveValue() {
         let wasMissing = store.itemsWithoutValue.contains(itemID)
-        do {
-            try store.replaceValue(of: itemID, with: newValue)
-            stopReplacingValue()
-            notice = Notice(kind: .success, message: L10n.t(wasMissing ? "vault.detail.token.added" : "vault.detail.token.replaced"))
-        } catch {
-            notice = Notice(kind: .error, message: PickyVaultErrorText.message(for: error))
+        let value = newValue
+        Task { @MainActor in
+            do {
+                try await store.replaceValue(of: itemID, with: value)
+                stopReplacingValue()
+                notice = Notice(kind: .success, message: L10n.t(wasMissing ? "vault.detail.token.added" : "vault.detail.token.replaced"))
+            } catch {
+                notice = Notice(kind: .error, message: PickyVaultErrorText.message(for: error))
+            }
         }
     }
 

@@ -9,7 +9,8 @@
 # fails when any check fails. Run it after changing the secrets or the settings.
 #
 # It reads the settings of the checked-out tree (the branch it is run on), not of
-# a PR's base branch. Give it the same secrets as the review step of code-review.yml.
+# a PR's base branch. Give it the same secrets as the review step of code-review.yml,
+# and use the same action ref (v1) as code-review.yml.
 
 name: AI code review doctor
 
@@ -64,7 +65,7 @@ jobs:
           permission-pull-requests: write
           permission-contents: write
 
-      - uses: Jonghakseo/code-review-action/actions/doctor@main
+      - uses: Jonghakseo/code-review-action-public/actions/doctor@v1
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           live: ${{ inputs.live }}
@@ -72,4 +73,3 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}

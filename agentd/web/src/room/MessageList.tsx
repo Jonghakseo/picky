@@ -687,13 +687,8 @@ function PendingSendRow({ sent }: { sent: PendingSend }): JSX.Element {
   );
 }
 
-/**
- * What the main agent is doing (`MainActivityRow.tsx`). Its wording, marks, and policy load on first use so the first
- * load keeps its budget (web/build.mjs); until then the row shows the dots alone.
- */
-const MainActivityRow = lazyComponent<ComponentProps<typeof MainActivityRowType>>(
-  () => import("./MainActivityRow").then((module) => module.MainActivityRow),
-  () => (
+function mainActivityDots(): JSX.Element {
+  return (
     <div class="main-activity">
       <span class="presence-dots" aria-hidden="true">
         <i />
@@ -701,7 +696,17 @@ const MainActivityRow = lazyComponent<ComponentProps<typeof MainActivityRowType>
         <i />
       </span>
     </div>
-  ),
+  );
+}
+
+/**
+ * What the main agent is doing (`MainActivityRow.tsx`). Its wording, marks, and policy load on first use so the first
+ * load keeps its budget (web/build.mjs); until then, and when the code does not arrive (offline before it was cached, a
+ * page older than the gateway's build), the row shows the dots alone, so a working agent never looks idle.
+ */
+const MainActivityRow = lazyComponent<ComponentProps<typeof MainActivityRowType>>(
+  () => import("./MainActivityRow").then((module) => module.MainActivityRow),
+  { loading: mainActivityDots, failed: mainActivityDots },
 );
 
 /** Re-exported so the room view can render a bare markdown block (empty states). */

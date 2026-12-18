@@ -17,7 +17,9 @@ export function MainActivityRow({ activity, busy, now }: { activity: PickyMainAc
   const seen = useRef<{ id: string; at: number } | null>(null);
   const line = mainActivityLine(activity, busy);
   if (!line?.toolCallId) seen.current = null;
-  else if (seen.current?.id !== line.toolCallId) seen.current = { id: line.toolCallId, at: now };
+  // The clock, not `now`: the room's ticking `now` lags a second after an idle room wakes, and a turn the Mac started
+  // can open with this very call, so `now` could be from before the room went quiet.
+  else if (seen.current?.id !== line.toolCallId) seen.current = { id: line.toolCallId, at: Date.now() };
   if (!line) return null;
   const runFor = seen.current ? now - seen.current.at : 0;
   return (

@@ -63,10 +63,11 @@ export class OfflineCopy {
       this.save("main", () => this.cache.saveMain({ deviceId, savedAt: Date.now(), main }));
     });
     this.store.onRevoked(() => void this.forget());
-    this.store.onLiveSession = (roomId, session) => {
+    this.store.onLiveSession = (roomId, session, cursor) => {
       const deviceId = this.store.device.value?.id;
       if (!deviceId) return;
-      this.save(`session:${roomId}`, () => this.cache.saveSession({ roomId, deviceId, savedAt: Date.now(), session }));
+      // The session and its place in the gateway's lineage go together: a resume starts from exactly what was saved.
+      this.save(`session:${roomId}`, () => this.cache.saveSession({ roomId, deviceId, savedAt: Date.now(), session, ...(cursor ? { cursor } : {}) }));
     };
   }
 

@@ -46,3 +46,41 @@ export function decideSnapshot(held: HeldRevision | undefined, incoming: Incomin
   if (held && held.epoch === incoming.epoch && incoming.revision < held.revision) return "ignore";
   return "apply";
 }
+
+/**
+ * What a phone holds of a room, sent with `room.open` so the gateway can answer with only what it missed
+ * (`session.resumed`) instead of the whole room. Only state that came from a live snapshot of a gateway that names
+ * its copy (`base`) qualifies: a saved copy, a room waiting for a resync, or one the gateway could not find does not.
+ */
+export interface RoomCursor extends HeldRevision {
+  base: string;
+}
+
+export function resumeCursor(held: {
+  epoch?: string;
+  revision?: number;
+  base?: string;
+  projection?: unknown;
+  awaitingSnapshot: boolean;
+  unavailable?: unknown;
+}): RoomCursor | undefined {
+  if (!held.projection || !held.epoch || held.revision === undefined || !held.base || held.awaitingSnapshot || held.unavailable) return undefined;
+  return { epoch: held.epoch, revision: held.revision, base: held.base };
+}
+
+export interface IncomingResume extends IncomingTransaction {
+  base: string;
+}
+
+/**
+ * `apply` folds the catch-up; `current` means the phone already reached it (two openings answered in turn) and only
+ * stops waiting; `resync` asks for a snapshot, since the catch-up does not start where the phone is.
+ */
+export type ResumeDecision = "apply" | "current" | "resync" | "ignore";
+
+export function decideResume(held: RoomCursor | undefined, incoming: IncomingResume, awaitingSnapshot: boolean): ResumeDecision {
+  if (awaitingSnapshot) return "ignore";
+  if (!held || held.epoch !== incoming.epoch || held.base !== incoming.base) return "resync";
+  if (held.revision === incoming.baseRevision) return "apply";
+  return incoming.revision <= held.revision ? "current" : "resync";
+}

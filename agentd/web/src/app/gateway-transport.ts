@@ -3,7 +3,13 @@
  * docs/remote-pwa-implementation.md 2.2. Everything is same origin, so the
  * device cookie rides along and no token is kept in JavaScript.
  */
-import { REMOTE_PING_INTERVAL_MS, REMOTE_PROTOCOL_VERSION } from "../../../src/remote/constants";
+import {
+  REMOTE_CLIENT_IDLE_TIMEOUT_MS,
+  REMOTE_OPENING_MAX_URL_CHARS,
+  REMOTE_OPENING_PARAM,
+  REMOTE_PING_INTERVAL_MS,
+  REMOTE_PROTOCOL_VERSION,
+} from "../../../src/remote/constants";
 import type {
   RemoteClientMessage,
   RemoteDictationResponse,
@@ -47,6 +53,30 @@ export const CLOSE_REVOKED = 4401;
 /** Remote access locked: the cookie still works once the Mac turns it back on (`CLOSE_REMOTE_LOCKED` in the gateway). */
 export const CLOSE_REMOTE_LOCKED = 4423;
 
+/**
+ * The socket's address with what the page sends first (`REMOTE_OPENING_PARAM`): `hello`, then the rooms' openings that
+ * fit in `REMOTE_OPENING_MAX_URL_CHARS`. `rooms`: the rooms it carries; the others are opened on the socket.
+ */
+export function openingAddress(base: URL, hello: RemoteClientMessage, openings: readonly RemoteClientMessage[]): { url: URL; rooms: string[] } {
+  const carried: RemoteClientMessage[] = [hello];
+  const rooms: string[] = [];
+  const address = (messages: RemoteClientMessage[]): URL => {
+    const url = new URL(base);
+    url.searchParams.set(REMOTE_OPENING_PARAM, JSON.stringify(messages));
+    return url;
+  };
+  let url = address(carried);
+  for (const opening of openings) {
+    if (opening.type !== "room.open") continue;
+    const next = address([...carried, opening]);
+    if (next.href.length > REMOTE_OPENING_MAX_URL_CHARS) continue;
+    carried.push(opening);
+    rooms.push(opening.roomId);
+    url = next;
+  }
+  return { url, rooms };
+}
+
 export interface GatewayTransportOptions {
   locale: string;
   isVisible(): boolean;
@@ -68,6 +98,19 @@ export class GatewayTransport implements Transport {
   private connectTimer?: ReturnType<typeof setTimeout>;
   private check?: { immediate: boolean; timer: ReturnType<typeof setTimeout> };
   private connectStartedAt = 0;
+  /**
+   * When this socket last carried anything to the gateway (epoch ms, which keeps counting while the page is suspended).
+   * The gateway drops a socket silent for `REMOTE_CLIENT_IDLE_TIMEOUT_MS`, so one silent longer is closed whatever the
+   * browser still says about it.
+   */
+  private lastSentAt = 0;
+  /** The socket that just closed had opened: the first attempt after it goes at once, the backoff after that. */
+  private retryAtOnce = false;
+  /**
+   * What the current socket's address carried (`openingAddress`), until the gateway's first message says whether it read
+   * it. Until then the socket is not open to the store, and nothing the store sends is written.
+   */
+  private opening?: { hello: RemoteClientMessage & { type: "hello" }; rooms: string[] };
   private stopped = false;
   private readonly onOnline = (): void => this.reconnectNow();
   /**
@@ -104,18 +147,61 @@ export class GatewayTransport implements Transport {
   }
 
   send(message: RemoteClientMessage): void {
+    if (this.socket?.readyState !== WebSocket.OPEN || this.opening) return;
+    // Checked before sending: a socket the gateway already dropped is replaced, not written to and probed.
+    if (message.type === "visibility" && message.visible && this.silentTooLong()) return;
+    this.write(message);
+    if (message.type === "visibility") this.schedulePings();
+  }
+
+  private write(message: RemoteClientMessage): void {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
     this.socket.send(JSON.stringify(message));
-    if (message.type === "visibility") this.schedulePings();
+    this.lastSentAt = Date.now();
+  }
+
+  private hello(): RemoteClientMessage & { type: "hello" } {
+    return {
+      type: "hello",
+      protocolVersion: REMOTE_PROTOCOL_VERSION,
+      locale: this.options.locale,
+      visible: this.options.isVisible(),
+      // The store applies `rooms.update`, so the gateway can send only the rooms that changed.
+      roomUpdates: true,
+      // It also applies `session.snapshot.kept`, so a room it has open can be replaced with what changed.
+      kept: true,
+    };
+  }
+
+  /**
+   * The gateway's first message on a socket (its `welcome`): when it read the address's opening (`welcome.opened`), the
+   * rooms are on their way; otherwise `hello` goes now and the store opens its rooms on the socket.
+   */
+  private greet(first: RemoteServerMessage): void {
+    const opening = this.opening;
+    this.opening = undefined;
+    if (!opening) return;
+    const read = first.type === "welcome" && first.opened === true;
+    if (!read) this.write(this.hello());
+    else if (opening.hello.visible !== this.options.isVisible()) this.write({ type: "visibility", visible: this.options.isVisible() });
+    this.handlers?.status("open", undefined, read ? opening.rooms : []);
+  }
+
+  private silentTooLong(): boolean {
+    return Date.now() - this.lastSentAt >= REMOTE_CLIENT_IDLE_TIMEOUT_MS;
   }
 
   private open(): void {
     if (this.stopped) return;
+    this.retryAtOnce = false;
     this.handlers?.status("connecting");
-    const url = new URL("/api/ws", location.href);
-    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    const base = new URL("/api/ws", location.href);
+    base.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    const hello = this.hello();
+    const { url, rooms } = openingAddress(base, hello, this.handlers?.opening?.() ?? []);
     const socket = new WebSocket(url);
     this.socket = socket;
+    this.opening = { hello, rooms };
     this.connectStartedAt = Date.now();
     this.connectTimer = setTimeout(() => {
       if (this.socket !== socket || socket.readyState !== WebSocket.CONNECTING) return;
@@ -131,16 +217,10 @@ export class GatewayTransport implements Transport {
       if (this.socket !== socket) return;
       clearTimeout(this.connectTimer);
       this.reconnectDelay = RECONNECT_MIN_MS;
+      this.retryAtOnce = true;
+      this.lastSentAt = Date.now();
       this.diagnostics.socketOpened();
-      this.send({
-        type: "hello",
-        protocolVersion: REMOTE_PROTOCOL_VERSION,
-        locale: this.options.locale,
-        visible: this.options.isVisible(),
-        // The store applies `rooms.update`, so the gateway can send only the rooms that changed.
-        roomUpdates: true,
-      });
-      this.handlers?.status("open");
+      // Open to the store with the gateway's `welcome`, which every gateway sends first (`greet`).
       this.schedulePings();
     });
 
@@ -158,6 +238,8 @@ export class GatewayTransport implements Transport {
       }
       const parsedAt = performance.now();
       if (parsed.type === "pong") this.diagnostics.roundTrip(Date.now() - parsed.t);
+      // Before the store reads the welcome, as when the socket was open to it before the welcome came.
+      if (this.opening) this.greet(parsed);
       this.handlers?.message(parsed);
       this.diagnostics.receivedMessage(parsed.type, event.data, parsedAt - received, performance.now() - parsedAt);
     });
@@ -179,6 +261,7 @@ export class GatewayTransport implements Transport {
 
   /** Lets go of the current socket and its timers, without closing it. */
   private forget(): void {
+    this.opening = undefined;
     clearInterval(this.pingTimer);
     clearTimeout(this.connectTimer);
     clearTimeout(this.check?.timer);
@@ -208,7 +291,8 @@ export class GatewayTransport implements Transport {
       this.replace(socket, !immediate && visible && this.options.isVisible() ? "pongTimeout" : undefined);
     }, timeout);
     this.check = { immediate, timer };
-    this.send({ type: "ping", t: Date.now() });
+    // Written even before the welcome: a socket that says nothing at all is replaced the same way.
+    this.write({ type: "ping", t: Date.now() });
   }
 
   /** Gives up on a socket that stopped answering and connects again right away. */
@@ -225,6 +309,13 @@ export class GatewayTransport implements Transport {
 
   private scheduleReconnect(): void {
     clearTimeout(this.reconnectTimer);
+    // A connection that worked and dropped (the app back from the background, a network change) is tried again
+    // right away; only attempts that fail wait, doubling.
+    if (this.retryAtOnce) {
+      this.retryAtOnce = false;
+      this.reconnectTimer = setTimeout(() => this.open(), 0);
+      return;
+    }
     const delay = this.reconnectDelay;
     this.reconnectDelay = Math.min(delay * 2, RECONNECT_MAX_MS);
     this.reconnectTimer = setTimeout(() => this.open(), delay);
@@ -240,7 +331,10 @@ export class GatewayTransport implements Transport {
     if (this.stopped) return;
     const socket = this.socket;
     if (socket?.readyState === WebSocket.OPEN) {
-      this.checkAlive(true);
+      // Suspended past the gateway's idle limit (a phone asleep in a pocket): the gateway closed it, so waiting for a
+      // reply that cannot come would only delay the new connection.
+      if (this.silentTooLong()) this.replace(socket);
+      else this.checkAlive(true);
       return;
     }
     if (socket?.readyState === WebSocket.CONNECTING && Date.now() - this.connectStartedAt < STALLED_CONNECT_MS) return;

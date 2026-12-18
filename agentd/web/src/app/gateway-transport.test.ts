@@ -4,8 +4,10 @@
  * notices a socket that died without closing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { REMOTE_PING_INTERVAL_MS } from "../../../src/remote/constants";
-import { CONNECT_TIMEOUT_MS, FOREGROUND_CHECK_TIMEOUT_MS, GatewayTransport, VISIBLE_PING_INTERVAL_MS } from "./gateway-transport";
+import { REMOTE_CLIENT_IDLE_TIMEOUT_MS, REMOTE_OPENING_MAX_URL_CHARS, REMOTE_PING_INTERVAL_MS } from "../../../src/remote/constants";
+import { CONNECT_TIMEOUT_MS, FOREGROUND_CHECK_TIMEOUT_MS, GatewayTransport, openingAddress, RECONNECT_MIN_MS, VISIBLE_PING_INTERVAL_MS } from "./gateway-transport";
+import { RemoteClientMessageSchema, type RemoteClientMessage } from "../../../src/remote/protocol";
+import { openingCarried } from "../../../src/gateway/client-connection";
 import { AppStore } from "./store";
 import { connectionNotice } from "./connection-notice";
 import { askMe } from "./me-answer";
@@ -164,6 +166,10 @@ class FakeSocket extends EventTarget {
   serverSays(message: object): void {
     this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(message) }));
   }
+  /** What every gateway sends first; `opened` when it read the page's first messages from the socket's address. */
+  serverWelcomes(extra: { opened?: true } = {}): void {
+    this.serverSays({ type: "welcome", protocolVersion: 1, device: { id: "D1", name: "phone" }, mac: { connected: true }, serverTime: "2026-12-18T00:00:00Z", ...extra });
+  }
   pings(): number {
     return this.sent.filter((message) => message.type === "ping").length;
   }
@@ -178,6 +184,7 @@ describe("keeping the socket alive", () => {
     gateway.start({ message: () => {}, status: (status) => statuses.push(status) });
     const socket = FakeSocket.all.at(-1)!;
     socket.serverOpens();
+    socket.serverWelcomes();
     return { gateway, socket };
   }
 
@@ -213,6 +220,7 @@ describe("keeping the socket alive", () => {
     store.start();
     const socket = FakeSocket.all[0]!;
     socket.serverOpens();
+    socket.serverWelcomes();
     vi.advanceTimersToNextTimer();
     expect(socket.pings()).toBe(1);
     socket.serverSays({ type: "pong", t: Date.now() });
@@ -222,6 +230,7 @@ describe("keeping the socket alive", () => {
     expect(notice()).toBe("unreachable");
     const next = FakeSocket.all[1]!;
     next.serverOpens();
+    next.serverWelcomes();
     expect(notice()).toBeUndefined();
     store.stop();
   });
@@ -255,6 +264,7 @@ describe("keeping the socket alive", () => {
     store.start();
     const socket = FakeSocket.all[0]!;
     socket.serverOpens();
+    socket.serverWelcomes();
     vi.advanceTimersByTime(VISIBLE_PING_INTERVAL_MS);
     visible = false;
     gateway.send({ type: "visibility", visible });
@@ -286,6 +296,33 @@ describe("keeping the socket alive", () => {
     vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
     expect(socket.closeCalls).toBe(1);
     expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("replaces a socket the gateway already dropped as soon as the app is back, without waiting on a ping", () => {
+    const { gateway, socket } = connected();
+    // Suspended in the background: no timer runs while the clock passes the gateway's idle limit.
+    vi.setSystemTime(Date.now() + REMOTE_CLIENT_IDLE_TIMEOUT_MS + 1_000);
+    gateway.send({ type: "visibility", visible: true });
+    gateway.reconnectNow();
+    expect(socket.sent.filter((message) => message.type === "ping" || message.type === "visibility")).toEqual([]);
+    expect(socket.closeCalls).toBe(1);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("connects again at once when an open socket drops, and waits only after a failed attempt", () => {
+    const { socket } = connected();
+    socket.readyState = FakeSocket.CLOSED;
+    socket.dispatchEvent(new CloseEvent("close", { code: 1006 }));
+    vi.advanceTimersByTime(0);
+    expect(FakeSocket.all).toHaveLength(2);
+
+    const failed = FakeSocket.all[1]!;
+    failed.readyState = FakeSocket.CLOSED;
+    failed.dispatchEvent(new CloseEvent("close", { code: 1006 }));
+    vi.advanceTimersByTime(RECONNECT_MIN_MS - 1);
+    expect(FakeSocket.all).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(FakeSocket.all).toHaveLength(3);
   });
 
   it("keeps a live socket when asked to reconnect now", () => {
@@ -374,5 +411,97 @@ describe("keeping the socket alive", () => {
     vi.advanceTimersByTime(FOREGROUND_CHECK_TIMEOUT_MS);
     expect(fresh.closeCalls).toBe(1);
     expect(FakeSocket.all).toHaveLength(3);
+  });
+});
+
+describe("the page's first messages, in the socket's address", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeSocket.all = [];
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.stubGlobal("location", new URL("https://mac.example/"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function page(isVisible: () => boolean = () => true) {
+    const store = new AppStore(new GatewayTransport({ locale: "ko", isVisible, onRevoked: () => {}, connectivity: new EventTarget() }));
+    return store;
+  }
+
+  it("carries its hello and the rooms it has open as the gateway reads them, and sends neither again when the gateway read them", () => {
+    const store = page();
+    store.openRoom("p1");
+    store.start();
+    const socket = FakeSocket.all[0]!;
+    expect(openingCarried(socket.url)).toEqual([
+      expect.objectContaining({ type: "hello", locale: "ko", visible: true, roomUpdates: true, kept: true }),
+      { type: "room.open", roomId: "p1" },
+    ]);
+    socket.serverOpens();
+    socket.serverWelcomes({ opened: true });
+    expect(store.connection.value).toBe("open");
+    expect(socket.sent).toEqual([]);
+    // A room opened after that goes on the socket.
+    store.openRoom("p2");
+    expect(socket.sent).toEqual([{ type: "room.open", roomId: "p2" }]);
+    store.stop();
+  });
+
+  it("sends its hello and opens its rooms on the socket when the gateway's welcome does not say it read them", () => {
+    const store = page();
+    store.openRoom("p1");
+    store.start();
+    const socket = FakeSocket.all[0]!;
+    socket.serverOpens();
+    expect(socket.sent).toEqual([]);
+    expect(store.connection.value).toBe("connecting");
+    socket.serverWelcomes();
+    expect(socket.sent.map((sent) => sent.type)).toEqual(["hello", "room.open"]);
+    expect(RemoteClientMessageSchema.parse(socket.sent[0])).toMatchObject({ type: "hello", roomUpdates: true, kept: true });
+    expect(socket.sent[1]).toEqual({ type: "room.open", roomId: "p1" });
+    store.stop();
+  });
+
+  it("writes nothing the store sends before the welcome, and then closes what the address opened and the page left", () => {
+    const store = page();
+    store.openRoom("p1");
+    store.start();
+    const socket = FakeSocket.all[0]!;
+    socket.serverOpens();
+    // While the welcome is on its way: another room opens, the first one closes.
+    store.openRoom("p2");
+    store.closeRoom("p1");
+    expect(socket.sent).toEqual([]);
+    socket.serverWelcomes({ opened: true });
+    expect(socket.sent).toEqual([{ type: "room.close", roomId: "p1" }, { type: "room.open", roomId: "p2" }]);
+    store.stop();
+  });
+
+  it("tells the gateway when the page went to the background while its socket opened", () => {
+    let visible = true;
+    const store = page(() => visible);
+    store.start();
+    const socket = FakeSocket.all[0]!;
+    visible = false;
+    socket.serverOpens();
+    socket.serverWelcomes({ opened: true });
+    expect(socket.sent).toEqual([{ type: "visibility", visible: false }]);
+    store.stop();
+  });
+
+  it("leaves a room whose opening does not fit in the address to the socket", () => {
+    const hello: RemoteClientMessage = { type: "hello", protocolVersion: 1, locale: "ko", visible: true, roomUpdates: true, kept: true };
+    const long: RemoteClientMessage = {
+      type: "room.open",
+      roomId: "p-long",
+      known: { count: 64_000, blocks: Array.from({ length: 2_000 }, (_, index) => `digest${index}`), fields: {} },
+    };
+    const { url, rooms } = openingAddress(new URL("wss://mac.example/api/ws"), hello, [long, { type: "room.open", roomId: "p2" }]);
+    expect(rooms).toEqual(["p2"]);
+    expect(url.href.length).toBeLessThanOrEqual(REMOTE_OPENING_MAX_URL_CHARS);
+    expect(openingCarried(url)).toEqual([hello, { type: "room.open", roomId: "p2" }]);
   });
 });

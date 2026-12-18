@@ -5,6 +5,26 @@
  */
 export const REMOTE_PROTOCOL_VERSION = 1;
 
+/**
+ * The query parameter of `/api/ws` that carries what a page sends first on a new socket, as a JSON array: its `hello`,
+ * then `room.open` for each room it has open. A gateway that reads it answers them as it accepts the socket and says so
+ * with `welcome.opened`, which saves the round trip after the socket opens (about 300 ms through a tunnel whose edge is
+ * far away). A page told nothing sends them on the socket, as an older gateway expects.
+ */
+export const REMOTE_OPENING_PARAM = "open";
+
+/**
+ * The longest socket address a page builds with an opening; a room that does not fit is opened on the socket. Well under
+ * the 16 KB that a tunnel's edge and Node's HTTP parser take for a request line with its headers.
+ */
+export const REMOTE_OPENING_MAX_URL_CHARS = 8_000;
+
+/**
+ * Sections of a session the phone is told are unavailable (`session.snapshot.omittedFields`); its reducer treats them as
+ * empty. The gateway never sends them (`gateway/remote-projection.ts`), and the phone restores its saved rooms the same way.
+ */
+export const REMOTE_OMITTED_FIELDS = ["logs"] as const;
+
 /** Room id of the main agent conversation ("Picky" room). Session ids never equal it. */
 export const MAIN_ROOM_ID = "main";
 

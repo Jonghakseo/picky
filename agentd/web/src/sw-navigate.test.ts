@@ -1,11 +1,12 @@
 /**
- * The service worker's answer to a navigation: the network's page when it has one, the cached shell
- * when the network fails, answers with a server error (a tunnel's 502 or 530 page while the Mac is
- * down), or says nothing for a few seconds (a sleeping Mac behind Tailscale), so the app opens and shows
- * what it last received.
+ * The service worker's answer to a navigation: the cached shell at once when there is one, so a launch
+ * does not wait on a tunnel's fresh connection. A reload into a new build (`FRESH_PARAM`) and a first
+ * visit ask the network first: its page when it has one, the cached shell when the network fails,
+ * answers with a server error (a tunnel's 502 or 530 page while the Mac is down), or says nothing for a
+ * few seconds (a sleeping Mac behind Tailscale), so the app opens and shows what it last received.
  */
-import { describe, expect, it } from "vitest";
-import { answerNavigation, NAVIGATION_TIMEOUT_MS } from "./sw-navigate";
+import { describe, expect, it, vi } from "vitest";
+import { addressWithoutFresh, answerNavigation, freshAddress, isFreshNavigation, NAVIGATION_TIMEOUT_MS } from "./sw-navigate";
 
 const shell = () => new Response("<!doctype html><title>Picky</title>", { status: 200 });
 const page = (status: number) => async () => new Response(`page ${status}`, { status });
@@ -13,30 +14,54 @@ const unreachable = async (): Promise<Response> => {
   throw new TypeError("Failed to fetch");
 };
 
-describe("answering a navigation", () => {
+const fresh = { fresh: true };
+
+describe("a launch", () => {
+  it("opens the cached shell without asking the network", async () => {
+    const network = vi.fn(page(200));
+    const answer = await answerNavigation(network, async () => shell());
+    expect(await answer.text()).toContain("<title>Picky</title>");
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("waits for the network's page on a first visit, with nothing cached", async () => {
+    const answer = await answerNavigation(page(200), async () => undefined);
+    expect(await answer.text()).toBe("page 200");
+  });
+});
+
+describe("a reload into a new build", () => {
+  it("is asked of the network, and the page gets its own address back", () => {
+    const address = "https://mac.example/share?id=s1#pair=AB";
+    expect(isFreshNavigation(address)).toBe(false);
+    expect(isFreshNavigation(freshAddress(address))).toBe(true);
+    expect(addressWithoutFresh(freshAddress(address))).toBe(address);
+    expect(addressWithoutFresh(address)).toBeUndefined();
+  });
+
   it("serves the network's page when it is there", async () => {
-    const answer = await answerNavigation(page(200), async () => shell());
+    const answer = await answerNavigation(page(200), async () => shell(), fresh);
     expect(await answer.text()).toBe("page 200");
   });
 
   it.each([500, 502, 503, 530])("serves the cached shell instead of a %i page", async (status) => {
-    const answer = await answerNavigation(page(status), async () => shell());
+    const answer = await answerNavigation(page(status), async () => shell(), fresh);
     expect(answer.status).toBe(200);
     expect(await answer.text()).toContain("<title>Picky</title>");
   });
 
   it("serves the cached shell when the network fails", async () => {
-    const answer = await answerNavigation(unreachable, async () => shell());
+    const answer = await answerNavigation(unreachable, async () => shell(), fresh);
     expect(await answer.text()).toContain("<title>Picky</title>");
   });
 
   it("passes a client error through", async () => {
-    const answer = await answerNavigation(page(404), async () => shell());
+    const answer = await answerNavigation(page(404), async () => shell(), fresh);
     expect(answer.status).toBe(404);
   });
 
   it("passes the server error through when nothing is cached yet", async () => {
-    const answer = await answerNavigation(page(502), async () => undefined);
+    const answer = await answerNavigation(page(502), async () => undefined, fresh);
     expect(answer.status).toBe(502);
   });
 });
@@ -67,11 +92,11 @@ function stalledNetwork() {
   return { fetchPage, schedule, advance, answer: (response: Response) => answer(response), timerPending: () => pending !== undefined };
 }
 
-describe("a navigation the network does not answer", () => {
+describe("asking the network, which does not answer", () => {
   it("opens the cached shell once the wait runs out", async () => {
     const network = stalledNetwork();
     let settled: Response | undefined;
-    void answerNavigation(network.fetchPage, async () => shell(), { schedule: network.schedule }).then((response) => (settled = response));
+    void answerNavigation(network.fetchPage, async () => shell(), { ...fresh, schedule: network.schedule }).then((response) => (settled = response));
 
     await network.advance(NAVIGATION_TIMEOUT_MS - 1);
     expect(settled).toBeUndefined();
@@ -94,7 +119,7 @@ describe("a navigation the network does not answer", () => {
   it("serves a page that comes in time, and leaves no timer behind", async () => {
     const network = stalledNetwork();
     let settled: Response | undefined;
-    void answerNavigation(network.fetchPage, async () => shell(), { schedule: network.schedule }).then((response) => (settled = response));
+    void answerNavigation(network.fetchPage, async () => shell(), { ...fresh, schedule: network.schedule }).then((response) => (settled = response));
 
     await network.advance(NAVIGATION_TIMEOUT_MS - 1);
     network.answer(new Response("page 200", { status: 200 }));
@@ -106,7 +131,7 @@ describe("a navigation the network does not answer", () => {
   it("keeps the cached shell when the page comes after the wait ran out", async () => {
     const network = stalledNetwork();
     const answers: Response[] = [];
-    void answerNavigation(network.fetchPage, async () => shell(), { schedule: network.schedule }).then((response) => answers.push(response));
+    void answerNavigation(network.fetchPage, async () => shell(), { ...fresh, schedule: network.schedule }).then((response) => answers.push(response));
 
     await network.advance(NAVIGATION_TIMEOUT_MS);
     network.answer(new Response("late page", { status: 200 }));

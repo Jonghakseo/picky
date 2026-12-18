@@ -12,7 +12,7 @@ import "./styles/screens.css";
 import "./styles/wide.css";
 import "./styles/a11y.css";
 import "./styles/splash.css";
-import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry } from "./app/app-update";
+import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry, reloadFromNetwork } from "./app/app-update";
 import { startAppBadge } from "./app/app-badge";
 import { phoneDiagnostics } from "./app/diagnostics";
 import { GatewayTransport, RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "./app/gateway-transport";
@@ -25,6 +25,7 @@ import { currentPlatform } from "./app/platform";
 import { rememberedRemoteLock, watchRemoteLock } from "./app/remote-lock";
 import { dismissSplashWhen, showSplashStatus } from "./app/splash";
 import { AppStore } from "./app/store";
+import { addressWithoutFresh } from "./sw-navigate";
 import { App } from "./screens/App";
 // After App: esbuild orders CSS by import, and the phone layer must come after the room styles it adjusts.
 import "./styles/phone.css";
@@ -39,6 +40,10 @@ const RELOADED_FOR_KEY = "picky.reloadedForBuild";
 
 // When the bundle started running, for settings' "Connection diagnostics".
 phoneDiagnostics.mark("script");
+
+// A reload into a new build asked the network first (sw-navigate.ts `FRESH_PARAM`); the address goes back to the page's own.
+const landedFresh = addressWithoutFresh(location.href);
+if (landedFresh) history.replaceState(history.state, "", landedFresh);
 
 const params = new URLSearchParams(location.search);
 const demo = __PICKY_DEMO__ && params.get("demo") === "1";
@@ -127,6 +132,23 @@ async function boot(): Promise<void> {
   const savedBy = await offline?.restore().catch(() => undefined);
   if (savedBy && store.pairing.value === "unknown") store.pairing.value = "paired";
 
+  // The socket started for this launch, at most once until an answer stops it.
+  let socketStarted = false;
+  const startSocket = (): void => {
+    if (socketStarted) return;
+    socketStarted = true;
+    store.start();
+  };
+  const stopSocket = (): void => {
+    if (!socketStarted) return;
+    socketStarted = false;
+    store.stop();
+  };
+  // A phone that was paired opens its socket now rather than after `/api/me` answers: that answer is another round trip
+  // through the tunnel, and the socket's cookie is the one `/api/me` checks. An answer that says otherwise (unpaired,
+  // locked) stops it below.
+  if (savedBy && !store.remoteLocked.value) startSocket();
+
   const apply = async (result: MeAnswer, afterLockout = false): Promise<void> => {
     // The pairing screen stays usable during a lockout, so the phone may have paired
     // while the check after it was on its way; that answer is then out of date.
@@ -145,11 +167,14 @@ async function boot(): Promise<void> {
       store.pairing.value = me.paired ? "paired" : "unpaired";
       // The old cookie is cleared with this answer, so the reason is kept on the phone until it pairs again.
       if (me.paired || me.revoked) store.setRevokedForInactivity(me.revoked === "inactivity");
-      if (me.paired) store.start();
+      if (me.paired) startSocket();
+      else stopSocket();
     } else if (result.kind === "remoteLocked") {
       // Every device is locked out until the Mac turns it back on: the lock screen, asked again below.
       store.markRemoteLocked();
+      socketStarted = false;
     } else if (result.kind === "locked") {
+      stopSocket();
       // The gateway's lockout answers every request from this address with 429, so it is
       // not "unreachable": reconnecting would only fail again. Show the pairing screen with
       // the time left, keep the saved copy, and ask again once the block lifts.
@@ -169,7 +194,7 @@ async function boot(): Promise<void> {
       // paired: the shell shows its reconnecting banner instead of asking the
       // user to pair again, which would be wrong and alarming.
       store.pairing.value = "paired";
-      store.start();
+      startSocket();
     }
   };
   // While locked, `/api/me` is asked again on the reconnect schedule; the first answer that is not "locked" carries on.
@@ -179,6 +204,7 @@ async function boot(): Promise<void> {
     unlocked: async (next) => {
       // A socket a launch with no answer kept retrying is replaced by the one `apply` starts.
       store.stop();
+      socketStarted = false;
       store.clearRemoteLock();
       await apply(next);
     },
@@ -216,7 +242,7 @@ function startAppUpdater(store: AppStore): AppUpdater | undefined {
     attempted: () => readSession(RELOADED_FOR_KEY),
     markAttempted: (buildId) => writeSession(RELOADED_FOR_KEY, buildId),
     forgetAttempt: () => removeSession(RELOADED_FOR_KEY),
-    reload: () => location.reload(),
+    reload: reloadFromNetwork,
     later: (check) => {
       const timer = setTimeout(check, RELOAD_RETRY_MS);
       return () => clearTimeout(timer);

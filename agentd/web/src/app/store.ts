@@ -43,11 +43,13 @@ import { ReadPositionStore } from "./read-positions";
 import { NO_FILTER, type RoomFilter } from "./room-filter";
 import { loadCollapsedGroups, saveCollapsedGroups } from "./room-sections";
 import { rememberRemoteLock } from "./remote-lock";
+import { rememberPaired } from "./launch-pairing";
 import type { ConnectionStatus, Transport, TransportHandlers } from "./transport";
 
 const INACTIVE_REVOKED_KEY = "picky.inactiveRevoked";
 
-export type PairingState = "unknown" | "unpaired" | "paired" | "revoked";
+/** `unreachable`: no answer from the gateway, on a phone never paired here (app/launch-pairing.ts). */
+export type PairingState = "unknown" | "unpaired" | "paired" | "revoked" | "unreachable";
 
 export interface RoomRuntime {
   /** No snapshot (or main state) yet. */
@@ -137,6 +139,9 @@ export class AppStore {
   /** The browser's own `navigator.onLine`, kept by main.tsx. False means this device has no network. */
   readonly deviceOnline = signal(true);
   readonly pairing = signal<PairingState>("unknown");
+  /** The "can't reach your Mac" screen is asking `/api/me` again. */
+  readonly reachChecking = signal(false);
+  private reachRetry?: () => void;
   /** Remote access is locked for every device: the app shows only the lock screen until the Mac turns it back on. */
   readonly remoteLocked = signal(false);
   /** This phone locked it, and the Mac said it could not save the lock: the lock screen asks to check the Mac. */
@@ -270,7 +275,18 @@ export class AppStore {
     this.transport.reconnectNow?.();
   }
 
+  /** main.tsx's way to ask the gateway again from the "can't reach your Mac" screen. */
+  setReachRetry(retry: () => void): void {
+    this.reachRetry = retry;
+  }
+
+  /** "Try again" on the "can't reach your Mac" screen. */
+  retryReach(): void {
+    this.reachRetry?.();
+  }
+
   markRevoked(): void {
+    rememberPaired(false);
     this.forgetDrafts();
     this.pairing.value = "revoked";
     this.commands.failAll({ code: "unauthorized", message: "device revoked" });
@@ -628,6 +644,7 @@ export class AppStore {
         // Only an unlocked gateway welcomes a device.
         this.clearRemoteLock();
         this.pairing.value = "paired";
+        rememberPaired(true);
         this.bindDraftDevice(message.device.id);
         this.device.value = message.device;
         this.mac.value = message.mac;

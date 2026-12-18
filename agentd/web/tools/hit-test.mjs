@@ -95,6 +95,8 @@ const PAGES = [
   { url: "/share?id=demo-share&demo=1&state=shareUnverified", click: ".share-continue", wait: 400 },
   // The pairing screen of a phone revoked because nobody used it.
   "/?demo=1&state=inactiveRevoked",
+  // The "can't reach your Mac" screen of a phone never paired here.
+  "/?demo=1&state=neverReached",
   { url: "/room/s-archive?demo=1", touch: true, click: ".toolbar-icon[aria-haspopup]", wait: 400, scope: ".attach-menu" },
   // A photo the phone shrank: its chip's "Original" and remove buttons, tapped at their edges as well as their centers.
   { url: "/room/s-release?demo=1", eval: ATTACH_LARGE_PHOTO, wait: 3000, scope: ".composer-attachments", edges: true, require: [".attachment-original"] },

@@ -13,6 +13,11 @@ export type DemoScenario =
   | "unpaired" | "locked" | "install" | "revoked" | "offline" | "empty" | "ios" | "appClosed"
   /** The gateway out of reach (Mac asleep or tunnel down), and this device without a network. */
   | "unreachable" | "deviceOffline"
+  /**
+   * Safari on an iPhone opened on a Tailscale address: `neverReached` never paired here, so the "can't reach your Mac"
+   * screen instead of the rooms; `unreachableSafari` paired, so the rooms with the banner's Tailscale and Private Relay lines.
+   */
+  | "neverReached" | "unreachableSafari"
   /** Push set up on the Mac and this browser able to receive it, notifications not on yet. */
   | "pushPrompt"
   /** An alarm ringing on the Mac, and one Pickle's notifications off on this phone. */
@@ -41,7 +46,7 @@ export type DemoScenario =
   | "android";
 
 const SCENARIOS = new Set<string>([
-  "unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "pushPrompt", "alarm",
+  "unpaired", "locked", "install", "revoked", "offline", "empty", "ios", "appClosed", "unreachable", "deviceOffline", "neverReached", "unreachableSafari", "pushPrompt", "alarm",
   "attention", "sending", "sendFailed", "slowSnapshots", "oldGateway", "share", "shareUnpaired", "remoteLocked",
   "shareUnverified", "shareUnverifiedLong", "inactiveRevoked", "vaultAlways", "android",
 ]);
@@ -57,7 +62,7 @@ export function scenarioTransportOptions(scenario: DemoScenario | undefined): De
     // Picky.app quit while the background Host keeps the Mac reachable (docs/host-background-mode.md U6).
     appClosed: scenario === "appClosed",
     noPickles: scenario === "empty",
-    dropSocket: scenario === "unreachable" || scenario === "deviceOffline",
+    dropSocket: scenario === "unreachable" || scenario === "unreachableSafari" || scenario === "deviceOffline",
     // `ios` too: the Home Screen card shows only where push is set up on the Mac.
     pushConfigured: scenario === "pushPrompt" || scenario === "ios" || scenario === "android",
     alarmRinging: scenario === "alarm",
@@ -71,15 +76,19 @@ export function scenarioTransportOptions(scenario: DemoScenario | undefined): De
 
 /** An iPhone in Safari: no Home Screen app, so pairing and push are both blocked. `android`: Chrome on an Android phone. */
 export function scenarioPlatform(scenario: DemoScenario | undefined, platform: PlatformFacts): PlatformFacts {
-  if (scenario === "android") return { ...platform, ios: false, android: true, deviceName: "Android" };
+  if (scenario === "android") return { ...platform, ios: false, android: true, iosSafari: false, deviceName: "Android" };
+  if (scenario === "neverReached" || scenario === "unreachableSafari") {
+    return { ...platform, ios: true, android: false, iosSafari: true, tailnet: true, standalone: scenario === "unreachableSafari", deviceName: "iPhone" };
+  }
   if (scenario !== "install" && scenario !== "ios") return platform;
-  return { ...platform, ios: true, android: false, standalone: false, deviceName: "iPhone" };
+  return { ...platform, ios: true, android: false, iosSafari: true, standalone: false, deviceName: "iPhone" };
 }
 
 /** Where the shell starts: paired unless the scenario is about getting paired. */
 export function scenarioPairing(scenario: DemoScenario | undefined): AppStore["pairing"]["value"] {
   if (scenario === "unpaired" || scenario === "locked" || scenario === "install" || scenario === "shareUnpaired" || scenario === "inactiveRevoked") return "unpaired";
   if (scenario === "revoked") return "revoked";
+  if (scenario === "neverReached") return "unreachable";
   return "paired";
 }
 

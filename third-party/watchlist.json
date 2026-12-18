@@ -538,7 +538,7 @@
       "pins": [
         {
           "path": "Packages/PickySyntax/Package.swift",
-          "contains": "swift-tree-sitter\", exact: \"0.25.0\""
+          "contains": "swift-tree-sitter\", revision: \"08ef81eb8620617b55b08868126707ad72bf754f\""
         },
         {
           "path": "Packages/PickySyntax/PROVENANCE.md",

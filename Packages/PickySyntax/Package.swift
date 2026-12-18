@@ -42,7 +42,8 @@ let package = Package(
         .library(name: "PickySyntax", targets: ["PickySyntax"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/tree-sitter/swift-tree-sitter", exact: "0.25.0"),
+        // 0.25.0's commit: the upstream repository no longer has the 0.25.0 tag, so SwiftPM could not resolve `exact:`.
+        .package(url: "https://github.com/tree-sitter/swift-tree-sitter", revision: "08ef81eb8620617b55b08868126707ad72bf754f"),
         .package(url: "https://github.com/alex-pinkus/tree-sitter-swift", exact: "0.7.4-with-generated-files"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-typescript", exact: "0.23.2"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-json", exact: "0.24.8"),

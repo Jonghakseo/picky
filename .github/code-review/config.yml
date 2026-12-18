@@ -1,7 +1,7 @@
 # Settings of the AI code review (.github/workflows/code-review.yml).
 # They are read from a pull request's base branch, never from the pull request.
 # Anything not written here keeps its default. All options are described in
-# Jonghakseo/code-review-action/docs/guide/configuration.md.
+# Jonghakseo/code-review-action-public/docs/guide/configuration.md (v1).
 version: 1
 
 # The account that posts the reviews: the GitHub App jonghakseo-code-review.
@@ -39,7 +39,7 @@ backends:
 # action blocks `claude-api` for the rest of that review and moves to
 # `claude`. A profile whose secret is empty is skipped, so the review keeps
 # running on the subscription token if ANTHROPIC_API_KEY is removed.
-# Codex is left out of the chain: no Codex credential is set.
+# Codex is left out of the chain, and the workflows pass no Codex credential.
 chains:
   default: [claude-api, claude]
 
@@ -60,17 +60,15 @@ gate:
 verdict:
   approve: true
 
-# How a bug (`must`) finding ends on a re-review. With `verdict.approve` on,
-# the default (`auto`) turns strict: a bug finding then ends only when it is
-# fixed on the flagged lines (GitHub marks the thread outdated) or someone
-# other than the PR author resolves the thread. Pull requests here are opened
-# by one account, so nobody else can resolve a thread, and a bug that was
-# fixed in another place would keep the approval back for good. `agent` keeps
-# what was in effect before this change: the re-review agent's judgement ends
-# a finding (fixed, or the author's reply accepted after it was checked
-# against the code).
+# How a bug (`must`) finding ends on a re-review. `auto` (the default) is
+# strict here because `verdict.approve` is on: a bug finding ends only when it
+# is fixed on the flagged lines (GitHub marks the thread outdated) or someone
+# other than the PR author resolves the thread. The PR author's reply, or the
+# author resolving the thread, does not end it, so an approval never follows
+# from the author's word alone. A bug fixed in another place keeps the
+# approval back until someone else resolves the thread.
 rereview:
-  mustSettlement: agent
+  mustSettlement: auto
 
 # Repository rules the built-in `ui` reviewer adds to its own (it runs when the
 # orchestrator sees screens, copy, or interaction change). The navigation rule

@@ -9,7 +9,12 @@
  * use, and nothing that lives only in this page is in flight (an unanswered
  * command, an image upload, a recording, a queued-message edit). Drafts already
  * survive a reload (`AppStore.saveDraft`).
+ *
+ * That reload asks the network first (`reloadFromNetwork`): every other navigation opens the shell
+ * the service worker cached (sw-navigate.ts), which stays the old build until the new service worker
+ * has cached the new one.
  */
+import { freshAddress } from "../sw-navigate";
 
 export interface ReloadFacts {
   /** The page is on screen. A hidden Home Screen app is suspended, and returns through `welcome` again. */
@@ -122,4 +127,13 @@ export class AppUpdater {
     if (!this.environment.markAttempted(available)) return;
     this.environment.reload();
   }
+}
+
+/**
+ * Reloads this page into the build the gateway serves: its address marked to ask the network first (`FRESH_PARAM`,
+ * sw-navigate.ts), the entry's state kept as a plain reload keeps it. The page takes the mark off once loaded (main.tsx).
+ */
+export function reloadFromNetwork(): void {
+  globalThis.history.replaceState(globalThis.history.state, "", freshAddress(globalThis.location.href));
+  globalThis.location.reload();
 }

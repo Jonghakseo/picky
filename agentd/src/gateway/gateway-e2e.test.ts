@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PickyAgentSession } from "../protocol.js";
-import { REMOTE_PROTOCOL_VERSION } from "../remote/constants.js";
+import { MAIN_ROOM_ID, REMOTE_OPENING_PARAM, REMOTE_PROTOCOL_VERSION } from "../remote/constants.js";
 import { HUB_PROTOCOL_VERSION } from "../remote/hub-protocol.js";
 import { parseGatewayConfig } from "./config.js";
 import { ROOM_REBUILD_DEBOUNCE_MS } from "./core.js";
@@ -234,6 +234,33 @@ describe("a phone from pairing to revocation", () => {
     // Picky.app on this Mac.
     await expect(openHubSocket({ Authorization: `Bearer ${hubToken}`, "X-Forwarded-For": "203.0.113.9" }))
       .rejects.toThrow(/401/);
+  });
+
+  it("answers a page's first messages carried in its socket's address, and only those", async () => {
+    const hello = { type: "hello", protocolVersion: REMOTE_PROTOCOL_VERSION, visible: true, locale: "ko-KR", roomUpdates: true, kept: true };
+    const client = await openSocket({ cookie, origin, opening: [hello, { type: "room.open", roomId: MAIN_ROOM_ID }] });
+    try {
+      const welcome = await client.waitFor((message) => message.type === "welcome");
+      expect(welcome.opened).toBe(true);
+      // Nothing was sent on the socket: the room list and the opened room follow the welcome.
+      await client.waitFor((message) => message.type === "rooms");
+      await client.waitFor((message) => message.type === "main.state");
+    } finally {
+      client.close();
+    }
+
+    // Anything that would change the Mac makes the address unread, and the page then sends its messages on the socket.
+    const refused = await openSocket({ cookie, origin, opening: [hello, { type: "command", commandId: "c-address", command: { type: "main.new" } }] });
+    try {
+      const welcome = await refused.waitFor((message) => message.type === "welcome");
+      expect(welcome.opened).toBeUndefined();
+      await delay(300);
+      expect(refused.count((message) => message.type === "rooms" || message.type === "command.result")).toBe(0);
+      refused.send(hello);
+      await refused.waitFor((message) => message.type === "rooms");
+    } finally {
+      refused.close();
+    }
   });
 
   it("carries a conversation: hello, room.open, send, transaction, dedupe, revoke", async () => {
@@ -484,8 +511,10 @@ interface TestClient {
   close: () => void;
 }
 
-async function openSocket(options: { cookie?: string; origin: string }): Promise<TestClient> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/api/ws`, {
+async function openSocket(options: { cookie?: string; origin: string; opening?: unknown[] }): Promise<TestClient> {
+  const address = new URL(`ws://127.0.0.1:${port}/api/ws`);
+  if (options.opening) address.searchParams.set(REMOTE_OPENING_PARAM, JSON.stringify(options.opening));
+  const socket = new WebSocket(address, {
     headers: {
       Origin: options.origin,
       Host: `127.0.0.1:${port}`,

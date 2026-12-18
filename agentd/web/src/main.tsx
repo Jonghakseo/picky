@@ -12,7 +12,7 @@ import "./styles/screens.css";
 import "./styles/wide.css";
 import "./styles/a11y.css";
 import "./styles/splash.css";
-import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry } from "./app/app-update";
+import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry, reloadFromNetwork } from "./app/app-update";
 import { startAppBadge } from "./app/app-badge";
 import { phoneDiagnostics } from "./app/diagnostics";
 import { GatewayTransport, RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "./app/gateway-transport";
@@ -25,6 +25,7 @@ import { currentPlatform } from "./app/platform";
 import { rememberedRemoteLock, watchRemoteLock } from "./app/remote-lock";
 import { dismissSplashWhen, showSplashStatus } from "./app/splash";
 import { AppStore } from "./app/store";
+import { addressWithoutFresh } from "./sw-navigate";
 import { App } from "./screens/App";
 // After App: esbuild orders CSS by import, and the phone layer must come after the room styles it adjusts.
 import "./styles/phone.css";
@@ -39,6 +40,10 @@ const RELOADED_FOR_KEY = "picky.reloadedForBuild";
 
 // When the bundle started running, for settings' "Connection diagnostics".
 phoneDiagnostics.mark("script");
+
+// A reload into a new build asked the network first (sw-navigate.ts `FRESH_PARAM`); the address goes back to the page's own.
+const landedFresh = addressWithoutFresh(location.href);
+if (landedFresh) history.replaceState(history.state, "", landedFresh);
 
 const params = new URLSearchParams(location.search);
 const demo = __PICKY_DEMO__ && params.get("demo") === "1";
@@ -237,7 +242,7 @@ function startAppUpdater(store: AppStore): AppUpdater | undefined {
     attempted: () => readSession(RELOADED_FOR_KEY),
     markAttempted: (buildId) => writeSession(RELOADED_FOR_KEY, buildId),
     forgetAttempt: () => removeSession(RELOADED_FOR_KEY),
-    reload: () => location.reload(),
+    reload: reloadFromNetwork,
     later: (check) => {
       const timer = setTimeout(check, RELOAD_RETRY_MS);
       return () => clearTimeout(timer);

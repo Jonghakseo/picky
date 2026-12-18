@@ -6,7 +6,13 @@
  * the Mac turns into a daemon command.
  */
 import type { WebSocket } from "ws";
-import { REMOTE_CLIENT_IDLE_TIMEOUT_MS, REMOTE_PROTOCOL_VERSION, MAIN_ROOM_ID } from "../remote/constants.js";
+import {
+  REMOTE_CLIENT_IDLE_TIMEOUT_MS,
+  REMOTE_OPENING_MAX_URL_CHARS,
+  REMOTE_OPENING_PARAM,
+  REMOTE_PROTOCOL_VERSION,
+  MAIN_ROOM_ID,
+} from "../remote/constants.js";
 import {
   RemoteClientMessageSchema,
   type RemoteClientMessage,
@@ -22,6 +28,31 @@ import type { ConnectionTally } from "./diagnostics.js";
 import type { RoomCursor } from "./room-backlog.js";
 import type { RoomKnown } from "../remote/room-digest.js";
 import { errorMessage, logGateway } from "./log.js";
+
+/**
+ * The page's first messages, carried in the socket's address (`REMOTE_OPENING_PARAM`): its `hello`, then the rooms it
+ * opens. Undefined when the address carries none, or anything that does not read as exactly that: a page told `opened`
+ * sends none of them on the socket, so all of them are answered or none. Nothing that changes the Mac rides in an
+ * address; the socket checked the cookie and the origin before this is read.
+ */
+export function openingCarried(url: URL): RemoteClientMessage[] | undefined {
+  const raw = url.searchParams.get(REMOTE_OPENING_PARAM);
+  if (!raw || raw.length > REMOTE_OPENING_MAX_URL_CHARS) return undefined;
+  let entries: unknown;
+  try {
+    entries = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(entries) || entries.length === 0) return undefined;
+  const messages: RemoteClientMessage[] = [];
+  for (const entry of entries) {
+    const parsed = RemoteClientMessageSchema.safeParse(entry);
+    if (!parsed.success || parsed.data.type !== (messages.length === 0 ? "hello" : "room.open")) return undefined;
+    messages.push(parsed.data);
+  }
+  return messages;
+}
 
 export class ClientConnection implements ClientHandle {
   visible = true;
@@ -44,6 +75,8 @@ export class ClientConnection implements ClientHandle {
     private readonly core: GatewayCore,
     /** Where this connection came from, carried by the audit lines of what it does. */
     private readonly address?: AuditAddress,
+    /** What the socket's address carried as the page's first messages (`openingCarried`). */
+    opening?: readonly RemoteClientMessage[],
   ) {
     this.tally = core.diagnostics.openConnection();
     socket.on("message", (data) => {
@@ -70,7 +103,10 @@ export class ClientConnection implements ClientHandle {
       ...(core.push.publicKey ? { vapidPublicKey: core.push.publicKey } : {}),
       ...(webBuildId ? { webBuildId } : {}),
       features: [...GATEWAY_FEATURES],
+      ...(opening ? { opened: true as const } : {}),
     });
+    // Answered as the first messages on the socket would be, so the rooms and their contents follow the welcome at once.
+    for (const message of opening ?? []) void this.dispatch(message);
     core.publishDevices();
   }
 

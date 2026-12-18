@@ -438,6 +438,12 @@ export type RemoteServerMessage =
       webBuildId?: string;
       /** Absent from an older gateway, which has none of these. */
       features?: RemoteGatewayFeature[];
+      /**
+       * The socket's address carried the page's first messages (`REMOTE_OPENING_PARAM`) and the gateway answers them as
+       * it would on the socket, all of them. Absent from an older gateway and for an address it could not read in full:
+       * the page then sends them on the socket.
+       */
+      opened?: true;
     }
   | { type: "mac"; mac: RemoteMacState }
   /** The alarms ringing on the Mac, after `hello` and on every change; an empty list once none rings. */

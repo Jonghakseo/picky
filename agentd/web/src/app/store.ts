@@ -23,6 +23,7 @@ import type { PickyAgentSession } from "../../../src/protocol";
 import type {
   RemoteAlarm,
   RemoteAutoRetry,
+  RemoteClientMessage,
   RemoteCommand,
   RemoteDockGroup,
   RemoteError,
@@ -42,7 +43,7 @@ import { ReadPositionStore } from "./read-positions";
 import { NO_FILTER, type RoomFilter } from "./room-filter";
 import { loadCollapsedGroups, saveCollapsedGroups } from "./room-sections";
 import { rememberRemoteLock } from "./remote-lock";
-import type { ConnectionStatus, Transport } from "./transport";
+import type { ConnectionStatus, Transport, TransportHandlers } from "./transport";
 
 const INACTIVE_REVOKED_KEY = "picky.inactiveRevoked";
 
@@ -94,6 +95,13 @@ export interface SavedCopy {
  * milliseconds; a database held by another tab's upgrade can take much longer, and must not hold the room back.
  */
 export const SAVED_READ_WAIT_MS = 400;
+
+/**
+ * How long a new socket waits for an open room's saved copy, so its address can carry the room's opening (`opening`)
+ * and the room arrives with the socket. Less than the round trip that saves through a far tunnel (about 300 ms), so a
+ * read slower than that costs no more than the round trip would have; the room is then opened on the socket.
+ */
+export const OPENING_READ_WAIT_MS = 250;
 
 const emptyRuntime: RoomRuntime = { loading: true, awaitingSnapshot: false };
 
@@ -204,6 +212,8 @@ export class AppStore {
   private connectionGeneration = 0;
   /** The connection each open room's `room.open` went out on, so one opening is not sent twice. */
   private readonly openedOn = new Map<string, number>();
+  /** A `start` waiting for open rooms' saved copies (`OPENING_READ_WAIT_MS`); cleared when it goes or `stop` comes. */
+  private starting?: symbol;
   private readonly revokedListeners = new Set<() => void>();
 
   constructor(readonly transport: Transport) {
@@ -217,15 +227,42 @@ export class AppStore {
     });
   }
 
+  /**
+   * Connects. A room opened with its saved copy still being read (a launch into a room) is waited for, at most
+   * `OPENING_READ_WAIT_MS`, so the socket's address names what the phone holds of it.
+   */
   start(): void {
-    this.transport.start({
+    const handlers: TransportHandlers = {
       message: (message) => this.handle(message),
-      status: (status, reason) => this.setStatus(status, reason),
-    });
+      status: (status, reason, opened) => this.setStatus(status, reason, opened),
+      opening: () => this.openings(),
+    };
+    const reads = [...this.openRooms].map((roomId) => this.readSaved(roomId)).filter((read) => read !== undefined);
+    if (reads.length === 0) {
+      this.starting = undefined;
+      this.transport.start(handlers);
+      return;
+    }
+    const token = Symbol("start");
+    this.starting = token;
+    const go = (): void => {
+      if (this.starting !== token) return;
+      this.starting = undefined;
+      clearTimeout(timer);
+      this.transport.start(handlers);
+    };
+    const timer = setTimeout(go, OPENING_READ_WAIT_MS);
+    void Promise.all(reads).then(go);
   }
 
   stop(): void {
+    this.starting = undefined;
     this.transport.stop();
+  }
+
+  /** `room.open` for each open room that is not waiting on its saved copy: what a new socket's address carries. */
+  private openings(): RemoteClientMessage[] {
+    return [...this.openRooms].filter((roomId) => this.readSaved(roomId) === undefined).map((roomId) => this.roomOpen(roomId));
   }
 
   /** "Try now" on the connection banner. */
@@ -397,10 +434,14 @@ export class AppStore {
    * its content (`known`), so the gateway sends only what it missed.
    */
   private sendRoomOpen(roomId: string): void {
+    this.transport.send(this.roomOpen(roomId));
+  }
+
+  private roomOpen(roomId: string): RemoteClientMessage {
     const held = roomId === MAIN_ROOM_ID ? undefined : this.runtimes.get(roomId)?.value;
     const have = held ? resumeCursor(held) : undefined;
     const known = held?.projection && held.session && !held.awaitingSnapshot ? knownOf(held.session) : undefined;
-    this.transport.send({ type: "room.open", roomId, ...(have ? { have } : {}), ...(known ? { known } : {}) });
+    return { type: "room.open", roomId, ...(have ? { have } : {}), ...(known ? { known } : {}) };
   }
 
   closeRoom(roomId: string): void {
@@ -557,7 +598,7 @@ export class AppStore {
 
   /* ---- transport events ---------------------------------------------- */
 
-  private setStatus(status: ConnectionStatus, reason?: "pongTimeout"): void {
+  private setStatus(status: ConnectionStatus, reason?: "pongTimeout", opened: readonly string[] = []): void {
     batch(() => {
       if (status === "open") this.failedAttempts.value = 0;
       // An attempt made without a network says nothing about the Mac; once it is back, only new failures count.
@@ -572,6 +613,11 @@ export class AppStore {
     // Re-subscribe, then resend commands whose result we never saw. The gateway
     // dedupes by command id, so a command that did run is not run twice.
     this.connectionGeneration += 1;
+    // Rooms the socket's address opened are open on the gateway already; one closed while connecting is closed now.
+    for (const roomId of opened) {
+      if (this.openRooms.has(roomId)) this.openedOn.set(roomId, this.connectionGeneration);
+      else this.transport.send({ type: "room.close", roomId });
+    }
     for (const roomId of this.openRooms) this.openWhenRead(roomId);
     this.commands.resend();
   }

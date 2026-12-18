@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PickyAgentSession, PickySessionMessage } from "../../../src/protocol";
 import { knownOf, snapshotAgainst } from "../../../src/remote/room-digest";
 import type { RemoteServerMessage } from "../../../src/remote/protocol";
-import { AppStore, SAVED_READ_WAIT_MS, type SavedSession } from "./store";
+import { AppStore, OPENING_READ_WAIT_MS, SAVED_READ_WAIT_MS, type SavedSession } from "./store";
 import type { Transport, TransportHandlers } from "./transport";
 
 type Incoming = Parameters<TransportHandlers["message"]>[0];
@@ -278,5 +278,57 @@ describe("a room this phone kept on the device", () => {
     expect(store.runtime("p1").value.session).toEqual(shownFrom(mac, 2));
     expect(store.runtime("p1").value.savedAt).toBeUndefined();
     expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "room.resync" }));
+  });
+});
+
+describe("a launch into a room this phone kept on the device", () => {
+  const cursor = { epoch: "e1", revision: 4, base: "g.1" };
+
+  /** A store that opens `p1` with its copy read in `readMs`, then connects, as main.tsx launches. */
+  function launching(readMs: number) {
+    let handlers: TransportHandlers | undefined;
+    const send = vi.fn();
+    const start = vi.fn((value: TransportHandlers) => void (handlers = value));
+    const store = new AppStore({ start, stop: vi.fn(), send } as unknown as Transport);
+    const saved = session("p1", 50, { revision: 4 });
+    store.showSavedCopy({ loadSession: () => new Promise((resolve) => setTimeout(() => resolve({ savedAt: 1_000, session: saved, complete: true, cursor }), readMs)) });
+    store.openRoom("p1");
+    store.start();
+    return { store, start, send, handlers: () => handlers! };
+  }
+
+  it("connects once the room is read, and the socket's address names what it holds", async () => {
+    vi.useFakeTimers();
+    const { store, start, send, handlers } = launching(30);
+    expect(start).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(start).toHaveBeenCalledTimes(1);
+    const held = store.runtime("p1").value;
+    expect(handlers().opening?.()).toEqual([{ type: "room.open", roomId: "p1", have: cursor, known: knownOf(held.session!) }]);
+    // The gateway read the address: the room is not opened a second time on the socket (before it opened, the
+    // transport drops what is sent).
+    const sentBefore = send.mock.calls.length;
+    handlers().status("open", undefined, ["p1"]);
+    await vi.advanceTimersByTimeAsync(SAVED_READ_WAIT_MS);
+    expect(send.mock.calls.slice(sentBefore)).toEqual([]);
+  });
+
+  it("does not hold the socket back for a slow read, and opens the room on the socket once read", async () => {
+    vi.useFakeTimers();
+    const { start, send, handlers } = launching(OPENING_READ_WAIT_MS + 100);
+    await vi.advanceTimersByTimeAsync(OPENING_READ_WAIT_MS);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(handlers().opening?.()).toEqual([]);
+    handlers().status("open", undefined, []);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(send.mock.calls.map(([sent]) => sent)).toEqual([expect.objectContaining({ type: "room.open", roomId: "p1", have: cursor })]);
+  });
+
+  it("does not connect once stopped while it waited", async () => {
+    vi.useFakeTimers();
+    const { store, start } = launching(30);
+    store.stop();
+    await vi.advanceTimersByTimeAsync(OPENING_READ_WAIT_MS);
+    expect(start).not.toHaveBeenCalled();
   });
 });

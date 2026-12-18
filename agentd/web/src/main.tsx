@@ -17,6 +17,7 @@ import { startAppBadge } from "./app/app-badge";
 import { phoneDiagnostics } from "./app/diagnostics";
 import { GatewayTransport, RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "./app/gateway-transport";
 import { resolveLocale, setLocale } from "./app/i18n";
+import { launchVerdict, rememberPaired, rememberedPaired, watchReach } from "./app/launch-pairing";
 import { askMe, type MeAnswer } from "./app/me-answer";
 import { openOfflineCache } from "./app/offline-cache";
 import { lockedUntilMs } from "./app/pairing";
@@ -80,6 +81,11 @@ async function boot(): Promise<void> {
     store.deviceOnline.value = scenarios.scenarioDeviceOnline(scenario);
     store.remoteLocked.value = scenarios.scenarioRemoteLocked(scenario);
     store.revokedForInactivity.value = scenario === "inactiveRevoked";
+    // `neverReached`: Retry asks a Mac that never answers, so the button spins for a moment and the screen stays.
+    store.setReachRetry(() => {
+      store.reachChecking.value = true;
+      setTimeout(() => (store.reachChecking.value = false), 1_000);
+    });
     // A locked gateway welcomes nobody: the demo's lock screen waits for `control.unlockRemote`.
     if (store.pairing.value === "paired" && !store.remoteLocked.value) store.start();
     mount(store);
@@ -120,6 +126,7 @@ async function boot(): Promise<void> {
     if (visible) {
       transport.reconnectNow();
       if (lockWatch && store.remoteLocked.value) lockWatcher.ask(true);
+      if (store.pairing.value === "unreachable") reachWatcher.ask(true);
     } else offline?.flush();
     updater?.check();
   });
@@ -150,9 +157,12 @@ async function boot(): Promise<void> {
   if (savedBy && !store.remoteLocked.value) startSocket();
 
   const apply = async (result: MeAnswer, afterLockout = false): Promise<void> => {
-    // The pairing screen stays usable during a lockout, so the phone may have paired
-    // while the check after it was on its way; that answer is then out of date.
-    if (afterLockout && store.pairing.value !== "unpaired") return;
+    const verdict = launchVerdict(result, {
+      pairedBefore: savedBy !== undefined || rememberedPaired(),
+      afterLockout,
+      pairing: store.pairing.value,
+    });
+    if (verdict.kind === "stale") return;
     if (result.kind === "me") {
       const me = result.me;
       store.pairLockedUntil.value = undefined;
@@ -163,40 +173,57 @@ async function boot(): Promise<void> {
       }
       if (me.paired === false) store.forgetDrafts();
       if (!me.paired || (savedBy && me.device && me.device.id !== savedBy)) await offline?.forget();
+      // The pairing screen stays usable during a lockout, so the phone may have paired while the forgetting above ran.
       if (afterLockout && store.pairing.value !== "unpaired") return;
+      rememberPaired(me.paired);
       store.pairing.value = me.paired ? "paired" : "unpaired";
       // The old cookie is cleared with this answer, so the reason is kept on the phone until it pairs again.
       if (me.paired || me.revoked) store.setRevokedForInactivity(me.revoked === "inactivity");
       if (me.paired) startSocket();
       else stopSocket();
-    } else if (result.kind === "remoteLocked") {
+    } else if (verdict.kind === "remoteLocked") {
       // Every device is locked out until the Mac turns it back on: the lock screen, asked again below.
       store.markRemoteLocked();
       socketStarted = false;
-    } else if (result.kind === "locked") {
+    } else if (verdict.kind === "lockedOut") {
       stopSocket();
       // The gateway's lockout answers every request from this address with 429, so it is
       // not "unreachable": reconnecting would only fail again. Show the pairing screen with
       // the time left, keep the saved copy, and ask again once the block lifts.
-      const untilMs = lockedUntilMs(result.retryAfterSeconds, Date.now());
+      const untilMs = lockedUntilMs(verdict.retryAfterSeconds, Date.now());
       store.pairLockedUntil.value = untilMs;
       store.pairing.value = "unpaired";
       setTimeout(() => {
         if (store.pairing.value !== "unpaired") return;
         void askMe(transport).then((next) => apply(next, true));
       }, Math.max(0, untilMs - Date.now()) + 1_000);
-    } else if (afterLockout && !savedBy) {
+    } else if (verdict.kind === "keepPairScreen") {
       // The pairing screen is already up and nothing says this phone was paired: keep it.
       store.pairLockedUntil.value = undefined;
-    } else {
+    } else if (verdict.kind === "offlinePaired") {
       store.pairLockedUntil.value = undefined;
-      // The gateway is unreachable (airplane mode, Mac asleep). Treat it as
-      // paired: the shell shows its reconnecting banner instead of asking the
-      // user to pair again, which would be wrong and alarming.
+      // A phone paired here and the gateway out of reach (airplane mode, Mac asleep): its rooms with the reconnecting
+      // banner, not the pairing screen, which would be wrong and alarming.
       store.pairing.value = "paired";
       startSocket();
+    } else {
+      // Never paired here and no answer: a room list would only say "reconnecting" with no way to pair. The
+      // "can't reach your Mac" screen asks again until the gateway answers, then pairing follows as on any first open.
+      store.pairLockedUntil.value = undefined;
+      stopSocket();
+      store.pairing.value = "unreachable";
+      reachWatcher.ask();
     }
   };
+  const reachWatcher = watchReach({
+    ask: () => askMe(transport),
+    waiting: () => store.pairing.value === "unreachable" && !store.remoteLocked.value,
+    reached: (next) => apply(next),
+    checking: (on) => (store.reachChecking.value = on),
+    minMs: RECONNECT_MIN_MS,
+    maxMs: RECONNECT_MAX_MS,
+  });
+  store.setReachRetry(() => reachWatcher.ask(true));
   // While locked, `/api/me` is asked again on the reconnect schedule; the first answer that is not "locked" carries on.
   const lockWatcher = watchRemoteLock({
     ask: () => askMe(transport),

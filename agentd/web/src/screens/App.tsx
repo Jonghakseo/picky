@@ -26,6 +26,7 @@ import { FilePreviewScreen, InstallScreen, PairScreen, RemoteLockedScreen, Setti
 import { RoomAttentionNotice } from "./RoomAttentionNotice";
 import { RoomListScreen, roomTimeLabels } from "./RoomListScreen";
 import { RoomScreen } from "./RoomScreen";
+import { UnreachableScreen } from "./UnreachableScreen";
 import type { KeyboardSheetProps } from "./KeyboardSheets";
 
 /** The quick switcher and the shortcut list, loaded the first time one opens. */
@@ -90,6 +91,18 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
     );
   }
 
+  // Never paired here and the Mac out of reach: what to check, asked again until the gateway answers.
+  if (pairing === "unreachable") {
+    return (
+      <>
+        <IconSprite />
+        <main class="app-main">
+          <UnreachableScreen platform={platform} checking={store.reachChecking.value} onRetry={() => store.retryReach()} />
+        </main>
+      </>
+    );
+  }
+
   // What another app shared, before this phone is paired: the screen says why it cannot go anywhere yet.
   if (pairing !== "paired" && location.route.name === "share") {
     return (
@@ -147,7 +160,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
   return (
     <>
       <IconSprite />
-      <ConnectionBanner store={store} roomId={location.route.name === "room" || location.route.name === "preview" ? location.route.roomId : undefined} />
+      <ConnectionBanner store={store} platform={platform} roomId={location.route.name === "room" || location.route.name === "preview" ? location.route.roomId : undefined} />
       {wide && location.route.name !== "pair" ? (
         <WideShell
           key={store.draftRevision.value}
@@ -383,7 +396,7 @@ function WideEmpty(): JSX.Element {
  * phone shows its saved copy, a second line says how old it is: the open room's
  * copy when a room is open (saved when the room was last open), else the list's.
  */
-function ConnectionBanner({ store, roomId }: { store: AppStore; roomId?: string }): JSX.Element | null {
+function ConnectionBanner({ store, platform, roomId }: { store: AppStore; platform: PlatformFacts; roomId?: string }): JSX.Element | null {
   const notice = connectionNotice({ status: store.connection.value, deviceOnline: store.deviceOnline.value, failedAttempts: store.failedAttempts.value });
   if (!notice) return null;
   const savedAt = (roomId ? store.runtime(roomId).value.savedAt : undefined) ?? store.savedCopyAt.value;
@@ -395,7 +408,12 @@ function ConnectionBanner({ store, roomId }: { store: AppStore; roomId?: string 
       <span class="notice-text">
         <span>{t(CONNECTION_TITLES[notice])}</span>
         {notice === "deviceOffline" && <span class="notice-body">{t("remote.connection.deviceOffline.body")}</span>}
-        {notice === "unreachable" && <span class="notice-body">{t("remote.connection.unreachable.body")}</span>}
+        {notice === "unreachable" && (
+          <span class="notice-body">{t(platform.tailnet ? "remote.connection.unreachable.body.tailnet" : "remote.connection.unreachable.body")}</span>
+        )}
+        {notice === "unreachable" && platform.tailnet && platform.iosSafari && (
+          <span class="notice-body">{t("remote.connection.unreachable.privateRelay")}</span>
+        )}
         {saved && <span class="notice-body">{t("remote.connection.savedCopy", saved)}</span>}
       </span>
       {/* Without a network there is nothing to try; the `online` event reconnects by itself. */}

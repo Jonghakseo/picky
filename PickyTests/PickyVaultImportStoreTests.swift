@@ -226,6 +226,48 @@ struct PickyVaultImportStoreTests {
         #expect(host.creates().isEmpty)
     }
 
+    /// The reported loop: importing again from Chrome while the logins' passwords sat one Keychain item each, made by a build with
+    /// another signature, asked for the login Keychain password once per kept login.
+    @Test func importingAgainOverPasswordsAnotherSignatureKeptAsksTheUserNothing() async throws {
+        let host = Host()
+        let keychain = PickyVaultFakeKeychainItems()
+        let values = PickyVaultKeychain(items: keychain)
+        let store = PickyVaultStore(environment: .init(send: { host.receive($0) }, log: { _ in }, values: values, commandTimeout: .seconds(5)))
+        host.store = store
+        let kept = (0..<300).map { index in
+            PickyVaultItem(
+                id: "kept-\(index)", name: "site\(index).example", kind: .login,
+                target: PickyVaultTarget(hosts: ["site\(index).example"], username: "me"), enabled: false, createdAt: Date(timeIntervalSince1970: 0)
+            )
+        }
+        // Half of them changed in Chrome since.
+        for item in kept { keychain.addLegacy("\(item.id).password", "value-\(item.id)", trusted: false) }
+        store.connectionStarted()
+        store.apply(PickyVaultSnapshot(revision: 1, items: kept, grants: [], notices: []))
+        await store.settleForTesting()
+        let candidates = kept.enumerated().map { index, item in
+            PickyVaultImportCandidate(url: "https://site\(index).example/login", username: "me", password: index.isMultiple(of: 2) ? "value-\(item.id)" : "changed-\(index)")
+        }
+
+        let plan = await store.importPlan(for: candidates)
+        #expect(plan.new.isEmpty && plan.updates.count + plan.unchanged.count == 300)
+        let outcome = await store.importLogins(plan)
+        await store.settleForTesting()
+
+        #expect(outcome.failed == 0)
+        #expect(keychain.questions == 0)
+        #expect(host.creates().isEmpty)
+        #expect(try values.read(itemID: "kept-1", slot: .password) == "changed-1")
+        #expect(try values.read(itemID: "kept-2", slot: .password) == "value-kept-2")
+        #expect(keychain.questions == 0)
+        #expect(store.itemsWithoutValue.isEmpty)
+
+        // The passwords are bundled now: the next import compares them all, still without a question.
+        let again = await store.importPlan(for: candidates)
+        #expect(again.unchanged.count == 300 && again.updates.isEmpty)
+        #expect(keychain.questions == 0)
+    }
+
     @Test func newLoginsCarryTheSourceTheyCameFromAndAnUpdateLeavesTheItemsOwn() async throws {
         let (store, host, values) = makeStore()
         let source = PickyVaultSource(kind: .chrome, label: "Personal")

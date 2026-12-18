@@ -83,6 +83,8 @@ final class PickyVaultStore: ObservableObject {
     private var otpAnswerDeadlines: [String: ContinuousClock.Instant] = [:]
     private var maintenanceTail: Task<Void, Never> = Task { @MainActor in }
     private var valueCheckSequence = 0
+    /// Whether a value check has started the move of the values kept the way of before (once in the app's life).
+    private var legacyValuesMoved = false
     private var answers: [String: Task<Void, Never>] = [:]
     private var pending: [String: PendingCommand] = [:]
     /// The last command handed to the connection: commands go out one after the other, in the order they were made.
@@ -225,7 +227,7 @@ final class PickyVaultStore: ObservableObject {
         let generation = connectionGeneration
         unconfirmedAdds[itemID] = .inFlight
         do {
-            try environment.values.write(value, itemID: itemID, slot: input.primarySlot)
+            try await writeOffMain(value, itemID: itemID, slot: input.primarySlot)
         } catch {
             unconfirmedAdds[itemID] = nil
             environment.log("vault value not saved item=\(itemID) error=\(Self.describe(error))")
@@ -366,12 +368,12 @@ final class PickyVaultStore: ObservableObject {
 
     /// Replaces an item's value (the token, or a login's password). Only the Keychain changes: the Host asks for the value again at
     /// the next use. A password is kept as typed: a space at its end may be part of it.
-    func replaceValue(of itemID: String, with value: String) throws {
+    func replaceValue(of itemID: String, with value: String) async throws {
         let slot = primarySlot(of: itemID)
         let value = slot == .token ? value.trimmingCharacters(in: .whitespacesAndNewlines) : value
         guard !value.isEmpty else { throw PickyVaultStoreError.emptyValue }
         do {
-            try environment.values.write(value, itemID: itemID, slot: slot)
+            try await writeOffMain(value, itemID: itemID, slot: slot)
         } catch {
             environment.log("vault value not replaced item=\(itemID) error=\(Self.describe(error))")
             throw PickyVaultStoreError.keychain
@@ -387,13 +389,17 @@ final class PickyVaultStore: ObservableObject {
     nonisolated static let hostBatchLimit = 500
 
     /// Sorts the logins a source gave against the Host's list: new, to update, unchanged, or not keepable. Whether a kept login has the
-    /// same password is asked of the Keychain, one read each, so the work leaves the main actor; nothing it reads is returned.
+    /// same password is answered from one Keychain read of all the kept passwords, off the main actor; nothing it reads is returned.
+    /// A password the store cannot give in that read (kept the way of before, where each read may ask the user) counts as different:
+    /// the import then writes it, which asks nothing.
     func importPlan(for candidates: [PickyVaultImportCandidate]) async -> PickyVaultImportPlan {
         let existing = visibleItems
         let values = environment.values
+        let logins = existing.filter { $0.kind == .login }.map(\.id)
         return await Task.detached {
-            PickyVaultImportPlan.make(candidates: candidates, existing: existing) { item, password in
-                (try? values.read(itemID: item.id, slot: .password)) == password
+            let held = (try? values.readMany(itemIDs: logins, slot: .password)) ?? [:]
+            return PickyVaultImportPlan.make(candidates: candidates, existing: existing) { item, password in
+                held[item.id] == password
             }
         }.value
     }
@@ -437,16 +443,16 @@ final class PickyVaultStore: ObservableObject {
             }
             let batch = (start..<end).map { (id: ids[$0], login: plan.new[$0]) }
             start = end
-            let written = await Task.detached { () -> [Bool] in
-                batch.map { entry in
-                    do { try values.write(entry.login.password, itemID: entry.id, slot: .password); return true } catch { return false }
-                }
-            }.value
-            let kept = zip(batch, written).filter(\.1).map(\.0)
-            for (entry, wasWritten) in zip(batch, written) where !wasWritten {
-                unconfirmedAdds[entry.id] = nil
-                outcome.failed += 1
-                environment.log("vault import value not saved item=\(entry.id)")
+            // One write for the batch: the Keychain keeps every value in one item.
+            let passwords = Dictionary(batch.map { (PickyVaultStoredValue($0.id, .password), $0.login.password) }, uniquingKeysWith: { first, _ in first })
+            let written = await Task.detached { Result { try values.write(passwords) } }.value
+            var kept = batch
+            if case .failure(let error) = written {
+                kept = []
+                for entry in batch { unconfirmedAdds[entry.id] = nil }
+                outcome.failed += batch.count
+                environment.log("vault import values not saved items=\(batch.count) error=\(Self.describe(error))")
+                await deleteValues(Set(passwords.keys), because: "the import batch was not saved")
             }
             if !kept.isEmpty {
                 let drafts = kept.map { entry in
@@ -478,21 +484,16 @@ final class PickyVaultStore: ObservableObject {
             // An item removed since the plan was made has nothing to update; writing would leave a value nobody owns.
             let live = batch.filter { item(id: $0.id) != nil }
             outcome.failed += batch.count - live.count
-            let results = await Task.detached { () -> [String: Bool] in
-                var results: [String: Bool] = [:]
-                for entry in live {
-                    do { try values.write(entry.password, itemID: entry.id, slot: .password); results[entry.id] = true } catch { results[entry.id] = false }
-                }
-                return results
-            }.value
-            for (id, ok) in results {
-                if ok {
-                    outcome.updated += 1
-                    itemsWithoutValue.remove(id)
-                } else {
-                    outcome.failed += 1
-                    environment.log("vault import value not replaced item=\(id)")
-                }
+            let passwords = Dictionary(live.map { (PickyVaultStoredValue($0.id, .password), $0.password) }, uniquingKeysWith: { first, _ in first })
+            let written = await Task.detached { Result { try values.write(passwords) } }.value
+            switch written {
+            case .success:
+                outcome.updated += passwords.count
+                for value in passwords.keys { itemsWithoutValue.remove(value.itemID) }
+            case .failure(let error):
+                // A failed write may have replaced some; the next import compares again.
+                outcome.failed += passwords.count
+                environment.log("vault import values not replaced items=\(passwords.count) error=\(Self.describe(error))")
             }
             done += batch.count
             progress(done, total)
@@ -577,7 +578,7 @@ final class PickyVaultStore: ObservableObject {
         let generation = connectionGeneration
         unconfirmedOtps[itemID] = .inFlight
         do {
-            try environment.values.write(totp.normalizedLink, itemID: itemID, slot: .otp)
+            try await writeOffMain(totp.normalizedLink, itemID: itemID, slot: .otp)
         } catch {
             unconfirmedOtps[itemID] = nil
             environment.log("vault otp seed not saved item=\(itemID) error=\(Self.describe(error))")
@@ -730,6 +731,12 @@ final class PickyVaultStore: ObservableObject {
         }
     }
 
+    /// A Keychain write waits on any other Vault call that waits on a system prompt, so it never runs on the main actor.
+    private func writeOffMain(_ value: String, itemID: String, slot: PickyVaultValueSlot) async throws {
+        let values = environment.values
+        try await Task.detached { try values.write(value, itemID: itemID, slot: slot) }.value
+    }
+
     private func primarySlot(of itemID: String) -> PickyVaultValueSlot {
         item(id: itemID)?.kind == .login ? .password : .token
     }
@@ -864,13 +871,10 @@ final class PickyVaultStore: ObservableObject {
     private func deleteValues(_ stored: Set<PickyVaultStoredValue>, because reason: String) async {
         guard !stored.isEmpty else { return }
         let values = environment.values
-        let failures = await Task.detached {
-            stored.compactMap { value -> (String, String)? in
-                do { try values.delete(itemID: value.itemID, slot: value.slot); return nil } catch { return (value.itemID, Self.describe(error)) }
-            }
-        }.value
-        for (itemID, error) in failures {
-            environment.log("vault value not deleted (\(reason)) item=\(itemID) error=\(error)")
+        let deleted = await Task.detached { Result { try values.delete(stored) } }.value
+        if case .failure(let error) = deleted {
+            let itemIDs = Set(stored.map(\.itemID)).sorted()
+            environment.log("vault value not deleted (\(reason)) items=\(itemIDs.prefix(5).joined(separator: ","))\(itemIDs.count > 5 ? ",…" : "") count=\(itemIDs.count) error=\(Self.describe(error))")
         }
     }
 
@@ -883,8 +887,14 @@ final class PickyVaultStore: ObservableObject {
         let generation = connectionGeneration
         valueCheckSequence += 1
         let sequence = valueCheckSequence
+        // The first check of the app moves the values kept the way of before, asking nothing (PickyVaultKeychain).
+        let migrates = !legacyValuesMoved
+        legacyValuesMoved = true
         enqueueMaintenance { [weak self] in
-            let stored = await Task.detached { try? values.storedValues() }.value
+            let stored = await Task.detached { () -> Set<PickyVaultStoredValue>? in
+                if migrates { values.migrateLegacyValues() }
+                return try? values.storedValues()
+            }.value
             guard let self, let stored, self.connectionGeneration == generation, self.hasSnapshot else { return }
             if sequence == self.valueCheckSequence {
                 let missing = Set(self.visibleItems.filter { !stored.contains(PickyVaultStoredValue($0.id, $0.kind == .login ? .password : .token)) }.map(\.id))
@@ -1023,7 +1033,13 @@ final class PickyVaultStore: ObservableObject {
 
     /// An error as the log may carry it: its type and, for the Keychain, its status. Never a value.
     private nonisolated static func describe(_ error: Error) -> String {
-        if let error = error as? PickyVaultValueStoreError, case .keychain(let status) = error { return "keychain status=\(status)" }
+        if let error = error as? PickyVaultValueStoreError {
+            switch error {
+            case .keychain(let status): return "keychain status=\(status)"
+            case .needsUser: return "keychain would ask the user"
+            case .bundleOpenToAnyApp: return "keychain values item is open to any app"
+            }
+        }
         return String(describing: type(of: error))
     }
 

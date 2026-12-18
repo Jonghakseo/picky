@@ -158,6 +158,16 @@ const SHOTS = [
   { name: "room-queued", url: "/room/s-docs?demo=1", steps: [{ wait: 300 }] },
   { name: "room-tool-image", url: "/room/s-pipeline?demo=1", steps: [{ wait: 300 }] },
   { name: "room-main", url: "/room/main?demo=1", steps: [{ wait: 300 }] },
+  // The main agent's activity line (room/MainActivityRow.tsx): an app it operates, a file step, and a query.
+  ...[
+    ["room-main-activity-chrome", { kind: "tool", toolCallId: "c1", toolName: "bash", status: "running", argsPreview: JSON.stringify({ command: "picky chrome navigate_page 3 https://github.com/login" }) }],
+    ["room-main-activity-files", { kind: "tool", toolCallId: "c2", toolName: "read", status: "running", argsPreview: JSON.stringify({ path: "/repo/README.md" }) }],
+    ["room-main-activity-search", { kind: "tool", toolCallId: "c3", toolName: "web_search", status: "running", argsPreview: JSON.stringify({ query: "SwiftUI TimelineView 성능" }) }],
+  ].map(([name, activity]) => ({
+    name,
+    url: "/room/main?demo=1",
+    steps: [{ wait: 300 }, { eval: `globalThis.__pickyDemo.control.showMainActivity(${JSON.stringify(activity)})` }, { wait: 600 }, { scrollToBottom: ".room-scroll" }, { wait: 200 }],
+  })),
   { name: "room-confirm", url: "/room/s-deploy?demo=1", steps: [{ wait: 300 }] },
   // Second step of a three-question form: the answer chip, a checkbox list, and its own-text row.
   {

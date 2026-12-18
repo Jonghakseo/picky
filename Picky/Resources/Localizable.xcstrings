@@ -35108,6 +35108,135 @@
         }
       }
     },
+    "overlay.activity.github": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking GitHub"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 확인 중"
+          }
+        }
+      }
+    },
+    "overlay.activity.xcodeBuild": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building in Xcode"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode 빌드 중"
+          }
+        }
+      }
+    },
+    "overlay.activity.readingFiles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 보는 중"
+          }
+        }
+      }
+    },
+    "overlay.activity.editingFiles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editing files"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 고치는 중"
+          }
+        }
+      }
+    },
+    "overlay.activity.webPage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading a web page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹 페이지 읽는 중"
+          }
+        }
+      }
+    },
+    "overlay.activity.calendar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the calendar"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캘린더 확인 중"
+          }
+        }
+      }
+    },
+    "overlay.activity.mail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking mail"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메일 확인 중"
+          }
+        }
+      }
+    },
+    "overlay.activity.documents": {
+      "comment": "Main agent activity line while it reads or writes Google Docs, Sheets, or Drive files.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking documents"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문서 확인 중"
+          }
+        }
+      }
+    },
     "hud.presence.editingFile": {
       "localizations": {
         "en": {

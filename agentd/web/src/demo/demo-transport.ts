@@ -7,6 +7,7 @@ import { phoneDiagnostics } from "../app/diagnostics";
 import { IMAGE_PATH, demoQueryResult, drawDemoImage } from "./demo-answers";
 import type {
   PickyAgentSession,
+  PickyMainActivity,
   PickySessionMessage,
   PickySessionProjectionMutation,
 } from "../../../src/protocol";
@@ -68,6 +69,8 @@ export interface DemoOptions {
  * on its own time, which a demo would otherwise do at once.
  */
 export interface DemoControl {
+  /** The main agent reports this activity (a turn in progress), as the gateway's `main.activity` frame. */
+  showMainActivity(activity: PickyMainActivity): void;
   /** The session the demo Mac holds now, as a copy (what a phone saved earlier, for a cold start). */
   sessionCopy(roomId: string): PickyAgentSession | undefined;
   /** A reply the Mac journals while the phone has the room closed: no frame goes out, the next snapshot has it. */
@@ -172,6 +175,10 @@ export class DemoTransport implements Transport {
   };
 
   readonly control: DemoControl = {
+    showMainActivity: (activity) => {
+      this.main = { ...this.main, busy: true, activity };
+      this.emit({ type: "main.activity", activity, busy: true });
+    },
     answerPairing: (state) => {
       this.pairingAnswer = state === "approved" ? { state, device: { id: "demo-device", name: "iPhone" } } : { state };
       for (const resolve of this.pairingWaiters.splice(0)) resolve(this.pairingAnswer);

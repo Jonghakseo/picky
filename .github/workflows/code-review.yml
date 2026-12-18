@@ -1,8 +1,8 @@
 # AI code review for pull requests.
 #
-# Runs the private action Jonghakseo/code-review-action once when a pull request
-# is opened or leaves draft. Pushes do not start a review. Ask for another pass
-# with a PR comment:
+# Runs the public action Jonghakseo/code-review-action-public once when a pull
+# request is opened or leaves draft. Pushes do not start a review. Ask for
+# another pass with a PR comment:
 #   /review        re-review: checks the earlier findings, then the new changes
 #   /review full   review everything again from the start
 # Only the repository owner, organization members, and collaborators can ask.
@@ -11,11 +11,14 @@
 # Pull requests from forks are not reviewed. The review agents read the PR, and an
 # `/review` run has the model credentials (issue_comment runs from the default
 # branch with secrets), so a fork's PR could steer an agent into leaking them.
+# A pull request between two branches of this repository is not from a fork and
+# gets the secrets too. Anyone who can read the repository can open one, so it
+# is reviewed only when its author is the owner, a member, or a collaborator.
 #
 # Three jobs keep the permissions apart:
 # - gate:    no secrets, no checkout. Decides whether the PR is from this
-#            repository. On `/review` for a fork's PR it comments that the review
-#            does not run for forks.
+#            repository and who opened or asked for it. On `/review` for a
+#            fork's PR it comments that the review does not run for forks.
 # - review:  gets the model credential and a read-only GitHub token.
 # - publish: no model credential. It mints a short-lived token of the GitHub App
 #            jonghakseo-code-review, validates the review job's result (a job
@@ -31,9 +34,9 @@
 # from the PR's base branch, never from the PR itself. Setup, settings, and
 # troubleshooting are in docs/guide/ of the action repository.
 #
-# The action is used at its main branch while it is being tested here. All three
-# action steps must use the same ref. Secrets: ANTHROPIC_API_KEY (a Claude
-# Console API key, tried first), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`,
+# The action is used at its v1 tag. All three action steps (and the doctor in
+# code-review-doctor.yml) must use the same ref. Secrets: ANTHROPIC_API_KEY (a
+# Claude Console API key, tried first), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`,
 # used when the key fails; a profile whose credential is empty is skipped), and
 # CODE_REVIEW_APP_PRIVATE_KEY with the variable CODE_REVIEW_APP_CLIENT_ID (the App).
 # .github/code-review/config.yml names the App under identity.botLogins so that
@@ -53,7 +56,9 @@ permissions: {}
 jobs:
   gate:
     name: Gate
-    # pull_request: drafts and PRs from forks are not reviewed.
+    # pull_request: drafts and PRs from forks are not reviewed, and neither are
+    # PRs opened by anyone but the repository owner, an organization member, or a
+    # collaborator (a branch-to-branch PR in this repository gets secrets).
     # issue_comment: only a comment on a PR that starts with `/review`, written by
     # the repository owner, an organization member, or a collaborator. An
     # issue_comment workflow runs from the default branch and receives secrets,
@@ -62,7 +67,8 @@ jobs:
     # The comment event does not say where the PR comes from, so the step below asks.
     if: >-
       (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
-       github.event.pull_request.head.repo.full_name == github.repository) ||
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        startsWith(github.event.comment.body, '/review') &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
@@ -82,7 +88,7 @@ jobs:
           PR_NUMBER: ${{ github.event.issue.number }}
         run: |
           if [ "$EVENT_NAME" = pull_request ]; then
-            # The job condition already checked the head repository.
+            # The job condition already checked the head repository and the author.
             echo "same-repo=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -142,28 +148,27 @@ jobs:
       # either: the App's private key belongs to the publish job only.
 
       # Opens user namespaces for the agents' read-only sandbox (AppArmor blocks
-      # them on hosted Ubuntu 24.04). Codex profiles and `exec: sandboxed`
-      # reviewers need it. The runner is discarded after the job.
+      # them on hosted Ubuntu 24.04). `exec: sandboxed` reviewers need it. The
+      # runner is discarded after the job.
       - name: Prepare sandbox
         run: |
           sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
       - id: prepare
-        uses: Jonghakseo/code-review-action/actions/prepare@main
+        uses: Jonghakseo/code-review-action-public/actions/prepare@v1
         with:
           mode: ${{ startsWith(github.event.comment.body, '/review full') && 'full' || 'auto' }}
 
       - id: review
         if: steps.prepare.outputs.run == 'true'
-        uses: Jonghakseo/code-review-action/actions/review@main
+        uses: Jonghakseo/code-review-action-public/actions/review@v1
         # Model credentials are given as this step's environment only, never as inputs.
         # The chain is claude-api, then claude (chains.default in
-        # .github/code-review/config.yml). CODEX_AUTH_JSON is not in that chain.
+        # .github/code-review/config.yml).
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
 
       # The report and the agents' transcripts, for people to read. Uploaded even
       # when part of the review failed. Posting uses the result-data output above,
@@ -219,7 +224,7 @@ jobs:
           # with pull-requests: write alone) and to read settings from the base branch.
           permission-contents: write
 
-      - uses: Jonghakseo/code-review-action/actions/publish@main
+      - uses: Jonghakseo/code-review-action-public/actions/publish@v1
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           # When not empty, posts one comment saying the review was skipped

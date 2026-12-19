@@ -4510,6 +4510,37 @@ describe("SessionSupervisor", () => {
     expect(supervisor.get(session.id)?.status).toBe("running");
   });
 
+  it("takes a follow-up sent while a stop settles only after the stop, so Pi never runs a turn whose reply the cancelled card drops", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-follow-up-during-abort-"));
+    const runtime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("follow-up during abort"));
+    const handle = runtime.handle!;
+    handle.isStreaming = true;
+    let releaseAbort!: () => void;
+    const abortGate = new Promise<void>((resolve) => { releaseAbort = resolve; });
+    handle.abort = async () => {
+      handle.aborts += 1;
+      await abortGate;
+      handle.isStreaming = false;
+      handle.emit({ type: "status", status: "cancelled", summary: "Cancelled" });
+    };
+
+    const aborting = supervisor.abort(session.id);
+    await waitUntil(() => handle.aborts === 1);
+    const following = supervisor.followUp(session.id, "sent while stopping");
+    const outcome = following.then(() => "delivered", (error: unknown) => String(error));
+    releaseAbort();
+    await aborting;
+
+    // Like a follow-up sent just after the stop: refused, so the phone and the Mac put the text back in the composer.
+    expect(await outcome).toMatch(/Cannot follow up cancelled session/);
+    expect(handle.followUps).toEqual([]);
+    expect(userTexts(supervisor.get(session.id))).not.toContain("sent while stopping");
+    expect(supervisor.get(session.id)?.status).toBe("cancelled");
+  });
+
   it("clears a pending extension UI request when aborting", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-abort-pending-ui-"));
     const runtime = new ManualRuntime();

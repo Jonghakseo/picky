@@ -350,7 +350,7 @@ describe("rewinding from a phone", () => {
   it("answers with what the daemon's sessionRewound event says, so the phone can offer the undo and restore the message", async () => {
     const { context, requests } = rewindHarness(() => ({ type: "sessionRewound", sessionId: "s1", removedIds: ["a"], removedMessageCount: 2, undoAvailable: true, editorText: "fix the typo" }));
     await expect(execute(context, { type: "session.rewind", sessionId: "s1", entryId: "e1" }))
-      .resolves.toEqual({ removedMessageCount: 2, undoAvailable: true, editorText: "fix the typo" });
+      .resolves.toEqual({ removedMessageCount: 2, undoAvailable: true, editorText: "fix the typo", removedIds: ["a"] });
     expect(requests[0]?.command).toEqual({ type: "rewindSession", sessionId: "s1", entryId: "e1" });
     expect(requests[0]?.timeoutMs).toBeGreaterThan(10_000);
   });

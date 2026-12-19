@@ -192,10 +192,27 @@ export interface RewindUndoNotice {
   removedMessageCount: number;
   /** The message that went back to the input box; taken out of it again when the rewind is undone. */
   insertedEditorText?: string;
+  /** The messages the rewind removed. `rewindUndoTail` leaves them out: their removal and an undo's restore can arrive either side of the answer. */
+  removedIds?: string[];
 }
 
 /**
- * Reads the `session.rewind` answer (`{ removedMessageCount?, undoAvailable?, editorText? }`). `editorText` is what goes back to
+ * The conversation's last message as the daemon judges an undo, the rewind's removed messages aside. The daemon refuses the undo
+ * once its last message changed, whoever sent the new one (the Mac's input box, voice, the CLI, Telegram), so the room keeps the
+ * row only while this stays what it was right after the rewind. Thinking is skipped as `lastDurableMessageId` does: a rewind ends
+ * the turn first, so the daemon's last message is never thinking, and the update that drops a stopped turn's thinking can come late.
+ */
+export function rewindUndoTail(messages: readonly { id: string; kind?: string }[], removedIds: readonly string[] = []): string | undefined {
+  const removed = new Set(removedIds);
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message && message.kind !== "agent_thinking" && !removed.has(message.id)) return message.id;
+  }
+  return undefined;
+}
+
+/**
+ * Reads the `session.rewind` answer (`{ removedMessageCount?, undoAvailable?, editorText?, removedIds? }`). `editorText` is what goes back to
  * the input box; the notice is `undefined` when the daemon does not offer an undo, as on the Mac, where the row then stays away.
  * Without a count from the daemon the sheet's own count of removed user messages stands in; one message at least.
  */
@@ -204,9 +221,14 @@ export function parseRewindOutcome(data: unknown, fallbackCount: number): { edit
   const editorText = typeof record.editorText === "string" && record.editorText.trim() !== "" ? record.editorText.trim() : undefined;
   if (record.undoAvailable !== true) return editorText ? { editorText } : {};
   const count = typeof record.removedMessageCount === "number" ? record.removedMessageCount : fallbackCount;
+  const removedIds = Array.isArray(record.removedIds) ? record.removedIds.filter((id): id is string => typeof id === "string") : [];
   return {
     ...(editorText ? { editorText } : {}),
-    notice: { removedMessageCount: Math.max(Math.trunc(count), 1), ...(editorText ? { insertedEditorText: editorText } : {}) },
+    notice: {
+      removedMessageCount: Math.max(Math.trunc(count), 1),
+      ...(editorText ? { insertedEditorText: editorText } : {}),
+      ...(removedIds.length > 0 ? { removedIds } : {}),
+    },
   };
 }
 

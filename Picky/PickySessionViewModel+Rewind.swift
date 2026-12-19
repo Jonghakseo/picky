@@ -81,13 +81,9 @@ extension PickySessionListViewModel {
             rewindUndo.dismiss(sessionID: sessionId)
             return
         }
-        rewindUndo.show(
-            PickyRewindUndoNotice(
-                removedMessageCount: max(removedMessageCount ?? removedIDs.count, 1),
-                insertedEditorText: returnedText?.isEmpty == false ? returnedText : nil
-            ),
-            sessionID: sessionId
-        )
+        let notice = PickyRewindUndoNotice(removedMessageCount: max(removedMessageCount ?? removedIDs.count, 1), insertedEditorText: returnedText?.isEmpty == false ? returnedText : nil)
+        let messages = sessionProjectionStorage.session(id: sessionId)?.messages ?? []
+        rewindUndo.show(notice, sessionID: sessionId, messages: messages, removedMessageIDs: removedIDs)
     }
 
     func applySessionRewindUndone(sessionID sessionId: String) {

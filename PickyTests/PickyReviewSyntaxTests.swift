@@ -148,6 +148,29 @@ struct PickyReviewSyntaxTests {
         }
     }
 
+    /// Files that crashed or broke an earlier pinned grammar: deep block
+    /// nesting overflowed the markdown scanner's state (crash), a heredoc word
+    /// over 255 characters made the ruby scanner swallow the rest of the file,
+    /// and a double-quoted YAML string continued on unindented lines was an
+    /// error.
+    @Test func filesThatBrokeEarlierGrammarVersionsStillColor() {
+        let deepQuote = String(repeating: "> ", count: 300) + "deep\n\n# Title\n"
+        let word = String(repeating: "A", count: 300)
+        let longHeredoc = "x = <<~\(word)\n  content\n\(word)\ndef run\nend\n"
+        let samples: [(PickyReviewSyntaxLanguage, String, [(String, PickyReviewSyntaxToken?)])] = [
+            (.markdown, deepQuote, [("Title", .keyword)]),
+            (.ruby, longHeredoc, [("content", .string), ("def", .keyword), ("run", .function)]),
+            (.yaml, "root: \"a\\\nb\\\nc\"\nnext: 3\n", [("\"a", .string), ("next", .constant), ("3", .constant)]),
+        ]
+        let engine = PickyReviewSyntaxEngine.shared
+        for (language, text, expectations) in samples {
+            let spans = engine.queue.sync { engine.highlight(text, language: language) }
+            for (fragment, token) in expectations {
+                #expect(Self.token(covering: fragment, in: text, spans: spans) == token, "\(language): \(fragment)")
+            }
+        }
+    }
+
     /// Code embedded in another language takes its own grammar's colors, in
     /// place of the host's colors over that range.
     @Test func embeddedCodeIsColoredByItsOwnGrammar() {

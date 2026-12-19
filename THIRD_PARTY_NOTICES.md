@@ -21,7 +21,7 @@ Syntax highlighting in the review window (local package `Packages/PickySyntax`, 
 | Component | Version | License | Copyright | Full text |
 | --- | --- | --- | --- | --- |
 | [tree-sitter](https://github.com/tree-sitter/tree-sitter) (C runtime) | 0.25.10 | MIT | Max Brunsfeld and contributors | `licenses/tree-sitter-LICENSE.txt` |
-| [SwiftTreeSitter](https://github.com/tree-sitter/swift-tree-sitter) | 0.25.0 | BSD-3-Clause | Chime | `licenses/swift-tree-sitter-LICENSE.txt` |
+| [SwiftTreeSitter](https://github.com/tree-sitter/swift-tree-sitter) | 0.10.0 | BSD-3-Clause | Chime | `licenses/swift-tree-sitter-LICENSE.txt` |
 | [tree-sitter-swift](https://github.com/alex-pinkus/tree-sitter-swift) (grammar and highlight query) | `0.7.4-with-generated-files` | MIT | alex-pinkus | `licenses/tree-sitter-swift-LICENSE.txt` |
 | [tree-sitter-typescript](https://github.com/tree-sitter/tree-sitter-typescript) (TypeScript and TSX grammars, highlight query) | 0.23.2 | MIT | Max Brunsfeld | `licenses/tree-sitter-typescript-LICENSE.txt` |
 | [tree-sitter-json](https://github.com/tree-sitter/tree-sitter-json) (grammar and highlight query) | 0.24.8 | MIT | Max Brunsfeld | `licenses/tree-sitter-json-LICENSE.txt` |
@@ -30,10 +30,10 @@ Syntax highlighting in the review window (local package `Packages/PickySyntax`, 
 | [tree-sitter-html](https://github.com/tree-sitter/tree-sitter-html) (grammar, highlight and injection queries) | 0.23.2 | MIT | Max Brunsfeld | `licenses/tree-sitter-html-LICENSE.txt` |
 | [tree-sitter-css](https://github.com/tree-sitter/tree-sitter-css) (grammar and highlight query, vendored) | 0.25.0 | MIT | Max Brunsfeld | `licenses/tree-sitter-css-LICENSE.txt` |
 | [tree-sitter-scss](https://github.com/tree-sitter-grammars/tree-sitter-scss) (grammar and highlight query) | 1.0.0 | MIT | Amaan Qureshi | `licenses/tree-sitter-scss-LICENSE.txt` |
-| [tree-sitter-yaml](https://github.com/tree-sitter-grammars/tree-sitter-yaml) (grammar and highlight query, vendored) | 0.7.2 | MIT | tree-sitter-grammars contributors; Ika | `licenses/tree-sitter-yaml-LICENSE.txt` |
+| [tree-sitter-yaml](https://github.com/tree-sitter-grammars/tree-sitter-yaml) (grammar and highlight query, vendored) | commit `a1c4812a73ec5e089de8e441fdea3a921e8d5079` (after 0.7.2, no release tag) | MIT | tree-sitter-grammars contributors; Ika | `licenses/tree-sitter-yaml-LICENSE.txt` |
 | [tree-sitter-python](https://github.com/tree-sitter/tree-sitter-python) (grammar and highlight query, vendored) | 0.25.0 | MIT | Max Brunsfeld | `licenses/tree-sitter-python-LICENSE.txt` |
 | [tree-sitter-go](https://github.com/tree-sitter/tree-sitter-go) (grammar and highlight query) | 0.25.0 | MIT | Max Brunsfeld | `licenses/tree-sitter-go-LICENSE.txt` |
-| [tree-sitter-markdown](https://github.com/tree-sitter-grammars/tree-sitter-markdown) (block and inline grammars, highlight and injection queries) | 0.5.3 | MIT | Matthias Deiml | `licenses/tree-sitter-markdown-LICENSE.txt` |
+| [tree-sitter-markdown](https://github.com/tree-sitter-grammars/tree-sitter-markdown) (block and inline grammars, highlight and injection queries) | 0.5.4 | MIT | Matthias Deiml | `licenses/tree-sitter-markdown-LICENSE.txt` |
 | [tree-sitter-toml](https://github.com/tree-sitter-grammars/tree-sitter-toml) (grammar and highlight query) | 0.7.0 | MIT | Ika | `licenses/tree-sitter-toml-LICENSE.txt` |
 | [tree-sitter-dockerfile](https://github.com/camdencheek/tree-sitter-dockerfile) (grammar and highlight query) | 0.2.0 | MIT | Camden Cheek | `licenses/tree-sitter-dockerfile-LICENSE.txt` |
 | [tree-sitter-hcl](https://github.com/tree-sitter-grammars/tree-sitter-hcl) (grammar) | 1.2.0 | Apache-2.0 | tree-sitter-hcl contributors | `licenses/tree-sitter-hcl-LICENSE.txt` |
@@ -45,7 +45,7 @@ Syntax highlighting in the review window (local package `Packages/PickySyntax`, 
 | [tree-sitter-objc](https://github.com/tree-sitter-grammars/tree-sitter-objc) (grammar and highlight query) | 3.0.2 | MIT | Amaan Qureshi | `licenses/tree-sitter-objc-LICENSE.txt` |
 | [tree-sitter-vue](https://github.com/tree-sitter-grammars/tree-sitter-vue) (grammar and highlight queries, vendored) | commit `ce8011a414fdf8091f4e4071752efc376f4afb08` (no release tag) | MIT | Amaan Qureshi | `licenses/tree-sitter-vue-LICENSE.txt` |
 | [tree-sitter-kotlin](https://github.com/fwcd/tree-sitter-kotlin) (grammar and highlight query) | 0.3.8 | MIT | fwcd | `licenses/tree-sitter-kotlin-LICENSE.txt` |
-| [tree-sitter-ruby](https://github.com/tree-sitter/tree-sitter-ruby) (grammar and highlight query) | 0.23.1 | MIT | Rob Rix | `licenses/tree-sitter-ruby-LICENSE.txt` |
+| [tree-sitter-ruby](https://github.com/tree-sitter/tree-sitter-ruby) (grammar and highlight query) | commit `ad907a69da0c8a4f7a943a7fe012712208da6dee` (after 0.23.1, no release tag) | MIT | Rob Rix | `licenses/tree-sitter-ruby-LICENSE.txt` |
 
 The vendored grammar sources, query files, and their commits are listed in `Packages/PickySyntax/PROVENANCE.md`.
 

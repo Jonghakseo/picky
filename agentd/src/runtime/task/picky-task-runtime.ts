@@ -1,9 +1,9 @@
 import path from "node:path";
-import type { InlineExtension } from "@earendil-works/pi-coding-agent";
+import { resolveCliModel, type InlineExtension, type ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { ENV_TASK_APP_SUPPORT_DIR, ENV_TASK_INBOX_KEY, ENV_TASK_SCHEDULED_RUN, ENV_TASK_VAULT_KEY, ENV_WORKER_MARKER } from "./protocol.js";
 import { createRpcWorker, resolveWorkerExtensionPath } from "./rpc-worker.js";
 import { buildTaskConfig, DEFAULT_TASK_TIER, resolveDefaultPresets, type TaskPresetOverrides } from "./routing/config.js";
-import type { EvaluationContext, EvaluationResult, ModelSelection, TaskConfig, TaskContextSnapshot, TaskRecord, TaskTier, TaskWorker, WorkerEvents, WorkerFactory } from "./types.js";
+import type { EvaluationContext, EvaluationResult, ModelSelection, TaskConfig, TaskContextSnapshot, TaskRecord, TaskTier, TaskWorker, ThinkingLevel, WorkerEvents, WorkerFactory } from "./types.js";
 
 /**
  * Interactive tools that cannot work in an unattended worker. A worker that asks the user directly
@@ -263,7 +263,35 @@ export class MainTaskEvaluationContext {
     const config = buildTaskConfig({ provider: model.provider, id: model.id }, this.presetOverrides);
     return { tier, selection: resolveTierSelection(context, config, tier) };
   }
+
+  /**
+   * The worker model for a model the user named outside Picky's levels: a scheduled job's `--model`, read the way `pi --model`
+   * reads it (`provider/id`, a bare or partial id, an optional `:<thinking>` suffix). It has to be a catalog model with credentials,
+   * since a worker can switch only to those; anything else throws why, and nothing runs on another model. Without a thinking
+   * suffix the run thinks at Pi's default level.
+   */
+  selectionForModel(pattern: string): ModelSelection {
+    const context = this.current;
+    if (!context || !this.currentModel()) throw new Error(`Picky's main model is not ready yet, so the model "${pattern}" could not be looked up.`);
+    const registry = context.modelRegistry;
+    // `resolveCliModel` reads only these two of a model runtime; the registry is the main agent's view of the same one.
+    const catalog: Pick<ModelRuntime, "getModels" | "hasConfiguredAuth"> = {
+      getModels: () => registry.getAll(),
+      hasConfiguredAuth: (provider) => registry.getProviderAuthStatus(provider).configured,
+    };
+    const resolved = resolveCliModel({ cliModel: pattern, modelRuntime: catalog as ModelRuntime });
+    if (resolved.error || !resolved.model) throw new Error(`The model "${pattern}" is not one Picky can use: ${resolved.error ?? "no model matched"}`);
+    const { provider, id } = resolved.model;
+    // A provider prefix with an unknown id gives a made-up model, which `pi --model` would try but a worker cannot switch to.
+    const model = registry.find(provider, id);
+    if (!model) throw new Error(`The model "${pattern}" (${provider}/${id}) is not in Picky's model catalog.`);
+    if (!registry.hasConfiguredAuth(model)) throw new Error(`The model "${pattern}" (${provider}/${id}) has no configured credentials. Sign in to ${provider} in Picky.`);
+    return { provider, model: id, thinking: resolved.thinkingLevel ?? PI_DEFAULT_THINKING_LEVEL };
+  }
 }
+
+/** Pi's own thinking level for a session that names none (`DEFAULT_THINKING_LEVEL` in the coding agent, not exported). */
+const PI_DEFAULT_THINKING_LEVEL: ThinkingLevel = "medium";
 
 /**
  * The tier's model, if the catalog has it and it has credentials. A missing or signed-out model is a

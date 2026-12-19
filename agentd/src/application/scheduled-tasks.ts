@@ -1,6 +1,7 @@
 import { TaskManager } from "../runtime/task/manager.js";
 import { isActive, TaskStore } from "../runtime/task/store.js";
-import type { EvaluationResult, TaskContextSnapshot, TaskRecord, TaskReport, WorkerFactory } from "../runtime/task/types.js";
+import { DEFAULT_TASK_TIER } from "../runtime/task/routing/config.js";
+import type { EvaluationResult, ModelSelection, TaskContextSnapshot, TaskRecord, TaskReport, WorkerFactory } from "../runtime/task/types.js";
 
 /** `TaskOrigin.source` of a scheduled job's Task; `contextId` is the job's ID. */
 export const SCHEDULED_TASK_ORIGIN = "schedule";
@@ -19,6 +20,8 @@ export interface ScheduledTaskRequest {
   /** The job's working folder. */
   cwd: string;
   timeoutMs?: number;
+  /** The job's own model, as the user gave it to the scheduler (`provider/id[:thinking]`). Absent: Picky's model for the run. */
+  model?: string;
 }
 
 /** What the worker reported. A `failed` or `blocked` report is an outcome, not an error. */
@@ -44,6 +47,11 @@ export interface ScheduledTaskRunnerDependencies {
   directory: string;
   createWorker: WorkerFactory;
   evaluate(record: Readonly<TaskRecord>, snapshot: TaskContextSnapshot, signal: AbortSignal): Promise<EvaluationResult>;
+  /**
+   * The model and thinking level for a job's own model (`ScheduledTaskRequest.model`), or throws why Picky cannot run on it: not
+   * in the catalog, or signed out. Without it a job that names a model is refused.
+   */
+  resolveModel?(model: string): ModelSelection;
   /** False while no model can be chosen yet (the main agent has not started). Defaults to always ready. */
   ready?(): boolean;
   maxConcurrency?: number;
@@ -70,6 +78,8 @@ export class ScheduledTaskRunner {
   private readonly waiters = new Map<string, Waiter>();
   /** Job ID to the Task of its run in flight. */
   private readonly running = new Map<string, string>();
+  /** Task ID to the job's own model, for a run whose job names one. The run uses it instead of a tier's model. */
+  private readonly pinned = new Map<string, ModelSelection>();
   private closed = false;
 
   constructor(private readonly deps: ScheduledTaskRunnerDependencies) {
@@ -77,7 +87,10 @@ export class ScheduledTaskRunner {
       store: new TaskStore(deps.directory),
       maxConcurrency: deps.maxConcurrency ?? SCHEDULED_TASK_MAX_CONCURRENCY,
       ...(deps.now ? { now: deps.now } : {}),
-      evaluate: deps.evaluate,
+      evaluate: (record, snapshot, signal) => {
+        const selection = this.pinned.get(record.id);
+        return selection ? Promise.resolve({ tier: record.tier ?? DEFAULT_TASK_TIER, selection }) : deps.evaluate(record, snapshot, signal);
+      },
       createWorker: deps.createWorker,
       onTerminal: (record) => this.settle(record),
     });
@@ -91,13 +104,14 @@ export class ScheduledTaskRunner {
 
   /**
    * Resolves with what the worker reported, whatever its status. Rejects when the same job is already running
-   * (`ScheduledTaskBusyError`, nothing started), the run took too long (`ScheduledTaskTimeoutError`), `signal` aborted
+   * (`ScheduledTaskBusyError`, nothing started), the job names a model Picky cannot use (nothing started), the run took too long (`ScheduledTaskTimeoutError`), `signal` aborted
    * (`ScheduledTaskCancelledError`), or Picky is stopping; the worker is stopped in the last three.
    */
   async run(request: ScheduledTaskRequest, signal?: AbortSignal): Promise<ScheduledTaskOutcome> {
     if (this.closed) throw new Error("Picky is stopping.");
     if (signal?.aborted) throw new ScheduledTaskCancelledError("The run was cancelled.");
     if (this.running.has(request.jobId)) throw new ScheduledTaskBusyError(`Scheduled job ${request.jobId} is already running.`);
+    const selection = request.model === undefined ? undefined : this.jobModel(request.jobId, request.model);
     const snapshot: TaskContextSnapshot = {
       brief: `This run was started by the schedule "${request.jobId}", not by a message. Nobody is waiting at the screen: do what the instruction says and report.`,
       entries: [],
@@ -112,7 +126,8 @@ export class ScheduledTaskRunner {
       decisionId: `schedule:${request.jobId}`,
     }, snapshot);
     this.running.set(request.jobId, record.id);
-    this.deps.log("scheduled task started", { job: request.jobId, taskId: record.id });
+    if (selection) this.pinned.set(record.id, selection);
+    this.deps.log("scheduled task started", { job: request.jobId, taskId: record.id, ...(selection ? { model: `${selection.provider}/${selection.model}` } : {}) });
     return await this.wait(record.id, request.jobId, request.timeoutMs ?? SCHEDULED_TASK_TIMEOUT_MS, signal);
   }
 
@@ -167,6 +182,7 @@ export class ScheduledTaskRunner {
         signal?.removeEventListener("abort", onAbort);
         if (this.waiters.get(taskId) === waiter) this.waiters.delete(taskId);
         if (this.running.get(jobId) === taskId) this.running.delete(jobId);
+        this.pinned.delete(taskId);
       };
       const waiter: Waiter = {
         jobId,
@@ -176,6 +192,17 @@ export class ScheduledTaskRunner {
       this.waiters.set(taskId, waiter);
       signal?.addEventListener("abort", onAbort, { once: true });
     });
+  }
+
+  /** The job's model, or why the run cannot use it, with the way to change it in the scheduler. */
+  private jobModel(jobId: string, model: string): ModelSelection {
+    const fix = `Change the job's model with \`cron update ${jobId} --model <provider/id>\`, or remove it with \`cron update ${jobId} --model ""\`.`;
+    if (!this.deps.resolveModel) throw new Error(`This Picky cannot run a job on a model of its own (${model}). ${fix}`);
+    try {
+      return this.deps.resolveModel(model);
+    } catch (error) {
+      throw new Error(`${error instanceof Error ? error.message : String(error)} ${fix}`);
+    }
   }
 
   private settle(record: TaskRecord): void {

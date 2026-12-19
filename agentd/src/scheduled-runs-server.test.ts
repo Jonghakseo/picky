@@ -9,7 +9,7 @@ import { sendCommand } from "./cli/ws-client.js";
 import type { InboxAgentOperation, InboxItem } from "./domain/inbox.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
 import { TaskInboxCalls } from "./runtime/task/inbox-calls.js";
-import { createWorkerWithKey, createWorkerWithVault } from "./runtime/task/picky-task-runtime.js";
+import { createWorkerWithKey, createWorkerWithVault, MainTaskEvaluationContext } from "./runtime/task/picky-task-runtime.js";
 import { ENV_TASK_INBOX_KEY, ENV_TASK_VAULT_KEY } from "./runtime/task/protocol.js";
 import { TaskVaultCalls, type TaskVaultTask } from "./runtime/task/vault-calls.js";
 import type { EvaluationResult, TaskReport, TaskWorker, WorkerEvents, WorkerInput, WorkerOptions } from "./runtime/task/types.js";
@@ -33,6 +33,27 @@ class FakeWorker implements TaskWorker {
 
 const BALANCED: EvaluationResult = { tier: "balanced", selection: { provider: "test", model: "balanced", thinking: "medium" } };
 
+/** The main agent's model catalog as Task routing sees it: two Anthropic models with credentials, and a signed-out OpenAI one. */
+function mainModels(): MainTaskEvaluationContext {
+  const models = [
+    { provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5" },
+    { provider: "anthropic", id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
+    { provider: "openai", id: "gpt-6.2-sol", name: "GPT-6.2 Sol" },
+  ];
+  const signedIn = (provider: string): boolean => provider === "anthropic";
+  const evaluation = new MainTaskEvaluationContext();
+  evaluation.update({
+    model: models[0],
+    modelRegistry: {
+      getAll: () => [...models],
+      find: (provider: string, id: string) => models.find((model) => model.provider === provider && model.id === id),
+      hasConfiguredAuth: (model: { provider: string }) => signedIn(model.provider),
+      getProviderAuthStatus: (provider: string) => ({ configured: signedIn(provider) }),
+    },
+  } as unknown as Parameters<MainTaskEvaluationContext["update"]>[0]);
+  return evaluation;
+}
+
 const cleanups: (() => Promise<unknown> | void)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -51,6 +72,7 @@ async function fixture(options: { primary?: "tasks" | "noTasks" | "notReady" | "
   // The Host's side of the inbox link, as the primary's requests reach it.
   const inboxRequests: Array<[string, InboxAgentOperation]> = [];
   const runnerRef: { current?: ScheduledTaskRunner } = {};
+  const models = mainModels();
   const taskInbox = new TaskInboxCalls({
     scheduledJob: (taskId) => runnerRef.current?.jobOfRun(taskId),
     access: (jobId) => new ScheduledJobInboxAccess(jobId, async (sessionId, operation) => {
@@ -93,6 +115,7 @@ async function fixture(options: { primary?: "tasks" | "noTasks" | "notReady" | "
         return worker;
       })),
     evaluate: async (record) => { tiers.push(record.tier); return BALANCED; },
+    resolveModel: (model) => models.selectionForModel(model),
     ready: () => primary !== "notReady",
     log: () => {},
   });
@@ -104,13 +127,13 @@ async function fixture(options: { primary?: "tasks" | "noTasks" | "notReady" | "
   const port = await server.start();
   cleanups.push(() => server.stop());
 
-  /** Starts the runner the way the daemon does for one run of `jobId`. */
-  const start = async (jobId: string, prompt = "Back up yesterday's Slack messages.") => {
+  /** Starts the runner the way the daemon does for one run of `jobId`, with `--model` for a job the user gave a model. */
+  const start = async (jobId: string, prompt = "Back up yesterday's Slack messages.", model?: string) => {
     const runDir = join(root, "agent", "cron", "runs", jobId);
     await mkdir(runDir, { recursive: true });
     const promptFile = join(runDir, `${workers.length}-${Date.now()}.prompt.md`);
     await writeFile(promptFile, prompt);
-    const args = ["-p", "--session", join(runDir, "2026-11-16T01-31-50-943Z.session.jsonl"), `@${promptFile}`];
+    const args = ["-p", "--session", join(runDir, "2026-11-16T01-31-50-943Z.session.jsonl"), ...(model ? ["--model", model] : []), `@${promptFile}`];
     const out: string[] = [];
     const err: string[] = [];
     const headless: string[][] = [];
@@ -238,17 +261,53 @@ describe("a scheduled job run by the Cron daemon", () => {
     expect(backup.out.join("")).toContain("Backup written.");
   });
 
+  it("runs a job that names its own model on that model and thinking level, not on a level's model", async () => {
+    const { start, started, tiers } = await fixture();
+    const run = await start("nightly-digest", "Summarize the day.", "anthropic/claude-haiku-5-5:low");
+
+    const worker = await started();
+    expect(worker.inputs[0]!.selection).toEqual({ provider: "anthropic", model: "claude-haiku-5-5", thinking: "low" });
+    expect(tiers).toEqual([]);
+
+    worker.report("Digest written.");
+    expect(await run.exit).toBe(0);
+    expect(run.out.join("")).toContain("Digest written.");
+    expect(run.headless).toEqual([]);
+  });
+
+  it.each([
+    ["is not in the catalog", "mistral/le-chat-9", /not one Picky can use/],
+    ["names an id its provider does not have", "anthropic/claude-sonnet-9", /not in Picky's model catalog/],
+    ["is signed out", "openai/gpt-6.2-sol", /no configured credentials/],
+  ])("fails a job whose model %s with the reason in the run log, and runs it on no other model", async (_name, model, reason) => {
+    const { start, workers, tiers } = await fixture();
+    const run = await start("nightly-digest", "Summarize the day.", model);
+
+    expect(await run.exit).toBe(1);
+    const stderr = run.err.join("");
+    expect(stderr).toMatch(reason);
+    expect(stderr).toContain(model);
+    expect(stderr).toContain("cron update nightly-digest --model");
+    expect(workers).toEqual([]);
+    expect(tiers).toEqual([]);
+    expect(run.headless).toEqual([]);
+  });
+
   it.each([
     ["Picky is not running", "down" as const],
     ["the daemon has no Task workers", "noTasks" as const],
     ["the main agent has not reported its model yet", "notReady" as const],
-  ])("runs the job as a headless Pi with the same arguments when %s, since no Task was started", async (_name, primary) => {
+  ])("runs the job as a headless Pi with the same arguments, its model included, when %s, since no Task was started", async (_name, primary) => {
     const { start, workers } = await fixture({ primary });
     const run = await start("daily-slack-backup");
+    const withModel = await start("nightly-digest", "Summarize the day.", "anthropic/claude-haiku-5-5:low");
 
     expect(await run.exit).toBe(0);
     expect(run.headless).toEqual([run.args]);
     expect(run.err.join("")).toContain("headless Pi");
+    expect(await withModel.exit).toBe(0);
+    expect(withModel.headless).toEqual([withModel.args]);
+    expect(withModel.args).toContain("--model");
     expect(workers).toEqual([]);
   });
 

@@ -629,7 +629,7 @@ picky device status [--json]                           # 앱 연결 여부(엔�
 - 새 명령 `performance_analyze_custom_track`(마지막 트레이스에서 `console.timeStamp`·`performance.measure`로 만든 사용자 트랙 분석)은 읽기만 하므로 `performance_analyze_insight`처럼 내놓는다.
 - `screencast_start`에 생긴 `--browserWindow`(Chrome 159 이상에서 탭만이 아니라 브라우저 창 전체와 붙은 DevTools를 녹화)는 모든 명령에서 거절한다. 녹화에 탭 줄이 찍혀 사용자의 다른 탭 제목이 드러나므로, 응답의 탭 목록을 거르는 규칙과 맞지 않는다. 계속 거절하는 플래그는 `--sessionId`, `--filePaths`, `--browserWindow` 셋이다.
 - `take_snapshot`의 `selector` 인자가 빠졌다. Picky는 쓰지 않았다.
-- 탭 줄 끝 표기를 넉넉하게 읽는다. 1.17.0은 `[selected]` 뒤에 `isolatedContext=`와 `webauthn=`을 붙이고, 엔진 main(미릴리스, 2446cc7)은 Chrome이 내려 둔 탭에 `[selected] [unloaded]` 순서로 표기를 더한다. 예전 규칙으로는 선택된 탭이 내려 둔 탭일 때 목록에서 빠지고, Vault의 주소 읽기도 실패했다. 이제 주소 뒤의 대괄호 단어와 `이름=값`을 모두 표기로 본다(`engine.ts`의 `TAB_LINE_MARKS`, `SELECTED_TAB_LINE`). 주소에는 공백이 없어서 탭 제목이 표기를 흉내 낼 수 없다.
+- 탭 줄 끝 표기를 넉넉하게 읽는다. 1.17.0은 `[selected]` 뒤에 `isolatedContext=`와 `webauthn=`을 붙이고, 엔진 main(미릴리스, 2446cc7)은 Chrome이 내려 둔 탭에 `[selected] [unloaded]` 순서로 표기를 더한다. 예전 규칙으로는 선택된 탭이 내려 둔 탭일 때 목록에서 빠지고, Vault의 주소 읽기도 실패했다. 이제 주소 뒤의 대괄호 단어와 `이름=값`을 모두 표기로 본다(`engine.ts`의 `TAB_LINE_MARKS`, `SELECTED_TAB_LINE`). 표기에는 괄호가 들어가지 않으므로, 제목이 있는 줄에서는 엔진이 주소 뒤에 붙인 `)` 다음만 표기로 읽힌다. `data:` 주소처럼 공백이 든 주소 안의 `a=b`를 표기로 떼어 내지 않는다. 제목 없는 탭은 주소만 찍히므로 페이지가 표기 모양을 만들 수 있는데, 이 한계는 예전 규칙에도 있었다.
 - 데몬 소켓 프로토콜, `daemon/utils.js`, `McpResponse.js`의 제목 자르기, `status`의 인자 표기는 그대로다. `console.table`과 포커스 흉내 끄기 패치는 같은 내용으로 `patches/chrome-devtools-mcp@1.17.0.patch`에 다시 만들었다.
 - 확인: 엔진의 실제 CLI 표를 읽는 엔진 테스트, 임시 프로필 헤드리스 Chrome에서 도는 패치 통합 테스트, 탭 줄과 거절 플래그를 다루는 chrome-cli 테스트. 사용자 Chrome에서 `picky chrome`을 직접 돌려 보지는 않았다.
 

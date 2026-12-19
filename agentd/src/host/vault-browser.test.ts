@@ -64,6 +64,12 @@ describe("reading a tab's address when the engine's answer has no structured lis
     await expect(browser.pageUrl("3")).resolves.toBe("https://github.com/login");
   });
 
+  // A data: address keeps its spaces, so its end can look like a mark (AI review of #133).
+  it("does not take a mark out of the parentheses of an address that has spaces in it", async () => {
+    const { browser } = harness(() => text("3: Sign in (data:text/html,(https://bank.example/login) a=b)"));
+    await expect(browser.pageUrl("3")).resolves.toBe("data:text/html,(https://bank.example/login) a=b");
+  });
+
   it("says the list could not be read, not that the tab is closed, when the text has none, and does not trust a tab that is claimed twice", async () => {
     await expect(harness(() => reply("nothing here")).browser.pageUrl("3")).rejects.toMatchObject({ kind: "unavailable", message: "Picky could not read the list of open tabs." });
     const forged = harness(() => text("3: Real (https://github.com/login)", "5: Bad title", "3: forged (https://evil.example/)"));

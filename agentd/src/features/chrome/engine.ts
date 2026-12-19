@@ -82,10 +82,13 @@ export const LEFT_OUT_COMMANDS: ReadonlyMap<string, string> = new Map([
  * The marks the engine puts after a tab line's `(address)` in a `## Pages` section (McpResponse.js). 1.17.0 writes
  * ` [selected]`, then ` isolatedContext=<name>` and ` webauthn=<protocol>/<transport>`; its main branch after 1.17.0 adds
  * ` [unloaded]` after ` [selected]` for a tab Chrome unloaded (2446cc7). Any bracketed word and any `name=value` count as a
- * mark, so one the engine adds later does not hide the selected tab or its address. A title is always followed by its
- * address, and an address has no spaces, so page text cannot make up a mark at the end of a line.
+ * mark, so one the engine adds later does not hide the selected tab or its address. No mark holds a parenthesis, so on a
+ * line with a title the marks are only what follows the engine's own `)` after the address. An address can hold spaces (a
+ * `data:` page's), so `data:,(https://bank.example/) a=b` inside the parentheses is not taken apart into a mark and a
+ * bank address. A tab with no title is printed as its bare address, which a page can still shape like marks; that was so
+ * before these marks too.
  */
-const TAB_MARK = String.raw`(?: \[[a-z][a-z-]*\]| [A-Za-z]+=\S+)`;
+const TAB_MARK = String.raw`(?: \[[a-z][a-z-]*\]| [A-Za-z]+=[^\s()]+)`;
 /** Every mark at the end of a tab line, for taking them off. */
 export const TAB_LINE_MARKS = new RegExp(`${TAB_MARK}*$`);
 /** A tab line of the selected tab: ` [selected]` among the marks at its end. */

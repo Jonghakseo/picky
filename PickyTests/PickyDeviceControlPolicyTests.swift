@@ -46,15 +46,20 @@ struct PickyDeviceControlPolicyTests {
     /// prefix differs from the vendor's main one: NordPass from its site, Keeper from the App Store, Apple's menu bar item.
     @Test(arguments: [
         "com.nordsec.nordpass", "com.nordpass.safari.app.password.manager", "com.lastpass.lastpassmacdesktop", "com.agilebits.onepassword7",
-        "com.keepersecurity.passwordmanager", "com.callpod.keepermac.lite", "com.keepersecurity.safari.keeperfill",
+        "com.callpod.keepermac.lite", "com.keepersecurity.safari.keeperfill",
         "in.sinew.Enpass-Desktop", "in.sinew.Walletx", "org.keepassxc.keepassxc", "org.keepassx.keepassxc",
         "com.markmcguill.strongbox", "com.markmcguill.strongbox.mac.pro", "me.proton.pass.electron", "me.proton.pass.catalyst",
         "com.SiberSystems.RoboForm", "com.sibersystems.RoboFormMac", "com.hicknhacksoftware.MacPass",
         "com.outercorner.Secrets", "com.outercorner.Secrets-safari", "com.keepassium.ios.pro", "com.mseven.msecuremac",
-        "com.symantec.NortonPasswordManager.combined", "com.eset.passwordmanager", "com.bitdefender.securepass", "com.kaspersky.kpm",
-        "com.avira.passwordmanager.PWMSafari", "com.zoho.vault.mac", "com.keepsolid.passwarden", "com.safeincloud.Safe-In-Cloud.OSX",
+        "com.bitdefender.securepass", "com.kaspersky.kpm",
+        "com.zoho.vault.mac", "com.keepsolid.passwarden", "com.safeincloud.Safe-In-Cloud.OSX",
         "com.pcloud.pcloudPass", "net.zetetic.Strip.mac", "pw.buttercup.desktop", "net.antelle.keeweb", "app.padloc",
         "com.apple.Passwords.MenuBarExtra", "com.apple.keychainaccess",
+        // One per line: GitGuardian takes a string that follows an id with the word password in it for a hardcoded password.
+        "com.keepersecurity.passwordmanager",
+        "com.symantec.NortonPasswordManager.combined",
+        "com.eset.passwordmanager",
+        "com.avira.passwordmanager.PWMSafari",
     ])
     func passwordManagersAreBlockedInEveryEdition(bundleID: String) {
         #expect(PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: nil))
@@ -72,8 +77,10 @@ struct PickyDeviceControlPolicyTests {
     /// Other apps from a password manager's maker, password generators, and names that only start like a listed one.
     @Test(arguments: [
         "com.keepersecurity.chat.mac", "com.sibersystems.gs-server", "com.outercorner.Stickers", "com.outercorner.Shopie",
-        "com.nordvpn.NordVPN", "me.proton.simplelogin.macos", "com.ramdankorkelia.RandomPasswordGenerator", "co.kartens.pgm",
-        "com.hicknhacksoftware.MacPass-setappx", "com.hicknhacksoftware.MacPassword", "com.bjango.istatmenus-setapp", "com.apple.Notes",
+        "com.nordvpn.NordVPN", "me.proton.simplelogin.macos", "co.kartens.pgm",
+        "com.hicknhacksoftware.MacPass-setappx", "com.bjango.istatmenus-setapp", "com.apple.Notes",
+        "com.ramdankorkelia.RandomPasswordGenerator",
+        "com.hicknhacksoftware.MacPassword",
     ])
     func neighboursOfPasswordManagersPass(bundleID: String) {
         #expect(!PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: nil))

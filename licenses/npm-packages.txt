@@ -1160,7 +1160,7 @@ SOFTWARE.
 ------------------------------------------------------------------------------
 [13] Applies to:
     @ryan_nookpi/pi-extension-enhanced-bash@0.1.0
-    @ryan_nookpi/pi-extension-subagent@0.7.1
+    @ryan_nookpi/pi-extension-subagent@0.7.2
 
 
 MIT License

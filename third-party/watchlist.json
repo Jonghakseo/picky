@@ -737,15 +737,15 @@
           "npm": "@ryan_nookpi/pi-extension-subagent"
         }
       ],
-      "version": "0.7.1",
+      "version": "0.7.2",
       "pins": [
         {
           "path": "agentd/vendor/async-task-providers/PROVENANCE.txt",
-          "contains": "subagent 0.7.1 tarball"
+          "contains": "subagent 0.7.2 tarball"
         },
         {
           "path": "agentd/vendor/async-task-providers/packages/subagent/package.json",
-          "contains": "\"version\": \"0.7.1\""
+          "contains": "\"version\": \"0.7.2\""
         }
       ],
       "provenance": "agentd/vendor/async-task-providers/PROVENANCE.txt",
@@ -754,7 +754,7 @@
         "agentd/vendor/async-task-providers/packages/subagent/"
       ],
       "watchFor": [
-        "New releases in packages/subagent; re-vendor from the npm tarball, re-apply the local patches listed in PROVENANCE.txt (task timing, host-owned agents and switch, context_with_system handlers, session file entries chained to their parent) or upstream them first, regenerate the lock.",
+        "New releases in packages/subagent; re-vendor from the npm tarball, re-apply the local patches listed in PROVENANCE.txt (task timing, host-owned agents and switch, context_with_system handlers) or upstream them first, regenerate the lock.",
         "Changed or new seed agents: Picky's built-in roles are read from seeds/agents (BUILTIN_ROLE_TIERS in agentd/src/domain/subagent-roles.ts), and the seed skills are copied into pi-skills/."
       ],
       "security": {

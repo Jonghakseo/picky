@@ -57,6 +57,13 @@ describe("reading a tab's address when the engine's answer has no structured lis
     await expect(browser.pageUrl("9")).rejects.toMatchObject({ kind: "unavailable" });
   });
 
+  // The engine's main branch after 1.17.0 marks a tab Chrome unloaded (2446cc7), after [selected] when it is the selected one.
+  it("takes it from a line with the marks the engine's next release adds", async () => {
+    const { browser } = harness(() => text("1: Mail (https://mail.example/) [unloaded]", "3: GitHub (https://github.com/login) [selected] [unloaded] isolatedContext=work"));
+    await expect(browser.pageUrl("1")).resolves.toBe("https://mail.example/");
+    await expect(browser.pageUrl("3")).resolves.toBe("https://github.com/login");
+  });
+
   it("says the list could not be read, not that the tab is closed, when the text has none, and does not trust a tab that is claimed twice", async () => {
     await expect(harness(() => reply("nothing here")).browser.pageUrl("3")).rejects.toMatchObject({ kind: "unavailable", message: "Picky could not read the list of open tabs." });
     const forged = harness(() => text("3: Real (https://github.com/login)", "5: Bad title", "3: forged (https://evil.example/)"));

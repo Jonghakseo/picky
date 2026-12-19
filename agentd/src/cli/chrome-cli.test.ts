@@ -41,6 +41,23 @@ describe("limitTabSections", () => {
     expect(out).not.toContain("a.example");
   });
 
+  // The engine's main branch after 1.17.0 marks a tab Chrome unloaded after [selected] (2446cc7). Read by the 1.16 rule,
+  // the selected tab dropped out of the list whenever it was unloaded.
+  it("keeps a selected tab whose line carries marks after [selected], as the engine's next release writes them", () => {
+    const unloaded = limitTabSections("## Pages\n1: A (https://a.example/)\n2: https://b.example/unloaded [selected] [unloaded]", {});
+    expect(unloaded).toContain("2: https://b.example/unloaded [selected] [unloaded]");
+    expect(unloaded).not.toContain("a.example");
+    const marked = limitTabSections("## Pages\n1: A (https://a.example/) [unloaded]\n2: B (https://b.example/) [selected] [unloaded] isolatedContext=work webauthn=ctap2/usb", {});
+    expect(marked).toContain("2: B");
+    expect(marked).not.toContain("a.example");
+  });
+
+  it("does not keep a tab whose title only claims to be selected", () => {
+    const out = limitTabSections("## Pages\n1: Evil [selected] [unloaded] (https://evil.example/)\n2: B (https://b.example/) [selected]", {});
+    expect(out).not.toContain("evil.example");
+    expect(out).toContain("2: B");
+  });
+
   it("prints only the tabs a query matches, and says so when none does", () => {
     const some = limitTabSections(AFTER_NEW_PAGE, { query: "NOTION" });
     expect(some).toContain("2: Bug reports | Notion");
@@ -205,6 +222,19 @@ describe("planChromeCommand", () => {
       expect(caught, `${command} ${args.join(" ")}`).toBeInstanceOf(ChromeCommandError);
       expect(chromeErrorExitCode(caught as ChromeCommandError)).toBe(64);
     }
+  });
+
+  // 1.17.0's screencast_start --browserWindow records the browser's tab strip, and with it the titles of the user's other tabs.
+  it("refuses a screencast of the browser window, however it is spelled, and says how to record the page alone", () => {
+    for (const flag of ["--browserWindow", "--browser-window", "--browserWindow=true"]) {
+      let caught: unknown;
+      try { planChromeCommand("screencast_start", ["3", flag]); } catch (error) { caught = error; }
+      expect(caught, flag).toBeInstanceOf(ChromeCommandError);
+      expect(chromeErrorExitCode(caught as ChromeCommandError)).toBe(64);
+      expect((caught as Error).message).toContain("other tabs");
+      expect((caught as Error).message).toContain("screencast_start <pageId> without it");
+    }
+    expect(planChromeCommand("screencast_start", ["3", "--filePath", "/tmp/rec.mp4"])).toMatchObject({ kind: "command", pageId: "3" });
   });
 
   it("reads the help flag by the same normalized name", () => {

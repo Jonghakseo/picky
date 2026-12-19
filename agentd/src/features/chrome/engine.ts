@@ -21,7 +21,7 @@ export function chromeSessionID(env: NodeJS.ProcessEnv = process.env): string {
 }
 /** The browser the daemon attaches to (`--autoConnect`, stable channel). */
 export const CHROME_BUNDLE_ID = "com.google.Chrome";
-export const PINNED_ENGINE_VERSION = "1.16.0";
+export const PINNED_ENGINE_VERSION = "1.17.0";
 
 export const DEVTOOLS_COMMANDS = ["open_devtools", "get_devtools_comments", "resolve_devtools_comment", "reveal_in_devtools"];
 
@@ -46,7 +46,7 @@ export const CHROME_COMMANDS: ReadonlySet<string> = new Set([
   // Emulation
   "emulate", "resize_page",
   // Performance
-  "performance_start_trace", "performance_stop_trace", "performance_analyze_insight",
+  "performance_start_trace", "performance_stop_trace", "performance_analyze_insight", "performance_analyze_custom_track",
   // Memory
   "take_heapsnapshot", "close_heapsnapshot", "compare_heapsnapshots", "analyze_heapsnapshot_contexts",
   "get_heapsnapshot_summary", "get_heapsnapshot_details", "get_heapsnapshot_class_nodes",
@@ -77,6 +77,19 @@ export const LEFT_OUT_COMMANDS: ReadonlyMap<string, string> = new Map([
     .map((name): [string, string] => [name, "Picky leaves network mocks off: a mock stays on the tab and answers the page's requests in place of the site, with the cache off, until it is removed, so one left behind would change what the user sees in their own signed-in tab."]),
   ["configure_webauthn", "Picky leaves the virtual authenticator off: while it is on, the tab's passkey prompts are answered by it and not by the user's own passkeys, and a passkey registered through it belongs to no device of the user's."],
 ]);
+
+/**
+ * The marks the engine puts after a tab line's `(address)` in a `## Pages` section (McpResponse.js). 1.17.0 writes
+ * ` [selected]`, then ` isolatedContext=<name>` and ` webauthn=<protocol>/<transport>`; its main branch after 1.17.0 adds
+ * ` [unloaded]` after ` [selected]` for a tab Chrome unloaded (2446cc7). Any bracketed word and any `name=value` count as a
+ * mark, so one the engine adds later does not hide the selected tab or its address. A title is always followed by its
+ * address, and an address has no spaces, so page text cannot make up a mark at the end of a line.
+ */
+const TAB_MARK = String.raw`(?: \[[a-z][a-z-]*\]| [A-Za-z]+=\S+)`;
+/** Every mark at the end of a tab line, for taking them off. */
+export const TAB_LINE_MARKS = new RegExp(`${TAB_MARK}*$`);
+/** A tab line of the selected tab: ` [selected]` among the marks at its end. */
+export const SELECTED_TAB_LINE = new RegExp(`${TAB_MARK}*? \\[selected\\]${TAB_MARK}*$`);
 
 /** The one command that sends files from this Mac to a page: Picky checks their paths before it runs. */
 export const UPLOAD_COMMAND = "upload_file";
@@ -170,7 +183,7 @@ function isRunning(statusOutput: string): boolean {
   return /is running/.test(statusOutput) && !/not running/.test(statusOutput);
 }
 
-/** 1.15 has the same switches but no DevTools commands. 1.16 omits the default-on comments flag from status. */
+/** 1.15 has the same switches but no DevTools commands. 1.16 and 1.17 omit the default-on comments flag from status. */
 export function daemonHasPickysSwitches(statusOutput: string): boolean {
   if (/^pid=.* version=(\S+)$/m.exec(statusOutput)?.[1] !== PINNED_ENGINE_VERSION) return false;
   const line = statusOutput.split("\n").find((candidate) => candidate.startsWith("args="));

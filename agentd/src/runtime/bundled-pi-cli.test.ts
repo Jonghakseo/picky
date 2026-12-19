@@ -123,8 +123,19 @@ describe("installBundledPiCli", () => {
       const jobRun = ["-p", "--session", "/Users/me/.pi/agent/cron/runs/daily-backup/2026-11-16T01-31-50-943Z.session.jsonl", "@/Users/me/.pi/agent/cron/runs/daily-backup/run.prompt.md"];
 
       expect(await run(jobRun)).toEqual({ ran: "runner", args: jobRun, appSupportDir, fallback: wrapper });
+      // A job with a model of its own (cron 0.8.0+) puts `--model <id>` before the prompt.
+      const modelJobRun = [...jobRun.slice(0, 3), "--model", "anthropic/claude-haiku-5-5:low", jobRun[3]!];
+      expect(await run(modelJobRun)).toEqual({ ran: "runner", args: modelJobRun, appSupportDir, fallback: wrapper });
       // The runner's own way back to a plain Pi.
       expect(await run(jobRun, { PICKY_CRON_DIRECT: "1" })).toEqual({ ran: "pi", args: jobRun });
+      expect(await run(modelJobRun, { PICKY_CRON_DIRECT: "1" })).toEqual({ ran: "pi", args: modelJobRun });
+      // Any other flag in that place, or an empty model, is not the daemon's call.
+      for (const other of [
+        [...jobRun.slice(0, 3), "--thinking", "high", jobRun[3]!],
+        [...jobRun.slice(0, 3), "--model", "", jobRun[3]!],
+        [...jobRun.slice(0, 3), "--model", jobRun[3]!],
+        [...jobRun, "--model", "anthropic/claude-haiku-5-5"],
+      ]) expect(await run(other)).toEqual({ ran: "pi", args: other });
       // A session job the daemon reopens, and a subagent's print run with a transcript of its own.
       const sessionJob = ["--mode", "rpc", "--session", "/Users/me/.pi/agent/sessions/a.jsonl"];
       expect(await run(sessionJob)).toEqual({ ran: "pi", args: sessionJob });

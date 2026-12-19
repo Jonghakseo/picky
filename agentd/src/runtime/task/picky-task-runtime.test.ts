@@ -162,6 +162,25 @@ describe("MainTaskEvaluationContext", () => {
     );
   });
 
+  it("reads a model named outside the levels the way `pi --model` does, and refuses one before the main agent starts", () => {
+    const evaluation = new MainTaskEvaluationContext();
+    expect(() => evaluation.selectionForModel("claude-haiku-5-5")).toThrow(/main model is not ready/);
+    const models = [{ provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5" }, { provider: "anthropic", id: "claude-haiku-5-5", name: "Claude Haiku 5.5" }];
+    evaluation.update({
+      model: models[0],
+      modelRegistry: {
+        getAll: () => [...models],
+        find: (provider: string, id: string) => models.find((model) => model.provider === provider && model.id === id),
+        hasConfiguredAuth: () => true,
+        getProviderAuthStatus: () => ({ configured: true }),
+      },
+    } as unknown as Parameters<MainTaskEvaluationContext["update"]>[0]);
+
+    // A bare or partial id names the model; without a thinking suffix the run thinks at Pi's default level.
+    expect(evaluation.selectionForModel("claude-haiku-5-5")).toEqual({ provider: "anthropic", model: "claude-haiku-5-5", thinking: "medium" });
+    expect(evaluation.selectionForModel("haiku:high")).toEqual({ provider: "anthropic", model: "claude-haiku-5-5", thinking: "high" });
+  });
+
   it("describes automatic for the current main model, and nothing before the main agent starts", () => {
     const evaluation = new MainTaskEvaluationContext();
     expect(evaluation.automaticPresets()).toBeUndefined();

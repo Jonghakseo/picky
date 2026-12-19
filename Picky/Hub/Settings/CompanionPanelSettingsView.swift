@@ -539,7 +539,7 @@ struct CompanionPanelSettingsView: View {
     @ViewBuilder
     private var sttProviderFields: some View {
         if viewModel.settings.sttProvider == .local {
-            PickySTTSwitchToGroqView {
+            PickyAppleSpeechSettingsFields {
                 viewModel.settings.sttProvider = .groq
             }
         }

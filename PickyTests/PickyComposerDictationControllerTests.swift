@@ -184,6 +184,22 @@ struct PickyComposerDictationControllerTests {
         #expect(controller.phase == .failed(sessionID: "pickle-a", .permissionRequired))
     }
 
+    /// Apple Speech refused because macOS Dictation is off: the row names that
+    /// cause (and offers the setting) instead of the generic failure.
+    @Test func dictationDisabledFailureIsReportedSeparately() async throws {
+        let driver = FakeComposerDictationDriver()
+        let controller = PickyComposerDictationController(driver: driver, failureDisplayDuration: .seconds(60))
+
+        try await startListening(controller, sessionID: "pickle-a")
+        driver.events.send(.failed(
+            inputID: driver.startedInputIDs.last,
+            message: L10n.t("dictation.appleSpeech.dictationDisabled"),
+            recovery: .openDictationSettings
+        ))
+
+        #expect(controller.phase == .failed(sessionID: "pickle-a", .dictationDisabled))
+    }
+
     @Test func cancelDiscardsLateTranscript() async throws {
         let driver = FakeComposerDictationDriver()
         let controller = PickyComposerDictationController(driver: driver)

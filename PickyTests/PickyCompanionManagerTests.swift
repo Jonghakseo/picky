@@ -1451,6 +1451,37 @@ struct PickyCompanionManagerTests {
         manager.stop()
     }
 
+    /// Apple Speech refusing with kLSRErrorDomain 201 (macOS Dictation off)
+    /// tells the user the cause in the reply bubble, and the session event the
+    /// HUD toast follows carries the action that opens the Dictation setting.
+    @Test func voiceInputRefusedBecauseDictationIsOffNamesTheCauseAndOffersTheSetting() async throws {
+        let manager = CompanionManager(
+            agentClient: FakeVoiceClient(),
+            selectionStore: FakeVoiceSelectionStore(),
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator()
+        )
+        var notices: [BuddyDictationRecoveryNotice] = []
+        let subscription = manager.buddyDictationManager.sessionEventPublisher
+            .compactMap(\.recoveryNotice)
+            .sink { notices.append($0) }
+        defer { subscription.cancel() }
+
+        manager.bindDictationErrors()
+        manager.handleShortcutTransition(.pressed)
+        let failedInputID = try #require(manager.interactionVoiceInputID)
+        let recognizerError = NSError(domain: "kLSRErrorDomain", code: 201, userInfo: [NSLocalizedDescriptionKey: "Siri and Dictation are disabled"])
+        manager.buddyDictationManager.reportSessionFailure(
+            BuddyDictationFailurePresentation.make(from: recognizerError, fallback: "couldn't transcribe that. try again."),
+            inputID: failedInputID
+        )
+
+        let expected = L10n.t("dictation.appleSpeech.dictationDisabled")
+        try await waitUntil { manager.latestAgentSessionSummary == expected }
+        #expect(manager.interactionVoiceInputID == nil)
+        #expect(notices.map(\.recovery) == [.openDictationSettings])
+        manager.stop()
+    }
+
     @Test func staleDictationErrorOnlyRetiresItsOwnSnapshot() throws {
         let manager = CompanionManager(
             agentClient: FakeVoiceClient(),

@@ -1338,6 +1338,9 @@ extension CompanionAppDelegate {
     /// Alarms and mailbox arrivals both show inside the docks.
     fileprivate func attachDockNotices() {
         hudOverlayManager.attachAlarms(companionManager.alarms)
+        hudOverlayManager.noticePanels.attachDictationRecovery(
+            companionManager.buddyDictationManager.sessionEventPublisher.compactMap(\.recoveryNotice).eraseToAnyPublisher()
+        )
         attachInboxArrivalNotices()
         attachMeetings()
         attachVaultNotices()

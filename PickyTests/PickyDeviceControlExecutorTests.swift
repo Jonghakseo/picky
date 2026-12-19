@@ -881,6 +881,29 @@ struct PickyDeviceControlExecutorTests {
     }
 
     /// Design 8.10: Picky does not ask before it operates, whoever calls. Only a `confirm` step asks.
+    /// Picky re-reads the window and looks for popups after every input, so it asks the engine to answer as soon as an
+    /// input is delivered instead of holding the answer while it watches for new windows (design 8.7). Reads and menus
+    /// have no such wait and send nothing extra.
+    @Test func inputsAskTheEngineNotToWaitForWindowChangesAndReadsDoNot() async throws {
+        let h = Harness()
+        let textbox = PickyDeviceControlTarget.selector(.init(app: FakeCuaWorld.bundleID, role: .textbox, name: "Name"))
+        let result = await h.makeExecutor().run(request([
+            click,
+            .init(op: .set, target: textbox, value: "Ada"),
+            .init(op: .type, target: textbox, text: " L"),
+            .init(op: .key, app: FakeCuaWorld.bundleID, combo: "tab"),
+            .init(op: .key, app: FakeCuaWorld.bundleID, combo: "shift+tab"),
+            .init(op: .scroll, app: FakeCuaWorld.bundleID, direction: .down),
+            .init(op: .menu, app: FakeCuaWorld.bundleID, path: ["File", "Save"]),
+        ]))
+        #expect(result.status == .completed)
+        let inputs: Set<String> = ["click", "set_value", "type_text", "press_key", "hotkey", "scroll"]
+        #expect(Set(h.world.calls.map(\.tool)).isSuperset(of: inputs))
+        for call in h.world.calls {
+            #expect(call.args["post_action_wait"] == (inputs.contains(call.tool) ? .string("none") : nil), "\(call.tool)")
+        }
+    }
+
     @Test func everyKindOfInputRunsWithoutAskingForEveryKindOfCaller() async throws {
         let steps: [PickyDeviceControlStep] = [
             click,

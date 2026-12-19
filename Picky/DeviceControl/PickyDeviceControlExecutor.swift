@@ -438,9 +438,17 @@ final class PickyDeviceControlExecutor {
 
     // MARK: - Engine calls
 
+    /// The inputs whose answer the engine holds while it watches for a window the input opened (up to 300 ms on macOS).
+    /// Picky re-reads the window and looks for popups itself after every input (`finishInput`), so it asks for the
+    /// answer as soon as the input is delivered (`post_action_wait: "none"`, Cua 0.73.0 on). The engine's watch and its
+    /// focus-steal guard keep running after it answers; only the "Action opened new window(s)" sentence, which Picky does
+    /// not read, goes away (design 8.7).
+    static let inputToolsAnsweredWithoutWaiting: Set<String> = ["click", "set_value", "type_text", "press_key", "hotkey", "scroll"]
+
     private func call(_ tool: String, _ arguments: [String: JSONValue], run: Run, session: String? = nil, timeout: TimeInterval? = nil) async throws -> PickyCuaToolResult {
         var args = arguments
         args["session"] = .string(session ?? run.nativeSession)
+        if Self.inputToolsAnsweredWithoutWaiting.contains(tool) { args["post_action_wait"] = .string("none") }
         if run.engineRestarted { throw PickyCuaDriverError.engineRestarted }
         let limit = boundedTimeout(timeout ?? configuration.callTimeout, run: run)
         let engine = self.engine

@@ -35301,6 +35301,23 @@
         }
       }
     },
+    "hud.presence.retryingIn": {
+      "comment": "Presence line of a running Pickle while Pi waits to send a failed model request again. %1$lld is the attempt, %2$lld the most attempts, %3$lld the whole seconds left; it counts down each second.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retrying %1$lld/%2$lld in %3$llds"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%3$lld초 뒤 다시 시도 %1$lld/%2$lld"
+          }
+        }
+      }
+    },
     "hud.presence.waitingForNetwork": {
       "comment": "Presence line of a running Pickle whose model request failed because the Mac is offline. The request is sent again once the network is back.",
       "localizations": {

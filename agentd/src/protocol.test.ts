@@ -1269,6 +1269,9 @@ describe("protocol contract fixtures", () => {
     expect(EventEnvelopeSchema.parse({ ...event, retry: null })).toMatchObject({ retry: null });
     expect(EventEnvelopeSchema.parse({ ...event, retry: { attempt: 1, maxAttempts: 3, errorMessage: "fetch failed" } })).toMatchObject({ retry: { errorMessage: "fetch failed" } });
     expect(() => EventEnvelopeSchema.parse({ ...event, retry: { attempt: 1, maxAttempts: 3 } })).toThrow();
+    // When Pi sends the request again reaches the app, which counts down to it.
+    const timed = { ...event.retry, retryAt: "2026-10-04T00:00:12.000Z" };
+    expect(EventEnvelopeSchema.parse({ ...event, retry: timed })).toMatchObject({ retry: timed });
     // A request waiting for the Mac's network is not a counted retry.
     const networkWait = { attempt: 0, maxAttempts: 0, errorMessage: "fetch failed", waitingForNetwork: true };
     expect(EventEnvelopeSchema.parse({ ...event, retry: networkWait })).toMatchObject({ retry: networkWait });

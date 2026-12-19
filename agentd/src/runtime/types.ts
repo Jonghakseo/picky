@@ -202,6 +202,11 @@ export interface RuntimeAutoRetry {
   /** The provider's message for the failed attempt, without the JSON envelope. */
   errorMessage: string;
   /**
+   * When Pi sends the request again (ISO 8601), from the backoff in `auto_retry_start`. A time, not a
+   * delay, so a late or replayed event still counts down to the right moment. Absent for a network wait.
+   */
+  retryAt?: string;
+  /**
    * The request waits for the Mac's network to come back instead of counting retries
    * (runtime/offline-model-wait.ts); `attempt` and `maxAttempts` are 0.
    */

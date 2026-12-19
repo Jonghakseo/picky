@@ -19,7 +19,7 @@
       ],
       "version": null,
       "pins": [
-        { "path": "pi-skills/picky-pdf/requirements.txt", "contains": "pypdf==7.3.1" },
+        { "path": "pi-skills/picky-pdf/requirements.txt", "contains": "pypdf==7.4.1" },
         { "path": "pi-skills/picky-documents/requirements.txt", "contains": "python-docx==1.2.0" },
         { "path": "pi-skills/picky-presentations/requirements.txt", "contains": "python-pptx==1.0.2" },
         { "path": "pi-skills/picky-spreadsheets/requirements.txt", "contains": "openpyxl==3.1.5" }
@@ -192,11 +192,11 @@
           "npm": "ws"
         }
       ],
-      "version": "^8.23.1",
+      "version": "^8.23.4",
       "pins": [
         {
           "path": "agentd/package.json",
-          "contains": "\"ws\": \"^8.23.1\""
+          "contains": "\"ws\": \"^8.23.4\""
         }
       ],
       "packages": [
@@ -255,7 +255,7 @@
         },
         {
           "path": "agentd/package.json",
-          "contains": "\"typebox\": \"^1.3.7\""
+          "contains": "\"typebox\": \"^1.3.27\""
         },
         {
           "path": "agentd/package.json",
@@ -327,11 +327,11 @@
         },
         {
           "path": "agentd/package.json",
-          "contains": "\"@preact/signals\": \"2.11.3\""
+          "contains": "\"@preact/signals\": \"2.12.0\""
         },
         {
           "path": "agentd/package.json",
-          "contains": "\"marked\": \"18.0.11\""
+          "contains": "\"marked\": \"18.4.2\""
         },
         {
           "path": "agentd/package.json",
@@ -361,7 +361,7 @@
       "detectedBy": [
         "renovate"
       ],
-      "notes": "Bundled from agentd devDependencies by the web build; they ship inside the app's PWA assets."
+      "notes": "Bundled from agentd devDependencies by the web build; they ship inside the app's PWA assets. The Pi SDK (pi-tui, pi-coding-agent) pins its own marked exactly, so the agentd runtime tree can carry a second, older marked; this entry tracks the copy the phone renders with. marked sits in the PWA first load, so a bump that grows it can trip FIRST_LOAD_GZIP_BUDGET_BYTES in agentd/web/build.mjs."
     },
     {
       "id": "grok-mermaid",
@@ -969,15 +969,15 @@
           "repo": "nodejs/node"
         }
       ],
-      "version": "24.22.3",
+      "version": "24.24.0",
       "pins": [
         {
           "path": "agentd/package.json",
-          "contains": "\"node\": \"24.22.3\""
+          "contains": "\"node\": \"24.24.0\""
         },
         {
           "path": ".nvmrc",
-          "contains": "24.22.3"
+          "contains": "24.24.0"
         }
       ],
       "usedFor": "Runs the Host, daemons, gateway, and CLI inside Picky.app (Contents/Resources/agentd-runtime).",
@@ -1082,11 +1082,11 @@
           "npm": "better-auth"
         }
       ],
-      "version": "1.7.10",
+      "version": "1.7.31",
       "pins": [
         {
           "path": "picky-backend/package.json",
-          "contains": "\"better-auth\": \"1.7.10\""
+          "contains": "\"better-auth\": \"1.7.31\""
         }
       ],
       "packages": [
@@ -1388,14 +1388,14 @@
       "surface": "reference",
       "upstreams": [
         {
-          "repo": "steipete/Peekaboo"
+          "repo": "openclaw/Peekaboo"
         }
       ],
       "version": null,
       "pins": [
         {
           "path": "docs/device-control-plan.md",
-          "contains": "steipete/Peekaboo"
+          "contains": "openclaw/Peekaboo"
         }
       ],
       "usedFor": "Reference for packaging and the bridge host design.",

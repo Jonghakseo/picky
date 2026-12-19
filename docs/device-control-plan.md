@@ -331,5 +331,5 @@ flowchart LR
 [kit]: https://github.com/sur-cai/macos-computer-use-kit
 [pw]: https://playwright.dev/mcp/snapshots
 [codex-cu]: https://developers.openai.com/codex/app/computer-use
-[peekaboo-pkg]: https://github.com/steipete/Peekaboo/blob/main/Package.swift
-[peekaboo-bridge]: https://github.com/steipete/Peekaboo/blob/main/docs/bridge-host.md
+[peekaboo-pkg]: https://github.com/openclaw/Peekaboo/blob/main/Package.swift
+[peekaboo-bridge]: https://github.com/openclaw/Peekaboo/blob/main/docs/bridge-host.md

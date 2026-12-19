@@ -190,6 +190,26 @@ struct PickySettingsPolishTests {
         #expect(older.deviceControlActionSpeed == .balanced)
     }
 
+    @Test func theAwayChoicesReachTheExecutorAndAnOlderOrNewerFileKeepsFiveMinutesWithKeepAwakeToolsCounting() throws {
+        var settings = PickySettings.defaults()
+        #expect(PickyDeviceControlUserSettings(settings).awayDelay.seconds == 300)
+        #expect(PickyDeviceControlUserSettings(settings).ignoresKeepAwakeTools == false)
+        settings.deviceControlAwayDelay = .tenMinutes
+        settings.deviceControlIgnoresKeepAwakeTools = true
+        let reloaded = try JSONDecoder().decode(PickySettings.self, from: JSONEncoder().encode(settings))
+        #expect(PickyDeviceControlUserSettings(reloaded).awayDelay.seconds == 600)
+        #expect(PickyDeviceControlUserSettings(reloaded).ignoresKeepAwakeTools)
+
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any])
+        object["deviceControlAwayDelay"] = 7
+        let newer = try JSONDecoder().decode(PickySettings.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(newer.deviceControlAwayDelay == .fiveMinutes && newer.deviceControlIgnoresKeepAwakeTools)
+        object["deviceControlAwayDelay"] = nil
+        object["deviceControlIgnoresKeepAwakeTools"] = nil
+        let older = try JSONDecoder().decode(PickySettings.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(older.deviceControlAwayDelay == .fiveMinutes && !older.deviceControlIgnoresKeepAwakeTools)
+    }
+
     @Test func settingsNoLongerPersistPerPickleRuntimeAndIgnoreLegacyField() throws {
         let defaults = PickySettings.defaults()
         let encoded = try JSONEncoder().encode(defaults)

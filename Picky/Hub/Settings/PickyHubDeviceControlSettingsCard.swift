@@ -4,7 +4,8 @@
 //
 //  The device control choices that belong to the user (docs/device-control-design.md 8.8, 8.10, 8.12):
 //  how long an input waits for the mascot, whether Picky presses Allow in Chrome's own remote
-//  debugging dialog, and which apps Picky never operates. Picky does not ask before it operates an app or a Chrome page, so the block list is the
+//  debugging dialog, when the user counts as away so a step is finished in front (8.5.6), and which apps Picky never
+//  operates. Picky does not ask before it operates an app or a Chrome page, so the block list is the
 //  only per-app control. The card is hidden while the built-in tool is off, because nothing here
 //  would apply.
 //
@@ -73,6 +74,42 @@ struct PickyHubDeviceControlSettingsCard: View {
                         options: PickyChromeAutoAllowMode.allCases.map { PickyNativeMenuOption(value: $0, title: L10n.t($0.titleKey)) }
                     )
                     .pickyHubSettingsMenuWidth()
+                }
+                PickyHubSettingsRow(
+                    title: "settings.deviceControl.awayDelay.title",
+                    detail: "settings.deviceControl.awayDelay.detail",
+                    controlMaxWidth: PickyHubSettingsLayout.nativeMenuWidth
+                ) {
+                    PickyHubMenuPicker(
+                        title: L10n.t("settings.deviceControl.awayDelay.title"),
+                        selection: Binding(
+                            get: { settingsViewModel.settings.deviceControlAwayDelay },
+                            set: { delay in
+                                settingsViewModel.settings.deviceControlAwayDelay = delay
+                                settingsViewModel.save()
+                            }
+                        ),
+                        options: PickyDeviceControlAwayDelay.allCases.map {
+                            PickyNativeMenuOption(value: $0, title: L10n.t("settings.deviceControl.awayDelay.minutes", $0.rawValue))
+                        }
+                    )
+                    .pickyHubSettingsMenuWidth()
+                }
+                PickyHubSettingsRow(
+                    title: "settings.deviceControl.ignoreKeepAwake.title",
+                    detail: "settings.deviceControl.ignoreKeepAwake.detail",
+                    // The menus' slot: the explanation wraps at the same width as the rows above.
+                    controlMaxWidth: PickyHubSettingsLayout.nativeMenuWidth
+                ) {
+                    Toggle(L10n.t("settings.deviceControl.ignoreKeepAwake.title"), isOn: Binding(
+                        get: { settingsViewModel.settings.deviceControlIgnoresKeepAwakeTools },
+                        set: { ignores in
+                            settingsViewModel.settings.deviceControlIgnoresKeepAwakeTools = ignores
+                            settingsViewModel.save()
+                        }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.pickySwitch(.hub))
                 }
                 PickyHubSettingsRowContent(showsDivider: false) {
                     blockedApps

@@ -53,11 +53,80 @@ struct PickyDeviceControlAwayTests {
 
     @Test func anAppKeepingTheDisplayAwakeCountsAsTheUserBeingThere() async throws {
         let h = harness(away: true)
-        h.presence.holders = ["zoom.us"]
+        h.presence.holders = [zoom]
         let result = await h.makeExecutor().run(request([setName]))
         #expect(result.steps[0].next == .needsTakeover)
         #expect(result.steps[0].detail?.contains("zoom.us keeps the display awake") == true)
         #expect(broughtForward(h).isEmpty)
+    }
+
+    private let zoom = PickyDeviceControlDisplayHolder(processName: "zoom.us", bundleID: "us.zoom.xos")
+    private let amphetamine = PickyDeviceControlDisplayHolder(processName: "Amphetamine", bundleID: "com.if.Amphetamine")
+    private let caffeinate = PickyDeviceControlDisplayHolder(processName: "caffeinate", bundleID: nil)
+
+    @Test func byDefaultAKeepAwakeToolCountsAsTheUserBeingThereAndTheHandBackSaysWhereToChangeIt() async throws {
+        let h = harness(away: true)
+        h.presence.holders = [amphetamine, caffeinate]
+        let result = await h.makeExecutor().run(request([setName]))
+        #expect(result.steps[0].next == .needsTakeover && result.steps[0].dispatched == false)
+        let detail = try #require(result.steps[0].detail)
+        #expect(detail.contains("Amphetamine, caffeinate keeps the display awake, so Picky counts the user as present"))
+        #expect(detail.contains("\"Ignore keep-awake tools\""))
+        #expect(broughtForward(h).isEmpty)
+    }
+
+    @Test func withKeepAwakeToolsIgnoredTheStepIsDoneInFront() async throws {
+        let h = harness(away: true)
+        h.userSettings.ignoresKeepAwakeTools = true
+        h.presence.holders = [amphetamine, caffeinate]
+        let result = await h.makeExecutor().run(request([setName]))
+        #expect(result.status == .completed && result.steps[0].effect == .confirmed)
+        #expect(h.world.name == "Pro")
+        #expect(broughtForward(h) == [h.world.pid, userApp.pid])
+    }
+
+    @Test func withKeepAwakeToolsIgnoredACallStillCountsAsTheUserBeingThere() async throws {
+        let h = harness(away: true)
+        h.userSettings.ignoresKeepAwakeTools = true
+        h.presence.holders = [caffeinate, zoom]
+        let result = await h.makeExecutor().run(request([setName]))
+        #expect(result.steps[0].next == .needsTakeover)
+        let detail = try #require(result.steps[0].detail)
+        #expect(detail.contains("zoom.us keeps the display awake (a video, a call, or a presentation)"))
+        #expect(!detail.contains("caffeinate") && !detail.contains("Ignore keep-awake tools"))
+        #expect(broughtForward(h).isEmpty)
+    }
+
+    @Test func theUsersAwayDelayDecidesHowLongWithoutInputCountsAsAway() async throws {
+        // Three minutes without input: in use under the five-minute default, away under two minutes.
+        let standard = harness(away: true)
+        standard.presence.lastHardwareEventAt = standard.clock.seconds - 180
+        let handedBack = await standard.makeExecutor().run(request([setName]))
+        #expect(handedBack.steps[0].next == .needsTakeover && broughtForward(standard).isEmpty)
+
+        let short = harness(away: true)
+        short.presence.lastHardwareEventAt = short.clock.seconds - 180
+        short.userSettings.awayDelay = .twoMinutes
+        let inFront = await short.makeExecutor().run(request([setName]))
+        #expect(inFront.status == .completed && short.world.name == "Pro")
+
+        // Seven minutes: away by default, in use under ten minutes.
+        let long = harness(away: true)
+        long.presence.lastHardwareEventAt = long.clock.seconds - 420
+        long.userSettings.awayDelay = .tenMinutes
+        let kept = await long.makeExecutor().run(request([setName]))
+        #expect(kept.steps[0].next == .needsTakeover && broughtForward(long).isEmpty)
+    }
+
+    @Test func theKeepAwakeListKnowsAppsByBundleIDAndCaffeinateByName() {
+        #expect(amphetamine.isKeepAwakeTool && caffeinate.isKeepAwakeTool)
+        #expect(PickyDeviceControlDisplayHolder(processName: "Lungo", bundleID: "com.sindresorhus.Lungo").isKeepAwakeTool)
+        // Watching something keeps counting: a browser's video, a call, a presentation.
+        #expect(!zoom.isKeepAwakeTool)
+        #expect(!PickyDeviceControlDisplayHolder(processName: "Google Chrome", bundleID: "com.google.Chrome").isKeepAwakeTool)
+        #expect(!PickyDeviceControlDisplayHolder(processName: "Keynote", bundleID: "com.apple.iWork.Keynote").isKeepAwakeTool)
+        // An app is known by its bundle identifier, whatever its process is called.
+        #expect(!PickyDeviceControlDisplayHolder(processName: "caffeinate", bundleID: "com.example.player").isKeepAwakeTool)
     }
 
     @Test func aClickElsewhereDuringTheRunCountsAsTheUserBeingThere() async throws {

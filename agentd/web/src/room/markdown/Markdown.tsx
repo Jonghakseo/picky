@@ -1,21 +1,17 @@
 /**
  * Markdown for conversation bubbles and file previews.
  *
- * Only `marked`'s lexer runs; the tokens become VNodes here. Nothing ever
- * reaches `innerHTML`, so an agent reply cannot inject markup: a raw HTML token
- * renders as the text the model wrote.
+ * The renderer (`markdown-render.tsx`, with `marked`) is a chunk of its own, so the first screen (pairing, the room
+ * list) does not download or parse it. main.tsx asks for it at launch when a conversation opens first, and otherwise
+ * once the first screen is up, so a room opened later finds it there; the service worker precaches the chunk with the
+ * rest of the build, so it also arrives offline.
  *
- * Block spacing and type follow the HUD bubble renderer
- * (`Picky/HUD/PickyMarkdownBlockSpacing.swift`, `PickyBubbleMarkdownContentView.swift`,
- * `Picky/HUD/Artifacts/PickyReportViewer.swift`); the values live in room.css.
+ * Until it has run, and when it could not be loaded, a document shows as its plain text with its line breaks: nothing
+ * of what the model wrote is hidden, and the bubble keeps about the height it will have. A failed load is asked for
+ * again the next time a room or a document is drawn, at most once every `MARKDOWN_RETRY_MS`.
  */
-import { lexer } from "marked";
-import type { Tokens, TokensList, Token } from "marked";
-import type { ComponentChildren, CSSProperties, JSX } from "preact";
-
-import { classifyLink } from "../policy/links";
-import { CodeBlock } from "./CodeBlock";
-import { MermaidBlock } from "./MermaidBlock";
+import { signal } from "@preact/signals";
+import type { JSX } from "preact";
 
 export interface MarkdownProps {
   text: string;
@@ -27,246 +23,67 @@ export interface MarkdownProps {
   class?: string;
 }
 
-export function Markdown({ text, onOpenExternal, onOpenFile, class: className }: MarkdownProps): JSX.Element {
-  const tokens = lexed(text);
-  if (!tokens) {
-    // A malformed document still has to show its text rather than disappear.
-    return <div class={className ?? "md"}><p>{text}</p></div>;
-  }
-  const context: RenderContext = { onOpenExternal, onOpenFile };
-  return <div class={className ?? "md"}>{renderBlocks(tokens, context)}</div>;
-}
+type Renderer = typeof import("./markdown-render");
 
 /**
- * Recently lexed texts. A bubble draws again when its row opens, folds, or comes back into the
- * history window, and the same text always lexes to the same tokens; the renderer only reads them.
- * Bounded in count, and a document as long as a file preview is not kept at all.
+ * - `loading`: asked for, or not yet asked, and documents show as plain text.
+ * - `ready`: documents are rendered.
+ * - `plain`: the load failed or has taken longer than `MARKDOWN_WAIT_MS`; documents stay plain text until it arrives.
+ *
+ * The room decides where to open once this leaves `loading`, so the position is measured on the bubbles' final height
+ * (RoomView.tsx).
  */
-const LEXED_CACHE_LIMIT = 300;
-const LEXED_CACHE_MAX_CHARS = 64 * 1024;
-const lexedCache = new Map<string, TokensList | Token[] | null>();
+export type MarkdownRendererState = "loading" | "ready" | "plain";
 
-function lexed(text: string): TokensList | Token[] | null {
-  if (text.length > LEXED_CACHE_MAX_CHARS) return lexOrNull(text);
-  const held = lexedCache.get(text);
-  if (held !== undefined) {
-    // Map order is insertion order: re-inserting keeps recently used texts last.
-    lexedCache.delete(text);
-    lexedCache.set(text, held);
-    return held;
-  }
-  const tokens = lexOrNull(text);
-  lexedCache.set(text, tokens);
-  if (lexedCache.size > LEXED_CACHE_LIMIT) {
-    const oldest = lexedCache.keys().next().value;
-    if (oldest !== undefined) lexedCache.delete(oldest);
-  }
-  return tokens;
+export const markdownRendererState = signal<MarkdownRendererState>("loading");
+
+/** How long a room waits for the renderer before it opens with the plain text. */
+export const MARKDOWN_WAIT_MS = 2_000;
+
+/**
+ * A streaming reply draws its bubble many times a second; a page whose chunk the gateway no longer has (Picky updated)
+ * asks again at this pace until the app reloads into the new build.
+ */
+export const MARKDOWN_RETRY_MS = 5_000;
+
+const renderer = signal<Renderer | undefined>(undefined);
+let pending: Promise<boolean> | undefined;
+let failedAt = Number.NEGATIVE_INFINITY;
+
+/** Loads the renderer once; a failed load is tried again on a later call. Resolves to whether it is there. */
+export function loadMarkdownRenderer(): Promise<boolean> {
+  if (renderer.peek()) return Promise.resolve(true);
+  if (pending) return pending;
+  if (Date.now() - failedAt < MARKDOWN_RETRY_MS) return Promise.resolve(false);
+  const slow = setTimeout(() => {
+    if (markdownRendererState.peek() === "loading") markdownRendererState.value = "plain";
+  }, MARKDOWN_WAIT_MS);
+  pending = import("./markdown-render").then(
+    (module) => {
+      clearTimeout(slow);
+      renderer.value = module;
+      markdownRendererState.value = "ready";
+      return true;
+    },
+    () => {
+      clearTimeout(slow);
+      pending = undefined;
+      failedAt = Date.now();
+      markdownRendererState.value = "plain";
+      return false;
+    },
+  );
+  return pending;
 }
 
-function lexOrNull(text: string): TokensList | Token[] | null {
-  try {
-    return lexer(text);
-  } catch {
-    return null;
-  }
-}
-
-interface RenderContext {
-  onOpenExternal?: (url: string) => void;
-  onOpenFile?: (path: string) => void;
-}
-
-function renderBlocks(tokens: Token[], context: RenderContext): ComponentChildren[] {
-  return tokens.map((token, index) => renderBlock(token, context, index));
-}
-
-function renderBlock(token: Token, context: RenderContext, key: number): ComponentChildren {
-  switch (token.type) {
-    case "space":
-      return null;
-    case "heading": {
-      const heading = token as Tokens.Heading;
-      const level = Math.min(Math.max(heading.depth, 1), 3);
-      const children = renderInline(heading.tokens ?? [], context);
-      if (level === 1) return <h1 key={key}>{children}</h1>;
-      if (level === 2) return <h2 key={key}>{children}</h2>;
-      return <h3 key={key}>{children}</h3>;
-    }
-    case "paragraph": {
-      const paragraph = token as Tokens.Paragraph;
-      return <p key={key}>{renderInline(paragraph.tokens ?? [], context)}</p>;
-    }
-    case "text": {
-      const text = token as Tokens.Text;
-      return <p key={key}>{text.tokens ? renderInline(text.tokens, context) : text.text}</p>;
-    }
-    case "code": {
-      const code = token as Tokens.Code;
-      if (isMermaidFence(code.lang)) return <MermaidBlock key={key} source={code.text} />;
-      return <CodeBlock key={key} text={code.text} lang={code.lang} />;
-    }
-    case "blockquote": {
-      const quote = token as Tokens.Blockquote;
-      return <blockquote key={key}>{renderBlocks(quote.tokens ?? [], context)}</blockquote>;
-    }
-    case "list": {
-      const list = token as Tokens.List;
-      const items = list.items.map((item, itemIndex) => renderListItem(item, context, itemIndex));
-      if (list.ordered) {
-        const start = typeof list.start === "number" ? list.start : 1;
-        return (
-          <ol key={key} start={start}>
-            {items}
-          </ol>
-        );
-      }
-      return <ul key={key}>{items}</ul>;
-    }
-    case "table":
-      return renderTable(token as Tokens.Table, context, key);
-    case "hr":
-      return <hr key={key} />;
-    case "html": {
-      // Raw HTML is shown as the text it is; the renderer never parses it.
-      const html = token as Tokens.HTML;
-      return <p key={key} class="md-raw">{html.text}</p>;
-    }
-    case "def":
-      return null;
-    default: {
-      const raw = (token as { raw?: string }).raw ?? "";
-      return raw.trim().length > 0 ? <p key={key}>{raw}</p> : null;
-    }
-  }
-}
-
-/** A fence whose info string starts with `mermaid`, as the Mac parser reads it. */
-export function isMermaidFence(lang: string | undefined): boolean {
-  return (lang ?? "").trim().split(/\s+/)[0]?.toLowerCase() === "mermaid";
-}
-
-function renderListItem(item: Tokens.ListItem, context: RenderContext, key: number): ComponentChildren {
-  const children = item.tokens ? renderBlocks(item.tokens, context) : item.text;
-  if (item.task) {
-    return (
-      <li key={key} class="md-task">
-        <span class={item.checked ? "md-checkbox is-checked" : "md-checkbox"} aria-hidden="true" />
-        <span class="md-task-body">{children}</span>
-      </li>
-    );
-  }
-  return <li key={key}>{children}</li>;
-}
-
-function renderTable(table: Tokens.Table, context: RenderContext, key: number): ComponentChildren {
+/** Reads the renderer signal, so every document draws again, rendered, when the chunk arrives. */
+export function Markdown(props: MarkdownProps): JSX.Element {
+  const loaded = renderer.value;
+  if (loaded) return loaded.renderMarkdown(props);
+  void loadMarkdownRenderer();
   return (
-    <div key={key} class="md-table-scroll">
-      <table>
-        <thead>
-          <tr>
-            {table.header.map((cell, index) => (
-              <th key={index} style={alignStyle(table.align[index])}>
-                {renderInline(cell.tokens ?? [], context)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {table.rows.map((row, rowIndex) => (
-            <tr key={rowIndex}>
-              {row.map((cell, index) => (
-                <td key={index} style={alignStyle(table.align[index])}>
-                  {renderInline(cell.tokens ?? [], context)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div class={props.class ?? "md"}>
+      <p class="md-plain">{props.text}</p>
     </div>
   );
-}
-
-function alignStyle(align: "center" | "left" | "right" | null | undefined): CSSProperties | undefined {
-  return align ? { textAlign: align } : undefined;
-}
-
-function renderInline(tokens: Token[], context: RenderContext): ComponentChildren[] {
-  return tokens.map((token, index) => renderInlineToken(token, context, index));
-}
-
-function renderInlineToken(token: Token, context: RenderContext, key: number): ComponentChildren {
-  switch (token.type) {
-    case "text": {
-      const text = token as Tokens.Text;
-      return text.tokens ? renderInline(text.tokens, context) : text.text;
-    }
-    case "escape":
-      return (token as Tokens.Escape).text;
-    case "strong": {
-      const strong = token as Tokens.Strong;
-      return <strong key={key}>{renderInline(strong.tokens ?? [], context)}</strong>;
-    }
-    case "em": {
-      const em = token as Tokens.Em;
-      return <em key={key}>{renderInline(em.tokens ?? [], context)}</em>;
-    }
-    case "del": {
-      const del = token as Tokens.Del;
-      return <del key={key}>{renderInline(del.tokens ?? [], context)}</del>;
-    }
-    case "codespan":
-      return <code key={key}>{(token as Tokens.Codespan).text}</code>;
-    case "br":
-      return <br key={key} />;
-    case "link":
-      return renderLink(token as Tokens.Link, context, key);
-    case "image": {
-      // Remote images would reach outside the app; the alt text is what the
-      // model meant to convey anyway.
-      const image = token as Tokens.Image;
-      return <span key={key} class="md-image">{image.text || image.href}</span>;
-    }
-    case "html":
-      return (token as Tokens.HTML).text;
-    default:
-      return (token as { raw?: string }).raw ?? "";
-  }
-}
-
-function renderLink(link: Tokens.Link, context: RenderContext, key: number): ComponentChildren {
-  const label = link.tokens && link.tokens.length > 0 ? renderInline(link.tokens, context) : link.text || link.href;
-  const target = classifyLink(link.href);
-  if (target.kind === "external") {
-    return (
-      <a
-        key={key}
-        href={target.url}
-        rel="noreferrer noopener"
-        target="_blank"
-        onClick={(event: MouseEvent) => {
-          if (!context.onOpenExternal) return;
-          event.preventDefault();
-          context.onOpenExternal(target.url);
-        }}
-      >
-        {label}
-      </a>
-    );
-  }
-  if (target.kind === "file" && context.onOpenFile) {
-    const path = target.path;
-    return (
-      <button
-        key={key}
-        type="button"
-        class="md-file-link"
-        onClick={() => context.onOpenFile?.(path)}
-      >
-        {label}
-      </button>
-    );
-  }
-  return <span key={key}>{label}</span>;
 }

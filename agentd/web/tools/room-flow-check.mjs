@@ -42,7 +42,8 @@
  *   switches, hidden for an older gateway; Android alone gets the line about Chrome's spam warning; the pairing screen of a
  *   phone revoked for inactivity says why.
  * - Code loaded on first use that does not arrive (ui/lazy.tsx, blocked with `Network.setBlockedURLs`): a sheet closes and
- *   the room says so, the next tap opens it; a screen shows "Try again", which loads it.
+ *   the room says so, the next tap opens it; a screen shows "Try again", which loads it; without the markdown renderer a
+ *   reply reads as its plain text.
  * - Paths cut from their start (New Pickle sheet, tool history, the diff's file list): the characters read in the path's
  *   order (the first one left of the last), a short or Korean one shows whole, and a long one hides its start, not its end.
  * - Dictation (room/composer/Composer.tsx `VoiceRow`): the recording timer counts in a room that is not working.
@@ -1381,6 +1382,20 @@ async function main() {
     await sleep(600);
     const screenAgain = await run(`({ retry: !!document.querySelector(".lazy-retry"), title: document.querySelector(".app-topbar-title")?.textContent ?? null })`);
     expect("lazy screen: Try again loads it", !screenAgain.retry && screenAgain.title !== null, screenAgain);
+    // The markdown renderer is a chunk too (room/markdown/Markdown.tsx): without it a reply reads as its plain text, the
+    // table's cells included, and with it the same room draws the table.
+    const MARKDOWN = `({
+      plain: [...document.querySelectorAll(".room-scroll .md-plain")].map((p) => p.textContent).join("\\n"),
+      tables: document.querySelectorAll(".room-scroll .md table").length,
+    })`;
+    await tab.send("Network.setBlockedURLs", { urls: ["*markdown-render-*"] });
+    await go("/room/s-archive?demo=1");
+    const markdownBlocked = await run(MARKDOWN);
+    expect("markdown blocked: the reply reads as plain text with its table's cells", markdownBlocked.tables === 0 && markdownBlocked.plain.includes("| HUD 카드 |"), markdownBlocked);
+    await tab.send("Network.setBlockedURLs", { urls: [] });
+    await go("/room/s-archive?demo=1");
+    const markdownLoaded = await run(MARKDOWN);
+    expect("markdown loaded: the same reply draws its table", markdownLoaded.tables > 0 && !markdownLoaded.plain.includes("| HUD 카드 |"), markdownLoaded);
     await tab.send("Network.disable");
 
     // 14. Paths cut from their start (New Pickle sheet, tool history, the diff's file list): the characters stay in the

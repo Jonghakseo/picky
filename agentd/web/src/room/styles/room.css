@@ -501,6 +501,11 @@
   margin-top: 10px;
 }
 
+/* A document drawn before the markdown renderer has loaded (markdown/Markdown.tsx): its text with its line breaks. */
+.md-plain {
+  white-space: pre-wrap;
+}
+
 .md > h1,
 .md > h2,
 .md > h3 {

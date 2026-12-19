@@ -421,7 +421,8 @@ function writeCompressedCopies(compress) {
 /**
  * What a phone downloads on a first open, gzip-compressed (`gzipSync` level 9, which is what the gateway's `.gz` copy
  * holds; Brotli is smaller still): `index.html`, the entry chunk with the chunks it imports statically and its
- * stylesheet, the service worker, and the manifest. Code behind `import()` (QR scanner, Mermaid layout) is not counted.
+ * stylesheet, the service worker, and the manifest. Code behind `import()` (QR scanner, markdown renderer, Mermaid
+ * layout) is not counted.
  *
  * Budget: the first load was 161,377 bytes on 2026-12-13 (main after #66, plus connection diagnostics and photo
  * shrinking); 168,000 leaves about 4% for ordinary growth. Raise it only in a commit that says what grew and why it
@@ -433,8 +434,11 @@ function writeCompressedCopies(compress) {
  * 2026-12-19: 175,000. marked 18.0.11 -> 18.4.2 (ReDoS and quadratic-time fixes) grew marked itself by about 5.7 KB
  * gzip, taking the first load from 168,237 to 173,954 bytes. Every bubble renders through its lexer, so it is part of
  * the first screen; the new budget keeps the roughly 1 KB of headroom there was before.
+ *
+ * 2026-12-20: 158,000. The markdown renderer and marked moved to a chunk loaded on first use (room/markdown/Markdown.tsx),
+ * taking the first load from 173,074 to 153,155 bytes; the new budget leaves about 3% for ordinary growth.
  */
-const FIRST_LOAD_GZIP_BUDGET_BYTES = 175_000;
+const FIRST_LOAD_GZIP_BUDGET_BYTES = 158_000;
 
 /** Thrown for a first load over budget: printed without a stack, since the message says everything. */
 class BudgetError extends Error {}

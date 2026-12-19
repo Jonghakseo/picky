@@ -1,9 +1,11 @@
 /**
  * What the Cron daemon starts for a user or project job, in place of a headless `pi -p`. The daemon's contract stays as it was: it
- * spawns `PI_CRON_PI_BIN -p --session <run transcript> @<run prompt>` in the job's folder, records stdout, stderr, and the exit
- * code in the run log, counts exit 0 as success, and stops the process with SIGTERM at its time limit. This runner keeps that
- * contract and moves the work: it asks the primary daemon to run the prompt in a Task worker (`runScheduledJob`), waits for the
- * worker's report, prints it, and exits 0 only for a `success` report. Being stopped closes its connection, which stops the Task.
+ * spawns `PI_CRON_PI_BIN -p --session <run transcript> [--model <id>] @<run prompt>` in the job's folder (`--model` only for a job
+ * the user gave a model, cron 0.8.0+), records stdout, stderr, and the exit code in the run log, counts exit 0 as success, and
+ * stops the process with SIGTERM at its time limit. This runner keeps that contract and moves the work: it asks the primary daemon
+ * to run the prompt in a Task worker (`runScheduledJob`), on the job's model when it names one, waits for the worker's report,
+ * prints it, and exits 0 only for a `success` report. Being stopped closes its connection, which stops the Task. A job whose model
+ * Picky cannot use fails with the reason in the run log; it never runs on another model.
  *
  * The work runs as a headless Pi after all only when no Task was or will be started for this request: Picky is not running, or
  * its primary cannot run Tasks yet. A request that was sent and then lost is never run a second time.
@@ -26,23 +28,29 @@ const ANSWER_GRACE_MS = 60_000;
 export interface CronJobInvocation {
   jobId: string;
   promptFile: string;
+  /** The job's own model (`--model`), as the user gave it to Cron: `provider/id[:thinking]` or anything `pi --model` takes. */
+  model?: string;
 }
 
 type ScheduledJobResult = Extract<EventEnvelope, { type: "scheduledJobResult" }>;
 
 /**
- * Reads the daemon's headless invocation: `-p --session <agent dir>/cron/runs/<job id>/<run id>.session.jsonl @<prompt file>`.
- * Anything else is not a Cron job run.
+ * Reads the daemon's headless invocation, in one of its two shapes:
+ * `-p --session <agent dir>/cron/runs/<job id>/<run id>.session.jsonl @<prompt file>`, or the same with `--model <id>` before the
+ * prompt. Anything else is not a Cron job run.
  */
 export function parseCronJobInvocation(args: readonly string[]): CronJobInvocation | undefined {
-  if (args.length !== 4 || args[0] !== "-p" || args[1] !== "--session") return undefined;
-  const [, , sessionFile, promptArg] = args as [string, string, string, string];
+  if (args[0] !== "-p" || args[1] !== "--session") return undefined;
+  let sessionFile: string, promptArg: string, model: string | undefined;
+  if (args.length === 4) [, , sessionFile, promptArg] = args as [string, string, string, string];
+  else if (args.length === 6 && args[3] === "--model" && args[4]) [, , sessionFile, , model, promptArg] = args as [string, string, string, string, string, string];
+  else return undefined;
   if (!promptArg.startsWith("@") || promptArg.length < 2 || !sessionFile.endsWith(".session.jsonl")) return undefined;
   const jobDir = dirname(sessionFile);
   if (basename(dirname(jobDir)) !== "runs" || basename(dirname(dirname(jobDir))) !== "cron") return undefined;
   const jobId = basename(jobDir);
   if (!/^[a-zA-Z0-9._-]{1,200}$/.test(jobId)) return undefined;
-  return { jobId, promptFile: promptArg.slice(1) };
+  return { jobId, promptFile: promptArg.slice(1), ...(model ? { model } : {}) };
 }
 
 export interface CronJobRunnerDependencies {
@@ -102,7 +110,7 @@ export async function runCronJob(args: readonly string[], deps: CronJobRunnerDep
   const jobTimeoutMs = positiveInt(deps.env.PI_CRON_JOB_TIMEOUT_MS) ?? DEFAULT_JOB_TIMEOUT_MS;
   let result: ScheduledJobResult;
   try {
-    result = await deps.send(connection, { type: "runScheduledJob", jobId: invocation.jobId, prompt, cwd: deps.cwd, timeoutMs: jobTimeoutMs }, {
+    result = await deps.send(connection, scheduledJobCommand(invocation, prompt, deps.cwd, jobTimeoutMs), {
       matchEvent: (event, commandId) => (event.type === "scheduledJobResult" && event.commandId === commandId ? event : null),
       timeoutMs: jobTimeoutMs + ANSWER_GRACE_MS,
       signal: deps.signal,
@@ -124,6 +132,11 @@ export async function runCronJob(args: readonly string[], deps: CronJobRunnerDep
   if (result.status === "success") return 0;
   // A blocked run needs a decision nobody is there to give; both count as a failed run for the schedule.
   return result.status === "blocked" ? 2 : 1;
+}
+
+/** The request for one run: the job's own model goes along when it names one, so the Task runs on it. */
+function scheduledJobCommand(invocation: CronJobInvocation, prompt: string, cwd: string, timeoutMs: number) {
+  return { type: "runScheduledJob" as const, jobId: invocation.jobId, prompt, cwd, timeoutMs, ...(invocation.model ? { model: invocation.model } : {}) };
 }
 
 function positiveInt(raw: string | undefined): number | undefined {

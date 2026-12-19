@@ -1012,6 +1012,8 @@ function createMainTaskBundle(
     directory: join(config.appSupportDir, SCHEDULED_TASKS_DIRECTORY),
     createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin"), appSupportDir: config.appSupportDir, vault: taskVault, scheduled: { inbox: taskInbox } }),
     evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
+    // A job that names its own model (Cron's `--model`) runs on that model or fails with the reason.
+    resolveModel: (model) => evaluation.selectionForModel(model),
     // Until the main agent has reported its model no tier resolves; the runner falls back instead of failing the job.
     ready: () => evaluation.tierSelections() !== undefined,
     ...(hubStatistics ? { preservePurgedUsage: (sessionFiles: readonly string[]) => hubStatistics.preserveTaskUsage(sessionFiles) } : {}),

@@ -20,7 +20,7 @@
 // docs/pi-coupling.md.
 //
 
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +28,7 @@ import { describe, expect, it } from "vitest";
 import * as pi from "@earendil-works/pi-coding-agent";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { getModel } from "@earendil-works/pi-ai/compat";
+import { cliModelCatalog, PI_DEFAULT_THINKING_LEVEL } from "../runtime/task/picky-task-runtime.js";
 
 const HARD_PACKAGE_EXPORTS = [
   // Session factories that PiSdkRuntime calls in every path.
@@ -37,6 +38,9 @@ const HARD_PACKAGE_EXPORTS = [
   "getAgentDir",
   "SessionManager",
   "ModelRuntime",
+  "ModelRegistry",
+  // A scheduled job's `--model`, read the way `pi --model` reads it (`MainTaskEvaluationContext.selectionForModel`).
+  "resolveCliModel",
   // Tool definition helper used by every application/*-tool.ts.
   "defineTool",
 ] as const;
@@ -135,6 +139,38 @@ describe("pi-coding-agent contract", () => {
     const state = session.state;
     expect(state, "AgentSession.state must exist").toBeDefined();
     expect(Array.isArray(state.messages), "AgentSession.state.messages must be an array").toBe(true);
+  });
+});
+
+describe("a model named the way `pi --model` names it", () => {
+  // A scheduled job's `--model` runs in a Task worker (`MainTaskEvaluationContext.selectionForModel`), which reads it with
+  // `resolveCliModel` over the main agent's registry instead of a whole runtime. It must mean what the headless Pi run means.
+  it("resolves the same over the registry adapter as over the runtime, reading only what the adapter has", async () => {
+    const agentDir = await mkdtemp(join(tmpdir(), "picky-pi-contract-models-"));
+    await writeFile(join(agentDir, "auth.json"), JSON.stringify({ anthropic: { type: "api_key", key: "sk-ant-contract" } }));
+    const modelRuntime = await pi.ModelRuntime.create({ authPath: join(agentDir, "auth.json"), modelsPath: null, allowModelNetwork: false });
+    const catalog = cliModelCatalog(new pi.ModelRegistry(modelRuntime));
+    const read = new Set<PropertyKey>();
+    const watched = new Proxy(catalog, { get: (target, key, receiver) => { read.add(key); return Reflect.get(target, key, receiver); } });
+    const outcome = (result: pi.ResolveCliModelResult) => ({
+      model: result.model ? `${result.model.provider}/${result.model.id}` : undefined,
+      thinkingLevel: result.thinkingLevel,
+      warning: result.warning,
+      error: result.error,
+    });
+
+    for (const cliModel of ["anthropic/claude-haiku-5-5:low", "claude-opus-5-5", "haiku", "gpt-6.2-sol:high", "anthropic/claude-sonnet-9", "nope-9"]) {
+      expect(outcome(pi.resolveCliModel({ cliModel, modelRuntime: watched })), cliModel).toEqual(outcome(pi.resolveCliModel({ cliModel, modelRuntime })));
+    }
+    expect([...read].filter((key) => typeof key === "string").sort(), "resolveCliModel reads more of a model runtime; extend cliModelCatalog").toEqual(["getModels", "hasConfiguredAuth"]);
+  });
+
+  it("thinks at the level Picky gives a job's model that names none", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "picky-pi-contract-cwd-"));
+    const agentDir = await mkdtemp(join(tmpdir(), "picky-pi-contract-agent-"));
+    const { session } = await pi.createAgentSession({ cwd, agentDir, model: getModel("anthropic", "claude-opus-5-5"), sessionManager: pi.SessionManager.inMemory(cwd) });
+    expect(session.thinkingLevel, "Pi's default thinking level changed; update PI_DEFAULT_THINKING_LEVEL").toBe(PI_DEFAULT_THINKING_LEVEL);
+    session.dispose();
   });
 });
 

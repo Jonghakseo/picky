@@ -16,6 +16,11 @@ export const scheduledRunsCommandSchemas = [
     cwd: z.string().min(1).max(4_096),
     /** The daemon's own bound for the run. The primary stops the Task a little after it, should the daemon not. */
     timeoutMs: z.number().int().min(1_000).max(24 * 60 * 60_000).optional(),
+    /**
+     * The job's own model, as the daemon passes it to `pi --model` (`provider/id[:thinking]`). The Task runs on it or not at all:
+     * a model Picky cannot use fails the run with the reason.
+     */
+    model: z.string().min(1).max(512).optional(),
   }),
 ] as const;
 

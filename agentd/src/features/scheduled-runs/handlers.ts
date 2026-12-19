@@ -38,6 +38,7 @@ export function scheduledRunsCommandHandlers(ctx: ScheduledRunsFeatureContext): 
           prompt: command.prompt,
           cwd: command.cwd,
           timeoutMs: (command.timeoutMs ?? SCHEDULED_TASK_TIMEOUT_MS) + SCHEDULED_RUN_TIMEOUT_GRACE_MS,
+          ...(command.model ? { model: command.model } : {}),
         }, abort.signal);
         answer({ ok: true, ...outcome });
       } catch (error) {

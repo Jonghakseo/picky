@@ -164,7 +164,8 @@ struct PickyDeviceControlLiveTests {
         report["frontAfter"] = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
         try writeReport(report, suffix: "-executor")
         #expect(acting.steps.prefix(2).allSatisfy { $0.effect == .confirmed && $0.evidence == .verifiedChange })
-        #expect(acting.steps.count == 5 && acting.steps[2].effect == .unverifiable)
+        // The menu item's effect shows in the window on some runs (`changed`, VM 2026-12-19) and not on others (`unverifiable`).
+        #expect(acting.steps.count == 5 && [.unverifiable, .changed].contains(acting.steps[2].effect))
         let popup = acting.steps.last
         let popupChosen = popup?.effect == .confirmed
         #expect(popupChosen || (popup?.effect == .refused && popup?.next == .needsTakeover && popup?.dispatched == false))
@@ -252,14 +253,19 @@ struct PickyDeviceControlLiveTests {
         let frontBefore = frontBundleID()
         let current = await executor.run(request([.init(op: .read, target: native(.combobox, "Plan"))]))
         let wanted = current.steps.first?.value == "Pro" ? "Free" : "Pro"
-        // The same kind of steps before the popup as in the background test, after which 0.77.0 refused it there.
+        // A press on a popup behind another app's window is refused every time (it would open the menu over the user's
+        // window), unlike choosing its item, which type-select does from behind on some tries. The filled name field has
+        // no placeholder left to be named by, so it is found by its role.
+        let field = PickyDeviceControlTarget.selector(.init(app: fixture, window: "AXPOC Native", role: .textbox))
         let acting = await executor.run(request([
             .init(op: .set, target: native(.checkbox, "Agree"), checked: false),
-            .init(op: .set, target: native(.textbox, "Name"), value: "김철수"),
-            .init(op: .click, target: native(.button, "Increment")),
+            .init(op: .set, target: field, value: "김철수"),
+            .init(op: .click, target: native(.combobox, "Plan")),
+            .init(op: .key, app: fixture, window: "AXPOC Native", combo: "escape"),
             .init(op: .set, target: native(.combobox, "Plan"), value: wanted),
         ]))
         try await Task.sleep(for: .milliseconds(600))
+        report["systemPresenceAfter"] = ["hardwareIdle": system.hardwareIdleSeconds(), "screenHidden": system.screenIsHidden(), "displayAwakeHolders": system.displayAwakeHolders()]
         report["input"] = try acting.jsonValue().foundationObject
         report["wanted"] = wanted
         report["frontBefore"] = frontBefore
@@ -268,8 +274,10 @@ struct PickyDeviceControlLiveTests {
             report["fixtureFinalState"] = log.split(separator: "\n").last { $0.hasPrefix("native ") }.map(String.init) ?? ""
         }
         try writeReport(report, suffix: "-away")
-        #expect(acting.status == .completed && acting.steps.count == 4)
-        #expect(acting.steps.last?.effect == .confirmed)
+        #expect(acting.status == .completed && acting.steps.count == 5)
+        #expect(acting.steps[2].dispatched && acting.steps[2].detail?.contains("in front") == true)
+        // Chosen from an open menu, the value is read back as a change (`changed`, VM 2026-12-19) or confirmed.
+        #expect(acting.steps.last.map { [.confirmed, .changed].contains($0.effect) } == true)
         if let state = report["fixtureFinalState"] as? String { #expect(state.contains("plan=\(wanted)") && state.contains("name=김철수")) }
         #expect(report["frontAfter"] as? String == frontBefore)
     }

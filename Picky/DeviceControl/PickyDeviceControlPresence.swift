@@ -32,6 +32,10 @@ struct PickyDeviceControlSystemPresence: PickyDeviceControlPresenceSource {
     private static let loginWindowBundleID = "com.apple.loginwindow"
     /// Assertion types that keep the display on while nobody touches the Mac.
     private static let displayAssertionTypes: Set<String> = ["PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"]
+    /// The device control engine holds a display assertion ("Cua Driver: an agent is working on this Mac") from its first
+    /// call on (measured on 0.77.0, 2026-12-19). An agent at work is not the user: Picky's own engine is its child, and
+    /// another cua-driver is another agent.
+    private static let agentProcessNames: Set<String> = ["cua-driver"]
 
     func hardwareIdleSeconds() -> TimeInterval {
         // kCGAnyInputEventType from the HID system's state: hardware input. Events another process posts count only
@@ -52,7 +56,8 @@ struct PickyDeviceControlSystemPresence: PickyDeviceControlPresenceSource {
               let byPID = unmanaged?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return [] }
         let own = Int(ProcessInfo.processInfo.processIdentifier)
         return byPID.compactMap { pid, assertions -> String? in
-            guard pid.intValue != own else { return nil }
+            guard pid.intValue != own, Self.parentPID(of: pid.intValue) != own else { return nil }
+            if let name = assertions.lazy.compactMap({ $0["Process Name"] as? String }).first, Self.agentProcessNames.contains(name) { return nil }
             let holds = assertions.contains { assertion in
                 guard let type = assertion[kIOPMAssertionTypeKey] as? String, Self.displayAssertionTypes.contains(type) else { return false }
                 return (assertion[kIOPMAssertionLevelKey] as? NSNumber)?.intValue != 0
@@ -60,6 +65,14 @@ struct PickyDeviceControlSystemPresence: PickyDeviceControlPresenceSource {
             guard holds else { return nil }
             return assertions.lazy.compactMap { $0["Process Name"] as? String }.first ?? "pid \(pid.intValue)"
         }.sorted()
+    }
+
+    private static func parentPID(of pid: Int) -> Int? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, Int32(pid)]
+        guard sysctl(&name, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        return Int(info.kp_eproc.e_ppid)
     }
 }
 

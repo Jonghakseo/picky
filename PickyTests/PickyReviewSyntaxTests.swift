@@ -43,6 +43,7 @@ struct PickyReviewSyntaxTests {
             ("docker/Dockerfile.dev", .dockerfile),
             ("infra/main.tf", .hcl),
             ("infra/prod.tfvars", .hcl),
+            ("infra/main.tofu", .hcl),
             ("db/migrations/001_init.sql", .sql),
             ("src/lib.rs", .rust),
             ("app/src/Main.java", .java),

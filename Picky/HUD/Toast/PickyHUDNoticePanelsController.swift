@@ -67,6 +67,9 @@ final class PickyHUDNoticePanelsController {
     }
 
     static let errorToastDurationNanoseconds = PickyHUDArchiveUndoToastPolicy.durationNanoseconds
+    /// A toast with a button stays twice as long: the user reads it away from where they were looking (the cursor bubble), then
+    /// moves the pointer to the corner. The composer's Dictation row keeps its button up for the same reason.
+    static let actionErrorToastDurationNanoseconds = PickyHUDArchiveUndoToastPolicy.durationNanoseconds * 2
     static let errorToastContentWidth: CGFloat = 308
     static let errorToastInset: CGFloat = 16
 
@@ -198,8 +201,9 @@ final class PickyHUDNoticePanelsController {
             context.duration = PickyHUDExpansion.duration
             panel.animator().alphaValue = 1
         }
+        let duration = action == nil ? Self.errorToastDurationNanoseconds : Self.actionErrorToastDurationNanoseconds
         let task = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: Self.errorToastDurationNanoseconds)
+            try? await Task.sleep(nanoseconds: duration)
             guard !Task.isCancelled else { return }
             self?.hideError(on: displayID, expectedID: id)
         }

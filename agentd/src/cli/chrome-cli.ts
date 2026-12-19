@@ -1,7 +1,7 @@
 import { isAbsolute, resolve as resolvePath } from "node:path";
 import {
   CHROME_BUNDLE_ID, CHROME_COMMANDS, chromeConnectFailureGuidance, ChromeEngineError, DAEMON_COMMANDS, DEVTOOLS_COMMANDS, ensureDaemon, isChromeConnectFailure,
-  pickyDaemonRunning, runEngine, stopForeignDaemon, UPLOAD_COMMAND,
+  pickyDaemonRunning, runEngine, SELECTED_TAB_LINE, stopForeignDaemon, UPLOAD_COMMAND,
 } from "../features/chrome/engine.js";
 import { DEVICE_CONTROL_MAX_TITLE_LENGTH } from "../features/device-control/schema.js";
 import { DEVICE_EXIT, deviceExitCode, formatDeviceRunResult, sendDeviceRun } from "./device-control-cli.js";
@@ -103,7 +103,6 @@ export interface ChromePlan {
 }
 
 const TAB_LINE = /^(\d+): /;
-const SELECTED_TAB = / \[selected\](?: isolatedContext=\S+)?$/;
 const PAGES_HEADING = /^## (?:Extension )?Pages\s*$/;
 /**
  * The headings the engine itself prints (McpResponse.js). A tab section ends at one of these and nowhere else: a tab's
@@ -154,7 +153,7 @@ export function limitTabSections(output: string, scope: TabScope): string {
     }
     const kept = tabs.filter((tab) => needle !== undefined
       ? tab.toLowerCase().includes(needle)
-      : TAB_LINE.exec(tab)?.[1] === scope.pageId || SELECTED_TAB.test(tab));
+      : TAB_LINE.exec(tab)?.[1] === scope.pageId || SELECTED_TAB_LINE.test(tab));
     result.push(...kept);
     if (kept.length === 0 && needle !== undefined) result.push("(no tab matches)");
     if (tabs.length > kept.length) result.push(`… ${tabs.length - kept.length} other tabs not shown`);
@@ -224,6 +223,8 @@ function flagName(arg: string): string | undefined {
 const REFUSED_FLAGS: ReadonlyMap<string, string> = new Map([
   ["sessionid", "Picky runs every command in its own Chrome connection."],
   ["filepaths", "an upload's files are named after the uid, so that Picky checks their paths."],
+  // screencast_start since 1.17.0: the recording shows the browser's own tab strip, and with it the user's other tabs.
+  ["browserwindow", "a recording of the browser window shows the titles of the user's other tabs. Run screencast_start <pageId> without it to record the page alone."],
 ]);
 
 /** A flag's value: `--name value` or `--name=value`, or undefined when the flag is not there. */
@@ -328,7 +329,7 @@ function selectedPageIn(output: string): string | undefined {
     // Text answer.
   }
   for (const line of output.split("\n")) {
-    if (SELECTED_TAB.test(line)) return TAB_LINE.exec(line)?.[1];
+    if (SELECTED_TAB_LINE.test(line)) return TAB_LINE.exec(line)?.[1];
   }
   return undefined;
 }
@@ -523,7 +524,7 @@ async function runWithoutBrowser(plan: ChromePlan): Promise<boolean> {
   return false;
 }
 
-/** The 1.16 DevTools tools report some failures as successful messages. Never match inside a comment or reply. */
+/** The engine's DevTools tools (since 1.16) report some failures as successful messages. Never match inside a comment or reply. */
 function devToolsFailure(output: string): string | undefined {
   let parsed: { message?: unknown } | undefined;
   if (output.startsWith("{")) {

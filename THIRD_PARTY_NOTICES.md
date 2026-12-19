@@ -196,7 +196,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | buffer | 6.0.3 | MIT | agentd runtime |
 | call-bind-apply-helpers | 1.0.2 | MIT | agentd runtime |
 | chalk | 6.0.0 | MIT | agentd runtime |
-| chrome-devtools-mcp | 1.16.0 | Apache-2.0 | agentd runtime |
+| chrome-devtools-mcp | 1.17.0 | BSD-3-Clause | agentd runtime |
 | combined-stream | 1.0.8 | MIT | agentd runtime |
 | commander | 14.0.3 | MIT | agentd runtime |
 | cross-spawn | 7.1.2 | MIT | agentd runtime |

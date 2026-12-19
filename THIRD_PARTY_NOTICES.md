@@ -286,7 +286,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | util-deprecate | 1.0.2 | MIT | agentd runtime |
 | web-streams-polyfill | 3.3.3 | MIT | agentd runtime |
 | which | 2.0.2 | ISC | agentd runtime |
-| ws | 8.23.1 | MIT | agentd runtime |
+| ws | 8.23.4 | MIT | agentd runtime |
 | yaml | 2.9.0 | ISC | agentd runtime, async provider capsule |
 | zod | 4.6.7 | MIT | agentd runtime |
 

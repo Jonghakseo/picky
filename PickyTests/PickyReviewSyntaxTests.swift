@@ -67,6 +67,20 @@ struct PickyReviewSyntaxTests {
             ("App/Base.lproj/Main.storyboard", .xml),
             ("App/Cell.xib", .xml),
             ("web/icon.svg", .xml),
+            ("schema/order.xsd", .xml),
+            ("xsl/report.xslt", .xml),
+            ("App/App.csproj", .xml),
+            ("Directory.Build.props", .xml),
+            ("build/Package.targets", .xml),
+            ("App/Strings.resx", .xml),
+            ("App/MainWindow.xaml", .xml),
+            ("App/Web.config", .xml),
+            ("App.xcodeproj/xcshareddata/xcschemes/App.xcscheme", .xml),
+            ("App/App.entitlements", .xml),
+            ("App/PrivacyInfo.xcprivacy", .xml),
+            ("App/en.lproj/Localizable.stringsdict", .xml),
+            ("Localizations/ko.xliff", .xml),
+            ("tools/settings.config", nil),
             ("Makefile", nil),
             ("notes.txt", nil),
         ]
@@ -241,6 +255,25 @@ struct PickyReviewSyntaxTests {
             (.vue, "<template><p :title=\"count + 1\">{{ total }}</p></template>\n<script setup lang=\"ts\">\nconst count: number = 1\n</script>", [
                 ("1\"", .constant), ("const", .keyword), ("number", .type),
             ]),
+            // XML doc comments color their tags and attributes over the
+            // comment color; the prose and the `///` markers keep it.
+            (.csharp, "class A {\n    /// <summary>\n    /// Adds <paramref name=\"a\"/> to the total.\n    /// </summary>\n    public int Add(int a) => a;\n}", [
+                ("summary>\n", .tag), ("paramref", .tag), ("name=", .constant), ("\"a\"/>", .string), ("summary>\n    public", .tag),
+                ("/// <summary>", .comment), ("Adds", .comment), ("to the total", .comment), ("public", .keyword),
+            ]),
+            // A string after a `// lang=json` comment is JSON; a regex keeps
+            // the string color, since Picky carries no regex grammar.
+            (.csharp, "class A {\n    // lang=json\n    string p = \"\"\"{ \"name\": 1 }\"\"\";\n    bool ok = Regex.IsMatch(s, @\"^\\d+$\");\n}", [
+                ("\"name\"", .constant), ("1 }", .constant), ("^\\d", .string),
+            ]),
+            // A raw string whose delimiter names a language takes its colors.
+            (.cpp, "auto q = R\"sql(SELECT id FROM users WHERE age > 30)sql\";\nauto p = R\"(SELECT plain)\";", [
+                ("SELECT id", .keyword), ("FROM", .keyword), ("30", .constant), ("SELECT plain", .string),
+            ]),
+            // C declarations handed to LuaJIT's FFI are C.
+            (.lua, "local ffi = require(\"ffi\")\nffi.cdef[[\n  int printf(const char *fmt, ...);\n]]\nlocal n = string.match(s, \"^%d+\")", [
+                ("int", .type), ("const", .keyword), ("\"^%d+\"", .string),
+            ]),
         ]
         let engine = PickyReviewSyntaxEngine.shared
         for (language, text, expectations) in samples {
@@ -249,6 +282,14 @@ struct PickyReviewSyntaxTests {
                 #expect(Self.token(covering: fragment, in: text, spans: spans) == token, "\(language): \(fragment)")
             }
         }
+    }
+
+    /// A binary property list with no NUL byte early on reaches the review
+    /// window as text. Its strings can hold tags, which stay uncolored.
+    @Test func binaryPropertyListTextStaysPlain() {
+        let text = "bplist00\u{D4}\u{01}\u{02}_\u{10}\u{2E}<dict><key>Name</key><string>A</string></dict>\u{FFFD}\u{08}"
+        let engine = PickyReviewSyntaxEngine.shared
+        #expect(engine.queue.sync { engine.highlight(text, language: .xml) }.isEmpty)
     }
 
     @Test func eachSideOfAHunkParsesAsItsOwnCodeAndColorsLandOnTheirLines() {

@@ -57,14 +57,22 @@ export function createPickyAskUserQuestionTool(): ToolDefinition {
         return errorResult("Error: Picky input UI is unavailable.");
       }
 
+      let answeredInChat = false;
       const result = await askUserQuestion(
         {
           title: params.title,
           description: params.description,
           questions: params.questions,
         },
-        { signal },
+        { signal, onAnsweredInChat: () => { answeredInChat = true; } },
       );
+
+      if (answeredInChat) {
+        return {
+          content: [{ type: "text", text: "The user answered in the chat instead of the form. Their reply is the next user message: read it and treat it as the answer to this question before taking any other action." }],
+          details: { cancelled: true, answeredInChat: true },
+        };
+      }
 
       if (!result || (typeof result === "object" && "cancelled" in result && (result as { cancelled?: unknown }).cancelled === true)) {
         return {

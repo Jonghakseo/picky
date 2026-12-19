@@ -8,7 +8,7 @@ import type { ModelCycleDirection, PickyAgentSession, PickyContextPacket, PickyM
 import { MockRuntime } from "./runtime/mock-runtime.js";
 import type { BuiltPrompt } from "./prompt-builder.js";
 import { buildPickyRuntimeContract } from "./domain/picky-runtime-contract.js";
-import type { AgentRuntime, AnswerExtensionUiOptions, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeResourceReloadOutcome, RuntimeSessionHandle, RuntimeSlashCommand, RuntimeTodoStateResolution, ThinkingLevel } from "./runtime/types.js";
+import type { AgentRuntime, AnswerExtensionUiOptions, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeResourceReloadOutcome, RuntimeSessionHandle, RuntimeSlashCommand, RuntimeSteerResult, RuntimeTodoStateResolution, ThinkingLevel } from "./runtime/types.js";
 import type { TaskRouteDecision, TaskRouter } from "./task-router.js";
 import { ORPHANED_CHILD_SESSION_RECOVERY_LOG, ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY, SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
@@ -2248,7 +2248,7 @@ describe("SessionSupervisor", () => {
     expect(updated.queuedSteers ?? []).toEqual([]);
   });
 
-  it("cancels a pending extension UI question before sending a follow-up", async () => {
+  it("delivers a follow-up typed while a question is open as a reply the model reads before its next step", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-followup-cancel-ui-"));
     const runtime = new ManualRuntime();
     const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
@@ -2257,15 +2257,18 @@ describe("SessionSupervisor", () => {
 
     runtime.handle?.emit({ type: "extension_ui", waitsForInput: true, request: { id: "ui-follow", sessionId: session.id, method: "input", prompt: "Need input", createdAt: "2026-05-01T00:00:00.000Z" } });
     await waitUntil(() => supervisor.get(session.id)?.pendingExtensionUiRequest?.id === "ui-follow");
+    let steersWhenAnswered: string[] | undefined;
+    runtime.handle!.onAnswerExtensionUi = (handle) => { steersWhenAnswered = [...handle.steers]; };
 
     await supervisor.followUp(session.id, "continue instead");
     await settle();
 
     const updated = supervisor.get(session.id)!;
-    expect(runtime.handle?.extensionUiAnswers).toEqual([{ requestId: "ui-follow", value: { cancelled: true }, options: { ignoreUnknown: true } }]);
+    expect(runtime.handle?.extensionUiAnswers).toEqual([{ requestId: "ui-follow", value: { cancelled: true, answeredInChat: true }, options: { ignoreUnknown: true } }]);
+    expect(steersWhenAnswered).toEqual(["continue instead"]);
+    expect(runtime.handle?.followUps).toEqual([]);
     expect(updated.pendingExtensionUiRequest).toBeUndefined();
     expect(updated.messages?.find((message) => message.id === "ui-follow")?.cancelledAt).toBeDefined();
-    expect(runtime.handle?.followUps.map((prompt) => prompt.text)).toContain("continue instead");
   });
 
   it("keeps follow-up flowing when the pending extension UI dialog is already stale on the runtime side", async () => {
@@ -2288,10 +2291,10 @@ describe("SessionSupervisor", () => {
     await settle();
 
     const updated = supervisor.get(session.id)!;
-    expect(runtime.handle?.extensionUiAnswers).toEqual([{ requestId: "ui-stale", value: { cancelled: true }, options: { ignoreUnknown: true } }]);
+    expect(runtime.handle?.extensionUiAnswers).toEqual([{ requestId: "ui-stale", value: { cancelled: true, answeredInChat: true }, options: { ignoreUnknown: true } }]);
     expect(updated.pendingExtensionUiRequest).toBeUndefined();
     expect(updated.messages?.find((message) => message.id === "ui-stale")?.cancelledAt).toBeDefined();
-    expect(runtime.handle?.followUps.map((prompt) => prompt.text)).toContain("continue anyway");
+    expect(runtime.handle?.steers).toContain("continue anyway");
   });
 
   it("clears a pending extension UI request when the runtime dialog is cancelled", async () => {
@@ -2333,7 +2336,7 @@ describe("SessionSupervisor", () => {
     expect(updated.messages?.find((message) => message.id === "ui-terminal")?.cancelledAt).toBeDefined();
   });
 
-  it("cancels a pending extension UI question before steering", async () => {
+  it("queues a chat reply before closing the open question it answers", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-steer-cancel-ui-"));
     const runtime = new ManualRuntime();
     const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
@@ -2343,14 +2346,90 @@ describe("SessionSupervisor", () => {
     runtime.handle?.emit({ type: "extension_ui", waitsForInput: true, request: { id: "ui-steer", sessionId: session.id, method: "input", prompt: "Need input", createdAt: "2026-05-01T00:00:00.000Z" } });
     await waitUntil(() => supervisor.get(session.id)?.pendingExtensionUiRequest?.id === "ui-steer");
 
+    let steersWhenAnswered: string[] | undefined;
+    runtime.handle!.onAnswerExtensionUi = (handle) => { steersWhenAnswered = [...handle.steers]; };
+
     await supervisor.steer(session.id, "do this instead");
 
     const updated = supervisor.get(session.id)!;
-    expect(runtime.handle?.extensionUiAnswers).toEqual([{ requestId: "ui-steer", value: { cancelled: true }, options: { ignoreUnknown: true } }]);
+    // The reply is queued before the form closes, so Pi hands it to the model right after the tool result.
+    expect(steersWhenAnswered).toEqual(["do this instead"]);
+    expect(runtime.handle?.extensionUiAnswers).toEqual([{ requestId: "ui-steer", value: { cancelled: true, answeredInChat: true }, options: { ignoreUnknown: true } }]);
     expect(updated.pendingExtensionUiRequest).toBeUndefined();
     expect(updated.messages?.find((message) => message.id === "ui-steer")?.cancelledAt).toBeDefined();
     expect(runtime.handle?.interrupts).toEqual([]);
     expect(runtime.handle?.steers).toEqual(["do this instead"]);
+  });
+
+  describe("input that is not a chat reply to an open question", () => {
+    async function sessionWithOpenQuestion(name: string) {
+      const dir = await mkdtemp(join(tmpdir(), `picky-agentd-${name}-`));
+      const runtime = new ManualRuntime();
+      const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+      await supervisor.load();
+      const session = await supervisor.create(context(name));
+      runtime.handle?.emit({ type: "extension_ui", waitsForInput: true, request: { id: `ui-${name}`, sessionId: session.id, method: "askUserQuestion", createdAt: "2026-05-01T00:00:00.000Z" } });
+      await waitUntil(() => supervisor.get(session.id)?.pendingExtensionUiRequest?.id === `ui-${name}`);
+      const steersWhenAnswered: string[][] = [];
+      runtime.handle!.onAnswerExtensionUi = (handle) => { steersWhenAnswered.push([...handle.steers]); };
+      return { runtime, supervisor, session, steersWhenAnswered };
+    }
+
+    it("closes the question before a slash command runs", async () => {
+      const { runtime, supervisor, session, steersWhenAnswered } = await sessionWithOpenQuestion("slash-question");
+
+      await supervisor.steer(session.id, "/skill:review");
+
+      expect(steersWhenAnswered).toEqual([[]]);
+      expect(runtime.handle?.extensionUiAnswers).toEqual([{ requestId: "ui-slash-question", value: { cancelled: true }, options: { ignoreUnknown: true } }]);
+      expect(runtime.handle?.steers).toEqual(["/skill:review"]);
+    });
+
+    it("closes the question as a plain dismissal when an input handler consumed the text", async () => {
+      const { runtime, supervisor, session } = await sessionWithOpenQuestion("consumed-question");
+      runtime.handle!.steerOutcome = { handledSynchronously: false };
+
+      await supervisor.steer(session.id, ">> run the tests");
+
+      expect(runtime.handle?.extensionUiAnswers).toEqual([{ requestId: "ui-consumed-question", value: { cancelled: true }, options: { ignoreUnknown: true } }]);
+      expect(supervisor.get(session.id)?.pendingExtensionUiRequest).toBeUndefined();
+    });
+
+    it("closes the question when the reply could not be delivered", async () => {
+      const { runtime, supervisor, session } = await sessionWithOpenQuestion("failed-question");
+      runtime.handle!.onSteer = () => { throw new Error("runtime refused"); };
+
+      await expect(supervisor.steer(session.id, "the second option")).rejects.toThrow("runtime refused");
+
+      expect(runtime.handle?.extensionUiAnswers).toEqual([{ requestId: "ui-failed-question", value: { cancelled: true }, options: { ignoreUnknown: true } }]);
+      expect(supervisor.get(session.id)?.pendingExtensionUiRequest).toBeUndefined();
+    });
+
+    it("keeps a pull request hand-off a follow-up that does not answer the question", async () => {
+      const { runtime, supervisor, session } = await sessionWithOpenQuestion("handoff-question");
+
+      await supervisor.followUp(session.id, "New review on PR #140", { ...context("handoff"), source: "system" });
+      await waitUntil(() => runtime.handle?.followUps.some((prompt) => prompt.text === "New review on PR #140") === true);
+
+      expect(runtime.handle?.extensionUiAnswers).toEqual([{ requestId: "ui-handoff-question", value: { cancelled: true }, options: { ignoreUnknown: true } }]);
+      expect(runtime.handle?.steers).toEqual([]);
+    });
+  });
+
+  it("keeps a delivered chat reply sent when closing the question fails afterwards", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-close-fails-after-reply-"));
+    const runtime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("close fails"));
+    runtime.handle?.emit({ type: "extension_ui", waitsForInput: true, request: { id: "ui-close-fails", sessionId: session.id, method: "askUserQuestion", createdAt: "2026-05-01T00:00:00.000Z" } });
+    await waitUntil(() => supervisor.get(session.id)?.pendingExtensionUiRequest?.id === "ui-close-fails");
+    runtime.handle!.onAnswerExtensionUi = () => { throw new Error("disk full"); };
+
+    await expect(supervisor.steer(session.id, "the second option")).resolves.toBeDefined();
+
+    expect(runtime.handle?.steers).toEqual(["the second option"]);
+    expect(supervisor.get(session.id)?.logs.some((line: string) => line.endsWith("the second option"))).toBe(true);
   });
 
   it("prefers the runtime status finalAnswer over the streamed accumulator so reports do not include intermediate ReAct turns", async () => {
@@ -10689,7 +10768,7 @@ class ManualHandle implements RuntimeSessionHandle {
   steerPrompts: BuiltPrompt[] = [];
   /** Subset of steer prompts Pi would have queued (mirrors `_steeringMessages` when isStreaming). */
   queuedSteerTexts: string[] = [];
-  steerOutcome: { handledSynchronously: boolean } = { handledSynchronously: false };
+  steerOutcome: RuntimeSteerResult = { handledSynchronously: false, deliveredToModel: true };
   aborts = 0;
   disposes = 0;
   private disposed = false;

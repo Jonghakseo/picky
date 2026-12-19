@@ -74,6 +74,8 @@ struct PickyDeviceControlExecutorTests {
         /// with `refusesEvenInFront`, keys land only as real keys (`delivery_mode: "foreground"`).
         var refusesBehind = false
         var refusesEvenInFront = false
+        /// The refusal's effect; Cua says `indeterminate` for an input that went out but did not confirm.
+        var refusalEffect = "refused"
         var isInFront: () -> Bool = { false }
         /// `bring_to_front`'s pid, as the engine would activate that app.
         var onBringToFront: ((Int) -> Void)?
@@ -90,7 +92,7 @@ struct PickyDeviceControlExecutorTests {
             if refusesBehind, ["set_value", "type_text", "press_key", "hotkey", "click"].contains(tool),
                !isInFront() || (refusesEvenInFront && arguments["delivery_mode"] != .string("foreground")) {
                 return PickyCuaToolResult(isError: true, text: "background_unavailable", structured: [
-                    "code": .string("background_unavailable"), "effect": .string("refused"), "reason": .string("popup_menu_would_raise_window"),
+                    "code": .string("background_unavailable"), "effect": .string(refusalEffect), "reason": .string("popup_menu_would_raise_window"),
                 ])
             }
             switch tool {

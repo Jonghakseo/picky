@@ -978,53 +978,45 @@ final class PickyDeviceControlExecutor {
     /// with the target in front when the user is away; otherwise the refusal goes back saying why not (design 8.5.6).
     private func send(_ step: PickyDeviceControlStep, located: LocatedWindow, run: Run, _ work: @escaping (Bool) async throws -> ActionOutcome) async throws -> ActionOutcome {
         var outcome = try await sendOnce(step, located: located, inFront: false, work)
-        guard Self.refusedBehind(outcome) else { return outcome }
+        guard PickyDeviceControlFrontKeeper.refusedBehind(outcome.result) else { return outcome }
         let app = displayName(forBundleID: located.bundleID)
         let decision = front.decide()
         guard decision == .away else { outcome.frontNote = PickyDeviceControlFrontKeeper.handBackNote(decision, appName: app); return outcome }
         front.bringingForward(targetPID: located.pid)
-        let started = now()
         let raised = try? await call("bring_to_front", ["pid": .number(Double(located.pid)), "window_id": .number(Double(located.windowID))], run: run)
-        front.sent(from: started, to: now())
-        guard raised?.isError == false, frontApplication()?.pid == located.pid else {
-            outcome.frontNote = PickyDeviceControlFrontKeeper.notForwardNote(appName: app)
-            return outcome
-        }
-        // Keys that still do not land go once more as real keys, with the window in front. Clicks and wheels never do.
-        let typesKeys = step.op == .key || (step.op == .type && step.replace != true)
-        for inFront in typesKeys ? [false, true] : [false] {
+        front.forwardAnswered(raised != nil)
+        // Real keys go only to the target in front, and only without cmd, ctrl, or option: those reach system shortcuts.
+        for inFront in PickyDeviceControlFrontKeeper.sendsRealKeys(step) ? [false, true] : [false] {
             if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
-            if front.screenIsHidden {
-                outcome.frontNote = PickyDeviceControlFrontKeeper.handBackNote(.screenHidden, appName: app)
+            if front.screenIsHidden { outcome.frontNote = PickyDeviceControlFrontKeeper.handBackNote(.screenHidden, appName: app); return outcome }
+            guard raised?.isError == false, frontApplication()?.pid == located.pid else {
+                outcome.frontNote = PickyDeviceControlFrontKeeper.notForwardNote(appName: app)
                 return outcome
             }
             outcome = try await sendOnce(step, located: located, inFront: inFront, work)
-            if !Self.refusedBehind(outcome) { break }
+            if !PickyDeviceControlFrontKeeper.refusedBehind(outcome.result) { break }
         }
-        outcome.frontNote = PickyDeviceControlFrontKeeper.inFrontNote(appName: app, refusedAgain: Self.refusedBehind(outcome))
+        outcome.frontNote = PickyDeviceControlFrontKeeper.inFrontNote(appName: app, refusedAgain: PickyDeviceControlFrontKeeper.refusedBehind(outcome.result))
         return outcome
     }
 
-    /// One send, remembered as Picky's own input so the HID events it causes are not taken for the user's.
+    /// One send. While the run acts in front it is remembered as Picky's own input, so the HID events it causes are not
+    /// taken for the user's; from behind, the engine's input leaves the HID idle time alone (design 8.5.6).
     private func sendOnce(_ step: PickyDeviceControlStep, located: LocatedWindow, inFront: Bool, _ work: (Bool) async throws -> ActionOutcome) async throws -> ActionOutcome {
         let started = now()
-        defer { front.sent(from: started, to: now()) }
+        defer { if front.isActingInFront { front.sent(from: started, to: now()) } }
         return try await dispatching(step, windowID: located.windowID) { try await work(inFront) }
     }
 
-    private static func refusedBehind(_ outcome: ActionOutcome) -> Bool {
-        guard let result = outcome.result, result.isError else { return false }
-        return PickyDeviceControlFrontKeeper.finishesInFront(code: result.code)
-    }
-
-    /// After acting in front, the user's app goes back through the engine, which brings an app forward where a request
-    /// from Picky in the background can be refused (design 8.5.6).
+    /// After acting in front, the user's app goes back through the engine, even when the run was cancelled: the call goes
+    /// to the engine directly, past the cancel, with a short timeout (design 8.5.6).
     private func restoreAfterActingInFront(_ run: Run) async {
-        guard let app = front.appToRestoreAtRunEnd() else { return }
-        let started = now()
-        let answer = try? await call("bring_to_front", ["pid": .number(Double(app.pid))], run: run)
-        front.sent(from: started, to: now())
-        if answer?.isError != false { front.activate(app) }
+        let (engine, session) = (self.engine, run.nativeSession)
+        await front.restoreAtRunEnd(sleep: sleep) { pid in
+            var args = PickyCuaInputArguments.forCall("bring_to_front", ["pid": .number(Double(pid))])
+            args["session"] = .string(session)
+            return (try? await engine.call("bring_to_front", arguments: args, timeout: 2))?.isError == false
+        }
     }
 
     private func token(_ tracked: TrackedWindow, _ element: PickyDeviceControlElement) -> JSONValue {

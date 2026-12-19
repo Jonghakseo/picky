@@ -169,4 +169,56 @@ struct PickyDeviceControlAwayTests {
         #expect(result.steps[0].next == .needsTakeover)
         #expect(broughtForward(h).isEmpty)
     }
+
+    @Test func theUsersAppComesBackEvenWhenTheRunIsCancelled() async throws {
+        let h = harness(away: true)
+        let executor = h.makeExecutor()
+        let world = h.world
+        world.afterCall = { [weak executor] tool in if tool == "set_value", world.isInFront() { executor?.cancel() } }
+        let result = await executor.run(request([setName, snapshot]))
+        #expect(result.steps.last?.next == .cancelled)
+        #expect(broughtForward(h) == [world.pid, userApp.pid])
+        #expect(h.front.app == userApp)
+    }
+
+    @Test func realKeysAreNotSentWhenAnotherAppTookTheFrontMeanwhile() async throws {
+        let h = harness(away: true)
+        let (world, front, userApp) = (h.world, h.front, userApp)
+        world.refusesEvenInFront = true
+        // Another window takes the keyboard while the key is tried in front from behind.
+        world.afterCall = { tool in if tool == "press_key", world.isInFront() { front.app = userApp } }
+        let result = await h.makeExecutor().run(request([.init(op: .key, app: World.bundleID, combo: "enter")]))
+        #expect(result.steps[0].next == .needsTakeover)
+        #expect(result.steps[0].detail?.contains("did not come to the front") == true)
+        #expect(world.calls.filter { $0.tool == "press_key" }.allSatisfy { $0.args["delivery_mode"] == nil })
+    }
+
+    @Test func combosWithCommandAreNeverSentAsRealKeys() async throws {
+        let h = harness(away: true)
+        h.world.refusesEvenInFront = true
+        let result = await h.makeExecutor().run(request([.init(op: .key, app: World.bundleID, combo: "cmd+s")]))
+        #expect(result.steps[0].next == .needsTakeover)
+        #expect(h.world.count("hotkey") == 2)
+        #expect(h.world.calls.allSatisfy { $0.args["delivery_mode"] == nil })
+    }
+
+    @Test func anIndeterminateAnswerIsNotSentAgainInFront() async throws {
+        let h = harness(away: true)
+        h.world.refusalEffect = "indeterminate"
+        _ = await h.makeExecutor().run(request([setName]))
+        #expect(broughtForward(h).isEmpty)
+        #expect(h.world.count("set_value") == 1)
+    }
+
+    @Test func anEventReadAsPickysStaysPickysAfterItsInputIsForgotten() {
+        var activity = PickyDeviceControlUserActivity()
+        activity.observe(hardwareIdle: 600, now: 1000)
+        activity.pickySentInput(from: 1000, to: 1001)
+        // The HID system names Picky's key at 1000.5 until a newer event comes.
+        #expect(activity.observe(hardwareIdle: 0.5, now: 1001) >= 600)
+        for second in 0..<20 { activity.pickySentInput(from: 1100 + Double(second), to: 1100.2 + Double(second)) }
+        #expect(activity.observe(hardwareIdle: 200.5, now: 1201) >= 600)
+        // A newer event outside Picky's inputs is the user's.
+        #expect(activity.observe(hardwareIdle: 1, now: 1300) < 2)
+    }
 }

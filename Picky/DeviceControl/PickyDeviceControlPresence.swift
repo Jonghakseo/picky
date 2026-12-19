@@ -121,6 +121,9 @@ struct PickyDeviceControlUserActivity: Equatable, Sendable {
     private(set) var ownInputs: [ClosedRange<TimeInterval>] = []
     /// The latest hardware event known to be the user's, in system uptime seconds.
     private(set) var lastUserInputAt: TimeInterval?
+    /// The latest event read as Picky's. The HID system keeps naming it until a newer event comes, so it stays Picky's
+    /// after its input window has left the list.
+    private(set) var lastPickyEventAt: TimeInterval?
 
     mutating func pickySentInput(from start: TimeInterval, to end: TimeInterval) {
         ownInputs.append(min(start, end)...max(start, end))
@@ -132,7 +135,8 @@ struct PickyDeviceControlUserActivity: Equatable, Sendable {
     mutating func observe(hardwareIdle: TimeInterval, now: TimeInterval) -> TimeInterval {
         let lastEvent = now - hardwareIdle
         let pickys = ownInputs.contains { $0.lowerBound - Self.ownInputSlack <= lastEvent && lastEvent <= $0.upperBound + Self.ownInputSlack }
-        if !pickys { lastUserInputAt = max(lastUserInputAt ?? lastEvent, lastEvent) }
+            || lastPickyEventAt.map { abs($0 - lastEvent) <= Self.ownInputSlack } == true
+        if pickys { lastPickyEventAt = lastEvent } else { lastUserInputAt = max(lastUserInputAt ?? lastEvent, lastEvent) }
         // Nothing known yet, and the only event seen is Picky's: the HID idle time is the closest the user can be.
         return now - (lastUserInputAt ?? lastEvent)
     }

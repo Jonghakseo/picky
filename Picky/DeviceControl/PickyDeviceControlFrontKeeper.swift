@@ -32,6 +32,8 @@ final class PickyDeviceControlFrontKeeper {
         var startedAt: TimeInterval
         /// `intervention.hardwareInputCount` when Picky brought the first target forward.
         var inputCount: Int
+        /// A `bring_to_front` call was given up (cancel, timeout) and may still bring its target forward later.
+        var forwardUnanswered = false
     }
 
     private let presence: PickyDeviceControlPresenceSource
@@ -72,6 +74,8 @@ final class PickyDeviceControlFrontKeeper {
     /// the user's app is already recorded and goes back when the run ends.
     func willSend(op: PickyDeviceControlOp, targetPID: Int) {
         observeUser()
+        // Acting in front, a target that comes forward by itself goes back at run end like the ones Picky brought.
+        if let original = inFront?.original, original.pid != targetPID { inFront?.broughtPIDs.insert(targetPID) }
         guard inFront == nil else { return }
         pending = nil
         let targets: Set<Int> = [targetPID]
@@ -129,6 +133,11 @@ final class PickyDeviceControlFrontKeeper {
 
     var isActingInFront: Bool { inFront != nil }
 
+    /// Whether the engine answered the `bring_to_front` call, or the call was given up while it may still act.
+    func forwardAnswered(_ answered: Bool) {
+        if !answered { inFront?.forwardUnanswered = true }
+    }
+
     /// Why the run stops, when the user came back while it acted in front: a click, key, scroll, or gesture the
     /// intervention watcher counted, or any hardware event (pointer movement too) after Picky started acting in front.
     func userCameBack() -> String? {
@@ -139,21 +148,29 @@ final class PickyDeviceControlFrontKeeper {
         return "The user came back to this Mac while Picky worked with the app in front, so Picky stopped and left the rest to them."
     }
 
-    /// The user's app to put back when the run ends after acting in front: only when one of the targets Picky brought
-    /// forward is still in front and the user made no click, key, scroll, or gesture since (moving the pointer alone
-    /// does not count: they get their window back). Ends acting in front either way.
-    func appToRestoreAtRunEnd() -> App? {
-        guard let inFront else { return nil }
+    /// Puts the user's app back when the run ends after acting in front: only when one of the targets Picky acted on is
+    /// in front and the user made no click, key, scroll, or gesture since (moving the pointer alone does not count: they
+    /// get their window back). A `bring_to_front` that was given up can still land, so then the front gets a second to
+    /// change before the decision. `bringToFront` reaches the engine past any cancel; when it fails, macOS is asked.
+    /// Ends acting in front either way.
+    func restoreAtRunEnd(sleep: (Duration) async throws -> Void, bringToFront: (Int) async -> Bool) async {
+        guard let inFront else { return }
         self.inFront = nil
-        guard let original = inFront.original else { return nil }
-        return PickyDeviceControlFrontRestorePolicy.appToRestore(
-            recorded: original, current: frontApplication(), targetPIDs: inFront.broughtPIDs,
-            userInputSeen: intervention.hardwareInputCount != inFront.inputCount, op: .click
-        )
+        guard let original = inFront.original else { return }
+        func app() -> App? {
+            PickyDeviceControlFrontRestorePolicy.appToRestore(
+                recorded: original, current: frontApplication(), targetPIDs: inFront.broughtPIDs,
+                userInputSeen: intervention.hardwareInputCount != inFront.inputCount, op: .click
+            )
+        }
+        var restore = app()
+        for _ in 0..<10 where restore == nil && inFront.forwardUnanswered {
+            try? await sleep(.milliseconds(100))
+            restore = app()
+        }
+        guard let restore else { return }
+        if await !bringToFront(restore.pid) { activateApplication(restore) }
     }
-
-    /// The fallback when the engine cannot put the user's app back.
-    func activate(_ app: App) { activateApplication(app) }
 
     @discardableResult
     private func observeUser() -> TimeInterval {
@@ -175,6 +192,24 @@ final class PickyDeviceControlFrontKeeper {
             "background_occluded", "would_require_activation", "same_pid_keyboard_ambiguity",
         ]
         return codes.contains(where: code.contains)
+    }
+
+    /// Refused only because it cannot be done from behind. An answer whose effect is indeterminate was delivered, whatever
+    /// its code, and is never sent again (design 8.7).
+    static func refusedBehind(_ result: PickyCuaToolResult?) -> Bool {
+        guard let result, result.isError, !PickyDeviceControlGrading.isIndeterminate(result) else { return false }
+        return finishesInFront(code: result.code)
+    }
+
+    /// Whether a step that is still refused in front goes once more as real keys (`delivery_mode: "foreground"`): typing,
+    /// and keys with no modifier but shift. Real keys with cmd, ctrl, or option can reach system shortcuts (Spotlight, the
+    /// app switcher, Force Quit) and through them a blocked app; clicks and wheels could move the user's pointer.
+    static func sendsRealKeys(_ step: PickyDeviceControlStep) -> Bool {
+        switch step.op {
+        case .type: return step.replace != true
+        case .key: return step.combo.flatMap(PickyDeviceControlSafetyPolicy.parseCombo).map { Set($0.modifiers).isSubset(of: ["shift"]) } ?? false
+        default: return false
+        }
     }
 
     /// What a step handed back to the user says about why Picky did not do it in front.

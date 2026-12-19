@@ -4,3 +4,12 @@ packages:
 patchedDependencies:
   "@earendil-works/pi-coding-agent@1.10.0": patches/pi-coding-agent@1.10.0.patch
   chrome-devtools-mcp@1.17.0: patches/chrome-devtools-mcp@1.17.0.patch
+
+# Security pins for packages a dependency names at an exact, vulnerable version.
+# Remove an entry once the dependency that pulls it in asks for a fixed version
+# (third-party/watchlist.json, pi-sdk watchFor).
+overrides:
+  # pi-coding-agent 1.10.0 pins minimatch 11.0.9 (cache key bypass, fixed in 11.0.10)
+  "@earendil-works/pi-coding-agent>minimatch": 11.0.10
+  # pi-coding-agent 1.10.0 pins semver 7.8.5 (range parsing ReDoS, fixed in 7.8.6)
+  "@earendil-works/pi-coding-agent>semver": 7.8.6

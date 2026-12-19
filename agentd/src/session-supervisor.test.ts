@@ -4163,6 +4163,35 @@ describe("SessionSupervisor", () => {
     expect(forwarded).toEqual([{ sessionId: pickle.id, notifyMainOnCompletion: false, notifyMacOSOnCompletion: false }]);
   });
 
+  it("forwards the completion of a handed-off Pickle whose first turn ends while its runtime is being attached, and keeps it completed", async () => {
+    // The runtime starts the first prompt right after it is created, and a short turn (or a busy Mac) can end before the creation
+    // has finished. The Host then never learned the Pickle finished, and the session was put back to running.
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-pickle-early-turn-"));
+    const sideRuntime = new ManualRuntime();
+    const create = sideRuntime.create.bind(sideRuntime);
+    sideRuntime.create = async (prompt, options) => {
+      const handle = await create(prompt, options) as ManualHandle;
+      const subscribe = handle.subscribe.bind(handle);
+      handle.subscribe = (listener) => {
+        const unsubscribe = subscribe(listener);
+        handle.emit({ type: "status", status: "completed", summary: "Completed" });
+        return unsubscribe;
+      };
+      return handle;
+    };
+    const forwarded: string[] = [];
+    const supervisor = new SessionSupervisor(sideRuntime, new SessionStore(dir), {
+      forwardPickleCompletionToPrimary: async (request) => { forwarded.push(request.sessionId); },
+    });
+    await supervisor.load();
+
+    const pickle = await supervisor.createPickleFromHandoff(context("short pickle"), { title: "Short", instructions: "Answer in one line" });
+    await waitForRuntimeEvents(supervisor, pickle.id);
+
+    expect(forwarded).toEqual([pickle.id]);
+    expect(supervisor.get(pickle.id)?.status).toBe("completed");
+  });
+
   it.each(["completed", "failed"] as const)("deliverMainAgentPickleCompletion keeps the Pickle completion reply kind when reporting %s", async (status) => {
     // Primary-daemon entrypoint for child-forwarded completions: builds no prompt itself,
     // tags the eventual quickReply as `pickleCompletion`, and lets the main handle complete

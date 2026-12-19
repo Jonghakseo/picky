@@ -67,7 +67,7 @@ import { isTerminalStatus } from "./domain/session-status.js";
 import { muteCompletionUnreadPatch, withUnreadAfterCommit } from "./domain/session-unread.js";
 import { countSystemMessages, sameTodoState, stoppedTurnMarker, type TurnStopReason } from "./domain/session-state-policy.js";
 import { isSemanticNoOpPatch } from "./domain/session-patch-policy.js";
-import { ARCHIVED_SESSION_RETENTION_DAYS, buildRestartInterruptionNotice, buildDuplicatedPickleSession, buildEmptyPickleSession, buildInterruptedRuntimeLiveStatePatch, buildPinnedPickleSession, buildResumedHandoffPickleSession, buildRuntimeReattachPatch, buildRuntimeSessionReplacementPatch, buildVisibleSession } from "./domain/session-supervisor-projection-policy.js";
+import { ARCHIVED_SESSION_RETENTION_DAYS, buildRestartInterruptionNotice, buildDuplicatedPickleSession, buildEmptyPickleSession, buildInterruptedRuntimeLiveStatePatch, buildPinnedPickleSession, buildResumedHandoffPickleSession, buildRuntimeReattachPatch, buildRuntimeSessionReplacementPatch, buildVisibleSession, startedVisibleSession } from "./domain/session-supervisor-projection-policy.js";
 import { purgeStaleArchivedSessions } from "./application/archived-session-purge.js";
 import { HANDOFF_PREFIX, FOLLOWUP_PREFIX, STEER_PREFIX, EXTENSION_ANSWER_PREFIX } from "./domain/log-prefixes.js";
 import { settleActiveTools } from "./domain/tool-activity.js";
@@ -556,10 +556,8 @@ export class SessionSupervisor extends EventEmitter {
       return this.createPickleFromResumedHandoff(handoffContext, handoff, sourceSessionFilePath);
     }
     const session = await this.createVisibleSession(handoffContext, handoff.title.trim() || titleFromContext(context), buildPicklePrompt(handoffContext, handoff), {
-      runtimeDefaults: withExplicitSessionName(handoff.runtimeDefaults, handoff.title), notifyMainOnCompletion: handoff.notifyMainOnCompletion ?? false,
-      notifyMacOSOnCompletion: handoff.notifyMacOSOnCompletion ?? false,
+      runtimeDefaults: withExplicitSessionName(handoff.runtimeDefaults, handoff.title), notifyMainOnCompletion: handoff.notifyMainOnCompletion ?? false, notifyMacOSOnCompletion: handoff.notifyMacOSOnCompletion ?? false, pickle: true,
     });
-    this.pickleSessionIds.add(session.id);
     await this.appendLog(session.id, `${HANDOFF_PREFIX}${handoff.instructions}`);
     if (handoffContext.cwd) await this.appendLog(session.id, `Picky handoff cwd: ${handoffContext.cwd}`);
     return this.mustGet(session.id);
@@ -777,9 +775,10 @@ export class SessionSupervisor extends EventEmitter {
     return this.mustGet(id);
   }
 
-  private async createVisibleSession(context: PickyContextPacket, title: string, prompt = buildInitialTaskPrompt(context), options: { notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean; runtimeDefaults?: RuntimeCreateOptions } = {}): Promise<PickyAgentSession> {
+  private async createVisibleSession(context: PickyContextPacket, title: string, prompt = buildInitialTaskPrompt(context), options: { notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean; runtimeDefaults?: RuntimeCreateOptions; pickle?: boolean } = {}): Promise<PickyAgentSession> {
     const now = new Date().toISOString();
     const id = this.sessionIdFactory();
+    if (options.pickle) this.pickleSessionIds.add(id); // before the runtime starts the prompt: a short first turn is announced as a Pickle's
     const session = buildVisibleSession({
       id,
       title,
@@ -803,7 +802,8 @@ export class SessionSupervisor extends EventEmitter {
       }
       await this.attachRuntimeHandle(id, handle);
       logAgentd("runtime attached", { sessionId: id });
-      await this.patch(id, { status: "running", lastSummary: "Started", thinkingPreview: undefined });
+      const started = await this.commitSession(id, (current) => startedVisibleSession(current, new Date().toISOString()));
+      if (started.changed) this.emit("sessionMeta", started.after);
       pendingHandle.resolve(handle);
       return this.mustGet(id);
     } catch (error) {

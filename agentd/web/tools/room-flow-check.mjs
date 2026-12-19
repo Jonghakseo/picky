@@ -9,7 +9,8 @@
  * snapshot late, answer a send late or refuse it.
  *
  * - Reading position (room/policy/read-position.ts): a room closed and opened again, a cold start that shows the saved
- *   copy first, a cold start from the copy kept in IndexedDB (only the reply written meanwhile travels), and the wide
+ *   copy first, a cold start whose markdown renderer arrives after the snapshot, a cold start from the copy kept in
+ *   IndexedDB (only the reply written meanwhile travels), and the wide
  *   layout moving between rooms all decide where to open only from the Mac's current snapshot.
  *   Before it nothing is decided or recorded; after it the new reply's first line is the target and is not recorded as
  *   read. A reader who scrolled before the snapshot came is left where they are.
@@ -85,9 +86,24 @@ async function buildSite() {
   });
 }
 
+/** While set, requests for the markdown renderer's chunk wait here until `releaseMarkdown` answers them. */
+let heldMarkdown;
+function holdMarkdown() {
+  heldMarkdown = [];
+}
+function releaseMarkdown() {
+  const waiting = heldMarkdown ?? [];
+  heldMarkdown = undefined;
+  for (const answer of waiting) answer();
+}
+
 function serve() {
   const server = createServer((request, response) => {
     const path = new URL(request.url, "http://127.0.0.1").pathname;
+    if (heldMarkdown && path.includes("/markdown-render-")) {
+      heldMarkdown.push(() => server.emit("request", request, response));
+      return;
+    }
     let file = resolve(siteDir, "." + normalize(path));
     if (!file.startsWith(siteDir) || extname(file) === "") file = join(siteDir, "index.html");
     let body;
@@ -237,6 +253,33 @@ async function main() {
       "cold start, snapshot in: the new reply's first line, not recorded as read",
       coldLive.anchorText?.startsWith("새 답 첫 줄") && coldLive.fromBottom > 28 && coldLive.stored === before.stored,
       coldLive,
+    );
+
+    // 3a. Cold start whose markdown renderer arrives after the snapshot (room/markdown/Markdown.tsx): the room waits for
+    //     it, then opens at the new reply, and stays there when the bubbles grow.
+    await reset();
+    await go("/?demo=1");
+    await openRow("s-archive");
+    const beforeLate = await run(ROOM_STATE("s-archive"));
+    await tab.send("Network.enable");
+    await tab.send("Network.setCacheDisabled", { cacheDisabled: true });
+    holdMarkdown();
+    await tab.send("Page.navigate", { url: `${base}/room/s-archive?demo=1&state=slowSnapshots` });
+    await sleep(500);
+    await control(`appendQuietReply("s-archive", "n-late-md", ${JSON.stringify(NEW_REPLY)})`);
+    await control("releaseSnapshots()");
+    await sleep(200);
+    const lateWaiting = await run(`({ ...${ROOM_STATE("s-archive")}, plain: document.querySelectorAll(".room-scroll .md-plain").length })`);
+    releaseMarkdown();
+    await sleep(800);
+    const lateRendered = await run(`({ ...${ROOM_STATE("s-archive")}, plain: document.querySelectorAll(".room-scroll .md-plain").length })`);
+    await tab.send("Network.setCacheDisabled", { cacheDisabled: false });
+    await tab.send("Network.disable");
+    expect("late markdown, snapshot in: plain text, nothing decided or recorded", lateWaiting.plain > 0 && lateWaiting.anchorText === null && lateWaiting.stored === beforeLate.stored, lateWaiting);
+    expect(
+      "late markdown, renderer in: the new reply's first line near the top, not recorded as read",
+      lateRendered.plain === 0 && lateRendered.anchorText?.startsWith("새 답 첫 줄") && Math.abs(lateRendered.anchorTop - LEAD) <= 4 && lateRendered.fromBottom > 28 && lateRendered.stored === beforeLate.stored,
+      lateRendered,
     );
 
     // 3b. Cold start from the copy kept on the device (app/offline-cache.ts, real IndexedDB): the room is read back, the

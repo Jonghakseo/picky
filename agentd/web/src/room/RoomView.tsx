@@ -397,6 +397,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     const open = opening.current;
     if (open.decided && !open.applied) {
       open.applied = true;
+      open.openedPlain = markdownRendererState.peek() !== "ready";
       if (open.readerMoved) return;
       const marker = open.anchorId ? node.querySelector<HTMLElement>("[data-read-anchor]") : null;
       if (marker) {
@@ -423,9 +424,10 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   }, [signature, opening.current.decided]);
 
   // The renderer arrived after the room opened with plain text: the bubbles grew, so a reader at the end stays there.
+  // A room that opened in the render the renderer arrived in has its position already, measured on the final height.
   useEffect(() => {
     const node = scroll.current;
-    if (!node || markdown !== "ready" || !opening.current.applied || !atBottom) return;
+    if (!node || markdown !== "ready" || !opening.current.openedPlain || !atBottom) return;
     node.scrollTop = node.scrollHeight;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [markdown]);
@@ -894,6 +896,8 @@ interface Opening {
   /** The room has scrolled to it, or left it alone; from here on reading is recorded. */
   applied: boolean;
   readerMoved: boolean;
+  /** Applied while the markdown renderer had not arrived, so the bubbles were plain text and grow when it does. */
+  openedPlain?: boolean;
 }
 
 const NO_PENDING: readonly PendingSend[] = [];

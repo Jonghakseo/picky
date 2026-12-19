@@ -19,7 +19,7 @@ function installCatalogStrings(): void {
     strings: Record<string, { localizations: Record<string, { stringUnit: { value: string } }> }>;
   };
   const tables: Record<string, Record<string, string>> = { ko: {}, en: {} };
-  for (const key of ["hud.presence.skill", "hud.presence.subagent", "hud.presence.retrying", "hud.presence.waitingForNetwork"]) {
+  for (const key of ["hud.presence.skill", "hud.presence.subagent", "hud.presence.retrying", "hud.presence.retryingIn", "hud.presence.waitingForNetwork"]) {
     for (const locale of ["ko", "en"]) {
       const table = tables[locale];
       const value = catalog.strings[key]?.localizations[locale]?.stringUnit.value;
@@ -125,6 +125,21 @@ describe("retry and network wait (HUD parity)", () => {
     const presence = derivePresence(session, Date.parse("2026-10-05T06:00:02.000Z"), retry);
     expect(presence).toMatchObject({ phase: "retrying", detail: "429 · Usage credits are required.", startedAt: "2026-10-05T06:00:00.000Z" });
     expect(presence && presenceTitle(presence)).toBe("다시 시도하는 중 2/5");
+  });
+
+  it("counts down to the retry the way the HUD does, then goes back to \"retrying\" once the request went out", () => {
+    const session = running({ name: "edit", argsPreview: '{"path":"/repo/View.swift"}' });
+    const retryAt = Date.parse("2026-10-05T06:00:12.000Z");
+    const title = (now: number) => {
+      const presence = derivePresence(session, now, { ...retry, retryAt });
+      return presence && presenceTitle(presence);
+    };
+    expect(title(retryAt - 11_400)).toBe("12초 뒤 다시 시도 2/5");
+    expect(title(retryAt - 200)).toBe("1초 뒤 다시 시도 2/5");
+    expect(title(retryAt)).toBe("다시 시도하는 중 2/5");
+    setLocale("en");
+    expect(title(retryAt - 3_000)).toBe("Retrying 2/5 in 3s");
+    setLocale("ko");
   });
 
   it("shows the network wait without an attempt count", () => {

@@ -8,6 +8,7 @@
  * phone and the HUD showing the same session.
  */
 import { vaultAlwaysOffered } from "../room/vault-scope";
+import { roomAutoRetry, type RoomAutoRetry } from "../room/contract";
 import { PairingDrafts, ROOM_DRAFT_PREFIX } from "./pairing-drafts";
 import type { CapturePrefill } from "./quick-capture";
 import { batch, signal, type Signal } from "@preact/signals";
@@ -22,7 +23,6 @@ import { knownOf, mergeKept } from "../../../src/remote/room-digest";
 import type { PickyAgentSession } from "../../../src/protocol";
 import type {
   RemoteAlarm,
-  RemoteAutoRetry,
   RemoteClientMessage,
   RemoteCommand,
   RemoteDockGroup,
@@ -64,7 +64,7 @@ export interface RoomRuntime {
   session?: PickyAgentSession;
   unavailable?: "notFound" | "macOffline";
   /** The Pickle waits to re-send a failed model request, or for the Mac's network. Live only: not in the projection. */
-  autoRetry?: RemoteAutoRetry;
+  autoRetry?: RoomAutoRetry;
   /** The session shown is this phone's saved copy from this time (ms); the first live snapshot replaces it. */
   savedAt?: number;
   /**
@@ -697,7 +697,7 @@ export class AppStore {
       }
       case "session.autoRetry": {
         const held = this.runtime(message.sessionId);
-        held.value = { ...held.value, autoRetry: message.retry };
+        held.value = { ...held.value, autoRetry: roomAutoRetry(message.retry, Date.now()) };
         break;
       }
       case "main.state": {

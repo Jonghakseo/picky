@@ -189,10 +189,10 @@ function roomIds(pool: DaemonPool): string[] {
   }).rooms.map((room) => room.id);
 }
 
-async function connect(sessions: PickyAgentSession[]): Promise<{ host: FakeHost; pool: DaemonPool; recorder: Recorder }> {
+async function connect(sessions: PickyAgentSession[], now?: () => number): Promise<{ host: FakeHost; pool: DaemonPool; recorder: Recorder }> {
   const host = await startFakeHost(sessions);
   const recorder: Recorder = { inboxArrivals: [], resets: [], autoRetries: [], sessionsChanged: 0, linkConnected: 0 };
-  const pool = new DaemonPool(listener(recorder));
+  const pool = new DaemonPool(listener(recorder), now);
   cleanups.push(async () => {
     pool.stop();
     await host.close();
@@ -267,6 +267,21 @@ describe("live retry state", () => {
     host.broadcast({ type: "sessionAutoRetryUpdated", sessionId: "s1", retry: null });
     await until(() => pool.autoRetry("s1") === undefined, "the retry was never cleared");
     expect(recorder.autoRetries).toEqual([["s1", retrying], ["s1", undefined]]);
+  });
+
+  it("tells a phone the time left until the retry, measured on the Mac when it is sent", async () => {
+    let now = Date.parse("2026-12-20T00:00:00.000Z");
+    const { host, pool, recorder } = await connect([session("s1", "one")], () => now);
+
+    host.broadcast({ type: "sessionAutoRetryUpdated", sessionId: "s1", retry: { ...retrying, retryAt: "2026-12-20T00:00:12.000Z" } });
+    await until(() => pool.autoRetry("s1") !== undefined, "the retry never arrived");
+    expect(recorder.autoRetries).toEqual([["s1", { ...retrying, retryInMs: 12_000 }]]);
+
+    // A phone that opens the room later hears what is left then; once the moment passed, only the attempt.
+    now += 4_500;
+    expect(pool.autoRetry("s1")).toEqual({ ...retrying, retryInMs: 7_500 });
+    now += 7_500;
+    expect(pool.autoRetry("s1")).toEqual(retrying);
   });
 
   it("tells a phone the Mac is waiting for its network, with no attempt count", async () => {

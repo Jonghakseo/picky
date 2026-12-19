@@ -992,7 +992,7 @@ The **Background work** footer above the composer names the state of the current
 
 After a response is stopped, a Pickle with only unprocessed background results waits for input instead of showing **Running**. The footer reads **Awaiting resume**. The results stay available for a follow-up message to resume processing.
 
-When background tasks are running, Stop asks first: **Stop response only** leaves those tasks running, and **Also stop background tasks** ends both. When only background tasks are left, Stop asks you to confirm **Stop background tasks**. During automatic retries, the presence line stays visible and shows the attempt, the seconds left until the next try (counting down), and the provider's error.
+When background tasks are running, Stop asks first: **Stop response only** leaves those tasks running, and **Also stop background tasks** ends both. When only background tasks are left, Stop asks you to confirm **Stop background tasks**. During automatic retries, the presence line stays visible and shows the attempt, the seconds left until the next try (counting down), and the provider's error. A Pickle room on your phone counts down the same way.
 
 If the Mac goes offline in the middle of a model request (the lid closed or Wi-Fi dropped), the request waits for the connection instead of failing: the presence line reads **Waiting for internet**, and the work continues on its own once the Mac is back online. Stop ends the wait. A model running on this Mac or your local network does not wait.
 

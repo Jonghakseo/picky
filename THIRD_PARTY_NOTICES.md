@@ -154,8 +154,8 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | @earendil-works/pi-tui | 1.10.0 | MIT | agentd runtime |
 | @google/genai | 3.6.1 | Apache-2.0 | agentd runtime |
 | @isaacs/nonrecursive-glob-match | 1.1.0 | BlueOak-1.0.0 | agentd runtime |
-| @preact/signals-core | 1.14.4 | MIT | phone web app bundle |
-| @preact/signals | 2.11.3 | MIT | phone web app bundle |
+| @preact/signals-core | 1.15.0 | MIT | phone web app bundle |
+| @preact/signals | 2.12.0 | MIT | phone web app bundle |
 | @protobufjs/aspromise | 1.1.2 | BSD-3-Clause | agentd runtime |
 | @protobufjs/base64 | 1.1.2 | BSD-3-Clause | agentd runtime |
 | @protobufjs/codegen | 2.0.5 | BSD-3-Clause | agentd runtime |

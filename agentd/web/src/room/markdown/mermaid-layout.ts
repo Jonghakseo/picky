@@ -1,7 +1,7 @@
 /**
  * Mermaid layout for the phone, the same engine and cell model as the Mac.
  *
- * grok-mermaid (the renderer Pi's TUI uses) lays a diagram out as box-drawing
+ * lovely-mermaid (the renderer Pi's TUI uses) lays a diagram out as box-drawing
  * text. Each styled span is split into grapheme clusters with their display
  * width, so `MermaidDiagram` can place them on a cell grid. The Mac runs the
  * same calls from `Picky/Resources/picky-mermaid.js`
@@ -11,12 +11,12 @@
  * This module is loaded with `import()` the first time a reply contains a
  * mermaid fence, so the engine stays out of the first page load.
  */
-import { diagramKind, render } from "grok-mermaid";
+import { diagramKind, render, type DiagramKind, type Role } from "lovely-mermaid";
 // The width helpers are not in the package's export map; import the file directly.
-import { measured } from "../../../../node_modules/grok-mermaid/dist/width.js";
+import { measured } from "../../../../node_modules/lovely-mermaid/dist/width.js";
 
-export type MermaidRole = "border" | "text" | "edge" | "edgeLabel" | "title" | "none";
-export type MermaidKind = "flowchart" | "sequence" | "state" | "class" | "er";
+export type MermaidRole = Role;
+export type MermaidKind = DiagramKind;
 
 export interface MermaidCell {
   text: string;
@@ -55,9 +55,9 @@ export function layoutMermaid(source: string): MermaidLayout | null {
   if (!art) return null;
   const rows = art.styled.map((row) =>
     row.map((span) => ({
-      role: span.cls as MermaidRole,
+      role: span.role,
       cells: [...measured(span.text)].map(([text, width]) => ({ text, width })),
     })),
   );
-  return { kind: diagramKind(source) as MermaidKind | null, columns: art.width, rows };
+  return { kind: diagramKind(source), columns: art.width, rows };
 }

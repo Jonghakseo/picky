@@ -746,6 +746,19 @@
   stroke: var(--ds-color-text-secondary);
 }
 
+.md-mermaid-svg .mm-fill.mm-border {
+  fill: var(--ds-color-text-tertiary);
+}
+
+.md-mermaid-svg .mm-fill.mm-edge {
+  fill: var(--ds-color-text-secondary);
+}
+
+/* The light-shade track of a pie bar (`░`). */
+.md-mermaid-svg .mm-fill.mm-shade {
+  opacity: 0.35;
+}
+
 .md-mermaid-svg text.mm-border {
   fill: var(--ds-color-text-tertiary);
 }

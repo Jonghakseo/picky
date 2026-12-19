@@ -31832,6 +31832,70 @@
         }
       }
     },
+    "hud.markdown.diagram.pie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pie chart"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파이 차트"
+          }
+        }
+      }
+    },
+    "hud.markdown.diagram.mindmap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mind map"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마인드맵"
+          }
+        }
+      }
+    },
+    "hud.markdown.diagram.timeline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timeline"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "타임라인"
+          }
+        }
+      }
+    },
+    "hud.markdown.diagram.gitgraph": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git graph"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git 그래프"
+          }
+        }
+      }
+    },
     "hud.markdown.diagram.generic": {
       "localizations": {
         "en": {

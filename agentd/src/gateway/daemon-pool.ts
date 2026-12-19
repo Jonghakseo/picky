@@ -161,7 +161,7 @@ export class DaemonPool {
    * Live retry state per session. Like the Mac's `autoRetry`, it is not a projection field and is not
    * replayed by a bootstrap, so it lives only as long as the link and the session do.
    */
-  private readonly autoRetries = new Map<string, RemoteAutoRetry>();
+  private readonly autoRetries = new Map<string, HeldAutoRetry>();
   /**
    * The Host's dock layout and folder lists, newest first. Like the projections they outlive the link, so a Host restart does not
    * reshuffle the list; the next registration's snapshot replaces them.
@@ -170,7 +170,10 @@ export class DaemonPool {
   private hostFolders?: HostPickleFolders;
   private lastContentVersion = 0;
 
-  constructor(private readonly listener: DaemonPoolListener) {}
+  constructor(
+    private readonly listener: DaemonPoolListener,
+    private readonly now: () => number = Date.now,
+  ) {}
 
   /** Points the pool at the Host. No URL stops the link but keeps the projections. */
   setHost(endpoint: HostEndpoint): void {
@@ -219,7 +222,8 @@ export class DaemonPool {
 
   /** What a phone opening this room should be told now. */
   autoRetry(sessionId: string): RemoteAutoRetry | undefined {
-    return this.autoRetries.get(sessionId);
+    const held = this.autoRetries.get(sessionId);
+    return held ? retryAsSentNow(held, this.now()) : undefined;
   }
 
   /** The Host link while it is registered, else nothing: every command and query goes through it. */
@@ -394,15 +398,15 @@ export class DaemonPool {
 
   private handleAutoRetry(event: DaemonEvent): void {
     if (typeof event.sessionId !== "string") return;
-    this.setAutoRetry(event.sessionId, remoteAutoRetry(event.retry));
+    this.setAutoRetry(event.sessionId, heldAutoRetry(event.retry));
   }
 
-  private setAutoRetry(sessionId: string, retry: RemoteAutoRetry | undefined): void {
+  private setAutoRetry(sessionId: string, retry: HeldAutoRetry | undefined): void {
     const held = this.autoRetries.get(sessionId);
     if (!retry && !held) return;
     if (retry) this.autoRetries.set(sessionId, retry);
     else this.autoRetries.delete(sessionId);
-    this.listener.onAutoRetry(sessionId, retry);
+    this.listener.onAutoRetry(sessionId, retry ? retryAsSentNow(retry, this.now()) : undefined);
   }
 
   private handleConnectionChange(link: DaemonLink, connected: boolean): void {
@@ -419,16 +423,36 @@ export class DaemonPool {
 /** Longest provider message a phone gets: the cause of a retry, not a log. */
 const RETRY_MESSAGE_CHARS = 500;
 
-/** The wire's `retry` (an object, or null once the model makes progress) as what a phone receives. */
-function remoteAutoRetry(value: unknown): RemoteAutoRetry | undefined {
+/**
+ * A session's retry as the gateway keeps it: what a phone receives, and when Pi sends the request again on the Mac's
+ * clock (`retryAt`, ms). The gateway runs on the same Mac as the daemon, so it turns that moment into the time left
+ * each time it tells a phone.
+ */
+interface HeldAutoRetry {
+  retry: Omit<RemoteAutoRetry, "retryInMs">;
+  retryAt?: number;
+}
+
+/** The wire's `retry` (an object, or null once the model makes progress) as the gateway keeps it. */
+function heldAutoRetry(value: unknown): HeldAutoRetry | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const retry = value as Record<string, unknown>;
   if (typeof retry.attempt !== "number" || typeof retry.maxAttempts !== "number" || typeof retry.errorMessage !== "string") return undefined;
+  const retryAt = typeof retry.retryAt === "string" ? Date.parse(retry.retryAt) : Number.NaN;
   return {
-    attempt: retry.attempt,
-    maxAttempts: retry.maxAttempts,
-    ...(typeof retry.errorCode === "string" && retry.errorCode ? { errorCode: retry.errorCode.slice(0, 80) } : {}),
-    errorMessage: retry.errorMessage.length <= RETRY_MESSAGE_CHARS ? retry.errorMessage : `${retry.errorMessage.slice(0, RETRY_MESSAGE_CHARS - 1)}…`,
-    ...(retry.waitingForNetwork === true ? { waitingForNetwork: true as const } : {}),
+    retry: {
+      attempt: retry.attempt,
+      maxAttempts: retry.maxAttempts,
+      ...(typeof retry.errorCode === "string" && retry.errorCode ? { errorCode: retry.errorCode.slice(0, 80) } : {}),
+      errorMessage: retry.errorMessage.length <= RETRY_MESSAGE_CHARS ? retry.errorMessage : `${retry.errorMessage.slice(0, RETRY_MESSAGE_CHARS - 1)}…`,
+      ...(retry.waitingForNetwork === true ? { waitingForNetwork: true as const } : {}),
+    },
+    ...(Number.isFinite(retryAt) ? { retryAt } : {}),
   };
+}
+
+/** What a phone is told at `now`: the time left until the retry, while there is some. */
+function retryAsSentNow(held: HeldAutoRetry, now: number): RemoteAutoRetry {
+  const retryInMs = held.retryAt === undefined ? 0 : Math.round(held.retryAt - now);
+  return retryInMs > 0 ? { ...held.retry, retryInMs } : held.retry;
 }

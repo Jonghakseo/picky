@@ -15,7 +15,7 @@ import type {
   PickyQueueItem,
   PickySessionMessage,
 } from "../../../src/protocol";
-import type { RemoteAutoRetry, RemoteCommand, RemoteCronRun, RemoteMainState } from "../../../src/remote/protocol";
+import type { RemoteCommand, RemoteCronRun, RemoteMainState } from "../../../src/remote/protocol";
 import { cronRuleText, upcomingCronRuns } from "../app/schedule-marks";
 import {
   ActivitySummary,
@@ -42,7 +42,7 @@ import {
   ExtensionCustomMessageBubble,
   NotifyBubble,
 } from "./bubbles/SystemBubbles";
-import type { RoomActions } from "./contract";
+import type { RoomActions, RoomAutoRetry } from "./contract";
 import { crossesDay, dateDividerTitle, parseTimestamp, showsLeadingDivider, timeOfDay } from "./format";
 import { locale, t } from "./i18n";
 import { ClockArrowCirclepath, Flag } from "./icons";
@@ -115,7 +115,7 @@ export interface MessageListProps {
   /** Quotes a message in the composer so the next message replies to it. Keep it stable like `onReuseText`; without it no "답장". */
   onReply?: (reply: PickyReplyReference) => void;
   /** Live retry state of this Pickle (`session.autoRetry`); the presence line shows it before anything else. */
-  autoRetry?: RemoteAutoRetry;
+  autoRetry?: RoomAutoRetry;
   /**
    * The message the room opened on (policy/read-position.ts). A marker before its row tells the room where to scroll,
    * and the history window reaches back to include it.

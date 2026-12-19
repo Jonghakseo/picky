@@ -1,6 +1,7 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { InMemoryCredentialStore, type AuthEvent, type AuthInteraction, type AuthPrompt, type Credential, type Provider } from "@earendil-works/pi-ai";
 import { isAccountProviderId, type AccountIdentity, type AccountProviderId, type ProviderAccount } from "../domain/provider-accounts.js";
+import { settleCachedRuntimes, type CredentialWriteSettler } from "../application/credential-write-settle.js";
 
 export interface PiOAuthAuthStatus {
   configured: boolean;
@@ -38,7 +39,7 @@ export interface PiOAuthAccountsOptions {
   onChanged?: () => void;
 }
 
-export interface PiOAuthRuntime {
+export interface PiOAuthRuntime extends CredentialWriteSettler {
   getProvider(providerId: string): Provider | undefined;
   getProviderAuthStatus(providerId: string): PiOAuthAuthStatus;
   login(providerId: string, type: "oauth", interaction: AuthInteraction): Promise<Credential>;
@@ -103,10 +104,12 @@ interface PendingLogin {
  * that owner so a second local client cannot observe or steer another client's
  * credentials flow.
  */
-export class PiOAuthService implements PiOAuthHandling {
+export class PiOAuthService implements PiOAuthHandling, CredentialWriteSettler {
   private readonly createRuntime: () => Promise<PiOAuthRuntime>;
   private readonly accounts?: PiOAuthAccountsOptions;
   private runtimePromise: Promise<PiOAuthRuntime> | undefined;
+  /** Runtimes replaced after an account change, kept until their writes settle. */
+  private readonly retiringRuntimes = new Set<Promise<PiOAuthRuntime>>();
   private readonly logins = new Map<string, PendingLogin>();
   private readonly providerRequests = new Map<string, string>();
   private readonly signingOutProviders = new Set<string>();
@@ -214,6 +217,14 @@ export class PiOAuthService implements PiOAuthHandling {
     }
   }
 
+  /**
+   * The status runtime refreshes an expiring token when it starts and writes the new one; the daemon waits
+   * for that before it exits. A runtime replaced after an account change may still be writing, so it counts too.
+   */
+  settleCredentialWrites(): Promise<void> {
+    return settleCachedRuntimes([this.runtimePromise, ...this.retiringRuntimes]);
+  }
+
   answerPrompt(answer: PiOAuthPromptAnswer): void {
     const login = this.ownedLogin(answer.owner, answer.requestId);
     const prompt = login.prompts.get(answer.promptId);
@@ -264,6 +275,11 @@ export class PiOAuthService implements PiOAuthHandling {
 
   /** The status runtime read the credential file before this change; the next status builds a new one. */
   private accountsChanged(): void {
+    const replaced = this.runtimePromise;
+    if (replaced) {
+      this.retiringRuntimes.add(replaced);
+      void settleCachedRuntimes([replaced]).catch(() => {}).finally(() => this.retiringRuntimes.delete(replaced));
+    }
     this.runtimePromise = undefined;
     this.accounts?.onChanged?.();
   }

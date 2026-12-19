@@ -1098,7 +1098,8 @@ it("keeps the response cycle open while Pi auto-retries a rate-limited request",
   expect(new Set(cycles.map((cycle) => cycle.cycleId)).size).toBe(1);
   expect((await f.store.loadReadOnly("session-sdk"))?.agentCycle).toMatchObject({ phase: "settled", outcome: "completed" });
   // The user sees why the turn is waiting, then the notice clears once the reply streams.
-  const reason = { errorCode: "429", errorMessage: "Usage credits are required for fast mode." };
+  // Each notice also says when Pi sends the request again, which the app counts down to.
+  const reason = { errorCode: "429", errorMessage: "Usage credits are required for fast mode.", retryAt: expect.any(String) };
   expect(retries).toEqual([{ attempt: 1, maxAttempts: 3, ...reason }, { attempt: 2, maxAttempts: 3, ...reason }, null]);
 }, 15_000);
 

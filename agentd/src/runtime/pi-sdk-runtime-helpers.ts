@@ -12,11 +12,15 @@ import { autoRetryStatus, summarizeProviderError } from "../domain/provider-erro
 // runtime/session classes. These are stateless (aside from the cached fd path)
 // transcript/message/bash normalization utilities used by PiSdkRuntimeSession.
 
-export function autoRetryStartEvent(event: Record<string, unknown>): Extract<RuntimeEvent, { type: "status" }> {
+export function autoRetryStartEvent(event: Record<string, unknown>, now: number = Date.now()): Extract<RuntimeEvent, { type: "status" }> {
   const attempt = numberValue(event.attempt);
   const maxAttempts = numberValue(event.maxAttempts);
   const summary = attempt && maxAttempts ? `Retrying after transient Pi error (${attempt}/${maxAttempts})…` : "Retrying after transient Pi error…";
-  const autoRetry = autoRetryStatus(attempt, maxAttempts, stringValue(event.errorMessage));
+  const status = autoRetryStatus(attempt, maxAttempts, stringValue(event.errorMessage));
+  // Pi emits this, then waits `delayMs` before sending the request again.
+  const delayMs = numberValue(event.delayMs);
+  const retryAt = delayMs !== undefined && delayMs >= 0 ? new Date(now + delayMs) : undefined;
+  const autoRetry = status && retryAt && Number.isFinite(retryAt.getTime()) ? { ...status, retryAt: retryAt.toISOString() } : status;
   return { type: "status", status: "running", summary, ...(autoRetry ? { autoRetry } : {}) };
 }
 

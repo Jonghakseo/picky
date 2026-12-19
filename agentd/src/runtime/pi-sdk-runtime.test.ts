@@ -2147,13 +2147,20 @@ describe("PiSdkRuntime", () => {
 
     fakeSession.emit("event", { type: "turn_end", message: { role: "assistant", stopReason: "error", errorMessage: "network error", content: [] }, toolResults: [] });
     fakeSession.emit("event", { type: "agent_end", messages: [{ role: "assistant", stopReason: "error", errorMessage: "network error", content: [] }] });
-    fakeSession.emit("event", { type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 1, errorMessage: "network error" });
+    const retryStartedAt = Date.now();
+    fakeSession.emit("event", { type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 4_000, errorMessage: "network error" });
+    const retryEmittedAt = Date.now();
     await delay(5);
     fakeSession.emit("event", { type: "auto_retry_end", success: true, attempt: 1 });
     fakeSession.emit("event", { type: "turn_end", message: { role: "assistant", stopReason: "end_turn", content: [{ type: "text", text: "복구 완료" }] }, toolResults: [] });
 
     expect(statusEvents(events).some((event) => event.status === "failed")).toBe(false);
-    expect(statusEvents(events)).toContainEqual({ type: "status", status: "running", summary: "Retrying after transient Pi error (1/3)…", autoRetry: { attempt: 1, maxAttempts: 3, errorMessage: "network error" } });
+    expect(statusEvents(events)).toContainEqual({ type: "status", status: "running", summary: "Retrying after transient Pi error (1/3)…", autoRetry: { attempt: 1, maxAttempts: 3, errorMessage: "network error", retryAt: expect.any(String) } });
+    // The app counts down to when Pi sends the request again: the backoff from the moment it started.
+    const retrying = statusEvents(events).find((event) => "autoRetry" in event) as unknown as { autoRetry: { retryAt: string } };
+    const retryAt = Date.parse(retrying.autoRetry.retryAt);
+    expect(retryAt).toBeGreaterThanOrEqual(retryStartedAt + 4_000);
+    expect(retryAt).toBeLessThanOrEqual(retryEmittedAt + 4_000);
     expect(statusEvents(events)).toContainEqual({ type: "status", status: "completed", summary: "Completed", finalAnswer: "복구 완료", assistantRun: { model: "claude-fake" } });
   });
 

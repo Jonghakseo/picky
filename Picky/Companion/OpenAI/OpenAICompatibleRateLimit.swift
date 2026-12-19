@@ -22,7 +22,8 @@ struct OpenAICompatibleProviderIdentity: Equatable, Sendable {
 
     /// OpenAI for the default base URL; otherwise the server the user pointed at, named by its host.
     static func forOpenAIBaseURL(_ baseURL: URL) -> OpenAICompatibleProviderIdentity {
-        guard baseURL != OpenAIAudioConfiguration.defaultBaseURL else { return .openAI }
+        // Compare hosts: a Settings URL like `https://api.openai.com/` keeps its trailing slash.
+        guard baseURL.host?.lowercased() != OpenAIAudioConfiguration.defaultBaseURL.host else { return .openAI }
         if baseURL.host?.lowercased() == GroqTranscriptionDefaults.baseURL.host { return .groq }
         return OpenAICompatibleProviderIdentity(
             logName: "openai-compatible",
@@ -44,6 +45,10 @@ enum OpenAICompatibleRateLimitKind: String, Equatable, Sendable {
 }
 
 struct OpenAICompatibleRateLimit: Equatable, Sendable {
+    /// Longest wait kept from a response. A custom server can send `inf` or a huge number,
+    /// and converting that to `Int` for the message or the log would trap.
+    static let longestRetryAfter: TimeInterval = 7 * 24 * 3_600
+
     /// Seconds until the provider accepts the next request, when it said so.
     var retryAfter: TimeInterval?
     var kind: OpenAICompatibleRateLimitKind
@@ -67,7 +72,7 @@ struct OpenAICompatibleRateLimit: Equatable, Sendable {
         var retryAfter = response.value(forHTTPHeaderField: "retry-after").flatMap { retryAfterSeconds($0, now: now) }
             ?? retryAfterFromBody(body)
         if retryAfter == nil, kind == .requestsPerDay, provider == .groq,
-           let reset = headers["reset-requests"].flatMap(durationSeconds) {
+           let reset = headers["reset-requests"].flatMap({ durationSeconds($0) }) {
             retryAfter = reset
         }
         let summary = headers.isEmpty
@@ -75,13 +80,19 @@ struct OpenAICompatibleRateLimit: Equatable, Sendable {
             : PickyDiagnosticTextRedactor.redact(
                 headers.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
             )
-        return OpenAICompatibleRateLimit(retryAfter: retryAfter, kind: kind, headerSummary: summary)
+        return OpenAICompatibleRateLimit(retryAfter: bounded(retryAfter), kind: kind, headerSummary: summary)
+    }
+
+    /// Finite and at most `longestRetryAfter`; anything else is treated as unknown.
+    static func bounded(_ seconds: TimeInterval?) -> TimeInterval? {
+        guard let seconds, seconds.isFinite, seconds >= 0 else { return nil }
+        return min(seconds, longestRetryAfter)
     }
 
     /// `latencyLog` fields: `limit=rpd retryAfter=42s rateLimit=limit-requests=100,…`.
     var logFields: String {
         var fields = ["limit=\(kind.rawValue)"]
-        if let retryAfter { fields.append("retryAfter=\(Int(retryAfter.rounded(.up)))s") }
+        if let retryAfter = Self.bounded(retryAfter) { fields.append("retryAfter=\(Int(retryAfter.rounded(.up)))s") }
         if let headerSummary { fields.append("rateLimit=\(headerSummary)") }
         return fields.joined(separator: " ")
     }

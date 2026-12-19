@@ -12,6 +12,7 @@ import Foundation
 import Testing
 @testable import Picky
 
+@MainActor
 @Suite(.serialized)
 struct OpenAICompatibleRateLimitTests {
     private static let groqDailyLimitBody = """
@@ -127,6 +128,40 @@ struct OpenAICompatibleRateLimitTests {
         let failed = try #require(log.line("sttRequestFailed"))
         #expect(failed.contains("status=429 limit=unknown"))
         #expect(!failed.contains("retryAfter="))
+    }
+
+    /// A custom OpenAI-compatible server can send any retry value; converting it for the message or the log
+    /// must not crash the app.
+    @Test(arguments: [
+        ("inf", nil as TimeInterval?),
+        ("99999999999999999999", 7 * 24 * 3_600), // OpenAICompatibleRateLimit.longestRetryAfter
+    ])
+    func absurdRetryAfterValuesDoNotCrashDictation(header: String, expected: TimeInterval?) async throws {
+        RateLimitStubURLProtocol.respond(status: 429, headers: ["retry-after": header], body: "")
+        let log = LogLines()
+        let provider = OpenAITranscriptionProvider(
+            configuration: OpenAIAudioConfiguration(apiKey: "sk-test", baseURL: URL(string: "https://proxy.example.com")!),
+            urlSession: RateLimitStubURLProtocol.session(),
+            latencyLog: { log.append($0) }
+        )
+
+        let error = try #require(try await dictationError(provider) as? OpenAIAudioProviderError)
+
+        guard case .rateLimited(let name, let limit) = error else {
+            Issue.record("expected rateLimited, got \(error)")
+            return
+        }
+        #expect(name == "proxy.example.com")
+        #expect(limit.retryAfter == expected)
+        #expect(error.errorDescription?.contains("proxy.example.com") == true)
+        let failed = try #require(log.line("sttRequestFailed"))
+        #expect(failed.contains("provider=openai-compatible"))
+        #expect(failed.contains("status=429"))
+    }
+
+    @Test func openAIBaseURLWithATrailingSlashIsStillOpenAI() throws {
+        let url = try #require(OpenAIAudioConfiguration.parseBaseURLOverride("https://api.openai.com/"))
+        #expect(OpenAICompatibleProviderIdentity.forOpenAIBaseURL(url) == .openAI)
     }
 
     @Test func longWaitsAreGivenInHours() {

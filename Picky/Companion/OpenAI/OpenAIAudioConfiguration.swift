@@ -133,7 +133,7 @@ enum OpenAIAudioProviderError: LocalizedError {
 
     /// "Groq 음성 인식 사용 한도에 도달해 입력하지 못했어요. 약 N분 뒤 …". The wait is left out when the provider did not say.
     static func rateLimitedMessage(provider: String, retryAfter: TimeInterval?) -> String {
-        guard let retryAfter, retryAfter > 0 else {
+        guard let retryAfter = OpenAICompatibleRateLimit.bounded(retryAfter), retryAfter > 0 else {
             return L10n.t("dictation.rateLimited", provider)
         }
         let minutes = max(1, Int((retryAfter / 60).rounded(.up)))

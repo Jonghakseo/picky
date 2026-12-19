@@ -113,6 +113,7 @@
       "usedIn": [
         "agentd/src/features/chrome/engine.ts",
         "agentd/src/features/chrome/engine-client.ts",
+        "agentd/src/features/chrome/engine-patch.integration.test.ts",
         "agentd/src/host/vault-browser.ts",
         "agentd/src/cli/chrome-cli.ts",
         "agentd/src/cli/chrome-wait.ts",
@@ -129,7 +130,7 @@
         "New headings in McpResponse.js that can follow the `## Pages` section, such as `## Console errors during this call` (1.14.0): chrome-cli.ts ends a tab section only at the headings in ENGINE_HEADING, so one missing there is read as tab lines and dropped.",
         "The daemon's socket protocol (`daemon/client.js`: one NUL-ended JSON message, `invoke_tool`, `{success, result}`), the socket path rule and the socket check in `daemon/utils.js` (`getSocketPath`, `assertSecureSocketPath`), the folder of the compiled sources (`out/Default/gen/src` since 1.13.0, named once in engine.ts), and the `list_pages` answer (`structuredContent.pages[].id/url`, the `## Pages` text lines): the Vault talks to the daemon directly (engine-client.ts, pinned to this version by its test) to type logins without a value on a command line.",
         "The argument names of `fill`, `click`, `press_key`, and `take_screenshot` (`pageId`, `uid`, `value`, `key`, `filePath`), which vault-browser.ts sends.",
-        "McpPage.#doInit and Puppeteer's Runtime.enable: patches/chrome-devtools-mcp@1.16.0.patch opens a CDP session of its own on each page before Puppeteer attaches and makes the page's console.table print through console.log, so anti-debugging scripts that time console.table against console.log (Eversafe on carrotins.com, devtools-detector) do not read the connection as open DevTools and loop alerts. Redo the hunk on every bump; an upstream option to skip Runtime.enable or to add init scripts to every page would let us drop it.",
+        "McpPage.#doInit and Puppeteer's Runtime.enable: patches/chrome-devtools-mcp@1.16.0.patch opens a CDP session of its own on each page before Puppeteer attaches and makes the page's console.table print through console.log, so anti-debugging scripts that time console.table against console.log (Eversafe on carrotins.com, devtools-detector) do not read the connection as open DevTools and loop alerts. McpPage.dispose() puts the page's own console.table back (kept on the shim under Symbol.for('picky.console.table.original')) before the session detaches, and McpContext.#selectPage turns focus emulation off on the page selected before; agentd/src/features/chrome/engine-patch.integration.test.ts checks both in a headless Chrome. Redo the hunks on every bump; an upstream option to skip Runtime.enable or to add init scripts to every page would let us drop it.",
         "How `list_pages` cuts a long tab title (`truncateTitle` in McpResponse.js: over 50 UTF-16 units, whole graphemes up to 47, then `...`): chrome-cli.ts reads that back to tell the app a title is only its beginning, so a different limit, ellipsis, or an uncut title changes how the operated tab's window is found."
       ],
       "security": {

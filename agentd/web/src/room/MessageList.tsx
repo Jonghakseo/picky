@@ -280,6 +280,24 @@ function SessionRows({
       />,
     );
   }
+  // What a stop held (HeldInputCoordinator): nothing sends them until the user picks one. The queue commands address them by id,
+  // so sending, editing, and deleting work as for a queued follow-up; a send keeps the message's screen images.
+  for (const held of session.heldInputs ?? []) {
+    const images = held.attachedImagesCount ?? 0;
+    const note = images > 0
+      ? `${t("hud.scheduled.group.held")} · ${images === 1 ? t("hud.scheduled.row.images.one", images) : t("hud.scheduled.row.images.other", images)}`
+      : t("hud.scheduled.group.held");
+    rows.push(
+      <ScheduledRow
+        key={`held-${held.id}`}
+        text={held.text}
+        when={note}
+        onEdit={() => onEdit({ kind: "queue", itemId: held.id, text: held.text })}
+        onCancel={() => void send({ type: "session.queue.remove", sessionId, itemId: held.id })}
+        onSendNow={() => void send({ type: "session.queue.sendNow", sessionId, itemId: held.id })}
+      />,
+    );
+  }
   for (const item of session.queuedFollowUps ?? []) {
     const text = queueItemText(item);
     const itemId = item.id;

@@ -34,6 +34,12 @@ describe("the row being edited", () => {
     expect(editedRowExists({ kind: "scheduled", scheduledId: "d2" }, { ...session, scheduledMessages: [] })).toBe(false);
   });
 
+  // A stop moves queued messages into the held list; editing one there must not end as "already sent".
+  it("exists while a stop holds it", () => {
+    const held = { ...session, queuedFollowUps: [], heldInputs: [{ id: "h1", kind: "steering", text: "this screen", enqueuedAt: "2026-11-09T09:00:00.000Z", heldAt: "2026-11-09T09:00:01.000Z" }] } as unknown as Parameters<typeof editedRowExists>[1];
+    expect(editedRowExists({ kind: "queue", itemId: "h1" }, held)).toBe(true);
+  });
+
   it("is assumed to exist before the first snapshot arrives", () => {
     expect(editedRowExists({ kind: "queue", itemId: "q1" }, undefined)).toBe(true);
   });

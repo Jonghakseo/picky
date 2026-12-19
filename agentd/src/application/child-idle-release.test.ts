@@ -130,7 +130,6 @@ describe("when the idle clock asks the Host", () => {
     ["queued follow-up input", (facts: ReturnType<typeof world>["facts"]) => { facts.session = idleSession({ queuedFollowUps: ["later"] as never }); }],
     ["queued steering input", (facts: ReturnType<typeof world>["facts"]) => { facts.session = idleSession({ queuedSteers: ["now"] as never }); }],
     ["a scheduled message", (facts: ReturnType<typeof world>["facts"]) => { facts.session = idleSession({ scheduledMessages: [{ id: "m1", text: "ping", fireAt: "2026-10-23T12:00:00.000Z" }] as never }); }],
-    ["a message a stop held with its screen images", (facts: ReturnType<typeof world>["facts"]) => { facts.session = idleSession({ heldInputs: [{ id: "h1", kind: "steering", text: "this screen", enqueuedAt: "2026-10-23T00:00:00.000Z", heldAt: "2026-10-23T00:00:01.000Z", attachedImagesCount: 1 }] }); }],
     ["a terminal tail", (facts: ReturnType<typeof world>["facts"]) => { facts.terminalTail = true; }],
     ["input in flight", (facts: ReturnType<typeof world>["facts"]) => { facts.inputInFlight = true; }],
     ["a reload in flight", (facts: ReturnType<typeof world>["facts"]) => { facts.reload = true; }],

@@ -55,15 +55,13 @@ export function idleReleaseBlocker(facts: IdleReleaseFacts): string | undefined 
   return undefined;
 }
 
-/** What the session's own record says keeps it up: archived, working, waiting on a question, or holding queued, scheduled, or held input. */
+/** What the session's own record says keeps it up: archived, working, waiting on a question, or holding queued or scheduled input. */
 function storedStateBlocker(session: PickyAgentSession): string | undefined {
   if (session.archived === true) return "archived";
   if (session.status === "running" || session.status === "queued") return `status ${session.status}`;
   if (session.pendingExtensionUiRequest) return "a question waits for an answer";
   if (session.queuedSteers?.length || session.queuedFollowUps?.length) return "queued input";
   if (session.scheduledMessages?.length) return "scheduled messages pending";
-  // A held input keeps its sender's full context only in this process (`HeldInputCoordinator`).
-  if (session.heldInputs?.length) return "held input waits for the user";
   return undefined;
 }
 

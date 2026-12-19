@@ -51,6 +51,15 @@ struct PickyDeviceControlLiveTests {
     /// Bundle id of the holder app (tools/ax-control-poc/holder-app.swift) for the front-app restore check.
     private static let holderBundleID = environment["PICKY_LIVE_HOLDER"]
 
+    /// What macOS says about the user, fixed for a test: someone just used the Mac, or nobody has for ten minutes. A VM
+    /// reached over SSH has had no hardware input since it booted, so its own reading depends on how long it has been up.
+    private static func presence(away: Bool) -> PickyDeviceControlExecutorTests.FakePresence {
+        let presence = PickyDeviceControlExecutorTests.FakePresence()
+        presence.now = { ProcessInfo.processInfo.systemUptime }
+        presence.lastHardwareEventAt = ProcessInfo.processInfo.systemUptime - (away ? 600 : 1)
+        return presence
+    }
+
     private func request(_ steps: [PickyDeviceControlStep]) -> PickyDeviceControlRequest {
         PickyDeviceControlRequest(
             version: 1, caller: .init(surface: .cli, origin: .desktop, sessionId: "live-smoke", label: "Live smoke"),
@@ -115,7 +124,7 @@ struct PickyDeviceControlLiveTests {
         let presenter = PickyDeviceControlExecutorTests.FakePresenter()
         let executor = PickyDeviceControlExecutor(
             engine: engine, approver: approver, presenter: presenter, intervention: PickyDeviceControlExecutorTests.FakeIntervention(),
-            isAccessibilityTrusted: { true }, isEngineAvailable: { true }
+            isAccessibilityTrusted: { true }, isEngineAvailable: { true }, presence: Self.presence(away: false)
         )
         var report: [String: Any] = [:]
         let frontBefore = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -140,7 +149,7 @@ struct PickyDeviceControlLiveTests {
         }
         // The popup goes last: since Cua 0.74 (trycua/cua#9263) a popup in a background app is chosen without opening its
         // menu, and where that does not take (on 0.77.0, after the checkbox press and the typed name) the engine refuses
-        // rather than raise the window over the user's, which ends the run (design 8.7).
+        // rather than raise the window over the user's, which ends the run while the user uses the Mac (design 8.7, 8.5.6).
         let acting = await executor.run(request([
             .init(op: .set, target: native(.checkbox, "Agree"), checked: true),
             .init(op: .set, target: native(.textbox, "Name"), value: "홍길동"),
@@ -177,7 +186,8 @@ struct PickyDeviceControlLiveTests {
         let fixture = "day.picky.devctl.fixture"
         let executor = PickyDeviceControlExecutor(
             engine: engine, approver: PickyDeviceControlExecutorTests.FakeApprover(), presenter: PickyDeviceControlExecutorTests.FakePresenter(),
-            intervention: PickyDeviceControlExecutorTests.FakeIntervention(), isAccessibilityTrusted: { true }, isEngineAvailable: { true }
+            intervention: PickyDeviceControlExecutorTests.FakeIntervention(), isAccessibilityTrusted: { true }, isEngineAvailable: { true },
+            presence: Self.presence(away: false)
         )
         func count() -> Int? {
             guard let path = Self.environment["PICKY_LIVE_FIXTURE_LOG"], let log = try? String(contentsOfFile: path, encoding: .utf8),
@@ -219,6 +229,50 @@ struct PickyDeviceControlLiveTests {
     }
 
     private func frontBundleID() -> String { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?" }
+
+    /// The same inputs while the user is away (design 8.5.6): the popup the engine will not choose from behind the user's
+    /// window is chosen with the fixture brought forward, and the user's front app (the holder) is back when the run ends.
+    /// Takes the keyboard focus for a moment: VM only. Run after the background test, with the holder in front.
+    @Test(.enabled(if: PickyDeviceControlLiveTests.socketPath != nil && PickyDeviceControlLiveTests.environment["PICKY_LIVE_AWAY"] == "1"))
+    func finishesThePopupInFrontWhileTheUserIsAwayThroughARealDaemon() async throws {
+        let engine = ExternalDaemonEngine(socketPath: try #require(Self.socketPath))
+        let fixture = "day.picky.devctl.fixture"
+        let executor = PickyDeviceControlExecutor(
+            engine: engine, approver: PickyDeviceControlExecutorTests.FakeApprover(), presenter: PickyDeviceControlExecutorTests.FakePresenter(),
+            intervention: PickyDeviceControlExecutorTests.FakeIntervention(), isAccessibilityTrusted: { true }, isEngineAvailable: { true },
+            presence: Self.presence(away: true)
+        )
+        let native = { (role: PickyDeviceControlRole, name: String) in
+            PickyDeviceControlTarget.selector(.init(app: fixture, window: "AXPOC Native", role: role, name: name))
+        }
+        let system = PickyDeviceControlSystemPresence()
+        var report: [String: Any] = [
+            "systemPresence": ["hardwareIdle": system.hardwareIdleSeconds(), "screenHidden": system.screenIsHidden(), "displayAwakeHolders": system.displayAwakeHolders()],
+        ]
+        let frontBefore = frontBundleID()
+        let current = await executor.run(request([.init(op: .read, target: native(.combobox, "Plan"))]))
+        let wanted = current.steps.first?.value == "Pro" ? "Free" : "Pro"
+        // The same kind of steps before the popup as in the background test, after which 0.77.0 refused it there.
+        let acting = await executor.run(request([
+            .init(op: .set, target: native(.checkbox, "Agree"), checked: false),
+            .init(op: .set, target: native(.textbox, "Name"), value: "김철수"),
+            .init(op: .click, target: native(.button, "Increment")),
+            .init(op: .set, target: native(.combobox, "Plan"), value: wanted),
+        ]))
+        try await Task.sleep(for: .milliseconds(600))
+        report["input"] = try acting.jsonValue().foundationObject
+        report["wanted"] = wanted
+        report["frontBefore"] = frontBefore
+        report["frontAfter"] = frontBundleID()
+        if let logPath = Self.environment["PICKY_LIVE_FIXTURE_LOG"], let log = try? String(contentsOfFile: logPath, encoding: .utf8) {
+            report["fixtureFinalState"] = log.split(separator: "\n").last { $0.hasPrefix("native ") }.map(String.init) ?? ""
+        }
+        try writeReport(report, suffix: "-away")
+        #expect(acting.status == .completed && acting.steps.count == 4)
+        #expect(acting.steps.last?.effect == .confirmed)
+        if let state = report["fixtureFinalState"] as? String { #expect(state.contains("plan=\(wanted)") && state.contains("name=김철수")) }
+        #expect(report["frontAfter"] as? String == frontBefore)
+    }
 
     /// Brings a running app forward and waits until it is. Only the live fixture and holder are ever passed.
     private func bringForward(_ bundleID: String) async throws {

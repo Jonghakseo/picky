@@ -70,6 +70,13 @@ struct PickyDeviceControlExecutorTests {
         var alertLayer = 8
         /// The latest snapshot of each window: a read replaces only that window's tokens, as in Cua.
         private var latestSnapshot: [Int: String] = [:]
+        /// Inputs are refused the way Cua 0.77 refuses a popup behind the user's window, unless `isInFront()` holds;
+        /// with `refusesEvenInFront`, keys land only as real keys (`delivery_mode: "foreground"`).
+        var refusesBehind = false
+        var refusesEvenInFront = false
+        var isInFront: () -> Bool = { false }
+        /// `bring_to_front`'s pid, as the engine would activate that app.
+        var onBringToFront: ((Int) -> Void)?
 
         func count(_ tool: String) -> Int { calls.filter { $0.tool == tool }.count }
 
@@ -80,7 +87,16 @@ struct PickyDeviceControlExecutorTests {
             if tool == holdTool { await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in held = continuation } }
             if tool == "start_session", let gate { await gate() }
             if transportFailureOnTool == tool { throw PickyCuaDriverError.connectionFailed("gone") }
+            if refusesBehind, ["set_value", "type_text", "press_key", "hotkey", "click"].contains(tool),
+               !isInFront() || (refusesEvenInFront && arguments["delivery_mode"] != .string("foreground")) {
+                return PickyCuaToolResult(isError: true, text: "background_unavailable", structured: [
+                    "code": .string("background_unavailable"), "effect": .string("refused"), "reason": .string("popup_menu_would_raise_window"),
+                ])
+            }
             switch tool {
+            case "bring_to_front":
+                onBringToFront?(arguments["pid"]?.intValue ?? 0)
+                return ok(["status": .string("ok")])
             case "start_session", "end_session":
                 return ok([:])
             case "list_apps":
@@ -438,6 +454,18 @@ struct PickyDeviceControlExecutorTests {
         var seconds: TimeInterval = 1000
     }
 
+    /// What macOS says about the user. By default they just used the Mac.
+    final class FakePresence: PickyDeviceControlPresenceSource {
+        var now: () -> TimeInterval = { 0 }
+        /// When the HID system last saw an event, on the executor's clock; nil reads as just now.
+        var lastHardwareEventAt: TimeInterval?
+        var hidden = false
+        var holders: [String] = []
+        func hardwareIdleSeconds() -> TimeInterval { lastHardwareEventAt.map { max(0, now() - $0) } ?? 0 }
+        func screenIsHidden() -> Bool { hidden }
+        func displayAwakeHolders() -> [String] { holders }
+    }
+
     @MainActor struct Harness {
         let world = FakeCuaWorld()
         let approver = FakeApprover()
@@ -446,6 +474,7 @@ struct PickyDeviceControlExecutorTests {
         let consentWatcher = FakeConsentWatcher()
         let front = FakeFront()
         let clock = FakeClock()
+        let presence = FakePresence()
         /// What macOS reports as running, by bundle id.
         let running = RunningBox()
         var trusted = true
@@ -465,6 +494,7 @@ struct PickyDeviceControlExecutorTests {
         ) -> PickyDeviceControlExecutor {
             let clock = self.clock
             let front = self.front
+            presence.now = { clock.seconds }
             return PickyDeviceControlExecutor(
                 engine: world, approver: approver, presenter: presenter, intervention: intervention,
                 consentWatcher: consentWatcher,
@@ -481,7 +511,8 @@ struct PickyDeviceControlExecutorTests {
                 runningAppName: { [running] bundleID in running.names[bundleID] },
                 activateApplication: { front.activate($0) },
                 sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 },
-                chooseInOpenPanel: chooseInOpenPanel
+                chooseInOpenPanel: chooseInOpenPanel,
+                presence: presence
             )
         }
     }

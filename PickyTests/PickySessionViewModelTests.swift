@@ -1228,6 +1228,58 @@ struct PickySessionViewModelTests {
         #expect(viewModel.rewindUndo.notice(for: "rewind-session") == nil)
     }
 
+    /// Voice, the CLI, the phone, and Telegram send without going through the card's input box: the row must still go
+    /// once their message reaches the conversation, because the daemon refuses the undo from then on.
+    @MainActor @Test func aMessageSentFromAnywhereElseEndsTheChanceToUndoTheRewind() {
+        let viewModel = PickySessionListViewModel(client: FakePickyAgentClient(), notificationCenter: PickyNoopNotificationCenter(), composerDraftStore: FakeComposerDraftStore())
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "rewind-session", status: "completed"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageOfKindAppended(sessionId: "rewind-session", messageId: "u1", text: "첫 질문", seq: 1))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageAppended(sessionId: "rewind-session", messageId: "a1", text: "첫 답", seq: 2))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageOfKindAppended(sessionId: "rewind-session", messageId: "u2", text: "둘째 질문", seq: 3))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageRemoved(sessionId: "rewind-session", messageId: "u2", seq: 4))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewound(
+            sessionId: "rewind-session", editorText: nil, removedIds: ["u2"], removedMessageCount: 1, undoAvailable: true
+        ))))
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") != nil)
+
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageOfKindAppended(sessionId: "rewind-session", messageId: "u3", text: "음성으로 보낸 요청", seq: 5))))
+
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") == nil)
+    }
+
+    /// Until something new reaches the conversation the row stays, even when the removal (or the stopped turn's
+    /// thinking leaving) reaches the card only after `sessionRewound`, and an undo whose restored messages arrive
+    /// before its confirmation still takes its text back.
+    @MainActor @Test func theRowStaysUntilTheConversationMovesOnAndUndoStillWorks() async throws {
+        let client = FakePickyAgentClient()
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter(), composerDraftStore: FakeComposerDraftStore())
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "rewind-session", status: "completed"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageOfKindAppended(sessionId: "rewind-session", messageId: "u1", text: "첫 질문", seq: 1))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageAppended(sessionId: "rewind-session", messageId: "a1", text: "첫 답", seq: 2))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageOfKindAppended(sessionId: "rewind-session", messageId: "u2", text: "고칠 질문", seq: 3))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageAppended(sessionId: "rewind-session", messageId: "a2", text: "둘째 답", seq: 4))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageOfKindAppended(
+            sessionId: "rewind-session", messageId: "t1", text: "생각 중", seq: 5, kind: "agent_thinking"
+        ))))
+
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewound(
+            sessionId: "rewind-session", editorText: "고칠 질문", removedIds: ["u2", "a2"], removedMessageCount: 1, undoAvailable: true
+        ))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageRemoved(sessionId: "rewind-session", messageId: "t1", seq: 6))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageRemoved(sessionId: "rewind-session", messageId: "u2", seq: 7))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageRemoved(sessionId: "rewind-session", messageId: "a2", seq: 8))))
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") == PickyRewindUndoNotice(removedMessageCount: 1, insertedEditorText: "고칠 질문"))
+
+        await viewModel.undoRewind(sessionID: "rewind-session")
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageOfKindAppended(sessionId: "rewind-session", messageId: "u2", text: "고칠 질문", seq: 9))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageAppended(sessionId: "rewind-session", messageId: "a2", text: "둘째 답", seq: 10))))
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") != nil)
+
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewindUndone(sessionId: "rewind-session", restoredIds: ["u2", "a2"]))))
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") == nil)
+        #expect(viewModel.persistedComposerDraft(for: "rewind-session") == "")
+    }
+
     @MainActor @Test func aRewindWithoutAnUndoLeavesNoNotice() {
         let viewModel = PickySessionListViewModel(client: FakePickyAgentClient(), notificationCenter: PickyNoopNotificationCenter(), composerDraftStore: FakeComposerDraftStore())
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "rewind-session", status: "completed"))))
@@ -6451,6 +6503,20 @@ private final class EventJSON {
             id: "event-message-append-\(seq)",
             sessionID: sessionId,
             mutations: ["{\"type\":\"messageAppend\",\"message\":\(agentMessageJSON(messageId: messageId, text: text))}"],
+            seq: seq,
+            timestamp: "2026-05-01T00:00:04.000Z"
+        )
+    }
+
+    func sessionMessageOfKindAppended(sessionId: String, messageId: String, text: String, seq: Int, kind: String = "user_text") -> String {
+        let message = """
+        {"id":\(encode(messageId)),"kind":\(encode(kind)),"createdAt":"2026-05-01T00:00:04.000Z",\
+        "originatedBy":"user","text":\(encode(text))}
+        """
+        return builder.transactionEventJSON(
+            id: "event-user-message-append-\(seq)",
+            sessionID: sessionId,
+            mutations: ["{\"type\":\"messageAppend\",\"message\":\(message)}"],
             seq: seq,
             timestamp: "2026-05-01T00:00:04.000Z"
         )

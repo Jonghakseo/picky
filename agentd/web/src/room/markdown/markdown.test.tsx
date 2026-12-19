@@ -3,7 +3,7 @@ import type { ComponentChildren, VNode } from "preact";
 
 import { writeClipboard } from "../copy";
 import { CodeBlock, CodeBlockView } from "./CodeBlock";
-import { Markdown, isMermaidFence } from "./Markdown";
+import { isMermaidFence, renderMarkdown } from "./markdown-render";
 import { MermaidBlock, MermaidFallback } from "./MermaidBlock";
 import { MermaidDiagram } from "./mermaid-diagram";
 import { layoutMermaid } from "./mermaid-layout";
@@ -26,7 +26,7 @@ function walk(node: ComponentChildren, out: { types: unknown[]; text: string[] }
 
 function render(text: string): { types: unknown[]; text: string[] } {
   const out = { types: [] as unknown[], text: [] as string[] };
-  walk(Markdown({ text }), out);
+  walk(renderMarkdown({ text }), out);
   return out;
 }
 
@@ -78,7 +78,7 @@ describe("code blocks", () => {
       if (vnode.type === CodeBlock) found.push({ text: vnode.props.text ?? "", lang: vnode.props.lang });
       visit(vnode.props?.children);
     };
-    visit(Markdown({ text }));
+    visit(renderMarkdown({ text }));
     return found;
   }
 

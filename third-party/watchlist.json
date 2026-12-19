@@ -351,7 +351,7 @@
       ],
       "usedFor": "The paired phone PWA: UI framework, transcript markdown rendering, pairing QR scan.",
       "usedIn": [
-        "agentd/web/src/room/markdown/Markdown.tsx",
+        "agentd/web/src/room/markdown/markdown-render.tsx",
         "agentd/web/src/app/qr-scanner.ts",
         "agentd/web/src/"
       ],
@@ -366,7 +366,7 @@
       "detectedBy": [
         "renovate"
       ],
-      "notes": "Bundled from agentd devDependencies by the web build; they ship inside the app's PWA assets. The Pi SDK (pi-tui, pi-coding-agent) pins its own marked exactly, so the agentd runtime tree can carry a second, older marked; this entry tracks the copy the phone renders with. marked sits in the PWA first load, so a bump that grows it can trip FIRST_LOAD_GZIP_BUDGET_BYTES in agentd/web/build.mjs."
+      "notes": "Bundled from agentd devDependencies by the web build; they ship inside the app's PWA assets. The Pi SDK (pi-tui, pi-coding-agent) pins its own marked exactly, so the agentd runtime tree can carry a second, older marked; this entry tracks the copy the phone renders with. marked loads in its own chunk the first time a room or a file preview needs it (agentd/web/src/room/markdown/Markdown.tsx), so a bump that grows it changes that chunk and leaves FIRST_LOAD_GZIP_BUDGET_BYTES in agentd/web/build.mjs alone."
     },
     {
       "id": "lovely-mermaid",

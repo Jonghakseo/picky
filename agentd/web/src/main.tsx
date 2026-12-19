@@ -25,7 +25,9 @@ import { OfflineCopy } from "./app/offline-copy";
 import { currentPlatform, viewportContent } from "./app/platform";
 import { rememberedRemoteLock, watchRemoteLock } from "./app/remote-lock";
 import { dismissSplashWhen, showSplashStatus } from "./app/splash";
+import { parseLocation } from "./app/router";
 import { AppStore } from "./app/store";
+import { loadMarkdownRenderer } from "./room/markdown/Markdown";
 import { addressWithoutFresh } from "./sw-navigate";
 import { App } from "./screens/App";
 // After App: esbuild orders CSS by import, and the phone layer must come after the room styles it adjusts.
@@ -62,6 +64,11 @@ document.documentElement.lang = locale;
 showSplashStatus();
 
 let platform = currentPlatform();
+
+// The markdown renderer is a chunk of its own (room/markdown/Markdown.tsx): a launch into a conversation or a file
+// preview asks for it before anything else runs, alongside the saved copy and the gateway's answer.
+const firstRoute = parseLocation(location.pathname, location.search, location.hash).route.name;
+if (firstRoute === "room" || firstRoute === "preview") void loadMarkdownRenderer();
 
 // Before the first tap: iOS must not zoom into the composer when it takes focus (platform.ts `viewportContent`).
 const viewportMeta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
@@ -323,7 +330,22 @@ function mount(store: AppStore): void {
   });
   const root = document.getElementById("app");
   if (!root) return;
+  preloadMarkdown(store);
   render(<App store={store} platform={platform} buildId={runningBuild ?? "dev"} demo={demo} />, root);
+}
+
+/**
+ * Any first screen other than a conversation asks for the markdown renderer once it knows what to show (a launch into
+ * a conversation asked at the start, above), so the renderer does not compete with the first screen's own requests and
+ * a room opened later finds it there.
+ */
+function preloadMarkdown(store: AppStore): void {
+  let asked = false;
+  effect(() => {
+    if (asked || store.pairing.value === "unknown") return;
+    asked = true;
+    setTimeout(() => void loadMarkdownRenderer(), 0);
+  });
 }
 
 void boot();

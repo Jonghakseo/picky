@@ -977,8 +977,8 @@ export class SessionSupervisor extends EventEmitter {
   private async routeTerminalFollowUp(sessionId: string, text: string, context?: PickyContextPacket, visualDslEnabled = false): Promise<PickyAgentSession | undefined> {
     // A follow-up that arrives while the user's stop settles is taken after it, as if sent just after: sent on, Pi would
     // run it as a new turn whose reply the cancelled card drops. A stop that delivers a message (`input`) keeps follow-ups queued.
-    const pendingAbort = this.pendingAbortOperations.get(sessionId);
-    if (pendingAbort && (context?.source === "voice-follow-up" || !this.inputAbortOperations.has(pendingAbort))) {
+    const pendingAbort = context?.source === "voice-follow-up" ? this.pendingAbortOperations.get(sessionId) : this.userAbortInFlight(sessionId);
+    if (pendingAbort) {
       logAgentd("follow-up waiting for abort", { sessionId, textChars: text.length, voice: context?.source === "voice-follow-up" ? 1 : 0 });
       await pendingAbort.catch(() => undefined);
     }
@@ -989,6 +989,11 @@ export class SessionSupervisor extends EventEmitter {
     }
     if (["failed", "cancelled"].includes(session.status) && session.asyncControl?.admissionState !== "open") throw new Error(`Cannot follow up ${session.status} session`);
     return undefined;
+  }
+
+  private userAbortInFlight(sessionId: string): Promise<PickyAgentSession> | undefined { // the user's stop still settling; one that delivers a message (`input`) does not count
+    const pending = this.pendingAbortOperations.get(sessionId);
+    return pending && !this.inputAbortOperations.has(pending) ? pending : undefined;
   }
 
   async followUp(sessionId: string, text: string, context?: PickyContextPacket, visualDslEnabled = false): Promise<PickyAgentSession> {
@@ -1052,6 +1057,15 @@ export class SessionSupervisor extends EventEmitter {
     try {
       const commandReceiptId = await this.recordNonSkillSlashCommandReceipt(sessionId, text);
       await this.patch(sessionId, { status: "running", lastSummary: queueSubmissionSummary(handle.isCompacting, "Follow-up queued"), finalAnswer: undefined, thinkingPreview: undefined });
+      // A stop pressed after `routeTerminalFollowUp` looked: refuse it the same way. From here to `handle.followUp` nothing awaits.
+      const lateStop = this.userAbortInFlight(sessionId);
+      if (lateStop) {
+        await lateStop.catch(() => undefined);
+        const reason = "the session was stopped before the follow-up was delivered";
+        await this.messageBuilder.markCommandReceiptFailed(sessionId, commandReceiptId, reason);
+        await this.appendLog(sessionId, `follow-up rejected: ${reason}`);
+        throw new Error("Cannot follow up cancelled session");
+      }
       const delivery = this.pushPendingQueueDelivery(sessionId, text, "user", {
         kind: "followUp",
         queueText: prompt.text,

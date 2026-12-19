@@ -6,6 +6,7 @@ import type {
   PickyQueueItem,
   PickyQueueMode,
   PickyScheduledMessage,
+  PickyHeldInput,
   PickySessionMessage,
   PickySessionProjectionMutation,
   PickySubagentRun,
@@ -66,6 +67,7 @@ export interface SessionProjectionQueue {
   readonly steers: readonly PickyQueueItem[];
   readonly followUps: readonly PickyQueueItem[];
   readonly scheduled: readonly PickyScheduledMessage[];
+  readonly held: readonly PickyHeldInput[];
 }
 
 /**
@@ -270,6 +272,7 @@ function snapshotQueueSection(
     steers: projection.queuedSteers ?? [],
     followUps: projection.queuedFollowUps ?? [],
     scheduled: omitted.has("scheduledMessages") ? [] : projection.scheduledMessages ?? [],
+    held: omitted.has("heldInputs") ? [] : projection.heldInputs ?? [],
   });
 }
 
@@ -358,6 +361,7 @@ export function materializeSessionProjection(state: SessionProjectionState): Pic
     queuedSteers: [...(queue?.steers ?? [])],
     queuedFollowUps: [...(queue?.followUps ?? [])],
     scheduledMessages: [...(queue?.scheduled ?? [])],
+    heldInputs: [...(queue?.held ?? [])],
     steeringMode: state.queueModes.steeringMode,
     followUpMode: state.queueModes.followUpMode,
     activitySummary: sectionValue(state.sections.activity) ?? zeroActivity,
@@ -440,6 +444,7 @@ const mutationAppliers: {
         steers: mutation.queuedSteers,
         followUps: mutation.queuedFollowUps,
         scheduled: mutation.scheduledMessages ?? [],
+        held: mutation.heldInputs ?? [],
       }),
     }),
     queueModes: { steeringMode: mutation.steeringMode, followUpMode: mutation.followUpMode },

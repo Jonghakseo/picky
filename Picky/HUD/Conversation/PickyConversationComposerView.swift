@@ -163,6 +163,7 @@ struct PickyConversationComposerView: View {
             steers: session.queuedSteers,
             followUps: session.queuedFollowUps,
             scheduled: session.scheduledMessages,
+            held: session.heldInputs,
             steeringMode: session.steeringMode,
             followUpMode: session.followUpMode
         )

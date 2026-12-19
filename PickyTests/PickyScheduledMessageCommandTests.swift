@@ -172,8 +172,8 @@ struct PickyScheduledMessageCommandTests {
         let decodedWith = try decoder.decode(PickySessionProjectionMutation.self, from: Data(withScheduled.utf8))
         let decodedWithout = try decoder.decode(PickySessionProjectionMutation.self, from: Data(withoutScheduled.utf8))
 
-        guard case .queueSet(_, _, let scheduled, _, let followUpMode) = decodedWith,
-              case .queueSet(_, _, let missingScheduled, _, _) = decodedWithout else {
+        guard case .queueSet(_, _, let scheduled, _, _, let followUpMode) = decodedWith,
+              case .queueSet(_, _, let missingScheduled, _, _, _) = decodedWithout else {
             Issue.record("expected queueSet mutations")
             return
         }
@@ -323,6 +323,64 @@ struct PickyScheduledMessageCommandTests {
         #expect(model.composerVisibleError(isSurfaceVisible: true) != nil, "collapsed panel hides the error")
         model.togglePanel()
         #expect(model.composerVisibleError(isSurfaceVisible: true) == nil, "expanded panel prints it itself")
+    }
+
+    private func heldInput(_ id: String, images: Int?) -> PickyHeldInput {
+        PickyHeldInput(id: id, kind: .steering, text: "message \(id)", enqueuedAt: Date(), heldAt: Date(), attachedImagesCount: images)
+    }
+
+    /// A stop holds queued messages with their screen images; each row sends, edits, or deletes one of them by its id.
+    @Test func heldRowsSendEditAndDeleteThroughThePerItemQueueCommands() async throws {
+        let (viewModel, client) = makeViewModel()
+        let model = PickyComposerScheduledModel()
+        let presentation = PickyScheduledMessagesPresentation(
+            heldInputs: [heldInput("h-1", images: 1), heldInput("h-2", images: nil)],
+            followUps: [],
+            scheduledMessages: []
+        )
+        let rows = presentation.rows
+        #expect(rows.map(\.kind) == [.held, .held])
+        #expect(rows.map(\.meta) == [L10n.t("hud.scheduled.row.images", Int64(1)), nil])
+
+        model.handleRowAction(rows[0], action: .sendNow, commands: viewModel, sessionID: "s1", currentDraft: "", applyDraft: { _ in })
+        try await waitUntil { client.sentCommands.count == 1 }
+        model.confirmDelete(rows[1], commands: viewModel, sessionID: "s1", applyDraft: { _ in })
+        try await waitUntil { client.sentCommands.count == 2 }
+        model.handleRowAction(rows[0], action: .edit, commands: viewModel, sessionID: "s1", currentDraft: "", applyDraft: { _ in })
+        model.submitEdit(text: "look at the red button", commands: viewModel, sessionID: "s1", applyDraft: { _ in })
+        try await waitUntil { client.sentCommands.count == 3 }
+
+        #expect(client.sentCommands.map(\.type) == [.sendQueuedFollowUpNow, .removeQueuedInput, .editQueuedFollowUp])
+        #expect(client.sentCommands.map(\.itemId) == ["h-1", "h-2", "h-1"])
+        #expect(client.sentCommands.last?.text == "look at the red button")
+    }
+
+    @Test func heldMessageWhoseImagesAreGoneSaysSoInsteadOfSendingItsWords() async throws {
+        let (viewModel, client) = makeViewModel()
+        client.sendAwaitingErrorResult = PickyErrorEvent(code: "heldInputImagesMissing", message: "gone", commandId: nil)
+        let model = PickyComposerScheduledModel()
+        let row = PickyScheduledMessagesPresentation(heldInputs: [heldInput("h-1", images: 1)], followUps: [], scheduledMessages: []).rows[0]
+
+        model.handleRowAction(row, action: .sendNow, commands: viewModel, sessionID: "s1", currentDraft: "", applyDraft: { _ in })
+        try await waitUntil { model.actionError != nil }
+
+        #expect(model.actionError == L10n.t("hud.scheduled.held.imagesMissing"))
+        #expect(model.actionErrorRowID == "h-1")
+    }
+
+    /// Held messages wait for the user, so a stop that adds some opens the list once.
+    @Test func newlyHeldMessagesOpenTheScheduledList() {
+        let model = PickyComposerScheduledModel()
+        let none = PickyScheduledMessagesPresentation(followUps: [], scheduledMessages: [])
+        let held = PickyScheduledMessagesPresentation(heldInputs: [heldInput("h-1", images: 1)], followUps: [], scheduledMessages: [])
+
+        model.reconcile(with: none)
+        model.reconcile(with: held)
+        #expect(model.isPanelExpanded)
+
+        model.togglePanel()
+        model.reconcile(with: held)
+        #expect(!model.isPanelExpanded)
     }
 
     @Test func submittingWhileEditingSavesTheScheduledMessageInsteadOfSending() {

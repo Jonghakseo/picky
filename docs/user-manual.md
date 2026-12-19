@@ -849,13 +849,13 @@ Keyboard behavior inside the composer:
 | Return | Submit default action. |
 | Shift + Return | Insert newline. |
 | Option + Return | Submit follow-up when available. |
-| Escape | Cancel dictation; dismiss autocomplete; cancel editing a scheduled message; if this Pickle is the input target, clear the target; otherwise stop an active session and keep the draft; steers and follow-ups still queued are added to it as text. Esc in the composer never closes the card. |
+| Escape | Cancel dictation; dismiss autocomplete; cancel editing a scheduled message; if this Pickle is the input target, clear the target; otherwise stop an active session and keep the draft; steers and follow-ups still queued are added to it as text. If any queued message carries screen images, they all stay on hold in the scheduled list instead (see below). Esc in the composer never closes the card. |
 | Tab | Accept selected autocomplete. |
 | Shift + Tab | Cycle thinking level. |
 | Control + P | Cycle model forward. |
 | Control + Shift + P | Cycle model backward. |
 | Up / Down | Navigate autocomplete when it is open. Otherwise, Up on an empty draft recalls your earlier messages one at a time and Down walks forward, back to an empty draft. In a multi-line message the arrows move the cursor until it reaches the first or last line. Editing a recalled message stops browsing. |
-| Option + Up | Pull queued messages back into the composer and clear the queue. Refused while a queued message carries screen images, which cannot be put back. |
+| Option + Up | Pull queued messages back into the composer and clear the queue. Refused while a queued message carries screen images, which the composer cannot hold. |
 | Cmd + D | Start or stop dictation into the composer. |
 
 #### Queued steers and scheduled messages
@@ -863,6 +863,10 @@ Keyboard behavior inside the composer:
 A steer sent while the Pickle is busy appears in the thread right away as your message, dimmed until the Pickle takes it. Under it, **Edit** pulls it back into the composer and **Cancel send** removes it after a confirmation. A steer that carries screen images offers only **Cancel send**.
 
 Follow-ups and timed messages wait outside the thread, in a one-line **scheduled** bar above the composer that shows the count and the next delivery. Click it to open the list grouped by when each message goes out. Each row offers **Send now**, **Edit** (the text moves into the composer; Return saves), and **Delete** with an inline confirmation. Cron runs scheduled for this Pickle appear in the same list in time order, with their repeat rule; they are read-only here, and hovering one offers **View in Calendar**.
+
+#### Stopping with queued messages
+
+Every way to stop a Pickle (the composer's stop button or Esc, the HUD, the card header, and the card menu's **Stop task**) treats queued steers and follow-ups the same way. When none of them carries screen images, their text is added to the composer draft and the queue is cleared. When any of them carries screen images, nothing goes into the composer: every queued message is held, in the order you sent them, in a **Held when you stopped** group at the top of the scheduled list, and the list opens. Each held message keeps its own images (the row shows how many). **Send now** sends it with those images once, **Edit** changes its words and keeps the images, and **Delete** discards it. Nothing is sent until you choose. An image you attached in the composer travels as its file path inside the message text, so it stays in place in either case. If the screenshot files of a held message are gone (macOS clears temporary files after a while), **Send now** refuses and says so instead of sending the words alone; delete it and send it again.
 
 #### Send when
 

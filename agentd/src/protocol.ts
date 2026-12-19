@@ -378,6 +378,14 @@ export const PickyQueueItemSchema = z.object({
   attachedImagesCount: z.number().int().nonnegative().optional(),
 });
 export type PickyQueueItem = z.infer<typeof PickyQueueItemSchema>;
+/** A queued input a stop set aside with its screen images until the user sends, edits, or deletes it (`application/held-input-coordinator.ts`). */
+export const PickyHeldInputSchema = z.object({
+  id: z.string().min(1), kind: z.enum(["steering", "followUp"]), text: z.string(), enqueuedAt: isoTimestamp, heldAt: isoTimestamp,
+  attachedImagesCount: z.number().int().nonnegative().optional(),
+  // The screenshots it carries, so a daemon started later can still send them.
+  screenContext: PickyScreenContextAttachmentSchema.optional().catch(undefined),
+});
+export type PickyHeldInput = z.infer<typeof PickyHeldInputSchema>;
 /**
  * One timed message held by the delayed-action Pi extension for this session. The daemon
  * projects the extension's on-disk store (`PI_DELAYED_ACTION_DIR`) rather than owning the
@@ -559,6 +567,8 @@ export const PickyAgentSessionSchema = z.object({
   // Timed messages owned by the delayed-action extension, sorted by dueAt. Projected
   // alongside the queues because the HUD presents both in one scheduled-messages surface.
   scheduledMessages: z.array(PickyScheduledMessageSchema).default([]),
+  // Inputs a stop set aside because of their screen images; shown in the same scheduled surface.
+  heldInputs: z.array(PickyHeldInputSchema).default([]),
   steeringMode: PickyQueueModeSchema.default("one-at-a-time"),
   followUpMode: PickyQueueModeSchema.default("one-at-a-time"),
   activitySummary: PickyActivitySummarySchema.default({ read: 0, bash: 0, edit: 0, write: 0, thinking: 0, other: 0 }),
@@ -602,7 +612,7 @@ export const PickyAgentSessionSchema = z.object({
 });
 
 export type PickyAgentSessionParsed = z.infer<typeof PickyAgentSessionSchema>;
-export type PickyAgentSession = Omit<PickyAgentSessionParsed, "revision" | "messages" | "queuedSteers" | "queuedFollowUps" | "scheduledMessages" | "steeringMode" | "followUpMode" | "activitySummary" | "subagentRuns"> & Partial<Pick<PickyAgentSessionParsed, "revision" | "messages" | "queuedSteers" | "queuedFollowUps" | "scheduledMessages" | "steeringMode" | "followUpMode" | "activitySummary" | "subagentRuns">>;
+export type PickyAgentSession = Omit<PickyAgentSessionParsed, "revision" | "messages" | "queuedSteers" | "queuedFollowUps" | "scheduledMessages" | "heldInputs" | "steeringMode" | "followUpMode" | "activitySummary" | "subagentRuns"> & Partial<Pick<PickyAgentSessionParsed, "revision" | "messages" | "queuedSteers" | "queuedFollowUps" | "scheduledMessages" | "heldInputs" | "steeringMode" | "followUpMode" | "activitySummary" | "subagentRuns">>;
 
 // Projection v2 patches only scalar metadata. Collections and specialized state
 // have explicit mutations so a field's ownership cannot be hidden in metaPatch.
@@ -651,9 +661,9 @@ export const PickySessionProjectionMutationVariantSchema = z.discriminatedUnion(
   z.object({ type: z.literal("artifactUpsert"), artifact: PickyArtifactSchema }),
   z.object({ type: z.literal("artifactsSet"), artifacts: z.array(PickyArtifactSchema) }),
   z.object({ type: z.literal("changedFilesSet"), changedFiles: z.array(PickyChangedFileSchema) }),
-  // `scheduledMessages` defaults so a daemon paired with an older Picky app build keeps
-  // decoding the mutation; the daemon itself always emits the field.
-  z.object({ type: z.literal("queueSet"), queuedSteers: z.array(PickyQueueItemSchema), queuedFollowUps: z.array(PickyQueueItemSchema), scheduledMessages: z.array(PickyScheduledMessageSchema).default([]), steeringMode: PickyQueueModeSchema, followUpMode: PickyQueueModeSchema }),
+  // `scheduledMessages` and `heldInputs` default so a daemon paired with an older Picky app build keeps
+  // decoding the mutation; the daemon itself always emits the fields.
+  z.object({ type: z.literal("queueSet"), queuedSteers: z.array(PickyQueueItemSchema), queuedFollowUps: z.array(PickyQueueItemSchema), scheduledMessages: z.array(PickyScheduledMessageSchema).default([]), heldInputs: z.array(PickyHeldInputSchema).default([]), steeringMode: PickyQueueModeSchema, followUpMode: PickyQueueModeSchema }),
   z.object({ type: z.literal("activitySet"), activitySummary: PickyActivitySummarySchema }),
   z.object({ type: z.literal("finalAnswerSet"), finalAnswer: z.string().nullable() }),
   z.object({ type: z.literal("extensionUiRequestSet"), request: PickyExtensionUiRequestSchema.nullable() }),

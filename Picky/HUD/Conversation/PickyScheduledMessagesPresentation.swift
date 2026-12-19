@@ -19,6 +19,9 @@ struct PickyScheduledMessageRow: Identifiable, Equatable {
         /// A session-scoped Cron run. Read-only here: Cron owns the job, the
         /// Hub calendar shows it.
         case cron
+        /// A queued input a stop set aside because of its screen images. It
+        /// waits for the user; the per-item queue commands address it.
+        case held
     }
 
     let id: String
@@ -58,7 +61,9 @@ struct PickyScheduledMessagesPresentation: Equatable {
     /// they are due so "send both of these in 5 minutes" reads as one block.
     /// `pendingFollowUps` are follow-ups just sent from the composer that agentd
     /// has not queued yet. They list after the queue and take no per-item action.
+    /// `heldInputs` come first: nothing sends them until the user picks one.
     init(
+        heldInputs: [PickyHeldInput] = [],
         followUps: [PickyQueueItem],
         pendingFollowUps: [PickyComposerOptimisticMessage] = [],
         scheduledMessages: [PickyScheduledMessage],
@@ -68,6 +73,25 @@ struct PickyScheduledMessagesPresentation: Equatable {
         locale: Locale = LocaleManager.nonisolatedEffectiveLocale
     ) {
         var groups: [PickyScheduledMessageGroup] = []
+        if !heldInputs.isEmpty {
+            groups.append(
+                PickyScheduledMessageGroup(
+                    id: "held",
+                    title: L10n.t("hud.scheduled.group.held"),
+                    detail: nil,
+                    rows: heldInputs.map { held in
+                        let images = max(0, held.attachedImagesCount ?? 0)
+                        return PickyScheduledMessageRow(
+                            id: held.id,
+                            kind: .held,
+                            text: held.text,
+                            dueAt: nil,
+                            meta: images > 0 ? L10n.t("hud.scheduled.row.images", Int64(images)) : nil
+                        )
+                    }
+                )
+            )
+        }
         if !followUps.isEmpty || !pendingFollowUps.isEmpty {
             let queuedRows = followUps.enumerated().map { index, item in
                 PickyScheduledMessageRow(
@@ -147,6 +171,7 @@ struct PickyScheduledMessagesPresentation: Equatable {
     ) -> PickyScheduledMessagesPresentation {
         let followUps = session.visibleQueue.followUps
         let scheduledMessages = session.scheduledMessages
+        let heldInputs = session.heldInputs
         let pendingFollowUps = optimisticFollowUps.isEmpty ? [] : PickyComposerOptimisticMessageVisibility.visible(
             optimisticFollowUps,
             committedUserMessages: session.messageContext.submittedUserMessages,
@@ -154,9 +179,10 @@ struct PickyScheduledMessagesPresentation: Equatable {
         )
         // The composer re-renders on every keystroke; with nothing pending there is
         // no locale, calendar, or relative-time work worth doing on that path.
-        guard !followUps.isEmpty || !pendingFollowUps.isEmpty || !scheduledMessages.isEmpty || !cronSchedules.isEmpty
+        guard !heldInputs.isEmpty || !followUps.isEmpty || !pendingFollowUps.isEmpty || !scheduledMessages.isEmpty || !cronSchedules.isEmpty
         else { return .empty }
         return PickyScheduledMessagesPresentation(
+            heldInputs: heldInputs,
             followUps: followUps,
             pendingFollowUps: pendingFollowUps,
             scheduledMessages: scheduledMessages,
@@ -178,24 +204,36 @@ struct PickyScheduledMessagesPresentation: Equatable {
 
     private var includesCron: Bool { rows.contains { $0.kind == .cron } }
 
+    /// Held inputs wait for the user, so the collapsed line names them first.
+    var heldCount: Int { rows.filter { $0.kind == .held }.count }
+    private var scheduledCount: Int { totalCount - heldCount }
+
     /// Collapsed line: always one line, whatever the count. Once Cron runs are
     /// in the list it is no longer only messages, so the label drops the noun.
     var summaryText: String {
-        L10n.t(includesCron ? "hud.scheduled.summary.withRuns" : "hud.scheduled.summary", Int64(totalCount))
+        if heldCount > 0 { return L10n.t("hud.scheduled.summary.held", Int64(heldCount)) }
+        return L10n.t(includesCron ? "hud.scheduled.summary.withRuns" : "hud.scheduled.summary", Int64(totalCount))
     }
 
-    /// Clock when every row is a Cron run, the scheduled-message mark otherwise.
+    /// Pause while something waits for the user, a clock when every row is a
+    /// Cron run, the scheduled-message mark otherwise.
     var symbolName: String {
-        rows.allSatisfy { $0.kind == .cron } ? "clock" : "calendar.badge.clock"
+        if heldCount > 0 { return "pause.circle" }
+        return rows.allSatisfy { $0.kind == .cron } ? "clock" : "calendar.badge.clock"
     }
 
-    var nextGroupTitle: String? { groups.first?.title }
+    /// The first group that goes out by itself; held inputs never do.
+    var nextGroupTitle: String? { groups.first { $0.id != "held" }?.title }
 
     var nextText: String? {
-        nextGroupTitle.map { L10n.t("hud.scheduled.summary.next", $0) }
+        if heldCount > 0 {
+            return scheduledCount > 0 ? L10n.t("hud.scheduled.summary.alsoScheduled", Int64(scheduledCount)) : nil
+        }
+        return nextGroupTitle.map { L10n.t("hud.scheduled.summary.next", $0) }
     }
 
     var accessibilityValue: String {
+        if heldCount > 0 { return [summaryText, nextText].compactMap { $0 }.joined(separator: " ") }
         guard let nextGroupTitle else { return summaryText }
         return L10n.t("hud.scheduled.summary.accessibilityValue", Int64(totalCount), nextGroupTitle)
     }

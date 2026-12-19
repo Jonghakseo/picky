@@ -189,8 +189,15 @@ describe("a Pickle that stays up, through the real session and disk", () => {
 
     // The extension persists the schedule under the Pi session id; the daemon projects it into the session by watching the folder.
     const storeFile = join(storeDir, "mock-1.json");
-    writeFileSync(storeFile, JSON.stringify({ version: 1, sessionId: "mock-1", tasks: [{ id: "delay-1", prompt: "check the deploy", createdAt: Date.now(), dueAt: Date.now() + 3_600_000 }] }));
-    await vi_waitFor(() => (services.supervisor.get(SESSION)?.scheduledMessages?.length ?? 0) === 1);
+    const schedule = JSON.stringify({ version: 1, sessionId: "mock-1", tasks: [{ id: "delay-1", prompt: "check the deploy", createdAt: Date.now(), dueAt: Date.now() + 3_600_000 }] });
+    // macOS starts a folder watch a moment after `fs.watch` returns, and under load a write in that moment is never reported. The
+    // extension rewrites its file on every change, so write it again until the projection shows it.
+    let lastWriteAt = 0;
+    await vi_waitFor(() => {
+      if ((services.supervisor.get(SESSION)?.scheduledMessages?.length ?? 0) === 1) return true;
+      if (Date.now() - lastWriteAt >= 200) { writeFileSync(storeFile, schedule); lastWriteAt = Date.now(); }
+      return false;
+    });
     await quietFor(1_800);
     expect(host.requests()).toEqual([]);
 

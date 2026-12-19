@@ -441,6 +441,8 @@ struct PickyDeviceControlExecutorTests {
         var names: [String: String] = [:]
         /// macOS's window list, front first.
         var frontToBack: [Int] = []
+        /// Each app's frontmost window on screen, by pid.
+        var frontWindows: [Int: Int] = [:]
     }
 
     final class FakeConsentWatcher: PickyChromeConsentWatching {
@@ -512,6 +514,7 @@ struct PickyDeviceControlExecutorTests {
                 windowStackOrder: { [running] in running.frontToBack },
                 runningAppName: { [running] bundleID in running.names[bundleID] },
                 activateApplication: { front.activate($0) },
+                frontWindowID: { [running] pid in running.frontWindows[pid] },
                 sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 },
                 chooseInOpenPanel: chooseInOpenPanel,
                 presence: presence
@@ -1068,11 +1071,14 @@ struct PickyDeviceControlExecutorTests {
         let h = restoreHarness()
         let (world, front, target) = (h.world, h.front, targetApp(h))
         world.afterCall = { tool in if tool == "click" { front.app = target } }
+        h.running.frontWindows[userApp.pid] = 4242
         let result = await h.makeExecutor().run(request([.init(op: .click, target: button()), snapshotStep]))
         // The restore is not a takeover: the run ran to its end.
         #expect(result.status == .completed && result.steps.count == 2)
         // Through the engine: macOS may ignore Picky asking from behind.
         #expect(putBack(h) == [userApp.pid] && front.activations.isEmpty)
+        // With the user's topmost window: the engine refuses a pid alone when the app has several.
+        #expect(h.world.calls.last { $0.tool == "bring_to_front" }?.args["window_id"]?.intValue == 4242)
         #expect(front.app == userApp)
     }
 

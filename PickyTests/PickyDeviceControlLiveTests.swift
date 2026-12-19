@@ -29,8 +29,8 @@ private final class FrontRecordingEngine: PickyCuaDriverCalling {
     nonisolated func call(_ tool: String, arguments: [String: JSONValue], timeout: TimeInterval) async throws -> PickyCuaToolResult {
         if tool == "bring_to_front" { await record(arguments["pid"]?.intValue) }
         let result = try await base.call(tool, arguments: arguments, timeout: timeout)
-        if tool == "click", await pullsForwardOnClick, let pid = arguments["pid"] {
-            _ = try? await base.call("bring_to_front", arguments: ["pid": pid, "session": arguments["session"] ?? .null], timeout: 5)
+        if tool == "click", await pullsForwardOnClick, let pid = arguments["pid"], let window = arguments["window_id"] {
+            _ = try? await base.call("bring_to_front", arguments: ["pid": pid, "window_id": window, "session": arguments["session"] ?? .null], timeout: 5)
         }
         return result
     }
@@ -311,7 +311,11 @@ struct PickyDeviceControlLiveTests {
     /// behind. Only the live fixture and holder are ever passed.
     private func bringForward(_ bundleID: String, engine: ExternalDaemonEngine) async throws {
         let app = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first)
-        _ = try await engine.call("bring_to_front", arguments: ["pid": .number(Double(app.processIdentifier))], timeout: 5)
+        let pid = Int(app.processIdentifier)
+        // The engine refuses a pid alone for an app with several windows, like the fixture.
+        var args: [String: JSONValue] = ["pid": .number(Double(pid))]
+        if let window = PickyDeviceControlSystem.frontWindowID(pid: pid) { args["window_id"] = .number(Double(window)) }
+        _ = try await engine.call("bring_to_front", arguments: args, timeout: 5)
         for _ in 0..<40 where frontBundleID() != bundleID { try await Task.sleep(for: .milliseconds(100)) }
     }
 

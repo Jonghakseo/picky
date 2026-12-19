@@ -331,7 +331,7 @@
         },
         {
           "path": "agentd/package.json",
-          "contains": "\"marked\": \"18.0.11\""
+          "contains": "\"marked\": \"18.4.2\""
         },
         {
           "path": "agentd/package.json",
@@ -361,7 +361,7 @@
       "detectedBy": [
         "renovate"
       ],
-      "notes": "Bundled from agentd devDependencies by the web build; they ship inside the app's PWA assets."
+      "notes": "Bundled from agentd devDependencies by the web build; they ship inside the app's PWA assets. The Pi SDK (pi-tui, pi-coding-agent) pins its own marked exactly, so the agentd runtime tree can carry a second, older marked; this entry tracks the copy the phone renders with. marked sits in the PWA first load, so a bump that grows it can trip FIRST_LOAD_GZIP_BUDGET_BYTES in agentd/web/build.mjs."
     },
     {
       "id": "grok-mermaid",

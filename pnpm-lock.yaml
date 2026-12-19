@@ -87,8 +87,8 @@ importers:
         specifier: 1.4.0
         version: 1.4.0
       marked:
-        specifier: 18.0.11
-        version: 18.0.11
+        specifier: 18.4.2
+        version: 18.4.2
       oxlint:
         specifier: 1.87.0
         version: 1.87.0(oxlint-tsgolint@7.0.2003)
@@ -1447,6 +1447,11 @@ packages:
 
   marked@18.0.11:
     resolution: {integrity: sha512-HnslJfsZkRPBDJRHvVtAaWlZHEpSu7u8LgQuJCELjRKuWR+hpq4A7sLq3p8HaI9ypVoXDXxV34CsQJEe1+J5Aw==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
+  marked@18.4.2:
+    resolution: {integrity: sha512-EHujIgGWudiac7qfNcbxZNaxyQej0dGsZhcxGzbnO4HeqaAntrvOnVE5RGrDRMMLjnmooblSINei/xD05Ma0wQ==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -3167,6 +3172,8 @@ snapshots:
       marked: 18.0.11
 
   marked@18.0.11: {}
+
+  marked@18.4.2: {}
 
   math-intrinsics@1.1.0: {}
 

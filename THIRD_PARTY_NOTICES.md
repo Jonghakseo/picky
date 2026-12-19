@@ -247,7 +247,8 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | lovely-mermaid | 0.3.3 | Apache-2.0 | agentd runtime |
 | lru-cache | 11.5.2 | BlueOak-1.0.0 | agentd runtime |
 | marked-cjk-friendly | 0.1.2 | MIT | agentd runtime |
-| marked | 18.0.11 | MIT | agentd runtime, phone web app bundle |
+| marked | 18.0.11 | MIT | agentd runtime |
+| marked | 18.4.2 | MIT | phone web app bundle |
 | math-intrinsics | 1.1.0 | MIT | agentd runtime |
 | mime-db | 1.52.0 | MIT | agentd runtime |
 | mime-types | 2.1.35 | MIT | agentd runtime |

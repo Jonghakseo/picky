@@ -54,7 +54,7 @@
     "fake-indexeddb": "6.2.9",
     "grok-mermaid": "0.2.3",
     "jsqr": "1.4.0",
-    "marked": "18.0.11",
+    "marked": "18.4.2",
     "oxlint": "1.87.0",
     "oxlint-tsgolint": "7.0.2003",
     "preact": "10.29.8",

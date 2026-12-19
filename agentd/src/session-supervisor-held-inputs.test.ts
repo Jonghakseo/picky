@@ -201,7 +201,9 @@ describe("a stop with queued screen images", () => {
     await vi.waitFor(() => expect(userBubbles(supervisor, sessionId).map((bubble) => bubble.shots)).toEqual([0, 2, 0, 1]));
   });
 
-  it("discards a queue with no screen images, as before", async () => {
+  // Every client used to put plain queued words in its own composer; the daemon now holds them too, so a stale client view can
+  // no longer leave a message in both places or in neither.
+  it("holds a queue of words alone too, and sends them without images", async () => {
     const { supervisor, handle, sessionId } = await world();
     await supervisor.steer(sessionId, "plain steer");
     await supervisor.followUp(sessionId, "plain follow-up");
@@ -209,11 +211,27 @@ describe("a stop with queued screen images", () => {
 
     await supervisor.abort(sessionId);
 
-    expect(supervisor.get(sessionId)?.heldInputs ?? []).toEqual([]);
+    const held = supervisor.get(sessionId)!.heldInputs!;
+    expect(held.map((entry) => ({ text: entry.text, images: entry.attachedImagesCount ?? 0 }))).toEqual([
+      { text: "plain steer", images: 0 },
+      { text: "plain follow-up", images: 0 },
+    ]);
     expect(supervisor.get(sessionId)?.queuedSteers).toEqual([]);
     expect(supervisor.get(sessionId)?.queuedFollowUps).toEqual([]);
     expect(handle.modelInputs).toEqual([]);
-    expect(userBubbles(supervisor, sessionId)).toEqual([]);
+
+    await supervisor.sendQueuedFollowUpNow(sessionId, held[1]!.id);
+
+    expect(handle.modelInputs.map((input) => input.imageBlocks)).toEqual([0]);
+    expect(supervisor.get(sessionId)?.heldInputs?.map((entry) => entry.text)).toEqual(["plain steer"]);
+  });
+
+  it("holds nothing when nothing is queued", async () => {
+    const { supervisor, sessionId } = await world();
+
+    await supervisor.abort(sessionId);
+
+    expect(supervisor.get(sessionId)?.heldInputs ?? []).toEqual([]);
   });
 
   // A double click, or the Mac and the phone at once: the second send must find the input gone, not send its images again.

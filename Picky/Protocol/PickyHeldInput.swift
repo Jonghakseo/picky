@@ -5,8 +5,8 @@
 
 import Foundation
 
-/// A queued input a stop set aside instead of discarding, because it or an input queued with it
-/// carried screen images the composer cannot hold. It waits, in queue order, until the user sends,
+/// A queued input a stop set aside instead of discarding, with any screen images it carries (the
+/// composer holds text only). It waits, in queue order, until the user sends,
 /// edits, or deletes it; the per-item queue commands address it by `id`. `text` is the user's words.
 struct PickyHeldInput: Codable, nonisolated Equatable, Identifiable {
     enum Kind: String, Codable, nonisolated Equatable {

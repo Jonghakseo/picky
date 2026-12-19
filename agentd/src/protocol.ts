@@ -378,7 +378,7 @@ export const PickyQueueItemSchema = z.object({
   attachedImagesCount: z.number().int().nonnegative().optional(),
 });
 export type PickyQueueItem = z.infer<typeof PickyQueueItemSchema>;
-/** A queued input a stop set aside with its screen images until the user sends, edits, or deletes it (`application/held-input-coordinator.ts`). */
+/** A queued input a stop set aside, with any screen images, until the user sends, edits, or deletes it (`application/held-input-coordinator.ts`). */
 export const PickyHeldInputSchema = z.object({
   id: z.string().min(1), kind: z.enum(["steering", "followUp"]), text: z.string(), enqueuedAt: isoTimestamp, heldAt: isoTimestamp,
   attachedImagesCount: z.number().int().nonnegative().optional(),
@@ -567,7 +567,7 @@ export const PickyAgentSessionSchema = z.object({
   // Timed messages owned by the delayed-action extension, sorted by dueAt. Projected
   // alongside the queues because the HUD presents both in one scheduled-messages surface.
   scheduledMessages: z.array(PickyScheduledMessageSchema).default([]),
-  // Inputs a stop set aside because of their screen images; shown in the same scheduled surface.
+  // Queued inputs a stop set aside for the user to send, edit, or delete; shown in the same scheduled surface.
   heldInputs: z.array(PickyHeldInputSchema).default([]),
   steeringMode: PickyQueueModeSchema.default("one-at-a-time"),
   followUpMode: PickyQueueModeSchema.default("one-at-a-time"),

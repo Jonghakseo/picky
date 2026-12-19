@@ -826,15 +826,10 @@ final class PickySessionListViewModel: ObservableObject {
         )
     }
 
-    /// Every stop control comes here. agentd's stop discards the queue, but holds all of it when any input carries screen
-    /// images (`HeldInputCoordinator`); only a queue of words comes back as text. No clear goes first: sent on a stale view,
-    /// it would discard an image the app had not seen yet.
+    /// Every stop control comes here. agentd's stop holds every queued input, in order and with its images, in the scheduled
+    /// list (`HeldInputCoordinator`). The app neither puts text in the draft nor clears first: judged on its own, possibly
+    /// stale view of the queue, that left a message in both places or in neither.
     func abortRestoringQueuedInputs(sessionID: String, scope: PickyAbortScope) async throws {
-        if let session = card(sessionID: sessionID),
-           PickyQueuedInputRestoreAvailability.resolve(visibleQueue: visibleQueue(for: session), kind: .all) == .available,
-           let queuedText = PickyQueuedInputDraftPolicy.queuedInputText(visibleQueue: visibleQueue(for: session), kind: .all) {
-            appendComposerDraftText(queuedText, sessionID: sessionID)
-        }
         try await abort(sessionID: sessionID, scope: scope)
     }
 

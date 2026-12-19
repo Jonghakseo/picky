@@ -29,11 +29,11 @@ function heldInputGone(itemId: string): SessionQueueCommandError {
 }
 
 /**
- * Inputs a stop set aside because they carried screen images (`PickyAgentSession.heldInputs`). The stop used to discard the
- * queue and the app kept only the words, so an image the user attached was lost without a word. Here each one waits, in queue
- * order with its own images, until the user sends, edits, or deletes it through the per-item queue commands. Sending goes
- * through the ordinary steer with what the sender gave, so its images reach the model exactly once, or not at all with a
- * reason when they are gone.
+ * Inputs a stop set aside instead of discarding (`PickyAgentSession.heldInputs`). The stop used to discard the queue and the
+ * app kept only the words, so an image the user attached was lost without a word. Here each one waits, in queue order with its
+ * own images, until the user sends, edits, or deletes it through the per-item queue commands. Sending goes through the
+ * ordinary steer with what the sender gave, so its images reach the model exactly once, or not at all with a reason when they
+ * are gone.
  */
 export class HeldInputCoordinator {
   private readonly resends = new Map<string, Map<string, HeldInputResend>>();

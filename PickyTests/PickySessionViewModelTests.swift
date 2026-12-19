@@ -1441,7 +1441,7 @@ struct PickySessionViewModelTests {
         _ = cancellable
     }
 
-    @MainActor @Test func abortRestoringQueuedInputsAppendsDraftAndLeavesTheDiscardToTheStop() async throws {
+    @MainActor @Test func stopWithQueuedWordsLeavesTheDraftAloneAndLeavesTheQueueToTheStop() async throws {
         let client = FakePickyAgentClient()
         let draftStore = FakeComposerDraftStore()
         let viewModel = PickySessionListViewModel(
@@ -1454,10 +1454,10 @@ struct PickySessionViewModelTests {
 
         try await viewModel.abortRestoringQueuedInputs(sessionID: "running-session")
 
-        let draftRequest = try #require(viewModel.composerDraftRequest(for: "running-session"))
-        #expect(draftRequest.text == "queued steer")
-        #expect(viewModel.persistedComposerDraft(for: "running-session") == "queued steer")
-        // agentd's stop discards the queue itself; a clear sent first on a stale view could discard an image the app has not seen.
+        // agentd's stop holds the queue in the scheduled list; the app judging its own view put words in the draft that the
+        // stop also held, or none when that view was stale.
+        #expect(viewModel.composerDraftRequest(for: "running-session") == nil)
+        #expect(viewModel.persistedComposerDraft(for: "running-session").isEmpty)
         #expect(client.sentCommands.map(\.type) == [.abort])
         #expect(client.sentCommands.last?.sessionId == "running-session")
         #expect(viewModel.sessions.first?.status == .cancelled)
@@ -1507,49 +1507,6 @@ struct PickySessionViewModelTests {
         #expect(presentation.rows.first?.text == "inspect this")
         #expect(presentation.rows.first?.meta == L10n.t("hud.scheduled.row.images", Int64(1)))
         #expect(presentation.summaryText == L10n.t("hud.scheduled.summary.held", Int64(1)))
-    }
-
-    @MainActor @Test func stopWithAScreenCaptureAmongPlainQueuedMessagesRestoresNoneOfThemAsText() async throws {
-        let client = FakePickyAgentClient()
-        let draftStore = FakeComposerDraftStore()
-        draftStore.drafts["mixed-abort-session"] = "my draft"
-        let viewModel = PickySessionListViewModel(
-            client: client,
-            notificationCenter: PickyNoopNotificationCenter(),
-            composerDraftStore: draftStore
-        )
-        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "mixed-abort-session", status: "running"))))
-        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionQueueUpdated(
-            sessionId: "mixed-abort-session",
-            steering: ["plain steer"],
-            followUp: [EventJSON.QueueItem("look at this screen", attachedImagesCount: 2), "plain follow-up"],
-            seq: 1
-        ))))
-
-        try await viewModel.abortRestoringQueuedInputs(sessionID: "mixed-abort-session")
-
-        // Splitting the queue between the draft and the held list would lose its order, so agentd holds all of it.
-        #expect(viewModel.persistedComposerDraft(for: "mixed-abort-session") == "my draft")
-        #expect(viewModel.composerDraftRequest(for: "mixed-abort-session") == nil)
-        #expect(client.sentCommands.map(\.type) == [.abort])
-    }
-
-    // An image attached in the composer is sent as its file path inside the message, so the queued text already carries it.
-    @MainActor @Test func stopWithAQueuedComposerImageKeepsItsPathInPlaceInTheRestoredText() async throws {
-        let client = FakePickyAgentClient()
-        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter())
-        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "image-abort-session", status: "running"))))
-        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionQueueUpdated(
-            sessionId: "image-abort-session",
-            steering: ["first look\n/tmp/picky-drop/first.png"],
-            followUp: ["then compare"],
-            seq: 1
-        ))))
-
-        try await viewModel.abortRestoringQueuedInputs(sessionID: "image-abort-session")
-
-        #expect(viewModel.persistedComposerDraft(for: "image-abort-session") == "first look\n/tmp/picky-drop/first.png\n\nthen compare")
-        #expect(client.sentCommands.map(\.type) == [.abort])
     }
 
     @Test func clearComposerDraftRemovesPersistedDraftAttachmentsAndRequestForSubmittedSession() async throws {

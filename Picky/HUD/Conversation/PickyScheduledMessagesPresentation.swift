@@ -19,7 +19,7 @@ struct PickyScheduledMessageRow: Identifiable, Equatable {
         /// A session-scoped Cron run. Read-only here: Cron owns the job, the
         /// Hub calendar shows it.
         case cron
-        /// A queued input a stop set aside because of its screen images. It
+        /// A queued input a stop set aside, with any screen images. It
         /// waits for the user; the per-item queue commands address it.
         case held
     }

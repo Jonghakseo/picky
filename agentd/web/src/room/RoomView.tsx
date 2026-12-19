@@ -17,7 +17,7 @@ import { StopChoiceSheet } from "./composer/StopChoiceSheet";
 import { ContextLine } from "./ContextLine";
 import { ArchiveToggle, showsRestoreBar } from "./policy/archived-room";
 import { compactionSendKind, compactionState, contextUsageDetail } from "./policy/compaction";
-import { draftAfterStop, draftRestoringQueuedInputs } from "./policy/composer";
+import { draftRestoringQueuedInputs } from "./policy/composer";
 import { contextLine, runJustEnded } from "./policy/context-line";
 import { parseGitSummary, type GitSummary } from "./policy/git-summary";
 import { mainQuestionForm, mainTimeline, waitingDecision } from "./policy/main-tasks";
@@ -521,9 +521,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
 
   async function abort(scope: AbortScope): Promise<void> {
     setStopSheet(null);
-    const queued = [...(vm.session?.queuedSteers ?? []), ...(vm.session?.queuedFollowUps ?? [])];
-    const restored = draftAfterStop(latestDraft.current, queued);
-    if (restored !== null) onDraft(restored);
+    // The Pickle's stop holds queued messages, with their images, for the user to send or delete.
     await send({ type: "session.abort", sessionId: roomId, scope });
   }
 

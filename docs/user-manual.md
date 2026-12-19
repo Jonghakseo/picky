@@ -849,7 +849,7 @@ Keyboard behavior inside the composer:
 | Return | Submit default action. |
 | Shift + Return | Insert newline. |
 | Option + Return | Submit follow-up when available. |
-| Escape | Cancel dictation; dismiss autocomplete; cancel editing a scheduled message; if this Pickle is the input target, clear the target; otherwise stop an active session and keep the draft; steers and follow-ups still queued are added to it as text. If any queued message carries screen images, they all stay on hold in the scheduled list instead (see below). Esc in the composer never closes the card. |
+| Escape | Cancel dictation; dismiss autocomplete; cancel editing a scheduled message; if this Pickle is the input target, clear the target; otherwise stop an active session and keep the draft; steers and follow-ups still queued stay on hold in the scheduled list (see below). Esc in the composer never closes the card. |
 | Tab | Accept selected autocomplete. |
 | Shift + Tab | Cycle thinking level. |
 | Control + P | Cycle model forward. |
@@ -866,7 +866,7 @@ Follow-ups and timed messages wait outside the thread, in a one-line **scheduled
 
 #### Stopping with queued messages
 
-Every way to stop a Pickle (the composer's stop button or Esc, the HUD, the card header, and the card menu's **Stop task**) treats queued steers and follow-ups the same way. When none of them carries screen images, their text is added to the composer draft and the queue is cleared. When any of them carries screen images, nothing goes into the composer: every queued message is held, in the order you sent them, in a **Held when you stopped** group at the top of the scheduled list, and the list opens. Each held message keeps its own images (the row shows how many). **Send now** sends it with those images once, **Edit** changes its words and keeps the images, and **Delete** discards it. Nothing is sent until you choose. An image you attached in the composer travels as its file path inside the message text, so it stays in place in either case. If the screenshot files of a held message are gone (macOS clears temporary files after a while), **Send now** refuses and says so instead of sending the words alone; delete it and send it again.
+Every way to stop a Pickle (the composer's stop button or Esc, the HUD, the card header, the card menu's **Stop task**, and the phone) treats queued steers and follow-ups the same way: nothing goes into the composer, and every queued message is held, in the order you sent them, in a **Held when you stopped** group at the top of the scheduled list, which opens the next time you see that Pickle's composer. Each held message keeps its own screen images (the row shows how many). **Send now** sends it with those images once, **Edit** changes its words and keeps the images, and **Delete** discards it. Nothing is sent until you choose. An image you attached in the composer travels as its file path inside the message text, so it stays in place. If the screenshot files of a held message are gone (macOS clears temporary files after a while), **Send now** refuses and says so instead of sending the words alone; delete it and send it again.
 
 #### Send when
 

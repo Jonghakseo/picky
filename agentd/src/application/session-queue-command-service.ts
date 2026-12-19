@@ -71,7 +71,7 @@ function errorText(error: unknown): string {
  * materializing as a user bubble and a promoted one from materializing twice.
  */
 export class SessionQueueCommandService {
-  /** Inputs a stop set aside because of their screen images. The per-item commands below address them too, so every client's queue row works on them. */
+  /** Queued inputs a stop set aside for the user. The per-item commands below address them too, so every client's queue row works on them. */
   readonly held: HeldInputCoordinator;
 
   constructor(private readonly deps: SessionQueueCommandDeps) {
@@ -83,9 +83,9 @@ export class SessionQueueCommandService {
   }
 
   /**
-   * A stop's discard of the queue (Pi's full abort clears it too). Input with screen images, which the composer cannot take
-   * back, is set aside together with the rest of the queue, in order (`HeldInputCoordinator`). What to hold is read and the
-   * runtime queue cleared in one tick, so the model cannot take a steer in between and have it both delivered and held.
+   * A stop's discard of the runtime queue (Pi's full abort clears it too). Every queued input is set aside first, in order and
+   * with its images, for the user to send, edit, or delete (`HeldInputCoordinator`). What to hold is read and the runtime queue
+   * cleared in one tick, so the model cannot take a steer in between and have it both delivered and held.
    */
   async discardQueueForStop(sessionId: string): Promise<void> {
     await this.deps.drainRuntimeEvents(sessionId);

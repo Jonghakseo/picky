@@ -33,7 +33,7 @@ struct PickyAgentSession: Codable, nonisolated Equatable, Identifiable {
     var queuedFollowUps: [PickyQueueItem] = []
     /// Delayed-action timed messages waiting for their send time, sorted by `dueAt`.
     var scheduledMessages: [PickyScheduledMessage] = []
-    /// Queued inputs a stop set aside because of their screen images, in queue order.
+    /// Queued inputs a stop set aside for the user to send, edit, or delete, in queue order.
     var heldInputs: [PickyHeldInput] = []
     var steeringMode: PickyQueueMode = .oneAtATime
     var followUpMode: PickyQueueMode = .oneAtATime

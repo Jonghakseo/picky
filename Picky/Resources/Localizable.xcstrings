@@ -21712,13 +21712,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop this Pickle. Queued text moves to the message field. If a queued message has screen images, all queued messages are held in the scheduled list instead."
+            "value": "Stop this Pickle. Queued messages stay in the scheduled list until you send or delete them."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클 작업을 중지해요. 대기 텍스트는 입력란으로 옮겨요. 대기 중인 메시지에 화면 이미지가 있으면 모두 예약 목록에 보류해요."
+            "value": "피클 작업을 중지해요. 대기 중인 메시지는 보내거나 지울 때까지 예약 목록에 남아요."
           }
         }
       }
@@ -32701,13 +32701,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop the task and move queued text to the message field. If a queued message has screen images, all queued messages are held in the scheduled list instead."
+            "value": "Stop the task. Queued messages stay in the scheduled list until you send or delete them."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업을 중지하고 대기 텍스트를 입력란으로 옮겨요. 대기 중인 메시지에 화면 이미지가 있으면 모두 예약 목록에 보류해요."
+            "value": "작업을 중지해요. 대기 중인 메시지는 보내거나 지울 때까지 예약 목록에 남아요."
           }
         }
       }
@@ -36340,7 +36340,7 @@
       }
     },
     "hud.scheduled.group.held": {
-      "comment": "Heading of the scheduled-list group for queued messages a stop set aside because they carry screen images.",
+      "comment": "Heading of the scheduled-list group for queued messages a stop set aside for the user to send, edit, or delete.",
       "extractionState": "manual",
       "localizations": {
         "en": {

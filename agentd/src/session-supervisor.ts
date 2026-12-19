@@ -1680,7 +1680,7 @@ export class SessionSupervisor extends EventEmitter {
     const cancellationMessagesBefore = countSystemMessages(beforeAbort, stoppedTurnMarker(reason).text);
     logAgentd("abort requested", { sessionId, hasHandle: Boolean(handle) });
     if (handle) {
-      // Match Pi TUI full-abort semantics by discarding queued input before terminal events, once input with screen images is held (`HeldInputCoordinator`).
+      // Match Pi TUI full-abort semantics by clearing queued input before terminal events; it is held for the user first (`HeldInputCoordinator`).
       if (reason !== "input") await this.queueCommands.discardQueueForStop(sessionId); // For a message: its steers were taken out already, and the follow-ups wait for the turn it starts.
       await handle.abort(reason);
       await this.waitForRuntimeEvents(sessionId);

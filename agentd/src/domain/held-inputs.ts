@@ -13,10 +13,10 @@ export interface HeldQueuedInput {
 }
 
 /**
- * The queued inputs a stop sets aside instead of discarding, in the order they were queued, or `undefined` when none of them
- * carries screen images. Then the stop discards the queue as before, and the app has already put their words in the composer,
- * which holds text only. One image is enough to hold them all: putting the plain ones in the composer and the rest here would
- * lose the order between them.
+ * The queued inputs a stop sets aside instead of discarding, in the order they were queued, or `undefined` when nothing is
+ * queued. Every one is held, words alone too: the composer holds text only, so screen images cannot go back there, and having
+ * a client put the words in its composer while the daemon held the rest made the two judge different snapshots of the queue
+ * (a message left in both places, or in neither).
  */
 export function queuedInputsToHold(
   queues: { steering: readonly PickyQueueItem[]; followUp: readonly PickyQueueItem[] },
@@ -31,7 +31,7 @@ export function queuedInputsToHold(
     const delivery = item.id ? pendingDeliveries.find((entry) => entry.id === item.id) : undefined;
     return { item, kind, order, delivery, images: delivery?.attachedImagesCount ?? item.attachedImagesCount ?? 0 };
   });
-  if (!entries.some((entry) => entry.images > 0)) return undefined;
+  if (entries.length === 0) return undefined;
   // The app lists queued inputs by when they were queued, steers and follow-ups together; held inputs keep that order.
   entries.sort((left, right) => left.item.enqueuedAt.localeCompare(right.item.enqueuedAt) || left.order - right.order);
   return entries.map(({ item, kind, delivery, images }) => ({

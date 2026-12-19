@@ -3,14 +3,14 @@
  * prototypes so a capture of each screen matches. `data-sf-symbol` records the
  * symbol a glyph stands for, which is how the prototypes stayed reviewable.
  */
-import type { JSX } from "preact";
+import type { JSX, SVGAttributes } from "preact";
 
 export interface IconProps {
   size?: number;
   class?: string;
 }
 
-export function svgProps(symbol: string, size: number, className: string | undefined): JSX.SVGAttributes<SVGSVGElement> {
+export function svgProps(symbol: string, size: number, className: string | undefined): SVGAttributes<SVGSVGElement> {
   return {
     width: size,
     height: size,

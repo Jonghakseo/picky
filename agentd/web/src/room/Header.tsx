@@ -6,7 +6,7 @@
  * context usage control, archive and menu buttons). The back control is
  * phone-only: the HUD card is always the one open Pickle.
  */
-import type { JSX } from "preact";
+import type { CSSProperties, JSX } from "preact";
 
 import type { RemoteRoomStatus } from "../../../src/remote/protocol";
 import { PickyMark } from "../ui/icons";
@@ -98,7 +98,7 @@ function ContextBar({ percent, label }: { percent: number | null | undefined; la
       <span class="ctx-bar">
         <span
           class="ctx-fill"
-          style={{ "--ctx": percent === null || percent === undefined ? "0%" : label } as JSX.CSSProperties}
+          style={{ "--ctx": percent === null || percent === undefined ? "0%" : label } as CSSProperties}
         />
       </span>
       <span class="ctx-label">{label}</span>

@@ -65,6 +65,9 @@ export function useDialog<T extends HTMLElement>({ onDismiss, initialFocus }: Di
     start.focus({ preventScroll: true });
 
     const onKey = (event: KeyboardEvent): void => {
+      // Preact runs an unmounted component's useEffect cleanup after the next paint, so this listener outlives a closed
+      // dialog for a frame: a key pressed then belongs to whatever is on screen now.
+      if (!root.isConnected) return;
       // Keys count while focus is inside, and also when the focused control
       // just unmounted (a page change inside the dialog) and focus fell to body.
       const active = document.activeElement;

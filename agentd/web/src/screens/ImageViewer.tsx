@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, TargetedPointerEvent } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { t } from "../app/i18n";
 import { goBack } from "../app/navigation";
@@ -7,7 +7,7 @@ import "../styles/image-viewer.css";
 
 type Point = { x: number; y: number };
 type View = Point & { scale: number };
-type Pointer = JSX.TargetedPointerEvent<HTMLDivElement>;
+type Pointer = TargetedPointerEvent<HTMLDivElement>;
 const center = { x: 0, y: 0 };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (n: number, bound: number) => Math.max(-bound, Math.min(n, bound));
@@ -108,7 +108,7 @@ export function ImageViewer({ name, url, share, notice }: {
       <div class="viewer-stage" ref={stage} onPointerDown={down} onPointerMove={drag} onPointerUp={end}
         onPointerCancel={end} onLostPointerCapture={end}>
         <img src={url} alt={name} draggable={false} decoding="async"
-          style={{ width, height, left: (area.width - width) / 2 + x, top: (area.height - height) / 2 + y }}
+          style={{ width: `${width}px`, height: `${height}px`, left: `${(area.width - width) / 2 + x}px`, top: `${(area.height - height) / 2 + y}px` }}
           onLoad={({ currentTarget }) => setImage({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
           onError={() => setFailed(true)} />
         {failed ? <span role="alert">{t("remote.preview.cannotOpen.help")}</span> : !ready && <Spinner />}

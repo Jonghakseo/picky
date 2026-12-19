@@ -11,7 +11,7 @@
  */
 import { lexer } from "marked";
 import type { Tokens, TokensList, Token } from "marked";
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, CSSProperties, JSX } from "preact";
 
 import { classifyLink } from "../policy/links";
 import { CodeBlock } from "./CodeBlock";
@@ -188,7 +188,7 @@ function renderTable(table: Tokens.Table, context: RenderContext, key: number): 
   );
 }
 
-function alignStyle(align: "center" | "left" | "right" | null | undefined): JSX.CSSProperties | undefined {
+function alignStyle(align: "center" | "left" | "right" | null | undefined): CSSProperties | undefined {
   return align ? { textAlign: align } : undefined;
 }
 

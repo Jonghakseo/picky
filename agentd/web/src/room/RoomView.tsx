@@ -5,7 +5,7 @@
  * and hands over a `RoomViewModel` plus `RoomActions`; everything below renders
  * from those two alone, so the gallery can drive the same view from fixtures.
  */
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedEvent } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PickyExtensionUiRequest, PickyQueueItem, PickySessionMessage } from "../../../src/protocol";
@@ -629,7 +629,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         onTouchMove={readerMoves}
         onPointerDown={readerMoves}
         onKeyDown={readerMoves}
-        onScroll={(event: JSX.TargetedEvent<HTMLDivElement>) => {
+        onScroll={(event: TargetedEvent<HTMLDivElement>) => {
           const node = event.currentTarget;
           const bottom = node.scrollHeight - node.scrollTop - node.clientHeight <= NEAR_BOTTOM;
           setAtBottom(bottom);

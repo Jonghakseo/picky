@@ -23,7 +23,7 @@ verdict의 "승인"과 "파일 통째 삭제 승인" 항목만 그대로 적용�
   2. 다음 명령을 실행한다. 종료 상태는 `PIPESTATUS`나 별도 변수로 보존한다(`AGENTS.md`의 tee 패턴).
 
      ```bash
-     DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project Picky.xcodeproj -scheme Picky -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" build-for-testing
+     DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" build-for-testing
      ```
 
   3. `xcodebuild test`는 실행하지 않는다.

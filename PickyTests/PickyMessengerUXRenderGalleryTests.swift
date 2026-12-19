@@ -191,6 +191,18 @@ struct PickyMessengerUXRenderGalleryTests {
             .make(isRunning: true, isWaitingForInput: false,
                   activeTool: tool("grep", args: #"{"pattern":"PickyToolCallInlineRow","path":"Picky"}"#),
                   startedAt: started),
+            // Waiting out the backoff: the title counts down to the retry.
+            .make(isRunning: true, isWaitingForInput: false, activeTool: nil,
+                  autoRetry: PickyAutoRetryStatus(attempt: 2, maxAttempts: 5, errorCode: "429",
+                                                  errorMessage: "Rate limit reached", waitingForNetwork: nil,
+                                                  retryAt: Date().addingTimeInterval(11.5)),
+                  startedAt: started),
+            // The retried request is out.
+            .make(isRunning: true, isWaitingForInput: false, activeTool: nil,
+                  autoRetry: PickyAutoRetryStatus(attempt: 2, maxAttempts: 5, errorCode: "429",
+                                                  errorMessage: "Rate limit reached", waitingForNetwork: nil,
+                                                  retryAt: Date().addingTimeInterval(-1)),
+                  startedAt: started),
             .make(isRunning: true, isWaitingForInput: true, activeTool: nil, startedAt: started),
         ]
         return VStack(alignment: .leading, spacing: DS.Spacing.space1) {

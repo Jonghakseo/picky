@@ -1,5 +1,6 @@
 import { DaemonInboxAccess, INBOX_UNAVAILABLE, InboxRequestError, ScheduledJobInboxAccess } from "./application/inbox-access.js";
 import { DaemonVaultAccess } from "./application/vault-access.js";
+import type { CredentialWriteSettler } from "./application/credential-write-settle.js";
 import type { VaultAccess } from "./domain/vault.js";
 import { DaemonGithubAccess, GITHUB_UNAVAILABLE, GithubRequestError } from "./application/github-access.js";
 import type { GithubAgentOperation, GithubAgentResult, GithubFollowAccess } from "./domain/github-follow.js";
@@ -106,15 +107,23 @@ import { RequiredPackageScheduler, shouldEnsureRequiredPackages } from "./applic
  * Provider sign-in and plan limits, both over the stored accounts. Primary-only. With the mock runtime
  * there are no provider credentials to check: sign-in keeps one account per provider and limits are off.
  */
-function createProviderAccountServices(config: Pick<AgentdConfig, "mode" | "useMockRuntime" | "appSupportDir">): { piOAuth?: PiOAuthService; usageLimits?: UsageLimitsService } {
-  if (config.mode !== "primary") return {};
-  if (config.useMockRuntime) return { piOAuth: new PiOAuthService() };
+function createProviderAccountServices(config: Pick<AgentdConfig, "mode" | "useMockRuntime" | "appSupportDir">): {
+  serverOptions: { piOAuth?: PiOAuthService; usageLimits?: UsageLimitsService };
+  /** What keeps a Pi model runtime for the life of the daemon; shutdown settles their token writes. */
+  credentialWriters: CredentialWriteSettler[];
+} {
+  if (config.mode !== "primary") return { serverOptions: {}, credentialWriters: [] };
+  if (config.useMockRuntime) {
+    const piOAuth = new PiOAuthService();
+    return { serverOptions: { piOAuth }, credentialWriters: [piOAuth] };
+  }
   const store = createProviderAccountStore(config.appSupportDir);
-  const usageLimits = new UsageLimitsService({ credentials: new PiSubscriptionCredentials({ accounts: { store } }) });
+  const credentials = new PiSubscriptionCredentials({ accounts: { store } });
+  const usageLimits = new UsageLimitsService({ credentials });
   const piOAuth = new PiOAuthService({
     accounts: { store, identify: createAccountIdentifier(), onChanged: () => usageLimits.invalidate() },
   });
-  return { piOAuth, usageLimits };
+  return { serverOptions: { piOAuth, usageLimits }, credentialWriters: [credentials, piOAuth] };
 }
 
 export type AgentdMode = "primary" | "child";
@@ -209,6 +218,8 @@ interface ComposeResult {
   childIdle?: ChildIdleRelease;
   /** The first reason this daemon must stay up when no Host owns it (`application/orphan-exit.ts`), or undefined. */
   orphanBlocker: () => string | undefined;
+  /** Primary only: what may be writing a refreshed sign-in token. `main.ts` settles them at shutdown. */
+  credentialWriters: CredentialWriteSettler[];
 }
 
 export function parseAgentdConfig(env: NodeJS.ProcessEnv): AgentdConfig {
@@ -794,7 +805,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     for (const listener of defaultCwdListeners) listener(cwd);
   };
   const coreSettingsTargets = createCoreSettingsTargets(supervisor, setDefaultCwd, mainTaskBundle); const pickleInputRoutes = createPickleInputRoutes(config, coreSettings, mainTaskBundle);
-  const releaseRepliedListeners: Array<(committed: boolean) => void> = [];
+  const releaseRepliedListeners: Array<(committed: boolean) => void> = []; const providerAccounts = createProviderAccountServices(config);
   const server: AgentdServer = new AgentdServer({
     port: config.port,
     token: config.token,
@@ -810,7 +821,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     // never expose this route because it is not the app-owned daemon whose
     // connection token is published to the Settings client.
     edgeTTS: config.mode === "primary" ? new EdgeTTSService(undefined, undefined, undefined, { log: logAgentd }) : undefined,
-    ...createProviderAccountServices(config),
+    ...providerAccounts.serverOptions,
     ...mcp.serverOptions,
     hubStatistics,
     pickleClassifier,
@@ -842,7 +853,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     cwdStabilization,
     currentDefaultCwd,
     sessionIdFactory,
-    pickleClassifier,
+    pickleClassifier, credentialWriters: providerAccounts.credentialWriters,
     ...mainTaskOptions, ...otherTaskRunsOption(mainTaskBundle), ...detachedTaskRunners(mainTaskBundle),
   };
 }
@@ -1012,6 +1023,8 @@ function createMainTaskBundle(
     directory: join(config.appSupportDir, SCHEDULED_TASKS_DIRECTORY),
     createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin"), appSupportDir: config.appSupportDir, vault: taskVault, scheduled: { inbox: taskInbox } }),
     evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
+    // A job that names its own model (Cron's `--model`) runs on that model or fails with the reason.
+    resolveModel: (model) => evaluation.selectionForModel(model),
     // Until the main agent has reported its model no tier resolves; the runner falls back instead of failing the job.
     ready: () => evaluation.tierSelections() !== undefined,
     ...(hubStatistics ? { preservePurgedUsage: (sessionFiles: readonly string[]) => hubStatistics.preserveTaskUsage(sessionFiles) } : {}),

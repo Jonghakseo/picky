@@ -39,7 +39,7 @@ export interface BundledPiCliInstallOptions {
  * installed `pi`.
  *
  * One call is not a Pi run: the Cron daemon's headless job run (`-p --session
- * <agent dir>/cron/runs/<job>/<run>.session.jsonl @<prompt>`) goes to the job runner,
+ * <agent dir>/cron/runs/<job>/<run>.session.jsonl [--model <id>] @<prompt>`) goes to the job runner,
  * which has the primary run the prompt in a Task worker (`cli/cron-job-runner.ts`).
  * The runner starts this wrapper again with `PICKY_CRON_DIRECT=1` when it has to run
  * the job as a headless Pi after all. The daemon's other call, the RPC session of a
@@ -64,9 +64,16 @@ export async function installBundledPiCli(options: BundledPiCliInstallOptions): 
     "# Runs the Pi CLI bundled with Picky, with Picky's prompt section. Cron jobs and subagents run through it.",
     "# Cron's LaunchAgent starts it outside any Picky process, so the credential file is named here.",
     `export ${PI_AUTH_PATH_ENV}=${shellQuote(options.authPath ?? pickyAuthPath(options.appSupportDir))}`,
-    "# A Cron job's headless run goes to a Task worker of the running Picky instead of a Pi of its own.",
-    `if [ -z "\${${CRON_DIRECT_ENV}:-}" ] && [ "$#" -eq 4 ] && [ "$1" = "-p" ] && [ "$2" = "--session" ]; then`,
-    '  case "$3:$4" in',
+    "# A Cron job's headless run goes to a Task worker of the running Picky instead of a Pi of its own:",
+    "# -p --session <run>.session.jsonl @<prompt>, or the same with --model <id> before the prompt.",
+    "picky_cron_prompt=",
+    `if [ -z "\${${CRON_DIRECT_ENV}:-}" ] && [ "$1" = "-p" ] && [ "$2" = "--session" ]; then`,
+    '  if [ "$#" -eq 4 ]; then',
+    '    picky_cron_prompt="$4"',
+    '  elif [ "$#" -eq 6 ] && [ "$4" = "--model" ] && [ -n "$5" ]; then',
+    '    picky_cron_prompt="$6"',
+    "  fi",
+    '  case "$3:$picky_cron_prompt" in',
     "    */cron/runs/*/*.session.jsonl:@?*)",
     `      export PICKY_APP_SUPPORT_DIR=${shellQuote(options.appSupportDir)}`,
     `      export ${CRON_FALLBACK_BIN_ENV}="$0"`,

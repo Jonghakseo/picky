@@ -151,7 +151,7 @@ run_picky_tests() {
   echo
   echo "▶ $label"
   set +e
-  with_awake_displays env "${UI_EFFECT_TEST_ENV[@]}" xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" -parallel-testing-enabled NO "$XCODE_TEST_ACTION" "${selector[@]}" 2>&1 | tee "$PICKY_TEST_LOG"
+  with_awake_displays env "${UI_EFFECT_TEST_ENV[@]}" xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" -parallel-testing-enabled NO "$XCODE_TEST_ACTION" "${selector[@]}" 2>&1 | tee "$PICKY_TEST_LOG"
   local xcode_status=${PIPESTATUS[0]}
   set -e
   if [ "$xcode_status" -ne 0 ]; then return "$xcode_status"; fi
@@ -307,7 +307,7 @@ if [ "$UI_EFFECTS" = true ]; then
     # masked by process substitution. Each contract gets a fresh test host.
     ui_selectors="$(python3 "$SCRIPT_ROOT/scripts/check-test-environment-isolation.py" --ui-effect-selectors --source-root "$ROOT")"
     run_step "Build Picky tests once for isolated UI contracts" \
-      xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" build-for-testing
+      xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" build-for-testing
     XCODE_TEST_ACTION=test-without-building
     while IFS= read -r selected_test; do
       if [[ "$selected_test" == PickyHubFocusPerformanceTests/* ]]; then
@@ -374,7 +374,7 @@ run_step "agentd: web screen checks (headless Chrome)" run_web_checks
 run_step "agentd: tests (parallel + isolated server)" pnpm --dir agentd run test:ci
 build_remote_gateway_for_integration_test
 run_swiftlint_warning_first
-run_step "Picky app build" xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" build
+run_step "Picky app build" xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" -derivedDataPath "$DERIVED_DATA_PATH" build
 
 # `-parallel-testing-enabled NO` forces a single xctest runner process. When xcodebuild
 # shards PickyTests across two runners (the default), both host processes initialize the

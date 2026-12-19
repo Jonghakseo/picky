@@ -63,6 +63,9 @@ struct PickyConversationPresencePresentation: Equatable {
     /// thinking, preparing, and writing phases; the stabilizer decides whether
     /// it is still recent enough to show.
     var finishedWork: FinishedWork? = nil
+    /// When Pi sends a retried request again. Set only on `.retrying`; until
+    /// then the title counts down, and after it the title says it is retrying.
+    var retryAt: Date? = nil
 
     struct FinishedWork: Equatable {
         let toolCallId: String
@@ -78,7 +81,10 @@ struct PickyConversationPresencePresentation: Equatable {
                     detail: finishedWork.detail, startedAt: startedAt)
     }
 
-    var title: String {
+    var title: String { title(at: Date()) }
+
+    /// The title as it reads at `now`, which only the retry countdown depends on.
+    func title(at now: Date) -> String {
         switch phase {
         case .thinking: L10n.t("hud.presence.thinking")
         case .writing: L10n.t(Self.writingTitleKey(forTurnStartedAt: startedAt))
@@ -89,10 +95,36 @@ struct PickyConversationPresencePresentation: Equatable {
         case .working: L10n.t("hud.liveStep.working")
         case .workCompleted: L10n.t("hud.presence.workCompleted")
         case .workFailed: L10n.t("hud.presence.workFailed")
-        case .retrying(let attempt, let maxAttempts): L10n.t("hud.presence.retrying", attempt, maxAttempts)
+        case .retrying(let attempt, let maxAttempts):
+            if let seconds = secondsUntilRetry(at: now) {
+                L10n.t("hud.presence.retryingIn", attempt, maxAttempts, seconds)
+            } else {
+                L10n.t("hud.presence.retrying", attempt, maxAttempts)
+            }
         case .waitingForNetwork: L10n.t("hud.presence.waitingForNetwork")
         case .waitingForInput: L10n.t("hud.conversation.status.waiting")
         }
+    }
+
+    /// The title VoiceOver reads. The row's label is built once per body, while
+    /// only the title text redraws each second, so a countdown there would go
+    /// stale; a retry reads as "retrying" and the screen shows the seconds.
+    var accessibilityTitle: String { title(at: .distantFuture) }
+
+    /// Whole seconds left before a retried request goes out, rounded up so
+    /// the count never reads 0 while it is still waiting. Nil once it is sent.
+    func secondsUntilRetry(at now: Date) -> Int? {
+        guard case .retrying = phase, let retryAt else { return nil }
+        let remaining = retryAt.timeIntervalSince(now)
+        guard remaining > 0, remaining.isFinite else { return nil }
+        return Int(remaining.rounded(.up))
+    }
+
+    /// The moments after `now` at which the countdown changes, ending at the
+    /// retry itself, when the title goes back to "retrying".
+    func retryCountdownDates(after now: Date) -> [Date] {
+        guard let seconds = secondsUntilRetry(at: now), let retryAt else { return [] }
+        return (0..<seconds).reversed().map { retryAt.addingTimeInterval(-Double($0)) }
     }
 
     static func writingTitleKey(forTurnStartedAt startedAt: Date?) -> String {
@@ -140,7 +172,8 @@ struct PickyConversationPresencePresentation: Equatable {
             return Self(
                 phase: .retrying(attempt: autoRetry.attempt, maxAttempts: autoRetry.maxAttempts),
                 detail: retryDetail(autoRetry),
-                startedAt: startedAt
+                startedAt: startedAt,
+                retryAt: autoRetry.retryAt
             )
         }
         guard isAgentResponding else { return nil }
@@ -362,10 +395,7 @@ struct PickyConversationPresenceRow: View {
             HStack(spacing: DS.Spacing.space2) {
                 PickyPresenceTypingIndicator(isAnimated: presentation.isAnimated)
                 HStack(spacing: DS.Spacing.space1) {
-                    Text(presentation.title)
-                        .font(PickyHUDTypography.labelMedium)
-                        .foregroundStyle(DS.Colors.textSecondary)
-                        .fixedSize()
+                    titleText(presentation)
                     if let detail = presentation.detail {
                         Text("·")
                             .font(PickyHUDTypography.labelMedium)
@@ -402,7 +432,7 @@ struct PickyConversationPresenceRow: View {
         .disabled(onTap == nil)
         .help(L10n.t("hud.toolCall.row.hint"))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([presentation.title, presentation.detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([presentation.accessibilityTitle, presentation.detail].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(onTap == nil ? "" : L10n.t("hud.toolCall.row.hint"))
         .task(id: self.presentation) {
             var delay = stabilizer.update(target: self.presentation, now: Date())
@@ -412,6 +442,32 @@ struct PickyConversationPresenceRow: View {
                 delay = stabilizer.update(target: self.presentation, now: Date())
             }
         }
+    }
+}
+
+private extension PickyConversationPresenceRow {
+    /// A retry that has not gone out yet redraws its title once a second, and
+    /// only until the request is sent; every other title is static.
+    @ViewBuilder
+    func titleText(_ presentation: PickyConversationPresencePresentation) -> some View {
+        let countdown = presentation.retryCountdownDates(after: Date())
+        if countdown.isEmpty {
+            styledTitle(presentation.title)
+        } else {
+            // Even digits keep the line from shifting as the count goes down.
+            // The first frame may carry the first scheduled date instead of now; the
+            // earlier of the two is the count actually left.
+            TimelineView(.explicit(countdown)) { context in
+                styledTitle(presentation.title(at: min(context.date, Date()))).monospacedDigit()
+            }
+        }
+    }
+
+    func styledTitle(_ title: String) -> some View {
+        Text(title)
+            .font(PickyHUDTypography.labelMedium)
+            .foregroundStyle(DS.Colors.textSecondary)
+            .fixedSize()
     }
 }
 

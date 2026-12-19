@@ -265,6 +265,38 @@ describe("PiOAuthService", () => {
     service.cancel(owner, "login-first");
     await expect(first).rejects.toThrow("cancelled");
   });
+
+  it("settles the token writes of its status runtime and of one an account change replaced", async () => {
+    const writes: Array<() => void> = [];
+    const runtimes = [0, 1].map(() => {
+      const runtime = fakeRuntime(async () => oauthCredential());
+      // Starting a runtime refreshes an expiring token; the write lasts until the test ends it.
+      const write = new Promise<void>((resolve) => writes.push(resolve));
+      return Object.assign(runtime, { settleCredentialWrites: vi.fn(() => write) });
+    });
+    let created = 0;
+    const service = new PiOAuthService({
+      createRuntime: async () => runtimes[created++]!,
+      accounts: {
+        store: { list: async () => [], add: async () => ({ accountId: "a", outcome: "added" }), activate: async () => {}, remove: async () => {}, rename: async () => {} },
+      },
+    });
+
+    await service.renameAccount("anthropic", "acct-1", "Work");
+    expect(created).toBe(1);
+    await service.renameAccount("anthropic", "acct-1", "Personal");
+    expect(created).toBe(2);
+
+    let settled = false;
+    const settling = service.settleCredentialWrites().then(() => { settled = true; });
+    writes[1]!();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(settled).toBe(false);
+
+    writes[0]!();
+    await settling;
+    expect(runtimes.map((runtime) => runtime.settleCredentialWrites.mock.calls.length > 0)).toEqual([true, true]);
+  });
 });
 
 describe("PiOAuthService with stored accounts", () => {

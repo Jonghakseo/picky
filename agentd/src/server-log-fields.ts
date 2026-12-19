@@ -203,7 +203,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "saveSubagentRole":
       return { commandId: command.id, type: command.type, role: command.name, renamed: command.originalName && command.originalName !== command.name ? 1 : 0, tier: command.tier, promptChars: command.prompt.length };
     case "runScheduledJob":
-      return { commandId: command.id, type: command.type, job: command.jobId, promptChars: command.prompt.length, timeoutMs: command.timeoutMs };
+      return { commandId: command.id, type: command.type, job: command.jobId, promptChars: command.prompt.length, timeoutMs: command.timeoutMs, model: command.model };
     case "generatePickleTitle":
       return { commandId: command.id, type: command.type, messageChars: command.message.length };
     case "classifyPickleInput":

@@ -59,6 +59,7 @@ final class PickyDeviceControlExecutor {
     private let windowStackOrder: () -> [Int]
     private let runningAppName: (String) -> String?
     private let activateApplication: (PickyDeviceControlFrontRestorePolicy.App) -> Void
+    private let frontWindowID: (Int) -> Int?
     private let sleep: (Duration) async throws -> Void
     private let chooseInOpenPanel: (PickyOpenPanelRequest) async -> PickyDeviceControlOpenPanel.Outcome
     /// Who is in front: the user's app put back after a step, and a target brought forward while the user is away.
@@ -102,6 +103,7 @@ final class PickyDeviceControlExecutor {
         windowStackOrder: @escaping () -> [Int] = PickyDeviceControlSystem.windowStackOrder,
         runningAppName: @escaping (String) -> String? = PickyDeviceControlSystem.runningAppName,
         activateApplication: @escaping (PickyDeviceControlFrontRestorePolicy.App) -> Void = PickyDeviceControlSystem.activate,
+        frontWindowID: @escaping (Int) -> Int? = PickyDeviceControlSystem.frontWindowID,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         chooseInOpenPanel: @escaping (PickyOpenPanelRequest) async -> PickyDeviceControlOpenPanel.Outcome = PickyDeviceControlOpenPanel.chooseInApp,
         presence: PickyDeviceControlPresenceSource = PickyDeviceControlSystemPresence()
@@ -123,6 +125,7 @@ final class PickyDeviceControlExecutor {
         self.windowStackOrder = windowStackOrder
         self.runningAppName = runningAppName
         self.activateApplication = activateApplication
+        self.frontWindowID = frontWindowID
         self.sleep = sleep
         self.chooseInOpenPanel = chooseInOpenPanel
         front = PickyDeviceControlFrontKeeper(
@@ -179,7 +182,7 @@ final class PickyDeviceControlExecutor {
         cancelRequested = false
         openPanelCancel = PickyOpenPanelCancelFlag()
         intervention.begin()
-        front.runStarted()
+        front.runStarted(bringToFront: engineBringsToFront(run))
         presenter.runStarted(caller: request.caller)
         // Only a run that went through to its end leaves its marks waiting for the caller's next run.
         var awaitsNextRun = false
@@ -202,7 +205,7 @@ final class PickyDeviceControlExecutor {
         var results: [PickyDeviceControlStepResult] = []
         var status = PickyDeviceControlRunResult.Status.completed
         for (index, step) in request.steps.enumerated() {
-            front.restoreIfNeeded()
+            await front.restoreIfNeeded()
             if let stop = interruptionStop(run) {
                 results.append(finish(stop, index: index, step: step, elapsed: 0))
                 status = .stopped
@@ -248,13 +251,13 @@ final class PickyDeviceControlExecutor {
                 logStep(results[results.count - 1], started: started, run: run)
                 status = .stopped
             }
-            front.restoreIfNeeded()
+            await front.restoreIfNeeded()
             presenter.stepEnded(succeeded: stepSucceeded)
             if status == .stopped { break }
         }
-        front.restoreIfNeeded()
+        await front.restoreIfNeeded()
         await attachLastInputState(to: &results, run: run)
-        await restoreAfterActingInFront(run)
+        await front.restoreAtRunEnd(sleep: sleep)
         awaitsNextRun = status == .completed && !cancelRequested
         return PickyDeviceControlRunResult(
             status: status,
@@ -1008,13 +1011,14 @@ final class PickyDeviceControlExecutor {
         return try await dispatching(step, windowID: located.windowID) { try await work(inFront) }
     }
 
-    /// After acting in front, the user's app goes back through the engine, even when the run was cancelled: the call goes
-    /// to the engine directly, past the cancel, with a short timeout (design 8.5.6).
-    private func restoreAfterActingInFront(_ run: Run) async {
-        let (engine, session) = (self.engine, run.nativeSession)
-        await front.restoreAtRunEnd(sleep: sleep) { pid in
-            var args = PickyCuaInputArguments.forCall("bring_to_front", ["pid": .number(Double(pid))])
-            args["session"] = .string(session)
+    /// How the user's app goes back, after a step and at run end, even when the run was cancelled: the call goes to the
+    /// engine directly, past the cancel, with a short timeout, naming the app's topmost window (design 8.5).
+    private func engineBringsToFront(_ run: Run) -> (Int) async -> Bool {
+        let (engine, session, frontWindowID) = (self.engine, run.nativeSession, self.frontWindowID)
+        return { pid in
+            var args: [String: JSONValue] = ["pid": .number(Double(pid)), "session": .string(session)]
+            // The engine refuses a pid alone for an app with several windows (`ambiguous_window_target`, VM 2026-12-20).
+            if let window = frontWindowID(pid) { args["window_id"] = .number(Double(window)) }
             return (try? await engine.call("bring_to_front", arguments: args, timeout: 2))?.isError == false
         }
     }

@@ -101,6 +101,11 @@ nonisolated enum PickyDeviceControlEngineWording {
             }
             return "Nothing was sent: another window covers that point. Act on the element instead (snapshot, then its ref)."
         }
+        if code.contains("background_unavailable"), message.contains("would raise its window") {
+            // Cua 0.74 on (trycua/cua#9263): a popup in a background app is chosen without opening its menu where it can be,
+            // and refused where only opening the menu would do, since that brings the app's window above the user's.
+            return "Nothing was sent: choosing this item needs its menu open, and while \(app) is behind the user's window, opening the menu brings \(app)'s window above theirs. Ask the user to bring \(app) to the front or to choose the item themselves, then take a new snapshot."
+        }
         if code.contains("macos_cursor_overlay") || message.contains("cursor overlay") {
             return hoverUnavailable
         }
@@ -149,6 +154,15 @@ nonisolated enum PickyDeviceControlEngineWording {
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let range = Range(match.range(at: 1), in: text) else { return nil }
         return Int(text[range])
+    }
+
+    /// What to say when `launch_app` failed in its launcher, or nil for any other failure. Since Cua 0.74.1 (trycua/cua#9300)
+    /// the launch is made by a short-lived copy of the engine's own executable, so the app never inherits the engine's
+    /// environment. When that copy does not start or answer (`error: "LAUNCH_HELPER_FAILED"`) nothing was asked of macOS,
+    /// and asking again meets the same engine, so the user opens the app.
+    static func launcherFailure(_ result: PickyCuaToolResult, appName: String) -> String? {
+        guard case .string("LAUNCH_HELPER_FAILED")? = result.structured["error"] else { return nil }
+        return "Nothing was launched: Picky's device control engine could not start its launcher. Ask the user to open \(appName), then take a snapshot."
     }
 
     /// `kAXErrorCannotComplete`: the app did not answer the press in time, which is what an app does while a menu it

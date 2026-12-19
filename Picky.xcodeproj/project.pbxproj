@@ -584,7 +584,7 @@
 			repositoryURL = "https://github.com/argmaxinc/argmax-oss-swift";
 			requirement = {
 				kind = exactVersion;
-				version = 1.1.1;
+				version = 1.2.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

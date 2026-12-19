@@ -12,7 +12,7 @@ Versions and licenses were taken from the pinned inputs: `agentd/package.json`, 
 | --- | --- | --- | --- | --- |
 | [Sparkle](https://github.com/sparkle-project/Sparkle) (embedded as `Sparkle.framework`) | 2.10.1 | MIT, plus the external licenses Sparkle lists (bsdiff, sais-lite, ed25519, SUSignatureVerifier) | Andy Matuschak, Elgato Systems GmbH, Kornel Lesiński, Mayur Pawashe, C.W. Betts, Petroules Corporation, Big Nerd Ranch, and the authors named in the file | `licenses/sparkle-LICENSE.txt` |
 | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (statically linked, plus `SwiftTerm_SwiftTerm.bundle`) | 1.21.0 | MIT | Miguel de Icaza; xterm.js authors; SourceLair Private Company; Christopher Jeffrey | `licenses/swiftterm-LICENSE.txt` |
-| [argmax-oss-swift](https://github.com/argmaxinc/argmax-oss-swift) (`SpeakerKit` with the `ArgmaxCore` and `WhisperKit` modules it needs, statically linked) | 1.1.1 | MIT | argmax, inc. | `licenses/argmax-oss-swift-LICENSE.txt` |
+| [argmax-oss-swift](https://github.com/argmaxinc/argmax-oss-swift) (`SpeakerKit` with the `ArgmaxCore` and `WhisperKit` modules it needs, statically linked) | 1.2.0 | MIT | argmax, inc. | `licenses/argmax-oss-swift-LICENSE.txt` |
 
 Meeting speaker diarization downloads the [SpeakerKit Core ML models](https://huggingface.co/argmaxinc/speakerkit-coreml) (commit `556fc52a13327837688f02289457cded017802e9`) from Hugging Face the first time it runs and keeps them under `~/Library/Application Support/Picky/Models/SpeakerKit`; they are not inside the app. They are Argmax's Core ML conversion of [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) by pyannoteAI, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -58,7 +58,7 @@ Mermaid diagrams in conversation bubbles and the report viewer (bundled as `Cont
 
 | Component | Version | License | Copyright | Full text |
 | --- | --- | --- | --- | --- |
-| [grok-mermaid](https://github.com/xl0/grok-mermaid) | 0.2.3 | Apache-2.0 | SpaceXAI; Alexey Zaytsev | `licenses/grok-mermaid-LICENSE.txt` |
+| [lovely-mermaid](https://github.com/xl0/lovely-mermaid) (formerly grok-mermaid) | 0.3.3 | Apache-2.0 | SpaceXAI; Alexey Zaytsev | `licenses/lovely-mermaid-LICENSE.txt` |
 
 `swift-argument-parser` 1.7.1 (Apache-2.0) appears in `Package.resolved` only because SwiftTerm's `Termcast` executable and argmax-oss-swift's `argmax-cli` use it. Picky links neither executable nor the library, so it is not distributed.
 
@@ -97,13 +97,13 @@ npm ships its own bundled dependencies under `agentd-runtime/lib/node_modules/np
 
 | Component | Version | License | Full text |
 | --- | --- | --- | --- |
-| [Cua Driver](https://github.com/trycua/cua) (`Contents/Helpers/cua-driver`, the darwin-arm64 CLI binary from release `cua-driver-rs-v0.73.0`; device control engine, see `docs/device-control-design.md`) | 0.73.0 (pinned by `scripts/fetch-cua-driver.sh`) | MIT, copyright (c) 2025 Cua AI, Inc. The binary also embeds MIT-licensed code from trope-cua, Interface-Agent, yabai, QuickJS-ng, rquickjs and others listed in its own notices. | `licenses/cua-driver-LICENSE.txt`, `licenses/cua-driver-THIRD_PARTY_NOTICES.md` |
+| [Cua Driver](https://github.com/trycua/cua) (`Contents/Helpers/cua-driver`, the darwin-arm64 CLI binary from release `cua-driver-rs-v0.77.0`; device control engine, see `docs/device-control-design.md`) | 0.77.0 (pinned by `scripts/fetch-cua-driver.sh`) | MIT, copyright (c) 2025 Cua AI, Inc. The binary also embeds MIT-licensed code from trope-cua, Interface-Agent, yabai, QuickJS-ng, rquickjs and others, the Inter typeface (SIL Open Font License 1.1), and statically links the unmodified MPL-2.0 crates `uniffi`, `uniffi_core` and `uniffi_pipeline` 0.31.0 (source on crates.io), all listed in its own notices. | `licenses/cua-driver-LICENSE.txt`, `licenses/cua-driver-THIRD_PARTY_NOTICES.md` |
 
 ## 4. Pi runtime and Picky-owned ports
 
 - The Pi SDK and CLI (`@earendil-works/pi-ai`, `pi-coding-agent`, `pi-tui` and their `@earendil-works` dependencies) are MIT, copyright (c) 2025 Mario Zechner (<https://github.com/earendil-works/pi>). The published packages carry no license file, so the text in `licenses/npm-packages.txt` is the upstream repository's `LICENSE`.
 - Picky applies `patches/pi-coding-agent@1.5.2.patch` to `@earendil-works/pi-coding-agent` 1.5.2. It makes an abort that arrives while the working-directory check is pending stop the bash tool instead of running the command.
-- `@ryan_nookpi/pi-extension-enhanced-bash` 0.1.0 and `@ryan_nookpi/pi-extension-subagent` 0.7.1 are vendored under `agentd/vendor/async-task-providers/` with a local timing patch (see `PROVENANCE.txt` there). Both are MIT, copyright (c) 2026 Jonghak Seo.
+- `@ryan_nookpi/pi-extension-enhanced-bash` 0.1.0 and `@ryan_nookpi/pi-extension-subagent` 0.7.2 are vendored under `agentd/vendor/async-task-providers/` with a local timing patch (see `PROVENANCE.txt` there). Both are MIT, copyright (c) 2026 Jonghak Seo.
 - The built-in Task engine under `agentd/src/runtime/task/` is a port of `@ryan_nookpi/pi-extension-task` 0.0.1, MIT, copyright (c) 2026 Jonghak Seo. The license text is in `agentd/src/runtime/task/PROVENANCE.md`.
 
 ## 5. msedge-tts 2.1.1
@@ -171,7 +171,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | @protobufjs/pool | 1.1.0 | BSD-3-Clause | agentd runtime |
 | @protobufjs/utf8 | 1.1.2 | BSD-3-Clause | agentd runtime |
 | @ryan_nookpi/pi-extension-enhanced-bash | 0.1.0 | MIT | async provider capsule (vendored source) |
-| @ryan_nookpi/pi-extension-subagent | 0.7.1 | MIT | async provider capsule (vendored source) |
+| @ryan_nookpi/pi-extension-subagent | 0.7.2 | MIT | async provider capsule (vendored source) |
 | @silvia-odwyer/photon-node | 0.3.4 | Apache-2.0 | agentd runtime |
 | @smithy/core | 3.34.1 | Apache-2.0 | agentd runtime |
 | @smithy/credential-provider-imds | 4.5.2 | Apache-2.0 | agentd runtime |
@@ -226,7 +226,6 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | google-logging-utils | 1.1.3 | Apache-2.0 | agentd runtime |
 | gopd | 1.2.0 | MIT | agentd runtime |
 | graceful-fs | 4.2.11 | ISC | agentd runtime |
-| grok-mermaid | 0.2.3 | Apache-2.0 | phone web app bundle |
 | has-symbols | 1.1.0 | MIT | agentd runtime |
 | has-tostringtag | 1.0.2 | MIT | agentd runtime |
 | hasown | 2.0.4 | MIT | agentd runtime |
@@ -249,7 +248,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | jwa | 2.0.1 | MIT | agentd runtime |
 | jws | 4.0.1 | MIT | agentd runtime |
 | long | 5.3.2 | Apache-2.0 | agentd runtime |
-| lovely-mermaid | 0.3.3 | Apache-2.0 | agentd runtime |
+| lovely-mermaid | 0.3.3 | Apache-2.0 | agentd runtime, phone web app bundle |
 | lru-cache | 11.5.2 | BlueOak-1.0.0 | agentd runtime |
 | marked-cjk-friendly | 0.1.2 | MIT | agentd runtime |
 | marked | 18.0.11 | MIT | agentd runtime |

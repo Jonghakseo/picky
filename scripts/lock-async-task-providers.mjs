@@ -11,7 +11,7 @@ if (!process.argv[2]) throw new Error("Usage: lock-async-task-providers.mjs <qua
 const packages = {};
 for (const [id, expectedName, expectedVersion] of [
   ["enhanced-bash", "@ryan_nookpi/pi-extension-enhanced-bash", "0.1.0"],
-  ["subagent", "@ryan_nookpi/pi-extension-subagent", "0.7.1"],
+  ["subagent", "@ryan_nookpi/pi-extension-subagent", "0.7.2"],
 ]) {
   const dir = join(root, "packages", id);
   const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));

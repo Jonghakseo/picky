@@ -11,7 +11,7 @@
 import AppKit
 import SwiftUI
 
-/// Paints grok-mermaid output on a fixed cell grid.
+/// Paints lovely-mermaid output on a fixed cell grid.
 ///
 /// A monospaced string in a text view would not line up: Hangul falls back to
 /// a proportional font whose advance (about 10.4pt at 12pt) is not two
@@ -20,7 +20,8 @@ import SwiftUI
 /// are drawn as a single run centered in the columns the layout reserved for
 /// them. Box-drawing characters are stroked as paths that reach the cell edges,
 /// the way terminals draw them; their glyphs carry side bearings that would
-/// turn `──` into a dashed rule.
+/// turn `──` into a dashed rule. Block elements (pie bars and their `░` track)
+/// are filled as rectangles for the same reason.
 final class PickyMermaidGridView: NSView {
     let layout: PickyMermaidLayout
     private let font: NSFont
@@ -53,8 +54,8 @@ final class PickyMermaidGridView: NSView {
     private func color(for role: PickyMermaidSpan.Role) -> NSColor {
         switch role {
         case .text: NSColor(DS.Colors.textPrimary)
-        case .edge, .edgeLabel: NSColor(DS.Colors.textSecondary)
-        case .border, .title, .none: NSColor(DS.Colors.textTertiary)
+        case .edge, .edgeLabel, .title: NSColor(DS.Colors.textSecondary)
+        case .border, .none: NSColor(DS.Colors.textTertiary)
         }
     }
 
@@ -67,14 +68,33 @@ final class PickyMermaidGridView: NSView {
             var column = 0
             for span in layout.rows[rowIndex] {
                 let color = color(for: span.role)
-                if span.role == .text || span.role == .edgeLabel {
+                // Titles (pie, timeline, frontmatter) read as one run like labels;
+                // cell by cell, Hangul would spread over its two-cell slots.
+                if span.role == .text || span.role == .edgeLabel || span.role == .title {
                     drawLabel(span, startColumn: column, y: y, color: color)
                 } else {
                     var cellColumn = column
+                    var bar: (start: CGFloat, end: CGFloat, block: Block)?
                     for cell in span.cells {
-                        drawCell(cell, column: cellColumn, y: y, color: color)
+                        let x = CGFloat(cellColumn) * cellWidth
+                        if let block = Block.table[cell.text], cell.width > 0 {
+                            // One rectangle per run: abutting cell rects leave
+                            // hairline seams at fractional cell widths.
+                            let end = x + block.fraction * cellWidth
+                            if let current = bar, current.block.shade == block.shade, current.end >= x - 0.01 {
+                                bar = (current.start, end, block)
+                            } else {
+                                if let current = bar { fillBar(current, y: y, color: color) }
+                                bar = (x, end, block)
+                            }
+                        } else {
+                            if let current = bar { fillBar(current, y: y, color: color) }
+                            bar = nil
+                            drawCell(cell, column: cellColumn, y: y, color: color)
+                        }
                         cellColumn += cell.width
                     }
+                    if let bar { fillBar(bar, y: y, color: color) }
                 }
                 column += span.columns
             }
@@ -112,71 +132,182 @@ final class PickyMermaidGridView: NSView {
         glyph.draw(at: NSPoint(x: x, y: y), withAttributes: attributes)
     }
 
+    private func fillBar(_ bar: (start: CGFloat, end: CGFloat, block: Block), y: CGFloat, color: NSColor) {
+        // Inset so bars on neighbouring rows stay apart, as text lines do.
+        let inset = (cellHeight * 0.2).rounded()
+        (bar.block.shade ? color.withAlphaComponent(0.35) : color).setFill()
+        NSRect(x: bar.start, y: y + inset, width: bar.end - bar.start, height: cellHeight - inset * 2).fill()
+    }
+
     private func strokeBox(_ arms: BoxArms, column: Int, y: CGFloat, color: NSColor) {
         let minX = CGFloat(column) * cellWidth
         let maxX = minX + cellWidth
         let maxY = y + cellHeight
-        // Half-pixel centers keep 1pt strokes crisp.
+        // Half-pixel centers keep 1pt strokes crisp; whole-point gaps keep the
+        // two rails of a double line crisp too.
         let centerX = (minX + cellWidth / 2).rounded(.down) + 0.5
         let centerY = (y + cellHeight / 2).rounded(.down) + 0.5
         let path = NSBezierPath()
         path.lineWidth = arms.heavy ? 2 : 1
         if arms.dashed { path.setLineDash([2.5, 2], count: 2, phase: 0) }
         if arms.rounded {
-            let horizontalEnd = arms.left ? minX : maxX
-            let verticalEnd = arms.up ? y : maxY
+            let horizontalEnd = arms.left != .none ? minX : maxX
+            let verticalEnd = arms.up != .none ? y : maxY
             let radius = min(cellWidth, cellHeight) / 2
             path.move(to: NSPoint(x: horizontalEnd, y: centerY))
-            path.line(to: NSPoint(x: centerX + (arms.left ? -radius : radius), y: centerY))
+            path.line(to: NSPoint(x: centerX + (arms.left != .none ? -radius : radius), y: centerY))
             path.curve(
-                to: NSPoint(x: centerX, y: centerY + (arms.up ? -radius : radius)),
+                to: NSPoint(x: centerX, y: centerY + (arms.up != .none ? -radius : radius)),
                 controlPoint1: NSPoint(x: centerX, y: centerY),
                 controlPoint2: NSPoint(x: centerX, y: centerY)
             )
             path.line(to: NSPoint(x: centerX, y: verticalEnd))
         } else {
-            if arms.left || arms.right {
-                path.move(to: NSPoint(x: arms.left ? minX : centerX, y: centerY))
-                path.line(to: NSPoint(x: arms.right ? maxX : centerX, y: centerY))
-            }
-            if arms.up || arms.down {
-                path.move(to: NSPoint(x: centerX, y: arms.up ? y : centerY))
-                path.line(to: NSPoint(x: centerX, y: arms.down ? maxY : centerY))
+            let gap = max(1, (cellWidth / 4).rounded())
+            for rail in arms.rails(gap: gap) {
+                // `along` runs from the center toward the arm's cell edge.
+                func point(_ along: CGFloat) -> NSPoint {
+                    switch rail.direction {
+                    case .left: NSPoint(x: centerX - along, y: centerY + rail.across)
+                    case .right: NSPoint(x: centerX + along, y: centerY + rail.across)
+                    case .up: NSPoint(x: centerX + rail.across, y: centerY - along)
+                    case .down: NSPoint(x: centerX + rail.across, y: centerY + along)
+                    }
+                }
+                let edge: CGFloat = switch rail.direction {
+                case .left: centerX - minX
+                case .right: maxX - centerX
+                case .up: centerY - y
+                case .down: maxY - centerY
+                }
+                path.move(to: point(rail.start))
+                path.line(to: point(edge))
             }
         }
         color.setStroke()
         path.stroke()
     }
 
-    /// Which cell edges a box-drawing character connects to.
+    /// A block element: the left `fraction` of the cell filled, or a shade
+    /// (`░`) filling the whole cell faintly.
+    struct Block {
+        let fraction: CGFloat
+        var shade = false
+
+        static let table: [String: Block] = [
+            "█": Block(fraction: 1), "▉": Block(fraction: 7 / 8), "▊": Block(fraction: 6 / 8),
+            "▋": Block(fraction: 5 / 8), "▌": Block(fraction: 4 / 8), "▍": Block(fraction: 3 / 8),
+            "▎": Block(fraction: 2 / 8), "▏": Block(fraction: 1 / 8), "░": Block(fraction: 1, shade: true)
+        ]
+    }
+
+    /// Which cell edges a box-drawing character connects to, and whether each
+    /// arm is a single or a double line.
     struct BoxArms {
-        var left = false, right = false, up = false, down = false
+        enum Line { case none, single, double }
+        enum Direction { case left, right, up, down }
+
+        var left = Line.none, right = Line.none, up = Line.none, down = Line.none
         var rounded = false, dashed = false, heavy = false
+
+        /// One straight line of an arm: `across` is its offset from the cell
+        /// center perpendicular to the arm, `start` how far from the center it
+        /// begins (negative reaches past the center, as a double corner's outer
+        /// rail does). Every rail ends at the arm's cell edge.
+        struct Rail: Equatable {
+            let direction: Direction
+            let across: CGFloat
+            let start: CGFloat
+        }
+
+        func line(_ direction: Direction) -> Line {
+            switch direction {
+            case .left: left
+            case .right: right
+            case .up: up
+            case .down: down
+            }
+        }
+
+        /// The rails for double-line rails `gap` from the center. Single arms
+        /// stop at a crossing double line's near rail; double rails join their
+        /// neighbours so corners and tees (`╔` `╤` `╟`) close without stubs.
+        func rails(gap: CGFloat) -> [Rail] {
+            var rails: [Rail] = []
+            for direction in [Direction.left, .right, .up, .down] {
+                let horizontal = direction == .left || direction == .right
+                let before = line(horizontal ? .up : .left)
+                let after = line(horizontal ? .down : .right)
+                let back = line(direction == .left ? .right : direction == .right ? .left : direction == .up ? .down : .up)
+                switch line(direction) {
+                case .none:
+                    continue
+                case .single:
+                    let start = before == .double || after == .double ? gap : 0
+                    rails.append(Rail(direction: direction, across: 0, start: start))
+                case .double:
+                    for across in [-gap, gap] {
+                        let side = across < 0 ? before : after
+                        let opposite = across < 0 ? after : before
+                        let start: CGFloat = if side != .none {
+                            side == .double ? gap : 0
+                        } else if back != .none {
+                            0
+                        } else {
+                            opposite == .double ? -gap : 0
+                        }
+                        rails.append(Rail(direction: direction, across: across, start: start))
+                    }
+                }
+            }
+            return rails
+        }
 
         static let table: [String: BoxArms] = {
             var table: [String: BoxArms] = [:]
             func add(_ characters: String, _ arms: BoxArms) {
                 for character in characters { table[String(character)] = arms }
             }
-            add("─", .init(left: true, right: true))
-            add("│", .init(up: true, down: true))
-            add("╌┄┈", .init(left: true, right: true, dashed: true))
-            add("╎┆┊", .init(up: true, down: true, dashed: true))
-            add("━", .init(left: true, right: true, heavy: true))
-            add("┃", .init(up: true, down: true, heavy: true))
-            add("┌", .init(right: true, down: true))
-            add("┐", .init(left: true, down: true))
-            add("└", .init(right: true, up: true))
-            add("┘", .init(left: true, up: true))
-            add("╭", .init(right: true, down: true, rounded: true))
-            add("╮", .init(left: true, down: true, rounded: true))
-            add("╰", .init(right: true, up: true, rounded: true))
-            add("╯", .init(left: true, up: true, rounded: true))
-            add("├", .init(right: true, up: true, down: true))
-            add("┤", .init(left: true, up: true, down: true))
-            add("┬", .init(left: true, right: true, down: true))
-            add("┴", .init(left: true, right: true, up: true))
-            add("┼", .init(left: true, right: true, up: true, down: true))
+            add("─", .init(left: .single, right: .single))
+            add("│", .init(up: .single, down: .single))
+            add("╌┄┈", .init(left: .single, right: .single, dashed: true))
+            add("╎┆┊", .init(up: .single, down: .single, dashed: true))
+            add("━", .init(left: .single, right: .single, heavy: true))
+            add("┃", .init(up: .single, down: .single, heavy: true))
+            add("┌", .init(right: .single, down: .single))
+            add("┐", .init(left: .single, down: .single))
+            add("└", .init(right: .single, up: .single))
+            add("┘", .init(left: .single, up: .single))
+            add("┏", .init(right: .single, down: .single, heavy: true))
+            add("┓", .init(left: .single, down: .single, heavy: true))
+            add("┗", .init(right: .single, up: .single, heavy: true))
+            add("┛", .init(left: .single, up: .single, heavy: true))
+            add("╭", .init(right: .single, down: .single, rounded: true))
+            add("╮", .init(left: .single, down: .single, rounded: true))
+            add("╰", .init(right: .single, up: .single, rounded: true))
+            add("╯", .init(left: .single, up: .single, rounded: true))
+            add("├", .init(right: .single, up: .single, down: .single))
+            add("┤", .init(left: .single, up: .single, down: .single))
+            add("┬", .init(left: .single, right: .single, down: .single))
+            add("┴", .init(left: .single, right: .single, up: .single))
+            add("┼", .init(left: .single, right: .single, up: .single, down: .single))
+            add("┣", .init(right: .single, up: .single, down: .single, heavy: true))
+            add("┫", .init(left: .single, up: .single, down: .single, heavy: true))
+            add("┳", .init(left: .single, right: .single, down: .single, heavy: true))
+            add("┻", .init(left: .single, right: .single, up: .single, heavy: true))
+            add("╋", .init(left: .single, right: .single, up: .single, down: .single, heavy: true))
+            add("═", .init(left: .double, right: .double))
+            add("║", .init(up: .double, down: .double))
+            add("╔", .init(right: .double, down: .double))
+            add("╗", .init(left: .double, down: .double))
+            add("╚", .init(right: .double, up: .double))
+            add("╝", .init(left: .double, up: .double))
+            add("╤", .init(left: .double, right: .double, down: .single))
+            add("╧", .init(left: .double, right: .double, up: .single))
+            add("╪", .init(left: .double, right: .double, up: .single, down: .single))
+            add("╟", .init(right: .single, up: .double, down: .double))
+            add("╢", .init(left: .single, up: .double, down: .double))
+            add("╫", .init(left: .single, right: .single, up: .double, down: .double))
             return table
         }()
     }

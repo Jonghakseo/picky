@@ -35,6 +35,9 @@ READ_ARGS = {"include_screenshot": False, "tree_format": "both", "max_elements":
 SCENARIOS = ["fixture", "fields", "edges", "keys", "minimized", "hidden", "dialog", "long"]
 # The closing tag of a tool call, written in two pieces so this file never holds the tag itself.
 CLOSING_TAG = "</" + "parameter>"
+# The input tools that take `post_action_wait` (Cua 0.73.0 on); `run --post-action-wait none` adds it to each of them.
+WAITING_INPUT_TOOLS = {"click", "set_value", "type_text", "press_key", "hotkey", "scroll"}
+POST_ACTION_WAIT = None
 
 
 def sh(command):
@@ -301,6 +304,8 @@ class Run:
             own = next((e.get("element_token") for e in state.get("elements") or [] if e.get("element_index") == row), None)
             record["tokenMatchesEngine"] = own == args["element_token"]
         args.update(arguments)
+        if POST_ACTION_WAIT and tool in WAITING_INPUT_TOOLS:
+            args["post_action_wait"] = POST_ACTION_WAIT
         reply, ms = self.engine.call(tool, args, timeout)
         time.sleep(0.9)
         value = None
@@ -514,7 +519,7 @@ def run_scenario(label, binary, scenario, options):
     tag = f"{label}-{scenario}"
     version = subprocess.run([binary, "--version"], capture_output=True, text=True, env=dict(
         os.environ, DO_NOT_TRACK="1", CUA_DRIVER_RS_TELEMETRY_ENABLED="false", CUA_DRIVER_RS_UPDATE_CHECK="false")).stdout.strip()
-    out = {"label": label, "scenario": scenario, "engine": version, "hostBundleID": options.host_bundle_id, "steps": []}
+    out = {"label": label, "scenario": scenario, "engine": version, "hostBundleID": options.host_bundle_id, "postActionWait": POST_ACTION_WAIT, "steps": []}
     steps, make_app = SETUP[scenario]
     app = make_app(options.apps, options.work, tag)
     engine = Engine(binary, options.work, tag, options.host_bundle_id)
@@ -619,6 +624,7 @@ def main():
     run.add_argument("label")
     run.add_argument("binary")
     run.add_argument("--scenario", action="append", choices=SCENARIOS)
+    run.add_argument("--post-action-wait", choices=["default", "none"], help="send this post_action_wait with every input that takes it")
     compared = commands.add_parser("compare", help="print what differs between runs")
     compared.add_argument("labels", nargs="+")
     compared.add_argument("--scenario", action="append", choices=SCENARIOS)
@@ -633,6 +639,8 @@ def main():
     if options.command == "compare":
         compare(options.labels, options)
         return
+    global POST_ACTION_WAIT
+    POST_ACTION_WAIT = options.post_action_wait
     if not os.access(options.binary, os.X_OK):
         raise SystemExit(f"{options.binary} is not an executable")
     for scenario in (options.scenario or SCENARIOS):

@@ -1028,7 +1028,7 @@
         "Fixes for leftover isolated Chromium profiles after SIGKILL, which Picky cleans up itself.",
         "Changes to how set_value, type_text, and keys reach a field (typed or written, what ends the edit, per-character speed): the executor's value timeout and the agents' set/type guidance rest on the behavior measured on 0.73.0 and unchanged on 0.77.0.",
         "Background popup set_value (trycua/cua#9263): on 0.77.0 type-select into a closed popup refused with item_not_chosen after another control in the window was pressed and a field filled, so the step hands over to the user; watch for a fix.",
-        "Changes to the post_action_wait input argument (the executor sends \"none\") or to the -25204 answer a press gets when it opens an alert or an NSMenu (the executor counts it as delivered); both checked on 0.77.0."
+        "Changes to the post_action_wait input argument (the executor sends \"none\" with set_value, type_text, and scroll) or to the -25204 answer a press gets when it opens an alert or an NSMenu (the executor counts it as delivered); both checked on 0.77.0."
       ],
       "security": {
         "level": "high",

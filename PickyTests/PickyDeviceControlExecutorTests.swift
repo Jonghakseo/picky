@@ -884,11 +884,10 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.world.count("click") == 0 && h.approver.requests.isEmpty)
     }
 
-    /// Design 8.10: Picky does not ask before it operates, whoever calls. Only a `confirm` step asks.
-    /// Picky re-reads the window and looks for popups after every input, so it asks the engine to answer as soon as an
-    /// input is delivered instead of holding the answer while it watches for new windows (design 8.7). Reads and menus
-    /// have no such wait and send nothing extra.
-    @Test func inputsAskTheEngineNotToWaitForWindowChangesAndReadsDoNot() async throws {
+    /// Picky re-reads the window after every input, so inputs that fill or move content ask the engine to answer as soon
+    /// as they are delivered (design 8.7). Clicks and keys, which open popups the executor looks for once, keep the
+    /// engine's wait for a new window; reads and menus have no such wait.
+    @Test func contentInputsAskTheEngineNotToWaitForNewWindowsAndClicksAndKeysDo() async throws {
         let h = Harness()
         let textbox = PickyDeviceControlTarget.selector(.init(app: FakeCuaWorld.bundleID, role: .textbox, name: "Name"))
         let result = await h.makeExecutor().run(request([
@@ -901,13 +900,14 @@ struct PickyDeviceControlExecutorTests {
             .init(op: .menu, app: FakeCuaWorld.bundleID, path: ["File", "Save"]),
         ]))
         #expect(result.status == .completed)
-        let inputs: Set<String> = ["click", "set_value", "type_text", "press_key", "hotkey", "scroll"]
-        #expect(Set(h.world.calls.map(\.tool)).isSuperset(of: inputs))
+        let unwaited: Set<String> = ["set_value", "type_text", "scroll"]
+        #expect(Set(h.world.calls.map(\.tool)).isSuperset(of: unwaited.union(["click", "press_key", "hotkey", "invoke_menu"])))
         for call in h.world.calls {
-            #expect(call.args["post_action_wait"] == (inputs.contains(call.tool) ? .string("none") : nil), "\(call.tool)")
+            #expect(call.args["post_action_wait"] == (unwaited.contains(call.tool) ? .string("none") : nil), "\(call.tool)")
         }
     }
 
+    /// Design 8.10: Picky does not ask before it operates, whoever calls. Only a `confirm` step asks.
     @Test func everyKindOfInputRunsWithoutAskingForEveryKindOfCaller() async throws {
         let steps: [PickyDeviceControlStep] = [
             click,

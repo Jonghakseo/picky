@@ -44,7 +44,7 @@ tools/ax-control-poc/live-engine-tests.sh new <새 cua-driver> --no-build
 ```
 
 - `engine-check.py run <이름> <cua-driver> [--scenario <이름>] [--post-action-wait none]`: 데몬을 `PickyCuaDriverLaunchPlan`과 같은 인자·환경 변수로 띄우고, 실행기와 같은 요청(호출마다 새 연결, 같은 세션 이름, `<snapshot_id>:<row>` 토큰)을 보낸다. 단계마다 엔진의 답(거절 코드, `effect`, 경로, `committed`), 앱이 본 것, 대상의 값, 앱의 키 창, 맨 앞 앱, 입력 소스를 `/tmp/cuapoc/engine-check-<이름>-<시나리오>.json`에 남긴다. 전체 시나리오는 3분가량 걸린다.
-- `--post-action-wait none`은 입력 호출(click, set_value, type_text, press_key, hotkey, scroll)마다 `post_action_wait: "none"`을 보낸다. 실행기가 0.77.0부터 보내는 인자라, 엔진을 올릴 때는 이 옵션을 준 실행도 같이 비교한다.
+- `--post-action-wait none`은 입력 호출(click, set_value, type_text, press_key, hotkey, scroll)마다 `post_action_wait: "none"`을 보낸다. 실행기는 0.77.0부터 이 가운데 set_value, type_text, scroll에 이 인자를 보내므로, 엔진을 올릴 때는 이 옵션을 준 실행도 같이 비교한다.
 - 시나리오: `fixture`(픽스처의 네이티브·WKWebView 조작, 거절 코드, 창 트리 모양, 엔진이 쉬는 동안 여는 것과 종료), `fields`(입력칸에 `set_value`·`type_text`), `edges`(줄바꿈·탭이 든 값, 편집할 수 없는 칸, 도구 호출 닫는 태그로 끝나는 글, 전역 이벤트 모니터가 엔진의 키를 보는지), `keys`(창이 둘인 앱에서 포커스가 일반 뷰에 있을 때의 키), `minimized`, `hidden`, `dialog`(자기 창을 닫는 버튼), `long`(긴 값에 걸리는 시간. 실행기는 호출 하나에 30초를 준다).
 - `engine-check.py compare <이름>...`: 단계별로 나란히 놓고, 답·앱이 본 것·값·키 창이 다른 줄에 표시한다. 창 트리(`elements` 키, `tree_markdown`)와 목록 항목 키도 대조한다.
 - `live-engine-tests.sh <이름> <cua-driver> [--front | --front-operate] [--no-build]`: `PickyDeviceControlLiveTests`를 그 바이너리로 돌린다. 기본은 엔진 프로세스 테스트와 백그라운드 조작 테스트이고, 단계별 판정을 출력한다. `--front`는 테스트 앱을 맨 앞에 두는 두 테스트도 돌린다. 1분가량 키보드 포커스가 테스트 앱으로 가므로 사용자에게 먼저 알리고, 끝나면 원래 앞 앱을 되돌린다. `--front-operate`는 둘 중 앞 앱 조작만 돌린다(20초가량). 엔진 바이너리는 작업 폴더로 복사해서 쓴다. 테스트 호스트가 `~/Documents` 안의 파일을 실행하면 macOS가 사용자에게 문서 폴더 접근을 묻기 때문이다.

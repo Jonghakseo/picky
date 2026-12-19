@@ -263,7 +263,7 @@ final class PickyDeviceControlExecutor {
         if let refusal = preflightRefusal(request, settings: settings) { return refusal }
         var results: [PickyDeviceControlStepResult] = []
         for (index, step) in request.steps.enumerated() {
-            if let (next, detail) = Self.authorizeRefusal(step) { return refusedAt(index, step, next, detail) }
+            if let (next, detail) = PickyDeviceControlSafetyPolicy.surfaceCheckRefusal(step) { return refusedAt(index, step, next, detail) }
             results.append(surfaceCheckResult(step, index: index, caller: request.caller))
         }
         return PickyDeviceControlRunResult(status: .completed, steps: results, snapshotRefs: nil)
@@ -285,21 +285,6 @@ final class PickyDeviceControlExecutor {
             out.detail = active ? "Watching." : "Stopped."
         }
         return out
-    }
-
-    /// Why an authorize or indicate step cannot be allowed, apart from the turned-off setting and the block lists.
-    private static func authorizeRefusal(_ step: PickyDeviceControlStep) -> (PickyDeviceControlNext, String)? {
-        guard step.app != nil else { return (.correctRequest, "\(step.op.rawValue) needs an app.") }
-        if step.op == .indicate, (step.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return (.correctRequest, "indicate needs the tab's title.")
-        }
-        if step.op == .consentWatch, step.active == nil {
-            return (.correctRequest, "consent_watch needs active.")
-        }
-        if let files = step.files, !files.isEmpty, let refusal = PickyDeviceControlSafetyPolicy.uploadRefusal(files) {
-            return (.blockedTarget, refusal)
-        }
-        return nil
     }
 
     /// One notice line per step: where the time went. The log is the only place a slow step can be told apart
@@ -1311,27 +1296,9 @@ final class PickyDeviceControlExecutor {
             )
         case .cancelled:
             throw interruptionStop(run) ?? StepStop.refused(.cancelled, "The run was cancelled.")
-        case .noPanel:
+        default:
             let place = step.window == nil ? shownApp : "\(shownApp) on window \(located.windowID)"
-            throw StepStop.refused(.observeBeforeRetry, "No Open panel is open in \(place). Open it first with the app's own control (an attach button and its File item, or File > Open…), then choose_file.", snapshot: render(tracked, query: nil, max: nil))
-        case .severalPanels:
-            throw StepStop.refused(.correctRequest, "More than one Open panel is open in \(shownApp). Name the window whose panel to use with window (its id from a snapshot).")
-        case .noStartingPlace:
-            throw StepStop.refused(.correctRequest, "The Open panel's sidebar shows no place that holds \(names): it starts from the startup disk, the home folder, Desktop, Documents, Downloads, or Applications.")
-        case .missing(let name, let folder):
-            throw StepStop.refused(.observeBeforeRetry, "The Open panel does not list \"\(name)\" in \(folder): it is hidden or not there. The panel is still open.")
-        case .stillLoading(let folder):
-            throw StepStop.refused(.observeBeforeRetry, "The Open panel had not listed anything in \(folder) yet (still loading, or empty). Nothing was opened and the panel is still open: run choose_file again.")
-        case .ambiguous(let name, let folder):
-            throw StepStop.refused(.needsTakeover, "More than one item in \(folder) shows as \"\(name)\" in the Open panel (Finder hides some extensions), so Picky chose none. Ask the user to choose it in the panel, which is still open.")
-        case .selectionNotApplied:
-            throw StepStop.refused(.observeBeforeRetry, "The Open panel did not take the selection, so Picky did not press Open. The panel is still open: run choose_file again, or ask the user to choose the file.")
-        case .notAccepted:
-            throw StepStop.refused(.correctRequest, "\(shownApp) does not take \(names) here: the Open panel greys it out or keeps Open disabled. The panel is still open.")
-        case .unsupportedView:
-            throw StepStop.refused(.observeBeforeRetry, "The Open panel shows files in a view Picky cannot walk, and it could not be switched to columns. The panel is still open.")
-        case .stillOpen:
-            throw StepStop(effect: .partial, evidence: .deliveryAccepted, retrySafe: false, next: .observeBeforeRetry, detail: "\(names) was chosen and Open pressed, but the panel is still open.", dispatched: true)
+            throw outcome.stepStop(appName: shownApp, place: place, names: names, windowSnapshot: render(tracked, query: nil, max: nil))
         }
     }
 
@@ -1362,7 +1329,7 @@ final class PickyDeviceControlExecutor {
     /// block lists were applied before this step ran; with files, the upload path policy applies here. It asks nothing:
     /// Picky no longer asks before acting, so a step that gets this far is allowed.
     private func executeAuthorize(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
-        if let (next, detail) = Self.authorizeRefusal(step) { throw StepStop.refused(next, detail) }
+        if let (next, detail) = PickyDeviceControlSafetyPolicy.surfaceCheckRefusal(step) { throw StepStop.refused(next, detail) }
         return surfaceCheckResult(step, index: index, caller: run.request.caller)
     }
 
@@ -1442,7 +1409,7 @@ final class PickyDeviceControlExecutor {
         if gesture == .rightClick { args["button"] = .string("right") }
         try await beginInput(run, op: step.op, located: tracked.located)
         let result = try await dispatching(step, windowID: tracked.located.windowID) { try await call("click", args, run: run) }
-        let note = "\(Self.pointerVerb(gesture)) at \(Int(point.x)),\(Int(point.y)) in window \(tracked.located.windowID)."
+        let note = "\(PickyDeviceControlPointer.verb(gesture)) at \(Int(point.x)),\(Int(point.y)) in window \(tracked.located.windowID)."
         return try await finishInput(
             step, index: index, tracked: tracked, element: element ?? PickyDeviceControlElement(row: -1, role: .window),
             outcome: ActionOutcome(result: result, note: note), run: run
@@ -1452,15 +1419,6 @@ final class PickyDeviceControlExecutor {
     /// Where pointer steps keep their capture for the moment of a click. Emptied when each run starts and ends.
     private var pointerScratchDirectory: URL { configuration.screenshotDirectory.appendingPathComponent("pointer", isDirectory: true) }
 
-    private static func pointerVerb(_ gesture: PickyDeviceControlPointerGesture) -> String {
-        switch gesture {
-        case .click: "Clicked"
-        case .doubleClick: "Double-clicked"
-        case .rightClick: "Right-clicked"
-        case .hover: "Hovered" // Refused before this point.
-        }
-    }
-
     /// Saves a picture of the window, for what the accessibility tree does not show. One pixel is one window point
     /// when the window's size is known, so a position read from the picture is a `pointer` position as it is.
     private func executeScreenshot(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
@@ -1469,15 +1427,13 @@ final class PickyDeviceControlExecutor {
         let file = PickyDeviceControlPointer.newScreenshotPath(in: configuration.screenshotDirectory, windowID: located.windowID)
         let capture = try await captureWindow(located, size: located.frame, file: file, run: run)
         let saved = capture.filePath ?? file.path
-        guard FileManager.default.fileExists(atPath: saved) else { throw StepStop.refused(.needsPermission, Self.noCaptureDetail) }
+        guard FileManager.default.fileExists(atPath: saved) else { throw StepStop.refused(.needsPermission, PickyDeviceControlPointer.noCaptureDetail) }
         seenWindowSizes[located.windowID] = capture.windowFrame.size
         var result = base(step, index)
         result.imagePath = saved
         result.detail = PickyDeviceControlPointer.screenshotDetail(capture, windowID: located.windowID)
         return result
     }
-
-    private static let noCaptureDetail = "The engine returned no picture of the window. Picky may need Screen Recording access (System Settings > Privacy & Security > Screen Recording), or the window is minimized or on another Space."
 
     /// A picture of the window taken by the engine for this run's session, written to `file`. A pixel input needs one
     /// (the engine maps pixels through it). It leaves the window's refs valid: no tree is read.
@@ -1491,7 +1447,7 @@ final class PickyDeviceControlExecutor {
         if result.isError {
             throw StepStop.refused(PickyDeviceControlGrading.next(forEngineCode: result.code), PickyDeviceControlEngineWording.detail(result.message, code: result.code))
         }
-        guard let capture = PickyDeviceControlPointer.capture(from: result) else { throw StepStop.refused(.needsPermission, Self.noCaptureDetail) }
+        guard let capture = PickyDeviceControlPointer.capture(from: result) else { throw StepStop.refused(.needsPermission, PickyDeviceControlPointer.noCaptureDetail) }
         return capture
     }
 }

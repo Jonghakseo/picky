@@ -364,41 +364,46 @@
       "notes": "Bundled from agentd devDependencies by the web build; they ship inside the app's PWA assets. The Pi SDK (pi-tui, pi-coding-agent) pins its own marked exactly, so the agentd runtime tree can carry a second, older marked; this entry tracks the copy the phone renders with. marked sits in the PWA first load, so a bump that grows it can trip FIRST_LOAD_GZIP_BUDGET_BYTES in agentd/web/build.mjs."
     },
     {
-      "id": "grok-mermaid",
-      "name": "grok-mermaid (Mermaid renderer)",
+      "id": "lovely-mermaid",
+      "name": "lovely-mermaid (Mermaid renderer)",
       "kind": "package",
       "owner": "third-party",
       "surface": "app",
       "upstreams": [
         {
-          "repo": "xl0/grok-mermaid",
-          "npm": "grok-mermaid"
+          "repo": "xl0/lovely-mermaid",
+          "npm": "lovely-mermaid"
         }
       ],
-      "version": "0.2.3",
+      "version": "0.3.3",
       "pins": [
         {
           "path": "agentd/package.json",
-          "contains": "\"grok-mermaid\": \"0.2.3\""
+          "contains": "\"lovely-mermaid\": \"0.3.3\""
         }
       ],
       "packages": [
-        "npm:grok-mermaid"
+        "npm:lovely-mermaid"
       ],
-      "usedFor": "Mermaid diagrams in conversation bubbles and the report viewer, bundled as picky-mermaid.js and run in JavaScriptCore.",
+      "usedFor": "Mermaid diagrams in conversation bubbles and the report viewer, bundled as picky-mermaid.js and run in JavaScriptCore, and the same diagrams in the phone web app, bundled into a chunk loaded on the first mermaid fence.",
       "usedIn": [
-        "agentd/scripts/build-mermaid-bundle.mjs"
+        "agentd/scripts/build-mermaid-bundle.mjs",
+        "agentd/web/src/room/markdown/mermaid-layout.ts",
+        "Picky/HUD/Mermaid/PickyMermaidLayoutEngine.swift"
       ],
       "watchFor": [
-        "New diagram types or layout fixes; Picky renders whatever diagram kinds the bundle supports."
+        "New diagram types: add the kind to PickyMermaidDiagramKind with an hud.markdown.diagram.* label (the PWA takes the kind list from the package types and fails to typecheck until its label exists).",
+        "New glyphs in the art: both painters (PickyMermaidDiagramView.swift, mermaid-diagram.tsx) stroke box drawing and fill block elements from their own tables, so a glyph missing there falls back to the font and leaves gaps.",
+        "Changes to the Span/MermaidArt shape (span.role, classDefs, href) that the bridge in build-mermaid-bundle.mjs and mermaid-layout.ts read."
       ],
       "security": {
         "level": "normal",
-        "why": "Parses model-written diagram source inside JavaScriptCore."
+        "why": "Parses model-written diagram source inside JavaScriptCore and on the phone; the art is painted as cells and SVG VNodes, never as markup."
       },
       "detectedBy": [
         "renovate"
-      ]
+      ],
+      "notes": "Renamed from grok-mermaid at 0.3.0 (npm grok-mermaid stopped at 0.2.3, so Renovate only sees lovely-mermaid). The Pi SDK depends on lovely-mermaid too; pinning the version Pi uses keeps one copy in the lockfile. Rebuild Picky/Resources/picky-mermaid.js with pnpm --dir agentd run build:mermaid after a bump."
     },
     {
       "id": "sparkle",

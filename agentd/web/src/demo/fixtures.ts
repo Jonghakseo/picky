@@ -535,11 +535,11 @@ const archivedCompleted = session({
   archivedAt: at(2_800),
   messages: [
     message({ id: "i1", kind: "agent_text", text: "중복 키 18개를 합치고 사용되지 않는 키 6개를 지웠어요.", createdAt: at(2_910) }),
-    // A pie chart is not a kind the phone draws, so its source shows as a framed code block.
+    // A Gantt chart is not a kind the phone draws, so its source shows as a framed code block.
     message({
       id: "i2",
       kind: "agent_text",
-      text: "남은 키를 화면별로 나누면 이래요.\n\n\`\`\`mermaid\npie title 화면별 키\n  \"HUD\": 412\n  \"Hub\": 268\n  \"폰\": 101\n\`\`\`",
+      text: "남은 작업 일정은 이래요.\n\n\`\`\`mermaid\ngantt\n  title 문구 정리\n  section 화면\n  HUD : a1, 2026-12-01, 3d\n  Hub : a2, after a1, 2d\n\`\`\`",
       createdAt: at(2_900),
     }),
   ],

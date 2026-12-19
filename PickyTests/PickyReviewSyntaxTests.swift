@@ -56,6 +56,17 @@ struct PickyReviewSyntaxTests {
             ("lib/tasks.rb", .ruby),
             ("ios/Podfile", .ruby),
             ("fastlane/Fastfile", .ruby),
+            ("native/engine.cpp", .cpp),
+            ("native/engine.cc", .cpp),
+            ("native/engine.hpp", .cpp),
+            ("App/Program.cs", .csharp),
+            ("public/index.php", .php),
+            ("nvim/init.lua", .lua),
+            ("pom.xml", .xml),
+            ("Picky/Info.plist", .xml),
+            ("App/Base.lproj/Main.storyboard", .xml),
+            ("App/Cell.xib", .xml),
+            ("web/icon.svg", .xml),
             ("Makefile", nil),
             ("notes.txt", nil),
         ]
@@ -139,6 +150,31 @@ struct PickyReviewSyntaxTests {
             (.ruby, "# note\nrequire \"json\"\nclass A\n  def run(x)\n    nil\n  end\nend", [
                 ("# note", .comment), ("class", .keyword), ("run", .function), ("\"json\"", .string), ("nil", .constant),
             ]),
+            // The C query colors the C part of C++, as tree-sitter-cpp's own config layers it.
+            (.cpp, "// note\n#include <memory>\nclass Box { public: int size() const { return 42; } };\nauto b = std::make_unique<Box>();\nBox* p = nullptr;", [
+                ("// note", .comment), ("#include", .keyword), ("class", .keyword), ("public", .keyword), ("int", .type),
+                ("size", .function), ("42", .constant), ("make_unique", .function), ("nullptr", .constant),
+            ]),
+            (.csharp, "// note\nusing System;\npublic class A { private int x = 42; public string Run() { return \"hi\"; } }", [
+                ("// note", .comment), ("using", .keyword), ("public", .keyword), ("int", .type), ("42", .constant),
+                ("Run", .function), ("\"hi\"", .string),
+            ]),
+            (.php, "<?php\n// note\nfunction run($x) { return \"hi\" . 42; }", [
+                ("<?php", .tag), ("// note", .comment), ("function", .keyword), ("run", .function),
+                ("\"hi\"", .string), ("42", .constant),
+            ]),
+            (.lua, "-- note\nlocal t = { size = 42 }\nfunction t.run(x) return \"hi\" end\nprint(nil)", [
+                ("-- note", .comment), ("local", .keyword), ("42", .constant), ("run", .function), ("return", .keyword),
+                ("\"hi\"", .string), ("print", .function), ("nil", .constant),
+                // Table braces stay in the text color, not the type color.
+                ("{ size", nil),
+            ]),
+            (.xml, "<?xml version=\"1.0\"?>\n<!-- note -->\n<dict id=\"main\"><key>Name</key><string>A &amp; B</string></dict>", [
+                ("xml", .keyword), ("<!-- note -->", .comment), ("dict", .tag), ("id", .constant), ("\"main\"", .string),
+                ("key", .tag), ("&amp;", .constant),
+                // Element text stays in the text color.
+                ("Name", nil),
+            ]),
         ]
         let engine = PickyReviewSyntaxEngine.shared
         for (language, text, expectations) in samples {
@@ -185,6 +221,23 @@ struct PickyReviewSyntaxTests {
             (.html, "<script>const a = 1;</script><style>.x { color: red; }</style>", [
                 ("const", .keyword), ("1;", .constant), ("color", .constant),
             ]),
+            // The HTML between PHP blocks is parsed as one document, so tags
+            // closed after a block still match the tags opened before it.
+            (.php, "<ul class=\"list\">\n<?php foreach ($items as $item): ?>\n  <li><?= $item ?></li>\n<?php endforeach; ?>\n</ul>", [
+                ("ul", .tag), ("class", .constant), ("list", .string), ("foreach", .keyword),
+                ("li>", .tag), ("li>\n<?php", .tag), ("ul>", .tag),
+            ]),
+            // A hunk from the middle of a PHP file has no `<?php` line. It is
+            // still PHP, and a tag inside a string stays a string.
+            (.php, "    function run($x) {\n        return '<div class=\"a\">' . 42; // note\n    }", [
+                ("function", .keyword), ("run", .function), ("'<div", .string), ("42", .constant), ("// note", .comment),
+            ]),
+            // A hunk that starts inside a PHP block and leaves it.
+            (.php, "    return $total;\n?>\n<p class=\"sum\">Done</p>", [
+                ("return", .keyword), ("?>", .tag), ("p class", .tag), ("class", .constant),
+            ]),
+            // A template hunk with no PHP in it stays HTML.
+            (.php, "  <li class=\"item\">Done</li>", [("li", .tag), ("class", .constant), ("Done", nil)]),
             (.vue, "<template><p :title=\"count + 1\">{{ total }}</p></template>\n<script setup lang=\"ts\">\nconst count: number = 1\n</script>", [
                 ("1\"", .constant), ("const", .keyword), ("number", .type),
             ]),

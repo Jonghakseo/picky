@@ -5,7 +5,9 @@
  * Text entry grows where people type with their thumbs: single-line fields to
  * 16px, since iOS zooms the page into any field under 16px when it takes focus,
  * and the composer to 14px, which the user chose over 16px as reading better in
- * the conversation (so iOS still zooms into it). Only the fields grow: the global
+ * the conversation. On iOS and iPadOS main.tsx adds maximum-scale=1 to the
+ * viewport (platform.ts viewportContent), so the 14px composer does not zoom the
+ * page on focus while a pinch still zooms. Only the fields grow: the global
  * --hud-font-scale stays 1, so the rest of the room is the HUD card as it is.
  * The wide layout on a computer (a fine pointer that can hover) keeps the Mac's
  * sizes. An unfolded foldable or a tablet is wide too but typed on by touch, so

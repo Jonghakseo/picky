@@ -48,6 +48,20 @@ export function readPlatform(input: PlatformInput): PlatformFacts {
   };
 }
 
+/**
+ * The viewport meta's content for this device. iOS zooms the page into a field under 16px when it takes focus, and the
+ * composer is 14px (styles/phone.css). `maximum-scale=1` stops that zoom, while Safari since iOS 10 still lets a pinch
+ * zoom past it. Elsewhere the same setting would stop the pinch too, so other devices keep the page's own content.
+ */
+export function viewportContent(content: string, ios: boolean): string {
+  if (!ios) return content;
+  const parts = content
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part !== "" && !/^maximum-scale\s*=/i.test(part));
+  return [...parts, "maximum-scale=1"].join(", ");
+}
+
 export function isTailnetHost(hostname: string): boolean {
   return /\.ts\.net\.?$/i.test(hostname);
 }

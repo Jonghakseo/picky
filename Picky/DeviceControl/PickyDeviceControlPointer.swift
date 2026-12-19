@@ -134,4 +134,16 @@ enum PickyDeviceControlPointer {
         let stamp = Int(now.timeIntervalSince1970 * 1000)
         return directory.appendingPathComponent("window-\(windowID)-\(stamp)-\(UUID().uuidString.prefix(8)).png")
     }
+
+    static let noCaptureDetail = "The engine returned no picture of the window. Picky may need Screen Recording access (System Settings > Privacy & Security > Screen Recording), or the window is minimized or on another Space."
+
+    /// The past tense a `pointer` step's result uses for its gesture.
+    static func verb(_ gesture: PickyDeviceControlPointerGesture) -> String {
+        switch gesture {
+        case .click: "Clicked"
+        case .doubleClick: "Double-clicked"
+        case .rightClick: "Right-clicked"
+        case .hover: "Hovered" // Refused before a pointer step sends anything.
+        }
+    }
 }

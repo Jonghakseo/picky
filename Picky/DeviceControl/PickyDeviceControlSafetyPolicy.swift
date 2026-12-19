@@ -135,4 +135,20 @@ enum PickyDeviceControlSafetyPolicy {
         if control, key == "tab" || key == "pageup" || key == "pagedown" { return "Tab switching shortcuts are not sent." }
         return nil
     }
+
+    /// Why an authorize or indicate step `picky chrome` sends cannot be allowed, apart from the turned-off setting and the
+    /// block lists (design 8.10).
+    static func surfaceCheckRefusal(_ step: PickyDeviceControlStep) -> (PickyDeviceControlNext, String)? {
+        guard step.app != nil else { return (.correctRequest, "\(step.op.rawValue) needs an app.") }
+        if step.op == .indicate, (step.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return (.correctRequest, "indicate needs the tab's title.")
+        }
+        if step.op == .consentWatch, step.active == nil {
+            return (.correctRequest, "consent_watch needs active.")
+        }
+        if let files = step.files, !files.isEmpty, let refusal = uploadRefusal(files) {
+            return (.blockedTarget, refusal)
+        }
+        return nil
+    }
 }

@@ -62,15 +62,6 @@ struct PickyDeviceControlLastInput {
     var opened: String? = nil
 }
 
-/// The front app recorded just before an input step was dispatched, when that step's target was not in front.
-struct PickyDeviceControlPendingFront {
-    var app: PickyDeviceControlFrontRestorePolicy.App
-    var targetPIDs: Set<Int>
-    var op: PickyDeviceControlOp
-    /// `intervention.hardwareInputCount` at the dispatch.
-    var inputCount: Int
-}
-
 /// State of one run.
 final class PickyDeviceControlRun {
     let request: PickyDeviceControlRequest
@@ -90,8 +81,6 @@ final class PickyDeviceControlRun {
     var engineGeneration: Int?
     /// The engine restarted under this run: nothing it learned from the old process is valid.
     var engineRestarted = false
-    /// The user's front app that the latest input step may have pulled the target away from.
-    var pendingFront: PickyDeviceControlPendingFront?
     /// The app's popups, menus, and alerts just before the current input was sent, by window id.
     var popupsBeforeInput: Set<Int>?
 

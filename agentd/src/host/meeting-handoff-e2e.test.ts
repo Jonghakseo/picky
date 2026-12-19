@@ -62,8 +62,10 @@ describe("a meeting action handed to a Pickle under a real Host", () => {
 
     // The command names no notification, as the app's hand-off does not: the Pickle gets the new-Pickle defaults, both off.
     const handed = await meetingCommand(app, { type: "handOffMeetingActions", meetingId, numbers: [number], mode: "each", cwd: host.supportDir });
-    const running = handed.meeting as Detail;
-    expect(running.actions.find((action) => action.number === number)).toMatchObject({ status: "running" });
+    const handedMeeting = handed.meeting as Detail;
+    // The Host answers the hand-off once every client shows the new Pickle, and the Pickle's short turn can end before that.
+    const handedStatus = handedMeeting.actions.find((action) => action.number === number)?.status;
+    expect(["running", "done"]).toContain(handedStatus);
 
     const done = await later(async () => {
       const detail = (await meetingCommand(app, { type: "getMeeting", meetingId })).meeting as Detail;
@@ -73,7 +75,7 @@ describe("a meeting action handed to a Pickle under a real Host", () => {
 
     // A client reads a meeting's detail again only when its `updatedAt` moved (the app's `PickyMeetingHUDController.ensureDetail`),
     // so a card left open would keep showing the action as running if the meeting kept its time.
-    expect(Date.parse(done.updatedAt)).toBeGreaterThan(Date.parse(running.updatedAt));
+    if (handedStatus === "running") expect(Date.parse(done.updatedAt)).toBeGreaterThan(Date.parse(handedMeeting.updatedAt));
     const last = await later(() => {
       const latest = summaries(app, meetingId).at(-1);
       expect(latest?.actionCounts).toMatchObject({ running: 0, done: 1 });

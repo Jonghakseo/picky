@@ -19,7 +19,7 @@
       ],
       "version": null,
       "pins": [
-        { "path": "pi-skills/picky-pdf/requirements.txt", "contains": "pypdf==7.3.1" },
+        { "path": "pi-skills/picky-pdf/requirements.txt", "contains": "pypdf==7.4.1" },
         { "path": "pi-skills/picky-documents/requirements.txt", "contains": "python-docx==1.2.0" },
         { "path": "pi-skills/picky-presentations/requirements.txt", "contains": "python-pptx==1.0.2" },
         { "path": "pi-skills/picky-spreadsheets/requirements.txt", "contains": "openpyxl==3.1.5" }

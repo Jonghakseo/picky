@@ -1386,14 +1386,14 @@
       "surface": "reference",
       "upstreams": [
         {
-          "repo": "steipete/Peekaboo"
+          "repo": "openclaw/Peekaboo"
         }
       ],
       "version": null,
       "pins": [
         {
           "path": "docs/device-control-plan.md",
-          "contains": "steipete/Peekaboo"
+          "contains": "openclaw/Peekaboo"
         }
       ],
       "usedFor": "Reference for packaging and the bridge host design.",

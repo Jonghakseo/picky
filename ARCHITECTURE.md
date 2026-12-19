@@ -351,7 +351,7 @@ Choose only the checks needed for the changed behavior. `AGENTS.md` (Validation)
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  xcodebuild -project Picky.xcodeproj -scheme Picky \
+  xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation \
   -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" build
 
@@ -364,7 +364,7 @@ Targeted Swift test example:
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  xcodebuild -project Picky.xcodeproj -scheme Picky \
+  xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation \
   -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" \
   test -only-testing:PickyTests/PickyCompanionManagerTests

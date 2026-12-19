@@ -26,7 +26,7 @@ if [ "$TARGET" = "async-tasks" ]; then
   mkdir -p "$OUTPUT"
   printf '%s\n' "$OUTPUT" > "$REQUEST_FILE"
   trap 'rm -f "$REQUEST_FILE"' EXIT
-  xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" \
+  xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" \
     -derivedDataPath "$HUB_DERIVED_DATA_PATH" -parallel-testing-enabled NO test \
     -only-testing:PickyTests/PickyAsyncTaskShelfTests \
     -only-testing:PickyTests/PickyRunningTaskFooterTests \
@@ -82,7 +82,7 @@ if [ "$TARGET" = "markdown-reading" ]; then
   trap 'rm -f "$REQUEST_FILE"' EXIT
 
   DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" \
-    xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" \
+    xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" \
     -derivedDataPath "$HUB_DERIVED_DATA_PATH" -parallel-testing-enabled NO \
     test -only-testing:PickyTests/PickyMarkdownReadingRenderGalleryTests
 
@@ -121,7 +121,7 @@ if [ "$TARGET" = "tool-history" ]; then
   trap 'rm -f "$REQUEST_FILE"' EXIT
 
   DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" \
-    xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" \
+    xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" \
     -derivedDataPath "$HUB_DERIVED_DATA_PATH" -parallel-testing-enabled NO \
     test -only-testing:PickyTests/PickyToolHistoryRenderGalleryTests
 
@@ -215,7 +215,7 @@ if [ "$TARGET" = "hub" ]; then
   trap 'rm -f "$REQUEST_FILE"' EXIT
 
   echo "Rendering Hub gallery offscreen to $OUTPUT"
-  xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" \
+  xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" \
     -derivedDataPath "$HUB_DERIVED_DATA_PATH" -parallel-testing-enabled NO \
     test -only-testing:PickyTests/PickyHubRenderGalleryTests
 
@@ -279,7 +279,7 @@ if [ "$TARGET" = "conversation-activity" ]; then
   trap 'rm -f "$REQUEST_FILE"' EXIT
 
   echo "Rendering conversation-activity gallery offscreen to $OUTPUT"
-  xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" \
+  xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" \
     test -only-testing:PickyTests/PickyActivitySummaryRenderGalleryTests
 
   python3 - "$OUTPUT" "${EXPECTED[@]}" <<'PY'
@@ -339,7 +339,7 @@ if [ "$TARGET" = "conversation-context" ]; then
   trap 'rm -f "$REQUEST_FILE"' EXIT
 
   echo "Rendering conversation-context gallery offscreen to $OUTPUT"
-  xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" \
+  xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" \
     test -only-testing:PickyTests/PickyConversationHeaderRenderGalleryTests
 
   python3 - "$OUTPUT" "${EXPECTED[@]}" <<'PY'
@@ -410,7 +410,7 @@ if [ "$TARGET" = "conversation-composer" ]; then
   trap 'rm -f "$REQUEST_FILE"' EXIT
 
   echo "Rendering conversation-composer gallery offscreen to $OUTPUT"
-  xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" \
+  xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" \
     -derivedDataPath "$HUB_DERIVED_DATA_PATH" \
     test -only-testing:PickyTests/PickyConversationHeaderRenderGalleryTests
 
@@ -474,7 +474,7 @@ if [ "$TARGET" = "messenger-ux" ]; then
   trap 'rm -f "$REQUEST_FILE"' EXIT
 
   echo "Rendering messenger-ux gallery offscreen to $OUTPUT"
-  xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" \
+  xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" \
     -derivedDataPath "$HUB_DERIVED_DATA_PATH" \
     test -only-testing:PickyTests/PickyMessengerUXRenderGalleryTests
 
@@ -526,7 +526,7 @@ if [[ "$(xcodebuild -version | head -n 1)" != "Xcode 27.1" ]]; then
   exit 1
 fi
 echo "Rendering the production list dock offscreen to $CHROME_OUTPUT"
-xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" \
+xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" \
   -derivedDataPath "$HUB_DERIVED_DATA_PATH" test \
   -only-testing:PickyTests/PickyHUDDockChromeTests \
   -only-testing:PickyTests/PickyHUDDockListChromeTests \

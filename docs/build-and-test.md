@@ -6,8 +6,8 @@ Loaded on demand from `AGENTS.md`. These are traps learned the hard way; the com
 Choose commands for the affected surface; this is a reference, not a checklist. Install dependencies only when missing or changed. Apply the Xcode toolchain and shared DerivedData settings below to every agent-driven Xcode command.
 
 ```bash
-xcodebuild -project Picky.xcodeproj -scheme Picky -destination "platform=macOS,arch=$(uname -m)" build
-xcodebuild -project Picky.xcodeproj -scheme Picky -destination "platform=macOS,arch=$(uname -m)" test
+xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "platform=macOS,arch=$(uname -m)" build
+xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "platform=macOS,arch=$(uname -m)" test
 cd agentd && pnpm install
 cd agentd && pnpm run test:ci
 cd agentd && pnpm run build
@@ -16,10 +16,12 @@ cd agentd && pnpm run build
 
 Local pre-push runs `check:web-taps`, `check:web-keyboard` and `check:web-flows` together on one demo build for web, gateway, remote or shared input changes, and when no range is known. Install `/Applications/Google Chrome.app` or set `PICKY_CHROME_PATH` to the executable; a missing browser fails the check. Rerun one with e.g. `pnpm --dir agentd run check:web-flows` (builds its own demo).
 
+SwiftTerm 1.19.0 and later run a SwiftPM build-tool plugin, `SwiftTermBuildInfoPlugin`, that generates one Swift file holding SwiftTerm's git version. We trust it: every scripted `xcodebuild` that builds `Picky.xcodeproj` passes `-skipPackagePluginValidation` (without it the build stops at `Validate plug-in`; `scripts/tests/test_xcodebuild_plugin_trust.py` checks scripts and docs), and in the Xcode app you trust the plugin once when Xcode asks.
+
 Use targeted tests while iterating, for example:
 
 ```bash
-xcodebuild -project Picky.xcodeproj -scheme Picky -destination "platform=macOS,arch=$(uname -m)" test -only-testing:PickyTests/PickyCompanionManagerTests
+xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "platform=macOS,arch=$(uname -m)" test -only-testing:PickyTests/PickyCompanionManagerTests
 ```
 
 For a targeted `xcodebuild test` run, treat exit 0 or `** TEST SUCCEEDED **` as validation only when the output or `.xcresult` confirms that the intended test or tests executed. If a method-level selector is uncertain or selects no tests, enumerate the containing suite and copy the exact returned identifier, including `()` when present, or rerun the containing suite. When chaining `test` and `build` in one shell, capture the `xcodebuild test` exit status immediately and propagate it as the final status; a later successful build must not mask `** TEST FAILED **`.

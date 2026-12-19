@@ -114,7 +114,7 @@ run_tests() {
   extra=("$@")
   local xcode_log="$work/xcode-live-$label-$name.log"
   ( cd "$repo" && env ${extra[@]+"${extra[@]}"} TEST_RUNNER_PICKY_LIVE_CUA_SOCKET="$socket_path" TEST_RUNNER_PICKY_LIVE_RESULTS="$reports" TEST_RUNNER_PICKY_LIVE_FIXTURE_LOG="$log" \
-      xcodebuild -project Picky.xcodeproj -scheme Picky -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$derived" \
+      xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$derived" \
       test-without-building "${selectors[@]}" > "$xcode_log" 2>&1 )
   local status=$?
   echo "[$label] $name: xcodebuild exit=$status"
@@ -124,7 +124,7 @@ run_tests() {
 
 echo "[$label] $("$engine" --version 2>/dev/null) as the engine of $host; the front app is $previous_front"
 if [ "$build" -eq 1 ]; then
-  ( cd "$repo" && xcodebuild -project Picky.xcodeproj -scheme Picky -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$derived" build-for-testing > "$work/xcode-live-build.log" 2>&1 ) \
+  ( cd "$repo" && xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath "$derived" build-for-testing > "$work/xcode-live-build.log" 2>&1 ) \
     || { echo "build-for-testing failed; see $work/xcode-live-build.log" >&2; exit 65; }
 fi
 rm -f "$reports"-*.json

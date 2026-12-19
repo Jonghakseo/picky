@@ -107,7 +107,7 @@ TEST_RUNNER_PICKY_GALLERY_THEME_FILE="$THEME" \
 TEST_RUNNER_PICKY_MEETING_HUD_GALLERY_OUTPUT="$OUTPUT/meeting-hud" \
 TEST_RUNNER_PICKY_MEETING_HUB_GALLERY_OUTPUT="$OUTPUT/meeting-hub" \
 TEST_RUNNER_PICKY_VAULT_GALLERY_OUTPUT="$OUTPUT/vault" \
-xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" \
+xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" \
   -derivedDataPath "$DERIVED_DATA_PATH" -parallel-testing-enabled NO test "${only_testing[@]}" > "$LOG" 2>&1
 xcode_status=$?
 set -e

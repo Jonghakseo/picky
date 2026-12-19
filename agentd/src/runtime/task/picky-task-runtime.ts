@@ -274,12 +274,7 @@ export class MainTaskEvaluationContext {
     const context = this.current;
     if (!context || !this.currentModel()) throw new Error(`Picky's main model is not ready yet, so the model "${pattern}" could not be looked up.`);
     const registry = context.modelRegistry;
-    // `resolveCliModel` reads only these two of a model runtime; the registry is the main agent's view of the same one.
-    const catalog: Pick<ModelRuntime, "getModels" | "hasConfiguredAuth"> = {
-      getModels: () => registry.getAll(),
-      hasConfiguredAuth: (provider) => registry.getProviderAuthStatus(provider).configured,
-    };
-    const resolved = resolveCliModel({ cliModel: pattern, modelRuntime: catalog as ModelRuntime });
+    const resolved = resolveCliModel({ cliModel: pattern, modelRuntime: cliModelCatalog(registry) });
     if (resolved.error || !resolved.model) throw new Error(`The model "${pattern}" is not one Picky can use: ${resolved.error ?? "no model matched"}`);
     const { provider, id } = resolved.model;
     // A provider prefix with an unknown id gives a made-up model, which `pi --model` would try but a worker cannot switch to.
@@ -290,8 +285,24 @@ export class MainTaskEvaluationContext {
   }
 }
 
-/** Pi's own thinking level for a session that names none (`DEFAULT_THINKING_LEVEL` in the coding agent, not exported). */
-const PI_DEFAULT_THINKING_LEVEL: ThinkingLevel = "medium";
+/**
+ * Pi's own thinking level for a session that names none (`DEFAULT_THINKING_LEVEL` in the coding agent, not exported). A copy:
+ * `src/__tests__/pi-contract.test.ts` fails when Pi's changes (agentd/docs/pi-coupling.md, T3).
+ */
+export const PI_DEFAULT_THINKING_LEVEL: ThinkingLevel = "medium";
+
+/**
+ * The model runtime `resolveCliModel` needs, made from the main agent's registry, which wraps the same runtime but exposes only a
+ * synchronous facade. `resolveCliModel` reads only these two members; `src/__tests__/pi-contract.test.ts` fails when it reads
+ * another one or resolves differently than on the runtime itself (agentd/docs/pi-coupling.md, T3).
+ */
+export function cliModelCatalog(registry: Pick<EvaluationContext["modelRegistry"], "getAll" | "getProviderAuthStatus">): ModelRuntime {
+  const catalog: Pick<ModelRuntime, "getModels" | "hasConfiguredAuth"> = {
+    getModels: () => registry.getAll(),
+    hasConfiguredAuth: (provider) => registry.getProviderAuthStatus(provider).configured,
+  };
+  return catalog as ModelRuntime;
+}
 
 /**
  * The tier's model, if the catalog has it and it has credentials. A missing or signed-out model is a

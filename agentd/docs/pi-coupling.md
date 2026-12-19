@@ -13,7 +13,7 @@ the **pre-upgrade checklist for every pi version bump**.
 |------|----------|---------------------|---------------------|
 | **T1 — Public API** | `defineTool`, `createAgentSessionServices`, `ModelRuntime` provider auth/status/login, `SettingsManager`, `DefaultPackageManager`, `AgentSession.prompt`, `AgentSession.subscribe`, `AgentSession.bindExtensions`, `AgentSession.messages`, `AgentSession.setScopedModels` | Daemon cannot boot or pi cannot answer at all | `src/__tests__/pi-contract.test.ts` (hard fail), TypeScript types |
 | **T2 — Capability sniffs** | `setThinkingLevel`, `cycleThinkingLevel`, `cycleModel`, `getContextUsage`, `compact`, `reload`, `executeBash`, `recordBashResult`, `isCompacting`, `extensionRunner.emitUserBash` | One pi runtime feature silently no-ops (e.g. `/compact` becomes "not supported", thinking level cycling does nothing) | `src/runtime/pi-capabilities.ts` wraps each sniff, logs `pi capability absent` per session; `pi-contract.test.ts` warns (not fails) on absence so back-compat builds keep passing |
-| **T3 — Internal shapes** | `session.state.messages` array layout, `ModelRuntime.credentials.store.reload` compatibility bridge, `PromptOptions.preflightResult` (`started` / `queued` / `handled` are accepted; rejection throws), `assistantMessage.content[]` blocks (`{type:"text"}` / `{type:"toolCall"}` / `{type:"toolResult"}`), `session.model.{api,provider,id}` with `state.model` fallback, pi `subscribe()` event types (`agent_start`, `message_update`, `turn_end`, `agent_end`, ...) and field names (`stopReason`, `toolCallId`, `toolName`) | Subtle, hard-to-detect regressions (lost session file path, stale live credentials, dropped status events, malformed bootstrap, stale tool-call repair) | Centralised in `pi-event-normalizer.ts` + `pi-capabilities.ts`; credential reload and state shape are hard-gated in `pi-contract.test.ts` |
+| **T3 — Internal shapes** | `session.state.messages` array layout, `ModelRuntime.credentials.store.reload` compatibility bridge, `PromptOptions.preflightResult` (`started` / `queued` / `handled` are accepted; rejection throws), `assistantMessage.content[]` blocks (`{type:"text"}` / `{type:"toolCall"}` / `{type:"toolResult"}`), `session.model.{api,provider,id}` with `state.model` fallback, pi `subscribe()` event types (`agent_start`, `message_update`, `turn_end`, `agent_end`, ...) and field names (`stopReason`, `toolCallId`, `toolName`), `resolveCliModel` reading only `getModels` / `hasConfiguredAuth` of its model runtime, Pi's default thinking level `medium` | Subtle, hard-to-detect regressions (lost session file path, stale live credentials, dropped status events, malformed bootstrap, stale tool-call repair) | Centralised in `pi-event-normalizer.ts` + `pi-capabilities.ts`; credential reload and state shape are hard-gated in `pi-contract.test.ts` |
 | **T4 — Lifecycle assumptions** | `runtime.session.sessionFile` exposed synchronously after `createHandle()`, `reportDiagnostics()` scheduled via `setTimeout(0)`, `setRebindSession` invoked when pi swaps the inner session | Race conditions that drop events between handle creation and subscription | Documented inline in `pi-sdk-runtime.ts` (`bindCurrentSession` race guard, `createPrewarmedMainHandle` early-attach comment); fragile, no automated guard |
 
 ## File-by-file inventory
@@ -128,6 +128,18 @@ Uses `SettingsManager`, `DefaultPackageManager`, and `getAgentDir` (T1) for
 package listing, install/update/remove operations, and installed-extension
 resolution. Track these imports and constructor calls in the audit-on-bump
 checklist.
+
+### Scheduled job models: `agentd/src/runtime/task/picky-task-runtime.ts`
+
+A Cron job's `--model` runs in a Task worker on that model (`MainTaskEvaluationContext.selectionForModel`).
+It is read with the public `resolveCliModel` (T1), so it means what `pi --model` means for the headless run.
+Two T3 assumptions, both gated in `pi-contract.test.ts`:
+
+- `cliModelCatalog` passes `resolveCliModel` a model runtime made from the main agent's `ModelRegistry`
+  with only `getModels` and `hasConfiguredAuth`. The test fails when the function reads another member
+  or resolves differently than on a real `ModelRuntime`.
+- `PI_DEFAULT_THINKING_LEVEL` copies Pi's unexported `DEFAULT_THINKING_LEVEL` (`medium`) for a job
+  model without a `:<thinking>` suffix. The test fails when a new session's default changes.
 
 ## Per-bump upgrade checklist
 

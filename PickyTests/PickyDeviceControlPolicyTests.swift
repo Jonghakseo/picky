@@ -42,6 +42,60 @@ struct PickyDeviceControlPolicyTests {
         #expect(!PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: nil))
     }
 
+    /// Identifiers the makers ship (App Store lookup, Homebrew casks, the apps' Info.plist), including editions whose
+    /// prefix differs from the vendor's main one: NordPass from its site, Keeper from the App Store, Apple's menu bar item.
+    @Test(arguments: [
+        "com.nordsec.nordpass", "com.lastpass.lastpassmacdesktop",
+        "com.callpod.keepermac.lite", "com.keepersecurity.safari.keeperfill",
+        "in.sinew.Enpass-Desktop", "in.sinew.Walletx", "org.keepassxc.keepassxc", "org.keepassx.keepassxc",
+        "com.markmcguill.strongbox", "com.markmcguill.strongbox.mac.pro", "me.proton.pass.electron", "me.proton.pass.catalyst",
+        "com.SiberSystems.RoboForm", "com.sibersystems.RoboFormMac", "com.hicknhacksoftware.MacPass",
+        "com.outercorner.Secrets", "com.outercorner.Secrets-safari", "com.keepassium.ios.pro", "com.mseven.msecuremac",
+        "com.bitdefender.securepass", "com.kaspersky.kpm",
+        "com.zoho.vault.mac", "com.keepsolid.passwarden", "com.safeincloud.Safe-In-Cloud.OSX",
+        "com.pcloud.pcloudPass", "net.zetetic.Strip.mac", "pw.buttercup.desktop", "net.antelle.keeweb", "app.padloc",
+        "com.apple.keychainaccess",
+        // One per line: GitGuardian takes a string that follows an id with the word password in it for a hardcoded password.
+        "com.nordpass.safari.app.password.manager",
+        "com.agilebits.onepassword7",
+        "com.apple.Passwords.MenuBarExtra",
+        "com.keepersecurity.passwordmanager",
+        "com.symantec.NortonPasswordManager.combined",
+        "com.eset.passwordmanager",
+        "com.avira.passwordmanager.PWMSafari",
+    ])
+    func passwordManagersAreBlockedInEveryEdition(bundleID: String) {
+        #expect(PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: nil))
+    }
+
+    /// Setapp sells an app as `<identifier>-setapp`, with its helpers under that name.
+    @Test(arguments: [
+        "com.hicknhacksoftware.MacPass-setapp", "com.hicknhacksoftware.MacPass-setapp.Helper", "com.outercorner.Secrets-setapp",
+        "in.sinew.Enpass-Desktop-setapp", "com.markmcguill.strongbox.mac-setapp",
+    ])
+    func setappEditionsOfPasswordManagersAreBlocked(bundleID: String) {
+        #expect(PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: nil))
+    }
+
+    /// Other apps from a password manager's maker, password generators, and names that only start like a listed one.
+    @Test(arguments: [
+        "com.keepersecurity.chat.mac", "com.sibersystems.gs-server", "com.outercorner.Stickers", "com.outercorner.Shopie",
+        "com.nordvpn.NordVPN", "me.proton.simplelogin.macos", "co.kartens.pgm",
+        "com.hicknhacksoftware.MacPass-setappx", "com.bjango.istatmenus-setapp", "com.apple.Notes",
+        "com.ramdankorkelia.RandomPasswordGenerator",
+        "com.hicknhacksoftware.MacPassword",
+    ])
+    func neighboursOfPasswordManagersPass(bundleID: String) {
+        #expect(!PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: nil))
+    }
+
+    @Test func anAppTheUserBlocksIsAlsoBlockedInItsSetappEdition() {
+        let blocked = ["com.bjango.istatmenus"]
+        #expect(PickyDeviceControlSafetyPolicy.matches(bundleID: "com.bjango.istatmenus-setapp", anyOf: blocked))
+        #expect(PickyDeviceControlSafetyPolicy.matches(bundleID: "com.bjango.iStatMenus-setapp.status", anyOf: blocked))
+        #expect(!PickyDeviceControlSafetyPolicy.matches(bundleID: "com.bjango.istatmenus-lite", anyOf: blocked))
+    }
+
     @Test(arguments: [
         "cmd+l", "ctrl+l", "cmd+1", "cmd+9", "cmd+[", "cmd+]", "cmd+option+left", "cmd+option+right", "ctrl+tab", "command+L",
         // The arrow spellings the dispatcher turns into left and right.

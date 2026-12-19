@@ -397,7 +397,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     const open = opening.current;
     if (open.decided && !open.applied) {
       open.applied = true;
-      open.openedPlain = markdownRendererState.peek() !== "ready";
+      open.openedPlain = markdown !== "ready";
       if (open.readerMoved) return;
       const marker = open.anchorId ? node.querySelector<HTMLElement>("[data-read-anchor]") : null;
       if (marker) {

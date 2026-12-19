@@ -52,6 +52,15 @@ export function actionOwner(owner: MeetingActionOwner, ownerName: string | undef
  * goes back to `open` with a reason when its Pickle cannot be made or is deleted; an action a Pickle runs is done when the Pickle is.
  */
 export class MeetingActions {
+  /** Hand-offs still making their Pickles. */
+  private handOffsUnderway = 0;
+  /**
+   * Pickles that finished while a hand-off was still making Pickles and had no running action yet. The Host answers a creation only
+   * once every client shows the new Pickle, and a short turn can end before that; `commitGroup` then writes such a Pickle's actions
+   * down as done. Emptied when no hand-off is underway.
+   */
+  private readonly finishedBeforeCommit = new Set<string>();
+
   constructor(private readonly options: MeetingActionsOptions) {}
 
   private get store(): MeetingStore {
@@ -127,23 +136,29 @@ export class MeetingActions {
     // Each group is written down inside the line as soon as its Pickle exists, so a completion or deletion that arrives while the later
     // Pickles are still being made already finds its actions `running` with their session.
     const outcomes: Array<{ numbers: number[]; sessionId?: string; error?: string }> = [];
-    for (const group of groups) {
-      const numbers = group.map((action) => action.number);
-      let outcome: { numbers: number[]; sessionId?: string; error?: string };
-      try {
-        // The sentence the app recognizes (`PickyMeetingFailureCopy`): it shows the folder by name and offers another one.
-        if (this.options.folderExists?.(cwd) === false) throw new Error(`Working folder does not exist: ${cwd}`);
-        const created = await pickles.create({
-          title: handoffTitle(claim.title, group),
-          instructions: handoffInstructions({ id: claim.meetingId, title: claim.title, ...(claim.notes ? { summary: claim.notes.summary, decisions: claim.notes.decisions } : {}) }, group),
-          cwd,
-        });
-        outcome = { numbers, sessionId: created.sessionId };
-      } catch (error) {
-        outcome = { numbers, error: error instanceof Error ? error.message : String(error) };
+    this.handOffsUnderway += 1;
+    try {
+      for (const group of groups) {
+        const numbers = group.map((action) => action.number);
+        let outcome: { numbers: number[]; sessionId?: string; error?: string };
+        try {
+          // The sentence the app recognizes (`PickyMeetingFailureCopy`): it shows the folder by name and offers another one.
+          if (this.options.folderExists?.(cwd) === false) throw new Error(`Working folder does not exist: ${cwd}`);
+          const created = await pickles.create({
+            title: handoffTitle(claim.title, group),
+            instructions: handoffInstructions({ id: claim.meetingId, title: claim.title, ...(claim.notes ? { summary: claim.notes.summary, decisions: claim.notes.decisions } : {}) }, group),
+            cwd,
+          });
+          outcome = { numbers, sessionId: created.sessionId };
+        } catch (error) {
+          outcome = { numbers, error: error instanceof Error ? error.message : String(error) };
+        }
+        outcomes.push(outcome);
+        await port.line(() => this.commitGroup(claim.meetingId, outcome));
       }
-      outcomes.push(outcome);
-      await port.line(() => this.commitGroup(claim.meetingId, outcome));
+    } finally {
+      this.handOffsUnderway -= 1;
+      if (this.handOffsUnderway === 0) this.finishedBeforeCommit.clear();
     }
     const started = outcomes.filter((outcome): outcome is { numbers: number[]; sessionId: string } => outcome.sessionId !== undefined);
     if (started.length === 0) {
@@ -161,7 +176,10 @@ export class MeetingActions {
   /** A Pickle finished: the actions it was running are done. Answers whether any were. Inside the line. */
   pickleCompleted(sessionId: string): boolean {
     const running = this.store.runningActionsOfPickle(sessionId);
-    if (running.length === 0) return false;
+    if (running.length === 0) {
+      if (this.handOffsUnderway > 0) this.finishedBeforeCommit.add(sessionId);
+      return false;
+    }
     const now = this.now();
     this.store.transaction(() => {
       for (const action of running) this.store.saveAction({ ...action, status: "done", updatedAt: now });
@@ -202,16 +220,20 @@ export class MeetingActions {
     return action;
   }
 
-  /** One group's actions leave `handing`: `running` with the Pickle's session, or `open` again with the reason it could not be made. */
+  /**
+   * One group's actions leave `handing`: `running` with the Pickle's session (`done` when that Pickle already finished), or `open` again
+   * with the reason it could not be made.
+   */
   private commitGroup(meetingId: string, outcome: { numbers: number[]; sessionId?: string; error?: string }): void {
     const at = this.now();
+    const finished = outcome.sessionId !== undefined && this.finishedBeforeCommit.delete(outcome.sessionId);
     this.store.transaction(() => {
       for (const number of outcome.numbers) {
         const action = this.store.getAction(meetingId, number);
         if (!action || action.status !== "handing") continue;
         const { pickleSessionId: _pickle, reason: _reason, ...rest } = action;
         this.store.saveAction(outcome.sessionId !== undefined
-          ? { ...rest, status: "running", pickleSessionId: outcome.sessionId, updatedAt: at }
+          ? { ...rest, status: finished ? "done" : "running", pickleSessionId: outcome.sessionId, updatedAt: at }
           : { ...rest, status: "open", reason: (outcome.error ?? "The Pickle could not be created.").slice(0, 500), updatedAt: at });
       }
     });

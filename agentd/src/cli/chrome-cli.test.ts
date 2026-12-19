@@ -28,6 +28,15 @@ describe("limitTabSections", () => {
     expect(out.startsWith("# new_page response\n## Pages\n")).toBe(true);
   });
 
+  it("ends the answer with a line end when the tab section is the last part of it (new_page, close_page, handle_dialog)", () => {
+    // The engine's handle_dialog answer in Chrome 159 (VM, 2026-12-19): the tab section is last and ends with a line end.
+    const answer = "Successfully accepted the dialog\n## Pages\n1: about:blank\n2: F11 Smoke Page (file:///page.html) [selected]\n";
+    expect(limitTabSections(answer, { pageId: "2" })).toBe(
+      "Successfully accepted the dialog\n## Pages\n2: F11 Smoke Page (file:///page.html) [selected]\n… 1 other tabs not shown\n",
+    );
+    expect(limitTabSections("## Pages\n", { pageId: "1" })).toBe("## Pages\n(Picky could not read the tab list, so no tabs are shown.)\n");
+  });
+
   it("keeps the selected tab when the command named none (new_page)", () => {
     const out = limitTabSections(AFTER_NEW_PAGE, {});
     expect(out).toContain("3: Example Domain");

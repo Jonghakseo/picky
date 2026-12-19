@@ -146,9 +146,13 @@ export function limitTabSections(output: string, scope: TabScope): string {
       result.push(line, ...section);
       continue;
     }
+    // A section that ends the answer ends with its line end (an empty last line here). Kept after Picky's own lines, so
+    // the next output starts on a line of its own.
+    let lineEnds = 0;
+    while (lineEnds < section.length && section[section.length - 1 - lineEnds] === "") lineEnds += 1;
     result.push(line);
     if (tabs.length === 0) {
-      result.push("(Picky could not read the tab list, so no tabs are shown.)");
+      result.push("(Picky could not read the tab list, so no tabs are shown.)", ...Array<string>(lineEnds).fill(""));
       continue;
     }
     const kept = tabs.filter((tab) => needle !== undefined
@@ -157,6 +161,7 @@ export function limitTabSections(output: string, scope: TabScope): string {
     result.push(...kept);
     if (kept.length === 0 && needle !== undefined) result.push("(no tab matches)");
     if (tabs.length > kept.length) result.push(`… ${tabs.length - kept.length} other tabs not shown`);
+    result.push(...Array<string>(lineEnds).fill(""));
   }
   return result.join("\n");
 }

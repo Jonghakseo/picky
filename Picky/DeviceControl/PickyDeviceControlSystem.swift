@@ -41,6 +41,16 @@ nonisolated enum PickyDeviceControlSystem {
         return list.compactMap { ($0[kCGWindowNumber as String] as? NSNumber)?.intValue }
     }
 
+    /// The app's frontmost ordinary window on screen, from macOS's window list (front first). Owner and number read
+    /// without Screen Recording.
+    static func frontWindowID(pid: Int) -> Int? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        let window = list.first {
+            ($0[kCGWindowOwnerPID as String] as? NSNumber)?.intValue == pid && ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0
+        }
+        return (window?[kCGWindowNumber as String] as? NSNumber)?.intValue
+    }
+
     /// The name macOS shows for a running app, or nil when it is not running.
     static func runningAppName(bundleID: String) -> String? {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.localizedName

@@ -106,6 +106,11 @@ struct PickyConversationPresencePresentation: Equatable {
         }
     }
 
+    /// The title VoiceOver reads. The row's label is built once per body, while
+    /// only the title text redraws each second, so a countdown there would go
+    /// stale; a retry reads as "retrying" and the screen shows the seconds.
+    var accessibilityTitle: String { title(at: .distantFuture) }
+
     /// Whole seconds left before a retried request goes out, rounded up so
     /// the count never reads 0 while it is still waiting. Nil once it is sent.
     func secondsUntilRetry(at now: Date) -> Int? {
@@ -427,7 +432,7 @@ struct PickyConversationPresenceRow: View {
         .disabled(onTap == nil)
         .help(L10n.t("hud.toolCall.row.hint"))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([presentation.title, presentation.detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([presentation.accessibilityTitle, presentation.detail].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(onTap == nil ? "" : L10n.t("hud.toolCall.row.hint"))
         .task(id: self.presentation) {
             var delay = stabilizer.update(target: self.presentation, now: Date())
@@ -450,8 +455,10 @@ private extension PickyConversationPresenceRow {
             styledTitle(presentation.title)
         } else {
             // Even digits keep the line from shifting as the count goes down.
+            // The first frame may carry the first scheduled date instead of now; the
+            // earlier of the two is the count actually left.
             TimelineView(.explicit(countdown)) { context in
-                styledTitle(presentation.title(at: context.date)).monospacedDigit()
+                styledTitle(presentation.title(at: min(context.date, Date()))).monospacedDigit()
             }
         }
     }

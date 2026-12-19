@@ -1562,6 +1562,8 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(waiting.title(at: retryAt.addingTimeInterval(-0.2)) == L10n.t("hud.presence.retryingIn", 2, 5, 1))
         #expect(waiting.title(at: retryAt) == L10n.t("hud.presence.retrying", 2, 5))
         #expect(waiting.detail == "429 · Rate limit reached")
+        // VoiceOver's label is built once, so it does not carry a count that would go stale.
+        #expect(waiting.accessibilityTitle == L10n.t("hud.presence.retrying", 2, 5))
         // The view redraws when the count changes and stops at the retry.
         #expect(waiting.retryCountdownDates(after: retryAt.addingTimeInterval(-2.5)) == [-2, -1, 0].map { retryAt.addingTimeInterval(Double($0)) })
         #expect(waiting.retryCountdownDates(after: retryAt).isEmpty)

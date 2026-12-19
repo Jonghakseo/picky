@@ -592,7 +592,7 @@
         "swiftpm:tree-sitter-xml"
       ],
       "provenance": "Packages/PickySyntax/PROVENANCE.md",
-      "usedFor": "Syntax colors in the review window. Highlight queries for these grammars are vendored at the same versions.",
+      "usedFor": "Syntax colors in the review window. Highlight queries for these grammars, and the injection queries of html, markdown, php, c-sharp, cpp, and lua, are vendored at the same versions.",
       "usedIn": [
         "Packages/PickySyntax/",
         "Picky/HUD/Review/PickyReviewSyntax.swift"
@@ -602,7 +602,8 @@
         "Grammars gaining a Swift package or fixing the Xcode scanner problem, which would let us un-vendor css, python, yaml, or lua.",
         "A tree-sitter-ruby release after 0.23.1: ruby is pinned to untagged commit ad907a69 for its heredoc serialization buffer overflow fix; return to `exact:` with that release tag.",
         "tree-sitter-cpp after 0.23.4 (main is regenerated for ABI 15 and adds `; inherits: c` to its query): Picky joins the pinned tree-sitter-c query before the C++ query, so re-check that pair when either one moves.",
-        "tree-sitter-xml after 0.7.0: main has a scanner cleanup (5000ae8) that only matters with newer array.h headers; 0.7.0 builds with its own. Take it with the next release tag."
+        "tree-sitter-xml after 0.7.0: main has a scanner cleanup (5000ae8) that only matters with newer array.h headers; 0.7.0 builds with its own. Take it with the next release tag.",
+        "tree-sitter-c-sharp after 0.25.0: Picky's `picky/c-sharp-doc-injections.scm` wins over the upstream XML doc comment injection by capturing the same `documentation_comment` node; re-check that pair, and whether `///` markers are still the node's only children, when the grammar moves."
       ],
       "security": {
         "level": "normal",

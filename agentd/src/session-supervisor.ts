@@ -50,7 +50,7 @@ import { ToolHistoryDetailService, type ToolHistoryDetailRequest } from "./appli
 import { KeyedSerialQueue } from "./domain/keyed-serial-queue.js";
 import { executeUserBash as runUserBash, type UserBashDeps } from "./application/user-bash-execution.js";
 import { UserOperationTracker } from "./application/user-operation-tracker.js";
-import { cancelPendingExtensionUiForUserInput } from "./application/pending-extension-ui-cancellation.js";
+import { cancelPendingExtensionUiForUserInput, deliverClosingPendingQuestion, userInputAnswersPendingQuestion, type PendingExtensionUiCancellationDeps } from "./application/pending-extension-ui-cancellation.js";
 import { SessionRewind } from "./application/session-rewind.js";
 import { SessionRuntimeControls } from "./application/session-runtime-controls.js";
 import { hasActivity, zeroActivitySummary } from "./domain/activity-summary.js";
@@ -1002,7 +1002,7 @@ export class SessionSupervisor extends EventEmitter {
     await this.runtimeTeardownRecovery.admitInput(sessionId);
     // Finish a pending plugin reload before input admission reopens; the reload would close it.
     await this.runtimeHandles.get(sessionId)?.settleResourceReload?.();
-    return this.asyncControls.input(sessionId, () => this.performFollowUp(sessionId, text, context, visualDslEnabled));
+    return this.asyncControls.input(sessionId, () => userInputAnswersPendingQuestion(this.mustGet(sessionId), text, context) ? this.performSteer(sessionId, text, context, visualDslEnabled) : this.performFollowUp(sessionId, text, context, visualDslEnabled));
   }
   private async performFollowUp(sessionId: string, text: string, context?: PickyContextPacket, visualDslEnabled = false): Promise<PickyAgentSession> {
     if (/^\/(?:new|reload)(?:\s|$)/.test(text.trim())) await this.asyncControls.prepareReplacement(sessionId, true);
@@ -1101,8 +1101,9 @@ export class SessionSupervisor extends EventEmitter {
     };
   }
 
+  private readonly pendingUiDeps: PendingExtensionUiCancellationDeps = { session: (id) => this.mustGet(id), cancelExtensionQuestion: (id, requestId) => this.messageBuilder.cancelExtensionQuestion(id, requestId), patch: (id, patch) => this.patch(id, patch) };
   private async cancelPendingExtensionUiForUserInput(sessionId: string, handle: RuntimeSessionHandle): Promise<void> {
-    await cancelPendingExtensionUiForUserInput({ session: (id) => this.mustGet(id), cancelExtensionQuestion: (id, requestId) => this.messageBuilder.cancelExtensionQuestion(id, requestId), patch: (id, patch) => this.patch(id, patch) }, sessionId, handle);
+    await cancelPendingExtensionUiForUserInput(this.pendingUiDeps, sessionId, handle);
   }
 
   private clearPendingQueueDeliveries(sessionId: string): void {
@@ -1590,7 +1591,6 @@ export class SessionSupervisor extends EventEmitter {
       throw await this.runtimeTeardownRecovery.unavailable(sessionId, reason);
     }
     if (await this.terminalManualCompactionCoordinator.execute(sessionId, text, handle)) return this.mustGet(sessionId);
-    await this.cancelPendingExtensionUiForUserInput(sessionId, handle);
     this.runtimeEventHandler.resetAssistantDraft(sessionId);
     const visualDslLease = this.makePickleVisualDslLease(sessionId, text, context, visualDslEnabled);
     const prompt = this.workingDirectoryRecovery.decorate(sessionId, text, "steer", buildSteerPrompt(text, context, { visualDslEnabled: visualDslLease !== undefined }));
@@ -1613,7 +1613,7 @@ export class SessionSupervisor extends EventEmitter {
     this.activateImmediatePickleVisualDslDelivery(sessionId, delivery, visualDslLease, handle.isStreaming);
     let outcome: RuntimeSteerResult | undefined;
     try {
-      outcome = await handle.steer(prompt);
+      outcome = await deliverClosingPendingQuestion(this.pendingUiDeps, sessionId, handle, { text, context }, () => handle.steer(prompt));
     } catch (error) {
       await this.messageBuilder.markCommandReceiptFailed(sessionId, commandReceiptId, error instanceof Error ? error.message : String(error));
       this.discardPendingTextOnce(sessionId, text);

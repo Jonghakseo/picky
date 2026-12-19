@@ -301,7 +301,7 @@ export class MockRuntimeSession implements RuntimeSessionHandle {
     this.steering.push(prompt.text);
     this.emitQueueUpdate();
     this.emit({ type: "log", line: `${STEER_PREFIX}${prompt.text}` });
-    return { handledSynchronously: false };
+    return { handledSynchronously: false, deliveredToModel: true };
   }
 
   async abort(reason?: TurnStopReason): Promise<void> {

@@ -281,6 +281,12 @@ export interface RuntimeSteerResult {
    * resurrect the session into `running` afterwards.
    */
   handledSynchronously: boolean;
+  /**
+   * True when Pi queued the prompt into the running turn or started a turn with it, so the model
+   * reads it as the next user message. Absent when a command or an `input` handler consumed it,
+   * or when Picky held it for later.
+   */
+  deliveredToModel?: boolean;
 }
 
 export interface AnswerExtensionUiOptions {

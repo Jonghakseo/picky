@@ -1815,6 +1815,19 @@ describe("PiSdkRuntime", () => {
     expect(statusEvents(events)).toEqual([]);
   });
 
+  it("reports a steer as delivered to the model only when Pi queued it into the running turn", async () => {
+    const queuedSession = new QueuedPromptStartSession();
+    const queuedHandle = await makeRuntime(queuedSession).prewarm({ cwd: "/tmp/project", sessionId: "session-steer-queued" });
+    queuedSession.isStreaming = true;
+    expect(await queuedHandle.steer({ text: "the second option", imagePaths: [] })).toEqual({ handledSynchronously: false, deliveredToModel: true });
+
+    // An input handler (a subagent `>> task` shortcut, for example) consumed the text mid-turn.
+    const consumingSession = new SilentSlashCommandSession();
+    const consumingHandle = await makeRuntime(consumingSession).prewarm({ cwd: "/tmp/project", sessionId: "session-steer-consumed" });
+    consumingSession.isStreaming = true;
+    expect(await consumingHandle.steer({ text: ">> run the tests", imagePaths: [] })).toEqual({ handledSynchronously: false });
+  });
+
   it("translates the first queue_update emitted synchronously before preflightResult (Pi's real ordering)", async () => {
     const fakeSession = new RaceSkillExpansionFakeSession();
     const runtime = makeRuntime(fakeSession);

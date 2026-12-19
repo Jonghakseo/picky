@@ -266,11 +266,11 @@ function toolCallsFromContent(content: unknown): Array<{ id: string; name: strin
   });
 }
 
-export function normalizeAnswer(value: unknown): { value?: unknown; confirmed?: boolean; cancelled?: boolean } {
+export function normalizeAnswer(value: unknown): { value?: unknown; confirmed?: boolean; cancelled?: boolean; answeredInChat?: boolean } {
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
     if ("value" in record || "confirmed" in record || "cancelled" in record) {
-      return record as { value?: unknown; confirmed?: boolean; cancelled?: boolean };
+      return record as { value?: unknown; confirmed?: boolean; cancelled?: boolean; answeredInChat?: boolean };
     }
   }
   return { value };

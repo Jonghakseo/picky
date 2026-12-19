@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createPickyAskUserQuestionTool } from "./ask-user-question-tool.js";
+import { ExtensionUiBridge } from "./extension-ui-bridge.js";
+import type { PickyExtensionUiRequest } from "../protocol.js";
 
 describe("picky ask_user_question tool", () => {
   it("documents that allowOther defaults to true unless explicitly disabled", () => {
@@ -60,6 +62,22 @@ describe("picky ask_user_question tool", () => {
     expect(textContent(result)).toContain("dismissed without a submitted answer");
     expect(textContent(result)).toContain("treat it as the answer");
     expect(result.details).toEqual({ cancelled: true });
+  });
+
+  it("tells the model to read the user's next message as the answer when the user replied in chat", async () => {
+    const tool = createPickyAskUserQuestionTool();
+    const bridge = new ExtensionUiBridge("session-chat-reply");
+    let requestId: string | undefined;
+    bridge.on("request", (request: PickyExtensionUiRequest, waitsForInput: boolean) => { if (waitsForInput) requestId = request.id; });
+
+    const running = tool.execute("tool-1", { questions: [{ id: "q1", type: "text" }] }, undefined, undefined, { hasUI: true, ui: bridge.createContext() } as never);
+    await Promise.resolve();
+    expect(bridge.answer(requestId!, { cancelled: true, answeredInChat: true })).toBe(true);
+    const result = await running;
+
+    expect(textContent(result)).toContain("answered in the chat instead of the form");
+    expect(textContent(result)).toContain("before taking any other action");
+    expect(textContent(result)).not.toContain("best judgment");
   });
 });
 

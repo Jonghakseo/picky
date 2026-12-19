@@ -57,6 +57,8 @@ interface ExtensionUiAnswer {
   value?: unknown;
   confirmed?: boolean;
   cancelled?: boolean;
+  /** The user replied in chat instead of the form; the reply is queued as their next message. */
+  answeredInChat?: boolean;
 }
 
 interface AskUserQuestionOption {
@@ -417,6 +419,7 @@ export class ExtensionUiBridge extends EventEmitter {
   }
 
   private mapAnswer(method: DialogMethod, answer: ExtensionUiAnswer): unknown {
+    if (answer.cancelled && answer.answeredInChat && method === "askUserQuestion") return { cancelled: true, answeredInChat: true };
     if (answer.cancelled) return method === "confirm" ? false : undefined;
     if (method === "confirm") return answer.confirmed ?? Boolean(answer.value);
     return answer.value;

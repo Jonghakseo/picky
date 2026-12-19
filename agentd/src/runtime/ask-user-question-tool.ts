@@ -66,6 +66,13 @@ export function createPickyAskUserQuestionTool(): ToolDefinition {
         { signal },
       );
 
+      if (result && typeof result === "object" && (result as { answeredInChat?: unknown }).answeredInChat === true) {
+        return {
+          content: [{ type: "text", text: "The user answered in the chat instead of the form. Their reply is the next user message: read it and treat it as the answer to this question before taking any other action." }],
+          details: { cancelled: true, answeredInChat: true },
+        };
+      }
+
       if (!result || (typeof result === "object" && "cancelled" in result && (result as { cancelled?: unknown }).cancelled === true)) {
         return {
           content: [{ type: "text", text: "The question form was dismissed without a submitted answer. Continue with your best judgment; if the user's next message addresses the question, treat it as the answer." }],

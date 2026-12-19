@@ -42,8 +42,7 @@ let package = Package(
         .library(name: "PickySyntax", targets: ["PickySyntax"]),
     ],
     dependencies: [
-        // 0.25.0's commit: the upstream repository no longer has the 0.25.0 tag, so SwiftPM could not resolve `exact:`.
-        .package(url: "https://github.com/tree-sitter/swift-tree-sitter", revision: "08ef81eb8620617b55b08868126707ad72bf754f"),
+        .package(url: "https://github.com/tree-sitter/swift-tree-sitter", exact: "0.10.0"),
         .package(url: "https://github.com/alex-pinkus/tree-sitter-swift", exact: "0.7.4-with-generated-files"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-typescript", exact: "0.23.2"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-json", exact: "0.24.8"),
@@ -51,7 +50,7 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter/tree-sitter-html", exact: "0.23.2"),
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-scss", exact: "1.0.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-go", exact: "0.25.0"),
-        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-markdown", exact: "0.5.3"),
+        .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-markdown", exact: "0.5.4"),
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-toml", exact: "0.7.0"),
         .package(url: "https://github.com/camdencheek/tree-sitter-dockerfile", exact: "0.2.0"),
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-hcl", exact: "1.2.0"),
@@ -60,7 +59,10 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter/tree-sitter-c", exact: "0.24.2"),
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-objc", exact: "3.0.2"),
         .package(url: "https://github.com/fwcd/tree-sitter-kotlin", exact: "0.3.8"),
-        .package(url: "https://github.com/tree-sitter/tree-sitter-ruby", exact: "0.23.1"),
+        // Untagged main commit after 0.23.1: it fixes buffer overflows when the
+        // scanner serializes heredocs, and is the only source change since
+        // 0.23.1. Return to `exact:` with the next release tag.
+        .package(url: "https://github.com/tree-sitter/tree-sitter-ruby", revision: "ad907a69da0c8a4f7a943a7fe012712208da6dee"),
     ],
     targets: [
         vendoredGrammar("PickyGrammarCSS", folder: "css"),

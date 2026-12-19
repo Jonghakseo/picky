@@ -353,6 +353,14 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "How long the Mac app's device control executor waits for the mascot on screen before it sends an input; only the Mac app's presenter reads it.",
   }],
+  ["settings:deviceControlAwayDelay", {
+    owner: "mac-app",
+    reason: "How long without input on this Mac counts as its user being away; only the Mac app's device control executor reads it, against this Mac's own input idle time.",
+  }],
+  ["settings:deviceControlIgnoresKeepAwakeTools", {
+    owner: "mac-app",
+    reason: "Whether a keep-awake tool's display assertion on this Mac stops counting as its user being there; only the Mac app's device control executor reads it, against this Mac's power assertions.",
+  }],
   ["settings:ttsSkipWhileMuted", {
     owner: "mac-app",
     reason: "Skips desktop speech synthesis while this Mac's audio output is muted; only the Mac app's speech playback reads it, and remote clients never trigger desktop voice.",

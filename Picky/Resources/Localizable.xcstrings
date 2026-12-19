@@ -56773,6 +56773,91 @@
         }
       }
     },
+    "settings.deviceControl.awayDelay.title": {
+      "comment": "Device control setting: how long without input on the Mac counts as the user being away. The menu next to it lists minutes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count as away after"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자리 비움으로 볼 시간"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.awayDelay.detail": {
+      "comment": "Explains the away time for device control.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With no input on this Mac for this long, Picky treats you as away. While you're away, Picky brings an app to the front to finish steps it can't do in the background, then puts your app back. It stops when you use the mouse or keyboard. Nothing is done in front while the screen is locked or off."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac에 이 시간 동안 입력이 없으면 자리를 비운 것으로 봐요. 자리를 비운 동안 Picky는 뒤에서 할 수 없는 조작을 앱을 앞으로 가져와 끝내고 원래 앱을 되돌려요. 마우스나 키보드를 쓰면 멈춰요. 화면이 잠기거나 꺼져 있으면 앞에서 조작하지 않아요."
+          }
+        }
+      }
+    },
+    "settings.deviceControl.awayDelay.minutes": {
+      "comment": "One choice of the away time menu. The number is 2, 5, 10, or 15.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld minutes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld분"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.ignoreKeepAwake.title": {
+      "comment": "Device control toggle: a keep-awake tool (Amphetamine, caffeinate) keeping the display on no longer counts as the user being at the Mac. The agent's hand-back note quotes the English title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignore keep-awake tools"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면을 켜 두는 도구 무시"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.ignoreKeepAwake.detail": {
+      "comment": "Explains the keep-awake tool toggle for device control.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treats you as away after the time above even while a keep-awake tool such as Amphetamine, KeepingYouAwake, or caffeinate is running. A playing video, a call, or a presentation keeping the screen on still counts as you being here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amphetamine, KeepingYouAwake, caffeinate처럼 화면을 켜 두는 도구가 실행 중이어도 위 시간 동안 입력이 없으면 자리를 비운 것으로 봐요. 영상 재생, 화상 회의, 발표가 화면을 켜 두고 있으면 계속 사용 중으로 봐요."
+          }
+        }
+      }
+    },
     "settings.deviceControl.blocked.add": {
       "comment": "Button that opens a file chooser to add an app to the blocked list.",
       "localizations": {

@@ -182,7 +182,7 @@ final class PickyDeviceControlExecutor {
         cancelRequested = false
         openPanelCancel = PickyOpenPanelCancelFlag()
         intervention.begin()
-        front.runStarted(bringToFront: engineBringsToFront(run))
+        front.runStarted(settings, bringToFront: engineBringsToFront(run))
         presenter.runStarted(caller: request.caller)
         // Only a run that went through to its end leaves its marks waiting for the caller's next run.
         var awaitsNextRun = false

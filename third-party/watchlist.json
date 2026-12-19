@@ -1080,11 +1080,11 @@
           "npm": "better-auth"
         }
       ],
-      "version": "1.7.10",
+      "version": "1.7.31",
       "pins": [
         {
           "path": "picky-backend/package.json",
-          "contains": "\"better-auth\": \"1.7.10\""
+          "contains": "\"better-auth\": \"1.7.31\""
         }
       ],
       "packages": [

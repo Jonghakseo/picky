@@ -5,7 +5,7 @@
 //  Who is in front while a device control run acts (docs/device-control-design.md 8.5, 8.5.6). Two jobs share it:
 //  putting the user's app back when Picky's own step pulled the target forward, and, while the user is away, bringing
 //  the target forward for a step the engine cannot do from behind the user's window, then putting their app back when
-//  the run ends. One run at a time; the user's activity record outlives runs, since Picky's inputs of one run reset the
+//  the run ends. Both put the user's app back the same way (`putBack`). One run at a time; the user's activity record outlives runs, since Picky's inputs of one run reset the
 //  HID idle time the next run reads.
 //
 
@@ -41,6 +41,8 @@ final class PickyDeviceControlFrontKeeper {
     private let frontApplication: () -> App?
     private let activateApplication: (App) -> Void
     private let now: () -> TimeInterval
+    /// The engine's `bring_to_front` for this run, true when the engine answered without an error.
+    private var bringToFront: (Int) async -> Bool = { _ in false }
 
     private var userActivity = PickyDeviceControlUserActivity()
     private var pending: PendingFront?
@@ -60,7 +62,9 @@ final class PickyDeviceControlFrontKeeper {
     }
 
     /// A run starts after `intervention.begin()`. Reads the user's idle time before any of the run's input.
-    func runStarted() {
+    /// `bringToFront` reaches the engine past any cancel of the run, so the user's app goes back after a cancel too.
+    func runStarted(bringToFront: @escaping (Int) async -> Bool) {
+        self.bringToFront = bringToFront
         pending = nil
         inFront = nil
         runInputCount = intervention.hardwareInputCount
@@ -91,14 +95,14 @@ final class PickyDeviceControlFrontKeeper {
     /// Puts the recorded app back when the target came forward since the dispatch and the user made no hardware input
     /// meanwhile. Checked after each step, before the next one, and at run end, so a late activation is caught. A
     /// restore is not a user action and stops nothing. Not while the run acts in front: that ends at run end.
-    func restoreIfNeeded() {
+    func restoreIfNeeded() async {
         guard inFront == nil, let pending else { return }
         let userInputSeen = intervention.hardwareInputCount != pending.inputCount
         if let app = PickyDeviceControlFrontRestorePolicy.appToRestore(
             recorded: pending.app, current: frontApplication(), targetPIDs: pending.targetPIDs, userInputSeen: userInputSeen, op: pending.op
         ) {
             self.pending = nil
-            activateApplication(app)
+            await putBack(app)
         } else if userInputSeen {
             self.pending = nil
         }
@@ -151,9 +155,8 @@ final class PickyDeviceControlFrontKeeper {
     /// Puts the user's app back when the run ends after acting in front: only when one of the targets Picky acted on is
     /// in front and the user made no click, key, scroll, or gesture since (moving the pointer alone does not count: they
     /// get their window back). A `bring_to_front` that was given up can still land, so then the front gets a second to
-    /// change before the decision. `bringToFront` reaches the engine past any cancel; when it fails, macOS is asked.
-    /// Ends acting in front either way.
-    func restoreAtRunEnd(sleep: (Duration) async throws -> Void, bringToFront: (Int) async -> Bool) async {
+    /// change before the decision. Ends acting in front either way.
+    func restoreAtRunEnd(sleep: (Duration) async throws -> Void) async {
         guard let inFront else { return }
         self.inFront = nil
         guard let original = inFront.original else { return }
@@ -169,7 +172,16 @@ final class PickyDeviceControlFrontKeeper {
             restore = app()
         }
         guard let restore else { return }
-        if await !bringToFront(restore.pid) { activateApplication(restore) }
+        await putBack(restore)
+    }
+
+    /// Puts the user's app back through the engine's `bring_to_front`. macOS may ignore Picky asking from behind with
+    /// `NSRunningApplication.activate`, while the engine's call brings the app forward (design 8.5). When the engine
+    /// fails (gone, timed out, refused), macOS is asked once: it costs nothing when ignored, and it is all that is left.
+    /// Not when the user clicked or typed while the engine was asked: the app they picked meanwhile stays in front.
+    private func putBack(_ app: App) async {
+        let inputCount = intervention.hardwareInputCount
+        if await !bringToFront(app.pid), intervention.hardwareInputCount == inputCount { activateApplication(app) }
     }
 
     @discardableResult

@@ -1,11 +1,12 @@
 Picky-owned async providers, extracted from the published npm registry tarballs.
 Source repository: https://github.com/Jonghakseo/pi-extension
 enhanced-bash 0.1.0 tarball SHA256: 6d959f0b28254b5a60be5eaba3c17072cd1709e8c89644d008c433fdb54f243a
-subagent 0.7.1 tarball SHA256: f7a55c7114f1169cef96f46ee946f8fffea30c7eadb50850b4e737e5f3d81dc5
-subagent 0.7.1 upstream commit: e1c78fa (0.7.0 at 65aad0d records each child run's model usage in the parent session
-  with pi.appendUsage(), kind "subagent", note <agent>; 0.7.1 at 9a92fe2 only merges the display-task refresh and
-  removes unused exports; 0.6.1 at 27a4e96 added PI_SUBAGENT_PI_BIN to choose the child Pi executable)
-Reproduce with: npm pack @ryan_nookpi/pi-extension-enhanced-bash@0.1.0 @ryan_nookpi/pi-extension-subagent@0.7.1
+subagent 0.7.2 tarball SHA256: 9beb984ce85065b4e61e72265f507ef258a46450f85285ac98d40a87c5e93a05
+subagent 0.7.2 upstream commit: 13ad8d5 (0.7.2 differs from 0.7.1 only in persisted-session.ts, from 19b348c, which
+  took Picky's former local patch byte for byte; 0.7.0 at 65aad0d records each child run's model usage in the parent
+  session with pi.appendUsage(), kind "subagent", note <agent>; 0.7.1 at 9a92fe2 only merges the display-task refresh
+  and removes unused exports; 0.6.1 at 27a4e96 added PI_SUBAGENT_PI_BIN to choose the child Pi executable)
+Reproduce with: npm pack @ryan_nookpi/pi-extension-enhanced-bash@0.1.0 @ryan_nookpi/pi-extension-subagent@0.7.2
 The checked-in async-task-providers.lock.json pins every extracted package file byte.
 Do not replace these with a developer checkout, version-only npm lookup, or an unqualified tarball.
 
@@ -18,7 +19,7 @@ is unchanged apart from the provider id.
 Local patch on top of those tarballs (re-apply or upstream it before re-vendoring):
 - Optional executor-measured task timing in details.startedAt / details.finishedAt / details.elapsedMs.
   Files: enhanced-bash/background/{async-task-provider.ts,job-manager.ts}, subagent/{async-task-provider.ts,async-task-lifecycle.ts}.
-  Not upstream as of enhanced-bash 0.1.0 or subagent 0.7.1. The bash-async 0.2.4 patch of
+  Not upstream as of enhanced-bash 0.1.0 or subagent 0.7.2. The bash-async 0.2.4 patch of
   async-task-provider.ts applied unchanged; job-manager.ts got the same three edits (one start reading,
   timing on both finish paths, timing on the quarantine finish).
   Covered by tests/async-task-timing.test.ts; regenerate the lock with scripts/lock-async-task-providers.mjs after any edit.
@@ -27,7 +28,7 @@ Local patch on top of those tarballs (re-apply or upstream it before re-vendorin
   offer (the host ships its own roles and skills); project agents (`.pi/agents`, `.claude/agents`) are still read.
   `PI_SUBAGENT_DISABLED_FILE` names a file whose presence, checked at each extension load, makes the extension
   register only the async-task provider handshake: no tool, command, shortcut, or prompt hook.
-  Files: subagent/{agents.ts,starter-pack.ts,index.ts}. Not upstream as of subagent 0.7.1.
+  Files: subagent/{agents.ts,starter-pack.ts,index.ts}. Not upstream as of subagent 0.7.2.
   Covered by tests/host-owned-agents.test.ts.
 - Running reminders and the delivery guard handle `context_with_system` instead of `context` (both packages), and a
   reminder is pinned to the last message that is not a system message. When a `context` handler changes the message
@@ -36,16 +37,11 @@ Local patch on top of those tarballs (re-apply or upstream it before re-vendorin
   provider read none of its prompt cache: 5 `system_changed` requests, 1.16M tokens written again, in two days of log
   (2026-11-17 to 19). With `context_with_system` the handlers see and keep the system messages where they are.
   Files: enhanced-bash/background/{runtime.ts,running-reminder.ts,delivery-guard.ts},
-  subagent/{index.ts,running-reminder.ts,delivery-guard.ts}. Not upstream as of enhanced-bash 0.1.0 or subagent 0.7.1.
+  subagent/{index.ts,running-reminder.ts,delivery-guard.ts}. Not upstream as of enhanced-bash 0.1.0 or subagent 0.7.2.
   Covered by agentd/src/runtime/async-task-provider-admission.integration.test.ts ("keeps the earlier request as the
   prefix ...").
-- Lines the subagent provider writes into Pi session files itself are chained to the entry before them. Pi reopens a
-  session at its last line and walks `parentId` back from there, so a line without an id or a parent left the reopened
-  session with no conversation whenever it was the last line. The display task update (`subagent-display-task`, in the
-  parent's session) had an id and no parent: a Pickle whose daemon restarted before Pi wrote anything after it came back
-  with an empty context. The completion marker (`subagent_done`, in the child's session) had neither: every
-  `subagent continue` started the child with none of its earlier conversation. Both now carry `parentId` (the marker also
-  an `id`) of the file's last entry. The display task update is not written before Pi created the file, which Pi does
-  exclusively and fails on otherwise; the marker is still written for a child that left no session file.
-  File: subagent/persisted-session.ts. Not upstream as of subagent 0.7.1 (present since at least 0.6.1).
-  Covered by tests/session-file-entries.test.ts, which reopens the files with Pi's SessionManager.
+
+Upstream since subagent 0.7.2 (no longer patched here): lines the subagent provider writes into Pi session files
+itself (the `subagent-display-task` update in the parent's session, the `subagent_done` marker in the child's) carry
+the `parentId` of the file's last entry, so a session reopened at that line keeps its conversation. Keep
+tests/session-file-entries.test.ts: it reopens the files with Pi's SessionManager and guards that contract.

@@ -22,6 +22,19 @@ import type {
   RemoteUploadResponse,
 } from "../../../src/remote/protocol";
 
+/**
+ * `RemoteAutoRetry` as the phone holds it. `retryAt` is when Pi sends the request again, in ms on this phone's clock:
+ * the time left the gateway measured on the Mac, counted from when the message arrived.
+ */
+export type RoomAutoRetry = Omit<RemoteAutoRetry, "retryInMs"> & { retryAt?: number };
+
+/** The retry the gateway sent, held from `receivedAt` (this phone's clock, ms). */
+export function roomAutoRetry(retry: RemoteAutoRetry | undefined, receivedAt: number): RoomAutoRetry | undefined {
+  if (!retry) return undefined;
+  const { retryInMs, ...rest } = retry;
+  return typeof retryInMs === "number" && retryInMs > 0 ? { ...rest, retryAt: receivedAt + retryInMs } : rest;
+}
+
 export type RoomCommandResult = { ok: true; data?: unknown } | { ok: false; error: RemoteError };
 
 export interface RoomViewModel {
@@ -32,7 +45,7 @@ export interface RoomViewModel {
   /** The main ("Picky") room only. */
   main?: RemoteMainState;
   /** Pickle rooms: live retry state while Pi re-sends a failed model request (`session.autoRetry`). */
-  autoRetry?: RemoteAutoRetry;
+  autoRetry?: RoomAutoRetry;
   /** True while the first snapshot (or main state) for this room has not arrived. */
   loading: boolean;
   /** False when Picky.app is not connected to the gateway: commands will fail with `macOffline`. */

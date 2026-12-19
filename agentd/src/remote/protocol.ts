@@ -371,6 +371,12 @@ export interface RemoteAutoRetry {
   maxAttempts: number;
   errorCode?: string;
   errorMessage: string;
+  /**
+   * Milliseconds from when the gateway sent this message until Pi sends the request again, measured on the Mac. The
+   * phone counts down from when the message arrives, so its own clock may disagree with the Mac's. Missing once that
+   * moment has passed, and from a daemon that does not say when it retries.
+   */
+  retryInMs?: number;
   /** The request waits for the Mac to get back online; `attempt` and `maxAttempts` are 0. */
   waitingForNetwork?: true;
 }

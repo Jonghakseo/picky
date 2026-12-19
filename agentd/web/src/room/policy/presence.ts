@@ -10,6 +10,7 @@
  */
 import type { PickyAgentSession, PickyToolActivity } from "../../../../src/protocol";
 import type { RemoteAutoRetry } from "../../../../src/remote/protocol";
+import type { RoomAutoRetry } from "../contract";
 import { t } from "../i18n";
 
 export type PresencePhase =
@@ -30,6 +31,11 @@ export interface Presence {
   phase: PresencePhase;
   /** Values for the title's format placeholders (the retry's attempt and limit). */
   titleArgs?: number[];
+  /**
+   * A retry that waits for its moment: whole seconds left, rounded up so it never reads 0 while it waits. Missing once
+   * the request went out, which brings the title back to "retrying". `PickyConversationPresencePresentation.secondsUntilRetry`.
+   */
+  retryInSeconds?: number;
   /** Human-written description of the step. Never a raw command or JSON argument. */
   detail?: string;
   /** Full text behind a shortened detail, such as the path behind a file name. */
@@ -55,8 +61,18 @@ export function presenceTitleKey(phase: PresencePhase): string {
 }
 
 /** The line's title as shown: the phase's catalog string with its arguments filled in. */
-export function presenceTitle(presence: Pick<Presence, "phase" | "titleArgs">): string {
+export function presenceTitle(presence: Pick<Presence, "phase" | "titleArgs" | "retryInSeconds">): string {
+  if (presence.phase === "retrying" && presence.retryInSeconds !== undefined) {
+    return t("hud.presence.retryingIn", ...(presence.titleArgs ?? []), presence.retryInSeconds);
+  }
   return t(presenceTitleKey(presence.phase), ...(presence.titleArgs ?? []));
+}
+
+/** Whole seconds until `retryAt` (this phone's clock), rounded up; undefined once it has passed. */
+function secondsUntilRetry(retryAt: number | undefined, now: number): number | undefined {
+  if (retryAt === undefined) return undefined;
+  const remaining = retryAt - now;
+  return remaining > 0 && Number.isFinite(remaining) ? Math.ceil(remaining / 1000) : undefined;
 }
 
 /**
@@ -218,7 +234,7 @@ export function retryDetail(retry: Pick<RemoteAutoRetry, "errorCode" | "errorMes
  * `null` while nothing is in flight: the room shows no line at all. `autoRetry` is the live retry state the
  * gateway relays; while it is set it outranks every other phase of a running Pickle.
  */
-export function derivePresence(session: PickyAgentSession, now: number = Date.now(), autoRetry?: RemoteAutoRetry): Presence | null {
+export function derivePresence(session: PickyAgentSession, now: number = Date.now(), autoRetry?: RoomAutoRetry): Presence | null {
   if (session.status === "waiting_for_input") {
     return session.pendingExtensionUiRequest ? null : { phase: "waitingForInput" };
   }
@@ -226,9 +242,11 @@ export function derivePresence(session: PickyAgentSession, now: number = Date.no
   if (autoRetry) {
     if (autoRetry.waitingForNetwork === true) return { phase: "waitingForNetwork", startedAt: session.updatedAt };
     const detail = retryDetail(autoRetry);
+    const retryInSeconds = secondsUntilRetry(autoRetry.retryAt, now);
     return {
       phase: "retrying",
       titleArgs: [autoRetry.attempt, autoRetry.maxAttempts],
+      ...(retryInSeconds !== undefined ? { retryInSeconds } : {}),
       ...(detail ? { detail } : {}),
       startedAt: session.updatedAt,
     };

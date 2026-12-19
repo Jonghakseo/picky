@@ -7,7 +7,7 @@ The job's guard runs `scripts/third-party-upstream-report.mjs`, which writes `bu
 ## Steps
 
 1. Read `build/third-party-review/report.json`. If it is missing or older than an hour, run `node scripts/third-party-upstream-report.mjs --out build/third-party-review/report.json`.
-2. For every upstream with items, read what changed: `gh release view <tag> --repo <repo>` for releases, the package changelog or `gh api repos/<repo>/compare/<old>...<new>` for npm versions, and commit messages for commit items. Skip pre-releases unless they announce something Picky waits for.
+2. For every upstream with items, read what changed: `gh release view <tag> --repo <repo>` for releases, the package changelog or `gh api repos/<repo>/compare/<old>...<new>` for npm versions, and commit messages for commit items. Skip pre-releases unless they announce something Picky waits for. Exception: cua-driver (`trycua/cua`, tag prefix `cua-driver-rs-v`) marks every `cua-driver-rs-v*` release as a pre-release, including the ones Picky pins; read them as normal releases.
 3. Judge each change against the watchlist entry's `usedFor` and `watchFor`, and open the `usedIn` code when needed. Sort each upstream into one of:
    - **적용 추천**: a feature, fix, or removable workaround that touches how Picky uses this project. Say what to change and where.
    - **참고**: worth knowing (behavior change, new direction, an idea for a reference project), no action now.

@@ -5,7 +5,9 @@
 // Baseline per upstream: the `since` time stored in the newest GitHub issue labelled third-party-review (a
 // `<!-- third-party-review-state: {...} -->` comment), else the publish time of the pinned version, else 30 days ago.
 // Sources: npm versions for upstreams with an npm name, GitHub releases (filtered by tagPrefix) otherwise, and
-// commits on the default branch for repositories that publish no releases.
+// commits on the default branch for repositories that publish no releases. A tagPrefix upstream is a monorepo whose
+// releases of other packages crowd the first page (trycua/cua fills 100 in under three weeks), so its release pages
+// are read until one reaches the baseline.
 //
 // Usage: node scripts/third-party-upstream-report.mjs [--out <file.json>] [--repo owner/name]
 // Prints a markdown summary. Exit 0 when something is new, 1 when nothing is, 2 when every lookup failed.
@@ -30,6 +32,8 @@ const STATE_MARKER = /<!-- third-party-review-state: (\{[\s\S]*?\}) -->/;
 const FIRST_RUN_DAYS = 30;
 const MAX_ITEMS = 15;
 const CONCURRENCY = 6;
+const RELEASES_PER_PAGE = 100;
+const MAX_RELEASE_PAGES = 10;
 
 async function json(command, args) {
   const { stdout } = await run(command, args, { cwd: root, maxBuffer: 32 * 1024 * 1024 });
@@ -90,7 +94,7 @@ async function npmChanges(record, since) {
 async function pinnedReleaseTime(record, releases) {
   if (!record.pinned) return undefined;
   const version = record.pinned.replace(/^v/, "");
-  const match = releases.find((release) => release.tag_name.replace(record.tagPrefix ?? "", "").replace(/^v/, "") === version);
+  const match = releases.find((release) => releaseVersion(record, release) === version);
   if (match) return match.published_at;
   if (/^[0-9a-f]{7,40}$/.test(record.pinned)) {
     try {
@@ -102,8 +106,30 @@ async function pinnedReleaseTime(record, releases) {
   return undefined;
 }
 
+const releaseVersion = (record, release) => release.tag_name.replace(record.tagPrefix ?? "", "").replace(/^v/, "");
+
+/**
+ * Releases newest first. One page for most repositories. For a tagPrefix upstream, further pages until a page reaches
+ * back to `since`, or without `since` to the pinned release (else the first-run window), capped at MAX_RELEASE_PAGES.
+ */
+async function listReleases(record, since) {
+  const pages = record.tagPrefix ? MAX_RELEASE_PAGES : 1;
+  const pinned = record.pinned?.replace(/^v/, "");
+  const stopAt = since ?? (pinned ? undefined : firstRunSince());
+  const all = [];
+  for (let page = 1; page <= pages; page++) {
+    const batch = await gh(`repos/${record.repo}/releases?per_page=${RELEASES_PER_PAGE}&page=${page}`);
+    all.push(...batch);
+    if (batch.length < RELEASES_PER_PAGE) break;
+    const dates = batch.map((release) => release.published_at).filter(Boolean);
+    if (stopAt && dates.some((date) => date <= stopAt)) break;
+    if (!stopAt && batch.some((release) => release.tag_name.startsWith(record.tagPrefix) && releaseVersion(record, release) === pinned)) break;
+  }
+  return all;
+}
+
 async function githubChanges(record, since) {
-  const releases = (await gh(`repos/${record.repo}/releases?per_page=100`)).filter(
+  const releases = (await listReleases(record, since)).filter(
     (release) => !release.draft && (!record.tagPrefix || release.tag_name.startsWith(record.tagPrefix)),
   );
   const baseline = since ?? (await pinnedReleaseTime(record, releases)) ?? firstRunSince();

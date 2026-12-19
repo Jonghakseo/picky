@@ -165,14 +165,14 @@ description: Picky 저장소에서 테스트 추가·작성, 회귀 테스트, T
 ```bash
 # Swift 단일 suite (Xcode 27.1, 공유 AgentDD)
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-xcodebuild -project Picky.xcodeproj -scheme Picky \
+xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation \
   -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" \
   test -only-testing:PickyTests/<SuiteName>
 
 # Swift 전체 suite가 필요한 경우: 공유 Speech/Audio/launcher 충돌을 피하는 serial 예시
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-xcodebuild -project Picky.xcodeproj -scheme Picky \
+xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation \
   -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" \
   -parallel-testing-enabled NO test

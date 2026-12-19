@@ -25,7 +25,7 @@ Xcode 27.1, a Debug build in the shared DerivedData (`~/Library/Caches/Picky/Age
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  xcodebuild -project Picky.xcodeproj -scheme Picky \
+  xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation \
   -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" build
 ```

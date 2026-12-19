@@ -56,7 +56,7 @@ Swift 모델(`Picky/Protocol/`), TypeScript schema, `contracts/<영역>/` fixtur
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-xcodebuild -project Picky.xcodeproj -scheme Picky \
+xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation \
   -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" \
   test -only-testing:PickyTests/<SuiteName>
@@ -66,7 +66,7 @@ xcodebuild -project Picky.xcodeproj -scheme Picky \
 
 ```bash
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-xcodebuild -project Picky.xcodeproj -scheme Picky \
+xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation \
   -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath "$HOME/Library/Caches/Picky/AgentDD" \
   -parallel-testing-enabled NO test

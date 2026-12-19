@@ -53,7 +53,7 @@ Two grammars are pinned to an untagged commit for fixes that have no release yet
 | `ruby/highlights.scm` | [tree-sitter/tree-sitter-ruby](https://github.com/tree-sitter/tree-sitter-ruby) `queries/highlights.scm` | main `ad907a69da0c8a4f7a943a7fe012712208da6dee` (no release tag; unchanged since `0.23.1`) | MIT, Copyright (c) 2016 Rob Rix |
 | `cpp/highlights.scm` | [tree-sitter/tree-sitter-cpp](https://github.com/tree-sitter/tree-sitter-cpp) `queries/highlights.scm` | `0.23.4` (`f41e1a044c8a84ea9fa8577fdd2eab92ec96de02`) | MIT, Copyright (c) 2014 Max Brunsfeld |
 | `c-sharp/highlights.scm` | [tree-sitter/tree-sitter-c-sharp](https://github.com/tree-sitter/tree-sitter-c-sharp) `queries/highlights.scm` | `0.25.0` (`3db5b2b504ca9d7d2122d7b6867427960285e30b`) | MIT, Copyright (c) 2014-2023 Max Brunsfeld, Damien Guard, Amaan Qureshi, and contributors |
-| `php/highlights.scm`, `php/injections.scm`, `php/injections-text.scm` | [tree-sitter/tree-sitter-php](https://github.com/tree-sitter/tree-sitter-php) `queries/` | `0.25.2` (`c1e13490bd656b8869cd47e6f74997ed46750a08`) | MIT, Copyright (c) 2017 Josh Vera, GitHub |
+| `php/highlights.scm`, `php/injections.scm` | [tree-sitter/tree-sitter-php](https://github.com/tree-sitter/tree-sitter-php) `queries/` | `0.25.2` (`c1e13490bd656b8869cd47e6f74997ed46750a08`) | MIT, Copyright (c) 2017 Josh Vera, GitHub |
 | `lua/highlights.scm` | [tree-sitter-grammars/tree-sitter-lua](https://github.com/tree-sitter-grammars/tree-sitter-lua) `queries/highlights.scm` | `0.5.0` (`10fe0054734eec83049514ea2e718b2a56acd0c9`) | MIT, Copyright (c) 2021 Munif Tanjim |
 | `xml/highlights.scm` | [tree-sitter-grammars/tree-sitter-xml](https://github.com/tree-sitter-grammars/tree-sitter-xml) `queries/xml/highlights.scm` | `0.7.0` (`4b64dd3a03ec002258d6268d712fd93716d6ab57`) | MIT, Copyright (c) 2023 ObserverOfTime |
 
@@ -62,6 +62,7 @@ Some upstream queries come from Neovim and carry an `; inherits:` header that th
 Picky-owned files in `picky/`:
 
 - `json-keys.scm` is appended after the upstream JSON query so object keys keep their own color: the upstream file lists `(string) @string` after the key pattern, and the later pattern wins.
+- `php-html-injections.scm` replaces the upstream PHP `injections-text.scm`, which marks the HTML around PHP blocks with a bare `(#set! injection.combined)`. SwiftTreeSitter drops a `#set!` without a value, so the Picky copy gives it one; the highlighter then parses all those HTML pieces as one document.
 - `lua-fixes.scm` is appended after the upstream Lua query, which captures table braces as `@constructor`; Picky draws constructors in the type color, so the braces are cleared.
 - `vue-injections.scm` replaces the upstream Vue injection query, which depends on Neovim-only predicates (`#lua-match?`, `#gsub!`, `#offset!`).
 

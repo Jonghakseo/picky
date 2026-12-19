@@ -134,9 +134,10 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
             }
     }
 
-    /// Unsorted spans for `text`, including code embedded in it.
-    private func spans(in text: String, grammar: PickySyntaxGrammar, depth: Int) -> [PickySyntaxSpan] {
-        guard !text.isEmpty, let setup = setup(for: grammar), let tree = setup.parser.parse(text) else { return [] }
+    /// Unsorted spans for `text`, including code embedded in it. With
+    /// `parts`, only those ranges of `text` are parsed, as one document.
+    private func spans(in text: String, grammar: PickySyntaxGrammar, depth: Int, parts: [TSRange]? = nil) -> [PickySyntaxSpan] {
+        guard !text.isEmpty, let setup = setup(for: grammar), let tree = Self.parse(text, parts: parts, with: setup) else { return [] }
         let context = SwiftTreeSitter.Predicate.Context(string: text)
         var host = Self.highlights(in: tree, query: setup.highlights, grammar: grammar, context: context)
         guard depth < Self.maximumInjectionDepth, let injectionQuery = setup.injections else { return host }
@@ -145,11 +146,16 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
         var embedded: [PickySyntaxSpan] = []
         var replaced: [NSRange] = []
         for injection in Self.injections(in: tree, query: injectionQuery, text: nsText, context: context) {
-            let inner = spans(in: nsText.substring(with: injection.range), grammar: injection.grammar, depth: depth + 1)
-            embedded += inner.map {
-                PickySyntaxSpan(location: $0.location + injection.range.location, length: $0.length, token: $0.token)
+            if let parts = injection.parts {
+                // Offsets are already in the host text.
+                embedded += spans(in: text, grammar: injection.grammar, depth: depth + 1, parts: parts)
+            } else if let range = injection.ranges.first {
+                let inner = spans(in: nsText.substring(with: range), grammar: injection.grammar, depth: depth + 1)
+                embedded += inner.map {
+                    PickySyntaxSpan(location: $0.location + range.location, length: $0.length, token: $0.token)
+                }
             }
-            if injection.grammar.replacesHostColors { replaced.append(injection.range) }
+            if injection.grammar.replacesHostColors { replaced += injection.ranges }
         }
         if !replaced.isEmpty {
             host = host.flatMap { Self.carve($0, removing: replaced) }
@@ -182,16 +188,24 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
         }
     }
 
-    private struct Injection {
-        let range: NSRange
+    @_implementationOnly private struct Injection {
+        /// Where the embedded code is in the host text.
+        let ranges: [NSRange]
+        /// Set when the ranges are parsed together as one document.
+        let parts: [TSRange]?
         let grammar: PickySyntaxGrammar
     }
 
     /// Embedded code the injection query finds, in languages Picky can color.
     /// When two patterns claim the same range, the later one wins, so a
     /// specific pattern (`<script lang="ts">`) can follow a general one.
+    /// Ranges whose pattern sets `injection.combined` to a value are parsed
+    /// together, one document per language, as the HTML between PHP blocks
+    /// is. (SwiftTreeSitter drops a `#set!` without a value, so Picky-owned
+    /// queries spell it `(#set! injection.combined "true")`.)
     private static func injections(in tree: MutableTree, query: Query, text: NSString, context: SwiftTreeSitter.Predicate.Context) -> [Injection] {
         var winners: [RangeKey: (pattern: Int, grammar: PickySyntaxGrammar)] = [:]
+        var combined: [PickySyntaxGrammar: [(range: NSRange, part: TSRange)]] = [:]
         for match in query.execute(in: tree).resolve(with: context) {
             guard let content = match.captures(named: "injection.content").first else { continue }
             let range = content.range
@@ -203,11 +217,22 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
                 name = match.metadata["injection.language"]
             }
             guard let name, let grammar = PickySyntaxGrammar(injectionName: name) else { continue }
+            if match.metadata["injection.combined"] != nil {
+                combined[grammar, default: []].append((range, content.node.tsRange))
+                continue
+            }
             let key = RangeKey(location: range.location, length: range.length)
             if let existing = winners[key], existing.pattern > match.patternIndex { continue }
             winners[key] = (match.patternIndex, grammar)
         }
-        return winners.map { Injection(range: NSRange(location: $0.key.location, length: $0.key.length), grammar: $0.value.grammar) }
+        let single = winners.map {
+            Injection(ranges: [NSRange(location: $0.key.location, length: $0.key.length)], parts: nil, grammar: $0.value.grammar)
+        }
+        return single + combined.map { grammar, found in
+            // The parser takes its ranges in document order.
+            let ordered = found.sorted { $0.range.location < $1.range.location }
+            return Injection(ranges: ordered.map(\.range), parts: ordered.map(\.part), grammar: grammar)
+        }
     }
 
     /// The parts of `span` outside `ranges`.
@@ -235,9 +260,20 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
     }
 
     @_implementationOnly private struct GrammarSetup {
+        let language: Language
         let parser: Parser
         let highlights: Query
         let injections: Query?
+    }
+
+    /// Parses `text`, or only `parts` of it. A partial parse gets its own
+    /// parser, so the shared one keeps reading whole texts.
+    private static func parse(_ text: String, parts: [TSRange]?, with setup: GrammarSetup) -> MutableTree? {
+        guard let parts else { return setup.parser.parse(text) }
+        let parser = Parser()
+        guard !parts.isEmpty, (try? parser.setLanguage(setup.language)) != nil else { return nil }
+        parser.includedRanges = parts
+        return parser.parse(text)
     }
 
     private func setup(for grammar: PickySyntaxGrammar) -> GrammarSetup? {
@@ -249,7 +285,7 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
             try parser.setLanguage(language)
             let highlights = try Self.query(grammar.highlightQueries, language: language, in: queries)
             let injections = try grammar.injectionQueries.isEmpty ? nil : Self.query(grammar.injectionQueries, language: language, in: queries)
-            let ready = GrammarSetup(parser: parser, highlights: highlights, injections: injections)
+            let ready = GrammarSetup(language: language, parser: parser, highlights: highlights, injections: injections)
             setups[grammar] = ready
             return ready
         } catch {
@@ -421,7 +457,7 @@ enum PickySyntaxGrammar: Hashable {
         case .language(.markdown): ["markdown/injections"]
         case .language(.vue): ["picky/vue-injections"]
         // HTML around the PHP blocks, and heredocs that name their language.
-        case .language(.php): ["php/injections", "php/injections-text"]
+        case .language(.php): ["php/injections", "picky/php-html-injections"]
         default: []
         }
     }

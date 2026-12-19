@@ -159,10 +159,9 @@ struct PickyReviewSyntaxTests {
                 ("// note", .comment), ("using", .keyword), ("public", .keyword), ("int", .type), ("42", .constant),
                 ("Run", .function), ("\"hi\"", .string),
             ]),
-            // The HTML around the PHP block takes the HTML grammar's colors.
-            (.php, "<div class=\"box\"><?php\n// note\nfunction run($x) { return \"hi\" . 42; }\n?></div>", [
-                ("div", .tag), ("class", .constant), ("<?php", .tag), ("// note", .comment), ("function", .keyword),
-                ("run", .function), ("\"hi\"", .string), ("42", .constant),
+            (.php, "<?php\n// note\nfunction run($x) { return \"hi\" . 42; }", [
+                ("<?php", .tag), ("// note", .comment), ("function", .keyword), ("run", .function),
+                ("\"hi\"", .string), ("42", .constant),
             ]),
             (.lua, "-- note\nlocal t = { size = 42 }\nfunction t.run(x) return \"hi\" end\nprint(nil)", [
                 ("-- note", .comment), ("local", .keyword), ("42", .constant), ("run", .function), ("return", .keyword),
@@ -221,6 +220,12 @@ struct PickyReviewSyntaxTests {
             ]),
             (.html, "<script>const a = 1;</script><style>.x { color: red; }</style>", [
                 ("const", .keyword), ("1;", .constant), ("color", .constant),
+            ]),
+            // The HTML between PHP blocks is parsed as one document, so tags
+            // closed after a block still match the tags opened before it.
+            (.php, "<ul class=\"list\">\n<?php foreach ($items as $item): ?>\n  <li><?= $item ?></li>\n<?php endforeach; ?>\n</ul>", [
+                ("ul", .tag), ("class", .constant), ("list", .string), ("foreach", .keyword),
+                ("li>", .tag), ("li>\n<?php", .tag), ("ul>", .tag),
             ]),
             (.vue, "<template><p :title=\"count + 1\">{{ total }}</p></template>\n<script setup lang=\"ts\">\nconst count: number = 1\n</script>", [
                 ("1\"", .constant), ("const", .keyword), ("number", .type),

@@ -59,9 +59,13 @@ final class OpenAITranscriptionProvider: BuddyTranscriptionProvider {
     private let vocabulary: PickyTranscriptionVocabulary?
     private let urlSession: URLSession
     private let onRequestSucceeded: (@Sendable () -> Void)?
+    private let latencyLog: @Sendable (String) -> Void
+    /// The service that actually answers. Groq and custom base URLs reuse this provider.
+    let providerIdentity: OpenAICompatibleProviderIdentity
 
     /// `onRequestSucceeded` runs once per session when the transcription
     /// request went out and came back successfully, whatever the transcript.
+    /// `providerIdentity` defaults to the one the base URL points at.
     init(
         configuration: OpenAIAudioConfiguration = .fromEnvironment(),
         preferredLanguage: String? = nil,
@@ -69,9 +73,13 @@ final class OpenAITranscriptionProvider: BuddyTranscriptionProvider {
         vocabulary: PickyTranscriptionVocabulary? = nil,
         displayName: String = OpenAITranscriptionProvider.defaultDisplayName,
         urlSession: URLSession = .shared,
-        onRequestSucceeded: (@Sendable () -> Void)? = nil
+        providerIdentity: OpenAICompatibleProviderIdentity? = nil,
+        onRequestSucceeded: (@Sendable () -> Void)? = nil,
+        latencyLog: @escaping @Sendable (String) -> Void = OpenAITranscriptionProvider.defaultLatencyLog
     ) {
         self.onRequestSucceeded = onRequestSucceeded
+        self.latencyLog = latencyLog
+        self.providerIdentity = providerIdentity ?? .forOpenAIBaseURL(configuration.baseURL)
         self.configuration = configuration
         self.vocabulary = vocabulary
         self.displayName = displayName
@@ -79,6 +87,10 @@ final class OpenAITranscriptionProvider: BuddyTranscriptionProvider {
         let trimmedModel = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
         self.modelName = trimmedModel.isEmpty ? OpenAITranscriptionProvider.defaultModelName : trimmedModel
         self.urlSession = urlSession
+    }
+
+    static let defaultLatencyLog: @Sendable (String) -> Void = { message in
+        PickyLog.notice(.latency, prefix: "⏱️ Picky latency —", message: message)
     }
 
     func startStreamingSession(
@@ -105,6 +117,8 @@ final class OpenAITranscriptionProvider: BuddyTranscriptionProvider {
             ),
             urlSession: urlSession,
             targetSampleRate: Self.targetSampleRate,
+            providerIdentity: providerIdentity,
+            latencyLog: latencyLog,
             onRequestSucceeded: onRequestSucceeded,
             onTranscriptUpdate: onTranscriptUpdate,
             onFinalTranscriptReady: onFinalTranscriptReady,
@@ -123,6 +137,8 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
     private let transcriptionPrompt: String?
     private let urlSession: URLSession
     private let targetSampleRate: Int
+    private let providerIdentity: OpenAICompatibleProviderIdentity
+    private let latencyLog: @Sendable (String) -> Void
     private let onRequestSucceeded: (@Sendable () -> Void)?
     private let onTranscriptUpdate: (String) -> Void
     private let onFinalTranscriptReady: (String) -> Void
@@ -143,6 +159,8 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
         transcriptionPrompt: String?,
         urlSession: URLSession,
         targetSampleRate: Int,
+        providerIdentity: OpenAICompatibleProviderIdentity,
+        latencyLog: @escaping @Sendable (String) -> Void,
         onRequestSucceeded: (@Sendable () -> Void)?,
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
@@ -155,6 +173,8 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
         self.transcriptionPrompt = transcriptionPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.urlSession = urlSession
         self.targetSampleRate = targetSampleRate
+        self.providerIdentity = providerIdentity
+        self.latencyLog = latencyLog
         self.onRequestSucceeded = onRequestSucceeded
         self.onTranscriptUpdate = onTranscriptUpdate
         self.onFinalTranscriptReady = onFinalTranscriptReady
@@ -188,11 +208,7 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
             return
         }
         guard BuddyTranscriptionSilenceGuard.containsSpeechLevelAudio(audioData, sampleRate: targetSampleRate) else {
-            PickyLog.notice(
-                .latency,
-                prefix: "⏱️ Picky latency —",
-                message: "event=sttRequestSkipped provider=openai reason=noSpeechLevelAudio audioBytes=\(audioData.count)"
-            )
+            latencyLog("event=sttRequestSkipped provider=\(providerIdentity.logName) reason=noSpeechLevelAudio audioBytes=\(audioData.count)")
             deliverFinalTranscriptIfNeeded("", onFinalTranscriptReady: onFinalTranscriptReady)
             return
         }
@@ -203,13 +219,11 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
         )
         let requestStartedAt = Date()
         let audioByteCount = wavData.count
-        PickyLog.notice(
-            .latency,
-            prefix: "⏱️ Picky latency —",
-            message: "event=sttRequestStarted provider=openai audioBytes=\(audioByteCount)"
-        )
+        let providerIdentity = providerIdentity
+        let latencyLog = latencyLog
+        latencyLog("event=sttRequestStarted provider=\(providerIdentity.logName) audioBytes=\(audioByteCount)")
 
-        transcriptionTask = Task { [configuration, transcriptionURL, modelName, preferredLanguage, transcriptionPrompt, urlSession, onRequestSucceeded, onFinalTranscriptReady, requestStartedAt, audioByteCount] in
+        transcriptionTask = Task { [configuration, transcriptionURL, modelName, preferredLanguage, transcriptionPrompt, urlSession, providerIdentity, latencyLog, onRequestSucceeded, onFinalTranscriptReady, requestStartedAt, audioByteCount] in
             do {
                 let transcript = try await Self.transcribe(
                     wavData: wavData,
@@ -218,27 +232,20 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
                     modelName: modelName,
                     preferredLanguage: preferredLanguage,
                     transcriptionPrompt: transcriptionPrompt,
-                    urlSession: urlSession
+                    urlSession: urlSession,
+                    provider: providerIdentity
                 )
                 let requestMilliseconds = Int(Date().timeIntervalSince(requestStartedAt) * 1_000)
-                PickyLog.notice(
-                    .latency,
-                    prefix: "⏱️ Picky latency —",
-                    message: "event=sttRequestFinished provider=openai ms=\(requestMilliseconds) audioBytes=\(audioByteCount) chars=\(transcript.count)"
-                )
+                latencyLog("event=sttRequestFinished provider=\(providerIdentity.logName) ms=\(requestMilliseconds) audioBytes=\(audioByteCount) chars=\(transcript.count)")
                 onRequestSucceeded?()
                 guard !Task.isCancelled else { return }
                 self.deliverFinalTranscriptIfNeeded(
-                    BuddyTranscriptionSilenceGuard.removingSilenceHallucination(from: transcript, provider: "openai"),
+                    BuddyTranscriptionSilenceGuard.removingSilenceHallucination(from: transcript, provider: providerIdentity.logName),
                     onFinalTranscriptReady: onFinalTranscriptReady
                 )
             } catch {
                 let requestMilliseconds = Int(Date().timeIntervalSince(requestStartedAt) * 1_000)
-                PickyLog.notice(
-                    .latency,
-                    prefix: "⏱️ Picky latency —",
-                    message: "event=sttRequestFailed provider=openai ms=\(requestMilliseconds) audioBytes=\(audioByteCount)"
-                )
+                latencyLog("event=sttRequestFailed provider=\(providerIdentity.logName) ms=\(requestMilliseconds) audioBytes=\(audioByteCount) \(Self.failureLogFields(for: error))")
                 guard !Task.isCancelled else { return }
                 self.deliverErrorIfNeeded(error)
             }
@@ -257,7 +264,8 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
         modelName: String,
         preferredLanguage: String?,
         transcriptionPrompt: String?,
-        urlSession: URLSession
+        urlSession: URLSession,
+        provider: OpenAICompatibleProviderIdentity
     ) async throws -> String {
         let boundary = "PickyOpenAIBoundary-\(UUID().uuidString)"
         var multipartBody = OpenAIMultipartFormData(boundary: boundary)
@@ -284,19 +292,46 @@ private final class OpenAITranscriptionSession: BuddyStreamingTranscriptionSessi
         request.httpBody = bodyData
 
         let (data, response) = try await urlSession.data(for: request)
-        try validateHTTPResponse(response, data: data)
+        try validateHTTPResponse(response, data: data, provider: provider)
 
         let decodedResponse = try JSONDecoder().decode(TranscriptionResponse.self, from: data)
         return decodedResponse.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func validateHTTPResponse(_ response: URLResponse, data: Data) throws {
+    private static func validateHTTPResponse(
+        _ response: URLResponse,
+        data: Data,
+        provider: OpenAICompatibleProviderIdentity
+    ) throws {
         guard let httpResponse = response as? HTTPURLResponse else { return }
         guard (200..<300).contains(httpResponse.statusCode) else {
+            let body = String(data: data, encoding: .utf8) ?? ""
+            if httpResponse.statusCode == 429 {
+                throw OpenAIAudioProviderError.rateLimited(
+                    provider: provider.displayName,
+                    limit: OpenAICompatibleRateLimit.parse(response: httpResponse, body: body, provider: provider)
+                )
+            }
             throw OpenAIAudioProviderError.httpError(
                 statusCode: httpResponse.statusCode,
-                body: String(data: data, encoding: .utf8) ?? ""
+                body: body,
+                provider: provider.displayName
             )
+        }
+    }
+
+    /// `sttRequestFailed` fields: the HTTP status, and for a 429 which limit and when to retry.
+    /// The response body is never logged.
+    private static func failureLogFields(for error: Error) -> String {
+        switch error {
+        case OpenAIAudioProviderError.rateLimited(_, let limit):
+            return "status=429 \(limit.logFields)"
+        case OpenAIAudioProviderError.httpError(let statusCode, _, _):
+            return "status=\(statusCode)"
+        case let urlError as URLError:
+            return "status=none error=urlError(\(urlError.code.rawValue))"
+        default:
+            return "status=none error=\(String(describing: type(of: error)))"
         }
     }
 
@@ -363,10 +398,13 @@ extension OpenAITranscriptionProvider {
                 modelName: modelName,
                 preferredLanguage: nil,
                 transcriptionPrompt: nil,
-                urlSession: urlSession
+                urlSession: urlSession,
+                provider: .forOpenAIBaseURL(configuration.baseURL)
             )
             return .connected(milliseconds: Int(Date().timeIntervalSince(startedAt) * 1_000))
-        } catch OpenAIAudioProviderError.httpError(let statusCode, _) {
+        } catch OpenAIAudioProviderError.rateLimited {
+            return .rateLimited
+        } catch OpenAIAudioProviderError.httpError(let statusCode, _, _) {
             switch statusCode {
             case 401, 403: return .invalidKey
             case 429: return .rateLimited

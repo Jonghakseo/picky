@@ -179,7 +179,7 @@ final class PickyDeviceControlExecutor {
         cancelRequested = false
         openPanelCancel = PickyOpenPanelCancelFlag()
         intervention.begin()
-        front.runStarted()
+        front.runStarted(bringToFront: engineBringsToFront(run))
         presenter.runStarted(caller: request.caller)
         // Only a run that went through to its end leaves its marks waiting for the caller's next run.
         var awaitsNextRun = false
@@ -202,7 +202,7 @@ final class PickyDeviceControlExecutor {
         var results: [PickyDeviceControlStepResult] = []
         var status = PickyDeviceControlRunResult.Status.completed
         for (index, step) in request.steps.enumerated() {
-            front.restoreIfNeeded()
+            await front.restoreIfNeeded()
             if let stop = interruptionStop(run) {
                 results.append(finish(stop, index: index, step: step, elapsed: 0))
                 status = .stopped
@@ -248,13 +248,13 @@ final class PickyDeviceControlExecutor {
                 logStep(results[results.count - 1], started: started, run: run)
                 status = .stopped
             }
-            front.restoreIfNeeded()
+            await front.restoreIfNeeded()
             presenter.stepEnded(succeeded: stepSucceeded)
             if status == .stopped { break }
         }
-        front.restoreIfNeeded()
+        await front.restoreIfNeeded()
         await attachLastInputState(to: &results, run: run)
-        await restoreAfterActingInFront(run)
+        await front.restoreAtRunEnd(sleep: sleep)
         awaitsNextRun = status == .completed && !cancelRequested
         return PickyDeviceControlRunResult(
             status: status,
@@ -1008,13 +1008,12 @@ final class PickyDeviceControlExecutor {
         return try await dispatching(step, windowID: located.windowID) { try await work(inFront) }
     }
 
-    /// After acting in front, the user's app goes back through the engine, even when the run was cancelled: the call goes
-    /// to the engine directly, past the cancel, with a short timeout (design 8.5.6).
-    private func restoreAfterActingInFront(_ run: Run) async {
+    /// How the user's app goes back, after a step and at run end, even when the run was cancelled: the call goes to the
+    /// engine directly, past the cancel, with a short timeout (design 8.5).
+    private func engineBringsToFront(_ run: Run) -> (Int) async -> Bool {
         let (engine, session) = (self.engine, run.nativeSession)
-        await front.restoreAtRunEnd(sleep: sleep) { pid in
-            var args = PickyCuaInputArguments.forCall("bring_to_front", ["pid": .number(Double(pid))])
-            args["session"] = .string(session)
+        return { pid in
+            let args: [String: JSONValue] = ["pid": .number(Double(pid)), "session": .string(session)]
             return (try? await engine.call("bring_to_front", arguments: args, timeout: 2))?.isError == false
         }
     }

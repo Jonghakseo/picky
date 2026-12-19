@@ -153,7 +153,7 @@ if [ "$front_tests" -ge 1 ]; then
 fi
 
 if [ "$front_tests" -eq 1 ]; then
-  # The holder is in front, the fixture pulls itself forward, and the executor has to put the holder back.
+  # The holder is in front, the fixture comes forward after Picky's press, and the executor has to put the holder back.
   restore_log="$work/fixture-live-$label-restore.log"
   if open_fixture "$restore_log" -g && open -n "$apps/Holder.app" && sleep 0.8 && bring_forward "$holder_id" && start_engine; then
     run_tests front-restore "$restore_log" putsTheHolderBackAfterTheFixtureComesForward -- TEST_RUNNER_PICKY_LIVE_HOLDER="$holder_id"
@@ -183,11 +183,13 @@ if executor:
     print(f"[{label}] background: Finder snapshot {executor.get('finderSnapshot', {}).get('status')} (content not shown)")
 operate = load("front-operate")
 if operate:
-    print(f"[{label}] front app operated: {operate['run'].get('status')} {grades(operate['run'])}; restore requests {operate.get('restoreRequests')}; fixture: {operate.get('fixtureFinalState')}")
+    print(f"[{label}] front app operated: {operate['run'].get('status')} {grades(operate['run'])}; restores through the engine {operate.get('engineRestores')} and macOS {operate.get('restoreRequests')}; fixture: {operate.get('fixtureFinalState')}")
 restore = load("front-restore")
 if restore:
+    asked = restore.get("activateFromBehind", {})
+    print(f"[{label}] front-app restore, the test host activating {asked.get('asked')} from behind: front {asked.get('frontBefore')} -> {asked.get('frontAfter')}")
     for part in ("pulled", "alreadyFront"):
         entry = restore.get(part, {})
-        print(f"[{label}] front-app restore, {part}: front {entry.get('frontBefore')} -> {entry.get('frontAfter')}, front at restore {entry.get('frontAtRestore')}, restore requests {entry.get('restoreRequests')}, {grades(entry.get('run'))}")
+        print(f"[{label}] front-app restore, {part}: front {entry.get('frontBefore')} -> {entry.get('frontAfter')}, restores through the engine {entry.get('engineRestores')} and macOS {entry.get('macOSRestores')}, {grades(entry.get('run'))}")
 PY
 exit "$overall"

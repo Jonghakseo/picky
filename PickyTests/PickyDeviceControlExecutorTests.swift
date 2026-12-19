@@ -1050,66 +1050,101 @@ struct PickyDeviceControlExecutorTests {
         .init(pid: h.world.pid, bundleID: FakeCuaWorld.bundleID)
     }
 
-    @Test func aTargetPulledForwardByAStepGivesTheFrontBackToTheUsersApp() async throws {
+    /// The user's editor is in front; the engine's `bring_to_front` brings forward whatever pid it names.
+    private func restoreHarness() -> Harness {
         let h = Harness()
-        h.front.app = userApp
+        let (front, userApp, target) = (h.front, userApp, targetApp(h))
+        front.app = userApp
+        h.world.onBringToFront = { pid in front.app = pid == userApp.pid ? userApp : target }
+        return h
+    }
+
+    /// The apps Picky put back through the engine.
+    private func putBack(_ h: Harness) -> [Int] {
+        h.world.calls.filter { $0.tool == "bring_to_front" }.compactMap { $0.args["pid"]?.intValue }
+    }
+
+    @Test func aTargetPulledForwardByAStepGivesTheFrontBackToTheUsersApp() async throws {
+        let h = restoreHarness()
         let (world, front, target) = (h.world, h.front, targetApp(h))
         world.afterCall = { tool in if tool == "click" { front.app = target } }
         let result = await h.makeExecutor().run(request([.init(op: .click, target: button()), snapshotStep]))
         // The restore is not a takeover: the run ran to its end.
         #expect(result.status == .completed && result.steps.count == 2)
-        #expect(front.activations == [userApp])
+        // Through the engine: macOS may ignore Picky asking from behind.
+        #expect(putBack(h) == [userApp.pid] && front.activations.isEmpty)
+        #expect(front.app == userApp)
     }
 
     @Test func aTargetTheUserAlreadyHadInFrontIsNeverRestored() async throws {
-        let h = Harness()
+        let h = restoreHarness()
         h.front.app = targetApp(h)
         let result = await h.makeExecutor().run(request([.init(op: .click, target: button()), .init(op: .click, target: button())]))
         #expect(result.status == .completed)
-        #expect(h.front.activations.isEmpty)
+        #expect(putBack(h).isEmpty && h.front.activations.isEmpty)
     }
 
     @Test func hardwareInputBetweenTheDispatchAndTheCheckKeepsTheFrontAsItIs() async throws {
-        let h = Harness()
-        h.front.app = userApp
+        let h = restoreHarness()
         let (world, front, target, intervention) = (h.world, h.front, targetApp(h), h.intervention)
         world.afterCall = { tool in
             if tool == "click" { front.app = target; intervention.hardwareInputCount += 1 }
         }
         _ = await h.makeExecutor().run(request([.init(op: .click, target: button()), snapshotStep]))
-        #expect(front.activations.isEmpty)
+        #expect(putBack(h).isEmpty && front.activations.isEmpty)
+        #expect(front.app == target)
     }
 
     @Test func aLateActivationIsCaughtBeforeTheNextStepStarts() async throws {
-        let h = Harness()
-        h.front.app = userApp
+        let h = restoreHarness()
         let (front, target, presenter) = (h.front, targetApp(h), h.presenter)
         // The target comes forward after the click was graded; the next step has not started yet.
         presenter.onStepEnded = { if presenter.stepResults.count == 1 { front.app = target } }
         var restoredWhenStepTwoStarted: [Int] = []
-        presenter.onStepStarted = { restoredWhenStepTwoStarted.append(front.activations.count) }
+        presenter.onStepStarted = { restoredWhenStepTwoStarted.append(self.putBack(h).count) }
         let result = await h.makeExecutor().run(request([.init(op: .click, target: button()), snapshotStep]))
         #expect(result.status == .completed)
         #expect(restoredWhenStepTwoStarted == [0, 1])
-        #expect(front.activations == [userApp])
+        #expect(putBack(h) == [userApp.pid])
     }
 
     @Test func aLateActivationAfterTheLastStepIsCaughtAtRunEnd() async throws {
-        let h = Harness()
-        h.front.app = userApp
+        let h = restoreHarness()
         let (front, target, presenter) = (h.front, targetApp(h), h.presenter)
         presenter.onStepEnded = { front.app = target }
         _ = await h.makeExecutor().run(request([.init(op: .click, target: button())]))
-        #expect(front.activations == [userApp])
+        #expect(putBack(h) == [userApp.pid])
+        #expect(front.app == userApp)
     }
 
     @Test func aKeyStepThatPullsTheTargetForwardIsRestoredToo() async throws {
-        let h = Harness()
-        h.front.app = userApp
+        let h = restoreHarness()
         let (world, front, target) = (h.world, h.front, targetApp(h))
         world.afterCall = { tool in if tool == "press_key" { front.app = target } }
         _ = await h.makeExecutor().run(request([.init(op: .key, app: FakeCuaWorld.bundleID, combo: "enter")]))
+        #expect(putBack(h) == [userApp.pid])
+    }
+
+    @Test func whenTheEngineCannotPutTheUsersAppBackMacOSIsAskedOnce() async throws {
+        let h = restoreHarness()
+        let (world, front, target) = (h.world, h.front, targetApp(h))
+        world.afterCall = { tool in if tool == "click" { front.app = target } }
+        world.transportFailureOnTool = "bring_to_front"
+        let result = await h.makeExecutor().run(request([.init(op: .click, target: button()), snapshotStep]))
+        #expect(result.status == .completed)
+        #expect(putBack(h) == [userApp.pid])
         #expect(front.activations == [userApp])
+    }
+
+    @Test func aStepCancelledAfterItPulledTheTargetForwardStillGivesTheFrontBack() async throws {
+        let h = restoreHarness()
+        let executor = h.makeExecutor()
+        let (world, front, target) = (h.world, h.front, targetApp(h))
+        world.afterCall = { [weak executor] tool in if tool == "click" { front.app = target; executor?.cancel() } }
+        let result = await executor.run(request([.init(op: .click, target: button()), snapshotStep]))
+        #expect(result.steps.last?.next == .cancelled)
+        #expect(putBack(h) == [userApp.pid] && front.activations.isEmpty)
+        #expect(front.app == userApp)
     }
 
     @Test func theRunStopsWhenItsTimeBudgetIsSpent() async throws {

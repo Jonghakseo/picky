@@ -168,6 +168,14 @@ export function buildVisibleSession(input: {
   };
 }
 
+/**
+ * A new session once its runtime is attached: running, unless the runtime already moved it on. The runtime starts the prompt as soon as
+ * it exists, so a short first turn can be over (or waiting on a question) by then, and that status stays.
+ */
+export function startedVisibleSession(current: PickyAgentSession, now: string): PickyAgentSession {
+  return current.status === "queued" ? { ...current, status: "running", lastSummary: "Started", thinkingPreview: undefined, updatedAt: now } : current;
+}
+
 /** No run survives a restart of the runtime that tracked it; one still recorded as running ended with it, outcome unknown. */
 function settleRunningSubagentRuns(runs: readonly PickySubagentRun[]): PickySubagentRun[] {
   return runs.map((run) => (run.status === "running" ? { ...run, status: "error", errorClass: "interrupted" } : run));

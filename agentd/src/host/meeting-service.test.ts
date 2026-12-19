@@ -833,6 +833,21 @@ describe("OnePicklePerAction", () => {
     expect((await detail(meeting.id)).actions.map((action) => action.status)).toEqual(["done", "running", "open"]);
   });
 
+  it("ends an action done when its Pickle finishes before the Host has answered the Pickle's creation", async () => {
+    // The Host answers a creation only once every client shows the new Pickle (up to seconds), and a short turn can end before that.
+    const meeting = await readyMeeting();
+    const create = pickles.create.bind(pickles);
+    pickles.create = async (request) => {
+      const created = await create(request);
+      await service.pickleCompleted(created.sessionId);
+      return created;
+    };
+
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });
+
+    expect((await detail(meeting.id)).actions[0]).toMatchObject({ status: "done", pickleSessionId: "session-1" });
+  });
+
   it("refuses an action that is not open, and hands off none of the others named with it", async () => {
     const meeting = await readyMeeting();
     await call("setMeetingActionDone", { meetingId: meeting.id, number: 2, done: true });

@@ -561,6 +561,8 @@
         "swiftpm:swift-tree-sitter",
         "swiftpm:tree-sitter-bash",
         "swiftpm:tree-sitter-c",
+        "swiftpm:tree-sitter-c-sharp",
+        "swiftpm:tree-sitter-cpp",
         "swiftpm:tree-sitter-dockerfile",
         "swiftpm:tree-sitter-go",
         "swiftpm:tree-sitter-hcl",
@@ -570,12 +572,14 @@
         "swiftpm:tree-sitter-kotlin",
         "swiftpm:tree-sitter-markdown",
         "swiftpm:tree-sitter-objc",
+        "swiftpm:tree-sitter-php",
         "swiftpm:tree-sitter-ruby",
         "swiftpm:tree-sitter-rust",
         "swiftpm:tree-sitter-scss",
         "swiftpm:tree-sitter-swift",
         "swiftpm:tree-sitter-toml",
-        "swiftpm:tree-sitter-typescript"
+        "swiftpm:tree-sitter-typescript",
+        "swiftpm:tree-sitter-xml"
       ],
       "provenance": "Packages/PickySyntax/PROVENANCE.md",
       "usedFor": "Syntax colors in the review window. Highlight queries for these grammars are vendored at the same versions.",
@@ -585,8 +589,10 @@
       ],
       "watchFor": [
         "A grammar version bump must re-copy its vendored query in the same change (PROVENANCE.md).",
-        "Grammars gaining a Swift package or fixing the Xcode scanner problem, which would let us un-vendor css, python, or yaml.",
-        "A tree-sitter-ruby release after 0.23.1: ruby is pinned to untagged commit ad907a69 for its heredoc serialization buffer overflow fix; return to `exact:` with that release tag."
+        "Grammars gaining a Swift package or fixing the Xcode scanner problem, which would let us un-vendor css, python, yaml, or lua.",
+        "A tree-sitter-ruby release after 0.23.1: ruby is pinned to untagged commit ad907a69 for its heredoc serialization buffer overflow fix; return to `exact:` with that release tag.",
+        "tree-sitter-cpp after 0.23.4 (main is regenerated for ABI 15 and adds `; inherits: c` to its query): Picky joins the pinned tree-sitter-c query before the C++ query, so re-check that pair when either one moves.",
+        "tree-sitter-xml after 0.7.0: main has a scanner cleanup (5000ae8) that only matters with newer array.h headers; 0.7.0 builds with its own. Take it with the next release tag."
       ],
       "security": {
         "level": "normal",
@@ -598,7 +604,7 @@
     },
     {
       "id": "pickysyntax-vendored-grammars",
-      "name": "Vendored tree-sitter grammar sources (css, python, yaml, sql, vue)",
+      "name": "Vendored tree-sitter grammar sources (css, python, yaml, sql, vue, lua)",
       "kind": "vendored",
       "owner": "third-party",
       "surface": "app",
@@ -618,6 +624,9 @@
         },
         {
           "repo": "tree-sitter-grammars/tree-sitter-vue"
+        },
+        {
+          "repo": "tree-sitter-grammars/tree-sitter-lua"
         }
       ],
       "version": null,
@@ -641,6 +650,10 @@
         {
           "path": "Packages/PickySyntax/PROVENANCE.md",
           "contains": "ce8011a414fdf8091f4e4071752efc376f4afb08"
+        },
+        {
+          "path": "Packages/PickySyntax/PROVENANCE.md",
+          "contains": "10fe0054734eec83049514ea2e718b2a56acd0c9"
         }
       ],
       "provenance": "Packages/PickySyntax/PROVENANCE.md",
@@ -649,8 +662,8 @@
         "Packages/PickySyntax/Grammars/"
       ],
       "watchFor": [
-        "New releases of tree-sitter-css 0.25.0, tree-sitter-python 0.25.0, tree-sitter-grammars/tree-sitter-yaml 0.7.2 (vendored at untagged main a1c4812 for its unindented double-quoted string fix; return to the next release tag), DerekStride/tree-sitter-sql 0.3.13, tree-sitter-grammars/tree-sitter-vue (untagged).",
-        "Any of them shipping a usable Swift package, which would replace the copy with a pinned dependency."
+        "New releases of tree-sitter-css 0.25.0, tree-sitter-python 0.25.0, tree-sitter-grammars/tree-sitter-yaml 0.7.2 (vendored at untagged main a1c4812 for its unindented double-quoted string fix; return to the next release tag), DerekStride/tree-sitter-sql 0.3.13, tree-sitter-grammars/tree-sitter-vue (untagged), tree-sitter-grammars/tree-sitter-lua 0.5.0.",
+        "Any of them shipping a usable Swift package, which would replace the copy with a pinned dependency. tree-sitter-lua's manifest adds its scanner only after a relative `FileManager.fileExists(\"src/scanner.c\")` check, the same problem as css, python, and yaml."
       ],
       "security": {
         "level": "normal",

@@ -9,6 +9,7 @@
 
 import Foundation
 @_implementationOnly import PickyGrammarCSS
+@_implementationOnly import PickyGrammarLua
 @_implementationOnly import PickyGrammarPython
 @_implementationOnly import PickyGrammarSQL
 @_implementationOnly import PickyGrammarVue
@@ -16,6 +17,8 @@ import Foundation
 @_implementationOnly import SwiftTreeSitter
 @_implementationOnly import TreeSitterBash
 @_implementationOnly import TreeSitterC
+@_implementationOnly import TreeSitterCPP
+@_implementationOnly import TreeSitterCSharp
 @_implementationOnly import TreeSitterDockerfile
 @_implementationOnly import TreeSitterGo
 @_implementationOnly import TreeSitterHCL
@@ -26,6 +29,7 @@ import Foundation
 @_implementationOnly import TreeSitterMarkdown
 @_implementationOnly import TreeSitterMarkdownInline
 @_implementationOnly import TreeSitterObjc
+@_implementationOnly import TreeSitterPHP
 @_implementationOnly import TreeSitterRuby
 @_implementationOnly import TreeSitterRust
 @_implementationOnly import TreeSitterSCSS
@@ -33,6 +37,7 @@ import Foundation
 @_implementationOnly import TreeSitterTOML
 @_implementationOnly import TreeSitterTSX
 @_implementationOnly import TreeSitterTypeScript
+@_implementationOnly import TreeSitterXML
 
 /// Languages the review window can color.
 public enum PickySyntaxLanguage: String, CaseIterable, Sendable {
@@ -67,6 +72,13 @@ public enum PickySyntaxLanguage: String, CaseIterable, Sendable {
     case vue
     case kotlin
     case ruby
+    case cpp
+    case csharp
+    /// PHP files, including the HTML around `<?php ?>` blocks.
+    case php
+    case lua
+    /// XML documents, including property lists, Interface Builder files, and SVG.
+    case xml
 }
 
 /// The handful of roles the review palette colors. Everything else
@@ -310,6 +322,11 @@ enum PickySyntaxGrammar: Hashable {
             .vue: ["vue"],
             .kotlin: ["kotlin", "kt", "kts"],
             .ruby: ["ruby", "rb"],
+            .cpp: ["cpp", "c++", "cc", "cxx", "hpp", "hh", "hxx"],
+            .csharp: ["csharp", "c#", "cs"],
+            .php: ["php"],
+            .lua: ["lua"],
+            .xml: ["xml", "plist", "svg"],
         ]
         var names: [String: PickySyntaxLanguage] = [:]
         for (language, list) in aliases {
@@ -324,10 +341,11 @@ enum PickySyntaxGrammar: Hashable {
     var replacesHostColors: Bool { self != .markdownInline }
 
     /// Config formats whose keys are the main structure: their property and
-    /// member captures take the key color, as JSON keys do.
+    /// member captures take the key color, as JSON keys do. XML captures its
+    /// attribute names as properties; they take the color of HTML attributes.
     var colorsKeys: Bool {
         switch self {
-        case .language(.yaml), .language(.toml), .language(.hcl), .language(.css), .language(.scss): true
+        case .language(.yaml), .language(.toml), .language(.hcl), .language(.css), .language(.scss), .language(.xml): true
         default: false
         }
     }
@@ -360,13 +378,18 @@ enum PickySyntaxGrammar: Hashable {
             case .vue: return tree_sitter_vue()
             case .kotlin: return tree_sitter_kotlin()
             case .ruby: return tree_sitter_ruby()
+            case .cpp: return tree_sitter_cpp()
+            case .csharp: return tree_sitter_c_sharp()
+            case .php: return tree_sitter_php()
+            case .lua: return tree_sitter_lua()
+            case .xml: return tree_sitter_xml()
             }
         }
     }
 
     /// Highlight query files, joined in order: later patterns win. TypeScript
-    /// adds to the JavaScript queries, SCSS to CSS, and Objective-C to C, as
-    /// in editors that ship these grammars.
+    /// adds to the JavaScript queries, SCSS to CSS, and Objective-C and C++ to
+    /// C, as in editors that ship these grammars.
     var highlightQueries: [String] {
         switch self {
         case .markdownInline: return ["markdown-inline/highlights"]
@@ -379,10 +402,14 @@ enum PickySyntaxGrammar: Hashable {
             case .json: return ["json/highlights", "picky/json-keys"]
             case .scss: return ["css/highlights", "scss/highlights"]
             case .objc: return ["c/highlights", "objc/highlights"]
+            // tree-sitter-cpp's own config lists the C query first.
+            case .cpp: return ["c/highlights", "cpp/highlights"]
+            case .csharp: return ["c-sharp/highlights"]
+            case .lua: return ["lua/highlights", "picky/lua-fixes"]
             case .vue: return ["vue/html-tags-highlights", "vue/highlights"]
             case .toml: return ["toml/highlights", "picky/toml-keys"]
             case .kotlin: return ["kotlin/highlights", "picky/kotlin-fixes"]
-            case .bash, .html, .css, .yaml, .python, .go, .markdown, .dockerfile, .hcl, .sql, .rust, .java, .c, .ruby:
+            case .bash, .html, .css, .yaml, .python, .go, .markdown, .dockerfile, .hcl, .sql, .rust, .java, .c, .ruby, .php, .xml:
                 return ["\(language.rawValue)/highlights"]
             }
         }
@@ -393,6 +420,8 @@ enum PickySyntaxGrammar: Hashable {
         case .language(.html): ["html/injections"]
         case .language(.markdown): ["markdown/injections"]
         case .language(.vue): ["picky/vue-injections"]
+        // HTML around the PHP blocks, and heredocs that name their language.
+        case .language(.php): ["php/injections", "php/injections-text"]
         default: []
         }
     }

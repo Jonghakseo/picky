@@ -1,5 +1,5 @@
 {
-  "originHash" : "8b0c87c7315841dc9c7d4f653781651c349aa5b9937c6894f862e2b92203f1b7",
+  "originHash" : "fd7498bfd5b3e7aafb93bf4df2879f3fa25eacc223716e47aede039686f829b9",
   "pins" : [
     {
       "identity" : "argmax-oss-swift",
@@ -71,6 +71,24 @@
       "state" : {
         "revision" : "b780e47fc780ddc8da13afa35a3f4ed5c157823d",
         "version" : "0.24.2"
+      }
+    },
+    {
+      "identity" : "tree-sitter-c-sharp",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tree-sitter/tree-sitter-c-sharp",
+      "state" : {
+        "revision" : "3db5b2b504ca9d7d2122d7b6867427960285e30b",
+        "version" : "0.25.0"
+      }
+    },
+    {
+      "identity" : "tree-sitter-cpp",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tree-sitter/tree-sitter-cpp",
+      "state" : {
+        "revision" : "f41e1a044c8a84ea9fa8577fdd2eab92ec96de02",
+        "version" : "0.23.4"
       }
     },
     {
@@ -155,6 +173,15 @@
       }
     },
     {
+      "identity" : "tree-sitter-php",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tree-sitter/tree-sitter-php",
+      "state" : {
+        "revision" : "c1e13490bd656b8869cd47e6f74997ed46750a08",
+        "version" : "0.25.2"
+      }
+    },
+    {
       "identity" : "tree-sitter-ruby",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tree-sitter/tree-sitter-ruby",
@@ -205,6 +232,15 @@
       "state" : {
         "revision" : "f975a621f4e7f532fe322e13c4f79495e0a7b2e7",
         "version" : "0.23.2"
+      }
+    },
+    {
+      "identity" : "tree-sitter-xml",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tree-sitter-grammars/tree-sitter-xml",
+      "state" : {
+        "revision" : "4b64dd3a03ec002258d6268d712fd93716d6ab57",
+        "version" : "0.7.0"
       }
     }
   ],

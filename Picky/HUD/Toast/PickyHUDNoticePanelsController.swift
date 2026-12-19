@@ -175,7 +175,8 @@ final class PickyHUDNoticePanelsController {
             systemImage: "exclamationmark.circle.fill",
             title: Text(verbatim: title),
             detail: Text(verbatim: detail),
-            detailLineLimit: action == nil ? 2 : 3,
+            // The action pill narrows the text column, so a toast with one gets more lines.
+            detailLineLimit: action == nil ? 2 : 6,
             action: action,
             onDismiss: { [weak self] in self?.hideError(on: displayID, expectedID: id) }
         )

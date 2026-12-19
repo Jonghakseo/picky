@@ -229,7 +229,7 @@ struct PickyAppleSpeechSettingsFields: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             if isDictationLikelyDisabled {
-                dictationWarning
+                PickyAppleSpeechDictationWarning()
             }
             PickySTTSwitchToGroqView(action: switchToGroq)
         }
@@ -239,7 +239,20 @@ struct PickyAppleSpeechSettingsFields: View {
         }
     }
 
-    private var dictationWarning: some View {
+    private func refresh() async {
+        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        // Asking a recognizer about on-device support talks to speech services; keep it off the main thread.
+        let requiresOnDevice = await Task.detached(priority: .utility) {
+            AppleSpeechTranscriptionProvider.requiresOnDeviceRecognition()
+        }.value
+        isDictationLikelyDisabled = AppleSpeechDictationAvailability()
+            .isDictationLikelyDisabled(requiresOnDeviceRecognition: requiresOnDevice)
+    }
+}
+
+/// The warning itself: macOS Dictation looks off, with the button that opens the setting.
+struct PickyAppleSpeechDictationWarning: View {
+    var body: some View {
         HStack(alignment: .center, spacing: DS.Spacing.space3) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -262,16 +275,6 @@ struct PickyAppleSpeechSettingsFields: View {
             RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
                 .fill(PickyHubTheme.Colors.navHighlight)
         )
-    }
-
-    private func refresh() async {
-        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
-        // Asking a recognizer about on-device support talks to speech services; keep it off the main thread.
-        let requiresOnDevice = await Task.detached(priority: .utility) {
-            AppleSpeechTranscriptionProvider.requiresOnDeviceRecognition()
-        }.value
-        isDictationLikelyDisabled = AppleSpeechDictationAvailability()
-            .isDictationLikelyDisabled(requiresOnDeviceRecognition: requiresOnDevice)
     }
 }
 

@@ -1002,7 +1002,7 @@ export class SessionSupervisor extends EventEmitter {
     await this.runtimeTeardownRecovery.admitInput(sessionId);
     // Finish a pending plugin reload before input admission reopens; the reload would close it.
     await this.runtimeHandles.get(sessionId)?.settleResourceReload?.();
-    return this.asyncControls.input(sessionId, () => userInputAnswersPendingQuestion(this.mustGet(sessionId), text) ? this.performSteer(sessionId, text, context, visualDslEnabled) : this.performFollowUp(sessionId, text, context, visualDslEnabled));
+    return this.asyncControls.input(sessionId, () => userInputAnswersPendingQuestion(this.mustGet(sessionId), text, context) ? this.performSteer(sessionId, text, context, visualDslEnabled) : this.performFollowUp(sessionId, text, context, visualDslEnabled));
   }
   private async performFollowUp(sessionId: string, text: string, context?: PickyContextPacket, visualDslEnabled = false): Promise<PickyAgentSession> {
     if (/^\/(?:new|reload)(?:\s|$)/.test(text.trim())) await this.asyncControls.prepareReplacement(sessionId, true);
@@ -1613,7 +1613,7 @@ export class SessionSupervisor extends EventEmitter {
     this.activateImmediatePickleVisualDslDelivery(sessionId, delivery, visualDslLease, handle.isStreaming);
     let outcome: RuntimeSteerResult | undefined;
     try {
-      outcome = await deliverClosingPendingQuestion(this.pendingUiDeps, sessionId, handle, text, () => handle.steer(prompt));
+      outcome = await deliverClosingPendingQuestion(this.pendingUiDeps, sessionId, handle, { text, context }, () => handle.steer(prompt));
     } catch (error) {
       await this.messageBuilder.markCommandReceiptFailed(sessionId, commandReceiptId, error instanceof Error ? error.message : String(error));
       this.discardPendingTextOnce(sessionId, text);

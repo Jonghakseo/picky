@@ -6,7 +6,17 @@ import { PickyExtensionUiPresentationSchema, type PickyExtensionNotifyType, type
 
 type ExtensionUiMethod = PickyExtensionUiRequest["method"];
 
-export type AskUserQuestionFunction = (request: unknown, options?: { signal?: AbortSignal; timeout?: number }) => Promise<unknown>;
+export interface AskUserQuestionOptions {
+  signal?: AbortSignal;
+  timeout?: number;
+  /**
+   * Called when the form closes because the user replied in the chat instead; the dialog still
+   * resolves as cancelled (`undefined`), so callers that do not pass this see a plain dismissal.
+   */
+  onAnsweredInChat?: () => void;
+}
+
+export type AskUserQuestionFunction = (request: unknown, options?: AskUserQuestionOptions) => Promise<unknown>;
 
 /**
  * Finds the `askUserQuestion` dialog (or its snake_case alias) that Picky layers on top
@@ -57,7 +67,7 @@ interface ExtensionUiAnswer {
   value?: unknown;
   confirmed?: boolean;
   cancelled?: boolean;
-  /** The user replied in chat instead of the form; the reply is queued as their next message. */
+  /** The user replied in chat instead of the form; the reply is already queued as their next message. */
   answeredInChat?: boolean;
 }
 
@@ -97,6 +107,7 @@ interface PendingDialog {
   presented: boolean;
   timer?: NodeJS.Timeout;
   cleanup?: () => void;
+  onAnsweredInChat?: () => void;
 }
 
 type AutocompleteProviderFactory = Parameters<ExtensionUIContext["addAutocompleteProvider"]>[0];
@@ -150,8 +161,8 @@ export class ExtensionUiBridge extends EventEmitter {
     // properties" error in the same spot. Picky-internal extras such as the
     // snake_case `ask_user_question` alias are layered on AFTER the strict cast
     // so they cannot accidentally cover for a missing pi method.
-    const askUserQuestion = (request: AskUserQuestionRequest, opts?: { signal?: AbortSignal; timeout?: number }) =>
-      this.dialog("askUserQuestion", normalizeAskUserQuestionRequest(request, opts?.timeout), opts?.signal) as Promise<Record<string, unknown> | undefined>;
+    const askUserQuestion = (request: AskUserQuestionRequest, opts?: AskUserQuestionOptions) =>
+      this.dialog("askUserQuestion", normalizeAskUserQuestionRequest(request, opts?.timeout), opts?.signal, opts?.onAnsweredInChat) as Promise<Record<string, unknown> | undefined>;
 
     const piStrictContext: ExtensionUIContext = {
       select: (title, options, opts) => this.dialog("select", { title, options, timeout: opts?.timeout }, opts?.signal) as Promise<string | undefined>,
@@ -294,7 +305,7 @@ export class ExtensionUiBridge extends EventEmitter {
     return provider;
   }
 
-  private dialog(method: DialogMethod, payload: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
+  private dialog(method: DialogMethod, payload: Record<string, unknown>, signal?: AbortSignal, onAnsweredInChat?: () => void): Promise<unknown> {
     if (this.options.disableBlockingDialogs && !this.options.allowedBlockingDialogMethods?.includes(method)) {
       return Promise.reject(new Error(`Interactive user dialogs (${method}) are not available for Picky. Delegate to a Pickle with the picky CLI if user input is required.`));
     }
@@ -303,7 +314,7 @@ export class ExtensionUiBridge extends EventEmitter {
     const id = `ext-ui-${randomUUID()}`;
     const request = this.request(id, method, payload);
     return new Promise((resolve) => {
-      const pending: PendingDialog = { method, request, resolve, presented: false };
+      const pending: PendingDialog = { method, request, resolve, presented: false, onAnsweredInChat };
       const timeout = typeof payload.timeout === "number" ? payload.timeout : undefined;
       if (timeout && timeout > 0) {
         pending.timer = setTimeout(() => this.resolveDialog(id, { cancelled: true }), timeout);
@@ -330,6 +341,7 @@ export class ExtensionUiBridge extends EventEmitter {
     pending.cleanup?.();
     if (this.activeDialogId === requestId) this.activeDialogId = undefined;
     if (answer.cancelled && pending.presented) this.emit("cancelled", requestId);
+    if (answer.cancelled && answer.answeredInChat) pending.onAnsweredInChat?.();
     pending.resolve(this.mapAnswer(pending.method, answer));
     if (!this.cancellingAll) this.presentNextDialog();
     return true;
@@ -419,7 +431,6 @@ export class ExtensionUiBridge extends EventEmitter {
   }
 
   private mapAnswer(method: DialogMethod, answer: ExtensionUiAnswer): unknown {
-    if (answer.cancelled && answer.answeredInChat && method === "askUserQuestion") return { cancelled: true, answeredInChat: true };
     if (answer.cancelled) return method === "confirm" ? false : undefined;
     if (method === "confirm") return answer.confirmed ?? Boolean(answer.value);
     return answer.value;

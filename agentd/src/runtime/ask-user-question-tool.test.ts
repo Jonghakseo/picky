@@ -79,6 +79,19 @@ describe("picky ask_user_question tool", () => {
     expect(textContent(result)).toContain("before taking any other action");
     expect(textContent(result)).not.toContain("best judgment");
   });
+
+  it("keeps a chat reply a plain dismissal for other extensions that ask through the same UI", async () => {
+    const bridge = new ExtensionUiBridge("session-chat-reply-extension");
+    let requestId: string | undefined;
+    bridge.on("request", (request: PickyExtensionUiRequest, waitsForInput: boolean) => { if (waitsForInput) requestId = request.id; });
+    const ui = bridge.createContext() as unknown as { askUserQuestion: (request: unknown) => Promise<unknown> };
+
+    const asking = ui.askUserQuestion({ questions: [{ id: "q1", type: "text" }] });
+    await Promise.resolve();
+    bridge.answer(requestId!, { cancelled: true, answeredInChat: true });
+
+    expect(await asking).toBeUndefined();
+  });
 });
 
 function textContent(result: Awaited<ReturnType<ReturnType<typeof createPickyAskUserQuestionTool>["execute"]>>): string {

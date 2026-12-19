@@ -240,8 +240,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     this.assertNotDisposed();
     logAgentd("pi steer", { sessionId: this.id, promptChars: prompt.text.length, images: prompt.imagePaths?.length ?? 0 });
     try {
-      const handledSynchronously = await this.promptWithOptions(prompt, "steer");
-      return { handledSynchronously };
+      return await this.promptWithOptions(prompt, "steer");
     } catch (error) {
       this.emitPromptFailureStatus(error);
       throw error;
@@ -1185,17 +1184,17 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     this.pendingTerminalErrorTimer = undefined;
   }
 
-  private async promptWithOptions(prompt: BuiltPrompt, streamingBehavior?: "steer" | "followUp", options: { fromHeldQueue?: boolean } = {}): Promise<boolean> {
-    if (await this.handleBuiltinSlashCommand(prompt.text)) return true;
-    if (!options.fromHeldQueue && await this.holdWhileReloading(prompt)) return false;
+  private async promptWithOptions(prompt: BuiltPrompt, streamingBehavior?: "steer" | "followUp", options: { fromHeldQueue?: boolean } = {}): Promise<RuntimeSteerResult> {
+    if (await this.handleBuiltinSlashCommand(prompt.text)) return { handledSynchronously: true };
+    if (!options.fromHeldQueue && await this.holdWhileReloading(prompt)) return { handledSynchronously: false };
     const extensionCommands = this.runtime.session.extensionRunner.getRegisteredCommands();
     if (streamingBehavior && piIsCompacting(this.runtime.session) && !isRegisteredExtensionCommand(prompt.text, extensionCommands)) {
       this.promptQueue.enqueueDuringCompaction(prompt, streamingBehavior);
       this.emitCombinedQueueUpdate();
-      return false;
+      return { handledSynchronously: false };
     }
     if (!options.fromHeldQueue && this.shouldHoldForResourceReload(prompt, streamingBehavior, extensionCommands)) {
-      return !this.holdForReload(prompt, "before"); // Pi expands /skill: at enqueue and drains its queue in-turn.
+      return { handledSynchronously: !this.holdForReload(prompt, "before") }; // Pi expands /skill: at enqueue and drains its queue in-turn.
     }
     return this.promptUntilAccepted(prompt.text, {
       images: await imageOptions(prompt.imagePaths),
@@ -1347,7 +1346,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   private async promptUntilAccepted(
     text: string,
     options: { images?: Awaited<ReturnType<typeof imageOptions>>; source: "rpc"; streamingBehavior?: "steer" | "followUp" },
-  ): Promise<boolean> {
+  ): Promise<RuntimeSteerResult> {
     const wasStreaming = this.runtime.session.isStreaming;
     const agentStartsBefore = this.agentStartCount;
     logLifecycleEvent("piPromptPreflight", {
@@ -1358,6 +1357,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
       ...this.lifecycleFields(),
     });
     let accepted = false;
+    let deliveredToModel = false;
     let promptResolved = false;
     let settled = false;
     let resolveAccepted!: () => void;
@@ -1376,7 +1376,6 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
       settled = true;
       rejectAccepted(error);
     };
-
     const expected = this.expectInputDelivery(text, "internal", true, queueKindFromStreamingBehavior(options.streamingBehavior));
     this.pendingPromptPreflightDeliveryIds.add(expected.id);
     const pendingSlashSubmission = this.promptQueue.beginSlashSubmission(text, this.piQueueSnapshot());
@@ -1386,6 +1385,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
       preflightResult: (disposition) => {
         this.pendingPromptPreflightDeliveryIds.delete(expected.id);
         accepted = true;
+        deliveredToModel = disposition === "queued" || disposition === "started";
         logLifecycleEvent("piPromptPreflightAccepted", { sessionId: this.id, disposition, ...this.lifecycleFields() });
         resolveOnce();
       },
@@ -1437,7 +1437,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
       handledSynchronously,
       ...this.lifecycleFields(),
     });
-    return handledSynchronously;
+    return { handledSynchronously, ...(deliveredToModel ? { deliveredToModel } : {}) };
   }
 
   // Pi handles `/slash` extension commands and input handlers that return `handled` synchronously

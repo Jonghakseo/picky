@@ -41,7 +41,7 @@ final class AppleSpeechTranscriptionProvider: BuddyTranscriptionProvider {
         )
     }
 
-    static func preferredLocaleIdentifiers(
+    nonisolated static func preferredLocaleIdentifiers(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         currentLocaleIdentifier: String = Locale.autoupdatingCurrent.identifier
     ) -> [String] {
@@ -59,7 +59,13 @@ final class AppleSpeechTranscriptionProvider: BuddyTranscriptionProvider {
             .filter { seen.insert($0).inserted }
     }
 
-    private static func makeBestAvailableSpeechRecognizer() -> SFSpeechRecognizer? {
+    /// Whether a session would require on-device recognition on this Mac,
+    /// which is the path macOS refuses while Dictation is off.
+    nonisolated static func requiresOnDeviceRecognition() -> Bool {
+        makeBestAvailableSpeechRecognizer()?.supportsOnDeviceRecognition ?? false
+    }
+
+    private nonisolated static func makeBestAvailableSpeechRecognizer() -> SFSpeechRecognizer? {
         for localeIdentifier in preferredLocaleIdentifiers() {
             let preferredLocale = Locale(identifier: localeIdentifier)
             if let speechRecognizer = SFSpeechRecognizer(locale: preferredLocale) {
@@ -97,6 +103,7 @@ private final class AppleSpeechTranscriptionSession: NSObject, BuddyStreamingTra
     private let onTranscriptUpdate: (String) -> Void
     private let onFinalTranscriptReady: (String) -> Void
     private let onError: (Error) -> Void
+    private let dictationAvailability: AppleSpeechDictationAvailability
 
     private var recognitionState = AppleSpeechRecognitionState()
     private var latestRecognizedText = ""
@@ -107,12 +114,14 @@ private final class AppleSpeechTranscriptionSession: NSObject, BuddyStreamingTra
         speechRecognizer: SFSpeechRecognizer,
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
-        onError: @escaping (Error) -> Void
+        onError: @escaping (Error) -> Void,
+        dictationAvailability: AppleSpeechDictationAvailability = AppleSpeechDictationAvailability()
     ) throws {
         self.recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
         self.onTranscriptUpdate = onTranscriptUpdate
         self.onFinalTranscriptReady = onFinalTranscriptReady
         self.onError = onError
+        self.dictationAvailability = dictationAvailability
 
         super.init()
 
@@ -164,13 +173,30 @@ private final class AppleSpeechTranscriptionSession: NSObject, BuddyStreamingTra
         if hasRequestedFinalTranscript && !latestRecognizedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             deliverFinalTranscriptIfNeeded(latestRecognizedText)
         } else {
-            onError(error)
+            onError(classifiedError(error))
         }
+    }
+
+    /// Logs the recognizer's own domain and code, then hands on the error the
+    /// user can act on: Dictation turned off becomes its dedicated error.
+    private func classifiedError(_ error: Error) -> Error {
+        let nsError = error as NSError
+        PickyLog.notice(
+            .latency,
+            prefix: "⏱️ Picky latency —",
+            message: "event=sttRequestFailed provider=apple domain=\(nsError.domain) code=\(nsError.code) onDevice=\(recognitionRequest.requiresOnDeviceRecognition)"
+        )
+        guard let disabled = AppleSpeechDictationDisabledError(classifying: error) else { return error }
+        dictationAvailability.recordDictationDisabledFailure()
+        return disabled
     }
 
     private func deliverFinalTranscriptIfNeeded(_ transcriptText: String) {
         guard !hasDeliveredFinalTranscript else { return }
         hasDeliveredFinalTranscript = true
+        if !transcriptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            dictationAvailability.recordSuccessfulTranscript()
+        }
         onFinalTranscriptReady(transcriptText)
     }
 

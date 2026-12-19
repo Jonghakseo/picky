@@ -67,13 +67,16 @@ final class PickyHUDNoticePanelsController {
     }
 
     static let errorToastDurationNanoseconds = PickyHUDArchiveUndoToastPolicy.durationNanoseconds
+    /// A toast with a button stays twice as long: the user reads it away from where they were looking (the cursor bubble), then
+    /// moves the pointer to the corner. The composer's Dictation row keeps its button up for the same reason.
+    static let actionErrorToastDurationNanoseconds = PickyHUDArchiveUndoToastPolicy.durationNanoseconds * 2
     static let errorToastContentWidth: CGFloat = 308
     static let errorToastInset: CGFloat = 16
 
     private struct ErrorToastEntry {
         let panel: PickyHUDPanel
         var dismissTask: Task<Void, Never>?
-        var failure: PickySessionActionFailure
+        var id: UUID
     }
 
     private let environment: Environment
@@ -105,6 +108,7 @@ final class PickyHUDNoticePanelsController {
     private var vaultNoticesShown: [PickyVaultNotice] = []
     private var vaultNoticeResolutionsShown: [String: PickyVaultNoticeResolution] = [:]
     private var vaultNoticeAction: ((String, PickyVaultNoticeAction) -> Void)?
+    private var dictationRecoveryCancellable: AnyCancellable?
 
     init(environment: Environment) {
         self.environment = environment
@@ -116,6 +120,51 @@ final class PickyHUDNoticePanelsController {
     /// on the first display that does (see `PickyHUDNoticeDisplayPolicy`). A newer
     /// toast replaces an older one; toasts never stack.
     func showError(_ failure: PickySessionActionFailure, preferredDisplayID: CGDirectDisplayID?) {
+        showErrorToast(
+            id: failure.id,
+            title: L10n.t(failure.action.titleKey),
+            detail: failure.reason,
+            action: nil,
+            preferredDisplayID: preferredDisplayID
+        )
+    }
+
+    /// Shows each fixable dictation failure on the display under the pointer.
+    func attachDictationRecovery(_ notices: AnyPublisher<BuddyDictationRecoveryNotice, Never>) {
+        dictationRecoveryCancellable = notices
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] notice in
+                guard let self else { return }
+                self.showDictationRecovery(notice, preferredDisplayID: self.environment.pointerDisplayID())
+            }
+    }
+
+    /// A dictation failure the user can fix, with the button that opens the fix.
+    /// It takes the same slot as the session-action error toast.
+    func showDictationRecovery(_ notice: BuddyDictationRecoveryNotice, preferredDisplayID: CGDirectDisplayID?) {
+        showErrorToast(
+            id: notice.id,
+            title: L10n.t(notice.recovery.titleKey),
+            detail: L10n.t(notice.recovery.detailKey),
+            action: PickyHUDToastView.Action(title: "hud.dictation.openSettings") { [weak self] in
+                notice.recovery.perform()
+                self?.hideAllErrors(expectedID: notice.id)
+            },
+            preferredDisplayID: preferredDisplayID
+        )
+    }
+
+    private func hideAllErrors(expectedID: UUID) {
+        for displayID in errorToastsByDisplayID.keys { hideError(on: displayID, expectedID: expectedID) }
+    }
+
+    private func showErrorToast(
+        id: UUID,
+        title: String,
+        detail: String,
+        action: PickyHUDToastView.Action?,
+        preferredDisplayID: CGDirectDisplayID?
+    ) {
         // No `current`: a newer toast is a new card and goes where its action happened.
         guard let displayID = PickyHUDNoticeDisplayPolicy.cardDisplay(
             preferredDisplayID: preferredDisplayID, noticeDisplays: noticeDisplayIDs()
@@ -127,13 +176,16 @@ final class PickyHUDNoticePanelsController {
         let content = PickyHUDToastView(
             tone: .error,
             systemImage: "exclamationmark.circle.fill",
-            title: Text(L10n.t(failure.action.titleKey)),
-            detail: Text(verbatim: failure.reason),
-            detailLineLimit: 2,
-            onDismiss: { [weak self] in self?.hideError(on: displayID, expectedID: failure.id) }
+            title: Text(verbatim: title),
+            detail: Text(verbatim: detail),
+            // The action pill narrows the text column, so a toast with one gets more lines.
+            detailLineLimit: action == nil ? 2 : 6,
+            action: action,
+            onDismiss: { [weak self] in self?.hideError(on: displayID, expectedID: id) }
         )
-        .help(failure.reason)
-        .accessibilityElement(children: .combine)
+        .help(detail)
+        // A toast with a button keeps it reachable as its own element.
+        .accessibilityElement(children: action == nil ? .combine : .contain)
         .frame(width: Self.errorToastContentWidth)
         .padding(Self.errorToastInset)
         let hostingView = environment.makeHostingView(AnyView(content))
@@ -149,18 +201,19 @@ final class PickyHUDNoticePanelsController {
             context.duration = PickyHUDExpansion.duration
             panel.animator().alphaValue = 1
         }
+        let duration = action == nil ? Self.errorToastDurationNanoseconds : Self.actionErrorToastDurationNanoseconds
         let task = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: Self.errorToastDurationNanoseconds)
+            try? await Task.sleep(nanoseconds: duration)
             guard !Task.isCancelled else { return }
-            self?.hideError(on: displayID, expectedID: failure.id)
+            self?.hideError(on: displayID, expectedID: id)
         }
-        errorToastsByDisplayID[displayID] = ErrorToastEntry(panel: panel, dismissTask: task, failure: failure)
+        errorToastsByDisplayID[displayID] = ErrorToastEntry(panel: panel, dismissTask: task, id: id)
     }
 
     /// Hides the error toast on `displayID`. Used when the archive undo toast takes the same slot.
     func hideError(on displayID: CGDirectDisplayID, expectedID: UUID? = nil) {
         guard let entry = errorToastsByDisplayID[displayID] else { return }
-        if let expectedID, entry.failure.id != expectedID { return }
+        if let expectedID, entry.id != expectedID { return }
         entry.dismissTask?.cancel()
         errorToastsByDisplayID.removeValue(forKey: displayID)
         NSAnimationContext.runAnimationGroup { context in

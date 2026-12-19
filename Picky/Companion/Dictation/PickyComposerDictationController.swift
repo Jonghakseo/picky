@@ -57,6 +57,8 @@ enum PickyComposerDictationFailure: Equatable {
     /// Nothing was recognized, or the recording was too short to keep.
     case noSpeech
     case permissionRequired
+    /// macOS Dictation is off, so Apple Speech refuses; the row offers the setting.
+    case dictationDisabled
     case failed
 }
 
@@ -201,9 +203,15 @@ final class PickyComposerDictationController: ObservableObject {
 
     private func handle(_ event: BuddyDictationSessionEvent) {
         switch event {
-        case .failed(let inputID, _):
+        case .failed(let inputID, _, let recovery):
             guard let inputID, inputID == activeInputID, let sessionID = phase.sessionID else { return }
-            let failure: PickyComposerDictationFailure = driver.hasDictationPermissionProblem ? .permissionRequired : .failed
+            let failure: PickyComposerDictationFailure = if driver.hasDictationPermissionProblem {
+                .permissionRequired
+            } else if recovery == .openDictationSettings {
+                .dictationDisabled
+            } else {
+                .failed
+            }
             finish(.failed(sessionID: sessionID, failure))
         case .discarded(let inputID):
             guard let inputID, inputID == activeInputID, let sessionID = phase.sessionID else { return }
@@ -214,8 +222,9 @@ final class PickyComposerDictationController: ObservableObject {
     private func finish(_ next: PickyComposerDictationPhase) {
         activeInputID = nil
         phase = next
-        guard case .failed(let sessionID, _) = next else { return }
-        let duration = failureDisplayDuration
+        guard case .failed(let sessionID, let failure) = next else { return }
+        // The Dictation row carries a button; leave time to read it and reach it.
+        let duration = failure == .dictationDisabled ? failureDisplayDuration * 3 : failureDisplayDuration
         failureResetTask?.cancel()
         failureResetTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: duration)

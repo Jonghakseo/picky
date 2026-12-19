@@ -200,6 +200,7 @@ final class GroqTranscriptionProvider: BuddyTranscriptionProvider {
     private let apiKeyProvider: () -> String?
     private let urlSession: URLSession
     private let audioBudget: PickyGroqAudioBudget
+    private let latencyLog: @Sendable (String) -> Void
 
     init(
         preferredLanguage: String?,
@@ -207,8 +208,10 @@ final class GroqTranscriptionProvider: BuddyTranscriptionProvider {
         vocabulary: PickyTranscriptionVocabulary?,
         apiKeyProvider: @escaping () -> String?,
         urlSession: URLSession = .shared,
-        audioBudget: PickyGroqAudioBudget = .shared
+        audioBudget: PickyGroqAudioBudget = .shared,
+        latencyLog: @escaping @Sendable (String) -> Void = OpenAITranscriptionProvider.defaultLatencyLog
     ) {
+        self.latencyLog = latencyLog
         self.preferredLanguage = preferredLanguage
         self.modelName = modelName
         self.vocabulary = vocabulary
@@ -240,7 +243,9 @@ final class GroqTranscriptionProvider: BuddyTranscriptionProvider {
             vocabulary: vocabulary,
             displayName: displayName,
             urlSession: urlSession,
-            onRequestSucceeded: { meter.recordSuccessfulRequest() }
+            providerIdentity: .groq,
+            onRequestSucceeded: { meter.recordSuccessfulRequest() },
+            latencyLog: latencyLog
         ).startStreamingSession(
             hints: hints,
             onTranscriptUpdate: onTranscriptUpdate,

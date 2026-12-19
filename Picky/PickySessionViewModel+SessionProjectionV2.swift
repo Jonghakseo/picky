@@ -89,6 +89,7 @@ extension PickySessionListViewModel {
             sessionID: card.id, messages: card.messages,
             queuedInputs: card.queuedSteers + card.queuedFollowUps
         )
+        rewindUndo.conversationChanged(sessionID: card.id, messages: card.messages)
         // Every snapshot carries the daemon's unread mark, bootstrap included.
         syncUnreadMark(for: card, archived: shouldArchive)
         if origin == .recovery {
@@ -161,6 +162,7 @@ extension PickySessionListViewModel {
             sessionID: card.id, messages: card.messages,
             queuedInputs: card.queuedSteers + card.queuedFollowUps
         )
+        rewindUndo.conversationChanged(sessionID: card.id, messages: card.messages)
         let isActive = storage.registry.activeSessionIDs.contains(transaction.sessionId)
         if wasActive != isActive {
             syncSelectionAfterSessionListChange()

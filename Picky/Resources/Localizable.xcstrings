@@ -11357,6 +11357,57 @@
         }
       }
     },
+    "dictation.rateLimited": {
+      "comment": "Voice input failed with HTTP 429 and the provider gave no retry time. %@ is the provider name (Groq, OpenAI, or a server host).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ speech recognition hit its usage limit, so your voice input wasn't entered. Switch to another speech recognition service in Settings > Voice and input."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 음성 인식 사용 한도에 도달해 입력하지 못했어요. 설정 > 음성 및 입력에서 다른 인식 서비스로 바꿔 주세요."
+          }
+        }
+      }
+    },
+    "dictation.rateLimited.retryHours": {
+      "comment": "Voice input failed with HTTP 429 and the wait is two hours or more. %1$@ is the provider name, %2$lld the hours.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ speech recognition hit its usage limit, so your voice input wasn't entered. Try again in about %2$lld hr, or switch to another speech recognition service in Settings > Voice and input."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 음성 인식 사용 한도에 도달해 입력하지 못했어요. 약 %2$lld시간 뒤 다시 시도하거나, 설정 > 음성 및 입력에서 다른 인식 서비스로 바꿔 주세요."
+          }
+        }
+      }
+    },
+    "dictation.rateLimited.retryMinutes": {
+      "comment": "Voice input failed with HTTP 429. %1$@ is the provider name, %2$lld the minutes until it accepts requests again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ speech recognition hit its usage limit, so your voice input wasn't entered. Try again in about %2$lld min, or switch to another speech recognition service in Settings > Voice and input."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 음성 인식 사용 한도에 도달해 입력하지 못했어요. 약 %2$lld분 뒤 다시 시도하거나, 설정 > 음성 및 입력에서 다른 인식 서비스로 바꿔 주세요."
+          }
+        }
+      }
+    },
     "directMessage.followUpDelivered": {
       "localizations": {
         "en": {
@@ -84094,6 +84145,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "임시 주소로 Picky에 닿지 않아요. 이 창을 닫고 원격 접속 화면에서 주소를 다시 확인해 주세요."
+          }
+        }
+      }
+    },
+    "dictation.appleSpeech.dictationDisabled": {
+      "comment": "Voice input failed because macOS Siri & Dictation is off (kLSRErrorDomain 201). Shown in the cursor bubble and spoken.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dictation is off, so Apple's speech recognition can't transcribe. Turn on Dictation in System Settings > Keyboard, or choose another speech recognition service."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 받아쓰기가 꺼져 있어 Apple 음성 인식을 쓸 수 없어요. 시스템 설정 > 키보드 > 받아쓰기를 켜거나 다른 인식 서비스를 골라 주세요."
+          }
+        }
+      }
+    },
+    "hud.dictation.disabled.title": {
+      "comment": "HUD toast title when Apple speech recognition failed because macOS Dictation is off.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dictation is off"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 받아쓰기가 꺼져 있어요"
+          }
+        }
+      }
+    },
+    "hud.dictation.disabled.detail": {
+      "comment": "HUD toast detail under hud.dictation.disabled.title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn it on, or choose another speech recognition service."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 음성 인식을 쓰려면 받아쓰기를 켜거나 다른 인식 서비스를 골라 주세요."
+          }
+        }
+      }
+    },
+    "hud.dictation.openSettings": {
+      "comment": "Button that opens System Settings > Keyboard, where the macOS Dictation switch is.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Dictation Settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰기 설정 열기"
+          }
+        }
+      }
+    },
+    "hud.composer.voice.dictationDisabled": {
+      "comment": "Composer status row when Apple speech recognition failed because macOS Dictation is off; followed by the Open Dictation Settings button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dictation is off"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 받아쓰기가 꺼져 있어요"
+          }
+        }
+      }
+    },
+    "settings.voice.stt.appleDictationDisabled": {
+      "comment": "Warning under the Apple speech recognition choice in Settings when macOS Dictation looks off.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Dictation is off, so Apple's speech recognition won't transcribe. Turn on Dictation in System Settings > Keyboard."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 받아쓰기가 꺼져 있어 Apple 음성 인식으로 받아 적을 수 없어요. 시스템 설정 > 키보드 > 받아쓰기를 켜 주세요."
           }
         }
       }

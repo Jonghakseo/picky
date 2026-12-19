@@ -35,13 +35,20 @@ private struct BuddyDictationDraftCallbacks {
 }
 
 enum BuddyDictationSessionEvent: Equatable {
-    case failed(inputID: UUID?, message: String)
+    /// `recovery` is set when the user can fix the cause (Dictation turned off).
+    case failed(inputID: UUID?, message: String, recovery: BuddyDictationRecovery? = nil)
     case discarded(inputID: UUID?)
 
     var inputID: UUID? {
         switch self {
-        case .failed(let inputID, _), .discarded(let inputID): inputID
+        case .failed(let inputID, _, _), .discarded(let inputID): inputID
         }
+    }
+
+    /// The HUD notice for a failure the user can fix, from voice and composer input alike.
+    var recoveryNotice: BuddyDictationRecoveryNotice? {
+        guard case .failed(_, _, let recovery?) = self else { return nil }
+        return BuddyDictationRecoveryNotice(recovery: recovery)
     }
 }
 
@@ -363,11 +370,10 @@ final class BuddyDictationManager: NSObject, ObservableObject {
                 return
             }
             isPreparingToRecord = false
-            let message = userFacingErrorMessage(
-                from: error,
-                fallback: "couldn't start voice input. try again."
+            reportSessionFailure(
+                BuddyDictationFailurePresentation.make(from: error, fallback: "couldn't start voice input. try again."),
+                inputID: inputID
             )
-            reportSessionError(message, inputID: inputID)
             print("❌ BuddyDictationManager: failed to start recognition session (\(transcriptionProvider.displayName)): \(error)")
             _ = resetSessionState(ifOwnedBy: startRequestIdentifier)
         }
@@ -590,8 +596,10 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         } catch {
             print("❌ BuddyDictationManager: failed to rebuild input tap after configuration change: \(error.localizedDescription)")
             let inputID = activeInputID
-            let message = userFacingErrorMessage(from: error, fallback: "couldn't recover from audio device change.")
-            reportSessionError(message, inputID: inputID)
+            reportSessionFailure(
+                BuddyDictationFailurePresentation.make(from: error, fallback: "couldn't recover from audio device change."),
+                inputID: inputID
+            )
             cancelCurrentDictation(preserveDraftText: false, notifiesDiscard: false)
         }
     }
@@ -612,11 +620,10 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             )
         } else {
             print("❌ Buddy dictation error (\(transcriptionProvider.displayName)): \(error)")
-            let message = userFacingErrorMessage(
-                from: error,
-                fallback: "couldn't transcribe that. try again."
+            reportSessionFailure(
+                BuddyDictationFailurePresentation.make(from: error, fallback: "couldn't transcribe that. try again."),
+                inputID: inputID
             )
-            reportSessionError(message, inputID: inputID)
             cancelCurrentDictation(preserveDraftText: false, notifiesDiscard: false)
         }
     }
@@ -706,8 +713,12 @@ final class BuddyDictationManager: NSObject, ObservableObject {
     }
 
     func reportSessionError(_ message: String, inputID: UUID?) {
-        lastErrorMessage = message
-        sessionEventPublisher.send(.failed(inputID: inputID, message: message))
+        reportSessionFailure(BuddyDictationFailurePresentation(message: message, recovery: nil), inputID: inputID)
+    }
+
+    func reportSessionFailure(_ failure: BuddyDictationFailurePresentation, inputID: UUID?) {
+        lastErrorMessage = failure.message
+        sessionEventPublisher.send(.failed(inputID: inputID, message: failure.message, recovery: failure.recovery))
     }
 
     private func reportSessionDiscarded(inputID: UUID?) {
@@ -884,33 +895,4 @@ final class BuddyDictationManager: NSObject, ObservableObject {
     /// current locale — a static let would freeze the language at first
     /// access, which breaks runtime language switching.
     private static var noSpeechDetectedMessage: String { L10n.t("dictation.noSpeech") }
-
-    private func userFacingErrorMessage(from error: Error, fallback: String) -> String {
-        if isNoSpeechDetectedError(error) {
-            return Self.noSpeechDetectedMessage
-        }
-
-        if let localizedError = error as? LocalizedError,
-           let errorDescription = localizedError.errorDescription?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-           !errorDescription.isEmpty {
-            return errorDescription
-        }
-
-        let errorDescription = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !errorDescription.isEmpty,
-           errorDescription != "The operation couldn’t be completed." {
-            return errorDescription
-        }
-
-        return fallback
-    }
-
-    private func isNoSpeechDetectedError(_ error: Error) -> Bool {
-        let nsError = error as NSError
-        if nsError.domain == "kAFAssistantErrorDomain" && nsError.code == 1110 {
-            return true
-        }
-        return error.localizedDescription.localizedCaseInsensitiveContains("No speech detected")
-    }
 }

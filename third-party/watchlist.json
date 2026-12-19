@@ -66,9 +66,11 @@
       "usedIn": [
         "agentd/src/runtime/",
         "agentd/src/bootstrap.ts",
-        "patches/pi-coding-agent@1.10.0.patch"
+        "patches/pi-coding-agent@1.10.0.patch",
+        "pnpm-workspace.yaml"
       ],
       "watchFor": [
+        "A Pi release that pins minimatch >= 11.0.10 and semver >= 7.8.6: pi-coding-agent 1.10.0 pins vulnerable 11.0.9 and 7.8.5 exactly, so pnpm-workspace.yaml overrides them for pi-coding-agent; drop those overrides with that bump.",
         "New session events, extension API hooks, or tool contracts that Picky's HUD could show (agentd/src/runtime/pi-sdk-runtime.ts).",
         "Compaction, RPC, and session file format changes (pi-session-syncer, Task engine RPC workers).",
         "New providers, OAuth flows, or model settings that the Hub settings expose.",

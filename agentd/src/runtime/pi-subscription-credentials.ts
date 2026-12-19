@@ -1,10 +1,11 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { CredentialStore } from "@earendil-works/pi-ai";
 import type { AccountIdentity, AccountProviderId, ProviderAccount } from "../domain/provider-accounts.js";
+import { settleCachedRuntimes, type CredentialWriteSettler } from "../application/credential-write-settle.js";
 
 type ProviderId = "anthropic" | "openai-codex";
 
-export interface SubscriptionCredentialRuntime {
+export interface SubscriptionCredentialRuntime extends CredentialWriteSettler {
   checkAuth(providerId: string): Promise<{ type: "api_key" | "oauth" } | undefined>;
   getAuth(providerId: string): Promise<{ auth: { apiKey?: string } } | undefined>;
 }
@@ -34,7 +35,7 @@ export interface PiSubscriptionCredentialsOptions {
  * credential file that shows only that account (`ProviderAccountStore.credentialStore`),
  * so a waiting account's token is refreshed the same way as the one in use.
  */
-export class PiSubscriptionCredentials {
+export class PiSubscriptionCredentials implements CredentialWriteSettler {
   private readonly createRuntime: () => Promise<SubscriptionCredentialRuntime>;
   private readonly accountStore?: SubscriptionAccountStore;
   private readonly createAccountRuntime: (credentials: CredentialStore) => Promise<SubscriptionCredentialRuntime>;
@@ -66,6 +67,11 @@ export class PiSubscriptionCredentials {
     if (check?.type !== "oauth") return undefined;
     const token = (await runtime.getAuth(providerId))?.auth.apiKey?.trim();
     return token ? token : undefined;
+  }
+
+  /** `getAuth` refreshes an expiring token and writes the new one; the daemon waits for that before it exits. */
+  settleCredentialWrites(): Promise<void> {
+    return settleCachedRuntimes([this.runtimePromise, ...this.accountRuntimes.values()]);
   }
 
   private accountRuntime(store: SubscriptionAccountStore, providerId: ProviderId, accountId: string): Promise<SubscriptionCredentialRuntime> {

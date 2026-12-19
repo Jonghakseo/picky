@@ -11,6 +11,10 @@ export const PARENT_EXIT_FORCE_SHUTDOWN_MS = 2_000;
 // barrier ends a half second before that, leaving the rest for closing sockets and exiting. A
 // stuck write is abandoned, not waited for.
 export const SHUTDOWN_WRITE_BARRIER_MS = 1_000;
+// A refreshed sign-in token being written when the daemon exits must land too, or a provider that
+// rotates refresh tokens makes the user sign in again (application/credential-write-settle.ts). It
+// runs alongside the session write barrier, under the same deadline, so it adds nothing to shutdown.
+export const SHUTDOWN_CREDENTIAL_SETTLE_MS = SHUTDOWN_WRITE_BARRIER_MS;
 // A committed runtime release has no Host deadline running yet (the app asked, and the Host waits
 // for the ack), and the Pickle is archived, so a slow disk may take longer before the ack than a
 // shutdown may. Past this the commit fails instead of acknowledging a file that is not final.

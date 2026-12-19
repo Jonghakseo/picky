@@ -40,7 +40,7 @@ import { MessageList } from "./MessageList";
 import type { NotifyTarget } from "./RoomMenu";
 import { ContextUsageSheet, MainRoomMenu, RenameSheet, RewindSheet, RoomMenu } from "./lazy-sheets";
 import { RewindUndoRow } from "./RewindUndoRow";
-import type { RewindUndoNotice } from "./policy/rewind";
+import { rewindUndoTail, type RewindUndoNotice } from "./policy/rewind";
 import { RuntimeRecoveryBanner } from "./RuntimeRecoveryBanner";
 import { TodoProgress } from "./TodoProgress";
 import type { ToolHistoryRequest, ToolHistorySheetProps } from "./ToolHistorySheet";
@@ -86,8 +86,9 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const [renameOpen, setRenameOpen] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
   const [rewindOpen, setRewindOpen] = useState(false);
-  // Set right after a rewind the daemon can still undo; the next input or another rewind ends that.
-  const [rewindNotice, setRewindNotice] = useState<RewindUndoNotice | null>(null);
+  // Set right after a rewind the daemon can still undo, with the conversation's last message then. A new last message, from
+  // here or anywhere else (the Mac's input box, voice, the CLI), or another rewind ends that.
+  const [rewindUndo, setRewindUndo] = useState<{ notice: RewindUndoNotice; tail: string | undefined } | null>(null);
   const [stopSheet, setStopSheet] = useState<Exclude<StopChoice, "immediate"> | null>(null);
   const [dismissedRecovery, setDismissedRecovery] = useState<string | undefined>(undefined);
   const [gitSummary, setGitSummary] = useState<GitSummary | null>(null);
@@ -128,7 +129,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     setRenameOpen(false);
     setUsageOpen(false);
     setRewindOpen(false);
-    setRewindNotice(null);
+    setRewindUndo(null);
     setStopSheet(null);
     setDismissedRecovery(undefined);
     setGitSummary(null);
@@ -199,7 +200,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   );
   const onRewindUndone = useCallback(
     (undone: RewindUndoNotice) => {
-      setRewindNotice(null);
+      setRewindUndo(null);
       const inserted = undone.insertedEditorText?.trim();
       const trimmed = latestDraft.current.trim();
       if (inserted && trimmed.endsWith(inserted)) onDraft(trimmed.slice(0, trimmed.length - inserted.length).trim());
@@ -224,7 +225,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         setFailure(null);
         setNotice(null);
         // The daemon refuses an undo once anything was sent after the rewind.
-        if (ENDS_REWIND_UNDO.has(command.type)) setRewindNotice(null);
+        if (ENDS_REWIND_UNDO.has(command.type)) setRewindUndo(null);
         actions.feedback?.("success");
         return true;
       }
@@ -362,6 +363,10 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   // The journal as it is, as the Mac reads it: the transcript folds a turn's earlier activity summaries away, and a
   // position remembered on one of them would be lost the next time the turn grew.
   const messages = vm.session?.messages ?? NO_MESSAGES;
+  useEffect(() => {
+    // The daemon refuses the undo once the last message changed, so the row goes with it.
+    if (rewindUndo && rewindUndoTail(messages, rewindUndo.notice.removedIds) !== rewindUndo.tail) setRewindUndo(null);
+  }, [messages, rewindUndo]);
   const opening = useRef<Opening>({ roomId, decided: false, applied: false, readerMoved: false });
   if (opening.current.roomId !== roomId) opening.current = { roomId, decided: false, applied: false, readerMoved: false };
   if (!opening.current.decided && !vm.loading && vm.live !== false && (vm.main !== undefined || vm.session !== undefined)) {
@@ -677,13 +682,13 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           />
         ) : null}
         {isMain ? null : <BackgroundWorkFooter session={vm.session} now={now} />}
-        {rewindNotice && !isMain ? (
+        {rewindUndo && !isMain ? (
           <RewindUndoRow
             sessionId={roomId}
-            notice={rewindNotice}
+            notice={rewindUndo.notice}
             actions={actions}
             onUndone={onRewindUndone}
-            onDismiss={() => setRewindNotice(null)}
+            onDismiss={() => setRewindUndo(null)}
           />
         ) : null}
         {questionOffscreen && pinnedId ? (
@@ -775,7 +780,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           actions={actions}
           onDismiss={() => setRewindOpen(false)}
           onRestoreText={onRewindRestoreText}
-          onRewound={setRewindNotice}
+          onRewound={(notice) => setRewindUndo({ notice, tail: rewindUndoTail(messages, notice.removedIds) })}
         />
       ) : null}
       {menuOpen && !isMain ? (

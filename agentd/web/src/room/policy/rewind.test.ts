@@ -7,6 +7,7 @@ import {
   rewindRelativeTime,
   rewindSelectionMoved,
   rewindShowsImageChip,
+  rewindUndoTail,
   type RewindTarget,
 } from "./rewind";
 
@@ -106,6 +107,10 @@ describe("parseRewindOutcome", () => {
     expect(parseRewindOutcome({ undoAvailable: true, removedMessageCount: 0 }, 0).notice?.removedMessageCount).toBe(1);
   });
 
+  it("remembers which messages the rewind removed", () => {
+    expect(parseRewindOutcome({ undoAvailable: true, removedMessageCount: 1, removedIds: ["u2", "a2"] }, 1).notice?.removedIds).toEqual(["u2", "a2"]);
+  });
+
   it("offers no undo when the daemon does not, or told nothing, but still returns the message", () => {
     expect(parseRewindOutcome({ undoAvailable: false, editorText: "again" }, 1)).toEqual({ editorText: "again" });
     expect(parseRewindOutcome(undefined, 1)).toEqual({});
@@ -128,5 +133,23 @@ describe("rewindRelativeTime", () => {
   it("says nothing for a time that is missing or does not parse", () => {
     expect(rewindRelativeTime(undefined, now, "en")).toBeUndefined();
     expect(rewindRelativeTime("yesterday", now, "en")).toBeUndefined();
+  });
+});
+
+describe("rewindUndoTail", () => {
+  const ids = (...list: string[]) => list.map((id) => ({ id }));
+
+  it("stays the same right after the rewind whether its removal has arrived yet, and while an undo restores those messages", () => {
+    const removed = ["u2", "a2"];
+    const tail = rewindUndoTail(ids("u1", "a1", "u2", "a2"), removed);
+    expect(tail).toBe("a1");
+    expect(rewindUndoTail(ids("u1", "a1"), removed)).toBe(tail);
+    expect(rewindUndoTail(ids("u1", "a1", "u2", "a2"), removed)).toBe(tail);
+  });
+
+  it("changes once a new message reaches the conversation from anywhere", () => {
+    expect(rewindUndoTail(ids("u1", "a1", "u3"), ["u2"])).not.toBe(rewindUndoTail(ids("u1", "a1"), ["u2"]));
+    // Rewound past the first message: nothing is left, and the next message is new.
+    expect(rewindUndoTail(ids("u2"), ["u1"])).not.toBe(rewindUndoTail(ids(), ["u1"]));
   });
 });

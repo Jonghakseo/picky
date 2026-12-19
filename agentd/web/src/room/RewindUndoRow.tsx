@@ -3,8 +3,9 @@
  *
  * Source: `PickyRewindUndoRow` (Picky/HUD/Conversation/PickyRewindUndoRow.swift) and the notice kept by
  * `PickyRewindUndoController`. The room keeps the notice (from `RewindSheet.onRewound`) and shows this row while it is set.
- * The daemon accepts an undo only right after a rewind, until the next input or another rewind, so the room should drop the
- * notice when the user sends something or rewinds again; a refused undo drops it here (the row shows why, then closes).
+ * The daemon accepts an undo only while the conversation's last message is where the rewind left it, so the room drops the
+ * notice when that changes (`rewindUndoTail`), whoever sent the new message, or when the user rewinds again; a refused undo
+ * drops it here (the row shows why, then closes).
  */
 import { useState } from "preact/hooks";
 import type { JSX } from "preact";

@@ -380,8 +380,9 @@ const NO_REPLY_MESSAGE = "daemon returned no reply";
 
 /**
  * A rewind answers with the daemon's `sessionRewound` event, which carries what the HUD shows afterwards: how many of the user's
- * messages left, whether the rewind can be undone, and the message that went back to the input box (the phone puts it in its
- * composer). The event comes before the acknowledgement; a rewind acknowledged without it still succeeded, so the phone is told
+ * messages left, whether the rewind can be undone, the message that went back to the input box (the phone puts it in its
+ * composer), and the ids of the messages it removed (the phone keeps the undo row until the conversation's last message,
+ * those aside, changes, which is when the daemon refuses the undo). The event comes before the acknowledgement; a rewind acknowledged without it still succeeded, so the phone is told
  * "done" without those details rather than "failed".
  */
 async function rewindSession(daemon: DaemonLink, sessionId: string, command: DaemonCommand, timeoutMs: number | undefined): Promise<unknown> {
@@ -398,6 +399,7 @@ async function rewindSession(daemon: DaemonLink, sessionId: string, command: Dae
     ...(typeof event.removedMessageCount === "number" ? { removedMessageCount: event.removedMessageCount } : {}),
     ...(typeof event.undoAvailable === "boolean" ? { undoAvailable: event.undoAvailable } : {}),
     ...(typeof event.editorText === "string" && event.editorText !== "" ? { editorText: event.editorText } : {}),
+    ...(Array.isArray(event.removedIds) && event.removedIds.length > 0 ? { removedIds: event.removedIds } : {}),
   };
 }
 

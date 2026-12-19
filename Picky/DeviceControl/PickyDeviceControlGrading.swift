@@ -147,9 +147,29 @@ enum PickyDeviceControlGrading {
         }
     }
 
+    /// True when the engine sent the input but could not tell whether it took effect. Since Cua 0.76.0 (trycua/cua#8666)
+    /// a background Save that went through the app's scripting interface and did not confirm answers as an error with
+    /// `code: "save_indeterminate"` and `effect: "indeterminate"` (before, `background_unavailable`, "nothing was
+    /// saved"). The document may be saved, so this is a delivered input, not a refusal, and not safe to repeat blindly.
+    static func isIndeterminate(code: String?, effect: String?) -> Bool {
+        effect?.lowercased() == "indeterminate" || code?.lowercased().hasSuffix("_indeterminate") == true
+    }
+
+    static func isIndeterminate(_ result: PickyCuaToolResult) -> Bool { isIndeterminate(code: result.code, effect: result.effect) }
+
+    /// What to tell the agent about an indeterminate answer: look before repeating it.
+    static func indeterminateDetail(code: String?) -> String {
+        if code?.lowercased() == "save_indeterminate" {
+            return "The save was sent but the app did not confirm it, so the document may already be saved. Check the window's edited mark or the file before saving again."
+        }
+        return "The app did not confirm the action, so it may already have taken effect. Look before repeating it."
+    }
+
     /// Maps an engine refusal or error code to the contract's next action.
     static func next(forEngineCode code: String?) -> PickyDeviceControlNext {
         guard let code = code?.lowercased() else { return .observeBeforeRetry }
+        // Checked first: an indeterminate save must not read as a takeover or a request to correct.
+        if isIndeterminate(code: code, effect: nil) { return .observeBeforeRetry }
         let takeover = [
             "background_unavailable", "would_raise_window", "needs_foreground", "foreground_required",
             "target_focus_unconfirmed", "focus_unconfirmed", "self_activation",

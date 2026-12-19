@@ -48,6 +48,22 @@ struct PickyCuaToolResult: Equatable {
     }
 }
 
+/// Arguments every call of one kind carries.
+enum PickyCuaInputArguments {
+    /// The engine holds an input's answer while it watches for a window the input opened (up to 300 ms on macOS). The
+    /// executor re-reads the window after every input, so for the inputs that fill or move content it asks for the
+    /// answer as soon as the input is delivered (`post_action_wait: "none"`, Cua 0.73.0 on); the engine's watch and its
+    /// focus-steal guard keep running after it answers. Clicks and keys keep the wait: they are what opens menus,
+    /// alerts, and panels, and the executor looks for a new popup window only once, so the wait is what lets it see one
+    /// that comes up a moment after the input (design 8.7).
+    static let answeredWithoutWaiting: Set<String> = ["set_value", "type_text", "scroll"]
+
+    static func forCall(_ tool: String, _ arguments: [String: JSONValue]) -> [String: JSONValue] {
+        guard answeredWithoutWaiting.contains(tool) else { return arguments }
+        return arguments.merging(["post_action_wait": .string("none")]) { _, new in new }
+    }
+}
+
 enum PickyCuaDriverError: Error, Equatable, LocalizedError {
     case engineUnavailable(String)
     /// Nothing reached the engine: the socket is missing or refused the connection. Safe to repeat.

@@ -510,7 +510,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     if (kind) await send({ type: "session.send", sessionId: roomId, text: "/compact", kind });
   }
 
-  /** The stop item and the stop sheet: queued text goes back into the composer first, as the Mac does before it aborts. */
+  /** The stop item and the stop sheet. As on the Mac, the stop holds queued messages in the list for the user to send or delete. */
   function stopSession(): void {
     setMenuOpen(false);
     const session = vm.session;

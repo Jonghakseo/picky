@@ -84,7 +84,7 @@ import { SessionMessageBuilder, type SessionMessageSyncPatch } from "./session-m
 export class SessionSupervisor extends EventEmitter {
   readonly asyncControls = new AsyncControlCoordinator({
     read: (id) => this.mustGet(id), patch: (id, patch) => this.patch(id, patch), handle: (id) => this.runtimeHandles.get(id), runtimeBlocked: (id) => this.runtimeDisposalGate.isBlocked(id), pendingInput: (id) => (this.pendingQueueDeliveries.get(id)?.length ?? 0) > 0, commit: (id, build) => this.commitSession(id, build),
-    abortModel: async (id, handle) => { await this.clearQueue(id, "all"); if (handle.isStreaming || handle.isCompacting || handle.hasPendingAsyncWork) await handle.abort(); await this.waitForRuntimeEvents(id); },
+    abortModel: async (id, handle) => { await this.queueCommands.discardQueueForStop(id); if (handle.isStreaming || handle.isCompacting || handle.hasPendingAsyncWork) await handle.abort(); await this.waitForRuntimeEvents(id); },
     drain: (id) => this.waitForRuntimeEvents(id), archived: (id, archived) => this.emit("sessionArchivedAuthoritative", id, archived), resumeReleased: (id) => this.tryResumeRuntimeHandle(this.mustGet(id)), resumeDetached: (id) => this.tryResumeRuntimeHandle(this.mustGet(id)), pendingRuntimeHandle: (id, action) => this.pendingRuntimeHandle(id, action), missingWorkingDirectory: (id) => this.workingDirectoryRecovery.missingFolder(this.mustGet(id)),
     recreateWorkingDirectory: (id) => this.workingDirectoryRecovery.recreateForRestore(id),
   });
@@ -868,7 +868,7 @@ export class SessionSupervisor extends EventEmitter {
   /** Drops everything this process holds in memory for a session whose files are gone. */
   private forgetSessionState(sessionId: string): void {
     this.sessions.delete(sessionId); this.messageBuilder.onSessionRemoved(sessionId); this.rewind.forget(sessionId); this.pickleSessionIds.delete(sessionId); this.childSessionIds.delete(sessionId);
-    this.sessionContexts.delete(sessionId); this.sessionSeq.delete(sessionId); this.workingDirectoryRecovery.forget(sessionId); this.clearPendingQueueDeliveries(sessionId);
+    this.sessionContexts.delete(sessionId); this.sessionSeq.delete(sessionId); this.workingDirectoryRecovery.forget(sessionId); this.clearPendingQueueDeliveries(sessionId); this.queueCommands.held.forget(sessionId);
     this.pickleVisualDslCoordinator.deactivate(sessionId, "session deleted");
     this.materializedQueueDeliveries.delete(sessionId); this.turnActivity.delete(sessionId); this.noTurnRestores.forget(sessionId); this.pendingResourceReloadSessionIDs.delete(sessionId);
     this.lastEmittedSteeringMode.delete(sessionId); this.lastEmittedFollowUpMode.delete(sessionId); this.mainAgent.clearLocalPickleTracking(sessionId);
@@ -1149,7 +1149,7 @@ export class SessionSupervisor extends EventEmitter {
       waitForQueuedStateToSettle: (id) => this.waitForQueuedStateToSettle(id),
       applyQueueUpdate: (id, steering, followUp) => this.applyQueueUpdate(id, steering, followUp), liveHandle: (id) => this.runtimeHandles.get(id), drainRuntimeEvents: (id) => this.waitForRuntimeEvents(id),
       scheduledMessages: this.scheduledMessages,
-      send: (id, text) => this.steer(id, text),
+      send: (id, text) => this.steer(id, text), clearQueue: (id) => this.clearQueue(id, "all"), patchHeldInputs: (id, heldInputs) => this.patch(id, { heldInputs }), steerHeldInput: async (id, text, context, visualDslEnabled) => { if (!(await this.runtimeHandleForUserInput(this.mustGet(id), "send held input"))) throw new Error("This Pickle cannot take messages right now, so the held message was not sent."); return this.steer(id, text, context, visualDslEnabled); },
     };
   }
 
@@ -1680,8 +1680,8 @@ export class SessionSupervisor extends EventEmitter {
     const cancellationMessagesBefore = countSystemMessages(beforeAbort, stoppedTurnMarker(reason).text);
     logAgentd("abort requested", { sessionId, hasHandle: Boolean(handle) });
     if (handle) {
-      // Match Pi TUI full-abort semantics by discarding queued input before terminal events.
-      if (reason !== "input") await this.clearQueue(sessionId, "all"); // For a message: its steers were taken out already, and the follow-ups wait for the turn it starts.
+      // Match Pi TUI full-abort semantics by clearing queued input before terminal events; it is held for the user first (`HeldInputCoordinator`).
+      if (reason !== "input") await this.queueCommands.discardQueueForStop(sessionId); // For a message: its steers were taken out already, and the follow-ups wait for the turn it starts.
       await handle.abort(reason);
       await this.waitForRuntimeEvents(sessionId);
     }

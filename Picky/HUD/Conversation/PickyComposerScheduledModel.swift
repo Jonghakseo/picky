@@ -36,6 +36,8 @@ final class PickyComposerScheduledModel: ObservableObject {
     @Published private(set) var installError: String?
     /// Non-nil while the custom date/time screen replaces the timing list.
     @Published var customSendTime: PickyCustomSendTimeDraft?
+    /// Held rows seen at the last reconcile; nil before the first one for this Pickle.
+    private var lastHeldCount: Int?
 
     func reset() {
         isPanelExpanded = false
@@ -47,6 +49,7 @@ final class PickyComposerScheduledModel: ObservableObject {
         sendTimingMenu = nil
         installError = nil
         customSendTime = nil
+        lastHeldCount = nil
     }
 
     func togglePanel() {
@@ -80,7 +83,7 @@ final class PickyComposerScheduledModel: ObservableObject {
             pendingDeleteRowID = nil
             run(rowID: row.id) {
                 switch row.kind {
-                case .followUp:
+                case .followUp, .held:
                     try await commands.queueCommands.sendQueuedFollowUpNow(sessionID: sessionID, itemID: row.id)
                 case .timed:
                     try await commands.queueCommands.sendScheduledMessageNow(sessionID: sessionID, scheduledID: row.id)
@@ -101,7 +104,7 @@ final class PickyComposerScheduledModel: ObservableObject {
         if editing?.id == row.id { cancelEdit(commands: commands, sessionID: sessionID, applyDraft: applyDraft) }
         run(rowID: row.id) {
             switch row.kind {
-            case .followUp:
+            case .followUp, .held:
                 try await commands.queueCommands.removeQueuedInput(sessionID: sessionID, itemID: row.id)
             case .timed:
                 try await commands.queueCommands.cancelScheduledMessage(sessionID: sessionID, scheduledID: row.id)
@@ -117,6 +120,10 @@ final class PickyComposerScheduledModel: ObservableObject {
     /// When the last row goes, the bar goes with it and the panel closes, so the
     /// next scheduled message brings the bar back collapsed.
     func reconcile(with presentation: PickyScheduledMessagesPresentation) {
+        // Held messages open the list when this Pickle's composer first sees them (opening the Pickle, or right after a stop
+        // in it) and when a stop adds more; other changes to the list leave it as the user left it.
+        if presentation.heldCount > (lastHeldCount ?? 0) { isPanelExpanded = true }
+        lastHeldCount = presentation.heldCount
         if !presentation.isVisible {
             isPanelExpanded = false
             pendingDeleteRowID = nil
@@ -162,7 +169,7 @@ final class PickyComposerScheduledModel: ObservableObject {
         Task { [weak self] in
             do {
                 switch editing.kind {
-                case .followUp:
+                case .followUp, .held:
                     try await commands.queueCommands.editQueuedFollowUp(sessionID: sessionID, itemID: editing.id, text: trimmed)
                 case .timed:
                     try await commands.queueCommands.editScheduledMessage(sessionID: sessionID, scheduledID: editing.id, text: trimmed)
@@ -287,13 +294,21 @@ final class PickyComposerScheduledModel: ObservableObject {
         commands.updateComposerDraft(row.text, sessionID: sessionID)
     }
 
+    /// A held message whose screen images are gone is refused by agentd rather than sent as words alone.
+    static func message(for error: Error) -> String {
+        if (error as? PickyCommandRejection)?.event.code == "heldInputImagesMissing" {
+            return L10n.t("hud.scheduled.held.imagesMissing")
+        }
+        return error.localizedDescription
+    }
+
     private func run(rowID: String, _ operation: @escaping () async throws -> Void) {
         Task { [weak self] in
             do {
                 try await operation()
             } catch {
                 self?.actionErrorRowID = rowID
-                self?.actionError = error.localizedDescription
+                self?.actionError = Self.message(for: error)
             }
         }
     }

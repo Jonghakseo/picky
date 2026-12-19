@@ -826,16 +826,10 @@ final class PickySessionListViewModel: ObservableObject {
         )
     }
 
+    /// Every stop control comes here. agentd's stop holds every queued input, in order and with its images, in the scheduled
+    /// list (`HeldInputCoordinator`). The app neither puts text in the draft nor clears first: judged on its own, possibly
+    /// stale view of the queue, that left a message in both places or in neither.
     func abortRestoringQueuedInputs(sessionID: String, scope: PickyAbortScope) async throws {
-        if let session = card(sessionID: sessionID),
-           let queuedText = PickyQueuedInputDraftPolicy.queuedInputText(
-               visibleQueue: visibleQueue(for: session),
-               kind: .all
-           ) {
-            // Abort is explicitly destructive: retain only text because queued screen context cannot be reconstructed.
-            appendComposerDraftText(queuedText, sessionID: sessionID)
-            try? await clearQueue(sessionID: sessionID, kind: .all)
-        }
         try await abort(sessionID: sessionID, scope: scope)
     }
 

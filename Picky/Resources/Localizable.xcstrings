@@ -21712,13 +21712,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop this Pickle. Queued text moves to the message field; queued screen images cannot be restored."
+            "value": "Stop this Pickle. Queued messages stay in the scheduled list until you send or delete them."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클 작업을 중지해요. 대기 텍스트는 입력란으로 옮기지만, 대기 중인 화면 첨부는 복원할 수 없어요."
+            "value": "피클 작업을 중지해요. 대기 중인 메시지는 보내거나 지울 때까지 예약 목록에 남아요."
           }
         }
       }
@@ -32765,13 +32765,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop the task and move queued text to the message field. Queued screen images cannot be restored."
+            "value": "Stop the task. Queued messages stay in the scheduled list until you send or delete them."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업을 중지하고 대기 중인 텍스트를 입력란으로 옮겨요. 대기 중인 화면 첨부는 복원할 수 없어요."
+            "value": "작업을 중지해요. 대기 중인 메시지는 보내거나 지울 때까지 예약 목록에 남아요."
           }
         }
       }
@@ -36399,6 +36399,120 @@
           "stringUnit": {
             "state": "translated",
             "value": "지금 보내기"
+          }
+        }
+      }
+    },
+    "hud.scheduled.group.held": {
+      "comment": "Heading of the scheduled-list group for queued messages a stop set aside for the user to send, edit, or delete.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Held when you stopped"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "중지할 때 보류한 메시지"
+          }
+        }
+      }
+    },
+    "hud.scheduled.row.images": {
+      "comment": "Trailing note on a held message row: how many screen images it will send.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld image"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld images"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미지 %lld개"
+          }
+        }
+      }
+    },
+    "hud.scheduled.summary.held": {
+      "comment": "Collapsed scheduled line while messages a stop set aside wait for the user.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld on hold"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld on hold"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보류 메시지 %lld"
+          }
+        }
+      }
+    },
+    "hud.scheduled.summary.alsoScheduled": {
+      "comment": "Second part of the collapsed scheduled line when held messages and scheduled ones are both listed.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· %lld scheduled"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· 예약 %lld"
+          }
+        }
+      }
+    },
+    "hud.scheduled.held.imagesMissing": {
+      "comment": "Error under the scheduled list when a held message cannot be sent because its screenshot files were removed.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This message's screen images are gone, so it wasn't sent. Delete it and send it again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 메시지의 화면 이미지를 찾을 수 없어서 보내지 않았어요. 삭제한 뒤 다시 보내 주세요."
           }
         }
       }

@@ -1005,7 +1005,7 @@ struct ProtocolContractTests {
         let terminal = try decoder.decode(PickyEventEnvelope.self, from: terminalJSON)
 
         if case .sessionProjectionTransaction(let transaction) = queue.event,
-           case .queueSet(let steering, let followUp, _, let steeringMode, let followUpMode) = transaction.mutations.first {
+           case .queueSet(let steering, let followUp, _, _, let steeringMode, let followUpMode) = transaction.mutations.first {
             #expect(transaction.sessionId == "session-queue")
             #expect(steering.map(\.text) == ["slow down"])
             #expect(followUp.map(\.text) == ["then report"])
@@ -1608,7 +1608,7 @@ struct ProtocolContractTests {
 
         let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: json)
         guard case .sessionProjectionTransaction(let transaction) = envelope.event,
-              case .queueSet(let steering, let followUp, let scheduled, let steeringMode, let followUpMode) = transaction.mutations.first else {
+              case .queueSet(let steering, let followUp, let scheduled, let held, let steeringMode, let followUpMode) = transaction.mutations.first else {
             Issue.record("Expected a queueSet projection mutation")
             return
         }
@@ -1618,8 +1618,9 @@ struct ProtocolContractTests {
         #expect(followUp.isEmpty)
         #expect(steeringMode == .oneAtATime)
         #expect(followUpMode == .oneAtATime)
-        // A daemon without delayed-action projection omits the field entirely.
+        // A daemon without delayed-action projection omits the field entirely, and one from before held inputs omits those.
         #expect(scheduled.isEmpty)
+        #expect(held.isEmpty)
         #expect(transaction.revision == 8)
     }
 
@@ -1633,7 +1634,7 @@ struct ProtocolContractTests {
         )
 
         guard case .sessionProjectionTransaction(let transaction) = envelope.event,
-              case .queueSet(let steering, let followUp, _, _, _) = transaction.mutations.first(where: { if case .queueSet = $0 { return true } else { return false } }) else {
+              case .queueSet(let steering, let followUp, _, let held, _, _) = transaction.mutations.first(where: { if case .queueSet = $0 { return true } else { return false } }) else {
             Issue.record("Expected a queueSet projection mutation")
             return
         }
@@ -1645,6 +1646,9 @@ struct ProtocolContractTests {
         #expect(steering.first?.text.hasPrefix("# Picky steering message") == true)
         #expect(followUp.map(\.displayText) == [nil])
         #expect(followUp.map(\.userFacingText) == ["Summarize after completion"])
+        #expect(held.map(\.id) == ["held-1"])
+        #expect(held.map(\.kind) == [.steering])
+        #expect(held.map(\.attachedImagesCount) == [1])
     }
 
     @Test func encodesClearQueueCommand() throws {

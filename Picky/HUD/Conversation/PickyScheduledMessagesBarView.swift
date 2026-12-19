@@ -307,9 +307,17 @@ struct PickyScheduledMessagesPanelView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.meta.map { "\(row.text), \($0)" } ?? row.text)
+        // The hover toolbar is mouse-only; VoiceOver and keyboard users reach the same actions here. A held message
+        // lives only in this list, so without them it could neither be sent with its images nor deleted.
         .accessibilityActions {
-            if row.kind == .cron, canOpenCalendar {
-                Button(L10n.t("hud.scheduled.row.openCalendar")) { onAction(row, .openCalendar) }
+            if row.kind == .cron {
+                if canOpenCalendar {
+                    Button(L10n.t("hud.scheduled.row.openCalendar")) { onAction(row, .openCalendar) }
+                }
+            } else if row.isActionable {
+                Button(L10n.t("hud.scheduled.row.sendNow")) { onAction(row, .sendNow) }
+                Button(L10n.t("hud.scheduled.row.edit")) { onAction(row, .edit) }
+                Button(L10n.t("hud.scheduled.row.delete")) { onAction(row, .delete) }
             }
         }
     }

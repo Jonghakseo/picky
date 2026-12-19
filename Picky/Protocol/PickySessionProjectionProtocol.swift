@@ -71,7 +71,7 @@ enum PickySessionProjectionMutation: Decodable, nonisolated Equatable {
     case artifactUpsert(PickyArtifact)
     case artifactsSet([PickyArtifact])
     case changedFilesSet([PickyChangedFile])
-    case queueSet(queuedSteers: [PickyQueueItem], queuedFollowUps: [PickyQueueItem], scheduledMessages: [PickyScheduledMessage], steeringMode: PickyQueueMode, followUpMode: PickyQueueMode)
+    case queueSet(queuedSteers: [PickyQueueItem], queuedFollowUps: [PickyQueueItem], scheduledMessages: [PickyScheduledMessage], heldInputs: [PickyHeldInput], steeringMode: PickyQueueMode, followUpMode: PickyQueueMode)
     case activitySet(PickyActivitySummary)
     case finalAnswerSet(String?)
     case extensionUiRequestSet(PickyExtensionUiRequest?)
@@ -103,7 +103,7 @@ enum PickySessionProjectionMutation: Decodable, nonisolated Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case type, patch, message, messageId, messages, line, logs, tool, tools, todoState, runs, artifact, artifacts
-        case changedFiles, queuedSteers, queuedFollowUps, scheduledMessages, steeringMode, followUpMode, activitySummary
+        case changedFiles, queuedSteers, queuedFollowUps, scheduledMessages, heldInputs, steeringMode, followUpMode, activitySummary
         case finalAnswer, request, detail, control
     }
 
@@ -143,6 +143,8 @@ enum PickySessionProjectionMutation: Decodable, nonisolated Equatable {
                 queuedFollowUps: try container.decode([PickyQueueItem].self, forKey: .queuedFollowUps),
                 // Optional so a daemon without delayed-action projection keeps working.
                 scheduledMessages: try container.decodeIfPresent([PickyScheduledMessage].self, forKey: .scheduledMessages) ?? [],
+                // Optional so a daemon from before held inputs keeps working.
+                heldInputs: try container.decodeIfPresent([PickyHeldInput].self, forKey: .heldInputs) ?? [],
                 steeringMode: try container.decode(PickyQueueMode.self, forKey: .steeringMode),
                 followUpMode: try container.decode(PickyQueueMode.self, forKey: .followUpMode)
             )
@@ -236,7 +238,7 @@ nonisolated struct PickySessionProjectionSnapshot: Decodable, Equatable {
         "id", "title", "status", "cwd", "piSessionFilePath", "createdAt", "updatedAt",
         "lastSummary", "thinkingPreview", "finalAnswer", "logs", "tools", "todoState",
         "subagentRuns", "artifacts", "changedFiles", "messages", "messageJournalAvailable",
-        "queuedSteers", "queuedFollowUps", "scheduledMessages", "steeringMode", "followUpMode", "activitySummary",
+        "queuedSteers", "queuedFollowUps", "scheduledMessages", "heldInputs", "steeringMode", "followUpMode", "activitySummary",
         "contextUsage", "currentAssistantRun", "pendingExtensionUiRequest", "notifyMainOnCompletion", "notifyMacOSOnCompletion", "muteCompletionUnread",
         "archived", "archivedAt", "pinned", "fastMode", "fastModeSupported", "unread", "runtimeRecovery", "promptCache",
     ]

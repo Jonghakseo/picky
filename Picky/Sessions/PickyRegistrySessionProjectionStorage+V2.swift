@@ -193,6 +193,7 @@ extension PickyRegistrySessionProjectionStorage {
                 steers: projection.queuedSteers,
                 followUps: projection.queuedFollowUps,
                 scheduled: omittedFields.contains("scheduledMessages") ? [] : projection.scheduledMessages,
+                held: omittedFields.contains("heldInputs") ? [] : projection.heldInputs,
                 steeringMode: projection.steeringMode,
                 followUpMode: projection.followUpMode
             )
@@ -256,8 +257,8 @@ extension PickyRegistrySessionProjectionStorage {
             store.artifactStore.replace(artifacts: artifacts, changedFiles: store.artifactStore.changedFilesProjectionState.loadedValue ?? [])
         case .changedFilesSet(let changedFiles):
             store.artifactStore.replace(artifacts: store.artifactStore.artifactsState.loadedValue ?? [], changedFiles: changedFiles)
-        case .queueSet(let steers, let followUps, let scheduled, let steeringMode, let followUpMode):
-            store.queueStore.replace(steers: steers, followUps: followUps, scheduled: scheduled, steeringMode: steeringMode, followUpMode: followUpMode)
+        case .queueSet(let steers, let followUps, let scheduled, let held, let steeringMode, let followUpMode):
+            store.queueStore.replace(steers: steers, followUps: followUps, scheduled: scheduled, held: held, steeringMode: steeringMode, followUpMode: followUpMode)
         case .activitySet(let activity):
             store.activityStore.replace(activity)
         case .finalAnswerSet(let finalAnswer):

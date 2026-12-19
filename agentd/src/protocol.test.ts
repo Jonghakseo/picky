@@ -1136,7 +1136,7 @@ describe("protocol contract fixtures", () => {
       artifactUpsert: { type: "artifactUpsert", artifact: { id: "artifact-001", kind: "report", title: "Report", updatedAt: "2026-08-24T00:00:00.000Z" } },
       artifactsSet: { type: "artifactsSet", artifacts: [] },
       changedFilesSet: { type: "changedFilesSet", changedFiles: [] },
-      queueSet: { type: "queueSet", queuedSteers: [], queuedFollowUps: [], scheduledMessages: [], steeringMode: "one-at-a-time", followUpMode: "one-at-a-time" },
+      queueSet: { type: "queueSet", queuedSteers: [], queuedFollowUps: [], scheduledMessages: [], heldInputs: [], steeringMode: "one-at-a-time", followUpMode: "one-at-a-time" },
       activitySet: { type: "activitySet", activitySummary: { read: 0, bash: 0, edit: 0, write: 0, thinking: 0, other: 0 } },
       finalAnswerSet: { type: "finalAnswerSet", finalAnswer: null },
       extensionUiRequestSet: { type: "extensionUiRequestSet", request: null },

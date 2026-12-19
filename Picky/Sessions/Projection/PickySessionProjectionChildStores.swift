@@ -320,6 +320,8 @@ struct PickySessionQueueProjection: Equatable {
     let followUps: [PickyQueueItem]
     /// Delayed-action timed messages, sorted by `dueAt` by the daemon.
     var scheduled: [PickyScheduledMessage] = []
+    /// Queued inputs a stop set aside for the user to send, edit, or delete, in queue order.
+    var held: [PickyHeldInput] = []
 }
 
 /// Queue delivery modes are scalar session metadata, independent from the
@@ -355,13 +357,14 @@ final class PickySessionQueueStore {
         steers: [PickyQueueItem],
         followUps: [PickyQueueItem],
         scheduled: [PickyScheduledMessage] = [],
+        held: [PickyHeldInput] = [],
         steeringMode: PickyQueueMode,
         followUpMode: PickyQueueMode
     ) {
         orderedSteerIDs = stableIDs(for: steers, prefix: "steer")
         orderedFollowUpIDs = stableIDs(for: followUps, prefix: "follow-up")
         itemsByID = Dictionary(zip(orderedSteerIDs + orderedFollowUpIDs, steers + followUps), uniquingKeysWith: lastProjectionValueWins)
-        state = .loaded(PickySessionQueueProjection(steers: steers, followUps: followUps, scheduled: scheduled))
+        state = .loaded(PickySessionQueueProjection(steers: steers, followUps: followUps, scheduled: scheduled, held: held))
         modes = PickySessionQueueModes(steeringMode: steeringMode, followUpMode: followUpMode)
         valueRevision += 1
     }

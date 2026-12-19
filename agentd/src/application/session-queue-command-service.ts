@@ -1,4 +1,4 @@
-import type { PickyAgentSession, PickyScheduledMessage } from "../protocol.js";
+import type { PickyAgentSession, PickyContextPacket, PickyHeldInput, PickyScheduledMessage } from "../protocol.js";
 import { buildFollowUpPrompt } from "../prompt-builder.js";
 import { queuedSteersToResend, type MaterializedQueueDeliveryIdentity, type PendingQueueDelivery, type QueuedInputResend } from "../domain/queue-policy.js";
 import { logAgentd } from "../local-log.js";
@@ -12,6 +12,7 @@ import {
   SessionQueueCommandError,
   type SelfQueueMutation,
 } from "../domain/session-queue-commands.js";
+import { HeldInputCoordinator } from "./held-input-coordinator.js";
 import type { ScheduledMessageProjector } from "./scheduled-message-projector.js";
 
 /** Registered by `@ryan_nookpi/pi-extension-delayed-action`. */
@@ -46,6 +47,11 @@ export interface SessionQueueCommandDeps {
   scheduledMessages: ScheduledMessageProjector;
   /** Delivers text through the session's ordinary input path, exactly like a composer send. */
   send(sessionId: string, text: string): Promise<unknown>;
+  /** Discards both runtime queues and their delivery records, as the user's Clear does. Empties the runtime queue before its first await. */
+  clearQueue(sessionId: string): Promise<void>;
+  patchHeldInputs(sessionId: string, heldInputs: PickyHeldInput[]): Promise<unknown>;
+  /** A steer that refuses when no runtime can take it, where a plain steer to a stopped Pickle is dropped. */
+  steerHeldInput(sessionId: string, text: string, context: PickyContextPacket | undefined, visualDslEnabled: boolean): Promise<unknown>;
 }
 
 function queueItemGone(itemId: string): SessionQueueCommandError {
@@ -65,9 +71,32 @@ function errorText(error: unknown): string {
  * materializing as a user bubble and a promoted one from materializing twice.
  */
 export class SessionQueueCommandService {
-  constructor(private readonly deps: SessionQueueCommandDeps) {}
+  /** Queued inputs a stop set aside for the user. The per-item commands below address them too, so every client's queue row works on them. */
+  readonly held: HeldInputCoordinator;
+
+  constructor(private readonly deps: SessionQueueCommandDeps) {
+    this.held = new HeldInputCoordinator({
+      session: (sessionId) => deps.session(sessionId),
+      patch: (sessionId, patch) => deps.patchHeldInputs(sessionId, patch.heldInputs),
+      steer: (sessionId, text, context, visualDslEnabled) => deps.steerHeldInput(sessionId, text, context, visualDslEnabled),
+    });
+  }
+
+  /**
+   * A stop's discard of the runtime queue (Pi's full abort clears it too). Every queued input is set aside first, in order and
+   * with its images, for the user to send, edit, or delete (`HeldInputCoordinator`). What to hold is read and the runtime queue
+   * cleared in one tick, so the model cannot take a steer in between and have it both delivered and held.
+   */
+  async discardQueueForStop(sessionId: string): Promise<void> {
+    await this.deps.drainRuntimeEvents(sessionId);
+    await this.deps.waitForQueuedStateToSettle(sessionId);
+    const toHold = this.held.prepareHold(sessionId, this.deps.pendingDeliveries(sessionId) ?? []);
+    await this.deps.clearQueue(sessionId);
+    if (toHold) await this.held.hold(sessionId, toHold);
+  }
 
   async removeQueuedInput(sessionId: string, itemId: string): Promise<void> {
+    if (this.held.has(sessionId, itemId)) return this.held.remove(sessionId, itemId);
     const { handle, location } = await this.locate(sessionId, itemId, "remove queued input");
     await this.asSelfMutation(sessionId, { action: "remove", itemId }, async () => {
       if (!handle.removeQueuedMessage?.(location.kind, location.index)) throw queueItemGone(itemId);
@@ -125,6 +154,7 @@ export class SessionQueueCommandService {
    * reads `## Replying to` with the edited words.
    */
   async editQueuedFollowUp(sessionId: string, itemId: string, text: string): Promise<void> {
+    if (this.held.has(sessionId, itemId)) return this.held.edit(sessionId, itemId, text);
     const { handle, location } = await this.locate(sessionId, itemId, "edit queued follow-up");
     if (location.kind !== "followUp") throw queueItemGone(itemId);
     await this.asSelfMutation(sessionId, { action: "rewrite", itemId, text }, async () => {
@@ -143,6 +173,7 @@ export class SessionQueueCommandService {
 
   /** Promotes one queued follow-up into the steering queue so the agent takes it at the next tool boundary. */
   async sendQueuedFollowUpNow(sessionId: string, itemId: string): Promise<void> {
+    if (this.held.has(sessionId, itemId)) return this.held.send(sessionId, itemId);
     const { handle, location } = await this.locate(sessionId, itemId, "send queued follow-up now");
     if (location.kind !== "followUp") throw queueItemGone(itemId);
     await this.asSelfMutation(sessionId, { action: "promote", itemId }, async () => {

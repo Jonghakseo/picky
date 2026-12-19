@@ -25,7 +25,7 @@ with open(sys.argv[3], 'x') as f:
 PY
 trap 'rm -f "$REQUEST"' EXIT
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-xcodebuild -project Picky.xcodeproj -scheme Picky \
+xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation \
   -destination "platform=macOS,arch=$(uname -m)" \
   -derivedDataPath "${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD}" -parallel-testing-enabled NO \
   test -only-testing:PickyTests/PickyHubRenderGalleryTests \

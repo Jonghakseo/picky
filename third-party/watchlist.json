@@ -493,11 +493,11 @@
           "repo": "migueldeicaza/SwiftTerm"
         }
       ],
-      "version": "1.18.0",
+      "version": "1.21.0",
       "pins": [
         {
           "path": "Picky.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
-          "contains": "7691f85b222a67a66b58499e1b2647443cf0dda7"
+          "contains": "222bb3b8dfeeb64ebc37873f5564e5fd241fcbb5"
         }
       ],
       "packages": [
@@ -510,7 +510,9 @@
       ],
       "watchFor": [
         "Rendering performance, input method, and graphics protocol support.",
-        "1.19.0 and later run a SwiftPM build tool plugin (SwiftTermBuildInfoPlugin) that xcodebuild refuses without plugin validation; moving past 1.18.0 needs a decision on trusting it or skipping validation in every build script.",
+        "SwiftTermBuildInfoPlugin (1.19.0 and later) is trusted: it only generates a Swift file with SwiftTerm's git version. Every scripted xcodebuild passes -skipPackagePluginValidation (scripts/tests/test_xcodebuild_plugin_trust.py) and the Xcode app trusts it once. Recheck what the plugin runs when bumping.",
+        "Kitty graphics local media (t=f, t=t, t=s) stay off through the default KittyGraphicsConfiguration.localMediaPolicy; Picky must not opt in, since any shell output reaches the parser (PickyTerminalKittyGraphicsTests).",
+        "1.21.0 forks from 1.19/1.20: DECSET 1007 (alternate-scroll wheel to arrows) and the triple-click line selection fix are not in it; take them from a later release that has them.",
         "The 2.0 IO layer (1.99.x previews) changes the APIs PickySwiftTermView subclasses."
       ],
       "security": {

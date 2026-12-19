@@ -60,7 +60,7 @@ if [ "$SKIP_BUILD" = false ]; then
   . "$ROOT/scripts/lib/pinned-toolchain.sh"
   picky_require_pinned_toolchain "vm-ui-gate"
   echo "▶ Build Picky tests once on the host"
-  xcodebuild -project Picky.xcodeproj -scheme Picky -destination "platform=macOS,arch=$(uname -m)" \
+  xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "platform=macOS,arch=$(uname -m)" \
     -derivedDataPath "$DERIVED_DATA_PATH" build-for-testing -quiet
 fi
 

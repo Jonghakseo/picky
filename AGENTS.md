@@ -21,7 +21,7 @@ This file is a router loaded into every session. It holds only rules no check ca
 - Start with the affected test file plus required domain checks; stop when they cover the change. Routing/state changes must reach the persisted/rendered outcome through the production event path. Protocol changes need Swift/TypeScript compatibility checks.
 - Docs-only edits: check the diff and links, no product suites.
 - Report only what actually ran. A build proves compilation; zero selected tests or a blocked launch is not a pass.
-- Xcode, DerivedData, display-sleep, Node-on-PATH, and flaky-vitest traps: `docs/build-and-test.md` (read it before any `xcodebuild`). Short form: Xcode 27.1 via `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`, `-derivedDataPath "$HOME/Library/Caches/Picky/AgentDD"` reused across runs, never under `/tmp`, never two jobs on one path.
+- Xcode, DerivedData, display-sleep, Node-on-PATH, and flaky-vitest traps: `docs/build-and-test.md` (read it before any `xcodebuild`). Short form: Xcode 27.1 via `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`, `-skipPackagePluginValidation` (SwiftTerm build plugin is trusted), `-derivedDataPath "$HOME/Library/Caches/Picky/AgentDD"` reused across runs, never under `/tmp`, never two jobs on one path.
 - WindowServer UI tests run only in an isolated VM (`scripts/vm-ui-gate/run.sh`, `docs/test-desktop-isolation.md`).
 
 ## Architecture invariants

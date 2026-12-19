@@ -53,7 +53,7 @@ only_testing=()
 for suite in "${SWIFT_SUITES[@]}"; do only_testing+=("-only-testing:PickyTests/$suite"); done
 
 set +e
-xcodebuild -project Picky.xcodeproj -scheme Picky -destination "$DESTINATION" \
+xcodebuild -project Picky.xcodeproj -scheme Picky -skipPackagePluginValidation -destination "$DESTINATION" \
   -derivedDataPath "$DERIVED_DATA_PATH" test "${only_testing[@]}" > "$LOG" 2>&1
 xcode_status=$?
 set -e

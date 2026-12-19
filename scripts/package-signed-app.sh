@@ -302,6 +302,7 @@ XCODEBUILD_ARGS=(
   -destination "${DESTINATION}"
   -derivedDataPath "${DERIVED_DATA_PATH}"
   -clonedSourcePackagesDirPath "${CLONED_SOURCE_PACKAGES_DIR}"
+  -skipPackagePluginValidation
   build
   CODE_SIGNING_ALLOWED=YES
   CODE_SIGN_STYLE=Manual

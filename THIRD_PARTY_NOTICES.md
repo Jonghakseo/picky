@@ -280,7 +280,6 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | string_decoder | 1.3.0 | MIT | agentd runtime |
 | ts-algebra | 2.0.0 | MIT | agentd runtime |
 | tslib | 2.8.1 | 0BSD | agentd runtime |
-| typebox | 1.3.7 | MIT | agentd runtime |
 | typebox | 1.3.27 | MIT | agentd runtime |
 | undici-types | 7.18.2 | MIT | agentd runtime |
 | undici | 8.12.4 | MIT | agentd runtime |

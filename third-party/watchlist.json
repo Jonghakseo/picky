@@ -255,7 +255,7 @@
         },
         {
           "path": "agentd/package.json",
-          "contains": "\"typebox\": \"^1.3.7\""
+          "contains": "\"typebox\": \"^1.3.27\""
         },
         {
           "path": "agentd/package.json",

@@ -556,3 +556,34 @@ nonisolated final class PickyAXOpenPanelElement: PickyOpenPanelElement {
         AXUIElementSetAttributeValue(element, attribute as CFString, value) == .success
     }
 }
+
+extension PickyDeviceControlOpenPanel.Outcome {
+    /// How a `choose_file` step ends on an outcome that chose nothing (anything but `.chosen` and `.cancelled`). `place` names
+    /// the app, or the app and the window the panel had to be on; `windowSnapshot` goes with "no panel" only.
+    func stepStop(appName: String, place: String, names: String, windowSnapshot: String) -> PickyDeviceControlStepStop {
+        switch self {
+        case .chosen, .cancelled:
+            return .refused(.observeBeforeRetry, "The Open panel walk ended without an outcome to report.")
+        case .noPanel:
+            return .refused(.observeBeforeRetry, "No Open panel is open in \(place). Open it first with the app's own control (an attach button and its File item, or File > Open…), then choose_file.", snapshot: windowSnapshot)
+        case .severalPanels:
+            return .refused(.correctRequest, "More than one Open panel is open in \(appName). Name the window whose panel to use with window (its id from a snapshot).")
+        case .noStartingPlace:
+            return .refused(.correctRequest, "The Open panel's sidebar shows no place that holds \(names): it starts from the startup disk, the home folder, Desktop, Documents, Downloads, or Applications.")
+        case .missing(let name, let folder):
+            return .refused(.observeBeforeRetry, "The Open panel does not list \"\(name)\" in \(folder): it is hidden or not there. The panel is still open.")
+        case .stillLoading(let folder):
+            return .refused(.observeBeforeRetry, "The Open panel had not listed anything in \(folder) yet (still loading, or empty). Nothing was opened and the panel is still open: run choose_file again.")
+        case .ambiguous(let name, let folder):
+            return .refused(.needsTakeover, "More than one item in \(folder) shows as \"\(name)\" in the Open panel (Finder hides some extensions), so Picky chose none. Ask the user to choose it in the panel, which is still open.")
+        case .selectionNotApplied:
+            return .refused(.observeBeforeRetry, "The Open panel did not take the selection, so Picky did not press Open. The panel is still open: run choose_file again, or ask the user to choose the file.")
+        case .notAccepted:
+            return .refused(.correctRequest, "\(appName) does not take \(names) here: the Open panel greys it out or keeps Open disabled. The panel is still open.")
+        case .unsupportedView:
+            return .refused(.observeBeforeRetry, "The Open panel shows files in a view Picky cannot walk, and it could not be switched to columns. The panel is still open.")
+        case .stillOpen:
+            return PickyDeviceControlStepStop(effect: .partial, evidence: .deliveryAccepted, retrySafe: false, next: .observeBeforeRetry, detail: "\(names) was chosen and Open pressed, but the panel is still open.", dispatched: true)
+        }
+    }
+}

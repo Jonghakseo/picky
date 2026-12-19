@@ -83,7 +83,8 @@ nonisolated enum PickyDeviceControlAppWindows {
 }
 
 /// Engine answers rewritten in the words of `picky device`: the engine's tool names, element tokens, and its
-/// foreground delivery (which Picky never uses) mean nothing to a caller of the CLI (design 8.13).
+/// foreground delivery (which the executor alone chooses, while the user is away, design 8.5.6) mean nothing to a
+/// caller of the CLI (design 8.13).
 nonisolated enum PickyDeviceControlEngineWording {
     /// The refusal or error text to show for an engine answer.
     static func detail(_ message: String, code: String?, appName: String? = nil) -> String {

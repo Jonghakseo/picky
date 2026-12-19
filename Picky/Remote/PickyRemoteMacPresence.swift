@@ -31,7 +31,8 @@ struct PickyRemoteMacPresence: Equatable, Sendable {
         return PickyRemoteMacPresence(idleSeconds: idle.isFinite ? max(0, idle) : 0, locked: nobodyCanSeeTheScreen())
     }
 
-    nonisolated private static func nobodyCanSeeTheScreen() -> Bool {
+    /// Also read by device control, which never acts in front of a hidden screen (docs/device-control-design.md 8.5.6).
+    nonisolated static func nobodyCanSeeTheScreen() -> Bool {
         if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return true }
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
         if (session["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue == true { return true }

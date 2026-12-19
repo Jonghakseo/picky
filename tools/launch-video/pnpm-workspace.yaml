@@ -9,7 +9,11 @@ allowBuilds:
 # Security pins for packages a dependency names at an exact, vulnerable version.
 # Remove an entry once the dependency that pulls it in asks for a fixed version.
 overrides:
-  # @remotion/renderer pins 8.21.0 (pong flood, fixed in 8.23.0)
-  ws: 8.23.1
+  # @remotion/renderer pins 8.21.0 (pong flood, fixed in 8.23.0; four more
+  # advisories fixed in 8.23.2 and 8.23.4)
+  ws: 8.23.4
+  # @remotion/cli, studio, and studio-server pin 7.5.3 (range parsing ReDoS, fixed
+  # in 7.8.6). The selector leaves semver 6 (Babel, already patched in 6.3.2) alone.
+  "semver@>=7.0.0 <7.8.6": 7.8.6
   # execa 5.1.1 resolves 7.0.6 (Windows command injection, fixed in 7.1.0)
   cross-spawn: 7.1.2

@@ -12,6 +12,7 @@ Most grammars are SwiftPM dependencies pinned in `Package.swift`. These are copi
 | `python` | [tree-sitter/tree-sitter-python](https://github.com/tree-sitter/tree-sitter-python) `src/` | `0.25.0` (`293fdc02038ee2bf0e2e206711b69c90ac0d413f`) | Same manifest problem as CSS. |
 | `yaml` | [tree-sitter-grammars/tree-sitter-yaml](https://github.com/tree-sitter-grammars/tree-sitter-yaml) `src/`, including `schema.core.c` (included by the scanner, not compiled on its own) | `0.7.2` plus two later scanner fixes (main `a1c4812a73ec5e089de8e441fdea3a921e8d5079`, no release tag; see Commit pins) | Same manifest problem as CSS. |
 | `sql` | [DerekStride/tree-sitter-sql](https://github.com/DerekStride/tree-sitter-sql), npm package `@derekstride/tree-sitter-sql@0.3.13` `src/` | `0.3.13` (tag `4cd7224bfcf1fee23227c4d626760341c9b26772`) | Release tags do not carry the generated parser; the npm package of the same version does. |
+| `lua` | [tree-sitter-grammars/tree-sitter-lua](https://github.com/tree-sitter-grammars/tree-sitter-lua) `src/` | `0.5.0` (`10fe0054734eec83049514ea2e718b2a56acd0c9`) | Same manifest problem as CSS: it checks for `src/scanner.c` with a relative path. |
 | `vue` | [tree-sitter-grammars/tree-sitter-vue](https://github.com/tree-sitter-grammars/tree-sitter-vue) `src/` | `ce8011a414fdf8091f4e4071752efc376f4afb08` (no release tag) | No Swift package and no release tags. |
 
 ## Commit pins
@@ -50,12 +51,19 @@ Two grammars are pinned to an untagged commit for fixes that have no release yet
 | `vue/highlights.scm`, `vue/html-tags-highlights.scm` | [tree-sitter-grammars/tree-sitter-vue](https://github.com/tree-sitter-grammars/tree-sitter-vue) `queries/vue/highlights.scm` and `queries/html_tags/highlights.scm` | `ce8011a414fdf8091f4e4071752efc376f4afb08` | MIT, Copyright (c) 2024 Amaan Qureshi |
 | `kotlin/highlights.scm` | [fwcd/tree-sitter-kotlin](https://github.com/fwcd/tree-sitter-kotlin) `queries/highlights.scm` (itself based on nvim-treesitter's Apache-2.0 query) | `0.3.8` (`e1a2d5ad1f61f5740677183cd4125bb071cd2f30`) | MIT, Copyright (c) 2019 fwcd |
 | `ruby/highlights.scm` | [tree-sitter/tree-sitter-ruby](https://github.com/tree-sitter/tree-sitter-ruby) `queries/highlights.scm` | main `ad907a69da0c8a4f7a943a7fe012712208da6dee` (no release tag; unchanged since `0.23.1`) | MIT, Copyright (c) 2016 Rob Rix |
+| `cpp/highlights.scm` | [tree-sitter/tree-sitter-cpp](https://github.com/tree-sitter/tree-sitter-cpp) `queries/highlights.scm` | `0.23.4` (`f41e1a044c8a84ea9fa8577fdd2eab92ec96de02`) | MIT, Copyright (c) 2014 Max Brunsfeld |
+| `c-sharp/highlights.scm` | [tree-sitter/tree-sitter-c-sharp](https://github.com/tree-sitter/tree-sitter-c-sharp) `queries/highlights.scm` | `0.25.0` (`3db5b2b504ca9d7d2122d7b6867427960285e30b`) | MIT, Copyright (c) 2014-2023 Max Brunsfeld, Damien Guard, Amaan Qureshi, and contributors |
+| `php/highlights.scm`, `php/injections.scm` | [tree-sitter/tree-sitter-php](https://github.com/tree-sitter/tree-sitter-php) `queries/` | `0.25.2` (`c1e13490bd656b8869cd47e6f74997ed46750a08`) | MIT, Copyright (c) 2017 Josh Vera, GitHub |
+| `lua/highlights.scm` | [tree-sitter-grammars/tree-sitter-lua](https://github.com/tree-sitter-grammars/tree-sitter-lua) `queries/highlights.scm` | `0.5.0` (`10fe0054734eec83049514ea2e718b2a56acd0c9`) | MIT, Copyright (c) 2021 Munif Tanjim |
+| `xml/highlights.scm` | [tree-sitter-grammars/tree-sitter-xml](https://github.com/tree-sitter-grammars/tree-sitter-xml) `queries/xml/highlights.scm` | `0.7.0` (`4b64dd3a03ec002258d6268d712fd93716d6ab57`) | MIT, Copyright (c) 2023 ObserverOfTime |
 
-Some upstream queries come from Neovim and carry an `; inherits:` header that the highlighter does not read. `PickySyntaxGrammar.highlightQueries` joins the inherited files explicitly (CSS before SCSS, C before Objective-C, HTML tags before Vue). Neovim-only predicates such as `#lua-match?` are ignored at run time, so a query that relies on them is either avoided or replaced by a Picky-owned file.
+Some upstream queries come from Neovim and carry an `; inherits:` header that the highlighter does not read. `PickySyntaxGrammar.highlightQueries` joins the inherited files explicitly (CSS before SCSS, C before Objective-C and C++, HTML tags before Vue). tree-sitter-cpp 0.23.4's query has no header yet but lists the C query first in its `tree-sitter.json`; Picky joins the pinned tree-sitter-c query, as the next tree-sitter-cpp release does with `; inherits: c`. Neovim-only predicates such as `#lua-match?` are ignored at run time, so a query that relies on them is either avoided or replaced by a Picky-owned file.
 
 Picky-owned files in `picky/`:
 
 - `json-keys.scm` is appended after the upstream JSON query so object keys keep their own color: the upstream file lists `(string) @string` after the key pattern, and the later pattern wins.
+- `php-html-injections.scm` replaces the upstream PHP `injections-text.scm`, which marks the HTML around PHP blocks with a bare `(#set! injection.combined)`. SwiftTreeSitter drops a `#set!` without a value, so the Picky copy gives it one; the highlighter then parses all those HTML pieces as one document.
+- `lua-fixes.scm` is appended after the upstream Lua query, which captures table braces as `@constructor`; Picky draws constructors in the type color, so the braces are cleared.
 - `vue-injections.scm` replaces the upstream Vue injection query, which depends on Neovim-only predicates (`#lua-match?`, `#gsub!`, `#offset!`).
 
 Full license texts are in the repository's `licenses/` directory and listed in `THIRD_PARTY_NOTICES.md`.

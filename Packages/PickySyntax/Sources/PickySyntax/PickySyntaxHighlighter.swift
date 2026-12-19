@@ -9,6 +9,7 @@
 
 import Foundation
 @_implementationOnly import PickyGrammarCSS
+@_implementationOnly import PickyGrammarLua
 @_implementationOnly import PickyGrammarPython
 @_implementationOnly import PickyGrammarSQL
 @_implementationOnly import PickyGrammarVue
@@ -16,6 +17,8 @@ import Foundation
 @_implementationOnly import SwiftTreeSitter
 @_implementationOnly import TreeSitterBash
 @_implementationOnly import TreeSitterC
+@_implementationOnly import TreeSitterCPP
+@_implementationOnly import TreeSitterCSharp
 @_implementationOnly import TreeSitterDockerfile
 @_implementationOnly import TreeSitterGo
 @_implementationOnly import TreeSitterHCL
@@ -26,6 +29,7 @@ import Foundation
 @_implementationOnly import TreeSitterMarkdown
 @_implementationOnly import TreeSitterMarkdownInline
 @_implementationOnly import TreeSitterObjc
+@_implementationOnly import TreeSitterPHP
 @_implementationOnly import TreeSitterRuby
 @_implementationOnly import TreeSitterRust
 @_implementationOnly import TreeSitterSCSS
@@ -33,6 +37,7 @@ import Foundation
 @_implementationOnly import TreeSitterTOML
 @_implementationOnly import TreeSitterTSX
 @_implementationOnly import TreeSitterTypeScript
+@_implementationOnly import TreeSitterXML
 
 /// Languages the review window can color.
 public enum PickySyntaxLanguage: String, CaseIterable, Sendable {
@@ -67,6 +72,13 @@ public enum PickySyntaxLanguage: String, CaseIterable, Sendable {
     case vue
     case kotlin
     case ruby
+    case cpp
+    case csharp
+    /// PHP files, including the HTML around `<?php ?>` blocks.
+    case php
+    case lua
+    /// XML documents, including property lists, Interface Builder files, and SVG.
+    case xml
 }
 
 /// The handful of roles the review palette colors. Everything else
@@ -122,9 +134,20 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
             }
     }
 
-    /// Unsorted spans for `text`, including code embedded in it.
-    private func spans(in text: String, grammar: PickySyntaxGrammar, depth: Int) -> [PickySyntaxSpan] {
-        guard !text.isEmpty, let setup = setup(for: grammar), let tree = setup.parser.parse(text) else { return [] }
+    /// Unsorted spans for `text`, including code embedded in it. With
+    /// `parts`, only those ranges of `text` are parsed, as one document.
+    private func spans(in text: String, grammar: PickySyntaxGrammar, depth: Int, parts: [TSRange]? = nil) -> [PickySyntaxSpan] {
+        if parts == nil, let opening = grammar.missingOpeningTag(in: text) {
+            // Parse with the tag in front, then move the spans back onto `text`.
+            let shift = (opening as NSString).length
+            return spans(in: opening + text, grammar: grammar, depth: depth).compactMap { span in
+                let end = span.location + span.length
+                guard end > shift else { return nil }
+                let start = max(span.location, shift)
+                return PickySyntaxSpan(location: start - shift, length: end - start, token: span.token)
+            }
+        }
+        guard !text.isEmpty, let setup = setup(for: grammar), let tree = Self.parse(text, parts: parts, with: setup) else { return [] }
         let context = SwiftTreeSitter.Predicate.Context(string: text)
         var host = Self.highlights(in: tree, query: setup.highlights, grammar: grammar, context: context)
         guard depth < Self.maximumInjectionDepth, let injectionQuery = setup.injections else { return host }
@@ -133,11 +156,16 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
         var embedded: [PickySyntaxSpan] = []
         var replaced: [NSRange] = []
         for injection in Self.injections(in: tree, query: injectionQuery, text: nsText, context: context) {
-            let inner = spans(in: nsText.substring(with: injection.range), grammar: injection.grammar, depth: depth + 1)
-            embedded += inner.map {
-                PickySyntaxSpan(location: $0.location + injection.range.location, length: $0.length, token: $0.token)
+            if let parts = injection.parts {
+                // Offsets are already in the host text.
+                embedded += spans(in: text, grammar: injection.grammar, depth: depth + 1, parts: parts)
+            } else if let range = injection.ranges.first {
+                let inner = spans(in: nsText.substring(with: range), grammar: injection.grammar, depth: depth + 1)
+                embedded += inner.map {
+                    PickySyntaxSpan(location: $0.location + range.location, length: $0.length, token: $0.token)
+                }
             }
-            if injection.grammar.replacesHostColors { replaced.append(injection.range) }
+            if injection.grammar.replacesHostColors { replaced += injection.ranges }
         }
         if !replaced.isEmpty {
             host = host.flatMap { Self.carve($0, removing: replaced) }
@@ -170,16 +198,24 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
         }
     }
 
-    private struct Injection {
-        let range: NSRange
+    @_implementationOnly private struct Injection {
+        /// Where the embedded code is in the host text.
+        let ranges: [NSRange]
+        /// Set when the ranges are parsed together as one document.
+        let parts: [TSRange]?
         let grammar: PickySyntaxGrammar
     }
 
     /// Embedded code the injection query finds, in languages Picky can color.
     /// When two patterns claim the same range, the later one wins, so a
     /// specific pattern (`<script lang="ts">`) can follow a general one.
+    /// Ranges whose pattern sets `injection.combined` to a value are parsed
+    /// together, one document per language, as the HTML between PHP blocks
+    /// is. (SwiftTreeSitter drops a `#set!` without a value, so Picky-owned
+    /// queries spell it `(#set! injection.combined "true")`.)
     private static func injections(in tree: MutableTree, query: Query, text: NSString, context: SwiftTreeSitter.Predicate.Context) -> [Injection] {
         var winners: [RangeKey: (pattern: Int, grammar: PickySyntaxGrammar)] = [:]
+        var combined: [PickySyntaxGrammar: [(range: NSRange, part: TSRange)]] = [:]
         for match in query.execute(in: tree).resolve(with: context) {
             guard let content = match.captures(named: "injection.content").first else { continue }
             let range = content.range
@@ -191,11 +227,22 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
                 name = match.metadata["injection.language"]
             }
             guard let name, let grammar = PickySyntaxGrammar(injectionName: name) else { continue }
+            if match.metadata["injection.combined"] != nil {
+                combined[grammar, default: []].append((range, content.node.tsRange))
+                continue
+            }
             let key = RangeKey(location: range.location, length: range.length)
             if let existing = winners[key], existing.pattern > match.patternIndex { continue }
             winners[key] = (match.patternIndex, grammar)
         }
-        return winners.map { Injection(range: NSRange(location: $0.key.location, length: $0.key.length), grammar: $0.value.grammar) }
+        let single = winners.map {
+            Injection(ranges: [NSRange(location: $0.key.location, length: $0.key.length)], parts: nil, grammar: $0.value.grammar)
+        }
+        return single + combined.map { grammar, found in
+            // The parser takes its ranges in document order.
+            let ordered = found.sorted { $0.range.location < $1.range.location }
+            return Injection(ranges: ordered.map(\.range), parts: ordered.map(\.part), grammar: grammar)
+        }
     }
 
     /// The parts of `span` outside `ranges`.
@@ -223,9 +270,20 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
     }
 
     @_implementationOnly private struct GrammarSetup {
+        let language: Language
         let parser: Parser
         let highlights: Query
         let injections: Query?
+    }
+
+    /// Parses `text`, or only `parts` of it. A partial parse gets its own
+    /// parser, so the shared one keeps reading whole texts.
+    private static func parse(_ text: String, parts: [TSRange]?, with setup: GrammarSetup) -> MutableTree? {
+        guard let parts else { return setup.parser.parse(text) }
+        let parser = Parser()
+        guard !parts.isEmpty, (try? parser.setLanguage(setup.language)) != nil else { return nil }
+        parser.includedRanges = parts
+        return parser.parse(text)
     }
 
     private func setup(for grammar: PickySyntaxGrammar) -> GrammarSetup? {
@@ -237,7 +295,7 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
             try parser.setLanguage(language)
             let highlights = try Self.query(grammar.highlightQueries, language: language, in: queries)
             let injections = try grammar.injectionQueries.isEmpty ? nil : Self.query(grammar.injectionQueries, language: language, in: queries)
-            let ready = GrammarSetup(parser: parser, highlights: highlights, injections: injections)
+            let ready = GrammarSetup(language: language, parser: parser, highlights: highlights, injections: injections)
             setups[grammar] = ready
             return ready
         } catch {
@@ -310,6 +368,11 @@ enum PickySyntaxGrammar: Hashable {
             .vue: ["vue"],
             .kotlin: ["kotlin", "kt", "kts"],
             .ruby: ["ruby", "rb"],
+            .cpp: ["cpp", "c++", "cc", "cxx", "hpp", "hh", "hxx"],
+            .csharp: ["csharp", "c#", "cs"],
+            .php: ["php"],
+            .lua: ["lua"],
+            .xml: ["xml", "plist", "svg"],
         ]
         var names: [String: PickySyntaxLanguage] = [:]
         for (language, list) in aliases {
@@ -318,16 +381,37 @@ enum PickySyntaxGrammar: Hashable {
         return names
     }()
 
+    /// The opening tag a PHP fragment needs to parse as PHP. The PHP grammar
+    /// reads everything before `<?` as HTML, but a hunk from the middle of a
+    /// class, or a ```` ```php ```` fence, has no `<?php` line. Nil when the
+    /// text opens a PHP block before closing one, and for a fragment that
+    /// shows no tag and starts with an HTML tag, which is likely template
+    /// markup. A fragment that closes a block (`?>`) first started inside one.
+    func missingOpeningTag(in text: String) -> String? {
+        guard self == .language(.php) else { return nil }
+        let open = text.range(of: "<?")
+        let close = text.range(of: "?>")
+        switch (open, close) {
+        case let (open?, close?): return open.lowerBound < close.lowerBound ? nil : "<?php\n"
+        case (.some, nil): return nil
+        case (nil, .some): return "<?php\n"
+        case (nil, nil):
+            guard let first = text.first(where: { !$0.isWhitespace }) else { return nil }
+            return first == "<" ? nil : "<?php\n"
+        }
+    }
+
     /// Embedded code normally replaces the host's colors over its range.
     /// Inline Markdown instead layers on its block, so a heading keeps its
     /// color under emphasis and links.
     var replacesHostColors: Bool { self != .markdownInline }
 
     /// Config formats whose keys are the main structure: their property and
-    /// member captures take the key color, as JSON keys do.
+    /// member captures take the key color, as JSON keys do. XML captures its
+    /// attribute names as properties; they take the color of HTML attributes.
     var colorsKeys: Bool {
         switch self {
-        case .language(.yaml), .language(.toml), .language(.hcl), .language(.css), .language(.scss): true
+        case .language(.yaml), .language(.toml), .language(.hcl), .language(.css), .language(.scss), .language(.xml): true
         default: false
         }
     }
@@ -360,13 +444,18 @@ enum PickySyntaxGrammar: Hashable {
             case .vue: return tree_sitter_vue()
             case .kotlin: return tree_sitter_kotlin()
             case .ruby: return tree_sitter_ruby()
+            case .cpp: return tree_sitter_cpp()
+            case .csharp: return tree_sitter_c_sharp()
+            case .php: return tree_sitter_php()
+            case .lua: return tree_sitter_lua()
+            case .xml: return tree_sitter_xml()
             }
         }
     }
 
     /// Highlight query files, joined in order: later patterns win. TypeScript
-    /// adds to the JavaScript queries, SCSS to CSS, and Objective-C to C, as
-    /// in editors that ship these grammars.
+    /// adds to the JavaScript queries, SCSS to CSS, and Objective-C and C++ to
+    /// C, as in editors that ship these grammars.
     var highlightQueries: [String] {
         switch self {
         case .markdownInline: return ["markdown-inline/highlights"]
@@ -379,10 +468,14 @@ enum PickySyntaxGrammar: Hashable {
             case .json: return ["json/highlights", "picky/json-keys"]
             case .scss: return ["css/highlights", "scss/highlights"]
             case .objc: return ["c/highlights", "objc/highlights"]
+            // tree-sitter-cpp's own config lists the C query first.
+            case .cpp: return ["c/highlights", "cpp/highlights"]
+            case .csharp: return ["c-sharp/highlights"]
+            case .lua: return ["lua/highlights", "picky/lua-fixes"]
             case .vue: return ["vue/html-tags-highlights", "vue/highlights"]
             case .toml: return ["toml/highlights", "picky/toml-keys"]
             case .kotlin: return ["kotlin/highlights", "picky/kotlin-fixes"]
-            case .bash, .html, .css, .yaml, .python, .go, .markdown, .dockerfile, .hcl, .sql, .rust, .java, .c, .ruby:
+            case .bash, .html, .css, .yaml, .python, .go, .markdown, .dockerfile, .hcl, .sql, .rust, .java, .c, .ruby, .php, .xml:
                 return ["\(language.rawValue)/highlights"]
             }
         }
@@ -393,6 +486,8 @@ enum PickySyntaxGrammar: Hashable {
         case .language(.html): ["html/injections"]
         case .language(.markdown): ["markdown/injections"]
         case .language(.vue): ["picky/vue-injections"]
+        // HTML around the PHP blocks, and heredocs that name their language.
+        case .language(.php): ["php/injections", "picky/php-html-injections"]
         default: []
         }
     }

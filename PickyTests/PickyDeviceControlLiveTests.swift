@@ -138,14 +138,15 @@ struct PickyDeviceControlLiveTests {
         let native = { (role: PickyDeviceControlRole, name: String) in
             PickyDeviceControlTarget.selector(.init(app: fixture, window: "AXPOC Native", role: role, name: name))
         }
-        // The count label is not in the fixture's accessibility tree, so the final click changes state
-        // the window cannot show: by the contract that grades as suspected_noop and ends the run, last.
+        // The popup goes last: since Cua 0.74 (trycua/cua#9263) a popup in a background app is chosen without opening its
+        // menu, and where that does not take (on 0.77.0, after the checkbox press and the typed name) the engine refuses
+        // rather than raise the window over the user's, which ends the run (design 8.7).
         let acting = await executor.run(request([
             .init(op: .set, target: native(.checkbox, "Agree"), checked: true),
             .init(op: .set, target: native(.textbox, "Name"), value: "홍길동"),
-            .init(op: .set, target: native(.combobox, "Plan"), value: "Pro"),
             .init(op: .menu, app: fixture, path: ["Fixture", "Do Thing"]),
             .init(op: .click, target: native(.button, "Increment")),
+            .init(op: .set, target: native(.combobox, "Plan"), value: "Pro"),
         ]))
         report["input"] = try acting.jsonValue().foundationObject
         report["approvalRequests"] = approver.requests.count
@@ -153,13 +154,16 @@ struct PickyDeviceControlLiveTests {
         report["frontBefore"] = frontBefore ?? ""
         report["frontAfter"] = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
         try writeReport(report, suffix: "-executor")
-        #expect(acting.steps.prefix(3).allSatisfy { $0.effect == .confirmed && $0.evidence == .verifiedChange })
-        #expect(acting.steps.count == 5 && acting.steps[3].effect == .unverifiable)
+        #expect(acting.steps.prefix(2).allSatisfy { $0.effect == .confirmed && $0.evidence == .verifiedChange })
+        #expect(acting.steps.count == 5 && acting.steps[2].effect == .unverifiable)
+        let popup = acting.steps.last
+        let popupChosen = popup?.effect == .confirmed
+        #expect(popupChosen || (popup?.effect == .refused && popup?.next == .needsTakeover && popup?.dispatched == false))
         #expect(approver.requests.isEmpty)
         if let logPath = Self.environment["PICKY_LIVE_FIXTURE_LOG"], let log = try? String(contentsOfFile: logPath, encoding: .utf8) {
             let state = log.split(separator: "\n").last { $0.hasPrefix("native ") }.map(String.init) ?? ""
             report["fixtureFinalState"] = state
-            #expect(state.contains("agree=true") && state.contains("name=홍길동") && state.contains("plan=Pro") && state.contains("menu=1") && state.contains("count=1"))
+            #expect(state.contains("agree=true") && state.contains("name=홍길동") && state.contains(popupChosen ? "plan=Pro" : "plan=Free") && state.contains("menu=1") && state.contains("count=1"))
             try writeReport(report, suffix: "-executor")
         }
         #expect(report["frontBefore"] as? String == report["frontAfter"] as? String)

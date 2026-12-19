@@ -101,6 +101,11 @@ nonisolated enum PickyDeviceControlEngineWording {
             }
             return "Nothing was sent: another window covers that point. Act on the element instead (snapshot, then its ref)."
         }
+        if code.contains("background_unavailable"), message.contains("would raise its window") {
+            // Cua 0.74 on (trycua/cua#9263): a popup in a background app is chosen without opening its menu where it can be,
+            // and refused where only opening the menu would do, since that brings the app's window above the user's.
+            return "Nothing was sent: choosing this item needs its menu open, and while \(app) is behind the user's window, opening the menu brings \(app)'s window above theirs. Ask the user to bring \(app) to the front or to choose the item themselves, then take a new snapshot."
+        }
         if code.contains("macos_cursor_overlay") || message.contains("cursor overlay") {
             return hoverUnavailable
         }

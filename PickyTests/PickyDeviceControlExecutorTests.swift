@@ -33,6 +33,10 @@ struct PickyDeviceControlExecutorTests {
         /// A second window of the same app, below the first in stacking order.
         var hasSecondWindow = false
         let secondWindowID = 78
+        /// `launch_app` answers as Cua 0.74.1+ does when its launcher process (a copy of the engine) does not run.
+        var launchHelperFails = false
+        /// `invoke_menu` answers as Cua 0.76+ does for a background Save that reached the app but did not confirm.
+        var saveIndeterminate = false
         /// When set, `invoke_menu` acts only for this window and refuses the others the way the engine does.
         var menuKeyWindowReport: (focused: Int?, main: Int?)?
         /// Runs after a call is recorded and before it answers; lets a test act "while" the call is in flight.
@@ -141,9 +145,20 @@ struct PickyDeviceControlExecutorTests {
                 if let report = menuKeyWindowReport, report.focused != arguments["window_id"]?.intValue || report.main != report.focused {
                     return windowNotKey(requested: arguments["window_id"]?.intValue ?? 0, focused: report.focused, main: report.main)
                 }
+                if saveIndeterminate {
+                    let text = "invoke_menu: File > Save is disabled, so the save was tried through Fixture's scripting interface, but it did not confirm (save_unconfirmed: x). The save request was sent and its outcome is unknown."
+                    return PickyCuaToolResult(isError: true, text: text, structured: [
+                        "status": .string("indeterminate"), "code": .string("save_indeterminate"), "effect": .string("indeterminate"), "retryable": .bool(false),
+                    ])
+                }
                 counter += 1
                 return ok(["effect": .string("unverifiable")])
             case "launch_app":
+                if launchHelperFails {
+                    return PickyCuaToolResult(isError: true, text: "Failed to launch \(Self.bundleID): launch helper failed: cannot start launch helper", structured: [
+                        "error": .string("LAUNCH_HELPER_FAILED"), "retryable": .bool(false), "launch_state": .object(["requested": .bool(false)]),
+                    ])
+                }
                 return ok(["pid": .number(Double(pid))])
             case "scroll":
                 return ok(["effect": .string("unverifiable")])
@@ -1095,6 +1110,31 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.presenter.operated.map(\.windowID) == [77, 78])
         #expect(result.steps[0].dispatched && result.steps[0].effect != .refused)
         #expect(h.approver.requests.isEmpty)
+    }
+
+    /// trycua/cua#9300: the engine launches apps from a copy of its own executable. When that copy cannot run, nothing
+    /// was launched and asking again meets the same engine.
+    @Test func aLaunchWhoseEngineLauncherFailsAsksTheUserToOpenTheApp() async throws {
+        let h = Harness()
+        h.world.launchHelperFails = true
+        let result = await h.makeExecutor().run(request([.init(op: .open, app: FakeCuaWorld.bundleID), snapshotStep]))
+        #expect(result.status == .stopped && result.steps.count == 1)
+        #expect(result.steps[0].effect == .refused && result.steps[0].dispatched == false && result.steps[0].next == .needsTakeover)
+        #expect(result.steps[0].detail?.hasPrefix("Nothing was launched: Picky's device control engine could not start its launcher. Ask the user to open ") == true)
+    }
+
+    /// trycua/cua#8666: a background Save the app did not confirm may have saved. It is not a refusal to hand over or
+    /// retry, and the agent is told to look at the document first.
+    @Test func anUnconfirmedBackgroundSaveIsDeliveredAndNotSafeToRepeatBeforeLooking() async throws {
+        let h = Harness()
+        h.world.saveIndeterminate = true
+        let result = await h.makeExecutor().run(request([menuStep()]))
+        #expect(result.status == .completed && result.steps.count == 1)
+        let step = result.steps[0]
+        #expect(step.dispatched && step.effect == .unverifiable && step.evidence == .deliveryAccepted)
+        #expect(step.retrySafe == false && step.next == .observeBeforeRetry)
+        #expect(step.detail == "The save was sent but the app did not confirm it, so the document may already be saved. Check the window's edited mark or the file before saving again.")
+        #expect(h.world.count("invoke_menu") == 1)
     }
 
     @Test func aMenuWhoseAppHasNoAgreedKeyWindowIsNotRetriedAndAsksForTakeover() async throws {

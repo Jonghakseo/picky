@@ -1087,6 +1087,14 @@ final class PickyDeviceControlExecutor {
             outcome.result = PickyCuaToolResult(isError: false, text: "", structured: ["effect": .string("unverifiable")])
             outcome.note = "The app did not answer in time, as it does while a menu or an alert it opened is up."
         }
+        // The engine sent it and cannot say whether it took effect (an unconfirmed background Save): graded from the window
+        // like any delivered input, but never as safe to repeat without looking first.
+        var indeterminate = false
+        if let engineResult = outcome.result, PickyDeviceControlGrading.isIndeterminate(code: engineResult.code, effect: engineResult.effect) {
+            indeterminate = true
+            outcome.result = PickyCuaToolResult(isError: false, text: "", structured: ["effect": .string("unverifiable")])
+            outcome.note = [outcome.note, PickyDeviceControlGrading.indeterminateDetail(code: engineResult.code)].compactMap { $0 }.joined(separator: " ")
+        }
         if let engineResult = outcome.result, engineResult.isError {
             let next = PickyDeviceControlGrading.next(forEngineCode: engineResult.code)
             let stale = engineResult.code == "stale_element_token"
@@ -1169,9 +1177,9 @@ final class PickyDeviceControlExecutor {
         )
         result.effect = grade.effect
         result.evidence = grade.evidence
-        result.retrySafe = grade.retrySafe
-        result.next = grade.next
-        result.detail = [note, PickyDeviceControlGrading.detail(for: grade.effect, op: step.op)].compactMap { $0 }.joined(separator: " ")
+        result.retrySafe = grade.retrySafe && !indeterminate
+        result.next = indeterminate && grade.effect != .changed ? .observeBeforeRetry : grade.next
+        result.detail = [note, indeterminate ? nil : PickyDeviceControlGrading.detail(for: grade.effect, op: step.op)].compactMap { $0 }.joined(separator: " ")
         if result.detail?.isEmpty == true { result.detail = nil }
         if !result.allowsContinuing, let after { result.snapshot = [render(after, query: nil, max: nil), opened].compactMap { $0 }.joined(separator: "\n\n") }
         return result
@@ -1246,6 +1254,15 @@ final class PickyDeviceControlExecutor {
         try checkNotBlocked(bundleID, run: run)
         let result = try await call("launch_app", ["bundle_id": .string(bundleID)], run: run)
         var out = base(step, index)
+        if result.isError, result.string("error") == "LAUNCH_HELPER_FAILED" {
+            // Since Cua 0.74.1 (trycua/cua#9300) the launch is made by a short-lived copy of the engine's own executable,
+            // so the app never inherits the engine's environment. When that copy does not start or answer, nothing was
+            // asked of macOS; retrying meets the same engine, so the user opens the app.
+            out = refused(out, by: result)
+            out.next = .needsTakeover
+            out.detail = "Nothing was launched: Picky's device control engine could not start its launcher. Ask the user to open \(displayName(forBundleID: bundleID)), then take a snapshot."
+            return out
+        }
         if result.isError { return refused(out, by: result) }
         out.dispatched = true
         knownApps = (try? await call("list_apps", [:], run: run)).map(PickyCuaEngineParsing.apps(from:)) ?? knownApps

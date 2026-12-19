@@ -156,6 +156,15 @@ nonisolated enum PickyDeviceControlEngineWording {
         return Int(text[range])
     }
 
+    /// What to say when `launch_app` failed in its launcher, or nil for any other failure. Since Cua 0.74.1 (trycua/cua#9300)
+    /// the launch is made by a short-lived copy of the engine's own executable, so the app never inherits the engine's
+    /// environment. When that copy does not start or answer (`error: "LAUNCH_HELPER_FAILED"`) nothing was asked of macOS,
+    /// and asking again meets the same engine, so the user opens the app.
+    static func launcherFailure(_ result: PickyCuaToolResult, appName: String) -> String? {
+        guard case .string("LAUNCH_HELPER_FAILED")? = result.structured["error"] else { return nil }
+        return "Nothing was launched: Picky's device control engine could not start its launcher. Ask the user to open \(appName), then take a snapshot."
+    }
+
     /// `kAXErrorCannotComplete`: the app did not answer the press in time, which is what an app does while a menu it
     /// opened tracks the mouse or a modal alert runs. The press reached it.
     static func isAppBusyAnswer(_ message: String) -> Bool {

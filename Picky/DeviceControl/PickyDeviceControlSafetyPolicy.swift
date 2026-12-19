@@ -60,6 +60,16 @@ enum PickyDeviceControlSafetyPolicy {
         return nil
     }
 
+    static func userBlockedDetail(_ bundleID: String) -> String {
+        "You blocked \(bundleID) in Picky settings, so Picky does not operate it."
+    }
+
+    static func browserDetail(_ bundleID: String) -> String {
+        bundleID == "com.google.Chrome"
+            ? "Google Chrome pages are operated with picky chrome (list_pages, take_snapshot, click), not picky device."
+            : "Picky does not operate pages in \(bundleID). Use Google Chrome through picky chrome, or Safari through picky device."
+    }
+
     /// Picky itself is always blocked, whatever its bundle identifier is in this build.
     static func isBlocked(bundleID: String, pickyBundleID: String?) -> Bool {
         if matches(bundleID: bundleID, anyOf: blockedBundleIDs) { return true }

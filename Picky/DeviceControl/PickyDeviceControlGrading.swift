@@ -155,6 +155,8 @@ enum PickyDeviceControlGrading {
         effect?.lowercased() == "indeterminate" || code?.lowercased().hasSuffix("_indeterminate") == true
     }
 
+    static func isIndeterminate(_ result: PickyCuaToolResult) -> Bool { isIndeterminate(code: result.code, effect: result.effect) }
+
     /// What to tell the agent about an indeterminate answer: look before repeating it.
     static func indeterminateDetail(code: String?) -> String {
         if code?.lowercased() == "save_indeterminate" {

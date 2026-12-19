@@ -332,14 +332,14 @@ final class PickyDeviceControlExecutor {
                     return refusedAt(index, step, .blockedTarget, "Picky does not operate \(bundleID): terminals, password managers, system settings, and Picky itself are off limits.")
                 }
                 if PickyDeviceControlSafetyPolicy.matches(bundleID: bundleID, anyOf: settings.blockedBundleIDs) {
-                    return refusedAt(index, step, .blockedTarget, Self.userBlockedDetail(bundleID))
+                    return refusedAt(index, step, .blockedTarget, PickyDeviceControlSafetyPolicy.userBlockedDetail(bundleID))
                 }
             }
             // Chromium pages do not answer accessibility input (plan 2.6); Chrome's are picky chrome's. The authorize
             // check picky chrome sends names Chrome, and `open` only launches the app, which picky chrome needs when
             // Chrome is not running.
             if !step.op.isSurfaceCheck, step.op != .open, let browser = declaredBundleIDs(step).first(where: PickyDeviceControlSafetyPolicy.browserBundleIDs.contains) {
-                return refusedAt(index, step, .correctRequest, Self.browserDetail(browser))
+                return refusedAt(index, step, .correctRequest, PickyDeviceControlSafetyPolicy.browserDetail(browser))
             }
             if step.op == .key {
                 guard let combo = step.combo.flatMap(PickyDeviceControlSafetyPolicy.parseCombo) else {
@@ -357,12 +357,6 @@ final class PickyDeviceControlExecutor {
         var result = PickyDeviceControlRunResult.refused(op: step.op.rawValue, next: next, detail: detail)
         result.steps[0].index = index
         return result
-    }
-
-    static func browserDetail(_ bundleID: String) -> String {
-        bundleID == "com.google.Chrome"
-            ? "Google Chrome pages are operated with picky chrome (list_pages, take_snapshot, click), not picky device."
-            : "Picky does not operate pages in \(bundleID). Use Google Chrome through picky chrome, or Safari through picky device."
     }
 
     private func declaredBundleIDs(_ step: PickyDeviceControlStep) -> [String] {
@@ -438,17 +432,9 @@ final class PickyDeviceControlExecutor {
 
     // MARK: - Engine calls
 
-    /// The inputs whose answer the engine holds while it watches for a window the input opened (up to 300 ms on macOS).
-    /// Picky re-reads the window and looks for popups itself after every input (`finishInput`), so it asks for the
-    /// answer as soon as the input is delivered (`post_action_wait: "none"`, Cua 0.73.0 on). The engine's watch and its
-    /// focus-steal guard keep running after it answers; only the "Action opened new window(s)" sentence, which Picky does
-    /// not read, goes away (design 8.7).
-    static let inputToolsAnsweredWithoutWaiting: Set<String> = ["click", "set_value", "type_text", "press_key", "hotkey", "scroll"]
-
     private func call(_ tool: String, _ arguments: [String: JSONValue], run: Run, session: String? = nil, timeout: TimeInterval? = nil) async throws -> PickyCuaToolResult {
-        var args = arguments
+        var args = PickyCuaInputArguments.forCall(tool, arguments)
         args["session"] = .string(session ?? run.nativeSession)
-        if Self.inputToolsAnsweredWithoutWaiting.contains(tool) { args["post_action_wait"] = .string("none") }
         if run.engineRestarted { throw PickyCuaDriverError.engineRestarted }
         let limit = boundedTimeout(timeout ?? configuration.callTimeout, run: run)
         let engine = self.engine
@@ -753,12 +739,8 @@ final class PickyDeviceControlExecutor {
             throw StepStop.refused(.blockedTarget, "Picky does not operate \(bundleID).")
         }
         if PickyDeviceControlSafetyPolicy.matches(bundleID: bundleID, anyOf: run.settings.blockedBundleIDs) {
-            throw StepStop.refused(.blockedTarget, Self.userBlockedDetail(bundleID))
+            throw StepStop.refused(.blockedTarget, PickyDeviceControlSafetyPolicy.userBlockedDetail(bundleID))
         }
-    }
-
-    private static func userBlockedDetail(_ bundleID: String) -> String {
-        "You blocked \(bundleID) in Picky settings, so Picky does not operate it."
     }
 
     /// `frames` adds the window's size and each row's place in it, for a `pointer` step.
@@ -810,7 +792,7 @@ final class PickyDeviceControlExecutor {
         app bundleID: String, window filter: String?, run: Run, windowID exactID: Int? = nil
     ) async throws -> (window: LocatedWindow, siblings: [PickyCuaWindowInfo]) {
         try checkNotBlocked(bundleID, run: run)
-        if PickyDeviceControlSafetyPolicy.browserBundleIDs.contains(bundleID) { throw StepStop.refused(.correctRequest, Self.browserDetail(bundleID)) }
+        if PickyDeviceControlSafetyPolicy.browserBundleIDs.contains(bundleID) { throw StepStop.refused(.correctRequest, PickyDeviceControlSafetyPolicy.browserDetail(bundleID)) }
         let candidates = try await windowCandidates(bundleID, run: run)
         let window: PickyCuaWindowInfo
         if let exactID {
@@ -1095,11 +1077,9 @@ final class PickyDeviceControlExecutor {
             outcome.result = PickyCuaToolResult(isError: false, text: "", structured: ["effect": .string("unverifiable")])
             outcome.note = "The app did not answer in time, as it does while a menu or an alert it opened is up."
         }
-        // The engine sent it and cannot say whether it took effect (an unconfirmed background Save): graded from the window
-        // like any delivered input, but never as safe to repeat without looking first.
-        var indeterminate = false
-        if let engineResult = outcome.result, PickyDeviceControlGrading.isIndeterminate(code: engineResult.code, effect: engineResult.effect) {
-            indeterminate = true
+        // Sent, but the engine cannot tell whether it took effect: graded from the window, never safe to repeat unseen.
+        let indeterminate = outcome.result.map(PickyDeviceControlGrading.isIndeterminate) ?? false
+        if indeterminate, let engineResult = outcome.result {
             outcome.result = PickyCuaToolResult(isError: false, text: "", structured: ["effect": .string("unverifiable")])
             outcome.note = [outcome.note, PickyDeviceControlGrading.indeterminateDetail(code: engineResult.code)].compactMap { $0 }.joined(separator: " ")
         }
@@ -1262,16 +1242,13 @@ final class PickyDeviceControlExecutor {
         try checkNotBlocked(bundleID, run: run)
         let result = try await call("launch_app", ["bundle_id": .string(bundleID)], run: run)
         var out = base(step, index)
-        if result.isError, result.string("error") == "LAUNCH_HELPER_FAILED" {
-            // Since Cua 0.74.1 (trycua/cua#9300) the launch is made by a short-lived copy of the engine's own executable,
-            // so the app never inherits the engine's environment. When that copy does not start or answer, nothing was
-            // asked of macOS; retrying meets the same engine, so the user opens the app.
+        if result.isError {
             out = refused(out, by: result)
-            out.next = .needsTakeover
-            out.detail = "Nothing was launched: Picky's device control engine could not start its launcher. Ask the user to open \(displayName(forBundleID: bundleID)), then take a snapshot."
+            if let failure = PickyDeviceControlEngineWording.launcherFailure(result, appName: displayName(forBundleID: bundleID)) {
+                (out.next, out.detail) = (.needsTakeover, failure)
+            }
             return out
         }
-        if result.isError { return refused(out, by: result) }
         out.dispatched = true
         knownApps = (try? await call("list_apps", [:], run: run)).map(PickyCuaEngineParsing.apps(from:)) ?? knownApps
         if knownApps.contains(where: { $0.bundleID == bundleID && $0.isRunning }) {

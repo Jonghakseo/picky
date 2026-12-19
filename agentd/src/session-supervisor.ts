@@ -557,9 +557,8 @@ export class SessionSupervisor extends EventEmitter {
     }
     const session = await this.createVisibleSession(handoffContext, handoff.title.trim() || titleFromContext(context), buildPicklePrompt(handoffContext, handoff), {
       runtimeDefaults: withExplicitSessionName(handoff.runtimeDefaults, handoff.title), notifyMainOnCompletion: handoff.notifyMainOnCompletion ?? false,
-      notifyMacOSOnCompletion: handoff.notifyMacOSOnCompletion ?? false,
+      notifyMacOSOnCompletion: handoff.notifyMacOSOnCompletion ?? false, pickle: true,
     });
-    this.pickleSessionIds.add(session.id);
     await this.appendLog(session.id, `${HANDOFF_PREFIX}${handoff.instructions}`);
     if (handoffContext.cwd) await this.appendLog(session.id, `Picky handoff cwd: ${handoffContext.cwd}`);
     return this.mustGet(session.id);
@@ -777,9 +776,14 @@ export class SessionSupervisor extends EventEmitter {
     return this.mustGet(id);
   }
 
-  private async createVisibleSession(context: PickyContextPacket, title: string, prompt = buildInitialTaskPrompt(context), options: { notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean; runtimeDefaults?: RuntimeCreateOptions } = {}): Promise<PickyAgentSession> {
+  /**
+   * The runtime starts the prompt as soon as it exists, so its first turn can end while the session is still being attached: a Pickle is
+   * known as one before that (`pickle`), for its completion to be announced, and the start is written only over a session still queued.
+   */
+  private async createVisibleSession(context: PickyContextPacket, title: string, prompt = buildInitialTaskPrompt(context), options: { notifyMainOnCompletion?: boolean; notifyMacOSOnCompletion?: boolean; runtimeDefaults?: RuntimeCreateOptions; pickle?: boolean } = {}): Promise<PickyAgentSession> {
     const now = new Date().toISOString();
     const id = this.sessionIdFactory();
+    if (options.pickle) this.pickleSessionIds.add(id);
     const session = buildVisibleSession({
       id,
       title,
@@ -803,7 +807,10 @@ export class SessionSupervisor extends EventEmitter {
       }
       await this.attachRuntimeHandle(id, handle);
       logAgentd("runtime attached", { sessionId: id });
-      await this.patch(id, { status: "running", lastSummary: "Started", thinkingPreview: undefined });
+      const started = await this.commitSession(id, (current) => current.status === "queued"
+        ? { ...current, status: "running", lastSummary: "Started", thinkingPreview: undefined, updatedAt: new Date().toISOString() }
+        : current);
+      if (started.changed) this.emit("sessionMeta", started.after);
       pendingHandle.resolve(handle);
       return this.mustGet(id);
     } catch (error) {

@@ -65,6 +65,11 @@ showSplashStatus();
 
 let platform = currentPlatform();
 
+// The markdown renderer is a chunk of its own (room/markdown/Markdown.tsx): a launch into a conversation or a file
+// preview asks for it before anything else runs, alongside the saved copy and the gateway's answer.
+const firstRoute = parseLocation(location.pathname, location.search, location.hash).route.name;
+if (firstRoute === "room" || firstRoute === "preview") void loadMarkdownRenderer();
+
 // Before the first tap: iOS must not zoom into the composer when it takes focus (platform.ts `viewportContent`).
 const viewportMeta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
 if (viewportMeta) viewportMeta.content = viewportContent(viewportMeta.content, platform.ios);
@@ -330,16 +335,11 @@ function mount(store: AppStore): void {
 }
 
 /**
- * The markdown renderer is a chunk of its own (room/markdown/Markdown.tsx). A launch into a conversation or a file
- * preview asks for it now; any other first screen asks once it knows what to show, so the renderer does not compete with
- * the first screen's own requests and a room opened later finds it there.
+ * Any first screen other than a conversation asks for the markdown renderer once it knows what to show (a launch into
+ * a conversation asked at the start, above), so the renderer does not compete with the first screen's own requests and
+ * a room opened later finds it there.
  */
 function preloadMarkdown(store: AppStore): void {
-  const first = parseLocation(location.pathname, location.search, location.hash).route.name;
-  if (first === "room" || first === "preview") {
-    void loadMarkdownRenderer();
-    return;
-  }
   let asked = false;
   effect(() => {
     if (asked || store.pairing.value === "unknown") return;

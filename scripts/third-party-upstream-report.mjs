@@ -111,6 +111,7 @@ const releaseVersion = (record, release) => release.tag_name.replace(record.tagP
 /**
  * Releases newest first. One page for most repositories. For a tagPrefix upstream, further pages until a page reaches
  * back to `since`, or without `since` to the pinned release (else the first-run window), capped at MAX_RELEASE_PAGES.
+ * `exhausted` is true when the cap stopped the reading while more pages remained.
  */
 async function listReleases(record, since) {
   const pages = record.tagPrefix ? MAX_RELEASE_PAGES : 1;
@@ -120,19 +121,25 @@ async function listReleases(record, since) {
   for (let page = 1; page <= pages; page++) {
     const batch = await gh(`repos/${record.repo}/releases?per_page=${RELEASES_PER_PAGE}&page=${page}`);
     all.push(...batch);
-    if (batch.length < RELEASES_PER_PAGE) break;
+    if (batch.length < RELEASES_PER_PAGE) return { releases: all, exhausted: false };
     const dates = batch.map((release) => release.published_at).filter(Boolean);
-    if (stopAt && dates.some((date) => date <= stopAt)) break;
-    if (!stopAt && batch.some((release) => release.tag_name.startsWith(record.tagPrefix) && releaseVersion(record, release) === pinned)) break;
+    if (stopAt && dates.some((date) => date <= stopAt)) return { releases: all, exhausted: false };
+    if (!stopAt && batch.some((release) => release.tag_name.startsWith(record.tagPrefix) && releaseVersion(record, release) === pinned)) {
+      return { releases: all, exhausted: false };
+    }
   }
-  return all;
+  return { releases: all, exhausted: record.tagPrefix !== undefined };
 }
 
 async function githubChanges(record, since) {
-  const releases = (await listReleases(record, since)).filter(
+  const listed = await listReleases(record, since);
+  const releases = listed.releases.filter(
     (release) => !release.draft && (!record.tagPrefix || release.tag_name.startsWith(record.tagPrefix)),
   );
   const baseline = since ?? (await pinnedReleaseTime(record, releases)) ?? firstRunSince();
+  // The cap stopped the reading before any release at or before the baseline: releases in between are missing.
+  const oldestRead = listed.releases.map((release) => release.published_at).filter(Boolean).sort()[0];
+  const truncated = listed.exhausted && oldestRead !== undefined && oldestRead > baseline;
   if (releases.length > 0) {
     const items = releases
       .filter((release) => release.published_at > baseline)
@@ -145,7 +152,7 @@ async function githubChanges(record, since) {
         prerelease: release.prerelease,
         url: release.html_url,
       }));
-    return { baseline, items };
+    return truncated ? { baseline, items, truncated: { oldestRead } } : { baseline, items };
   }
   const commits = await gh(`repos/${record.repo}/commits?per_page=100&since=${encodeURIComponent(baseline)}`);
   const items = commits
@@ -188,7 +195,7 @@ async function mapLimited(items, limit, fn) {
 function render(report) {
   const lines = [`# Upstream changes for the third-party watchlist (${report.generatedAt.slice(0, 10)})`, ""];
   if (report.stateError) lines.push(`> ${report.stateError}`, "");
-  const changed = report.upstreams.filter((record) => record.items.length > 0);
+  const changed = report.upstreams.filter((record) => record.items.length > 0 || record.truncated);
   const failed = report.upstreams.filter((record) => record.error);
   lines.push(
     `${changed.length} of ${report.upstreams.length} upstreams changed since their baseline` +
@@ -199,6 +206,14 @@ function render(report) {
   for (const record of changed) {
     const source = record.npm ? `npm ${record.npm} (${record.repo})` : record.repo;
     lines.push(`## ${source}`, `Entries: ${record.entries.join(", ")}. Pinned: ${record.pinned ?? "-"}. Since: ${record.baseline}.`, "");
+    if (record.truncated) {
+      lines.push(
+        `> Incomplete: read ${MAX_RELEASE_PAGES * RELEASES_PER_PAGE} releases back to ${record.truncated.oldestRead} without ` +
+          `reaching ${record.baseline}; earlier releases are missing. Its review state is not advanced, so the next run ` +
+          `warns again until the review covers them by hand (third-party/weekly-review.md step 2).`,
+        "",
+      );
+    }
     for (const item of record.items.slice(-MAX_ITEMS)) {
       const label = item.title && item.title !== item.id ? `${item.id}: ${item.title}` : item.id;
       lines.push(`- ${item.date.slice(0, 10)} ${item.kind}${item.prerelease ? " (pre-release)" : ""} [${label}](${item.url})`);
@@ -219,7 +234,7 @@ async function main() {
   const results = await mapLimited(upstreams(watchlist), CONCURRENCY, (record) => inspect(record, state));
   const nextState = { ...state.upstreams };
   for (const record of results) {
-    if (!record.error) nextState[record.key] = { since: generatedAt };
+    if (!record.error && !record.truncated) nextState[record.key] = { since: generatedAt };
   }
   const report = {
     generatedAt,

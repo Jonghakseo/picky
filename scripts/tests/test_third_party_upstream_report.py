@@ -77,6 +77,8 @@ class TaggedMonorepoReleases(unittest.TestCase):
         report = json.loads(out.read_text())
         (record,) = [r for r in report["upstreams"] if r["key"] == KEY]
         calls = (self.dir / "calls.log").read_text().splitlines()
+        self.report = report
+        self.stdout = result.stdout
         return result, record, [c for c in calls if "/releases" in c]
 
     def test_releases_older_than_the_first_page_are_reported(self):
@@ -113,6 +115,24 @@ class TaggedMonorepoReleases(unittest.TestCase):
         self.assertEqual(record["baseline"], all_releases[150]["published_at"])
         self.assertEqual(sorted(item["id"] for item in record["items"]), expected)
         self.assertEqual(len(release_calls), 2, release_calls)
+
+    def test_hitting_the_page_cap_is_reported_and_keeps_the_old_state(self):
+        # 1,100 releases four hours apart reach back about 183 days; the last review was 200 days ago.
+        since = NOW - timedelta(days=200)
+        result, record, release_calls = self.run_report(since, releases(1100))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(release_calls), 10, release_calls[-1])
+        self.assertEqual(record["truncated"]["oldestRead"], iso(NOW - timedelta(hours=4 * 999)))
+        self.assertIn("Incomplete: read 1000 releases", self.stdout)
+        state = json.loads(self.report["nextStateComment"].split("third-party-review-state: ", 1)[1].rsplit(" -->", 1)[0])
+        self.assertEqual(state["upstreams"][KEY]["since"], iso(since))
+
+    def test_a_complete_read_advances_the_state(self):
+        since = NOW - timedelta(days=25)
+        self.run_report(since, releases(250))
+        state = json.loads(self.report["nextStateComment"].split("third-party-review-state: ", 1)[1].rsplit(" -->", 1)[0])
+        self.assertEqual(state["upstreams"][KEY]["since"], self.report["generatedAt"])
 
 
 if __name__ == "__main__":

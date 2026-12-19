@@ -225,7 +225,7 @@ final class PickyDeviceControlFrontKeeper {
                 return "\(names) keeps the display awake (a video, a call, or a presentation), so Picky counts the user as present and did not bring \(appName) to the front."
             }
             return "\(names) keeps the display awake, so Picky counts the user as present and did not bring \(appName) to the front. "
-                + "The user can turn on \"Ignore keep-awake tools\" in Picky's device control settings to let Picky finish such steps in front while they are away."
+                + "The user can turn on \"Ignore keep-awake tools\" in Picky's Settings > Advanced and diagnostics > Operate apps to let Picky finish such steps in front while they are away."
         case .inUse:
             return "The user is using this Mac, so Picky did not bring \(appName) to the front."
         case .screenHidden:

@@ -302,9 +302,9 @@ it.each([
   const newResult = await f.completion("after-release");
   await f.currentSession().sendCustomMessage(newResult, { triggerTurn: true });
   await f.currentSession().waitForIdle();
-  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.completionTickets?.at(-1)?.state).toBe("handled"));
+  // The ticket is saved as handled while the turn still runs (the model read it), so wait for the settled session as a whole.
+  await vi.waitFor(async () => expect(await f.store.loadReadOnly("session-sdk")).toMatchObject({ status: "completed", asyncWorkSummary: { tracking: "ready", canReleaseRuntime: true } }));
   const afterNewResult = await f.store.loadReadOnly("session-sdk");
-  expect(afterNewResult).toMatchObject({ status: "completed", asyncWorkSummary: { tracking: "ready", canReleaseRuntime: true } });
   expect(afterNewResult?.asyncTasks).toHaveLength(2);
   expect(afterNewResult?.completionTickets?.map((ticket) => ticket.state)).toEqual(["handled", "handled"]);
   expect(afterNewResult?.asyncTasks?.at(-1)?.runtimeInstanceId).toBe(recovered.runtimeInstanceId);

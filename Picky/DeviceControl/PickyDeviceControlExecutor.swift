@@ -331,7 +331,7 @@ final class PickyDeviceControlExecutor {
                 if PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: configuration.pickyBundleID) {
                     return refusedAt(index, step, .blockedTarget, "Picky does not operate \(bundleID): terminals, password managers, system settings, and Picky itself are off limits.")
                 }
-                if settings.blockedBundleIDs.contains(bundleID) {
+                if PickyDeviceControlSafetyPolicy.matches(bundleID: bundleID, anyOf: settings.blockedBundleIDs) {
                     return refusedAt(index, step, .blockedTarget, Self.userBlockedDetail(bundleID))
                 }
             }
@@ -752,7 +752,7 @@ final class PickyDeviceControlExecutor {
         if PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: configuration.pickyBundleID) {
             throw StepStop.refused(.blockedTarget, "Picky does not operate \(bundleID).")
         }
-        if run.settings.blockedBundleIDs.contains(bundleID) {
+        if PickyDeviceControlSafetyPolicy.matches(bundleID: bundleID, anyOf: run.settings.blockedBundleIDs) {
             throw StepStop.refused(.blockedTarget, Self.userBlockedDetail(bundleID))
         }
     }

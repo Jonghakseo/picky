@@ -864,6 +864,10 @@ struct PickyDeviceControlExecutorTests {
         #expect(looking.steps[0].detail?.contains("You blocked \(FakeCuaWorld.bundleID) in Picky settings") == true)
         let opening = await h.makeExecutor().run(request([.init(op: .open, app: FakeCuaWorld.bundleID)]))
         #expect(opening.steps[0].next == .blockedTarget)
+        // An entry also covers the identifiers under it, as the fixed list does: "test.app" blocks "test.app.fixture".
+        h.userSettings = .init(blockedBundleIDs: ["test.app"])
+        let underVendor = await h.makeExecutor().run(request([snapshotStep]))
+        #expect(underVendor.status == .refused && underVendor.steps[0].next == .blockedTarget)
         #expect(h.world.calls.isEmpty && h.approver.requests.isEmpty)
     }
 

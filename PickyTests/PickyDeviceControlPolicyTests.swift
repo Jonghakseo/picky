@@ -28,6 +28,19 @@ struct PickyDeviceControlPolicyTests {
         #expect(!PickyDeviceControlSafetyPolicy.isBlocked(bundleID: "com.google.Chrome", pickyBundleID: nil))
     }
 
+    /// A password manager's helper, beta, or next major version has its own bundle id under the vendor's prefix.
+    @Test(arguments: [
+        "com.lastpass.helper", "com.agilebits.onepassword8", "com.1password.1password-beta", "com.bitwarden.desktop",
+        "com.dashlane.dashlanephonefinal", "com.nordpass.macos.NordPass", "com.apple.LocalAuthentication.UIAgent", "COM.LastPass.LastPass",
+    ])
+    func passwordManagersAreBlockedByVendor(bundleID: String) {
+        #expect(PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: nil))
+    }
+
+    @Test(arguments: ["com.lastpassword.app", "com.agilebitsy.notes", "org.lastpass.helper", "com.apple.LocalAuthentication", "com.apple.TerminalHelper"])
+    func identifiersThatOnlyLookLikeABlockedOnePass(bundleID: String) {
+        #expect(!PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: nil))
+    }
 
     @Test(arguments: [
         "cmd+l", "ctrl+l", "cmd+1", "cmd+9", "cmd+[", "cmd+]", "cmd+option+left", "cmd+option+right", "ctrl+tab", "command+L",

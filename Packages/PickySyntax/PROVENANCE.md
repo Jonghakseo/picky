@@ -10,9 +10,16 @@ Most grammars are SwiftPM dependencies pinned in `Package.swift`. These are copi
 | --- | --- | --- | --- |
 | `css` | [tree-sitter/tree-sitter-css](https://github.com/tree-sitter/tree-sitter-css) `src/` | `0.25.0` (`dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f`) | The manifest adds `src/scanner.c` only when it is evaluated from the package directory, which Xcode does not do. |
 | `python` | [tree-sitter/tree-sitter-python](https://github.com/tree-sitter/tree-sitter-python) `src/` | `0.25.0` (`293fdc02038ee2bf0e2e206711b69c90ac0d413f`) | Same manifest problem as CSS. |
-| `yaml` | [tree-sitter-grammars/tree-sitter-yaml](https://github.com/tree-sitter-grammars/tree-sitter-yaml) `src/`, including `schema.core.c` (included by the scanner, not compiled on its own) | `0.7.2` (`7708026449bed86239b1cd5bce6e3c34dbca6415`) | Same manifest problem as CSS. |
+| `yaml` | [tree-sitter-grammars/tree-sitter-yaml](https://github.com/tree-sitter-grammars/tree-sitter-yaml) `src/`, including `schema.core.c` (included by the scanner, not compiled on its own) | `0.7.2` plus two later scanner fixes (main `a1c4812a73ec5e089de8e441fdea3a921e8d5079`, no release tag; see Commit pins) | Same manifest problem as CSS. |
 | `sql` | [DerekStride/tree-sitter-sql](https://github.com/DerekStride/tree-sitter-sql), npm package `@derekstride/tree-sitter-sql@0.3.13` `src/` | `0.3.13` (tag `4cd7224bfcf1fee23227c4d626760341c9b26772`) | Release tags do not carry the generated parser; the npm package of the same version does. |
 | `vue` | [tree-sitter-grammars/tree-sitter-vue](https://github.com/tree-sitter-grammars/tree-sitter-vue) `src/` | `ce8011a414fdf8091f4e4071752efc376f4afb08` (no release tag) | No Swift package and no release tags. |
+
+## Commit pins
+
+Two grammars are pinned to an untagged commit for fixes that have no release yet. Return each to its next release tag:
+
+- tree-sitter-ruby `ad907a69da0c8a4f7a943a7fe012712208da6dee` (`Package.swift`, `revision:`): the scanner overflowed its state buffer when serializing heredocs, and truncated heredoc words over 255 characters. It is the only source change after 0.23.1.
+- tree-sitter-yaml `a1c4812a73ec5e089de8e441fdea3a921e8d5079` (vendored above): two scanner fixes after 0.7.2: a double-quoted string continued on unindented lines no longer parses as an error, and a `-Wswitch-outside-range` warning is gone. Only `src/parser.c` and `src/scanner.c` changed.
 
 ## Queries
 
@@ -27,11 +34,11 @@ Most grammars are SwiftPM dependencies pinned in `Package.swift`. These are copi
 | `html/highlights.scm`, `html/injections.scm` | [tree-sitter/tree-sitter-html](https://github.com/tree-sitter/tree-sitter-html) `queries/` | `0.23.2` (`5a5ca8551a179998360b4a4ca2c0f366a35acc03`) | MIT, Copyright (c) 2014 Max Brunsfeld |
 | `css/highlights.scm` | [tree-sitter/tree-sitter-css](https://github.com/tree-sitter/tree-sitter-css) `queries/highlights.scm` | `0.25.0` (`dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f`) | MIT, Copyright (c) 2018 Max Brunsfeld |
 | `scss/highlights.scm` | [tree-sitter-grammars/tree-sitter-scss](https://github.com/tree-sitter-grammars/tree-sitter-scss) `queries/highlights.scm` | `1.0.0` (`eb69c8f55ecc17235f43358c65ec644578554f92`) | MIT, Copyright (c) 2024 Amaan Qureshi |
-| `yaml/highlights.scm` | [tree-sitter-grammars/tree-sitter-yaml](https://github.com/tree-sitter-grammars/tree-sitter-yaml) `queries/highlights.scm` | `0.7.2` (`7708026449bed86239b1cd5bce6e3c34dbca6415`) | MIT, Copyright (c) 2024 tree-sitter-grammars contributors |
+| `yaml/highlights.scm` | [tree-sitter-grammars/tree-sitter-yaml](https://github.com/tree-sitter-grammars/tree-sitter-yaml) `queries/highlights.scm` | main `a1c4812a73ec5e089de8e441fdea3a921e8d5079` (unchanged since `0.7.2`) | MIT, Copyright (c) 2024 tree-sitter-grammars contributors |
 | `python/highlights.scm` | [tree-sitter/tree-sitter-python](https://github.com/tree-sitter/tree-sitter-python) `queries/highlights.scm` | `0.25.0` (`293fdc02038ee2bf0e2e206711b69c90ac0d413f`) | MIT, Copyright (c) 2016 Max Brunsfeld |
 | `go/highlights.scm` | [tree-sitter/tree-sitter-go](https://github.com/tree-sitter/tree-sitter-go) `queries/highlights.scm` | `0.25.0` (`1547678a9da59885853f5f5cc8a99cc203fa2e2c`) | MIT, Copyright (c) 2014 Max Brunsfeld |
-| `markdown/highlights.scm`, `markdown/injections.scm` | [tree-sitter-grammars/tree-sitter-markdown](https://github.com/tree-sitter-grammars/tree-sitter-markdown) `tree-sitter-markdown/queries/` | `0.5.3` (`f969cd3ae3f9fbd4e43205431d0ae286014c05b5`) | MIT, Copyright (c) 2021 Matthias Deiml |
-| `markdown-inline/highlights.scm` | same repository, `tree-sitter-markdown-inline/queries/highlights.scm` | `0.5.3` (`f969cd3ae3f9fbd4e43205431d0ae286014c05b5`) | MIT, Copyright (c) 2021 Matthias Deiml |
+| `markdown/highlights.scm`, `markdown/injections.scm` | [tree-sitter-grammars/tree-sitter-markdown](https://github.com/tree-sitter-grammars/tree-sitter-markdown) `tree-sitter-markdown/queries/` | `0.5.4` (`41ff24a6c775492c543b09228aeb98d1cd2b3a0f`) | MIT, Copyright (c) 2021 Matthias Deiml |
+| `markdown-inline/highlights.scm` | same repository, `tree-sitter-markdown-inline/queries/highlights.scm` | `0.5.4` (`41ff24a6c775492c543b09228aeb98d1cd2b3a0f`) | MIT, Copyright (c) 2021 Matthias Deiml |
 | `toml/highlights.scm` | [tree-sitter-grammars/tree-sitter-toml](https://github.com/tree-sitter-grammars/tree-sitter-toml) `queries/highlights.scm` | `0.7.0` (`64b56832c2cffe41758f28e05c756a3a98d16f41`) | MIT, Copyright (c) Ika |
 | `dockerfile/highlights.scm` | [camdencheek/tree-sitter-dockerfile](https://github.com/camdencheek/tree-sitter-dockerfile) `queries/highlights.scm` | `0.2.0` (`868e44ce378deb68aac902a9db68ff82d2299dd0`) | MIT, Copyright (c) 2021 Camden Cheek |
 | `hcl/highlights.scm` | [nvim-treesitter/nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter) `runtime/queries/hcl/highlights.scm` (the grammar repository ships no queries) | `d4a9b23a383266bdb0bfb42d565f31e83f27be5e` | Apache-2.0, nvim-treesitter contributors |
@@ -42,7 +49,7 @@ Most grammars are SwiftPM dependencies pinned in `Package.swift`. These are copi
 | `objc/highlights.scm` | [tree-sitter-grammars/tree-sitter-objc](https://github.com/tree-sitter-grammars/tree-sitter-objc) `queries/highlights.scm` | `3.0.2` (`18802acf31d0b5c1c1d50bdbc9eb0e1636cab9ed`) | MIT, Copyright (c) 2023 Amaan Qureshi |
 | `vue/highlights.scm`, `vue/html-tags-highlights.scm` | [tree-sitter-grammars/tree-sitter-vue](https://github.com/tree-sitter-grammars/tree-sitter-vue) `queries/vue/highlights.scm` and `queries/html_tags/highlights.scm` | `ce8011a414fdf8091f4e4071752efc376f4afb08` | MIT, Copyright (c) 2024 Amaan Qureshi |
 | `kotlin/highlights.scm` | [fwcd/tree-sitter-kotlin](https://github.com/fwcd/tree-sitter-kotlin) `queries/highlights.scm` (itself based on nvim-treesitter's Apache-2.0 query) | `0.3.8` (`e1a2d5ad1f61f5740677183cd4125bb071cd2f30`) | MIT, Copyright (c) 2019 fwcd |
-| `ruby/highlights.scm` | [tree-sitter/tree-sitter-ruby](https://github.com/tree-sitter/tree-sitter-ruby) `queries/highlights.scm` | `0.23.1` (`71bd32fb7607035768799732addba884a37a6210`) | MIT, Copyright (c) 2016 Rob Rix |
+| `ruby/highlights.scm` | [tree-sitter/tree-sitter-ruby](https://github.com/tree-sitter/tree-sitter-ruby) `queries/highlights.scm` | main `ad907a69da0c8a4f7a943a7fe012712208da6dee` (no release tag; unchanged since `0.23.1`) | MIT, Copyright (c) 2016 Rob Rix |
 
 Some upstream queries come from Neovim and carry an `; inherits:` header that the highlighter does not read. `PickySyntaxGrammar.highlightQueries` joins the inherited files explicitly (CSS before SCSS, C before Objective-C, HTML tags before Vue). Neovim-only predicates such as `#lua-match?` are ignored at run time, so a query that relies on them is either avoided or replaced by a Picky-owned file.
 

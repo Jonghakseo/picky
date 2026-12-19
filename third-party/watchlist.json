@@ -541,11 +541,19 @@
       "pins": [
         {
           "path": "Packages/PickySyntax/Package.swift",
-          "contains": "swift-tree-sitter\", revision: \"08ef81eb8620617b55b08868126707ad72bf754f\""
+          "contains": "swift-tree-sitter\", exact: \"0.10.0\""
         },
         {
           "path": "Packages/PickySyntax/PROVENANCE.md",
           "contains": "0.7.4-with-generated-files"
+        },
+        {
+          "path": "Packages/PickySyntax/Package.swift",
+          "contains": "tree-sitter-markdown\", exact: \"0.5.4\""
+        },
+        {
+          "path": "Packages/PickySyntax/Package.swift",
+          "contains": "tree-sitter-ruby\", revision: \"ad907a69da0c8a4f7a943a7fe012712208da6dee\""
         }
       ],
       "packages": [
@@ -577,7 +585,8 @@
       ],
       "watchFor": [
         "A grammar version bump must re-copy its vendored query in the same change (PROVENANCE.md).",
-        "Grammars gaining a Swift package or fixing the Xcode scanner problem, which would let us un-vendor css, python, or yaml."
+        "Grammars gaining a Swift package or fixing the Xcode scanner problem, which would let us un-vendor css, python, or yaml.",
+        "A tree-sitter-ruby release after 0.23.1: ruby is pinned to untagged commit ad907a69 for its heredoc serialization buffer overflow fix; return to `exact:` with that release tag."
       ],
       "security": {
         "level": "normal",
@@ -623,7 +632,7 @@
         },
         {
           "path": "Packages/PickySyntax/PROVENANCE.md",
-          "contains": "7708026449bed86239b1cd5bce6e3c34dbca6415"
+          "contains": "a1c4812a73ec5e089de8e441fdea3a921e8d5079"
         },
         {
           "path": "Packages/PickySyntax/PROVENANCE.md",
@@ -640,7 +649,7 @@
         "Packages/PickySyntax/Grammars/"
       ],
       "watchFor": [
-        "New releases of tree-sitter-css 0.25.0, tree-sitter-python 0.25.0, tree-sitter-grammars/tree-sitter-yaml 0.7.2, DerekStride/tree-sitter-sql 0.3.13, tree-sitter-grammars/tree-sitter-vue (untagged).",
+        "New releases of tree-sitter-css 0.25.0, tree-sitter-python 0.25.0, tree-sitter-grammars/tree-sitter-yaml 0.7.2 (vendored at untagged main a1c4812 for its unindented double-quoted string fix; return to the next release tag), DerekStride/tree-sitter-sql 0.3.13, tree-sitter-grammars/tree-sitter-vue (untagged).",
         "Any of them shipping a usable Swift package, which would replace the copy with a pinned dependency."
       ],
       "security": {

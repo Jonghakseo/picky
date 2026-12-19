@@ -12,6 +12,7 @@ import type {
   PickySessionProjectionMutation,
 } from "../../../src/protocol";
 import type {
+  RemoteAutoRetry,
   RemoteClientMessage,
   RemoteCommand,
   RemoteDictationResponse,
@@ -71,6 +72,8 @@ export interface DemoOptions {
 export interface DemoControl {
   /** The main agent reports this activity (a turn in progress), as the gateway's `main.activity` frame. */
   showMainActivity(activity: PickyMainActivity): void;
+  /** A Pickle waits to re-send a failed model request (`session.autoRetry`); no retry says the retry is over. */
+  showAutoRetry(roomId: string, retry?: RemoteAutoRetry): void;
   /** The session the demo Mac holds now, as a copy (what a phone saved earlier, for a cold start). */
   sessionCopy(roomId: string): PickyAgentSession | undefined;
   /** A reply the Mac journals while the phone has the room closed: no frame goes out, the next snapshot has it. */
@@ -178,6 +181,9 @@ export class DemoTransport implements Transport {
     showMainActivity: (activity) => {
       this.main = { ...this.main, busy: true, activity };
       this.emit({ type: "main.activity", activity, busy: true });
+    },
+    showAutoRetry: (roomId, retry) => {
+      this.emit({ type: "session.autoRetry", sessionId: roomId, ...(retry ? { retry } : {}) });
     },
     answerPairing: (state) => {
       this.pairingAnswer = state === "approved" ? { state, device: { id: "demo-device", name: "iPhone" } } : { state };

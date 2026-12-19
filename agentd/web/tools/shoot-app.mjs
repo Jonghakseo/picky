@@ -155,6 +155,15 @@ const SHOTS = [
   { name: "preview-unsupported", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/build/Picky.zip&demo=1" },
   // Conversation rooms (src/room). The demo fixtures cover one state per room.
   { name: "room-running", url: "/room/s-archive?demo=1", steps: [{ wait: 300 }] },
+  // Pi waits to re-send a failed request: counting down to it, and after the request went out (no time left).
+  ...[
+    ["room-retrying-countdown", { attempt: 2, maxAttempts: 5, errorCode: "429", errorMessage: "Rate limit reached. Try again later.", retryInMs: 12_400 }],
+    ["room-retrying-sent", { attempt: 2, maxAttempts: 5, errorCode: "429", errorMessage: "Rate limit reached. Try again later." }],
+  ].map(([name, retry]) => ({
+    name,
+    url: "/room/s-archive?demo=1",
+    steps: [{ wait: 300 }, { eval: `globalThis.__pickyDemo.control.showAutoRetry("s-archive", ${JSON.stringify(retry)})` }, { wait: 300 }, { scrollToBottom: ".room-scroll" }, { wait: 200 }],
+  })),
   { name: "room-question", url: "/room/s-webhook?demo=1", steps: [{ wait: 300 }] },
   { name: "room-completed", url: "/room/s-release?demo=1", steps: [{ wait: 300 }] },
   { name: "room-failed", url: "/room/s-queue-migration?demo=1", steps: [{ wait: 300 }] },

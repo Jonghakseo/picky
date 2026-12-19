@@ -216,6 +216,15 @@ describe("retry state of an open Pickle room", () => {
     expect(store.runtime("s1").value.autoRetry).toBeUndefined();
   });
 
+  it("counts the time left from when it arrives, so the phone's own clock does not matter", () => {
+    const { store, handlers } = connectedStore();
+    vi.spyOn(Date, "now").mockReturnValue(5_000);
+    handlers().message({ type: "session.autoRetry", sessionId: "s1", retry: { ...retry, retryInMs: 12_000 } });
+    vi.mocked(Date.now).mockRestore();
+
+    expect(store.runtime("s1").value.autoRetry).toEqual({ ...retry, retryAt: 17_000 });
+  });
+
   it("is dropped on reconnect, because an end announced while the socket was down is never heard", () => {
     const { store, handlers } = connectedStore();
     handlers().message({ type: "session.autoRetry", sessionId: "s1", retry });

@@ -239,6 +239,8 @@ struct PickyConversationComposerView: View {
             synchronizeAutocompleteInput(text: draft)
             runtimeControls.loadOptions(commands: commands, sessionID: session.id)
             focusOnOpenIfRequested()
+            // A Pickle stopped from the HUD or the card menu opens with its held messages listed.
+            scheduled.reconcile(with: scheduledPresentation)
         }
         .onReceive(composerDictationTranscripts) { transcript in
             appendDictatedTranscript(transcript)
@@ -293,6 +295,7 @@ struct PickyConversationComposerView: View {
             sendError = nil
             sendRecovery = nil
             scheduled.reset()
+            scheduled.reconcile(with: scheduledPresentation)
             attachments = commands.persistedComposerAttachmentPaths(for: session.id)
                 .map { PickyComposerAttachment(path: $0) }
             measuredEditorContentHeight = PickyComposerEditorHeightPolicy.minimumHeight

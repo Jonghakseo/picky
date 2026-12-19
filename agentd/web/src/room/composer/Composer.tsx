@@ -31,7 +31,7 @@ import {
   composerBorderState,
   defaultSubmitKind,
   draftAppendingTranscript,
-  draftRestoringQueuedInputs,
+  draftAfterStop,
   effectiveBashMode,
   placeholderKey,
   returnKeyAction,
@@ -418,15 +418,12 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     setStopSheet(choice);
   }
 
-  /** The HUD puts queued input back in the composer before it aborts, so nothing is lost. */
+  /** Like the HUD's stop: queued words come back to the composer, and input with screen images is held by the stop itself. */
   async function abort(scope: AbortScope): Promise<void> {
     setStopSheet(null);
     const queued = [...(session?.queuedSteers ?? []), ...(session?.queuedFollowUps ?? [])];
-    const restored = draftRestoringQueuedInputs(draft, queued);
-    if (restored !== null) {
-      onDraft(restored);
-      await send({ type: "session.queue.clear", sessionId, kind: "all" });
-    }
+    const restored = draftAfterStop(draft, queued);
+    if (restored !== null) onDraft(restored);
     await send({ type: "session.abort", sessionId, scope });
   }
 

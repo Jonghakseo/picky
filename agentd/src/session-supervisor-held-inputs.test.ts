@@ -216,6 +216,47 @@ describe("a stop with queued screen images", () => {
     expect(userBubbles(supervisor, sessionId)).toEqual([]);
   });
 
+  // A double click, or the Mac and the phone at once: the second send must find the input gone, not send its images again.
+  it("sends a held input once when two sends arrive together, and keeps an edit made meanwhile", async () => {
+    const { supervisor, handle, sessionId, shotsDir } = await world();
+    await supervisor.steer(sessionId, "send me once", await screenContext(shotsDir, "once", 1));
+    await supervisor.steer(sessionId, "edit me meanwhile", await screenContext(shotsDir, "meanwhile", 1));
+    await vi.waitFor(() => expect(supervisor.get(sessionId)?.queuedSteers).toHaveLength(2));
+    await supervisor.abort(sessionId);
+    const [first, second] = supervisor.get(sessionId)!.heldInputs!;
+
+    const results = await Promise.allSettled([
+      supervisor.sendQueuedFollowUpNow(sessionId, first!.id),
+      supervisor.sendQueuedFollowUpNow(sessionId, first!.id),
+      supervisor.editQueuedFollowUp(sessionId, second!.id, "edited meanwhile"),
+    ]);
+
+    expect(results.map((result) => result.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
+    expect((results[1] as PromiseRejectedResult).reason).toMatchObject({ code: "queueItemNotFound" });
+    expect(handle.modelInputs).toHaveLength(1);
+    expect(modelImageBlocks(handle)).toBe(1);
+    expect(supervisor.get(sessionId)?.heldInputs?.map((entry) => entry.text)).toEqual(["edited meanwhile"]);
+  });
+
+  // The model takes a queued steer at a tool boundary, so the queue it reads from must be empty before the stop awaits
+  // anything (saving the held list); a steer taken in that gap would be delivered and held both.
+  it("empties the runtime queue before it saves the held list", async () => {
+    const { supervisor, handle, sessionId, shotsDir } = await world();
+    await supervisor.steer(sessionId, "taken in the gap?", await screenContext(shotsDir, "gap", 1));
+    await vi.waitFor(() => expect(supervisor.get(sessionId)?.queuedSteers).toHaveLength(1));
+    const heldWhenCleared: number[] = [];
+    const clearQueue = handle.clearQueue.bind(handle);
+    handle.clearQueue = () => {
+      heldWhenCleared.push(supervisor.get(sessionId)?.heldInputs?.length ?? 0);
+      return clearQueue();
+    };
+
+    await supervisor.abort(sessionId);
+
+    expect(heldWhenCleared[0]).toBe(0);
+    expect(supervisor.get(sessionId)?.heldInputs?.map((entry) => entry.text)).toEqual(["taken in the gap?"]);
+  });
+
   it("edits the words of a held input and keeps its images", async () => {
     const { supervisor, handle, sessionId, shotsDir } = await world();
     await supervisor.followUp(sessionId, "look here", await screenContext(shotsDir, "edit", 1));

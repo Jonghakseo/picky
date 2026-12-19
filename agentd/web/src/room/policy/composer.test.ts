@@ -6,6 +6,7 @@ import {
   bashMode,
   canStop,
   defaultSubmitKind,
+  draftAfterStop,
   draftAppendingTranscript,
   draftRestoringQueuedInputs,
   effectiveBashMode,
@@ -93,6 +94,14 @@ describe("queued input restore", () => {
     expect(draftRestoringQueuedInputs("", items)).toBe("첫째\n\n둘째");
     expect(draftRestoringQueuedInputs("쓰던 글", items)).toBe("쓰던 글\n\n첫째\n\n둘째");
     expect(draftRestoringQueuedInputs("쓰던 글", [])).toBeNull();
+  });
+
+  // The Pickle's stop holds a queue with screen images for the user to send or delete; its words must not come back here too.
+  it("brings queued words back on a stop only when no queued input carries screen images", () => {
+    const plain = [queued({ id: "q1", text: "첫째" }), queued({ id: "q2", text: "둘째" })];
+    expect(draftAfterStop("쓰던 글", plain)).toBe("쓰던 글\n\n첫째\n\n둘째");
+    expect(draftAfterStop("쓰던 글", [...plain, queued({ id: "q3", text: "이 화면 봐 줘", attachedImagesCount: 1 })])).toBeNull();
+    expect(draftAfterStop("쓰던 글", [])).toBeNull();
   });
 });
 

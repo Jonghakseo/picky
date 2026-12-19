@@ -120,7 +120,8 @@ final class PickyComposerScheduledModel: ObservableObject {
     /// When the last row goes, the bar goes with it and the panel closes, so the
     /// next scheduled message brings the bar back collapsed.
     func reconcile(with presentation: PickyScheduledMessagesPresentation) {
-        // A stop that set inputs aside opens the list once, so the user sees what waits for them.
+        // Held messages open the list when this Pickle's composer first sees them (opening the Pickle, or right after a stop
+        // in it) and when a stop adds more; other changes to the list leave it as the user left it.
         if presentation.heldCount > (lastHeldCount ?? 0) { isPanelExpanded = true }
         lastHeldCount = presentation.heldCount
         if !presentation.isVisible {

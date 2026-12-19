@@ -219,6 +219,17 @@ export function draftRestoringQueuedInputs(draft: string, items: PickyQueueItem[
 }
 
 /**
+ * Draft a stop leaves, as the HUD's `abortRestoringQueuedInputs` does: the queued words come back to the composer, unless any
+ * queued input carries screen images. Then the Pickle's stop holds the whole queue, in order and with its images, for the
+ * user to send, edit, or delete (`HeldInputCoordinator`), and putting the words here as well would send them twice.
+ * `null` leaves the draft untouched. The stop discards the queue itself, so no separate clear goes first.
+ */
+export function draftAfterStop(draft: string, items: PickyQueueItem[]): string | null {
+  if (items.some((item) => (item.attachedImagesCount ?? 0) > 0)) return null;
+  return draftRestoringQueuedInputs(draft, items);
+}
+
+/**
  * Transcript appended to the end of the draft, separated by one space unless
  * the draft is empty or already ends in whitespace. Never sends by itself.
  */

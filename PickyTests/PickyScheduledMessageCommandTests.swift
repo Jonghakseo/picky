@@ -381,6 +381,11 @@ struct PickyScheduledMessageCommandTests {
         model.togglePanel()
         model.reconcile(with: held)
         #expect(!model.isPanelExpanded)
+
+        // Opening a Pickle whose held messages were made while its composer was not on screen (a stop from the card menu).
+        model.reset()
+        model.reconcile(with: held)
+        #expect(model.isPanelExpanded)
     }
 
     @Test func submittingWhileEditingSavesTheScheduledMessageInsteadOfSending() {

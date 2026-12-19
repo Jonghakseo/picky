@@ -22,7 +22,7 @@ import { askMe, type MeAnswer } from "./app/me-answer";
 import { openOfflineCache } from "./app/offline-cache";
 import { lockedUntilMs } from "./app/pairing";
 import { OfflineCopy } from "./app/offline-copy";
-import { currentPlatform } from "./app/platform";
+import { currentPlatform, viewportContent } from "./app/platform";
 import { rememberedRemoteLock, watchRemoteLock } from "./app/remote-lock";
 import { dismissSplashWhen, showSplashStatus } from "./app/splash";
 import { AppStore } from "./app/store";
@@ -62,6 +62,10 @@ document.documentElement.lang = locale;
 showSplashStatus();
 
 let platform = currentPlatform();
+
+// Before the first tap: iOS must not zoom into the composer when it takes focus (platform.ts `viewportContent`).
+const viewportMeta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+if (viewportMeta) viewportMeta.content = viewportContent(viewportMeta.content, platform.ios);
 
 async function boot(): Promise<void> {
   if (__PICKY_DEMO__ && demo) {

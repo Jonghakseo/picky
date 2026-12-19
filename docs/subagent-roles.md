@@ -6,7 +6,7 @@ This records what was decided on 2026-11-15 and how it is built.
 ## Decisions
 
 - **The engine was already Picky's.** Pickles load the subagent provider from Picky's capsule
-  (`agentd/vendor/async-task-providers/packages/subagent`, 0.7.1), never a copy the user installed. What was still
+  (`agentd/vendor/async-task-providers/packages/subagent`, 0.7.2), never a copy the user installed. What was still
   outside Picky was the role definitions, which the provider read from `~/.pi/agent/agents/*.md`, and the skills.
 - **Pickles only.** The main agent delegates with Tasks and has no subagent tool.
 - **On by default, can be turned off.** There is no install or remove. Off means a Pickle gets no `subagent` tool, no

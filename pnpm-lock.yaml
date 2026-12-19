@@ -8,9 +8,9 @@ patchedDependencies:
   '@earendil-works/pi-coding-agent@1.10.0':
     hash: 3839bb7b5f5346affffb5930a5f622bb0d8cf8bc00d7118108177bdfb6f99bda
     path: patches/pi-coding-agent@1.10.0.patch
-  chrome-devtools-mcp@1.16.0:
-    hash: b8dbf360d621b5fe737fc9ed7e6072878ba0f2ab2c881e9a6c9f3ee17c833ca4
-    path: patches/chrome-devtools-mcp@1.16.0.patch
+  chrome-devtools-mcp@1.17.0:
+    hash: 47bc8f24a02a713aa3dd60d5711d24c46c98c1b093ece5ab1ae13a291e1ef77d
+    path: patches/chrome-devtools-mcp@1.17.0.patch
 
 importers:
 
@@ -35,8 +35,8 @@ importers:
         specifier: 1.10.0
         version: 1.10.0
       chrome-devtools-mcp:
-        specifier: 1.16.0
-        version: 1.16.0(patch_hash=b8dbf360d621b5fe737fc9ed7e6072878ba0f2ab2c881e9a6c9f3ee17c833ca4)
+        specifier: 1.17.0
+        version: 1.17.0(patch_hash=47bc8f24a02a713aa3dd60d5711d24c46c98c1b093ece5ab1ae13a291e1ef77d)
       commander:
         specifier: ^14.0.3
         version: 14.0.3
@@ -64,7 +64,7 @@ importers:
         version: 1.87.0
       '@preact/signals':
         specifier: 2.12.0
-        version: 2.12.0(preact@10.29.8)
+        version: 2.12.0(preact@11.3.0)
       '@types/node':
         specifier: ^24.0.0
         version: 24.13.3
@@ -80,12 +80,12 @@ importers:
       fake-indexeddb:
         specifier: 6.2.9
         version: 6.2.9
-      grok-mermaid:
-        specifier: 0.2.3
-        version: 0.2.3
       jsqr:
         specifier: 1.4.0
         version: 1.4.0
+      lovely-mermaid:
+        specifier: 0.3.3
+        version: 0.3.3
       marked:
         specifier: 18.4.2
         version: 18.4.2
@@ -96,8 +96,8 @@ importers:
         specifier: 7.0.2003
         version: 7.0.2003
       preact:
-        specifier: 10.29.8
-        version: 10.29.8
+        specifier: 11.3.0
+        version: 11.3.0
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -966,8 +966,8 @@ packages:
     resolution: {integrity: sha512-2uNTXIuTTxk7ciZgAU1BQcgnchcG0xXnrs6jzkQfj9SsRa9M2s5zE8WT96hS6KmG4MzWHSrvH43DF1m4XRkrFg==}
     engines: {node: '>=22'}
 
-  chrome-devtools-mcp@1.16.0:
-    resolution: {integrity: sha512-0t1cGc7vJ/msIvAqCklLOA7APphfSSkwdzQiO7wYbLXoJD1aswPfiBpR3K271i/5/6Den7seXCnkeXGVO0G1aw==}
+  chrome-devtools-mcp@1.17.0:
+    resolution: {integrity: sha512-ak40ip3Q5hp9U45Dta4nKM1rmG1PhKO66JoQvR1jCdfqK8m/HWPxEhXC9LZT4VVenAUkNjkfnYCjrisX53rHPg==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=23}
     hasBin: true
     peerDependencies:
@@ -1223,10 +1223,6 @@ packages:
 
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
-
-  grok-mermaid@0.2.3:
-    resolution: {integrity: sha512-/4KopAbsjvuRP9MdPtlDjOHUmUVEohOX73JNcsWpzAtFxh+bq5+Dhb6gzvRieLDwIPQIR3/vy8V1NNTuz4Zsmg==}
-    engines: {node: '>=18'}
 
   has-symbols@1.1.0:
     resolution: {integrity: sha512-1cDNdwJ2Jaohmb3sg4OmKaMBwuC48sYni5HUw2DvsC8LjGTLK9h+eb1X6RyuOHe4hT0ULCW68iomhjUoKUqlPQ==}
@@ -1580,10 +1576,10 @@ packages:
     resolution: {integrity: sha512-LJlKCCAUFKOuZxipUdYw1NzIITEsPcgyOG9LkvRJvuKj/bRzbuRY0ARXvL0pWGpsZvn8jku+LMep2eU0seHp8g==}
     engines: {node: ^10 || ^12 || >=14}
 
-  preact@10.29.8:
-    resolution: {integrity: sha512-ej2aVZ+vZ8WO7tvlQWRM9N63A0KzF9q4mWJfDUHgYaIofWY9hu74QdnQrjoPMmZi2/nZ5gN0bJCQF49xQqx09Q==}
+  preact@11.3.0:
+    resolution: {integrity: sha512-wVrk8JgYg6prRFvdGssPI+ZDFNKc5sAlihtovQ/9ZiLYgqctQMGCzlXuPUeYuAO7WwjTPLhvsrD+xMrHZqdKfg==}
     peerDependencies:
-      preact-render-to-string: '>=5'
+      preact-render-to-string: '>=6.7.0'
     peerDependenciesMeta:
       preact-render-to-string:
         optional: true
@@ -2477,10 +2473,10 @@ snapshots:
 
   '@preact/signals-core@1.15.0': {}
 
-  '@preact/signals@2.12.0(preact@10.29.8)':
+  '@preact/signals@2.12.0(preact@11.3.0)':
     dependencies:
       '@preact/signals-core': 1.15.0
-      preact: 10.29.8
+      preact: 11.3.0
 
   '@protobufjs/aspromise@1.1.2': {}
 
@@ -2729,7 +2725,7 @@ snapshots:
 
   chalk@6.0.0: {}
 
-  chrome-devtools-mcp@1.16.0(patch_hash=b8dbf360d621b5fe737fc9ed7e6072878ba0f2ab2c881e9a6c9f3ee17c833ca4): {}
+  chrome-devtools-mcp@1.17.0(patch_hash=47bc8f24a02a713aa3dd60d5711d24c46c98c1b093ece5ab1ae13a291e1ef77d): {}
 
   cliui@8.0.1:
     dependencies:
@@ -2985,8 +2981,6 @@ snapshots:
   gopd@1.2.0: {}
 
   graceful-fs@4.2.11: {}
-
-  grok-mermaid@0.2.3: {}
 
   has-symbols@1.1.0: {}
 
@@ -3289,7 +3283,7 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.2
 
-  preact@10.29.8: {}
+  preact@11.3.0: {}
 
   proper-lockfile@4.1.2:
     dependencies:

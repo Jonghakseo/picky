@@ -17,8 +17,10 @@ sessions the way vcc-ko would, whether or not the user installed the plugin. Two
 
 `core/` and `extract/` plus `types.ts` and `sections.ts` are the package's `src/` files that
 `compileRankedWithState` (`core/summarize.ts`) needs, and `core/token-estimate.ts` that the hook's cut uses, byte for
-byte except one change: relative imports end in `.js`
-instead of `.ts`, because agentd compiles with `tsc` under NodeNext. Upstream formatting (tabs) is kept so the files
+byte except two changes. Relative imports end in `.js`
+instead of `.ts`, because agentd compiles with `tsc` under NodeNext. `core/content.ts` leaves out `isContentBearing`
+and `extractToolCallText`, which vcc-ko ported from [k0valik/pi-blackhole](https://github.com/k0valik/pi-blackhole)
+for recall search and drill-down; nothing copied here calls them, so no pi-blackhole code is in this folder. Upstream formatting (tabs) is kept so the files
 diff cleanly against a newer package. `.oxlintrc.json` turns off the complexity, function-length, and explicit-`any` rules for these two
 folders only, for the same reason.
 
@@ -45,6 +47,8 @@ hook's "too few live messages" refusal, and calls the summarizer with the hook's
 1. `npm pack @ryan_nookpi/pi-extension-vcc-ko@<version>` and unpack it.
 2. Copy the same files over this folder, then rewrite imports:
    `find core extract types.ts sections.ts -name '*.ts' -exec sed -i '' -E 's#(from "\.[^"]*)\.ts"#\1.js"#g' {} +`
+   Delete `isContentBearing` and `extractToolCallText` from `core/content.ts` again (and its `PATH_KEYS` import),
+   unless something copied now calls them.
 3. If `summarize.ts` gained imports, copy those files too. If the hook changed its cut rule (`buildOwnCut`,
    `applyTailBudget`, smart keep) or brief budget (`RANKED_BRIEF_*`), mirror it in `main-compaction.ts` and
    `archive-summary.ts`.

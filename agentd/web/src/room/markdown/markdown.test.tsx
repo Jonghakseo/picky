@@ -4,7 +4,8 @@ import type { ComponentChildren, VNode } from "preact";
 import { writeClipboard } from "../copy";
 import { CodeBlock, CodeBlockView } from "./CodeBlock";
 import { Markdown, isMermaidFence } from "./Markdown";
-import { MermaidBlock, MermaidDiagram, MermaidFallback } from "./MermaidBlock";
+import { MermaidBlock, MermaidFallback } from "./MermaidBlock";
+import { MermaidDiagram } from "./mermaid-diagram";
 import { layoutMermaid } from "./mermaid-layout";
 
 /** Flattens a rendered tree into the VNodes and the strings it contains. */
@@ -109,10 +110,10 @@ describe("code blocks", () => {
   });
 
   it("shows a diagram it cannot draw as a framed code block with the same copy button", () => {
-    const fallback = MermaidFallback({ source: "pie\n  \"a\": 1" });
+    const fallback = MermaidFallback({ source: "gantt\n  title Plan" });
     expect(fallback.type).toBe(CodeBlock);
     const props = fallback.props as { text: string; lang?: string };
-    expect(props.text).toBe("pie\n  \"a\": 1");
+    expect(props.text).toBe("gantt\n  title Plan");
     const view = CodeBlockView({ ...props, copied: false, onCopy: () => {} });
     expect((view.props as { class?: string }).class).toBe("md-code");
     expect(findElement(view, (vnode) => vnode.type === "pre")).toBeDefined();
@@ -155,8 +156,33 @@ describe("mermaid fences", () => {
   });
 
   it("leaves undrawable sources to the code block", () => {
-    expect(layoutMermaid('pie title Share\n  "A" : 1')).toBeNull();
+    expect(layoutMermaid("gantt\n  title Plan\n  section A\n  Task : a1, 2026-01-01, 3d")).toBeNull();
     expect(layoutMermaid("  \n")).toBeNull();
+  });
+
+  /** The labels a layout draws as text, in reading order. */
+  function labels(source: string): string[] {
+    return layoutMermaid(source)!
+      .rows.flat()
+      .filter((span) => span.role === "text" || span.role === "edgeLabel")
+      .map((span) => span.cells.map((cell) => cell.text).join("").trim())
+      .filter((text) => text.length > 0);
+  }
+
+  it.each([
+    ["pie", 'pie title Pets\n  "Dogs" : 386\n  "Cats" : 85', ["Dogs", "Cats"]],
+    ["mindmap", "mindmap\n  root((Picky))\n    Mac\n      HUD\n    Phone", ["Picky", "HUD", "Phone"]],
+    ["timeline", "timeline\n  title Release\n  2026-11 : beta\n  2026-12 : 1.0", ["beta", "1.0"]],
+    ["gitgraph", "gitGraph\n  commit\n  branch feat\n  checkout feat\n  commit\n  checkout main\n  merge feat", ["(feat)"]],
+  ])("draws a %s diagram", (kind, source, expected) => {
+    expect(layoutMermaid(source)?.kind).toBe(kind);
+    const drawn = labels(source).join(" ");
+    for (const label of expected) expect(drawn).toContain(label);
+  });
+
+  it("keeps a kebab-case id as one node and the label of every parallel edge", () => {
+    expect(labels("flowchart LR\n  step-1-->step-2")).toEqual(["step-1", "step-2"]);
+    expect(labels("flowchart LR\n  A -->|one| B\n  A -->|two| B").join(" ")).toContain("one / two");
   });
 
   it("draws labels as text and box rules as strokes, never as markup", () => {
@@ -170,5 +196,21 @@ describe("mermaid fences", () => {
     expect(text).toContain("내 결제 내역");
     // Frames are strokes, so no box-drawing glyph reaches a <text> node.
     expect(text).not.toMatch(/[─│┌┐└┘]/);
+  });
+
+  it("strokes double lines and fills pie bars instead of drawing their glyphs", () => {
+    const sources = [
+      "flowchart TD\n  A{Ok?} -->|yes| B\n  A -->|no| C",
+      "sequenceDiagram\n  A->>+B: hi\n  B-->>-A: ok",
+      'pie title 화면별 키\n  "Dogs" : 386\n  "Cats" : 85',
+    ];
+    for (const source of sources) {
+      const out = { types: [] as unknown[], text: [] as string[] };
+      walk(MermaidDiagram({ layout: layoutMermaid(source)!, label: "Diagram" }), out);
+      // Box drawing (U+2500-257F) and block elements (U+2580-259F) are all painted as shapes.
+      expect(out.text.join("|")).not.toMatch(/[\u2500-\u259F]/);
+      // A title is one run of text, so Hangul is not spread one syllable per two cells.
+      if (source.startsWith("pie")) expect(out.text).toContain("화면별 키");
+    }
   });
 });

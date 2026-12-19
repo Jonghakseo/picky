@@ -184,6 +184,16 @@ struct PickyDeviceControlAppWindowsTests {
         #expect(generic.contains("ref") && generic.contains("snapshot"))
     }
 
+    /// Cua 0.77.0's refusal of a background popup it could not choose without opening the menu (trycua/cua#9263), as the
+    /// engine sent it on 2026-12-19: its own advice names bring_to_front, which Picky does not have.
+    @Test func aPopupThatWouldRaiseItsWindowAsksForTheUserInsteadOfEngineSteps() {
+        let hint = "Nothing changed: this popup's menu would raise its window over the user's. Use set_value (it never opens the menu); if refused too, bring_to_front then set_value, only if the user allows the window to come forward; else report blocked."
+        let detail = PickyDeviceControlEngineWording.detail(hint, code: "background_unavailable", appName: "Fixture")
+        #expect(detail == "Nothing was sent: choosing this item needs its menu open, and while Fixture is behind the user's window, opening the menu brings Fixture's window above theirs. Ask the user to bring Fixture to the front or to choose the item themselves, then take a new snapshot.")
+        #expect(!detail.contains("bring_to_front") && Self.engineTerms.allSatisfy { !detail.contains($0) })
+        #expect(PickyDeviceControlGrading.next(forEngineCode: "background_unavailable") == .needsTakeover)
+    }
+
     private static func temporaryFile(_ name: String) throws -> String {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("picky-choose-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

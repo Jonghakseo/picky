@@ -7,7 +7,7 @@
  * `../policy/composer.ts` and `../policy/stop.ts`; this file only assembles
  * controls and sends commands.
  */
-import type { JSX } from "preact";
+import type { JSX, TargetedClipboardEvent, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PickyAgentSession, ThinkingLevel } from "../../../../src/protocol";
@@ -230,10 +230,10 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     }
   }
 
-  const trackCaret = (event: JSX.TargetedEvent<HTMLTextAreaElement>): void => setCaret(event.currentTarget.selectionStart);
+  const trackCaret = (event: TargetedEvent<HTMLTextAreaElement>): void => setCaret(event.currentTarget.selectionStart);
 
   /** Arrow keys move through the slash list, Return or Tab take the row, Esc closes it, as in the HUD. */
-  function handleSlashKey(event: JSX.TargetedKeyboardEvent<HTMLTextAreaElement>, composingNow: boolean): boolean {
+  function handleSlashKey(event: TargetedKeyboardEvent<HTMLTextAreaElement>, composingNow: boolean): boolean {
     const count = rows.length;
     const action = slashKeyAction({
       key: event.key,
@@ -370,7 +370,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     setAttachMenuOpen(false);
   }
 
-  const onPicked = (event: JSX.TargetedEvent<HTMLInputElement>): void => {
+  const onPicked = (event: TargetedEvent<HTMLInputElement>): void => {
     void attach(Array.from(event.currentTarget.files ?? []).map((file) => ({ file, name: file.name })));
     event.currentTarget.value = "";
   };
@@ -394,7 +394,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
   }
 
   /** A pasted screenshot becomes a chip through the same upload as the paperclip. Other pastes are left to the browser. */
-  function onPaste(event: JSX.TargetedClipboardEvent<HTMLTextAreaElement>): void {
+  function onPaste(event: TargetedClipboardEvent<HTMLTextAreaElement>): void {
     const images = pastedImageFiles(event.clipboardData?.items);
     if (images.length === 0) return;
     event.preventDefault();
@@ -464,7 +464,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
             aria-autocomplete="list"
             aria-controls={rows.length > 0 ? slashListId : undefined}
             aria-activedescendant={rows.length > 0 && hardwareKeyboard ? slashOptionId(slashListId, selectedSlash) : undefined}
-            onInput={(event: JSX.TargetedEvent<HTMLTextAreaElement>) => {
+            onInput={(event: TargetedEvent<HTMLTextAreaElement>) => {
               setCaret(event.currentTarget.selectionStart);
               onDraft(event.currentTarget.value);
             }}
@@ -476,7 +476,7 @@ function ComposerBody(props: ComposerProps): JSX.Element {
             onBlur={() => setFocused(false)}
             onCompositionStart={() => setComposing(true)}
             onCompositionEnd={() => setComposing(false)}
-            onKeyDown={(event: JSX.TargetedKeyboardEvent<HTMLTextAreaElement>) => {
+            onKeyDown={(event: TargetedKeyboardEvent<HTMLTextAreaElement>) => {
               // Korean IME: Return while composing commits the syllable. Safari
               // reports that keydown with keyCode 229 after compositionend.
               const imeComposing = composing || event.isComposing || event.keyCode === 229;

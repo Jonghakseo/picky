@@ -28,6 +28,20 @@ struct PickyDeviceControlPolicyTests {
         #expect(!PickyDeviceControlSafetyPolicy.isBlocked(bundleID: "com.google.Chrome", pickyBundleID: nil))
     }
 
+    /// A password manager's helper, beta, or next major version has its own bundle id under the vendor's prefix.
+    @Test(arguments: [
+        "com.lastpass.helper", "com.agilebits.onepassword8", "com.1password.1password-beta", "com.bitwarden.desktop",
+        "com.dashlane.dashlanephonefinal", "com.nordpass.macos.NordPass", "com.apple.LocalAuthentication.UIAgent", "COM.LastPass.LastPass",
+    ])
+    func passwordManagersAreBlockedByVendor(bundleID: String) {
+        #expect(PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: nil))
+    }
+
+    @Test(arguments: ["com.lastpassword.app", "com.agilebitsy.notes", "org.lastpass.helper", "com.apple.LocalAuthentication", "com.apple.TerminalHelper"])
+    func identifiersThatOnlyLookLikeABlockedOnePass(bundleID: String) {
+        #expect(!PickyDeviceControlSafetyPolicy.isBlocked(bundleID: bundleID, pickyBundleID: nil))
+    }
+
     @Test(arguments: [
         "cmd+l", "ctrl+l", "cmd+1", "cmd+9", "cmd+[", "cmd+]", "cmd+option+left", "cmd+option+right", "ctrl+tab", "command+L",
         // The arrow spellings the dispatcher turns into left and right.
@@ -573,15 +587,16 @@ struct PickyDeviceControlPolicyTests {
         #expect(rect == CGRect(x: 40, y: 780, width: 80, height: 20))
     }
 
-    /// Real `tree_markdown` of the PoC fixture's native window (cua-driver 0.38.0, plan 2.6): the counter
-    /// is static text without a row number, so only the tree text shows that a click changed it.
+    /// Real `tree_markdown` of the PoC fixture's native window (cua-driver 0.38.0, plan 2.6; the Name field as 0.77.0
+    /// writes it, its hint apart from the value): the counter is static text without a row number, so only the tree
+    /// text shows that a click changed it.
     @Test func unnumberedStaticTextIsReadableAndCountsAsAChange() {
         func tree(_ count: Int) -> String {
             """
             - [0] AXWindow "AXPOC Native" [actions=[raise]]
               - AXStaticText = "count=\(count)"
               - [1] AXButton "Increment" [id=inc actions=[press]]
-              - [2] AXTextField = "Name" [id=name actions=[confirm]]
+              - [2] AXTextField [id=name placeholder="Name" actions=[confirm]]
             """
         }
         let rows = PickyCuaEngineParsing.textRows(fromTreeMarkdown: tree(1))
@@ -595,6 +610,30 @@ struct PickyDeviceControlPolicyTests {
         let button = PickyDeviceControlElement(row: 1, role: .button, name: "Increment", actions: ["AXPress"])
         #expect(PickyDeviceControlGrading.diff(before: [button], after: [button], truncated: false, contentBefore: before, contentAfter: after) == .changed)
         #expect(PickyDeviceControlGrading.diff(before: [button], after: [button], truncated: false, contentBefore: before, contentAfter: renumbered) == .unchanged)
+    }
+
+    /// Cua 0.77.0 reports an empty field's hint as `placeholder`, apart from its `value` (trycua/cua#8996), and its
+    /// AXIdentifier as `automation_id` (trycua/cua#9021). Row 2 is the PoC fixture's Name field as 0.77.0 sent it.
+    @Test func anEmptyFieldIsNamedByItsHintAndFoundByItsAutomationID() throws {
+        let tree = """
+        - [0] AXWindow "AXPOC Native" [actions=[raise]]
+          - [1] AXButton "Increment" [id=inc actions=[press]]
+          - [2] AXTextField [id=name placeholder="Name" actions=[confirm]]
+        """
+        let result = PickyCuaToolResult(isError: false, text: "", structured: [
+            "snapshot_id": .string("s00000002"), "tree_markdown": .string(tree),
+            "elements": .array([
+                .object(["element_index": .number(0), "role": .string("AXWindow"), "label": .string("AXPOC Native")]),
+                .object(["element_index": .number(1), "role": .string("AXButton"), "label": .string("Increment"), "automation_id": .string("inc"), "actions": .array([.string("AXPress")])]),
+                .object(["element_index": .number(2), "role": .string("AXTextField"), "label": .string("Name"), "placeholder": .string("Name"), "automation_id": .string("name"), "actions": .array([.string("AXConfirm")])]),
+            ]),
+        ])
+        let state = try #require(PickyCuaEngineParsing.windowState(from: result))
+        let field = try #require(state.elements.first { $0.row == 2 })
+        #expect(field.matchName == "Name" && field.value == nil, "the hint names the field and is not its value")
+        #expect(PickyDeviceControlSelectorResolver.resolve(.init(app: "a", role: .textbox, name: "Name"), in: state.elements) == .match(field))
+        #expect(PickyDeviceControlSelectorResolver.resolve(.init(app: "a", id: "name"), in: state.elements) == .match(field))
+        #expect(PickyDeviceControlSelectorResolver.resolve(.init(app: "a", id: "inc"), in: state.elements) == .match(state.elements.first { $0.row == 1 }!))
     }
 
     /// A chat list like KakaoTalk's: the rows are unnamed cells and the room name, unread count, and time are

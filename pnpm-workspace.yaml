@@ -3,4 +3,4 @@ packages:
 
 patchedDependencies:
   "@earendil-works/pi-coding-agent@1.10.0": patches/pi-coding-agent@1.10.0.patch
-  chrome-devtools-mcp@1.16.0: patches/chrome-devtools-mcp@1.16.0.patch
+  chrome-devtools-mcp@1.17.0: patches/chrome-devtools-mcp@1.17.0.patch

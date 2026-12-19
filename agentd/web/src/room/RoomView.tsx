@@ -5,7 +5,7 @@
  * and hands over a `RoomViewModel` plus `RoomActions`; everything below renders
  * from those two alone, so the gallery can drive the same view from fixtures.
  */
-import type { JSX, RefObject } from "preact";
+import type { JSX, RefObject, TargetedEvent } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PickyExtensionUiRequest, PickyQueueItem, PickySessionMessage } from "../../../src/protocol";
@@ -30,6 +30,7 @@ import { roomMenuAvailability } from "./policy/room-menu";
 import { sendFailureKey } from "./policy/send-failure";
 import { stopChoiceForSession, type AbortScope, type StopChoice } from "./policy/stop";
 import { todoProgress } from "./policy/todo-progress";
+import { keyboardInset } from "./policy/keyboard-inset";
 import type { RoomViewProps } from "./contract";
 import { Header } from "./Header";
 import { ArrowDown, QuestionCircle } from "./icons";
@@ -343,8 +344,8 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     const viewport = window.visualViewport;
     if (!viewport) return;
     const apply = (): void => {
-      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
-      root.current?.style.setProperty("--keyboard-inset", `${Math.round(inset)}px`);
+      const inset = keyboardInset({ innerHeight: window.innerHeight, height: viewport.height, offsetTop: viewport.offsetTop, scale: viewport.scale });
+      root.current?.style.setProperty("--keyboard-inset", `${inset}px`);
     };
     apply();
     viewport.addEventListener("resize", apply);
@@ -624,7 +625,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         onTouchMove={readerMoves}
         onPointerDown={readerMoves}
         onKeyDown={readerMoves}
-        onScroll={(event: JSX.TargetedEvent<HTMLDivElement>) => {
+        onScroll={(event: TargetedEvent<HTMLDivElement>) => {
           const node = event.currentTarget;
           const bottom = node.scrollHeight - node.scrollTop - node.clientHeight <= NEAR_BOTTOM;
           setAtBottom(bottom);

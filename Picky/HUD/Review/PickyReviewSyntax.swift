@@ -36,6 +36,11 @@ nonisolated enum PickyReviewSyntaxLanguage: String, CaseIterable, Sendable {
     case vue
     case kotlin
     case ruby
+    case cpp
+    case csharp
+    case php
+    case lua
+    case xml
 
     /// The grammar for a file, by extension or well-known name. Nil keeps the
     /// file in the plain text color.
@@ -67,13 +72,23 @@ nonisolated enum PickyReviewSyntaxLanguage: String, CaseIterable, Sendable {
         case "md", "markdown", "mdx": return .markdown
         case "toml": return .toml
         case "dockerfile": return .dockerfile
-        case "tf", "tfvars", "hcl": return .hcl
+        // .tofu is OpenTofu's name for Terraform files.
+        case "tf", "tfvars", "tofu", "hcl": return .hcl
         case "sql": return .sql
         case "rs": return .rust
         case "java": return .java
         case "c": return .c
-        // Objective-C parses C headers too.
+        // Objective-C parses C headers too; C++ keeps its own header extensions.
         case "m", "h": return .objc
+        case "cpp", "cc", "cxx", "hpp", "hh", "hxx": return .cpp
+        case "cs": return .csharp
+        case "php": return .php
+        case "lua": return .lua
+        // Only text property lists reach the highlighter: the Host reports a
+        // file with a NUL byte in its first 8,000 bytes as binary, as Git does
+        // for diffs, and a binary file shows no lines. A rare binary plist
+        // without one shows as undecodable text either way.
+        case "xml", "plist", "xib", "storyboard", "svg": return .xml
         case "vue": return .vue
         case "kt", "kts": return .kotlin
         case "rb", "rake", "gemspec": return .ruby
@@ -107,6 +122,11 @@ nonisolated enum PickyReviewSyntaxLanguage: String, CaseIterable, Sendable {
         case .vue: .vue
         case .kotlin: .kotlin
         case .ruby: .ruby
+        case .cpp: .cpp
+        case .csharp: .csharp
+        case .php: .php
+        case .lua: .lua
+        case .xml: .xml
         }
     }
 }

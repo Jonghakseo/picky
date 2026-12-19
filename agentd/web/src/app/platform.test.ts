@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readPlatform, suggestDeviceName } from "./platform";
+import { readPlatform, suggestDeviceName, viewportContent } from "./platform";
 
 const iphoneAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1";
 const iPadDesktopAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15";
@@ -55,5 +55,18 @@ describe("suggestDeviceName", () => {
     expect(suggestDeviceName("Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36")).toBe("Chrome");
     expect(suggestDeviceName("Mozilla/5.0 (X11; Linux) Firefox/133.0")).toBe("Firefox");
     expect(suggestDeviceName("something else")).toBe("Browser");
+  });
+});
+
+describe("viewportContent", () => {
+  const page = "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content";
+
+  it("caps the scale on iOS so a focused field does not zoom the page", () => {
+    expect(viewportContent(page, true)).toBe(`${page}, maximum-scale=1`);
+    expect(viewportContent("width=device-width, maximum-scale=5", true)).toBe("width=device-width, maximum-scale=1");
+  });
+
+  it("leaves the page's own viewport elsewhere, where a cap would stop the pinch", () => {
+    expect(viewportContent(page, false)).toBe(page);
   });
 });

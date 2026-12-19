@@ -185,7 +185,9 @@ enum PickyCuaEngineParsing {
             role: role,
             name: nonEmpty(item["label"]?.stringValue) ?? nonEmpty(item["title"]?.stringValue),
             value: shownValue,
-            identifier: nonEmpty(item["identifier"]?.stringValue),
+            // AXIdentifier. Cua sends it as `automation_id` since 0.76 (trycua/cua#9021); before that `elements` carried no
+            // identifier at all (checked on 0.73.0), so a selector's `id` matched nothing the engine read.
+            identifier: nonEmpty(item["automation_id"]?.stringValue) ?? nonEmpty(item["identifier"]?.stringValue),
             frame: frame,
             isEnabled: item["enabled"]?.boolValue ?? true,
             isChecked: isChecked,

@@ -4,7 +4,7 @@
  * The keyboard shortcut hints (⌃P, ⌘N) are left out: a phone has no such keys.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 
 import type { ThinkingLevel } from "../../../../src/protocol";
 import { ChevronRight } from "../icons";
@@ -216,7 +216,7 @@ function ModelPage({
         placeholder={t("hud.composer.runtime.picker.search")}
         aria-label={t("hud.composer.runtime.picker.search")}
         value={query}
-        onInput={(event: JSX.TargetedEvent<HTMLInputElement>) => setQuery(event.currentTarget.value)}
+        onInput={(event: TargetedEvent<HTMLInputElement>) => setQuery(event.currentTarget.value)}
       />
       {runtime.status === "loading" ? (
         <div class="model-picker-note" role="status">

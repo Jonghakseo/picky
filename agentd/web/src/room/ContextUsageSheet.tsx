@@ -5,7 +5,7 @@
  * (Picky/HUD/Conversation/PickyConversationHeaderView.swift). The Mac's plan-limit section is left out: the phone has no
  * usage-limits store.
  */
-import type { JSX } from "preact";
+import type { CSSProperties, JSX } from "preact";
 
 import { useDialog } from "../ui/use-dialog";
 import { stopInsideMenu } from "./composer/sheet-anchor";
@@ -39,7 +39,7 @@ export function ContextUsageSheet({ usage, state, onCompact, onDismiss }: Contex
             <span class="usage-percent">{label}</span>
           </div>
           <span class="usage-bar" aria-hidden="true">
-            <span class="usage-fill" style={{ width: usage.percent === null ? "0%" : label } as JSX.CSSProperties} />
+            <span class="usage-fill" style={{ width: usage.percent === null ? "0%" : label } as CSSProperties} />
           </span>
           <p class="usage-detail">{detail}</p>
           <p class="usage-description">{t("hud.contextCompaction.description")}</p>

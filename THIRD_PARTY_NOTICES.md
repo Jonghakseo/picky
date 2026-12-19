@@ -265,7 +265,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | p-retry | 4.6.2 | MIT | agentd runtime |
 | partial-json | 0.1.7 | MIT | agentd runtime |
 | path-key | 3.1.1 | MIT | agentd runtime |
-| preact | 10.29.8 | MIT | phone web app bundle |
+| preact | 11.3.0 | MIT | phone web app bundle |
 | proper-lockfile | 4.1.2 | MIT | agentd runtime |
 | protobufjs | 7.6.5 | BSD-3-Clause | agentd runtime |
 | proxy-agent-negotiate | 1.1.0 | MIT | agentd runtime |

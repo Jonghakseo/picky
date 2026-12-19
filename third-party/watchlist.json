@@ -323,7 +323,7 @@
       "pins": [
         {
           "path": "agentd/package.json",
-          "contains": "\"preact\": \"10.29.8\""
+          "contains": "\"preact\": \"11.3.0\""
         },
         {
           "path": "agentd/package.json",
@@ -352,7 +352,7 @@
       ],
       "watchFor": [
         "marked security fixes and sanitization changes (it renders model output in a browser).",
-        "Major preact releases (Renovate already lists preact 11)."
+        "preact releases that change hook effect timing, JSX typing, or the props-to-DOM rules (11 dropped numeric px suffixing and runs unmount useEffect cleanups after paint); @preact/signals must stay on a release that recognizes preact 11 VNodes (2.11.4 or later)."
       ],
       "security": {
         "level": "high",

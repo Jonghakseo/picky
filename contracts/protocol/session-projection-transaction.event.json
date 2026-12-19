@@ -48,6 +48,19 @@
         }
       ],
       "scheduledMessages": [],
+      "heldInputs": [
+        {
+          "id": "held-1",
+          "kind": "steering",
+          "text": "Check this screen",
+          "enqueuedAt": "2026-08-24T00:00:00.000Z",
+          "heldAt": "2026-08-24T00:00:01.000Z",
+          "attachedImagesCount": 1,
+          "screenContext": {
+            "screenshots": [{ "path": "/tmp/picky-shot-1.jpg", "label": "Screen 1" }]
+          }
+        }
+      ],
       "steeringMode": "one-at-a-time",
       "followUpMode": "one-at-a-time"
     }

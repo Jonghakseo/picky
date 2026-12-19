@@ -327,6 +327,7 @@ private indirect enum ConformanceJSON: Equatable {
             "steers": encoded(projection.steers),
             "followUps": encoded(projection.followUps),
             "scheduled": encoded(projection.scheduled),
+            "held": encoded(projection.held),
         ])
     }
 

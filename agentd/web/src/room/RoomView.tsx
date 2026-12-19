@@ -510,7 +510,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     if (kind) await send({ type: "session.send", sessionId: roomId, text: "/compact", kind });
   }
 
-  /** The stop item and the stop sheet: queued text goes back into the composer first, as the Mac does before it aborts. */
+  /** The stop item and the stop sheet. As on the Mac, the stop holds queued messages in the list for the user to send or delete. */
   function stopSession(): void {
     setMenuOpen(false);
     const session = vm.session;
@@ -522,12 +522,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
 
   async function abort(scope: AbortScope): Promise<void> {
     setStopSheet(null);
-    const queued = [...(vm.session?.queuedSteers ?? []), ...(vm.session?.queuedFollowUps ?? [])];
-    const restored = draftRestoringQueuedInputs(latestDraft.current, queued);
-    if (restored !== null) {
-      onDraft(restored);
-      await send({ type: "session.queue.clear", sessionId: roomId, kind: "all" });
-    }
+    // The Pickle's stop holds queued messages, with their images, for the user to send or delete.
     await send({ type: "session.abort", sessionId: roomId, scope });
   }
 

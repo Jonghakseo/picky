@@ -43,6 +43,28 @@ struct PickyScheduledMessagesPresentationTests {
         #expect(presentation.nextGroupTitle == L10n.t("hud.scheduled.group.afterCurrentReply"))
     }
 
+    /// Held messages never go out by themselves, so they lead the list and the collapsed line names them, not a next send.
+    @Test func heldMessagesLeadTheListInQueueOrderAndTheCollapsedLineCountsThemFirst() {
+        let held = [
+            PickyHeldInput(id: "h-1", kind: .steering, text: "first", enqueuedAt: now, heldAt: now, attachedImagesCount: 2),
+            PickyHeldInput(id: "h-2", kind: .followUp, text: "second", enqueuedAt: now, heldAt: now),
+        ]
+        let presentation = PickyScheduledMessagesPresentation(
+            heldInputs: held,
+            followUps: [followUp("share the PR", id: "f1")],
+            scheduledMessages: [],
+            now: now
+        )
+
+        #expect(presentation.groups.map(\.id) == ["held", "follow-up"])
+        #expect(presentation.groups[0].rows.map(\.id) == ["h-1", "h-2"])
+        #expect(presentation.groups[0].rows.map(\.meta) == [L10n.t("hud.scheduled.row.images", Int64(2)), nil])
+        #expect(presentation.summaryText == L10n.t("hud.scheduled.summary.held", Int64(2)))
+        #expect(presentation.nextText == L10n.t("hud.scheduled.summary.alsoScheduled", Int64(1)))
+        #expect(presentation.nextGroupTitle == L10n.t("hud.scheduled.group.afterCurrentReply"))
+        #expect(presentation.symbolName == "pause.circle")
+    }
+
     /// ⌥↩ during a turn: the send appears where it will wait, never in the thread first.
     @Test func followUpSentDuringATurnWaitsInThePanelUntilQueued() {
         typealias Placement = PickyComposerOptimisticMessage.Placement

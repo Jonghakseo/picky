@@ -152,6 +152,7 @@ final class PickySessionStore {
             queuedSteers: queue?.steers ?? [],
             queuedFollowUps: queue?.followUps ?? [],
             scheduledMessages: queue?.scheduled ?? [],
+            heldInputs: queue?.held ?? [],
             steeringMode: queueModes.steeringMode,
             followUpMode: queueModes.followUpMode,
             activitySummary: activity,
@@ -222,6 +223,7 @@ final class PickySessionStore {
             queuedSteers: queue?.steers ?? [],
             queuedFollowUps: queue?.followUps ?? [],
             scheduledMessages: queue?.scheduled ?? [],
+            heldInputs: queue?.held ?? [],
             steeringMode: queueModes.steeringMode,
             followUpMode: queueModes.followUpMode,
             activitySummary: activityStore.activityState.loadedValue ?? .zero,
@@ -293,7 +295,7 @@ final class PickySessionStore {
     }
 
     private func replaceQueue(for card: PickySessionListViewModel.SessionCard) {
-        guard !card.queuedSteers.isEmpty || !card.queuedFollowUps.isEmpty || !card.scheduledMessages.isEmpty else {
+        guard !card.queuedSteers.isEmpty || !card.queuedFollowUps.isEmpty || !card.scheduledMessages.isEmpty || !card.heldInputs.isEmpty else {
             queueStore.markUnavailable(steeringMode: card.steeringMode, followUpMode: card.followUpMode)
             return
         }
@@ -301,6 +303,7 @@ final class PickySessionStore {
             steers: card.queuedSteers,
             followUps: card.queuedFollowUps,
             scheduled: card.scheduledMessages,
+            held: card.heldInputs,
             steeringMode: card.steeringMode,
             followUpMode: card.followUpMode
         )

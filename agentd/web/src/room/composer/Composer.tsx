@@ -31,7 +31,6 @@ import {
   composerBorderState,
   defaultSubmitKind,
   draftAppendingTranscript,
-  draftRestoringQueuedInputs,
   effectiveBashMode,
   placeholderKey,
   returnKeyAction,
@@ -418,15 +417,9 @@ function ComposerBody(props: ComposerProps): JSX.Element {
     setStopSheet(choice);
   }
 
-  /** The HUD puts queued input back in the composer before it aborts, so nothing is lost. */
+  /** Like the HUD's stop: the Pickle's stop holds queued messages, with their images, for the user to send or delete. */
   async function abort(scope: AbortScope): Promise<void> {
     setStopSheet(null);
-    const queued = [...(session?.queuedSteers ?? []), ...(session?.queuedFollowUps ?? [])];
-    const restored = draftRestoringQueuedInputs(draft, queued);
-    if (restored !== null) {
-      onDraft(restored);
-      await send({ type: "session.queue.clear", sessionId, kind: "all" });
-    }
     await send({ type: "session.abort", sessionId, scope });
   }
 

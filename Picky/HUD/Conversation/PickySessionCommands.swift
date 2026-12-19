@@ -284,6 +284,7 @@ struct PickyConversationComposerProjection {
     let queuedSteers: [PickyQueueItem]
     let queuedFollowUps: [PickyQueueItem]
     let scheduledMessages: [PickyScheduledMessage]
+    let heldInputs: [PickyHeldInput]
     let steeringMode: PickyQueueMode
     let followUpMode: PickyQueueMode
     /// Matches session-scoped Cron runs to this Pickle.
@@ -313,6 +314,7 @@ struct PickyConversationComposerProjection {
         queuedSteers = queue?.steers ?? []
         queuedFollowUps = queue?.followUps ?? []
         scheduledMessages = queue?.scheduled ?? []
+        heldInputs = queue?.held ?? []
         let modes = queueStore.queueModes
         steeringMode = modes.steeringMode
         followUpMode = modes.followUpMode
@@ -333,6 +335,7 @@ struct PickyConversationComposerProjection {
         queuedSteers = card.queuedSteers
         queuedFollowUps = card.queuedFollowUps
         scheduledMessages = card.scheduledMessages
+        heldInputs = card.heldInputs
         steeringMode = card.steeringMode
         followUpMode = card.followUpMode
         piSessionFilePath = card.piSessionFilePath

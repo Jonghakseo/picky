@@ -1,6 +1,6 @@
 {
   "name": "queue-set-replacement",
-  "description": "queueSet carries the whole queue surface at once: steers, follow-ups, scheduled messages and both delivery modes. Partial application would leave a stale entry visible in the HUD queue, so every part must come from the mutation.",
+  "description": "queueSet carries the whole queue surface at once: steers, follow-ups, scheduled messages, held inputs and both delivery modes. Partial application would leave a stale entry visible in the HUD queue, so every part must come from the mutation.",
   "events": [
     {
       "id": "event-conformance-queue-snapshot",
@@ -23,6 +23,9 @@
         "scheduledMessages": [
           { "id": "sched-old", "text": "old scheduled", "dueAt": "2026-08-24T02:00:00.000Z", "createdAt": "2026-08-24T00:00:00.000Z" }
         ],
+        "heldInputs": [
+          { "id": "held-old", "kind": "steering", "text": "old held", "enqueuedAt": "2026-08-24T00:00:00.000Z", "heldAt": "2026-08-24T00:00:00.500Z", "attachedImagesCount": 1 }
+        ],
         "steeringMode": "one-at-a-time",
         "followUpMode": "one-at-a-time"
       }
@@ -44,6 +47,9 @@
             { "id": "follow-1", "text": "new follow-up", "displayText": "new follow-up", "enqueuedAt": "2026-08-24T00:00:01.000Z" }
           ],
           "scheduledMessages": [],
+          "heldInputs": [
+            { "id": "held-new", "kind": "followUp", "text": "new held", "enqueuedAt": "2026-08-24T00:00:01.000Z", "heldAt": "2026-08-24T00:00:01.500Z", "attachedImagesCount": 2 }
+          ],
           "steeringMode": "all",
           "followUpMode": "all"
         }
@@ -61,7 +67,8 @@
         "value": {
           "steers": [],
           "followUps": [{ "id": "follow-1", "text": "new follow-up" }],
-          "scheduled": []
+          "scheduled": [],
+          "held": [{ "id": "held-new", "text": "new held", "attachedImagesCount": 2 }]
         }
       }
     }

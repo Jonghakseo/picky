@@ -33,6 +33,8 @@ struct PickyAgentSession: Codable, nonisolated Equatable, Identifiable {
     var queuedFollowUps: [PickyQueueItem] = []
     /// Delayed-action timed messages waiting for their send time, sorted by `dueAt`.
     var scheduledMessages: [PickyScheduledMessage] = []
+    /// Queued inputs a stop set aside for the user to send, edit, or delete, in queue order.
+    var heldInputs: [PickyHeldInput] = []
     var steeringMode: PickyQueueMode = .oneAtATime
     var followUpMode: PickyQueueMode = .oneAtATime
     var activitySummary: PickyActivitySummary = .zero
@@ -65,7 +67,7 @@ struct PickyAgentSession: Codable, nonisolated Equatable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, title, titleOrigin, status, cwd, piSessionFilePath, createdAt, updatedAt, lastSummary, thinkingPreview, finalAnswer, logs, tools, todoState, subagentRuns, artifacts, changedFiles
         case agentCycle, asyncWorkSummary, asyncTasks, completionTickets, asyncControl
-        case messages, messageJournalAvailable, queuedSteers, queuedFollowUps, scheduledMessages, steeringMode, followUpMode, activitySummary, contextUsage, currentAssistantRun
+        case messages, messageJournalAvailable, queuedSteers, queuedFollowUps, scheduledMessages, heldInputs, steeringMode, followUpMode, activitySummary, contextUsage, currentAssistantRun
         case pendingExtensionUiRequest, notifyMainOnCompletion, notifyMacOSOnCompletion, muteCompletionUnread, archived, archivedAt, pinned, lastRequest
         case fastMode, fastModeSupported, unread, runtimeRecovery, promptCache
     }
@@ -97,6 +99,7 @@ struct PickyAgentSession: Codable, nonisolated Equatable, Identifiable {
         queuedSteers: [PickyQueueItem] = [],
         queuedFollowUps: [PickyQueueItem] = [],
         scheduledMessages: [PickyScheduledMessage] = [],
+        heldInputs: [PickyHeldInput] = [],
         steeringMode: PickyQueueMode = .oneAtATime,
         followUpMode: PickyQueueMode = .oneAtATime,
         activitySummary: PickyActivitySummary = .zero,
@@ -142,6 +145,7 @@ struct PickyAgentSession: Codable, nonisolated Equatable, Identifiable {
         self.queuedSteers = queuedSteers
         self.queuedFollowUps = queuedFollowUps
         self.scheduledMessages = scheduledMessages
+        self.heldInputs = heldInputs
         self.steeringMode = steeringMode
         self.followUpMode = followUpMode
         self.activitySummary = activitySummary
@@ -191,6 +195,7 @@ struct PickyAgentSession: Codable, nonisolated Equatable, Identifiable {
         queuedSteers = try container.decodeIfPresent([PickyQueueItem].self, forKey: .queuedSteers) ?? []
         queuedFollowUps = try container.decodeIfPresent([PickyQueueItem].self, forKey: .queuedFollowUps) ?? []
         scheduledMessages = try container.decodeIfPresent([PickyScheduledMessage].self, forKey: .scheduledMessages) ?? []
+        heldInputs = try container.decodeIfPresent([PickyHeldInput].self, forKey: .heldInputs) ?? []
         steeringMode = try container.decodeIfPresent(PickyQueueMode.self, forKey: .steeringMode) ?? .oneAtATime
         followUpMode = try container.decodeIfPresent(PickyQueueMode.self, forKey: .followUpMode) ?? .oneAtATime
         activitySummary = try container.decodeIfPresent(PickyActivitySummary.self, forKey: .activitySummary) ?? .zero

@@ -24,10 +24,13 @@ export function beginEdit<Target extends EditTarget>(current: EditInProgress | n
 /** Whether the row being edited is still in the Pickle's queue or scheduled messages. */
 export function editedRowExists(
   target: EditTarget,
-  session: Pick<PickyAgentSession, "queuedFollowUps" | "scheduledMessages"> | undefined,
+  session: Pick<PickyAgentSession, "queuedFollowUps" | "scheduledMessages" | "heldInputs"> | undefined,
 ): boolean {
   // Nothing is known until the first snapshot: an edit never ends for lack of data.
   if (!session) return true;
-  if (target.kind === "queue") return (session.queuedFollowUps ?? []).some((item) => item.id === target.itemId);
+  // A held message is edited through the same queue command as a queued follow-up.
+  if (target.kind === "queue") {
+    return [...(session.queuedFollowUps ?? []), ...(session.heldInputs ?? [])].some((item) => item.id === target.itemId);
+  }
   return (session.scheduledMessages ?? []).some((message) => message.id === target.scheduledId);
 }

@@ -48,6 +48,7 @@ struct PickySessionCard: Equatable, Identifiable {
     var queuedSteers: [PickyQueueItem]
     var queuedFollowUps: [PickyQueueItem]
     var scheduledMessages: [PickyScheduledMessage] = []
+    var heldInputs: [PickyHeldInput] = []
     var steeringMode: PickyQueueMode
     var followUpMode: PickyQueueMode
     var activitySummary: PickyActivitySummary
@@ -219,6 +220,7 @@ extension PickySessionCard {
         self.queuedSteers = session.queuedSteers
         self.queuedFollowUps = session.queuedFollowUps
         self.scheduledMessages = session.scheduledMessages
+        self.heldInputs = session.heldInputs
         self.steeringMode = session.steeringMode
         self.followUpMode = session.followUpMode
         self.activitySummary = session.activitySummary

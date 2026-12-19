@@ -261,6 +261,7 @@ function queueSetMutation(after: PickyAgentSession): Extract<PickySessionProject
     queuedSteers: after.queuedSteers ?? [],
     queuedFollowUps: after.queuedFollowUps ?? [],
     scheduledMessages: after.scheduledMessages ?? [],
+    heldInputs: after.heldInputs ?? [],
     steeringMode: after.steeringMode ?? "one-at-a-time",
     followUpMode: after.followUpMode ?? "one-at-a-time",
   };
@@ -270,6 +271,7 @@ function sameQueue(before: Readonly<PickyAgentSession>, after: PickyAgentSession
   return same(before.queuedSteers ?? [], after.queuedSteers ?? [])
     && same(before.queuedFollowUps ?? [], after.queuedFollowUps ?? [])
     && same(before.scheduledMessages ?? [], after.scheduledMessages ?? [])
+    && same(before.heldInputs ?? [], after.heldInputs ?? [])
     && (before.steeringMode ?? "one-at-a-time") === (after.steeringMode ?? "one-at-a-time")
     && (before.followUpMode ?? "one-at-a-time") === (after.followUpMode ?? "one-at-a-time");
 }

@@ -209,8 +209,8 @@ export function queuedInputText(items: PickyQueueItem[]): string | null {
 }
 
 /**
- * Draft after moving the queue back into the composer, as the HUD does before
- * aborting (`abortRestoringQueuedInputs`). `null` leaves the draft untouched.
+ * Draft after moving queued input back into the composer, as editing a pending
+ * steer does. `null` leaves the draft untouched.
  */
 export function draftRestoringQueuedInputs(draft: string, items: PickyQueueItem[]): string | null {
   const queued = queuedInputText(items);

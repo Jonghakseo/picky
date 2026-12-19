@@ -57,7 +57,7 @@
     "marked": "18.4.2",
     "oxlint": "1.87.0",
     "oxlint-tsgolint": "7.0.2003",
-    "preact": "10.29.8",
+    "preact": "11.3.0",
     "tsx": "^4.23.15",
     "typescript": "^5.7.2",
     "vitest": "^4.1.12"

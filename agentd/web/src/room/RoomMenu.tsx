@@ -206,7 +206,7 @@ export interface RenameSheetProps {
 }
 
 export function RenameSheet({ title, onSave, onDismiss }: RenameSheetProps): JSX.Element {
-  const dialog = useDialog<HTMLFormElement>({ onDismiss, initialFocus: ".rename-input" });
+  const dialog = useDialog<HTMLDivElement>({ onDismiss, initialFocus: ".rename-input" });
   const [value, setValue] = useState(title);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -225,43 +225,45 @@ export function RenameSheet({ title, onSave, onDismiss }: RenameSheetProps): JSX
 
   return (
     <div class="sheet-backdrop is-centered" onClick={onDismiss}>
-      <form
+      {/* The dialog role sits on a wrapper: ARIA in HTML allows a form only search, none or presentation. */}
+      <div
         class="rename-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby="rename-title"
         ref={dialog}
         onClick={(event: MouseEvent) => event.stopPropagation()}
-        onSubmit={(event) => void save(event)}
       >
-        <p class="rename-title" id="rename-title">{t("remote.room.menu.rename")}</p>
-        <input
-          class="rename-input"
-          type="text"
-          value={value}
-          aria-label={t("hud.header.title.accessibilityLabel")}
-          aria-invalid={value.length > 0 && !check.ok}
-          autocomplete="off"
-          enterkeyhint="done"
-          onInput={(event) => {
-            setValue(event.currentTarget.value);
-            setError(null);
-          }}
-        />
-        {value.length > 0 && !check.ok ? (
-          <p class="rename-note is-error" role="alert">{t("hud.rename.error.invalidName")}</p>
-        ) : error ? (
-          <p class="rename-note is-error" role="alert">{error}</p>
-        ) : null}
-        <div class="rename-actions">
-          <button class="q-btn is-secondary" type="button" onClick={onDismiss}>
-            {t("common.cancel")}
-          </button>
-          <button class="q-btn is-primary" type="submit" disabled={!canSave} aria-busy={busy}>
-            {t("common.save")}
-          </button>
-        </div>
-      </form>
+        <form class="rename-form" onSubmit={(event) => void save(event)}>
+          <p class="rename-title" id="rename-title">{t("remote.room.menu.rename")}</p>
+          <input
+            class="rename-input"
+            type="text"
+            value={value}
+            aria-label={t("hud.header.title.accessibilityLabel")}
+            aria-invalid={value.length > 0 && !check.ok}
+            autocomplete="off"
+            enterkeyhint="done"
+            onInput={(event) => {
+              setValue(event.currentTarget.value);
+              setError(null);
+            }}
+          />
+          {value.length > 0 && !check.ok ? (
+            <p class="rename-note is-error" role="alert">{t("hud.rename.error.invalidName")}</p>
+          ) : error ? (
+            <p class="rename-note is-error" role="alert">{error}</p>
+          ) : null}
+          <div class="rename-actions">
+            <button class="q-btn is-secondary" type="button" onClick={onDismiss}>
+              {t("common.cancel")}
+            </button>
+            <button class="q-btn is-primary" type="submit" disabled={!canSave} aria-busy={busy}>
+              {t("common.save")}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

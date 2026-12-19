@@ -4,7 +4,7 @@
  * above the composer, where the Mac popover opens with `arrowEdge .top`.
  */
 import { useEffect, useState } from "preact/hooks";
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 
 import { ChevronRight } from "../icons";
 import { useBackLayer, useDialog } from "../../ui/use-dialog";
@@ -164,7 +164,7 @@ function CustomTimeEditor({
           min={localDateTimeValue(now)}
           max={localDateTimeValue(now + REMOTE_LIMITS.scheduleMaxDelayMs)}
           value={value}
-          onInput={(event: JSX.TargetedEvent<HTMLInputElement>) => onChange(event.currentTarget.value)}
+          onInput={(event: TargetedEvent<HTMLInputElement>) => onChange(event.currentTarget.value)}
         />
       </div>
       {status ? (

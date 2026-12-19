@@ -2,14 +2,14 @@
  * Glyphs for the transcript rows that `room/icons.tsx` does not have, traced from the SF
  * Symbols the HUD uses (`data-sf-symbol` records which one) in the same 16-unit box.
  */
-import type { JSX } from "preact";
+import type { JSX, SVGAttributes } from "preact";
 
 interface IconProps {
   size?: number;
   class?: string;
 }
 
-function svgProps(symbol: string, size: number, className: string | undefined): JSX.SVGAttributes<SVGSVGElement> {
+function svgProps(symbol: string, size: number, className: string | undefined): SVGAttributes<SVGSVGElement> {
   return {
     width: size,
     height: size,

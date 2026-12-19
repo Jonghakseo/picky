@@ -14,7 +14,7 @@
  */
 import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 
 import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "../../../../src/protocol";
 import { CheckCircle, Checkmark, ChevronDown, ChevronRight, MinusCircle, QuestionCircle } from "../icons";
@@ -267,7 +267,7 @@ export function QuestionBubble({
             aria-label={request.title ?? request.prompt ?? t("hud.question.responsePlaceholder")}
             placeholder={t("hud.question.responsePlaceholder")}
             disabled={disabled}
-            onInput={(event: JSX.TargetedEvent<HTMLInputElement>) => setText(event.currentTarget.value)}
+            onInput={(event: TargetedEvent<HTMLInputElement>) => setText(event.currentTarget.value)}
           />
           <div class="q-foot">
             {skipButton()}
@@ -424,7 +424,7 @@ function QuestionFields({ question, index, form, disabled, hidePrompt, otherFiel
           placeholder={question.placeholder ?? t("hud.question.responsePlaceholder")}
           value={form.text[key] ?? ""}
           disabled={disabled}
-          onInput={(event: JSX.TargetedEvent<HTMLInputElement>) => {
+          onInput={(event: TargetedEvent<HTMLInputElement>) => {
             const value = event.currentTarget.value;
             onChange((state) => ({ ...state, text: { ...state.text, [key]: value } }));
           }}
@@ -475,7 +475,7 @@ function QuestionFields({ question, index, form, disabled, hidePrompt, otherFiel
                   placeholder={t("hud.question.responsePlaceholder")}
                   value={form.other[key] ?? ""}
                   disabled={disabled}
-                  onInput={(event: JSX.TargetedEvent<HTMLInputElement>) => {
+                  onInput={(event: TargetedEvent<HTMLInputElement>) => {
                     const value = event.currentTarget.value;
                     onChange((state) => ({ ...state, other: { ...state.other, [key]: value } }));
                   }}

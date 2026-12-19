@@ -8,7 +8,7 @@
  * or the Mac being away never loses it. Opened from the room list, the Home Screen shortcut (`/?new=inbox`) and the share
  * screen, which fills it with what another app shared; nothing is added until the person taps Add.
  */
-import type { JSX } from "preact";
+import type { JSX, TargetedEvent } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { RemoteCommand, RemoteInboxAdded } from "../../../src/remote/protocol";
 import { currentLocale, t } from "../app/i18n";
@@ -186,7 +186,7 @@ export function InboxAddSheet({ store, onClose, prefill, kit }: InboxAddSheetPro
     setAttachMenuOpen(false);
   }
 
-  const onPicked = (event: JSX.TargetedEvent<HTMLInputElement>): void => {
+  const onPicked = (event: TargetedEvent<HTMLInputElement>): void => {
     void chips.attach(Array.from(event.currentTarget.files ?? []).map((file) => ({ file, name: file.name })));
     event.currentTarget.value = "";
   };

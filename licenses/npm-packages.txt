@@ -568,7 +568,6 @@ SOFTWARE.
 ------------------------------------------------------------------------------
 [6] Applies to:
     @google/genai@3.6.1
-    chrome-devtools-mcp@1.16.0
     gaxios@7.3.0
     gcp-metadata@8.1.2
     google-auth-library@10.9.1
@@ -2460,6 +2459,39 @@ THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [41] Applies to:
+    chrome-devtools-mcp@1.17.0
+
+
+// Copyright 2026 The Chromium Authors
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//    * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//    * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//    * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+------------------------------------------------------------------------------
+[42] Applies to:
     commander@14.0.3
 
 
@@ -2487,7 +2519,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[42] Applies to:
+[43] Applies to:
     debug@4.4.3
 
 
@@ -2512,7 +2544,7 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN 
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[43] Applies to:
+[44] Applies to:
     diff@8.0.4
 
 
@@ -2547,7 +2579,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------
-[44] Applies to:
+[45] Applies to:
     ecdsa-sig-formatter@1.0.11
 
 
@@ -2754,7 +2786,7 @@ Apache License
    limitations under the License.
 
 ------------------------------------------------------------------------------
-[45] Applies to:
+[46] Applies to:
     es-set-tostringtag@2.1.0
 
 
@@ -2781,7 +2813,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[46] Applies to:
+[47] Applies to:
     extend@3.0.2
 
 
@@ -2809,7 +2841,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[47] Applies to:
+[48] Applies to:
     fast-sha256@1.3.0
 
 
@@ -2839,7 +2871,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <http://unlicense.org>
 
 ------------------------------------------------------------------------------
-[48] Applies to:
+[49] Applies to:
     fetch-blob@3.2.0
 
 
@@ -2866,7 +2898,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[49] Applies to:
+[50] Applies to:
     follow-redirects@1.16.2
 
 
@@ -2890,7 +2922,7 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[50] Applies to:
+[51] Applies to:
     form-data@4.0.6
 
 
@@ -2915,7 +2947,7 @@ Copyright (c) 2012 Felix Geisendörfer (felix@debuggable.com) and contributors
  THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[51] Applies to:
+[52] Applies to:
     formdata-polyfill@4.0.10
 
 
@@ -2942,7 +2974,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[52] Applies to:
+[53] Applies to:
     function-bind@1.1.2
 
 
@@ -2967,7 +2999,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[53] Applies to:
+[54] Applies to:
     get-intrinsic@1.3.0
 
 
@@ -2994,7 +3026,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[54] Applies to:
+[55] Applies to:
     get-proto@1.0.1
 
 
@@ -3021,7 +3053,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[55] Applies to:
+[56] Applies to:
     gopd@1.2.0
 
 
@@ -3048,7 +3080,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[56] Applies to:
+[57] Applies to:
     graceful-fs@4.2.11
 
 
@@ -3069,7 +3101,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
-[57] Applies to:
+[58] Applies to:
     has-symbols@1.1.0
 
 
@@ -3096,7 +3128,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[58] Applies to:
+[59] Applies to:
     has-tostringtag@1.0.2
 
 
@@ -3123,7 +3155,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[59] Applies to:
+[60] Applies to:
     hasown@2.0.4
 
 
@@ -3150,7 +3182,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[60] Applies to:
+[61] Applies to:
     highlight.js@10.7.3
 
 
@@ -3185,7 +3217,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------
-[61] Applies to:
+[62] Applies to:
     hosted-git-info@9.0.3
 
 
@@ -3204,7 +3236,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
-[62] Applies to:
+[63] Applies to:
     ieee754@1.2.1
 
 
@@ -3221,7 +3253,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------
-[63] Applies to:
+[64] Applies to:
     ignore@7.0.8
 
 
@@ -3248,7 +3280,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[64] Applies to:
+[65] Applies to:
     inherits@2.0.4
 
 
@@ -3269,7 +3301,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
-[65] Applies to:
+[66] Applies to:
     isomorphic-ws@5.0.0
 
 
@@ -3296,7 +3328,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[66] Applies to:
+[67] Applies to:
     jiti@2.7.0
 
 
@@ -3323,7 +3355,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[67] Applies to:
+[68] Applies to:
     json-bigint@1.0.0
 
 
@@ -3349,7 +3381,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[68] Applies to:
+[69] Applies to:
     jsonrepair@3.15.0
 
 
@@ -3362,7 +3394,7 @@ Permission to use, copy, modify, and/or distribute this software for any purpose
 THE SOFTWARE IS PROVIDED "AS IS" AND ISC DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL ISC BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
-[69] Applies to:
+[70] Applies to:
     jsqr@1.4.0
 
 
@@ -3569,7 +3601,7 @@ Apache License
    limitations under the License.
 
 ------------------------------------------------------------------------------
-[70] Applies to:
+[71] Applies to:
     lovely-mermaid@0.3.3
 
 
@@ -3780,7 +3812,7 @@ Copyright 2026 Alexey Zaytsev
    limitations under the License.
 
 ------------------------------------------------------------------------------
-[71] Applies to:
+[72] Applies to:
     marked-cjk-friendly@0.1.2
 
 
@@ -3808,7 +3840,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[72] Applies to:
+[73] Applies to:
     mime-db@1.52.0
 
 
@@ -3837,7 +3869,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[73] Applies to:
+[74] Applies to:
     mime-types@2.1.35
 
 
@@ -3866,7 +3898,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[74] Applies to:
+[75] Applies to:
     minimatch@11.0.9
 
 
@@ -3927,7 +3959,7 @@ will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim._**
 
 ------------------------------------------------------------------------------
-[75] Applies to:
+[76] Applies to:
     ms@2.1.3
 
 
@@ -3954,7 +3986,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[76] Applies to:
+[77] Applies to:
     msedge-tts@2.1.1
 
 
@@ -3981,7 +4013,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[77] Applies to:
+[78] Applies to:
     node-domexception@1.0.0
 
 
@@ -4008,7 +4040,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[78] Applies to:
+[79] Applies to:
     node-fetch@3.3.2
 
 
@@ -4035,7 +4067,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[79] Applies to:
+[80] Applies to:
     openai@7.59.0
 
 
@@ -4242,7 +4274,7 @@ Apache License
    limitations under the License.
 
 ------------------------------------------------------------------------------
-[80] Applies to:
+[81] Applies to:
     partial-json@0.1.7
 
 
@@ -4269,7 +4301,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[81] Applies to:
+[82] Applies to:
     preact@11.3.0
 
 
@@ -4296,7 +4328,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[82] Applies to:
+[83] Applies to:
     protobufjs@7.6.5
 
 
@@ -4341,7 +4373,7 @@ standalone and requires a support library to be linked with it. This
 support library is itself covered by the above license.
 
 ------------------------------------------------------------------------------
-[83] Applies to:
+[84] Applies to:
     proxy-from-env@2.1.0
 
 
@@ -4367,7 +4399,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[84] Applies to:
+[85] Applies to:
     quickjs-wasi@3.6.2
 
 
@@ -4394,7 +4426,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[85] Applies to:
+[86] Applies to:
     safe-buffer@5.2.1
 
 
@@ -4421,7 +4453,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[86] Applies to:
+[87] Applies to:
     shebang-command@2.0.0
 
 
@@ -4436,7 +4468,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[87] Applies to:
+[88] Applies to:
     signal-exit@3.0.7
 
 
@@ -4458,7 +4490,7 @@ WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
 ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
-[88] Applies to:
+[89] Applies to:
     stream-browserify@3.0.0
 
 
@@ -4484,7 +4516,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[89] Applies to:
+[90] Applies to:
     tslib@2.8.1
 
 
@@ -4502,7 +4534,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
-[90] Applies to:
+[91] Applies to:
     typebox@1.3.27
 
 
@@ -4531,7 +4563,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[91] Applies to:
+[92] Applies to:
     util-deprecate@1.0.2
 
 
@@ -4561,7 +4593,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[92] Applies to:
+[93] Applies to:
     web-streams-polyfill@3.3.3
 
 
@@ -4589,7 +4621,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[93] Applies to:
+[94] Applies to:
     ws@8.23.4
 
 
@@ -4615,7 +4647,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[94] Applies to:
+[95] Applies to:
     yaml@2.9.0
 
 
@@ -4634,7 +4666,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
-[95] Applies to:
+[96] Applies to:
     zod@4.6.7
 
 

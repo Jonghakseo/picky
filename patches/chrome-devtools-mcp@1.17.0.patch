@@ -1,15 +1,15 @@
 diff --git a/out/Default/gen/src/McpContext.js b/out/Default/gen/src/McpContext.js
-index efe03b798eeb47cc3e4fe1de8333fb1effc01f44..669481430f5fa7de2c1183fd0488395f90cbb1e3 100644
+index 56ec7e4a18ffb6427c67fd51acc0f2b8692de6b4..7fbbe81bc2dd4954200c18f7d3d591cfeff3f776 100644
 --- a/out/Default/gen/src/McpContext.js
 +++ b/out/Default/gen/src/McpContext.js
-@@ -699,6 +699,13 @@ export class McpContext {
+@@ -697,6 +697,13 @@ export class McpContext {
              !this.#mcpPages.has(this.#selectedPage.target)) {
              this.#disposeMcpPage(this.#selectedPage);
          }
 +        else if (this.#selectedPage &&
 +            this.#selectedPage !== newPage &&
 +            !this.#selectedPage.isClosed()) {
-+            // Picky patch (patches/chrome-devtools-mcp@1.16.0.patch): the page selected
++            // Picky patch (patches/chrome-devtools-mcp@1.17.0.patch): the page selected
 +            // before needs no emulated focus any more.
 +            this.#selectedPage.releaseFocusEmulation();
 +        }
@@ -17,10 +17,10 @@ index efe03b798eeb47cc3e4fe1de8333fb1effc01f44..669481430f5fa7de2c1183fd0488395f
          newPage.updateTimeouts();
      }
 diff --git a/out/Default/gen/src/McpPage.js b/out/Default/gen/src/McpPage.js
-index 001dd7ae53fa3448d7a10758399657ba90bfe505..11db409789cc8d12a4a7ded8c4f1bec10dc9f236 100644
+index 12d340a5c2689db55ec0290537567c41e49270ae..fca21c69daa170b80a0cb0a4b53259b0b8214a9e 100644
 --- a/out/Default/gen/src/McpPage.js
 +++ b/out/Default/gen/src/McpPage.js
-@@ -160,6 +160,15 @@ function isBackendNodeId(id) {
+@@ -158,6 +158,15 @@ function isBackendNodeId(id) {
   * read/write access. The dialog field is private because it requires an
   * event listener lifecycle managed by the init/dispose pair.
   */
@@ -36,7 +36,7 @@ index 001dd7ae53fa3448d7a10758399657ba90bfe505..11db409789cc8d12a4a7ded8c4f1bec1
  export class McpPage {
      target;
      id;
-@@ -194,6 +203,7 @@ export class McpPage {
+@@ -192,6 +201,7 @@ export class McpPage {
      #navigationTimeout;
      #config;
      #commentBridge;
@@ -44,7 +44,7 @@ index 001dd7ae53fa3448d7a10758399657ba90bfe505..11db409789cc8d12a4a7ded8c4f1bec1
      #networkOverrideManager;
      constructor(target, id, options) {
          this.#config = options.config;
-@@ -293,6 +303,7 @@ export class McpPage {
+@@ -291,6 +301,7 @@ export class McpPage {
      }
      async #doInit() {
          if (!this.#pptrPage) {
@@ -52,11 +52,11 @@ index 001dd7ae53fa3448d7a10758399657ba90bfe505..11db409789cc8d12a4a7ded8c4f1bec1
              const page = (await this.target.page()) ?? (await this.target.asPage());
              if (!page) {
                  throw new Error(`Failed to initialize Puppeteer Page for target ${this.target.url()}`);
-@@ -326,6 +337,64 @@ export class McpPage {
+@@ -324,6 +335,64 @@ export class McpPage {
              this.dispose();
          }
      }
-+    // Picky patch (patches/chrome-devtools-mcp@1.16.0.patch). Puppeteer turns on
++    // Picky patch (patches/chrome-devtools-mcp@1.17.0.patch). Puppeteer turns on
 +    // Runtime for every page it drives, and Chrome then builds a preview of each
 +    // console argument. That makes console.table of a large array much slower
 +    // than console.log of it, which anti-debugging scripts on Korean finance
@@ -100,7 +100,7 @@ index 001dd7ae53fa3448d7a10758399657ba90bfe505..11db409789cc8d12a4a7ded8c4f1bec1
 +        }
 +    }
 +    /**
-+     * Picky patch (patches/chrome-devtools-mcp@1.16.0.patch). Turns focus
++     * Picky patch (patches/chrome-devtools-mcp@1.17.0.patch). Turns focus
 +     * emulation off on a page that is no longer selected, so a background tab
 +     * shows its real focus and visibility again. A later tool on this page turns
 +     * it back on (init()).
@@ -117,7 +117,7 @@ index 001dd7ae53fa3448d7a10758399657ba90bfe505..11db409789cc8d12a4a7ded8c4f1bec1
      #initFocusEmulationNoThrow() {
          // Background pages need emulated focus for multi-agent workflows.
          void this.pptrPage.emulateFocusedPage(true).catch(error => {
-@@ -779,6 +848,21 @@ export class McpPage {
+@@ -777,6 +846,21 @@ export class McpPage {
          void devtoolsUniverse?.session.detach().catch(e => {
              logger?.('Failed to detach DevTools session', e);
          });

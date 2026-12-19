@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { EngineUnavailableError, invokeEngineTool, type EngineToolReply } from "../features/chrome/engine-client.js";
-import { pickyDaemonRunning } from "../features/chrome/engine.js";
+import { pickyDaemonRunning, TAB_LINE_MARKS } from "../features/chrome/engine.js";
 import { redactVaultValue } from "./vault-http.js";
 
 /**
@@ -48,7 +48,6 @@ function failureText(reply: EngineToolReply, value?: string): string {
 }
 
 const TAB_LINE = /^(\d+): /;
-const TAB_MARKS = / \[selected\](?: isolatedContext=\S+)?$/;
 
 /** The text of a line's last parenthesis group, with its own parentheses balanced (an address can hold some). */
 function lastParenthesized(line: string): string | undefined {
@@ -75,7 +74,7 @@ function tabUrlFromText(text: string, pageId: string): string | undefined {
   const found: Array<string | undefined> = [];
   for (const line of lines.slice(start + 1)) {
     if (/^#{1,2} /.test(line)) break;
-    if (TAB_LINE.exec(line)?.[1] === pageId) found.push(lastParenthesized(line.replace(TAB_MARKS, "")));
+    if (TAB_LINE.exec(line)?.[1] === pageId) found.push(lastParenthesized(line.replace(TAB_LINE_MARKS, "")));
   }
   return found.length === 1 ? found[0] : undefined;
 }

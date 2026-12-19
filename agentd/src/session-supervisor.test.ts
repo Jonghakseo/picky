@@ -4510,6 +4510,122 @@ describe("SessionSupervisor", () => {
     expect(supervisor.get(session.id)?.status).toBe("running");
   });
 
+  it("takes a follow-up sent while a stop settles only after the stop, so Pi never runs a turn whose reply the cancelled card drops", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-follow-up-during-abort-"));
+    const runtime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("follow-up during abort"));
+    const handle = runtime.handle!;
+    handle.isStreaming = true;
+    let releaseAbort!: () => void;
+    const abortGate = new Promise<void>((resolve) => { releaseAbort = resolve; });
+    handle.abort = async () => {
+      handle.aborts += 1;
+      await abortGate;
+      handle.isStreaming = false;
+      handle.emit({ type: "status", status: "cancelled", summary: "Cancelled" });
+    };
+
+    const aborting = supervisor.abort(session.id);
+    await waitUntil(() => handle.aborts === 1);
+    const following = supervisor.followUp(session.id, "sent while stopping");
+    const outcome = following.then(() => "delivered", (error: unknown) => String(error));
+    releaseAbort();
+    await aborting;
+
+    // Like a follow-up sent just after the stop: refused, so the phone and the Mac put the text back in the composer.
+    expect(await outcome).toMatch(/Cannot follow up cancelled session/);
+    expect(handle.followUps).toEqual([]);
+    expect(userTexts(supervisor.get(session.id))).not.toContain("sent while stopping");
+    expect(supervisor.get(session.id)?.status).toBe("cancelled");
+  });
+
+  it("refuses a follow-up whose stop is pressed while it is still being recorded, before it reaches the runtime", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-stop-during-follow-up-"));
+    const store = new GatedFollowUpSaveStore(dir);
+    const runtime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(runtime, store);
+    await supervisor.load();
+    const session = await supervisor.create(context("stop during follow-up"));
+    const handle = runtime.handle!;
+    handle.isStreaming = true;
+    let releaseAbort!: () => void;
+    const abortGate = new Promise<void>((resolve) => { releaseAbort = resolve; });
+    handle.abort = async () => {
+      handle.aborts += 1;
+      await abortGate;
+      handle.isStreaming = false;
+    };
+
+    store.holdFollowUpSave();
+    const outcome = supervisor.followUp(session.id, "sent just before stop").then(() => "delivered", (error: unknown) => String(error));
+    await waitUntil(() => store.followUpSaveHeld);
+    const aborting = supervisor.abort(session.id);
+    store.releaseFollowUpSave();
+    await waitUntil(() => handle.aborts === 1);
+    releaseAbort();
+    await aborting;
+
+    expect(await outcome).toMatch(/Cannot follow up cancelled session/);
+    expect(handle.followUps).toEqual([]);
+    expect(userTexts(supervisor.get(session.id))).not.toContain("sent just before stop");
+    expect(supervisor.get(session.id)?.status).toBe("cancelled");
+  });
+
+  it("refuses a follow-up sent while a stop of the response alone settles", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-follow-up-during-response-abort-"));
+    const runtime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("follow-up during response abort"));
+    const handle = runtime.handle!;
+    handle.isStreaming = true;
+    let releaseAbort!: () => void;
+    const abortGate = new Promise<void>((resolve) => { releaseAbort = resolve; });
+    handle.abort = async () => {
+      handle.aborts += 1;
+      await abortGate;
+      handle.isStreaming = false;
+    };
+
+    const aborting = supervisor.abortResponse(session.id);
+    await waitUntil(() => handle.aborts === 1);
+    const outcome = supervisor.followUp(session.id, "sent while the response stops").then(() => "delivered", (error: unknown) => String(error));
+    releaseAbort();
+    await aborting;
+
+    expect(await outcome).toMatch(/Cannot follow up cancelled session/);
+    expect(handle.followUps).toEqual([]);
+  });
+
+  it("does not hold a follow-up behind a stop Picky runs to deliver a message", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-follow-up-during-input-abort-"));
+    const runtime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("follow-up during input abort"));
+    const handle = runtime.handle!;
+    handle.isStreaming = true;
+    let releaseAbort!: () => void;
+    const abortGate = new Promise<void>((resolve) => { releaseAbort = resolve; });
+    handle.abort = async () => {
+      handle.aborts += 1;
+      await abortGate;
+      handle.isStreaming = false;
+    };
+
+    const aborting = supervisor.abortResponse(session.id, "input");
+    await waitUntil(() => handle.aborts === 1);
+    const following = supervisor.followUp(session.id, "queued behind the delivered message");
+    await waitUntil(() => handle.followUps.length === 1);
+
+    expect(handle.queuedFollowUpTexts).toEqual(["queued behind the delivered message"]);
+    releaseAbort();
+    await aborting;
+    await following;
+  });
+
   it("clears a pending extension UI request when aborting", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-abort-pending-ui-"));
     const runtime = new ManualRuntime();
@@ -10363,6 +10479,29 @@ class DeferredCreateRuntime implements AgentRuntime {
 
   rejectAll(error: unknown): void {
     for (const pending of this.pendingCreates.splice(0)) pending.reject(error);
+  }
+}
+
+class GatedFollowUpSaveStore extends SessionStore {
+  followUpSaveHeld = false;
+  private gate?: Promise<void>;
+  private release?: () => void;
+
+  holdFollowUpSave(): void {
+    this.gate = new Promise<void>((resolve) => { this.release = resolve; });
+  }
+
+  releaseFollowUpSave(): void {
+    this.release?.();
+    this.gate = undefined;
+  }
+
+  async save(session: PickyAgentSession): Promise<void> {
+    if (this.gate && session.lastSummary === "Follow-up queued") {
+      this.followUpSaveHeld = true;
+      await this.gate;
+    }
+    await super.save(session);
   }
 }
 

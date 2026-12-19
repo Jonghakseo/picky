@@ -289,10 +289,10 @@ Host를 다른 기기로 옮기는 일은 이 문서의 범위가 아니다. 그
 
 단계 B 전체(Host가 규칙과 실행 기록을 갖는 것)는 그대로 남아 있다. 그 전에 사용자·프로젝트 job의 실행 프로세스만 Task worker로 바꿨다. 계기는 2026-11-16 오전의 실패다. LaunchAgent가 사용자의 `/usr/local/bin/pi`를 띄웠고, 그 Pi의 `~/.pi/agent/auth.json`에 남은 Anthropic refresh token은 Picky가 계정을 자기 저장소로 가져간 뒤 갱신하면서 무효가 돼 있었다. 슬랙 백업과 다운로드 집계가 도구를 한 번도 부르지 못하고 `invalid_grant`로 끝났다.
 
-스케줄러는 그대로 Cron 패키지의 데몬이다. 데몬은 job마다 `PI_CRON_PI_BIN -p --session <agent dir>/cron/runs/<job>/<run>.session.jsonl @<실행용 프롬프트>`를 띄우고, stdout·stderr·종료 코드를 실행 로그에 남기고, 종료 코드 0만 성공으로 치고, 시간 제한에 SIGTERM을 보낸다. 이 계약을 그대로 두고 띄워지는 쪽을 바꿨다.
+스케줄러는 그대로 Cron 패키지의 데몬이다. 데몬은 job마다 `PI_CRON_PI_BIN -p --session <agent dir>/cron/runs/<job>/<run>.session.jsonl @<실행용 프롬프트>`를 띄우고(모델을 지정한 job이면 cron 0.8.0부터 프롬프트 앞에 `--model <id>`가 붙는다), stdout·stderr·종료 코드를 실행 로그에 남기고, 종료 코드 0만 성공으로 치고, 시간 제한에 SIGTERM을 보낸다. 이 계약을 그대로 두고 띄워지는 쪽을 바꿨다.
 
-1. `picky-pi` 래퍼가 위 모양의 호출만 job runner(`dist/cron-job-runner.js`)로 넘긴다. 세션 job의 `--mode rpc` 호출과 서브에이전트 호출은 전처럼 번들 Pi다.
-2. runner가 Host의 세션 엔드포인트로 primary에 `runScheduledJob`(job ID, 실행용 프롬프트, 작업 폴더, 데몬의 시간 제한)을 보내고 `scheduledJobResult`를 기다린다.
+1. `picky-pi` 래퍼가 위 두 모양의 호출만 job runner(`dist/cron-job-runner.js`)로 넘긴다. 세션 job의 `--mode rpc` 호출과 서브에이전트 호출은 전처럼 번들 Pi다.
+2. runner가 Host의 세션 엔드포인트로 primary에 `runScheduledJob`(job ID, 실행용 프롬프트, 작업 폴더, 데몬의 시간 제한, job의 모델)을 보내고 `scheduledJobResult`를 기다린다.
 3. primary의 `ScheduledTaskRunner`가 자기 저장소(`scheduled-tasks`)에 Task를 만들어 돌린다. 메인 Task와 같은 worker 구성(번들 Pi, Picky의 계정과 모델 설정, MCP, 메모리, 읽기 전용 Google 도구, Vault 도구)다. Vault는 항목 설정만 따르고 묻고 쓰기 항목은 메인 대화에서 묻는다(`docs/vault-implementation.md` 15.6). 메인 Task와 달리 Gmail 읽기 도구(사용자가 "Gmail 실행 전 확인"을 꺼 둔 동안, `docs/connectors.md`)와 수신함 도구(`inbox_post`, 그 잡의 항목만 읽는 `inbox`, `docs/inbox-plan.md` 4.3)가 붙는다(2026-12-05). 메인 대화에는 나타나지 않는다.
 4. runner가 worker의 보고를 stdout에 쓰고 끝난다. `success`는 0, `failed`는 1, `blocked`는 2다.
 
@@ -307,7 +307,7 @@ Host를 다른 기기로 옮기는 일은 이 문서의 범위가 아니다. 그
 
 바뀐 것은 이렇다.
 
-- 모델이 Pi 설정의 기본 모델에서 Task의 `balanced` 단계 모델로 바뀐다. 5.8의 "번들 Pi와 Picky의 모델, 확장, MCP로 돈다"와 같다.
+- 모델이 Pi 설정의 기본 모델에서 Task의 `balanced` 단계 모델로 바뀐다. 5.8의 "번들 Pi와 Picky의 모델, 확장, MCP로 돈다"와 같다. 모델을 지정한 job은 그 모델로 돈다. `pi --model`처럼 읽고 생각 수준이 없으면 Pi 기본값(`medium`)이다. Picky 카탈로그에 없거나 로그인이 안 된 모델이면 다른 모델로 돌리지 않고 이유를 실행 로그에 남겨 실패한다.
 - 동시에 도는 예약 Task는 2개까지다(5.3). 그보다 많으면 차례를 기다리고, 기다리는 시간도 데몬의 시간 제한에 들어간다.
 - worker는 `task_report`로만 끝난다. 사용자에게 묻는 도구는 없고, 결정이 필요하면 `blocked`로 보고해 그 실행은 실패로 남는다.
 - 실행의 대화 파일이 `runs/<job>/<run>.session.jsonl`이 아니라 `scheduled-tasks/<task>/session.jsonl`에 남는다. Hub의 사용량 통계는 이 폴더도 읽는다. 3일 뒤 primary가 시작할 때 지운다.

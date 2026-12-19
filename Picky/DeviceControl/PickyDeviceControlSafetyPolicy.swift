@@ -12,26 +12,44 @@ enum PickyDeviceControlSafetyPolicy {
     /// Chromium browsers. Their pages do not answer accessibility input (plan 2.6); Chrome's go through picky chrome.
     static let browserBundleIDs: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac", "com.brave.Browser"]
 
-    /// Terminals, password managers, and system authentication or permission surfaces. Each entry also covers the
-    /// identifiers under it (`matches`), so a password manager is listed by its vendor prefix: that catches its
-    /// helpers, betas, and next major version (`com.lastpass.helper`, `com.agilebits.onepassword8`), which an exact list
-    /// let through (sur-cai/macos-computer-use-kit 557cba7d).
-    static let blockedBundleIDs: Set<String> = [
-        "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable",
-        "net.kovidgoyal.kitty", "io.alacritty", "com.github.wez.wezterm", "org.tabby", "co.zeit.hyper",
-        "com.1password", "com.agilebits", "com.bitwarden", "com.lastpass", "com.dashlane", "com.nordpass", "com.apple.Passwords",
-        "com.apple.systempreferences", "com.apple.keychainaccess", "com.apple.SecurityAgent", "com.apple.loginwindow",
-        "com.apple.LocalAuthentication.UIAgent",
+    /// Password managers and Apple's password and keychain apps, each by the identifier its maker ships in every edition we
+    /// found (Mac App Store, direct download, Setapp; docs/device-control-design.md 8.5 lists the sources). An entry also
+    /// covers the identifiers under it (`matches`), so a vendor that ships only password managers is listed by its prefix:
+    /// that catches helpers, betas, and the next major version (`com.lastpass.helper`, `com.agilebits.onepassword8`), which
+    /// an exact list let through (sur-cai/macos-computer-use-kit 557cba7d). A vendor that also ships other apps is listed
+    /// by its password manager's own identifiers (Keeper, RoboForm, Secrets).
+    static let passwordManagerBundleIDs: Set<String> = [
+        "com.1password", "com.agilebits", "com.bitwarden", "com.lastpass", "com.dashlane",
+        "com.nordpass", "com.nordsec.nordpass",
+        "com.keepersecurity.passwordmanager", "com.keepersecurity.safari", "com.callpod.keepermac",
+        "in.sinew", "org.keepassxc", "org.keepassx", "com.markmcguill.strongbox", "me.proton.pass",
+        "com.sibersystems.RoboForm", "com.sibersystems.RoboFormMac", "com.hicknhacksoftware.MacPass",
+        "com.outercorner.Secrets", "com.outercorner.Secrets-safari", "com.keepassium", "com.mseven",
+        "com.symantec.NortonPasswordManager", "com.eset.passwordmanager", "com.bitdefender.securepass", "com.kaspersky.kpm",
+        "com.avira.passwordmanager", "com.zoho.vault", "com.keepsolid.passwarden", "com.safeincloud", "com.pcloud.pcloudPass",
+        "net.zetetic.Strip", "pw.buttercup", "net.antelle.keeweb", "app.padloc",
+        "com.apple.Passwords", "com.apple.keychainaccess",
     ]
 
-    /// Whether `bundleID` is one of `entries` or sits under one: `com.lastpass` covers `com.lastpass.helper` but not
-    /// `com.lastpassword`. Bundle identifiers are compared without case, as macOS treats them. The user's own block list
-    /// is read the same way.
+    /// Terminals, password managers, and system authentication or permission surfaces.
+    static let blockedBundleIDs: Set<String> = passwordManagerBundleIDs.union([
+        "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable",
+        "net.kovidgoyal.kitty", "io.alacritty", "com.github.wez.wezterm", "org.tabby", "co.zeit.hyper",
+        "com.apple.systempreferences", "com.apple.SecurityAgent", "com.apple.loginwindow",
+        "com.apple.LocalAuthentication.UIAgent",
+    ])
+
+    /// Whether `bundleID` is one of `entries`, sits under one, or is one's Setapp edition: `com.lastpass` covers
+    /// `com.lastpass.helper` but not `com.lastpassword`, and `com.hicknhacksoftware.MacPass` covers
+    /// `com.hicknhacksoftware.MacPass-setapp` and its helpers, the names Setapp requires for an app it sells
+    /// (docs.setapp.com "Set an app bundle ID"). Bundle identifiers are compared without case, as macOS treats them. The
+    /// user's own block list is read the same way.
     static func matches(bundleID: String, anyOf entries: some Sequence<String>) -> Bool {
         let bundle = bundleID.lowercased()
         return entries.contains { entry in
             let needle = entry.lowercased()
-            return !needle.isEmpty && (bundle == needle || bundle.hasPrefix(needle + "."))
+            guard !needle.isEmpty else { return false }
+            return [needle, needle + "-setapp"].contains { bundle == $0 || bundle.hasPrefix($0 + ".") }
         }
     }
 

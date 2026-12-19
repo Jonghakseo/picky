@@ -297,6 +297,10 @@ const USER_DEFAULTS_FILE_BASELINE = new Set([
 // or panel state; stays in Swift) or "core-pending" (product state that moves
 // to agentd; name the stage). Keys: "settings:<key>" or "userDefaults:<path>".
 const SWIFT_STATE_EXCEPTIONS = new Map([
+  ["userDefaults:Picky/Companion/Dictation/AppleSpeechDictationAvailability.swift", {
+    owner: "mac-app",
+    reason: "Remembers that this Mac's Apple Speech recognizer refused because macOS Dictation is off (kLSRErrorDomain 201), for the warning on the Mac's speech-recognition settings card. It describes a macOS setting of this Mac only.",
+  }],
   ["settings:memoryCleanupModelPattern", {
     owner: "core-pending",
     reason: "Mirror of the core setting memory.cleanupModel, which the primary daemon already owns and memory cleanup reads (docs/memory-dreaming.md). The settings.json copy goes with the other core mirrors (taskModelPresets) when step 1c drops them.",

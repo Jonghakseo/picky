@@ -218,6 +218,63 @@ struct PickySTTSwitchToGroqView: View {
     }
 }
 
+/// The Apple Speech fields: a warning when macOS Dictation looks off (the
+/// setting that makes Apple Speech refuse to transcribe), then the Groq
+/// upsell. The check reruns when Picky becomes active again, so the warning
+/// clears after the user turns Dictation on in System Settings.
+struct PickyAppleSpeechSettingsFields: View {
+    let switchToGroq: () -> Void
+    @State private var isDictationLikelyDisabled = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            if isDictationLikelyDisabled {
+                dictationWarning
+            }
+            PickySTTSwitchToGroqView(action: switchToGroq)
+        }
+        .task { await refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await refresh() }
+        }
+    }
+
+    private var dictationWarning: some View {
+        HStack(alignment: .center, spacing: DS.Spacing.space3) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(PickyHUDTypography.supportingMedium)
+                    .foregroundColor(PickyHubTheme.Colors.warning)
+                    .accessibilityHidden(true)
+                Text(l10n: "settings.voice.stt.appleDictationDisabled")
+                    .font(PickyHUDTypography.supporting)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
+            }
+            Spacer(minLength: DS.Spacing.space2)
+            PickyHubPillButton(title: "hud.dictation.openSettings", systemImage: "arrow.up.right") {
+                BuddyDictationRecovery.openDictationSettings.perform()
+            }
+        }
+        .padding(DS.Spacing.space3)
+        .background(
+            RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
+                .fill(PickyHubTheme.Colors.navHighlight)
+        )
+    }
+
+    private func refresh() async {
+        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        // Asking a recognizer about on-device support talks to speech services; keep it off the main thread.
+        let requiresOnDevice = await Task.detached(priority: .utility) {
+            AppleSpeechTranscriptionProvider.requiresOnDeviceRecognition()
+        }.value
+        isDictationLikelyDisabled = AppleSpeechDictationAvailability()
+            .isDictationLikelyDisabled(requiresOnDeviceRecognition: requiresOnDevice)
+    }
+}
+
 /// Two-way Groq model choice styled like the dispatch-mode selection cards.
 struct PickyGroqModelChoiceView: View {
     @Binding var modelName: String

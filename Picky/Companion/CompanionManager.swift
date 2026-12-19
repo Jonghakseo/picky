@@ -698,7 +698,7 @@ final class CompanionManager: ObservableObject {
         // cursor or the main-agent voice turn.
         if composerDictation.owns(inputID: event.inputID) { return }
         switch event {
-        case .failed(let inputID, let message):
+        case .failed(let inputID, let message, _):
             guard let inputID else {
                 guard interactionVoiceInputID == nil else { return }
                 finishAwaitingAgentResponse(visibleText: message, spokenText: message)

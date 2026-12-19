@@ -100,6 +100,8 @@ struct PickyComposerVoiceStatusRow: View {
                 row(symbol: "exclamationmark.triangle", tint: DS.Colors.warningText,
                     primary: L10n.t("hud.composer.voice.permission"),
                     hint: L10n.t("hud.composer.voice.permission.hint"))
+            case .failed(_, .dictationDisabled):
+                dictationDisabledRow
             case .failed:
                 row(symbol: "exclamationmark.triangle", tint: DS.Colors.warningText,
                     primary: L10n.t("hud.composer.voice.failed"),
@@ -113,6 +115,34 @@ struct PickyComposerVoiceStatusRow: View {
     static func elapsedText(from start: Date, to now: Date) -> String {
         let seconds = max(0, Int(now.timeIntervalSince(start)))
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    /// The cause is a macOS setting, so the row ends with the button that opens it.
+    private var dictationDisabledRow: some View {
+        HStack(spacing: DS.Spacing.space1) {
+            Image(systemName: "exclamationmark.triangle")
+                .pickyFont(size: 10, weight: .semibold)
+                .foregroundColor(DS.Colors.warningText)
+                .accessibilityHidden(true)
+            Text(l10n: "hud.composer.voice.dictationDisabled")
+                .foregroundColor(DS.Colors.warningText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Button {
+                BuddyDictationRecovery.openDictationSettings.perform()
+            } label: {
+                Text(l10n: "hud.dictation.openSettings")
+                    .foregroundColor(DS.Colors.accentText)
+                    .fixedSize()
+            }
+            .buttonStyle(.plain)
+            .hoverAffordance()
+            .help(L10n.t("dictation.appleSpeech.dictationDisabled"))
+            Spacer(minLength: 0)
+        }
+        .font(PickyHUDTypography.status)
+        .padding(.horizontal, DS.Spacing.space3)
+        .padding(.bottom, DS.Spacing.xs)
     }
 
     private func row(symbol: String, tint: Color, primary: String, hint: String?) -> some View {

@@ -95,7 +95,10 @@ enum OpenAIAudioProviderError: LocalizedError {
     case notConfigured(String)
     case noAudioCaptured
     case emptyResponse
-    case httpError(statusCode: Int, body: String)
+    /// `provider` is the user-facing name of the service that answered (OpenAI, Groq, a custom host).
+    case httpError(statusCode: Int, body: String, provider: String = OpenAICompatibleProviderIdentity.openAI.displayName)
+    /// HTTP 429. Retrying right away only spends more of the same limit.
+    case rateLimited(provider: String, limit: OpenAICompatibleRateLimit)
     case playbackFailed(String)
 
     var errorDescription: String? {
@@ -106,10 +109,10 @@ enum OpenAIAudioProviderError: LocalizedError {
             return "No audio was captured for OpenAI transcription."
         case .emptyResponse:
             return "OpenAI returned an empty audio response."
-        case .httpError(let statusCode, let body):
+        case .httpError(let statusCode, let body, let provider):
             let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedBody.isEmpty else {
-                return "OpenAI request failed with HTTP \(statusCode)."
+                return "\(provider) request failed with HTTP \(statusCode)."
             }
             let normalizedBody = trimmedBody.replacingOccurrences(
                 of: #"(?i)Authorization:\s*Bearer\s+[^\s,\"'}]+"#,
@@ -120,10 +123,25 @@ enum OpenAIAudioProviderError: LocalizedError {
             let truncatedBody = redactedBody.count > 200
                 ? String(redactedBody.prefix(200)) + "…"
                 : redactedBody
-            return "OpenAI request failed with HTTP \(statusCode): \(truncatedBody)"
+            return "\(provider) request failed with HTTP \(statusCode): \(truncatedBody)"
+        case .rateLimited(let provider, let limit):
+            return Self.rateLimitedMessage(provider: provider, retryAfter: limit.retryAfter)
         case .playbackFailed(let message):
             return message
         }
+    }
+
+    /// "Groq 음성 인식 사용 한도에 도달해 입력하지 못했어요. 약 N분 뒤 …". The wait is left out when the provider did not say.
+    static func rateLimitedMessage(provider: String, retryAfter: TimeInterval?) -> String {
+        guard let retryAfter, retryAfter > 0 else {
+            return L10n.t("dictation.rateLimited", provider)
+        }
+        let minutes = max(1, Int((retryAfter / 60).rounded(.up)))
+        if minutes >= 120 {
+            let hours = Int((retryAfter / 3_600).rounded(.up))
+            return L10n.t("dictation.rateLimited.retryHours", provider, hours)
+        }
+        return L10n.t("dictation.rateLimited.retryMinutes", provider, minutes)
     }
 }
 

@@ -11357,6 +11357,57 @@
         }
       }
     },
+    "dictation.rateLimited": {
+      "comment": "Voice input failed with HTTP 429 and the provider gave no retry time. %@ is the provider name (Groq, OpenAI, or a server host).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ speech recognition hit its usage limit, so your voice input wasn't entered. Switch to another speech recognition service in Settings > Voice and input."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 음성 인식 사용 한도에 도달해 입력하지 못했어요. 설정 > 음성 및 입력에서 다른 인식 서비스로 바꿔 주세요."
+          }
+        }
+      }
+    },
+    "dictation.rateLimited.retryHours": {
+      "comment": "Voice input failed with HTTP 429 and the wait is two hours or more. %1$@ is the provider name, %2$lld the hours.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ speech recognition hit its usage limit, so your voice input wasn't entered. Try again in about %2$lld hr, or switch to another speech recognition service in Settings > Voice and input."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 음성 인식 사용 한도에 도달해 입력하지 못했어요. 약 %2$lld시간 뒤 다시 시도하거나, 설정 > 음성 및 입력에서 다른 인식 서비스로 바꿔 주세요."
+          }
+        }
+      }
+    },
+    "dictation.rateLimited.retryMinutes": {
+      "comment": "Voice input failed with HTTP 429. %1$@ is the provider name, %2$lld the minutes until it accepts requests again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ speech recognition hit its usage limit, so your voice input wasn't entered. Try again in about %2$lld min, or switch to another speech recognition service in Settings > Voice and input."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 음성 인식 사용 한도에 도달해 입력하지 못했어요. 약 %2$lld분 뒤 다시 시도하거나, 설정 > 음성 및 입력에서 다른 인식 서비스로 바꿔 주세요."
+          }
+        }
+      }
+    },
     "directMessage.followUpDelivered": {
       "localizations": {
         "en": {

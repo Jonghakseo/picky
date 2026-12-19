@@ -85,8 +85,8 @@ Source: Nerd Fonts `license-audit.md` at tag v3.4.0. CC BY 4.0 glyphs (Codicons,
 
 | Component | Version | License | Full text |
 | --- | --- | --- | --- |
-| [Node.js](https://nodejs.org) (`Contents/Resources/agentd-runtime/bin/node`, darwin-arm64 build from nodejs.org) | 24.22.3 (pinned by `agentd/package.json#engines.node`) | MIT. Node's license file also lists the licenses of the components compiled into the binary (V8, OpenSSL, ICU, zlib, and others). | `licenses/node-LICENSE.txt` |
-| [npm](https://github.com/npm/cli) CLI (`Contents/Resources/agentd-runtime/lib/node_modules/npm`) | 11.19.1 (the version inside Node 24.22.3) | Artistic-2.0 | `licenses/npm-LICENSE.txt` |
+| [Node.js](https://nodejs.org) (`Contents/Resources/agentd-runtime/bin/node`, darwin-arm64 build from nodejs.org) | 24.24.0 (pinned by `agentd/package.json#engines.node`) | MIT. Node's license file also lists the licenses of the components compiled into the binary (V8, OpenSSL, ICU, zlib, and others). | `licenses/node-LICENSE.txt` |
+| [npm](https://github.com/npm/cli) CLI (`Contents/Resources/agentd-runtime/lib/node_modules/npm`) | 11.21.3 (the version inside Node 24.24.0) | Artistic-2.0 | `licenses/npm-LICENSE.txt` |
 
 npm ships its own bundled dependencies under `agentd-runtime/lib/node_modules/npm/node_modules/`. Each keeps its license file in its own folder.
 

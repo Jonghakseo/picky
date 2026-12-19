@@ -967,15 +967,15 @@
           "repo": "nodejs/node"
         }
       ],
-      "version": "24.22.3",
+      "version": "24.24.0",
       "pins": [
         {
           "path": "agentd/package.json",
-          "contains": "\"node\": \"24.22.3\""
+          "contains": "\"node\": \"24.24.0\""
         },
         {
           "path": ".nvmrc",
-          "contains": "24.22.3"
+          "contains": "24.24.0"
         }
       ],
       "usedFor": "Runs the Host, daemons, gateway, and CLI inside Picky.app (Contents/Resources/agentd-runtime).",

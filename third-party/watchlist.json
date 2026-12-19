@@ -367,41 +367,46 @@
       "notes": "Bundled from agentd devDependencies by the web build; they ship inside the app's PWA assets. The Pi SDK (pi-tui, pi-coding-agent) pins its own marked exactly, so the agentd runtime tree can carry a second, older marked; this entry tracks the copy the phone renders with. marked sits in the PWA first load, so a bump that grows it can trip FIRST_LOAD_GZIP_BUDGET_BYTES in agentd/web/build.mjs."
     },
     {
-      "id": "grok-mermaid",
-      "name": "grok-mermaid (Mermaid renderer)",
+      "id": "lovely-mermaid",
+      "name": "lovely-mermaid (Mermaid renderer)",
       "kind": "package",
       "owner": "third-party",
       "surface": "app",
       "upstreams": [
         {
-          "repo": "xl0/grok-mermaid",
-          "npm": "grok-mermaid"
+          "repo": "xl0/lovely-mermaid",
+          "npm": "lovely-mermaid"
         }
       ],
-      "version": "0.2.3",
+      "version": "0.3.3",
       "pins": [
         {
           "path": "agentd/package.json",
-          "contains": "\"grok-mermaid\": \"0.2.3\""
+          "contains": "\"lovely-mermaid\": \"0.3.3\""
         }
       ],
       "packages": [
-        "npm:grok-mermaid"
+        "npm:lovely-mermaid"
       ],
-      "usedFor": "Mermaid diagrams in conversation bubbles and the report viewer, bundled as picky-mermaid.js and run in JavaScriptCore.",
+      "usedFor": "Mermaid diagrams in conversation bubbles and the report viewer, bundled as picky-mermaid.js and run in JavaScriptCore, and the same diagrams in the phone web app, bundled into a chunk loaded on the first mermaid fence.",
       "usedIn": [
-        "agentd/scripts/build-mermaid-bundle.mjs"
+        "agentd/scripts/build-mermaid-bundle.mjs",
+        "agentd/web/src/room/markdown/mermaid-layout.ts",
+        "Picky/HUD/Mermaid/PickyMermaidLayoutEngine.swift"
       ],
       "watchFor": [
-        "New diagram types or layout fixes; Picky renders whatever diagram kinds the bundle supports."
+        "New diagram types: add the kind to PickyMermaidDiagramKind with an hud.markdown.diagram.* label (the PWA takes the kind list from the package types and fails to typecheck until its label exists).",
+        "New glyphs in the art: both painters (PickyMermaidDiagramView.swift, mermaid-diagram.tsx) stroke box drawing and fill block elements from their own tables, so a glyph missing there falls back to the font and leaves gaps.",
+        "Changes to the Span/MermaidArt shape (span.role, classDefs, href) that the bridge in build-mermaid-bundle.mjs and mermaid-layout.ts read."
       ],
       "security": {
         "level": "normal",
-        "why": "Parses model-written diagram source inside JavaScriptCore."
+        "why": "Parses model-written diagram source inside JavaScriptCore and on the phone; the art is painted as cells and SVG VNodes, never as markup."
       },
       "detectedBy": [
         "renovate"
-      ]
+      ],
+      "notes": "Renamed from grok-mermaid at 0.3.0 (npm grok-mermaid stopped at 0.2.3, so Renovate only sees lovely-mermaid). The Pi SDK depends on lovely-mermaid too; pinning the version Pi uses keeps one copy in the lockfile. Rebuild Picky/Resources/picky-mermaid.js with pnpm --dir agentd run build:mermaid after a bump."
     },
     {
       "id": "sparkle",
@@ -452,11 +457,11 @@
           "repo": "argmaxinc/argmax-oss-swift"
         }
       ],
-      "version": "1.1.1",
+      "version": "1.2.0",
       "pins": [
         {
           "path": "Picky.xcodeproj/project.pbxproj",
-          "contains": "version = 1.1.1;"
+          "contains": "version = 1.2.0;"
         },
         {
           "path": "Picky/Meetings/Transcription/PickyMeetingDiarization.swift",
@@ -544,11 +549,19 @@
       "pins": [
         {
           "path": "Packages/PickySyntax/Package.swift",
-          "contains": "swift-tree-sitter\", revision: \"08ef81eb8620617b55b08868126707ad72bf754f\""
+          "contains": "swift-tree-sitter\", exact: \"0.10.0\""
         },
         {
           "path": "Packages/PickySyntax/PROVENANCE.md",
           "contains": "0.7.4-with-generated-files"
+        },
+        {
+          "path": "Packages/PickySyntax/Package.swift",
+          "contains": "tree-sitter-markdown\", exact: \"0.5.4\""
+        },
+        {
+          "path": "Packages/PickySyntax/Package.swift",
+          "contains": "tree-sitter-ruby\", revision: \"ad907a69da0c8a4f7a943a7fe012712208da6dee\""
         }
       ],
       "packages": [
@@ -580,7 +593,8 @@
       ],
       "watchFor": [
         "A grammar version bump must re-copy its vendored query in the same change (PROVENANCE.md).",
-        "Grammars gaining a Swift package or fixing the Xcode scanner problem, which would let us un-vendor css, python, or yaml."
+        "Grammars gaining a Swift package or fixing the Xcode scanner problem, which would let us un-vendor css, python, or yaml.",
+        "A tree-sitter-ruby release after 0.23.1: ruby is pinned to untagged commit ad907a69 for its heredoc serialization buffer overflow fix; return to `exact:` with that release tag."
       ],
       "security": {
         "level": "normal",
@@ -626,7 +640,7 @@
         },
         {
           "path": "Packages/PickySyntax/PROVENANCE.md",
-          "contains": "7708026449bed86239b1cd5bce6e3c34dbca6415"
+          "contains": "a1c4812a73ec5e089de8e441fdea3a921e8d5079"
         },
         {
           "path": "Packages/PickySyntax/PROVENANCE.md",
@@ -643,7 +657,7 @@
         "Packages/PickySyntax/Grammars/"
       ],
       "watchFor": [
-        "New releases of tree-sitter-css 0.25.0, tree-sitter-python 0.25.0, tree-sitter-grammars/tree-sitter-yaml 0.7.2, DerekStride/tree-sitter-sql 0.3.13, tree-sitter-grammars/tree-sitter-vue (untagged).",
+        "New releases of tree-sitter-css 0.25.0, tree-sitter-python 0.25.0, tree-sitter-grammars/tree-sitter-yaml 0.7.2 (vendored at untagged main a1c4812 for its unindented double-quoted string fix; return to the next release tag), DerekStride/tree-sitter-sql 0.3.13, tree-sitter-grammars/tree-sitter-vue (untagged).",
         "Any of them shipping a usable Swift package, which would replace the copy with a pinned dependency."
       ],
       "security": {
@@ -742,15 +756,15 @@
           "npm": "@ryan_nookpi/pi-extension-subagent"
         }
       ],
-      "version": "0.7.1",
+      "version": "0.7.2",
       "pins": [
         {
           "path": "agentd/vendor/async-task-providers/PROVENANCE.txt",
-          "contains": "subagent 0.7.1 tarball"
+          "contains": "subagent 0.7.2 tarball"
         },
         {
           "path": "agentd/vendor/async-task-providers/packages/subagent/package.json",
-          "contains": "\"version\": \"0.7.1\""
+          "contains": "\"version\": \"0.7.2\""
         }
       ],
       "provenance": "agentd/vendor/async-task-providers/PROVENANCE.txt",
@@ -759,7 +773,7 @@
         "agentd/vendor/async-task-providers/packages/subagent/"
       ],
       "watchFor": [
-        "New releases in packages/subagent; re-vendor from the npm tarball, re-apply the local patches listed in PROVENANCE.txt (task timing, host-owned agents and switch, context_with_system handlers, session file entries chained to their parent) or upstream them first, regenerate the lock.",
+        "New releases in packages/subagent; re-vendor from the npm tarball, re-apply the local patches listed in PROVENANCE.txt (task timing, host-owned agents and switch, context_with_system handlers) or upstream them first, regenerate the lock.",
         "Changed or new seed agents: Picky's built-in roles are read from seeds/agents (BUILTIN_ROLE_TIERS in agentd/src/domain/subagent-roles.ts), and the seed skills are copied into pi-skills/."
       ],
       "security": {
@@ -842,7 +856,7 @@
       "detectedBy": [
         "manual"
       ],
-      "notes": "vcc-ko is a fork of sting8k/pi-vcc and includes functions ported from k0valik/pi-blackhole; see the reference entries."
+      "notes": "vcc-ko is a fork of sting8k/pi-vcc. It also ports functions from k0valik/pi-blackhole for recall search and drill-down, which Picky does not copy; see the reference entries."
     },
     {
       "id": "task-engine",
@@ -1012,24 +1026,28 @@
           "tagPrefix": "cua-driver-rs-v"
         }
       ],
-      "version": "0.73.0",
+      "version": "0.77.0",
       "pins": [
         {
           "path": "scripts/fetch-cua-driver.sh",
-          "contains": "VERSION=\"0.73.0\""
+          "contains": "VERSION=\"0.77.0\""
         }
       ],
       "usedFor": "`picky device`: Accessibility-first control of Mac apps, bundled at Contents/Helpers/cua-driver.",
       "usedIn": [
         "scripts/fetch-cua-driver.sh",
         "agentd/src/features/device-control/",
+        "Picky/DeviceControl/",
+        "tools/ax-control-poc/",
         "docs/device-control-design.md"
       ],
       "watchFor": [
         "New cua-driver-rs releases (tag prefix cua-driver-rs-v); update VERSION and EXPECTED_SHA together.",
         "Telemetry or update-check switches changing (Picky turns both off by env and config).",
         "Fixes for leftover isolated Chromium profiles after SIGKILL, which Picky cleans up itself.",
-        "Changes to how set_value, type_text, and keys reach a field (typed or written, what ends the edit, per-character speed): the executor's value timeout and the agents' set/type guidance rest on the 0.73.0 behavior."
+        "Changes to how set_value, type_text, and keys reach a field (typed or written, what ends the edit, per-character speed): the executor's value timeout and the agents' set/type guidance rest on the behavior measured on 0.73.0 and unchanged on 0.77.0.",
+        "Background popup set_value (trycua/cua#9263): on 0.77.0 type-select into a closed popup refused with item_not_chosen after another control in the window was pressed and a field filled, so the step hands over to the user; watch for a fix.",
+        "Changes to the post_action_wait input argument (the executor sends \"none\" with set_value, type_text, and scroll) or to the -25204 answer a press gets when it opens an alert or an NSMenu (the executor counts it as delivered); both checked on 0.77.0."
       ],
       "security": {
         "level": "high",
@@ -1038,7 +1056,7 @@
       "detectedBy": [
         "manual"
       ],
-      "notes": "A bump is more than VERSION and EXPECTED_SHA: upstream ships several releases a day (103 between 0.43.2 and 0.73.0) and Picky parses the engine's answers closely. Before moving the pin, run both versions through tools/ax-control-poc/engine-check.py and live-engine-tests.sh (README there) and read what differs: docs/device-control-design.md 8.7 keeps the last comparison. Two things from it to carry forward. From 0.73.0 (trycua/cua#8085) set_value on a native single-line text field types the value and presses Tab instead of writing it, about 21 ms a character, which is why the executor scales that call's timeout with the value's length and the agents are told to fill a field with `type` before pressing enter in it. And the front-app restore live test fails the same way on every version tried (the fixture no longer comes forward when its button is pressed in the background), so it proves nothing about a bump until it is repaired."
+      "notes": "A bump is more than VERSION and EXPECTED_SHA: upstream ships several releases a day (103 between 0.43.2 and 0.73.0) and Picky parses the engine's answers closely. Before moving the pin, run both versions through tools/ax-control-poc/engine-check.py (also with --post-action-wait none, which the executor sends) and the live tests, in a clone of the UI-gate VM and never on the host desktop, and read what differs: docs/device-control-design.md 8.7 keeps the last comparison (0.73.0 to 0.77.0, 2026-12-19) and how the VM got its Accessibility and Screen Recording grants. Also replace licenses/cua-driver-THIRD_PARTY_NOTICES.md with the notices file of the release tarball. Two things from it to carry forward. From 0.73.0 (trycua/cua#8085) set_value on a native single-line text field types the value and presses Tab instead of writing it, about 21 ms a character, which is why the executor scales that call's timeout with the value's length and the agents are told to fill a field with `type` before pressing enter in it. And the front-app restore live test fails the same way on every version tried (the fixture no longer comes forward when its button is pressed in the background), so it proves nothing about a bump until it is repaired."
     },
     {
       "id": "nerd-fonts-symbols",
@@ -1147,7 +1165,7 @@
     },
     {
       "id": "ref-pi-blackhole",
-      "name": "pi-blackhole (functions ported into vcc core)",
+      "name": "pi-blackhole (ported into vcc-ko, not copied into Picky)",
       "kind": "reference",
       "owner": "third-party",
       "surface": "reference",
@@ -1159,20 +1177,20 @@
       "version": null,
       "pins": [
         {
-          "path": "agentd/src/runtime/vcc/core/content.ts",
+          "path": "agentd/src/runtime/vcc/PROVENANCE.md",
           "contains": "k0valik/pi-blackhole"
         }
       ],
-      "usedFor": "Content helpers in vcc core/content.ts are ported from it (MIT).",
+      "usedFor": "Nothing copied. vcc-ko ports its content, recall, and drill-down helpers (MIT); Picky's vcc copy leaves those out (isContentBearing and extractToolCallText are dropped from core/content.ts).",
       "usedIn": [
-        "agentd/src/runtime/vcc/core/content.ts"
+        "agentd/src/runtime/vcc/PROVENANCE.md"
       ],
       "watchFor": [
-        "Fixes to the ported content helpers."
+        "Only matters when a vcc-ko re-vendor starts copying files that call its pi-blackhole helpers (search-entries.ts, drill-down.ts, recall files); then record what is copied here and in the vcc PROVENANCE."
       ],
       "security": {
         "level": "low",
-        "why": "Small ported helpers."
+        "why": "Nothing copied."
       },
       "detectedBy": [
         "manual"

@@ -12,13 +12,28 @@ enum PickyDeviceControlSafetyPolicy {
     /// Chromium browsers. Their pages do not answer accessibility input (plan 2.6); Chrome's go through picky chrome.
     static let browserBundleIDs: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac", "com.brave.Browser"]
 
-    /// Terminals, password managers, and system authentication or permission surfaces.
+    /// Terminals, password managers, and system authentication or permission surfaces. Each entry also covers the
+    /// identifiers under it (`matches`), so a password manager is listed by its vendor prefix: that catches its
+    /// helpers, betas, and next major version (`com.lastpass.helper`, `com.agilebits.onepassword8`), which an exact list
+    /// let through (sur-cai/macos-computer-use-kit 557cba7d).
     static let blockedBundleIDs: Set<String> = [
         "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable",
         "net.kovidgoyal.kitty", "io.alacritty", "com.github.wez.wezterm", "org.tabby", "co.zeit.hyper",
-        "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop", "com.apple.Passwords",
+        "com.1password", "com.agilebits", "com.bitwarden", "com.lastpass", "com.dashlane", "com.nordpass", "com.apple.Passwords",
         "com.apple.systempreferences", "com.apple.keychainaccess", "com.apple.SecurityAgent", "com.apple.loginwindow",
+        "com.apple.LocalAuthentication.UIAgent",
     ]
+
+    /// Whether `bundleID` is one of `entries` or sits under one: `com.lastpass` covers `com.lastpass.helper` but not
+    /// `com.lastpassword`. Bundle identifiers are compared without case, as macOS treats them. The user's own block list
+    /// is read the same way.
+    static func matches(bundleID: String, anyOf entries: some Sequence<String>) -> Bool {
+        let bundle = bundleID.lowercased()
+        return entries.contains { entry in
+            let needle = entry.lowercased()
+            return !needle.isEmpty && (bundle == needle || bundle.hasPrefix(needle + "."))
+        }
+    }
 
     /// Why these files may not be uploaded, or nil. Each must be an absolute path to a regular file (not a folder or
     /// a link). Nothing hidden (a path part starting with "."), and nothing from keychains, browser profiles and
@@ -45,9 +60,19 @@ enum PickyDeviceControlSafetyPolicy {
         return nil
     }
 
+    static func userBlockedDetail(_ bundleID: String) -> String {
+        "You blocked \(bundleID) in Picky settings, so Picky does not operate it."
+    }
+
+    static func browserDetail(_ bundleID: String) -> String {
+        bundleID == "com.google.Chrome"
+            ? "Google Chrome pages are operated with picky chrome (list_pages, take_snapshot, click), not picky device."
+            : "Picky does not operate pages in \(bundleID). Use Google Chrome through picky chrome, or Safari through picky device."
+    }
+
     /// Picky itself is always blocked, whatever its bundle identifier is in this build.
     static func isBlocked(bundleID: String, pickyBundleID: String?) -> Bool {
-        if blockedBundleIDs.contains(bundleID) { return true }
+        if matches(bundleID: bundleID, anyOf: blockedBundleIDs) { return true }
         if let pickyBundleID, bundleID == pickyBundleID { return true }
         return false
     }

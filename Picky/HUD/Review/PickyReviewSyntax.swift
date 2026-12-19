@@ -67,7 +67,8 @@ nonisolated enum PickyReviewSyntaxLanguage: String, CaseIterable, Sendable {
         case "md", "markdown", "mdx": return .markdown
         case "toml": return .toml
         case "dockerfile": return .dockerfile
-        case "tf", "tfvars", "hcl": return .hcl
+        // .tofu is OpenTofu's name for Terraform files.
+        case "tf", "tfvars", "tofu", "hcl": return .hcl
         case "sql": return .sql
         case "rs": return .rust
         case "java": return .java

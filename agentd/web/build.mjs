@@ -429,8 +429,12 @@ function writeCompressedCopies(compress) {
  *
  * 2026-12-14: 169,000. Replying to a message (the bubble action, the composer chip, the quote above a sent bubble and
  * their strings) added about 0.8 KB; it is part of every room's first screen, so it cannot wait for an import().
+ *
+ * 2026-12-19: 175,000. marked 18.0.11 -> 18.4.2 (ReDoS and quadratic-time fixes) grew marked itself by about 5.7 KB
+ * gzip, taking the first load from 168,237 to 173,954 bytes. Every bubble renders through its lexer, so it is part of
+ * the first screen; the new budget keeps the roughly 1 KB of headroom there was before.
  */
-const FIRST_LOAD_GZIP_BUDGET_BYTES = 169_000;
+const FIRST_LOAD_GZIP_BUDGET_BYTES = 175_000;
 
 /** Thrown for a first load over budget: printed without a stack, since the message says everything. */
 class BudgetError extends Error {}

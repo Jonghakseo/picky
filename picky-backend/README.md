@@ -213,7 +213,7 @@ cf d1 query "$D1" --profile picky --sql 'DELETE FROM "user" WHERE id = ?' --para
 
 ## 알려진 한계
 
-- Better Auth 1.7.10의 Google 코드 흐름은 토큰 엔드포인트에서 TLS로 직접 받은 ID 토큰의 서명과 `aud`를 다시 검증하지 않고 프로필을 읽습니다. 현재는 이 공급자 응답과 클라이언트 시크릿·PKCE로 보호한 코드 교환을 신뢰합니다. 직접 ID 토큰 제출은 별도로 차단했으며, 독립적인 ID 토큰 검증을 구현했다고 보장하지 않습니다.
+- Better Auth 1.7.31의 Google 코드 흐름은 토큰 엔드포인트에서 TLS로 직접 받은 ID 토큰의 서명과 `aud`를 다시 검증하지 않고 프로필을 읽습니다(`getUserInfo`가 `decodeJwt`만 씁니다). 1.7.10부터 같은 동작이고, 1.7.15의 수정은 토큰 교환이 리다이렉트를 따르지 않게 한 것이라 이 검증과는 별개입니다. 현재는 이 공급자 응답과 클라이언트 시크릿·PKCE로 보호한 코드 교환을 신뢰합니다. 직접 ID 토큰 제출은 별도로 차단했으며, 독립적인 ID 토큰 검증을 구현했다고 보장하지 않습니다.
 - 세션에는 Better Auth 기본대로 IP와 user-agent가 저장됩니다.
 - 매일 03:17 KST(cron `17 18 * * *`, UTC) 정리 작업이 만료된 `session`, 만료된 `verification`(끝내지 않은 로그인), 하루 지난 `rateLimit` 행을 지웁니다(`src/cleanup.ts`). 그래서 만료된 세션은 최대 하루 더 남을 수 있습니다. Cloudflare는 계정에 `workers.dev` 하위 도메인이 있어야 cron을 등록해 주므로 계정 하위 도메인 `picky-day`를 만들었습니다. `picky-day`와 `picky-backend` 모두 `workers.dev` 노출은 꺼져 있고(`workers_dev: false`), 이 설정을 켜지 마세요.
 - 계정을 삭제해도 사용자의 Google 계정에 있는 Picky 접근 권한은 취소되지 않습니다. Google 토큰을 저장하지 않으므로 서버에서 취소할 수 없고, 사용자가 Google 계정 설정에서 직접 제거해야 합니다.

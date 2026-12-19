@@ -120,7 +120,7 @@ The packaged app resolves `picky-agentd` in this order:
 For the Node executable the launcher uses (in priority order):
 
 1. `PICKY_NODE_PATH` env var, when set to an executable Node 22.19.0-or-newer binary (dev/debug override).
-2. Bundled `Picky.app/Contents/Resources/agentd-runtime/bin/node` (arm64, exact version pinned via `agentd/package.json#engines.node`; currently `24.22.3`).
+2. Bundled `Picky.app/Contents/Resources/agentd-runtime/bin/node` (arm64, exact version pinned via `agentd/package.json#engines.node`; currently `24.24.0`).
 3. `/usr/bin/env node` from the inherited PATH (dev builds or `PICKY_SKIP_NODE_BUNDLE=1` packages).
 
 The bundled Node is signed separately with `Picky/NodeRuntime.entitlements` so V8 JIT works under hardened runtime; the main app entitlements are unchanged.
@@ -131,7 +131,7 @@ So testers do not need `pnpm`, `tsx`, TypeScript, the source tree, **or a system
 
 - `PICKY_SKIP_NODE_BUNDLE=1` — package without bundling Node (tester must provide a system Node). Used for niche CI/dev scenarios only.
 
-The bundled Node version is read solely from `agentd/package.json#engines.node` (currently `24.22.3`). To bump it, update that field; there is no env-var override.
+The bundled Node version is read solely from `agentd/package.json#engines.node` (currently `24.24.0`). To bump it, update that field; there is no env-var override.
 
 ## When to switch to proper beta distribution
 

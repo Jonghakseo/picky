@@ -85,8 +85,8 @@ Source: Nerd Fonts `license-audit.md` at tag v3.4.0. CC BY 4.0 glyphs (Codicons,
 
 | Component | Version | License | Full text |
 | --- | --- | --- | --- |
-| [Node.js](https://nodejs.org) (`Contents/Resources/agentd-runtime/bin/node`, darwin-arm64 build from nodejs.org) | 24.22.3 (pinned by `agentd/package.json#engines.node`) | MIT. Node's license file also lists the licenses of the components compiled into the binary (V8, OpenSSL, ICU, zlib, and others). | `licenses/node-LICENSE.txt` |
-| [npm](https://github.com/npm/cli) CLI (`Contents/Resources/agentd-runtime/lib/node_modules/npm`) | 11.19.1 (the version inside Node 24.22.3) | Artistic-2.0 | `licenses/npm-LICENSE.txt` |
+| [Node.js](https://nodejs.org) (`Contents/Resources/agentd-runtime/bin/node`, darwin-arm64 build from nodejs.org) | 24.24.0 (pinned by `agentd/package.json#engines.node`) | MIT. Node's license file also lists the licenses of the components compiled into the binary (V8, OpenSSL, ICU, zlib, and others). | `licenses/node-LICENSE.txt` |
+| [npm](https://github.com/npm/cli) CLI (`Contents/Resources/agentd-runtime/lib/node_modules/npm`) | 11.21.3 (the version inside Node 24.24.0) | Artistic-2.0 | `licenses/npm-LICENSE.txt` |
 
 npm ships its own bundled dependencies under `agentd-runtime/lib/node_modules/npm/node_modules/`. Each keeps its license file in its own folder.
 
@@ -154,8 +154,8 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | @earendil-works/pi-tui | 1.10.0 | MIT | agentd runtime |
 | @google/genai | 3.6.1 | Apache-2.0 | agentd runtime |
 | @isaacs/nonrecursive-glob-match | 1.1.0 | BlueOak-1.0.0 | agentd runtime |
-| @preact/signals-core | 1.14.4 | MIT | phone web app bundle |
-| @preact/signals | 2.11.3 | MIT | phone web app bundle |
+| @preact/signals-core | 1.15.0 | MIT | phone web app bundle |
+| @preact/signals | 2.12.0 | MIT | phone web app bundle |
 | @protobufjs/aspromise | 1.1.2 | BSD-3-Clause | agentd runtime |
 | @protobufjs/base64 | 1.1.2 | BSD-3-Clause | agentd runtime |
 | @protobufjs/codegen | 2.0.5 | BSD-3-Clause | agentd runtime |
@@ -247,7 +247,8 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | lovely-mermaid | 0.3.3 | Apache-2.0 | agentd runtime |
 | lru-cache | 11.5.2 | BlueOak-1.0.0 | agentd runtime |
 | marked-cjk-friendly | 0.1.2 | MIT | agentd runtime |
-| marked | 18.0.11 | MIT | agentd runtime, phone web app bundle |
+| marked | 18.0.11 | MIT | agentd runtime |
+| marked | 18.4.2 | MIT | phone web app bundle |
 | math-intrinsics | 1.1.0 | MIT | agentd runtime |
 | mime-db | 1.52.0 | MIT | agentd runtime |
 | mime-types | 2.1.35 | MIT | agentd runtime |
@@ -279,14 +280,13 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | string_decoder | 1.3.0 | MIT | agentd runtime |
 | ts-algebra | 2.0.0 | MIT | agentd runtime |
 | tslib | 2.8.1 | 0BSD | agentd runtime |
-| typebox | 1.3.7 | MIT | agentd runtime |
 | typebox | 1.3.27 | MIT | agentd runtime |
 | undici-types | 7.18.2 | MIT | agentd runtime |
 | undici | 8.12.4 | MIT | agentd runtime |
 | util-deprecate | 1.0.2 | MIT | agentd runtime |
 | web-streams-polyfill | 3.3.3 | MIT | agentd runtime |
 | which | 2.0.2 | ISC | agentd runtime |
-| ws | 8.23.1 | MIT | agentd runtime |
+| ws | 8.23.4 | MIT | agentd runtime |
 | yaml | 2.9.0 | ISC | agentd runtime, async provider capsule |
 | zod | 4.6.7 | MIT | agentd runtime |
 

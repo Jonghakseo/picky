@@ -16,7 +16,7 @@
 		"db:reset:local": "rm -rf .wrangler/state/v3/d1"
 	},
 	"dependencies": {
-		"better-auth": "1.7.10"
+		"better-auth": "1.7.31"
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-plugin": "1.6.0",

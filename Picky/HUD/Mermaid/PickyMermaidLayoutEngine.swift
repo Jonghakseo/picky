@@ -3,7 +3,7 @@
 //  Picky
 //
 //  Lays out ```mermaid fences as box-drawing art for conversation bubbles and
-//  the report viewer. The layout comes from grok-mermaid, the renderer Pi's own
+//  the report viewer. The layout comes from lovely-mermaid, the renderer Pi's own
 //  TUI uses, bundled as `picky-mermaid.js` (see
 //  `agentd/scripts/build-mermaid-bundle.mjs`) and run in JavaScriptCore. No web
 //  view and no network: the result is a grid of styled cells that
@@ -31,7 +31,7 @@ struct PickyMermaidSpan: Equatable {
 }
 
 enum PickyMermaidDiagramKind: String {
-    case flowchart, sequence, state, `class`, er
+    case flowchart, sequence, state, `class`, er, pie, mindmap, timeline, gitgraph
 
     var labelKey: String {
         switch self {
@@ -40,6 +40,10 @@ enum PickyMermaidDiagramKind: String {
         case .state: "hud.markdown.diagram.state"
         case .class: "hud.markdown.diagram.class"
         case .er: "hud.markdown.diagram.er"
+        case .pie: "hud.markdown.diagram.pie"
+        case .mindmap: "hud.markdown.diagram.mindmap"
+        case .timeline: "hud.markdown.diagram.timeline"
+        case .gitgraph: "hud.markdown.diagram.gitgraph"
         }
     }
 }
@@ -57,9 +61,9 @@ struct PickyMermaidLayout: Equatable {
 final class PickyMermaidLayoutEngine {
     static let shared = PickyMermaidLayoutEngine()
 
-    /// Sources longer than this stay code blocks. grok-mermaid also refuses
-    /// layouts it considers too large; this bound keeps one oversized fence
-    /// from stalling the main thread before it gets there.
+    /// Sources longer than this stay code blocks. lovely-mermaid also caps
+    /// how many nodes and edges it lays out; this bound keeps one oversized
+    /// fence from stalling the main thread before it gets there.
     static let maxSourceLength = 20_000
     private static let logPrefix = "🧾 Picky markdown —"
 

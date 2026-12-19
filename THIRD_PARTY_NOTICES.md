@@ -53,7 +53,7 @@ Mermaid diagrams in conversation bubbles and the report viewer (bundled as `Cont
 
 | Component | Version | License | Copyright | Full text |
 | --- | --- | --- | --- | --- |
-| [grok-mermaid](https://github.com/xl0/grok-mermaid) | 0.2.3 | Apache-2.0 | SpaceXAI; Alexey Zaytsev | `licenses/grok-mermaid-LICENSE.txt` |
+| [lovely-mermaid](https://github.com/xl0/lovely-mermaid) (formerly grok-mermaid) | 0.3.3 | Apache-2.0 | SpaceXAI; Alexey Zaytsev | `licenses/lovely-mermaid-LICENSE.txt` |
 
 `swift-argument-parser` 1.7.1 (Apache-2.0) appears in `Package.resolved` only because SwiftTerm's `Termcast` executable and argmax-oss-swift's `argmax-cli` use it. Picky links neither executable nor the library, so it is not distributed.
 
@@ -221,7 +221,6 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | google-logging-utils | 1.1.3 | Apache-2.0 | agentd runtime |
 | gopd | 1.2.0 | MIT | agentd runtime |
 | graceful-fs | 4.2.11 | ISC | agentd runtime |
-| grok-mermaid | 0.2.3 | Apache-2.0 | phone web app bundle |
 | has-symbols | 1.1.0 | MIT | agentd runtime |
 | has-tostringtag | 1.0.2 | MIT | agentd runtime |
 | hasown | 2.0.4 | MIT | agentd runtime |
@@ -244,7 +243,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | jwa | 2.0.1 | MIT | agentd runtime |
 | jws | 4.0.1 | MIT | agentd runtime |
 | long | 5.3.2 | Apache-2.0 | agentd runtime |
-| lovely-mermaid | 0.3.3 | Apache-2.0 | agentd runtime |
+| lovely-mermaid | 0.3.3 | Apache-2.0 | agentd runtime, phone web app bundle |
 | lru-cache | 11.5.2 | BlueOak-1.0.0 | agentd runtime |
 | marked-cjk-friendly | 0.1.2 | MIT | agentd runtime |
 | marked | 18.0.11 | MIT | agentd runtime |

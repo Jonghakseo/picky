@@ -23,6 +23,9 @@ struct PickyAutoRetryStatus: Decodable, nonisolated Equatable, Hashable {
     /// The request waits for this Mac to get back online and is sent again
     /// then; not a counted retry, so `attempt` and `maxAttempts` are 0.
     let waitingForNetwork: Bool?
+    /// When Pi sends the request again, so the line can count down to it.
+    /// Absent from daemons that predate it and for a network wait.
+    let retryAt: Date?
 }
 
 nonisolated struct PickySessionAutoRetryUpdatedPayload: Decodable, Equatable {

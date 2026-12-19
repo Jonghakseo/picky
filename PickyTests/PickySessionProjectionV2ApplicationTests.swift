@@ -1541,6 +1541,39 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(presence(try #require(viewModel.sessions.first))?.phase == .thinking)
     }
 
+    /// The daemon says when Pi sends the request again. The line counts down
+    /// in whole seconds until then and says it is retrying once it is sent;
+    /// the next failed attempt brings a new time and a new countdown.
+    @Test func autoRetryCountsDownToTheNextAttempt() throws {
+        let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: PickyRegistrySessionProjectionStorage())
+        apply(snapshot(sessionID: "session-a", title: "Retrying", status: .running, revision: 1), to: viewModel)
+        func presence() throws -> PickyConversationPresencePresentation {
+            let card = try #require(viewModel.sessions.first)
+            return try #require(PickyConversationPresencePresentation.make(
+                isRunning: card.status == .running, isWaitingForInput: false, activeTool: nil,
+                autoRetry: card.autoRetry, startedAt: nil
+            ))
+        }
+        let retryAt = try #require(ISO8601DateFormatter().date(from: "2030-01-01T00:00:12Z"))
+
+        applyAutoRetry(sessionID: "session-a", retry: #"{"attempt":2,"maxAttempts":5,"errorCode":"429","errorMessage":"Rate limit reached","retryAt":"2030-01-01T00:00:12.000Z"}"#, to: viewModel)
+        let waiting = try presence()
+        #expect(waiting.title(at: retryAt.addingTimeInterval(-11.4)) == L10n.t("hud.presence.retryingIn", 2, 5, 12))
+        #expect(waiting.title(at: retryAt.addingTimeInterval(-0.2)) == L10n.t("hud.presence.retryingIn", 2, 5, 1))
+        #expect(waiting.title(at: retryAt) == L10n.t("hud.presence.retrying", 2, 5))
+        #expect(waiting.detail == "429 · Rate limit reached")
+        // The view redraws when the count changes and stops at the retry.
+        #expect(waiting.retryCountdownDates(after: retryAt.addingTimeInterval(-2.5)) == [-2, -1, 0].map { retryAt.addingTimeInterval(Double($0)) })
+        #expect(waiting.retryCountdownDates(after: retryAt).isEmpty)
+
+        applyAutoRetry(sessionID: "session-a", retry: #"{"attempt":3,"maxAttempts":5,"errorMessage":"Rate limit reached","retryAt":"2030-01-01T00:00:20.000Z"}"#, to: viewModel)
+        #expect(try presence().title(at: retryAt) == L10n.t("hud.presence.retryingIn", 3, 5, 8))
+
+        // A daemon that predates the field still shows the retry, without a count.
+        applyAutoRetry(sessionID: "session-a", retry: #"{"attempt":4,"maxAttempts":5,"errorMessage":"Rate limit reached"}"#, to: viewModel)
+        #expect(try presence().title(at: retryAt) == L10n.t("hud.presence.retrying", 4, 5))
+    }
+
     /// A request waiting for this Mac to get back online is not a counted
     /// retry, so the line says it is waiting for the internet instead of
     /// showing "Retrying 0/0" with the connection error.

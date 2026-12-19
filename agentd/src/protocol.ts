@@ -1371,6 +1371,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   // waiting to re-send a failed model request (rate limit, 5xx, network). `retry`
   // carries the attempt and the provider's code and message so the user can see
   // why the turn is stuck; null once the model makes progress or the turn ends.
+  // `retryAt`: when Pi sends the request again (ISO 8601), so the app can count down.
   // `waitingForNetwork`: the request waits for the Mac to get back online instead of
   // counting retries, so `attempt` and `maxAttempts` are 0.
   EventBaseSchema.extend({
@@ -1381,6 +1382,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
       maxAttempts: z.number().int().nonnegative(),
       errorCode: z.string().optional(),
       errorMessage: z.string(),
+      retryAt: z.string().optional(),
       waitingForNetwork: z.literal(true).optional(),
     }).nullable(),
   }),

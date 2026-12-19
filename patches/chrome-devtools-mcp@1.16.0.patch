@@ -1,16 +1,42 @@
+diff --git a/out/Default/gen/src/McpContext.js b/out/Default/gen/src/McpContext.js
+index efe03b798eeb47cc3e4fe1de8333fb1effc01f44..669481430f5fa7de2c1183fd0488395f90cbb1e3 100644
+--- a/out/Default/gen/src/McpContext.js
++++ b/out/Default/gen/src/McpContext.js
+@@ -699,6 +699,13 @@ export class McpContext {
+             !this.#mcpPages.has(this.#selectedPage.target)) {
+             this.#disposeMcpPage(this.#selectedPage);
+         }
++        else if (this.#selectedPage &&
++            this.#selectedPage !== newPage &&
++            !this.#selectedPage.isClosed()) {
++            // Picky patch (patches/chrome-devtools-mcp@1.16.0.patch): the page selected
++            // before needs no emulated focus any more.
++            this.#selectedPage.releaseFocusEmulation();
++        }
+         this.#selectedPage = newPage;
+         newPage.updateTimeouts();
+     }
 diff --git a/out/Default/gen/src/McpPage.js b/out/Default/gen/src/McpPage.js
-index 001dd7ae53fa3448d7a10758399657ba90bfe505..fb6a60374bdf39a70e15fbb2f5c47a14d157a77f 100644
+index 001dd7ae53fa3448d7a10758399657ba90bfe505..11db409789cc8d12a4a7ded8c4f1bec10dc9f236 100644
 --- a/out/Default/gen/src/McpPage.js
 +++ b/out/Default/gen/src/McpPage.js
-@@ -160,6 +160,7 @@ function isBackendNodeId(id) {
+@@ -160,6 +160,15 @@ function isBackendNodeId(id) {
   * read/write access. The dialog field is private because it requires an
   * event listener lifecycle managed by the init/dispose pair.
   */
-+const CONSOLE_TABLE_SHIM = '(() => { const log = console.log; console.table = function (...args) { return log.apply(console, args); }; })()';
++// The shim keeps the page's own console.table on itself, so dispose() can put it
++// back in the document the tab shows when the connection ends. A document that
++// already has the shim (from an earlier connection) keeps the one it has.
++const CONSOLE_TABLE_ORIGINAL = "Symbol.for('picky.console.table.original')";
++const CONSOLE_TABLE_SHIM = `(() => { const key = ${CONSOLE_TABLE_ORIGINAL}; const original = console.table; if (original && original[key]) { return; } const log = console.log; const table = function (...args) { return log.apply(console, args); }; Object.defineProperty(table, key, { value: original }); console.table = table; })()`;
++// Same-process frames got the shim from the new-document script too, so the
++// restore walks the frames this document can reach. A page that replaced the
++// shim with a console.table of its own keeps that one.
++const CONSOLE_TABLE_RESTORE = `(() => { const key = ${CONSOLE_TABLE_ORIGINAL}; const restore = view => { try { const table = view.console.table; if (table && table[key]) { view.console.table = table[key]; } } catch { } try { for (let i = 0; i < view.frames.length; i++) { restore(view.frames[i]); } } catch { } }; restore(window); })()`;
  export class McpPage {
      target;
      id;
-@@ -194,6 +195,7 @@ export class McpPage {
+@@ -194,6 +203,7 @@ export class McpPage {
      #navigationTimeout;
      #config;
      #commentBridge;
@@ -18,7 +44,7 @@ index 001dd7ae53fa3448d7a10758399657ba90bfe505..fb6a60374bdf39a70e15fbb2f5c47a14
      #networkOverrideManager;
      constructor(target, id, options) {
          this.#config = options.config;
-@@ -293,6 +295,7 @@ export class McpPage {
+@@ -293,6 +303,7 @@ export class McpPage {
      }
      async #doInit() {
          if (!this.#pptrPage) {
@@ -26,7 +52,7 @@ index 001dd7ae53fa3448d7a10758399657ba90bfe505..fb6a60374bdf39a70e15fbb2f5c47a14
              const page = (await this.target.page()) ?? (await this.target.asPage());
              if (!page) {
                  throw new Error(`Failed to initialize Puppeteer Page for target ${this.target.url()}`);
-@@ -326,6 +329,49 @@ export class McpPage {
+@@ -326,6 +337,64 @@ export class McpPage {
              this.dispose();
          }
      }
@@ -73,15 +99,40 @@ index 001dd7ae53fa3448d7a10758399657ba90bfe505..fb6a60374bdf39a70e15fbb2f5c47a14
 +            logger?.('Failed to install the console.table shim', error);
 +        }
 +    }
++    /**
++     * Picky patch (patches/chrome-devtools-mcp@1.16.0.patch). Turns focus
++     * emulation off on a page that is no longer selected, so a background tab
++     * shows its real focus and visibility again. A later tool on this page turns
++     * it back on (init()).
++     */
++    releaseFocusEmulation() {
++        if (!this.#focusEmulationRequested || !this.#pptrPage || this.#disposed) {
++            return;
++        }
++        this.#focusEmulationRequested = false;
++        void this.#pptrPage.emulateFocusedPage(false).catch(error => {
++            logger?.('Error turning off focused page emulation', error);
++        });
++    }
      #initFocusEmulationNoThrow() {
          // Background pages need emulated focus for multi-agent workflows.
          void this.pptrPage.emulateFocusedPage(true).catch(error => {
-@@ -779,6 +825,11 @@ export class McpPage {
+@@ -779,6 +848,21 @@ export class McpPage {
          void devtoolsUniverse?.session.detach().catch(e => {
              logger?.('Failed to detach DevTools session', e);
          });
 +        const consoleTableShimSession = this.#consoleTableShimSession;
 +        this.#consoleTableShimSession = undefined;
++        // Sent before the detach and before the caller disconnects, on the same
++        // session, so Chrome runs it while the session is still attached. Not
++        // awaited: an open alert holds it until it is answered.
++        if (consoleTableShimSession && !this.#closed) {
++            void consoleTableShimSession
++                .send('Runtime.evaluate', { expression: CONSOLE_TABLE_RESTORE })
++                .catch(e => {
++                logger?.('Failed to restore console.table', e);
++            });
++        }
 +        void consoleTableShimSession?.detach().catch(e => {
 +            logger?.('Failed to detach the console.table shim session', e);
 +        });

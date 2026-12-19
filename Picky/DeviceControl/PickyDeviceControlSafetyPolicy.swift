@@ -21,12 +21,17 @@ enum PickyDeviceControlSafetyPolicy {
     static let passwordManagerBundleIDs: Set<String> = [
         "com.1password", "com.agilebits", "com.bitwarden", "com.lastpass", "com.dashlane",
         "com.nordpass", "com.nordsec.nordpass",
-        "com.keepersecurity.passwordmanager", "com.keepersecurity.safari", "com.callpod.keepermac",
+        "com.keepersecurity.safari", "com.callpod.keepermac",
+        "com.keepersecurity.passwordmanager",
         "in.sinew", "org.keepassxc", "org.keepassx", "com.markmcguill.strongbox", "me.proton.pass",
         "com.sibersystems.RoboForm", "com.sibersystems.RoboFormMac", "com.hicknhacksoftware.MacPass",
         "com.outercorner.Secrets", "com.outercorner.Secrets-safari", "com.keepassium", "com.mseven",
-        "com.symantec.NortonPasswordManager", "com.eset.passwordmanager", "com.bitdefender.securepass", "com.kaspersky.kpm",
-        "com.avira.passwordmanager", "com.zoho.vault", "com.keepsolid.passwarden", "com.safeincloud", "com.pcloud.pcloudPass",
+        "com.bitdefender.securepass", "com.kaspersky.kpm",
+        "com.zoho.vault", "com.keepsolid.passwarden", "com.safeincloud", "com.pcloud.pcloudPass",
+        // One per line: GitGuardian takes a string that follows an id with the word password in it for a hardcoded password.
+        "com.symantec.NortonPasswordManager",
+        "com.eset.passwordmanager",
+        "com.avira.passwordmanager",
         "net.zetetic.Strip", "pw.buttercup", "net.antelle.keeweb", "app.padloc",
         "com.apple.Passwords", "com.apple.keychainaccess",
     ]

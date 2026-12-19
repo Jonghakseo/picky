@@ -77,7 +77,8 @@ public enum PickySyntaxLanguage: String, CaseIterable, Sendable {
     /// PHP files, including the HTML around `<?php ?>` blocks.
     case php
     case lua
-    /// XML documents, including property lists, Interface Builder files, and SVG.
+    /// XML documents, including property lists, Interface Builder files, SVG,
+    /// XSLT, MSBuild projects, and XAML.
     case xml
 }
 
@@ -113,6 +114,7 @@ public struct PickySyntaxSpan: Equatable, Sendable {
 public final class PickySyntaxHighlighter: @unchecked Sendable {
     /// How deep embedded code is followed: Markdown → fenced HTML → its script.
     static let maximumInjectionDepth = 2
+    static let binaryPropertyListMagic = "bplist"
 
     private var setups: [PickySyntaxGrammar: GrammarSetup] = [:]
     private var unavailable: Set<PickySyntaxGrammar> = []
@@ -128,7 +130,10 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
 
     /// Colored ranges, sorted so that a range nested inside another comes after it.
     public func highlight(_ text: String, language: PickySyntaxLanguage) -> [PickySyntaxSpan] {
-        spans(in: text, grammar: PickySyntaxGrammar(language), depth: 0)
+        // A binary property list decoded as text stays plain, even where its
+        // strings hold tags.
+        if language == .xml, text.hasPrefix(Self.binaryPropertyListMagic) { return [] }
+        return spans(in: text, grammar: PickySyntaxGrammar(language), depth: 0)
             .sorted { lhs, rhs in
                 lhs.location != rhs.location ? lhs.location < rhs.location : lhs.length > rhs.length
             }
@@ -159,16 +164,20 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
             if let parts = injection.parts {
                 // Offsets are already in the host text.
                 embedded += spans(in: text, grammar: injection.grammar, depth: depth + 1, parts: parts)
-            } else if let range = injection.ranges.first {
-                let inner = spans(in: nsText.substring(with: range), grammar: injection.grammar, depth: depth + 1)
+            } else if let range = injection.whole ?? injection.ranges.first {
+                let source = injection.whole == nil
+                    ? nsText.substring(with: range)
+                    : Self.blanked(nsText, keeping: injection.ranges, in: range)
+                let inner = spans(in: source, grammar: injection.grammar, depth: depth + 1)
                 embedded += inner.map {
                     PickySyntaxSpan(location: $0.location + range.location, length: $0.length, token: $0.token)
                 }
             }
-            if injection.grammar.replacesHostColors { replaced += injection.ranges }
+            if !injection.layered, injection.grammar.replacesHostColors { replaced += injection.ranges }
         }
         if !replaced.isEmpty {
-            host = host.flatMap { Self.carve($0, removing: replaced) }
+            let removed = Self.merged(replaced)
+            host = host.flatMap { Self.carve($0, removing: removed) }
         }
         return host + embedded
     }
@@ -204,6 +213,12 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
         /// Set when the ranges are parsed together as one document.
         let parts: [TSRange]?
         let grammar: PickySyntaxGrammar
+        /// Set when the embedded grammar reads this stretch with everything
+        /// outside `ranges` turned into spaces, so offsets stay the same.
+        var whole: NSRange?
+        /// Drawn over the host's colors, which stay where the embedded
+        /// grammar leaves the text uncolored.
+        var layered = false
     }
 
     /// Embedded code the injection query finds, in languages Picky can color.
@@ -213,8 +228,13 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
     /// together, one document per language, as the HTML between PHP blocks
     /// is. (SwiftTreeSitter drops a `#set!` without a value, so Picky-owned
     /// queries spell it `(#set! injection.combined "true")`.)
+    ///
+    /// Two Picky-owned settings serve doc comments, whose markup sits between
+    /// comment markers: `picky.exclude-children` hands the embedded grammar
+    /// only the text between the captured node's children, and
+    /// `picky.layered` draws the embedded colors over the host's.
     private static func injections(in tree: MutableTree, query: Query, text: NSString, context: SwiftTreeSitter.Predicate.Context) -> [Injection] {
-        var winners: [RangeKey: (pattern: Int, grammar: PickySyntaxGrammar)] = [:]
+        var winners: [RangeKey: (pattern: Int, injection: Injection)] = [:]
         var combined: [PickySyntaxGrammar: [(range: NSRange, part: TSRange)]] = [:]
         for match in query.execute(in: tree).resolve(with: context) {
             guard let content = match.captures(named: "injection.content").first else { continue }
@@ -233,11 +253,15 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
             }
             let key = RangeKey(location: range.location, length: range.length)
             if let existing = winners[key], existing.pattern > match.patternIndex { continue }
-            winners[key] = (match.patternIndex, grammar)
+            var injection = Injection(ranges: [range], parts: nil, grammar: grammar)
+            if match.metadata["picky.exclude-children"] != nil {
+                injection = Injection(ranges: textBetweenChildren(of: content.node), parts: nil, grammar: grammar)
+                injection.whole = range
+            }
+            injection.layered = match.metadata["picky.layered"] != nil
+            winners[key] = (match.patternIndex, injection)
         }
-        let single = winners.map {
-            Injection(ranges: [NSRange(location: $0.key.location, length: $0.key.length)], parts: nil, grammar: $0.value.grammar)
-        }
+        let single = winners.values.map(\.injection).filter { !$0.ranges.isEmpty }
         return single + combined.map { grammar, found in
             // The parser takes its ranges in document order.
             let ordered = found.sorted { $0.range.location < $1.range.location }
@@ -245,23 +269,79 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
         }
     }
 
-    /// The parts of `span` outside `ranges`.
-    private static func carve(_ span: PickySyntaxSpan, removing ranges: [NSRange]) -> [PickySyntaxSpan] {
-        var pieces = [NSRange(location: span.location, length: span.length)]
-        for removed in ranges {
-            pieces = pieces.flatMap { piece -> [NSRange] in
-                guard NSIntersectionRange(piece, removed).length > 0 else { return [piece] }
-                var kept: [NSRange] = []
-                if piece.location < removed.location {
-                    kept.append(NSRange(location: piece.location, length: removed.location - piece.location))
-                }
-                if NSMaxRange(piece) > NSMaxRange(removed) {
-                    kept.append(NSRange(location: NSMaxRange(removed), length: NSMaxRange(piece) - NSMaxRange(removed)))
-                }
-                return kept
+    /// The stretches of `node` that its children leave uncovered, in order.
+    private static func textBetweenChildren(of node: Node) -> [NSRange] {
+        var gaps: [NSRange] = []
+        var start = node.range.location
+        for index in 0..<node.childCount {
+            guard let child = node.child(at: index) else { continue }
+            if child.range.location > start {
+                gaps.append(NSRange(location: start, length: child.range.location - start))
+            }
+            start = max(start, NSMaxRange(child.range))
+        }
+        if NSMaxRange(node.range) > start {
+            gaps.append(NSRange(location: start, length: NSMaxRange(node.range) - start))
+        }
+        return gaps
+    }
+
+    /// `whole` of `text` with everything outside `kept` replaced by spaces.
+    /// Parsing this copy costs as much as the stretch itself; parsing the
+    /// host text with included ranges would copy all of it once per comment.
+    private static func blanked(_ text: NSString, keeping kept: [NSRange], in whole: NSRange) -> String {
+        let copy = NSMutableString(string: String(repeating: " ", count: whole.length))
+        for range in kept {
+            let inside = NSIntersectionRange(range, whole)
+            guard inside.length > 0 else { continue }
+            copy.replaceCharacters(
+                in: NSRange(location: inside.location - whole.location, length: inside.length),
+                with: text.substring(with: inside)
+            )
+        }
+        return copy as String
+    }
+
+    /// `ranges` sorted, with overlapping and touching ranges joined.
+    private static func merged(_ ranges: [NSRange]) -> [NSRange] {
+        var result: [NSRange] = []
+        for range in ranges.sorted(by: { $0.location < $1.location }) where range.length > 0 {
+            if let last = result.last, range.location <= NSMaxRange(last) {
+                result[result.count - 1].length = max(NSMaxRange(last), NSMaxRange(range)) - last.location
+            } else {
+                result.append(range)
             }
         }
-        return pieces.map { PickySyntaxSpan(location: $0.location, length: $0.length, token: span.token) }
+        return result
+    }
+
+    /// The parts of `span` outside `removed`, which is sorted and disjoint
+    /// (`merged`). A file with thousands of embedded strings has as many
+    /// ranges, so only the ones that reach the span are visited.
+    private static func carve(_ span: PickySyntaxSpan, removing removed: [NSRange]) -> [PickySyntaxSpan] {
+        // First range that ends after the span starts.
+        var low = 0
+        var high = removed.count
+        while low < high {
+            let middle = (low + high) / 2
+            if NSMaxRange(removed[middle]) <= span.location { low = middle + 1 } else { high = middle }
+        }
+        let end = span.location + span.length
+        var pieces: [PickySyntaxSpan] = []
+        var start = span.location
+        var index = low
+        while index < removed.count, removed[index].location < end {
+            let range = removed[index]
+            if range.location > start {
+                pieces.append(PickySyntaxSpan(location: start, length: range.location - start, token: span.token))
+            }
+            start = max(start, NSMaxRange(range))
+            index += 1
+        }
+        if start < end {
+            pieces.append(PickySyntaxSpan(location: start, length: end - start, token: span.token))
+        }
+        return pieces
     }
 
     private struct RangeKey: Hashable {
@@ -372,7 +452,7 @@ enum PickySyntaxGrammar: Hashable {
             .csharp: ["csharp", "c#", "cs"],
             .php: ["php"],
             .lua: ["lua"],
-            .xml: ["xml", "plist", "svg"],
+            .xml: ["xml", "plist", "svg", "xsd", "xsl", "xslt", "xaml"],
         ]
         var names: [String: PickySyntaxLanguage] = [:]
         for (language, list) in aliases {
@@ -488,6 +568,14 @@ enum PickySyntaxGrammar: Hashable {
         case .language(.vue): ["picky/vue-injections"]
         // HTML around the PHP blocks, and heredocs that name their language.
         case .language(.php): ["php/injections", "picky/php-html-injections"]
+        // Strings marked `// lang=json` and the like, and XML doc comments.
+        // Regex and comment-tag injections name grammars Picky does not
+        // carry, so they leave the text in the host's colors.
+        case .language(.csharp): ["c-sharp/injections", "picky/c-sharp-doc-injections"]
+        // Raw strings whose delimiter names a language: R"sql(...)sql".
+        case .language(.cpp): ["cpp/injections"]
+        // C declarations in ffi.cdef strings.
+        case .language(.lua): ["lua/injections"]
         default: []
         }
     }

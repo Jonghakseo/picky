@@ -46,10 +46,10 @@ Syntax highlighting in the review window (local package `Packages/PickySyntax`, 
 | [tree-sitter-vue](https://github.com/tree-sitter-grammars/tree-sitter-vue) (grammar and highlight queries, vendored) | commit `ce8011a414fdf8091f4e4071752efc376f4afb08` (no release tag) | MIT | Amaan Qureshi | `licenses/tree-sitter-vue-LICENSE.txt` |
 | [tree-sitter-kotlin](https://github.com/fwcd/tree-sitter-kotlin) (grammar and highlight query) | 0.3.8 | MIT | fwcd | `licenses/tree-sitter-kotlin-LICENSE.txt` |
 | [tree-sitter-ruby](https://github.com/tree-sitter/tree-sitter-ruby) (grammar and highlight query) | commit `ad907a69da0c8a4f7a943a7fe012712208da6dee` (after 0.23.1, no release tag) | MIT | Rob Rix | `licenses/tree-sitter-ruby-LICENSE.txt` |
-| [tree-sitter-cpp](https://github.com/tree-sitter/tree-sitter-cpp) (grammar and highlight query) | 0.23.4 | MIT | Max Brunsfeld | `licenses/tree-sitter-cpp-LICENSE.txt` |
-| [tree-sitter-c-sharp](https://github.com/tree-sitter/tree-sitter-c-sharp) (grammar and highlight query) | 0.25.0 | MIT | Max Brunsfeld, Damien Guard, Amaan Qureshi, and contributors | `licenses/tree-sitter-c-sharp-LICENSE.txt` |
+| [tree-sitter-cpp](https://github.com/tree-sitter/tree-sitter-cpp) (grammar, highlight and injection queries) | 0.23.4 | MIT | Max Brunsfeld | `licenses/tree-sitter-cpp-LICENSE.txt` |
+| [tree-sitter-c-sharp](https://github.com/tree-sitter/tree-sitter-c-sharp) (grammar, highlight and injection queries) | 0.25.0 | MIT | Max Brunsfeld, Damien Guard, Amaan Qureshi, and contributors | `licenses/tree-sitter-c-sharp-LICENSE.txt` |
 | [tree-sitter-php](https://github.com/tree-sitter/tree-sitter-php) (grammar, highlight and injection queries) | 0.25.2 | MIT | Josh Vera, GitHub | `licenses/tree-sitter-php-LICENSE.txt` |
-| [tree-sitter-lua](https://github.com/tree-sitter-grammars/tree-sitter-lua) (grammar and highlight query, vendored) | 0.5.0 | MIT | Munif Tanjim | `licenses/tree-sitter-lua-LICENSE.txt` |
+| [tree-sitter-lua](https://github.com/tree-sitter-grammars/tree-sitter-lua) (grammar, highlight and injection queries, vendored) | 0.5.0 | MIT | Munif Tanjim | `licenses/tree-sitter-lua-LICENSE.txt` |
 | [tree-sitter-xml](https://github.com/tree-sitter-grammars/tree-sitter-xml) (XML and DTD grammars, XML highlight query) | 0.7.0 | MIT | ObserverOfTime | `licenses/tree-sitter-xml-LICENSE.txt` |
 
 The vendored grammar sources, query files, and their commits are listed in `Packages/PickySyntax/PROVENANCE.md`.

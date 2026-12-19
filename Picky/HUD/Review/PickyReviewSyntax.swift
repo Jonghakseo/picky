@@ -52,6 +52,8 @@ nonisolated enum PickyReviewSyntaxLanguage: String, CaseIterable, Sendable {
         case "dockerfile", "containerfile": return .dockerfile
         case "cargo.lock", "poetry.lock", "uv.lock", "pipfile": return .toml
         case "gemfile", "rakefile", "podfile", "fastfile", "appfile", "matchfile", "brewfile", "dangerfile": return .ruby
+        // .NET configuration files; other `.config` files can be anything.
+        case "web.config", "app.config", "nuget.config", "packages.config": return .xml
         default: break
         }
         // Dockerfile.dev, Dockerfile.prod
@@ -87,8 +89,18 @@ nonisolated enum PickyReviewSyntaxLanguage: String, CaseIterable, Sendable {
         // Only text property lists reach the highlighter: the Host reports a
         // file with a NUL byte in its first 8,000 bytes as binary, as Git does
         // for diffs, and a binary file shows no lines. A rare binary plist
-        // without one shows as undecodable text either way.
+        // without one shows as undecodable text; the highlighter leaves text
+        // that starts with the binary plist header uncolored.
         case "xml", "plist", "xib", "storyboard", "svg": return .xml
+        // Formats defined as XML documents: schemas and stylesheets; MSBuild
+        // projects, NuGet specs, .NET resources, and XAML; Xcode schemes,
+        // workspaces, entitlements, privacy manifests, and plural strings
+        // (property lists, so the binary rule above applies); XLIFF, which
+        // Xcode exports for localization.
+        case "xsd", "xsl", "xslt": return .xml
+        case "csproj", "vbproj", "fsproj", "vcxproj", "proj", "props", "targets", "nuspec", "resx", "xaml": return .xml
+        case "xcscheme", "xcworkspacedata", "entitlements", "xcprivacy", "stringsdict": return .xml
+        case "xliff", "xlf": return .xml
         case "vue": return .vue
         case "kt", "kts": return .kotlin
         case "rb", "rake", "gemspec": return .ruby

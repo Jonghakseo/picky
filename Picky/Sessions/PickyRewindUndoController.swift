@@ -30,6 +30,8 @@ final class PickyRewindUndoController: ObservableObject {
 
     /// Where the conversation ended right after the rewind. What the rewind removed does not count: its removal may
     /// reach the card after `sessionRewound`, and an undo brings those same messages back before it is confirmed.
+    /// Thinking does not count either: a rewind ends the turn first, so the daemon's last message is never thinking,
+    /// and the update that drops a stopped turn's thinking can arrive after `sessionRewound`.
     private struct Anchor {
         let removedMessageIDs: Set<String>
         let tailMessageID: String?
@@ -44,7 +46,7 @@ final class PickyRewindUndoController: ObservableObject {
         }
 
         private static func tail(of messages: [PickySessionMessage], ignoring removed: Set<String>) -> String? {
-            messages.last { !removed.contains($0.id) }?.id
+            messages.last { $0.kind != .agentThinking && !removed.contains($0.id) }?.id
         }
     }
 

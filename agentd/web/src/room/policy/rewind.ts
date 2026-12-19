@@ -199,13 +199,14 @@ export interface RewindUndoNotice {
 /**
  * The conversation's last message as the daemon judges an undo, the rewind's removed messages aside. The daemon refuses the undo
  * once its last message changed, whoever sent the new one (the Mac's input box, voice, the CLI, Telegram), so the room keeps the
- * row only while this stays what it was right after the rewind.
+ * row only while this stays what it was right after the rewind. Thinking is skipped as `lastDurableMessageId` does: a rewind ends
+ * the turn first, so the daemon's last message is never thinking, and the update that drops a stopped turn's thinking can come late.
  */
-export function rewindUndoTail(messages: readonly { id: string }[], removedIds: readonly string[] = []): string | undefined {
+export function rewindUndoTail(messages: readonly { id: string; kind?: string }[], removedIds: readonly string[] = []): string | undefined {
   const removed = new Set(removedIds);
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const id = messages[index]?.id;
-    if (id !== undefined && !removed.has(id)) return id;
+    const message = messages[index];
+    if (message && message.kind !== "agent_thinking" && !removed.has(message.id)) return message.id;
   }
   return undefined;
 }

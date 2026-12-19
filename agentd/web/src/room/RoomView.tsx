@@ -363,6 +363,9 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   // The journal as it is, as the Mac reads it: the transcript folds a turn's earlier activity summaries away, and a
   // position remembered on one of them would be lost the next time the turn grew.
   const messages = vm.session?.messages ?? NO_MESSAGES;
+  // The rewind sheet answers after the render it was confirmed in, so the undo row reads the conversation as it is by then.
+  const latestMessages = useRef(messages);
+  latestMessages.current = messages;
   useEffect(() => {
     // The daemon refuses the undo once the last message changed, so the row goes with it.
     if (rewindUndo && rewindUndoTail(messages, rewindUndo.notice.removedIds) !== rewindUndo.tail) setRewindUndo(null);
@@ -780,7 +783,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           actions={actions}
           onDismiss={() => setRewindOpen(false)}
           onRestoreText={onRewindRestoreText}
-          onRewound={(notice) => setRewindUndo({ notice, tail: rewindUndoTail(messages, notice.removedIds) })}
+          onRewound={(notice) => setRewindUndo({ notice, tail: rewindUndoTail(latestMessages.current, notice.removedIds) })}
         />
       ) : null}
       {menuOpen && !isMain ? (

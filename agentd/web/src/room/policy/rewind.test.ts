@@ -147,6 +147,11 @@ describe("rewindUndoTail", () => {
     expect(rewindUndoTail(ids("u1", "a1", "u2", "a2"), removed)).toBe(tail);
   });
 
+  it("skips thinking, which a rewind's stopped turn drops in an update that can come after the answer", () => {
+    const thinking = [{ id: "u1" }, { id: "a1" }, { id: "t1", kind: "agent_thinking" }];
+    expect(rewindUndoTail(thinking, ["u2"])).toBe(rewindUndoTail(ids("u1", "a1"), ["u2"]));
+  });
+
   it("changes once a new message reaches the conversation from anywhere", () => {
     expect(rewindUndoTail(ids("u1", "a1", "u3"), ["u2"])).not.toBe(rewindUndoTail(ids("u1", "a1"), ["u2"]));
     // Rewound past the first message: nothing is left, and the next message is new.

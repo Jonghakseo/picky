@@ -538,6 +538,9 @@ struct PickySettings: Codable, Equatable {
     var chromeAutoAllow: PickyChromeAutoAllowMode
     /// How long a `picky device` input waits for the mascot to reach and press its target.
     var deviceControlActionSpeed: PickyDeviceControlActionSpeed
+    /// When `picky device` counts the user as away and may finish a step in front (design 8.5.6).
+    var deviceControlAwayDelay: PickyDeviceControlAwayDelay
+    var deviceControlIgnoresKeepAwakeTools: Bool
     // Voice provider API keys live in `PickySecretStore` (Keychain), not here.
     /// Full Azure OpenAI audio/transcriptions URL copied from the Azure portal.
     /// Picky parses the base endpoint, deployment name, and api-version from it.
@@ -789,6 +792,8 @@ struct PickySettings: Codable, Equatable {
         deviceControlBlockedBundleIDs: [String] = [],
         chromeAutoAllow: PickyChromeAutoAllowMode = .standard,
         deviceControlActionSpeed: PickyDeviceControlActionSpeed = .standard,
+        deviceControlAwayDelay: PickyDeviceControlAwayDelay = .standard,
+        deviceControlIgnoresKeepAwakeTools: Bool = false,
         azureOpenAIEndpoint: String = "",
         azureOpenAITTSEndpoint: String = "",
         azureOpenAITTSVoice: String = "",
@@ -888,6 +893,8 @@ struct PickySettings: Codable, Equatable {
         self.deviceControlBlockedBundleIDs = deviceControlBlockedBundleIDs
         self.chromeAutoAllow = chromeAutoAllow
         self.deviceControlActionSpeed = deviceControlActionSpeed
+        self.deviceControlAwayDelay = deviceControlAwayDelay
+        self.deviceControlIgnoresKeepAwakeTools = deviceControlIgnoresKeepAwakeTools
         self.azureOpenAIEndpoint = azureOpenAIEndpoint
         self.azureOpenAITTSEndpoint = azureOpenAITTSEndpoint
         self.azureOpenAITTSVoice = azureOpenAITTSVoice
@@ -1155,6 +1162,8 @@ struct PickySettings: Codable, Equatable {
         case deviceControlBlockedBundleIDs
         case chromeAutoAllow
         case deviceControlActionSpeed
+        case deviceControlAwayDelay
+        case deviceControlIgnoresKeepAwakeTools
         case azureOpenAIEndpoint
         case azureOpenAITTSEndpoint
         case azureOpenAITTSVoice
@@ -1271,6 +1280,8 @@ struct PickySettings: Codable, Equatable {
             .flatMap { $0.flatMap(PickyChromeAutoAllowMode.init(rawValue:)) } ?? defaults.chromeAutoAllow
         deviceControlActionSpeed = (try? container.decodeIfPresent(String.self, forKey: .deviceControlActionSpeed))
             .flatMap { $0.flatMap(PickyDeviceControlActionSpeed.init(rawValue:)) } ?? defaults.deviceControlActionSpeed
+        deviceControlAwayDelay = PickyDeviceControlAwayDelay(storedMinutes: (try? container.decodeIfPresent(Int.self, forKey: .deviceControlAwayDelay)) ?? nil)
+        deviceControlIgnoresKeepAwakeTools = ((try? container.decodeIfPresent(Bool.self, forKey: .deviceControlIgnoresKeepAwakeTools)) ?? nil) ?? false
         azureOpenAIEndpoint = try container.decodeIfPresent(String.self, forKey: .azureOpenAIEndpoint) ?? defaults.azureOpenAIEndpoint
         azureOpenAITTSEndpoint = try container.decodeIfPresent(String.self, forKey: .azureOpenAITTSEndpoint) ?? defaults.azureOpenAITTSEndpoint
         azureOpenAITTSVoice = try container.decodeIfPresent(String.self, forKey: .azureOpenAITTSVoice) ?? defaults.azureOpenAITTSVoice

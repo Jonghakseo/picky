@@ -248,7 +248,7 @@ struct PickyDeviceControlLiveTests {
         }
         let system = PickyDeviceControlSystemPresence()
         var report: [String: Any] = [
-            "systemPresence": ["hardwareIdle": system.hardwareIdleSeconds(), "screenHidden": system.screenIsHidden(), "displayAwakeHolders": system.displayAwakeHolders()],
+            "systemPresence": ["hardwareIdle": system.hardwareIdleSeconds(), "screenHidden": system.screenIsHidden(), "displayAwakeHolders": system.displayAwakeHolders().map(\.processName)],
         ]
         let frontBefore = frontBundleID()
         let current = await executor.run(request([.init(op: .read, target: native(.combobox, "Plan"))]))
@@ -265,7 +265,7 @@ struct PickyDeviceControlLiveTests {
             .init(op: .set, target: native(.combobox, "Plan"), value: wanted),
         ]))
         try await Task.sleep(for: .milliseconds(600))
-        report["systemPresenceAfter"] = ["hardwareIdle": system.hardwareIdleSeconds(), "screenHidden": system.screenIsHidden(), "displayAwakeHolders": system.displayAwakeHolders()]
+        report["systemPresenceAfter"] = ["hardwareIdle": system.hardwareIdleSeconds(), "screenHidden": system.screenIsHidden(), "displayAwakeHolders": system.displayAwakeHolders().map(\.processName)]
         report["input"] = try acting.jsonValue().foundationObject
         report["wanted"] = wanted
         report["frontBefore"] = frontBefore

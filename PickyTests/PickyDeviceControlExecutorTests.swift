@@ -462,10 +462,10 @@ struct PickyDeviceControlExecutorTests {
         /// When the HID system last saw an event, on the executor's clock; nil reads as just now.
         var lastHardwareEventAt: TimeInterval?
         var hidden = false
-        var holders: [String] = []
+        var holders: [PickyDeviceControlDisplayHolder] = []
         func hardwareIdleSeconds() -> TimeInterval { lastHardwareEventAt.map { max(0, now() - $0) } ?? 0 }
         func screenIsHidden() -> Bool { hidden }
-        func displayAwakeHolders() -> [String] { holders }
+        func displayAwakeHolders() -> [PickyDeviceControlDisplayHolder] { holders }
     }
 
     @MainActor struct Harness {

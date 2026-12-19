@@ -47,6 +47,8 @@ final class PickyDeviceControlFrontKeeper {
     private var inFront: InFront?
     /// `intervention.hardwareInputCount` when the run started.
     private var runInputCount = 0
+    /// The run's settings: when the user counts as away.
+    private var settings = PickyDeviceControlUserSettings()
 
     init(
         presence: PickyDeviceControlPresenceSource, intervention: PickyDeviceControlIntervening,
@@ -60,7 +62,8 @@ final class PickyDeviceControlFrontKeeper {
     }
 
     /// A run starts after `intervention.begin()`. Reads the user's idle time before any of the run's input.
-    func runStarted() {
+    func runStarted(_ settings: PickyDeviceControlUserSettings) {
+        self.settings = settings
         pending = nil
         inFront = nil
         runInputCount = intervention.hardwareInputCount
@@ -111,7 +114,7 @@ final class PickyDeviceControlFrontKeeper {
         let idle = observeUser()
         return PickyDeviceControlPresencePolicy.decide(
             userIdleSeconds: idle, screenHidden: presence.screenIsHidden(), displayAwakeHolders: presence.displayAwakeHolders(),
-            inputDuringRun: intervention.hardwareInputCount != (inFront?.inputCount ?? runInputCount)
+            inputDuringRun: intervention.hardwareInputCount != (inFront?.inputCount ?? runInputCount), settings: settings
         )
     }
 
@@ -216,7 +219,13 @@ final class PickyDeviceControlFrontKeeper {
     static func handBackNote(_ decision: PickyDeviceControlPresencePolicy.Decision, appName: String) -> String? {
         switch decision {
         case .inUse(.displayKeptAwake(let holders)):
-            return "\(holders.joined(separator: ", ")) keeps the display awake (a video, a call, or a presentation), so Picky counts the user as present and did not bring \(appName) to the front."
+            let names = holders.map(\.processName).joined(separator: ", ")
+            // Only keep-awake tools are left when the user did not choose to ignore them: say where that choice is.
+            guard holders.allSatisfy(\.isKeepAwakeTool) else {
+                return "\(names) keeps the display awake (a video, a call, or a presentation), so Picky counts the user as present and did not bring \(appName) to the front."
+            }
+            return "\(names) keeps the display awake, so Picky counts the user as present and did not bring \(appName) to the front. "
+                + "The user can turn on \"Ignore keep-awake tools\" in Picky's device control settings to let Picky finish such steps in front while they are away."
         case .inUse:
             return "The user is using this Mac, so Picky did not bring \(appName) to the front."
         case .screenHidden:

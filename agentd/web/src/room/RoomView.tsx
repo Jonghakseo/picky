@@ -37,6 +37,7 @@ import { ArrowDown, QuestionCircle } from "./icons";
 import { setLocale, t } from "./i18n";
 import type { QueueEdit } from "./MessageList";
 import { MessageList } from "./MessageList";
+import { loadMarkdownRenderer, markdownRendererState } from "./markdown/Markdown";
 import type { NotifyTarget } from "./RoomMenu";
 import { ContextUsageSheet, MainRoomMenu, RenameSheet, RewindSheet, RoomMenu } from "./lazy-sheets";
 import { RewindUndoRow } from "./RewindUndoRow";
@@ -363,6 +364,12 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   // The journal as it is, as the Mac reads it: the transcript folds a turn's earlier activity summaries away, and a
   // position remembered on one of them would be lost the next time the turn grew.
   const messages = vm.session?.messages ?? NO_MESSAGES;
+  // Bubbles drawn as plain text change height when the markdown renderer arrives, so the opening waits for it (at most
+  // MARKDOWN_WAIT_MS, room/markdown/Markdown.tsx) and the end stays in view when it arrives later.
+  const markdown = markdownRendererState.value;
+  useEffect(() => {
+    void loadMarkdownRenderer();
+  }, []);
   // The rewind sheet answers after the render it was confirmed in, so the undo row reads the conversation as it is by then.
   const latestMessages = useRef(messages);
   latestMessages.current = messages;
@@ -372,7 +379,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   }, [messages, rewindUndo]);
   const opening = useRef<Opening>({ roomId, decided: false, applied: false, readerMoved: false });
   if (opening.current.roomId !== roomId) opening.current = { roomId, decided: false, applied: false, readerMoved: false };
-  if (!opening.current.decided && !vm.loading && vm.live !== false && (vm.main !== undefined || vm.session !== undefined)) {
+  if (!opening.current.decided && markdown !== "loading" && !vm.loading && vm.live !== false && (vm.main !== undefined || vm.session !== undefined)) {
     const anchorId = vm.main ? undefined : openingAnchorId(messages, actions.loadReadPosition?.());
     opening.current = { ...opening.current, decided: true, ...(anchorId ? { anchorId } : {}) };
   }
@@ -390,6 +397,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     const open = opening.current;
     if (open.decided && !open.applied) {
       open.applied = true;
+      open.openedPlain = markdown !== "ready";
       if (open.readerMoved) return;
       const marker = open.anchorId ? node.querySelector<HTMLElement>("[data-read-anchor]") : null;
       if (marker) {
@@ -414,6 +422,15 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     // `decided` too: the current snapshot can match what was held, and then the signature does not change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature, opening.current.decided]);
+
+  // The renderer arrived after the room opened with plain text: the bubbles grew, so a reader at the end stays there.
+  // A room that opened in the render the renderer arrived in has its position already, measured on the final height.
+  useEffect(() => {
+    const node = scroll.current;
+    if (!node || markdown !== "ready" || !opening.current.openedPlain || !atBottom) return;
+    node.scrollTop = node.scrollHeight;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markdown]);
 
   // The end is on screen, so everything up to the last message has been shown: that is where the room opens next time.
   // Not before the opening position is settled, or opening at the end on the way to it would mark the new reply read.
@@ -879,6 +896,8 @@ interface Opening {
   /** The room has scrolled to it, or left it alone; from here on reading is recorded. */
   applied: boolean;
   readerMoved: boolean;
+  /** Applied while the markdown renderer had not arrived, so the bubbles were plain text and grow when it does. */
+  openedPlain?: boolean;
 }
 
 const NO_PENDING: readonly PendingSend[] = [];

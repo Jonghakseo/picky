@@ -227,6 +227,17 @@ struct PickyReviewSyntaxTests {
                 ("ul", .tag), ("class", .constant), ("list", .string), ("foreach", .keyword),
                 ("li>", .tag), ("li>\n<?php", .tag), ("ul>", .tag),
             ]),
+            // A hunk from the middle of a PHP file has no `<?php` line. It is
+            // still PHP, and a tag inside a string stays a string.
+            (.php, "    function run($x) {\n        return '<div class=\"a\">' . 42; // note\n    }", [
+                ("function", .keyword), ("run", .function), ("'<div", .string), ("42", .constant), ("// note", .comment),
+            ]),
+            // A hunk that starts inside a PHP block and leaves it.
+            (.php, "    return $total;\n?>\n<p class=\"sum\">Done</p>", [
+                ("return", .keyword), ("?>", .tag), ("p class", .tag), ("class", .constant),
+            ]),
+            // A template hunk with no PHP in it stays HTML.
+            (.php, "  <li class=\"item\">Done</li>", [("li", .tag), ("class", .constant), ("Done", nil)]),
             (.vue, "<template><p :title=\"count + 1\">{{ total }}</p></template>\n<script setup lang=\"ts\">\nconst count: number = 1\n</script>", [
                 ("1\"", .constant), ("const", .keyword), ("number", .type),
             ]),

@@ -137,6 +137,16 @@ public final class PickySyntaxHighlighter: @unchecked Sendable {
     /// Unsorted spans for `text`, including code embedded in it. With
     /// `parts`, only those ranges of `text` are parsed, as one document.
     private func spans(in text: String, grammar: PickySyntaxGrammar, depth: Int, parts: [TSRange]? = nil) -> [PickySyntaxSpan] {
+        if parts == nil, let opening = grammar.missingOpeningTag(in: text) {
+            // Parse with the tag in front, then move the spans back onto `text`.
+            let shift = (opening as NSString).length
+            return spans(in: opening + text, grammar: grammar, depth: depth).compactMap { span in
+                let end = span.location + span.length
+                guard end > shift else { return nil }
+                let start = max(span.location, shift)
+                return PickySyntaxSpan(location: start - shift, length: end - start, token: span.token)
+            }
+        }
         guard !text.isEmpty, let setup = setup(for: grammar), let tree = Self.parse(text, parts: parts, with: setup) else { return [] }
         let context = SwiftTreeSitter.Predicate.Context(string: text)
         var host = Self.highlights(in: tree, query: setup.highlights, grammar: grammar, context: context)
@@ -370,6 +380,26 @@ enum PickySyntaxGrammar: Hashable {
         }
         return names
     }()
+
+    /// The opening tag a PHP fragment needs to parse as PHP. The PHP grammar
+    /// reads everything before `<?` as HTML, but a hunk from the middle of a
+    /// class, or a ```` ```php ```` fence, has no `<?php` line. Nil when the
+    /// text opens a PHP block before closing one, and for a fragment that
+    /// shows no tag and starts with an HTML tag, which is likely template
+    /// markup. A fragment that closes a block (`?>`) first started inside one.
+    func missingOpeningTag(in text: String) -> String? {
+        guard self == .language(.php) else { return nil }
+        let open = text.range(of: "<?")
+        let close = text.range(of: "?>")
+        switch (open, close) {
+        case let (open?, close?): return open.lowerBound < close.lowerBound ? nil : "<?php\n"
+        case (.some, nil): return nil
+        case (nil, .some): return "<?php\n"
+        case (nil, nil):
+            guard let first = text.first(where: { !$0.isWhitespace }) else { return nil }
+            return first == "<" ? nil : "<?php\n"
+        }
+    }
 
     /// Embedded code normally replaces the host's colors over its range.
     /// Inline Markdown instead layers on its block, so a heading keeps its

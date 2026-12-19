@@ -256,7 +256,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | math-intrinsics | 1.1.0 | MIT | agentd runtime |
 | mime-db | 1.52.0 | MIT | agentd runtime |
 | mime-types | 2.1.35 | MIT | agentd runtime |
-| minimatch | 11.0.9 | BlueOak-1.0.0 | agentd runtime |
+| minimatch | 11.0.10 | BlueOak-1.0.0 | agentd runtime |
 | ms | 2.1.3 | MIT | agentd runtime |
 | msedge-tts | 2.1.1 | MIT | agentd runtime |
 | node-domexception | 1.0.0 | MIT | agentd runtime |
@@ -267,7 +267,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | path-key | 3.1.1 | MIT | agentd runtime |
 | preact | 11.3.0 | MIT | phone web app bundle |
 | proper-lockfile | 4.1.2 | MIT | agentd runtime |
-| protobufjs | 7.6.5 | BSD-3-Clause | agentd runtime |
+| protobufjs | 7.6.6 | BSD-3-Clause | agentd runtime |
 | proxy-agent-negotiate | 1.1.0 | MIT | agentd runtime |
 | proxy-from-env | 2.1.0 | MIT | agentd runtime |
 | quickjs-wasi | 3.6.2 | MIT | agentd runtime |
@@ -275,7 +275,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | retry | 0.12.0 | MIT | agentd runtime |
 | retry | 0.13.1 | MIT | agentd runtime |
 | safe-buffer | 5.2.1 | MIT | agentd runtime |
-| semver | 7.8.5 | ISC | agentd runtime |
+| semver | 7.8.6 | ISC | agentd runtime |
 | shebang-command | 2.0.0 | MIT | agentd runtime |
 | shebang-regex | 3.0.0 | MIT | agentd runtime |
 | signal-exit | 3.0.7 | ISC | agentd runtime |

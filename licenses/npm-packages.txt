@@ -1029,7 +1029,7 @@ SOFTWARE.
 ------------------------------------------------------------------------------
 [9] Applies to:
     isexe@2.0.0
-    semver@7.8.5
+    semver@7.8.6
     which@2.0.2
 
 
@@ -3899,7 +3899,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [75] Applies to:
-    minimatch@11.0.9
+    minimatch@11.0.10
 
 
 # Blue Oak Model License
@@ -4329,7 +4329,7 @@ SOFTWARE.
 
 ------------------------------------------------------------------------------
 [83] Applies to:
-    protobufjs@7.6.5
+    protobufjs@7.6.6
 
 
 This license applies to all parts of protobuf.js except those files

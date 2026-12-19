@@ -1142,6 +1142,20 @@ struct PickyDeviceControlExecutorTests {
         #expect(front.activations == [userApp])
     }
 
+    @Test func aClickWhileTheEngineFailsToPutTheAppBackKeepsTheAppTheUserPicked() async throws {
+        let h = restoreHarness()
+        let (world, front, target, intervention) = (h.world, h.front, targetApp(h), h.intervention)
+        // The user switches apps while the engine is asked, and the engine then fails.
+        world.afterCall = { tool in
+            if tool == "click" { front.app = target }
+            if tool == "bring_to_front" { intervention.hardwareInputCount += 1 }
+        }
+        world.transportFailureOnTool = "bring_to_front"
+        _ = await h.makeExecutor().run(request([.init(op: .click, target: button()), snapshotStep]))
+        #expect(putBack(h) == [userApp.pid])
+        #expect(front.activations.isEmpty)
+    }
+
     @Test func aStepCancelledAfterItPulledTheTargetForwardStillGivesTheFrontBack() async throws {
         let h = restoreHarness()
         let executor = h.makeExecutor()

@@ -178,8 +178,10 @@ final class PickyDeviceControlFrontKeeper {
     /// Puts the user's app back through the engine's `bring_to_front`. macOS may ignore Picky asking from behind with
     /// `NSRunningApplication.activate`, while the engine's call brings the app forward (design 8.5). When the engine
     /// fails (gone, timed out, refused), macOS is asked once: it costs nothing when ignored, and it is all that is left.
+    /// Not when the user clicked or typed while the engine was asked: the app they picked meanwhile stays in front.
     private func putBack(_ app: App) async {
-        if await !bringToFront(app.pid) { activateApplication(app) }
+        let inputCount = intervention.hardwareInputCount
+        if await !bringToFront(app.pid), intervention.hardwareInputCount == inputCount { activateApplication(app) }
     }
 
     @discardableResult

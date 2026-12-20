@@ -60,9 +60,9 @@ struct PickyDeviceControlAwayTests {
         #expect(broughtForward(h).isEmpty)
     }
 
-    private let zoom = PickyDeviceControlDisplayHolder(processName: "zoom.us", bundleID: "us.zoom.xos")
-    private let amphetamine = PickyDeviceControlDisplayHolder(processName: "Amphetamine", bundleID: "com.if.Amphetamine")
-    private let caffeinate = PickyDeviceControlDisplayHolder(processName: "caffeinate", bundleID: nil)
+    private let zoom = PickyMacDisplayHolder(processName: "zoom.us", bundleID: "us.zoom.xos")
+    private let amphetamine = PickyMacDisplayHolder(processName: "Amphetamine", bundleID: "com.if.Amphetamine")
+    private let caffeinate = PickyMacDisplayHolder(processName: "caffeinate", bundleID: nil)
 
     @Test func byDefaultAKeepAwakeToolCountsAsTheUserBeingThereAndTheHandBackSaysWhereToChangeIt() async throws {
         let h = harness(away: true)
@@ -120,13 +120,13 @@ struct PickyDeviceControlAwayTests {
 
     @Test func theKeepAwakeListKnowsAppsByBundleIDAndCaffeinateByName() {
         #expect(amphetamine.isKeepAwakeTool && caffeinate.isKeepAwakeTool)
-        #expect(PickyDeviceControlDisplayHolder(processName: "Lungo", bundleID: "com.sindresorhus.Lungo").isKeepAwakeTool)
+        #expect(PickyMacDisplayHolder(processName: "Lungo", bundleID: "com.sindresorhus.Lungo").isKeepAwakeTool)
         // Watching something keeps counting: a browser's video, a call, a presentation.
         #expect(!zoom.isKeepAwakeTool)
-        #expect(!PickyDeviceControlDisplayHolder(processName: "Google Chrome", bundleID: "com.google.Chrome").isKeepAwakeTool)
-        #expect(!PickyDeviceControlDisplayHolder(processName: "Keynote", bundleID: "com.apple.iWork.Keynote").isKeepAwakeTool)
+        #expect(!PickyMacDisplayHolder(processName: "Google Chrome", bundleID: "com.google.Chrome").isKeepAwakeTool)
+        #expect(!PickyMacDisplayHolder(processName: "Keynote", bundleID: "com.apple.iWork.Keynote").isKeepAwakeTool)
         // An app is known by its bundle identifier, whatever its process is called.
-        #expect(!PickyDeviceControlDisplayHolder(processName: "caffeinate", bundleID: "com.example.player").isKeepAwakeTool)
+        #expect(!PickyMacDisplayHolder(processName: "caffeinate", bundleID: "com.example.player").isKeepAwakeTool)
     }
 
     @Test func aClickElsewhereDuringTheRunCountsAsTheUserBeingThere() async throws {
@@ -335,7 +335,7 @@ struct PickyDeviceControlAwayTests {
     }
 
     @Test func anEventReadAsPickysStaysPickysAfterItsInputIsForgotten() {
-        var activity = PickyDeviceControlUserActivity()
+        let activity = PickyMacUserActivity()
         activity.observe(hardwareIdle: 600, now: 1000)
         activity.pickySentInput(from: 1000, to: 1001)
         // The HID system names Picky's key at 1000.5 until a newer event comes.

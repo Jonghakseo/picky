@@ -860,6 +860,8 @@ final class PickyDeviceControlExecutor {
         return tracked
     }
 
+    static let screenLockedDetail = "The screen is locked or asleep, so no window can be read or operated until the user unlocks the Mac. Picky does not unlock it. Leave this until the user is back."
+
     private func readOnce(_ located: LocatedWindow, run: Run) async throws -> TrackedWindow {
         let result = try await call("get_window_state", [
             "pid": .number(Double(located.pid)), "window_id": .number(Double(located.windowID)),
@@ -870,11 +872,12 @@ final class PickyDeviceControlExecutor {
             if code == "window_id_not_found" { receipts.forget(windowID: located.windowID); windows[located.windowID] = nil }
             throw StepStop.refused(.observeBeforeRetry, code == "window_id_not_found" ? "The window is gone." : PickyDeviceControlEngineWording.detail(result.message, code: code))
         }
-        guard var state = PickyCuaEngineParsing.windowState(from: result) else {
+        // On a locked screen Cua 0.77 answers with no snapshot and a `degraded_reason` that starts "screen_locked: window_id
+        // 109 has no accessibility tree because..." (VM 2026-12-20).
+        let locked = result.string("degraded_reason")?.hasPrefix("screen_locked") == true
+        guard !locked, var state = PickyCuaEngineParsing.windowState(from: result) else {
+            if locked || front.screenIsHidden { throw StepStop.refused(.observeBeforeRetry, Self.screenLockedDetail) }
             throw StepStop.refused(.observeBeforeRetry, "The engine returned a window state this build cannot read: \(String(result.text.prefix(160)))")
-        }
-        if state.degradedReason == "screen_locked" {
-            throw StepStop.refused(.observeBeforeRetry, "The screen is locked.")
         }
         if state.elements.isEmpty, state.degradedReason != nil {
             // The app may still be starting (`ax_app_launching`); one retry.

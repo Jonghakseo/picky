@@ -183,6 +183,18 @@ struct PickyDeviceControlAwayTests {
         #expect(h.world.calls.allSatisfy { $0.args["delivery_mode"] == nil })
     }
 
+    /// VM 2026-12-20, real app: on a locked screen the engine reads the window without a snapshot, which stopped the run
+    /// with "a window state this build cannot read". The engine's own word decides, whatever Picky's reading says.
+    @Test func aWindowHiddenByTheLockScreenIsReportedAsLocked() async throws {
+        let h = harness(away: true)
+        h.world.screenLocked = true
+        let result = await h.makeExecutor().run(request([.init(op: .click, target: name)]))
+        #expect(result.status != .completed && result.steps[0].dispatched == false)
+        let detail = try #require(result.steps[0].detail)
+        #expect(detail.contains("The screen is locked or asleep") && !detail.contains("cannot read"))
+        #expect(broughtForward(h).isEmpty && h.world.count("click") == 0)
+    }
+
     @Test func theScreenLockingAfterTheAppCameForwardStopsTheInput() async throws {
         let h = harness(away: true)
         let (world, presence) = (h.world, h.presence)

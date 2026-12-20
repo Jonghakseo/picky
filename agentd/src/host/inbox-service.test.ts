@@ -226,9 +226,19 @@ describe("states", () => {
     await expect(service.markOpened("missing")).rejects.toMatchObject({ code: "inboxNotFound" });
   });
 
-  it("does not let a scheduled item be handled before it arrives", async () => {
+  it("handles a scheduled item before its time without announcing it, so it does not arrive later", async () => {
+    const client = new RecordingClient();
+    service.attach(client);
+    service.start();
     const { item } = await service.post({ title: "later", deliverAt: START + HOUR, source: pickle });
-    await expect(service.setDone(item.id, true)).rejects.toBeInstanceOf(InboxError);
+    await expect(service.setDone(item.id, false)).rejects.toBeInstanceOf(InboxError);
+
+    const handled = await service.setDone(item.id, true);
+    expect(handled).toMatchObject({ state: "done", deliveredAt: new Date(START).toISOString() });
+    await vi.advanceTimersByTimeAsync(2 * HOUR);
+    expect((await service.get(item.id)).state).toBe("done");
+    expect(client.arrivals).toEqual([]);
+    expect(client.latest.items.map((summary) => [summary.id, summary.state])).toEqual([[item.id, "done"]]);
   });
 });
 

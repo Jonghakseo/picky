@@ -246,17 +246,44 @@ final class PickyInboxStore: ObservableObject {
 
     // MARK: - Changes the user asks for
 
-    func setDone(_ id: String, done: Bool) { send(.setInboxItemDone(id, done: done), label: "set done") }
-    func reschedule(_ id: String, at date: Date) { send(.rescheduleInboxItem(id, deliverAt: date), label: "reschedule") }
-    func receiveNow(_ id: String) { send(.receiveInboxItemNow(id), label: "receive now") }
+    /// Handles an item (a scheduled one too, which then comes in handled), or puts a handled one back.
+    func setDone(_ id: String, done: Bool) {
+        moveSelectionOff(id, to: done ? .done : .remaining)
+        send(.setInboxItemDone(id, done: done), label: "set done")
+    }
+
+    func reschedule(_ id: String, at date: Date) {
+        moveSelectionOff(id, to: .scheduled)
+        send(.rescheduleInboxItem(id, deliverAt: date), label: "reschedule")
+    }
+
+    func receiveNow(_ id: String) {
+        moveSelectionOff(id, to: .remaining)
+        send(.receiveInboxItemNow(id), label: "receive now")
+    }
+
+    /// The open item is leaving its tab: the one under it opens instead (the one above when it was the last), as in a mail
+    /// app, so working down the list does not jump back to the top. Another item leaving changes nothing.
+    private func moveSelectionOff(_ id: String, to tab: Tab) {
+        guard selectedItemID == id, let summary = item(id: id), Tab(state: summary.state) != tab else { return }
+        select(neighbor(of: summary)?.id)
+    }
+
+    private func neighbor(of summary: PickyInboxItemSummary) -> PickyInboxItemSummary? {
+        let list = items(in: Tab(state: summary.state))
+        guard let index = list.firstIndex(where: { $0.id == summary.id }) else { return nil }
+        if index + 1 < list.count { return list[index + 1] }
+        return index > 0 ? list[index - 1] : nil
+    }
 
     /// Hides the item and removes it on the Host when the undo window passes. One deletion waits at a time: a second
     /// one sends the first at once.
     func requestRemoval(_ id: String) {
         guard let summary = item(id: id) else { return }
         commitPendingRemoval()
+        let next = selectedItemID == id ? neighbor(of: summary) : nil
         pendingRemoval = summary
-        if selectedItemID == id { selectedItemID = nil }
+        if selectedItemID == id { select(next?.id) }
         let window = environment.undoWindow
         removalTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: window)

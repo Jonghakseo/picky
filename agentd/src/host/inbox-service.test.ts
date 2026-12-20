@@ -226,9 +226,37 @@ describe("states", () => {
     await expect(service.markOpened("missing")).rejects.toMatchObject({ code: "inboxNotFound" });
   });
 
-  it("does not let a scheduled item be handled before it arrives", async () => {
+  it("handles a scheduled item before its time without announcing it, so it does not arrive later", async () => {
+    const client = new RecordingClient();
+    service.attach(client);
+    service.start();
     const { item } = await service.post({ title: "later", deliverAt: START + HOUR, source: pickle });
-    await expect(service.setDone(item.id, true)).rejects.toBeInstanceOf(InboxError);
+    await expect(service.setDone(item.id, false)).rejects.toBeInstanceOf(InboxError);
+
+    const handled = await service.setDone(item.id, true);
+    expect(handled).toMatchObject({ state: "done", deliveredAt: new Date(START).toISOString() });
+    await vi.advanceTimersByTimeAsync(2 * HOUR);
+    expect((await service.get(item.id)).state).toBe("done");
+    expect(client.arrivals).toEqual([]);
+    expect(client.latest.items.map((summary) => [summary.id, summary.state])).toEqual([[item.id, "done"]]);
+  });
+});
+
+describe("settling a source's kept completions", () => {
+  it("handles the arrived ones and leaves one the user sent back to the schedule meanwhile", async () => {
+    service.start();
+    const first = await service.post({ title: "done 1", key: "pickle-completion:1", source: pickle });
+    const second = await service.post({ title: "done 2", key: "pickle-completion:2", source: pickle });
+
+    // Queued before the ids are read; the user's change is queued before the settling changes.
+    const settling = service.settleKeyPrefix(pickle, "pickle-completion:");
+    const later = START + 24 * HOUR;
+    const moved = service.reschedule(second.item.id, { deliverAt: later });
+
+    expect(await settling).toBe(1);
+    expect((await moved).state).toBe("scheduled");
+    expect((await service.get(first.item.id)).state).toBe("done");
+    expect(await service.get(second.item.id)).toMatchObject({ state: "scheduled", deliverAt: new Date(later).toISOString() });
   });
 });
 

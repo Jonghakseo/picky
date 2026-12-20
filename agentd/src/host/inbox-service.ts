@@ -293,10 +293,16 @@ export class InboxService {
     let changed = 0;
     for (const id of ids) {
       try {
-        await this.setDone(id, true);
-        changed += 1;
+        // Checked again when the change runs, not with `setDone`: that handles a scheduled item too, and one the user sent back to
+        // the schedule after the ids were read must still arrive at its new time.
+        await this.change(id, (record) => {
+          if (record.deliveredAt === undefined || record.doneAt !== undefined) return undefined;
+          changed += 1;
+          const now = this.now();
+          return { ...record, openedAt: record.openedAt ?? now, doneAt: now };
+        });
       } catch {
-        // Deleted or moved back to the schedule meanwhile: nothing to settle.
+        // Deleted meanwhile: nothing to settle.
       }
     }
     return changed;
@@ -306,11 +312,16 @@ export class InboxService {
     return this.change(id, (record) => (record.deliveredAt === undefined || record.openedAt !== undefined ? undefined : { ...record, openedAt: this.now() }));
   }
 
+  /**
+   * Handles an item, or puts a handled one back. A scheduled item the user handles before its time (it is no longer needed)
+   * comes in handled at once, without the arrival notice, so it waits in the Handled tab instead of arriving later.
+   */
   setDone(id: string, done: boolean): Promise<InboxItem> {
     return this.change(id, (record) => {
-      if (record.deliveredAt === undefined) throw new InboxError("inboxInvalid", "A scheduled item has not arrived yet.");
+      if (record.deliveredAt === undefined && !done) throw new InboxError("inboxInvalid", "A scheduled item has not arrived yet.");
       if (done === (record.doneAt !== undefined)) return undefined;
-      const next: InboxRecord = { ...record, openedAt: record.openedAt ?? this.now() };
+      const now = this.now();
+      const next: InboxRecord = { ...record, deliveredAt: record.deliveredAt ?? now, openedAt: record.openedAt ?? now };
       if (done) next.doneAt = this.now();
       else delete next.doneAt;
       return next;

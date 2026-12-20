@@ -144,7 +144,8 @@ describe.skipIf(!chromeAvailable)("Picky's engine patch in a real Chrome", () =>
       await Promise.race([exited, new Promise((resolveWait) => setTimeout(resolveWait, 5_000))]);
       if (chrome.exitCode === null) chrome.kill("SIGKILL");
     }
-    await rm(profile, { recursive: true, force: true });
+    // Chrome helpers can still write into the profile for a moment after the browser exits.
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }, 30_000);
 
   it("gives back console.table when it disconnects and the real focus of the tab selected before", async () => {

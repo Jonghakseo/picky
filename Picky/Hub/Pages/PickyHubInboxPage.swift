@@ -148,19 +148,8 @@ private struct PickyHubInboxContent: View {
 
     private func browser(isCompact: Bool) -> some View {
         HStack(spacing: 0) {
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(store.items(in: tab)) { item in
-                        PickyHubInboxRow(
-                            item: item,
-                            sourceLabel: sourceLabel(for: item),
-                            isSelected: item.id == store.selectedItemID
-                        ) { store.select(item.id) }
-                    }
-                }
-                .padding(6)
-            }
-            .frame(width: isCompact ? 220 : 290)
+            PickyHubInboxList(store: store, tab: tab, sourceLabel: sourceLabel(for:), rowActions: rowActions(for:))
+                .frame(width: isCompact ? 220 : 290)
             Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(width: 1)
             if let item = store.selectedSummary {
                 detail(for: item)
@@ -200,6 +189,24 @@ private struct PickyHubInboxContent: View {
         )
         // A new item selected starts with its own field and no old failure.
         .id(item.id)
+    }
+
+    /// The list row's buttons and menu: the same store calls as the detail's, so they also move the selection off an open item
+    /// that leaves its tab.
+    private func rowActions(for item: PickyInboxItemSummary) -> PickyHubInboxRow.Actions {
+        let offersRemind: Bool
+        switch item.state {
+        case .done: offersRemind = false
+        case .scheduled: offersRemind = true
+        // As in the detail: a briefing is about one moment, so it has no reminder.
+        case .new, .pending: offersRemind = meetingPost(for: item)?.kind != .briefing
+        }
+        return .init(
+            toggleDone: { store.setDone(item.id, done: item.state != .done) },
+            delete: { store.requestRemoval(item.id) },
+            copyLink: { copyLink(of: item) },
+            remind: offersRemind ? { store.reschedule(item.id, at: $0) } : nil
+        )
     }
 
     /// The row's and the header's source line. A meeting's post says what it is (briefing or summary) from its meeting.

@@ -42,8 +42,10 @@ struct PickyHubInboxList: View {
             .focusable()
             .focusEffectDisabled()
             .focused($isFocused)
-            .onKeyPress(characters: Self.markDoneKeys) { _ in
-                guard let item = store.selectedSummary else { return .ignored }
+            .onKeyPress(characters: Self.markDoneKeys) { press in
+                // ⌘E and the like are someone's shortcut, not a request to handle the item. Shift stays, for a capital E.
+                guard press.modifiers.isDisjoint(with: [.command, .control, .option]),
+                      let item = store.selectedSummary else { return .ignored }
                 rowActions(item).toggleDone()
                 return .handled
             }

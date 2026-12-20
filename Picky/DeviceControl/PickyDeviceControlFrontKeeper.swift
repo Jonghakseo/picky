@@ -90,7 +90,7 @@ final class PickyDeviceControlFrontKeeper {
         pending = PendingFront(app: app, targetPIDs: targets, op: op, inputCount: intervention.hardwareInputCount)
     }
 
-    /// Picky's own input went out between these two moments: an HID event then is not the user's.
+    /// Picky's own input went out between these two moments, from behind or in front: an HID event then is not the user's.
     func sent(from start: TimeInterval, to end: TimeInterval) {
         userActivity.pickySentInput(from: start, to: end)
     }
@@ -137,8 +137,6 @@ final class PickyDeviceControlFrontKeeper {
         }
         inFront?.broughtPIDs.insert(targetPID)
     }
-
-    var isActingInFront: Bool { inFront != nil }
 
     /// Whether the engine answered the `bring_to_front` call, or the call was given up while it may still act.
     func forwardAnswered(_ answered: Bool) {

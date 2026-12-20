@@ -183,6 +183,18 @@ struct PickyDeviceControlAwayTests {
         #expect(h.world.calls.allSatisfy { $0.args["delivery_mode"] == nil })
     }
 
+    /// VM 2026-12-20, real app: on a locked screen the engine reads the window without a snapshot, which stopped the run
+    /// with "a window state this build cannot read". The engine's own word decides, whatever Picky's reading says.
+    @Test func aWindowHiddenByTheLockScreenIsReportedAsLocked() async throws {
+        let h = harness(away: true)
+        h.world.screenLocked = true
+        let result = await h.makeExecutor().run(request([.init(op: .click, target: name)]))
+        #expect(result.status != .completed && result.steps[0].dispatched == false)
+        let detail = try #require(result.steps[0].detail)
+        #expect(detail.contains("The screen is locked or asleep") && !detail.contains("cannot read"))
+        #expect(broughtForward(h).isEmpty && h.world.count("click") == 0)
+    }
+
     @Test func theScreenLockingAfterTheAppCameForwardStopsTheInput() async throws {
         let h = harness(away: true)
         let (world, presence) = (h.world, h.presence)
@@ -228,6 +240,49 @@ struct PickyDeviceControlAwayTests {
         let result = await h.makeExecutor().run(request([setName, snapshot, .init(op: .type, target: name, text: "!")]))
         #expect(result.status == .completed && result.steps.count == 3)
         #expect(world.name == "Pro!")
+    }
+
+    /// VM 2026-12-20, real app: Cua 0.77 types a native field's value from behind, and that typing resets the HID idle
+    /// time. The step after it, and the next run, took Picky's own typing for the user and handed the popup back.
+    @Test func picksOwnTypingFromBehindDoesNotMakeTheUserLookPresent() async throws {
+        let h = harness(away: true)
+        let (world, presence, clock) = (h.world, h.presence, h.clock)
+        world.behindRefusedTools = ["click"]
+        world.afterCall = { tool in
+            if tool == "set_value", !world.isInFront() { clock.seconds += 0.2; presence.lastHardwareEventAt = clock.seconds }
+        }
+        let increment = PickyDeviceControlStep(op: .click, target: .selector(.init(app: World.bundleID, role: .button, name: "Increment")))
+        let executor = h.makeExecutor()
+        let sameRun = await executor.run(request([setName, increment]))
+        #expect(sameRun.status == .completed && world.counter == 1)
+        #expect(sameRun.steps[1].detail?.contains("The user is away, so Picky did this step with Fixture in front.") == true)
+        // The next run reads the HID idle time Picky's typing left behind.
+        clock.seconds += 5
+        let nextRun = await executor.run(request([increment]))
+        #expect(nextRun.status == .completed && world.counter == 2)
+        #expect(broughtForward(h) == [world.pid, userApp.pid, world.pid, userApp.pid])
+    }
+
+    /// PR #156 review: a long value typed from behind can take seconds, and a key the user types meanwhile must not hide
+    /// inside Picky's send for the next run, whose own count of the user's input starts afresh.
+    @Test func aKeyTheUserTypesWhilePickyTypesFromBehindCountsForTheNextRun() async throws {
+        let h = harness(away: true)
+        let (world, presence, clock, intervention) = (h.world, h.presence, h.clock, h.intervention)
+        world.behindRefusedTools = ["click"]
+        world.afterCall = { tool in
+            guard tool == "set_value", !world.isInFront() else { return }
+            clock.seconds += 5
+            intervention.hardwareInputCount += 1
+            presence.lastHardwareEventAt = clock.seconds - 2
+        }
+        let executor = h.makeExecutor()
+        _ = await executor.run(request([setName]))
+        clock.seconds += 5
+        let increment = PickyDeviceControlStep(op: .click, target: .selector(.init(app: World.bundleID, role: .button, name: "Increment")))
+        let next = await executor.run(request([increment]))
+        #expect(next.steps[0].next == .needsTakeover)
+        #expect(next.steps[0].detail?.contains("The user is using this Mac") == true)
+        #expect(broughtForward(h).isEmpty)
     }
 
     @Test func anotherWindowHoldingTheKeyboardIsNotBroughtForwardEvenWhileAway() async throws {

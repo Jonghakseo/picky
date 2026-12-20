@@ -73,6 +73,10 @@ struct PickyDeviceControlExecutorTests {
         /// Inputs are refused the way Cua 0.77 refuses a popup behind the user's window, unless `isInFront()` holds;
         /// with `refusesEvenInFront`, keys land only as real keys (`delivery_mode: "foreground"`).
         var refusesBehind = false
+        /// The inputs `refusesBehind` refuses from behind.
+        var behindRefusedTools: Set<String> = ["set_value", "type_text", "press_key", "hotkey", "click"]
+        /// The screen is locked: Cua 0.77 then answers a window read with no tree and no snapshot (VM 2026-12-20).
+        var screenLocked = false
         var refusesEvenInFront = false
         /// The refusal's effect; Cua says `indeterminate` for an input that went out but did not confirm.
         var refusalEffect = "refused"
@@ -89,7 +93,7 @@ struct PickyDeviceControlExecutorTests {
             if tool == holdTool { await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in held = continuation } }
             if tool == "start_session", let gate { await gate() }
             if transportFailureOnTool == tool { throw PickyCuaDriverError.connectionFailed("gone") }
-            if refusesBehind, ["set_value", "type_text", "press_key", "hotkey", "click"].contains(tool),
+            if refusesBehind, behindRefusedTools.contains(tool),
                !isInFront() || (refusesEvenInFront && arguments["delivery_mode"] != .string("foreground")) {
                 return PickyCuaToolResult(isError: true, text: "background_unavailable", structured: [
                     "code": .string("background_unavailable"), "effect": .string(refusalEffect), "reason": .string("popup_menu_would_raise_window"),
@@ -140,6 +144,12 @@ struct PickyDeviceControlExecutorTests {
                 return ok(["effect": .string("unverifiable")])
             case "get_window_state" where arguments["include_accessibility_tree"] == .bool(false):
                 return capture(arguments)
+            case "get_window_state" where screenLocked:
+                let window = arguments["window_id"]?.intValue ?? windowID
+                return PickyCuaToolResult(isError: false, text: "window_id=\(window) pid=\(pid) elements=0 ui_tree_revision=1797721912853254", structured: [
+                    "window_id": .number(Double(window)), "pid": .number(Double(pid)), "elements": .array([]), "degraded": .bool(true),
+                    "degraded_reason": .string("screen_locked: window_id \(window) has no accessibility tree because the screen is locked or showing the screen saver."),
+                ])
             case "get_window_state":
                 return windowState(arguments["window_id"]?.intValue ?? windowID, title: "Fixture window", elements: elements, markdown: treeMarkdown)
             case "click" where arguments["x"] != nil:

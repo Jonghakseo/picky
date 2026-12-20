@@ -242,6 +242,24 @@ describe("states", () => {
   });
 });
 
+describe("settling a source's kept completions", () => {
+  it("handles the arrived ones and leaves one the user sent back to the schedule meanwhile", async () => {
+    service.start();
+    const first = await service.post({ title: "done 1", key: "pickle-completion:1", source: pickle });
+    const second = await service.post({ title: "done 2", key: "pickle-completion:2", source: pickle });
+
+    // Queued before the ids are read; the user's change is queued before the settling changes.
+    const settling = service.settleKeyPrefix(pickle, "pickle-completion:");
+    const later = START + 24 * HOUR;
+    const moved = service.reschedule(second.item.id, { deliverAt: later });
+
+    expect(await settling).toBe(1);
+    expect((await moved).state).toBe("scheduled");
+    expect((await service.get(first.item.id)).state).toBe("done");
+    expect(await service.get(second.item.id)).toMatchObject({ state: "scheduled", deliverAt: new Date(later).toISOString() });
+  });
+});
+
 describe("keys and limits", () => {
   const weeklyJob: InboxSource = { kind: "cron", cronJobId: "weekly-deps" };
 

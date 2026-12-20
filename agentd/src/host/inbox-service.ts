@@ -293,10 +293,16 @@ export class InboxService {
     let changed = 0;
     for (const id of ids) {
       try {
-        await this.setDone(id, true);
-        changed += 1;
+        // Checked again when the change runs, not with `setDone`: that handles a scheduled item too, and one the user sent back to
+        // the schedule after the ids were read must still arrive at its new time.
+        await this.change(id, (record) => {
+          if (record.deliveredAt === undefined || record.doneAt !== undefined) return undefined;
+          changed += 1;
+          const now = this.now();
+          return { ...record, openedAt: record.openedAt ?? now, doneAt: now };
+        });
       } catch {
-        // Deleted or moved back to the schedule meanwhile: nothing to settle.
+        // Deleted meanwhile: nothing to settle.
       }
     }
     return changed;

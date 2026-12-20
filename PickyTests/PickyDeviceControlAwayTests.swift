@@ -230,6 +230,27 @@ struct PickyDeviceControlAwayTests {
         #expect(world.name == "Pro!")
     }
 
+    /// VM 2026-12-20, real app: Cua 0.77 types a native field's value from behind, and that typing resets the HID idle
+    /// time. The step after it, and the next run, took Picky's own typing for the user and handed the popup back.
+    @Test func picksOwnTypingFromBehindDoesNotMakeTheUserLookPresent() async throws {
+        let h = harness(away: true)
+        let (world, presence, clock) = (h.world, h.presence, h.clock)
+        world.behindRefusedTools = ["click"]
+        world.afterCall = { tool in
+            if tool == "set_value", !world.isInFront() { clock.seconds += 0.2; presence.lastHardwareEventAt = clock.seconds }
+        }
+        let increment = PickyDeviceControlStep(op: .click, target: .selector(.init(app: World.bundleID, role: .button, name: "Increment")))
+        let executor = h.makeExecutor()
+        let sameRun = await executor.run(request([setName, increment]))
+        #expect(sameRun.status == .completed && world.counter == 1)
+        #expect(sameRun.steps[1].detail?.contains("The user is away, so Picky did this step with Fixture in front.") == true)
+        // The next run reads the HID idle time Picky's typing left behind.
+        clock.seconds += 5
+        let nextRun = await executor.run(request([increment]))
+        #expect(nextRun.status == .completed && world.counter == 2)
+        #expect(broughtForward(h) == [world.pid, userApp.pid, world.pid, userApp.pid])
+    }
+
     @Test func anotherWindowHoldingTheKeyboardIsNotBroughtForwardEvenWhileAway() async throws {
         let h = harness(away: true)
         h.world.refusesBehind = false

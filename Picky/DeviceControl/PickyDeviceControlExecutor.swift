@@ -1003,11 +1003,11 @@ final class PickyDeviceControlExecutor {
         return outcome
     }
 
-    /// One send. While the run acts in front it is remembered as Picky's own input, so the HID events it causes are not
-    /// taken for the user's; from behind, the engine's input leaves the HID idle time alone (design 8.5.6).
+    /// One send, remembered as Picky's own input so the HID events it causes are not taken for the user's. From behind
+    /// too: Cua 0.77 types a native field's value, and that typing resets the HID idle time (VM 2026-12-20, design 8.5.6).
     private func sendOnce(_ step: PickyDeviceControlStep, located: LocatedWindow, inFront: Bool, _ work: (Bool) async throws -> ActionOutcome) async throws -> ActionOutcome {
         let started = now()
-        defer { if front.isActingInFront { front.sent(from: started, to: now()) } }
+        defer { front.sent(from: started, to: now()) }
         return try await dispatching(step, windowID: located.windowID) { try await work(inFront) }
     }
 

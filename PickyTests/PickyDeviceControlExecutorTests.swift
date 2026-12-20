@@ -73,6 +73,8 @@ struct PickyDeviceControlExecutorTests {
         /// Inputs are refused the way Cua 0.77 refuses a popup behind the user's window, unless `isInFront()` holds;
         /// with `refusesEvenInFront`, keys land only as real keys (`delivery_mode: "foreground"`).
         var refusesBehind = false
+        /// The inputs `refusesBehind` refuses from behind.
+        var behindRefusedTools: Set<String> = ["set_value", "type_text", "press_key", "hotkey", "click"]
         var refusesEvenInFront = false
         /// The refusal's effect; Cua says `indeterminate` for an input that went out but did not confirm.
         var refusalEffect = "refused"
@@ -89,7 +91,7 @@ struct PickyDeviceControlExecutorTests {
             if tool == holdTool { await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in held = continuation } }
             if tool == "start_session", let gate { await gate() }
             if transportFailureOnTool == tool { throw PickyCuaDriverError.connectionFailed("gone") }
-            if refusesBehind, ["set_value", "type_text", "press_key", "hotkey", "click"].contains(tool),
+            if refusesBehind, behindRefusedTools.contains(tool),
                !isInFront() || (refusesEvenInFront && arguments["delivery_mode"] != .string("foreground")) {
                 return PickyCuaToolResult(isError: true, text: "background_unavailable", structured: [
                     "code": .string("background_unavailable"), "effect": .string(refusalEffect), "reason": .string("popup_menu_would_raise_window"),

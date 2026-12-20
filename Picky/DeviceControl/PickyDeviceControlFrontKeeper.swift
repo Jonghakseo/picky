@@ -5,8 +5,9 @@
 //  Who is in front while a device control run acts (docs/device-control-design.md 8.5, 8.5.6). Two jobs share it:
 //  putting the user's app back when Picky's own step pulled the target forward, and, while the user is away, bringing
 //  the target forward for a step the engine cannot do from behind the user's window, then putting their app back when
-//  the run ends. Both put the user's app back the same way (`putBack`). One run at a time; the user's activity record outlives runs, since Picky's inputs of one run reset the
-//  HID idle time the next run reads.
+//  the run ends. Both put the user's app back the same way (`putBack`). One run at a time; the user's activity record
+//  (`PickyMacUserActivity`) outlives runs and is the app's one record, since Picky's inputs of one run reset the HID
+//  idle time the next run and the phone push rule read.
 //
 
 import Foundation
@@ -36,7 +37,7 @@ final class PickyDeviceControlFrontKeeper {
         var forwardUnanswered = false
     }
 
-    private let presence: PickyDeviceControlPresenceSource
+    private let presence: PickyMacPresenceSource
     private let intervention: PickyDeviceControlIntervening
     private let frontApplication: () -> App?
     private let activateApplication: (App) -> Void
@@ -44,7 +45,7 @@ final class PickyDeviceControlFrontKeeper {
     /// The engine's `bring_to_front` for this run, true when the engine answered without an error.
     private var bringToFront: (Int) async -> Bool = { _ in false }
 
-    private var userActivity = PickyDeviceControlUserActivity()
+    private let userActivity: PickyMacUserActivity
     private var pending: PendingFront?
     private var inFront: InFront?
     /// `intervention.hardwareInputCount` when the run started.
@@ -53,10 +54,11 @@ final class PickyDeviceControlFrontKeeper {
     private var settings = PickyDeviceControlUserSettings()
 
     init(
-        presence: PickyDeviceControlPresenceSource, intervention: PickyDeviceControlIntervening,
+        presence: PickyMacPresenceSource, userActivity: PickyMacUserActivity, intervention: PickyDeviceControlIntervening,
         frontApplication: @escaping () -> App?, activateApplication: @escaping (App) -> Void, now: @escaping () -> TimeInterval
     ) {
         self.presence = presence
+        self.userActivity = userActivity
         self.intervention = intervention
         self.frontApplication = frontApplication
         self.activateApplication = activateApplication
@@ -90,9 +92,28 @@ final class PickyDeviceControlFrontKeeper {
         pending = PendingFront(app: app, targetPIDs: targets, op: op, inputCount: intervention.hardwareInputCount)
     }
 
-    /// Picky's own input went out between these two moments, from behind or in front: an HID event then is not the user's.
-    func sent(from start: TimeInterval, to end: TimeInterval) {
-        userActivity.pickySentInput(from: start, to: end)
+    /// Engine tools that send input to an app. The engine's input resets the HID idle time from behind as well as in front
+    /// (VM 2026-12-20, 0.77.0: background `press_key`, `type_text`, and `scroll`), so every such call is Picky's own
+    /// input. `bring_to_front` left the idle time alone and stays out, as do reads and browser tools.
+    static func postsInput(_ tool: String) -> Bool {
+        ["click", "double_click", "right_click", "press_key", "hotkey", "type_text", "set_value", "scroll", "drag", "invoke_menu"].contains(tool)
+    }
+
+    /// One engine input call on its way, with the user's clicks and keys counted when it started.
+    struct SentInput {
+        fileprivate let input: PickyMacUserActivity.Input
+        fileprivate let userInputs: Int
+    }
+
+    /// Picky starts sending an input; until `sent` with the answer, an HID event since counts as Picky's.
+    func sending(at start: TimeInterval) -> SentInput {
+        SentInput(input: userActivity.pickyStartsInput(at: start), userInputs: intervention.hardwareInputCount)
+    }
+
+    /// The input went out between its start and this moment: an HID event then is Picky's. Not when the user clicked or
+    /// typed during it (#156): a long value takes seconds, and their input must stay theirs.
+    func sent(_ sent: SentInput, at end: TimeInterval) {
+        userActivity.pickyEndsInput(sent.input, at: end, recorded: intervention.hardwareInputCount == sent.userInputs)
     }
 
     /// Puts the recorded app back when the target came forward since the dispatch and the user made no hardware input

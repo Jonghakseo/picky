@@ -50,12 +50,12 @@ protocol PickyRemoteDictationTranscribing: AnyObject {
 final class PickyRemoteHubRequestHandler {
     private weak var mainAgent: (any PickyRemoteMainAgentActions)?
     private weak var dictation: (any PickyRemoteDictationTranscribing)?
-    private let presence: () -> PickyRemoteMacPresence
+    private let presence: @MainActor () -> PickyRemoteMacPresence
 
     init(
         mainAgent: (any PickyRemoteMainAgentActions)?,
         dictation: (any PickyRemoteDictationTranscribing)?,
-        presence: @escaping () -> PickyRemoteMacPresence = PickyRemoteMacPresence.current
+        presence: @escaping @MainActor () -> PickyRemoteMacPresence = { PickyRemoteMacPresence.current() }
     ) {
         self.mainAgent = mainAgent
         self.dictation = dictation

@@ -469,15 +469,15 @@ struct PickyDeviceControlExecutorTests {
     }
 
     /// What macOS says about the user. By default they just used the Mac.
-    final class FakePresence: PickyDeviceControlPresenceSource {
+    final class FakePresence: PickyMacPresenceSource {
         var now: () -> TimeInterval = { 0 }
         /// When the HID system last saw an event, on the executor's clock; nil reads as just now.
         var lastHardwareEventAt: TimeInterval?
         var hidden = false
-        var holders: [PickyDeviceControlDisplayHolder] = []
+        var holders: [PickyMacDisplayHolder] = []
         func hardwareIdleSeconds() -> TimeInterval { lastHardwareEventAt.map { max(0, now() - $0) } ?? 0 }
         func screenIsHidden() -> Bool { hidden }
-        func displayAwakeHolders() -> [PickyDeviceControlDisplayHolder] { holders }
+        func displayAwakeHolders() -> [PickyMacDisplayHolder] { holders }
     }
 
     @MainActor struct Harness {
@@ -489,6 +489,8 @@ struct PickyDeviceControlExecutorTests {
         let front = FakeFront()
         let clock = FakeClock()
         let presence = FakePresence()
+        /// The record of Picky's own input, which the phone push answer reads too.
+        let userActivity = PickyMacUserActivity()
         /// What macOS reports as running, by bundle id.
         let running = RunningBox()
         var trusted = true
@@ -527,7 +529,8 @@ struct PickyDeviceControlExecutorTests {
                 frontWindowID: { [running] pid in running.frontWindows[pid] },
                 sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 },
                 chooseInOpenPanel: chooseInOpenPanel,
-                presence: presence
+                presence: presence,
+                userActivity: userActivity
             )
         }
     }

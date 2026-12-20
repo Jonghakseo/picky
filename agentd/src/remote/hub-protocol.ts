@@ -213,9 +213,9 @@ export type HubRequest = z.infer<typeof HubRequestSchema>;
 
 /** Reply data of `mac.presence`. */
 export const HubMacPresenceSchema = z.object({
-  /** Seconds since the last keyboard, mouse or trackpad input in the Mac's login session. */
+  /** Seconds since the user's last hardware keyboard, mouse or trackpad input (pointer movement too), Picky's own device control input left out. */
   idleSeconds: z.number().finite().min(0),
-  /** The screen is locked or asleep, or the login session is not on the console: nobody is reading this Mac. */
+  /** The screen is locked, asleep or showing the screen saver, the login window is in front, or the login session is not on the console: nobody is reading this Mac. */
   locked: z.boolean(),
 });
 

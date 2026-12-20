@@ -106,7 +106,7 @@ final class PickyDeviceControlExecutor {
         frontWindowID: @escaping (Int) -> Int? = PickyDeviceControlSystem.frontWindowID,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         chooseInOpenPanel: @escaping (PickyOpenPanelRequest) async -> PickyDeviceControlOpenPanel.Outcome = PickyDeviceControlOpenPanel.chooseInApp,
-        presence: PickyDeviceControlPresenceSource = PickyDeviceControlSystemPresence()
+        presence: PickyMacPresenceSource = PickyMacSystemPresence(), userActivity: PickyMacUserActivity = PickyMacUserActivity()
     ) {
         self.engine = engine
         self.approver = approver
@@ -129,7 +129,8 @@ final class PickyDeviceControlExecutor {
         self.sleep = sleep
         self.chooseInOpenPanel = chooseInOpenPanel
         front = PickyDeviceControlFrontKeeper(
-            presence: presence, intervention: intervention, frontApplication: frontApplication, activateApplication: activateApplication, now: now
+            presence: presence, userActivity: userActivity, intervention: intervention, frontApplication: frontApplication,
+            activateApplication: activateApplication, now: now
         )
     }
 
@@ -438,7 +439,12 @@ final class PickyDeviceControlExecutor {
         let engine = self.engine
         let result: PickyCuaToolResult
         do {
-            result = try await abandonableCall { try await engine.call(tool, arguments: args, timeout: limit) }
+            result = try await abandonableCall { [front, now] in
+                // Picky's own input until the engine answers, even after cancel() drops the wait (design 8.5.6).
+                let input = PickyDeviceControlFrontKeeper.postsInput(tool) ? front.sending(at: now()) : nil
+                defer { if let input { front.sent(input, at: now()) } }
+                return try await engine.call(tool, arguments: args, timeout: limit)
+            }
         } catch {
             if error is CancellationError { throw error }
             try verifyEngineGeneration(run)
@@ -1006,14 +1012,8 @@ final class PickyDeviceControlExecutor {
         return outcome
     }
 
-    /// One send, remembered as Picky's own input so the HID events it causes are not taken for the user's. From behind
-    /// too: Cua 0.77 types a native field's value, and that typing resets the HID idle time (VM 2026-12-20, design 8.5.6).
-    /// Not when the user clicked or typed during it: a long value takes seconds, and their input must stay theirs.
     private func sendOnce(_ step: PickyDeviceControlStep, located: LocatedWindow, inFront: Bool, _ work: (Bool) async throws -> ActionOutcome) async throws -> ActionOutcome {
-        let started = now()
-        let userInputs = intervention.hardwareInputCount
-        defer { if intervention.hardwareInputCount == userInputs { front.sent(from: started, to: now()) } }
-        return try await dispatching(step, windowID: located.windowID) { try await work(inFront) }
+        try await dispatching(step, windowID: located.windowID) { try await work(inFront) }
     }
 
     /// How the user's app goes back, after a step and at run end, even when the run was cancelled: the call goes to the

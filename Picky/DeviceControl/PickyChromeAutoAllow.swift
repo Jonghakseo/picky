@@ -202,8 +202,14 @@ nonisolated enum PickyChromeConsentDialogAX {
             return (attribute(button, kAXFocusedAttribute) as? Bool) == true
         }.value
         guard focused, isShowing(dialog) else { return !isShowing(dialog) }
-        for keyDown in [true, false] {
-            CGEvent(keyboardEventSource: nil, virtualKey: 0x31, keyDown: keyDown)?.postToPid(dialog.pid)
+        await MainActor.run {
+            let start = ProcessInfo.processInfo.systemUptime
+            for keyDown in [true, false] {
+                CGEvent(keyboardEventSource: nil, virtualKey: 0x31, keyDown: keyDown)?.postToPid(dialog.pid)
+            }
+            // A key posted to a process resets the HID idle time (VM 2026-12-20): it is Picky's, for device control and
+            // the phone push rule alike (`PickyMacUserActivity`).
+            PickyMacUserActivity.shared.pickySentInput(from: start, to: ProcessInfo.processInfo.systemUptime)
         }
         try? await Task.sleep(for: verifyWait)
         return !isShowing(dialog)

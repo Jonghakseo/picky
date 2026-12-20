@@ -26,7 +26,9 @@ final class PickyDeviceControlCoordinator {
         mainAgentName: @escaping @MainActor () -> String = { PickyMainAgentNamePolicy.defaultName },
         pickleTitle: @escaping @MainActor (String) -> String? = { _ in nil },
         consentWatcher: PickyChromeConsentWatching? = nil,
-        process: PickyCuaDriverProcess? = nil
+        process: PickyCuaDriverProcess? = nil,
+        // The app's one record of Picky's own input, which the phone push rule reads too (`PickyRemoteMacPresence`).
+        userActivity: PickyMacUserActivity = .shared
     ) {
         let process = process ?? PickyCuaDriverProcess()
         self.process = process
@@ -47,7 +49,8 @@ final class PickyDeviceControlCoordinator {
             consentWatcher: consentWatcher,
             isEngineAvailable: { [process] in process.isEngineAvailable },
             isGuideActive: isGuideActive,
-            userSettings: userSettings
+            userSettings: userSettings,
+            userActivity: userActivity
         )
     }
 

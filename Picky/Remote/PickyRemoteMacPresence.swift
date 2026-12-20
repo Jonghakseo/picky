@@ -4,19 +4,20 @@
 //
 //  Whether someone is using this Mac, which the gateway asks (`mac.presence`)
 //  before it sends a phone a Pickle push the dock already shows here
-//  (docs/remote-pwa-implementation.md 2.8). Reading it never opens a
-//  permission prompt: the input idle time and the login session's state are
-//  readable by any app in the session, the same way Chromium measures idle time
-//  on macOS.
+//  (docs/remote-pwa-implementation.md 2.8). The readings are the ones device
+//  control decides on (`PickyMacPresenceSource`, docs/device-control-design.md
+//  8.5.6): hardware input with Picky's own input left out, and a hidden screen.
+//  The gateway applies its own delay (`MAC_IN_USE_IDLE_SECONDS`). Reading it
+//  never opens a permission prompt.
 //
 
-import CoreGraphics
 import Foundation
 
 struct PickyRemoteMacPresence: Equatable, Sendable {
-    /// Seconds since the last keyboard, mouse or trackpad input in this login session.
+    /// Seconds since the user's last keyboard, mouse or trackpad input, pointer movement included.
     var idleSeconds: Double
-    /// The screen is locked or asleep, or this login session is not on the console.
+    /// The screen is locked, asleep or showing the screen saver, the login window is in front, or this login session
+    /// is not on the console: nobody reads the dock on this Mac.
     var locked: Bool
 
     /// Reply data of `mac.presence` (`HubMacPresenceSchema` in agentd/src/remote/hub-protocol.ts).
@@ -24,19 +25,16 @@ struct PickyRemoteMacPresence: Equatable, Sendable {
         .object(["idleSeconds": .number(idleSeconds), "locked": .bool(locked)])
     }
 
-    nonisolated static func current() -> PickyRemoteMacPresence {
-        // kCGAnyInputEventType: keyboard, mouse and tablet input, not app-defined events.
-        let anyInput = CGEventType(rawValue: ~0)!
-        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
-        return PickyRemoteMacPresence(idleSeconds: idle.isFinite ? max(0, idle) : 0, locked: nobodyCanSeeTheScreen())
+    /// Displays kept awake (`displayAwakeHolders`) stay out on purpose: a push skipped by mistake is lost for good, and
+    /// a video left playing or a keep-awake tool holds the display for hours after the user walked away.
+    @MainActor
+    static func read(from source: PickyMacPresenceSource, activity: PickyMacUserActivity, now: TimeInterval) -> PickyRemoteMacPresence {
+        let idle = activity.observe(hardwareIdle: source.hardwareIdleSeconds(), now: now)
+        return PickyRemoteMacPresence(idleSeconds: max(0, idle), locked: source.screenIsHidden())
     }
 
-    /// Also read by device control, which never acts in front of a hidden screen (docs/device-control-design.md 8.5.6).
-    nonisolated static func nobodyCanSeeTheScreen() -> Bool {
-        if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return true }
-        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
-        if (session["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue == true { return true }
-        if let onConsole = session[kCGSessionOnConsoleKey as String] as? NSNumber, !onConsole.boolValue { return true }
-        return false
+    @MainActor
+    static func current() -> PickyRemoteMacPresence {
+        read(from: PickyMacSystemPresence(), activity: .shared, now: ProcessInfo.processInfo.systemUptime)
     }
 }

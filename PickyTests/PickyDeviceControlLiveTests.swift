@@ -271,7 +271,7 @@ struct PickyDeviceControlLiveTests {
         let native = { (role: PickyDeviceControlRole, name: String) in
             PickyDeviceControlTarget.selector(.init(app: fixture, window: "AXPOC Native", role: role, name: name))
         }
-        let system = PickyDeviceControlSystemPresence()
+        let system = PickyMacSystemPresence()
         var report: [String: Any] = [
             "systemPresence": ["hardwareIdle": system.hardwareIdleSeconds(), "screenHidden": system.screenIsHidden(), "displayAwakeHolders": system.displayAwakeHolders().map(\.processName)],
         ]

@@ -106,7 +106,7 @@ final class PickyDeviceControlExecutor {
         frontWindowID: @escaping (Int) -> Int? = PickyDeviceControlSystem.frontWindowID,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         chooseInOpenPanel: @escaping (PickyOpenPanelRequest) async -> PickyDeviceControlOpenPanel.Outcome = PickyDeviceControlOpenPanel.chooseInApp,
-        presence: PickyDeviceControlPresenceSource = PickyDeviceControlSystemPresence()
+        presence: PickyMacPresenceSource = PickyMacSystemPresence(), userActivity: PickyMacUserActivity = PickyMacUserActivity()
     ) {
         self.engine = engine
         self.approver = approver
@@ -129,7 +129,8 @@ final class PickyDeviceControlExecutor {
         self.sleep = sleep
         self.chooseInOpenPanel = chooseInOpenPanel
         front = PickyDeviceControlFrontKeeper(
-            presence: presence, intervention: intervention, frontApplication: frontApplication, activateApplication: activateApplication, now: now
+            presence: presence, userActivity: userActivity, intervention: intervention, frontApplication: frontApplication,
+            activateApplication: activateApplication, now: now
         )
     }
 
@@ -437,6 +438,10 @@ final class PickyDeviceControlExecutor {
         let limit = boundedTimeout(timeout ?? configuration.callTimeout, run: run)
         let engine = self.engine
         let result: PickyCuaToolResult
+        // An input call is remembered as Picky's own input, from behind or in front: the HID events it causes are Picky's (design 8.5.6).
+        let inputStarted = PickyDeviceControlFrontKeeper.postsInput(tool) ? now() : nil
+        if let inputStarted { front.sending(at: inputStarted) }
+        defer { if let inputStarted { front.sent(from: inputStarted, to: now()) } }
         do {
             result = try await abandonableCall { try await engine.call(tool, arguments: args, timeout: limit) }
         } catch {
@@ -1003,12 +1008,9 @@ final class PickyDeviceControlExecutor {
         return outcome
     }
 
-    /// One send. While the run acts in front it is remembered as Picky's own input, so the HID events it causes are not
-    /// taken for the user's; from behind, the engine's input leaves the HID idle time alone (design 8.5.6).
+    /// One send.
     private func sendOnce(_ step: PickyDeviceControlStep, located: LocatedWindow, inFront: Bool, _ work: (Bool) async throws -> ActionOutcome) async throws -> ActionOutcome {
-        let started = now()
-        defer { if front.isActingInFront { front.sent(from: started, to: now()) } }
-        return try await dispatching(step, windowID: located.windowID) { try await work(inFront) }
+        try await dispatching(step, windowID: located.windowID) { try await work(inFront) }
     }
 
     /// How the user's app goes back, after a step and at run end, even when the run was cancelled: the call goes to the

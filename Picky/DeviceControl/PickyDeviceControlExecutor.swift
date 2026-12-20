@@ -1008,9 +1008,11 @@ final class PickyDeviceControlExecutor {
 
     /// One send, remembered as Picky's own input so the HID events it causes are not taken for the user's. From behind
     /// too: Cua 0.77 types a native field's value, and that typing resets the HID idle time (VM 2026-12-20, design 8.5.6).
+    /// Not when the user clicked or typed during it: a long value takes seconds, and their input must stay theirs.
     private func sendOnce(_ step: PickyDeviceControlStep, located: LocatedWindow, inFront: Bool, _ work: (Bool) async throws -> ActionOutcome) async throws -> ActionOutcome {
         let started = now()
-        defer { front.sent(from: started, to: now()) }
+        let userInputs = intervention.hardwareInputCount
+        defer { if intervention.hardwareInputCount == userInputs { front.sent(from: started, to: now()) } }
         return try await dispatching(step, windowID: located.windowID) { try await work(inFront) }
     }
 

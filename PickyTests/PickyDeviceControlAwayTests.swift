@@ -263,6 +263,28 @@ struct PickyDeviceControlAwayTests {
         #expect(broughtForward(h) == [world.pid, userApp.pid, world.pid, userApp.pid])
     }
 
+    /// PR #156 review: a long value typed from behind can take seconds, and a key the user types meanwhile must not hide
+    /// inside Picky's send for the next run, whose own count of the user's input starts afresh.
+    @Test func aKeyTheUserTypesWhilePickyTypesFromBehindCountsForTheNextRun() async throws {
+        let h = harness(away: true)
+        let (world, presence, clock, intervention) = (h.world, h.presence, h.clock, h.intervention)
+        world.behindRefusedTools = ["click"]
+        world.afterCall = { tool in
+            guard tool == "set_value", !world.isInFront() else { return }
+            clock.seconds += 5
+            intervention.hardwareInputCount += 1
+            presence.lastHardwareEventAt = clock.seconds - 2
+        }
+        let executor = h.makeExecutor()
+        _ = await executor.run(request([setName]))
+        clock.seconds += 5
+        let increment = PickyDeviceControlStep(op: .click, target: .selector(.init(app: World.bundleID, role: .button, name: "Increment")))
+        let next = await executor.run(request([increment]))
+        #expect(next.steps[0].next == .needsTakeover)
+        #expect(next.steps[0].detail?.contains("The user is using this Mac") == true)
+        #expect(broughtForward(h).isEmpty)
+    }
+
     @Test func anotherWindowHoldingTheKeyboardIsNotBroughtForwardEvenWhileAway() async throws {
         let h = harness(away: true)
         h.world.refusesBehind = false

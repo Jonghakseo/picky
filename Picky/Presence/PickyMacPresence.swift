@@ -106,8 +106,12 @@ final class PickyMacUserActivity {
     static let ownInputSlack: TimeInterval = 0.5
     /// Picky's own inputs, oldest first. Only the latest few can still hold the last event.
     private(set) var ownInputs: [ClosedRange<TimeInterval>] = []
-    /// When the input Picky is sending now went out; its end is not known yet.
-    private var inputInFlightSince: TimeInterval?
+    /// One input Picky is sending, from `pickyStartsInput` to `pickyEndsInput`.
+    struct Input: Hashable, Sendable { fileprivate let id: Int }
+    /// When each input Picky is sending now went out; their ends are not known yet. More than one when a cancelled call
+    /// is still out while the next one goes.
+    private var inputsInFlight: [Input: TimeInterval] = [:]
+    private var nextInputID = 0
     /// The latest hardware event known to be the user's.
     private(set) var lastUserInputAt: TimeInterval?
     /// The latest event read as Picky's. The HID system keeps naming it until a newer event comes, so it stays Picky's
@@ -116,12 +120,20 @@ final class PickyMacUserActivity {
 
     /// Picky starts sending an input. A reading taken before it ends (another asker, while the engine call is out)
     /// counts an event after this moment as Picky's.
-    func pickyStartsInput(at start: TimeInterval) {
-        inputInFlightSince = start
+    func pickyStartsInput(at start: TimeInterval) -> Input {
+        nextInputID += 1
+        let input = Input(id: nextInputID)
+        inputsInFlight[input] = start
+        return input
     }
 
+    func pickyEndsInput(_ input: Input, at end: TimeInterval) {
+        guard let start = inputsInFlight.removeValue(forKey: input) else { return }
+        pickySentInput(from: start, to: end)
+    }
+
+    /// Picky's input went out between these two moments, sent all at once (no reading can come in between).
     func pickySentInput(from start: TimeInterval, to end: TimeInterval) {
-        inputInFlightSince = nil
         ownInputs.append(min(start, end)...max(start, end))
         if ownInputs.count > 16 { ownInputs.removeFirst(ownInputs.count - 16) }
     }
@@ -132,7 +144,7 @@ final class PickyMacUserActivity {
         let lastEvent = now - hardwareIdle
         let slack = Self.ownInputSlack
         let pickys = ownInputs.contains { $0.lowerBound - slack <= lastEvent && lastEvent <= $0.upperBound + slack }
-            || inputInFlightSince.map { $0 - slack <= lastEvent } == true
+            || inputsInFlight.values.contains { $0 - slack <= lastEvent }
             || lastPickyEventAt.map { abs($0 - lastEvent) <= slack } == true
         if pickys { lastPickyEventAt = lastEvent } else { lastUserInputAt = max(lastUserInputAt ?? lastEvent, lastEvent) }
         // Nothing known yet, and the only event seen is Picky's: the HID idle time is the closest the user can be.

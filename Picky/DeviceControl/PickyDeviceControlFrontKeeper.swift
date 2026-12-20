@@ -99,14 +99,14 @@ final class PickyDeviceControlFrontKeeper {
         ["click", "double_click", "right_click", "press_key", "hotkey", "type_text", "set_value", "scroll", "drag", "invoke_menu"].contains(tool)
     }
 
-    /// Picky starts sending an input; a reading before `sent` counts an HID event since as Picky's.
-    func sending(at start: TimeInterval) {
+    /// Picky starts sending an input; until `sent` with the answer, an HID event since counts as Picky's.
+    func sending(at start: TimeInterval) -> PickyMacUserActivity.Input {
         userActivity.pickyStartsInput(at: start)
     }
 
-    /// Picky's own input went out between these two moments: an HID event then is Picky's.
-    func sent(from start: TimeInterval, to end: TimeInterval) {
-        userActivity.pickySentInput(from: start, to: end)
+    /// The input went out between its start and this moment: an HID event then is Picky's.
+    func sent(_ input: PickyMacUserActivity.Input, at end: TimeInterval) {
+        userActivity.pickyEndsInput(input, at: end)
     }
 
     /// Puts the recorded app back when the target came forward since the dispatch and the user made no hardware input
@@ -151,8 +151,6 @@ final class PickyDeviceControlFrontKeeper {
         }
         inFront?.broughtPIDs.insert(targetPID)
     }
-
-    var isActingInFront: Bool { inFront != nil }
 
     /// Whether the engine answered the `bring_to_front` call, or the call was given up while it may still act.
     func forwardAnswered(_ answered: Bool) {

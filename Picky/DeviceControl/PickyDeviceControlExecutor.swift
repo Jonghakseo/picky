@@ -438,12 +438,15 @@ final class PickyDeviceControlExecutor {
         let limit = boundedTimeout(timeout ?? configuration.callTimeout, run: run)
         let engine = self.engine
         let result: PickyCuaToolResult
-        // An input call is remembered as Picky's own input, from behind or in front: the HID events it causes are Picky's (design 8.5.6).
-        let inputStarted = PickyDeviceControlFrontKeeper.postsInput(tool) ? now() : nil
-        if let inputStarted { front.sending(at: inputStarted) }
-        defer { if let inputStarted { front.sent(from: inputStarted, to: now()) } }
+        let recordsInput = PickyDeviceControlFrontKeeper.postsInput(tool)
         do {
-            result = try await abandonableCall { try await engine.call(tool, arguments: args, timeout: limit) }
+            result = try await abandonableCall { [front, now] in
+                // An input call is Picky's own input, from behind or in front, until the engine answers: after cancel() stops
+                // the wait, an abandoned call may still be typing (design 8.5.6).
+                let input = recordsInput ? front.sending(at: now()) : nil
+                defer { if let input { front.sent(input, at: now()) } }
+                return try await engine.call(tool, arguments: args, timeout: limit)
+            }
         } catch {
             if error is CancellationError { throw error }
             try verifyEngineGeneration(run)

@@ -82,6 +82,31 @@ struct PickyRemoteMacPresenceTests {
         #expect(try await answer(h).idleSeconds >= 600)
     }
 
+    /// A cancelled run stops waiting for the engine, while the abandoned input may still be typing: its keys stay
+    /// Picky's until the engine answers.
+    @Test func anAbandonedInputStaysPickysUntilTheEngineAnswers() async throws {
+        let h = Harness()
+        let (world, presence, clock) = (h.world, h.presence, h.clock)
+        presence.lastHardwareEventAt = clock.seconds - 600
+        let executor = h.makeExecutor()
+        world.holdTool = "set_value"
+        world.afterCall = { tool in if tool == "set_value" { executor.cancel() } }
+        let name = PickyDeviceControlTarget.selector(.init(app: World.bundleID, role: .textbox, name: "Name"))
+        let request = PickyDeviceControlRequest(
+            version: 1, caller: .init(surface: .cli, origin: .remote, sessionId: "main"),
+            steps: [.init(op: .set, target: name, value: "Pro")], limits: .init(maxDurationMs: 60_000)
+        )
+        let result = await executor.run(request)
+        #expect(result.status == .stopped && world.holdIsActive)
+        clock.seconds += 5
+        presence.lastHardwareEventAt = clock.seconds
+        #expect(try await answer(h).idleSeconds >= 600)
+        world.releaseHeld()
+        for _ in 0..<20 { await Task.yield() }
+        clock.seconds += 30
+        #expect(try await answer(h).idleSeconds >= 600)
+    }
+
     /// While the user is away, device control finishes a key in front with real keys, which resets the HID idle time.
     /// That input is Picky's: the push for the Pickle that asked still goes out, read during the key or after the run.
     @Test func picksOwnRealKeysInFrontStillAnswerAway() async throws {

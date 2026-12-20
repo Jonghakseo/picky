@@ -2,88 +2,12 @@
 //  PickyHubInboxComponents.swift
 //  Picky
 //
-//  Small pieces of the inbox page: a list row, an attachment chip, the quiet icon button, the reminder menu, and
+//  Small pieces of the inbox page: an attachment chip, the quiet icon button, the reminder menu, and
 //  the tabs. Layout and tokens follow the approved mockup (build/render-gallery/inbox-proposal-src/InboxMockup.swift).
 //
 
 import AppKit
 import SwiftUI
-
-/// One item in the list: a dot while it is new, the title, then where it came from and when.
-struct PickyHubInboxRow: View {
-    let item: PickyInboxItemSummary
-    let sourceLabel: String
-    let isSelected: Bool
-    let onSelect: () -> Void
-    @State private var isHovering = false
-    @FocusState private var isFocused: Bool
-
-    private var isNew: Bool { item.state == .new }
-
-    var body: some View {
-        Button(action: onSelect) {
-            HStack(alignment: .top, spacing: DS.Spacing.space2) {
-                Circle()
-                    .fill(isNew ? PickyHubTheme.Colors.action : Color.clear)
-                    .frame(width: 8, height: 8)
-                    .padding(.top, 6)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: item.title)
-                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: isNew ? .semibold : .regular)
-                        .foregroundColor(item.state == .done ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textPrimary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.leading)
-                    metadata
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
-                    .fill(isSelected || isHovering ? PickyHubTheme.Colors.navHighlight : Color.clear)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .focused($isFocused)
-        .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
-        .onHover { isHovering = $0 }
-        .accessibilityValue(Text(verbatim: isNew ? L10n.t("hub.inbox.row.new") : ""))
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-
-    private var metadata: some View {
-        HStack(spacing: 6) {
-            Text(verbatim: sourceLabel)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if item.attachmentCount > 0 {
-                HStack(spacing: 2) {
-                    Image(systemName: "paperclip").pickyFont(size: 10, weight: .medium)
-                    Text(verbatim: "\(item.attachmentCount)")
-                }
-                .fixedSize()
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: L10n.t("hub.inbox.attachments.count", item.attachmentCount)))
-            }
-            Spacer(minLength: 4)
-            if item.state == .scheduled, item.deliverAt != nil {
-                HStack(spacing: 3) {
-                    Image(systemName: "clock").pickyFont(size: 10, weight: .medium).accessibilityHidden(true)
-                    Text(verbatim: PickyHubInboxPresentation.rowTime(item))
-                }
-                .fixedSize()
-            } else {
-                Text(verbatim: PickyHubInboxPresentation.rowTime(item)).fixedSize()
-            }
-        }
-        .pickyFont(size: PickyHubTheme.Typography.caption)
-        .foregroundColor(PickyHubTheme.Colors.textTertiary)
-    }
-}
 
 /// An attachment under the body. Opens in the default app; the context menu shows it in Finder.
 struct PickyHubInboxAttachmentChip: View {

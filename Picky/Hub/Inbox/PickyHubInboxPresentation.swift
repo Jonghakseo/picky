@@ -56,6 +56,39 @@ enum PickyHubInboxPresentation {
         }
     }
 
+    // MARK: - List row
+
+    /// What the list's check button, its menu, and the E key do with an item: a handled one goes back to the remaining tab;
+    /// any other is handled, a scheduled one too (it comes in handled instead of arriving later).
+    enum RowStateAction: Equatable {
+        case markDone, markPending
+
+        var titleKey: PickyL10nKey {
+            switch self {
+            case .markDone: "hub.inbox.action.done"
+            case .markPending: "hub.inbox.action.backToRemaining"
+            }
+        }
+
+        var systemImage: String {
+            switch self {
+            case .markDone: "checkmark"
+            case .markPending: "arrow.uturn.backward"
+            }
+        }
+    }
+
+    static func rowStateAction(_ state: PickyInboxItemState) -> RowStateAction {
+        state == .done ? .markPending : .markDone
+    }
+
+    /// The row the arrow keys move to: the next or previous one, the first when none is open, nothing past either end.
+    static func adjacentID(in ids: [String], from current: String?, down: Bool) -> String? {
+        guard let current, let index = ids.firstIndex(of: current) else { return down ? ids.first : ids.last }
+        let next = down ? index + 1 : index - 1
+        return ids.indices.contains(next) ? ids[next] : nil
+    }
+
     // MARK: - Meeting posts
 
     /// What a meeting post says about its meeting. Meetings post only their briefing; notes stay with the meeting. `other` is
@@ -187,17 +220,22 @@ enum PickyHubInboxPresentation {
     /// Presets spaced for mail, which comes back far less often than a message is scheduled: tomorrow, three days, and a
     /// week from now at the current time, each with its date and time, then the composer's "Custom time".
     static let reminderPresetDays = [1, 3, 7]
+    static let reminderPresetTitles = ["hub.inbox.remind.tomorrowSameTime", "hub.inbox.remind.inThreeDays", "hub.inbox.remind.inOneWeek"]
+
+    /// A preset's arrival time, in whole minutes so a row's time is the time it arrives. The list's menu, which shows no time
+    /// beside its rows, measures it when a row is picked.
+    static func reminderPresetDate(days: Int, now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        let start = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+        return calendar.date(byAdding: .day, value: days, to: start)
+    }
 
     static func reminderOptions(
         now: Date = Date(),
         calendar: Calendar = .current,
         locale: Locale = LocaleManager.nonisolatedEffectiveLocale
     ) -> [PickySendTimingOption] {
-        // Whole minutes, so the row's time is the time it arrives.
-        let start = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
-        let titles = ["hub.inbox.remind.tomorrowSameTime", "hub.inbox.remind.inThreeDays", "hub.inbox.remind.inOneWeek"]
-        var options: [PickySendTimingOption] = zip(reminderPresetDays, titles).compactMap { days, title in
-            guard let date = calendar.date(byAdding: .day, value: days, to: start) else { return nil }
+        var options: [PickySendTimingOption] = zip(reminderPresetDays, reminderPresetTitles).compactMap { days, title in
+            guard let date = reminderPresetDate(days: days, now: now, calendar: calendar) else { return nil }
             return PickySendTimingOption(
                 timing: .at(date),
                 title: L10n.t(title),

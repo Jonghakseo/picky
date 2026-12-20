@@ -197,6 +197,37 @@ struct PickyInboxStoreTests {
         #expect(store.pendingRemoval == nil)
     }
 
+    /// Handling, deleting, or sending back the open item opens the one under it in the same tab (the one above at the bottom), so
+    /// working down the list does not jump back to the top. Acting on another row from the list leaves the open item alone.
+    @Test func actingOnTheOpenItemOpensTheNextOneInItsTab() async {
+        let (store, sent) = makeStore()
+        store.apply(snapshot(1, [item("s", .scheduled), item("a", .pending), item("b", .new), item("c", .pending), item("d", .done), item("e", .done)]))
+        store.select("a")
+        store.setDone("c", done: true)
+        #expect(store.selectedItemID == "a")
+
+        store.setDone("a", done: true)
+        #expect(store.selectedItemID == "b")
+        await store.settleForTesting()
+        // The next one was new: opening it marks it opened, as a click would.
+        #expect(sent.commands.filter { $0.type == .markInboxItemOpened }.map(\.itemId) == ["b"])
+
+        store.select("c")
+        store.requestRemoval("c")
+        #expect(store.selectedItemID == "b")
+
+        store.select("e")
+        store.setDone("e", done: false)
+        #expect(store.selectedItemID == "d")
+
+        // Handling the only scheduled item leaves nothing to open in its tab.
+        store.select("s")
+        store.setDone("s", done: true)
+        #expect(store.selectedItemID == nil)
+        await store.settleForTesting()
+        #expect(sent.commands.filter { $0.type == .setInboxItemDone }.map(\.itemId) == ["c", "a", "e", "s"])
+    }
+
     @Test func aRefusedInboxCommandIsNotAnErrorForAnythingElse() {
         let (store, _) = makeStore()
         #expect(store.handleError(commandID: PickyInboxCommandID.make(), code: "inboxNotFound", message: "gone"))

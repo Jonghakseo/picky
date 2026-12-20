@@ -127,8 +127,9 @@ final class PickyMacUserActivity {
         return input
     }
 
-    func pickyEndsInput(_ input: Input, at end: TimeInterval) {
-        guard let start = inputsInFlight.removeValue(forKey: input) else { return }
+    /// `recorded` false: the input ends without leaving its window, as when the user's own input came during it.
+    func pickyEndsInput(_ input: Input, at end: TimeInterval, recorded: Bool = true) {
+        guard let start = inputsInFlight.removeValue(forKey: input), recorded else { return }
         pickySentInput(from: start, to: end)
     }
 

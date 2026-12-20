@@ -99,14 +99,21 @@ final class PickyDeviceControlFrontKeeper {
         ["click", "double_click", "right_click", "press_key", "hotkey", "type_text", "set_value", "scroll", "drag", "invoke_menu"].contains(tool)
     }
 
-    /// Picky starts sending an input; until `sent` with the answer, an HID event since counts as Picky's.
-    func sending(at start: TimeInterval) -> PickyMacUserActivity.Input {
-        userActivity.pickyStartsInput(at: start)
+    /// One engine input call on its way, with the user's clicks and keys counted when it started.
+    struct SentInput {
+        fileprivate let input: PickyMacUserActivity.Input
+        fileprivate let userInputs: Int
     }
 
-    /// The input went out between its start and this moment: an HID event then is Picky's.
-    func sent(_ input: PickyMacUserActivity.Input, at end: TimeInterval) {
-        userActivity.pickyEndsInput(input, at: end)
+    /// Picky starts sending an input; until `sent` with the answer, an HID event since counts as Picky's.
+    func sending(at start: TimeInterval) -> SentInput {
+        SentInput(input: userActivity.pickyStartsInput(at: start), userInputs: intervention.hardwareInputCount)
+    }
+
+    /// The input went out between its start and this moment: an HID event then is Picky's. Not when the user clicked or
+    /// typed during it (#156): a long value takes seconds, and their input must stay theirs.
+    func sent(_ sent: SentInput, at end: TimeInterval) {
+        userActivity.pickyEndsInput(sent.input, at: end, recorded: intervention.hardwareInputCount == sent.userInputs)
     }
 
     /// Puts the recorded app back when the target came forward since the dispatch and the user made no hardware input

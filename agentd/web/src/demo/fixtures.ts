@@ -15,8 +15,26 @@ import type {
 } from "../../../src/protocol";
 import type { RemoteDockGroup, RemoteFolders, RemoteMacState, RemoteMainState, RemoteRoom } from "../../../src/remote/protocol";
 
-/** Fixed clock so screenshots and the gallery do not change by the hour. */
-export const DEMO_NOW = new Date("2026-10-05T14:21:00+09:00");
+/**
+ * The demo's clock: the moment the demo first opened in this tab. Every fixture time counts back from it, so the times
+ * the phone works out on its own clock ("2분 전", a running Pickle's elapsed 2:00) read the same in every screenshot.
+ * A reload in the same tab keeps it, as a real Mac keeps its messages' times: a copy the phone saved before the reload
+ * still matches what the demo Mac holds.
+ */
+export const DEMO_NOW = demoOpenedAt();
+
+function demoOpenedAt(): Date {
+  const key = "picky-demo-opened-at";
+  try {
+    const kept = Number(globalThis.sessionStorage?.getItem(key));
+    if (kept > 0) return new Date(kept);
+    const now = Date.now();
+    globalThis.sessionStorage?.setItem(key, String(now));
+    return new Date(now);
+  } catch {
+    return new Date();
+  }
+}
 
 function at(minutesAgo: number): string {
   return new Date(DEMO_NOW.getTime() - minutesAgo * 60_000).toISOString();

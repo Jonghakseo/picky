@@ -1261,9 +1261,12 @@
   gap: var(--ds-space-1); /* HStack(spacing: DS.Spacing.space1) */
 }
 
+/* Fixed-width digits, as the HUD's .monospacedDigit() title (PickyConversationPresenceRow.swift): a retry countdown
+ * going from 10 to 9 seconds keeps the title's width, so the detail beside it stays put. */
 .presence-title {
   flex: none;
   font: var(--hud-type-label-medium);
+  font-variant-numeric: tabular-nums;
   color: var(--ds-color-text-secondary);
 }
 

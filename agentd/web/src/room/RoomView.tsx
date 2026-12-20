@@ -48,6 +48,7 @@ import type { ToolHistoryRequest, ToolHistorySheetProps } from "./ToolHistoryShe
 import type { WorkPanelProps } from "./WorkPanel";
 import { lazyComponent, lazyFailureIsNewBuild, lazyLoadFailure } from "../ui/lazy";
 import { drawerWidthStyle } from "./DrawerResize";
+import { startPresenceClock } from "./presence-clock";
 import "./styles/room.css";
 import "./styles/chrome-parity.css";
 import "./styles/tool-history.css";
@@ -98,7 +99,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const archiveToggle = useRef<ArchiveToggle | null>(null);
   // Sends not yet in the conversation, per room: the wide layout keeps this view while the open room changes.
   const [pendingByRoom, setPendingByRoom] = useState<ReadonlyMap<string, readonly PendingSend[]>>(new Map());
-  const now = useNow(isLive(vm.room.status) || vm.main?.busy === true);
+  const now = useNow(isLive(vm.room.status) || vm.main?.busy === true, vm.autoRetry?.retryAt);
 
   setLocale(vm.locale);
 
@@ -963,14 +964,15 @@ function useOffscreenQuestion(questionId: string | undefined, scroll: RefObject<
   return questionId === undefined ? false : offscreen;
 }
 
-/** Wall clock for elapsed times; it only ticks while something is actually live. */
-function useNow(active: boolean): number {
+/** Wall clock for elapsed times and a retry countdown; it only ticks while something is actually live. */
+function useNow(active: boolean, retryAt: number | undefined): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [active]);
+    // A retry that just arrived counts from now, not from the last tick.
+    setNow(Date.now());
+    return startPresenceClock(setNow, retryAt);
+  }, [active, retryAt]);
   return now;
 }
 

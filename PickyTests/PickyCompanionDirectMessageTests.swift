@@ -3,7 +3,9 @@
 //  PickyTests
 //
 
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Picky
 
@@ -170,6 +172,55 @@ struct PickyCompanionDirectMessageTests {
         let expected = L10n.t("main.reply.providerAuthRequired")
         try await waitUntil { manager.latestAgentSessionSummary == expected }
         #expect(manager.latestAgentSessionSummary?.contains("/login") == false)
+    }
+
+    /// The Korean input method answers Return mid-composition by committing the syllable and forwarding a newline. In the Hub's
+    /// conversation that one press sent nothing: the user had to press Return again. It now sends the committed text once,
+    /// and Shift-Return still commits and starts a line without sending.
+    @Test func hubComposerSendsComposingHangulOnOneReturnAndShiftReturnStartsALine() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("hub-composer-ime-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let client = FakeDirectMessageClient()
+        let manager = CompanionManager(
+            agentClient: client,
+            voiceContextCaptureCoordinator: fakeDirectMessageContextCaptureCoordinator()
+        )
+        let draft = PickyHubConversationDraftStore()
+        let host = NSHostingView(rootView: PickyHubConversationComposer(
+            companionManager: manager,
+            identity: PickyMainAgentIdentityStore(settingsStore: PickySettingsStore(appSupportRoot: root)),
+            draftStore: draft
+        ).frame(width: 480, height: 120))
+        host.frame = NSRect(x: 0, y: 0, width: 480, height: 120)
+        host.layoutSubtreeIfNeeded()
+        func textViews(in view: NSView) -> [PickyIMENSTextView] {
+            ((view as? PickyIMENSTextView).map { [$0] } ?? []) + view.subviews.flatMap { textViews(in: $0) }
+        }
+        let editor = try #require(textViews(in: host).first)
+        func pressReturnWhileComposing(_ syllable: String, modifiers: NSEvent.ModifierFlags = []) {
+            editor.setMarkedText(syllable, selectedRange: NSRange(location: 1, length: 0), replacementRange: editor.selectedRange())
+            let returnKey = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0,
+                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false,
+                keyCode: PickyIMENSTextView.returnKeyCode)!
+            editor.handleMarkedTextReturn(returnKey) { _ in
+                editor.insertText(syllable, replacementRange: NSRange(location: NSNotFound, length: 0))
+                editor.insertNewline(nil)
+                return true
+            }
+        }
+
+        editor.insertText("안녕하세", replacementRange: NSRange(location: NSNotFound, length: 0))
+        pressReturnWhileComposing("요")
+        try await waitUntil { client.submissions.count == 1 && draft.text.isEmpty }
+        #expect(client.submissions.map(\.transcript) == ["안녕하세요"])
+        host.layoutSubtreeIfNeeded()
+        #expect(editor.string.isEmpty)
+
+        editor.insertText("첫 줄", replacementRange: NSRange(location: NSNotFound, length: 0))
+        pressReturnWhileComposing("끝", modifiers: .shift)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(client.submissions.count == 1)
+        #expect(draft.text == "첫 줄끝\n")
     }
 
     @Test func quickInputPassesPerDisplayOverridesIntoContextCapture() async throws {

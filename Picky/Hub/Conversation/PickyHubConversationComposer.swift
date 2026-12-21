@@ -42,6 +42,8 @@ struct PickyHubConversationComposer: View {
                         font: .systemFont(ofSize: PickyHubTheme.Typography.bodySmall * fontScale, weight: .medium),
                         textColor: NSColor(PickyHubTheme.Colors.textPrimary),
                         onMeasuredContentHeight: { editorHeight = min(110 * fontScale, max(22 * fontScale, $0)) },
+                        // Return while Hangul is composing commits it and sends in one press, as in the HUD composer.
+                        routesMarkedTextReturnToReturnHandler: true,
                         onReturn: { modifiers in
                             guard PickyHubConversationPolicy.shouldSubmit(modifiers: modifiers) else { return false }
                             submit()

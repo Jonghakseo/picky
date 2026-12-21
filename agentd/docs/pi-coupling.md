@@ -1064,6 +1064,49 @@ Breaking 항목은 없다. `pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린
 - async task 특성 테스트의 SDK 버전 가드를 `1.10.0`으로 바꾼다. `pi-agent-core`가 바이트 단위로 같고 `agent-session.js`의
   큐·이벤트 경로가 그대로라 기대 동작은 1.9.1과 같다.
 
+### 1.10.0 -> 1.11.0
+
+2026-12-22. 공식 근거: [Pi 1.11.0 릴리스](https://github.com/earendil-works/pi/releases/tag/v1.11.0)와
+[CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md)의 1.11.0. `pi-ai`,
+`pi-coding-agent`, `pi-tui`만 함께 올린다. 사용자가 Claude Opus 5.6 출시에 맞춰 Opus 5.5 기본값을 5.6으로 옮기기로 정했다.
+
+- `@` 파일 자동완성(필수 대응): `CombinedAutocompleteProvider`의 파일 항목이 `@`를 `trigger`로 표시하고, Pi의 `Editor`가 적용할 때
+  그것을 본문에서 뺀다. 같은 릴리스에서 파일 도구가 경로 앞의 `@`를 더 이상 떼지 않는다(1.10.0의 `path-utils`는
+  `stripAtPrefix: true`). Picky 컴포저는 데몬의 `applyCompletion`으로 적용하고 `trigger`는 프로토콜을 건너지 않으므로, 그대로
+  두면 본문에 `@src/a.ts`가 남고 모델이 그 경로로 `read`를 부르면 실패한다. `runtime/autocomplete-trigger.ts`가 마지막으로
+  제안한 항목의 `trigger`를 기억했다가 적용 결과에서 뺀다. 폴더 항목(`@src/`)은 `@`를 남긴다: 컴포저는 `@`로 시작하는 토큰만
+  다시 묻기 때문에 폴더 안으로 이어서 찾으려면 필요하고, 거기서 고른 파일이 `@`를 뺀다. `extension-ui-bridge.test.ts`가 Pi의
+  `applyCompletion`으로 파일·따옴표 경로·폴더와 확장의 `@` 멘션을 확인한다.
+- `ModelRuntime.dispose()`(기능 반영, #11692): 계정이 바뀌어 교체된 OAuth 상태 런타임을 `PiOAuthService`가 settle 대신
+  dispose한다. 교체된 런타임이 예전 계정의 토큰 갱신을 새로 시작하지 않는다. 종료 시에는 쓰이던 런타임을 settle만 한다
+  (`credential-write-settle.ts`의 후속 메모를 정리).
+- Claude Opus 5.6(`claude-opus-5-6`, `anthropic`): 카탈로그 항목의 비용·컨텍스트·`thinkingLevelMap`(`off`·`minimal`이
+  `null`)·compat·`promptCache`가 Opus 5.5와 같다. Claude 모델 묶음(`model-bundles.ts`, Swift `PickyModelBundle`)의 메인
+  에이전트·새 Pickle·Task Balanced·Powerful과 Task 자동 프리셋(`runtime/task/routing/config.ts`)의 Powerful을 5.6으로 옮겼다.
+  메인 에이전트의 `off`는 5.5와 같이 Pi의 clamp로 `low`가 된다. 이미 Claude 묶음을 적용한 설정은 바꾸지 않으므로 5.5로 계속
+  돌고, 묶음 선택은 사용자 지정으로 보인다.
+- 반영하지 않음: Claude Sonnet 5.6(`claude-sonnet-5-6`)으로 Anthropic Task Balanced(`claude-sonnet-5-5`)를 옮기는 일은 제품
+  결정이라 기록만 한다. Gemini Helium(`google-ai-ultra` 기본값), Radius 추천 기본 모델, `models.json`의 decision·image 모델,
+  `ToolDefinition.directCallError`, `markdown.showLinkUrls`는 Picky가 쓰는 경로가 아니다.
+- 그대로 상속: Claude 5.6의 strict 도구 거절·`schema_enforcement_failed` 재시도(메모리 정리의 strict 도구), `Models.checkAuth()`가
+  OAuth 토큰을 갱신하지 않음(#11692), 경로의 유니코드 공백 처리, `codemode` 뒤 도구를 직접 부를 때의 오류 문구, `read`의 이미지
+  결과에 파일 이름이 들어감(`Read image file shots/a.png [image/png]`; Swift `PickyToolCallCard`는 접두사만 본다). 모델
+  요청의 User-Agent는 1.10.0과 같다(client 토큰은 pi.dev에만). 해당 없음: TUI 렌더링·에디터 성능, Windows 셸, `Spacer.render()`의
+  `readonly` 반환(vendored 위젯은 `addChild`만 한다), fullscreen.
+- T3/T4 결합 지점: `pi-agent-core`는 요청 identity의 `client`와 `missingToolError` 옵션만 바뀌었고 큐 코드는 그대로라
+  `docs/pickle-input-routing.md`와 TLA 주석의 재확인 버전을 1.11.0으로 올렸다. `agent-session.js`의 이벤트 종류는 그대로고
+  도구 loadout·`directCallError`만 더해졌다. `picky-mcp.ts`가 읽는 내부 모듈(`extensions/mcp/config.js`, `extensions/mcp/cli.js`,
+  `core/mcp-servers.js`, `core/auth-storage.js`)과 `core/system-prompt.js`는 바이트 단위로 같다.
+- 패치: `dist/core/auth-storage.js`, `dist/extensions/mcp/cli.js`, `cli.d.ts`가 1.10.0과 바이트 단위로 같아 hunk를 옮겼다.
+  `dist/core/tools/bash.js`는 셸 설정 캐시(`cacheShellConfig`)만 바뀌어 abort 재확인 hunk의 문맥이 그대로다. 번들 청크는
+  `chunk-HUTWQTHQ.js`로 이름이 바뀌었고 `auth.json` 경로 네 곳에 같은 `pickyAuthPath` 치환을 다시 만들었다. 설치 뒤 원본
+  tarball과 다른 파일이 이 다섯 개뿐임을 확인했다(`patches/pi-coding-agent@1.11.0.patch`). 세 문제 모두 upstream에 그대로다.
+- `claudeCodeVersion`은 `2.1.322` 그대로라 `CLAUDE_USER_AGENT`를 바꾸지 않는다.
+- lockfile: Pi 계열 패키지와 minimatch(11.0.10 -> 11.0.13)뿐이고 새 transitive 의존성은 없다. `pi-coding-agent`가 minimatch
+  11.0.13을 고정해 `pnpm-workspace.yaml`의 minimatch override를 지웠다. semver는 아직 7.8.5라 override를 남긴다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.11.0`으로 바꾼다. 큐·이벤트 경로가 그대로라 기대 동작은 1.10.0과 같고, opt-in host
+  하니스(`with picky SDK`)도 통과했다.
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

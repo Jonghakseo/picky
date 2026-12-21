@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import type { AutocompleteItem, AutocompleteProvider, AutocompleteSuggestions } from "@earendil-works/pi-tui";
 import { PickyExtensionUiPresentationSchema, type PickyExtensionNotifyType, type PickyExtensionUiRequest } from "../protocol.js";
+import { AutocompleteTriggers } from "./autocomplete-trigger.js";
 
 type ExtensionUiMethod = PickyExtensionUiRequest["method"];
 
@@ -148,6 +149,7 @@ export class ExtensionUiBridge extends EventEmitter {
   private editorText = "";
   private autocompleteProviderFactories: AutocompleteProviderFactory[] = [];
   private composedAutocompleteProvider: AutocompleteProvider | undefined;
+  private readonly autocompleteTriggers = new AutocompleteTriggers();
 
   constructor(private readonly sessionId: string, private readonly options: ExtensionUiBridgeOptions = {}) {
     super();
@@ -231,12 +233,14 @@ export class ExtensionUiBridge extends EventEmitter {
   }
 
   async getAutocompleteSuggestions(query: ExtensionAutocompleteQuery): Promise<AutocompleteSuggestions | null> {
-    return this.autocompleteProvider().getSuggestions(
+    const suggestions = await this.autocompleteProvider().getSuggestions(
       query.lines,
       query.cursorLine,
       query.cursorCol,
       { signal: query.signal, force: query.force },
     );
+    if (!query.signal.aborted) this.autocompleteTriggers.remember(suggestions);
+    return suggestions;
   }
 
   applyAutocompleteCompletion(
@@ -246,7 +250,8 @@ export class ExtensionUiBridge extends EventEmitter {
     item: AutocompleteItem,
     prefix: string,
   ): ExtensionAutocompleteCompletion {
-    return this.autocompleteProvider().applyCompletion(lines, cursorLine, cursorCol, item, prefix);
+    const result = this.autocompleteProvider().applyCompletion(lines, cursorLine, cursorCol, item, prefix);
+    return this.autocompleteTriggers.strip(lines, cursorLine, cursorCol, item, prefix, result);
   }
 
   /** A blocking dialog waits for an answer (shown, or queued behind the one that is). */

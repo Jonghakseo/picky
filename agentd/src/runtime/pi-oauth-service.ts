@@ -44,6 +44,8 @@ export interface PiOAuthRuntime extends CredentialWriteSettler {
   getProviderAuthStatus(providerId: string): PiOAuthAuthStatus;
   login(providerId: string, type: "oauth", interaction: AuthInteraction): Promise<Credential>;
   logout(providerId: string): Promise<void>;
+  /** Retires the runtime: it starts no new token refresh, and resolves once the writes in progress finish. */
+  dispose(): Promise<void>;
 }
 
 export interface PiOAuthLoginRequest {
@@ -108,7 +110,7 @@ export class PiOAuthService implements PiOAuthHandling, CredentialWriteSettler {
   private readonly createRuntime: () => Promise<PiOAuthRuntime>;
   private readonly accounts?: PiOAuthAccountsOptions;
   private runtimePromise: Promise<PiOAuthRuntime> | undefined;
-  /** Runtimes replaced after an account change, kept until their writes settle. */
+  /** Runtimes replaced after an account change, kept until they are disposed. */
   private readonly retiringRuntimes = new Set<Promise<PiOAuthRuntime>>();
   private readonly logins = new Map<string, PendingLogin>();
   private readonly providerRequests = new Map<string, string>();
@@ -277,8 +279,13 @@ export class PiOAuthService implements PiOAuthHandling, CredentialWriteSettler {
   private accountsChanged(): void {
     const replaced = this.runtimePromise;
     if (replaced) {
-      this.retiringRuntimes.add(replaced);
-      void settleCachedRuntimes([replaced]).catch(() => {}).finally(() => this.retiringRuntimes.delete(replaced));
+      // A replaced runtime still refreshing an old token in the background could rotate it after the account changed.
+      const retired = replaced.then(async (runtime) => {
+        await runtime.dispose();
+        return runtime;
+      });
+      this.retiringRuntimes.add(retired);
+      void settleCachedRuntimes([retired]).catch(() => {}).finally(() => this.retiringRuntimes.delete(retired));
     }
     this.runtimePromise = undefined;
     this.accounts?.onChanged?.();

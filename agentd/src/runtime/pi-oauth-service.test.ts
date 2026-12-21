@@ -266,13 +266,13 @@ describe("PiOAuthService", () => {
     await expect(first).rejects.toThrow("cancelled");
   });
 
-  it("settles the token writes of its status runtime and of one an account change replaced", async () => {
+  it("retires the runtime an account change replaced and settles the token writes of both before exit", async () => {
     const writes: Array<() => void> = [];
     const runtimes = [0, 1].map(() => {
       const runtime = fakeRuntime(async () => oauthCredential());
       // Starting a runtime refreshes an expiring token; the write lasts until the test ends it.
       const write = new Promise<void>((resolve) => writes.push(resolve));
-      return Object.assign(runtime, { settleCredentialWrites: vi.fn(() => write) });
+      return Object.assign(runtime, { settleCredentialWrites: vi.fn(() => write), dispose: vi.fn(() => write) });
     });
     let created = 0;
     const service = new PiOAuthService({
@@ -295,7 +295,9 @@ describe("PiOAuthService", () => {
 
     writes[0]!();
     await settling;
-    expect(runtimes.map((runtime) => runtime.settleCredentialWrites.mock.calls.length > 0)).toEqual([true, true]);
+    // The replaced runtime must start no new refresh of the old account's token (Pi's ModelRuntime.dispose).
+    expect(runtimes.map((runtime) => runtime.dispose.mock.calls.length)).toEqual([1, 0]);
+    expect(runtimes[1]!.settleCredentialWrites).toHaveBeenCalled();
   });
 });
 
@@ -437,6 +439,8 @@ function fakeRuntime(
     getProviderAuthStatus: vi.fn(() => ({ configured: false })),
     login: vi.fn(login),
     logout: vi.fn(logout),
+    settleCredentialWrites: vi.fn(async () => {}),
+    dispose: vi.fn(async () => {}),
   } as unknown as PiOAuthRuntime & {
     getProviderAuthStatus: ReturnType<typeof vi.fn>;
     login: ReturnType<typeof vi.fn>;

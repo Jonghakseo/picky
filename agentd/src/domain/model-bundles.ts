@@ -42,8 +42,8 @@ function bundle(provider: string, models: { main: string; pickle: string; fast: 
 
 export const MODEL_BUNDLES: Readonly<Record<ModelBundleId, ModelBundleSettings>> = {
   claudeSubscription: bundle("anthropic", {
-    main: "claude-opus-5-5", pickle: "claude-opus-5-5",
-    fast: "claude-haiku-5-5", balanced: "claude-opus-5-5", powerful: "claude-opus-5-5",
+    main: "claude-opus-5-6", pickle: "claude-opus-5-6",
+    fast: "claude-haiku-5-5", balanced: "claude-opus-5-6", powerful: "claude-opus-5-6",
   }),
   openAISubscription: bundle("openai-codex", {
     main: "gpt-6.3-astra", pickle: "gpt-6.3-astra",

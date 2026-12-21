@@ -54,7 +54,7 @@ enum BeginnerFixtures {
             queuedFollowUps: spec.queuedFollowUps,
             activitySummary: PickyActivitySummary(edit: 2, bash: 4, read: 7),
             contextUsage: PickyContextUsage(tokens: 41_200, contextWindow: 200_000, percent: 20.6),
-            currentAssistantRun: PickyAssistantRunMetadata(model: "claude-opus-5-5", thinkingLevel: .medium),
+            currentAssistantRun: PickyAssistantRunMetadata(model: "claude-opus-5-6", thinkingLevel: .medium),
             pendingExtensionUiRequest: spec.pendingRequest,
             notifyMainOnCompletion: spec.notifyMain,
             notifyMacOSOnCompletion: spec.notifyMacOS)

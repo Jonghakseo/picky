@@ -55,14 +55,14 @@ function selectedModel(handle: RuntimeSessionHandle): string | undefined {
 describe("first sign-in on a session created before any account", () => {
   it("takes the configured model once that account is connected", async () => {
     const agentDir = await freshAgentDir();
-    const runtime = new PiSdkRuntime({ agentDir, modelPattern: "anthropic/claude-opus-5-5", thinkingLevel: "medium" });
+    const runtime = new PiSdkRuntime({ agentDir, modelPattern: "anthropic/claude-opus-5-6", thinkingLevel: "medium" });
     const handle = await prewarm(runtime, agentDir);
-    expect(selectedModel(handle)).not.toBe("claude-opus-5-5");
+    expect(selectedModel(handle)).not.toBe("claude-opus-5-6");
 
     await signIn(agentDir, "anthropic");
     await handle.reloadAuthentication?.();
 
-    expect(handle.getAssistantRunMetadata?.()).toMatchObject({ model: "claude-opus-5-5", thinkingLevel: "medium" });
+    expect(handle.getAssistantRunMetadata?.()).toMatchObject({ model: "claude-opus-5-6", thinkingLevel: "medium" });
   });
 
   it("takes a pattern set after the session was created", async () => {
@@ -79,7 +79,7 @@ describe("first sign-in on a session created before any account", () => {
 
   it("uses Pi's choice for the connected account when the configured model belongs to another", async () => {
     const agentDir = await freshAgentDir();
-    const runtime = new PiSdkRuntime({ agentDir, modelPattern: "anthropic/claude-opus-5-5" });
+    const runtime = new PiSdkRuntime({ agentDir, modelPattern: "anthropic/claude-opus-5-6" });
     const handle = await prewarm(runtime, agentDir);
 
     await signIn(agentDir, "openai-codex");

@@ -165,7 +165,7 @@ describe("MainTaskEvaluationContext", () => {
   it("reads a model named outside the levels the way `pi --model` does, and refuses one before the main agent starts", () => {
     const evaluation = new MainTaskEvaluationContext();
     expect(() => evaluation.selectionForModel("claude-haiku-5-5")).toThrow(/main model is not ready/);
-    const models = [{ provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5" }, { provider: "anthropic", id: "claude-haiku-5-5", name: "Claude Haiku 5.5" }];
+    const models = [{ provider: "anthropic", id: "claude-opus-5-6", name: "Claude Opus 5.6" }, { provider: "anthropic", id: "claude-haiku-5-5", name: "Claude Haiku 5.5" }];
     evaluation.update({
       model: models[0],
       modelRegistry: {
@@ -184,13 +184,13 @@ describe("MainTaskEvaluationContext", () => {
   it("describes automatic for the current main model, and nothing before the main agent starts", () => {
     const evaluation = new MainTaskEvaluationContext();
     expect(evaluation.automaticPresets()).toBeUndefined();
-    evaluation.update(mainContext({ provider: "anthropic", id: "claude-opus-5-5" }));
+    evaluation.update(mainContext({ provider: "anthropic", id: "claude-opus-5-6" }));
     // Settings show what automatic would run, not the user's own choices.
     evaluation.setPresetOverrides({ balanced: { thinking: "max" } });
     expect(evaluation.automaticPresets()).toEqual({
       fast: { provider: "anthropic", model: "claude-haiku-5-5", thinking: "low" },
       balanced: { provider: "anthropic", model: "claude-sonnet-5-5", thinking: "medium" },
-      powerful: { provider: "anthropic", model: "claude-opus-5-5", thinking: "high" },
+      powerful: { provider: "anthropic", model: "claude-opus-5-6", thinking: "high" },
     });
   });
 });

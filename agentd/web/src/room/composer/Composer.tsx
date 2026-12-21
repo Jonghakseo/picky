@@ -806,7 +806,7 @@ function useHardwareKeyboard(): boolean {
 }
 
 /** Model and fast mode at a glance, opening the Pickle settings menu. */
-/** Model, thinking level and Fast at a glance (`opus-5-5 · high`), opening the Pickle settings menu. */
+/** Model, thinking level and Fast at a glance (`opus-5-6 · high`), opening the Pickle settings menu. */
 function SettingsChip({ session, onOpen }: { session?: PickyAgentSession; onOpen: () => void }): JSX.Element {
   const { model, suffixes } = settingsChipParts(session?.currentAssistantRun, session?.fastMode === true, t("hud.composer.settings.chip.fast"));
   const value = [model, ...suffixes].filter((part): part is string => part !== null).join(", ");

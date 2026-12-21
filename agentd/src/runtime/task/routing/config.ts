@@ -51,7 +51,7 @@ const select = (provider: string, model: string, thinking: ThinkingLevel): Model
 });
 
 /**
- * Per-provider defaults. Keys are Pi provider ids and every model id below exists in the Pi 1.10.0
+ * Per-provider defaults. Keys are Pi provider ids and every model id below exists in the Pi 1.11.0
  * catalog for that exact provider. Providers that merely proxy the same families (openrouter,
  * vercel-ai-gateway, github-copilot, amazon-bedrock, ...) use different model ids, so they are not
  * guessed here: see `resolveDefaultPresets`.
@@ -75,7 +75,7 @@ export const PRESET_CATALOG: Readonly<Record<string, ProviderPresetEntry>> = {
     presets: {
       fast: select("anthropic", "claude-haiku-5-5", "low"),
       balanced: select("anthropic", "claude-sonnet-5-5", "medium"),
-      powerful: select("anthropic", "claude-opus-5-5", "high"),
+      powerful: select("anthropic", "claude-opus-5-6", "high"),
     },
   },
 };

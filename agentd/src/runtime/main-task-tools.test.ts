@@ -267,6 +267,6 @@ describe("Task tool", () => {
     await vi.waitFor(() => expect(workers[0].inputs).toHaveLength(2));
     await task({ action: "revise", taskId: chosen.details.taskId, task: "Keep the originals" });
     await vi.waitFor(() => expect(workers[0].inputs).toHaveLength(3));
-    expect(workers[0].inputs.slice(1).map((input) => input.selection.model)).toEqual(["claude-opus-5-5", "claude-opus-5-5"]);
+    expect(workers[0].inputs.slice(1).map((input) => input.selection.model)).toEqual(["claude-opus-5-6", "claude-opus-5-6"]);
   });
 });

@@ -956,7 +956,7 @@ A pasted `picky://` link, such as one copied from an inbox item or a meeting, be
 
 ### 8.9 Notify on completion
 
-The composer settings chip (it shows the model, such as `opus-5-5 · medium`) opens **Pickle settings**, whose **When done** section holds three independent toggles for successful completion:
+The composer settings chip (it shows the model, such as `opus-5-6 · medium`) opens **Pickle settings**, whose **When done** section holds three independent toggles for successful completion:
 
 - **Report to the main agent**: report completion to the main agent.
 - **Send a macOS notification**: show a macOS completion notification. No notification appears while the Pickle's card is open. `Cmd + N` toggles only this channel. If the Pickle finishes while Picky is quit and its work keeps running in the background (**Keep running after quitting**, Settings → General, on by default in installed release builds), the notification becomes an Inbox item from that Pickle, **<Pickle title> finished**, in Picky's app language. The next time Picky opens, it tells you about those items in one notice (unless the background work itself restarted in between; the items stay in the Inbox either way). Opening that Pickle while it shows its unread dot, on the Mac or the phone, marks its items handled; with **Mark as unread** off for that Pickle, handle the items in the Inbox yourself.

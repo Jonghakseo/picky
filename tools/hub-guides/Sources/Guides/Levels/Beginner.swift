@@ -279,7 +279,7 @@ enum BeginnerGuides {
         try B.renderCard("bg-nt-card", off)
         for (name, on) in [("bg-nt-menu-off", false), ("bg-nt-menu-on", true)] {
             let controls = PickyConversationRuntimeControlsView(
-                presentation: PickyComposerRuntimePresentation(assistantRun: .init(model: "claude-opus-5-5", thinkingLevel: .medium)),
+                presentation: PickyComposerRuntimePresentation(assistantRun: .init(model: "claude-opus-5-6", thinkingLevel: .medium)),
                 actionError: nil, sessionID: "login", isModelPickerPresented: .constant(false), runtimeOptions: nil,
                 modelPickerLoadState: .idle, isModelActionInFlight: false, isThinkingActionInFlight: false,
                 isGlobalScopeActionInFlight: false, pickleRuntimeDefaults: ("", .automatic), scopeStaging: .init(),

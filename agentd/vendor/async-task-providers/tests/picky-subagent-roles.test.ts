@@ -17,7 +17,7 @@ const saved = { ...process.env };
 const claude: TierModels = {
   fast: { provider: "anthropic", model: "claude-haiku-5-5", thinking: "low" },
   balanced: { provider: "anthropic", model: "claude-sonnet-5-5", thinking: "medium" },
-  powerful: { provider: "anthropic", model: "claude-opus-5-5", thinking: "high" },
+  powerful: { provider: "anthropic", model: "claude-opus-5-6", thinking: "high" },
 };
 
 beforeEach(async () => {
@@ -52,7 +52,7 @@ it("gives a Pickle the five shipped roles, each on its tier's model", async () =
   const roles = provided();
   expect(Object.keys(roles).sort()).toEqual(["challenger", "reviewer", "searcher", "verifier", "worker"]);
   expect([roles.worker?.model, roles.worker?.thinking]).toEqual(["anthropic/claude-sonnet-5-5", "medium"]);
-  expect([roles.reviewer?.model, roles.reviewer?.thinking]).toEqual(["anthropic/claude-opus-5-5", "high"]);
+  expect([roles.reviewer?.model, roles.reviewer?.thinking]).toEqual(["anthropic/claude-opus-5-6", "high"]);
   expect([roles.searcher?.model, roles.searcher?.thinking]).toEqual(["anthropic/claude-haiku-5-5", "low"]);
   // The shipped tool limits stay: a reviewer has no edit tool, a worker does.
   expect(roles.reviewer?.tools).not.toContain("edit");
@@ -78,7 +78,7 @@ it("applies the user's edits, deletions, and own roles to the next run", async (
 
   await roles.restoreRole("challenger");
   await roles.restoreRole("reviewer");
-  expect(provided().reviewer?.model).toBe("anthropic/claude-opus-5-5");
+  expect(provided().reviewer?.model).toBe("anthropic/claude-opus-5-6");
   expect(Object.keys(provided())).toContain("challenger");
 });
 

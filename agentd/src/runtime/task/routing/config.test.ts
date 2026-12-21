@@ -3,9 +3,9 @@ import { buildTaskConfig, isKnownPresetProvider, resolveDefaultPresets } from ".
 
 describe("Task routing defaults", () => {
   it("uses the catalog tiers for a known provider instead of reusing the main model everywhere", () => {
-    const config = buildTaskConfig({ provider: "anthropic", id: "claude-opus-5-5" });
+    const config = buildTaskConfig({ provider: "anthropic", id: "claude-opus-5-6" });
     expect(config.presets.fast).toEqual({ provider: "anthropic", model: "claude-haiku-5-5", thinking: "low" });
-    expect(config.presets.powerful).toEqual({ provider: "anthropic", model: "claude-opus-5-5", thinking: "high" });
+    expect(config.presets.powerful).toEqual({ provider: "anthropic", model: "claude-opus-5-6", thinking: "high" });
   });
 
   it("never guesses model ids for an unknown provider; it varies only the thinking level", () => {

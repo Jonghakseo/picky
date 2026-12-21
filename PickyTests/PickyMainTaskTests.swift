@@ -164,12 +164,12 @@ struct PickyMainTaskProtocolTests {
 
         choices = PickyModelBundle.claudeSubscription.choices!
         #expect(choices.bundle == .claudeSubscription)
-        #expect(choices.mainModelPattern == "anthropic/claude-opus-5-5")
-        #expect(choices.pickleModelPattern == "anthropic/claude-opus-5-5")
+        #expect(choices.mainModelPattern == "anthropic/claude-opus-5-6")
+        #expect(choices.pickleModelPattern == "anthropic/claude-opus-5-6")
         #expect(choices.taskModels.wirePresets == PickyMainTaskModelPresets(
             fast: PickyMainTaskModelPreset(model: .init(provider: "anthropic", id: "claude-haiku-5-5"), thinking: .high),
-            balanced: PickyMainTaskModelPreset(model: .init(provider: "anthropic", id: "claude-opus-5-5"), thinking: .medium),
-            powerful: PickyMainTaskModelPreset(model: .init(provider: "anthropic", id: "claude-opus-5-5"), thinking: .high)
+            balanced: PickyMainTaskModelPreset(model: .init(provider: "anthropic", id: "claude-opus-5-6"), thinking: .medium),
+            powerful: PickyMainTaskModelPreset(model: .init(provider: "anthropic", id: "claude-opus-5-6"), thinking: .high)
         ))
 
         choices = PickyModelBundle.openAISubscription.choices!
@@ -189,7 +189,7 @@ struct PickyMainTaskProtocolTests {
         #expect(PickyModelChoices(settings).bundle == .automatic)
         PickyModelBundle.claudeSubscription.choices!.apply(to: &settings)
         #expect(PickyModelChoices(settings).bundle == .claudeSubscription)
-        #expect(settings.pickleAgentModelPattern == "anthropic/claude-opus-5-5")
+        #expect(settings.pickleAgentModelPattern == "anthropic/claude-opus-5-6")
     }
 
     /// Meeting notes follow the Task fast level while unset, so a bundle chosen before the setting
@@ -209,7 +209,7 @@ struct PickyMainTaskProtocolTests {
         PickyModelBundle.claudeSubscription.choices!.apply(to: &settings)
         #expect(settings.meetingNotesModelPattern == "anthropic/claude-haiku-5-5")
 
-        settings.meetingNotesModelPattern = "anthropic/claude-opus-5-5"
+        settings.meetingNotesModelPattern = "anthropic/claude-opus-5-6"
         #expect(PickyModelChoices(settings).bundle == .custom)
 
         var automatic = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)

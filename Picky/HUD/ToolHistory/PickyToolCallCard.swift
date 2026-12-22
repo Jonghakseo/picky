@@ -310,7 +310,9 @@ extension PickyToolCallCard {
         let path = call.string("path") ?? ""
         fillFileHeader(&card, path: path, call)
         if text.contains("\"type\": \"image\"") || text.hasPrefix("Read image file") {
-            let kind = text.firstMatch(of: #/image\/([A-Za-z0-9+.-]+)/#).map { String($0.output.1).uppercased() } ?? ""
+            // `Read image file assets/image/a.png [image/png]` (Pi 1.11 names the file): the type is the bracketed one.
+            let kind = (text.firstMatch(of: #/\[image\/([A-Za-z0-9+.-]+)\]/#) ?? text.firstMatch(of: #/image\/([A-Za-z0-9+.-]+)/#))
+                .map { String($0.output.1).uppercased() } ?? ""
             card.icon = .image
             card.body = .image(path: path)
             card.facts = [.image(kind: kind)]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AutocompleteProvider } from "@earendil-works/pi-tui";
+import { CombinedAutocompleteProvider, type AutocompleteProvider } from "@earendil-works/pi-tui";
 import { ExtensionUiBridge, PickyOverlayUnsupportedError } from "./runtime/extension-ui-bridge.js";
 
 describe("ExtensionUiBridge", () => {
@@ -246,6 +246,38 @@ describe("ExtensionUiBridge", () => {
       cursorLine: 0,
       cursorCol: 8,
     });
+  });
+
+  it("leaves the @ of a file search out of the applied text, as Pi's editor does, while a folder keeps it", async () => {
+    // Pi marks the `@` of its file items as their trigger; the composers send the item back without it.
+    const pi = new CombinedAutocompleteProvider([], process.cwd(), null);
+    const items = [
+      { value: "@src/app.ts", label: "app.ts", trigger: "@" },
+      { value: "@\"src/my notes.md\"", label: "my notes.md", trigger: "@" },
+      { value: "@src/lib/", label: "lib/", trigger: "@" },
+    ];
+    const bridge = new ExtensionUiBridge("session-autocomplete-at", {
+      createBaseAutocompleteProvider: () => ({
+        triggerCharacters: ["@"],
+        getSuggestions: async () => ({ prefix: "@src/", items }),
+        applyCompletion: (lines, line, col, item, prefix) => pi.applyCompletion(lines, line, col, item, prefix),
+      }),
+    });
+    await bridge.getAutocompleteSuggestions({ lines: ["read @src/ now"], cursorLine: 0, cursorCol: 10, signal: new AbortController().signal });
+    const apply = (value: string, label: string) => bridge.applyAutocompleteCompletion(["read @src/ now"], 0, 10, { value, label }, "@src/");
+
+    expect(apply("@src/app.ts", "app.ts")).toEqual({ lines: ["read src/app.ts  now"], cursorLine: 0, cursorCol: 16 });
+    expect(apply("@\"src/my notes.md\"", "my notes.md")).toEqual({ lines: ["read \"src/my notes.md\"  now"], cursorLine: 0, cursorCol: 23 });
+    expect(apply("@src/lib/", "lib/")).toEqual({ lines: ["read @src/lib/ now"], cursorLine: 0, cursorCol: 14 });
+  });
+
+  it("keeps a leading @ that is part of an extension's own completion", async () => {
+    const bridge = new ExtensionUiBridge("session-autocomplete-mention", {
+      createBaseAutocompleteProvider: () => autocompleteProvider({ prefix: "@wo", items: [{ value: "@worker", label: "worker" }] }, ["@"]),
+    });
+    await bridge.getAutocompleteSuggestions({ lines: ["ask @wo"], cursorLine: 0, cursorCol: 7, signal: new AbortController().signal });
+
+    expect(bridge.applyAutocompleteCompletion(["ask @wo"], 0, 7, { value: "@worker", label: "worker" }, "@wo").lines).toEqual(["ask @worker"]);
   });
 
   it("deduplicates trigger characters across stacked autocomplete wrappers", () => {

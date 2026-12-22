@@ -121,15 +121,25 @@ describe("pi-coding-agent contract", () => {
     }
   });
 
-  it("ModelRuntime keeps the reloadable credential-store bridge required for live OAuth updates", async () => {
+  it("an offline ModelRuntime refresh sees credentials written to auth.json after it was created", async () => {
+    // A live session's runtime must pick up a sign-in, account switch, or sign-out that Picky writes to the file
+    // (`reloadAuthentication`); Picky only calls the public refresh for it.
     const agentDir = await mkdtemp(join(tmpdir(), "picky-pi-contract-auth-"));
-    const modelRuntime = await pi.ModelRuntime.create({
-      authPath: join(agentDir, "auth.json"),
-      modelsPath: join(agentDir, "models.json"),
-      allowModelNetwork: false,
-    });
-    const credentialStore = (modelRuntime as unknown as { credentials?: { store?: { reload?: unknown } } }).credentials?.store;
-    expect(typeof credentialStore?.reload, "ModelRuntime.credentials.store.reload must stay available until Pi exposes a public live credential reload API").toBe("function");
+    const authPath = join(agentDir, "auth.json");
+    await writeFile(authPath, "{}");
+    const modelRuntime = await pi.ModelRuntime.create({ authPath, modelsPath: join(agentDir, "models.json"), allowModelNetwork: false });
+    const oauth = { type: "oauth", access: "not-a-real-token", refresh: "not-a-real-refresh", expires: Date.now() + 3_600_000, accountId: "contract" };
+    try {
+      expect(modelRuntime.getProviderAuthStatus("openai-codex")).not.toMatchObject({ source: "stored" });
+      await writeFile(authPath, JSON.stringify({ "openai-codex": oauth }));
+      await modelRuntime.refresh({ allowNetwork: false });
+      expect(modelRuntime.getProviderAuthStatus("openai-codex")).toEqual({ configured: true, source: "stored" });
+      await writeFile(authPath, "{}");
+      await modelRuntime.refresh({ allowNetwork: false });
+      expect(modelRuntime.getProviderAuthStatus("openai-codex")).not.toMatchObject({ source: "stored" });
+    } finally {
+      await modelRuntime.dispose();
+    }
   });
 
   it("AgentSession.state exposes the message array shape pi-sdk-runtime mutates", async () => {

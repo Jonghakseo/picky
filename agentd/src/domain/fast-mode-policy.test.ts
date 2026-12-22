@@ -8,7 +8,7 @@ describe("fast mode policy", () => {
     ];
     const unsupported = [
       ["openai-codex", "gpt-5.3-codex-spark"], ["openai-codex", "gpt-5.1"], ["openai", "gpt-5.5"], ["azure", "gpt-6-sol"], ["openrouter", "gpt-5.5"],
-      ["anthropic", "claude-opus-5-5"], ["anthropic", "claude-opus-4-8"], ["amazon-bedrock", "claude-opus-5-5"],
+      ["anthropic", "claude-opus-5-6"], ["anthropic", "claude-opus-5-5"], ["anthropic", "claude-opus-4-8"], ["amazon-bedrock", "claude-opus-5-5"],
     ];
     for (const [provider, id] of supported) expect(isFastModeSupported({ provider: provider!, id: id! }), `${provider}/${id}`).toBe(true);
     for (const [provider, id] of unsupported) expect(isFastModeSupported({ provider: provider!, id: id! }), `${provider}/${id}`).toBe(false);

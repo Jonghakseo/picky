@@ -98,7 +98,8 @@ struct PickyComposerAutocompletePolicyTests {
     }
 
     @Test func doesNotRequeryPathCompletionAfterAcceptedFileAddsTrailingSpace() {
-        let completedFile = "@frontend/apps/web/tests/styled-tw-migration/HOW_TO_PARALLEL_MIGRATION.md "
+        // Since Pi 1.11 an accepted file goes in as a plain path, without the `@` that opened the search.
+        let completedFile = "frontend/apps/web/tests/styled-tw-migration/HOW_TO_PARALLEL_MIGRATION.md "
 
         #expect(!PickyComposerAutocompletePolicy.shouldQuery(
             text: completedFile,

@@ -1,7 +1,7 @@
 # 자동 전달 규칙의 TLA+ 모델
 
 `PickleInputRoute.tla`는 작업 중인 피클에 보낸 메시지의 자동 전달(`agentd/src/application/pickle-input-router.ts`,
-`SessionQueueCommandService.takeQueuedSteers`)과 Pi 1.6.0의 두 큐(1.10.0에서 다시 확인)를 옮긴 것이다. 제품 코드가 아니다. 규칙의 뜻은
+`SessionQueueCommandService.takeQueuedSteers`)과 Pi 1.6.0의 두 큐(1.11.0에서 다시 확인)를 옮긴 것이다. 제품 코드가 아니다. 규칙의 뜻은
 [`docs/pickle-input-routing.md`](../../../docs/pickle-input-routing.md)에 있다.
 
 ```bash

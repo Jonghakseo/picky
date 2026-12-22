@@ -523,24 +523,24 @@ Apache License
 
 ------------------------------------------------------------------------------
 [5] Applies to:
-    @earendil-works/pi-agent-core@1.10.0
-    @earendil-works/pi-ai@1.10.0
-    @earendil-works/pi-codemode@1.10.0
-    @earendil-works/pi-coding-agent@1.10.0
-    @earendil-works/pi-mcp@1.10.0
-    @earendil-works/pi-schema@1.10.0
-    @earendil-works/pi-telemetry@1.10.0
-    @earendil-works/pi-tui@1.10.0
+    @earendil-works/pi-agent-core@1.11.0
+    @earendil-works/pi-ai@1.11.0
+    @earendil-works/pi-codemode@1.11.0
+    @earendil-works/pi-coding-agent@1.11.0
+    @earendil-works/pi-mcp@1.11.0
+    @earendil-works/pi-schema@1.11.0
+    @earendil-works/pi-telemetry@1.11.0
+    @earendil-works/pi-tui@1.11.0
 
 No license file in the published package; the text below comes from:
-    @earendil-works/pi-agent-core@1.10.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-ai@1.10.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-codemode@1.10.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-coding-agent@1.10.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-mcp@1.10.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-schema@1.10.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-telemetry@1.10.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-tui@1.10.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-agent-core@1.11.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-ai@1.11.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-codemode@1.11.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-coding-agent@1.11.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-mcp@1.11.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-schema@1.11.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-telemetry@1.11.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-tui@1.11.0: the LICENSE of the upstream repository github.com/earendil-works/pi
 
 
 MIT License
@@ -3899,7 +3899,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [75] Applies to:
-    minimatch@11.0.10
+    minimatch@11.0.13
 
 
 # Blue Oak Model License

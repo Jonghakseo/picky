@@ -260,13 +260,13 @@ describe("Task tool", () => {
 
     await task({ task: "Find why login retries twice" });
     await vi.waitFor(() => expect(workers[1]?.inputs).toHaveLength(1));
-    expect(workers[1].inputs[0].selection.model).toBe("claude-sonnet-5-5");
+    expect(workers[1].inputs[0].selection.model).toBe("claude-sonnet-5-6");
 
     // A new tier on revise applies to that revision and the ones after it.
     await task({ action: "revise", taskId: chosen.details.taskId, task: "Also dedupe the files", tier: "powerful" });
     await vi.waitFor(() => expect(workers[0].inputs).toHaveLength(2));
     await task({ action: "revise", taskId: chosen.details.taskId, task: "Keep the originals" });
     await vi.waitFor(() => expect(workers[0].inputs).toHaveLength(3));
-    expect(workers[0].inputs.slice(1).map((input) => input.selection.model)).toEqual(["claude-opus-5-5", "claude-opus-5-5"]);
+    expect(workers[0].inputs.slice(1).map((input) => input.selection.model)).toEqual(["claude-opus-5-6", "claude-opus-5-6"]);
   });
 });

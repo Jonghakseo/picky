@@ -4,8 +4,8 @@
  * by the process exiting leaves only a token the provider no longer accepts, and the user has to sign in
  * again. Whatever caches a runtime past one request settles its writes before the daemon exits.
  *
- * Follow-up: Pi's `ModelRuntime.dispose()` (upstream #13085, not in Pi 1.10.0) also settles these writes.
- * Once a released Pi has it, the services can dispose their runtimes instead of only settling them.
+ * A runtime a service replaces is retired with Pi's `ModelRuntime.dispose()` (Pi 1.11), which also stops it from
+ * starting another refresh. At exit the runtimes in use are only settled: the daemon is going away anyway.
  */
 export interface CredentialWriteSettler {
   /** Resolves once the credential writes already started have finished. */

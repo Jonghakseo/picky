@@ -292,7 +292,7 @@ final class StageHubFixture {
                     activeDurationMs: duration, totalTokens: 8_000 + (d * 2_311 + i * 977) % 40_000))
             }
             let dayKey = formatter.string(from: base)
-            usage.append(PickyHubUsageSample(day: dayKey, provider: "Anthropic", model: "Claude Opus 5.5", project: "shop",
+            usage.append(PickyHubUsageSample(day: dayKey, provider: "Anthropic", model: "Claude Opus 5.6", project: "shop",
                 inputTokens: 18_000 + (d * 3_517) % 30_000, outputTokens: 4_000 + (d * 1_201) % 8_000, cacheTokens: 30_000 + (d * 7_919) % 60_000))
             if d % 2 == 0 {
                 usage.append(PickyHubUsageSample(day: dayKey, provider: "OpenAI", model: "GPT-5", project: "growth",

@@ -13,7 +13,7 @@ the **pre-upgrade checklist for every pi version bump**.
 |------|----------|---------------------|---------------------|
 | **T1 — Public API** | `defineTool`, `createAgentSessionServices`, `ModelRuntime` provider auth/status/login, `SettingsManager`, `DefaultPackageManager`, `AgentSession.prompt`, `AgentSession.subscribe`, `AgentSession.bindExtensions`, `AgentSession.messages`, `AgentSession.setScopedModels` | Daemon cannot boot or pi cannot answer at all | `src/__tests__/pi-contract.test.ts` (hard fail), TypeScript types |
 | **T2 — Capability sniffs** | `setThinkingLevel`, `cycleThinkingLevel`, `cycleModel`, `getContextUsage`, `compact`, `reload`, `executeBash`, `recordBashResult`, `isCompacting`, `extensionRunner.emitUserBash` | One pi runtime feature silently no-ops (e.g. `/compact` becomes "not supported", thinking level cycling does nothing) | `src/runtime/pi-capabilities.ts` wraps each sniff, logs `pi capability absent` per session; `pi-contract.test.ts` warns (not fails) on absence so back-compat builds keep passing |
-| **T3 — Internal shapes** | `session.state.messages` array layout, `ModelRuntime.credentials.store.reload` compatibility bridge, `PromptOptions.preflightResult` (`started` / `queued` / `handled` are accepted; rejection throws), `assistantMessage.content[]` blocks (`{type:"text"}` / `{type:"toolCall"}` / `{type:"toolResult"}`), `session.model.{api,provider,id}` with `state.model` fallback, pi `subscribe()` event types (`agent_start`, `message_update`, `turn_end`, `agent_end`, ...) and field names (`stopReason`, `toolCallId`, `toolName`), `resolveCliModel` reading only `getModels` / `hasConfiguredAuth` of its model runtime, Pi's default thinking level `medium` | Subtle, hard-to-detect regressions (lost session file path, stale live credentials, dropped status events, malformed bootstrap, stale tool-call repair) | Centralised in `pi-event-normalizer.ts` + `pi-capabilities.ts`; credential reload and state shape are hard-gated in `pi-contract.test.ts` |
+| **T3 — Internal shapes** | `session.state.messages` array layout, `PromptOptions.preflightResult` (`started` / `queued` / `handled` are accepted; rejection throws), `assistantMessage.content[]` blocks (`{type:"text"}` / `{type:"toolCall"}` / `{type:"toolResult"}`), `session.model.{api,provider,id}` with `state.model` fallback, pi `subscribe()` event types (`agent_start`, `message_update`, `turn_end`, `agent_end`, ...) and field names (`stopReason`, `toolCallId`, `toolName`), `resolveCliModel` reading only `getModels` / `hasConfiguredAuth` of its model runtime, Pi's default thinking level `medium` | Subtle, hard-to-detect regressions (lost session file path, stale live credentials, dropped status events, malformed bootstrap, stale tool-call repair) | Centralised in `pi-event-normalizer.ts` + `pi-capabilities.ts`; live credential pickup (offline `ModelRuntime.refresh` re-reads a changed `auth.json`) and state shape are hard-gated in `pi-contract.test.ts` |
 | **T4 — Lifecycle assumptions** | `runtime.session.sessionFile` exposed synchronously after `createHandle()`, `reportDiagnostics()` scheduled via `setTimeout(0)`, `setRebindSession` invoked when pi swaps the inner session | Race conditions that drop events between handle creation and subscription | Documented inline in `pi-sdk-runtime.ts` (`bindCurrentSession` race guard, `createPrewarmedMainHandle` early-attach comment); fragile, no automated guard |
 
 ## File-by-file inventory
@@ -110,10 +110,10 @@ with temporary AppKit attributes.
 Picky Settings OAuth uses the public async `ModelRuntime` facade (`getProvider`,
 `getProviderAuthStatus`, `login`) through an owner-bound interactive coordinator.
 The Swift app never imports Pi files or discovers a global `pi` executable. Active
-runtime handles reload the file-backed credential snapshot through the single
-`pi-capabilities.ts.reloadModelRuntimeCredentials` compatibility sniff, then call
-public `ModelRuntime.refresh({ allowNetwork: false })`. Remove the sniff when Pi
-publishes a first-class credential reload API.
+runtime handles call public `ModelRuntime.refresh({ allowNetwork: false })`: Pi's
+file-backed credential store reads `auth.json` again when its revision changed, so
+the refresh sees a sign-in, switch, or sign-out written elsewhere. The private
+`credentials.store.reload` sniff was removed in the 1.11.0 bump.
 
 ### Tool definitions: `agentd/src/runtime/*-tool.ts`
 
@@ -949,7 +949,7 @@ plan(`google-ai-ultra`, [#12614](https://github.com/earendil-works/pi/pull/12614
   자격 증명은 `{ access, refresh, expires, dpopKey, dpopNonce? }`이고 `isOAuthCredential`이 그대로 받아들인다.
   refresh token은 이 기기에서 만든 DPoP 키에 묶이며 Google이 7일 뒤 끝낸다(`invalid_grant` -> "Run /login").
   `picky account-list`·`account-switch`가 `google-ai-ultra`(`google`, `gemini`, `ultra`)를 받는다. 모델 목록은
-  `getAvailable()`로 Gemini 4 Hydrogen·Neon·Carbon, Gemini 3.5 Flash-Lite가 로그인 뒤 그대로 나온다.
+  `getAvailable()`로 Gemini 4 Hydrogen·Neon·Carbon(1.11.0부터 숫자 없이 `Gemini Hydrogen` 등, ID는 그대로), Gemini 3.5 Flash-Lite가 로그인 뒤 그대로 나온다.
 - 오류: `api/google-interactions-errors.js`의 문구(적격 요금제 없음, Pi에서 사용 불가, `Run /login to sign in again.`, 월
   한도)는 `failed-turn-presentation.ts`가 `googleAiUltra*` 코드로 바꿔 앱·PWA가 Picky 문장으로 보여 준다. Pi 문구는
   `errorMessage`와 `params.detail`에 그대로 남고, 월 한도의 초기화 시각만 detail에서 읽는다. 전달 전 거절
@@ -957,7 +957,7 @@ plan(`google-ai-ultra`, [#12614](https://github.com/earendil-works/pi/pull/12614
 - 반영하지 않음: 사용량 카드와 `picky usage`. Google은 Ultra 요금제의 남은 한도를 읽을 API를 두지 않고 한도 초과 429에만
   초기화 시각을 실어 보낸다. 모델 묶음(`model-bundles.ts`)과 Task 기본 프리셋(`runtime/task/routing/config.ts`)에 Gemini를
   넣는 일은 어떤 모델이 어느 단계에 맞는지의 제품 결정이라 하지 않았다. Ultra로만 시작하면 모델은 자동으로 남고 Pi 기본
-  (`gemini-4-hydrogen`)을 쓰며, Task는 부모 모델을 단계별 thinking으로 다시 쓴다. 온보딩 계정 단계에는 넣지 않았다
+  (`gemini-4-hydrogen`, 1.11.0부터 `gemini-helium`)을 쓰며, Task는 부모 모델을 단계별 thinking으로 다시 쓴다. 온보딩 계정 단계에는 넣지 않았다
   (약관 안내와 Pro 미지원 설명이 있는 설정의 계정 연결에서 연결한다).
 - codemode: 연결된 MCP 서버가 `mcp_servers` 섹션에서 새 `codemode` 섹션으로 옮겨 가고(`extensions/mcp/index.js`), 연결 전
   첫 턴이 지난 세션은 다음 턴에 섹션 변경 한 건을 대화에 덧붙인다. 머리는 그대로라 프롬프트 캐시를 다시 쓰지 않는다. 두
@@ -1063,6 +1063,69 @@ Breaking 항목은 없다. `pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린
 - lockfile 변화는 Pi 계열 패키지뿐이고 새 transitive 의존성은 없다.
 - async task 특성 테스트의 SDK 버전 가드를 `1.10.0`으로 바꾼다. `pi-agent-core`가 바이트 단위로 같고 `agent-session.js`의
   큐·이벤트 경로가 그대로라 기대 동작은 1.9.1과 같다.
+
+### 1.10.0 -> 1.11.0
+
+2026-12-22. 공식 근거: [Pi 1.11.0 릴리스](https://github.com/earendil-works/pi/releases/tag/v1.11.0)와
+[CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md)의 1.11.0. `pi-ai`,
+`pi-coding-agent`, `pi-tui`만 함께 올린다. 사용자가 Claude Opus 5.6 출시에 맞춰 Opus 5.5 기본값을 5.6으로 옮기기로 정했다.
+
+- `@` 파일 자동완성(필수 대응): `CombinedAutocompleteProvider`의 파일 항목이 `@`를 `trigger`로 표시하고, Pi의 `Editor`가 적용할 때
+  그것을 본문에서 뺀다. 같은 릴리스에서 파일 도구가 경로 앞의 `@`를 더 이상 떼지 않는다(1.10.0의 `path-utils`는
+  `stripAtPrefix: true`). Picky 컴포저는 데몬의 `applyCompletion`으로 적용하고 `trigger`는 프로토콜을 건너지 않으므로, 그대로
+  두면 본문에 `@src/a.ts`가 남고 모델이 그 경로로 `read`를 부르면 실패한다. `runtime/autocomplete-trigger.ts`가 마지막으로
+  제안한 항목의 `trigger`를 기억했다가 적용 결과에서 뺀다. 폴더 항목(`@src/`)은 `@`를 남긴다: 컴포저는 `@`로 시작하는 토큰만
+  다시 묻기 때문에 폴더 안으로 이어서 찾으려면 필요하고, 거기서 고른 파일이 `@`를 뺀다. `extension-ui-bridge.test.ts`가 Pi의
+  `applyCompletion`으로 파일·따옴표 경로·폴더와 확장의 `@` 멘션을 확인한다. Swift 컴포저는 데몬이 돌려준 줄과 커서를 그대로
+  쓰고 `@` 토큰에서만 다시 묻는다(`PickyComposerAutocompletePolicy`). `ecde9774` 이후 쓰이지 않던 Swift 자체 파일 멘션
+  정책(`PickyFileMentionAutocompletePolicy`, `@path`를 넣던 규칙)은 지웠다. 실제 Opus 5.6 요청으로 `src/app.ts`라고만 적은
+  프롬프트에서 모델이 `read`로 파일을 읽는 것을 확인했다.
+- `ModelRuntime.dispose()`(기능 반영, #11692): 계정이 바뀌어 교체된 OAuth 상태 런타임을 `PiOAuthService`가 settle 대신
+  dispose한다. 교체된 런타임이 예전 계정의 토큰 갱신을 새로 시작하지 않는다. 저장된 계정 로그인용 런타임도 로그인이 끝나면
+  dispose한다. 종료 시에는 쓰이던 런타임을 settle만 한다(`credential-write-settle.ts`의 후속 메모를 정리). 세션 쪽은 Picky의
+  세션 팩토리가 교체(/new, resume, fork)마다 새 `ModelRuntime`을 만들고 그 자리에서 요청 래퍼(prompt cache 진단, stream
+  timing, 오프라인 대기)와 카탈로그 갱신(`pi-model-catalog-refresh.ts`, 런타임 키 `WeakMap`)을 새로 붙인다. Pi가 이전 런타임을
+  dispose하고 Picky는 그것을 따로 잡지 않는다. `model-runtime-replacement.integration.test.ts`가 /new 뒤 이전 런타임만
+  dispose되고 새 요청이 Picky 래퍼를 거치는지 확인한다.
+- `credentials.store.reload` sniff 제거(간소화): Pi의 파일 기반 자격 증명 저장소는 `auth.json`의 revision이 바뀌면 다시 읽으므로
+  공개 `ModelRuntime.refresh({ allowNetwork: false })`만으로 다른 곳에서 쓴 로그인·전환·로그아웃이 보인다(`auth-storage.js`는
+  1.10.0과 같아 이전부터 그랬다). `reloadAuthentication`은 refresh만 부르고, `pi-contract.test.ts`의 private bridge 검사를 이
+  동작 검사로 바꿨다. 계정 전환과 겹친 상태 조회, 전환 뒤 새 세션 런타임이 새 계정 토큰을 쓰는지는 `pi-oauth-service.test.ts`가
+  확인한다.
+- Claude Opus 5.6(`claude-opus-5-6`, `anthropic`): 카탈로그 항목의 비용·컨텍스트·`thinkingLevelMap`(`off`·`minimal`이
+  `null`)·compat·`promptCache`가 Opus 5.5와 같다. Claude 모델 묶음(`model-bundles.ts`, Swift `PickyModelBundle`)의 메인
+  에이전트·새 Pickle·Task Balanced·Powerful과 Task 자동 프리셋(`runtime/task/routing/config.ts`)의 Powerful을 5.6으로 옮겼다.
+  메인 에이전트의 `off`는 5.5와 같이 Pi의 clamp로 `low`가 된다. 이미 Claude 묶음을 적용한 설정은 바꾸지 않으므로 5.5로 계속
+  돌고, 묶음 선택은 사용자 지정으로 보인다. Claude Sonnet 5.6(`claude-sonnet-5-6`)도 Sonnet 5.5와 사양이 같아 Anthropic
+  Task 자동 프리셋의 Balanced를 옮겼다(사용자 결정).
+- Google AI Ultra: Pi 기본 모델이 `gemini-4-hydrogen`에서 `gemini-helium`으로 바뀌었다(`model-resolver.js`). Picky는 Ultra용
+  기본값을 따로 두지 않으므로 Ultra로만 시작한 사용자는 Helium을 쓴다. 1.8.0 -> 1.9.0 노트에 표기를 더했다.
+- 반영하지 않음: Radius 추천 기본 모델, `ToolDefinition.directCallError`, `markdown.showLinkUrls`는 Picky가 쓰는 경로가 아니다.
+  `models.json`의 decision(classifier)·image 모델은 후속 과제다.
+- `read` 이미지 결과에 파일 이름이 들어감(`Read image file assets/image/a.png [image/png]`): Swift `PickyToolCallCard`가 본문의
+  첫 `image/…`를 형식으로 읽어 `image`라는 폴더가 있으면 `A.PNG`처럼 잘못 보였다. 대괄호 안 MIME 형식을 먼저 읽게 고쳤다.
+- 그대로 상속: Claude 5.6의 strict 도구 거절·`schema_enforcement_failed` 재시도. Picky가 strict(`prefer`)로 보내는 도구는
+  `PiTextCompleter`의 제출 도구(회의 노트·브리핑·후보, Pickle 이름, 메모리 정리)뿐이고 스키마에 JSON Schema 밖 키워드
+  (`nullable`, `example`, `x-*`)가 없다. MCP 도구는 strict로 보내지 않는다. `Models.checkAuth()`가 OAuth 토큰을 갱신하지
+  않음(#11692). 경로의 유니코드 처리: 임시 폴더 스모크에서 U+202F가 든 macOS 스크린샷 이름을 일반 공백으로, NFD로 저장된
+  한글 이름을 NFC로, U+3000 이름과 `@types/...`를 그대로 `read`가 읽었고 `@src/a.ts`는 ENOENT였다. Picky에는 `@`를 떼거나
+  공백을 정규화하는 우회 코드가 없다. `codemode` 뒤 도구를 직접 부를 때의 오류 문구: Picky는 `Tool ... not found` 문구에
+  기대지 않는다. 모델
+  요청의 User-Agent는 1.10.0과 같다(client 토큰은 pi.dev에만). 해당 없음: TUI 렌더링·에디터 성능, Windows 셸, `Spacer.render()`의
+  `readonly` 반환(vendored 위젯은 `addChild`만 한다), fullscreen.
+- T3/T4 결합 지점: `pi-agent-core`는 요청 identity의 `client`와 `missingToolError` 옵션만 바뀌었고 큐 코드는 그대로라
+  `docs/pickle-input-routing.md`와 TLA 주석의 재확인 버전을 1.11.0으로 올렸다. `agent-session.js`의 이벤트 종류는 그대로고
+  도구 loadout·`directCallError`만 더해졌다. `picky-mcp.ts`가 읽는 내부 모듈(`extensions/mcp/config.js`, `extensions/mcp/cli.js`,
+  `core/mcp-servers.js`, `core/auth-storage.js`)과 `core/system-prompt.js`는 바이트 단위로 같다.
+- 패치: `dist/core/auth-storage.js`, `dist/extensions/mcp/cli.js`, `cli.d.ts`가 1.10.0과 바이트 단위로 같아 hunk를 옮겼다.
+  `dist/core/tools/bash.js`는 셸 설정 캐시(`cacheShellConfig`)만 바뀌어 abort 재확인 hunk의 문맥이 그대로다. 번들 청크는
+  `chunk-HUTWQTHQ.js`로 이름이 바뀌었고 `auth.json` 경로 네 곳에 같은 `pickyAuthPath` 치환을 다시 만들었다. 설치 뒤 원본
+  tarball과 다른 파일이 이 다섯 개뿐임을 확인했다(`patches/pi-coding-agent@1.11.0.patch`). 세 문제 모두 upstream에 그대로다.
+- `claudeCodeVersion`은 `2.1.322` 그대로라 `CLAUDE_USER_AGENT`를 바꾸지 않는다.
+- lockfile: Pi 계열 패키지와 minimatch(11.0.10 -> 11.0.13)뿐이고 새 transitive 의존성은 없다. `pi-coding-agent`가 minimatch
+  11.0.13을 고정해 `pnpm-workspace.yaml`의 minimatch override를 지웠다. semver는 아직 7.8.5라 override를 남긴다.
+- async task 특성 테스트의 SDK 버전 가드를 `1.11.0`으로 바꾼다. 큐·이벤트 경로가 그대로라 기대 동작은 1.10.0과 같고, opt-in host
+  하니스(`with picky SDK`)도 통과했다.
 
 ## Backward-compatibility policy
 

@@ -1,8 +1,8 @@
 {
   "claudeSubscription": {
-    "mainAgent.model": "anthropic/claude-opus-5-5",
+    "mainAgent.model": "anthropic/claude-opus-5-6",
     "mainAgent.thinkingLevel": "off",
-    "pickleAgent.model": "anthropic/claude-opus-5-5",
+    "pickleAgent.model": "anthropic/claude-opus-5-6",
     "pickleAgent.thinkingLevel": "medium",
     "meetingNotes.model": "anthropic/claude-haiku-5-5",
     "mainAgent.taskModelPresets": {
@@ -16,14 +16,14 @@
       "balanced": {
         "model": {
           "provider": "anthropic",
-          "id": "claude-opus-5-5"
+          "id": "claude-opus-5-6"
         },
         "thinking": "medium"
       },
       "powerful": {
         "model": {
           "provider": "anthropic",
-          "id": "claude-opus-5-5"
+          "id": "claude-opus-5-6"
         },
         "thinking": "high"
       }

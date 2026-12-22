@@ -62,7 +62,7 @@ type ToolInput = { name: string; arguments: ToolCall["arguments"] };
 // A function receives the 1-based model request number and returns that request's tool calls.
 type ToolPlan = ToolInput | ToolInput[] | ((request: number) => ToolInput[]);
 async function fixture(tool: ToolPlan, includeBuiltinTools = false, pausedRequest?: number) {
-  expect(VERSION).toBe("1.10.0");
+  expect(VERSION).toBe("1.11.0");
   const extensionRoot = providerPackageRoot();
   const root = await mkdtemp(join(tmpdir(), "picky-w0b-provider-"));
   // A session store or daemon may still be writing as the test ends; retry the removal so that write does not fail it (ENOTEMPTY).

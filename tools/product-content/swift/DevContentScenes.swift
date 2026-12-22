@@ -51,7 +51,7 @@ enum DevContentFixtures {
             lastSummary: summary, logs: [], tools: [], artifacts: [], changedFiles: [],
             messages: messages, activitySummary: activity,
             contextUsage: PickyContextUsage(tokens: 38_400, contextWindow: 200_000, percent: 19.2),
-            currentAssistantRun: PickyAssistantRunMetadata(model: "claude-opus-5-5", thinkingLevel: .medium))
+            currentAssistantRun: PickyAssistantRunMetadata(model: "claude-opus-5-6", thinkingLevel: .medium))
         session.messageJournalAvailable = true
         return session
     }

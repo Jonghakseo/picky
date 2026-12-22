@@ -139,24 +139,6 @@ export async function tryReload(session: AgentSession, sessionId: string, option
   return { supported: true };
 }
 
-/**
- * Refreshes the file-backed credential snapshot used by an already-created Pi
- * ModelRuntime. Pi 0.81.x does not expose credential reload on ModelRuntime,
- * while its internal AuthStorage still owns a synchronous reload capability.
- * Keep this single compatibility sniff isolated here and hard-gated by the Pi
- * contract test; callers must fail visibly if it disappears.
- */
-export async function reloadModelRuntimeCredentials(modelRuntime: ModelRuntime, sessionId: string): Promise<void> {
-  // eslint-disable-next-line anti-slop/no-chained-type-assertions -- ModelRuntime.credentials is private in Pi's types; this documented sniff is the only way to reach reload.
-  const credentialStore = (modelRuntime as unknown as { credentials?: { store?: { reload?: () => void } } }).credentials?.store;
-  if (typeof credentialStore?.reload !== "function") {
-    warnOnceForAbsence(sessionId, "modelRuntime.credentials.reload");
-    throw new Error("Installed Pi runtime cannot reload changed credentials");
-  }
-  credentialStore.reload();
-  await modelRuntime.refresh({ allowNetwork: false });
-}
-
 export function tryRefreshSystemPromptFromActiveTools(session: AgentSession, sessionId: string, log: typeof logAgentd = logAgentd): boolean {
   const candidate = session;
   if (typeof candidate.getActiveToolNames !== "function" || typeof candidate.setActiveToolsByName !== "function") {

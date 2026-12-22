@@ -69,6 +69,12 @@ struct PickyToolCallCardTests {
                         result: "Read image file [image/png]\n\n{\"type\": \"image\", \"mimeType\": \"image/png\", \"omitted\": true}")
         #expect(card.body == .image(path: "/tmp/shot.png"))
         #expect(card.facts == [.image(kind: "PNG")])
+
+        // Pi 1.11 names the file in the line, and a folder may be called `image`.
+        let named = self.card("read", args: ["path": "assets/image/logo.webp"],
+                              result: "Read image file assets/image/logo.webp [image/webp]")
+        #expect(named.body == .image(path: "assets/image/logo.webp"))
+        #expect(named.facts == [.image(kind: "WEBP")])
     }
 
     @Test func editUsesPisDiffWithItsLineNumbers() {

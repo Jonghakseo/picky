@@ -52,12 +52,13 @@ describe("session.autocomplete.query", () => {
 
 describe("session.autocomplete.apply", () => {
   it("returns the daemon's rewritten draft and caret for the chosen item", async () => {
+    // Since Pi 1.11 a chosen file goes in as a plain path, without the `@` that opened the search.
     const { context, sent } = harness((id) => [
-      { type: "autocompleteCompletionApplied", sessionId: "room1", requestId: id, generation: 3, lines: ["look at @src/ ", "next"], cursorLine: 0, cursorCol: 14 },
+      { type: "autocompleteCompletionApplied", sessionId: "room1", requestId: id, generation: 3, lines: ["look at src/app.ts ", "next"], cursorLine: 0, cursorCol: 19 },
     ]);
-    const item = { value: "@src/", label: "src/" };
+    const item = { value: "@src/app.ts", label: "app.ts" };
     const answer = await executeQuery(context, { type: "session.autocomplete.apply", ...draft, item, prefix: "@sr" });
-    expect(answer).toEqual({ generation: 3, lines: ["look at @src/ ", "next"], cursorLine: 0, cursorCol: 14 });
+    expect(answer).toEqual({ generation: 3, lines: ["look at src/app.ts ", "next"], cursorLine: 0, cursorCol: 19 });
     expect(sent[0]).toMatchObject({ type: "autocompleteApply", item, prefix: "@sr" });
   });
 });

@@ -105,9 +105,9 @@ nonisolated enum PickyDeviceControlEngineWording {
         if code.contains("background_unavailable"), message.contains("would raise its window") {
             // Cua 0.74 on (trycua/cua#9263): a popup in a background app is chosen without opening its menu where it can be,
             // and refused where only opening the menu would do, since that brings the app's window above the user's.
-            // Up to 0.78.0 a background click in the same app makes every later choice fail this way (trycua/cua#9823),
-            // so the detail tells the caller to choose popups before clicking until the engine fixes it.
-            return "Nothing was sent: choosing this item needs its menu open, and while \(app) is behind the user's window, opening the menu brings \(app)'s window above theirs. Ask the user to bring \(app) to the front or to choose the item themselves, then take a new snapshot. A popup in \(app) can be chosen from behind before any click in \(app): next time, set its popups first and click afterwards. This order works around a known engine issue (trycua/cua#9823) until the engine fixes it."
+            // Up to 0.83 a background click in the same app made every later choice fail this way (trycua/cua#9823); 0.84.0
+            // fixed it (trycua/cua#9824, VM 2026-12-22), so the order of popups and clicks no longer matters.
+            return "Nothing was sent: choosing this item needs its menu open, and while \(app) is behind the user's window, opening the menu brings \(app)'s window above theirs. Ask the user to bring \(app) to the front or to choose the item themselves, then take a new snapshot."
         }
         if code.contains("macos_cursor_overlay") || message.contains("cursor overlay") {
             return hoverUnavailable

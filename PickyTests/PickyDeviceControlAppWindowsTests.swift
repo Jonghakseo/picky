@@ -189,7 +189,7 @@ struct PickyDeviceControlAppWindowsTests {
     @Test func aPopupThatWouldRaiseItsWindowAsksForTheUserInsteadOfEngineSteps() {
         let hint = "Nothing changed: this popup's menu would raise its window over the user's. Use set_value (it never opens the menu); if refused too, bring_to_front then set_value, only if the user allows the window to come forward; else report blocked."
         let detail = PickyDeviceControlEngineWording.detail(hint, code: "background_unavailable", appName: "Fixture")
-        #expect(detail == "Nothing was sent: choosing this item needs its menu open, and while Fixture is behind the user's window, opening the menu brings Fixture's window above theirs. Ask the user to bring Fixture to the front or to choose the item themselves, then take a new snapshot. A popup in Fixture can be chosen from behind before any click in Fixture: next time, set its popups first and click afterwards. This order works around a known engine issue (trycua/cua#9823) until the engine fixes it.")
+        #expect(detail == "Nothing was sent: choosing this item needs its menu open, and while Fixture is behind the user's window, opening the menu brings Fixture's window above theirs. Ask the user to bring Fixture to the front or to choose the item themselves, then take a new snapshot.")
         #expect(!detail.contains("bring_to_front") && Self.engineTerms.allSatisfy { !detail.contains($0) })
         #expect(PickyDeviceControlGrading.next(forEngineCode: "background_unavailable") == .needsTakeover)
     }

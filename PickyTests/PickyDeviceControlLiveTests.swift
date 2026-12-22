@@ -173,8 +173,9 @@ struct PickyDeviceControlLiveTests {
             PickyDeviceControlTarget.selector(.init(app: fixture, window: "AXPOC Native", role: role, name: name))
         }
         // The popup goes last: since Cua 0.74 (trycua/cua#9263) a popup in a background app is chosen without opening its
-        // menu, and where that does not take (on 0.77.0, after the checkbox press and the typed name) the engine refuses
-        // rather than raise the window over the user's, which ends the run while the user uses the Mac (design 8.7, 8.5.6).
+        // menu, and where that does not take the engine refuses rather than raise the window over the user's, which ends
+        // the run while the user uses the Mac (design 8.7, 8.5.6). Up to 0.83 a press in the same app could cause that
+        // refusal (trycua/cua#9823); this order chose the popup on 0.77.0 and 0.84.0 alike (VM 2026-12-22).
         let acting = await executor.run(request([
             .init(op: .set, target: native(.checkbox, "Agree"), checked: true),
             .init(op: .set, target: native(.textbox, "Name"), value: "홍길동"),

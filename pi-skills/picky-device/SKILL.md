@@ -121,8 +121,6 @@ Unknown fields are rejected. Add an `expect` or `read` after an input when the o
 
 `set` on a text field finishes the edit the way pressing tab does, so the keyboard focus can move on to the next control. To press `enter` in a field after filling it (a search box, a field that submits), fill it with `type` and then send `key` `enter`: `type` leaves the focus in the field, and it replaces the old text of a field that did not have the focus.
 
-While the user is at the Mac, `set` the pop-ups of an app before you click anything in it. A pop-up in a background app can be chosen from behind until the first click in that app; after it, every pop-up choice there ends `needs_takeover`. This is a known engine issue (trycua/cua#9823), and this order works until the engine fixes it.
-
 ## What stops a run
 
 Picky does not ask the user before it operates an app, for any caller, and a phone request is the same. Two things still refuse a run: "Operate apps" turned off in Picky's settings (`turned_off`), and an app on the block list or the fixed list of terminals, password managers, System Settings, and Picky itself (`blocked_target`). Do not look for another way around either; tell the user.

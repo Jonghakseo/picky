@@ -97,7 +97,7 @@ npm ships its own bundled dependencies under `agentd-runtime/lib/node_modules/np
 
 | Component | Version | License | Full text |
 | --- | --- | --- | --- |
-| [Cua Driver](https://github.com/trycua/cua) (`Contents/Helpers/cua-driver`, the darwin-arm64 CLI binary from release `cua-driver-rs-v0.77.0`; device control engine, see `docs/device-control-design.md`) | 0.77.0 (pinned by `scripts/fetch-cua-driver.sh`) | MIT, copyright (c) 2025 Cua AI, Inc. The binary also embeds MIT-licensed code from trope-cua, Interface-Agent, yabai, QuickJS-ng, rquickjs and others, the Inter typeface (SIL Open Font License 1.1), and statically links the unmodified MPL-2.0 crates `uniffi`, `uniffi_core` and `uniffi_pipeline` 0.31.0 (source on crates.io), all listed in its own notices. | `licenses/cua-driver-LICENSE.txt`, `licenses/cua-driver-THIRD_PARTY_NOTICES.md` |
+| [Cua Driver](https://github.com/trycua/cua) (`Contents/Helpers/cua-driver`, the darwin-arm64 CLI binary from release `cua-driver-rs-v0.84.0`; device control engine, see `docs/device-control-design.md`) | 0.84.0 (pinned by `scripts/fetch-cua-driver.sh`) | MIT, copyright (c) 2025 Cua AI, Inc. The binary also embeds MIT-licensed code from trope-cua, Interface-Agent, yabai, QuickJS-ng, rquickjs and others, the Inter typeface (SIL Open Font License 1.1), and statically links the unmodified MPL-2.0 crates `uniffi`, `uniffi_core` and `uniffi_pipeline` 0.31.0 (source on crates.io), all listed in its own notices. | `licenses/cua-driver-LICENSE.txt`, `licenses/cua-driver-THIRD_PARTY_NOTICES.md` |
 
 ## 4. Pi runtime and Picky-owned ports
 

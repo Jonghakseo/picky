@@ -284,8 +284,9 @@ export class PiOAuthService implements PiOAuthHandling, CredentialWriteSettler {
     const replaced = this.runtimePromise;
     if (replaced) {
       // A replaced runtime still refreshing an old token in the background could rotate it after the account changed.
+      // A failed disposal still hands the runtime on, so exit waits for a token write it may have left running.
       const retired = replaced.then(async (runtime) => {
-        await runtime.dispose();
+        await runtime.dispose().catch(() => {});
         return runtime;
       });
       this.retiringRuntimes.add(retired);

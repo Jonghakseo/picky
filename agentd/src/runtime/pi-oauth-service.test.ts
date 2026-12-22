@@ -299,6 +299,33 @@ describe("PiOAuthService", () => {
     expect(runtimes.map((runtime) => runtime.dispose.mock.calls.length)).toEqual([1, 0]);
     expect(runtimes[1]!.settleCredentialWrites).toHaveBeenCalled();
   });
+  it("still waits at exit for the token write of a replaced runtime whose disposal failed", async () => {
+    let finishWrite!: () => void;
+    const write = new Promise<void>((resolve) => { finishWrite = resolve; });
+    const replaced = Object.assign(fakeRuntime(async () => oauthCredential()), {
+      settleCredentialWrites: vi.fn(() => write),
+      dispose: vi.fn(async () => { throw new Error("refresh failed while disposing"); }),
+    });
+    const runtimes = [replaced, fakeRuntime(async () => oauthCredential())];
+    let created = 0;
+    const service = new PiOAuthService({
+      createRuntime: async () => runtimes[created++]!,
+      accounts: {
+        store: { list: async () => [], add: async () => ({ accountId: "a", outcome: "added" }), activate: async () => {}, remove: async () => {}, rename: async () => {} },
+      },
+    });
+    await service.renameAccount("anthropic", "acct-1", "Work");
+    await service.renameAccount("anthropic", "acct-1", "Personal");
+
+    let settled = false;
+    const settling = service.settleCredentialWrites().then(() => { settled = true; });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(replaced.dispose).toHaveBeenCalledTimes(1);
+    expect(settled).toBe(false);
+    finishWrite();
+    await settling;
+    expect(replaced.settleCredentialWrites).toHaveBeenCalled();
+  });
 });
 
 describe("PiOAuthService with stored accounts", () => {

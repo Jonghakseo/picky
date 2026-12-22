@@ -74,7 +74,7 @@ export const PRESET_CATALOG: Readonly<Record<string, ProviderPresetEntry>> = {
   anthropic: {
     presets: {
       fast: select("anthropic", "claude-haiku-5-5", "low"),
-      balanced: select("anthropic", "claude-sonnet-5-5", "medium"),
+      balanced: select("anthropic", "claude-sonnet-5-6", "medium"),
       powerful: select("anthropic", "claude-opus-5-6", "high"),
     },
   },

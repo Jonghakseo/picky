@@ -5,6 +5,7 @@ describe("Task routing defaults", () => {
   it("uses the catalog tiers for a known provider instead of reusing the main model everywhere", () => {
     const config = buildTaskConfig({ provider: "anthropic", id: "claude-opus-5-6" });
     expect(config.presets.fast).toEqual({ provider: "anthropic", model: "claude-haiku-5-5", thinking: "low" });
+    expect(config.presets.balanced).toEqual({ provider: "anthropic", model: "claude-sonnet-5-6", thinking: "medium" });
     expect(config.presets.powerful).toEqual({ provider: "anthropic", model: "claude-opus-5-6", thinking: "high" });
   });
 

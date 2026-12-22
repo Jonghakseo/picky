@@ -16,7 +16,7 @@ let root: string;
 const saved = { ...process.env };
 const claude: TierModels = {
   fast: { provider: "anthropic", model: "claude-haiku-5-5", thinking: "low" },
-  balanced: { provider: "anthropic", model: "claude-sonnet-5-5", thinking: "medium" },
+  balanced: { provider: "anthropic", model: "claude-sonnet-5-6", thinking: "medium" },
   powerful: { provider: "anthropic", model: "claude-opus-5-6", thinking: "high" },
 };
 
@@ -51,7 +51,7 @@ it("gives a Pickle the five shipped roles, each on its tier's model", async () =
 
   const roles = provided();
   expect(Object.keys(roles).sort()).toEqual(["challenger", "reviewer", "searcher", "verifier", "worker"]);
-  expect([roles.worker?.model, roles.worker?.thinking]).toEqual(["anthropic/claude-sonnet-5-5", "medium"]);
+  expect([roles.worker?.model, roles.worker?.thinking]).toEqual(["anthropic/claude-sonnet-5-6", "medium"]);
   expect([roles.reviewer?.model, roles.reviewer?.thinking]).toEqual(["anthropic/claude-opus-5-6", "high"]);
   expect([roles.searcher?.model, roles.searcher?.thinking]).toEqual(["anthropic/claude-haiku-5-5", "low"]);
   // The shipped tool limits stay: a reviewer has no edit tool, a worker does.
@@ -72,7 +72,7 @@ it("applies the user's edits, deletions, and own roles to the next run", async (
   expect(Object.keys(now).sort()).toEqual(["doc-writer", "reviewer", "searcher", "verifier", "worker"]);
   expect(now.reviewer?.model).toBe("anthropic/claude-haiku-5-5");
   expect(now.reviewer?.systemPrompt).toContain("Review only what changed.");
-  expect(now["doc-writer"]).toMatchObject({ description: "Writes release notes", model: "anthropic/claude-sonnet-5-5" });
+  expect(now["doc-writer"]).toMatchObject({ description: "Writes release notes", model: "anthropic/claude-sonnet-5-6" });
   // A role the user wrote has every tool.
   expect(now["doc-writer"]?.toolsConfigured).toBe(false);
 
@@ -112,7 +112,7 @@ it("follows a change of the tier models, and keeps the last known ones across a 
 
   models = claude;
   await roles.refreshTierModels();
-  expect(provided().worker?.model).toBe("anthropic/claude-sonnet-5-5");
+  expect(provided().worker?.model).toBe("anthropic/claude-sonnet-5-6");
 
   models = { ...claude, balanced: { provider: "openai-codex", model: "gpt-6.1-sol", thinking: "high" } };
   await roles.refreshTierModels();

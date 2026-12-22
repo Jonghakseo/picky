@@ -40,7 +40,6 @@ scopedModelsFromServices
 import {
 isCompacting as piIsCompacting,
 readModelMetadata as piReadModelMetadata,
-reloadModelRuntimeCredentials as piReloadModelRuntimeCredentials,
 tryCompact as piTryCompact,
 tryCycleModel as piTryCycleModel,
 tryCycleThinkingLevel as piTryCycleThinkingLevel,
@@ -328,7 +327,8 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   async reloadAuthentication(): Promise<void> {
     this.assertNotDisposed();
     logAgentd("pi authentication reload", { sessionId: this.id });
-    await piReloadModelRuntimeCredentials(this.runtime.session.modelRuntime, this.id);
+    // Pi's store re-reads a changed auth.json, so this sees a sign-in made elsewhere (held by pi-contract.test.ts).
+    await this.runtime.session.modelRuntime.refresh({ allowNetwork: false });
     await selectModelAfterSignIn({ sessionId: this.id, currentModel: () => this.runtime.session.model, configuredPattern: this.configuredModelPattern(), thinkingLevel: this.configuredThinkingLevel, setModel: async (pattern) => { await this.setModel(pattern); }, setThinkingLevel: (level) => this.setThinkingLevel(level) });
   }
 

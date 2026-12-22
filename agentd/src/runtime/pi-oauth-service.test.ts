@@ -310,22 +310,27 @@ describe("PiOAuthService with stored accounts", () => {
     /** The account the browser is signed in to: what the next sign-in returns. */
     const browser = { account: "a" };
     const changed = vi.fn();
+    const loginRuntimes: Array<ReturnType<typeof fakeRuntime>> = [];
     const service = new PiOAuthService({
       createRuntime: () => ModelRuntime.create({ authPath, modelsPath: null, allowModelNetwork: false }),
       accounts: {
         store,
-        createLoginRuntime: async () => fakeRuntime(async () => ({ ...oauthCredential(), access: `token-${browser.account}-${Date.now()}-${Math.random()}` })),
+        createLoginRuntime: async () => {
+          const runtime = fakeRuntime(async () => ({ ...oauthCredential(), access: `token-${browser.account}-${Date.now()}-${Math.random()}`, expires: Date.now() + 3_600_000 }));
+          loginRuntimes.push(runtime);
+          return runtime;
+        },
         identify: async () => browser.account === "unknown" ? undefined : { identity: browser.account, label: `${browser.account}@example.com` },
         onChanged: changed,
       },
     });
     const signIn = (requestId: string, accountId?: string) => service.login({ requestId, providerId: "anthropic", accountId, owner: {}, onPrompt: () => {}, onNotify: () => {} });
     const stored = async () => JSON.parse(await readFile(authPath, "utf8")) as Record<string, { access: string }>;
-    return { dir, service, browser, changed, signIn, stored };
+    return { dir, authPath, service, browser, changed, signIn, stored, loginRuntimes };
   }
 
   it("adds a second account beside the one in use instead of replacing it", async () => {
-    const { dir, browser, changed, signIn, stored } = await accountsHarness();
+    const { dir, browser, changed, signIn, stored, loginRuntimes } = await accountsHarness();
     try {
       await expect(signIn("first")).resolves.toMatchObject({ configured: true, signIn: { accountId: "acct-1", outcome: "added" } });
       const inUse = (await stored()).anthropic!.access;
@@ -340,6 +345,8 @@ describe("PiOAuthService with stored accounts", () => {
       ]);
       expect((await stored()).anthropic!.access).toBe(inUse);
       expect(changed).toHaveBeenCalledTimes(2);
+      // Each sign-in ran on a runtime of its own, retired when it ended.
+      expect(loginRuntimes.map((runtime) => (runtime.dispose as ReturnType<typeof vi.fn>).mock.calls.length)).toEqual([1, 1]);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -393,6 +400,32 @@ describe("PiOAuthService with stored accounts", () => {
       expect(status).toMatchObject({ configured: true, source: "stored" });
       expect(status.accounts?.map((account) => [account.id, account.active])).toEqual([["acct-1", false], ["acct-2", true]]);
       expect((await stored()).anthropic!.access).toBe(waiting);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("lets a session started after a switch use the new account while a status check overlaps the switch", async () => {
+    const { dir, authPath, service, browser, signIn, stored } = await accountsHarness();
+    try {
+      await signIn("first");
+      browser.account = "b";
+      await signIn("second");
+      const waiting = (await stored())["anthropic#acct-2"]!.access;
+
+      // The switch retires the status runtime that the overlapping check is still using.
+      const [during, switched] = await Promise.all([service.status("anthropic"), service.switchAccount("anthropic", "acct-2")]);
+      expect(during).toMatchObject({ configured: true });
+      expect(switched.accounts?.find((account) => account.active)?.id).toBe("acct-2");
+
+      // /new gives the session a new model runtime over the same credential file.
+      const session = await ModelRuntime.create({ authPath, modelsPath: null, allowModelNetwork: false });
+      try {
+        expect((await session.getAuth("anthropic"))?.auth.apiKey).toBe(waiting);
+      } finally {
+        await session.dispose();
+      }
+      await expect(service.status("anthropic")).resolves.toMatchObject({ configured: true, accounts: [{ id: "acct-1", active: false }, { id: "acct-2", active: true }] });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

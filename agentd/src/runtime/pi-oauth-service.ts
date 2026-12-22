@@ -172,9 +172,12 @@ export class PiOAuthService implements PiOAuthHandling, CredentialWriteSettler {
     this.logins.set(request.requestId, pending);
     this.providerRequests.set(request.providerId, request.requestId);
 
+    // A sign-in to a stored account gets a runtime of its own, retired once the sign-in ends.
+    let loginRuntime: PiOAuthRuntime | undefined;
     try {
       const accounts = this.accounts && isAccountProviderId(request.providerId) ? this.accounts : undefined;
-      const runtime = accounts ? await (accounts.createLoginRuntime ?? createInMemoryLoginRuntime)() : await this.runtime();
+      if (accounts) loginRuntime = await (accounts.createLoginRuntime ?? createInMemoryLoginRuntime)();
+      const runtime = loginRuntime ?? await this.runtime();
       if (pending.controller.signal.aborted) throw new Error("Pi OAuth login cancelled");
       this.requireOAuthProvider(runtime, request.providerId);
       const credential = await runtime.login(request.providerId, "oauth", {
@@ -190,6 +193,7 @@ export class PiOAuthService implements PiOAuthHandling, CredentialWriteSettler {
       return { ...await this.status(request.providerId), signIn };
     } finally {
       this.finishLogin(request.requestId, pending, new Error("Pi OAuth login finished"));
+      void loginRuntime?.dispose().catch(() => {});
     }
   }
 

@@ -37,7 +37,7 @@ import { ArrowDown, QuestionCircle } from "./icons";
 import { setLocale, t } from "./i18n";
 import type { QueueEdit } from "./MessageList";
 import { MessageList } from "./MessageList";
-import { loadMarkdownRenderer, markdownRendererState } from "./markdown/Markdown";
+import { loadMarkdownRenderer, MarkdownFormContext, markdownRendererState } from "./markdown/Markdown";
 import type { NotifyTarget } from "./RoomMenu";
 import { ContextUsageSheet, MainRoomMenu, RenameSheet, RewindSheet, RoomMenu } from "./lazy-sheets";
 import { RewindUndoRow } from "./RewindUndoRow";
@@ -665,6 +665,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
         {vm.loading ? (
           <div class="room-state">{t("remote.room.loading")}</div>
         ) : (
+          <MarkdownFormContext.Provider value={vm.markdown === "mac" ? "macMessage" : "message"}>
           <MessageList
             readAnchorId={readAnchorId}
             pendingSends={shownPending}
@@ -683,6 +684,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
             streaming={vm.streaming}
             onOpenToolHistory={vm.toolHistory && !isMain ? openToolHistory : undefined}
           />
+          </MarkdownFormContext.Provider>
         )}
       </div>
       <div class="room-foot">

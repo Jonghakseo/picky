@@ -3,13 +3,13 @@
  * easier to follow than inside a bubble. The HUD opens its report window from the bubble's
  * hover icon (`openAsReport`); the phone opens this sheet from the same action.
  */
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
 import { canShareText, shareOut } from "../share-out";
 import { useDialog } from "../use-dialog";
 import { t } from "./i18n";
-import { Markdown } from "./markdown/Markdown";
+import { Markdown, MarkdownFormContext } from "./markdown/Markdown";
 
 export interface ReportDocument {
   title: string;
@@ -25,6 +25,7 @@ export interface ReportSheetProps {
 
 export function ReportSheet({ report, onDismiss, onOpenExternal, onOpenFile }: ReportSheetProps): JSX.Element {
   const dialog = useDialog<HTMLDivElement>({ onDismiss });
+  const form = useContext(MarkdownFormContext) === "macMessage" ? "macDocument" : "message";
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -80,7 +81,7 @@ export function ReportSheet({ report, onDismiss, onOpenExternal, onOpenFile }: R
           {report.markdown.length === 0 ? (
             <p class="report-empty">{t("hud.report.empty")}</p>
           ) : (
-            <Markdown class="md md--report" text={report.markdown} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
+            <Markdown class="md md--report" form={form} text={report.markdown} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />
           )}
         </div>
       </div>

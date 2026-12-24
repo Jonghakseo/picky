@@ -3602,6 +3602,74 @@ textarea.composer-editor::placeholder {
   color: var(--ds-color-text-primary);
 }
 
+/* ---------- markdown read as the Mac app reads it (markdown/MacTable.tsx) ----------
+ * PickyBubbleMarkdownTableView.swift: 28 rows, 8 x 6 cells, half-point rules; cards of 9 padding, 6 apart, 7 radius, labels up to 40%. */
+.md--mac :is(p, h1, h2, h3) {
+  white-space: pre-wrap;
+}
+
+.md-table {
+  margin-top: 8px; /* embedded */
+}
+
+.md-table .md-table-scroll {
+  margin-top: 0;
+  scrollbar-width: thin;
+}
+
+.md-table table {
+  min-width: 0;
+  background: color-mix(in srgb, var(--ds-color-surface2) 38%, transparent);
+  font: var(--hud-type-body);
+  line-height: var(--bubble-line-height, normal);
+}
+
+.md-table :is(th, td) {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 6px 8px;
+  border: 0.5px solid color-mix(in srgb, var(--ds-color-border-subtle) 72%, transparent);
+  vertical-align: top;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+
+.md-table th {
+  background: color-mix(in srgb, var(--ds-color-surface3) 72%, transparent);
+  font: var(--hud-type-body-semibold);
+  line-height: inherit;
+}
+
+.md-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.md-card {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 9px;
+  border-radius: 7px;
+  background: var(--ds-color-surface2);
+  box-shadow: inset 0 0 0 0.8px var(--ds-color-border-subtle);
+  word-break: keep-all;
+}
+
+.md-card-title {
+  grid-column: 1 / -1;
+  font-weight: 600;
+  color: var(--ds-color-text-primary);
+}
+
+.md-card-label {
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-tertiary);
+}
+
 /* A path in the text opens the read-only preview; it reads like a link. */
 .md-file-link {
   font: inherit;

@@ -11,7 +11,21 @@
  * again the next time a room or a document is drawn, at most once every `MARKDOWN_RETRY_MS`.
  */
 import { signal } from "@preact/signals";
-import type { JSX } from "preact";
+import { createContext, type JSX } from "preact";
+import { useContext } from "preact/hooks";
+
+/**
+ * How a text is read.
+ *
+ * - `document`: CommonMark, for files and other hard-wrapped texts. The default.
+ * - `message`: CommonMark, and a line break inside a paragraph shows, as whoever wrote the message typed it.
+ * - `macMessage`, `macDocument`: the blocks the Mac app reads (mac-blocks.ts). In a message a quote stays source text and a wide table
+ *   turns into cards (PickyBubbleMarkdownContentView); a document has neither (PickyReadingDocument).
+ */
+export type MarkdownForm = "document" | "message" | "macMessage" | "macDocument";
+
+/** The form of the texts below that do not name one. */
+export const MarkdownFormContext = createContext<MarkdownForm>("document");
 
 export interface MarkdownProps {
   text: string;
@@ -21,6 +35,7 @@ export interface MarkdownProps {
   onOpenFile?: (path: string) => void;
   /** Extra class on the wrapper, for example `md md--report`. */
   class?: string;
+  form?: MarkdownForm;
 }
 
 type Renderer = typeof import("./markdown-render");
@@ -76,8 +91,16 @@ export function loadMarkdownRenderer(): Promise<boolean> {
   return pending;
 }
 
-/** Reads the renderer signal, so every document draws again, rendered, when the chunk arrives. */
 export function Markdown(props: MarkdownProps): JSX.Element {
+  return props.form ? drawn(props) : <Inherited {...props} />;
+}
+
+function Inherited(props: MarkdownProps): JSX.Element {
+  return drawn({ ...props, form: useContext(MarkdownFormContext) });
+}
+
+/** Reads the renderer signal, so every document draws again, rendered, when the chunk arrives. */
+function drawn(props: MarkdownProps): JSX.Element {
   const loaded = renderer.value;
   if (loaded) return loaded.renderMarkdown(props);
   void loadMarkdownRenderer();

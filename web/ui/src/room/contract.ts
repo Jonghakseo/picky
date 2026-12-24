@@ -51,6 +51,11 @@ export interface RoomViewModel {
    * "preparing" instead of "thinking". Missing where they are not known; the gateway does not relay them to the phone.
    */
   streaming?: { writing: boolean; preparingTool: boolean };
+  /**
+   * "mac" reads messages and reports as the Mac app does (markdown/Markdown.tsx `macMessage`): numbered lists stay text, a quote stays
+   * the text that was written, and a wide table turns into cards. Missing is the phone's reading: CommonMark, drawn in full.
+   */
+  markdown?: "mac";
   /** True while the first snapshot (or main state) for this room has not arrived. */
   loading: boolean;
   /** False when Picky.app is not connected to the gateway: commands will fail with `macOffline`. */

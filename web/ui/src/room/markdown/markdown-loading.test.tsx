@@ -31,13 +31,13 @@ describe("markdown renderer loaded on first use", () => {
 
   it("shows a document as its whole plain text until the renderer arrives, then renders it", async () => {
     const { Markdown, loadMarkdownRenderer, markdownRendererState } = await import("./Markdown");
-    const before = flatten(Markdown({ text: DOCUMENT }));
+    const before = flatten(Markdown({ form: "document", text: DOCUMENT }));
     expect(before.types).toEqual(["div", "p"]);
     expect(before.text.join("")).toBe(DOCUMENT);
 
     expect(await loadMarkdownRenderer()).toBe(true);
     expect(markdownRendererState.value).toBe("ready");
-    const after = flatten(Markdown({ text: DOCUMENT }));
+    const after = flatten(Markdown({ form: "document", text: DOCUMENT }));
     expect(after.types).toContain("h1");
     expect(after.types).toContain("ul");
     expect(after.types).not.toContain("b");
@@ -52,14 +52,14 @@ describe("markdown renderer loaded on first use", () => {
 
     expect(await loadMarkdownRenderer()).toBe(false);
     expect(markdownRendererState.value).toBe("plain");
-    expect(flatten(Markdown({ text: DOCUMENT })).text.join("")).toBe(DOCUMENT);
+    expect(flatten(Markdown({ form: "document", text: DOCUMENT })).text.join("")).toBe(DOCUMENT);
 
     vi.doUnmock("./markdown-render");
     expect(await loadMarkdownRenderer()).toBe(false);
     vi.advanceTimersByTime(MARKDOWN_RETRY_MS);
     expect(await loadMarkdownRenderer()).toBe(true);
     expect(markdownRendererState.value).toBe("ready");
-    expect(flatten(Markdown({ text: DOCUMENT })).types).toContain("h1");
+    expect(flatten(Markdown({ form: "document", text: DOCUMENT })).types).toContain("h1");
   });
 
   it("lets a room open with the plain text when the renderer is slow", async () => {

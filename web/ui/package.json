@@ -13,6 +13,7 @@
     "check:review-speed": "node tools/review-harness/speed.mjs",
     "compare:review": "node tools/review-harness/compare.mjs",
     "hub": "node tools/hub-harness/serve.mjs",
+    "check:room": "node tools/room-harness/check.mjs",
     "check:hub": "node tools/hub-harness/check.mjs",
     "compare:hub": "node tools/hub-harness/compare.mjs",
     "overlay": "node tools/overlay-harness/serve.mjs",

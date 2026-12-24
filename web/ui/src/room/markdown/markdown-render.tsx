@@ -10,23 +10,28 @@
  * (`Picky/HUD/PickyMarkdownBlockSpacing.swift`, `PickyBubbleMarkdownContentView.swift`,
  * `Picky/HUD/Artifacts/PickyReportViewer.swift`); the values live in room.css.
  */
-import { lexer } from "marked";
 import type { Tokens, TokensList, Token } from "marked";
 import type { ComponentChildren, CSSProperties, JSX } from "preact";
 
 import { classifyLink } from "../policy/links";
 import { CodeBlock } from "./CodeBlock";
-import type { MarkdownProps } from "./Markdown";
+import { isBareLink, isLineBreak, lexDocument, lexLine, shownText, withoutJoiners, withoutOuterBreaks } from "./inline";
+import { macBlocks, quotedSource, type MacBlock } from "./mac-blocks";
+import { MacTable } from "./MacTable";
+import type { MarkdownForm, MarkdownProps } from "./Markdown";
 import { MermaidBlock } from "./MermaidBlock";
 
 /** The document as elements. A plain function: `Markdown` calls it inside its own render. */
-export function renderMarkdown({ text, onOpenExternal, onOpenFile, class: className }: MarkdownProps): JSX.Element {
+export function renderMarkdown({ text, onOpenExternal, onOpenFile, class: className, form = "document" }: MarkdownProps): JSX.Element {
+  if (form === "macMessage" || form === "macDocument") {
+    return <div class={`${className ?? "md"} md--mac`}>{renderMacBlocks(macBlocks(text), form, { onOpenExternal, onOpenFile, breaks: true })}</div>;
+  }
   const tokens = lexed(text);
   if (!tokens) {
     // A malformed document still has to show its text rather than disappear.
     return <div class={className ?? "md"}><p>{text}</p></div>;
   }
-  const context: RenderContext = { onOpenExternal, onOpenFile };
+  const context: RenderContext = { onOpenExternal, onOpenFile, breaks: form === "message" };
   return <div class={className ?? "md"}>{renderBlocks(tokens, context)}</div>;
 }
 
@@ -59,7 +64,7 @@ function lexed(text: string): TokensList | Token[] | null {
 
 function lexOrNull(text: string): TokensList | Token[] | null {
   try {
-    return lexer(text);
+    return lexDocument(text);
   } catch {
     return null;
   }
@@ -68,6 +73,39 @@ function lexOrNull(text: string): TokensList | Token[] | null {
 interface RenderContext {
   onOpenExternal?: (url: string) => void;
   onOpenFile?: (path: string) => void;
+  /** A line break inside a paragraph shows as one, instead of as the space CommonMark makes of it. */
+  breaks: boolean;
+}
+
+/** The Mac's blocks: neighboring bullets are one list, and a bubble shows a quote as the text the agent wrote. */
+function renderMacBlocks(blocks: MacBlock[], form: MarkdownForm, context: RenderContext): ComponentChildren[] {
+  const inline = (text: string): ComponentChildren[] => renderInline(lexLine(text), context);
+  const elements: ComponentChildren[] = [];
+  let bullets: JSX.Element[] | undefined;
+  blocks.forEach((block, key) => {
+    if (block.kind === "bullet") {
+      if (!bullets) elements.push(<ul key={key}>{(bullets = [])}</ul>);
+      bullets!.push(<li key={key}><p>{inline(block.text)}</p></li>);
+      return;
+    }
+    bullets = undefined;
+    elements.push(renderMacBlock(block, form, inline, key));
+  });
+  return elements;
+}
+
+function renderMacBlock(block: Exclude<MacBlock, { kind: "bullet" }>, form: MarkdownForm, inline: (text: string) => ComponentChildren[], key: number): JSX.Element {
+  switch (block.kind) {
+    case "heading": {
+      const Heading = block.level === 1 ? "h1" : block.level === 2 ? "h2" : "h3";
+      return <Heading key={key}>{inline(block.text)}</Heading>;
+    }
+    case "code": return <CodeBlock key={key} text={block.text} />;
+    case "mermaid": return <MermaidBlock key={key} source={block.text} />;
+    case "table": return <MacTable key={key} {...block} inline={inline} turnsIntoCards={form === "macMessage"} />;
+    case "quote": return form === "macMessage" ? <p key={key}>{inline(quotedSource(block.text))}</p> : <blockquote key={key}><p>{inline(block.text)}</p></blockquote>;
+    default: return <p key={key}>{inline(block.text)}</p>;
+  }
 }
 
 function renderBlocks(tokens: Token[], context: RenderContext): ComponentChildren[] {
@@ -92,7 +130,7 @@ function renderBlock(token: Token, context: RenderContext, key: number): Compone
     }
     case "text": {
       const text = token as Tokens.Text;
-      return <p key={key}>{text.tokens ? renderInline(text.tokens, context) : text.text}</p>;
+      return <p key={key}>{text.tokens ? renderInline(text.tokens, context) : renderText(text.text, context)}</p>;
     }
     case "code": {
       const code = token as Tokens.Code;
@@ -101,7 +139,7 @@ function renderBlock(token: Token, context: RenderContext, key: number): Compone
     }
     case "blockquote": {
       const quote = token as Tokens.Blockquote;
-      return <blockquote key={key}>{renderBlocks(quote.tokens ?? [], context)}</blockquote>;
+      return <blockquote key={key}>{renderBlocks(quote.tokens ?? [], { ...context, breaks: true })}</blockquote>;
     }
     case "list": {
       const list = token as Tokens.List;
@@ -185,15 +223,23 @@ function alignStyle(align: "center" | "left" | "right" | null | undefined): CSSP
   return align ? { textAlign: align } : undefined;
 }
 
+/** Running text, with its line breaks where the document keeps them. */
+function renderText(text: string, context: RenderContext): ComponentChildren {
+  const shown = shownText(text);
+  if (!context.breaks || !shown.includes("\n")) return shown;
+  return shown.split("\n").flatMap((line, index) => (index === 0 ? [line] : [<br key={index} />, line]));
+}
+
 function renderInline(tokens: Token[], context: RenderContext): ComponentChildren[] {
-  return tokens.map((token, index) => renderInlineToken(token, context, index));
+  return withoutOuterBreaks(tokens).map((token, index) => renderInlineToken(token, context, index));
 }
 
 function renderInlineToken(token: Token, context: RenderContext, key: number): ComponentChildren {
+  if (isLineBreak(token)) return <br key={key} />;
   switch (token.type) {
     case "text": {
       const text = token as Tokens.Text;
-      return text.tokens ? renderInline(text.tokens, context) : text.text;
+      return text.tokens ? renderInline(text.tokens, context) : renderText(text.text, context);
     }
     case "escape":
       return (token as Tokens.Escape).text;
@@ -211,8 +257,6 @@ function renderInlineToken(token: Token, context: RenderContext, key: number): C
     }
     case "codespan":
       return <code key={key}>{(token as Tokens.Codespan).text}</code>;
-    case "br":
-      return <br key={key} />;
     case "link":
       return renderLink(token as Tokens.Link, context, key);
     case "image": {
@@ -222,15 +266,15 @@ function renderInlineToken(token: Token, context: RenderContext, key: number): C
       return <span key={key} class="md-image">{image.text || image.href}</span>;
     }
     case "html":
-      return (token as Tokens.HTML).text;
+      return withoutJoiners((token as Tokens.HTML).text);
     default:
-      return (token as { raw?: string }).raw ?? "";
+      return withoutJoiners((token as { raw?: string }).raw ?? "");
   }
 }
 
 function renderLink(link: Tokens.Link, context: RenderContext, key: number): ComponentChildren {
-  const label = link.tokens && link.tokens.length > 0 ? renderInline(link.tokens, context) : link.text || link.href;
-  const target = classifyLink(link.href);
+  const label = isBareLink(link) ? withoutJoiners(link.text) : link.tokens && link.tokens.length > 0 ? renderInline(link.tokens, context) : link.text || link.href;
+  const target = classifyLink(withoutJoiners(link.href));
   if (target.kind === "external") {
     return (
       <a

@@ -1,0 +1,2 @@
+/* The room fills the page: its width is the window's. */
+html, body, #root, .room-view { height: 100%; margin: 0; }

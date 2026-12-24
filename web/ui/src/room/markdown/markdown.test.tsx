@@ -3,7 +3,9 @@ import type { ComponentChildren, VNode } from "preact";
 
 import { writeClipboard } from "../copy";
 import { CodeBlock, CodeBlockView } from "./CodeBlock";
+import type { MarkdownForm } from "./Markdown";
 import { isMermaidFence, renderMarkdown } from "./markdown-render";
+import { firstColumnIsIndex, MacTable, usesCards } from "./MacTable";
 import { MermaidBlock, MermaidFallback } from "./MermaidBlock";
 import { MermaidDiagram } from "./mermaid-diagram";
 import { layoutMermaid } from "./mermaid-layout";
@@ -49,6 +51,66 @@ describe("markdown rendering", () => {
     expect(result.types).toContain("h1");
     expect(result.types).toContain("ul");
     expect(result.types).toContain(CodeBlock);
+  });
+});
+
+describe("line breaks", () => {
+  const shown = (text: string, form: MarkdownForm) => {
+    const out = { types: [] as unknown[], text: [] as string[] };
+    walk(renderMarkdown({ text, form }), out);
+    return { breaks: out.types.filter((type) => type === "br").length, paragraphs: out.types.filter((type) => type === "p").length, text: out.text.join("") };
+  };
+
+  // parity: P07-212
+  it("come from <br>, and a line of it alone separates paragraphs", () => {
+    expect(shown("first<br>second `<br>`", "document")).toEqual({ breaks: 1, paragraphs: 1, text: "firstsecond <br>" });
+    expect(shown("one\n<br>\ntwo", "document")).toEqual({ breaks: 0, paragraphs: 2, text: "onetwo" });
+    expect(shown("```\n<br>\n```", "document").breaks).toBe(0);
+  });
+
+  // parity: P07-216
+  it("stay in a quote everywhere, and in a message's paragraphs, but not in a file's wrapped lines", () => {
+    expect(shown("> one\n> two", "document").breaks).toBe(1);
+    expect(shown("one\ntwo", "message").breaks).toBe(1);
+    expect(shown("one\ntwo", "document")).toEqual({ breaks: 0, paragraphs: 1, text: "one\ntwo" });
+  });
+});
+
+describe("the Mac's reading", () => {
+  const types = (text: string, form: MarkdownForm) => {
+    const out = { types: [] as unknown[], text: [] as string[] };
+    walk(renderMarkdown({ text, form }), out);
+    return out;
+  };
+
+  // parity: P01-061, P07-210
+  it("shows a quote in a message as its source, and in a document as a quote", () => {
+    expect(types("> a **b**\n> c", "macMessage").text.join("")).toBe("> a b> c");
+    expect(types("> a", "macMessage").types).not.toContain("blockquote");
+    expect(types("> a", "macDocument").types).toContain("blockquote");
+  });
+
+  // parity: P07-210
+  it("puts neighboring bullets in one list and leaves numbers as text", () => {
+    const { types: found, text } = types("- a\n- b\n1. c\n- d", "macMessage");
+    expect(found.filter((type) => type === "ul").length).toBe(2);
+    expect(found).not.toContain("ol");
+    expect(text).toEqual(["a", "b", "1. c", "d"]);
+  });
+
+  it("draws tables with the Mac's table, and only a message's turn into cards", () => {
+    const table = (form: MarkdownForm) => findElement(renderMarkdown({ text: "| a | b |\n|---|---|\n| 1 | 2 |", form }), (vnode) => vnode.type === MacTable);
+    expect([table("macMessage"), table("macDocument"), table("message")].map((found) => (found?.props as { turnsIntoCards?: boolean } | undefined)?.turnsIntoCards)).toEqual([true, false, undefined]);
+  });
+
+  // parity: P01-087
+  it("turns four columns into cards below 440 points or when a word would not fit", () => {
+    expect([usesCards(4, 100, 439, 1), usesCards(4, 100, 440, 1), usesCards(4, 100, 440, 1.2), usesCards(4, 600, 500, 1), usesCards(3, 900, 100, 1)]).toEqual([true, false, true, true, false]);
+  });
+
+  // parity: P01-089
+  it("takes a first column of one to three characters for a row number", () => {
+    expect([firstColumnIsIndex([["1"], ["A2"]]), firstColumnIsIndex([["1"], [""]]), firstColumnIsIndex([["Name"]]), firstColumnIsIndex([])]).toEqual([true, false, false, false]);
   });
 });
 

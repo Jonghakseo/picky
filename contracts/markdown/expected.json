@@ -1,0 +1,2795 @@
+{
+  "documents" : [
+    [
+      {
+        "kind" : "heading",
+        "level" : 1,
+        "text" : "Report"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "Intro **done**"
+      },
+      {
+        "kind" : "bullet",
+        "text" : "`bash`: 2"
+      },
+      {
+        "kind" : "code",
+        "text" : "line 1\nline 2"
+      }
+    ],
+    [
+      {
+        "alignments" : [
+          "left",
+          "left"
+        ],
+        "headers" : [
+          "Step",
+          "Note"
+        ],
+        "kind" : "table",
+        "rows" : [
+          [
+            "1",
+            "first<br>second"
+          ]
+        ]
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "After `<br>` stays"
+      },
+      {
+        "kind" : "code",
+        "text" : "<br>"
+      }
+    ],
+    [
+      {
+        "kind" : "code",
+        "text" : "before\n```\nafter"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "Intro"
+      },
+      {
+        "kind" : "quote",
+        "text" : "First line\n\nSecond paragraph"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "After"
+      }
+    ],
+    [
+      {
+        "kind" : "quote",
+        "text" : "one\ntwo"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "lazy line"
+      },
+      {
+        "kind" : "quote",
+        "text" : "three"
+      }
+    ],
+    [
+      {
+        "kind" : "quote",
+        "text" : "- item\n# head"
+      }
+    ],
+    [
+      {
+        "kind" : "quote",
+        "text" : "> nested\n> spaced"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "Before"
+      },
+      {
+        "alignments" : [
+          "left",
+          "left",
+          "left"
+        ],
+        "headers" : [
+          "#",
+          "Category",
+          "Response"
+        ],
+        "kind" : "table",
+        "rows" : [
+          [
+            "1",
+            "same",
+            "more"
+          ]
+        ]
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "After"
+      }
+    ],
+    [
+      {
+        "alignments" : [
+          "center",
+          "left",
+          "right"
+        ],
+        "headers" : [
+          "#",
+          "Name",
+          "Cost"
+        ],
+        "kind" : "table",
+        "rows" : [
+          [
+            "1",
+            "Alpha",
+            "10"
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "alignments" : [
+          "left",
+          "left"
+        ],
+        "headers" : [
+          "a",
+          "b"
+        ],
+        "kind" : "table",
+        "rows" : [
+
+        ]
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "| 1 |\n| 1 | 2 | 3 | 4 |\n| 5 | |"
+      }
+    ],
+    [
+      {
+        "alignments" : [
+          "left",
+          "left",
+          "left"
+        ],
+        "headers" : [
+          "a",
+          "b",
+          "c"
+        ],
+        "kind" : "table",
+        "rows" : [
+          [
+            "1",
+            "2",
+            "3"
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "alignments" : [
+          "left",
+          "center",
+          "left"
+        ],
+        "headers" : [
+          "a",
+          "b",
+          ""
+        ],
+        "kind" : "table",
+        "rows" : [
+          [
+            "1",
+            "2",
+            "3"
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "text before"
+      },
+      {
+        "alignments" : [
+          "left",
+          "left"
+        ],
+        "headers" : [
+          "a",
+          "b"
+        ],
+        "kind" : "table",
+        "rows" : [
+          [
+            "1",
+            "2"
+          ],
+          [
+            "text after",
+            "not a row?"
+          ]
+        ]
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "plain"
+      }
+    ],
+    [
+      {
+        "alignments" : [
+          "left",
+          "left"
+        ],
+        "headers" : [
+          "a",
+          "b"
+        ],
+        "kind" : "table",
+        "rows" : [
+          [
+            "1",
+            "2"
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "alignments" : [
+          "left",
+          "left",
+          "left"
+        ],
+        "headers" : [
+          "a \\",
+          "b",
+          "c"
+        ],
+        "kind" : "table",
+        "rows" : [
+          [
+            "`x \\",
+            "y`",
+            "z"
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "| one |\n|---|\n| 1 |"
+      }
+    ],
+    [
+      {
+        "alignments" : [
+          "left",
+          "left"
+        ],
+        "headers" : [
+          "a",
+          "b"
+        ],
+        "kind" : "table",
+        "rows" : [
+          [
+            "1",
+            "2"
+          ]
+        ]
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "|---|---|\n| 3 | 4 |"
+      }
+    ],
+    [
+      {
+        "kind" : "heading",
+        "level" : 1,
+        "text" : "one"
+      },
+      {
+        "kind" : "heading",
+        "level" : 2,
+        "text" : "two"
+      },
+      {
+        "kind" : "heading",
+        "level" : 3,
+        "text" : "three"
+      },
+      {
+        "kind" : "heading",
+        "level" : 4,
+        "text" : "four"
+      },
+      {
+        "kind" : "heading",
+        "level" : 5,
+        "text" : "five"
+      },
+      {
+        "kind" : "heading",
+        "level" : 6,
+        "text" : "six"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "####### seven"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "#no space\n#\n#"
+      },
+      {
+        "kind" : "heading",
+        "level" : 1,
+        "text" : "closed #"
+      },
+      {
+        "kind" : "heading",
+        "level" : 2,
+        "text" : "indented"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "Title\n===\nOther\n---"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "---\n***\n___"
+      }
+    ],
+    [
+      {
+        "kind" : "bullet",
+        "text" : "one"
+      },
+      {
+        "kind" : "bullet",
+        "text" : "two"
+      },
+      {
+        "kind" : "bullet",
+        "text" : "nested"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "continued"
+      },
+      {
+        "kind" : "bullet",
+        "text" : "three"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "* star\n+ plus\n-\n-"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "1. one\n2. two\n10. ten\n3) paren"
+      }
+    ],
+    [
+      {
+        "kind" : "bullet",
+        "text" : "[ ] open"
+      },
+      {
+        "kind" : "bullet",
+        "text" : "[x] done"
+      },
+      {
+        "kind" : "bullet",
+        "text" : "[X] done too"
+      }
+    ],
+    [
+      {
+        "kind" : "bullet",
+        "text" : "item"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "lazy text"
+      },
+      {
+        "kind" : "bullet",
+        "text" : "after blank"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "para one\nstill one"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "para two  \nhard break\\\nbackslash"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "indented code"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "Tabbed"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "leading spaces\n    deeper"
+      }
+    ],
+    [
+      {
+        "kind" : "mermaid",
+        "text" : "graph TD\nA-->B"
+      }
+    ],
+    [
+      {
+        "kind" : "mermaid",
+        "text" : "pie"
+      }
+    ],
+    [
+      {
+        "kind" : "code",
+        "text" : "const a = 1;"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "text"
+      }
+    ],
+    [
+      {
+        "kind" : "code",
+        "text" : "open fence\nstill code"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "~~~\ntilde fence\n~~~"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "text"
+      },
+      {
+        "kind" : "code",
+        "text" : "code"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "text"
+      }
+    ],
+    [
+      {
+        "kind" : "code",
+        "text" : "  indented fence"
+      }
+    ],
+    [
+      {
+        "kind" : "code",
+        "text" : "after"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "first"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "second"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "<div>\nblock html\n</div>"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "after"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "[id]: https://example.com"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "see [id]"
+      }
+    ],
+    [
+      {
+        "kind" : "paragraph",
+        "text" : "one"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "two"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "three"
+      }
+    ],
+    [
+      {
+        "kind" : "heading",
+        "level" : 1,
+        "text" : "제목"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "본문이 바로"
+      },
+      {
+        "kind" : "bullet",
+        "text" : "항목"
+      },
+      {
+        "kind" : "paragraph",
+        "text" : "본문"
+      }
+    ],
+    [
+
+    ],
+    [
+
+    ]
+  ],
+  "lines" : [
+    [
+      [
+        "11~12% 정도, 250~300명",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "a ~one~ b",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "old",
+        "s",
+        ""
+      ],
+      [
+        " 값",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "약 ",
+        "",
+        ""
+      ],
+      [
+        "11~12%",
+        "b",
+        ""
+      ],
+      [
+        "(하루 250~300명), ",
+        "",
+        ""
+      ],
+      [
+        "a~b",
+        "c",
+        ""
+      ],
+      [
+        " 그리고 ",
+        "",
+        ""
+      ],
+      [
+        "old",
+        "s",
+        ""
+      ],
+      [
+        " 값",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "10%",
+        "b",
+        ""
+      ],
+      [
+        "예요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "\"인용\"",
+        "b",
+        ""
+      ],
+      [
+        "은 중요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "API(v2)",
+        "b",
+        ""
+      ],
+      [
+        "를 호출",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "값은(",
+        "",
+        ""
+      ],
+      [
+        "강조",
+        "b",
+        ""
+      ],
+      [
+        ")는",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "강조",
+        "b",
+        ""
+      ],
+      [
+        "는",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "이건",
+        "",
+        ""
+      ],
+      [
+        "(중요)",
+        "b",
+        ""
+      ]
+    ],
+    [
+      [
+        "취소(1)",
+        "s",
+        ""
+      ],
+      [
+        "는",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "기울임!",
+        "i",
+        ""
+      ],
+      [
+        "은",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "둘 다!",
+        "bi",
+        ""
+      ],
+      [
+        "를",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "__굵게(1)__를 and ",
+        "",
+        ""
+      ],
+      [
+        "em",
+        "i",
+        ""
+      ]
+    ],
+    [
+      [
+        "日本",
+        "",
+        ""
+      ],
+      [
+        "「語」",
+        "b",
+        ""
+      ],
+      [
+        "です",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "Café**(x)**y",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "2*(3+4)*5 and ",
+        "",
+        ""
+      ],
+      [
+        "**\"x\"**은",
+        "c",
+        ""
+      ]
+    ],
+    [
+      [
+        "snake_case_name and ",
+        "",
+        ""
+      ],
+      [
+        "init",
+        "b",
+        ""
+      ]
+    ],
+    [
+      [
+        "*not* ~a~ \\",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "first\nsecond\nthird",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "Keep ",
+        "",
+        ""
+      ],
+      [
+        "<br>",
+        "c",
+        ""
+      ],
+      [
+        " literal",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "a ` <br> b",
+        "c",
+        ""
+      ],
+      [
+        " \n c",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "`open \n tick",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "one\ntwo\n  three",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "two spaces  \nnext\nlast",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "bold\nacross",
+        "b",
+        ""
+      ],
+      [
+        " lines",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "code across",
+        "c",
+        ""
+      ]
+    ],
+    [
+      [
+        "padded",
+        "c",
+        ""
+      ],
+      [
+        " and ",
+        "",
+        ""
+      ],
+      [
+        "`tick`",
+        "c",
+        ""
+      ]
+    ],
+    [
+      [
+        "<b>굵게</b> and <!-- note -->",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "a & b <c> © 각 &nope;  x",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "&amp;",
+        "c",
+        ""
+      ]
+    ],
+    [
+      [
+        "그림 뒤",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "문서",
+        "",
+        "docs/a.md"
+      ],
+      [
+        "와 ",
+        "",
+        ""
+      ],
+      [
+        "web",
+        "",
+        "https://example.com"
+      ]
+    ],
+    [
+      [
+        "bold label",
+        "",
+        "https://example.com"
+      ]
+    ],
+    [
+      [
+        "a b",
+        "",
+        "docs/a%20b.md"
+      ],
+      [
+        " [bad](docs/a b.md)",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "[ref][id] and [id]",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "me@example.com",
+        "",
+        "mailto:me@example.com"
+      ],
+      [
+        " and ",
+        "",
+        ""
+      ],
+      [
+        "mailto:me@example.com",
+        "",
+        "mailto:me@example.com"
+      ]
+    ],
+    [
+      [
+        "https://a.com/b)의",
+        "",
+        "https://a.com/b)%EC%9D%98"
+      ],
+      [
+        " ",
+        "",
+        ""
+      ],
+      [
+        "me@example.com",
+        "",
+        "mailto:me@example.com"
+      ]
+    ],
+    [
+      [
+        "http://example.com",
+        "",
+        "http://example.com"
+      ],
+      [
+        ", ",
+        "",
+        ""
+      ],
+      [
+        "ftp://example.com",
+        "",
+        "ftp://example.com"
+      ],
+      [
+        " and example.com",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://example.com",
+        "",
+        "https://example.com"
+      ],
+      [
+        "을 보세요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://example.com/a",
+        "",
+        "https://example.com/a"
+      ],
+      [
+        "을, ",
+        "",
+        ""
+      ],
+      [
+        "https://example.com/a",
+        "",
+        "https://example.com/a"
+      ],
+      [
+        ".",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "**",
+        "",
+        ""
+      ],
+      [
+        "https://github.com/org/repo/",
+        "",
+        "https://github.com/org/repo/"
+      ],
+      [
+        "**를 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "Claude 사용량 설정(",
+        "",
+        ""
+      ],
+      [
+        "https://claude.ai/new#settings/usage",
+        "",
+        "https://claude.ai/new#settings/usage"
+      ],
+      [
+        ")의 ",
+        "",
+        ""
+      ],
+      [
+        "주간 초기화",
+        "b",
+        ""
+      ],
+      [
+        "가 만료돼요.",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "자세한 건 ",
+        "",
+        ""
+      ],
+      [
+        "https://picky.day",
+        "",
+        "https://picky.day"
+      ],
+      [
+        "에서 보세요.",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "www.picky.day",
+        "",
+        "http://www.picky.day"
+      ],
+      [
+        "에서 받으세요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "위키(",
+        "",
+        ""
+      ],
+      [
+        "https://en.wikipedia.org/wiki/Foo_(bar)",
+        "",
+        "https://en.wikipedia.org/wiki/Foo_(bar)"
+      ],
+      [
+        ")를 보세요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://ko.wikipedia.org/wiki/서울_(도시)",
+        "",
+        "https://ko.wikipedia.org/wiki/%EC%84%9C%EC%9A%B8_(%EB%8F%84%EC%8B%9C)"
+      ],
+      [
+        " 문서",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "검색 ",
+        "",
+        ""
+      ],
+      [
+        "https://x.com/a?q=서울&b=1",
+        "",
+        "https://x.com/a?q=%EC%84%9C%EC%9A%B8&b=1"
+      ],
+      [
+        " 결과",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "(",
+        "",
+        ""
+      ],
+      [
+        "https://example.com/a",
+        "",
+        "https://example.com/a"
+      ],
+      [
+        ").",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "(",
+        "",
+        ""
+      ],
+      [
+        "https://a.com/b",
+        "",
+        "https://a.com/b"
+      ],
+      [
+        ")했다",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://github.com/org/repo/",
+        "",
+        "https://github.com/org/repo/"
+      ],
+      [
+        "를 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://en.wikipedia.org/wiki/Foo_(bar)",
+        "",
+        "https://en.wikipedia.org/wiki/Foo_(bar)"
+      ],
+      [
+        "의 설명",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://picky.day",
+        "",
+        "https://picky.day"
+      ],
+      [
+        "라고 해요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://picky.day",
+        "",
+        "https://picky.day"
+      ],
+      [
+        "에선 안 돼요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://www.예시.com/a",
+        "",
+        "https://www.xn--vv4b11d.com/a"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://www.한국.kr",
+        "",
+        "https://www.xn--3e0b707e.kr"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://localhost:3000에서",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "“",
+        "",
+        ""
+      ],
+      [
+        "https://picky.day",
+        "",
+        "https://picky.day"
+      ],
+      [
+        "”에서",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "（",
+        "",
+        ""
+      ],
+      [
+        "https://a.com/b",
+        "",
+        "https://a.com/b"
+      ],
+      [
+        "）의",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://a.com/「x」",
+        "",
+        "https://a.com/%E3%80%8Cx%E3%80%8D"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://namu.wiki/w/LG전자",
+        "",
+        "https://namu.wiki/w/LG%EC%A0%84%EC%9E%90"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://ko.wikipedia.org/wiki/2024년",
+        "",
+        "https://ko.wikipedia.org/wiki/2024%EB%85%84"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://ko.wikipedia.org/wiki/분류:한국",
+        "",
+        "https://ko.wikipedia.org/wiki/%EB%B6%84%EB%A5%98:%ED%95%9C%EA%B5%AD"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://de.wikipedia.org/wiki/München",
+        "",
+        "https://de.wikipedia.org/wiki/M%C3%BCnchen"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://velog.io/@한글유저",
+        "",
+        "https://velog.io/@%ED%95%9C%EA%B8%80%EC%9C%A0%EC%A0%80"
+      ],
+      [
+        " 글",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://a.com/%EC%84%9C/서울",
+        "",
+        "https://a.com/%EC%84%9C/%EC%84%9C%EC%9A%B8"
+      ],
+      [
+        ")의",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://example.com/한글",
+        "",
+        "https://example.com/x"
+      ]
+    ],
+    [
+      [
+        "https://a.com/b_",
+        "",
+        "https://a.com/b_"
+      ]
+    ],
+    [
+      [
+        "https://example.com/a)의",
+        "c",
+        ""
+      ]
+    ],
+    [
+      [
+        "설정(",
+        "",
+        ""
+      ],
+      [
+        "https://a.com/x",
+        "",
+        "https://a.com/x"
+      ],
+      [
+        ")의 값과 ",
+        "",
+        ""
+      ],
+      [
+        "https://b.com/y",
+        "",
+        "https://b.com/y"
+      ],
+      [
+        "에서 본 값",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://a.com/a_b_c?x=1&amp;y=2",
+        "",
+        "https://a.com/a_b_c?x=1&amp;y=2"
+      ]
+    ],
+    [
+      [
+        "HTTPS://Example.com/A",
+        "",
+        "HTTPS://Example.com/A"
+      ],
+      [
+        "를",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "label",
+        "",
+        "https://example.com"
+      ],
+      [
+        "를",
+        "",
+        ""
+      ]
+    ],
+    [
+
+    ]
+  ],
+  "notes" : [
+    [
+      [
+        "11",
+        "",
+        ""
+      ],
+      [
+        "12% 정도, 250",
+        "s",
+        ""
+      ],
+      [
+        "300명",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "a ",
+        "",
+        ""
+      ],
+      [
+        "one",
+        "s",
+        ""
+      ],
+      [
+        " b",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "old",
+        "s",
+        ""
+      ],
+      [
+        " 값",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "약 ",
+        "",
+        ""
+      ],
+      [
+        "11~12%",
+        "b",
+        ""
+      ],
+      [
+        "(하루 250~300명), ",
+        "",
+        ""
+      ],
+      [
+        "a~b",
+        "c",
+        ""
+      ],
+      [
+        " 그리고 ",
+        "",
+        ""
+      ],
+      [
+        "old",
+        "s",
+        ""
+      ],
+      [
+        " 값",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "**10%**예요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "**\"인용\"**은 중요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "**API(v2)**를 호출",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "값은(",
+        "",
+        ""
+      ],
+      [
+        "강조",
+        "b",
+        ""
+      ],
+      [
+        ")는",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "강조",
+        "b",
+        ""
+      ],
+      [
+        "는",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "이건**(중요)**",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "~~취소(1)~~는",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "*기울임!*은",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "***둘 다!***를",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "__굵게(1)__를 and ",
+        "",
+        ""
+      ],
+      [
+        "em",
+        "i",
+        ""
+      ]
+    ],
+    [
+      [
+        "日本**「語」**です",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "Café**(x)**y",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "2*(3+4)*5 and ",
+        "",
+        ""
+      ],
+      [
+        "**\"x\"**은",
+        "c",
+        ""
+      ]
+    ],
+    [
+      [
+        "snake_case_name and ",
+        "",
+        ""
+      ],
+      [
+        "init",
+        "b",
+        ""
+      ]
+    ],
+    [
+      [
+        "*not* ~a~ \\",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "first<br>second<BR />third",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "Keep ",
+        "",
+        ""
+      ],
+      [
+        "<br>",
+        "c",
+        ""
+      ],
+      [
+        " literal<br>",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "a ` <br> b",
+        "c",
+        ""
+      ],
+      [
+        " <br> c",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "`open <br> tick",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "one\ntwo\n  three",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "two spaces  \nnext\nlast",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "bold\nacross",
+        "b",
+        ""
+      ],
+      [
+        " lines",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "code across",
+        "c",
+        ""
+      ]
+    ],
+    [
+      [
+        "padded",
+        "c",
+        ""
+      ],
+      [
+        " and ",
+        "",
+        ""
+      ],
+      [
+        "`tick`",
+        "c",
+        ""
+      ]
+    ],
+    [
+      [
+        "<b>굵게</b> and <!-- note -->",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "a & b <c> © 각 &nope;  x",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "&amp;",
+        "c",
+        ""
+      ]
+    ],
+    [
+      [
+        "그림 뒤",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "문서",
+        "",
+        "docs/a.md"
+      ],
+      [
+        "와 ",
+        "",
+        ""
+      ],
+      [
+        "web",
+        "",
+        "https://example.com"
+      ]
+    ],
+    [
+      [
+        "bold label",
+        "",
+        "https://example.com"
+      ]
+    ],
+    [
+      [
+        "a b",
+        "",
+        "docs/a%20b.md"
+      ],
+      [
+        " [bad](docs/a b.md)",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "[ref][id] and [id]",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "me@example.com",
+        "",
+        "mailto:me@example.com"
+      ],
+      [
+        " and ",
+        "",
+        ""
+      ],
+      [
+        "mailto:me@example.com",
+        "",
+        "mailto:me@example.com"
+      ]
+    ],
+    [
+      [
+        "https://a.com/b)의",
+        "",
+        "https://a.com/b)%EC%9D%98"
+      ],
+      [
+        " ",
+        "",
+        ""
+      ],
+      [
+        "me@example.com",
+        "",
+        "mailto:me@example.com"
+      ]
+    ],
+    [
+      [
+        "http://example.com",
+        "",
+        "http://example.com"
+      ],
+      [
+        ", ",
+        "",
+        ""
+      ],
+      [
+        "ftp://example.com",
+        "",
+        "ftp://example.com"
+      ],
+      [
+        " and example.com",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://example.com",
+        "",
+        "https://example.com"
+      ],
+      [
+        "을 보세요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://example.com/a",
+        "",
+        "https://example.com/a"
+      ],
+      [
+        "을, ",
+        "",
+        ""
+      ],
+      [
+        "https://example.com/a",
+        "",
+        "https://example.com/a"
+      ],
+      [
+        ".",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "**",
+        "",
+        ""
+      ],
+      [
+        "https://github.com/org/repo/",
+        "",
+        "https://github.com/org/repo/"
+      ],
+      [
+        "**를 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "Claude 사용량 설정(",
+        "",
+        ""
+      ],
+      [
+        "https://claude.ai/new#settings/usage",
+        "",
+        "https://claude.ai/new#settings/usage"
+      ],
+      [
+        ")의 ",
+        "",
+        ""
+      ],
+      [
+        "주간 초기화",
+        "b",
+        ""
+      ],
+      [
+        "가 만료돼요.",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "자세한 건 ",
+        "",
+        ""
+      ],
+      [
+        "https://picky.day",
+        "",
+        "https://picky.day"
+      ],
+      [
+        "에서 보세요.",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "www.picky.day",
+        "",
+        "http://www.picky.day"
+      ],
+      [
+        "에서 받으세요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "위키(",
+        "",
+        ""
+      ],
+      [
+        "https://en.wikipedia.org/wiki/Foo_(bar)",
+        "",
+        "https://en.wikipedia.org/wiki/Foo_(bar)"
+      ],
+      [
+        ")를 보세요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://ko.wikipedia.org/wiki/서울_(도시)",
+        "",
+        "https://ko.wikipedia.org/wiki/%EC%84%9C%EC%9A%B8_(%EB%8F%84%EC%8B%9C)"
+      ],
+      [
+        " 문서",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "검색 ",
+        "",
+        ""
+      ],
+      [
+        "https://x.com/a?q=서울&b=1",
+        "",
+        "https://x.com/a?q=%EC%84%9C%EC%9A%B8&b=1"
+      ],
+      [
+        " 결과",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "(",
+        "",
+        ""
+      ],
+      [
+        "https://example.com/a",
+        "",
+        "https://example.com/a"
+      ],
+      [
+        ").",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "(",
+        "",
+        ""
+      ],
+      [
+        "https://a.com/b",
+        "",
+        "https://a.com/b"
+      ],
+      [
+        ")했다",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://github.com/org/repo/",
+        "",
+        "https://github.com/org/repo/"
+      ],
+      [
+        "를 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://en.wikipedia.org/wiki/Foo_(bar)",
+        "",
+        "https://en.wikipedia.org/wiki/Foo_(bar)"
+      ],
+      [
+        "의 설명",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://picky.day",
+        "",
+        "https://picky.day"
+      ],
+      [
+        "라고 해요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://picky.day",
+        "",
+        "https://picky.day"
+      ],
+      [
+        "에선 안 돼요",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://www.예시.com/a",
+        "",
+        "https://www.xn--vv4b11d.com/a"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://www.한국.kr",
+        "",
+        "https://www.xn--3e0b707e.kr"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://localhost:3000에서",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "“",
+        "",
+        ""
+      ],
+      [
+        "https://picky.day",
+        "",
+        "https://picky.day"
+      ],
+      [
+        "”에서",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "（",
+        "",
+        ""
+      ],
+      [
+        "https://a.com/b",
+        "",
+        "https://a.com/b"
+      ],
+      [
+        "）의",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://a.com/「x」",
+        "",
+        "https://a.com/%E3%80%8Cx%E3%80%8D"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://namu.wiki/w/LG전자",
+        "",
+        "https://namu.wiki/w/LG%EC%A0%84%EC%9E%90"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://ko.wikipedia.org/wiki/2024년",
+        "",
+        "https://ko.wikipedia.org/wiki/2024%EB%85%84"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://ko.wikipedia.org/wiki/분류:한국",
+        "",
+        "https://ko.wikipedia.org/wiki/%EB%B6%84%EB%A5%98:%ED%95%9C%EA%B5%AD"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://de.wikipedia.org/wiki/München",
+        "",
+        "https://de.wikipedia.org/wiki/M%C3%BCnchen"
+      ],
+      [
+        " 참고",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://velog.io/@한글유저",
+        "",
+        "https://velog.io/@%ED%95%9C%EA%B8%80%EC%9C%A0%EC%A0%80"
+      ],
+      [
+        " 글",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://a.com/%EC%84%9C/서울",
+        "",
+        "https://a.com/%EC%84%9C/%EC%84%9C%EC%9A%B8"
+      ],
+      [
+        ")의",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://example.com/한글",
+        "",
+        "https://example.com/x"
+      ]
+    ],
+    [
+      [
+        "https://a.com/b_",
+        "",
+        "https://a.com/b_"
+      ]
+    ],
+    [
+      [
+        "https://example.com/a)의",
+        "c",
+        ""
+      ]
+    ],
+    [
+      [
+        "설정(",
+        "",
+        ""
+      ],
+      [
+        "https://a.com/x",
+        "",
+        "https://a.com/x"
+      ],
+      [
+        ")의 값과 ",
+        "",
+        ""
+      ],
+      [
+        "https://b.com/y",
+        "",
+        "https://b.com/y"
+      ],
+      [
+        "에서 본 값",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "https://a.com/a_b_c?x=1&amp;y=2",
+        "",
+        "https://a.com/a_b_c?x=1&amp;y=2"
+      ]
+    ],
+    [
+      [
+        "HTTPS://Example.com/A",
+        "",
+        "HTTPS://Example.com/A"
+      ],
+      [
+        "를",
+        "",
+        ""
+      ]
+    ],
+    [
+      [
+        "label",
+        "",
+        "https://example.com"
+      ],
+      [
+        "를",
+        "",
+        ""
+      ]
+    ],
+    [
+
+    ]
+  ],
+  "sources" : [
+    [
+      [
+        "heading",
+        0,
+        8
+      ],
+      [
+        "marker",
+        0,
+        2
+      ],
+      [
+        "heading",
+        9,
+        20
+      ],
+      [
+        "marker",
+        9,
+        3
+      ]
+    ],
+    [
+      [
+        "marker",
+        0,
+        2
+      ],
+      [
+        "marker",
+        6,
+        2
+      ],
+      [
+        "marker",
+        12,
+        2
+      ],
+      [
+        "marker",
+        20,
+        3
+      ],
+      [
+        "marker",
+        28,
+        4
+      ],
+      [
+        "marker",
+        39,
+        2
+      ]
+    ],
+    [
+      [
+        "marker",
+        0,
+        2
+      ],
+      [
+        "checkbox",
+        2,
+        3
+      ],
+      [
+        "marker",
+        11,
+        2
+      ],
+      [
+        "checkbox",
+        13,
+        3
+      ],
+      [
+        "done",
+        17,
+        13
+      ],
+      [
+        "bold",
+        24,
+        4
+      ],
+      [
+        "marker",
+        22,
+        2
+      ],
+      [
+        "marker",
+        28,
+        2
+      ],
+      [
+        "marker",
+        33,
+        2
+      ],
+      [
+        "checkbox",
+        35,
+        3
+      ],
+      [
+        "done",
+        39,
+        6
+      ],
+      [
+        "marker",
+        46,
+        2
+      ],
+      [
+        "checkbox",
+        48,
+        3
+      ],
+      [
+        "marker",
+        52,
+        2
+      ],
+      [
+        "checkbox",
+        54,
+        3
+      ]
+    ],
+    [
+      [
+        "marker",
+        0,
+        2
+      ],
+      [
+        "time",
+        2,
+        5
+      ],
+      [
+        "code",
+        13,
+        6
+      ],
+      [
+        "marker",
+        20,
+        2
+      ],
+      [
+        "checkbox",
+        22,
+        3
+      ],
+      [
+        "time",
+        26,
+        7
+      ],
+      [
+        "marker",
+        38,
+        2
+      ]
+    ],
+    [
+      [
+        "quote",
+        0,
+        27
+      ],
+      [
+        "marker",
+        0,
+        1
+      ],
+      [
+        "bold",
+        10,
+        4
+      ],
+      [
+        "marker",
+        8,
+        2
+      ],
+      [
+        "marker",
+        14,
+        2
+      ],
+      [
+        "code",
+        21,
+        6
+      ],
+      [
+        "quote",
+        28,
+        6
+      ],
+      [
+        "marker",
+        30,
+        1
+      ]
+    ],
+    [
+      [
+        "bold",
+        4,
+        4
+      ],
+      [
+        "marker",
+        2,
+        2
+      ],
+      [
+        "marker",
+        8,
+        2
+      ],
+      [
+        "bold",
+        27,
+        3
+      ],
+      [
+        "marker",
+        25,
+        2
+      ],
+      [
+        "marker",
+        30,
+        2
+      ],
+      [
+        "code",
+        33,
+        3
+      ],
+      [
+        "bold",
+        49,
+        2
+      ],
+      [
+        "marker",
+        47,
+        2
+      ],
+      [
+        "marker",
+        51,
+        2
+      ]
+    ],
+    [
+      [
+        "marker",
+        0,
+        5
+      ],
+      [
+        "code",
+        6,
+        6
+      ],
+      [
+        "code",
+        13,
+        10
+      ],
+      [
+        "marker",
+        24,
+        3
+      ],
+      [
+        "bold",
+        36,
+        1
+      ],
+      [
+        "marker",
+        34,
+        2
+      ],
+      [
+        "marker",
+        37,
+        2
+      ]
+    ],
+    [
+      [
+        "marker",
+        0,
+        3
+      ],
+      [
+        "code",
+        4,
+        4
+      ],
+      [
+        "code",
+        9,
+        5
+      ]
+    ],
+    [
+
+    ],
+    [
+
+    ],
+    [
+      [
+        "bold",
+        5,
+        2
+      ],
+      [
+        "marker",
+        3,
+        2
+      ],
+      [
+        "marker",
+        7,
+        2
+      ],
+      [
+        "code",
+        13,
+        4
+      ],
+      [
+        "marker",
+        18,
+        2
+      ],
+      [
+        "checkbox",
+        20,
+        3
+      ],
+      [
+        "done",
+        24,
+        7
+      ]
+    ],
+    [
+
+    ]
+  ]
+}

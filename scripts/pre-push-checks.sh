@@ -371,6 +371,7 @@ run_step "user theme fixture matches the Swift theme code" scripts/ui-theme-fixt
 # The Windows client runs a TypeScript port of the interaction machines; its expected answers are recorded from the Swift ones. About
 # two minutes when an input changed, under a second otherwise. The message names the command that records them again.
 run_step "voice scenarios match the Swift interaction machines" scripts/interaction-fixture/run.sh --check
+run_step "Markdown fixture matches the Swift Markdown code" scripts/markdown-fixture/run.sh --check
 run_step "agentd: typecheck" pnpm --dir agentd run typecheck
 run_step "agentd: typecheck (phone web app, client-core, desktop pages)" pnpm --dir agentd run typecheck:web
 run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint

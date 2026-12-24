@@ -1,6 +1,7 @@
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertSupportedNodeVersion } from "./node-version-guard.js";
+import { isBrokenPipeError } from "./platform/broken-pipe.js";
 import { hideChildWindowsByDefault } from "./platform/hidden-child-windows.js";
 import { openProcessControl } from "./platform/process-control.js";
 import { daemonProcessDetails } from "./process-details.js";
@@ -20,7 +21,7 @@ openProcessControl({
 // raises EPIPE, which must not take a live Pickle down with it. This is a safety net, not a path.
 for (const stream of [process.stdout, process.stderr]) {
   stream.on("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EPIPE") throw error;
+    if (!isBrokenPipeError(error)) throw error;
   });
 }
 
@@ -29,6 +30,7 @@ hideChildWindowsByDefault();
 
 // npm lifecycle scripts inherit this PATH, so they use the daemon's bundled Node.
 const { prependNodeBinToPath } = await import("./domain/npm-command.js");
-process.env.PATH = prependNodeBinToPath(process.env.PATH, process.execPath);
+const { pathOf, setPath } = await import("./platform/env.js");
+setPath(process.env, prependNodeBinToPath(pathOf(process.env), process.execPath));
 
 await import("./main.js");

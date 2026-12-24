@@ -262,7 +262,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     <div ref={root} class="hud" data-dock-size={dockSizeKey(preset)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
       {cardBox && shown !== undefined ? (
         <ConversationCard
-          key={shown} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} controls={cardControls}
+          key={shown} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} controls={cardControls} onRename={(title) => void change("session.rename", { sessionId: shown, title })}
           host={{ source, archive, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: (url) => shell.openExternal(url) }}
           onResize={(next, ended) => { if (next || ended) display.update({ cardSize: next }); }}
         />

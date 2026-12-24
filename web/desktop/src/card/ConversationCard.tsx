@@ -16,6 +16,8 @@ import { topicSignal } from "../page/source";
 import { sessionFeed } from "./session-feed";
 import { HUD, hudTokens, type DockSide } from "../tokens";
 import { cardActions, type CardHost } from "./actions";
+import { questionKey } from "./question-keys";
+import { TitleEditor, type TitleEditorProps } from "./TitleEditor";
 import { roomViewModel } from "./view-model";
 
 /** What the page's keys do inside the card. */
@@ -37,10 +39,11 @@ export interface CardProps {
   linked: ReadonlySignal<boolean>;
   locale: "ko" | "en";
   controls: { current: CardControls | undefined };
+  onRename: (title: string) => void;
   onResize: (size: Size | undefined, ended: boolean) => void;
 }
 
-export function ConversationCard({ host, sessionId, frame, side, row, connection, linked, locale, controls, onResize }: CardProps): JSX.Element {
+export function ConversationCard({ host, sessionId, frame, side, row, connection, linked, locale, controls, onRename, onResize }: CardProps): JSX.Element {
   const node = useRef<HTMLDivElement>(null);
   const { feed, draft } = useMemo(() => ({ feed: sessionFeed(host.source, sessionId), draft: topicSignal(host.source, `draft/${sessionId}`) }), []);
   useEffect(() => () => { feed.dispose(); draft.dispose(); }, []);
@@ -112,14 +115,29 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
     return () => scroll?.removeEventListener("scroll", near);
   }, [ready, hasOlder]);
 
+  const [titleFrame, setTitleFrame] = useState<TitleEditorProps["frame"] | undefined>(undefined);
+  const editTitle = (event: MouseEvent): void => {
+    const title = event.target instanceof Element ? event.target.closest(".hdr-title") : null;
+    if (!title || !node.current || vm.room.archived) return;
+    const [at, card] = [title.getBoundingClientRect(), node.current.getBoundingClientRect()];
+    setTitleFrame({ left: at.left - card.left, top: at.top - card.top, width: at.width, height: at.height });
+  };
+  useEffect(() => {
+    const title = node.current?.querySelector<HTMLElement>(".hdr-title");
+    if (title) title.title = t("hud.header.title.rename.help");
+  }, [mounts, locale]);
+
   return (
     <section
+      onDblClick={editTitle}
+      onKeyDown={(event) => { if (questionKey(event)) event.preventDefault(); }}
       ref={node} class={`hud-card status-${vm.room.status} side-${side}${settled ? "" : " is-opening"}`} data-chrome={14} data-card={sessionId} aria-label={vm.room.title}
       style={{ left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.width}px`, height: `${frame.height}px` }}
     >
       <div class="hud-card-clip">
         {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <RoomView vm={vm} actions={actions} /> : null}
         <button type="button" class="hud-card-close" title={`${t("common.close")} (Esc)`} aria-label={t("common.close")} onClick={() => host.close()}><Xmark size={9} /></button>
+        {titleFrame ? <TitleEditor title={vm.room.title} frame={titleFrame} onSave={onRename} onDone={() => setTitleFrame(undefined)} /> : null}
       </div>
       <ResizeCorner side={side} frame={frame} onResize={onResize} />
     </section>

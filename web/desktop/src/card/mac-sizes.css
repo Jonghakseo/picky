@@ -1,0 +1,101 @@
+/* The room at the Mac card's sizes. web/ui draws it for a thumb: 44 pixel rows, and invisible hit areas that reach into the row
+ * beside them, which under a pointer take clicks meant for that row. Values are the ones of the Swift view named at each group. */
+
+.hud-card :is(
+  .hdr-back, .hdr-icon, .ctx
+)::before,
+.hud-card :is(
+  .history-pill.is-action, .md-mermaid-toggle, .bubble-expand, .open-report, .steer-links button, .queue-row-links button, .q-collapse,
+  .q-link, .e-chip, .toolbar-icon, .settings-chip, .send-main, .send-chevron, .voice-cancel, .attachment-remove, .sheet-close, .notify-expand,
+  .xmsg-head, .compact-done-head, .compact-done-report, .context-summary, .context-chip, .recovery-dismiss, .bubble-action,
+  .github-activity-line, .report-copy
+)::after { content: none; }
+
+/* PickyConversationContextLineView, PickyConversationLiveStepView, PickyTodoProgressOverlayView */
+.hud-card :is(.context-summary, .context-chip) { min-height: 24px; }
+.hud-card .todo-line { min-height: 38px; }
+.hud-card .todo-row { min-height: 28px; padding: 8px 12px; }
+/* Five and a half rows, then it scrolls. */
+.hud-card .todo-list { max-height: calc(28px * 5.5); }
+
+/* PickyActivitySummaryView, PickyRunningTaskFooterView */
+.hud-card .activity-head { min-height: 22px; }
+.hud-card :is(.bg-work-bar, .bg-work-row, .bg-work-group, .bg-work-note) { min-height: 28px; }
+
+/* PickyConversationPresenceRow: a 28 row, its dots fading one after the other. Waiting for the user is still. */
+.hud-card .presence { padding-block: 0; }
+.hud-card .presence:not(.presence--waiting) .presence-dots i { animation: hud-presence-dot var(--picky-hud-presence-typing-indicator-cycle) ease-in-out infinite; }
+.hud-card .presence-dots i:nth-child(2) { animation-delay: 0.3s; }
+.hud-card .presence-dots i:nth-child(3) { animation-delay: 0.6s; }
+@keyframes hud-presence-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .hud-card .presence .presence-dots i { animation: none; } }
+
+/* PickyMarkdownRhythm, PickyMarkdownInlineTextView, PickyBubbleMarkdownTableView */
+.hud-card .md code { font-size: calc(1em * var(--picky-hud-markdown-rhythm-inline-code-ratio)); }
+.hud-card .md pre code { font-size: calc(12px * var(--hud-font-scale)); }
+.hud-card :is(.md a, .md-file-link) { text-decoration: underline; }
+.hud-card :is(.md th, .md td) { height: 28px; box-sizing: border-box; padding: 6px 8px; }
+
+/* PickyComposerBackground: a shell command is typed in the shell's font. */
+.hud-card .composer.is-bash .composer-editor { font-family: var(--hud-font-family-mono); }
+
+/* PickyQuestionFormMetrics and the button styles of PickyQuestionFormComponents.swift */
+.hud-card .q-bubble.is-closed .q-collapse { min-height: 0; }
+.hud-card .q-opts { counter-reset: option; }
+.hud-card .q-opt { align-items: flex-start; gap: 8px; min-height: 0; padding: 6px 8px; }
+.hud-card .q-opt.is-selected { border-width: 1px; padding: 5.5px 7.5px; }
+.hud-card .q-ind { width: 14px; height: 14px; margin-top: 1px; }
+.hud-card .q-ind.is-check { border-radius: 4px; }
+.hud-card .is-selected .q-ind.is-radio::after { width: 5px; height: 5px; }
+.hud-card .q-other-field { margin: 0 8px 6px 30px; }
+.hud-card .q-field { min-height: 0; padding: 4px 8px; font: var(--hud-type-supporting); }
+.hud-card .q-chip { min-height: 0; padding: 2px 6px; }
+.hud-card .q-foot { gap: 6px; justify-content: flex-end; }
+.hud-card .q-foot-hint { flex: 1 1 0; }
+.hud-card .q-btn,
+.hud-card .q-chip-btn { flex: 0 0 auto; min-height: 0; padding: 5px 12px; border-radius: var(--ds-radius-control); font: var(--hud-type-supporting-medium); }
+.hud-card .q-btn.is-primary { font: var(--hud-type-supporting-semibold); }
+.hud-card .q-btn.is-primary:not([disabled])[data-hover] { background: var(--ds-color-accent-hover); }
+.hud-card .q-btn.is-ghost { padding: 5px 6px; }
+.hud-card .q-pin { min-height: 36px; padding: 5px 6px 5px 10px; }
+.hud-card :is(.q-pin, .restore-bar) .q-btn { min-height: 0; }
+/* The number that picks an option (src/card/question-keys.ts). */
+.hud-card .q-opts > :is(.q-opt, .q-other) { counter-increment: option; }
+.hud-card .q-bubble:not(.is-closed, .is-answered) .q-opts > .q-opt:nth-child(-n + 9)::after,
+.hud-card .q-bubble:not(.is-closed, .is-answered) .q-opts > .q-other:nth-child(-n + 9) > .q-opt::after {
+  content: counter(option);
+  flex: none;
+  margin-left: auto;
+  padding: 1px 4px;
+  border: 0.5px solid var(--ds-color-border-subtle);
+  border-radius: 4px;
+  font: var(--hud-type-minimum-monospaced-medium);
+  color: var(--ds-color-text-tertiary);
+}
+
+/* The composer's popovers: rows of PickyHUDDesignTokens' menus instead of a phone's sheet rows. */
+.hud-card :is(.settings-row, .send-timing-row) { min-height: 28px; padding-block: 4px; }
+.hud-card .model-search { min-height: 28px; padding-block: 5px; }
+.hud-card .slash-row { min-height: 24px; padding: 4px 6px; }
+.hud-card .composer-attachments { height: 24px; }
+.hud-card .stop-alert-action { min-height: 32px; }
+
+/* The name being edited, over the title it replaces (PickyConversationHeaderView.titleContent). */
+.hud-card .hdr-title { padding: 2px 5px; margin-left: -5px; border-radius: 5px; }
+.hud-card .hdr-title[data-hover] { background: color-mix(in srgb, var(--ds-color-surface2) 65%, transparent); }
+.hud-card-title-field {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 5px;
+  outline: none;
+  background: var(--ds-color-surface1);
+  font: var(--hud-type-title);
+  color: var(--ds-color-text-primary);
+}
+
+/* PickyBubbleMarkdown keeps the line breaks inside a paragraph, which Markdown joins into one line. */
+.hud-card .md > p,
+.hud-card .md li > p { white-space: pre-line; }

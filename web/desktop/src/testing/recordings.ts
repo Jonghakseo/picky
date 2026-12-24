@@ -7,6 +7,7 @@ import type { AlarmNotice, MailNotice } from "../dock/model";
 import { orientationOf, type DockSide, type DockSizePreset } from "../tokens";
 import type { DisplayState } from "../hud/display-state";
 import type { Recording } from "../page/source";
+import { FORM, asking, everyMessage } from "./transcript";
 
 export const REFERENCE_NOW = Date.parse("2026-12-20T03:00:00Z");
 /** 1_777_777_777, the instant the Swift fixtures use. */
@@ -107,6 +108,15 @@ export function conversation(count: number): SessionView["messages"] {
 
 const DRAFT = { text: "", attachments: [], replyTo: null, editorRevision: 0 };
 
+/** One Pickle, `one`, whose card the page opens by its row. */
+function single(view: Partial<SessionView>): RecordedState {
+  const session = sessionView("one", view);
+  return {
+    topics: { connection: CONNECTED, ui: NO_UI, dock: dockState(["one"], [dockRow("one", session.meta.status, { title: session.meta.title })]), "session/one": { availability: "ready", session }, "draft/one": DRAFT },
+    display: {}, page: { now: REFERENCE_NOW },
+  };
+}
+
 const NAMED: Record<string, () => RecordedState> = {
   conversation: () => ({
     topics: {
@@ -122,6 +132,10 @@ const NAMED: Record<string, () => RecordedState> = {
     display: {},
     page: { now: REFERENCE_NOW },
   }),
+  /** One of every message, on a Pickle that failed. */
+  transcript: () => single({ meta: { ...sessionView("one").meta, status: "failed", lastRequest: { source: "steer", text: "다시 해 줘" } }, messages: { older: 0, items: everyMessage(REFERENCE_NOW) } }),
+  waiting: () => single({ meta: { ...sessionView("one").meta, status: "waiting_for_input" }, ...asking(FORM) }),
+  working: () => single({ meta: { ...sessionView("one").meta, status: "running" }, messages: conversation(1) }),
   /** More Pickles than a small window can show. */
   crowded: () => {
     const ids = Array.from({ length: 30 }, (_, index) => `p${index + 1}`);

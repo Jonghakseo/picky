@@ -1,0 +1,463 @@
+#!/usr/bin/env tsx
+/** What the card shows for everything the topic carries, in a real browser. `pnpm --dir web/desktop run check:room [name part ...]`. */
+import type { CommandName } from "../../client-core/src/page/protocol";
+import { FORM, asking, request } from "../src/testing/transcript";
+import { serveRecordings } from "./browser.mjs";
+import { near, ok, runChecks, same, type Page } from "./checks";
+
+const site = await serveRecordings();
+const CTRL = 2;
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const sent = (page: Page, name: CommandName): Promise<unknown[]> => page.evaluate(`__picky.source.sent.filter((command) => command.name === ${JSON.stringify(name)}).map((command) => command.args)`);
+const accept = (page: Page): Promise<void> => page.evaluate("(() => { __picky.source.answer = () => ({ ok: true, value: null }); })()");
+const refuse = (page: Page): Promise<void> => page.evaluate("(() => { __picky.source.answer = () => ({ ok: false, error: { code: 'failed', message: 'no', uncertain: false } }); })()");
+const text = (page: Page, selector: string): Promise<string[]> => page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map((node) => node.innerText.replace(/\\s+/g, ' ').trim())`);
+const style = <T extends string>(page: Page, selector: string, ...names: T[]): Promise<string[]> => page.evaluate(`(() => { const style = getComputedStyle(document.querySelector(${JSON.stringify(selector)})); return ${JSON.stringify(names)}.map((name) => style[name]); })()`);
+/** Changes the open Pickle's session, as a patch would. */
+const change = (page: Page, more: object): Promise<void> => page.evaluate(`(() => { const { source } = __picky; let state; source.subscribe("session/one", (next) => { state = next; })(); const more = ${JSON.stringify(more)}; source.set("session/one", { ...state, session: { ...state.session, ...more, meta: { ...state.session.meta, ...more.meta } } }); })()`);
+/** The words of the bubble that holds `part`, as it is laid out. */
+const bubble = (part: string): string => `[...document.querySelectorAll('.msgs .bubble, .msgs .notify, .msgs .xmsg')].find((node) => node.textContent.includes(${JSON.stringify(part)}))`;
+
+async function open(page: Page, recording: string, { tall = false, lang = "en" } = {}): Promise<void> {
+  await page.size(1280, tall ? 4000 : 800);
+  await page.open(`${site.origin}/?lang=${lang}&theme=light&recording=${recording}`);
+  if (tall) await page.evaluate("__picky.store.update({ cardSize: { width: 446, height: 3600 } })");
+  await page.click('[data-row="one"]');
+  await page.until("the card is open", "document.querySelector('[data-card=one]:not(.is-opening) .msgs')");
+}
+
+async function transcript(page: Page): Promise<void> {
+  await open(page, "transcript", { tall: true });
+  for (let click = 0; click < 5 && (await page.evaluate("document.querySelector('.history-pill.is-action') !== null")); click += 1) {
+    await page.evaluate("document.querySelector('.history-pill.is-action').click()");
+    await pause(60);
+  }
+}
+
+try {
+  await runChecks("room", [
+    ["bubbles have the Mac's shape, sides and width, and hug short text", async (page) => {
+      // parity: P01-001, P01-002, P01-003, P01-005, P01-010, P01-023, P01-035
+      await transcript(page);
+      same(await style(page, ".bubble--agent", "borderTopLeftRadius", "borderBottomLeftRadius", "borderBottomRightRadius", "paddingLeft", "paddingTop"), ["12px", "4px", "12px", "10px", "8px"]);
+      same(await style(page, ".bubble--user", "borderBottomRightRadius", "borderBottomLeftRadius", "borderTopWidth"), ["4px", "12px", "0px"]);
+      const [short, long, agent, column] = await page.evaluate(`[${bubble("짧은 요청")}, ${bubble("1번째 줄이에요")}, ${bubble("코드예요")}, document.querySelector('.msgs')].map((node) => { const { left, right, width } = node.getBoundingClientRect(); return { left, right, width }; })`);
+      ok(short.width < 90, `a short message is ${short.width} wide`);
+      near(short.right, long.right, 0.5, "users' bubbles share the right edge");
+      ok(long.width <= Math.min(720, 0.96 * 422) + 0.5, `a long one is ${long.width}`);
+      ok(agent.left < short.left && agent.width <= column.width, "replies are on the left");
+      ok(await page.evaluate(`getComputedStyle(${bubble("터미널에서 쓴")}).backgroundColor !== getComputedStyle(${bubble("짧은 요청")}).backgroundColor`), "a message from a terminal has its own tint");
+    }],
+    ["Markdown has the Mac's sizes, and a selection can run through a whole reply", async (page) => {
+      // parity: P01-052, P01-053, P01-055, P01-056, P01-057, P01-058, P01-059, P01-062
+      await transcript(page);
+      const at = bubble("큰 제목");
+      same(await page.evaluate(`['h1', 'h2', 'p', 'code'].map((name) => getComputedStyle(${at}.querySelector(name)).fontSize)`), ["17px", "15.5px", "13px", "12px"]);
+      near(await page.evaluate(`parseFloat(getComputedStyle(${at}.querySelector('p')).lineHeight)`), 13 * 1.3 * 1.19, 1.5, "line height");
+      same(await page.evaluate(`${at}.querySelector('strong').textContent + '/' + ${at}.querySelectorAll('del').length + '/' + getComputedStyle(${at}).wordBreak`), "굵게/0/keep-all");
+      ok((await page.evaluate(`${at}.innerText`)).includes("굵은 말은 조사와"), "bold next to Korean has no stray asterisks");
+      same(await page.evaluate(`(() => { const range = document.createRange(); range.selectNodeContents(${at}.querySelector('.md')); getSelection().removeAllRanges(); getSelection().addRange(range); const text = getSelection().toString(); return text.includes('큰 제목') && text.includes('둘째 항목'); })()`), true);
+    }],
+    ["code scrolls inside its box, tables keep to the bubble, and a wide one becomes cards", async (page) => {
+      // parity: P01-076, P01-077, P01-084, P01-090, P01-091, P01-092, P01-093
+      await transcript(page);
+      const code = await page.evaluate(`(() => { const box = ${bubble("코드예요")}; const pre = box.querySelector('pre'); return { inside: pre.getBoundingClientRect().right <= box.getBoundingClientRect().right, scrolls: pre.scrollWidth > pre.clientWidth || pre.parentElement.scrollWidth > pre.parentElement.clientWidth }; })()`);
+      same(code, { inside: true, scrolls: true });
+      const table = await page.evaluate(`(() => { const box = ${bubble("표 다음 문장")}; const cells = [...box.querySelectorAll('td')]; return { align: getComputedStyle(cells[1]).textAlign, bold: cells[3].querySelector('strong') !== null, row: box.querySelector('tr').getBoundingClientRect().height >= 28, inside: box.querySelector('table').getBoundingClientRect().right <= box.getBoundingClientRect().right }; })()`);
+      same(table, { align: "right", bold: true, row: true, inside: true });
+    }],
+    ["a long message folds after eight lines and opens in place", async (page) => {
+      // parity: P01-025, P01-026
+      await transcript(page);
+      const at = bubble("1번째 줄이에요");
+      same(await page.evaluate(`[${at}.innerText.includes('8번째'), ${at}.innerText.includes('9번째'), ${at}.querySelector('.bubble-expand').innerText]`), [true, false, "Show more"]);
+      const lines = `(() => { const range = document.createRange(); range.selectNodeContents(${at}.querySelector('.md p')); return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size; })()`;
+      same(await page.evaluate(lines), 8);
+      await page.evaluate(`${at}.querySelector('.bubble-expand').click()`);
+      await page.until("it is whole", `${at}.innerText.includes('12번째') && ${at}.querySelector('.bubble-expand').innerText === 'Show less'`);
+    }],
+    ["skills, commands, senders and replies are named on the message", async (page) => {
+      // parity: P01-028, P01-030, P01-031, P01-034, P01-198
+      await transcript(page);
+      same(await text(page, ".bubble-chip"), ["release Skill", "deploy Command", "deplyo Failed"]);
+      same(await page.evaluate(`${bubble("deploy")}.querySelector('.md').innerText.trim()`), "staging");
+      same(await text(page, ".bubble-origin"), ["From main agent"]);
+      ok(await page.evaluate("document.querySelector('.msgs').innerText.includes('할인은 applyDiscount에서 계산해요')"), "the words it answers are above it");
+    }],
+    ["extension notices say their level, drop terminal colors and open in place", async (page) => {
+      // parity: P01-095, P01-096, P01-097, P01-098, P01-099, P01-101
+      await transcript(page);
+      same(await text(page, ".notify-level"), ["Info", "Warning", "Error"]);
+      same(await page.evaluate("document.querySelector('.notify').textContent.includes('\\u001b')"), false);
+      const warning = bubble("경고 1번째");
+      same(await page.evaluate(`${warning}.innerText.includes('경고 5번째')`), false);
+      await page.evaluate(`${warning}.querySelector('.notify-expand').click()`);
+      await page.until("it is whole", `${warning}.innerText.includes('경고 7번째')`);
+      const custom = bubble("deploy-status");
+      same(await page.evaluate(`${custom}.innerText.includes('waits for job 1')`), false);
+      await page.evaluate(`${custom}.querySelector('.xmsg-head').click()`);
+      await page.until("the payload is whole", `${custom}.innerText.includes('waits for job 1') && ${custom}.querySelector('[aria-expanded=true]')`);
+    }],
+    ["thinking and background bookkeeping never show in the conversation", async (page) => {
+      // parity: P02-123, P03-083, P03-084
+      await transcript(page);
+      same(await page.evaluate("['속으로 하는 생각', 'subagent:worker', 'bash_async 1'].filter((words) => document.querySelector('.msgs').textContent.includes(words))"), []);
+    }],
+    ["compaction reads as one line that opens, and a failed one says so", async (page) => {
+      // parity: P01-104, P01-105, P01-106, P01-107, P01-108, P03-213
+      await transcript(page);
+      same(await text(page, ".compact-done-head"), ["Conversation compacted 128k → ~21k"]);
+      await page.evaluate("document.querySelector('.compact-done-head').click()");
+      await page.until("the summary shows", "document.querySelector('.compact-done-summary')?.textContent.includes('검증이 남았어요')");
+      ok((await text(page, ".compact-failed"))[0]!.endsWith("Context was not reduced."), "the reason is under the title");
+    }],
+    ["only the newest error of a failed Pickle offers to go on", async (page) => {
+      // parity: P01-138, P01-139, P01-142, P01-143, P03-086
+      await transcript(page);
+      same(await text(page, ".e-title"), ["Model refused"]);
+      same(await text(page, ".e-message"), ["fetch failed: ECONNRESET", "529 overloaded_error"]);
+      same(await page.evaluate("[...document.querySelectorAll('.e-bubble')].map((node) => node.querySelector('.e-chip')?.innerText ?? null)"), [null, "Continue"]);
+      await accept(page);
+      await page.evaluate("document.querySelector('.e-chip').click()");
+      const [first] = (await sent(page, "session.send")) as Array<{ kind: string }>;
+      same(first?.kind, "steer");
+      await change(page, { meta: { status: "completed" } });
+      await page.until("a finished Pickle has nothing to retry", "document.querySelector('.e-chip') === null");
+    }],
+    ["days are divided and a turn's work is one line", async (page) => {
+      // parity: P01-128, P01-205, P01-206, P03-074, P03-085
+      await transcript(page);
+      const days = await text(page, ".date-divider");
+      ok(days.length === 3 && new Set(days).size === 3, `the dividers: ${days.join(", ")}`);
+      same((await text(page, ".activity-title")).length, 1);
+      await page.evaluate("document.querySelector('.activity-head').click()");
+      await page.until("the counts show", "document.querySelector('.activity-grid')");
+    }],
+    ["the newest five turns open first, and earlier ones come above without moving the rest", async (page) => {
+      // parity: P03-069, P03-070, P03-071, P03-072
+      await open(page, "transcript");
+      ok(/^Show \d+ earlier turns · \d+ hidden$/.test((await text(page, ".history-pill"))[0]!), "the pill counts both");
+      await page.evaluate("(() => { document.querySelector('.room-scroll').scrollTop = 0; })()");
+      const top = "[...document.querySelectorAll('.msgs .bubble')].find((node) => node.textContent.includes('메인 에이전트가 맡긴'))?.getBoundingClientRect().top ?? null";
+      const before = await page.evaluate(top) as number;
+      await page.click(".history-pill");
+      await page.until("the beginning shows", "document.querySelector('.history-pill:not(.is-action)')");
+      near(await page.evaluate(top) as number, before, 1, "the turn that was there");
+    }],
+    ["copy, reply and edit are offered on a message", async (page) => {
+      // parity: P01-020, P01-021, P01-037, P02-151, P03-088
+      await open(page, "working");
+      await accept(page);
+      await page.evaluate("(() => { navigator.clipboard.writeText = async (text) => { globalThis.__copied = text; }; })()");
+      const press = (side: string, name: string): Promise<void> => page.evaluate(`[...document.querySelectorAll('.bubble-actions--${side} .bubble-action')].find((node) => node.innerText === ${JSON.stringify(name)}).click()`);
+      await press("agent", "Copy Text");
+      await page.until("the source was copied", "globalThis.__copied?.includes('**12,000원**')");
+      await press("agent", "Reply");
+      await page.until("the quote is in the composer", "document.querySelector('.composer-reply-text')?.textContent.includes('1번째 답이에요')");
+      await press("user", "Edit in Composer");
+      await page.until("the text is in the composer", "document.querySelector('.composer-editor').value.startsWith('1번째 요청')");
+      await page.click(".composer-editor");
+      await page.key("Enter", { keyCode: 13 });
+      const [first] = (await sent(page, "session.send")) as Array<{ replyTo?: { role: string } }>;
+      same(first?.replyTo?.role, "assistant");
+    }],
+    ["a web link leaves for the browser, and other schemes are no links", async (page) => {
+      // parity: P01-067, P01-070
+      await transcript(page);
+      const link = "[...document.querySelectorAll('.msgs a, .msgs .md-link')].find((node) => node.textContent === '문서')";
+      same(await page.evaluate(`getComputedStyle(${link}).textDecorationLine + ' ' + getComputedStyle(${link}).cursor`), "underline pointer");
+      await page.evaluate("(() => { globalThis.open = (...args) => { globalThis.__opened = args[0]; return null; }; })()");
+      await page.evaluate(`${link}.click()`);
+      same(await page.evaluate("globalThis.__opened"), "https://example.com/guide");
+    }],
+    ["a form is answered with the keyboard: numbers pick, Return goes on, text fields keep their keys", async (page) => {
+      // parity: P01-145, P01-153, P01-154, P01-155, P01-156, P01-157, P01-159, P01-160, P21-163
+      await open(page, "waiting");
+      await accept(page);
+      same(await text(page, ".q-step"), ["1 / 2"]);
+      same(await text(page, ".q-foot-hint"), ["Fill in the required fields"]);
+      // In the composer a number is text.
+      await page.click(".composer-editor");
+      await page.key("2", { code: "Digit2", keyCode: 50, text: "2" });
+      same(await page.evaluate("[document.querySelectorAll('.q-opt.is-selected').length, document.querySelector('.composer-editor').value]"), [0, "2"]);
+      await page.click(".q-opt");
+      await page.key("2", { code: "Digit2", keyCode: 50 });
+      await page.until("the second is picked", "document.querySelectorAll('.q-opt')[1].classList.contains('is-selected')");
+      await page.key("2", { code: "Digit2", keyCode: 50, modifiers: CTRL });
+      await page.key("3", { code: "Digit3", keyCode: 51 });
+      await page.until("the field of the last one has the keyboard", "document.activeElement?.matches('.q-other-field')");
+      await page.type("7분");
+      await page.key("1", { code: "Digit1", keyCode: 49, text: "1" });
+      same(await page.evaluate("document.activeElement.value"), "7분1");
+      await page.key("Enter", { keyCode: 13 });
+      await page.until("the second step", "document.querySelector('.q-step')?.textContent === '2 / 2'");
+      same(await text(page, ".q-chip-value"), ["7분1"]);
+      await page.click(".q-field");
+      await page.type("결제만");
+      await page.key("Enter", { keyCode: 13 });
+      same(await sent(page, "session.answer"), [{ sessionId: "one", requestId: "form", value: { value: { interval: "7분1", note: "결제만" } } }]);
+    }],
+    ["each kind of question has its controls, at the Mac's sizes", async (page) => {
+      // parity: P01-146, P01-148, P01-149, P01-150, P01-151, P01-164
+      await open(page, "waiting");
+      await accept(page);
+      const buttons = (): Promise<string[]> => text(page, ".q-bubble :is(.q-btn, .q-chip-btn)");
+      near((await page.box(".q-btn"))!.height, 25, 2, "a button");
+      near(await page.evaluate("document.querySelectorAll('.q-opt')[1].getBoundingClientRect().height") as number, 28, 2, "an option");
+      await change(page, asking(request({ id: "c", method: "confirm", title: "Deploy?", prompt: "12 changes" })));
+      await page.until("confirm", "document.querySelector('.q-title')?.textContent.includes('Deploy?')");
+      same(await buttons(), ["Cancel", "Allow"]);
+      await page.click(".q-btn.is-primary");
+      await change(page, asking(request({ id: "s", method: "select", title: "Which?", options: ["A", "B"] })));
+      await page.until("a short choice", "document.querySelector('.q-chip-btn')");
+      same(await buttons(), ["A", "B", "Skip"]);
+      await page.click(".q-btn.is-ghost");
+      await change(page, asking(request({ id: "l", method: "select", title: "Which model?", options: ["claude-sonnet", "gpt-codex"] })));
+      await page.until("a long choice", "document.querySelectorAll('.q-opt').length === 2");
+      await page.evaluate("document.querySelector('.q-opt').focus()");
+      await page.key("2", { code: "Digit2", keyCode: 50 });
+      await change(page, asking(request({ id: "i", method: "input", title: "Name?" })));
+      await page.until("a field", "document.querySelector('.q-field')");
+      same(await page.evaluate("document.querySelector('.q-btn.is-primary').disabled"), true);
+      await page.click(".q-field");
+      await page.type("  key  ");
+      await page.key("Enter", { keyCode: 13 });
+      const answers = (await sent(page, "session.answer")) as Array<{ requestId: string; value: unknown }>;
+      same(answers.filter(({ requestId }) => requestId !== "s").map(({ requestId, value }) => [requestId, value]), [["c", true], ["l", "gpt-codex"], ["i", "key"]]);
+      same(answers.some(({ requestId }) => requestId === "s"), true);
+    }],
+    ["an answer that was not taken can be sent again, and an answered question stays as a record", async (page) => {
+      // parity: P01-163, P01-165, P01-167, P01-168
+      await open(page, "waiting");
+      const confirm = request({ id: "c", method: "confirm", title: "Deploy?" });
+      await change(page, asking(confirm));
+      await page.until("confirm", "document.querySelector('.q-title')?.textContent.includes('Deploy?')");
+      await refuse(page);
+      await page.click(".q-btn.is-primary");
+      await page.until("it says so", "document.querySelector('.q-failed')?.textContent.includes('Retry')");
+      await accept(page);
+      await page.click(".q-link");
+      await page.until("sent twice", "__picky.source.sent.filter(({ name }) => name === 'session.answer').length === 2");
+      const messages = asking(confirm).messages!;
+      await change(page, { question: null, messages: { ...messages, items: messages.items.map((item) => (item.id === "ask" ? { ...item, answerRows: [{ label: "", value: "Allow" }] } : item)) } });
+      await page.until("one line is left", "document.querySelector('.q-bubble.is-closed .q-collapse')");
+      ok(/^Answered · Allow$/.test((await text(page, ".q-collapse"))[0]!), "it names the answer");
+      const form = asking(FORM).messages!;
+      await change(page, { messages: { ...form, items: form.items.map((item) => (item.id === "ask" ? { ...item, answerRows: [{ label: "", value: "고정 30초" }], answerValues: { interval: "fixed", note: "" } } : item)) } });
+      await page.until("a chip for each question", "document.querySelectorAll('.q-bubble.is-answered .q-chip').length === 2");
+      await page.click(".q-bubble.is-answered .q-chip");
+      await page.until("the form is locked", "document.querySelector('.q-bubble.is-answered .q-opt.is-locked.is-selected')");
+    }],
+    ["the working line names the step, never the command", async (page) => {
+      // parity: P01-109, P01-110, P01-112, P01-115, P01-116, P01-117, P01-119, P01-121, P03-093
+      await open(page, "working");
+      const line = (): Promise<string[]> => text(page, ".presence-text");
+      const tool = (name: string, args: object, more: object = {}): Promise<void> => change(page, { tools: { older: 0, items: [{ toolCallId: "t", name, status: "running", argsPreview: JSON.stringify(args), startedAt: new Date().toISOString(), ...more }] } });
+      const reads = async (words: string): Promise<void> => page.until(words, `document.querySelector('.presence-text')?.innerText.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(words)}`);
+      same(await line(), ["Thinking"]);
+      same(await style(page, ".presence-dots i", "width", "animationDuration"), ["5px", "0.9s"]);
+      near((await page.box(".presence"))!.height, 28, 1, "the line");
+      await tool("read", { path: "/Users/me/shop/cart.ts" });
+      await reads("Reading file · cart.ts");
+      same(await page.evaluate("document.querySelector('.presence-detail').title"), "/Users/me/shop/cart.ts");
+      await tool("bash", { command: "rm -rf build", title: "Clean the build" });
+      await reads("Working · Clean the build");
+      await tool("bash", { command: "rm -rf build" });
+      await reads("Working");
+      await tool("bash", { command: "x", title: "Clean the build" }, { status: "failed", endedAt: new Date().toISOString() });
+      await reads("Step failed · Clean the build");
+      await change(page, { tools: { older: 0, items: [] }, presence: { writing: false, preparingTool: false, retry: { attempt: 2, maxAttempts: 5, errorCode: "429", errorMessage: "Slow down", retryAt: new Date(Date.now() + 60_000).toISOString() } } });
+      await page.until("the countdown", "/^Retrying 2\\/5 in (59|60)s · 429 · Slow down$/.test(document.querySelector('.presence-text')?.innerText.replace(/\\s+/g, ' ').trim())");
+      await change(page, { meta: { status: "waiting_for_input" }, presence: { writing: false, preparingTool: false, retry: null } });
+      await reads("Waiting");
+      await change(page, { meta: { status: "completed" } });
+      await page.until("a finished Pickle has none", "document.querySelector('.presence') === null");
+    }],
+    ["queued, held and scheduled messages wait under the conversation with their actions", async (page) => {
+      // parity: P01-171, P01-172, P01-173, P01-174, P01-175, P02-206, P02-209, P02-210, P03-076, P03-141, P03-165
+      await open(page, "working");
+      await accept(page);
+      const at = "2026-12-20T04:00:00Z";
+      const list = (...items: object[]): object => ({ older: 0, items });
+      const queue = { steers: list({ id: "s1", text: "steer", displayText: "use euros", enqueuedAt: at }, { id: "s2", text: "look", enqueuedAt: at, attachedImagesCount: 1 }), followUps: list({ id: "f1", text: "then ship", enqueuedAt: at }), scheduled: list({ id: "t1", text: "remind me", dueAt: new Date(Date.now() + 5 * 60_000 + 5_000).toISOString(), createdAt: at }), held: list({ id: "h1", kind: "followUp", text: "was waiting", enqueuedAt: at, heldAt: at }) };
+      await change(page, { queue });
+      await page.until("the rows", "document.querySelectorAll('.steer').length === 3 && document.querySelectorAll('.scheduled-row').length === 2");
+      same(await text(page, ".steer-links"), ["Edit · Cancel send", "Cancel send", "Send now · Edit · Cancel send"]);
+      same(await page.evaluate("parseFloat(getComputedStyle(document.querySelector('.steer .row')).opacity)"), 0.6);
+      ok((await text(page, ".scheduled-when"))[1]!.startsWith("In 5 min"), "the time that is left");
+      // One click never loses a steer.
+      const steer = "document.querySelector('.steer')";
+      await page.evaluate(`${steer}.querySelector('.steer-links button:last-child').click()`);
+      await page.until("it asks", `${steer}.innerText.includes('Keep')`);
+      same(await sent(page, "session.queue.remove"), []);
+      await refuse(page);
+      await page.evaluate(`${steer}.querySelector('.is-destructive').click()`);
+      await page.until("a failure says so", `${steer}.querySelector('.steer-failed')`);
+      await accept(page);
+      // Editing a timed message borrows the composer and gives the draft back.
+      await page.click(".composer-editor");
+      await page.type("my draft");
+      await page.evaluate("[...document.querySelectorAll('.scheduled-row')][1].querySelectorAll('button')[1].click()");
+      await page.until("its text is in the composer", "document.querySelector('.composer-editor').value === 'remind me'");
+      await page.click(".composer-editor");
+      await page.type("!");
+      await page.key("Enter", { keyCode: 13 });
+      await page.until("the draft is back", "document.querySelector('.composer-editor').value === 'my draft'");
+      same(((await sent(page, "session.scheduled.edit")) as Array<{ scheduledId: string }>).map(({ scheduledId }) => scheduledId), ["t1"]);
+    }],
+    ["the plan is one line that opens over the conversation", async (page) => {
+      // parity: P03-111, P03-112, P03-113, P03-114, P03-115, P03-116
+      await open(page, "working");
+      const tasks = ["completed", "in_progress", "pending", "pending", "pending", "pending", "pending"].map((status, index) => ({ id: `${index}`, content: `Task ${index + 1}`, status }));
+      await change(page, { todo: { updatedAt: "2026-12-20T03:00:00Z", tasks } });
+      await page.until("the line", "document.querySelector('.todo-line')");
+      same(await text(page, ".todo-line"), ["2/7 Task 2"]);
+      const top = "document.querySelector('.room-scroll').getBoundingClientRect().top";
+      const before = await page.evaluate(top);
+      await page.click(".todo-line");
+      await page.until("the list", "document.querySelectorAll('.todo-row').length === 7");
+      same(await page.evaluate(top), before);
+      near((await page.box(".todo-list"))!.height, 28 * 5.5, 3, "five and a half rows");
+      same(await page.evaluate("getComputedStyle(document.querySelector('.todo-row.is-completed .todo-text')).textDecorationLine"), "line-through");
+      await change(page, { todo: { updatedAt: "2026-12-20T03:01:00Z", tasks: tasks.map((task) => ({ ...task, status: "completed" })) } });
+      await page.until("a finished plan closes", "document.querySelector('.todo-list') === null && document.querySelector('.todo-line')");
+    }],
+    ["the header names the state, the context left, and renames in place", async (page) => {
+      // parity: P03-038, P03-041, P03-047, P03-048, P03-049, P03-055, P03-056, P03-057, P03-058, P03-059
+      await open(page, "transcript");
+      await accept(page);
+      same(await page.evaluate("[document.querySelector('.pi-badge-corner').textContent, document.querySelector('.hdr-status').textContent]"), ["×", "Failed"]);
+      await page.click(".ctx");
+      await page.until("the details", "document.querySelector('.usage-sheet')");
+      ok((await text(page, ".usage-detail"))[0]!.includes("84,000/200,000"), "grouped digits");
+      await page.click(".usage-sheet .q-btn");
+      same(((await sent(page, "session.send")) as Array<{ text: string; kind: string }>).map((args) => [args.text, args.kind]), [["/compact", "steer"]]);
+      await change(page, { meta: { status: "running", contextUsage: { tokens: null, contextWindow: 200_000, percent: null } } });
+      await page.until("unknown", "document.querySelector('.ctx-label').textContent === '?%'");
+      const rename = async (typed: string, key: string, keyCode: number): Promise<void> => {
+        await page.evaluate("document.querySelector('.hdr-title').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))");
+        await page.until("the field has the whole title", "document.activeElement?.matches('.hud-card-title-field') && getSelection().toString() === document.activeElement.value");
+        await page.type(typed);
+        await page.key(key, { keyCode });
+        await page.until("the field is gone", "document.querySelector('.hud-card-title-field') === null");
+      };
+      await rename("Dropped", "Escape", 27);
+      same(await page.evaluate("document.querySelector('[data-card]') !== null"), true);
+      await rename("  ", "Enter", 13);
+      await rename("Payments", "Enter", 13);
+      same(await sent(page, "session.rename"), [{ sessionId: "one", title: "Payments" }]);
+    }],
+    ["the menu duplicates, switches notices and stops", async (page) => {
+      // parity: P03-061, P03-064, P03-065, P03-067
+      await open(page, "working");
+      await accept(page);
+      const choose = async (name: string): Promise<void> => {
+        await page.click(".hdr-menu");
+        await page.until("the menu", "document.querySelector('.room-menu')");
+        await page.evaluate(`[...document.querySelectorAll('.menu-action')].find((node) => node.querySelector('.settings-row-title').innerText === ${JSON.stringify(name)}).click()`);
+      };
+      await choose("Stop task");
+      same(((await sent(page, "session.abort")) as unknown[]).length, 1);
+      await page.click(".hdr-menu");
+      await page.until("the menu", "document.querySelectorAll('.menu-action[role=switch]').length >= 2");
+      await page.evaluate("document.querySelector('.menu-action[role=switch]').click()");
+      same(((await sent(page, "session.setNotify")) as unknown[]).length, 1);
+    }],
+    ["the composer grows from two lines to four, and says what Return will do", async (page) => {
+      // parity: P02-125, P02-126, P02-128, P02-129, P02-181, P02-183, P02-193, P02-213, P03-138, P03-140, P03-142, P03-143
+      await open(page, "working");
+      const height = async (): Promise<number> => (await page.box(".composer-editor"))!.height;
+      near(await height(), 48, 1, "two lines");
+      same(await page.evaluate("[document.querySelector('.send-main').disabled, document.querySelector('.toolbar-icon.is-stop') !== null, document.querySelector('.composer').classList.contains('is-running')]"), [true, true, true]);
+      same(await page.evaluate("[document.querySelector('.send').getBoundingClientRect().height, document.querySelector('.send-main').getBoundingClientRect().width]"), [28, 28]);
+      await page.click(".composer-editor");
+      await page.type("1\n2\n3\n4\n5\n6");
+      await page.until("four lines, then it scrolls", "(() => { const node = document.querySelector('.composer-editor'); return Math.abs(node.getBoundingClientRect().height - 78) <= 1 && node.scrollHeight > node.clientHeight; })()");
+      await page.evaluate("document.querySelector('.composer-editor').select()");
+      await page.type("! ls");
+      await page.until("a shell command", "document.querySelector('.composer.is-bash') && document.querySelector('.send-main').getAttribute('aria-label')");
+      ok((await style(page, ".composer-editor", "fontFamily"))[0]!.includes("D2Coding"), "in the monospaced font");
+    }],
+    ["a syllable being composed keeps Return and Esc, and Shift+Return is a line", async (page) => {
+      // parity: P02-136, P02-138, P05-066
+      await open(page, "working", { lang: "ko" });
+      await accept(page);
+      await page.click(".composer-editor");
+      const value = (): Promise<string> => page.evaluate("document.querySelector('.composer-editor').value");
+      await page.type("결");
+      await page.send("Input.imeSetComposition", { text: "제", selectionStart: 1, selectionEnd: 1 });
+      await page.key("Enter", { keyCode: 229 });
+      await page.key("Escape", { keyCode: 229 });
+      same([await value(), await sent(page, "session.send"), await sent(page, "session.abort")], ["결제", [], []]);
+      // The input method commits; the next Return is the user's.
+      await page.type("제");
+      same(await value(), "결제");
+      await page.key("Enter", { keyCode: 13, modifiers: 8, text: "\r" });
+      await page.type("다음");
+      same(await value(), "결제\n다음");
+      await page.key("Enter", { keyCode: 13 });
+      same(((await sent(page, "session.send")) as Array<{ text: string; kind: string }>).map((args) => [args.text, args.kind]), [["결제\n다음", "steer"]]);
+      await page.until("it is empty again", "document.querySelector('.composer-editor').value === ''");
+    }],
+    ["Up recalls what was sent, Down brings the draft back", async (page) => {
+      // parity: P02-140, P02-141
+      await open(page, "transcript");
+      await page.click(".composer-editor");
+      const value = (): Promise<string> => page.evaluate("document.querySelector('.composer-editor').value");
+      const press = async (key: string, keyCode: number): Promise<string> => { await page.key(key, { keyCode }); await pause(50); return value(); };
+      same(await press("ArrowUp", 38), "이 부분만 고쳐 줘");
+      ok((await press("ArrowUp", 38)) !== "이 부분만 고쳐 줘", "it walks back");
+      await press("ArrowDown", 40);
+      same(await press("ArrowDown", 40), "");
+    }],
+    ["the ways to send later are listed with their times", async (page) => {
+      // parity: P02-196, P02-199, P03-145, P03-147, P03-148
+      await open(page, "working");
+      await accept(page);
+      same(await page.evaluate("document.querySelector('.send-chevron').disabled"), true);
+      await page.click(".composer-editor");
+      await page.type("later");
+      await page.click(".send-chevron");
+      await page.until("the menu", "document.querySelector('.send-timing-menu')");
+      same((await text(page, ".send-timing-row-title")).slice(0, 4), ["After this reply", "In 15 min", "In 1 h", "Tomorrow at 10:00 AM"]);
+      await page.evaluate("document.querySelectorAll('.send-timing-row')[1].click()");
+      const [first] = (await sent(page, "session.schedule")) as Array<{ text: string; delayMs: number }>;
+      same([first?.text, first?.delayMs], ["later", 15 * 60_000]);
+    }],
+    ["a runtime that restarted, failed or lost its folder says so above the composer", async (page) => {
+      // parity: P03-169, P03-170, P03-171
+      await open(page, "working");
+      await accept(page);
+      const phase = async (name: string): Promise<void> => {
+        await change(page, { meta: { runtimeRecovery: { phase: name, updatedAt: `2026-12-20T03:00:0${name.length % 10}Z` }, piSessionFilePath: "/s.jsonl" } });
+        await page.until(name, "document.querySelector('.recovery-banner')");
+        await pause(50);
+      };
+      await phase("restarting");
+      same(await page.evaluate("[document.querySelector('.recovery-spinner') !== null, document.querySelector('.recovery-dismiss')]"), [true, null]);
+      await phase("failed");
+      await page.click(".recovery-action");
+      same(await sent(page, "pickle.duplicate"), [{ sessionId: "one" }]);
+      await phase("restarted");
+      await page.click(".recovery-dismiss");
+      await page.until("it is gone", "document.querySelector('.recovery-banner') === null");
+    }],
+    ["an empty conversation is blank, a loading one says so, and a missing Pickle is named", async (page) => {
+      // parity: P03-080
+      await open(page, "working");
+      await change(page, { messages: { older: 0, items: [] }, meta: { status: "completed" } });
+      await page.until("nothing is drawn", "document.querySelector('.msgs').children.length === 0");
+      await page.evaluate("__picky.source.set('session/one', { availability: 'loading' })");
+      await page.until("loading", "document.querySelector('.room-state')?.textContent.length > 0");
+      await page.evaluate("__picky.source.set('session/one', { availability: 'missing' })");
+      await page.until("missing", "document.querySelector('.hud-card-missing')");
+    }],
+    ["nothing reaches past the control it belongs to", async (page) => {
+      // The phone's 44 pixel hit areas would take clicks meant for the row beside them.
+      await transcript(page);
+      same(await page.evaluate(`[...document.querySelectorAll('.hud-card button')].filter((node) => ['::before', '::after'].some((part) => { const style = getComputedStyle(node, part); return style.content === '""' && style.position === 'absolute' && (parseFloat(style.height) > node.offsetHeight + 1 || parseFloat(style.width) > node.offsetWidth + 1); })).map((node) => node.className)`), []);
+    }],
+  ]);
+} finally {
+  await site.close();
+}

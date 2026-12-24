@@ -8,7 +8,8 @@ holds the pages and parts with fixtures of their own.
 - `pnpm --dir web/ui run check:hub [part of a name]` works the Hub in headless Chrome like a user. Each package's checks are a file
   in `checks/`.
 - `compare.mjs --refs DIR --out DIR [name ...]` draws the scenes of the Mac's render gallery and writes sheets with the difference.
-  A page is compared whole once it is in `FINISHED`; before that only its sidebar is.
+  A page is compared whole once it is in `FINISHED`; before that only its sidebar is. A page with every row a Mac has goes
+  into `WHOLE` and is measured point for point, without the sidebar.
 
 ## How to add a page
 

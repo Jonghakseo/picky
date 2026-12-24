@@ -25,13 +25,13 @@ function RunChip({ group: { first, runs } }: { group: RunGroup }): JSX.Element {
 export function Agenda({ days, byDay, layout }: { days: readonly number[]; byDay: ReadonlyMap<number, DayItems>; layout: CronLayout }): JSX.Element {
   const isEmpty = byDay.size === 0 && layout.occurrences.length === 0;
   return (
-    <div class="hc-agenda">
+    <div class="hc-agenda" data-empty={isEmpty || undefined}>
       <p>{t("hub.calendar.compactAgenda")}</p>
       {days.map((day) => {
         const entries = mergeDay(itemsOf(byDay.get(day)), layout.groupsByDay.get(day) ?? [], ({ first }) => first.at);
         return entries.length > 0 && <section key={day}><h3>{monthDayWeekday(day)}</h3>{entries.map((entry) => (entry.kind === "item" ? <ItemChip key={entry.item.id} item={entry.item} /> : <RunChip key={entry.job.first.id} group={entry.job} />))}</section>;
       })}
-      {isEmpty && <div>{t("hub.calendar.nothingInPeriod")}</div>}
+      {isEmpty && <div class="hc-agenda-empty">{t("hub.calendar.nothingInPeriod")}</div>}
     </div>
   );
 }

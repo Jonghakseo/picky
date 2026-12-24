@@ -10,6 +10,7 @@
  *   footer (`hub.dock.control`), a fault of that gallery, so they are compared down to the footer; the Korean ones whole.
  * - A long page: block by block. Rows that only a Mac has are not on the page, so everything after one stands higher. Each heading
  *   and row is looked for in the reference near where the last one was found, and `drift` is how far its place is from there.
+ * - A page that has every row the Mac has (`WHOLE`): the same points of both, from the sidebar's edge to the end of what it draws.
  *
  * Writes `<out>/pages`, `<out>/sheets` (reference, page, difference) and `<out>/scores.json`. For a long page, `content` is the share of
  * the page that the compared blocks cover: a low number means the score is mostly the sidebar's.
@@ -17,8 +18,9 @@
  * difference in percent of full scale; `far` the share of pixels that differ by more than 25%; `layout` the score after both are
  * blurred by 4 points, which leaves places and colors and drops letter shapes.
  */
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { openHarness, serveHarness } from "../review-harness/browser.mjs";
 import { buildHub } from "./build.mjs";
@@ -53,7 +55,11 @@ const BLOCKS = [
 ].join(", ");
 /** Pages that compare-hub-plugins.mjs measures whole, point for point. Here only their sidebar is compared, and the table says so. */
 const MEASURED_ELSEWHERE = ["plugins", "integrations", "memory"];
-const kindOf = (page) => (FINISHED.includes(page) && !MEASURED_ELSEWHERE.includes(page) ? "page" : "sidebar");
+/** Pages with every row a Mac has, so nothing has to be looked for: they are compared point for point, without the sidebar. */
+const WHOLE = ["calendar", "guides", "dashboard", "inbox", "conversation"];
+/** The end of what the shown page draws; a page that scrolls by itself fills the window. */
+const pageInPage = "(() => { const column = document.querySelector('.hb-page:not([data-hidden]) .hb-column'); const { bottom } = column ? column.lastElementChild.getBoundingClientRect() : { bottom: innerHeight }; return [{ x: 190, y: 0, width: innerWidth - 190, height: Math.min(innerHeight, Math.ceil(bottom) + 8) }]; })()";
+const kindOf = (page) => (WHOLE.includes(page) ? "point" : FINISHED.includes(page) && !MEASURED_ELSEWHERE.includes(page) ? "page" : "sidebar");
 /** The tab a statistics picture shows. */
 const STATISTICS_TAB = { statisticsBadges: "badges", statisticsHallOfFame: "hallOfFame" };
 /** How much of the page right of the sidebar the compared parts cover, in percent. Parts may lie inside each other, so it is an upper bound. */
@@ -67,13 +73,17 @@ function plan(file, width, height) {
   if (match) {
     const page = { pluginDetail: "plugins", guideViewer: "guides", statisticsReset: "settings", statisticsBadges: "statistics", statisticsHallOfFame: "statistics" }[match[1]] ?? match[1];
     if (match[1] === "statisticsReset") return { query: { scene: "hub", page, theme, lang: "en" }, press: "#hub-statistics-reset", kind: "dialog" };
-    if (match[1] === "pluginDetail" || match[1] === "guideViewer") return undefined;
+    if (match[1] === "guideViewer") return { query: { scene: "hub", page, theme, lang: "en" }, press: ".hg-card", kind: "dialog" };
+    if (match[1] === "pluginDetail") return undefined;
     return { query: { scene: "hub", page, theme, lang: "en", ...(STATISTICS_TAB[match[1]] ? { tab: STATISTICS_TAB[match[1]] } : {}) }, kind: kindOf(page), part: [0, 0, width, height], footer: 250 };
   }
   match = /^([a-z]+)-(1020|760)-(?:(dark|light)-)?(100|130)(-steer)?$/.exec(name);
   if (match && PAGES.includes(match[1])) return { query: { scene: "hub", page: match[1], theme, lang: "ko", scale: String(Number(match[4]) / 100), ...(match[5] ? { steer: "" } : {}) }, kind: kindOf(match[1]), footer: 0 };
   match = /^name-editor-(.+)-(en|ko)-(dark|light)$/.exec(name);
   if (match) return { query: { scene: "name", state: match[1], theme, lang: match[2] }, kind: "whole" };
+  match = /^hub-(dashboardNameOnboarding|conversationName-(?:default|long))-(?:wide|narrow)-(?:dark|light)-(en|ko)$/.exec(name);
+  if (match) return { query: { scene: "hub", page: match[1].startsWith("dashboard") ? "dashboard" : "conversation", theme, lang: match[2], ...(match[1].startsWith("dashboard") ? { name: "unset" } : match[1].endsWith("long") ? { agent: "Lumi, Research Assistant" } : {}) }, kind: "point" };
+  if (name.startsWith("guide-card-130-")) return { query: { scene: "guideCard", theme, lang: "en", scale: "1.3" }, kind: "card" };
   match = /^stt-fields-hub-/.exec(name);
   if (match) return { query: { scene: "fields", theme, lang: "ko" }, kind: "whole" };
   if (name.startsWith("disclosure-expanded")) return { query: { scene: "disclosure", theme, lang: "ko" }, kind: "whole" };
@@ -166,7 +176,12 @@ const compareInPage = async (reference, page, blocks, reach) => {
 const blocksInPage = (selector) => `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((node) => !node.parentElement.closest(".hb-disclosure-content") && node.offsetHeight > 0).map((node) => { const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height, isFree: true, text: node.textContent.slice(0, 24) }; }).filter(({ y, height }) => y >= 0 && y + height <= innerHeight).sort((one, other) => one.y - other.y)`;
 
 const files = ["", "component-audit", "settings-full", "settings-fields", "main-agent-name"].flatMap((folder) => readdirSync(join(refs, folder)).filter((file) => file.endsWith(".png")).map((file) => join(folder, file)));
-const site = await serveHarness(0, buildHub);
+/** The guides' pictures (100 MB) are read where they are. */
+const buildWithMedia = async (folder) => {
+  await buildHub(folder);
+  symlinkSync(fileURLToPath(new URL("../../../../Picky/Resources/HubGuides", import.meta.url)), join(folder, "media"), "dir");
+};
+const site = await serveHarness(0, buildWithMedia);
 const page = await openHarness(site.origin);
 const scores = {};
 try {
@@ -178,23 +193,28 @@ try {
     if (!scene) continue;
     const name = basename(file, ".png");
     await page.size(width, height, 2);
-    await page.open(scene.query);
+    await page.open({ ...scene.query, media: "/media" });
     await page.evaluate("(() => { const style = document.createElement('style'); style.textContent = '* { animation: none !important; transition: none !important; caret-color: transparent !important }'; document.head.append(style); })()");
+    await page.until("the guides' covers are drawn", "[...document.querySelectorAll('.hg-cover canvas')].every((canvas) => { const { left, right, top, bottom } = canvas.getBoundingClientRect(); return right < 0 || bottom < 0 || left > (canvas.closest('.hd-guides') ?? document.body).getBoundingClientRect().right - 1 || top > innerHeight || canvas.width !== 300; })");
     if (scene.press) await page.evaluate(`document.querySelector(${JSON.stringify(scene.press)}).click()`);
+    // The gallery draws outside a window, where nothing has scrolled yet. The question's bar comes with the scrolling.
+    if (scene.kind === "point") await page.evaluate("(() => { const box = document.querySelector('.hv-scroll, .hc-week-scroll'); if (!box) return; const style = document.createElement('style'); style.textContent = '.hv-bar { display: none !important }'; document.head.append(style); box.scrollTop = 0; })()");
     await page.mouse("mouseMoved", { x: width - 1, y: height - 1 });
     await page.evaluate("document.activeElement?.blur()");
     await page.settle();
     const sidebar = { x: 0, y: 0, width: 190, height: height - (scene.footer ?? 0) };
     const blocks = scene.kind === "whole" ? [{ x: 0, y: 0, width, height }]
       : scene.kind === "dialog" ? [await page.box(".hb-dialog")]
+        : scene.kind === "card" ? [await page.box(".hg-card")]
         : scene.kind === "sidebar" ? [sidebar]
+        : scene.kind === "point" ? await page.evaluate(pageInPage)
           : [sidebar, ...await page.evaluate(blocksInPage(BLOCKS))];
     const picture = await page.screenshot();
     writeFileSync(join(out, "pages", `${name}.png`), picture);
     const { sheet, drifts, ...score } = await page.evaluate(`(${compareInPage})(${JSON.stringify(reference.toString("base64"))}, ${JSON.stringify(picture.toString("base64"))}, ${JSON.stringify(blocks)}, ${name.startsWith("hub-") ? 14 : 330})`);
     const jumps = drifts.filter(({ drift }) => drift > 24);
     const steps = drifts.filter(({ drift }) => drift <= 24 && drift !== 0);
-    scores[name] = { ...Object.fromEntries(Object.entries(score).map(([key, value]) => [key, Number(value.toFixed(2))])), compared: scene.kind, ...(scene.kind === "page" ? { content: covered(blocks.slice(1), width, height) } : {}), ...(drifts.length > 0 ? { blocks: drifts.length, moved: steps, skipped: jumps } : {}) };
+    scores[name] = { ...Object.fromEntries(Object.entries(score).map(([key, value]) => [key, Number(value.toFixed(2))])), compared: scene.kind, ...(scene.kind === "page" ? { content: covered(blocks.slice(1), width, height) } : scene.kind === "point" ? { content: covered(blocks, width, height) } : {}), ...(drifts.length > 0 ? { blocks: drifts.length, moved: steps, skipped: jumps } : {}) };
     writeFileSync(join(out, "sheets", `${name}.png`), Buffer.from(sheet, "base64"));
   }
   writeFileSync(join(out, positionals.length === 0 ? "scores.json" : "scores-part.json"), `${JSON.stringify(scores, null, 1)}\n`);

@@ -4,6 +4,8 @@ import { hubStrings } from "../../../tools/hub-harness/strings.mjs";
 import { setLocale } from "../../i18n";
 import type { CronJob } from "../calendar/model/types";
 import { carouselPage } from "./carousel";
+import { medalHighlight } from "./medal";
+import type { Badge } from "../statistics/badges";
 import { attention, attentionView, greeting, greetingDetail, keptSources, runTime, startedToday, upcomingRuns, type DashboardSession } from "./summary";
 import { NO_UPDATE, reduceUpdate, updateCard, type UpdateEvent, type UpdateNotice } from "./update";
 
@@ -96,6 +98,19 @@ describe("the greeting", () => {
     expect(greetingDetail(now, { started: 1, needed: 0 })).toBe("You started 1 Pickle today.");
     const tips = [0, 1, 2, 3].map((day) => greetingDetail(now + day * 86_400_000, { started: 0, needed: 0 }));
     expect([new Set(tips).size, tips[0]]).toEqual([3, tips[3]]);
+  });
+});
+
+describe("the medal on the dashboard", () => {
+  const badge = (track: Badge["track"], part: Partial<Badge>): Badge => ({ track, earned: {}, progress: 0, fraction: 0, ...part });
+
+  // parity: P11-242
+  it("is one earned lately, else the nearest next one with its progress, else that all are gold", () => {
+    const next = badge("tokens", { tier: 1, nextTier: 2, progress: 7_000_000, fraction: 0.7 });
+    const recent = badge("listen", { tier: 1, nextTier: 2, progress: 10 });
+    expect(medalHighlight({ badges: [], recent, next }, "Lumi")).toEqual({ kind: "earned", icon: "speaker.wave.2.fill", tier: "bronze", name: "Read It to Me", tierName: "Bronze", rule: expect.stringContaining("10") });
+    expect(medalHighlight({ badges: [], next }, "Lumi")).toMatchObject({ kind: "next", tier: "silver", tierName: "Silver", rule: expect.stringContaining("10.0M"), progress: { text: "7.0M / 10.0M", fraction: 0.7 } });
+    expect(medalHighlight({ badges: [] }, "Lumi")).toMatchObject({ kind: "all", tier: "gold" });
   });
 });
 

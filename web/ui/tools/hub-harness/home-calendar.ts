@@ -1,6 +1,6 @@
 /** The Calendar page on fixture data. It opens as the Mac's render gallery does: Cron is being set up and Google has not answered. */
 import { signal } from "@preact/signals";
-import type { CalendarActions, CalendarData, CalendarEvent, CalendarMeeting, CronJob } from "../../src/hub/calendar/model/types";
+import type { CalendarActions, CalendarData, CalendarEvent, CalendarMeeting, CronJob, Instructions } from "../../src/hub/calendar/model/types";
 import { recorded } from "./fixture";
 
 /** The gallery's Wednesday, 2026-12-23 9:36. */
@@ -38,10 +38,12 @@ export const fullCalendar = {
   },
 } satisfies Partial<CalendarData>;
 
+/** Takes the place of every job's instructions. */
+export const instructionsAnswer = signal<Instructions | undefined>(undefined);
 export const calendarActions = recorded<CalendarActions>({
   load: () => undefined, installCron: () => undefined, removeCronConflicts: () => undefined, startRecording: () => undefined, openMeeting: () => undefined, linkMeeting: () => undefined, openLink: () => undefined, copy: () => undefined, createJobFolder: () => undefined, deleteJob: () => undefined, setSeriesExcluded: () => undefined,
   setAutoRecord: (id, autoRecord) => changeCalendar({ meetings: calendar.value.meetings.map((one) => (one.id === id ? { ...one, autoRecord } : one)) }),
   planMeeting: ({ ref, title, start, end }) => changeCalendar({ meetings: [...calendar.value.meetings, meeting(`planned ${title}`, { title, source: "planned", status: "planned", event: { ref, title, start, ...(end === undefined ? {} : { end }) } })] }),
-  readInstructions: async (jobId, ranAt) => (jobId === "PR watch" ? { kind: "missing" } : { kind: "loaded", isHistorical: ranAt !== undefined, text: `# ${jobId}\n\nSummarize what changed since yesterday.` }),
+  readInstructions: async (jobId, ranAt) => instructionsAnswer.value ?? (jobId === "PR watch" ? { kind: "missing" } : { kind: "loaded", isHistorical: ranAt !== undefined, text: `# ${jobId}\n\nSummarize what changed since yesterday.` }),
   askAboutJob: async () => true,
 }, "calendar.");

@@ -2,6 +2,9 @@
 
 .hv-reading { --s: var(--hud-font-scale); --hb-size: var(--picky-hub-size-body); max-width: var(--picky-hub-layout-reading-max-width); font-size: var(--hb-size); line-height: calc(var(--hb-line) * 1.3); color: var(--picky-hub-color-text-body); overflow-wrap: anywhere; word-break: normal; }
 .hv-reading > * { margin: 0; }
+/* A Mac puts a line's extra height above its letters, a browser half of it below. */
+.hv-reading { padding-top: 1px; }
+.hv-reading > :not(.md-code, .md-table, pre, table) { position: relative; top: calc(var(--hb-line) * 0.15); }
 .hv-reading > * + * { margin-top: calc(11px * var(--s)); }
 .hv-reading > * + :is(ul, ol) { margin-top: calc(7.5px * var(--s)); }
 .hv-reading > * + :is(h1, h2, h3) { margin-top: calc(19.5px * var(--s)); }

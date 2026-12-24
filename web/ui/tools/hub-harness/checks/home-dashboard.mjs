@@ -6,6 +6,7 @@ const GUIDES = { scene: "hub", page: "guides", lang: "en" };
 const button = (text, within = "document") => `[...${within}.querySelectorAll('button')].find((node) => node.textContent === ${JSON.stringify(text)})`;
 const set = (page, part) => page.evaluate(`changeDashboard(${part})`).then(() => page.settle());
 const fill = (page, more = "{}") => set(page, `{ ...fullDashboard, ...${more} }`);
+const text = (page, selector) => page.evaluate(`$(${JSON.stringify(selector)}).textContent`);
 const at = (page) => page.evaluate("harness.navigator.state.value.page");
 const home = (page) => page.evaluate("harness.navigator.send({ type: 'show', page: 'dashboard' })").then(() => page.settle());
 const gone = (page) => page.until("the dialog has left", "!document.querySelector('.hb-dialog')");
@@ -18,9 +19,13 @@ export default (check) => {
   // parity: P11-230, P11-237
   check("dashboard: the cards stand in the Mac's order, and absent ones leave no gap", DASHBOARD, async (page) => {
     const order = () => page.evaluate("[...$('.hd').children].map((node) => node.className.replace('hb-card', '').trim().split(' ')[0] + (node.querySelector('.hb-section-heading h2')?.textContent ?? ''))");
-    assert.deepEqual(await order(), ["hd-greeting", "hd-setup", "hd-sectionYour days with Picky", "hd-upcoming", "hd-sectionGuides", "hd-sectionRecommended plugins", "hd-share"]);
+    assert.deepEqual(await order(), ["hd-greeting", "hd-setup", "hd-sectionYour days with Picky", "hd-upcoming", "hd-sectionGuides", "hd-remote", "hd-sectionRecommended plugins", "hd-share"]);
     await fill(page, "{ identity: { ...dashboard.value.identity, needsSetup: true }, health: { kind: 'restarting', title: 'x', detail: 'y', secondary: [] }, setup: { ...dashboard.value.setup, permissions: [{ id: 'microphone', isGranted: false }] } }");
     assert.deepEqual(await order(), ["hd-greeting", "hd-name", "hd-health", "hd-update", "hd-setup", "hd-attention", "hd-sectionYour days with Picky", "hd-upcoming", "hd-sectionGuides", "hd-remote", "hd-sectionRecommended plugins", "hd-share"]);
+    // Everything granted: the open-at-login choice stands where the checklist was.
+    await fill(page, "{ identity: { ...dashboard.value.identity, needsSetup: false }, health: undefined, setup: { ...fullDashboard.setup, loginItem: { isOn: true, needsApproval: false, isFirstRun: true } } }");
+    assert.deepEqual((await order()).slice(0, 5), ["hd-greeting", "hd-update", "hd-setup", "hd-attention", "hd-sectionYour days with Picky"]);
+    assert.deepEqual(await page.evaluate("[Boolean($('.hd-setup .hs-login-checklist')), $('.hd-setup .hd-setup-row')]"), [true, null]);
   });
 
   // parity: P11-231, P11-232, P12-248
@@ -45,10 +50,16 @@ export default (check) => {
     assert.equal(await page.evaluate("$('.hd-name')"), null);
   });
 
-  // parity: P11-234, P11-235
+  // parity: P11-234, P11-235, P10-103, P10-104
   check("dashboard: the setup lists what the system asks for, an account, and a stale command", DASHBOARD, async (page) => {
     await set(page, "{ setup: { ...dashboard.value.setup, hasNoUsableModel: true, loginItem: { isOn: true, needsApproval: false, isFirstRun: true } } }");
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hd-setup-row strong')].map((node) => node.textContent)"), ["AI account", "Microphone", "Device Control and Data Access", "Screen & System Audio Recording"]);
+    assert.deepEqual(await page.evaluate("[$('.hd-setup-row div span').textContent, $('.hd-setup-row .hd-capsule').textContent]"), ["No account is connected, so requests can’t run", "Connect account"]);
+    // Who runs, what goes along with a request, and that no account of Picky's is needed.
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hd-setup-copy p')].map((node) => node.textContent.split(/[ .]/).slice(0, 3).join(' '))"), ["Picky runs on", "When you send", "Picky needs no"]);
+    assert.ok(await page.evaluate("box('.hd-setup-copy').bottom <= box('.hd-permissions').y"));
+    // The command's name is code, not a word between backticks.
+    assert.deepEqual(await page.evaluate("[$('.hd-stale code').textContent, $('.hd-stale strong').textContent.includes('`')]"), ["picky", false]);
     await page.press("$('.hd-stale button')");
     await page.press("$('[aria-label=\"Grant, Microphone\"]')");
     await page.press(button("Find App"));
@@ -88,13 +99,15 @@ export default (check) => {
     assert.equal(await reads(), 1);
     await fill(page);
     assert.deepEqual([await reads(), await page.evaluate("Boolean(document.querySelector('#hub-attention-questions'))")], [1, true]);
-    await page.evaluate("globalThis.timers = new Map(); const [set, clear] = [setInterval, clearInterval]; globalThis.setInterval = (run, ms) => { const id = set(run, ms); timers.set(id, ms); return id; }; globalThis.clearInterval = (id) => { timers.delete(id); clear(id); }; harness.navigator.send({ type: 'show', page: 'guides' })");
+    await page.evaluate("globalThis.timers = new Map(); const [set, clear] = [setInterval, clearInterval]; globalThis.setInterval = (run, ms) => { const id = set(run, ms); timers.set(id, [run, ms]); return id; }; globalThis.clearInterval = (id) => { timers.delete(id); clear(id); }; harness.navigator.send({ type: 'show', page: 'guides' })");
     await page.settle();
     await home(page);
-    assert.deepEqual([await reads(), await page.evaluate("[...timers.values()].filter((ms) => ms === 30000).length > 0")], [2, true]);
+    assert.equal(await reads(), 2);
+    await page.evaluate("for (const [run, ms] of timers.values()) if (ms === 30000) run()");
+    assert.equal(await reads(), 3);
     await page.evaluate("harness.navigator.send({ type: 'windowVisible', visible: false })");
     await page.settle();
-    assert.deepEqual([await reads(), await page.evaluate("timers.size")], [2, 0]);
+    assert.deepEqual([await reads(), await page.evaluate("timers.size")], [3, 0]);
   });
 
   // parity: P11-241, P11-242
@@ -112,7 +125,8 @@ export default (check) => {
     await page.press("$('.hd-medal')");
     assert.deepEqual(await page.evaluate("[harness.navigator.state.value.page, harness.navigator.state.value.requests.statistics.tab]"), ["statistics", "badges"]);
     await home(page);
-    await activity("{ kind: 'loaded', startedAt: [1], medal: { kind: 'all', tier: 'gold', name: '' } }");
+    await activity("{ kind: 'loaded', startedAt: [1], medal: { kind: 'all', icon: 'trophy.fill', tier: 'gold', name: '' } }");
+    assert.equal(await text(page, '.hd-medal strong'), 'Every badge is gold.');
     assert.equal(await page.evaluate("$('.hd-medal-progress')"), null);
     await page.press(button("View statistics"));
     assert.equal(await page.evaluate("harness.navigator.state.value.requests.statistics.tab"), "rhythm");
@@ -158,12 +172,12 @@ export default (check) => {
     await page.press(button("Install"));
     await page.mouse("mouseMoved", await page.centre(".hd-installed"));
     await page.settle();
-    assert.deepEqual(await page.evaluate("[$('.hd-installed').innerText, $('.hd-installed').getAttribute('aria-label')]"), ["Remove", "Remove"]);
+    assert.deepEqual(await page.evaluate("[$('.hd-installed').innerText, $('.hd-installed').getAttribute('aria-label'), css('.hd-installed', 'color') === css('.hd-section .hb-inline-error', 'color')]"), ["Remove", "Remove", true]);
     await page.press("$('.hd-installed')");
     assert.equal(await page.evaluate("$('.hb-dialog').offsetWidth"), 390);
     await page.press(button("Remove", "$('.hb-dialog')"));
     await gone(page);
-    assert.deepEqual(await page.evaluate("[asked('dashboard.plugins.install'), asked('dashboard.plugins.remove')]"), [[["todo"]], [["excalidraw"]]]);
+    assert.deepEqual(await page.evaluate("[asked('dashboard.plugins.install'), asked('dashboard.plugins.remove')]"), [[["cron"]], [["delayed-action"]]]);
     assert.equal(await page.evaluate("document.querySelectorAll('.hd-section .hb-inline-error').length"), 1);
     await fill(page, "{ pluginError: 'Catalog is offline' }");
     assert.equal(await page.evaluate("document.querySelectorAll('.hd-section .hb-inline-error').length"), 2);
@@ -171,7 +185,8 @@ export default (check) => {
     assert.equal(await page.evaluate("$('.hd-plugins + .hb-inline-success').textContent"), "Installed.");
     await page.press("$('[aria-label=\"Show plugin details\"]')");
     await page.until("the details stand still", "document.querySelector('.hb-dialog')?.getBoundingClientRect().width === 540");
-    await page.press("$('#plugin-detail')");
+    assert.equal(await page.evaluate("$('.hp-dialog .hb-modal-header h2').textContent.length > 0"), true);
+    await page.press(button("Done", "$('.hb-dialog')"));
     await gone(page);
     // The focus comes back a moment after the dialog has left.
     await page.until("the focus is back on the button", "document.activeElement.getAttribute('aria-label') === 'Show plugin details'");
@@ -188,8 +203,11 @@ export default (check) => {
   check("dashboard: trouble with the local service stays, with its ways out", DASHBOARD, async (page) => {
     await set(page, "{ health: { kind: 'restarting', title: 'Restarting', detail: 'It quit.', secondary: [] } }");
     assert.deepEqual(await page.evaluate("[Boolean($('.hd-health .hb-spinner')), $('.hd-health button')]"), [true, null]);
-    await set(page, "{ health: { kind: 'failed', title: 'It keeps quitting', detail: 'Report it.', technicalDetail: 'Last exit code: 1 '.repeat(40), primary: 'retry', secondary: ['reportProblem', 'viewLogs'] } }");
+    await set(page, "{ health: { kind: 'failed', title: 'It keeps quitting', detail: 'Report it.', technicalDetail: `Port 17631 ${'x'.repeat(900)} exit code 1`, primary: 'retry', secondary: ['reportProblem', 'viewLogs'] } }");
     assert.deepEqual(await page.evaluate("[css('.hd-health', 'box-shadow') === css('.hd-stale', 'box-shadow'), $('.hd-technical').offsetHeight, css('.hd-health p', 'user-select')]"), [true, 30, "text"]);
+    assert.match(await text(page, ".hd-technical"), /^Port 17631 x+…x+ exit code 1$/);
+    await set(page, "{ health: { ...dashboard.value.health, technicalDetail: 'Last exit code: 1' } }");
+    assert.equal(await text(page, ".hd-technical"), "Last exit code: 1");
     for (const text of ["Try again", "Report a problem", "Show logs"]) await page.press(button(text));
     assert.deepEqual(await page.evaluate("asked('dashboard.health')"), [["retry"], ["reportProblem"], ["viewLogs"]]);
     assert.equal(await page.evaluate("$('.hd-health-buttons').hasAttribute('data-wrapped')"), false);
@@ -225,6 +243,11 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hg-sections h2')].map((node) => node.textContent)"), ["Getting started", "Basics", "Intermediate", "Advanced"]);
     assert.equal(await page.evaluate("css('.hg-grid', 'grid-template-columns').split(' ').length"), 2);
     await page.until("a cover is drawn", "$('.hg-cover canvas').width > 300");
+    // The covers of the harness turn from red to blue ten times a second when they play.
+    const cover = "[...$('.hg-cover canvas').getContext('2d').getImageData(5, 5, 1, 1).data].join()";
+    const first = await page.evaluate(cover);
+    await page.evaluate("new Promise((done) => setTimeout(done, 150))");
+    assert.equal(await page.evaluate(cover), first);
     assert.ok(Math.abs(await page.evaluate("box('.hg-cover').width / box('.hg-cover').height") - 1.6) < 0.02);
     const border = "getComputedStyle($('.hg-card'), '::after').borderTopColor";
     const before = await page.evaluate(border);

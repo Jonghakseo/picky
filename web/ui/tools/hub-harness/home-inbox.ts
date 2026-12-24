@@ -21,7 +21,7 @@ const BODY = "Two packages have a **new major version**.\n\n- `esbuild` 0.28\n- 
 
 export const inbox = signal<InboxPageData>({ mailbox: stepMailbox(EMPTY_MAILBOX, { type: "snapshot", revision: 0, items: [], usage })[0], meetings: {}, livePickles: new Set(["s1"]), arrivalNotices: true });
 export const changeInbox = (part: Partial<InboxPageData>): void => { inbox.value = { ...inbox.value, ...part }; };
-export const answersInbox = { sends: true, bodies: true };
+export const answersInbox = { sends: true, bodies: true, delay: 0 };
 
 let revision = 1;
 /** The Host's own list. */
@@ -57,6 +57,6 @@ export function fillInbox(items: InboxItemSummary[] = inboxItems): void {
 
 const none = (): void => undefined;
 export const inboxActions = recorded<InboxPageActions>({
-  mailbox: step, setArrivalNotices: (arrivalNotices) => changeInbox({ arrivalNotices }), send: async () => answersInbox.sends, openPickle: none, openMeeting: none, excludeSeries: none, openLink: none, openAttachment: none, copy: none,
+  mailbox: step, setArrivalNotices: (arrivalNotices) => changeInbox({ arrivalNotices }), send: async () => { await new Promise((done) => setTimeout(done, answersInbox.delay)); return answersInbox.sends; }, openPickle: none, openMeeting: none, excludeSeries: none, openLink: none, openAttachment: none, copy: none,
   setAutoRecord: (id, autoRecord) => changeInbox({ meetings: { ...inbox.value.meetings, [id]: { ...inbox.value.meetings[id]!, autoRecord } } }),
 }, "inbox.");

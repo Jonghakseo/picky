@@ -1,5 +1,5 @@
 /** What is missing before Picky can work (`prerequisitesCard`, `CompanionPanelPrerequisitesView`). */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon, type SymbolName } from "../../icon/Icon";
 import { t } from "../../i18n";
@@ -46,6 +46,9 @@ const PERMISSION: Record<SetupPermission, { icon: SymbolName; titleKey: string }
   screenContent: { icon: "eye", titleKey: "prereq.screenContent.title" },
 };
 
+/** The catalog writes the command's name as Markdown code. */
+const withCode = (text: string): ComponentChildren => text.split("`").map((part, index) => (index % 2 ? <code key={index}>{part}</code> : part));
+
 function PermissionRow({ id, isGranted: granted, actions }: { id: SetupPermission; isGranted: boolean; actions: SetupActions }): JSX.Element {
   const { icon, titleKey } = PERMISSION[id];
   const title = t(titleKey);
@@ -67,7 +70,7 @@ export function SetupCard({ setup, actions }: { setup: SetupState; actions: Setu
       {setup.isCommandStale && (
         <div ref={stale} class="hb-card hd-stale">
           <Icon name="exclamationmark.triangle.fill" size={14} />
-          <div class="hb-selectable"><strong>{t("status.shellCommand.stale.title")}</strong><p>{t("status.shellCommand.stale.subtitle")}</p></div>
+          <div class="hb-selectable"><strong>{withCode(t("status.shellCommand.stale.title"))}</strong><p>{t("status.shellCommand.stale.subtitle")}</p></div>
           <HubButton title={t("status.shellCommand.stale.reinstall")} role="secondary" onPress={actions.reinstallCommand} />
         </div>
       )}

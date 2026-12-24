@@ -55,7 +55,7 @@ const shown = computed(() => sidebar.value);
 function Hub(): JSX.Element {
   return (
     <HubWindow
-      navigator={navigator} modals={modals} pages={pages} sidebar={{ ...shown.value, actions: sidebarActions }} fontScale={fontScale} mainAgentName="Picky"
+      navigator={navigator} modals={modals} pages={pages} sidebar={{ ...shown.value, actions: sidebarActions }} fontScale={fontScale} mainAgentName={query.get("agent") ?? "Picky"}
       onClose={() => calls.push(["close"])} onRefreshStatistics={() => calls.push(["refreshStatistics"])} {...(query.has("setup") ? { onboarding: () => <p id="setup">Setup</p> } : {})}
     />
   );

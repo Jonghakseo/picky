@@ -1,5 +1,10 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { PACKAGE_PROCESS_FORCE_KILL_GRACE_MS } from "../domain/shutdown-policy.js";
+import { copyEnvironment } from "../platform/env.js";
+import { hasSignalableProcessGroups } from "../platform/process-control.js";
+import { killProcessTree } from "../platform/process-tree.js";
+import { spawn } from "../platform/spawn.js";
+
 const DEFAULT_POLL_INTERVAL_MS = 25;
 
 interface CommandOptions {
@@ -86,10 +91,10 @@ export class CancellablePackageProcessController {
     stdio: "inherit" | "capture",
   ): TrackedPackageProcess {
     if (this.cancelled) throw new Error("Package command cancelled before start");
-    const usesProcessGroup = process.platform !== "win32";
+    const usesProcessGroup = hasSignalableProcessGroups();
     const child = spawn(command, args, {
       cwd: options?.cwd,
-      env: { ...process.env, ...options?.env },
+      env: copyEnvironment({ ...process.env, ...options?.env }),
       stdio: stdio === "capture" ? ["ignore", "pipe", "pipe"] : "inherit",
       detached: usesProcessGroup,
     });
@@ -212,7 +217,7 @@ class TrackedPackageProcess {
     if (pid === undefined) return;
     try {
       if (this.options.usesProcessGroup) process.kill(-pid, signal);
-      else this.child.kill(signal);
+      else void killProcessTree(this.child, { signal });
     } catch {
       this.checkFinished();
     }

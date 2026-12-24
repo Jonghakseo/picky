@@ -1,7 +1,10 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { NPM_COMMAND_FORCE_KILL_GRACE_MS } from "../domain/shutdown-policy.js";
+import { hasSignalableProcessGroups } from "../platform/process-control.js";
+import { killProcessTree } from "../platform/process-tree.js";
+import { spawn } from "../platform/spawn.js";
 
 export const NPM_COMMAND_TIMEOUT_EXIT_CODE = 124;
 
@@ -44,7 +47,7 @@ export async function runNpmCommandWithTimeout(
   forceKillGraceMs = NPM_COMMAND_FORCE_KILL_GRACE_MS,
 ): Promise<number> {
   const [executable, ...baseArgs] = invocation.command;
-  const usesProcessGroup = process.platform !== "win32";
+  const usesProcessGroup = hasSignalableProcessGroups();
   const child = spawnCommand(executable!, [...baseArgs, ...invocation.npmArgs], {
     stdio: "inherit",
     env: process.env,
@@ -127,7 +130,7 @@ function signalProcessTree(child: ChildProcess, signal: NodeJS.Signals, usesProc
     if (usesProcessGroup) {
       process.kill(-child.pid, signal);
     } else {
-      child.kill(signal);
+      void killProcessTree(child, { signal });
     }
   } catch {
     // The command may have exited between timeout delivery and process-group signaling.

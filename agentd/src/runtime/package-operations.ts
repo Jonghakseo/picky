@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { DefaultPackageManager, getAgentDir, SettingsManager, type ProgressEvent } from "@earendil-works/pi-coding-agent";
 import type { WebSocket } from "ws";
 import { resolveNpmCommand } from "../domain/npm-command.js";
+import { windowsNpmCommand } from "../platform/bundled-npm.js";
 import { curatedPackageSafetyError } from "../domain/curated-package-safety.js";
 import { curatedPackageConflictError, type CuratedPackageConflict } from "../domain/curated-package-resources.js";
 import { inspectCuratedPackageConflicts, type CuratedConflictInspectionInput } from "./curated-package-conflicts.js";
@@ -83,13 +84,19 @@ export function createDefaultPackageManager(
   const packageManagerSettings = new Proxy(settingsManager, {
     get(target, property) {
       if (property === "getNpmCommand") {
-        return () => resolveNpmCommand({
-          configured: target.getNpmCommand(),
-          execPath,
-          fileExists,
-          runnerPath: dependencies.npmCommandRunnerPath ?? DEFAULT_NPM_COMMAND_RUNNER_PATH,
-          timeoutMs: dependencies.npmCommandTimeoutMs ?? DEFAULT_NPM_COMMAND_TIMEOUT_MS,
-        });
+        return () => {
+          const configured = target.getNpmCommand();
+          const windowsNpm = configured?.length ? undefined : windowsNpmCommand(execPath, { fileExists });
+          const command = resolveNpmCommand({
+            configured: windowsNpm ?? configured,
+            execPath,
+            fileExists,
+            runnerPath: dependencies.npmCommandRunnerPath ?? DEFAULT_NPM_COMMAND_RUNNER_PATH,
+            timeoutMs: dependencies.npmCommandTimeoutMs ?? DEFAULT_NPM_COMMAND_TIMEOUT_MS,
+          });
+          // The last argument tells Pi which package manager it is; for a command that starts with `node.exe` it is still npm.
+          return windowsNpm && command ? [...command.slice(0, -1), "npm"] : command;
+        };
       }
       const value = Reflect.get(target, property, target);
       return typeof value === "function" ? value.bind(target) : value;

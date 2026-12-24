@@ -1289,8 +1289,9 @@ describe("AgentdServer", () => {
 
   it("wires the bundled npm command into the default package manager without persisting it", () => {
     const configuredSettings = SettingsManager.inMemory();
-    const execPath = "/Applications/Picky.app/Contents/Resources/agentd-runtime/bin/node";
-    const bundledNpmCli = "/Applications/Picky.app/Contents/Resources/agentd-runtime/lib/node_modules/npm/bin/npm-cli.js";
+    const [execPath, bundledNpmCli] = process.platform === "win32"
+      ? ["C:\\Program Files\\Picky\\agentd-runtime\\node.exe", "C:\\Program Files\\Picky\\agentd-runtime\\node_modules\\npm\\bin\\npm-cli.js"]
+      : ["/Applications/Picky.app/Contents/Resources/agentd-runtime/bin/node", "/Applications/Picky.app/Contents/Resources/agentd-runtime/lib/node_modules/npm/bin/npm-cli.js"];
     const createPackageManager = vi.fn(({ settingsManager }) => {
       expect(settingsManager.getNpmCommand()).toEqual([
         execPath,

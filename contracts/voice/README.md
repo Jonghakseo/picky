@@ -173,3 +173,4 @@ text or of a Swift rule needs a new recording; a digest that no longer matches o
 `swiftTest` names the test, and `expect` holds only what that test asserts. They prove the port against the tests, not against
 running Swift code. `input` is a `TurnInput` of `turn-state.ts`, or one of three events of the made-up world in
 `scenario/turn-player.ts`: `voiceEnds`, `stopAnswer`, `wait`. That file also explains `world` and the fields of `expect`.
+`web/client-core/src/voice/turn-scenarios.test.ts` plays the same files through the running turn, from fake ports to the overlay.

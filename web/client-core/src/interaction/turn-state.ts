@@ -138,6 +138,8 @@ export type TurnInput =
   | { readonly type: "voiceInputFailed"; readonly inputID?: string; readonly message?: string }
   | { readonly type: "voiceContextCaptured"; readonly inputID: string; readonly context: TurnContext }
   | { readonly type: "voiceContextFailed"; readonly inputID: string; readonly message?: string }
+  /** The capture was called off before it ended, for example by a new press. */
+  | { readonly type: "voiceContextDropped"; readonly inputID: string }
   | { readonly type: "voiceDelivered"; readonly inputID: string; readonly contextID: string; readonly sessionID: string; readonly message: string }
   | { readonly type: "voiceDeliveryFailed"; readonly inputID: string; readonly message: string }
   // Typed text, and requests from elsewhere.
@@ -157,13 +159,19 @@ export type TurnInput =
   | { readonly type: "segmentPrepared"; readonly identity: VisualNarrationSegmentIdentity; readonly visual: ResolvedVisualNarrationVisual }
   | ({ readonly type: "segmentSentence"; readonly identity: VisualNarrationSegmentIdentity; readonly index: number } & Omit<AgentText, "contextID">)
   | { readonly type: "segmentCommitted"; readonly identity: VisualNarrationSegmentIdentity; readonly text?: string; readonly sentenceCount: number }
-  /** A point or drawings already resolved to the screen. Without a generation they come from a time before captures were numbered. */
-  | { readonly type: "overlayRequested"; readonly contextID?: string; readonly generation?: number; readonly event: Extract<InteractionEvent, { type: "pointerRequested" | "agentAnnotationsRequested" }> }
+  /**
+   * A point or drawings already resolved to the screen; without an `event` they could not be. `text` is what the bubble says about it.
+   * Without a generation they come from a time before captures were numbered.
+   */
+  | { readonly type: "overlayRequested"; readonly contextID?: string; readonly generation?: number; readonly text?: string; readonly event?: Extract<InteractionEvent, { type: "pointerRequested" | "agentAnnotationsRequested" }> }
   | { readonly type: "mainTurnSettled"; readonly contextID: string }
   | { readonly type: "activityChanged"; readonly isLive: boolean }
   | { readonly type: "sessionEnded"; readonly sessionID: string }
   | { readonly type: "sessionsRemoved"; readonly sessionIDs: readonly string[] }
+  /** News of a Pickle. A reply that is being read keeps the bubble. */
   | { readonly type: "summaryChanged"; readonly text: string }
+  /** Something the user has to see now, whatever is in the bubble. */
+  | { readonly type: "noticeShown"; readonly text: string }
   | { readonly type: "agentFailed"; readonly message: string }
   | { readonly type: "disconnected" }
   // The voice that reads.
@@ -198,7 +206,8 @@ export type TurnEffect =
   | { readonly type: "textFinished"; readonly inputID: string; readonly isDelivered: boolean; readonly message?: string }
   | { readonly type: "capturePickleTextContext"; readonly token: string }
   | { readonly type: "submitPickleText"; readonly token: string; readonly sessionID: string; readonly canDraw: boolean; readonly context: TurnContext }
-  | { readonly type: "pickleTextFinished"; readonly token: string; readonly isDelivered: boolean }
+  /** Without a `message` a stop or a newer turn took its place. */
+  | { readonly type: "pickleTextFinished"; readonly token: string; readonly isDelivered: boolean; readonly message?: string }
   /** Disarm the Pickle, unless it is sticky or was armed again since `revision`. */
   | { readonly type: "disarmTarget"; readonly sessionID: string; readonly revision?: number }
   /** Abort the main agent, and the Pickle if one is named. Answer with `stopAnswered`. */

@@ -1,0 +1,506 @@
+/**
+ * The voice turn, running: the composed turn (`../interaction/turn-composition.ts`) between the ports, the Host and the overlay. It is what
+ * `CompanionManager` does around the machines. It decides nothing itself: every key, frame, result and timer becomes an input of the turn,
+ * one after the other, and every effect of the turn is carried out here or in `turn-runner.ts`.
+ *
+ * An embedder feeds it `receive`, `connectionChanged`, `sessionChanged`, `sessionsRemoved` and `settingsChanged`, and draws `overlay(display)`.
+ */
+import { randomUUID } from "node:crypto";
+import type { AppSettings } from "@src/features/app-settings/catalog.generated";
+import type { PickyContextPacket } from "@src/protocol";
+import type { PickyReplyReference } from "@src/protocol-reply-reference";
+import type { HostFrame } from "../host/host-client";
+import type { SessionStatus } from "../page/protocol";
+import type { TurnView } from "../interaction/turn-composition";
+import { composeTurn, viewTurn } from "../interaction/turn-composition";
+import type { ArmedTarget, SpeechSettings, TurnEffect, TurnInput, TurnNotice, TurnState } from "../interaction/turn-state";
+import { initialTurnState } from "../interaction/turn-state";
+import type { Log } from "../log";
+import type { ContextSettings, ScreenChoice } from "./context-capture";
+import { ContextCapture } from "./context-capture";
+import type { DictationListener } from "./dictation";
+import { Dictation } from "./dictation";
+import type { HostInputOptions } from "./host-inputs";
+import { turnInputOf } from "./host-inputs";
+import type { OverlayState } from "./overlay-state";
+import { overlayState } from "./overlay-state";
+import { OverlayVisibility } from "./overlay-visibility";
+import { Player } from "./player";
+import type { CapturePort, Clock, ContextPort, KeyEvent, KeyInputPort, PlaybackPort, RecognizerPort, StopListening, SystemVoicePort } from "./ports";
+import type { PressRoute, RouteTransition, RunningConversation } from "./shortcut-route";
+import { routePress, routeRelease, routeReset } from "./shortcut-route";
+import type { SpeechServiceOptions } from "./speech-services";
+import { makeSpeechVoice } from "./speech-services";
+import type { SpeechVoice } from "./speech-voice";
+import type { Transcriber } from "./transcription";
+import type { TranscriptionServiceOptions } from "./transcription-services";
+import { makeTranscriber } from "./transcription-services";
+import { capturedContext, TurnRunner } from "./turn-runner";
+import { BASE_CONTEXT_TERMS } from "./vocabulary";
+import type { VoiceHost } from "./voice-host";
+import type { SecretPort, VoiceEnvironment, VoiceSettings } from "./voice-settings";
+import type { VoiceLanguage, VoiceTextKey } from "./voice-text";
+import { voiceText } from "./voice-text";
+
+export type RuntimeSettings = VoiceSettings & ContextSettings & Pick<AppSettings, "armedPickleDispatchMode" | "cursor">;
+
+export interface VoicePorts {
+  readonly keys: KeyInputPort;
+  readonly capture: CapturePort;
+  readonly recognizer: RecognizerPort;
+  readonly playback: PlaybackPort;
+  readonly systemVoice: SystemVoicePort;
+  readonly context: ContextPort;
+}
+
+/** The Pickle the user armed for the next request (`UiSelection`). */
+export interface ArmedPickle {
+  target(): { readonly sessionId: string; readonly sticky: boolean; readonly revision: number } | null;
+  /** Without a revision: however often it was armed. A sticky one stays. */
+  disarm(sessionId: string, revision?: number): void;
+  /** Its process should start: someone is about to talk to it. */
+  warm(sessionId: string): void;
+}
+
+/** A virtual meeting that runs here (`PickyVirtualMeetingShortcutTarget`). */
+export interface MeetingSide {
+  readonly conversation: RunningConversation;
+  talkKey(isDown: boolean): void;
+  holdListening(isHeld: boolean): void;
+}
+
+export interface VoiceRuntimeOptions extends HostInputOptions, Pick<SpeechServiceOptions, "edgeEndpoint">, Pick<TranscriptionServiceOptions, "onGroqAudio"> {
+  readonly ports: VoicePorts;
+  readonly clock: Clock;
+  readonly host: VoiceHost;
+  readonly secrets: SecretPort;
+  readonly environment: VoiceEnvironment;
+  readonly settings: () => RuntimeSettings;
+  readonly agentName: () => string;
+  readonly pickles: ArmedPickle;
+  readonly log: Log;
+  /** Some display's overlay may look different now. */
+  readonly overlayChanged: () => void;
+  readonly meeting?: MeetingSide;
+  /** False while the first-run setup is not done. */
+  readonly isReady?: () => boolean;
+  /** What the user drew and which displays they chose for the request that ends now. */
+  readonly takeScreenChoice?: () => ScreenChoice;
+  /** The turn was stopped or lost: what the main agent was doing is not shown any more. */
+  readonly clearActivity?: () => void;
+  /** A press took the floor: an open Quick Input closes. */
+  readonly voiceStarted?: () => void;
+  /** Quick Input and Focus Pickle, when nothing keeps them from opening. */
+  readonly gesture?: (event: KeyEvent) => void;
+  /** The microphone button of a Pickle's composer. */
+  readonly composer?: Omit<DictationListener, "phaseChanged"> & { phaseChanged(phase: Dictation["phase"]): void };
+  readonly makeID?: () => string;
+  readonly makeContextID?: (inputID: string) => string;
+  /** Tests replace the recorder and the services. */
+  readonly makeDictation?: (listener: DictationListener) => Pick<Dictation, "phase" | "start" | "stop" | "cancel">;
+  readonly makeVoice?: (settings: VoiceSettings) => SpeechVoice;
+  readonly makeTranscriber?: (settings: VoiceSettings) => Transcriber;
+}
+
+export type SessionPresence = { readonly id: string; readonly title: string; readonly status: SessionStatus; readonly lastSummary?: string };
+export type SubmitOutcome = { readonly isDelivered: boolean; readonly message?: string };
+
+const NOTICE_TEXTS: Readonly<Record<Exclude<TurnNotice, "disconnected" | "voiceNotDelivered">, VoiceTextKey>> = {
+  preparingResponse: "agent.summary.preparingResponse",
+  sentToPickle: "directMessage.steerDelivered",
+  voiceTargetRemoved: "error.voice.targetRemoved",
+  newConversation: "agent.summary.newConversation",
+};
+const STATUS_TEXTS: Readonly<Record<SessionStatus, VoiceTextKey>> = {
+  running: "hud.conversation.status.running",
+  completed: "hud.conversation.status.completed",
+  waiting_for_input: "hud.conversation.status.waiting",
+  failed: "hud.conversation.status.failed",
+  blocked: "hud.conversation.status.blocked",
+  cancelled: "hud.conversation.status.cancelled",
+  queued: "hud.conversation.status.queued",
+};
+const ENDED: ReadonlySet<SessionStatus> = new Set(["completed", "failed", "cancelled"]);
+
+const VOICE_KEYS = [
+  "sttProvider", "ttsProvider", "ttsEnabled", "ttsSkipWhileMuted", "edgeTTSVoice", "azureOpenAIEndpoint", "azureOpenAITTSEndpoint", "azureOpenAITTSVoice",
+  "azureSTTPreferredLanguage", "openAITTSVoice", "openAITTSModel", "openAISTTModel", "openAISTTPreferredLanguage", "openAITTSBaseURL", "openAISTTBaseURL",
+  "elevenLabsTTSVoiceID", "elevenLabsTTSModel", "elevenLabsTTSOutputFormat", "elevenLabsTTSBaseURL", "elevenLabsSTTModel", "elevenLabsSTTLanguage",
+  "groqSTTModel", "groqSTTLanguage", "sttVocabulary", "sttIncludesContextTerms",
+] as const satisfies readonly (keyof VoiceSettings)[];
+
+function voiceSettingsChanged(before: VoiceSettings, after: VoiceSettings): boolean {
+  return VOICE_KEYS.some((key) => before[key] !== after[key]);
+}
+
+export class VoiceRuntime {
+  readonly dictation: Pick<Dictation, "phase" | "start" | "stop" | "cancel">;
+  private state: TurnState;
+  private applied: RuntimeSettings;
+  private voice: SpeechVoice;
+  private readonly player: Player;
+  private readonly visibility: OverlayVisibility;
+  private readonly runner: TurnRunner;
+  private readonly inputs: TurnInput[] = [];
+  private isApplying = false;
+  private isRunning = false;
+  private isConnected = false;
+  private route: PressRoute;
+  private stopKeys?: StopListening;
+  private readonly statuses = new Map<string, SessionStatus>();
+  private readonly summaries = new Map<string, string>();
+  private readonly makeID: () => string;
+
+  constructor(private readonly options: VoiceRuntimeOptions) {
+    const { ports, clock, log, settings, host, pickles } = options;
+    this.makeID = options.makeID ?? randomUUID;
+    this.applied = settings();
+    this.player = new Player(ports.playback);
+    this.voice = this.makeVoice();
+    this.state = initialTurnState(this.speechSettings());
+    this.visibility = new OverlayVisibility(clock, options.overlayChanged);
+    const listener = this.dictationListener();
+    this.dictation = options.makeDictation?.(listener) ?? new Dictation({
+      capture: ports.capture,
+      clock,
+      log,
+      transcriber: () => this.makeTranscriber(),
+      hints: () => ({ agentName: options.agentName(), contextTerms: BASE_CONTEXT_TERMS }),
+      noSpeechMessage: () => this.text("dictation.noSpeech"),
+      listener,
+    });
+    this.runner = new TurnRunner({
+      apply: (input) => this.apply(input),
+      dictation: this.dictation,
+      context: new ContextCapture({ port: ports.context, clock, log, settings, makeContextID: options.makeContextID }),
+      voice: () => this.voice,
+      visibility: this.visibility,
+      host,
+      clock,
+      log,
+      disarm: (sessionId, revision) => pickles.disarm(sessionId, revision),
+      text: (key, ...args) => this.text(key, ...args),
+      takeScreenChoice: () => options.takeScreenChoice?.() ?? {},
+      clearActivity: () => this.activityCleared(),
+      armedMode: () => settings().armedPickleDispatchMode,
+      makeID: this.makeID,
+    });
+  }
+
+  start(): void {
+    if (this.isRunning) return;
+    this.isRunning = true;
+    this.stopKeys = this.options.ports.keys.onKey((event) => this.keyChanged(event));
+    this.showCursorPreference();
+  }
+
+  stop(): void {
+    if (!this.isRunning) return;
+    this.isRunning = false;
+    this.stopKeys?.();
+    this.runner.stop();
+    this.dictation.cancel();
+    this.voice.stop();
+    this.inputs.length = 0;
+    this.visibility.clear();
+  }
+
+  get view(): TurnView {
+    return viewTurn(this.state);
+  }
+
+  get voiceInputs(): { readonly current?: string; readonly target?: string; readonly known: readonly string[] } {
+    return { current: this.state.inputID, target: this.state.utteranceSessionID, known: [...this.state.targets.keys()] };
+  }
+
+  /** The state of `overlay/<displayID>`; undefined when that display is not connected. */
+  overlay(displayID: string): OverlayState | undefined {
+    const display = this.options.ports.context.displays().all.find(({ id }) => id === displayID);
+    return display && overlayState(this.view, this.runner.pointer, display, this.visibility.isVisible);
+  }
+
+  // The turn.
+
+  /** One input at a time, in order. What an effect reports at once waits until the others ran. */
+  private apply(input: TurnInput): void {
+    if (!this.isRunning) return;
+    this.inputs.push(input);
+    if (this.isApplying) return;
+    this.isApplying = true;
+    try {
+      for (let next = this.inputs.shift(); next; next = this.inputs.shift()) this.step(next);
+    } finally {
+      this.isApplying = false;
+    }
+    this.options.overlayChanged();
+  }
+
+  private step(input: TurnInput): void {
+    const { state, effects } = composeTurn(this.state, input, { now: this.options.clock.now(), makeID: this.makeID, notice: (notice) => this.notice(notice) });
+    this.state = state;
+    this.visibility.project(state.interaction.overlay);
+    for (const effect of effects) this.runner.run(effect satisfies TurnEffect);
+  }
+
+  private text(key: VoiceTextKey, ...args: readonly (string | number)[]): string {
+    return voiceText(this.options.language(), key, ...args);
+  }
+
+  private notice(notice: TurnNotice): string {
+    if (notice === "disconnected") return "picky-agentd disconnected";
+    if (notice === "voiceNotDelivered") return "I captured that, but the local agent client is not ready yet.";
+    return this.text(NOTICE_TEXTS[notice]);
+  }
+
+  private activityCleared(): void {
+    this.state = { ...this.state, hasLiveActivity: false };
+    this.options.clearActivity?.();
+  }
+
+  // Keys.
+
+  private keyChanged(event: KeyEvent): void {
+    switch (event.type) {
+      case "talkDown":
+        return this.follow(routePress(this.route, this.options.meeting?.conversation ?? "none"), () => this.press());
+      case "talkUp":
+        return this.follow(routeRelease(this.route), () => this.release());
+      case "talkReset":
+        // Picky's own side: a press that was under way ends as if the key went up.
+        this.follow(routeReset(this.route), () => {});
+        if (this.state.isKeyHeld) this.release();
+        return;
+      case "quickInput":
+      case "focusPickle":
+        // Voice and typing share the way to the agent, and a panel would take the focus in the middle of a sentence.
+        if (event.type === "quickInput" && (this.state.isKeyHeld || this.dictation.phase !== "idle" || !this.isReady)) return;
+        return this.options.gesture?.(event);
+    }
+  }
+
+  /** The user records a new shortcut in Settings: pressing the old one must do nothing. A key that is down counts as let go. */
+  pauseKeys(isPaused: boolean): void {
+    this.options.ports.keys.setPaused(isPaused);
+    if (isPaused) this.keyChanged({ type: "talkReset" });
+  }
+
+  /** `picky ptt press` or `release`, or a button of a device. A bounced one does nothing. */
+  control(action: "press" | "release"): void {
+    const isHeld = this.state.isKeyHeld || this.route !== undefined;
+    if (isHeld === (action === "press")) return;
+    this.keyChanged({ type: action === "press" ? "talkDown" : "talkUp", at: this.options.clock.now() });
+  }
+
+  private follow({ route, effects }: RouteTransition, main: () => void): void {
+    this.route = route;
+    const { meeting } = this.options;
+    for (const effect of effects) {
+      if (effect.type === "main") main();
+      else if (effect.type === "stopMainSpeech") this.apply({ type: "speechTaken" });
+      else if (effect.type === "meetingKey") meeting?.talkKey(effect.isDown);
+      else meeting?.holdListening(effect.isHeld);
+    }
+  }
+
+  private get isReady(): boolean {
+    return this.options.isReady?.() ?? true;
+  }
+
+  private press(): void {
+    if (!this.isReady) return;
+    const isBusy = this.dictation.phase !== "idle" || this.runner.isQuickInputSending;
+    const inputID = this.makeID();
+    if (isBusy) return this.apply({ type: "voicePressed", inputID, isQuickInputSending: this.runner.isQuickInputSending });
+    this.options.voiceStarted?.();
+    this.runner.beginContext();
+    const target = this.armedTarget();
+    if (target) this.options.pickles.warm(target.sessionID);
+    this.visibility.hold("activeVoiceInput", true);
+    this.apply({ type: "voicePressed", inputID, target });
+  }
+
+  private release(): void {
+    this.apply({ type: "voiceReleased" });
+    this.visibility.hold("activeVoiceInput", false);
+  }
+
+  private armedTarget(): ArmedTarget | undefined {
+    const target = this.options.pickles.target();
+    if (!target || target.sessionId.trim() === "") return undefined;
+    return { sessionID: target.sessionId.trim(), isSticky: target.sticky, revision: target.revision, mode: this.options.settings().armedPickleDispatchMode };
+  }
+
+  private dictationListener(): DictationListener {
+    const { composer } = this.options;
+    return {
+      phaseChanged: (phase, source) => {
+        const isComposer = source === "composer";
+        if (isComposer) composer?.phaseChanged(phase);
+        this.apply({ type: "dictationChanged", phase: isComposer ? "idle" : phase, isComposerListening: isComposer && phase !== "idle" });
+      },
+      transcript: (inputID, text, source) => {
+        if (source === "composer") composer?.transcript(inputID, text, source);
+        else this.apply({ type: "transcriptRecognized", text });
+      },
+      failed: (inputID, message, source) => {
+        if (source === "composer") return composer?.failed(inputID, message, source);
+        this.runner.cancelContext(inputID);
+        this.apply({ type: "voiceInputFailed", inputID, message });
+      },
+      discarded: (inputID, source) => {
+        if (source === "composer") return composer?.discarded(inputID, source);
+        this.runner.cancelContext(inputID);
+        this.apply({ type: "voiceInputFailed", inputID });
+      },
+    };
+  }
+
+  // The Host.
+
+  receive(frame: HostFrame): void {
+    if (frame.type === "sessionProjectionRemoved") return this.sessionsRemoved([String(frame.sessionId)]);
+    if (frame.type === "pushToTalkControlRequested") {
+      this.control(frame.action === "press" ? "press" : "release");
+      return this.options.host.tell({ type: "completePushToTalkControlRequest", requestId: frame.requestId });
+    }
+    const input = turnInputOf(frame, this.options);
+    if (input) this.apply(input);
+  }
+
+  connectionChanged(isConnected: boolean): void {
+    if (this.isConnected === isConnected) return;
+    this.isConnected = isConnected;
+    if (!isConnected) return this.apply({ type: "disconnected" });
+    this.apply({ type: "summaryChanged", text: "picky-agentd connected" });
+    this.tellSpeechSetting();
+  }
+
+  /** For every change of a Pickle that the session fold applied. The first ending of a run releases a cursor that waits for it. */
+  sessionChanged({ id, title, status, lastSummary = "" }: SessionPresence): void {
+    const before = this.statuses.get(id);
+    this.statuses.set(id, status);
+    if (ENDED.has(status) && !(before !== undefined && ENDED.has(before))) this.apply({ type: "sessionEnded", sessionID: id });
+    const summary = lastSummary === "" ? `${title} · ${this.text(STATUS_TEXTS[status])}` : lastSummary;
+    if (this.summaries.get(id) === summary) return;
+    // What a Pickle said before this client knew it is no news.
+    const isNews = this.summaries.has(id);
+    this.summaries.set(id, summary);
+    if (isNews) this.apply({ type: "summaryChanged", text: summary });
+  }
+
+  sessionsRemoved(sessionIds: readonly string[]): void {
+    for (const id of sessionIds) {
+      this.statuses.delete(id);
+      this.summaries.delete(id);
+    }
+    if (sessionIds.length > 0) this.apply({ type: "sessionsRemoved", sessionIDs: sessionIds });
+  }
+
+  // Settings.
+
+  /** The settings topic changed. Only a changed voice setting interrupts what is being said or heard. */
+  settingsChanged(): void {
+    const before = this.applied;
+    this.applied = this.options.settings();
+    this.showCursorPreference();
+    if (!voiceSettingsChanged(before, this.applied)) return;
+    this.dictation.cancel();
+    this.voice.stop();
+    this.voice = this.makeVoice();
+    this.apply({ type: "speechSettingsChanged", speech: this.speechSettings() });
+    if (before.ttsEnabled !== this.applied.ttsEnabled) this.tellSpeechSetting();
+  }
+
+  private tellSpeechSetting(): void {
+    if (this.isConnected) this.options.host.tell({ type: "setMainAgentTTSEnabled", enabled: this.applied.ttsEnabled });
+  }
+
+  private showCursorPreference(): void {
+    const isShown = this.applied.cursor.showPiCursor;
+    if (this.isRunning && isShown) this.visibility.hold("cursorPreferenceEnabled", true);
+    // Turned off, it leaves at once, whatever held it.
+    else if (this.visibility.holds("cursorPreferenceEnabled")) this.visibility.clear();
+  }
+
+  private speechSettings(): SpeechSettings {
+    const { ttsEnabled, ttsProvider } = this.applied;
+    return { isEnabled: ttsEnabled, isIncremental: this.voice.isIncremental, isSystemVoice: ttsProvider === "local" || ttsProvider === "groq" };
+  }
+
+  private makeVoice(): SpeechVoice {
+    const { makeVoice, secrets, environment, ports, edgeEndpoint, clock, log } = this.options;
+    if (makeVoice) return makeVoice(this.applied);
+    return makeSpeechVoice(this.applied, { secrets, environment, player: this.player, systemVoice: ports.systemVoice, edgeEndpoint, clock, log });
+  }
+
+  private makeTranscriber(): Transcriber {
+    const { makeTranscriber: make, secrets, environment, ports, clock, log, language, onGroqAudio } = this.options;
+    if (make) return make(this.applied);
+    return makeTranscriber(this.applied, ports.recognizer, { secrets, environment, clock, log, language, onGroqAudio });
+  }
+
+  // Requests that were not spoken here.
+
+  /** The Quick Input opened: an armed Pickle gets ready. */
+  quickInputOpened(): void {
+    const target = this.armedTarget();
+    if (target) this.options.pickles.warm(target.sessionID);
+  }
+
+  /** A typed request for the main agent, or from Quick Input for the Pickle that was armed when it was sent. */
+  submitText(text: string, options: { readonly isQuickInput: boolean; readonly sessionId?: string; readonly replyTo?: PickyReplyReference }): Promise<SubmitOutcome> {
+    const message = text.trim();
+    if (message === "" || !this.isReady) return Promise.resolve({ isDelivered: false });
+    const { isQuickInput, sessionId, replyTo } = options;
+    const id = this.makeID();
+    const outcome = this.runner.expectText(id, { text: message, isQuickInput, replyTo });
+    if (isQuickInput && sessionId !== undefined) this.apply({ type: "pickleTextSubmitted", token: id, sessionID: sessionId });
+    else this.apply({ type: "textSubmitted", inputID: id, text: message, isQuickInput });
+    return outcome;
+  }
+
+  /** `picky submit` with the desktop as its context. One that creates a Pickle leaves the cursor alone: its work shows in the dock. */
+  externalSubmitted(kind: "submitMain" | "createPickle", text: string, context: PickyContextPacket, from: "cli" | "guide" = "cli"): void {
+    if (kind === "submitMain") this.apply({ type: "externalSubmitted", inputID: this.makeID(), text, context: capturedContext(context), from });
+  }
+
+  /** A request from the phone or Telegram. Its reply neither speaks nor shows here. */
+  remoteSubmitted(context: PickyContextPacket): void {
+    this.apply({ type: "remoteSubmitted", context: capturedContext(context) });
+  }
+
+  // The user's controls and the overlay page.
+
+  /** The pill or Escape. What is said stops now; the turn ends when the daemon agrees. */
+  stopTurn(): void {
+    this.apply({ type: "stopRequested" });
+  }
+
+  /** Closes the reply and lets its work go on. */
+  dismissReply(): void {
+    this.apply({ type: "replyDismissed" });
+  }
+
+  /** The close button beside drawings that stayed after their reply. */
+  dismissDrawings(): void {
+    if (this.view.projection.showsAgentAnnotationDismissControl) this.apply({ type: "interaction", event: { type: "agentAnnotationsRequested", mode: "clear", annotations: [] } });
+  }
+
+  /** A virtual meeting starts to use the loudspeaker. Picky's turn goes on in silence. */
+  yieldSpeech(): void {
+    this.apply({ type: "speechTaken" });
+  }
+
+  /** The main conversation was started anew. */
+  conversationReset(): void {
+    this.apply({ type: "conversationReset" });
+  }
+
+  pointerParked(pointerID: string): void {
+    this.apply({ type: "pointerParked", pointerID });
+  }
+
+  pointerReturned(pointerID: string): void {
+    this.apply({ type: "pointerReturned", pointerID });
+  }
+}

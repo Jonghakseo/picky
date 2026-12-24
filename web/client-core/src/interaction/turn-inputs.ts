@@ -171,7 +171,7 @@ function finishPickleText(pass: TurnPass, { token, message, isDelivered }: Input
   const dispatch = currentDispatch(pass, token);
   if (!dispatch) return;
   pass.showText(message);
-  pass.emit({ type: "disarmTarget", sessionID: dispatch.sessionID }, { type: "pickleTextFinished", token, isDelivered });
+  pass.emit({ type: "disarmTarget", sessionID: dispatch.sessionID }, { type: "pickleTextFinished", token, isDelivered, message });
   // The Pickle owns the work from here. Stopping the main turn no longer stops it.
   pass.state.dispatch = undefined;
   pass.state.followUpSessionID = undefined;
@@ -342,6 +342,7 @@ export const TURN_INPUTS: { readonly [Type in TurnInput["type"]]: (pass: TurnPas
   voiceInputFailed: failVoiceInput,
   voiceContextCaptured: takeVoiceContext,
   voiceContextFailed: (pass, { inputID, message }) => failVoiceWork(pass, inputID, message ?? "Context capture returned no packet.", message),
+  voiceContextDropped: (pass, { inputID }) => pass.dropVoiceWork(inputID),
   voiceDelivered: deliverVoice,
   voiceDeliveryFailed: (pass, { inputID, message }) => failVoiceWork(pass, inputID, message, pass.env.notice("voiceNotDelivered")),
   textSubmitted: submitText,
@@ -368,9 +369,11 @@ export const TURN_INPUTS: { readonly [Type in TurnInput["type"]]: (pass: TurnPas
     const { contextId: contextID, contextGeneration } = identity;
     if (pass.acceptsOverlay(contextID, contextGeneration)) pass.accept({ type: "visualNarrationSegmentCommitted", identity, text, sentenceCount }, { contextID, source: "agent" });
   },
-  overlayRequested: (pass, { contextID, generation, event }) => {
-    const clears = event.type === "agentAnnotationsRequested" && event.mode === "clear";
-    if (clears || pass.acceptsOverlay(contextID, generation)) pass.accept(event, { contextID, source: "agent" });
+  overlayRequested: (pass, { contextID, generation, text, event }) => {
+    const clears = event?.type === "agentAnnotationsRequested" && event.mode === "clear";
+    if (!clears && !pass.acceptsOverlay(contextID, generation)) return;
+    if (text !== undefined) pass.showText(text);
+    if (event) pass.accept(event, { contextID, source: "agent" });
   },
   mainTurnSettled: settleMainTurn,
   activityChanged: (pass, { isLive }) => {
@@ -381,6 +384,7 @@ export const TURN_INPUTS: { readonly [Type in TurnInput["type"]]: (pass: TurnPas
   summaryChanged: (pass, { text }) => {
     if (pass.cursor !== "responding") pass.showText(text);
   },
+  noticeShown: (pass, { text }) => pass.showText(text),
   agentFailed: (pass, { message }) => loseAgent(pass, message),
   disconnected: (pass) => {
     // The answer to a stop under way decides about that turn.

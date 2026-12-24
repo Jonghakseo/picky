@@ -4,10 +4,11 @@
  * setting changes, or the turn is stopped while a use waits for the user, for the app, or for the next code, and the service has to
  * look again before it types anything.
  */
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectPrivateToUser } from "../__tests__/private-path.js";
 import { VaultRequestError, type VaultAction, type VaultOutcome } from "../domain/vault.js";
 import { PickyDatabase } from "./picky-db.js";
 import { VaultBrowserError, type VaultBrowserPort } from "./vault-browser.js";
@@ -722,14 +723,15 @@ describe("setting up a one-time code through Picky (10.5)", () => {
     login();
     tab.url = setupUrl;
     const { ticketId } = needsApproval(await begin(enroll(), MAIN));
-    let mode = 0;
+    let checked = false;
     app.requestVaultOtpEnroll = (requestId, itemId, imagePath) => {
-      mode = statSync(imagePath).mode & 0o777;
+      expectPrivateToUser(imagePath);
+      checked = true;
       app.enrollRequests.push({ requestId, itemId, imagePath, existedThen: true });
       queueMicrotask(() => service.completeOtpEnroll(app, { requestId, issuer: "GitHub" }));
     };
     await service.resolve(MAIN, ticketId, "once");
-    expect(mode).toBe(0o600);
+    expect(checked).toBe(true);
   });
 
   it("cannot ask a session with no screen", async () => {

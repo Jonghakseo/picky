@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { PickyAgentSessionSchema } from "../protocol.js";
 import { HubStatisticsService, parsePiUsageJsonl } from "./hub-statistics-service.js";
@@ -428,7 +428,7 @@ describe("HubStatisticsService", () => {
       await service.snapshot();
       expect(parseCount).toBe(0);
       const derivedReads = serviceReadFile.mock.calls.filter(([path]) => (
-        String(path).startsWith(derivedDirectory + "/")
+        String(path).startsWith(derivedDirectory + sep)
       ));
       // Hydration may read all 65 records, but pruning must not read them again.
       expect(derivedReads).toHaveLength(65);
@@ -484,7 +484,8 @@ describe("HubStatisticsService", () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
-  });
+    // About 200 small files, each written and renamed: seconds on Windows, where every new file is scanned.
+  }, 30_000);
 
   it("does not prune a missing source while an overlapping snapshot still owns it", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-hub-usage-overlap-prune-"));

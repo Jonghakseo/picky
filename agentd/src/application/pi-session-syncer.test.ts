@@ -1,6 +1,6 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { piSessionEntriesToPickyMessages, readPiTerminalSessionMessages } from "./pi-session-syncer.js";
 
@@ -87,7 +87,7 @@ describe("pi session image attachment evidence", () => {
 
     expect(messages.map((message) => [message.kind, message.toolImage])).toEqual([
       ["agent_activity", undefined],
-      ["system", { toolCallId: "call-img", toolName: "read", path: "/work/project/shots/a.png", mimeType: "image/png" }],
+      ["system", { toolCallId: "call-img", toolName: "read", path: resolve("/work/project/shots/a.png"), mimeType: "image/png" }],
     ]);
     expect(JSON.stringify(messages)).not.toContain("SU1BR0VEQVRB");
   });

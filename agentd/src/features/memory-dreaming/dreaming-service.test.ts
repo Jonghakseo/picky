@@ -432,8 +432,8 @@ describe("MemoryDreamingService", () => {
     await dreaming.tick();
 
     expect(model.helperNames[1]).toEqual(["docs_search", "docs_read", "docs_list"]);
-    expect(searches[0]).toContain(`${await fs.realpath(site)}/AGENTS.md:1: 배포는 금요일 금지`);
-    expect(searches[0]).toContain(`${await fs.realpath(pi)}/AGENTS.md:1: 항상 한국어로 답한다`);
+    expect(searches[0]).toContain(`${path.join(await fs.realpath(site), "AGENTS.md")}:1: 배포는 금요일 금지`);
+    expect(searches[0]).toContain(`${path.join(await fs.realpath(pi), "AGENTS.md")}:1: 항상 한국어로 답한다`);
     expect((await dreaming.snapshot()).proposal?.changes.map((change) => change.title)).toEqual(["검색 후 추가"]);
     delete PROJECTS[site];
   });

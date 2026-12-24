@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   delayedActionDurationArgument,
@@ -17,7 +19,7 @@ describe("delayed-action store", () => {
     expect(delayedActionStoreFileName("session-1")).toBe("session-1.json");
     expect(delayedActionStoreFileName("...")).toBeUndefined();
     expect(delayedActionStoreDir({ PI_DELAYED_ACTION_DIR: "/tmp/delayed" })).toBe("/tmp/delayed");
-    expect(delayedActionStoreDir({})).toMatch(/\.pi\/delayed-action$/);
+    expect(delayedActionStoreDir({})).toBe(join(homedir(), ".pi", "delayed-action"));
   });
 
   it("projects persisted tasks as ISO-timestamped messages sorted by due time", () => {

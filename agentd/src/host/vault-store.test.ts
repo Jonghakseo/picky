@@ -2,16 +2,27 @@
  * What `picky.db` keeps of the Vault across a Host's versions (docs/vault-implementation.md 10.3): a database from the first round gains
  * the login columns without losing an item or a use record, and a login's one-time code settings survive a reopen.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { removeTestDir } from "../__tests__/test-dir.js";
 import { PickyDatabase } from "./picky-db.js";
 import { VaultStore } from "./vault-store.js";
 
 const AT = Date.parse("2026-11-14T02:00:00.000Z");
 const dirs: string[] = [];
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+const open: PickyDatabase[] = [];
+/** The store of a file whose database the test leaves open. */
+function openStore(file: string): VaultStore {
+  const database = new PickyDatabase(file);
+  open.push(database);
+  return new VaultStore(database);
+}
+afterEach(() => {
+  for (const database of open.splice(0)) database.close();
+  for (const dir of dirs.splice(0)) removeTestDir(dir);
+});
 
 describe("the Vault's tables", () => {
   it("take a database from the first round as it is: its token and its use records stay, and a login can be added", () => {
@@ -33,7 +44,7 @@ describe("the Vault's tables", () => {
     store.insert({ id: "l1", name: "GitHub", kind: "login", target: { hosts: ["github.com"], username: "me" }, enabled: true, subject: "both", approval: "ask", notifySeconds: 5, createdAt: new Date(AT).toISOString(), updatedAt: new Date(AT).toISOString() });
     reopened.close();
 
-    const again = new VaultStore(new PickyDatabase(file));
+    const again = openStore(file);
     expect(again.get("l1")).toMatchObject({ kind: "login", target: { hosts: ["github.com"], username: "me" } });
     expect(again.get("l1")).not.toHaveProperty("otp");
   });
@@ -79,7 +90,7 @@ describe("the Vault's tables", () => {
     store.update({ ...store.get("old")!, note: "배포할 때" });
     reopened.close();
 
-    const again = new VaultStore(new PickyDatabase(file));
+    const again = openStore(file);
     expect(again.get("new")?.note).toBe("영상 나레이션을 만들 때");
     expect(again.get("old")?.note).toBe("배포할 때");
     const { note: _removed, ...withoutNote } = again.get("old")!;
@@ -108,7 +119,7 @@ describe("the Vault's tables", () => {
     store.insert({ ...login, id: "new", name: "New", source: { kind: "chrome", label: "개인" } });
     reopened.close();
 
-    const again = new VaultStore(new PickyDatabase(file));
+    const again = openStore(file);
     expect(again.get("new")?.source).toEqual({ kind: "chrome", label: "개인" });
     expect(again.get("old")).not.toHaveProperty("source");
   });
@@ -140,7 +151,7 @@ describe("the Vault's tables", () => {
     first.db.exec("ALTER TABLE vault_uses DROP COLUMN secrets; ALTER TABLE meetings DROP COLUMN location; DELETE FROM schema_migrations WHERE version >= 26;");
     first.close();
 
-    const reopened = new VaultStore(new PickyDatabase(file));
+    const reopened = openStore(file);
     reopened.recordUse({ route: "browser", itemId: "l1", itemName: "GitHub", requester: user, target: "github.com/login", secrets: ["password", "otp"], approval: "asked", outcome: "used" }, AT + 1);
     reopened.recordUse({ route: "browser", itemId: "l1", itemName: "GitHub", requester: user, target: "github.com/login", secrets: [], approval: "direct", outcome: "used" }, AT + 2);
     const uses = reopened.listUses({ itemId: "l1", limit: 5 });

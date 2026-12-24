@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { hasQuiescentReleasedAsyncOwner } from "./domain/session-supervisor-projection-policy.js";
 import { FLAT_COPY_BACKUP_PREFIX, ORPHANED_CHILD_SESSION_RECOVERY_LOG, ORPHANED_CHILD_SESSION_RECOVERY_SUMMARY, SessionStore } from "./session-store.js";
@@ -789,7 +789,7 @@ describe("flat copy backups", () => {
     const removed = await new SessionStore(root).pruneFlatCopyBackups(NOW.getTime());
 
     // 2026-09-21 ended 30 days and 3 hours before NOW; 2026-09-22 ended 29 days and 3 hours before it.
-    expect(removed.map((path) => path.split("/").pop()).sort()).toEqual([`${FLAT_COPY_BACKUP_PREFIX}2026-09-01`, `${FLAT_COPY_BACKUP_PREFIX}2026-09-21`]);
+    expect(removed.map((path) => basename(path)).sort()).toEqual([`${FLAT_COPY_BACKUP_PREFIX}2026-09-01`, `${FLAT_COPY_BACKUP_PREFIX}2026-09-21`]);
     expect(readdirSync(join(root, "backups")).sort()).toEqual(["note.txt", `${FLAT_COPY_BACKUP_PREFIX}2026-09-22`, `${FLAT_COPY_BACKUP_PREFIX}2026-10-22`, "something-else"]);
   });
 

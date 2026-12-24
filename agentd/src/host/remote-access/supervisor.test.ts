@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,7 @@ import {
   hostRemoteRestartRequestPath,
   parseHostRemoteAccessState,
 } from "../../remote/host-remote-access.js";
+import { expectPrivateToUser } from "../../__tests__/private-path.js";
 import { appSettingsPath, readRemoteAccessSettings } from "./settings.js";
 import { GATEWAY_PORT_IN_USE_EXIT_STATUS, HostRemoteAccess } from "./supervisor.js";
 import type { RemoteProcess, RemoteProcessSpec } from "./processes.js";
@@ -127,7 +128,7 @@ describe("HostRemoteAccess", () => {
     const token = readFileSync(hostRemoteHubTokenPath(appSupportDir), "utf8").trim();
     expect(gateway?.spec.env.PICKY_GATEWAY_HUB_TOKEN).toBe(token);
     expect(gateway?.spec.env.PICKY_GATEWAY_HOST_URL).toBe("ws://127.0.0.1:1");
-    expect((statSync(hostRemoteHubTokenPath(appSupportDir)).mode & 0o777).toString(8)).toBe("600");
+    expectPrivateToUser(hostRemoteHubTokenPath(appSupportDir));
     expect(state()?.gateway).toEqual({ state: "starting", port: 18_000 });
 
     gateway?.line("stdout", "picky-gateway listening on 127.0.0.1:18000");

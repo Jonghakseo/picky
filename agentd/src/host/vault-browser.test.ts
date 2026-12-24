@@ -2,10 +2,11 @@
  * The page side of the Vault's browser routes (`vault-browser.ts`): the engine tool calls it makes (their names and argument shapes are
  * the engine's contract) and what it lets out when one fails. The engine is a fake that answers the way chrome-devtools-mcp 1.12.0 does.
  */
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { expectPrivateToUser } from "../__tests__/private-path.js";
 import { EngineUnavailableError, type EngineToolReply } from "../features/chrome/engine-client.js";
 import { createEngineVaultBrowser, prepareVaultTmp, vaultTmpDir, VaultBrowserError } from "./vault-browser.js";
 
@@ -133,7 +134,8 @@ describe("the folder for an enrollment's picture", () => {
   afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
   it("is `Host/vault-tmp` in the app support folder", () => {
-    expect(vaultTmpDir("/Users/me/Library/Application Support/Picky")).toBe("/Users/me/Library/Application Support/Picky/Host/vault-tmp");
+    const support = path.join(tmpdir(), "Application Support", "Picky");
+    expect(vaultTmpDir(support)).toBe(path.join(support, "Host", "vault-tmp"));
   });
 
   it("is made private to the user, and what an earlier run left in it is removed", () => {
@@ -141,10 +143,10 @@ describe("the folder for an enrollment's picture", () => {
     dirs.push(root);
     const dir = vaultTmpDir(root);
     prepareVaultTmp(dir);
-    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    expectPrivateToUser(dir);
     writeFileSync(path.join(dir, "enroll-old.png"), "png");
     prepareVaultTmp(dir);
     expect(existsSync(path.join(dir, "enroll-old.png"))).toBe(false);
-    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    expectPrivateToUser(dir);
   });
 });

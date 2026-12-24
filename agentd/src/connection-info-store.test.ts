@@ -1,13 +1,14 @@
-import { access, mkdtemp, stat } from "node:fs/promises";
+import { access, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { expectPrivateToUser } from "./__tests__/private-path.js";
 import { PROTOCOL_VERSION } from "./protocol.js";
 import { ConnectionInfoPublisher, connectionInfoPath, readConnectionInfo, removeConnectionInfo, writeConnectionInfo } from "./connection-info-store.js";
 import { HostConnectionFile } from "./host/connection-file.js";
 
 describe("connection info store", () => {
-  it("writes a 0600 Picky daemon connection file for Pi extensions", async () => {
+  it("writes a Picky daemon connection file only the user can read, for Pi extensions", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-connection-info-"));
     const info = {
       protocolVersion: PROTOCOL_VERSION,
@@ -24,7 +25,7 @@ describe("connection info store", () => {
 
     expect(path).toBe(connectionInfoPath(root));
     await expect(readConnectionInfo(root)).resolves.toEqual(info);
-    expect((await stat(path)).mode & 0o777).toBe(0o600);
+    expectPrivateToUser(path);
   });
 
   it("removes stale connection info without failing if it is already gone", async () => {
@@ -111,7 +112,7 @@ describe("the Host's connection file", () => {
     expect(early).toMatchObject({ url: "ws://127.0.0.1:17631", token: "host-token", port: 17631, pid: 4242, defaultCwd: "/launch/folder", hostBuildId: "0.21.0+812.abc1234", hostLifetime: "background", hostRunId: "run-1" });
     expect(early).not.toHaveProperty("primaryHttpUrl");
     expect(ready.primaryHttpUrl).toBe("http://127.0.0.1:50123");
-    expect((await stat(connectionInfoPath(root))).mode & 0o777).toBe(0o600);
+    expectPrivateToUser(connectionInfoPath(root));
   });
 
   it("follows the user's default folder, and never writes again once removed", async () => {

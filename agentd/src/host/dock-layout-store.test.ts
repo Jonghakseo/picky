@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { expectPrivateToUser } from "../__tests__/private-path.js";
 import { createGroup, type DockLayout } from "./dock-layout-policy.js";
 import { DockLayoutStore, dockLayoutPath } from "./dock-layout-store.js";
 
@@ -99,8 +100,8 @@ describe("dock layout store", () => {
     await store.seed(offered);
     await store.update(append("c"));
     expect(await readdir(path.dirname(file))).toEqual(["dock-layout.json"]);
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
-    expect((await stat(path.dirname(file))).mode & 0o777).toBe(0o700);
+    expectPrivateToUser(file);
+    expectPrivateToUser(path.dirname(file));
     expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ version: 1, revision: 2, seeded: true });
   });
 

@@ -15,6 +15,7 @@ import { changeRemote, entries, remote, remoteActions } from "./remote-fixture";
 import { answers, change, settings, settingsActions, shortcutDefaults } from "./settings-fixture";
 import { statsVaultPages } from "./scenes-hub-stats-vault";
 import { meetingsScenes } from "./scenes-hub-meetings";
+import { hubPluginsPages } from "./scenes-hub-plugins";
 
 Object.assign(globalThis, { settings, change, answers, remote, changeRemote, entries });
 
@@ -26,6 +27,7 @@ export const pageScenes: HubPageRegistry = {
   remote: { component: Remote },
   ...statsVaultPages,
   ...meetingsScenes,
+  ...hubPluginsPages,
 };
 
 const query = new URLSearchParams(location.search);

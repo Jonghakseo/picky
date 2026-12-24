@@ -429,6 +429,62 @@
       "notes": "Bundled from the dependencies of web/phone and web/ui by the phone build; they ship inside the app's PWA assets. The Pi SDK (pi-tui, pi-coding-agent) pins its own marked exactly, so the agentd runtime tree can carry a second, older marked; this entry tracks the copy the phone renders with. marked loads in its own chunk the first time a room or a file preview needs it (web/ui/src/room/markdown/Markdown.tsx), so a bump that grows it changes that chunk and leaves FIRST_LOAD_GZIP_BUDGET_BYTES in web/phone/build.mjs alone."
     },
     {
+      "id": "codemirror",
+      "name": "CodeMirror 6 (@codemirror/state, view, commands)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "codemirror/view",
+          "npm": "@codemirror/view"
+        },
+        {
+          "repo": "codemirror/state",
+          "npm": "@codemirror/state"
+        },
+        {
+          "repo": "codemirror/commands",
+          "npm": "@codemirror/commands"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "web/ui/package.json",
+          "contains": "\"@codemirror/view\": \"6.44.5\""
+        },
+        {
+          "path": "web/ui/package.json",
+          "contains": "\"@codemirror/state\": \"6.7.6\""
+        },
+        {
+          "path": "web/ui/package.json",
+          "contains": "\"@codemirror/commands\": \"6.11.2\""
+        }
+      ],
+      "packages": [
+        "npm:@codemirror/view",
+        "npm:@codemirror/state",
+        "npm:@codemirror/commands"
+      ],
+      "usedFor": "The Hub's Markdown editor on the desktop web pages: colored source, undo and Korean input.",
+      "usedIn": [
+        "web/ui/src/hub/markdown/HubMarkdownEditor.tsx"
+      ],
+      "watchFor": [
+        "Releases that change composition (IME) handling in @codemirror/view: Korean syllables must survive the coloring. The Hub harness checks it (web/ui/tools/hub-harness/checks/shell.mjs, \"Markdown: a syllable\")."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Holds text the user writes; it renders no HTML."
+      },
+      "detectedBy": [
+        "renovate"
+      ],
+      "notes": "MIT. Not part of the phone app: nothing in web/phone imports the Hub."
+    },
+    {
       "id": "fluent-system-icons",
       "name": "Fluent System Icons (@fluentui/svg-icons)",
       "kind": "package",

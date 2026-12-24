@@ -20,6 +20,25 @@ const IN_PAGE = `
   globalThis.css = (selector, property, index) => getComputedStyle($(selector, index)).getPropertyValue(property);
   globalThis.focused = () => document.activeElement.id || document.activeElement.getAttribute("aria-label") || document.activeElement.textContent;
   globalThis.asked = (name) => harness.calls.filter(([call]) => call === name).map(([, ...values]) => values);
+  /** The Markdown editor's words, and a selection in them by their positions, made as a pointer would: in the page. */
+  globalThis.editor = {
+    get node() { return $(".hb-md-editor .cm-content"); },
+    get value() { return [...document.querySelectorAll(".hb-md-editor .cm-line")].map((line) => line.textContent).join("\\n"); },
+    select(start = 0, end = this.value.length) {
+      const at = (offset) => {
+        for (const line of document.querySelectorAll(".hb-md-editor .cm-line")) {
+          if (offset > line.textContent.length) { offset -= line.textContent.length + 1; continue; }
+          const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+          while (texts.nextNode()) { if (offset <= texts.currentNode.length) return [texts.currentNode, offset]; offset -= texts.currentNode.length; }
+          return [line, 0];
+        }
+      };
+      this.node.focus();
+      getSelection().setBaseAndExtent(...at(start), ...at(end));
+    },
+    /** The words that have a look, as "role role: words". */
+    get looks() { return [...document.querySelectorAll(".hb-md-editor [class^=hb-src]")].map((node) => node.className.replaceAll("hb-src-", "") + ": " + node.textContent); },
+  };
   /** The row of a settings card by its title. */
   globalThis.row = (title) => [...document.querySelectorAll(".hb-row")].find((node) => node.querySelector(".hb-row-title").firstChild.textContent === title) ?? null;
 `;

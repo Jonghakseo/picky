@@ -277,7 +277,22 @@
 .hb-md-task { flex: none; align-self: flex-start; color: var(--picky-hub-color-text-tertiary); }
 .hb-md-task-done { color: var(--picky-hub-color-action); }
 .hb-md-time { color: var(--picky-hub-color-action); font-variant-numeric: tabular-nums; }
-.hb-md-editor { overflow: hidden auto; }
+/* The source while it is written, each role over the ones above it (HubMarkdownEditor.tsx). */
+.hb-md-editor { display: flex; flex-direction: column; line-height: calc(var(--hb-line) + 3px); }
+.hb-md-editor:focus-within { outline: var(--picky-hub-focus-ring-width) solid var(--picky-hub-focus-ring-color); outline-offset: calc(var(--picky-hub-focus-ring-offset) - var(--picky-hub-focus-ring-width) / 2); }
+.hb-md-editor > .cm-editor { flex: 1 1 auto; min-height: 0; outline: none; }
+.hb-md-editor > .cm-editor.cm-focused { outline: none; }
+.hb-md-editor > .cm-editor .cm-scroller { overflow: hidden auto; font: inherit; line-height: inherit; scrollbar-width: thin; }
+.hb-md-editor > .cm-editor .cm-content { padding: 0; caret-color: var(--picky-hub-color-action); }
+.hb-md-editor > .cm-editor .cm-line { padding: 0; }
+.hb-src-heading { font-size: calc(var(--hb-size) + 1px); font-weight: 600; }
+.hb-src-quote { color: var(--picky-hub-color-text-secondary); }
+.hb-src-done { color: var(--picky-hub-color-text-tertiary); text-decoration: line-through; }
+.hb-src-checkbox { font-family: var(--picky-font-code); font-size: calc(var(--hb-size) - 1px); font-weight: 500; color: var(--picky-hub-color-action); }
+.hb-src-bold { font-weight: 600; }
+.hb-src-marker { color: var(--picky-hub-color-text-tertiary); }
+.hb-src-time { color: var(--picky-hub-color-action); font-variant-numeric: tabular-nums; }
+.hb-src-code { font-family: var(--picky-font-code); font-size: calc(var(--hb-size) - 1px); font-weight: 400; background: var(--picky-hub-color-nav-highlight); }
 
 /* Parts that one page draws and the rules above already name: the Settings group badges and account rows, the Remote devices. */
 .hb-group-badge { box-sizing: border-box; min-height: var(--picky-hub-control-minimum-height); padding: 0 var(--picky-hub-control-horizontal-inset); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--picky-hub-color-border-soft); font-size: var(--picky-hub-size-caption); color: var(--picky-hub-color-text-secondary); white-space: nowrap; }

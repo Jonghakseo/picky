@@ -55,7 +55,7 @@ const CLIENT_CORE_PAGE = `${CLIENT_CORE}src/page/`;
 const UI_PACKAGE = "web/ui/";
 // Everything web/ui may import from outside itself besides `@src/`: libraries it draws with, and the questions it asks the
 // page it runs in, which each app's build answers (web/ui/src/standalone/).
-const UI_LIBRARIES = new Set(["@preact/signals", "lovely-mermaid", "marked", "preact", "preact/hooks", "web-tree-sitter"]);
+const UI_LIBRARIES = new Set(["@codemirror/commands", "@codemirror/state", "@codemirror/view", "@preact/signals", "lovely-mermaid", "marked", "preact", "preact/hooks", "web-tree-sitter"]);
 const UI_PAGE_MODULES = new Set(["picky:layout", "picky:navigation", "picky:platform"]);
 const DESKTOP_PACKAGE = "web/desktop/";
 /** What the desktop pages draw with, besides web/ui. A shell is reached through web/desktop/src/page/shell.ts, never imported. */

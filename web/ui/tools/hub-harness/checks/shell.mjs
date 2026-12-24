@@ -1,6 +1,8 @@
 /** The window: sidebar, pages, dialogs, focus. */
 import assert from "node:assert/strict";
 
+/** The key of undo on this machine: Command on a Mac, Ctrl elsewhere. */
+const UNDO = process.platform === "darwin" ? 4 : 2;
 const HUB = { scene: "hub", lang: "en" };
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** A dialog's exit, 318 ms, and the frame after it. */
@@ -298,19 +300,71 @@ export default (check) => {
   // parity: P12-170, P11-091
   check("Markdown: a check box writes back, and the editor continues lists with undo", { ...GALLERY, editor: "" }, async (page) => {
     await page.press("$('.hb-md-task')");
-    assert.match(await page.evaluate("$('.hb-md-editor').value"), /- \[x\] 04:12 Ask Minji/);
+    assert.match(await page.evaluate("editor.value"), /- \[x\] 04:12 Ask Minji/);
     await page.press("$('.hb-md a')");
     assert.deepEqual(await page.evaluate("asked('link')"), [["https://example.com"]]);
-    await page.evaluate("(() => { const box = $('.hb-md-editor'); box.focus(); box.setSelectionRange(0, box.value.length); })()");
+    await page.evaluate("editor.select()");
+    await page.settle();
     await page.type("- one");
     await page.key("Enter", { text: "\r" });
     await page.type("two");
     await page.tab();
-    assert.equal(await page.evaluate("$('.hb-md-editor').value"), "- one\n  - two");
-    await page.evaluate("document.execCommand('undo')");
-    assert.equal(await page.evaluate("$('.hb-md-editor').value"), "- one\n- two");
+    assert.equal(await page.evaluate("editor.value"), "- one\n  - two");
+    await page.key("z", { modifiers: UNDO });
+    assert.equal(await page.evaluate("editor.value"), "- one\n- two");
     await page.key("Enter", { modifiers: 2 });
     await page.key("Escape");
     assert.deepEqual(await page.evaluate("asked('press').slice(-2)"), [["editor submit"], ["editor cancel"]]);
+  });
+
+  // parity: P12-174
+  check("Markdown: the editor colors the source while it is typed", { ...GALLERY, editor: "" }, async (page) => {
+    await page.evaluate("editor.select()");
+    await page.settle();
+    await page.type("## Plan **x**\n- [x] 04:12 done `run`\n- [ ] **big** one\n> said\nplain");
+    assert.deepEqual(await page.evaluate("editor.looks"), [
+      "heading marker: ##", "heading:  Plan **x**", "marker: - ", "checkbox: [x]", "done time: 04:12", "done:  done ", "done code: `run`", "marker: - ", "checkbox: [ ]",
+      "marker: **", "bold: big", "marker: **", "quote marker: >", "quote:  said",
+    ]);
+    const look = (role, ...names) => page.evaluate(`((style) => ${JSON.stringify(names)}.map((name) => style[name]))(getComputedStyle([...document.querySelectorAll(".hb-src-${role}")].at(-1)))`);
+    const [body, gray, blue] = await page.evaluate("[getComputedStyle(editor.node), getComputedStyle($('.hb-md-item[data-done] > span:last-child')), getComputedStyle($('.hb-md-time'))].map((style, index) => index === 0 ? [style.fontSize, style.color] : style.color)");
+    assert.deepEqual(await look("heading", "fontSize", "fontWeight", "color"), [`${Number.parseFloat(body[0]) + 1}px`, "600", body[1]]);
+    assert.deepEqual([await look("marker", "color"), await look("checkbox", "color"), await look("time", "color"), await look("done", "color", "textDecorationLine")], [[gray], [blue], [blue], [gray, "line-through"]]);
+    assert.equal((await look("bold", "fontWeight"))[0], "600");
+    assert.notEqual((await look("code", "backgroundColor"))[0], "rgba(0, 0, 0, 0)");
+  });
+
+  // parity: P12-175
+  check("Markdown: a syllable being composed is left alone, and is colored once it is done", { ...GALLERY, editor: "" }, async (page) => {
+    const compose = async (text) => { await page.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length }); await page.settle(); };
+    await page.evaluate("editor.select()");
+    await page.settle();
+    await page.type("- [ ] ");
+    await page.evaluate("(() => { globalThis.held = []; new MutationObserver((records) => held.push(...records.filter(({ type }) => type === 'childList'))).observe(editor.node, { childList: true, subtree: true }); })()");
+    await compose("\u3131");
+    await page.evaluate("held.length = 0");
+    for (const text of ["\uac00", "\uac01"]) await compose(text);
+    assert.deepEqual(await page.evaluate("[editor.value, held.length]"), ["- [ ] \uac01", 0]);
+    // A Return that ends the syllable is the input method's: no new item, nothing sent.
+    await page.evaluate("editor.node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }))");
+    await page.type("\uac01");
+    assert.equal(await page.evaluate("editor.value"), "- [ ] \uac01");
+    // A syllable that makes its words bold is colored when it is done, not while it is made.
+    await page.type(" ");
+    await page.key("b", { modifiers: 2 });
+    for (const text of ["\uad6c", "\uad75"]) await compose(text);
+    assert.deepEqual(await page.evaluate("[editor.value, editor.looks.filter((look) => look.endsWith('**') || look.startsWith('bold')).length]"), ["- [ ] \uac01 **\uad75**", 0]);
+    await page.type("\uad75");
+    await page.until("the bold shows", "editor.looks.includes('bold: \uad75')");
+    assert.equal(await page.evaluate("editor.value"), "- [ ] \uac01 **\uad75**");
+    // A syllable that begins the moment the last one ended, as on Windows.
+    await compose("\ud55c");
+    await page.evaluate("(() => { const { node } = editor; node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '\ud55c' })); node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); })()");
+    await compose("\uae00");
+    await page.type("\uae00");
+    assert.match(await page.evaluate("editor.value"), /\uae00\*\*$/);
+    // One undo at a time takes it all back, down to the words before.
+    for (let step = 0; step < 12; step += 1) await page.key("z", { modifiers: UNDO });
+    assert.match(await page.evaluate("editor.value"), /04:12 Ask Minji/);
   });
 };

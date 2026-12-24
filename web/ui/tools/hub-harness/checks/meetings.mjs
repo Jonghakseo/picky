@@ -434,7 +434,7 @@ export default (check) => {
     await refuse(page, "meetingWriteFailed");
     await page.press(button("Save changes"));
     await shows(page, "Couldn't save. Try again in a moment.");
-    assert.ok(await page.evaluate("$('.hb-md-editor').value.endsWith('- Lee: CFO')"));
+    assert.ok(await page.evaluate("editor.value.endsWith('- Lee: CFO')"));
     await refuse(page);
     await page.press("$('.hb-md-editor')");
     await page.key("Enter", { modifiers: 2 });
@@ -446,7 +446,7 @@ export default (check) => {
     await open(page, "Kick-off");
     await page.press("$('.hm-documents-row')");
     await page.press(button("Write Memo"));
-    assert.ok(await page.evaluate("document.activeElement.matches('.hb-md-editor')"));
+    assert.ok(await page.evaluate("document.activeElement === editor.node"));
   });
 
   // parity: P11-090, P11-091, P11-092, P12-176, P12-177, P12-178, P12-179, P12-180, P12-181
@@ -455,22 +455,22 @@ export default (check) => {
     await page.press(button("Write Memo"));
     assert.deepEqual(await page.evaluate("[box('.hb-md-editor').height, $('.hm-editor-text > p').textContent.startsWith('e.g.'), $('.hm-editor-buttons > span').textContent]"), [84, true, "\u2318\u21a9 Save \u00b7 esc Cancel"]);
     await page.press("$('[aria-label=\"Insert Current Time\"]')");
-    const value = () => page.evaluate("$('.hb-md-editor').value");
+    const value = () => page.evaluate("editor.value");
     assert.match(await value(), /^- \d\d:\d\d $/);
-    await page.evaluate("document.activeElement.select()");
+    await page.evaluate("editor.select()");
     await page.press("$('[aria-label=Checklist]')");
-    await page.evaluate("$('.hb-md-editor').select()");
+    await page.evaluate("editor.select()");
     await page.type("- [ ] one");
     await enter(page);
     await page.type("two");
     await page.key("Tab", { keyCode: 9 });
     assert.equal(await value(), "- [ ] one\n  - [ ] two");
-    await page.evaluate("$('.hb-md-editor').setSelectionRange(6, 9)");
+    await page.evaluate("editor.select(6, 9)");
     await page.key("b", { modifiers: 2 });
     assert.equal(await value(), "- [ ] **one**\n  - [ ] two");
     await page.key("z", { modifiers: 4, commands: ["undo"] });
     assert.equal(await value(), "- [ ] one\n  - [ ] two");
-    await page.evaluate("$('.hb-md-editor').select()");
+    await page.evaluate("editor.select()");
     await page.type("line\n".repeat(60));
     assert.equal(await page.evaluate("box('.hb-md-editor').height"), 320);
     await escape(page);
@@ -495,7 +495,7 @@ export default (check) => {
     await page.key("Enter", { modifiers: 2 });
     assert.deepEqual(await asked(page, "setMemo"), []);
     await page.press(button("Load Latest Memo"));
-    assert.deepEqual(await page.evaluate(`[$('.hb-md-editor').value, ${button("Save changes")}.disabled]`), ["all new", false]);
+    assert.deepEqual(await page.evaluate(`[editor.value, ${button("Save changes")}.disabled]`), ["all new", false]);
   });
 
   // parity: P11-101, P11-102, P11-103, P11-104, P11-105, P11-106, P11-107

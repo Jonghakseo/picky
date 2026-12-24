@@ -40,7 +40,10 @@ export function markerText(marker: ListMarker, symbol: string): string {
   return marker.kind === "task" ? `${symbol} [${marker.isDone ? "x" : " "}] ` : `${symbol} `;
 }
 
-const linesOf = (markdown: string): string[] => markdown.replace(/\r\n?/g, "\n").split("\n");
+/** A recording time in front of an item's words, and the space after it. */
+export const RECORDING_TIME = /^((?:\d{1,2}:)?\d{1,3}:\d{2}) /;
+
+export const linesOf = (markdown: string): string[] => markdown.replace(/\r\n?/g, "\n").split("\n");
 
 export function parseDocument(markdown: string): MarkdownBlock[] {
   const blocks: MarkdownBlock[] = [];
@@ -72,7 +75,7 @@ export function parseDocument(markdown: string): MarkdownBlock[] {
     if (heading || parsed.marker) flush();
     if (heading) blocks.push({ kind: "heading", level: heading[1]!.length, text: heading[2]!.trim() });
     else if (parsed.marker) {
-      const time = /^((?:\d{1,2}:)?\d{1,3}:\d{2}) /.exec(parsed.content);
+      const time = RECORDING_TIME.exec(parsed.content);
       blocks.push({ kind: "item", indent: parsed.level, marker: parsed.marker, line: index, text: time ? parsed.content.slice(time[0].length) : parsed.content, ...(time ? { time: time[1]! } : {}) });
     } else if (trimmed.startsWith(">")) {
       if (paragraph.length > 0) flush();

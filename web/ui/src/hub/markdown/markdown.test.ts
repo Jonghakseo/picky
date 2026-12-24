@@ -1,7 +1,10 @@
 /** The Hub's Markdown documents (`PickyMarkdownEditingTests`). */
 import { describe, expect, it } from "vitest";
+import cases from "../../../../../contracts/markdown/cases.json";
+import expected from "../../../../../contracts/markdown/expected.json";
 import { parseDocument, toggledTask } from "./document";
 import { applyEdit, indented, insertTime, newline, toggleBold, toggleStyle, type MarkdownEdit } from "./editing";
+import { sourcePieces, sourceRuns } from "./source-style";
 
 /** The text after an edit, with the selection written into it as `|` or `[...]`. */
 function result(text: string, edit: MarkdownEdit | undefined): string | undefined {
@@ -94,5 +97,19 @@ describe("editing", () => {
     const clock = (source: string) => run((text, selection) => insertTime("04:12", text, selection), source);
     expect(clock("a\n|")).toBe("a\n- 04:12 |");
     expect(clock("- [ ] |ask")).toBe("- [ ] 04:12 |ask");
+  });
+});
+
+describe("the look of the source", () => {
+  // parity: P12-174
+  it.each(cases.sources.map((text, index) => ({ text, mac: expected.sources[index] })))("is the Mac's: $text", ({ text, mac }) => {
+    expect(sourceRuns(text)).toEqual(mac);
+  });
+
+  it.each(cases.sources)("has every role a character has on one piece: %j", (text) => {
+    const pieces = sourcePieces(text);
+    pieces.slice(1).forEach(({ from }, index) => expect(from).toBeGreaterThanOrEqual(pieces[index]!.to));
+    const roles = (at: number): string[] => sourceRuns(text).filter(([, start, length]) => start <= at && at < start + length).map(([role]) => role);
+    for (let at = 0; at < text.length; at += 1) expect(pieces.find(({ from, to }) => from <= at && at < to)?.roles ?? []).toEqual(roles(at));
   });
 });

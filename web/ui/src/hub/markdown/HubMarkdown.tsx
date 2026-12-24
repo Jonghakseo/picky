@@ -1,14 +1,15 @@
-/** Draws and edits the Hub's Markdown documents (`PickyMarkdownDocumentView`, `PickyMarkdownEditor`). */
+/** Draws the Hub's Markdown documents (`PickyMarkdownDocumentView`). They are written in `HubMarkdownEditor.tsx`. */
 import { Lexer, type Token, type Tokens } from "marked";
-import type { ComponentChildren, JSX, RefObject } from "preact";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
+import type { ComponentChildren, JSX } from "preact";
+import { useMemo } from "preact/hooks";
 import { hubTokens } from "../../desktop/tokens/hub";
 import { Icon } from "../../icon/Icon";
 import { t } from "../../i18n";
-import { isComposingKey } from "../components/fields";
-import { px, useHub } from "../components/environment";
+import { LinkTokenizer } from "../../room/markdown/inline";
+import { px } from "../components/environment";
 import { parseDocument, type ListMarker, type MarkdownBlock } from "./document";
-import { applyEdit, indented, insertTime, newline, toggleBold, toggleStyle, type LineStyle, type MarkdownEdit } from "./editing";
+
+export * from "./HubMarkdownEditor";
 
 type OpenLink = (url: string) => void;
 
@@ -34,7 +35,7 @@ function inlineToken(token: Token, open: OpenLink | undefined, key: number): Com
 const inlineTokens = (tokens: readonly Token[], open: OpenLink | undefined): ComponentChildren[] => tokens.map((token, index) => inlineToken(token, open, index));
 
 function Inline({ text, onOpenLink }: { text: string; onOpenLink?: OpenLink }): JSX.Element {
-  const tokens = useMemo(() => Lexer.lexInline(text, { gfm: true }), [text]);
+  const tokens = useMemo(() => new Lexer({ gfm: true, tokenizer: new LinkTokenizer() }).inlineTokens(text), [text]);
   return <>{inlineTokens(tokens, onOpenLink)}</>;
 }
 
@@ -74,89 +75,4 @@ export function HubMarkdown({ markdown, onToggleTask, onOpenLink }: HubMarkdownP
     }
   };
   return <div class="hb-md hb-selectable">{blocks.map(draw)}</div>;
-}
-
-export type MarkdownCommand = { kind: "bold" } | { kind: "style"; style: LineStyle } | { kind: "insertTime"; time: string };
-
-export interface MarkdownEditorHandle {
-  perform(command: MarkdownCommand): void;
-}
-
-export interface HubMarkdownEditorProps {
-  label: string;
-  value: string;
-  /** Buttons above the editor work it through this. */
-  handle?: RefObject<MarkdownEditorHandle | null>;
-  minHeight: number;
-  maxHeight: number;
-  onInput: (value: string) => void;
-  /** Ctrl or Command with Return. */
-  onSubmit?: () => void;
-  onCancel?: () => void;
-}
-
-/** Puts an edit in through the browser, so Ctrl+Z takes it back. */
-function perform(box: HTMLTextAreaElement, edit: MarkdownEdit): void {
-  box.focus();
-  box.setSelectionRange(edit.range.start, edit.range.end);
-  const done = edit.replacement === "" ? document.execCommand("delete") : document.execCommand("insertText", false, edit.replacement);
-  if (!done && edit.range.start !== edit.range.end + edit.replacement.length) {
-    box.value = applyEdit(box.value, edit);
-    box.dispatchEvent(new Event("input", { bubbles: true }));
-  }
-  box.setSelectionRange(edit.selection.start, edit.selection.end);
-}
-
-/** Opens with the caret at the end. Return continues a list, Tab and Shift-Tab move its items, Ctrl+B makes bold. */
-export function HubMarkdownEditor({ label, value, handle, minHeight, maxHeight, onInput, onSubmit, onCancel }: HubMarkdownEditorProps): JSX.Element {
-  const box = useRef<HTMLTextAreaElement>(null);
-  const isComposing = useRef(false);
-  const { fontScale, contentWidth } = useHub();
-  const selected = (): { start: number; end: number } => ({ start: box.current!.selectionStart, end: box.current!.selectionEnd });
-  useEffect(() => {
-    const node = box.current!;
-    node.focus({ preventScroll: true });
-    node.setSelectionRange(node.value.length, node.value.length);
-  }, []);
-  useLayoutEffect(() => {
-    const node = box.current!;
-    node.style.height = "0";
-    node.style.height = `${Math.min(Math.max(node.scrollHeight + 2, minHeight), maxHeight)}px`;
-  }, [value, fontScale, contentWidth, minHeight, maxHeight]);
-  if (handle) {
-    handle.current = {
-      perform(command) {
-        const node = box.current;
-        if (!node || isComposing.current) return;
-        const [text, selection] = [node.value, selected()];
-        if (command.kind === "bold") perform(node, toggleBold(text, selection));
-        else if (command.kind === "style") perform(node, toggleStyle(command.style, text, selection));
-        else perform(node, insertTime(command.time, text, selection));
-      },
-    };
-  }
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if (isComposingKey(event)) return;
-    const node = box.current!;
-    const isCommand = event.ctrlKey || event.metaKey;
-    let edit: MarkdownEdit | undefined;
-    if (event.key === "Enter" && isCommand) onSubmit?.();
-    else if (event.key === "Escape" && onCancel) onCancel();
-    else if (event.key.toLowerCase() === "b" && isCommand) edit = toggleBold(node.value, selected());
-    else if (event.key === "Enter" && !event.shiftKey && !event.altKey) edit = newline(node.value, selected());
-    else if (event.key === "Tab" && !isCommand) edit = indented(node.value, selected(), event.shiftKey);
-    else return;
-    if (edit) perform(node, edit);
-    // A Return that only breaks the line is the browser's, and not the dialog's main button.
-    else if (event.key === "Tab") return;
-    else if (event.key === "Enter" && !isCommand) return event.stopPropagation();
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  return (
-    <textarea
-      ref={box} class="hb-field hb-area hb-md-editor hb-focus-always" aria-label={label} value={value} spellcheck={false} onInput={(event) => onInput(event.currentTarget.value)} onKeyDown={onKeyDown}
-      onCompositionStart={() => { isComposing.current = true; }} onCompositionEnd={() => { isComposing.current = false; }}
-    />
-  );
 }

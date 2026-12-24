@@ -32,6 +32,8 @@ const agentdDir = join(repoDir, "agentd");
 /** The shared package the app is built from beside its own sources (web/ui). */
 const uiDir = join(dirname(webDir), "ui");
 const sourceRoots = [join(webDir, "src"), join(uiDir, "src")];
+/** The desktop's review window (web/ui/src/review). The app never imports it, so its copy and its build id stay without it. */
+const desktopOnly = new Set([join(uiDir, "src", "review")]);
 const isWebSource = (path) => sourceRoots.some((root) => path.startsWith(root + sep));
 const args = process.argv.slice(2);
 const watch = args.includes("--watch");
@@ -50,6 +52,7 @@ function sourceFiles() {
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
+      if (desktopOnly.has(path)) continue;
       if (entry.isDirectory()) walk(path);
       else if (/\.(ts|tsx|css)$/.test(entry.name)) files.push(path);
     }

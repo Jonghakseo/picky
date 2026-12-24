@@ -28,6 +28,8 @@ const VALUE_MODULES = new Set([
 // agentd/src modules a page may name in `import type` only: their code brings zod and every daemon schema (about 100 KB gzip).
 const TYPE_ONLY_MODULES = new Set([
   "domain/async-task-contract",
+  "domain/repository/git-output",
+  "domain/repository/unified-diff",
   "features/main-tasks/schema",
   "protocol",
   "protocol-github-activity",

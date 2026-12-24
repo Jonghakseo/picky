@@ -95,7 +95,7 @@ export interface ProcessRunnerOptions {
   drainGraceMs?: number;
   /** Read at each start, so it follows the process environment. */
   baseEnv?: () => NodeJS.ProcessEnv;
-  /** Directories appended to `PATH` when missing from it. Default: `extraToolDirectories()`. For tests. */
+  /** Directories appended to `PATH` when missing from it. Default: `extraToolDirectories()`, asked at each start. For tests. */
   extraPathDirectories?: readonly string[];
   /**
    * The app support folder, where the `gh` Picky downloaded lives. `gh` is started from the binary the GitHub connector's locator
@@ -147,7 +147,7 @@ export class ProcessRunner {
   private readonly killGraceMs: number;
   private readonly drainGraceMs: number;
   private readonly baseEnv: () => NodeJS.ProcessEnv;
-  private readonly extraPathDirectories: readonly string[];
+  private readonly extraPathDirectories: readonly string[] | undefined;
   private readonly appSupportDir: string | undefined;
   private readonly onGroupStarted: ((pid: number, started: StartedBetween) => void) | undefined;
   private readonly onGroupEnded: ((pid: number) => void) | undefined;
@@ -156,7 +156,7 @@ export class ProcessRunner {
     this.killGraceMs = options.killGraceMs ?? 500;
     this.drainGraceMs = options.drainGraceMs ?? 500;
     this.baseEnv = options.baseEnv ?? (() => process.env);
-    this.extraPathDirectories = options.extraPathDirectories ?? extraToolDirectories();
+    this.extraPathDirectories = options.extraPathDirectories;
     this.appSupportDir = options.appSupportDir;
     this.onGroupStarted = options.onGroupStarted;
     this.onGroupEnded = options.onGroupEnded;
@@ -375,7 +375,7 @@ export class ProcessRunner {
     const env = copyEnvironment(this.baseEnv());
     if (request.disablesOptionalLocks ?? true) setEnvironmentValue(env, "GIT_OPTIONAL_LOCKS", "0");
     for (const [key, value] of Object.entries(request.env ?? {})) setEnvironmentValue(env, key, value);
-    setPath(env, withExtraDirectories(pathOf(env), this.extraPathDirectories));
+    setPath(env, withExtraDirectories(pathOf(env), this.extraPathDirectories ?? extraToolDirectories()));
     return env;
   }
 }

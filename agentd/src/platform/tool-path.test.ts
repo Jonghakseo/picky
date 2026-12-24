@@ -8,6 +8,20 @@ describe("extraToolDirectories", () => {
 
   it("names no Homebrew folder elsewhere", () => {
     expect(extraToolDirectories("linux")).toEqual(["/usr/local/bin", "/usr/bin", "/bin"]);
-    expect(extraToolDirectories("win32")).toEqual([]);
+  });
+
+  it("names the Windows installers' folders that exist when it is asked", () => {
+    const env = { PROGRAMFILES: "D:\\Program Files", LocalAppData: "C:\\Users\\me\\AppData\\Local", USERPROFILE: "C:\\Users\\me" };
+    const installed = new Set(["D:\\Program Files\\Git\\cmd"]);
+    const look = () => extraToolDirectories("win32", env, (folder) => installed.has(folder));
+    expect(look()).toEqual(["D:\\Program Files\\Git\\cmd"]);
+    installed.add("D:\\Program Files\\GitHub CLI").add("C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Links").add("C:\\Users\\me\\scoop\\shims");
+    expect(look()).toEqual([
+      "D:\\Program Files\\GitHub CLI",
+      "C:\\Users\\me\\AppData\\Local\\Microsoft\\WinGet\\Links",
+      "C:\\Users\\me\\scoop\\shims",
+      "D:\\Program Files\\Git\\cmd",
+    ]);
+    expect(extraToolDirectories("win32", {}, () => true)).toEqual([]);
   });
 });

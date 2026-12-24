@@ -22,7 +22,7 @@ export interface StatisticsData {
   filter: StatisticsFilter;
   /** Uses of Picky by day, for the first twelve badges. */
   activity: ActivityDays;
-  /** Medals written down so far. `recordMedals` says what to add. */
+  /** Medals written down so far, by the Host. */
   earned: EarnedMedals;
   /** Pickles that still exist. */
   openable: ReadonlySet<string>;

@@ -159,7 +159,7 @@ export function isNew(each: Badge, now: number): boolean {
 }
 
 /**
- * `recorded` are the medals written down before. One stays earned when the history no longer proves it: a follow-up may land on a
+ * `recorded` are the medals the Host wrote down (`agentd/src/host/activity-ledger-medals.ts`). One stays earned when the history no longer proves it: a follow-up may land on a
  * Pickle that once finished without any.
  */
 export function badgeBoard(snapshot: StatisticsSnapshot, activity: ActivityDays, recorded: EarnedMedals, now: number, week: WeekRules): BadgeBoard {
@@ -172,14 +172,6 @@ export function badgeBoard(snapshot: StatisticsSnapshot, activity: ActivityDays,
 }
 export const medalCount = (badges: readonly Badge[]): number => badges.reduce((sum, { earned }) => sum + Object.keys(earned).length, 0);
 export const inSection = (badges: readonly Badge[], section: TrackInfo["section"]): Badge[] => badges.filter(({ track }) => TRACKS[track].section === section);
-
-/** What to write down after a board was made: new medals, and earlier dates of known ones. The same object when nothing changed. */
-export function recordMedals(recorded: EarnedMedals, { badges }: BadgeBoard): EarnedMedals {
-  const next: Partial<Record<Medal, number>> = { ...recorded };
-  for (const { track, earned } of badges) for (const tier of TIERS) if (earned[tier] !== undefined) next[`${track}.${tier}`] = Math.min(next[`${track}.${tier}`] ?? Infinity, earned[tier]);
-  const isSame = Object.entries(next).every(([medal, at]) => recorded[medal as Medal] === at);
-  return isSame ? recorded : next;
-}
 
 // MARK: Words
 

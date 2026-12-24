@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hubStrings } from "../../../tools/hub-harness/strings.mjs";
 import { setLocale } from "../../i18n";
 import { TRACK_IDS, TRACKS, type Track } from "./badge-tracks";
-import { badgeBoard, badgeLabel, badgeName, badgeRule, banner, earnedText, inSection, medalCount, recordMedals, target, TIERS, topTierText, type ActivityDays, type BadgeBoard, type EarnedMedals, type Tier } from "./badges";
+import { badgeBoard, badgeLabel, badgeName, badgeRule, banner, earnedText, inSection, medalCount, target, TIERS, topTierText, type ActivityDays, type BadgeBoard, type EarnedMedals, type Tier } from "./badges";
 import { activityText, dayKey, dayOfKey, relativeText, weekRules, type WeekRules } from "./calendar";
 import forms from "./counted-forms.json";
 import { counted } from "./counted";
@@ -268,11 +268,6 @@ describe("badges", () => {
     const board = boardOf([record("one", "2026-07-19T10:00:00Z")], { earned: { "explorer.2": recorded } });
     const explorer = badge(board, "explorer");
     expect([explorer.earned, explorer.progress, explorer.nextTier]).toEqual([{ 1: recorded, 2: recorded }, 20, 3]);
-    const written = recordMedals({ "explorer.2": recorded }, board);
-    expect(written).toEqual({ "explorer.1": recorded, "explorer.2": recorded, "pickleJar.1": at("2026-07-19T10:00:00Z") });
-    expect(recordMedals(written, board)).toBe(written);
-    // An earlier date wins.
-    expect(recordMedals({ ...written, "pickleJar.1": now }, board)["pickleJar.1"]).toBe(at("2026-07-19T10:00:00Z"));
   });
 
   it("reads the first twelve from what people did with Picky", () => {

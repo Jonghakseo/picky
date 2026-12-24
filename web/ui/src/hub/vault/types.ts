@@ -3,6 +3,7 @@
  * types goes out once, with the action that saves it; showing and copying a stored value, and one-time codes, are the shell's.
  */
 import type { VaultGrant, VaultItem, VaultItemDraft, VaultItemPatch, VaultItemsPatch, VaultUse } from "@src/domain/vault";
+import type { VaultImportState } from "@src/host/vault-import-protocol";
 
 export type { VaultGrant, VaultItem, VaultItemPatch, VaultItemsPatch, VaultUse };
 export type VaultSource = NonNullable<VaultItem["source"]>;
@@ -30,27 +31,14 @@ export type OtpIssue = "noQR" | "imageUnreadable" | "dropUnreadable" | "clipboar
 export type OtpRead = { from: "image" | "key" } & ({ key: OtpKey } | { issue: OtpIssue });
 export type OtpHelper = { kind: "main" } | { kind: "pickle"; id: string };
 
-export type SkipReason = "emptyPassword" | "passwordTooLong" | "notHTTPS" | "invalidHost" | "usernameTooLong" | "usernameInvalid";
-/** The plan as a person reads it. The plan itself holds passwords and stays with the shell. */
-export interface ImportReview {
-  fileName: string;
-  read: number;
-  added: number;
-  unchanged: number;
-  /** At most `REVIEW_NAMES` names of each; `count` is all of them. */
-  updates: { count: number; logins: readonly { name: string; host: string; username: string }[] };
-  skipped: { count: number; logins: readonly { site: string; username: string; reason: SkipReason }[] };
-}
-export interface ImportOutcome {
-  created: number;
-  updated: number;
-  failed: number;
-}
-export type ImportState =
-  | { kind: "choose" | "reading" | "unreadable" }
-  | { kind: "review"; review: ImportReview }
-  | { kind: "writing"; done: number; total: number }
-  | { kind: "done"; outcome: ImportOutcome; source: VaultSource; /** Absent when it was not asked for. */ isFileTrashed?: boolean };
+/**
+ * Where an import stands, as the Host tells it: counts and names. The plan itself holds passwords and stays there. A review names at
+ * most 200 logins of a kind; `count` is all of them.
+ */
+export type ImportState = VaultImportState;
+export type ImportReview = Extract<ImportState, { kind: "review" }>["review"];
+export type ImportOutcome = Extract<ImportState, { kind: "done" }>["outcome"];
+export type SkipReason = ImportReview["skipped"]["logins"][number]["reason"];
 
 export interface VaultData {
   isConnected: boolean;

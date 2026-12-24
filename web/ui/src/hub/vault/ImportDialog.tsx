@@ -1,6 +1,6 @@
 /**
- * Brings in the logins of an exported CSV file (`PickyHubVaultImportDialog`, `PickyHubVaultImportReview`). The shell reads the file
- * and holds the plan, which has passwords in it; the page shows counts and names. The Mac also reads Chrome itself, with a key
+ * Brings in the logins of an exported CSV file (`PickyHubVaultImportDialog`, `PickyHubVaultImportReview`). The Host reads the
+ * file and holds the plan, which has passwords in it; the page shows counts and names. The Mac also reads Chrome itself, with a key
  * from its Keychain; elsewhere Chrome does not give that key away.
  */
 import type { JSX } from "preact";

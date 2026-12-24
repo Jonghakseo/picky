@@ -5,6 +5,7 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const platformCoupling = require("./architecture-rules/platform-coupling.js");
+const webPackages = require("./architecture-rules/web-packages.js");
 
 const root = path.resolve(__dirname, "..");
 const strict = process.env.PICKY_ARCH_GUARD_STRICT === "1";
@@ -860,8 +861,8 @@ function checkHostImportBoundaryFixtures() {
 const CLI_ENTRY_FILES = ["agentd/src/cli.ts", "agentd/src/debug-cli.ts", "agentd/src/cron-job-runner.ts"];
 const CLI_FORBIDDEN_MODULE = "agentd/src/protocol.ts";
 
-/// Repo-relative source files a module loads when it starts. `relativeFile` is repo-relative.
-function startupImports(source, relativeFile) {
+/// Specifiers of the modules a file loads when it starts: imports and re-exports that bind a value, and side-effect imports.
+function startupSpecifiers(source) {
   const text = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   const specifiers = [];
   for (const pattern of [IMPORT_STATEMENT_PATTERN, REEXPORT_STATEMENT_PATTERN]) {
@@ -870,7 +871,19 @@ function startupImports(source, relativeFile) {
     }
   }
   for (const match of text.matchAll(SIDE_EFFECT_IMPORT_PATTERN)) specifiers.push(match[1]);
-  return specifiers
+  return specifiers;
+}
+
+/// Startup specifiers plus `import()` and `require()`: every import that survives type erasure.
+function valueSpecifiers(source) {
+  const text = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const loaded = [...text.matchAll(/\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g)].map((match) => match[1]);
+  return [...startupSpecifiers(source), ...loaded];
+}
+
+/// Repo-relative source files a module loads when it starts. `relativeFile` is repo-relative.
+function startupImports(source, relativeFile) {
+  return startupSpecifiers(source)
     .filter((specifier) => specifier.startsWith("."))
     .map((specifier) => path.posix.normalize(path.posix.join(path.posix.dirname(relativeFile), specifier)).replace(/\.[cm]?js$/, ".ts"))
     .map((resolved) => (/\.[cm]?ts$/.test(resolved) ? resolved : `${resolved}.ts`));
@@ -1352,7 +1365,9 @@ function checkFileSizeRatchet() {
   const swiftFiles = walk("Picky", (file) => file.endsWith(".swift"));
   const tsFiles = walk("agentd/src", (file) => file.endsWith(".ts") && !file.endsWith(".test.ts") && !rel(file).includes("/__tests__/"));
 
-  for (const file of [...swiftFiles, ...tsFiles]) {
+  const webFiles = webPackages.webSourceFiles(ruleContext()).filter((file) => /\.tsx?$/.test(file));
+
+  for (const file of [...swiftFiles, ...tsFiles, ...webFiles]) {
     const relative = rel(file);
     const ext = relative.endsWith(".swift") ? "swift" : "ts";
     const lines = lineCount(file);
@@ -2536,7 +2551,7 @@ function checkGlobalPointerMonitorBoundary() {
 
 // Helpers the rule modules under scripts/architecture-rules/ share with this file.
 function ruleContext() {
-  return { fs, rel, read, exists, walk, addError, addWarning, stripSwiftCommentsAndStrings, zodUnionTypeLiterals, featureSliceSchemaSources };
+  return { fs, rel, read, exists, walk, addError, addWarning, stripSwiftCommentsAndStrings, moduleSpecifiers, valueSpecifiers, startupImports, zodUnionTypeLiterals, featureSliceSchemaSources };
 }
 
 function main() {
@@ -2546,6 +2561,11 @@ function main() {
   }
   if (process.argv.includes("--self-test=platform-coupling")) {
     platformCoupling.checkPlatformCouplingFixtures(ruleContext());
+    finish();
+    return;
+  }
+  if (process.argv.includes("--self-test=web-packages")) {
+    webPackages.checkWebPackagesFixtures(ruleContext());
     finish();
     return;
   }
@@ -2685,6 +2705,8 @@ function main() {
     // Step 0 of docs/multi-platform-plan.md: macOS coupling may shrink, not grow.
     platformCoupling.checkPlatformCouplingFixtures(ruleContext());
     platformCoupling.checkPlatformCoupling(ruleContext());
+    webPackages.checkWebPackagesFixtures(ruleContext());
+    webPackages.checkWebPackages(ruleContext());
   }
 
   finish();

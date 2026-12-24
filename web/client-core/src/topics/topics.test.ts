@@ -254,4 +254,41 @@ describe("the message budget", () => {
     expect(new Set(messages.map(({ type }) => type))).toEqual(new Set(["part"]));
     expect(Math.max(...sizes)).toBeLessThanOrEqual(MAX_PAGE_MESSAGE_BYTES);
   });
+
+  const large = (letter: string) => ({ ok: true, value: letter.repeat(3 * MAX_PAGE_MESSAGE_BYTES) as never }) as const;
+
+  it("lets topics and other results pass between the parts of a large one", async () => {
+    let count = 1;
+    const outcomes = [large("a"), large("b"), { ok: true, value: null } as const];
+    const { hub, client, messages, transport } = pageOn(() => ({ count }), async () => outcomes.shift()!);
+    client.subscribe("dock", () => {});
+    const done: string[] = [];
+    const ask = (name: string) => client.command("session.abort", { sessionId: "a" }).then((outcome) => { done.push(name); return outcome; });
+    transport.buffered = 2 * MAX_PAGE_MESSAGE_BYTES;
+    const [first, second] = [ask("first"), ask("second")];
+    await vi.waitFor(() => expect(messages.filter(({ type }) => type === "part")).toHaveLength(2));
+    const small = ask("small");
+    count = 2;
+    hub.touch("dock");
+    await small;
+    expect(client.state("dock")).toEqual({ count: 2 });
+    expect(done).toEqual(["small"]);
+    const waiting = messages.length;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(messages.length, "nothing more leaves for a page that does not keep up").toBe(waiting);
+    transport.buffered = 0;
+    expect(await Promise.all([first, second])).toEqual([large("a"), large("b")]);
+  });
+
+  // parity: P22-158, P06-018
+  it("stops a large result half way when the page cancels it", async () => {
+    const { client, messages, transport } = pageOn(() => ({}), async () => large("a"));
+    transport.buffered = 2 * MAX_PAGE_MESSAGE_BYTES;
+    const controller = new AbortController();
+    const waiting = client.command("repository.query", { cwd: "/work", query: { kind: "diff" } }, controller.signal);
+    await vi.waitFor(() => expect(messages).toHaveLength(1));
+    controller.abort();
+    expect(await waiting).toMatchObject({ ok: false, error: { code: "cancelled", uncertain: false } });
+    expect(messages.map(({ type }) => type)).toEqual(["part", "part", "result"]);
+  });
 });

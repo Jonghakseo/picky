@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn, setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { CommandName, CommandOutcome, CoreToPage, Topic } from "../page/protocol";
 import { MAX_PAGE_MESSAGE_BYTES } from "./budget";
@@ -12,7 +13,7 @@ export interface PageTransport {
 
 export type RunCommand = (name: CommandName, args: unknown, signal: AbortSignal) => Promise<CommandOutcome>;
 
-const TopicSchema = z.custom<Topic>((value) => typeof value === "string" && (/^(connection|dock|main|ui|settings)$/.test(value) || /^(session|draft)\/[^/\s]{1,200}$/.test(value)), "unknown topic");
+const TopicSchema = z.custom<Topic>((value) => typeof value === "string" && (/^(connection|dock|main|ui|settings|alarms|github|inbox|vault|presentation)$/.test(value) || /^(session|draft|display)\/[^/\s]{1,200}$/.test(value)), "unknown topic");
 const PageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("subscribe"), topic: TopicSchema }),
   z.object({ type: z.literal("unsubscribe"), topic: TopicSchema }),
@@ -23,6 +24,8 @@ const PageMessageSchema = z.discriminatedUnion("type", [
 /** Above this a page is not keeping up: its topics wait, and it gets their newest state in one snapshot when it has caught up. */
 const MAX_UNSENT_BYTES = 4 * MAX_PAGE_MESSAGE_BYTES;
 const DRAIN_CHECK_MS = 50;
+/** Between two looks at whether a large result may go on. */
+const RESULT_DRAIN_CHECK_MS = 5;
 /** A UTF-16 unit is at most 3 bytes in UTF-8, and at most 6 as an escape inside a JSON string (`\u0000`). */
 const PART_CHARS = Math.floor((MAX_PAGE_MESSAGE_BYTES - 200) / 6);
 
@@ -90,11 +93,35 @@ export class PageConnection {
     const controller = new AbortController();
     this.running.set(id, controller);
     const outcome = await this.run(name, args, controller.signal);
-    this.running.delete(id);
-    if (!this.open) return;
     // The page sees what its command changed before it hears that it is done.
-    this.hub.flush();
-    this.post({ type: "result", id, outcome });
+    if (this.open) this.hub.flush();
+    await this.postResult({ type: "result", id, outcome }, controller.signal);
+    this.running.delete(id);
+  }
+
+  /**
+   * A large result (the diff of a review is up to 64 MiB) goes out part by part as the page takes it, so topics and other results
+   * pass between the parts, and it stops when the page cancels.
+   */
+  private async postResult(message: Extract<CoreToPage, { type: "result" }>, signal: AbortSignal): Promise<void> {
+    if (!this.open) return;
+    const text = JSON.stringify(message);
+    if (Buffer.byteLength(text, "utf8") <= MAX_PAGE_MESSAGE_BYTES) return this.transport.send(text);
+    const id = (this.nextPart += 1);
+    for (let start = 0; start < text.length; start += PART_CHARS) {
+      if (signal.aborted) {
+        this.postPart({ type: "part", id, text: "", final: true });
+        return this.post({ ...message, outcome: { ok: false, error: { code: "cancelled", message: "The question was cancelled.", uncertain: false } } });
+      }
+      this.postPart({ type: "part", id, text: text.slice(start, start + PART_CHARS), final: start + PART_CHARS >= text.length });
+      await nextTurn();
+      while (this.open && !signal.aborted && (this.behind.size > 0 || this.transport.bufferedBytes() > MAX_PAGE_MESSAGE_BYTES)) await delay(RESULT_DRAIN_CHECK_MS);
+      if (!this.open) return;
+    }
+  }
+
+  private postPart(part: Extract<CoreToPage, { type: "part" }>): void {
+    this.transport.send(JSON.stringify(part));
   }
 
   private post(message: CoreToPage): void {
@@ -102,8 +129,7 @@ export class PageConnection {
     if (Buffer.byteLength(text, "utf8") <= MAX_PAGE_MESSAGE_BYTES) return this.transport.send(text);
     const id = (this.nextPart += 1);
     for (let start = 0; start < text.length; start += PART_CHARS) {
-      const part: CoreToPage = { type: "part", id, text: text.slice(start, start + PART_CHARS), final: start + PART_CHARS >= text.length };
-      this.transport.send(JSON.stringify(part));
+      this.postPart({ type: "part", id, text: text.slice(start, start + PART_CHARS), final: start + PART_CHARS >= text.length });
     }
   }
 }

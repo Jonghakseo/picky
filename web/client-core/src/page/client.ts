@@ -29,12 +29,13 @@ export class PageClient {
   private readonly topics = new Map<Topic, HeldTopic>();
   private readonly commands = new Map<string, (outcome: CommandOutcome) => void>();
   private nextCommand = 0;
-  private parts?: { id: number; text: string };
+  /** Messages of which parts arrived, by id. */
+  private readonly parts = new Map<number, string[]>();
 
   /** The transport is open. Every topic somebody listens to is asked for again; the last state stays on screen until it comes. */
   opened(send: (text: string) => void, key = storedPageKey()): void {
     this.send = send;
-    this.parts = undefined;
+    this.parts.clear();
     if (key !== undefined) this.post({ type: "signIn", key });
     for (const [topic, held] of this.topics) {
       held.revision = undefined;
@@ -45,7 +46,7 @@ export class PageClient {
   /** The transport is gone. A command without a result may have been carried out; it is not sent again. */
   closed(): void {
     this.send = undefined;
-    this.parts = undefined;
+    this.parts.clear();
     const waiting = [...this.commands.values()];
     this.commands.clear();
     for (const resolve of waiting) resolve({ ok: false, error: { code: "noAnswer", message: "The connection to Picky was lost.", uncertain: true } });
@@ -113,9 +114,12 @@ export class PageClient {
         return;
       }
       case "part": {
-        const joined = (this.parts?.id === message.id ? this.parts.text : "") + message.text;
-        this.parts = message.final ? undefined : { id: message.id, text: joined };
-        if (message.final) this.receive(joined);
+        const parts = this.parts.get(message.id) ?? [];
+        parts.push(message.text);
+        if (message.final) this.parts.delete(message.id);
+        else this.parts.set(message.id, parts);
+        // A message that was given up ends with an empty last part.
+        if (message.final && message.text !== "") this.receive(parts.join(""));
         return;
       }
       case "invalid": return;

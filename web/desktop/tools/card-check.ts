@@ -89,34 +89,44 @@ try {
       await page.until("it was read", "__picky.source.sent.some(({ name }) => name === 'session.markRead')");
       same(await sent(page, "session.markRead"), [{ sessionId: "two" }]);
     }],
-    ["closing keeps the place in the conversation, until something new was written", async (page) => {
-      // parity: P05-054
-      await open(page, "one");
-      await atEnd(page);
+    ["a conversation opens at its end, wherever it was left, and never shows another part first", async (page) => {
+      // parity: P03-098, P03-100, P05-054
+      await open(page);
+      // What each frame shows from the click on, until the conversation is visible.
+      await page.evaluate(`(() => {
+        globalThis.__frames = [];
+        const look = () => {
+          const scroll = document.querySelector(".room-scroll");
+          const shown = scroll?.querySelector(".msgs");
+          if (shown && getComputedStyle(shown).visibility === "visible") globalThis.__frames.push(Math.round(scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight));
+          if (globalThis.__frames.length < 12) requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      })()`);
+      await page.click(row("one"));
+      await page.until("a dozen frames were drawn", "globalThis.__frames.length === 12");
+      same(await page.evaluate("globalThis.__frames.filter((rest) => rest > 2)"), []);
+      await page.until("the end counts as read", "__picky.positions.get('one') === 'a11'");
       await page.evaluate("(() => { document.querySelector('.room-scroll').scrollTop = 300; })()");
       await pause(100);
-      const reopen = async (): Promise<void> => {
-        await page.click(".hud-card-close");
-        await page.until("closed", "document.querySelector('[data-card]') === null");
-        await page.click(row("one"));
-        await page.until("open", "document.querySelector('[data-card=one] .msgs')");
-        await pause(800);
-      };
-      await reopen();
-      near((await scroll(page)).top, 300, 1, "the same place");
-      // Another Pickle's card has its own.
-      await page.click(row("two"));
-      await page.until("two is open", "document.querySelector('[data-card=two] .msgs')");
-      same((await scroll(page)).rest <= 2, true);
-      await page.click(row("one"));
-      await page.until("one is back", "document.querySelector('[data-card=one] .msgs')");
-      await pause(800);
-      near((await scroll(page)).top, 300, 1, "still the same place");
       await page.click(".hud-card-close");
-      await topic(page, "session/one", "{ ...state, session: { ...state.session, messages: { older: 0, items: [...state.session.messages.items, { id: 'u9', kind: 'user_text', createdAt: '2026-05-04T00:00:00Z', text: 'More', originatedBy: 'user' }] } } }");
+      await page.until("closed", "document.querySelector('[data-card]') === null");
       await page.click(row("one"));
-      await page.until("open with the new message", "document.querySelector('[data-card=one] .msgs')?.textContent.includes('More')");
+      await page.until("open", "document.querySelector('[data-card=one]:not(.is-opening) .msgs')");
       await atEnd(page);
+    }],
+    ["unread replies open at the first line of the newest one, with the end of the message above in view", async (page) => {
+      // parity: P03-099, P03-103
+      await open(page);
+      const long = "A line of the answer.\\n\\n".repeat(40);
+      await topic(page, "session/one", `{ ...state, session: { ...state.session, messages: { older: 0, items: [...state.session.messages.items, { id: 'note', kind: 'agent_text', createdAt: '2026-05-04T00:00:00Z', text: 'A short note' }, { id: 'long', kind: 'agent_text', createdAt: '2026-05-04T00:01:00Z', text: 'First line. ${long}' }, { id: 'thought', kind: 'agent_thinking', createdAt: '2026-05-04T00:02:00Z', text: 'hm' }] } } }`);
+      await page.evaluate("__picky.positions.set('one', 'a11')");
+      await page.click(row("one"));
+      await page.until("it is shown", "document.querySelector('[data-card=one]:not(.is-opening) .msgs')");
+      const lead = await page.evaluate("(() => { const bubble = [...document.querySelectorAll('.msgs p')].find((node) => node.textContent.startsWith('First line.')); return bubble.getBoundingClientRect().top - document.querySelector('.room-scroll').getBoundingClientRect().top; })()");
+      ok(lead > 55 && lead < 90, `its first line is ${lead} below the top`);
+      ok((await scroll(page)).rest > 100, "the end is not in view");
+      same(await page.evaluate("__picky.positions.get('one')"), "a11");
     }],
     ["Esc stops a run and otherwise closes, Ctrl+W closes, and the composer keeps its card", async (page) => {
       // parity: P02-145, P02-214, P05-063, P05-064, P05-066

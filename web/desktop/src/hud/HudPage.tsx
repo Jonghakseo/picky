@@ -8,7 +8,6 @@ import { t } from "@ui/i18n";
 import { dockUnreadBadgeCount } from "@src/remote/status-presentation";
 import type { CommandName, CommandArgs, CommandOutcome, DockEntry, TopicState } from "../../../client-core/src/page/protocol";
 import { ConversationCard } from "../card/ConversationCard";
-import { ReadingPlaces } from "../card/places";
 import { placeGroup, placeSession } from "../dock/drop";
 import { canCompact, canStop, openAfterClick } from "../dock/interaction";
 import { groupWithId, projectDock, railLayout, railSize, withCollapse, type DockLayout } from "../dock/layout";
@@ -70,7 +69,6 @@ export function HudPage({ source, shell, display, positions, locale, fontScale, 
   const [notice, setNotice] = useState<{ text: string; action?: { label: string; run: () => void } } | undefined>(undefined);
   const [flashing, setFlashing] = useState<ReadonlySet<string>>(new Set());
   const [showsNumbers, setShowsNumbers] = useState(false);
-  const places = useMemo(() => new ReadingPlaces(), []);
   const now = useNow(recorded?.now);
 
   const say = useCallback((failure: { message: string; uncertain: boolean }, key = "desktop.action.failed") => setNotice({ text: failure.uncertain ? t("desktop.action.uncertain") : t(key, failure.message) }), []);
@@ -227,7 +225,7 @@ export function HudPage({ source, shell, display, positions, locale, fontScale, 
     <div ref={root} class="hud" data-dock-size={dockSizeKey(preset)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
       {cardBox && shown !== undefined ? (
         <ConversationCard
-          key={shown} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} places={places}
+          key={shown} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale}
           host={{ source, archive, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: (url) => shell.openExternal(url) }}
           onResize={(next, ended) => { if (next || ended) display.update({ cardSize: next }); }}
         />

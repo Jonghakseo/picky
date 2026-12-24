@@ -61,8 +61,10 @@ async function start(root: HTMLElement): Promise<void> {
     const source = new RecordedSource(topics);
     const store = new DisplayStore(shell.display, { getItem: () => JSON.stringify(display), setItem: () => {} });
     // For the browser checks: what the page sent, how to change a topic, and what the shell was told.
-    Object.assign(globalThis, { __picky: { source, shell, store } });
-    render(<><IconSprite /><HudPage source={source} shell={shell} display={store} positions={readPositions(undefined)} locale={locale} fontScale={page?.fontScale ?? 1} recorded={page ?? {}} /></>, root);
+    const kept = new Map<string, string>();
+    const positions = readPositions({ getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value) });
+    Object.assign(globalThis, { __picky: { source, shell, store, positions } });
+    render(<><IconSprite /><HudPage source={source} shell={shell} display={store} positions={positions} locale={locale} fontScale={page?.fontScale ?? 1} recorded={page ?? {}} /></>, root);
     return;
   }
   const storage = browserStorage();

@@ -53,6 +53,7 @@
 
 .hud-card-close[data-hover] { background: var(--ds-color-surface2); color: var(--ds-color-text-primary); }
 .hud-card-close:active { transform: scale(0.97); }
+.hud-card.is-opening .msgs { visibility: hidden; }
 .hud-card-missing { margin: auto; font: var(--hud-type-body); color: var(--ds-color-text-secondary); }
 
 /* The Mac header has no such button: the work panel opens from the line under it. */

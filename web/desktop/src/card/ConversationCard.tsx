@@ -7,14 +7,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import type { ReadonlySignal } from "@preact/signals";
 import { t } from "@ui/i18n";
 import { Xmark } from "@ui/room/icons";
+import { markdownRendererState } from "@ui/room/markdown/Markdown";
 import { RoomView } from "@ui/room/RoomView";
 import type { ConnectionState, DockRow } from "../../../client-core/src/page/protocol";
 import type { Rect, Size } from "../dock/layout";
 import { topicSignal } from "../page/source";
 import { sessionFeed } from "./session-feed";
-import { HUD, type DockSide } from "../tokens";
+import { HUD, hudTokens, type DockSide } from "../tokens";
 import { cardActions, type CardHost } from "./actions";
-import { ReadingPlaces } from "./places";
 import { roomViewModel } from "./view-model";
 
 export interface CardProps {
@@ -26,11 +26,10 @@ export interface CardProps {
   connection: ConnectionState | undefined;
   linked: ReadonlySignal<boolean>;
   locale: "ko" | "en";
-  places: ReadingPlaces;
   onResize: (size: Size | undefined, ended: boolean) => void;
 }
 
-export function ConversationCard({ host, sessionId, frame, side, row, connection, linked, locale, places, onResize }: CardProps): JSX.Element {
+export function ConversationCard({ host, sessionId, frame, side, row, connection, linked, locale, onResize }: CardProps): JSX.Element {
   const node = useRef<HTMLDivElement>(null);
   const { feed, draft } = useMemo(() => ({ feed: sessionFeed(host.source, sessionId), draft: topicSignal(host.source, `draft/${sessionId}`) }), []);
   useEffect(() => () => { feed.dispose(); draft.dispose(); }, []);
@@ -52,8 +51,16 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
 
   const ready = mounts && !vm.loading;
   // The composer takes the keyboard once, when the card opened; a later redraw does not take it again.
-  useLayoutEffect(() => { if (mounts) node.current?.querySelector<HTMLElement>(".composer-editor")?.focus({ preventScroll: true }); }, [mounts]);
-  useEffect(() => { if (ready && node.current) return places.keep(sessionId, node.current); }, [ready]);
+  useLayoutEffect(() => { if (mounts) composerOf(node.current)?.focus({ preventScroll: true }); }, [mounts]);
+  const settled = useSettled(ready);
+  const drawn = markdownRendererState.value !== "loading";
+  // The room notes how far was read when its content changes or it scrolls. A conversation already at its end when the renderer
+  // arrived does neither, and its next reply would not count as unread; an event without movement makes the room look.
+  useEffect(() => {
+    if (!ready || !drawn) return;
+    const frame = requestAnimationFrame(() => node.current?.querySelector(".room-scroll")?.dispatchEvent(new Event("scroll")));
+    return () => cancelAnimationFrame(frame);
+  }, [ready, drawn]);
 
   // The room draws the newest turns and counts the hidden ones, so the page before them is there before it is asked for.
   const hasOlder = feed.older.value;
@@ -68,7 +75,7 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
 
   return (
     <section
-      ref={node} class={`hud-card status-${vm.room.status} side-${side}`} data-chrome={14} data-card={sessionId} aria-label={vm.room.title}
+      ref={node} class={`hud-card status-${vm.room.status} side-${side}${settled ? "" : " is-opening"}`} data-chrome={14} data-card={sessionId} aria-label={vm.room.title}
       style={{ left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.width}px`, height: `${frame.height}px` }}
     >
       <div class="hud-card-clip">
@@ -78,6 +85,33 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
       <ResizeCorner side={side} frame={frame} onResize={onResize} />
     </section>
   );
+}
+
+function composerOf(card: HTMLElement | null): HTMLTextAreaElement | null {
+  return card?.querySelector<HTMLTextAreaElement>(".composer-editor") ?? null;
+}
+
+/** `openingRevealFallbackNanoseconds`: a conversation that has not found its place by then shows as it is. */
+const REVEAL_FALLBACK_MS = hudTokens.conversationScroll.openingRevealFallback;
+
+/**
+ * True once the room has scrolled to where it opens: its end, or the first unread message. It does so after it drew, and once more
+ * when the Markdown renderer changed the height, and neither may show.
+ */
+function useSettled(ready: boolean): boolean {
+  const [settled, setSettled] = useState(false);
+  const drawn = markdownRendererState.value !== "loading";
+  useEffect(() => {
+    if (!ready || settled) return;
+    const reveal = (): void => setSettled(true);
+    const fallback = setTimeout(reveal, REVEAL_FALLBACK_MS);
+    let frame = drawn ? requestAnimationFrame(() => { frame = requestAnimationFrame(reveal); }) : 0;
+    return () => {
+      clearTimeout(fallback);
+      cancelAnimationFrame(frame);
+    };
+  }, [ready, drawn, settled]);
+  return settled;
 }
 
 /** How close to the top earlier messages are fetched. */

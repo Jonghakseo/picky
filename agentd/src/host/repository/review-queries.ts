@@ -33,11 +33,11 @@ import {
   MAX_LISTED_FILES,
   MAX_UNTRACKED_FILES,
   isDirectory,
+  isInsideCommitTree,
   listPlainFolder,
   mapConcurrently,
   readWorkingTreeFile,
   resolveInsideRoot,
-  resolveInsideTree,
   sortBytewise,
 } from "./plain-files.js";
 import {
@@ -320,8 +320,8 @@ export async function readRepositoryFile(
   revision?: RepositoryRevision,
 ): Promise<RepositoryFileDocument> {
   const root = repository.root;
-  const resolved = revision ? resolveInsideTree(root, relativePath) : resolveInsideRoot(root, relativePath);
-  if (resolved === undefined) return { kind: "file", state: "unreadable" };
+  const isInside = revision ? isInsideCommitTree(root, relativePath) : resolveInsideRoot(root, relativePath) !== undefined;
+  if (!isInside) return { kind: "file", state: "unreadable" };
   if (revision) return readCommittedFile(git, root, revision.hash, relativePath);
   const read = await readWorkingTreeFile(root, relativePath);
   if (read.state !== "read") return { kind: "file", state: read.state };

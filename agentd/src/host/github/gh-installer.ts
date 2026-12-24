@@ -5,21 +5,19 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { renameWithRetry } from "../../platform/atomic-file.js";
-import { linkProgram } from "../../platform/native-program.js";
-import { authenticodeCommand, parseAuthenticode, unzipCommand } from "../../platform/windows-package.js";
+import { deletesRunningPrograms, linkProgram } from "../../platform/native-program.js";
+import { authenticodeCommand, parseAuthenticode, unzipCommand, usesAuthenticode } from "../../platform/downloaded-program.js";
 import {
   ghArchitectureFor,
   ghDownloadUrl,
-  ghPlatformFor,
   ghZipName,
   ghZipRootDirectory,
   GH_RELEASE_BASE_URL,
+  GH_RELEASES,
   GH_TEAM_IDENTIFIER,
   GH_WINDOWS_PUBLISHER,
   PINNED_GH_VERSION,
-  pinnedGhZipSha256,
   type GhArchitecture,
-  type GhPlatform,
 } from "./gh-pins.js";
 import { ghBinaryPath, ghLinkPath, ghToolsRoot, ghVersionDirectory } from "./gh-paths.js";
 import { compareGhVersions, isGhVersionName } from "./gh-version.js";
@@ -117,8 +115,9 @@ export class GhInstaller {
     const { signal } = request;
     const report = request.onProgress ?? (() => {});
     const architecture = ghArchitectureFor(this.arch);
-    const platform = ghPlatformFor(this.platform);
-    if (platform === undefined || architecture === undefined) {
+    const { platform } = this;
+    const release = GH_RELEASES[platform];
+    if (release === undefined || architecture === undefined) {
       throw new GhInstallError("unsupportedPlatform", "Picky downloads gh for macOS and Windows only.");
     }
     const { appSupportDir } = this.options;
@@ -131,10 +130,10 @@ export class GhInstaller {
     try {
       checkCancelled();
       await mkdir(staging, { recursive: true });
-      const zipPath = path.join(staging, ghZipName(this.version, architecture, platform));
+      const zipPath = path.join(staging, ghZipName(this.version, architecture, release));
       report({ phase: "downloading", receivedBytes: 0 });
       try {
-        await this.options.download(ghDownloadUrl(this.version, architecture, platform), zipPath, {
+        await this.options.download(ghDownloadUrl(this.version, architecture, release), zipPath, {
           ...(signal ? { signal } : {}),
           onProgress: (receivedBytes, totalBytes) => report({ phase: "downloading", receivedBytes, ...(totalBytes === undefined ? {} : { totalBytes }) }),
         });
@@ -146,21 +145,22 @@ export class GhInstaller {
 
       report({ phase: "verifying", receivedBytes: 0 });
       const digest = await sha256Of(zipPath);
-      if (digest !== (this.sha256 ?? pinnedGhZipSha256(platform))[architecture]) {
+      if (digest !== (this.sha256 ?? release.sha256)[architecture]) {
         throw new GhInstallError("checksumMismatch", "The downloaded file does not match the expected checksum.");
       }
       const extracted = path.join(staging, "extracted");
       await mkdir(extracted, { recursive: true });
-      const unpack = await this.options.run(...unzipFor(platform, zipPath, extracted), { ...(signal ? { signal } : {}), timeoutMs: 120_000 });
+      const unzip = unzipCommand(zipPath, extracted, platform);
+      const unpack = await this.options.run(unzip.command, unzip.args, { ...(signal ? { signal } : {}), timeoutMs: 120_000 });
       checkCancelled();
       if (unpack.exitCode !== 0) throw new GhInstallError("extractFailed", "The downloaded file could not be unpacked.");
-      const unpacked = path.join(extracted, ghZipRootDirectory(this.version, architecture, platform));
+      const unpacked = path.join(extracted, ghZipRootDirectory(this.version, architecture, release));
       const binary = path.join(unpacked, "bin", path.basename(ghBinaryPath(appSupportDir, this.version, platform)));
       if (!(await stat(binary).then((entry) => entry.isFile(), () => false))) {
         throw new GhInstallError("extractFailed", "The downloaded file does not hold gh.");
       }
       await chmod(binary, 0o755);
-      if (platform === "win32") await this.verifyAuthenticode(binary, signal);
+      if (usesAuthenticode(platform)) await this.verifyAuthenticode(binary, signal);
       else await this.verifySignature(binary, signal);
       checkCancelled();
 
@@ -203,12 +203,6 @@ export class GhInstaller {
   }
 }
 
-function unzipFor(platform: GhPlatform, zip: string, destination: string): [string, readonly string[]] {
-  if (platform === "darwin") return ["/usr/bin/ditto", ["-x", "-k", zip, destination]];
-  const { command, args } = unzipCommand(zip, destination);
-  return [command, args];
-}
-
 /** Puts `Tools/gh-bin/gh` on the newest installed copy; removes the link when there is none. */
 export async function ensureGhLink(appSupportDir: string, platform: NodeJS.Platform = process.platform): Promise<void> {
   const versions = await installedVersions(appSupportDir, platform);
@@ -232,15 +226,15 @@ export async function installedVersions(appSupportDir: string, platform: NodeJS.
   return found.sort((a, b) => compareGhVersions(b, a));
 }
 
-async function removeOtherVersions(appSupportDir: string, keep: string, platform: GhPlatform): Promise<void> {
+async function removeOtherVersions(appSupportDir: string, keep: string, platform: NodeJS.Platform): Promise<void> {
   const names = await readdir(ghToolsRoot(appSupportDir)).catch(() => [] as string[]);
   for (const name of names) {
     if (name === keep || !isGhVersionName(name)) continue;
     try {
       await rm(path.join(ghToolsRoot(appSupportDir), name), { recursive: true, force: true });
     } catch (error) {
-      // Windows does not delete a program that is running. The newest version is used either way, and the next install tries again.
-      if (platform !== "win32") throw error;
+      // The old version may be running. The newest one is used either way, and the next install tries again.
+      if (deletesRunningPrograms(platform)) throw error;
     }
   }
 }

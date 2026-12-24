@@ -16,28 +16,35 @@ export const GH_RELEASE_BASE_URL = "https://github.com/cli/cli/releases/download
 
 export type GhArchitecture = "arm64" | "amd64";
 
-/** SHA256 of `gh_<PINNED_GH_VERSION>_macOS_<arch>.zip`. */
-export const PINNED_GH_ZIP_SHA256: Readonly<Record<GhArchitecture, string>> = {
-  arm64: "d700207eae9ae98fe2b89535c2c087c07823d4628c56364695a5a07ef311c062",
-  amd64: "a2f86418f4350ae6e9ec60d5000bdf7665728436946a97fc27fe50e6ae752682",
-};
-
-/** SHA256 of `gh_<PINNED_GH_VERSION>_windows_<arch>.zip`. */
-export const PINNED_GH_WINDOWS_ZIP_SHA256: Readonly<Record<GhArchitecture, string>> = {
-  arm64: "197211c98687d7770ac331fe8a3b6c198c389108c1536cdbedf659fe4703e484",
-  amd64: "98d0cfa794721665d7973dd728c78aff7bd836d58f10f6d7a03568eccb0a22e0",
-};
+/** What a release has for one system. */
+export interface GhRelease {
+  /** The system's part of the zip's name. */
+  system: "macOS" | "windows";
+  /** The zip holds everything in a folder with the zip's name; the Windows zip starts with `bin`. */
+  hasRootFolder: boolean;
+  /** SHA256 of `gh_<PINNED_GH_VERSION>_<system>_<arch>.zip`. */
+  sha256: Readonly<Record<GhArchitecture, string>>;
+}
 
 /** The systems Picky downloads `gh` for. */
-export type GhPlatform = "darwin" | "win32";
-
-export function ghPlatformFor(platform: NodeJS.Platform): GhPlatform | undefined {
-  return platform === "darwin" || platform === "win32" ? platform : undefined;
-}
-
-export function pinnedGhZipSha256(platform: GhPlatform): Readonly<Record<GhArchitecture, string>> {
-  return platform === "win32" ? PINNED_GH_WINDOWS_ZIP_SHA256 : PINNED_GH_ZIP_SHA256;
-}
+export const GH_RELEASES: Readonly<Partial<Record<NodeJS.Platform, GhRelease>>> = {
+  darwin: {
+    system: "macOS",
+    hasRootFolder: true,
+    sha256: {
+      arm64: "d700207eae9ae98fe2b89535c2c087c07823d4628c56364695a5a07ef311c062",
+      amd64: "a2f86418f4350ae6e9ec60d5000bdf7665728436946a97fc27fe50e6ae752682",
+    },
+  },
+  win32: {
+    system: "windows",
+    hasRootFolder: false,
+    sha256: {
+      arm64: "197211c98687d7770ac331fe8a3b6c198c389108c1536cdbedf659fe4703e484",
+      amd64: "98d0cfa794721665d7973dd728c78aff7bd836d58f10f6d7a03568eccb0a22e0",
+    },
+  },
+};
 
 /** Node's `process.arch` as the release names it. Only these two have a build for both systems. */
 export function ghArchitectureFor(nodeArch: string): GhArchitecture | undefined {
@@ -46,21 +53,21 @@ export function ghArchitectureFor(nodeArch: string): GhArchitecture | undefined 
   return undefined;
 }
 
-function releaseName(version: string, architecture: GhArchitecture, platform: GhPlatform): string {
-  return `gh_${version}_${platform === "win32" ? "windows" : "macOS"}_${architecture}`;
+function releaseName(version: string, architecture: GhArchitecture, release: GhRelease): string {
+  return `gh_${version}_${release.system}_${architecture}`;
 }
 
-export function ghZipName(version: string, architecture: GhArchitecture, platform: GhPlatform): string {
-  return `${releaseName(version, architecture, platform)}.zip`;
+export function ghZipName(version: string, architecture: GhArchitecture, release: GhRelease): string {
+  return `${releaseName(version, architecture, release)}.zip`;
 }
 
-export function ghDownloadUrl(version: string, architecture: GhArchitecture, platform: GhPlatform): string {
-  return `${GH_RELEASE_BASE_URL}/v${version}/${ghZipName(version, architecture, platform)}`;
+export function ghDownloadUrl(version: string, architecture: GhArchitecture, release: GhRelease): string {
+  return `${GH_RELEASE_BASE_URL}/v${version}/${ghZipName(version, architecture, release)}`;
 }
 
-/** The folder the zip holds everything in; the Windows zip has none and starts with `bin`. */
-export function ghZipRootDirectory(version: string, architecture: GhArchitecture, platform: GhPlatform): string {
-  return platform === "win32" ? "." : releaseName(version, architecture, platform);
+/** The folder in the zip that holds `bin`. */
+export function ghZipRootDirectory(version: string, architecture: GhArchitecture, release: GhRelease): string {
+  return release.hasRootFolder ? releaseName(version, architecture, release) : ".";
 }
 
 /**

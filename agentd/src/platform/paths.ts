@@ -53,6 +53,27 @@ function namesOnePlace(value: string, platform: NodeJS.Platform): boolean {
 }
 
 /**
+ * `relativePath` below `root` with `.` and `..` resolved, or undefined when the result is not strictly below it. Only the text is looked at.
+ * Windows also resolves `..\`, and refuses a `:`, which names a drive or a file's hidden stream.
+ */
+export function resolveBelow(root: string, relativePath: string, platform: NodeJS.Platform = process.platform): string | undefined {
+  if (platform === "win32") {
+    if (relativePath.includes(":")) return undefined;
+    const folder = normalizeFolder(root, platform);
+    const resolved = normalizeFolder(`${folder}\\${relativePath}`, platform);
+    return resolved !== folder && isInside(folder, resolved, platform) ? resolved : undefined;
+  }
+  const folder = trimTrailingSlashes(path.posix.normalize(root));
+  const resolved = trimTrailingSlashes(path.posix.normalize(`${folder}/${relativePath}`));
+  const prefix = folder.endsWith("/") ? folder : `${folder}/`;
+  return resolved.startsWith(prefix) && resolved.length > prefix.length ? resolved : undefined;
+}
+
+function trimTrailingSlashes(value: string): string {
+  return value.length > 1 ? value.replace(/\/+$/, "") : value;
+}
+
+/**
  * One spelling of a folder, to store and to show: `.`, `..`, and repeated separators resolved and no trailing separator. On Windows
  * also `\` only, an upper-case drive letter, and a Git Bash path made native; the case of the names stays. Compare with `folderKey`.
  */

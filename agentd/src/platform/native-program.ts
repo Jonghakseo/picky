@@ -13,6 +13,11 @@ export function nativeProgramName(name: string, platform: NodeJS.Platform = proc
   return platform === "win32" ? `${name}.exe` : name;
 }
 
+/** Whether a program's file can be deleted while the program runs. */
+export function deletesRunningPrograms(platform: NodeJS.Platform = process.platform): boolean {
+  return platform !== "win32";
+}
+
 /** Makes `link` start `target`, in place of what it started before, also while that is running. Creates the link's folder. */
 export async function linkProgram(target: string, link: string, platform: NodeJS.Platform = process.platform): Promise<void> {
   const folder = path.dirname(link);

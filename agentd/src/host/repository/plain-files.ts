@@ -7,7 +7,7 @@ import type { Dirent } from "node:fs";
 import { lstat, open, readdir, readlink, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { countTextLines, isBinaryContent } from "../../domain/repository/file-content.js";
-import { isInside, normalizeFolder, toForwardSlashes } from "../../platform/paths.js";
+import { isInside, resolveBelow, toForwardSlashes } from "../../platform/paths.js";
 import { parsePlainFolderWalk, plainFolderWalkCommand } from "../../platform/plain-folder-walk.js";
 import { REVIEW_TIMEOUT_MS } from "./process-runner.js";
 import { RepositoryQueryError, type RepositoryServiceDeps } from "./repository-types.js";
@@ -137,28 +137,15 @@ export async function mapConcurrently<Item, Result>(
 /**
  * `relativePath` under `root` with `.` and `..` resolved, or `undefined` when the result is not
  * strictly inside `root` (Swift `resolvedURL`). The check is on the text of the path; a symlink on
- * the way is `isInsideByRealPath`'s job. Windows also resolves `..\` and refuses a `:`, which names a drive or a file's hidden stream.
+ * the way is `isInsideByRealPath`'s job.
  */
-export function resolveInsideRoot(root: string, relativePath: string, platform: NodeJS.Platform = process.platform): string | undefined {
-  if (platform === "win32") {
-    if (relativePath.includes(":")) return undefined;
-    const folder = normalizeFolder(root, platform);
-    const resolved = normalizeFolder(`${folder}\\${relativePath}`, platform);
-    return resolved !== folder && isInside(folder, resolved, platform) ? resolved : undefined;
-  }
-  return resolveInsideTree(root, relativePath);
+export function resolveInsideRoot(root: string, relativePath: string): string | undefined {
+  return resolveBelow(root, relativePath);
 }
 
-/** The same check for a path in a commit, where only `/` separates names on every platform. */
-export function resolveInsideTree(root: string, relativePath: string): string | undefined {
-  const rootPath = trimTrailingSlashes(path.posix.normalize(root));
-  const candidate = trimTrailingSlashes(path.posix.normalize(`${rootPath}/${relativePath}`));
-  const prefix = rootPath.endsWith("/") ? rootPath : `${rootPath}/`;
-  return candidate.startsWith(prefix) && candidate.length > prefix.length ? candidate : undefined;
-}
-
-function trimTrailingSlashes(value: string): string {
-  return value.length > 1 ? value.replace(/\/+$/, "") : value;
+/** The same check for a path in a commit, where only `/` separates names and a `:` is an ordinary character on every platform. */
+export function isInsideCommitTree(root: string, relativePath: string): boolean {
+  return resolveBelow(root, relativePath, "linux") !== undefined;
 }
 
 /** Whether the existing path is inside `root` once every symlink is followed. */

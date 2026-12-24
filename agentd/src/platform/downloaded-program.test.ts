@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { execFileSync, windowsSystemProgram } from "./spawn.js";
-import { authenticodeCommand, parseAuthenticode, unzipCommand } from "./windows-package.js";
+import { authenticodeCommand, parseAuthenticode, unzipCommand } from "./downloaded-program.js";
 
 describe("parseAuthenticode", () => {
   it("reads the organization of a valid signer, whose name may hold a comma", () => {

@@ -1,13 +1,23 @@
 /**
- * What it takes to accept a program downloaded on Windows: unpacking its zip and reading its Authenticode signature, with programs every
- * Windows 10 and 11 has. The caller runs the commands and decides which signer it wants.
+ * What it takes to accept a downloaded program: unpacking its zip, and on Windows reading its Authenticode signature, with programs the
+ * system has. The caller runs the commands and decides which signer it wants.
  */
 import { copyEnvironment, setEnvironmentValue } from "./env.js";
 import { windowsSystemProgram } from "./spawn.js";
 
-/** Unpacks a zip into an existing folder. Windows' own `tar` (bsdtar) reads zips; a `tar` on `PATH` may be Git's, which does not. */
-export function unzipCommand(zip: string, destination: string, env: NodeJS.ProcessEnv = process.env): { command: string; args: string[] } {
-  return { command: windowsSystemProgram("tar.exe", env), args: ["-xf", zip, "-C", destination] };
+/**
+ * Unpacks a zip into an existing folder: `ditto` on macOS, and on Windows its own `tar` (bsdtar), which reads zips; a `tar` on `PATH` may be
+ * Git's, which does not.
+ */
+export function unzipCommand(zip: string, destination: string, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): { command: string; args: string[] } {
+  return platform === "win32"
+    ? { command: windowsSystemProgram("tar.exe", env), args: ["-xf", zip, "-C", destination] }
+    : { command: "/usr/bin/ditto", args: ["-x", "-k", zip, destination] };
+}
+
+/** Whether programs are signed the Windows way; `codesign` checks them on macOS. */
+export function usesAuthenticode(platform: NodeJS.Platform = process.platform): boolean {
+  return platform === "win32";
 }
 
 const FILE_VARIABLE = "PICKY_AUTHENTICODE_FILE";

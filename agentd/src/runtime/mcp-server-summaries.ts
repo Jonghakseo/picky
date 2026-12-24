@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { LoadedMcpConfig, McpServerConfig } from "@earendil-works/pi-coding-agent";
 import { renameWithRetrySync } from "../platform/atomic-file.js";
+import type { LoadedMcpConfig, McpServerConfig } from "@earendil-works/pi-coding-agent";
 
 /**
  * Keeps the line of an MCP server in the system prompt the same before and after the server connects.

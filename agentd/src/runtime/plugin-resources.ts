@@ -9,6 +9,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { DefaultPackageManager, parseFrontmatter, SettingsManager, type AgentSession, type ResolvedResource } from "@earendil-works/pi-coding-agent";
+import { toForwardSlashes } from "../platform/paths.js";
 import type { RuntimeLoadedResources } from "./types.js";
 
 export type PluginResourceKind = "extension" | "skill";
@@ -186,6 +187,8 @@ function writePackageOverrides(
 
 /** Same rule as `pi config`: drop earlier overrides for the path, then append the new one. */
 function withOverride(entries: string[], pattern: string, enabled: boolean): string[] {
+  // Settings hold `/` on every system.
+  pattern = toForwardSlashes(pattern);
   // Plain entries are paths Pi loads; only `+`, `-`, and `!` entries are overrides of this path.
   const kept = entries.filter((entry) => !(/^[!+-]/.test(entry) && entry.slice(1) === pattern));
   return [...kept, `${enabled ? "+" : "-"}${pattern}`];

@@ -4,6 +4,7 @@ import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import lockfile from "proper-lockfile";
 import { modelScopeRevision } from "./pi-model-resolution.js";
 import { PiModelScopeConflictError } from "./model-scope-errors.js";
+import { retryLockRaceSync } from "../platform/atomic-file.js";
 
 /** The public structural type accepted by `SettingsManager.fromStorage`. */
 type PiSettingsStorage = Parameters<typeof SettingsManager.fromStorage>[0];
@@ -96,7 +97,7 @@ export class PiGlobalSettingsCASStorage {
     let lastError: unknown;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
-        return lockfile.lockSync(this.globalSettingsPath, { realpath: false });
+        return retryLockRaceSync(() => lockfile.lockSync(this.globalSettingsPath, { realpath: false }));
       } catch (error) {
         const code = typeof error === "object" && error !== null && "code" in error
           ? String(error.code)

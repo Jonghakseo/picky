@@ -24,6 +24,7 @@ import { join } from "node:path";
 import type { McpExtensionOptions } from "@earendil-works/pi-coding-agent";
 import lockfile from "proper-lockfile";
 import type { PiMcpInternals } from "./picky-mcp.js";
+import { retryLockRace } from "../platform/atomic-file.js";
 
 /** The SDK's store type. It is a class with private members, so this structural store is cast to it. */
 export type PickyMcpCredentials = NonNullable<McpExtensionOptions["credentials"]>;
@@ -69,13 +70,13 @@ export function createPickyMcpCredentials(agentDir: string, internals: Pick<PiMc
   const lockPath = (key: string) => join(agentDir, `mcp-auth-refresh-${createHash("sha256").update(key).digest("hex").slice(0, 16)}`);
   const withLock = async <T>(key: string, fn: () => Promise<T>): Promise<T> => {
     mkdirSync(agentDir, { recursive: true, mode: 0o700 });
-    const release = await lockfile.lock(lockPath(key), {
+    const release = await retryLockRace(() => lockfile.lock(lockPath(key), {
       realpath: false,
       stale: REFRESH_LOCK_STALE_MS,
       retries: { retries: REFRESH_LOCK_WAIT_MS / REFRESH_LOCK_RETRY_MS, factor: 1, minTimeout: REFRESH_LOCK_RETRY_MS, maxTimeout: REFRESH_LOCK_RETRY_MS },
       // Like the SDK: a lost lock at worst lets two refreshes overlap.
       onCompromised: () => {},
-    });
+    }));
     try {
       return await fn();
     } finally {

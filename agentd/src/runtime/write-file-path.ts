@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 import { REPORT_ARTIFACT_TOOL_NAME } from "../domain/artifacts.js";
+import { expandHome, toNativePath } from "../platform/paths.js";
 import { asRecord, stringValue } from "./pi-sdk-runtime-helpers.js";
 import type { RuntimeEvent } from "./types.js";
 
@@ -12,9 +12,7 @@ export function writeFilePathFromRawArgs(args: unknown, cwd: string): string | u
     ?? stringValue(rawArgs.filePath)
     ?? stringValue(rawArgs.file);
   if (!rawPath || rawPath.includes("\0")) return undefined;
-  const expanded = rawPath === "~" || rawPath.startsWith("~/")
-    ? `${homedir()}${rawPath.slice(1)}`
-    : rawPath;
+  const expanded = expandHome(toNativePath(rawPath));
   return resolve(isAbsolute(expanded) ? expanded : cwd, expanded);
 }
 

@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { renameWithRetrySync } from "../platform/atomic-file.js";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { AuthOperationOptions, Credential, CredentialInfo, CredentialStore } from "@earendil-works/pi-ai";
-import { renameWithRetrySync } from "../platform/atomic-file.js";
 import {
   ACCOUNT_PROVIDER_IDS,
   accountSlotKey,

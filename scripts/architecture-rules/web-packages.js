@@ -134,6 +134,7 @@ const CLIENT_CORE_MODULES = new Set([
   "host/pickle-folders-protocol",
   "host/repository-protocol",
   "host/vault-protocol",
+  "platform/atomic-file",
   "platform/process-control",
   "protocol",
   "protocol-base",

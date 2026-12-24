@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { inspectProcess, parseWindowsProcess, processCommandSync, type ProcessInfoCache } from "./process-inspector.js";
+import { once } from "node:events";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { inspectProcess, parseWindowsProcess, type ProcessInfoCache } from "./process-inspector.js";
+import { spawn } from "./spawn.js";
 
 const record = (commandLine: string, startedAt: number) => `process ${startedAt} ${Buffer.from(commandLine, "utf8").toString("base64")}`;
 
@@ -89,6 +91,20 @@ describe("inspecting on Windows", () => {
   });
 });
 
+describe("the start time on POSIX", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("does not depend on the zone this process or ps is in", async () => {
+    // Like `ps`: local time of the zone it is started with, and the Mac's own zone (Seoul) when it is given none.
+    const run = async (_file: string, args: readonly string[], options: { env: NodeJS.ProcessEnv }) =>
+      args.includes("command=") ? "node host\n" : options.env.TZ === "UTC" ? "Thu Dec 24 11:06:01 2026    \n" : "Thu Dec 24 20:06:01 2026    \n";
+    for (const zone of ["Asia/Seoul", "America/New_York"]) {
+      vi.stubEnv("TZ", zone);
+      expect(await inspectProcess(42, { platform: "darwin", run })).toEqual({ commandLine: "node host", startedAt: Date.UTC(2026, 11, 24, 11, 6, 1) });
+    }
+  });
+});
+
 describe("inspecting a real process", () => {
   // On Windows this starts PowerShell: seconds, and more on a busy machine (the header of process-inspector.ts).
   it("names this process and when it started", { timeout: 40_000 }, async () => {
@@ -100,10 +116,16 @@ describe("inspecting a real process", () => {
 
   it("knows no process for a pid that cannot exist", async () => {
     expect(await inspectProcess(2 ** 30)).toBeUndefined();
-    expect(processCommandSync(2 ** 30)).toBeUndefined();
   });
 
-  it.skipIf(process.platform === "win32")("reads the command line at once on POSIX", () => {
-    expect(processCommandSync(process.pid)).toContain("node");
+  it.runIf(process.platform === "win32")("reads a Korean argument whatever the system's code page is", { timeout: 40_000 }, async () => {
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)", "피키 회의록"], { stdio: "ignore" });
+    try {
+      expect((await inspectProcess(child.pid!))?.commandLine).toContain('"피키 회의록"');
+    } finally {
+      const exited = once(child, "exit");
+      child.kill();
+      await exited;
+    }
   });
 });

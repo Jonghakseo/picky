@@ -39,9 +39,6 @@ export const TIMES = {
   shortestCharacter: 0.03,
   longestCharacter: 0.06,
   promptBubble: 0.2,
-  /** `OverlayWindowManager.fadeOutAndHideOverlay`. */
-  overlayFade: 0.4,
-  captureBorderFade: 0.3,
   /** `PickyRoughStrokeView`: `DS.Animation.slow`. */
   strokes: 0.4,
   /** `CursorWaitingIndicatorView`. */
@@ -58,10 +55,6 @@ export const TIMES = {
   /** `PickyMainCancelPillPolicy`. */
   escapeWindow: 0.8,
   stopConfirmation: 1.2,
-  /** `PickyMainCancelPillPanelManager.dismiss`, `PickyGuideStepPillPanelManager`. */
-  stopPillFade: 0.25,
-  guidePillIn: 0.15,
-  guidePillOut: 0.2,
 } as const;
 
 /** `PickyInkCaptureController` and `PickyInkMarkKind`. */
@@ -72,3 +65,15 @@ export const REPLY = { maxLines: 8, referenceSize: 11, textWidth: 302, paddingX:
 
 /** `VoicePromptCursorBubbleView`. */
 export const PROMPT = { size: 11, weight: 600, measuredWeight: 500, maxWidth: 282, maxLines: 4 } as const;
+
+/** Seconds in and out. What is not listed comes and goes at once. */
+export const FADES = {
+  /** The mascot, its bubbles and the drawings together: `OverlayWindowManager.fadeOutAndHideOverlay`. */
+  overlay: { in: 0, out: 0.4 },
+  /** `BlueCursorView`: `.animation(.easeInOut(duration: 0.3), value: showsCaptureContextBorder)`. */
+  captureBorder: { in: 0.3, out: 0.3 },
+  /** `PickyMainCancelPillPanelManager.dismiss`. */
+  stopPill: { in: 0, out: 0.25 },
+  /** `PickyGuideStepPillPanelManager`. */
+  guidePill: { in: 0.15, out: 0.2 },
+} as const;

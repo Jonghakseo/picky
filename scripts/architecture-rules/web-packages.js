@@ -213,7 +213,8 @@ function namesCssHover(source) {
 }
 
 function checkDesktopHover(ctx) {
-  for (const file of ctx.walk("web/desktop/src", (path) => /\.(css|tsx?)$/.test(path))) {
+  const folders = ["web/desktop/src", "web/ui/src/overlay", "web/ui/src/quick-input"];
+  for (const file of folders.flatMap((folder) => ctx.walk(folder, (path) => /\.(css|tsx?)$/.test(path)))) {
     if (namesCssHover(ctx.fs.readFileSync(file, "utf8"))) ctx.addError(`${ctx.rel(file)} uses :hover; write [data-hover], which the pointer feed sets (web/desktop/src/page/hover.ts).`);
   }
 }

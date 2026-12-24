@@ -15,6 +15,20 @@ export function elapsedPart(now: number, since: number, seconds: number): number
   return seconds <= 0 ? 1 : clamp((now - since) / seconds, 0, 1);
 }
 
+export interface Fade {
+  readonly isShown: boolean;
+  readonly since: number;
+  /** The opacity when it turned: something shown again while it fades out goes on from there. */
+  readonly from: number;
+}
+
+/** What a window or layer is drawn with; it can leave when a hidden one has reached 0. */
+export function fadeOpacity({ isShown, since, from }: Fade, seconds: { readonly in: number; readonly out: number }, now: number, reduceMotion: boolean): number {
+  const target = isShown ? 1 : 0;
+  const part = reduceMotion ? 1 : elapsedPart(now, since, isShown ? seconds.in : seconds.out);
+  return from + (target - from) * (isShown ? easeOut(part) : easeIn(part));
+}
+
 export interface Motion {
   readonly at: Point;
   readonly velocity: Point;

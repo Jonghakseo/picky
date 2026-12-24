@@ -4,7 +4,8 @@ import { pointer as target } from "../testing/drawings";
 import { mascotBeside } from "../geometry/placement";
 import type { Point } from "../geometry/rect";
 import { initialCompanion, labelLook, stepCompanion, type CompanionInput, type CompanionReport, type CompanionState } from "./companion";
-import { NO_SHAKE, sampleShake } from "./motion";
+import { FADES } from "../pending-tokens";
+import { fadeOpacity, NO_SHAKE, sampleShake } from "./motion";
 import { mascotLook, moodColor, pickleLook, type MascotMood } from "./mascot";
 
 const FRAME = 1 / 60;
@@ -232,5 +233,17 @@ describe("the mascot's face", () => {
   it("crosses over to the mood's color in 0.45 s", () => {
     const change = { cursor: "processing", before: "idle", since: 10 } as const;
     expect([10, 10.225, 10.45].map((now) => moodColor(change, now))).toEqual(["rgb(51, 128, 255)", "rgb(153, 153, 146)", "rgb(255, 178, 36)"]);
+  });
+});
+
+describe("coming and going", () => {
+  // parity: P15-013, P15-107, P15-187, P16-046, P16-047
+  it("fades each surface in its own time, turns back halfway, and jumps with Reduce Motion", () => {
+    const leaving = { isShown: false, since: 10, from: 1 };
+    expect([10, 10.2, 10.4].map((now) => fadeOpacity(leaving, FADES.overlay, now, false))).toEqual([1, 0.75, 0].map((value) => expect.closeTo(value, 6)));
+    expect(fadeOpacity({ isShown: true, since: 10, from: 0 }, FADES.stopPill, 10, false)).toBe(1);
+    expect(fadeOpacity({ isShown: true, since: 10.2, from: 0.75 }, FADES.captureBorder, 10.2, false)).toBe(0.75);
+    expect(fadeOpacity({ isShown: true, since: 10, from: 0 }, FADES.guidePill, 10.15, false)).toBeCloseTo(1, 6);
+    expect(fadeOpacity(leaving, FADES.guidePill, 10, true)).toBe(0);
   });
 });

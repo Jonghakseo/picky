@@ -1,0 +1,154 @@
+/* What Picky draws outside its windows. Loaded after tokens.css, desktop-tokens.css and desktop-fonts.css. Sizes are the Mac's
+ * points; the Swift source of a number is next to its component. No :hover: the shell marks what is under the pointer with
+ * [data-hover] (web/desktop/src/page/hover.ts).
+ */
+
+.ov-surface, .ov-companion, .ov-label, .ov-startled, .ov-prompt, .ov-pill-window, .ov-drawings { box-sizing: border-box; font-family: var(--hud-font-family); user-select: none; }
+:is(.ov-surface, .ov-pill-window, .ov-drawings, .ov-companion) *, :is(.ov-surface, .ov-pill-window, .ov-drawings, .ov-companion) *::before { box-sizing: border-box; }
+:is(.ov-surface, .ov-pill-window, .ov-prompt, .ov-drawings) :is(p, b, i, kbd) { margin: 0; font-style: inherit; }
+:is(.ov-pill-window, .ov-surface) button { appearance: none; border: 0; margin: 0; padding: 0; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: default; }
+:is(.ov-pill-window, .ov-surface) button:focus-visible { outline: 2px solid var(--ds-color-accent); outline-offset: -2px; }
+
+/* PickyFloatingChromeSurface: one surface for the cards, Quick Input and the stop pill. */
+.ov-surface {
+  width: max-content;
+  color: var(--ds-color-text-primary);
+  background: color-mix(in srgb, var(--ds-color-surface1) 96%, transparent);
+  box-shadow: inset 0 0 0 0.8px color-mix(in srgb, var(--ds-color-border-subtle) 55%, transparent), var(--picky-floating-chrome-shadow-main), var(--picky-floating-chrome-shadow-tight);
+}
+
+/* The mascot */
+.ov-companion { display: grid; place-items: center; }
+.ov-mascot, .ov-pickle, .ov-pickle-body { display: grid; place-items: center; width: 39px; height: 39px; }
+.ov-pickle, .ov-pickle-body { grid-area: 1 / 1; }
+.ov-pickle-body { filter: drop-shadow(0 0.8px 3.2px rgba(0, 0, 0, 0.22)); }
+.ov-layer { display: grid; place-items: center; grid-area: 1 / 1; }
+.ov-layer svg, .ov-theme-image { display: block; }
+
+.ov-dots { display: flex; gap: 4px; padding: 5.5px 8px; border-radius: 999px; }
+.ov-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--ds-color-text-secondary); }
+
+/* Words beside the pointer */
+.ov-label { width: max-content; padding: 4px 8px; border-radius: 6px; background: var(--ds-color-overlay-cursor-blue); color: #fff; font-size: 11px; font-weight: 500; line-height: 13px; white-space: pre; }
+.ov-startled { width: max-content; padding: 6px 10px; border-radius: 8px; background: var(--ds-color-overlay-cursor-blue); color: #fff; font-size: 12px; font-weight: 600; line-height: 15px; box-shadow: 0 0 0 0.4px rgba(255, 255, 255, 0.38), inset 0 0 0 0.4px rgba(255, 255, 255, 0.38), 0 4px 24px rgba(0, 0, 0, 0.28), 0 0 16px color-mix(in srgb, var(--ds-color-overlay-cursor-blue) 48%, transparent); }
+.ov-prompt { width: max-content; padding: 7px 10px; border-radius: 8px; background: var(--ds-color-warning); color: rgba(0, 0, 0, 0.9); box-shadow: 0 0 0 0.4px rgba(0, 0, 0, 0.22), inset 0 0 0 0.4px rgba(0, 0, 0, 0.22), 0 3px 20px rgba(0, 0, 0, 0.22), 0 0 16px color-mix(in srgb, var(--ds-color-warning) 50%, transparent); }
+.ov-prompt p { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; font-weight: 600; line-height: 13px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+
+.ov-reply { border-radius: var(--ds-radius-panel); font-weight: 500; }
+.ov-reply-head { display: flex; align-items: center; gap: 4px; font-weight: 600; color: var(--ds-color-text-secondary); white-space: nowrap; }
+.ov-reply-mark { display: flex; color: var(--ds-color-accent-text); }
+.ov-reply-name { overflow: hidden; text-overflow: ellipsis; }
+.ov-reply-speaker { display: flex; margin-block: -2px; color: var(--ds-color-text-tertiary); }
+.ov-reply-text, .ov-reply-text p { display: flex; flex-direction: column; }
+.ov-line { display: block; white-space: pre; }
+.ov-bold { font-weight: 700; }
+.ov-italic { font-style: italic; }
+.ov-code { font-family: var(--hud-font-family-mono); }
+.ov-struck { text-decoration: line-through; }
+.ov-link { color: var(--ds-color-link); }
+.ov-unread { color: var(--ds-color-text-secondary); }
+.ov-reply[data-palette="hub"] { background: color-mix(in srgb, var(--picky-hub-color-canvas) 96%, transparent); color: var(--picky-hub-color-text-primary); box-shadow: inset 0 0 0 0.8px color-mix(in srgb, var(--picky-hub-color-border) 55%, transparent), var(--picky-floating-chrome-shadow-main), var(--picky-floating-chrome-shadow-tight); }
+.ov-reply[data-palette="hub"] .ov-reply-head { color: var(--picky-hub-color-text-secondary); }
+.ov-reply[data-palette="hub"] .ov-reply-mark { color: var(--picky-hub-color-action); }
+.ov-reply[data-palette="hub"] .ov-reply-speaker { color: var(--picky-hub-color-text-tertiary); }
+
+/* The activity card */
+.ov-activity { --size: calc(11px * var(--hud-font-scale)); display: flex; flex-direction: column; gap: 8px; min-width: 132px; max-width: 300px; padding: 8px 12px; border-radius: var(--ds-radius-surface); font-size: var(--size); line-height: calc(var(--size) * 1.273); }
+.ov-activity-line { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.ov-activity-lead { display: grid; flex: none; place-items: center; width: 13px; height: 13px; margin-block: -1px; color: var(--ds-color-text-secondary); }
+.ov-activity-lead svg, .ov-activity-line > svg { flex: none; display: block; }
+.ov-activity-pickle { color: var(--ds-color-accent-text); }
+.ov-activity-brand { display: flex; color: var(--ds-color-text-primary); }
+.ov-activity-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ds-color-info); }
+.ov-activity-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.ov-activity-detail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--hud-font-family-mono); color: var(--ds-color-text-secondary); }
+/* A cut line loses its detail before its label. */
+.ov-activity-label:has(+ .ov-activity-detail) { flex-shrink: 0; max-width: 100%; }
+.ov-activity-time { font: var(--hud-type-meta-monospaced-medium); line-height: inherit; color: var(--ds-color-text-tertiary); font-variant-numeric: tabular-nums; }
+.ov-activity-done { display: flex; color: var(--ds-color-text-tertiary); }
+.ov-activity-question { color: var(--ds-color-warning-text); }
+
+/* Small windows with buttons: the content is at the top, so nothing jumps when a hint comes and goes. */
+.ov-pill-window { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 100%; height: 100%; }
+.ov-pill-window :is(button, div, span) { transition: background-color 150ms ease-out, color 150ms ease-out; }
+
+.ov-stop-pill { display: flex; align-items: center; height: 28px; border-radius: 999px; overflow: hidden; font-size: 11.5px; font-weight: 500; line-height: 14px; }
+.ov-pill-window .ov-stop-button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; }
+.ov-stop-square { width: 7px; height: 7px; border-radius: 2px; background: currentColor; }
+.ov-keycap { display: inline-grid; place-items: center; height: 16px; padding: 0 4px; border-radius: 4px; box-shadow: inset 0 0 0 0.8px color-mix(in srgb, currentColor 45%, transparent); font: 500 10px/12px var(--hud-font-family-mono); }
+.ov-keycap[data-pressed] { background: color-mix(in srgb, currentColor 18%, transparent); }
+.ov-stop-hint { display: flex; align-items: center; gap: 3px; margin-left: 2px; font-size: 10px; color: var(--ds-color-text-tertiary); }
+.ov-stop-button[data-hover], .ov-stop-dismiss[data-hover] { background: var(--ds-color-surface3) !important; }
+[data-look="armed"] .ov-stop-button { background: var(--ds-color-accent-subtle) !important; color: var(--ds-color-accent-text); }
+[data-look="stopped"] .ov-stop-button { background: none !important; color: var(--ds-color-text-tertiary); }
+.ov-stop-divider { width: 1px; height: 14px; background: var(--ds-color-border-strong); }
+.ov-pill-window .ov-stop-dismiss { height: 28px; padding: 0 12px; color: var(--ds-color-text-secondary); }
+.ov-stop-dismiss[data-hover] { color: var(--ds-color-text-primary) !important; }
+.ov-stop-dismissed { display: flex; align-items: center; gap: 5px; padding: 0 12px; color: var(--ds-color-text-tertiary); }
+.ov-stop-caption { display: none; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 10px; color: var(--ds-color-text-secondary); white-space: nowrap; }
+.ov-stop-pill:has(.ov-stop-dismiss[data-hover]) + .ov-stop-caption { display: flex; }
+
+/* The guide pill kept the blue look the stop pill had. */
+.ov-guide-pill { display: flex; align-items: center; min-height: 26px; border-radius: 999px; background: linear-gradient(color-mix(in srgb, var(--ds-color-overlay-cursor-blue) 28%, transparent) 0 0), rgba(10, 20, 35, 0.72); box-shadow: inset 0 0 0 0.8px rgba(127, 178, 255, 0.5); color: #fff; white-space: nowrap; }
+.ov-guide-pill[data-phase="emphasized"] { box-shadow: inset 0 0 0 0.8px rgba(127, 178, 255, 0.95); }
+.ov-guide-step { padding: 0 8px 0 12px; font: var(--hud-type-status-medium); font-variant-numeric: tabular-nums; color: rgba(207, 225, 255, 0.8); }
+.ov-guide-divider { width: 0.8px; height: 12px; background: rgba(255, 255, 255, 0.18); }
+.ov-guide-checking { display: flex; align-items: center; gap: 6px; padding: 0 12px; font: var(--hud-type-label-medium); color: rgba(255, 255, 255, 0.85); }
+.ov-guide-dots { display: flex; gap: 2px; }
+.ov-guide-dots i { width: 3px; height: 3px; border-radius: 50%; background: #fff; }
+.ov-pill-window .ov-guide-done { --fill: 55%; height: 20px; margin: 0 4px; padding: 0 12px; border-radius: 999px; background: color-mix(in srgb, var(--ds-color-overlay-cursor-blue) var(--fill), transparent); font: var(--hud-type-label-semibold); }
+.ov-pill-window .ov-guide-done[data-hover] { --fill: 80%; }
+.ov-pill-window [data-phase="emphasized"] .ov-guide-done { --fill: 95%; }
+.ov-pill-window [data-phase="emphasized"] .ov-guide-done[data-hover], .ov-pill-window .ov-guide-pill .ov-guide-done:active { --fill: 100%; }
+.ov-pill-window .ov-guide-stop { height: 20px; margin: 0 8px 0 4px; padding: 0 8px; border-radius: 999px; font: var(--hud-type-label-medium); color: rgba(207, 225, 255, 0.75); }
+.ov-pill-window .ov-guide-stop[data-hover] { color: rgb(207, 225, 255); background: rgba(255, 255, 255, 0.09); }
+.ov-pill-window .ov-guide-stop:active { color: rgb(207, 225, 255); background: rgba(255, 255, 255, 0.16); }
+.ov-guide-hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 316px; padding: 4px 8px; border-radius: var(--ds-radius-surface); background: rgba(10, 20, 35, 0.55); font: var(--hud-type-minimum); line-height: 1.2; text-align: center; word-break: keep-all; color: rgba(207, 225, 255, 0.7); }
+
+.ov-capture { justify-content: center; }
+.ov-capture-pill { display: flex; align-items: center; gap: 8px; padding: 5px 5px 5px 11px; border-radius: 999px; background: rgba(0, 0, 0, 0.76); box-shadow: 0 0 0 0.4px rgba(255, 255, 255, 0.18), inset 0 0 0 0.4px rgba(255, 255, 255, 0.18); font: var(--hud-type-status-medium); line-height: 1.18; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
+.ov-capture-pill[data-included] { --edge: color-mix(in srgb, var(--ds-color-overlay-cursor-blue) 35%, transparent); box-shadow: 0 0 0 0.4px var(--edge), inset 0 0 0 0.4px var(--edge); color: rgba(255, 255, 255, 0.92); }
+.ov-capture-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.38); }
+[data-included] .ov-capture-dot { background: var(--ds-color-overlay-cursor-blue); }
+.ov-capture-divider { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.22); }
+.ov-pill-window .ov-capture-pill button { padding: 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); font-weight: 600; color: var(--ds-color-overlay-cursor-blue); }
+.ov-pill-window .ov-capture-pill[data-included] button { color: rgba(255, 255, 255, 0.9); }
+.ov-pill-window .ov-capture-pill button[data-hover] { background: rgba(255, 255, 255, 0.14); }
+.ov-pill-window .ov-capture-pill button:active { background: rgba(255, 255, 255, 0.22); }
+
+.ov-dismiss { justify-content: center; }
+.ov-pill-window .ov-dismiss-button { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; background: var(--ds-color-surface1); box-shadow: 0 0 0 0.5px var(--ds-color-border-subtle), inset 0 0 0 0.5px var(--ds-color-border-subtle), 0 4px 24px rgba(0, 0, 0, 0.18); font: var(--hud-type-supporting-semibold); line-height: 1.25; color: var(--ds-color-text-primary); transition: transform 150ms ease-out, background-color 150ms ease-out; }
+.ov-pill-window .ov-dismiss-button[data-hover] { background: var(--ds-color-surface2); }
+.ov-pill-window .ov-dismiss-button:active { background: var(--ds-color-surface3); transform: scale(0.97); }
+
+/* The agent's drawings */
+.ov-drawings { position: relative; overflow: hidden; pointer-events: none; color: var(--ds-color-text-primary); }
+.ov-drawings > * { position: absolute; }
+.ov-drawings > svg { inset: 0; }
+.ov-ring { fill: var(--ds-color-overlay-cursor-blue); stroke: var(--ds-color-overlay-cursor-blue); }
+.ov-chip { padding: 4px 8px; overflow: hidden; border-radius: 6px; background: var(--ds-color-surface1); font-size: 10.5px; font-weight: 600; line-height: 13px; white-space: nowrap; text-overflow: ellipsis; }
+.ov-number { padding: 0 4px; border-radius: 6px; background: var(--ds-color-surface1); font: 600 11.5px/14px var(--hud-font-family); }
+.ov-callout { display: flex; padding: 8px 12px; border-radius: 12px; background: var(--ds-color-surface1); box-shadow: inset 0 0 0 1px var(--ds-color-border-strong), 0 var(--ds-elevation-floating-panel-shadow-yoffset) calc(2 * var(--ds-elevation-floating-panel-shadow-radius)) rgba(0, 0, 0, var(--ds-elevation-floating-panel-shadow-opacity)); }
+/* The room between lines is between them only, as measured (callouts.ts). */
+.ov-callout > span { flex: 1; min-width: 0; margin-block: -2px; font-size: 13px; line-height: 20px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.ov-callout > b { flex: none; width: 24px; font: 600 11.5px/16px var(--hud-font-family); color: var(--ds-color-text-secondary); }
+.ov-replace { display: flex; align-items: center; padding: 0 2px; }
+.ov-replace > span { width: 100%; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.ov-replace[data-single] > span { white-space: pre; }
+.ov-replace[data-centred] { justify-content: center; text-align: center; }
+
+/* The user's ink, and the edge of a display that goes with the request */
+.ov-ink { position: absolute; inset: 0; overflow: hidden; pointer-events: none; fill: none; stroke: var(--ds-color-overlay-cursor-blue); stroke-linecap: round; stroke-linejoin: round; }
+.ov-ink-strokes { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--ds-color-overlay-cursor-blue) 18%, transparent)); }
+.ov-ink-dot { fill: var(--ds-color-overlay-cursor-blue); stroke: none; }
+.ov-border {
+  --glow: color-mix(in srgb, var(--ds-color-overlay-cursor-blue) 55%, transparent);
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(var(--glow), transparent) top / 100% 28px, linear-gradient(transparent, var(--glow)) bottom / 100% 28px, linear-gradient(90deg, var(--glow), transparent) left / 28px 100%, linear-gradient(90deg, transparent, var(--glow)) right / 28px 100%;
+  background-repeat: no-repeat;
+}
+.ov-border > i { position: absolute; inset: 0; border: 1px solid; border-image: conic-gradient(from 90deg, var(--ds-color-overlay-cursor-blue), #7fb2ff 25%, color-mix(in srgb, var(--ds-color-overlay-cursor-blue) 5%, transparent) 50%, #5b93ff 75%, var(--ds-color-overlay-cursor-blue)) 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-pill-window * { transition: none !important; }
+}

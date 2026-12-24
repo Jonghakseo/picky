@@ -17,7 +17,7 @@ const METAL = ["none", "bronze", "silver", "gold"] as const;
 const metal = (tier: Tier | undefined): (typeof METAL)[number] => METAL[tier ?? 0];
 const fill = (tier: Tier): string => `var(--st-${metal(tier)}-fill)`;
 
-const Disc = ({ icon, tier, size = 56, children }: { icon: SymbolName; tier: Tier | undefined; size?: number; children?: ComponentChildren }): JSX.Element => <span class="st-disc" data-metal={metal(tier)} style={{ width: px(size), height: px(size) }} aria-hidden="true"><Icon name={icon} size={Math.round(size * 0.5)} />{children}</span>;
+export const Disc = ({ icon, tier, size = 56, children }: { icon: SymbolName; tier: Tier | undefined; size?: number; children?: ComponentChildren }): JSX.Element => <span class="st-disc" data-metal={metal(tier)} style={{ width: px(size), height: px(size) }} aria-hidden="true"><Icon name={icon} size={Math.round(size * 0.5)} />{children}</span>;
 const Chip = ({ tier, text }: { tier: Tier | undefined; text: string }): JSX.Element => <span class="st-chip" data-metal={metal(tier)}>{text}</span>;
 
 function Banner({ board }: { board: BadgeBoard }): JSX.Element {

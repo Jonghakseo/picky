@@ -9,5 +9,9 @@
   "desktop.action.failed": { "ko": "변경하지 못했어요. %@", "en": "Couldn't make the change. %@" },
   "desktop.action.uncertain": { "ko": "변경됐는지 확인하지 못했어요. 화면에 보이는 상태가 맞아요.", "en": "Couldn't confirm the change. What you see is the current state." },
   "desktop.card.missing": { "ko": "이 피클을 찾을 수 없어요", "en": "This Pickle can't be found" },
+  "desktop.hub.pagePending": { "ko": "이 페이지는 아직 Picky 서비스와 연결되지 않아 내용을 보여 줄 수 없어요", "en": "This page can't show anything yet: it isn't connected to the Picky service" },
+  "desktop.hub.needsApp": { "ko": "Picky 앱에서만 할 수 있어요", "en": "This only works in the Picky app" },
+  "desktop.hub.linkUnknown": { "ko": "이 링크가 가리키는 곳을 찾을 수 없어요", "en": "This link doesn't lead anywhere in Picky" },
+  "desktop.hub.pickleMissing": { "ko": "이 피클은 이 컴퓨터에 더 이상 없어요", "en": "This Pickle is no longer on this computer" },
   "remote.room.composer.macOffline": { "ko": "Picky 서비스에 연결되어야 보낼 수 있어요", "en": "Connect to the Picky service to send" }
 }

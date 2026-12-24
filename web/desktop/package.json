@@ -8,8 +8,9 @@
     "build": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tools/tsconfig.json --noEmit",
     "test": "pnpm --dir ../../agentd exec vitest run web/desktop/",
-    "check": "tsx tools/dock-check.ts",
+    "check": "tsx tools/dock-check.ts && tsx tools/card-check.ts",
     "check:dock": "tsx tools/dock-check.ts",
+    "check:card": "tsx tools/card-check.ts",
     "compare:dock": "node tools/compare-dock.mjs"
   },
   "dependencies": {

@@ -1,0 +1,105 @@
+import { describe, expect, it, vi } from "vitest";
+import type { RemoteCommand } from "@src/remote/protocol";
+import type { CommandName, CommandOutcome, DraftState } from "../../../client-core/src/page/protocol";
+import { RecordedSource } from "../page/source";
+import { conversation, dockRow, sessionView } from "../testing/recordings";
+import { cardActions, pageCommand, roomError, type CardHost } from "./actions";
+import { roomViewModel, type CardInput } from "./view-model";
+
+const CONNECTED = { status: "connected", sessions: "complete", everLoaded: true, host: null } as const;
+
+describe("the room's view of a Pickle", () => {
+  const input = (more: Partial<CardInput> = {}): CardInput => ({ sessionId: "one", state: undefined, row: dockRow("one", "running"), connection: CONNECTED, linked: true, locale: "ko", untitled: "새 피클", revision: 1, ...more });
+
+  it("has the dock's title and status before the conversation arrives, and is not an empty conversation", () => {
+    const vm = roomViewModel(input({ state: { availability: "loading" } }));
+    expect(vm).toMatchObject({ loading: true, room: { title: "피클 one", status: "running" }, layout: "wide" });
+    expect(vm.session).toBeUndefined();
+  });
+
+  it("carries what the topic holds, and leaves out a list the Host left out", () => {
+    const view = sessionView("one", { messages: conversation(2), todo: { items: [], updatedAt: "2026-01-01T00:00:00Z" } as never, unread: true });
+    const { session, room } = roomViewModel(input({ state: { availability: "ready", session: view } }));
+    expect(session?.messages?.map(({ id }) => id)).toEqual(["u0", "a0", "u1", "a1"]);
+    expect(session).toMatchObject({ title: "결제 모듈 리팩터", cwd: "/Users/me/shop", unread: true, currentAssistantRun: { model: "mock/gpt-5.5" } });
+    expect(session).not.toHaveProperty("asyncTasks");
+    expect(room.unread).toBe(true);
+  });
+
+  it("words a placeholder title in the page's language, but not a name the user gave", () => {
+    const titled = (titleOrigin?: "user") => roomViewModel(input({ row: { ...dockRow("one", "completed", { title: "New Pickle · shop" }), titleOrigin } })).room.title;
+    expect([titled(), titled("user")]).toEqual(["새 피클 · shop", "New Pickle · shop"]);
+  });
+
+  it("keeps a retry's time and says when the Host or the page is away", () => {
+    const view = sessionView("one", { presence: { writing: false, preparingTool: false, retry: { attempt: 2, maxAttempts: 5, errorMessage: "429", retryAt: "2026-01-01T00:00:08Z" } } });
+    const vm = roomViewModel(input({ state: { availability: "ready", session: view }, connection: { ...CONNECTED, status: "hostMissing" }, linked: false }));
+    expect(vm.autoRetry).toEqual({ attempt: 2, maxAttempts: 5, errorMessage: "429", retryAt: Date.parse("2026-01-01T00:00:08Z") });
+    expect([vm.macConnected, vm.online]).toEqual([false, false]);
+  });
+});
+
+describe("the room's commands", () => {
+  it("become client-core's, with its names", () => {
+    const commands: Array<[RemoteCommand, unknown]> = [
+      [{ type: "session.send", sessionId: "s", text: "hi", kind: "steer", uploadIds: undefined, replyTo: undefined }, { name: "session.send", args: { sessionId: "s", text: "hi", kind: "steer" } }],
+      [{ type: "session.setNotify", sessionId: "s", target: "macos", enabled: true }, { name: "session.setNotify", args: { sessionId: "s", channel: "system", enabled: true } }],
+      [{ type: "session.setThinking", sessionId: "s", thinkingLevel: "high" }, { name: "session.setThinking", args: { sessionId: "s", level: "high" } }],
+      [{ type: "session.duplicate", sessionId: "s" }, { name: "pickle.duplicate", args: { sessionId: "s" } }],
+    ];
+    for (const [command, page] of commands) expect(pageCommand(command)).toEqual(page);
+    expect(pageCommand({ type: "session.rewindUndo", sessionId: "s" })).toBeUndefined();
+  });
+
+  it("fail in the room's words: an unanswered one is not said to have failed, a refusal keeps the Host's code", () => {
+    expect(roomError({ code: "noAnswer", message: "m", uncertain: true }).code).toBe("timeout");
+    expect(roomError({ code: "notConnected", message: "m", uncertain: false }).code).toBe("macOffline");
+    expect(roomError({ code: "runtimeRestarting", message: "m", uncertain: false })).toEqual({ code: "rejected", message: "m", reason: "runtimeRestarting" });
+  });
+});
+
+describe("a draft", () => {
+  function host(draft: DraftState, answer: (name: CommandName, args: { editorRevision: number; text: string }) => CommandOutcome) {
+    const source = new RecordedSource({});
+    source.answer = (name, args) => answer(name, args as never);
+    const card: CardHost = { source, sessionId: "one", cwd: () => undefined, draft: () => draft, archive: () => Promise.resolve("kept"), close: () => {}, open: () => {}, openExternal: () => {}, positions: { get: () => undefined, set: () => {} } };
+    return { source, actions: cardActions(card) };
+  }
+
+  // parity: P02-148
+  it("is stored once typing pauses, and at once when the card goes away", async () => {
+    vi.useFakeTimers();
+    try {
+      const { source, actions } = host({ text: "", attachments: [], replyTo: null, editorRevision: 3 }, () => ({ ok: true, value: { editorRevision: 4 } }));
+      actions.saveDraft("a");
+      await vi.advanceTimersByTimeAsync(400);
+      actions.saveDraft("ab");
+      await vi.advanceTimersByTimeAsync(499);
+      expect(source.sent).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(source.sent).toEqual([{ name: "draft.set", args: { draftId: "one", editorRevision: 3, text: "ab" } }]);
+      actions.saveDraft("abc");
+      expect(actions.loadDraft()).toBe("abc");
+      actions.flushDraft();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(source.sent.at(-1)?.args).toEqual({ draftId: "one", editorRevision: 4, text: "abc" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("changed in another window meanwhile is saved on that window's revision", async () => {
+    const draft = { text: "", attachments: [], replyTo: null, editorRevision: 1 };
+    const { source, actions } = host(draft, (_name, args) => {
+      if (args.editorRevision !== 7) {
+        draft.editorRevision = 7;
+        return { ok: false, error: { code: "staleDraft", message: "", uncertain: false } };
+      }
+      return { ok: true, value: { editorRevision: 8 } };
+    });
+    actions.saveDraft("mine");
+    actions.flushDraft();
+    await vi.waitFor(() => expect(source.sent).toHaveLength(2));
+    expect(source.sent[1]?.args).toMatchObject({ editorRevision: 7, text: "mine" });
+  });
+});

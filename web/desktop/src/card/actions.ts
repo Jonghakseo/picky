@@ -1,0 +1,154 @@
+/**
+ * What the conversation room asks for, as client-core commands. The room speaks the phone gateway's command names
+ * (web/ui/src/room/contract.ts); this is the one place that translates them.
+ */
+import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from "@src/remote/protocol";
+import type { RoomActions, RoomCommandResult } from "@ui/room/contract";
+import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, DraftState } from "../../../client-core/src/page/protocol";
+import type { PageSource } from "../page/source";
+
+const UNSUPPORTED: { ok: false; error: RemoteError } = { ok: false, error: { code: "unsupported", message: "This page cannot do that yet." } };
+
+const ERROR_CODES: Readonly<Record<string, RemoteErrorCode>> = {
+  notConnected: "macOffline",
+  noAnswer: "timeout",
+  invalid: "invalid",
+  notFound: "notFound",
+  internal: "internal",
+};
+
+/** The Host's own refusal code goes along as `reason`: the room words it. */
+export function roomError(failure: CommandFailure): RemoteError {
+  const code = ERROR_CODES[failure.code];
+  return code ? { code, message: failure.message } : { code: "rejected", message: failure.message, reason: failure.code };
+}
+
+type PageCommand = { [N in CommandName]: { name: N; args: CommandArgs<N> } }[CommandName];
+
+const call = <N extends CommandName>(name: N, args: CommandArgs<N>): PageCommand => ({ name, args }) as PageCommand;
+
+/** Undefined for what client-core has no command for: attachments, rewinding, and what is the phone's own. */
+export function pageCommand(command: RemoteCommand): PageCommand | undefined {
+  switch (command.type) {
+    case "session.send": {
+      const { sessionId, text, kind, replyTo } = command;
+      return call("session.send", { sessionId, text, kind, ...(replyTo ? { replyTo } : {}) });
+    }
+    case "session.schedule": {
+      const { sessionId, text, delayMs, replyTo } = command;
+      return call("session.schedule", { sessionId, text, delayMs, ...(replyTo ? { replyTo } : {}) });
+    }
+    case "session.abort": return call("session.abort", { sessionId: command.sessionId, scope: command.scope });
+    case "session.answer": return call("session.answer", { sessionId: command.sessionId, requestId: command.requestId, value: command.value });
+    case "session.queue.remove": return call("session.queue.remove", { sessionId: command.sessionId, itemId: command.itemId });
+    case "session.queue.edit": return call("session.queue.edit", { sessionId: command.sessionId, itemId: command.itemId, text: command.text });
+    case "session.queue.sendNow": return call("session.queue.sendNow", { sessionId: command.sessionId, itemId: command.itemId });
+    case "session.queue.clear": return call("session.queue.clear", { sessionId: command.sessionId, kind: command.kind });
+    case "session.scheduled.cancel": return call("session.scheduled.cancel", { sessionId: command.sessionId, scheduledId: command.scheduledId });
+    case "session.scheduled.sendNow": return call("session.scheduled.sendNow", { sessionId: command.sessionId, scheduledId: command.scheduledId });
+    case "session.scheduled.edit": return call("session.scheduled.edit", { sessionId: command.sessionId, scheduledId: command.scheduledId, text: command.text });
+    case "session.setModel": return call("session.setModel", { sessionId: command.sessionId, provider: command.provider, modelId: command.modelId });
+    case "session.setThinking": return call("session.setThinking", { sessionId: command.sessionId, level: command.thinkingLevel });
+    case "session.setFast": return call("session.setFast", { sessionId: command.sessionId, enabled: command.enabled });
+    case "session.setNotify":
+      return call("session.setNotify", { sessionId: command.sessionId, channel: command.target === "macos" ? "system" : command.target, enabled: command.enabled });
+    case "session.rename": return call("session.rename", { sessionId: command.sessionId, title: command.title });
+    case "session.duplicate": return call("pickle.duplicate", { sessionId: command.sessionId });
+    case "session.delete": return call("session.delete", { sessionId: command.sessionId });
+    case "session.markRead": return call("session.markRead", { sessionId: command.sessionId });
+    default: return undefined;
+  }
+}
+
+export interface CardHost {
+  source: PageSource;
+  sessionId: string;
+  cwd(): string | undefined;
+  /** The draft as client-core last sent it. */
+  draft(): DraftState | undefined;
+  /** Asks first when background work runs. Resolves with false when the user kept the Pickle. */
+  archive(sessionId: string): Promise<CommandOutcome | "kept">;
+  close(): void;
+  open(sessionId: string): void;
+  openExternal(url: string): void;
+  positions: { get(sessionId: string): string | undefined; set(sessionId: string, messageId: string): void };
+}
+
+/** Typing is stored once it pauses this long (`PickyComposerDraft`: 0.5 s), and when the card goes away. */
+const DRAFT_PAUSE_MS = 500;
+
+export interface CardActions extends RoomActions {
+  /** Stores what was typed last. Called when the card goes away. */
+  flushDraft(): void;
+}
+
+export function cardActions(host: CardHost): CardActions {
+  const { source, sessionId } = host;
+  const answer = (outcome: CommandOutcome): RoomCommandResult => (outcome.ok ? { ok: true, data: outcome.value ?? undefined } : { ok: false, error: roomError(outcome.error) });
+  let unsaved: string | undefined;
+  let pause: ReturnType<typeof setTimeout> | undefined;
+  /** Revision of this page's own last save, which the topic may not show yet. */
+  let savedRevision = -1;
+  let saving: Promise<void> = Promise.resolve();
+  const save = async (text: string): Promise<void> => {
+    // The second try takes the revision another window made: the text typed last stays.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const editorRevision = Math.max(savedRevision, host.draft()?.editorRevision ?? 0);
+      const outcome = await source.command("draft.set", { draftId: sessionId, editorRevision, text });
+      if (outcome.ok) {
+        savedRevision = outcome.value.editorRevision;
+        return;
+      }
+      if (outcome.error.code !== "staleDraft") return;
+      savedRevision = -1;
+    }
+  };
+  const flushDraft = (): void => {
+    clearTimeout(pause);
+    const text = unsaved;
+    if (text === undefined) return;
+    unsaved = undefined;
+    saving = saving.then(() => save(text));
+  };
+  const query = async (request: RemoteQuery): ReturnType<RoomActions["query"]> => {
+    const cwd = host.cwd();
+    if (request.type !== "session.gitSummary" || !cwd) return UNSUPPORTED;
+    const outcome = await source.command("repository.query", { cwd, query: { kind: "summary" } });
+    return outcome.ok ? { ok: true, data: outcome.value.document } : { ok: false, error: roomError(outcome.error) };
+  };
+  return {
+    command: async (command) => {
+      if (command.type === "session.archive") {
+        if (!command.archived) return answer(await source.command("session.restore", { sessionId: command.sessionId }));
+        const outcome = await host.archive(command.sessionId);
+        return outcome === "kept" ? { ok: false, error: { code: "rejected", message: "The Pickle was kept." } } : answer(outcome);
+      }
+      if (command.type === "session.gitRemote") {
+        const cwd = host.cwd();
+        return cwd ? answer(await source.command("repository.remote", { cwd, action: command.action })) : UNSUPPORTED;
+      }
+      const page = pageCommand(command);
+      return page ? answer(await source.command(page.name, page.args)) : UNSUPPORTED;
+    },
+    query,
+    upload: () => Promise.reject(new Error("Attachments need the desktop shell.")),
+    uploadUrl: () => "",
+    dictate: () => Promise.reject(new Error("Dictation needs the desktop shell.")),
+    fileMeta: () => Promise.reject(new Error("Files need the desktop shell.")),
+    fileUrl: () => "",
+    openFile: () => {},
+    openExternal: (url) => host.openExternal(url),
+    back: () => host.close(),
+    openRoom: (id) => host.open(id),
+    loadReadPosition: () => host.positions.get(sessionId),
+    saveReadPosition: (messageId) => host.positions.set(sessionId, messageId),
+    loadDraft: () => unsaved ?? host.draft()?.text ?? "",
+    saveDraft: (text) => {
+      if (unsaved === undefined && text === host.draft()?.text) return;
+      unsaved = text;
+      clearTimeout(pause);
+      pause = setTimeout(flushDraft, DRAFT_PAUSE_MS);
+    },
+    flushDraft,
+  };
+}

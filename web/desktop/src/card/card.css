@@ -1,0 +1,94 @@
+/* The conversation card (PickyConversationCardView.swift): 14 radius, a 1 pt border in the status color at 58%, black 12%
+ * radius 8 y 4. Inside is the shared room; what follows sets it on the Mac card's sizes, which the phone enlarges for touch. */
+.hud-card {
+  position: absolute;
+  z-index: 4;
+  border-radius: 14px;
+  background: linear-gradient(var(--ds-color-card-background) 0 0), var(--ds-color-surface1);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--card-status) 58%, transparent), inset 0 0 0 0.5px color-mix(in srgb, var(--card-status) 58%, transparent), 0 4px 16px rgb(0 0 0 / 0.12);
+  color: var(--ds-color-text-primary);
+  pointer-events: auto;
+}
+
+.hud-card { --card-status: var(--ds-color-text-tertiary); }
+.hud-card.status-running { --card-status: var(--ds-color-pickle-status-running); }
+.hud-card.status-waiting_for_input { --card-status: var(--ds-color-pickle-status-waiting); }
+.hud-card.status-blocked { --card-status: var(--ds-color-pickle-status-blocked); }
+.hud-card.status-completed { --card-status: var(--ds-color-pickle-status-completed); }
+.hud-card.status-failed { --card-status: var(--ds-color-pickle-status-failed); }
+
+.hud-card-clip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.hud-card-clip > .room-view {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+}
+
+/* One row, 26 high, 12 inside the card's edges; the close button takes the last 24. */
+.hud-card .room-header {
+  min-height: 0;
+  padding: 12px 44px 4px 12px;
+  border-bottom: 0;
+}
+
+.hud-card-close {
+  position: absolute;
+  top: 13px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--ds-color-text-tertiary);
+}
+
+.hud-card-close[data-hover] { background: var(--ds-color-surface2); color: var(--ds-color-text-primary); }
+.hud-card-close:active { transform: scale(0.97); }
+.hud-card-missing { margin: auto; font: var(--hud-type-body); color: var(--ds-color-text-secondary); }
+
+/* The Mac header has no such button: the work panel opens from the line under it. */
+.hud-card .hdr-work { display: none; }
+
+/* Attachments and dictation come with the shell's files and microphone. */
+.hud-card .actions-leading .toolbar-icon { display: none; }
+
+/* A 446 wide card has no room for a column beside the conversation: panels cover it. */
+.hud-card .room-view.is-wide { --drawer-w: 100%; }
+.hud-card .room-view.is-wide:has(> .work-sheet) { padding-right: 0; }
+.hud-card .room-view.is-wide .sheet-backdrop.work-sheet { left: 0; width: 100%; border-left: 0; }
+.hud-card .drawer-resize { display: none; }
+
+.hud-card-resize {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--ds-color-surface1);
+  box-shadow: inset 0 0 0 0.7px color-mix(in srgb, var(--ds-color-info) 45%, transparent);
+  color: var(--ds-color-info);
+  opacity: 0;
+  touch-action: none;
+  transition: opacity 0.12s ease-out;
+}
+
+.hud-card-resize[data-hover],
+.hud-card-resize:active { opacity: 1; }
+.hud-card.side-right .hud-card-resize { bottom: -8px; left: -8px; cursor: nesw-resize; }
+.hud-card.side-left .hud-card-resize,
+.hud-card.side-top .hud-card-resize { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.hud-card.side-bottom .hud-card-resize { top: -8px; right: -8px; cursor: nesw-resize; }
+.hud-card.side-right .hud-card-resize svg,
+.hud-card.side-bottom .hud-card-resize svg { transform: rotate(90deg); }

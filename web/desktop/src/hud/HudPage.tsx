@@ -1,5 +1,5 @@
 /**
- * The HUD of one display: dock, menus, dialogs and notices in one page.
+ * The HUD of one display: dock, one conversation card, menus, dialogs and notices in one page (client-architecture, decision 2).
  * Topics say what exists; what belongs to the display (which card is open, minimized, sizes) is kept here.
  */
 import type { JSX } from "preact";
@@ -7,6 +7,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { t } from "@ui/i18n";
 import { dockUnreadBadgeCount } from "@src/remote/status-presentation";
 import type { CommandName, CommandArgs, CommandOutcome, DockEntry, TopicState } from "../../../client-core/src/page/protocol";
+import { ConversationCard } from "../card/ConversationCard";
+import { ReadingPlaces } from "../card/places";
 import { placeGroup, placeSession } from "../dock/drop";
 import { canCompact, canStop, openAfterClick } from "../dock/interaction";
 import { groupWithId, projectDock, railLayout, railSize, withCollapse, type DockLayout } from "../dock/layout";
@@ -19,7 +21,7 @@ import { dockMetrics, hudVariables, orientationOf } from "../pending-tokens";
 import { ArchivePopover } from "./ArchivePopover";
 import type { DisplayStore } from "./display-state";
 import { NewPicklePopover } from "./NewPickle";
-import { availableRailLength, clampedAnchor, minimizedButtonOrigin, railFrame, sideAt, toggledSide } from "./placement";
+import { availableRailLength, cardFrame, clampedAnchor, minimizedButtonOrigin, railFrame, sideAt, toggledSide } from "./placement";
 import { Dialog, Menu, RenameDialog, type MenuItem } from "./Popups";
 import { reportHitShapes } from "./hit-shapes";
 import { useShortcuts } from "./shortcuts";
@@ -39,6 +41,7 @@ export interface HudPageProps {
   source: PageSource;
   shell: HudShell;
   display: DisplayStore;
+  positions: { get(sessionId: string): string | undefined; set(sessionId: string, messageId: string): void };
   locale: "ko" | "en";
   fontScale: number;
   /** Drawings only: a fixed clock, notices no topic carries yet, and an expanded dock at rest. */
@@ -48,13 +51,13 @@ export interface HudPageProps {
 const NOTICE_MS = 6_000;
 const point = ({ x, y }: { x: number; y: number }): Anchor => ({ left: x, top: y, right: x, bottom: y });
 
-export function HudPage({ source, shell, display, locale, fontScale, recorded }: HudPageProps): JSX.Element {
+export function HudPage({ source, shell, display, positions, locale, fontScale, recorded }: HudPageProps): JSX.Element {
   const topics = useMemo(() => ({ connection: topicSignal(source, "connection"), dock: topicSignal(source, "dock"), ui: topicSignal(source, "ui") }), []);
   useEffect(() => () => { for (const topic of Object.values(topics)) topic.dispose(); }, []);
   const connection = topics.connection.value.value;
   const dock = topics.dock.value.value;
   const ui = topics.ui.value.value;
-  const { position, preset, collapsed, pinned } = display.state.value;
+  const { position, preset, collapsed, pinned, cardSize } = display.state.value;
   const area = shell.workArea.value;
   const metrics = useMemo(() => dockMetrics(preset, fontScale), [preset, fontScale]);
 
@@ -65,6 +68,7 @@ export function HudPage({ source, shell, display, locale, fontScale, recorded }:
   const [notice, setNotice] = useState<{ text: string; action?: { label: string; run: () => void } } | undefined>(undefined);
   const [flashing, setFlashing] = useState<ReadonlySet<string>>(new Set());
   const [showsNumbers, setShowsNumbers] = useState(false);
+  const places = useMemo(() => new ReadingPlaces(), []);
   const now = useNow(recorded?.now);
 
   const say = useCallback((failure: { message: string; uncertain: boolean }, key = "desktop.action.failed") => setNotice({ text: failure.uncertain ? t("desktop.action.uncertain") : t(key, failure.message) }), []);
@@ -208,10 +212,18 @@ export function HudPage({ source, shell, display, locale, fontScale, recorded }:
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => reportHitShapes(root.current!, shell), []);
 
+  const cardBox = shown === undefined || minimized ? undefined : cardFrame(area, position, frame, cardSize);
   const button = minimizedButtonOrigin(position.side, metrics, size);
   const status = connectionText(source.linked.value, connection?.status);
   return (
     <div ref={root} class="hud" style={hudVariables(metrics)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
+      {cardBox && shown !== undefined ? (
+        <ConversationCard
+          key={shown} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} places={places}
+          host={{ source, archive, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: (url) => shell.openExternal(url) }}
+          onResize={(next, ended) => { if (next || ended) display.update({ cardSize: next }); }}
+        />
+      ) : null}
       {/* An empty dock is drawn only once the Host said it is empty. */}
       {!connection?.everLoaded ? null : minimized ? (
         <div class="dock-minimized-place" style={{ position: "absolute", left: `${frame.x + button.x}px`, top: `${frame.y + button.y}px` }}>

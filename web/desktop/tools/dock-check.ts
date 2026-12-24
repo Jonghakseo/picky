@@ -5,7 +5,7 @@
  */
 import type { CommandName } from "../../client-core/src/page/protocol";
 import { fixedChromeLength, projectDock, railLayout, railSize, withCollapse, type Rect } from "../src/dock/layout";
-import { availableRailLength } from "../src/hud/placement";
+import { availableRailLength, railFrame } from "../src/hud/placement";
 import { DOCK_SIZE_PRESETS, dockMetrics, type DockSide } from "../src/pending-tokens";
 import { expectedDockBoxes } from "../src/testing/dock-boxes";
 import { REFERENCE_SCENES, referenceScene } from "../src/testing/recordings";
@@ -94,6 +94,20 @@ try {
       const apart = `(() => { const box = document.querySelector('${row("p15")}').getBoundingClientRect(); return Math.abs(box.y + box.height / 2 - ${list.y + list.height / 2}); })()`;
       await page.until("p15 is centred", `${apart} < 1`);
     }],
+    ["the dock rests at the right edge, 22% down, and stays there while a card opens and closes", async (page) => {
+      // parity: P05-083, P05-084, P05-094, P05-102
+      await open(page);
+      const before = await page.box(".dock");
+      const metrics = dockMetrics("medium");
+      same(before, railFrame(AREA, { side: "right", anchorPercent: 22 }, { width: metrics.listWidth, height: before.height }));
+      same([before.x + before.width, before.y], [AREA.width - 4, 176]);
+      const icon = await page.box(`${row("one")} .dock-glyph`);
+      await page.click(row("one"));
+      await page.until("the card opened", "document.querySelector('[data-card=one]')");
+      await expanded(page);
+      same(await page.box(".dock"), before);
+      same(await page.box(`${row("one")} .dock-glyph`), icon);
+    }],
     ["resting on the dock for 0.2 s opens it, leaving for 0.3 s closes it, passing over does neither", async (page) => {
       // parity: P04-013, P04-014, P05-100, P05-101
       await open(page);
@@ -142,6 +156,24 @@ try {
       same(await page.evaluate(`document.elementFromPoint(${rail.x + 10}, ${rail.y + 60})?.closest(".dock-shell") === null`), true);
       await hoverDock(page);
       await page.until("the whole width is claimed", "__picky.shell.hitShapes.rects[0]?.width === 168");
+    }],
+    ["a click opens a card, another click closes it, another row switches, and a press may leave the row", async (page) => {
+      // parity: P04-048, P04-049, P04-050, P05-049, P05-050
+      await open(page);
+      await page.click(row("one"));
+      await page.until("one opened", "document.querySelector('[data-card]')?.dataset.card === 'one'");
+      await page.move({ x: 5, y: 5 });
+      await pause(600);
+      same(await page.evaluate("document.querySelectorAll('[data-card]').length"), 1);
+      // Eight points away and off the row is still a click.
+      const at = await page.centre(row("two"));
+      const box = await page.box(row("two"));
+      const edge = { x: at.x, y: box.y + 2 };
+      await page.drag(edge, { x: edge.x, y: edge.y - 8 }, 2);
+      await page.mouse("mouseReleased", { x: edge.x, y: edge.y - 8 });
+      await page.until("two took its place", "document.querySelector('[data-card]')?.dataset.card === 'two'");
+      await page.click(row("two"));
+      await page.until("it closed", "document.querySelector('[data-card]') === null");
     }],
     ["resting on a row for 1 s offers to archive it, and the button is not the row", async (page) => {
       // parity: P04-041, P04-042

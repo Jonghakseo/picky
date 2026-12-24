@@ -1,0 +1,100 @@
+/**
+ * The open Pickle's card: the shared conversation room in the Mac card's box (Picky/HUD/Conversation/
+ * PickyConversationCardView.swift). It is keyed by session, so nothing of one Pickle shows in another.
+ */
+import type { JSX } from "preact";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { ReadonlySignal } from "@preact/signals";
+import { t } from "@ui/i18n";
+import { Xmark } from "@ui/room/icons";
+import { RoomView } from "@ui/room/RoomView";
+import type { ConnectionState, DockRow } from "../../../client-core/src/page/protocol";
+import type { Rect, Size } from "../dock/layout";
+import { topicSignal } from "../page/source";
+import type { DockSide } from "../pending-tokens";
+import { cardActions, type CardHost } from "./actions";
+import { ReadingPlaces } from "./places";
+import { roomViewModel } from "./view-model";
+
+export interface CardProps {
+  host: Omit<CardHost, "sessionId" | "cwd" | "draft">;
+  sessionId: string;
+  frame: Rect;
+  side: DockSide;
+  row: DockRow | undefined;
+  connection: ConnectionState | undefined;
+  linked: ReadonlySignal<boolean>;
+  locale: "ko" | "en";
+  places: ReadingPlaces;
+  onResize: (size: Size | undefined, ended: boolean) => void;
+}
+
+export function ConversationCard({ host, sessionId, frame, side, row, connection, linked, locale, places, onResize }: CardProps): JSX.Element {
+  const node = useRef<HTMLDivElement>(null);
+  const { session, draft } = useMemo(() => ({ session: topicSignal(host.source, `session/${sessionId}`), draft: topicSignal(host.source, `draft/${sessionId}`) }), []);
+  useEffect(() => () => { session.dispose(); draft.dispose(); }, []);
+  const state = session.value.value;
+  const revision = useRef(0);
+  const vm = useMemo(
+    () => roomViewModel({ sessionId, state, row, connection, linked: linked.value, locale, untitled: t("pickle.placeholderTitle"), revision: (revision.current += 1) }),
+    [state, row, connection, linked.value, locale],
+  );
+  const cwd = useRef<string | undefined>(undefined);
+  cwd.current = vm.session?.cwd ?? row?.cwd;
+  const actions = useMemo(() => cardActions({ ...host, sessionId, cwd: () => cwd.current, draft: () => draft.value.peek() }), []);
+  useEffect(() => () => actions.flushDraft(), []);
+
+  // The room reads the draft once, when it mounts.
+  const [mounts, setMounts] = useState(false);
+  const known = draft.value.value !== undefined;
+  useLayoutEffect(() => { if (known) setMounts(true); }, [known]);
+
+  const ready = mounts && !vm.loading;
+  // The composer takes the keyboard once, when the card opened; a later redraw does not take it again.
+  useLayoutEffect(() => { if (mounts) node.current?.querySelector<HTMLElement>(".composer-editor")?.focus({ preventScroll: true }); }, [mounts]);
+  useEffect(() => { if (ready && node.current) return places.keep(sessionId, node.current); }, [ready]);
+
+  return (
+    <section
+      ref={node} class={`hud-card status-${vm.room.status} side-${side}`} data-chrome={14} data-card={sessionId} aria-label={vm.room.title}
+      style={{ left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.width}px`, height: `${frame.height}px` }}
+    >
+      <div class="hud-card-clip">
+        {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <RoomView vm={vm} actions={actions} /> : null}
+        <button type="button" class="hud-card-close" title={`${t("common.close")} (Esc)`} aria-label={t("common.close")} onClick={() => host.close()}><Xmark size={9} /></button>
+      </div>
+      <ResizeCorner side={side} frame={frame} onResize={onResize} />
+    </section>
+  );
+}
+
+const STEP = 8;
+
+/** The corner away from the dock. Sizes move in steps of 8; a double click goes back to the default. */
+function ResizeCorner({ side, frame, onResize }: { side: DockSide; frame: Rect; onResize: CardProps["onResize"] }): JSX.Element {
+  const start = useRef<{ x: number; y: number; width: number; height: number } | undefined>(undefined);
+  const resize = (event: PointerEvent, ended: boolean): void => {
+    const from = start.current;
+    if (!from) return;
+    const [dx, dy] = [event.screenX - from.x, event.screenY - from.y];
+    if (ended) start.current = undefined;
+    // A press that never moved keeps the default a default.
+    if (dx === 0 && dy === 0) return;
+    const snap = (value: number): number => Math.round(value / STEP) * STEP;
+    onResize({ width: snap(from.width + (side === "right" ? -dx : dx)), height: snap(from.height + (side === "bottom" ? -dy : dy)) }, ended);
+  };
+  return (
+    <div
+      class="hud-card-resize" title={t("hud.card.resize.help")} onDblClick={() => onResize(undefined, true)}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        start.current = { x: event.screenX, y: event.screenY, width: frame.width, height: frame.height };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => resize(event, false)} onPointerUp={(event) => resize(event, true)} onPointerCancel={(event) => resize(event, true)}
+    >
+      <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true"><path d="M4.5 1H1V4.5M1 1 10 10M6.5 10H10V6.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    </div>
+  );
+}

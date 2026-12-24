@@ -8,14 +8,15 @@ import "@ui/styles/loading.css";
 import { resolveLocale, setLocale } from "@ui/i18n";
 import { IconSprite } from "@ui/icons";
 import { DisplayStore, type KeyValueStore } from "./hud/display-state";
-import { HudPage } from "./hud/HudPage";
+import { HudPage, type HudPageProps } from "./hud/HudPage";
 import { startHover } from "./page/hover";
 import type { DockSide } from "./pending-tokens";
 import { BrowserShell } from "./page/shell";
 import { RecordedSource, socketSource } from "./page/source";
-// The phone's a11y.css stays out: it darkens two text colors the Mac has as they are.
+// The phone's a11y.css stays out: it darkens two text colors the Mac has as they are. After the room's sheets, which the import above brings: the card sets the room on its own sizes.
 import "./dock/dock.css";
 import "./hud/hud.css";
+import "./card/card.css";
 
 /** True in `--dev` builds only, which keep the recorded states (build.mjs). */
 declare const __PICKY_RECORDINGS__: boolean;
@@ -33,6 +34,11 @@ function browserStorage(): KeyValueStore | undefined {
   } catch {
     return undefined;
   }
+}
+
+function readPositions(storage: KeyValueStore | undefined): HudPageProps["positions"] {
+  const key = (sessionId: string): string => `picky.read.${sessionId}`;
+  return { get: (sessionId) => storage?.getItem(key(sessionId)) ?? undefined, set: (sessionId, messageId) => storage?.setItem(key(sessionId), messageId) };
 }
 
 async function start(root: HTMLElement): Promise<void> {
@@ -53,12 +59,12 @@ async function start(root: HTMLElement): Promise<void> {
     const store = new DisplayStore(shell.display, { getItem: () => JSON.stringify(display), setItem: () => {} });
     // For the browser checks: what the page sent, how to change a topic, and what the shell was told.
     Object.assign(globalThis, { __picky: { source, shell, store } });
-    render(<><IconSprite /><HudPage source={source} shell={shell} display={store} locale={locale} fontScale={page?.fontScale ?? 1} recorded={page ?? {}} /></>, root);
+    render(<><IconSprite /><HudPage source={source} shell={shell} display={store} positions={readPositions(undefined)} locale={locale} fontScale={page?.fontScale ?? 1} recorded={page ?? {}} /></>, root);
     return;
   }
   const storage = browserStorage();
   const source = socketSource(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/pages`);
-  render(<><IconSprite /><HudPage source={source} shell={shell} display={new DisplayStore(shell.display, storage)} locale={locale} fontScale={1} /></>, root);
+  render(<><IconSprite /><HudPage source={source} shell={shell} display={new DisplayStore(shell.display, storage)} positions={readPositions(storage)} locale={locale} fontScale={1} /></>, root);
 }
 
 const root = document.getElementById("hud");

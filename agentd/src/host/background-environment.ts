@@ -1,5 +1,8 @@
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
+import { copyEnvironment, joinPathList, pathListIncludes, pathOf, setPath, splitPathList } from "../platform/env.js";
+import { executableNames, isExecutableFile } from "../platform/find-executable.js";
+import { expandHome, pathFor, toNativePath } from "../platform/paths.js";
 import { launchPathFallbacks, piSearchFallbacks } from "../platform/tool-path.js";
 import type { BuildInfo } from "./lifetime.js";
 import { HOST_LIFETIME_ENV } from "./lifetime.js";
@@ -84,46 +87,51 @@ const DEFAULT_MAIN_AGENT_NAME = "Picky";
  */
 export function buildBackgroundLaunchEnvironment(input: BackgroundLaunchInput): NodeJS.ProcessEnv {
   const platform = input.platform ?? process.platform;
-  const env: NodeJS.ProcessEnv = { ...input.env };
+  const env = copyEnvironment(input.env, platform);
 
-  env.PATH = augmentedPath(env, input.homeDir, platform);
+  setPath(env, augmentedPath(env, input.homeDir, platform), platform);
   env.PICKY_AGENTD_TOKEN = input.token;
   env[HOST_LIFETIME_ENV] = "background";
   delete env.PICKY_AGENTD_PARENT_PID;
   delete env.PICKY_APP_RUN_ID;
   setOrRemove(env, "PICKY_APP_VERSION", input.build.appVersion);
   env.PICKY_APP_SUPPORT_DIR = input.appSupportDir;
-  applyPi(env, input.settings, input.homeDir, platform, input.isExecutableFile ?? isExecutableRegularFile);
-  applyPrimary(env, input.settings, input.homeDir, input.appSupportDir);
+  applyPi(env, input.settings, input.homeDir, platform, input.isExecutableFile ?? ((file) => isExecutableFile(file, { platform, env })));
+  applyPrimary(env, input.settings, input.homeDir, input.appSupportDir, platform);
   applyPersisted(env, input.settings);
   return env;
 }
 
 /** Pi, as `PickyPiInstallation.resolve` finds it, and its `bin` first on `PATH` (`baseLaunchEnvironment`). */
 function applyPi(env: NodeJS.ProcessEnv, settings: AppLaunchSettings, homeDir: string, platform: NodeJS.Platform, isExecutable: (file: string) => boolean): void {
-  const configuredBinary = normalizedPath(settings.piBinaryPath, homeDir);
-  const configuredAgentDir = normalizedPath(settings.piCodingAgentDir, homeDir);
-  const environmentAgentDir = normalizedPath(env.PI_CODING_AGENT_DIR, homeDir);
-  const agentDir = configuredAgentDir ?? environmentAgentDir ?? path.join(homeDir, ".pi", "agent");
-  const binary = configuredBinary
-    ?? [configuredAgentDir, environmentAgentDir].map((dir) => (dir ? path.join(dir, "bin", "pi") : undefined)).find((candidate) => candidate !== undefined && isExecutable(candidate))
-    ?? findPi(env.PATH, homeDir, platform, isExecutable);
+  const { join } = pathFor(platform);
+  // On Windows the file is `pi.cmd` or `pi.exe`, also where the user's setting leaves the extension out.
+  const executableAt = (file: string): string | undefined => executableNames(file, { platform, env }).find(isExecutable);
+  const configuredBinary = normalizedPath(settings.piBinaryPath, homeDir, platform);
+  const configuredAgentDir = normalizedPath(settings.piCodingAgentDir, homeDir, platform);
+  const environmentAgentDir = normalizedPath(env.PI_CODING_AGENT_DIR, homeDir, platform);
+  const agentDir = configuredAgentDir ?? environmentAgentDir ?? join(homeDir, ".pi", "agent");
+  const binary = configuredBinary !== undefined
+    ? executableAt(configuredBinary)
+    : [configuredAgentDir, environmentAgentDir].map((dir) => (dir ? executableAt(join(dir, "bin", "pi")) : undefined)).find((found) => found !== undefined)
+      ?? findPi(pathOf(env, platform), homeDir, platform, executableAt);
   env.PI_CODING_AGENT_DIR = agentDir;
   delete env.PICKY_PI_BINARY_PATH;
-  if (binary !== undefined && isExecutable(binary)) env.PICKY_PI_BINARY_PATH = binary;
-  const piBin = path.join(agentDir, "bin");
-  if (!(env.PATH ?? "").split(path.delimiter).includes(piBin)) env.PATH = `${piBin}${path.delimiter}${env.PATH ?? ""}`;
+  if (binary !== undefined) env.PICKY_PI_BINARY_PATH = binary;
+  const piBin = join(agentDir, "bin");
+  const entries = splitPathList(pathOf(env, platform), platform);
+  if (!pathListIncludes(entries, piBin, platform)) setPath(env, joinPathList([piBin, ...entries], platform), platform);
 }
 
 /** The primary's own values (`applyPrimaryEnvironment`). The Host listens on the port the app has always used. */
-function applyPrimary(env: NodeJS.ProcessEnv, settings: AppLaunchSettings, homeDir: string, appSupportDir: string): void {
+function applyPrimary(env: NodeJS.ProcessEnv, settings: AppLaunchSettings, homeDir: string, appSupportDir: string, platform: NodeJS.Platform): void {
   env.PICKY_AGENTD_MODE = "primary";
   env.PICKY_AGENTD_PORT = env.PICKY_AGENTD_PORT?.trim() || DEFAULT_HOST_PORT;
-  const defaultCwd = normalizedPath(settings.defaultCwd, homeDir) ?? (env.PICKY_DEFAULT_CWD?.trim() || path.join(appSupportDir, "Workspace"));
+  const defaultCwd = normalizedPath(settings.defaultCwd, homeDir, platform) ?? (env.PICKY_DEFAULT_CWD?.trim() || pathFor(platform).join(appSupportDir, "Workspace"));
   env.PICKY_DEFAULT_CWD = defaultCwd;
   // The app's decoder falls back to the decoded `defaultCwd` for a missing `mainAgentCwd`.
   const mainAgentFallback = settings.defaultCwd !== undefined ? defaultCwd : env.PICKY_MAIN_AGENT_CWD?.trim() || defaultCwd;
-  env.PICKY_MAIN_AGENT_CWD = normalizedPath(settings.mainAgentCwd, homeDir) ?? mainAgentFallback;
+  env.PICKY_MAIN_AGENT_CWD = normalizedPath(settings.mainAgentCwd, homeDir, platform) ?? mainAgentFallback;
   env.PICKY_MAIN_AGENT_THINKING_LEVEL = settings.mainAgentThinkingLevel ?? (env.PICKY_MAIN_AGENT_THINKING_LEVEL?.trim() || DEFAULT_MAIN_THINKING_LEVEL);
   setOrRemove(env, "PICKY_MAIN_AGENT_MODEL", settings.mainAgentModelPattern ?? env.PICKY_MAIN_AGENT_MODEL);
   setOrRemove(env, "PICKY_PICKLE_MODEL", settings.pickleAgentModelPattern ?? env.PICKY_PICKLE_MODEL);
@@ -141,45 +149,36 @@ function applyPersisted(env: NodeJS.ProcessEnv, settings: AppLaunchSettings): vo
 
 /** `PATH` with the app's fallback folders appended, each once, after what it already holds. */
 export function augmentedPath(env: NodeJS.ProcessEnv, homeDir: string, platform: NodeJS.Platform = process.platform): string {
-  const entries = (env.PATH ?? "").split(path.delimiter).filter((entry) => entry !== "");
+  const entries = splitPathList(pathOf(env, platform), platform);
   for (const fallback of launchPathFallbacks(homeDir, env, platform)) {
-    if (!entries.includes(fallback)) entries.push(fallback);
+    if (!pathListIncludes(entries, fallback, platform)) entries.push(fallback);
   }
-  return entries.join(path.delimiter);
+  return joinPathList(entries, platform);
 }
 
-function findPi(pathValue: string | undefined, homeDir: string, platform: NodeJS.Platform, isExecutable: (file: string) => boolean): string | undefined {
-  const directories = [...(pathValue ?? "").split(path.delimiter), path.join(homeDir, ".pi", "agent", "bin"), ...piSearchFallbacks(platform)];
+function findPi(pathValue: string | undefined, homeDir: string, platform: NodeJS.Platform, executableAt: (file: string) => string | undefined): string | undefined {
+  const { join } = pathFor(platform);
+  const directories = [...splitPathList(pathValue, platform), join(homeDir, ".pi", "agent", "bin"), ...piSearchFallbacks(platform)];
   const seen = new Set<string>();
   for (const directory of directories) {
-    const normalized = normalizedPath(directory, homeDir);
+    const normalized = normalizedPath(directory, homeDir, platform);
     if (normalized === undefined || seen.has(normalized)) continue;
     seen.add(normalized);
-    const candidate = path.join(normalized, "pi");
-    if (isExecutable(candidate)) return candidate;
+    const found = executableAt(join(normalized, "pi"));
+    if (found !== undefined) return found;
   }
   return undefined;
 }
 
-/** Trimmed, `~` expanded, and normalized; undefined for an empty value. */
-function normalizedPath(value: string | undefined, homeDir: string): string | undefined {
+/** Trimmed, `~` expanded, and normalized (on Windows also a Git Bash path made native); undefined for an empty value. */
+function normalizedPath(value: string | undefined, homeDir: string, platform: NodeJS.Platform): string | undefined {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
-  const expanded = trimmed === "~" ? homeDir : trimmed.startsWith("~/") ? path.join(homeDir, trimmed.slice(2)) : trimmed;
-  return path.normalize(expanded);
+  return pathFor(platform).normalize(expandHome(toNativePath(trimmed, platform), homeDir, platform));
 }
 
 function setOrRemove(env: NodeJS.ProcessEnv, key: string, value: string | undefined): void {
   const trimmed = value?.trim();
   if (trimmed) env[key] = trimmed;
   else delete env[key];
-}
-
-function isExecutableRegularFile(file: string): boolean {
-  try {
-    const info = statSync(file);
-    return info.isFile() && (info.mode & 0o111) !== 0;
-  } catch {
-    return false;
-  }
 }

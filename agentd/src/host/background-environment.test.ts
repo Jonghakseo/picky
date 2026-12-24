@@ -67,6 +67,41 @@ describe("a background Host's launch environment", () => {
   });
 });
 
+describe("a background Host's launch environment on Windows", () => {
+  const winHome = "C:\\Users\\someone";
+  function buildWindows(settings: Parameters<typeof build>[0], env: NodeJS.ProcessEnv, executables: string[] = []) {
+    return buildBackgroundLaunchEnvironment({
+      env, appSupportDir: "C:\\support", token: "t".repeat(43), settings, build: { buildId: "dev" }, homeDir: winHome, platform: "win32",
+      isExecutableFile: (file) => executables.includes(file),
+    });
+  }
+
+  it("keeps the user's PATH when the copied environment spells it Path", () => {
+    const env = buildWindows({}, { Path: "C:\\Git\\cmd;C:\\Windows", PNPM_HOME: "C:\\pnpm" });
+    expect(Object.keys(env).filter((key) => key.toUpperCase() === "PATH")).toEqual(["PATH"]);
+    expect(env.PATH).toBe("C:\\Users\\someone\\.pi\\agent\\bin;C:\\Git\\cmd;C:\\Windows;C:\\pnpm");
+  });
+
+  it("adds no folder PATH already names in another spelling", () => {
+    const env = buildWindows({}, { Path: "c:/users/someone/.pi/agent/bin/;C:\\PNPM\\", PNPM_HOME: "C:\\pnpm" });
+    expect(env.PATH).toBe("c:/users/someone/.pi/agent/bin/;C:\\PNPM\\");
+  });
+
+  it("finds pi.cmd on PATH and not the shell script npm puts beside it", () => {
+    const env = buildWindows({}, { Path: "C:\\npm" }, ["C:\\npm\\pi", "C:\\npm\\pi.cmd"]);
+    expect(env.PICKY_PI_BINARY_PATH).toBe("C:\\npm\\pi.cmd");
+  });
+
+  it("reads home and Git Bash paths from the settings", () => {
+    const env = buildWindows({ defaultCwd: "~\\Projects", mainAgentCwd: "/d/work", piBinaryPath: "~/tools/pi" }, { Path: "C:\\Windows" }, ["C:\\Users\\someone\\tools\\pi.exe"]);
+    expect(env).toMatchObject({
+      PICKY_DEFAULT_CWD: "C:\\Users\\someone\\Projects",
+      PICKY_MAIN_AGENT_CWD: "D:\\work",
+      PICKY_PI_BINARY_PATH: "C:\\Users\\someone\\tools\\pi.exe",
+    });
+  });
+});
+
 describe("reading the app's settings", () => {
   it("keeps each usable key and leaves out the rest", () => {
     const dir = mkdtempSync(join(tmpdir(), "picky-host-settings-"));

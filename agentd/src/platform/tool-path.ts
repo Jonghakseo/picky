@@ -1,3 +1,5 @@
+import { environmentValue } from "./env.js";
+
 /**
  * Directories appended to `PATH` when the Host starts `git` and `gh`, so a process launched from a
  * desktop shell with a minimal environment (Finder on macOS) still finds the user's tools.
@@ -23,7 +25,7 @@ export function homebrewToolDirectories(platform: NodeJS.Platform = process.plat
  * (`augmentedExecutablePATH` in `Picky/PickyAgentDaemonLauncher.swift`), in the same order.
  */
 export function launchPathFallbacks(home: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): readonly string[] {
-  const pnpmHome = env.PNPM_HOME?.trim() || undefined;
+  const pnpmHome = environmentValue(env, "PNPM_HOME", platform)?.trim() || undefined;
   if (platform === "darwin") {
     return [`${home}/Library/pnpm`, ...(pnpmHome ? [pnpmHome] : []), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
   }

@@ -58,13 +58,6 @@ export function isDaemonProcess(pid: number, entryPath: string): boolean {
   return processCommand(pid)?.includes(entryPath) ?? false;
 }
 
-/** Whether a live pid runs a Host entry, of any build: `host/index.js` (built) or `host/index.ts` (tsx). */
-export function isHostProcess(pid: number): boolean {
-  return HOST_ENTRY.test(processCommand(pid) ?? "");
-}
-
-const HOST_ENTRY = /[/\\]host[/\\]index\.(?:js|ts)(?:\s|$)/;
-
 /** How the launcher reaches a daemon's shutdown. The token is what a daemon's Windows endpoint asks for. */
 export interface DaemonControl extends ProcessControlSeams {
   token?: string;

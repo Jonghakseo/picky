@@ -181,4 +181,27 @@ describe("lingering daemons", () => {
     await Promise.all([waited, reused]);
     expect(terminated).toEqual([21, 22]);
   });
+
+  it("hands every waited daemon over before a stopping Host goes on, also where the process has to be asked", async () => {
+    const { findLingeringEntries, LingeringDaemons } = await import("./lingering-daemons.js");
+    const terminated: number[] = [];
+    const isOurDaemon = async (pid: number): Promise<boolean> => { await new Promise((done) => setTimeout(done, 20)); return pid !== 31; };
+    const lingering = new LingeringDaemons({
+      isPidAlive: () => true,
+      isOurDaemon,
+      // Never resolves: the supervisor is still stopping it.
+      terminate: (entry) => { terminated.push(entry.pid); return new Promise(() => {}); },
+      sleep: () => new Promise((done) => setTimeout(done, 1)),
+    }, 1);
+    const entry = (pid: number) => ({ role: "child" as const, pid, sessionId: `s${pid}`, cwd: "/", generation: 1 });
+    for (const pid of [30, 31, 32]) void lingering.settle(entry(pid), 60_000);
+    // Its wait is over: it is already being checked when the Host stops.
+    void lingering.settle(entry(33), 0);
+    lingering.stopNow();
+    await lingering.handedOver();
+    expect(terminated.sort()).toEqual([30, 32, 33]);
+
+    const drops = [30, 31].map((pid) => ({ action: "drop" as const, entry: entry(pid), reason: "other-build" as const }));
+    expect((await findLingeringEntries(drops, { isPidAlive: () => true, isOurDaemon })).map((found) => found.pid)).toEqual([30]);
+  });
 });

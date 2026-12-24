@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { logAgentd } from "../local-log.js";
+import type { MaybePromise } from "../platform/process-control.js";
 
 /**
  * The orphan rule of a daemon a background Host started (docs/host-background-mode.md, "Daemon lifetime"). Such a daemon does not end
@@ -24,12 +25,12 @@ export interface OrphanExitDeps {
   orphanMs: number;
   isPidAlive: (pid: number) => boolean;
   /** Whether the live pid still runs a Host, so a pid the system gave to another process does not keep the daemon up. */
-  isHostProcess: (pid: number) => boolean;
+  isHostProcess: (pid: number) => MaybePromise<boolean>;
   /**
    * A Host owns this daemon now: one holds its completion link, or a background Host of the daemon's own build holds the support folder
    * (`sameBuildHostHoldsFolder`), which will link as soon as it has adopted it.
    */
-  hostLinked: () => boolean;
+  hostLinked: () => MaybePromise<boolean>;
   /** The first reason the daemon is not idle, or undefined. */
   blocker: () => string | undefined;
   /** Called once, when the daemon should end. */
@@ -45,6 +46,8 @@ export class OrphanExitWatch {
   private aloneSince: number | undefined;
   private lastBlocker: string | undefined;
   private done = false;
+  private checking = false;
+  private stopped = false;
 
   constructor(private readonly deps: OrphanExitDeps) {}
 
@@ -58,13 +61,36 @@ export class OrphanExitWatch {
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
+    this.stopped = true;
   }
 
-  /** One round of the rule; the timer calls it, tests call it directly. */
+  /** One round of the rule; the timer calls it, tests call it directly. Where a process has to be asked (Windows) the round ends when it answered. */
   check(): void {
-    if (this.done) return;
+    if (this.done || this.checking) return;
+    const owned = this.hasHost();
+    if (typeof owned === "boolean") {
+      this.apply(owned);
+      return;
+    }
+    this.checking = true;
+    void owned
+      .then((answer) => { if (!this.stopped) this.apply(answer); })
+      .finally(() => { this.checking = false; });
+  }
+
+  private hasHost(): MaybePromise<boolean> {
+    const linked = this.deps.hostLinked();
+    if (typeof linked === "boolean") return linked || this.startingHostLives();
+    return linked.then((answer) => answer || this.startingHostLives());
+  }
+
+  private startingHostLives(): MaybePromise<boolean> {
+    return this.deps.isPidAlive(this.deps.hostPid) && this.deps.isHostProcess(this.deps.hostPid);
+  }
+
+  private apply(owned: boolean): void {
     const now = this.deps.now?.() ?? Date.now();
-    if (this.deps.hostLinked() || (this.deps.isPidAlive(this.deps.hostPid) && this.deps.isHostProcess(this.deps.hostPid))) {
+    if (owned) {
       if (this.aloneSince !== undefined) this.log("orphan clock stopped", {});
       this.aloneSince = undefined;
       this.lastBlocker = undefined;
@@ -97,11 +123,12 @@ export class OrphanExitWatch {
  * before it adopts anything, so a daemon it is about to adopt does not end in the moment before the Host links to it. A Host of another
  * build does not count: it leaves this daemon alone, and the orphan rule is what ends it.
  */
-export function sameBuildHostHoldsFolder(appSupportDir: string, buildId: string | undefined, effects: { isPidAlive: (pid: number) => boolean; isHostProcess: (pid: number) => boolean }): boolean {
+export function sameBuildHostHoldsFolder<Answer extends MaybePromise<boolean>>(appSupportDir: string, buildId: string | undefined, effects: { isPidAlive: (pid: number) => boolean; isHostProcess: (pid: number) => Answer }): Answer | false {
   if (!buildId) return false;
   try {
     const file = JSON.parse(readFileSync(path.join(appSupportDir, "agentd-connection.json"), "utf8")) as { pid?: unknown; hostLifetime?: unknown; hostBuildId?: unknown };
-    return typeof file.pid === "number" && file.hostLifetime === "background" && file.hostBuildId === buildId && effects.isPidAlive(file.pid) && effects.isHostProcess(file.pid);
+    if (typeof file.pid !== "number" || file.hostLifetime !== "background" || file.hostBuildId !== buildId || !effects.isPidAlive(file.pid)) return false;
+    return effects.isHostProcess(file.pid);
   } catch {
     return false;
   }

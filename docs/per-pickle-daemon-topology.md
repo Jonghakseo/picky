@@ -144,6 +144,16 @@ daemon's recorded build matches its own (not by the app pid), and a second Host 
 with 0 (not 73) before touching anything. Its daemons get `PICKY_AGENTD_HOST_PID` and end by themselves only after no Host has
 owned them for 10 minutes and they are idle.
 
+### Process control on Windows
+
+Windows has no signals another process can handle and no `ps`. There the Host and every daemon open a named pipe
+(`\\.\pipe\picky-agentd-<host|daemon>-<pid>`, `agentd/src/platform/process-control.ts`) before they load their modules. `identify`
+says which entry, build, and support folder the process runs, and `terminate`, which needs the daemon token, runs the shutdown
+SIGTERM runs elsewhere. The rules above are the same with these substitutions: "SIGTERM" is a `terminate` request, a command line check
+is an `identify` answer (a daemon is ours when it names this support folder), `host.pid` is created exclusively instead of linked, and
+daemons are spawned detached, because Windows would otherwise end them with their Host. A port Windows reserves for itself ends the
+Host with `EACCES` and exit 1 before it opens anything.
+
 ### Without the app (background mode)
 
 In background mode (`PICKY_HOST_LIFETIME=background`, `docs/host-background-mode.md`) the Host and its daemons keep running after the

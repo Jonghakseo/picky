@@ -1,3 +1,4 @@
+import type { MaybePromise } from "../platform/process-control.js";
 import type { AdoptionDecision } from "./adoption.js";
 import type { RegistryEntry } from "./registry.js";
 
@@ -29,7 +30,17 @@ export function lingeringEntries(
   });
 }
 
-/** Whether a command line runs a daemon entry of this support folder (see the comment above). */
+/** `lingeringEntries` where asking a process takes time (Windows); the processes are asked side by side. */
+export async function findLingeringEntries(
+  decisions: readonly AdoptionDecision[],
+  effects: Pick<LingeringEffects, "isPidAlive" | "isOurDaemon">,
+): Promise<RegistryEntry[]> {
+  const running = lingeringEntries(decisions, { isPidAlive: effects.isPidAlive, isOurDaemon: () => true });
+  const ours = await Promise.all(running.map((entry) => effects.isOurDaemon(entry.pid)));
+  return running.filter((_, index) => ours[index]);
+}
+
+/** Whether a command line runs a daemon entry of this support folder (see the comment above). POSIX only: `daemon-identity.ts`. */
 export function runsOurDaemonEntry(command: string, places: { daemonEntry: string; supportDir: string }): boolean {
   const entry = /(\S*(?:[/\\]dist[/\\]index\.js|[/\\]src[/\\]index\.ts))(?:\s|$)/;
   if (command.includes(places.daemonEntry)) return true;
@@ -41,7 +52,7 @@ export function runsOurDaemonEntry(command: string, places: { daemonEntry: strin
 export interface LingeringEffects {
   isPidAlive: (pid: number) => boolean;
   /** Checked again right before a signal: the pid may have ended and been reused while it was waited for. */
-  isOurDaemon: (pid: number) => boolean;
+  isOurDaemon: (pid: number) => MaybePromise<boolean>;
   /** SIGTERM, then SIGKILL after the supervisor's grace; registers the process with the supervisor before it returns its promise. */
   terminate: (entry: RegistryEntry) => Promise<void>;
   sleep: (ms: number) => Promise<void>;
@@ -51,6 +62,8 @@ export interface LingeringEffects {
 /** The lingering daemons a starting Host waits for. `stopNow` hands every one still waited for to the supervisor at once. */
 export class LingeringDaemons {
   private readonly waiting = new Set<RegistryEntry>();
+  /** Stops whose process is still being checked, so the supervisor does not know them yet (Windows). */
+  private readonly checking = new Set<Promise<void>>();
   private stopping = false;
 
   constructor(private readonly effects: LingeringEffects, private readonly pollMs = 100) {}
@@ -78,8 +91,9 @@ export class LingeringDaemons {
   }
 
   /**
-   * The Host is stopping: every daemon still waited for is stopped now, and is in the supervisor's list by the time this returns, so
-   * the supervisor's shutdown waits for it and a daemon of another build never outlives the Host that found it.
+   * The Host is stopping: every daemon still waited for is stopped now, and is in the supervisor's list by the time this returns (on
+   * Windows, once `handedOver` resolves), so the supervisor's shutdown waits for it and a daemon of another build never outlives the
+   * Host that found it.
    */
   stopNow(): void {
     this.stopping = true;
@@ -89,9 +103,31 @@ export class LingeringDaemons {
     }
   }
 
+  /** Resolves when the supervisor has every daemon a stop was asked for; at once where checking a process takes no time. */
+  async handedOver(): Promise<void> {
+    await Promise.all(this.checking);
+  }
+
   private async stop(entry: RegistryEntry): Promise<void> {
-    if (!this.effects.isPidAlive(entry.pid) || !this.effects.isOurDaemon(entry.pid)) return;
+    if (!this.effects.isPidAlive(entry.pid)) return;
+    const ours = this.effects.isOurDaemon(entry.pid);
+    if (typeof ours === "boolean") {
+      if (ours) await this.terminate(entry);
+      return;
+    }
+    let terminated: Promise<void> | undefined;
+    const checked = ours.then((answer) => { if (answer) terminated = this.terminate(entry); });
+    this.checking.add(checked);
+    try {
+      await checked;
+    } finally {
+      this.checking.delete(checked);
+    }
+    await terminated;
+  }
+
+  private terminate(entry: RegistryEntry): Promise<void> {
     this.effects.log?.("lingering daemon stopped", { role: entry.role, pid: entry.pid });
-    await this.effects.terminate(entry);
+    return this.effects.terminate(entry);
   }
 }

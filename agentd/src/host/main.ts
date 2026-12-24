@@ -39,10 +39,11 @@ import { SessionCommands } from "./session-commands.js";
 import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
-import { isDaemonProcess, isHostProcess, isPidAlive, NodeDaemonLauncher, processCommand } from "./process.js";
-import { DEFAULT_LINGERING_WAIT_MS, LingeringDaemons, lingeringEntries, runsOurDaemonEntry } from "./lingering-daemons.js";
+import { NodeDaemonLauncher } from "./process.js";
+import { daemonIdentity } from "./daemon-identity.js";
+import { DEFAULT_LINGERING_WAIT_MS, findLingeringEntries, LingeringDaemons } from "./lingering-daemons.js";
 import { writeLastExit } from "./last-exit.js";
-import { acquireHostLock, describeHostHolder, formatHostAlreadyRunningLine, HOST_ALREADY_RUNNING_EXIT_CODE, HOST_LIFETIME_ENV, isPortFree, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
+import { findHostHolder, formatHostAlreadyRunningLine, HOST_ALREADY_RUNNING_EXIT_CODE, HOST_LIFETIME_ENV, parseHostLifetime, probePort, readBuildInfo, readOrCreateHostToken, takeHostLock } from "./lifetime.js";
 import { buildBackgroundLaunchEnvironment, DEFAULT_HOST_PORT, readAppLaunchSettings } from "./background-environment.js";
 import { AGENTD_STDOUT_LOG, HostLogFiles, logsDir } from "./log-files.js";
 import { collectHostWork, isTurnStatus, MAIN_AGENT_WORK_TIMEOUT_MS } from "./host-status.js";
@@ -53,7 +54,7 @@ import { ChildLifecycle } from "./child-lifecycle.js";
 import { CompletionLinks } from "./completion-links.js";
 import { CompletionRouter, type PickleCompletionNotice } from "./completion-router.js";
 import { KeepAwake } from "./keep-awake.js";
-import { installTerminationHandler } from "../platform/process-control.js";
+import { installTerminationHandler, isHostProcess, isPidAlive } from "../platform/process-control.js";
 import { processTiming } from "../platform/process-timing.js";
 import { createSleepPreventer } from "../platform/sleep-prevention.js";
 import { COMPLETION_INBOX_KEY_PREFIX, completionInboxPost } from "./completion-inbox.js";
@@ -102,11 +103,12 @@ const hostRunId = randomUUID();
 let logFiles: HostLogFiles | undefined;
 // Before anything else, in both lifetimes: a second Host must not open the database, write the files, or touch a daemon. One Host per
 // support folder (its `host.pid`), and the port it would listen on, which a Host of an older build may hold without a pid file.
-const lock = acquireHostLock(appSupportDir, process.pid, { isPidAlive, isHostProcess });
-if (!lock.acquired) exitBesideRunningHost(lock.holderPid);
+const lock = await takeHostLock(appSupportDir, process.pid);
+if (!lock.acquired) await exitBesideRunningHost(lock.holderPid);
 else process.on("exit", lock.release);
 const probedPort = resolveHostPort(lifetime === "background" ? { ...env, PICKY_AGENTD_PORT: env.PICKY_AGENTD_PORT?.trim() || DEFAULT_HOST_PORT } : env);
-if (!(await isPortFree(probedPort))) exitBesideRunningHost(undefined, probedPort);
+const portProbe = await probePort(probedPort);
+if (!portProbe.free) await (portProbe.reason === "reserved" ? exitOnReservedPort(probedPort) : exitBesideRunningHost(undefined, probedPort));
 if (lifetime === "background") {
   logFiles = HostLogFiles.open(appSupportDir);
   logFiles.redirectProcessOutput();
@@ -128,6 +130,7 @@ const appRunId = lifetime === "background" ? undefined : env.PICKY_APP_RUN_ID?.t
 // A background Host's daemons write to its log files, which they keep after the Host is gone.
 const daemonOutput = logFiles ? { stdout: logFiles.stdout, stderr: logFiles.stderr } : undefined;
 const daemonEntry = join(dirname(fileURLToPath(import.meta.url)), "..", `index${extname(fileURLToPath(import.meta.url))}`);
+const { isDaemonProcess, isOurDaemon } = daemonIdentity({ daemonEntry, supportDir: appSupportDir });
 const registry = new RegistryStore(registryPath(appSupportDir));
 const recorded = registry.read();
 const recordedForThisApp = lifetime === "background" ? backgroundRespawnRecords(recorded, build.buildId) : respawnRecordsFor(recorded, appRunId);
@@ -496,7 +499,7 @@ installTerminationHandler(() => void shutdown());
 
 const boundPort = await server.start().catch((error: unknown) => {
   // The port is the last lock: a Host that took a stale `host.pid` at the same moment as another one still cannot bind beside it.
-  if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") exitBesideRunningHost(undefined, hostPort);
+  if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") return exitBesideRunningHost(undefined, hostPort);
   throw error;
 });
 hostUrl = `ws://127.0.0.1:${boundPort}`;
@@ -569,18 +572,12 @@ async function adoptRecordedDaemons(): Promise<void> {
   }
 }
 
-/** A pid runs a daemon entry of this support folder (lingering-daemons.ts), not another program that took a recorded pid. */
-function isOurDaemon(pid: number): boolean {
-  const command = processCommand(pid);
-  return command !== undefined && runsOurDaemonEntry(command, { daemonEntry, supportDir: appSupportDir });
-}
-
 async function adoptRecorded(): Promise<void> {
   if (!recorded) return;
   const decisions = await planAdoption(recorded, { parentPid, ...(lifetime === "background" ? { backgroundBuildId: build.buildId } : {}) }, {
     isPidAlive,
     probeInstance: (entry) => probeDaemonInstance({ port: entry.port, token }),
-    isDaemonProcess: (pid) => isDaemonProcess(pid, daemonEntry),
+    isDaemonProcess,
   });
   const terminations: Promise<void>[] = [];
   for (const decision of decisions) {
@@ -602,7 +599,7 @@ async function adoptRecorded(): Promise<void> {
   }
   // Daemons it did not adopt that still run end before anything new starts beside them (lingering-daemons.ts).
   const lingeringWaitMs = Number(env.PICKY_HOST_LINGERING_WAIT_MS) >= 0 && env.PICKY_HOST_LINGERING_WAIT_MS?.trim() ? Number(env.PICKY_HOST_LINGERING_WAIT_MS) : DEFAULT_LINGERING_WAIT_MS;
-  for (const entry of lingeringEntries(decisions, { isPidAlive, isOurDaemon })) {
+  for (const entry of await findLingeringEntries(decisions, { isPidAlive, isOurDaemon })) {
     logHost("lingering daemon found", { role: entry.role, pid: entry.pid });
     terminations.push(lingering.settle(entry, lingeringWaitMs));
   }
@@ -634,8 +631,8 @@ function repositoryWorkerTuning(environment: NodeJS.ProcessEnv): { idleMs?: numb
  * which the app reads instead of a crash. When only the port says so and no Host answers for it (another program, most likely), it
  * fails as it did before the lock existed: Node's `EADDRINUSE` line and exit 1, which the app reports as a port conflict.
  */
-function exitBesideRunningHost(holderPid: number | undefined, port?: number): never {
-  const holder = describeHostHolder(appSupportDir, holderPid, { isPidAlive, isHostProcess });
+async function exitBesideRunningHost(holderPid: number | undefined, port?: number): Promise<never> {
+  const holder = await findHostHolder(appSupportDir, holderPid, { isPidAlive, isHostProcess: (pid) => isHostProcess(pid) });
   if (lifetime === "app" && holder.pid === undefined) {
     try {
       writeSync(2, `Error: listen EADDRINUSE: address already in use 127.0.0.1:${port ?? hostPortForMessage()}\n`);
@@ -653,13 +650,29 @@ function exitBesideRunningHost(holderPid: number | undefined, port?: number): ne
     }
     process.exit(HOST_ALREADY_RUNNING_EXIT_CODE);
   }
+  logBeforeStart("host already running", { holderPid: holder.pid, holderLifetime: holder.lifetime, holderBuildId: holder.buildId, pid: process.pid });
+  process.exit(0);
+}
+
+/** Windows keeps this port for itself: no other Host has it and no retry gets it. Fails as the listen would, before anything is opened. */
+function exitOnReservedPort(port: number): never {
+  if (lifetime === "background") logBeforeStart("host port reserved by the system", { port, pid: process.pid });
+  try {
+    writeSync(2, `Error: listen EACCES: permission denied 127.0.0.1:${port} (the system reserves this port)\n`);
+  } catch {
+    // Nobody reads stderr.
+  }
+  process.exit(1);
+}
+
+/** One line in the background Host's log file, for a Host that ends before it opened its log. */
+function logBeforeStart(event: string, fields: Parameters<typeof formatHostLogLine>[1]): void {
   try {
     mkdirSync(logsDir(appSupportDir), { recursive: true });
-    appendFileSync(join(logsDir(appSupportDir), AGENTD_STDOUT_LOG), `${formatHostLogLine("host already running", { holderPid: holder.pid, holderLifetime: holder.lifetime, holderBuildId: holder.buildId, pid: process.pid }, new Date())}\n`);
+    appendFileSync(join(logsDir(appSupportDir), AGENTD_STDOUT_LOG), `${formatHostLogLine(event, fields, new Date())}\n`);
   } catch {
     // Nothing to report to.
   }
-  process.exit(0);
 }
 
 function hostPortForMessage(): number {
@@ -725,6 +738,7 @@ async function shutdown(exitCode = 0): Promise<void> {
   forceExit = armForceExit();
   // A lingering daemon still waited for is in the supervisor's list before its shutdown starts (lingering-daemons.ts).
   lingering.stopNow();
+  await lingering.handedOver();
   await supervisor.shutdown();
   pickyDatabase?.close();
   await repositoryStopped;

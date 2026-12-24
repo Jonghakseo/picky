@@ -1,8 +1,10 @@
-import { mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { acquireHostLock, describeHostHolder, formatHostAlreadyRunningLine, parseHostAlreadyRunningLine, hostPidPath, hostTokenPath, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
+import { acquireHostLock, acquireHostLockExclusively, describeHostHolder, findHostHolder, probePort, formatHostAlreadyRunningLine, parseHostAlreadyRunningLine, hostPidPath, hostTokenPath, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
 
 const supportDir = () => mkdtempSync(join(tmpdir(), "picky-host-lifetime-"));
 
@@ -55,6 +57,62 @@ describe("one Host per support folder", () => {
   });
 });
 
+describe("one Host per support folder on Windows", () => {
+  const effects = (alive: number[], hosts: number[]) => ({ isPidAlive: (pid: number) => alive.includes(pid), isHostProcess: async (pid: number) => hosts.includes(pid) });
+
+  it("lets the second Host see the first one, and gives the folder to the next Host after a release", async () => {
+    const dir = supportDir();
+    const first = await acquireHostLockExclusively(dir, 100, effects([100], [100]));
+    expect(first.acquired).toBe(true);
+    expect(readFileSync(hostPidPath(dir), "utf8").trim()).toBe("100");
+    expect(await acquireHostLockExclusively(dir, 200, effects([100, 200], [100, 200]))).toEqual({ acquired: false, holderPid: 100 });
+    if (first.acquired) first.release();
+    expect(existsSync(hostPidPath(dir))).toBe(false);
+    expect((await acquireHostLockExclusively(dir, 200, effects([100, 200], [100, 200]))).acquired).toBe(true);
+  });
+
+  it("takes over a file whose pid is gone, is no Host now, or was never written", async () => {
+    for (const [content, alive] of [["100\n", []], ["100\n", [100]], ["", []]] as Array<[string, number[]]>) {
+      const dir = supportDir();
+      mkdirSync(join(dir, "Host"), { recursive: true });
+      writeFileSync(hostPidPath(dir), content);
+      expect((await acquireHostLockExclusively(dir, 200, effects(alive, []))).acquired).toBe(true);
+      expect(readFileSync(hostPidPath(dir), "utf8").trim()).toBe("200");
+    }
+  });
+
+  it("waits for the pid of a Host that is just writing the file", async () => {
+    const dir = supportDir();
+    mkdirSync(join(dir, "Host"), { recursive: true });
+    writeFileSync(hostPidPath(dir), "");
+    setTimeout(() => writeFileSync(hostPidPath(dir), "100\n"), 60);
+    expect(await acquireHostLockExclusively(dir, 200, effects([100], [100]))).toEqual({ acquired: false, holderPid: 100 });
+  });
+});
+
+describe("the port probe", () => {
+  /** A server whose bind fails with `code`. */
+  const refusing = (code: string) => () => {
+    const server = new EventEmitter() as EventEmitter & { listen: () => void };
+    server.listen = () => void queueMicrotask(() => server.emit("error", Object.assign(new Error(code), { code })));
+    return server as unknown as Server;
+  };
+
+  it("finds a port another program listens on in use, and free once it is closed", async () => {
+    const holder = createServer();
+    const port = await new Promise<number>((resolve) => holder.listen(0, "127.0.0.1", () => resolve((holder.address() as { port: number }).port)));
+    expect(await probePort(port)).toEqual({ free: false, reason: "in-use" });
+    await new Promise<void>((resolve) => holder.close(() => resolve()));
+    expect(await probePort(port)).toEqual({ free: true });
+  });
+
+  it("reports a port Windows reserves, and leaves a refused bind to the listen elsewhere", async () => {
+    expect(await probePort(17631, "win32", refusing("EACCES"))).toEqual({ free: false, reason: "reserved" });
+    expect(await probePort(17631, "win32", refusing("EADDRINUSE"))).toEqual({ free: false, reason: "in-use" });
+    expect(await probePort(80, "darwin", refusing("EACCES"))).toEqual({ free: true });
+  });
+});
+
 describe("the build id", () => {
   it("is the one in build-info.json, and dev without a usable file", () => {
     const dir = supportDir();
@@ -85,6 +143,15 @@ describe("the marker of a Host that found another one", () => {
     expect(describeHostHolder(dir, 200, effects)).toEqual({ pid: 200 });
     connection(dir, { pid: 300, hostLifetime: "background", hostBuildId: "old" });
     expect(describeHostHolder(dir, undefined, effects)).toEqual({});
+  });
+
+  it("names the same holder when the recorded process has to be asked", async () => {
+    const dir = supportDir();
+    connection(dir, { pid: 100, hostLifetime: "background", hostBuildId: "b1" });
+    const asked = (host: boolean) => ({ isPidAlive: (pid: number) => pid === 100, isHostProcess: async () => host });
+    expect(await findHostHolder(dir, undefined, asked(true))).toEqual({ pid: 100, lifetime: "background", buildId: "b1" });
+    expect(await findHostHolder(dir, undefined, asked(false))).toEqual({});
+    expect(await findHostHolder(dir, 100, asked(false))).toEqual({ pid: 100, lifetime: "background", buildId: "b1" });
   });
 
   it("is one line with a fixed first word", () => {

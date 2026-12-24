@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { createServer, type Server } from "node:net";
 import path from "node:path";
 import { z } from "zod";
+import { isHostProcess, isPidAlive, type MaybePromise } from "../platform/process-control.js";
 import { REGISTRY_DIRECTORY } from "./registry.js";
 
 /**
@@ -133,7 +134,7 @@ export function acquireHostLock(appSupportDir: string, pid: number, effects: Hos
       rmSync(temporary, { force: true });
     }
     const recorded = readTrimmed(file);
-    const holderPid = recorded !== undefined && /^[0-9]+$/.test(recorded) ? Number(recorded) : undefined;
+    const holderPid = parseHolderPid(recorded);
     if (holderPid !== undefined && holderPid !== pid && effects.isPidAlive(holderPid) && effects.isHostProcess(holderPid)) {
       return { acquired: false, holderPid };
     }
@@ -143,18 +144,84 @@ export function acquireHostLock(appSupportDir: string, pid: number, effects: Hos
   throw new Error("The Host pid file could not be taken.");
 }
 
+/** `HostLockEffects` where telling a Host from another program means asking it. */
+export interface HostEndpointEffects {
+  isPidAlive: (pid: number) => boolean;
+  isHostProcess: (pid: number) => MaybePromise<boolean>;
+}
+
+const PID_FILE_ATTEMPTS = 20;
+const PID_FILE_RETRY_MS = 50;
+/** Rounds a pid file with no pid in it is taken for one that is just being written; after them, for one a crash left. */
+const EMPTY_PID_FILE_ROUNDS = 5;
+/** What Windows answers for a file another process has open or is deleting. */
+const BUSY_FILE_ERRORS: ReadonlySet<string | undefined> = new Set(["EPERM", "EACCES", "EBUSY"]);
+
+/**
+ * `acquireHostLock` for Windows (audit HP-05, HP-10): hard links do not exist on every file system there, so the file is created
+ * exclusively under its own name, and may be read while it is still empty. The holder is asked through its control endpoint, which a
+ * Host opens before it comes here.
+ */
+export async function acquireHostLockExclusively(appSupportDir: string, pid: number, effects: HostEndpointEffects): Promise<HostLock> {
+  const file = hostPidPath(appSupportDir);
+  prepareHostDirectory(appSupportDir);
+  let emptyRounds = 0;
+  for (let attempt = 1; attempt <= PID_FILE_ATTEMPTS; attempt += 1) {
+    if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, PID_FILE_RETRY_MS));
+    try {
+      writeFileSync(file, `${pid}\n`, { flag: "wx", mode: 0o600 });
+      return { acquired: true, release: () => releaseHostLock(file, pid) };
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EEXIST" && (!BUSY_FILE_ERRORS.has(code) || attempt === PID_FILE_ATTEMPTS)) throw error;
+      if (code !== "EEXIST") continue;
+    }
+    const recorded = readTrimmed(file);
+    const holderPid = parseHolderPid(recorded);
+    if (holderPid === undefined && (emptyRounds += 1) < EMPTY_PID_FILE_ROUNDS) continue;
+    if (holderPid !== undefined && holderPid !== pid && effects.isPidAlive(holderPid) && (await effects.isHostProcess(holderPid))) {
+      return { acquired: false, holderPid };
+    }
+    // Stale, removed under the same condition as above.
+    try {
+      if (readTrimmed(file) === recorded) rmSync(file, { force: true });
+    } catch (error) {
+      if (!BUSY_FILE_ERRORS.has((error as NodeJS.ErrnoException).code)) throw error;
+    }
+  }
+  throw new Error("The Host pid file could not be taken.");
+}
+
+/** Takes the support folder for this Host the way the platform allows. */
+export function takeHostLock(appSupportDir: string, pid: number, platform: NodeJS.Platform = process.platform): MaybePromise<HostLock> {
+  if (platform === "win32") return acquireHostLockExclusively(appSupportDir, pid, { isPidAlive, isHostProcess: (holder) => isHostProcess(holder, { platform }) });
+  return acquireHostLock(appSupportDir, pid, { isPidAlive, isHostProcess: (holder) => isHostProcess(holder, { platform }) === true });
+}
+
+/** `reserved`: nothing listens, but Windows keeps the port for itself (Hyper-V, WSL, and Docker reserve ranges), so no Host can. */
+export type PortProbe = { free: true } | { free: false; reason: "in-use" | "reserved" };
+
 /**
  * Whether nothing listens on 127.0.0.1:`port` now, checked by binding it for a moment. Every Host asks before it opens the
  * database: the port may be held by a Host that takes no pid file (one the app started, or another build's), and a Host that will
- * fail to bind must not change that Host's state first. Port 0 is always free.
+ * fail to bind must not change that Host's state first. Port 0 is always free. On Windows a bind that is refused
+ * (`EACCES`) names a reserved port (audit HP-11); elsewhere it is left to the real listen, as every other error is.
  */
-export function isPortFree(port: number): Promise<boolean> {
-  if (port === 0) return Promise.resolve(true);
+export function probePort(port: number, platform: NodeJS.Platform = process.platform, openServer: () => Server = () => createServer()): Promise<PortProbe> {
+  if (port === 0) return Promise.resolve({ free: true });
   return new Promise((resolve) => {
-    const probe = createServer();
-    probe.once("error", (error: NodeJS.ErrnoException) => resolve(error.code !== "EADDRINUSE"));
-    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+    const probe = openServer();
+    probe.once("error", (error: NodeJS.ErrnoException) => {
+      if (error.code === "EADDRINUSE") resolve({ free: false, reason: "in-use" });
+      else if (error.code === "EACCES" && platform === "win32") resolve({ free: false, reason: "reserved" });
+      else resolve({ free: true });
+    });
+    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve({ free: true })));
   });
+}
+
+function parseHolderPid(recorded: string | undefined): number | undefined {
+  return recorded !== undefined && /^[0-9]+$/.test(recorded) ? Number(recorded) : undefined;
 }
 
 function releaseHostLock(file: string, pid: number): void {
@@ -232,6 +299,13 @@ export function describeHostHolder(appSupportDir: string, holderPid: number | un
   if (!fileIsHolders) return holderPid !== undefined ? { pid: holderPid } : {};
   const { lifetime, buildId } = recorded;
   return { pid: recorded.pid, ...(lifetime ? { lifetime } : {}), ...(lifetime === "background" && buildId ? { buildId } : {}) };
+}
+
+/** `describeHostHolder` where the process the file names may have to be asked. */
+export async function findHostHolder(appSupportDir: string, holderPid: number | undefined, effects: HostEndpointEffects): Promise<HostHolder> {
+  const recordedPid = holderPid === undefined ? readConnectionHolder(appSupportDir)?.pid : undefined;
+  const isHost = recordedPid !== undefined && effects.isPidAlive(recordedPid) && (await effects.isHostProcess(recordedPid));
+  return describeHostHolder(appSupportDir, holderPid, { isPidAlive: effects.isPidAlive, isHostProcess: (pid) => isHost && pid === recordedPid });
 }
 
 function readConnectionHolder(appSupportDir: string): (HostHolder & { pid: number }) | undefined {

@@ -8,7 +8,6 @@ import { parseReadyFd, READY_FD_ENV, reportReadyOnFd } from "./ready-fd.js";
 import { parseParentPid, startParentExitWatcher } from "./parent-watchdog.js";
 import { OrphanExitWatch, ORPHAN_EXIT_ENV, parseOrphanExitMs, sameBuildHostHoldsFolder } from "./application/orphan-exit.js";
 import { HOST_BUILD_ID_ENV, HOST_PID_ENV } from "./host/lifetime.js";
-import { isHostProcess, isPidAlive } from "./host/process.js";
 import { CRON_SESSION_RESERVATION_ENV } from "./domain/cron-session-delegate.js";
 import { PARENT_EXIT_FORCE_SHUTDOWN_MS, SHUTDOWN_CREDENTIAL_SETTLE_MS, SHUTDOWN_WRITE_BARRIER_MS } from "./domain/shutdown-policy.js";
 import { settleCredentialWritesBeforeExit } from "./application/credential-write-settle.js";
@@ -16,7 +15,7 @@ import { exposeInternalPickyCli, installInternalPickyCli } from "./application/i
 import { exposePickyGh } from "./host/github/gh-environment.js";
 import { exposeGitShim } from "./platform/git-shim.js";
 import { createClipboardWriter } from "./platform/clipboard.js";
-import { installTerminationHandler } from "./platform/process-control.js";
+import { installTerminationHandler, isHostProcess, isPidAlive } from "./platform/process-control.js";
 import { filterTerminalOutput, TerminalClipboardFilter } from "./application/terminal-clipboard.js";
 import { usePickySubagentRoles } from "./features/subagents/paths.js";
 import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli, useBundledPiForSubagents } from "./runtime/bundled-pi-cli.js";
@@ -98,8 +97,8 @@ const orphanWatch = hostPid === undefined ? undefined : new OrphanExitWatch({
   hostPid,
   orphanMs: parseOrphanExitMs(process.env[ORPHAN_EXIT_ENV]),
   isPidAlive,
-  isHostProcess,
-  hostLinked: () => services.server.hostLinked() || sameBuildHostHoldsFolder(config.appSupportDir, process.env[HOST_BUILD_ID_ENV], { isPidAlive, isHostProcess }),
+  isHostProcess: (pid) => isHostProcess(pid),
+  hostLinked: () => services.server.hostLinked() || sameBuildHostHoldsFolder(config.appSupportDir, process.env[HOST_BUILD_ID_ENV], { isPidAlive, isHostProcess: (pid) => isHostProcess(pid) }),
   blocker: services.orphanBlocker,
   onOrphaned: () => void shutdown(0, { forceExitAfterMs: PARENT_EXIT_FORCE_SHUTDOWN_MS }),
 });

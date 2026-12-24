@@ -77,6 +77,34 @@ describe("the orphan rule", () => {
     expect(orphaned()).toBe(1);
   });
 
+  it("keeps the same clock where the Host has to be asked, and asks once at a time", async () => {
+    const state = { now: 0, hostAnswers: true };
+    const answers: Array<() => void> = [];
+    let orphaned = 0;
+    const asked = new OrphanExitWatch({
+      hostPid: 1, orphanMs: 1_000, isPidAlive: () => true, hostLinked: () => false, blocker: () => undefined,
+      isHostProcess: () => new Promise((resolve) => { const answer = state.hostAnswers; answers.push(() => resolve(answer)); }),
+      onOrphaned: () => { orphaned += 1; }, now: () => state.now, log: () => {},
+    });
+    const round = async (at: number): Promise<void> => {
+      state.now = at;
+      asked.check();
+      asked.check();
+      expect(answers).toHaveLength(1);
+      answers.pop()?.();
+      await new Promise((done) => setImmediate(done));
+    };
+    await round(0);
+    await round(5_000);
+    expect(orphaned).toBe(0);
+    state.hostAnswers = false;
+    await round(6_000);
+    await round(6_999);
+    expect(orphaned).toBe(0);
+    await round(7_000);
+    expect(orphaned).toBe(1);
+  });
+
   it("reads its test override, and ten minutes otherwise", () => {
     expect(parseOrphanExitMs("2000")).toBe(2000);
     expect(parseOrphanExitMs(undefined)).toBe(600_000);

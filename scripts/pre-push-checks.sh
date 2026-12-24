@@ -352,6 +352,8 @@ run_step "app settings catalog matches the Mac app" node scripts/extract-app-set
 # SF Symbols cannot ship on Windows. A symbol new in Swift needs an entry in web/ui/icon/map.json; about a second, no Xcode.
 run_step "Windows icon map covers every symbol in Picky/" node web/ui/tools/icon/check-map.mjs
 run_step "localization catalog completeness" scripts/check-localizations.sh
+# The desktop pages read the Mac catalog; a string new there that names the Mac needs a Windows text or a reason it is right as it is.
+run_step "Windows wording for every desktop string that names the Mac" node scripts/check-windows-wording.mjs
 run_step "release helper tests" python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 
 require_command pnpm "Install pnpm 10.34.5 or run Corepack setup."

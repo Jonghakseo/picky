@@ -366,6 +366,9 @@ fi
 
 # After swiftc is known to exist. The web resolves a user theme on its own; this keeps its fixture what Swift says.
 run_step "user theme fixture matches the Swift theme code" scripts/ui-theme-fixture/run.sh --check
+# The Windows client runs a TypeScript port of the interaction machines; its expected answers are recorded from the Swift ones. About
+# two minutes when an input changed, under a second otherwise. The message names the command that records them again.
+run_step "voice scenarios match the Swift interaction machines" scripts/interaction-fixture/run.sh --check
 run_step "agentd: typecheck" pnpm --dir agentd run typecheck
 run_step "agentd: typecheck (phone web app, client-core, desktop pages)" pnpm --dir agentd run typecheck:web
 run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint

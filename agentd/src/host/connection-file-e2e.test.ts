@@ -4,12 +4,13 @@
  * the Edge Read Aloud route at the primary's HTTP base.
  */
 import { execFile, spawn } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { expectPrivateToUser } from "../__tests__/private-path.js";
 import { isPidAlive } from "./process.js";
 import { terminate } from "./__tests__/processes.js";
 import { startRealHost, type Peer, type RealHost } from "./__tests__/real-host.js";
@@ -68,7 +69,7 @@ describe("the file the Host writes", () => {
     expect(info).toMatchObject({ protocolVersion: "2026-08-25", url: `ws://127.0.0.1:${host.port}`, token: host.token, port: host.port, pid: host.pid, appSupportDir: host.supportDir });
     expect(info.token).not.toBe("stale");
     expect(info).not.toHaveProperty("hostUrl");
-    expect(statSync(connectionFile(host)).mode & 0o777).toBe(0o600);
+    expectPrivateToUser(connectionFile(host));
     // The primary this Host started leaves the file alone: it never writes it, so there is no moment when the file names the primary.
     expect(host.output()).not.toContain("connection info written");
     await expect(readFile(connectionFile(host), "utf8")).resolves.not.toContain("/stale");
@@ -123,7 +124,7 @@ describe("the file the Host writes", () => {
       expect(info).toMatchObject({ url: `ws://127.0.0.1:${port}`, token: "standalone-token", port, pid: child.pid });
       expect(info).not.toHaveProperty("primaryHttpUrl");
       expect(info).not.toHaveProperty("hostUrl");
-      expect(statSync(file).mode & 0o777).toBe(0o600);
+      expectPrivateToUser(file);
 
       const exited = new Promise<void>((done) => child.once("exit", () => done()));
       await terminate("daemon", child, "standalone-token");

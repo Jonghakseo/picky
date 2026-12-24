@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { expectPrivateToUser } from "../__tests__/private-path.js";
 import { acquireHostLock, acquireHostLockExclusively, describeHostHolder, findHostHolder, probePort, formatHostAlreadyRunningLine, parseHostAlreadyRunningLine, hostPidPath, hostTokenPath, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
 
 const supportDir = () => mkdtempSync(join(tmpdir(), "picky-host-lifetime-"));
@@ -23,7 +24,7 @@ describe("the background Host's token", () => {
     const dir = supportDir();
     const first = readOrCreateHostToken(dir);
     expect(first).toMatch(/^[A-Za-z0-9_-]{32,}$/);
-    expect(statSync(hostTokenPath(dir)).mode & 0o777).toBe(0o600);
+    expectPrivateToUser(hostTokenPath(dir));
     expect(readOrCreateHostToken(dir)).toBe(first);
   });
 

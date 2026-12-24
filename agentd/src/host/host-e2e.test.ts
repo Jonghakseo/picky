@@ -9,13 +9,14 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { expectPrivateToUser } from "../__tests__/private-path.js";
 import { killIfDaemon, terminate } from "./__tests__/processes.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { isPidAlive } from "./process.js";
@@ -72,7 +73,7 @@ describe("Host with real daemons", () => {
     expect(first.lines).not.toContain(`picky-agentd listening on 127.0.0.1:${childPort}`);
 
     const file = registryPath(supportDir);
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expectPrivateToUser(file);
     const recorded = JSON.parse(readFileSync(file, "utf8")) as { primary: { pid: number; port: number }; children: Array<{ pid: number; port: number; generation: number }> };
     expect(recorded.primary.port).toBe(primaryPort);
     expect(recorded.children).toMatchObject([{ pid: childPid, port: childPort, generation: 1 }]);

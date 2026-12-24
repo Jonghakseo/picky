@@ -1,8 +1,9 @@
-import { mkdtemp, rm, stat, readdir } from "node:fs/promises";
+import { mkdtemp, rm, readdir } from "node:fs/promises";
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { expectPrivateToUser } from "../__tests__/private-path.js";
 import { RegistryStore, backgroundRespawnRecords, isAdoptable, registryEntries, registryPath, respawnRecordsFor, type RegistryState } from "./registry.js";
 
 let root: string;
@@ -25,8 +26,8 @@ describe("daemon registry", () => {
     const store = new RegistryStore(file);
     store.write(state);
     expect(store.read()).toEqual(state);
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
-    expect((await stat(path.dirname(file))).mode & 0o777).toBe(0o700);
+    expectPrivateToUser(file);
+    expectPrivateToUser(path.dirname(file));
   });
 
   it("replaces the file atomically and leaves no temporary file behind", async () => {

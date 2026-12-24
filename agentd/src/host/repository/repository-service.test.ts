@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProcessRunner, type ProcessRequest, type ProcessResult } from "./process-runner.js";
 import { serializeRepositoryDocument } from "./repository-document.js";
 import { queryRepository, runRepositoryRemote } from "./repository-service.js";
@@ -14,6 +14,9 @@ clearGitLocalEnvironment();
 // The scenario files (repository-scenarios.test.ts) pin what the service answers. These tests cover
 // the service's own decisions: stable fingerprints, what an unusual end of a git process does to an
 // answer, and push and pull.
+
+// Most tests build a repository from many git processes, which are slow to start on Windows.
+vi.setConfig({ testTimeout: 30_000 });
 
 const cleanups: Array<() => void | Promise<void>> = [];
 

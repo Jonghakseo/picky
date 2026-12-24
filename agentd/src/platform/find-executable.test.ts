@@ -32,6 +32,16 @@ describe("findExecutable on Windows", () => {
     expect(find("git", ["C:\\work\\git.exe"])).toBeUndefined();
   });
 
+  it("does not look in a relative folder on PATH either", () => {
+    expect(find("git", ["git.exe", "bin\\git.exe", "C:\\b\\git.exe"], { Path: ".;bin;C:\\b" })).toBe("C:\\b\\git.exe");
+  });
+
+  it("passes over the script types PATHEXT lists, which Node cannot start", () => {
+    const env = { Path: "C:\\a;C:\\b", PATHEXT: ".COM;.EXE;.BAT;.CMD;.VBS;.JS;.MSC" };
+    expect(find("tool", ["C:\\a\\tool.js", "C:\\b\\tool.cmd"], env)).toBe("C:\\b\\tool.cmd");
+    expect(find("C:\\a\\tool.js", ["C:\\a\\tool.js"], env)).toBeUndefined();
+  });
+
   it("works without PATHEXT and finds nothing without PATH", () => {
     expect(find("gh", ["C:\\a\\gh.exe"], { Path: "C:\\a" })).toBe("C:\\a\\gh.exe");
     expect(find("gh", ["C:\\a\\gh.exe"], {})).toBeUndefined();

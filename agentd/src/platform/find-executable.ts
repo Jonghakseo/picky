@@ -1,8 +1,9 @@
 /**
  * Finds programs the way the platform's shell does. On Windows a program's name has an extension from `PATHEXT` (`gh` is `gh.exe`, `npm`
- * is `npm.cmd`) and a file has no execute bit; on POSIX the name is the file and a mode bit marks it.
+ * is `npm.cmd`) and a file has no execute bit. Of that list only programs and batch files count: a `.js` or `.vbs` in it belongs to the
+ * Windows Script Host, which is not what a caller means by `tool`, and Node cannot start it. On POSIX the name is the file and a mode bit marks it.
  *
- * Unlike Windows itself this never looks in the current folder for a bare name, so a project cannot supply the `git` Picky runs. A
+ * Unlike Windows itself this never looks in the current folder for a bare name, nor in a relative folder on `PATH`, so a project cannot supply the `git` Picky runs. A
  * `.cmd` or `.bat` that is found here can only be started through `platform/spawn.ts`.
  */
 import { statSync } from "node:fs";
@@ -10,6 +11,7 @@ import { environmentValue, pathOf, splitPathList } from "./env.js";
 import { pathFor } from "./paths.js";
 
 const DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD";
+const STARTABLE_EXTENSIONS: ReadonlySet<string> = new Set([".com", ".exe", ".bat", ".cmd"]);
 
 export interface ExecutableRules {
   platform?: NodeJS.Platform;
@@ -28,7 +30,7 @@ export interface FindExecutableOptions extends ExecutableRules {
 
 function executableExtensions(rules: ExecutableRules): string[] {
   const value = environmentValue(rules.env ?? process.env, "PATHEXT", rules.platform)?.trim() || DEFAULT_PATHEXT;
-  return value.split(";").map((extension) => extension.trim().toLowerCase()).filter((extension) => extension.startsWith("."));
+  return value.split(";").map((extension) => extension.trim().toLowerCase()).filter((extension) => STARTABLE_EXTENSIONS.has(extension));
 }
 
 /**
@@ -44,7 +46,7 @@ export function executableNames(name: string, rules: ExecutableRules = {}): stri
   return extensions.includes(pathFor(platform).extname(name).toLowerCase()) ? [name, ...withExtension] : withExtension;
 }
 
-/** A regular file (links followed) with an execute bit; on Windows, one whose extension is in `PATHEXT`. */
+/** A regular file (links followed) with an execute bit; on Windows, a program or batch file whose extension is in `PATHEXT`. */
 export function isExecutableFile(file: string, rules: ExecutableRules = {}): boolean {
   const platform = rules.platform ?? process.platform;
   try {
@@ -69,6 +71,7 @@ export function findExecutable(name: string, options: FindExecutableOptions = {}
     return names.map((candidate) => flavor.resolve(options.cwd ?? process.cwd(), candidate)).find(isExecutable);
   }
   for (const directory of splitPathList(options.pathValue ?? pathOf(env, platform), platform)) {
+    if (platform === "win32" && !flavor.isAbsolute(directory)) continue;
     const found = names.map((candidate) => flavor.join(directory, candidate)).find(isExecutable);
     if (found !== undefined) return found;
   }

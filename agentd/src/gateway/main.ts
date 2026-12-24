@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 import { parseGatewayConfig } from "./config.js";
 import { GATEWAY_PORT_IN_USE_EXIT_CODE, GatewayPortInUseError, GatewayServer } from "./server.js";
 import { startParentExitWatcher } from "../parent-watchdog.js";
-import { onStopRequest } from "../platform/child-stop.js";
 import { logGateway } from "./log.js";
 import { applyGatewayNetworkDefaults } from "./network-defaults.js";
 
@@ -51,8 +50,6 @@ const parentWatcher = startParentExitWatcher({
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => void shutdown());
 }
-// Windows has no SIGTERM; the Host closes the gateway's stdin instead.
-onStopRequest(() => void shutdown());
 
 async function shutdown(): Promise<void> {
   if (shuttingDown) return;

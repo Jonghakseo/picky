@@ -248,7 +248,6 @@ export class HostRemoteAccess {
         env: { ...launch.env, PICKY_GATEWAY_PORT: String(run.port), PICKY_GATEWAY_HUB_TOKEN: this.hubToken, PICKY_GATEWAY_WEB: run.web ? "1" : "0" },
         ...(launch.cwd ? { cwd: launch.cwd } : {}),
         logs: this.gatewayLogs,
-        listensForStop: true,
         onLine: (stream, line) => this.gatewayLine(run, stream, line),
       });
     } catch (error) {

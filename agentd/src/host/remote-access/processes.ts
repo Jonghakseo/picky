@@ -5,7 +5,7 @@
 import { closeSync, mkdirSync, openSync, rmSync, statSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { renameWithRetrySync } from "../../platform/atomic-file.js";
-import { forceChildStop, requestChildStop, stoppableSpawnOptions } from "../../platform/child-stop.js";
+import { signalChild } from "../../platform/process-tree.js";
 import { spawn } from "../../platform/spawn.js";
 
 export interface RemoteProcessSpec {
@@ -13,8 +13,6 @@ export interface RemoteProcessSpec {
   args: string[];
   env: NodeJS.ProcessEnv;
   cwd?: string;
-  /** The process follows `onStopRequest` (`platform/child-stop.ts`), so it can stop cleanly where there is no SIGTERM. */
-  listensForStop?: boolean;
   /** Every line of the process's stdout and stderr, without the newline. */
   onLine: (stream: "stdout" | "stderr", line: string) => void;
   /** Raw output is appended here, rotated by size. */
@@ -25,7 +23,7 @@ export interface RemoteProcess {
   readonly pid: number | undefined;
   /** Resolves once the process has exited; `code` is null when a signal ended it. */
   readonly exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
-  /** SIGTERM (`requestChildStop`), then SIGKILL after the grace period; resolves when it is gone. */
+  /** SIGTERM, then SIGKILL after the grace period; resolves when it is gone. On Windows the first already ends it, with what it started. */
   terminate: () => Promise<void>;
 }
 
@@ -35,8 +33,7 @@ export type RemoteProcessSpawner = (spec: RemoteProcessSpec) => RemoteProcess;
 export const REMOTE_PROCESS_GRACE_MS = 2_000;
 
 export const spawnRemoteProcess: RemoteProcessSpawner = (spec) => {
-  const { stdin, env } = stoppableSpawnOptions(spec.env, spec.listensForStop ?? false);
-  const child = spawn(spec.command, spec.args, { env, ...(spec.cwd ? { cwd: spec.cwd } : {}), stdio: [stdin, "pipe", "pipe"] });
+  const child = spawn(spec.command, spec.args, { env: spec.env, ...(spec.cwd ? { cwd: spec.cwd } : {}), stdio: ["ignore", "pipe", "pipe"] });
   const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
     child.once("exit", (code, signal) => resolve({ code, signal }));
     // A spawn that failed (missing executable) emits `error` and never `exit`.
@@ -61,8 +58,8 @@ export const spawnRemoteProcess: RemoteProcessSpawner = (spec) => {
     exited,
     terminate: async () => {
       if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
-      requestChildStop(child);
-      const timer = setTimeout(() => forceChildStop(child), REMOTE_PROCESS_GRACE_MS);
+      signalChild(child, "SIGTERM");
+      const timer = setTimeout(() => signalChild(child, "SIGKILL"), REMOTE_PROCESS_GRACE_MS);
       timer.unref();
       await exited;
       clearTimeout(timer);

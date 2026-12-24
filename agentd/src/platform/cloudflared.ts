@@ -77,11 +77,13 @@ export async function stopLeftoverCloudflared(
   pid: number,
   platform: NodeJS.Platform = process.platform,
   inspect: (pid: number) => Promise<ProcessInfo | undefined> = (target) => inspectProcess(target, { maxAgeMs: 0 }),
-  kill: (pid: number) => Promise<void> = (target) => killProcessTree(target, { signal: "SIGKILL" }),
+  kill: (pid: number, startedAt: number | undefined) => Promise<unknown> =
+    (target, startedAt) => killProcessTree(target, { signal: "SIGKILL", ...(startedAt === undefined ? {} : { startedAt }) }),
 ): Promise<void> {
   try {
     if (platform === "win32") {
-      if (runsCloudflared((await inspect(pid))?.commandLine)) await kill(pid);
+      const info = await inspect(pid);
+      if (runsCloudflared(info?.commandLine)) await kill(pid, info?.startedAt);
       return;
     }
     const command = execFileSync("ps", ["-p", String(pid), "-o", "comm="], { encoding: "utf8", timeout: 2_000 }).trim();

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Captures the REAL production remote PWA (agentd/web) in its built-in `?demo=1`
+// Captures the REAL production remote PWA (web/phone) in its built-in `?demo=1`
 // mode, with the demo conversation swapped for the "quote comparison" scene.
 //
 //   node tools/product-content/pwa/capture.mjs
@@ -7,12 +7,12 @@
 //   node tools/product-content/pwa/capture.mjs --keep-work
 //
 // What is replaced, and when:
-//   The DATA module `agentd/web/src/demo/fixtures.ts`, at BUILD time, through an
+//   The DATA module `web/phone/src/demo/fixtures.ts`, at BUILD time, through an
 //   esbuild onLoad override, and one answer in `src/demo/demo-answers.ts`: the demo says
 //   every Pickle sits in a git repository on a feature branch, which is wrong for a folder
 //   of quotes, so that one answer becomes the Host's "not a git repository". The app code, CSS, components, labels and layout are the
 //   untouched production sources. Nothing in the DOM is edited after render, no UI is
-//   drawn, and nothing is hidden. The temp build script is a copy of agentd/web/build.mjs
+//   drawn, and nothing is hidden. The temp build script is a copy of web/phone/build.mjs
 //   with four anchored substitutions (esbuild path, webDir, generatedDir, one plugin);
 //   each substitution must match exactly once or the script stops.
 //
@@ -39,9 +39,9 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, "../../..");
 // Generated captures stay out of the source tree. The Swift renderer reads them from here.
 const outRoot = resolve(process.env.PICKY_PRODUCT_CONTENT_OUT ?? join(repoRoot, "build/product-content"), "pwa");
-const webDir = join(repoRoot, "agentd/web");
+const webDir = join(repoRoot, "web/phone");
 const agentdDir = join(repoRoot, "agentd");
-if (!existsSync(join(webDir, "build.mjs"))) throw new Error(`expected the repo root at ${repoRoot} (agentd/web/build.mjs not found)`);
+if (!existsSync(join(webDir, "build.mjs"))) throw new Error(`expected the repo root at ${repoRoot} (web/phone/build.mjs not found)`);
 
 const args = process.argv.slice(2);
 const keepWork = args.includes("--keep-work");
@@ -124,7 +124,7 @@ const FORBIDDEN = /deploy|staging|release|webhook|pipeline|배포|스테이징|�
 /* ------------------------------------------------------ fixture module */
 
 /**
- * The replacement for agentd/web/src/demo/fixtures.ts. Same exports, same shapes, plain
+ * The replacement for web/phone/src/demo/fixtures.ts. Same exports, same shapes, plain
  * data. Timestamps are relative to the moment the page loads, so list times read as
  * "2분 전" / "2m ago" whenever this is run (the original pins a clock in 2026-10).
  */
@@ -308,7 +308,7 @@ function buildLocale(locale, workDir) {
   const answersSource = answers.replace(gitAnswer[0], 'case "session.gitSummary":\n      return { kind: "summary", error: { code: "notGitRepository" } };');
   const demoDir = JSON.stringify(join(webDir, "src/demo"));
   const plugin = `{ name: "picky-demo-fixtures-data-override", setup(b) { b.onLoad({ filter: /[\\\\/]src[\\\\/]demo[\\\\/]fixtures\\.ts$/ }, () => ({ contents: ${JSON.stringify(fixtureSource)}, loader: "js", resolveDir: ${demoDir} })); b.onLoad({ filter: /[\\\\/]src[\\\\/]demo[\\\\/]demo-answers\\.ts$/ }, () => ({ contents: ${JSON.stringify(answersSource)}, loader: "ts", resolveDir: ${demoDir} })); } }`;
-  script = replaceOnce(script, "plugins: [seamPlugin()],", `plugins: [seamPlugin(), ${plugin}],`, "app plugins");
+  script = replaceOnce(script, "plugins: [seamPlugin(), ...plugins],", `plugins: [seamPlugin(), ${plugin}, ...plugins],`, "app plugins");
 
   const tempScript = join(dir, "build-demo.mjs");
   writeFileSync(tempScript, script);
@@ -613,8 +613,8 @@ try {
     questionMode: questionArg,
     viewport: { cssPixels: `${VIEWPORT.width}x${VIEWPORT.height}`, deviceScaleFactor: VIEWPORT.deviceScaleFactor, colorScheme: "dark" },
     method: {
-      app: "production agentd/web sources built with `--demo`, served from an isolated output directory",
-      replaced: "agentd/web/src/demo/fixtures.ts at build time through an esbuild onLoad data override (plain data, same exports), and the session.gitSummary answer in src/demo/demo-answers.ts, which becomes the Host's not-a-git-repository error because the quotes folder is no repository",
+      app: "production web/phone sources built with `--demo`, served from an isolated output directory",
+      replaced: "web/phone/src/demo/fixtures.ts at build time through an esbuild onLoad data override (plain data, same exports), and the session.gitSummary answer in src/demo/demo-answers.ts, which becomes the Host's not-a-git-repository error because the quotes folder is no repository",
       notReplaced: "components, CSS, layout, labels, i18n catalog, demo transport. No DOM edits after render, no drawn UI, nothing hidden.",
       fixtureSources: ["fixtures/ko.fixtures.js", "fixtures/en.fixtures.js"],
       timestamps: "relative to page load, so list times read like '2분 전' / '2m ago'",

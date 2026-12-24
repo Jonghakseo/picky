@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Film B (feature films, "견적서 비교하는 법", bars 15-18): the phone screens where the
 // user answers a Pickle's question away from the Mac. Captures the REAL production
-// remote PWA (agentd/web) in its built-in `?demo=1` mode with the demo data swapped for
+// remote PWA (web/phone) in its built-in `?demo=1` mode with the demo data swapped for
 // the one Pickle of the shoot.
 //
 //   node tools/launch-video/studio/phone/capture.mjs                 Korean (copy.ko.json)
@@ -18,7 +18,7 @@
 //
 // Method (same as tools/product-content/pwa/capture.mjs, which this does not import
 // because that script runs on load; the parts below are taken from it):
-//   The DATA module `agentd/web/src/demo/fixtures.ts` is replaced at BUILD time through an
+//   The DATA module `web/phone/src/demo/fixtures.ts` is replaced at BUILD time through an
 //   esbuild onLoad override, plus one answer in `src/demo/demo-answers.ts` (the quotes
 //   folder is not a git repository, so `session.gitSummary` answers what the Host answers
 //   then). App code, CSS, components, labels and layout are the untouched production
@@ -57,9 +57,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, "../../../..");
-const webDir = join(repoRoot, "agentd/web");
+const webDir = join(repoRoot, "web/phone");
 const agentdDir = join(repoRoot, "agentd");
-if (!existsSync(join(webDir, "build.mjs"))) throw new Error(`expected the repo root at ${repoRoot} (agentd/web/build.mjs not found)`);
+if (!existsSync(join(webDir, "build.mjs"))) throw new Error(`expected the repo root at ${repoRoot} (web/phone/build.mjs not found)`);
 const args = process.argv.slice(2);
 const keepWork = args.includes("--keep-work");
 /** The value of `--name value` or `--name=value`. */
@@ -149,7 +149,7 @@ function questionRequest(createdAtExpr) {
 }
 
 /**
- * The replacement for agentd/web/src/demo/fixtures.ts. Same exports, plain data.
+ * The replacement for web/phone/src/demo/fixtures.ts. Same exports, plain data.
  * `variant` is "waiting", "answered-incl" or "answered-excl".
  */
 function fixtureModule(variant) {
@@ -283,7 +283,7 @@ export function cloneDemoSessions() {
 function replaceOnce(source, needle, replacement, label) {
   const first = source.indexOf(needle);
   if (first < 0 || source.indexOf(needle, first + 1) >= 0) {
-    throw new Error(`agentd/web changed: "${label}" must match exactly once. Update the anchors in tools/launch-video/studio/phone/capture.mjs.`);
+    throw new Error(`web/phone changed: "${label}" must match exactly once. Update the anchors in tools/launch-video/studio/phone/capture.mjs.`);
   }
   return source.slice(0, first) + replacement + source.slice(first + needle.length);
 }
@@ -309,7 +309,7 @@ function buildVariant(variant, workDir) {
   const answersSource = answers.replace(gitAnswer[0], 'case "session.gitSummary":\n      return { kind: "summary", error: { code: "notGitRepository" } };');
   const demoDir = JSON.stringify(join(webDir, "src/demo"));
   const plugin = `{ name: "film-b-demo-fixtures-data-override", setup(b) { b.onLoad({ filter: /[\\\\/]src[\\\\/]demo[\\\\/]fixtures\\.ts$/ }, () => ({ contents: ${JSON.stringify(fixtureSource)}, loader: "js", resolveDir: ${demoDir} })); b.onLoad({ filter: /[\\\\/]src[\\\\/]demo[\\\\/]demo-answers\\.ts$/ }, () => ({ contents: ${JSON.stringify(answersSource)}, loader: "ts", resolveDir: ${demoDir} })); } }`;
-  script = replaceOnce(script, "plugins: [seamPlugin()],", `plugins: [seamPlugin(), ${plugin}],`, "app plugins");
+  script = replaceOnce(script, "plugins: [seamPlugin(), ...plugins],", `plugins: [seamPlugin(), ${plugin}, ...plugins],`, "app plugins");
 
   const tempScript = join(dir, "build-demo.mjs");
   writeFileSync(tempScript, script);

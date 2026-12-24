@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -65,8 +65,56 @@ const installer = (f: ReturnType<typeof fakes>, extra: { platform?: NodeJS.Platf
 
 const leftovers = async (): Promise<string[]> => (await readdir(ghToolsRoot(appSupport)).catch(() => [])).filter((name) => name !== VERSION);
 
+/** The Windows tools, faked: `tar` lays out the zip (no folder around `bin`), PowerShell answers for the signature. */
+function windowsFakes(signature: { status: string; subject: string } = { status: "Valid", subject: 'CN="GitHub, Inc."\r\nO="GitHub, Inc."\r\nC=US\r\n' }): ReturnType<typeof fakes> {
+  const f = fakes();
+  const run: CommandRunner = async (command, args, options) => {
+    const program = path.win32.basename(command);
+    f.state.commands.push(program);
+    if (program === "tar.exe") {
+      const bin = path.join(args.at(-1) as string, "bin");
+      await mkdir(bin, { recursive: true });
+      await writeFile(path.join(bin, "gh.exe"), "windows gh");
+      return { exitCode: 0, stdout: "", stderr: "", failed: false };
+    }
+    // The answer is about the downloaded program, not about some other file.
+    const asked = Object.values(options?.env ?? {}).some((value) => value !== undefined && value.startsWith(appSupport) && value.endsWith("gh.exe"));
+    return { exitCode: asked ? 0 : 1, stdout: JSON.stringify({ Status: signature.status, Subject: signature.subject }), stderr: "", failed: false };
+  };
+  return { ...f, run };
+}
+
+describe("installing gh on Windows", () => {
+  it("downloads the Windows release, checks GitHub's signature, and gives the runtimes a gh.exe without a symbolic link", async () => {
+    const f = windowsFakes();
+    const result = await installer(f, { platform: "win32" }).install({});
+
+    expect(f.state.downloads).toEqual([`https://github.com/cli/cli/releases/download/v${VERSION}/gh_${VERSION}_windows_arm64.zip`]);
+    expect(f.state.commands).toEqual(["tar.exe", "powershell.exe"]);
+    expect(result.binaryPath).toBe(ghBinaryPath(appSupport, VERSION, "win32"));
+    expect(path.basename(result.binaryPath)).toBe("gh.exe");
+    expect(await readFile(result.binaryPath, "utf8")).toBe("windows gh");
+    const link = ghLinkPath(appSupport, "win32");
+    expect((await lstat(link)).isFile()).toBe(true);
+    expect(await readFile(link, "utf8")).toBe("windows gh");
+    expect(await leftovers()).toEqual([]);
+  });
+
+  it.each([
+    ["was changed after it was signed", { status: "HashMismatch", subject: 'O="GitHub, Inc."' }],
+    ["is not signed", { status: "NotSigned", subject: "" }],
+    ["is signed by somebody else", { status: "Valid", subject: "CN=GitHub, Inc.\r\nO=Somebody Else" }],
+  ])("deletes a program that %s", async (_name, signature) => {
+    await expect(installer(windowsFakes(signature), { platform: "win32" }).install({})).rejects.toMatchObject({ code: "signatureInvalid" });
+    expect(await readdir(ghToolsRoot(appSupport))).toEqual([]);
+  });
+});
+
+// These install the macOS release, whose link is symbolic; Windows needs Developer Mode for one, and its install is tested above.
+const itLinks = it.skipIf(process.platform === "win32");
+
 describe("installing gh", () => {
-  it("downloads the pinned release, checks it, puts it in place, and links it for the runtimes", async () => {
+  itLinks("downloads the pinned release, checks it, puts it in place, and links it for the runtimes", async () => {
     const f = fakes();
     const progress: GhInstallProgress[] = [];
     const result = await installer(f).install({ onProgress: (entry) => progress.push(entry) });
@@ -81,7 +129,7 @@ describe("installing gh", () => {
     expect(progress.filter((entry) => entry.phase === "downloading").at(-1)).toMatchObject({ receivedBytes: ZIP_BYTES.length, totalBytes: ZIP_BYTES.length });
   });
 
-  it("replaces an older copy of Picky's own", async () => {
+  itLinks("replaces an older copy of Picky's own", async () => {
     await mkdir(path.dirname(ghBinaryPath(appSupport, "2.0.0")), { recursive: true });
     await writeFile(ghBinaryPath(appSupport, "2.0.0"), "old");
     await installer(fakes()).install({});
@@ -149,7 +197,7 @@ describe("installing gh", () => {
     expect(await readdir(ghToolsRoot(appSupport))).toEqual([]);
   });
 
-  it("downloads for macOS only", async () => {
+  it("downloads for macOS and Windows only", async () => {
     await expect(installer(fakes(), { platform: "linux" }).install({})).rejects.toMatchObject({ code: "unsupportedPlatform" });
   });
 });

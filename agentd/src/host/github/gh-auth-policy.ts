@@ -82,10 +82,11 @@ export interface LoginPrompt {
  *     ! First copy your one-time code: ABCD-1234
  *     Open this URL to continue in your web browser: https://github.com/login/device
  *
- * Only a `github.com` address is accepted as the URL: the app opens it when the user presses the button.
+ * When `gh` put the code on the clipboard itself, the first line is `! One-time code (ABCD-1234) copied to clipboard` (seen with 2.103.3
+ * on Windows). Only a `github.com` address is accepted as the URL: the app opens it when the user presses the button.
  */
 export function parseLoginPrompt(text: string): LoginPrompt {
-  const code = /one-time code:\s*([A-Z0-9]{4}-[A-Z0-9]{4})/i.exec(text)?.[1]?.toUpperCase();
+  const code = /one-time code(?::\s*|\s+\()([A-Z0-9]{4}-[A-Z0-9]{4})/i.exec(text)?.[1]?.toUpperCase();
   const prompt: LoginPrompt = {};
   if (code) prompt.code = code;
   for (const match of text.matchAll(/https:\/\/[^\s'")]+/g)) {

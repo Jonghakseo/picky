@@ -1,6 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { accessSync, constants, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { pathOf, splitPathList } from "../../platform/env.js";
+import { executableNames } from "../../platform/find-executable.js";
+import { folderKey, toForwardSlashes } from "../../platform/paths.js";
+import { execFileSync } from "../../platform/spawn.js";
 import { extraToolDirectories, homebrewToolDirectories } from "../../platform/tool-path.js";
 import { ghBinaryPath, ghLinkDirectory, ghToolsRoot } from "./gh-paths.js";
 import { MIN_GH_VERSION } from "./gh-pins.js";
@@ -86,8 +89,8 @@ interface SearchEntry {
 /** Which kind of install a folder on `PATH` is. A guess from the folder name: it is only shown to the user. */
 export function classifyGhDirectory(directory: string, appSupportDir?: string): GhSource {
   const resolved = path.resolve(directory);
-  if (appSupportDir !== undefined && resolved.startsWith(path.join(path.resolve(appSupportDir), "Tools") + path.sep)) return "picky";
-  if (homebrewToolDirectories().includes(resolved) || /\/(homebrew|cellar|\.linuxbrew)\//i.test(`${resolved}/`)) return "homebrew";
+  if (appSupportDir !== undefined && folderKey(resolved).startsWith(folderKey(path.join(path.resolve(appSupportDir), "Tools")) + path.sep)) return "picky";
+  if (homebrewToolDirectories().includes(resolved) || /\/(homebrew|cellar|\.linuxbrew)\//i.test(`${toForwardSlashes(resolved)}/`)) return "homebrew";
   return "path";
 }
 
@@ -96,12 +99,12 @@ export function ghSearchOrder(input: GhLocatorInput, installedVersions: readonly
   const entries: SearchEntry[] = [];
   const seen = new Set<string>();
   const add = (directory: string): void => {
-    const key = path.resolve(directory);
+    const key = folderKey(path.resolve(directory));
     if (seen.has(key)) return;
     seen.add(key);
     entries.push({ directory, source: classifyGhDirectory(directory, input.appSupportDir) });
   };
-  for (const directory of (input.pathValue ?? "").split(path.delimiter)) if (directory) add(directory);
+  for (const directory of splitPathList(input.pathValue)) add(directory);
   for (const directory of input.extraDirectories) add(directory);
   if (input.appSupportDir !== undefined) {
     for (const version of [...installedVersions].sort((a, b) => compareGhVersions(b, a))) add(path.dirname(ghBinaryPath(input.appSupportDir, version)));
@@ -144,7 +147,8 @@ export const nodeGhFileSystem: GhLocatorFileSystem = {
 function executableCandidates(input: GhLocatorInput, fileSystem: GhLocatorFileSystem): GhLocation[] {
   const installed = input.appSupportDir === undefined ? [] : fileSystem.installedPickyVersions(input.appSupportDir);
   return ghSearchOrder(input, installed)
-    .map((entry) => ({ path: path.join(entry.directory, "gh"), source: entry.source }))
+    // On Windows the candidates are only names `PATHEXT` makes a program (`gh.exe`, a `gh.cmd` shim), since `X_OK` holds for any file there.
+    .flatMap((entry) => executableNames("gh").map((name) => ({ path: path.join(entry.directory, name), source: entry.source })))
     .filter((candidate) => fileSystem.isExecutableFile(candidate.path));
 }
 
@@ -180,7 +184,7 @@ export interface GhLocateOptions {
 /** The same search as `locateGhSync`, reading versions without blocking. */
 export async function locateGh(options: GhLocateOptions): Promise<GhLookup> {
   const candidates = executableCandidates(
-    { pathValue: (options.env ?? process.env).PATH, extraDirectories: options.extraDirectories ?? extraToolDirectories(), appSupportDir: options.appSupportDir },
+    { pathValue: pathOf(options.env ?? process.env), extraDirectories: options.extraDirectories ?? extraToolDirectories(), appSupportDir: options.appSupportDir },
     options.fileSystem ?? nodeGhFileSystem,
   );
   let passedOver: GhPassedOver | undefined;

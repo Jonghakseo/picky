@@ -51,6 +51,11 @@ describe("the device login prompt", () => {
     expect(parseLoginPrompt(text)).toEqual({ code: "1A2B-3C4D", url: "https://github.com/login/device" });
   });
 
+  it("reads the code gh put on the clipboard, as it prints it on Windows", () => {
+    const text = "\n! One-time code (1A2B-3C4D) copied to clipboard\nOpen this URL to continue in your web browser: https://github.com/login/device\n";
+    expect(parseLoginPrompt(text)).toEqual({ code: "1A2B-3C4D", url: "https://github.com/login/device" });
+  });
+
   it("waits for the whole code: a half-written line gives nothing", () => {
     expect(parseLoginPrompt("! First copy your one-time code: 1A2B")).toEqual({});
   });

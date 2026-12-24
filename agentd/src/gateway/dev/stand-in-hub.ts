@@ -13,6 +13,7 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
 import { HUB_PROTOCOL_VERSION, type GatewayToHubMessage, type HubRequest, type MessengerChannelStatus, type MessengerOwnerLinkAnswer } from "../../remote/hub-protocol.js";
+import { PICKLE_CREATE_COMMAND_TIMEOUT_MS } from "../command-executor.js";
 import { DaemonLink } from "../daemon-link.js";
 import { randomId } from "../storage.js";
 import { HostControl, type DevHost } from "./host-process.js";
@@ -305,7 +306,7 @@ export class StandInHub {
   private async createPickle(cwd: string): Promise<string> {
     const sessionId = `session-${randomUUID()}`;
     await this.waitForDaemonLink();
-    await this.daemon.send({ type: "createEmptyPickleSession", sessionId, context: this.context(undefined, cwd) });
+    await this.daemon.send({ type: "createEmptyPickleSession", sessionId, context: this.context(undefined, cwd) }, PICKLE_CREATE_COMMAND_TIMEOUT_MS);
     this.sessionIds.add(sessionId);
     this.sendOverlay();
     this.options.print(`stand-in hub: ${sessionId} runs in a child daemon the Host started`);

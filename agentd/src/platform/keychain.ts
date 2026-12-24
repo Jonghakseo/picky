@@ -1,11 +1,12 @@
 /**
  * Where agentd keeps secrets that must be encrypted at rest (docs/connectors.md, "Token storage").
  *
- * macOS keeps them in the login Keychain through the `security` CLI. Other platforms have no
+ * macOS keeps them in the login Keychain through the `security` CLI. Windows keeps them in files
+ * encrypted by DPAPI (`windows-secret-store.ts`, with its threat model). Other platforms have no
  * adapter yet: `createSecretStore` throws on them, so a connector that needs a secret reports
  * itself unavailable instead of writing a plain file.
  *
- * The secret never appears in argv. `security add-generic-password -w <secret>` would put it in
+ * macOS: the secret never appears in argv. `security add-generic-password -w <secret>` would put it in
  * the process list, and `-w` without a value reads from a terminal. The write goes through
  * `security -i`, which reads its command line from stdin; the payload is base64url, so it is one
  * unquoted word. Reads use `find-generic-password -w`, which prints the secret on stdout.
@@ -16,6 +17,9 @@
  * stderr, so a write failure never quotes stderr: it could contain the secret.
  */
 import { spawn } from "node:child_process";
+import path from "node:path";
+import { defaultPickyAppSupportDir } from "./app-support-dir.js";
+import { WindowsSecretStore } from "./windows-secret-store.js";
 
 export interface SecretStore {
   read(): Promise<string | undefined>;
@@ -46,6 +50,10 @@ export class SecretStoreUnavailableError extends Error {
 
 export function createSecretStore(location: SecretLocation, platform: NodeJS.Platform = process.platform): SecretStore {
   if (platform === "darwin") return new MacKeychainSecretStore(location);
+  if (platform === "win32") {
+    const supportDir = process.env.PICKY_APP_SUPPORT_DIR?.trim() || defaultPickyAppSupportDir({ platform });
+    return new WindowsSecretStore(location, { directory: path.join(supportDir, "Secrets") });
+  }
   throw new SecretStoreUnavailableError(`No secret store for ${platform} yet`);
 }
 

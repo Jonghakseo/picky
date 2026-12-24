@@ -1,0 +1,7 @@
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--ds-color-background); color: var(--ds-color-text-primary); font: var(--hud-type-body); }
+.scenes { padding: 24px; line-height: 1.8; column-width: 320px; }
+.scenes a { color: var(--ds-color-link); }
+.stage { position: relative; }
+.stage[data-fit="content"] { width: max-content; padding: 24px; }
+.stage[data-fit="fill"] { height: 100%; }

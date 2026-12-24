@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@src/*": ["../../../../agentd/src/*"],
+      "picky:layout": ["../../src/standalone/layout.ts"],
+      "picky:navigation": ["../../src/standalone/navigation.ts"],
+      "picky:platform": ["../../src/standalone/platform.ts"]
+    }
+  },
+  "include": ["*.ts", "*.tsx", "../../src/types/*.d.ts"],
+  "exclude": []
+}

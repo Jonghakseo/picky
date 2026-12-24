@@ -17,7 +17,10 @@
     "overlay": "node tools/overlay-harness/serve.mjs",
     "check:overlay": "node tools/overlay-harness/check.mjs",
     "check:overlay-speed": "node tools/overlay-harness/speed.mjs",
-    "compare:overlay": "node tools/overlay-harness/compare.mjs"
+    "compare:overlay": "node tools/overlay-harness/compare.mjs",
+    "hud-panels": "node tools/hud-panels-harness/serve.mjs",
+    "check:hud-panels": "node tools/hud-panels-harness/check.mjs",
+    "compare:hud-panels": "node tools/hud-panels-harness/compare.mjs"
   },
   "dependencies": {
     "@fontsource/d2coding": "5.2.1",

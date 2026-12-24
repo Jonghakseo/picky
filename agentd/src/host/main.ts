@@ -385,6 +385,7 @@ completionLinks = new CompletionLinks({
     return completionRouter.route(completion);
   },
   idleRelease: childLifecycle,
+  onSessionHeld: (daemon, sessionId) => childLifecycle.noteSessionHeld(daemon, sessionId),
   onIdleReleaseApproved: (sessionId, cronSessionDelegate) => cronSessionDelegates.noteIdleRelease(sessionId, cronSessionDelegate),
   // Agents' mailbox tools: their daemon names the session, so the post needs no further proof.
   ...(mailbox ? { inbox: (sessionId: string, operation: InboxAgentOperation) => answerAgentInboxRequest(mailbox, sessionId, operation) } : {}),

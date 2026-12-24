@@ -130,6 +130,11 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
   /** The generation of each session's child that has reported the session. */
   private readonly reported = new Map<string, number>();
   /**
+   * The generation of each session's child that told the Host itself that it has the session, on the Host's own link or by answering
+   * the creation. Commands may go to it. The pin still waits for the frame that a client with a view needs (`reported`).
+   */
+  private readonly confirmed = new Map<string, number>();
+  /**
    * The generation of each session's child that is releasing itself, and who asked for it: the relay's archive release commit, the
    * Host's own idle release approval, or both. Each ends only its own mark, so one ending never lifts the other's hold.
    */
@@ -225,7 +230,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
     const exiting = state.phase === "stopping" || this.releasing.get(sessionId)?.generation === state.generation;
     if (exiting && kind !== "neverHeld") return { kind: "wait" };
     if (state.port === undefined) return { kind: "wait" };
-    const hasSession = this.reported.get(sessionId) === state.generation || kind === "creation";
+    const hasSession = this.hasReported(sessionId, state.generation) || kind === "creation";
     if (!exiting && !hasSession) return { kind: "wait" };
     this.placedAt.set(sessionId, this.clock());
     return { kind: "child", child: { sessionId, generation: state.generation, port: state.port } };
@@ -467,11 +472,12 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
     // A child that exits after it was ready and before it reported its session never created one: the command that waits for it
     // fails. A child that exits while it is still starting is the start's own failure, which says why.
     const creation = this.creations.get(sessionId);
-    if (creation && !creation.spawning && this.reported.get(sessionId) !== generation) {
+    if (creation && !creation.spawning && !this.hasReported(sessionId, generation)) {
       this.creations.delete(sessionId);
       this.failures.set(sessionId, { message: "The daemon for this session exited before it created the session." });
     }
     if (this.reported.get(sessionId) === generation) this.reported.delete(sessionId);
+    if (this.confirmed.get(sessionId) === generation) this.confirmed.delete(sessionId);
     if (this.releasing.get(sessionId)?.generation === generation) this.releasing.delete(sessionId);
     this.placedAt.delete(sessionId);
     if (this.options.lease === undefined || this.stopping) return;
@@ -594,6 +600,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
   private forget(sessionId: string): void {
     this.supervisor.forgetChildSession(sessionId);
     this.reported.delete(sessionId);
+    this.confirmed.delete(sessionId);
     this.releasing.delete(sessionId);
   }
 
@@ -613,6 +620,20 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
     this.failures.delete(sessionId);
     this.options.pins?.unpin(sessionId);
     this.changeListener?.();
+  }
+
+  /** The child said on a connection of the Host's that it has the session: with no client that keeps a view, nobody else learns it. */
+  noteSessionHeld(daemon: DaemonId, sessionId: string): void {
+    const state = this.supervisor.childState(sessionId);
+    if (!state || daemon !== childDaemonId(sessionId, state.generation) || this.hasReported(sessionId, state.generation)) return;
+    this.confirmed.set(sessionId, state.generation);
+    this.creations.delete(sessionId);
+    this.failures.delete(sessionId);
+    this.changeListener?.();
+  }
+
+  private hasReported(sessionId: string, generation: number): boolean {
+    return this.reported.get(sessionId) === generation || this.confirmed.get(sessionId) === generation;
   }
 
   noteReleaseCommitSent(sessionId: string, generation: number): void {
@@ -726,7 +747,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
     }
     this.creations.delete(sessionId);
     const state = this.supervisor.childState(sessionId);
-    if (!state || state.phase === "stopping" || this.reported.get(sessionId) === state.generation) return;
+    if (!state || state.phase === "stopping" || this.hasReported(sessionId, state.generation)) return;
     this.failures.set(sessionId, { message: "The daemon for this session did not become ready in time." });
     this.options.log?.("child never reported its session", { sessionId, generation: state.generation });
     this.supervisor.stopChild(sessionId, state.generation, this.stopGraceMs);
@@ -740,7 +761,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
   noteCreationFailed(sessionId: string): void {
     this.creations.delete(sessionId);
     const state = this.supervisor.childState(sessionId);
-    if (!state || state.phase === "stopping" || this.reported.get(sessionId) === state.generation) return;
+    if (!state || state.phase === "stopping" || this.hasReported(sessionId, state.generation)) return;
     this.failures.set(sessionId, { message: "The session could not be created." });
     this.options.log?.("creation failed before the child reported the session", { sessionId, generation: state.generation });
     this.supervisor.stopChild(sessionId, state.generation, this.stopGraceMs);
@@ -761,6 +782,7 @@ export class ChildLifecycle implements SessionTopology, IdleReleaseHost {
     if (state && state.phase !== "stopping") this.supervisor.stopChild(sessionId, state.generation, this.stopGraceMs);
     this.supervisor.forgetChildSession(sessionId);
     this.reported.delete(sessionId);
+    this.confirmed.delete(sessionId);
     this.releasing.delete(sessionId);
     this.placedAt.delete(sessionId);
     this.failures.delete(sessionId);

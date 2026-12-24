@@ -65,6 +65,8 @@ export class FakeTopology implements SessionTopology {
     this.deletedSessions.push(sessionId);
   }
 
+  noteSessionHeld(): void {}
+
   /** Every `noteCreationFailed` the relay reported. */
   readonly failedCreations: string[] = [];
 

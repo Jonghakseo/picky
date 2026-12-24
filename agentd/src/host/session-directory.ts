@@ -57,6 +57,8 @@ export interface SessionTopology {
    * behind: its child is stopped. One it created and then marked failed stays, as a failed session.
    */
   noteCreationFailed(sessionId: string): void;
+  /** The child told the Host that it has the session, whether or not any client keeps a view: commands for it may go there. */
+  noteSessionHeld(daemon: DaemonId, sessionId: string): void;
   /**
    * False while the Host, restarted within an app run, has not yet started the return of every session the primary still has
    * lent: a view of the sessions taken meanwhile is not complete. Absent means the topology has no such phase.

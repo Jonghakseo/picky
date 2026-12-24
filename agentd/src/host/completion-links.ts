@@ -51,6 +51,8 @@ export interface CompletionLinksOptions {
   topology: Pick<SessionTopology, "primaryPort" | "liveChildren" | "childFor">;
   /** Decides where a completion goes and delivers it. Rejects with the reason it was not delivered. */
   route(completion: PickleCompletion): Promise<void>;
+  /** A child said on the Host's own link that it holds its session. */
+  onSessionHeld?: (daemon: DaemonId, sessionId: string) => void;
   mainDeliveryTimeoutMs?: number;
   /**
    * Answers an agent's mailbox request (`inboxRequested`). Rejects with an error that may carry the mailbox's `code`. Without it every
@@ -90,6 +92,8 @@ interface LinkEntry {
   link: UpstreamLink;
   /** Set on a child's link: the child this link is for. */
   child?: { sessionId: string; generation: number };
+  /** The question to a child whether it has its session, until it is answered. */
+  sessionQueryId?: string | undefined;
   pending: Map<string, PendingCommand>;
   readyWaiters: Array<() => void>;
   commandCount: number;
@@ -193,6 +197,7 @@ export class CompletionLinks {
         ...(this.options.backoff ? { backoff: this.options.backoff } : {}),
         onReady: () => {
           this.write(entry, { type: "registerAppCapabilities", capabilities: entry.child ? ["pickleCompletion", "pickleIdleRelease", "inboxRequests", "githubRequests", "vaultRequests"] : ["pickleCompletion", "inboxRequests", "githubRequests", "vaultRequests"], profile: "core" });
+          if (entry.child && this.options.onSessionHeld) entry.sessionQueryId = this.write(entry, { type: "listOwnedSessions" });
           for (const resolve of entry.readyWaiters.splice(0)) resolve();
         },
         onMessage: (text) => this.read(entry, text),
@@ -264,12 +269,26 @@ export class CompletionLinks {
   }
 
   private read(entry: LinkEntry, text: string): void {
-    if (text.includes('"type":"pickleCompletionRequested"')) this.readRequest(entry, text);
+    if (entry.sessionQueryId !== undefined && text.includes('"type":"pickleSessionsSnapshot"')) this.readOwnedSessions(entry, text);
+    else if (text.includes('"type":"pickleCompletionRequested"')) this.readRequest(entry, text);
     else if (text.includes('"type":"pickleIdleReleaseRequested"')) this.readIdleReleaseRequest(entry, text);
     else if (text.includes('"type":"inboxRequested"')) this.readInboxRequest(entry, text);
     else if (text.includes('"type":"githubRequested"')) this.readGithubRequest(entry, text);
     else if (text.includes('"type":"vaultRequested"')) this.readVaultRequest(entry, text);
     else if (entry.pending.size > 0 && (text.includes('"type":"ack"') || text.includes('"type":"error"'))) this.readReply(entry, text);
+  }
+
+  private readOwnedSessions(entry: LinkEntry, text: string): void {
+    let frame: { commandId?: unknown; sessions?: unknown };
+    try {
+      frame = JSON.parse(text) as typeof frame;
+    } catch {
+      return;
+    }
+    const { child } = entry;
+    if (!child || frame.commandId !== entry.sessionQueryId || !Array.isArray(frame.sessions)) return;
+    entry.sessionQueryId = undefined;
+    if (frame.sessions.some((session: { id?: unknown } | null) => session?.id === child.sessionId)) this.options.onSessionHeld?.(entry.link.daemon, child.sessionId);
   }
 
   private readReply(entry: LinkEntry, text: string): void {

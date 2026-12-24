@@ -27,7 +27,7 @@ interface DaemonConnection {
   drop(): void;
 }
 
-function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { mainDeliveryTimeoutMs?: number; idleRelease?: IdleReleaseHost; idleReleaseReplyTimeoutMs?: number; inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>; github?: (sessionId: string, operation: GithubAgentOperation) => Promise<GithubAgentResult>; vault?: (sessionId: string, operation: VaultAgentOperation, linkId: string) => Promise<VaultAgentResult>; vaultLinkClosed?: (linkId: string) => void } = {}) {
+function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { onSessionHeld?: (daemon: string, sessionId: string) => void; mainDeliveryTimeoutMs?: number; idleRelease?: IdleReleaseHost; idleReleaseReplyTimeoutMs?: number; inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>; github?: (sessionId: string, operation: GithubAgentOperation) => Promise<GithubAgentResult>; vault?: (sessionId: string, operation: VaultAgentOperation, linkId: string) => Promise<VaultAgentResult>; vaultLinkClosed?: (linkId: string) => void } = {}) {
   const connections: DaemonConnection[] = [];
   const topology = {
     primary: 1000 as number | undefined,
@@ -115,6 +115,41 @@ describe("the links to the daemons", () => {
     of("primary")[1]?.hello();
 
     expect(of("primary")[1]?.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities: ["pickleCompletion", "inboxRequests", "githubRequests", "vaultRequests"] }]);
+    links.stop();
+  });
+});
+
+describe("a child that has its session", () => {
+  const owned = (id: unknown, sessions: unknown) => JSON.stringify({ type: "pickleSessionsSnapshot", commandId: id, sessions });
+
+  it("is asked for it on every connection, and only its own answer about its own session counts", () => {
+    const held: string[] = [];
+    const { links, topology, of } = harness(undefined, { onSessionHeld: (daemon, sessionId) => held.push(`${daemon} ${sessionId}`) });
+    topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+    links.sync();
+    of("primary")[0]?.hello();
+    const child = of("child:s1#1")[0]!;
+    child.hello();
+    const query = child.sent.find((frame) => frame.type === "listOwnedSessions")!;
+    expect(of("primary")[0]?.sent.map((frame) => frame.type)).toEqual(["registerAppCapabilities"]);
+
+    child.handlers.onMessage(owned("another", [{ id: "s1" }]));
+    expect(held).toEqual([]);
+    child.handlers.onMessage(owned(query.id, [{ id: "s1" }]));
+    child.handlers.onMessage(owned(query.id, [{ id: "s1" }]));
+    expect(held).toEqual(["child:s1#1 s1"]);
+    links.stop();
+  });
+
+  it("is not taken to have it when it lists none, as before a creation", () => {
+    const held: string[] = [];
+    const { links, topology, of } = harness(undefined, { onSessionHeld: (_daemon, sessionId) => held.push(sessionId) });
+    topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+    links.sync();
+    const child = of("child:s1#1")[0]!;
+    child.hello();
+    child.handlers.onMessage(owned(child.sent[1]!.id, []));
+    expect(held).toEqual([]);
     links.stop();
   });
 });

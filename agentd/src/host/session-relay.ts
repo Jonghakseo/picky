@@ -1209,6 +1209,7 @@ export class SessionRelay {
     if (!creation || creation.daemon !== entry.link.daemon) return;
     this.pendingCreations.delete(frame.commandId);
     this.worktrees.settle(creation.sessionId, frame.type === "ack");
+    if (frame.type === "ack") this.options.topology.noteSessionHeld(creation.daemon, creation.sessionId);
     if (frame.type === "error" && !this.stopped) {
       this.options.topology.noteCreationFailed(creation.sessionId);
       this.options.dockLayout?.cancelNewSessionPlacement(creation.sessionId);

@@ -55,6 +55,23 @@ describe("a background Host with no app connected", () => {
     expect(items).toMatchObject([{ source: { sessionId: "s1" }, state: "done" }]);
   }, 300_000);
 
+  it("creates a Pickle, talks to it, and wakes it again for a client that keeps no view of the sessions", async () => {
+    const supportDir = await supportFolder();
+    const host = await startHost(supportDir);
+    const cli = await open(host, supportDir);
+    const control = await open(host, supportDir, "/host");
+    const children = async () => (await control.request({ type: "listPickleDaemons" })).children as Array<{ sessionId: string; generation: number }>;
+
+    await cli.request({ type: "createEmptyPickleSession", sessionId: "s1", context: contextPacket("context-s1", supportDir) }, 120_000);
+    expect((await cli.request({ type: "controlPickle", pickleAction: "followUp", sessionId: "s1", text: "work" }, PROMPT_ANSWER_MS)).type).toBe("pickleSessionUpdated");
+
+    await control.request({ type: "releasePickleDaemon", sessionId: "s1", generation: 1 }, 60_000);
+    expect(await children()).toEqual([]);
+    // Only the woken child answers this way: the mock runtime cannot resume a saved Pi session, and the primary would refuse with a code of its own.
+    expect(await cli.requestRaw({ type: "followUp", sessionId: "s1", text: "are you back?" }, 120_000)).toMatchObject({ type: "error", code: "runtimeUnavailable" });
+    expect(await children()).toMatchObject([{ sessionId: "s1", generation: 2 }]);
+  }, 300_000);
+
   it("answers each request for the app's share at once with why, and sends a CLI entry on without screen context", async () => {
     const supportDir = await supportFolder();
     const host = await startHost(supportDir);

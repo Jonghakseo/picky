@@ -1,66 +1,106 @@
-/** The keys of the HUD page while it has the keyboard. */
+/** The keys of the HUD page while it has the keyboard. Which key does what is data: web/desktop/shortcuts.json. */
 import { useLayoutEffect, useRef } from "preact/hooks";
-import { openAfterCycle, openAfterNumber } from "../dock/interaction";
-import { projectDock, shortcutSessionIds, type DockLayout } from "../dock/layout";
+import table from "../../shortcuts.json";
 import { hudTokens } from "../tokens";
 
-export interface Shortcuts {
-  openId: string | undefined;
-  layout: DockLayout;
-  ids: string[];
-  disabled: boolean;
-  running: boolean;
-  onNumbers: (shown: boolean) => void;
-  onOpen: (sessionId: string | undefined) => void;
-  onArm: (sessionId: string) => void;
-  onStop: (sessionId: string) => void;
+export const SHORTCUT_ACTIONS = [
+  "openNumber", "openPrevious", "openNext", "closeCard", "escape", "focusComposer", "armPickle", "toggleNotify", "archivePickle", "textLarger", "textSmaller", "textReset", "showNumbers", "restoreQueue",
+] as const;
+export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
+
+export interface Shortcut {
+  mac: string;
+  what: string;
+  action?: string | null;
+  windows: string | null;
+}
+
+/** What a key press has to be. Letters, digits and signs go by the physical key, so a Korean layout changes nothing. */
+interface Binding {
+  action: ShortcutAction;
+  code: string;
+  ctrl: boolean;
+  alt: boolean;
+  shift: boolean;
+  /** For `openNumber`. */
+  number?: number;
+}
+
+const CODES: Readonly<Record<string, string>> = { "[": "BracketLeft", "]": "BracketRight", "+": "Equal", "-": "Minus", Enter: "Enter", Esc: "Escape", Backspace: "Backspace", Up: "ArrowUp", Down: "ArrowDown", Tab: "Tab" };
+
+function codeOf(key: string): string | undefined {
+  if (/^[A-Z]$/.test(key)) return `Key${key}`;
+  return /^[0-9]$/.test(key) ? `Digit${key}` : CODES[key];
+}
+
+/** Throws for a key it cannot read, naming the row: a typo in the table must not pass for "not bound". */
+export function readBindings(shortcuts: readonly Shortcut[]): { bindings: Binding[]; hintKey: string | undefined } {
+  const bindings: Binding[] = [];
+  let hintKey: string | undefined;
+  const parse = (text: string, row: Shortcut): Omit<Binding, "action"> => {
+    const parts = text.replace(/\+\+$/, "+Plus").split("+").map((part) => (part === "Plus" ? "+" : part));
+    const code = codeOf(parts.at(-1)!);
+    const modifiers = parts.slice(0, -1);
+    if (!code || modifiers.some((modifier) => !["Ctrl", "Alt", "Shift"].includes(modifier))) throw new Error(`shortcuts.json: cannot read "${text}" for "${row.what}"`);
+    return { code, ctrl: modifiers.includes("Ctrl"), alt: modifiers.includes("Alt"), shift: modifiers.includes("Shift") };
+  };
+  for (const row of shortcuts) {
+    const action = SHORTCUT_ACTIONS.find((known) => known === row.action);
+    if (row.action && !action) throw new Error(`shortcuts.json: there is no action "${row.action}"`);
+    if (!action || row.windows === null) continue;
+    if (action === "showNumbers") {
+      hintKey = { Ctrl: "Control", Alt: "Alt", Shift: "Shift" }[row.windows];
+      if (!hintKey) throw new Error(`shortcuts.json: "${row.windows}" cannot be held for "${row.what}"`);
+    } else if (action === "openNumber") {
+      const first = /^(.*)1 to \1(9)$/.exec(row.windows)?.[1];
+      if (first === undefined) throw new Error(`shortcuts.json: "${row.windows}" has to be a range like "Ctrl+1 to Ctrl+9"`);
+      for (let number = 1; number <= 9; number += 1) bindings.push({ action, ...parse(`${first}${number}`, row), number });
+    } else bindings.push({ action, ...parse(row.windows, row) });
+  }
+  return { bindings, hintKey };
+}
+
+const { bindings: BINDINGS, hintKey: HINT_KEY } = readBindings(table.shortcuts);
+
+export type KeyPress = Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
+
+export function shortcutFor(event: KeyPress, bindings: readonly Binding[] = BINDINGS): Binding | undefined {
+  if (event.metaKey) return undefined;
+  // The keypad's Enter is an Enter, and "+" needs Shift on most layouts.
+  const code = event.code === "NumpadEnter" ? "Enter" : event.code;
+  return bindings.find((binding) => binding.code === code && binding.ctrl === event.ctrlKey && binding.alt === event.altKey && (binding.shift === event.shiftKey || (code === "Equal" && binding.ctrl)));
+}
+
+export interface ShortcutHandlers {
+  /** Runs an action and says whether it did anything; a key that did nothing keeps its own meaning. */
+  run(action: ShortcutAction, context: { editing: Element | null; number?: number }): boolean;
+  showNumbers(shown: boolean): void;
 }
 
 const EDITABLE = "input, textarea, select, [contenteditable]";
-const HINT_DELAY_MS = hudTokens.commandShortcutHint.revealDelay;
 
-/** Ctrl stands for the Mac's Command (PickyHUDKeyboardShortcutPolicy.swift). A browser keeps some of these for itself. */
-export function useShortcuts(input: Shortcuts): void {
-  const latest = useRef(input);
-  latest.current = input;
+export function useShortcuts(handlers: ShortcutHandlers): void {
+  const latest = useRef(handlers);
+  latest.current = handlers;
   useLayoutEffect(() => {
     let hint: ReturnType<typeof setTimeout> | undefined;
     const cancelHint = (): void => { clearTimeout(hint); hint = undefined; };
+    const release = (): void => { cancelHint(); latest.current.showNumbers(false); };
     const down = (event: KeyboardEvent): void => {
-      const { openId, layout, ids, disabled, running, onNumbers, onOpen, onArm, onStop } = latest.current;
-      if (event.key === "Control" && !event.repeat) {
-        hint ??= setTimeout(() => onNumbers(true), HINT_DELAY_MS);
+      if (event.key === HINT_KEY) {
+        if (!event.repeat) hint ??= setTimeout(() => latest.current.showNumbers(true), hudTokens.commandShortcutHint.revealDelay);
         return;
       }
+      // A quick chord never flashes the numbers; ones already shown stay.
       cancelHint();
-      if (disabled || event.defaultPrevented || event.isComposing) return;
-      const editing = event.target instanceof Element && event.target.closest(EDITABLE);
-      if (event.key === "Escape") {
-        if (openId === undefined || (event.target as Element).closest?.("[role=dialog], [role=menu]")) return;
-        if (running) onStop(openId);
-        // The composer keeps the card: Esc there only ever stops the run.
-        else if (!editing) onOpen(undefined);
-        else return;
-        event.preventDefault();
-        return;
-      }
-      if (event.key === "Enter" && !editing && document.activeElement === document.body && openId !== undefined) {
-        event.preventDefault();
-        document.querySelector<HTMLElement>(".composer-editor")?.focus();
-        return;
-      }
-      if (!event.ctrlKey || event.altKey || event.metaKey) return;
-      const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
-      const projection = projectDock(layout, ids);
-      if (digit && !event.shiftKey) onOpen(openAfterNumber(openId, shortcutSessionIds(projection), Number(digit)));
-      else if (event.shiftKey && (event.code === "BracketLeft" || event.code === "BracketRight")) onOpen(openAfterCycle(openId, cycleOrder(layout, ids), event.code === "BracketRight" ? 1 : -1));
-      else if (event.code === "KeyW" && !event.shiftKey && openId !== undefined) onOpen(undefined);
-      else if (event.code === "KeyK" && !event.shiftKey && openId !== undefined) onArm(openId);
-      else return;
-      event.preventDefault();
+      // While a syllable is composed every key is the input method's.
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      const binding = shortcutFor(event);
+      if (!binding) return;
+      const editing = event.target instanceof Element ? event.target.closest(EDITABLE) : null;
+      if (latest.current.run(binding.action, { editing, ...(binding.number ? { number: binding.number } : {}) })) event.preventDefault();
     };
-    const up = (event: KeyboardEvent): void => { if (event.key === "Control") release(); };
-    const release = (): void => { cancelHint(); latest.current.onNumbers(false); };
+    const up = (event: KeyboardEvent): void => { if (event.key === HINT_KEY) release(); };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", release);
@@ -71,10 +111,4 @@ export function useShortcuts(input: Shortcuts): void {
       window.removeEventListener("blur", release);
     };
   }, []);
-}
-
-/** Dock order with the members of folded groups (`PickyDockProjector.cycleSessionIDs`). */
-export function cycleOrder(layout: DockLayout, activeIds: readonly string[]): string[] {
-  const open = { entries: layout.entries.map((entry) => (entry.kind === "group" ? { ...entry, group: { ...entry.group, isCollapsed: false } } : entry)) };
-  return [...new Set(shortcutSessionIds(projectDock(open, activeIds)))];
 }

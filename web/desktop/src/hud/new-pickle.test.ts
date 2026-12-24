@@ -44,8 +44,8 @@ it("tells the time in whole units of the page's language", () => {
 it("remembers each display's own choices, and survives what it cannot read", () => {
   const kept = new Map<string, string>();
   const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };
-  new DisplayStore("left", storage).update({ preset: "large", pinned: true, collapsed: { g: true }, position: { side: "top", anchorPercent: 40 }, cardSize: { width: 500, height: 400 } });
-  expect(new DisplayStore("left", storage).state.value).toEqual({ preset: "large", pinned: true, collapsed: { g: true }, position: { side: "top", anchorPercent: 40 }, cardSize: { width: 500, height: 400 } });
+  new DisplayStore("left", storage).update({ preset: "large", pinned: true, collapsed: { g: true }, position: { side: "top", anchorPercent: 40 }, cardSize: { width: 500, height: 400 }, fontScale: 1.2 });
+  expect(new DisplayStore("left", storage).state.value).toEqual({ fontScale: 1.2, preset: "large", pinned: true, collapsed: { g: true }, position: { side: "top", anchorPercent: 40 }, cardSize: { width: 500, height: 400 } });
   expect(new DisplayStore("right", storage).state.value).toMatchObject({ preset: "medium", pinned: false, collapsed: {}, position: { side: "right", anchorPercent: 22 } });
   kept.set("picky.display.left", '{"preset":"huge","position":{"side":"inside"}}');
   expect(new DisplayStore("left", storage).state.value).toMatchObject({ preset: "medium", position: { side: "right", anchorPercent: 22 } });

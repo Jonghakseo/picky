@@ -21,7 +21,7 @@ export type ReferenceScene = (typeof REFERENCE_SCENES)[number];
 export interface RecordedState {
   topics: Recording;
   display: Partial<DisplayState>;
-  page?: { now?: number; alarm?: AlarmNotice; mail?: MailNotice; expanded?: boolean; fontScale?: number };
+  page?: { now?: number; alarm?: AlarmNotice; mail?: MailNotice; expanded?: boolean };
 }
 
 const CONNECTED: ConnectionState = { status: "connected", sessions: "complete", everLoaded: true, host: null };

@@ -64,12 +64,12 @@ async function start(root: HTMLElement): Promise<void> {
     const kept = new Map<string, string>();
     const positions = readPositions({ getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value) });
     Object.assign(globalThis, { __picky: { source, shell, store, positions } });
-    render(<><IconSprite /><HudPage source={source} shell={shell} display={store} positions={positions} locale={locale} fontScale={page?.fontScale ?? 1} recorded={page ?? {}} /></>, root);
+    render(<><IconSprite /><HudPage source={source} shell={shell} display={store} positions={positions} locale={locale} recorded={page ?? {}} /></>, root);
     return;
   }
   const storage = browserStorage();
   const source = socketSource(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/pages`);
-  render(<><IconSprite /><HudPage source={source} shell={shell} display={new DisplayStore(shell.display, storage)} positions={readPositions(storage)} locale={locale} fontScale={1} /></>, root);
+  render(<><IconSprite /><HudPage source={source} shell={shell} display={new DisplayStore(shell.display, storage)} positions={readPositions(storage)} locale={locale} /></>, root);
 }
 
 const root = document.getElementById("hud");

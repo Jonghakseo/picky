@@ -7,10 +7,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { t } from "@ui/i18n";
 import { dockUnreadBadgeCount } from "@src/remote/status-presentation";
 import type { CommandName, CommandArgs, CommandOutcome, DockEntry, TopicState } from "../../../client-core/src/page/protocol";
-import { ConversationCard } from "../card/ConversationCard";
+import { ConversationCard, type CardControls } from "../card/ConversationCard";
 import { placeGroup, placeSession } from "../dock/drop";
-import { canCompact, canStop, openAfterClick } from "../dock/interaction";
-import { groupWithId, projectDock, railLayout, railSize, withCollapse, type DockLayout } from "../dock/layout";
+import { canCompact, canStop, openAfterClick, openAfterCycle, openAfterNumber } from "../dock/interaction";
+import { cycleOrder, groupWithId, projectDock, railLayout, railSize, shortcutSessionIds, withCollapse, type DockLayout } from "../dock/layout";
 import type { AlarmNotice, Anchor, DockModel, MailNotice } from "../dock/model";
 import { MinimizedDock, Rail } from "../dock/Rail";
 import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, pickleName } from "../dock/text";
@@ -18,7 +18,7 @@ import type { HudShell } from "../page/shell";
 import { topicSignal, type PageSource } from "../page/source";
 import { dockMetrics, dockSizeKey, hudTokens, orientationOf } from "../tokens";
 import { ArchivePopover } from "./ArchivePopover";
-import type { DisplayStore } from "./display-state";
+import { nextFontScale, type DisplayStore } from "./display-state";
 import { NewPicklePopover } from "./NewPickle";
 import { availableRailLength, cardFrame, clampedAnchor, minimizedButtonOrigin, railFrame, sideAt, toggledSide } from "./placement";
 import { Dialog, Menu, RenameDialog, type MenuItem } from "./Popups";
@@ -42,7 +42,6 @@ export interface HudPageProps {
   display: DisplayStore;
   positions: { get(sessionId: string): string | undefined; set(sessionId: string, messageId: string): void };
   locale: "ko" | "en";
-  fontScale: number;
   /** Drawings only: a fixed clock, notices no topic carries yet, and an expanded dock at rest. */
   recorded?: { now?: number; alarm?: AlarmNotice; mail?: MailNotice; expanded?: boolean };
 }
@@ -50,13 +49,13 @@ export interface HudPageProps {
 const NOTICE_MS = hudTokens.archiveUndoToast.duration;
 const point = ({ x, y }: { x: number; y: number }): Anchor => ({ left: x, top: y, right: x, bottom: y });
 
-export function HudPage({ source, shell, display, positions, locale, fontScale, recorded }: HudPageProps): JSX.Element {
+export function HudPage({ source, shell, display, positions, locale, recorded }: HudPageProps): JSX.Element {
   const topics = useMemo(() => ({ connection: topicSignal(source, "connection"), dock: topicSignal(source, "dock"), ui: topicSignal(source, "ui") }), []);
   useEffect(() => () => { for (const topic of Object.values(topics)) topic.dispose(); }, []);
   const connection = topics.connection.value.value;
   const dock = topics.dock.value.value;
   const ui = topics.ui.value.value;
-  const { position, preset, collapsed, pinned, cardSize } = display.state.value;
+  const { position, preset, collapsed, pinned, cardSize, fontScale } = display.state.value;
   const area = shell.workArea.value;
   const metrics = useMemo(() => dockMetrics(preset, fontScale), [preset, fontScale]);
 
@@ -204,13 +203,51 @@ export function HudPage({ source, shell, display, positions, locale, fontScale, 
     ...(recorded?.mail ? { mail: recorded.mail } : {}),
   };
 
+  const cardControls = useRef<CardControls | undefined>(undefined);
   useShortcuts({
-    openId: shown, layout, ids, disabled: minimized || question !== undefined,
-    onNumbers: setShowsNumbers,
-    onOpen: (next) => showCard(next, shown),
-    onArm: (sessionId) => void change("ui.toggleArmed", { sessionId, sticky: false }),
-    running: shown !== undefined && canStop(rows[shown]!.status) && rows[shown]!.status !== "waiting_for_input",
-    onStop: stop,
+    showNumbers: (on) => setShowsNumbers(on && !minimized),
+    run: (action, { editing, number }) => {
+      if (action === "textLarger" || action === "textSmaller" || action === "textReset") {
+        display.update({ fontScale: nextFontScale(fontScale, action) });
+        return true;
+      }
+      if (minimized || question !== undefined) return false;
+      const inLayer = document.activeElement?.closest("[role=dialog], [role=menu]") !== null && document.activeElement !== document.body;
+      switch (action) {
+        case "openNumber": showCard(openAfterNumber(shown, shortcutSessionIds(projectDock(layout, ids)), number ?? 0), shown); return true;
+        case "openNext": showCard(openAfterCycle(shown, cycleOrder(layout, ids), 1), shown); return true;
+        case "openPrevious": showCard(openAfterCycle(shown, cycleOrder(layout, ids), -1), shown); return true;
+        default: break;
+      }
+      if (shown === undefined) return false;
+      const { status: now } = rows[shown]!;
+      switch (action) {
+        case "closeCard": showCard(undefined, shown); return true;
+        case "escape":
+          if (inLayer) return false;
+          if (now === "running" || now === "queued" || now === "blocked") stop(shown);
+          // The composer keeps the card: Esc there only ever stops the run.
+          else if (!editing) showCard(undefined, shown);
+          else return false;
+          return true;
+        case "focusComposer":
+          if (editing || document.activeElement !== document.body) return false;
+          cardControls.current?.focusComposer();
+          return true;
+        // Not from another field, such as the title's.
+        case "armPickle":
+          if (editing && !editing.matches(".composer-editor")) return false;
+          void change("ui.toggleArmed", { sessionId: shown, sticky: false });
+          return true;
+        case "archivePickle":
+          if (editing && (editing as HTMLTextAreaElement).value !== "") return false;
+          void archive(shown);
+          return true;
+        case "toggleNotify": cardControls.current?.toggleNotify(); return true;
+        case "restoreQueue": return editing?.matches(".composer-editor") === true && cardControls.current?.restoreQueue() === true;
+        default: return false;
+      }
+    },
   });
 
   // On the document: tokens that do not change with the dock size are computed there.
@@ -225,7 +262,7 @@ export function HudPage({ source, shell, display, positions, locale, fontScale, 
     <div ref={root} class="hud" data-dock-size={dockSizeKey(preset)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
       {cardBox && shown !== undefined ? (
         <ConversationCard
-          key={shown} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale}
+          key={shown} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} controls={cardControls}
           host={{ source, archive, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: (url) => shell.openExternal(url) }}
           onResize={(next, ended) => { if (next || ended) display.update({ cardSize: next }); }}
         />

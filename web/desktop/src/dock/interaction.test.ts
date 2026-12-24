@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { cycleOrder } from "../hud/shortcuts";
+import { cycleOrder } from "./layout";
 import type { DockSizePreset } from "../tokens";
 import { ExpansionState, autoScrollDirection, autoScrollTarget, canCompact, canStop, openAfterClick, openAfterCycle, openAfterNumber, presetAfterDrag, previewTarget, rowTitle, scrollFades } from "./interaction";
 

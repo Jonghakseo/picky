@@ -5,6 +5,7 @@
  */
 import { signal, type ReadonlySignal } from "@preact/signals";
 import type { Size } from "../dock/layout";
+import { appTokens } from "@ui/desktop/tokens/shared";
 import { DOCK_SIZE_PRESETS, type DockSide, type DockSizePreset } from "../tokens";
 import { DEFAULT_POSITION, type DockPosition } from "./placement";
 
@@ -14,12 +15,25 @@ export interface DisplayState {
   collapsed: Record<string, boolean>;
   pinned: boolean;
   cardSize?: Size;
+  /** The app's text size, 1 is 100%. It belongs to the app, not the display; the page keeps it until a settings topic does. */
+  fontScale: number;
 }
 
 export type KeyValueStore = Pick<Storage, "getItem" | "setItem">;
 
-const DEFAULTS: DisplayState = { position: DEFAULT_POSITION, preset: "medium", collapsed: {}, pinned: false };
+const DEFAULTS: DisplayState = { position: DEFAULT_POSITION, preset: "medium", collapsed: {}, pinned: false, fontScale: 1 };
 const SIDES: readonly DockSide[] = ["left", "right", "top", "bottom"];
+
+const { appMinimum, appMaximum, appStep, defaults } = appTokens.fontScales;
+
+function clampedScale(scale: number): number {
+  // Steps of a tenth, without what adding tenths leaves behind.
+  return Number.isFinite(scale) ? Math.min(appMaximum, Math.max(appMinimum, Math.round(scale / appStep) / Math.round(1 / appStep))) : defaults.app;
+}
+
+export function nextFontScale(scale: number, change: "textLarger" | "textSmaller" | "textReset"): number {
+  return change === "textReset" ? defaults.app : clampedScale(scale + (change === "textLarger" ? appStep : -appStep));
+}
 
 export class DisplayStore {
   private readonly held;
@@ -56,6 +70,7 @@ export class DisplayStore {
         position: position && SIDES.includes(position.side) && Number.isFinite(position.anchorPercent) ? position : DEFAULT_POSITION,
         preset: preset && DOCK_SIZE_PRESETS.includes(preset) ? preset : "medium",
         collapsed: stored.collapsed ?? {},
+        fontScale: clampedScale(stored.fontScale ?? 1),
       };
     } catch {
       return DEFAULTS;

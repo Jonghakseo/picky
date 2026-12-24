@@ -86,6 +86,12 @@ export function shortcutSessionIds(projection: DockProjection): string[] {
   return projection.slots.flatMap((slot) => (slot.kind === "session" ? [slot.id] : []));
 }
 
+/** Dock order with the members of folded groups (`PickyDockProjector.cycleSessionIDs`). */
+export function cycleOrder(layout: DockLayout, activeIds: readonly string[]): string[] {
+  const open = { entries: layout.entries.map((entry) => (entry.kind === "group" ? { ...entry, group: { ...entry.group, isCollapsed: false } } : entry)) };
+  return [...new Set(shortcutSessionIds(projectDock(open, activeIds)))];
+}
+
 /** The entry that stands for a Pickle: its own row, or the header of the collapsed group that hides it. */
 export function scrollTargetId(projection: DockProjection, sessionId: string): string | undefined {
   if (projection.slots.some((slot) => slot.kind === "session" && slot.id === sessionId)) return `session:${sessionId}`;

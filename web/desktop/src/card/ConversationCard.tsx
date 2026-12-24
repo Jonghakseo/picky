@@ -8,6 +8,7 @@ import type { ReadonlySignal } from "@preact/signals";
 import { t } from "@ui/i18n";
 import { Xmark } from "@ui/room/icons";
 import { markdownRendererState } from "@ui/room/markdown/Markdown";
+import { draftRestoringQueuedInputs } from "@ui/room/policy/composer";
 import { RoomView } from "@ui/room/RoomView";
 import type { ConnectionState, DockRow } from "../../../client-core/src/page/protocol";
 import type { Rect, Size } from "../dock/layout";
@@ -16,6 +17,15 @@ import { sessionFeed } from "./session-feed";
 import { HUD, hudTokens, type DockSide } from "../tokens";
 import { cardActions, type CardHost } from "./actions";
 import { roomViewModel } from "./view-model";
+
+/** What the page's keys do inside the card. */
+export interface CardControls {
+  focusComposer(): void;
+  /** The completion notification of this Pickle. */
+  toggleNotify(): void;
+  /** Moves the queued messages into the composer; false when there is nothing to move. */
+  restoreQueue(): boolean;
+}
 
 export interface CardProps {
   host: Omit<CardHost, "sessionId" | "cwd" | "draft" | "editToken">;
@@ -26,10 +36,11 @@ export interface CardProps {
   connection: ConnectionState | undefined;
   linked: ReadonlySignal<boolean>;
   locale: "ko" | "en";
+  controls: { current: CardControls | undefined };
   onResize: (size: Size | undefined, ended: boolean) => void;
 }
 
-export function ConversationCard({ host, sessionId, frame, side, row, connection, linked, locale, onResize }: CardProps): JSX.Element {
+export function ConversationCard({ host, sessionId, frame, side, row, connection, linked, locale, controls, onResize }: CardProps): JSX.Element {
   const node = useRef<HTMLDivElement>(null);
   const { feed, draft } = useMemo(() => ({ feed: sessionFeed(host.source, sessionId), draft: topicSignal(host.source, `draft/${sessionId}`) }), []);
   useEffect(() => () => { feed.dispose(); draft.dispose(); }, []);
@@ -48,6 +59,34 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
   const [mounts, setMounts] = useState(false);
   const known = draft.value.value !== undefined;
   useLayoutEffect(() => { if (known) setMounts(true); }, [known]);
+
+  const restoring = useRef(false);
+  controls.current = {
+    focusComposer: () => composerOf(node.current)?.focus(),
+    toggleNotify: () => { if (vm.session) void host.source.command("session.setNotify", { sessionId, channel: "system", enabled: vm.session.notifyMacOSOnCompletion !== true }); },
+    restoreQueue: () => {
+      const lists = state && "session" in state ? state.session.queue : null;
+      const composer = composerOf(node.current);
+      if (!lists || !composer || restoring.current) return false;
+      const queued = [...lists.steers.items, ...lists.followUps.items];
+      // Clearing the queue is final, so nothing moves unless all of it can: no images, nothing shortened, nothing left out.
+      const whole = lists.steers.older === 0 && lists.followUps.older === 0 && queued.every((item) => !item.cut && !item.attachedImagesCount);
+      if (!whole || draftRestoringQueuedInputs("", queued) === null) return false;
+      restoring.current = true;
+      void host.source.command("session.queue.clear", { sessionId, kind: "all" }).then((outcome) => {
+        restoring.current = false;
+        // An unknown outcome counts as cleared: a message twice is better than one lost.
+        if (!outcome.ok && !outcome.error.uncertain) return;
+        // With what was typed meanwhile.
+        const text = draftRestoringQueuedInputs(composer.value, queued)!;
+        if (composer.isConnected) return typeInto(composer, text);
+        actions.saveDraft(text);
+        actions.flushDraft();
+      });
+      return true;
+    },
+  };
+  useEffect(() => () => { controls.current = undefined; }, []);
 
   const ready = mounts && !vm.loading;
   // The composer takes the keyboard once, when the card opened; a later redraw does not take it again.
@@ -89,6 +128,14 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
 
 function composerOf(card: HTMLElement | null): HTMLTextAreaElement | null {
   return card?.querySelector<HTMLTextAreaElement>(".composer-editor") ?? null;
+}
+
+/** As if it was typed: the composer owns its text and hears about it from its field. */
+function typeInto(composer: HTMLTextAreaElement, text: string): void {
+  composer.value = text;
+  composer.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  composer.setSelectionRange(text.length, text.length);
+  composer.focus();
 }
 
 /** `openingRevealFallbackNanoseconds`: a conversation that has not found its place by then shows as it is. */

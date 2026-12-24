@@ -176,6 +176,37 @@ try {
       await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...held });
       await page.until("and go", "document.querySelectorAll('.shortcut-badge').length === 0");
     }],
+    ["Ctrl with + - 0 scales the text and the dock with it, between 90% and 130%", async (page) => {
+      // parity: P05-018, P19-050, P21-023, P21-024
+      await open(page, "one");
+      const sizes = (): Promise<[string, number]> => page.evaluate(`[getComputedStyle(document.querySelector('.hdr-title')).fontSize, document.querySelector('${row("two")}').getBoundingClientRect().height]`);
+      const press = (key: string, code: string): Promise<void> => page.key(key, { code, modifiers: CTRL });
+      same(await sizes(), ["14px", 28]);
+      for (let step = 0; step < 5; step += 1) await press("=", "Equal");
+      await page.until("130%", "__picky.store.state.value.fontScale === 1.3");
+      same(await sizes(), ["18.2px", 37]);
+      await press("0", "Digit0");
+      for (let step = 0; step < 3; step += 1) await press("-", "Minus");
+      await page.until("90%", "__picky.store.state.value.fontScale === 0.9");
+      // Rows never get lower than they are at 100%.
+      same(await sizes(), ["12.6px", 28]);
+    }],
+    ["Alt+Up takes the queued messages back into the composer, after what is there", async (page) => {
+      // parity: P02-142
+      await open(page, "two");
+      await topic(page, "session/two", "{ ...state, session: { ...state.session, queue: { ...state.session.queue, followUps: { older: 0, items: [{ id: 'q1', text: 'first', enqueuedAt: '2026-05-04T00:00:00Z' }, { id: 'q2', text: 'second', enqueuedAt: '2026-05-04T00:00:01Z' }] } } } }");
+      await page.until("typing", "document.activeElement?.matches('.composer-editor')");
+      await page.type("mine");
+      await page.evaluate("__picky.source.answer = (name) => (name === 'session.queue.clear' ? { ok: true, value: null } : undefined)");
+      await page.key("ArrowUp", { keyCode: 38, modifiers: 1 });
+      await page.until("they are back", "document.querySelector('.composer-editor').value === 'mine\\n\\nfirst\\n\\nsecond'");
+      same(await sent(page, "session.queue.clear"), [{ sessionId: "two", kind: "all" }]);
+      // What cannot come back whole stays in the queue.
+      await topic(page, "session/two", "{ ...state, session: { ...state.session, queue: { ...state.session.queue, followUps: { older: 0, items: [{ id: 'q3', text: 'shortened', cut: true, fullHash: 'h', enqueuedAt: '2026-05-04T00:00:00Z' }] } } } }");
+      await page.key("ArrowUp", { keyCode: 38, modifiers: 1 });
+      await pause(100);
+      same((await sent(page, "session.queue.clear")).length, 1);
+    }],
     ["arming a Pickle closes the card, marks its row, and disarming does not", async (page) => {
       // parity: P04-034, P04-035, P05-055, P05-074
       await open(page, "one");

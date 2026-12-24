@@ -20,7 +20,7 @@ beforeEach(async () => {
   host = await FakeHost.start();
   client = new HostClient({
     supportDir: host.supportDir,
-    registration: registrationFor({ presenter: true }),
+    registration: () => registrationFor({ presenter: true }),
     verifyHost: async () => true,
     handlers: { onStatus: (status) => world.runtime.connectionChanged(status === "connected"), onRegistering: () => {}, onFrame: (frame) => world.runtime.receive(frame) },
   });

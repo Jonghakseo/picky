@@ -42,7 +42,7 @@ import {
   ExtensionCustomMessageBubble,
   NotifyBubble,
 } from "./bubbles/SystemBubbles";
-import type { RoomActions, RoomAutoRetry } from "./contract";
+import type { RoomActions, RoomAutoRetry, RoomViewModel } from "./contract";
 import { crossesDay, dateDividerTitle, parseTimestamp, showsLeadingDivider, timeOfDay } from "./format";
 import { locale, t } from "./i18n";
 import { ClockArrowCirclepath, Flag } from "./icons";
@@ -116,6 +116,8 @@ export interface MessageListProps {
   onReply?: (reply: PickyReplyReference) => void;
   /** Live retry state of this Pickle (`session.autoRetry`); the presence line shows it before anything else. */
   autoRetry?: RoomAutoRetry;
+  /** What the model writes right now (`RoomViewModel.streaming`). */
+  streaming?: RoomViewModel["streaming"];
   /**
    * The message the room opened on (policy/read-position.ts). A marker before its row tells the room where to scroll,
    * and the history window reaches back to include it.
@@ -165,6 +167,7 @@ function SessionRows({
   onReuseText,
   onReply,
   autoRetry,
+  streaming,
   readAnchorId,
   pendingSends,
   onOpenToolHistory,
@@ -343,7 +346,7 @@ function SessionRows({
   // Stable sort keeps the daemon's message order within the same instant.
   for (const entry of timed.sort((left, right) => left.at - right.at)) rows.push(entry.row);
 
-  const presence = derivePresence(session, now, autoRetry);
+  const presence = derivePresence(session, now, autoRetry, streaming);
   if (presence) {
     rows.push(<PresenceRow key="presence" presence={presence} now={now} onOpen={onOpenToolHistory && presence.phase !== "waitingForInput" ? () => onOpenToolHistory({ kind: "currentTurn" }) : undefined} />);
   }

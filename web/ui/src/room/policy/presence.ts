@@ -3,18 +3,23 @@
  *
  * The Mac builds `PickyConversationPresencePresentation` from live daemon
  * signals (`isWritingReply`, `isPreparingToolCall`) that the projection does
- * not carry. The phone derives the same phases from what a remote client can
- * see: the session status and the tool call that is still running. The one live
+ * not carry. A desktop page has them (`RoomViewModel.streaming`). The other phases
+ * come from what a remote client can see too: the session status and the tool call
+ * that is still running. The one live
  * signal the gateway does relay is the retry state (`session.autoRetry`), which
  * outranks every other phase exactly as in `PickyConversationPresencePresentation.make`.
  */
 import type { PickyAgentSession, PickyToolActivity } from "@src/protocol";
 import type { RemoteAutoRetry } from "@src/remote/protocol";
-import type { RoomAutoRetry } from "../contract";
+import type { RoomAutoRetry, RoomViewModel } from "../contract";
 import { t } from "../i18n";
 
 export type PresencePhase =
   | "thinking"
+  /** The model streams its reply. */
+  | "writing"
+  /** The model streams a tool call's arguments, before the tool starts. */
+  | "preparing"
   | "readingFile"
   | "editingFile"
   | "writingFile"
@@ -41,10 +46,28 @@ export interface Presence {
   /** Full text behind a shortened detail, such as the path behind a file name. */
   detailHelp?: string;
   startedAt?: string;
+  /** When the turn began, which picks the wording of "writing": one turn keeps one, and the next reads differently. */
+  turnStartedAt?: string;
+}
+
+const WRITING_TITLE_KEYS = [
+  "hud.presence.writing.choosingWords",
+  "hud.presence.writing.writingBack",
+  "hud.presence.writing.polishing",
+  "hud.presence.writing.puttingIntoWords",
+] as const;
+
+/** `PickyConversationPresencePresentation.writingTitleKey(forTurnStartedAt:)`. */
+export function writingTitleKey(turnStartedAt: string | undefined): string {
+  const second = Math.floor(Date.parse(turnStartedAt ?? "") / 1000);
+  const { length } = WRITING_TITLE_KEYS;
+  return WRITING_TITLE_KEYS[Number.isNaN(second) ? 0 : ((second % length) + length) % length]!;
 }
 
 const PHASE_TITLE_KEYS: Record<PresencePhase, string> = {
   thinking: "hud.presence.thinking",
+  writing: WRITING_TITLE_KEYS[0],
+  preparing: "hud.presence.preparing",
   readingFile: "hud.presence.readingFile",
   editingFile: "hud.presence.editingFile",
   writingFile: "hud.presence.writingFile",
@@ -61,7 +84,8 @@ export function presenceTitleKey(phase: PresencePhase): string {
 }
 
 /** The line's title as shown: the phase's catalog string with its arguments filled in. */
-export function presenceTitle(presence: Pick<Presence, "phase" | "titleArgs" | "retryInSeconds">): string {
+export function presenceTitle(presence: Pick<Presence, "phase" | "titleArgs" | "retryInSeconds" | "turnStartedAt">): string {
+  if (presence.phase === "writing") return t(writingTitleKey(presence.turnStartedAt));
   if (presence.phase === "retrying" && presence.retryInSeconds !== undefined) {
     return t("hud.presence.retryingIn", ...(presence.titleArgs ?? []), presence.retryInSeconds);
   }
@@ -105,12 +129,21 @@ function firstLine(text: string | undefined): string | undefined {
   return line ? line : undefined;
 }
 
+/**
+ * The names in a path a tool was given. A path with a drive or a share, or with nothing but backslashes, is a Windows one; elsewhere a
+ * backslash is a character of the name.
+ */
+export function pathNames(path: string): string[] {
+  const isWindows = /^(?:[A-Za-z]:|\\\\)/.test(path) || !path.includes("/");
+  return path.split(isWindows ? /[\\/]/ : "/").filter((part) => part.length > 0);
+}
+
 /** `read` of `.../skills/<name>/SKILL.md` is a skill step. `PickyToolActivityPresentation.skillName`. */
 export function skillName(tool: PickyToolActivity): string | undefined {
   if (tool.name.toLowerCase() !== "read") return undefined;
   const path = recoverStringValue(tool.argsPreview, "path");
   if (!path) return undefined;
-  const parts = path.trim().split("/").filter((part) => part.length > 0);
+  const parts = pathNames(path.trim());
   if (parts.length < 3) return undefined;
   if (parts[parts.length - 1]?.toLowerCase() !== "skill.md" || parts[parts.length - 3]?.toLowerCase() !== "skills") return undefined;
   const name = parts[parts.length - 2] ?? "";
@@ -139,7 +172,7 @@ function fileStep(tool: PickyToolActivity): { phase: PresencePhase; name?: strin
     .map((key) => firstLine(recoverStringValue(tool.argsPreview, key)))
     .find((value) => value !== undefined);
   if (!path || path.endsWith("/")) return { phase };
-  const name = path.split("/").filter((part) => part.length > 0).pop();
+  const name = pathNames(path).pop();
   return name ? { phase, name, path } : { phase };
 }
 
@@ -234,7 +267,7 @@ export function retryDetail(retry: Pick<RemoteAutoRetry, "errorCode" | "errorMes
  * `null` while nothing is in flight: the room shows no line at all. `autoRetry` is the live retry state the
  * gateway relays; while it is set it outranks every other phase of a running Pickle.
  */
-export function derivePresence(session: PickyAgentSession, now: number = Date.now(), autoRetry?: RoomAutoRetry): Presence | null {
+export function derivePresence(session: PickyAgentSession, now: number = Date.now(), autoRetry?: RoomAutoRetry, streaming?: RoomViewModel["streaming"]): Presence | null {
   if (session.status === "waiting_for_input") {
     return session.pendingExtensionUiRequest ? null : { phase: "waitingForInput" };
   }
@@ -258,13 +291,23 @@ export function derivePresence(session: PickyAgentSession, now: number = Date.no
 
   const tool = runningTool(session.tools);
   if (!tool) {
-    return finishedWork(session.tools, now) ?? { phase: "thinking", startedAt: session.updatedAt };
+    const finished = finishedWork(session.tools, now);
+    if (finished) return finished;
+    if (streaming?.preparingTool) return { phase: "preparing", startedAt: session.updatedAt };
+    if (streaming?.writing) return { phase: "writing", startedAt: session.updatedAt, turnStartedAt: turnStart(session) };
+    return { phase: "thinking", startedAt: session.updatedAt };
   }
   const file = fileStep(tool);
   if (file) {
     return { phase: file.phase, detail: file.name, detailHelp: file.path, startedAt: tool.startedAt };
   }
   return { phase: "working", detail: workingDetail(tool), startedAt: tool.startedAt };
+}
+
+function turnStart(session: PickyAgentSession): string | undefined {
+  const messages = session.messages ?? [];
+  for (let index = messages.length - 1; index >= 0; index -= 1) if (messages[index]!.kind === "user_text") return messages[index]!.createdAt;
+  return messages[0]?.createdAt;
 }
 
 /** `isAgentResponding` in `PickyConversationListView.presence(for:)`. */

@@ -4,7 +4,7 @@
  * (`room/policy/tool-history.ts`); what is here is the rest: structured details, search, filters, and paths of both systems.
  */
 import type { PickyToolActivity } from "@src/protocol";
-import { durationText, toolCategory, toolHistoryRow, type ToolHistoryCategory } from "../../room/policy/tool-history";
+import { durationText, shellTokens, toolCategory, toolHistoryRow, type ToolHistoryCategory } from "../../room/policy/tool-history";
 import { recoverStringValue } from "../../room/policy/presence";
 import type { ToolHistoryRange } from "../../room/policy/tool-history-scope";
 import { t } from "../copy";
@@ -155,12 +155,6 @@ function editChanges(args: JsonObject, text: string | undefined): EditChange[] {
   return single.length > 0 ? single : change((keys) => keys.map((key) => recoverStringValue(text, key)).find(Boolean));
 }
 
-/** Words as a shell splits them. `room/policy/tool-history.ts` has the same function unexported. */
-function shellWords(command: string): string[] {
-  return [...command.matchAll(/(?:"(?:\\[\s\S]|[^"\\])*"?|'[^']*'?|\\[\s\S]?|[^\s"'\\])+/g)].map(([word]) =>
-    word.replace(/"((?:\\[\s\S]|[^"\\])*)"?|'([^']*)'?|\\([\s\S]?)/g, (_, double?: string, single?: string, escaped?: string) => double?.replace(/\\([\s\S])/g, "$1") ?? single ?? escaped ?? ""));
-}
-
 const CONTROL_ACTIONS = new Set(["status", "detail", "list", "abort"]);
 
 function subagentDetail(args: JsonObject, text: string | undefined, summary: PickyToolActivity["subagentSummary"]): EntryDetail | undefined {
@@ -168,7 +162,7 @@ function subagentDetail(args: JsonObject, text: string | undefined, summary: Pic
     return { kind: "subagent", mode: summary.action, agents: [...summary.agents] };
   }
   const command = valueOf(args, ["command"], text);
-  const [program, action, ...rest] = command === undefined ? [] : shellWords(command);
+  const [program, action, ...rest] = command === undefined ? [] : shellTokens(command);
   if (program !== "subagent" || action === undefined) return undefined;
   if (action === "run" || action === "continue") {
     const [agent, ...more] = rest;

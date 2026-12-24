@@ -11,7 +11,7 @@
  */
 import type { RemoteToolDetail, RemoteToolHistory, RemoteToolHistoryEntry } from "@src/remote/protocol";
 import { t } from "../i18n";
-import { recoverStringValue } from "./presence";
+import { pathNames, recoverStringValue } from "./presence";
 
 /* ---- one call as a row ---------------------------------------------------- */
 
@@ -133,7 +133,7 @@ function title(entry: RemoteToolHistoryEntry, lowered: string, category: ToolHis
     case "read":
     case "edit":
     case "write":
-      return file ? (file.split("/").filter((part) => part.length > 0).pop() ?? file) : entry.name;
+      return file ? (pathNames(file).pop() ?? file) : entry.name;
     case "bash":
       return firstLine(stringValue(args, ["title"], entry.argsPreview)) ?? firstLine(stringValue(args, ["command", "cmd", "script"], entry.argsPreview) ?? userCommand(entry.argsPreview)) ?? entry.name;
     case "other":
@@ -180,7 +180,7 @@ function subagentTask(command: string | undefined): string | undefined {
 }
 
 /** Quotes and backslashes as a shell reads them; enough to find `--` and the words after it. */
-function shellTokens(command: string): string[] {
+export function shellTokens(command: string): string[] {
   const tokens: string[] = [];
   let index = 0;
   while (index < command.length) {

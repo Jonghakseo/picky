@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import type { PickyAgentSession, PickyToolActivity } from "@src/protocol";
 import { setLocale } from "../i18n";
-import { derivePresence, presenceTitle } from "./presence";
+import { derivePresence, presenceTitle, writingTitleKey } from "./presence";
 
 function running(tool: Partial<PickyToolActivity> & Pick<PickyToolActivity, "name">): PickyAgentSession {
   return {
@@ -67,6 +67,16 @@ describe("presence line detail (HUD parity)", () => {
     expect(presence).toMatchObject({ phase: "working", detail: "picky-commit 스킬 사용" });
   });
 
+  // parity: P01-115, P01-116
+  it("reads the paths of a Windows machine", () => {
+    const read = (path: string) => derivePresence(running({ name: "read", argsPreview: JSON.stringify({ path }) }));
+    expect(read("C:\\Users\\me\\.pi\\agent\\skills\\picky-commit\\SKILL.md")).toMatchObject({ phase: "working", detail: "picky-commit 스킬 사용" });
+    expect(read("C:/Users/me\\skills/picky-commit\\SKILL.md")).toMatchObject({ detail: "picky-commit 스킬 사용" });
+    expect(read("C:\\shop\\src\\cart.ts")).toMatchObject({ phase: "readingFile", detail: "cart.ts", detailHelp: "C:\\shop\\src\\cart.ts" });
+    // On a Mac a backslash is part of a name.
+    expect(read("/tmp/a\\b.txt")).toMatchObject({ detail: "a\\b.txt" });
+  });
+
   it("names delegated subagents", () => {
     const presence = derivePresence(running({ name: "subagent", subagentSummary: { action: "batch", agents: ["worker", "reviewer"] } }));
     expect(presence?.detail).toBe("worker, reviewer에게 맡김");
@@ -81,6 +91,29 @@ describe("presence while only background work runs", () => {
     expect(derivePresence({ ...base, agentCycle: cycle("responding") } as PickyAgentSession)?.phase).toBe("thinking");
     expect(derivePresence({ ...base, agentCycle: cycle("idle") } as PickyAgentSession)).toBeNull();
     expect(derivePresence({ ...base, agentCycle: cycle("settled") } as PickyAgentSession)).toBeNull();
+  });
+});
+
+describe("presence while the model writes (HUD parity)", () => {
+  const asked = "1970-01-12T13:46:42.000Z"; // 1,000,002 s, as in the Mac's test
+  const session = (tools: unknown[] = []) => ({ status: "running", updatedAt: "2026-10-05T06:00:00.000Z", tools, messages: [{ id: "u", kind: "user_text", createdAt: asked }, { id: "a", kind: "agent_text", createdAt: "2026-10-05T06:00:00.000Z" }] }) as unknown as PickyAgentSession;
+  const phase = (streaming: { writing: boolean; preparingTool: boolean }, tools?: unknown[]) => derivePresence(session(tools), Date.now(), undefined, streaming)?.phase;
+
+  // parity: P01-113, P01-114
+  it("says so when the page knows it, and a running tool comes first", () => {
+    expect(phase({ writing: true, preparingTool: false })).toBe("writing");
+    expect(phase({ writing: true, preparingTool: true })).toBe("preparing");
+    expect(phase({ writing: false, preparingTool: false })).toBe("thinking");
+    expect(phase({ writing: true, preparingTool: true }, [{ toolCallId: "b", name: "bash", status: "running" }])).toBe("working");
+  });
+
+  // parity: P01-113
+  it("keeps one wording for a turn, chosen by the second it began", () => {
+    const presence = derivePresence(session(), Date.now(), undefined, { writing: true, preparingTool: false })!;
+    expect(presenceTitle(presence)).toBe(presenceTitle({ phase: "writing", turnStartedAt: "1970-01-12T13:46:42.400Z" }));
+    expect(writingTitleKey(asked)).toBe("hud.presence.writing.polishing");
+    expect(new Set([0, 1, 2, 3].map((second) => writingTitleKey(new Date(1_000_000_000 + second * 1000).toISOString()))).size).toBe(4);
+    expect(writingTitleKey(undefined)).toBe("hud.presence.writing.choosingWords");
   });
 });
 

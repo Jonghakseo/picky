@@ -680,6 +680,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
             onReuseText={onReuseText}
             onReply={onReply}
             autoRetry={vm.autoRetry}
+            streaming={vm.streaming}
             onOpenToolHistory={vm.toolHistory && !isMain ? openToolHistory : undefined}
           />
         )}

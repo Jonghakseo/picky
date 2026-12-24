@@ -46,6 +46,11 @@ export interface RoomViewModel {
   main?: RemoteMainState;
   /** Pickle rooms: live retry state while Pi re-sends a failed model request (`session.autoRetry`). */
   autoRetry?: RoomAutoRetry;
+  /**
+   * What the model is doing between tools (`isWritingReply`, `isPreparingToolCall`): the working line then says "writing" or
+   * "preparing" instead of "thinking". Missing where they are not known; the gateway does not relay them to the phone.
+   */
+  streaming?: { writing: boolean; preparingTool: boolean };
   /** True while the first snapshot (or main state) for this room has not arrived. */
   loading: boolean;
   /** False when Picky.app is not connected to the gateway: commands will fail with `macOffline`. */

@@ -11,13 +11,14 @@ import { RoomView } from "@ui/room/RoomView";
 import type { ConnectionState, DockRow } from "../../../client-core/src/page/protocol";
 import type { Rect, Size } from "../dock/layout";
 import { topicSignal } from "../page/source";
+import { sessionFeed } from "./session-feed";
 import type { DockSide } from "../pending-tokens";
 import { cardActions, type CardHost } from "./actions";
 import { ReadingPlaces } from "./places";
 import { roomViewModel } from "./view-model";
 
 export interface CardProps {
-  host: Omit<CardHost, "sessionId" | "cwd" | "draft">;
+  host: Omit<CardHost, "sessionId" | "cwd" | "draft" | "editToken">;
   sessionId: string;
   frame: Rect;
   side: DockSide;
@@ -31,9 +32,9 @@ export interface CardProps {
 
 export function ConversationCard({ host, sessionId, frame, side, row, connection, linked, locale, places, onResize }: CardProps): JSX.Element {
   const node = useRef<HTMLDivElement>(null);
-  const { session, draft } = useMemo(() => ({ session: topicSignal(host.source, `session/${sessionId}`), draft: topicSignal(host.source, `draft/${sessionId}`) }), []);
-  useEffect(() => () => { session.dispose(); draft.dispose(); }, []);
-  const state = session.value.value;
+  const { feed, draft } = useMemo(() => ({ feed: sessionFeed(host.source, sessionId), draft: topicSignal(host.source, `draft/${sessionId}`) }), []);
+  useEffect(() => () => { feed.dispose(); draft.dispose(); }, []);
+  const state = feed.state.value;
   const revision = useRef(0);
   const vm = useMemo(
     () => roomViewModel({ sessionId, state, row, connection, linked: linked.value, locale, untitled: t("pickle.placeholderTitle"), revision: (revision.current += 1) }),
@@ -41,7 +42,7 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
   );
   const cwd = useRef<string | undefined>(undefined);
   cwd.current = vm.session?.cwd ?? row?.cwd;
-  const actions = useMemo(() => cardActions({ ...host, sessionId, cwd: () => cwd.current, draft: () => draft.value.peek() }), []);
+  const actions = useMemo(() => cardActions({ ...host, sessionId, cwd: () => cwd.current, draft: () => draft.value.peek(), editToken: feed.editToken }), []);
   useEffect(() => () => actions.flushDraft(), []);
 
   // The room reads the draft once, when it mounts.
@@ -53,6 +54,17 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
   // The composer takes the keyboard once, when the card opened; a later redraw does not take it again.
   useLayoutEffect(() => { if (mounts) node.current?.querySelector<HTMLElement>(".composer-editor")?.focus({ preventScroll: true }); }, [mounts]);
   useEffect(() => { if (ready && node.current) return places.keep(sessionId, node.current); }, [ready]);
+
+  // The room draws the newest turns and counts the hidden ones, so the page before them is there before it is asked for.
+  const hasOlder = feed.older.value;
+  useEffect(() => {
+    if (!ready || !hasOlder) return;
+    void feed.loadOlder();
+    const scroll = node.current?.querySelector(".room-scroll");
+    const near = (): void => { if (scroll && scroll.scrollTop < OLDER_AHEAD) void feed.loadOlder(); };
+    scroll?.addEventListener("scroll", near, { passive: true });
+    return () => scroll?.removeEventListener("scroll", near);
+  }, [ready, hasOlder]);
 
   return (
     <section
@@ -68,6 +80,8 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
   );
 }
 
+/** How close to the top earlier messages are fetched. */
+const OLDER_AHEAD = 600;
 const STEP = 8;
 
 /** The corner away from the dock. Sizes move in steps of 8; a double click goes back to the default. */

@@ -4,6 +4,7 @@
   "desktop.connection.missing": { "ko": "Picky 서비스가 실행 중이 아니에요", "en": "The Picky service isn't running" },
   "desktop.connection.mismatch": { "ko": "실행 중인 Picky 서비스의 버전이 이 화면과 달라요", "en": "The running Picky service is a different version" },
   "desktop.connection.refused": { "ko": "Picky 서비스가 연결을 거절했어요", "en": "The Picky service refused the connection" },
+  "desktop.connection.signedOut": { "ko": "이 화면의 연결이 끝났어요. Picky에서 다시 열어 주세요.", "en": "This page is no longer signed in. Open it from Picky again." },
   "desktop.archive.failed": { "ko": "피클을 보관하지 못했어요. %@", "en": "Couldn't archive the Pickle. %@" },
   "desktop.action.failed": { "ko": "변경하지 못했어요. %@", "en": "Couldn't make the change. %@" },
   "desktop.action.uncertain": { "ko": "변경됐는지 확인하지 못했어요. 화면에 보이는 상태가 맞아요.", "en": "Couldn't confirm the change. What you see is the current state." },

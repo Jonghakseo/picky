@@ -420,7 +420,9 @@ try {
       ok(await page.evaluate("document.querySelector('.hud-popover') !== null"), "pinning keeps it open");
       await page.evaluate("document.querySelectorAll('.hud-folder-start')[2].click()");
       await page.until("it closed", "document.querySelector('.hud-popover') === null");
-      same(await sent(page, "pickle.create"), [{ cwd: "/Users/me/notes", dockGroupId: "group" }]);
+      const [created] = await sent(page, "pickle.create") as Array<{ sessionId: string }>;
+      ok(/^session-[0-9a-f-]{36}$/.test(created!.sessionId), "the page names the Pickle, to know it when it comes");
+      same(created, { sessionId: created!.sessionId, cwd: "/Users/me/notes", dockGroupId: "group" });
       await page.click(".dock-utilities .is-new");
       await page.until("again, for no group", "document.querySelector('.hud-popover')");
       await page.click({ x: 200, y: 700 });

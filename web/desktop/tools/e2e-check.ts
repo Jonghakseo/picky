@@ -16,7 +16,7 @@ import { coreClient, startMockHost } from "./mock-host";
 const pageRoot = await mkdtemp(join(tmpdir(), "picky-desktop-e2e-"));
 const host = await startMockHost();
 // This Host belongs to the page alone, as on a machine without Picky.app, so client-core hands it an empty layout.
-const core = new ClientCore({ supportDir: host.supportDir });
+const core = new ClientCore({ supportDir: host.supportDir, seedHostStores: true });
 const server = new PageServer(core, pageRoot);
 const row = (id: string): string => `[data-row="${id}"]`;
 const dockOrder = (page: Page): Promise<string[]> => page.evaluate("[...document.querySelectorAll('.dock-list [data-row]')].map((node) => node.dataset.row)");

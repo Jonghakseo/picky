@@ -62,7 +62,7 @@ describe("a draft", () => {
   function host(draft: DraftState, answer: (name: CommandName, args: { editorRevision: number; text: string }) => CommandOutcome) {
     const source = new RecordedSource({});
     source.answer = (name, args) => answer(name, args as never);
-    const card: CardHost = { source, sessionId: "one", cwd: () => undefined, draft: () => draft, archive: () => Promise.resolve("kept"), close: () => {}, open: () => {}, openExternal: () => {}, positions: { get: () => undefined, set: () => {} } };
+    const card: CardHost = { source, sessionId: "one", cwd: () => undefined, editToken: () => undefined, draft: () => draft, archive: () => Promise.resolve("kept"), close: () => {}, open: () => {}, openExternal: () => {}, positions: { get: () => undefined, set: () => {} } };
     return { source, actions: cardActions(card) };
   }
 

@@ -11,13 +11,18 @@ export interface PageSource {
   command<N extends CommandName>(name: N, args: CommandArgs<N>, signal?: AbortSignal): Promise<CommandOutcome<N>>;
   /** The page's own link to client-core. The Host's is in the `connection` topic. */
   readonly linked: ReadonlySignal<boolean>;
+  /** client-core no longer knows this tab: only a new link from Picky opens the page again. */
+  readonly signedOut: ReadonlySignal<boolean>;
 }
 
+/** `NOT_SIGNED_IN_CLOSE_CODE` of client-core's page server. */
+const SIGNED_OUT_CLOSE_CODE = 4401;
 const RECONNECT_MS = [250, 500, 1_000, 2_000, 5_000] as const;
 
 export function socketSource(url: string): PageSource {
   const client = new PageClient();
   const linked = signal(false);
+  const signedOut = signal(false);
   let failures = 0;
   const open = (): void => {
     const socket = new WebSocket(url);
@@ -27,9 +32,13 @@ export function socketSource(url: string): PageSource {
       linked.value = true;
     });
     socket.addEventListener("message", (event) => client.receive(String(event.data)));
-    socket.addEventListener("close", () => {
+    socket.addEventListener("close", ({ code }) => {
       client.closed();
       linked.value = false;
+      if (code === SIGNED_OUT_CLOSE_CODE) {
+        signedOut.value = true;
+        return;
+      }
       setTimeout(open, RECONNECT_MS[Math.min(failures, RECONNECT_MS.length - 1)]);
       failures += 1;
     });
@@ -37,6 +46,7 @@ export function socketSource(url: string): PageSource {
   open();
   return {
     linked,
+    signedOut,
     subscribe: (topic, listener) => client.subscribe(topic, listener),
     command: (name, args, abort) => client.command(name, args, abort),
   };
@@ -47,10 +57,11 @@ export type Recording = Partial<Record<Topic, unknown>>;
 
 export class RecordedSource implements PageSource {
   readonly linked = signal(true);
+  readonly signedOut = signal(false);
   /** Every command the page sent, for tests. */
   readonly sent: Array<{ name: CommandName; args: unknown }> = [];
   /** What a test wants a command to come to; undefined leaves the refusal below. */
-  answer?: (name: CommandName, args: unknown) => CommandOutcome | undefined;
+  answer?: (name: CommandName, args: unknown) => CommandOutcome | Promise<CommandOutcome> | undefined;
   private readonly listeners = new Map<Topic, Set<(state: unknown) => void>>();
 
   constructor(private readonly topics: Recording) {}

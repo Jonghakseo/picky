@@ -62,6 +62,8 @@ export function HudPage({ source, shell, display, positions, locale, fontScale, 
   const metrics = useMemo(() => dockMetrics(preset, fontScale), [preset, fontScale]);
 
   const [openId, setOpenId] = useState<string | undefined>(undefined);
+  /** Asked to open and not in the dock yet: its card opens when it is, and the one that is open stays until then. */
+  const [awaited, setAwaited] = useState<{ sessionId: string; created: boolean } | undefined>(undefined);
   const [minimized, setMinimized] = useState(false);
   const [popup, setPopup] = useState<Popup | undefined>(undefined);
   const [question, setQuestion] = useState<Question | undefined>(undefined);
@@ -97,6 +99,7 @@ export function HudPage({ source, shell, display, positions, locale, fontScale, 
   /** Every window of this display shows the same card, so the choice goes through client-core. */
   const showCard = useCallback((next: string | undefined, current: string | undefined): void => {
     setOpenId(next);
+    setAwaited(undefined);
     if (next !== undefined) setMinimized(false);
     const sessionId = next ?? current;
     if (sessionId === undefined) return;
@@ -109,19 +112,22 @@ export function HudPage({ source, shell, display, positions, locale, fontScale, 
     requests.current.revision = request.revision;
     // This page's own requests come back; a later click may already have gone further.
     if (requests.current.outstanding > 0 || (request.display !== undefined && request.display !== shell.display)) return;
-    if (request.action === "close") return setOpenId((held) => (held === request.sessionId ? undefined : held));
-    setMinimized(false);
-    setOpenId(request.sessionId);
-  }, [request]);
-  // Removed or archived: the card goes with it. One that has not arrived yet keeps waiting.
-  const seen = useRef(false);
-  useEffect(() => {
-    if (shown !== undefined) seen.current = true;
-    else if (seen.current) {
-      seen.current = false;
-      setOpenId((held) => (held !== undefined && !rows[held] ? undefined : held));
+    if (request.action === "close") {
+      setAwaited((held) => (held?.sessionId === request.sessionId ? undefined : held));
+      return setOpenId((held) => (held === request.sessionId ? undefined : held));
     }
-  }, [shown]);
+    setMinimized(false);
+    setAwaited({ sessionId: request.sessionId, created: false });
+  }, [request]);
+  const arrived = awaited !== undefined && rows[awaited.sessionId] !== undefined;
+  useLayoutEffect(() => {
+    if (!arrived) return;
+    setAwaited(undefined);
+    if (awaited.created) showCard(awaited.sessionId, shown);
+    else setOpenId(awaited.sessionId);
+  }, [arrived, awaited]);
+  // Removed or archived: the card goes with it, and does not come back with the Pickle.
+  useEffect(() => { if (shown === undefined) setOpenId((held) => (held !== undefined && !rows[held] ? undefined : held)); }, [shown]);
   // Arming a Pickle puts its card away, so the next words can come from another app.
   const armedRevision = useRef<number | undefined>(undefined);
   const armed = ui?.armedTarget ?? undefined;
@@ -214,7 +220,7 @@ export function HudPage({ source, shell, display, positions, locale, fontScale, 
 
   const cardBox = shown === undefined || minimized ? undefined : cardFrame(area, position, frame, cardSize);
   const button = minimizedButtonOrigin(position.side, metrics, size);
-  const status = connectionText(source.linked.value, connection?.status);
+  const status = source.signedOut.value ? t("desktop.connection.signedOut") : connectionText(source.linked.value, connection?.status);
   return (
     <div ref={root} class="hud" style={hudVariables(metrics)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
       {cardBox && shown !== undefined ? (
@@ -365,9 +371,14 @@ export function HudPage({ source, shell, display, positions, locale, fontScale, 
 
   async function startPickle(cwd: string, groupId: string | undefined): Promise<void> {
     const known = groupId !== undefined && groupWithId(layout, groupId) ? groupId : undefined;
-    const outcome = await source.command("pickle.create", { cwd, ...(known ? { dockGroupId: known } : {}) });
-    if (outcome.ok) showCard(outcome.value.sessionId, shown);
-    else setNotice({ text: `${t("hud.actionFailure.createPickle")}. ${outcome.error.message}` });
+    // Named here, its card opens as soon as the dock lists it, before the runtime is ready. An answer that never came leaves it
+    // waiting: the Pickle may still appear.
+    const sessionId = `session-${crypto.randomUUID()}`;
+    setAwaited({ sessionId, created: true });
+    const outcome = await source.command("pickle.create", { sessionId, cwd, ...(known ? { dockGroupId: known } : {}) });
+    if (outcome.ok) return;
+    if (!outcome.error.uncertain) setAwaited((held) => (held?.sessionId === sessionId ? undefined : held));
+    setNotice({ text: `${t("hud.actionFailure.createPickle")}. ${outcome.error.message}` });
   }
 }
 

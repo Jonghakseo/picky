@@ -60,12 +60,21 @@ export function pageCommand(command: RemoteCommand): PageCommand | undefined {
   }
 }
 
+/** The edit of a message that arrived cut is taken only from a page that read all of it. */
+function withEditToken(command: PageCommand | undefined, tokenOf: CardHost["editToken"]): PageCommand | undefined {
+  if (command?.name !== "session.queue.edit" && command?.name !== "session.scheduled.edit") return command;
+  const editToken = tokenOf(command.name === "session.queue.edit" ? command.args.itemId : command.args.scheduledId);
+  return editToken ? ({ ...command, args: { ...command.args, editToken } } as PageCommand) : command;
+}
+
 export interface CardHost {
   source: PageSource;
   sessionId: string;
   cwd(): string | undefined;
   /** The draft as client-core last sent it. */
   draft(): DraftState | undefined;
+  /** `SessionFeed.editToken`. */
+  editToken(itemId: string): string | undefined;
   /** Asks first when background work runs. Resolves with false when the user kept the Pickle. */
   archive(sessionId: string): Promise<CommandOutcome | "kept">;
   close(): void;
@@ -127,7 +136,7 @@ export function cardActions(host: CardHost): CardActions {
         const cwd = host.cwd();
         return cwd ? answer(await source.command("repository.remote", { cwd, action: command.action })) : UNSUPPORTED;
       }
-      const page = pageCommand(command);
+      const page = withEditToken(pageCommand(command), host.editToken);
       return page ? answer(await source.command(page.name, page.args)) : UNSUPPORTED;
     },
     query,

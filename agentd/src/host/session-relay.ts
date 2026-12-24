@@ -40,6 +40,7 @@ import { childDaemonId, ownerOf, PRIMARY_DAEMON, type DaemonId, type SessionDire
 import { UpstreamLink, type UpstreamConnector } from "./upstream-link.js";
 import type { ActivityLedgerService } from "./activity-ledger-service.js";
 import { RelayActivityLedger } from "./session-relay-activity-ledger.js";
+import { vaultImportProtocol } from "./session-relay-vault-import.js";
 
 export { DEFAULT_RELAY_TIMING, type RelayTiming } from "./session-relay-timing.js";
 
@@ -387,6 +388,7 @@ export class SessionRelay {
         },
       },
       this.activityLedger.hostProtocol,
+      vaultImportProtocol(options.vault, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), log: options.log }),
     ];
   }
 

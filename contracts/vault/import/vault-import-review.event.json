@@ -1,0 +1,11 @@
+{
+  "id": "event-2", "protocolVersion": "2026-08-25", "timestamp": "2026-11-05T03:00:00.000Z", "type": "vaultImportUpdated",
+  "state": {
+    "kind": "review",
+    "review": {
+      "fileName": "Passwords.csv", "read": 5, "added": 2, "unchanged": 1,
+      "updates": { "count": 1, "logins": [{ "name": "GitLab", "host": "gitlab.com", "username": "me" }] },
+      "skipped": { "count": 1, "logins": [{ "site": "http://insecure.example/", "username": "me", "reason": "notHTTPS" }] }
+    }
+  }
+}

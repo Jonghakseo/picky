@@ -448,6 +448,40 @@ export class VaultService {
     return draft.enabled === false ? created : this.updateItem(created.id, { enabled: true });
   }
 
+  /** Whether a client is there that reads and keeps values. */
+  get canKeepValues(): boolean {
+    return this.providers.at(-1)?.storeVaultValue !== undefined;
+  }
+
+  /** An import (11.3) compares the password kept for a login with the file's. No agent uses it, so there is no use record. */
+  async readLoginPassword(itemId: string): Promise<string> {
+    const provider = this.providers.at(-1);
+    if (!provider) throw this.requestError("vaultAppUnavailable");
+    const requestId = this.idFactory("value");
+    const { value } = await new Promise<{ value: string }>((resolve, reject) => {
+      const fail = (): void => {
+        this.valueRequests.delete(requestId);
+        pending.cancelTimer();
+        reject(this.requestError("vaultAppUnavailable"));
+      };
+      const pending: PendingValue = { provider, resolve, reject, cancelTimer: this.schedule(fail, this.options.valueTimeoutMs ?? VAULT_VALUE_TIMEOUT_MS) };
+      this.valueRequests.set(requestId, pending);
+      try {
+        provider.requestVaultValue(requestId, itemId, "password");
+      } catch {
+        fail();
+      }
+    });
+    return value;
+  }
+
+  /** An import hands over the password of a login it made or found changed. */
+  async keepLoginPassword(itemId: string, password: string): Promise<void> {
+    const provider = this.providers.at(-1);
+    if (!provider?.storeVaultValue) throw new VaultError("vaultAppUnavailable", "Picky.app is not running, so the value cannot be kept.");
+    await this.requestStore(provider, itemId, "password", password);
+  }
+
   private requestStore(provider: VaultValueProvider, itemId: string, field: "token" | "password", value: string): Promise<void> {
     const requestId = this.idFactory("value");
     const unavailable = (): VaultError => new VaultError("vaultAppUnavailable", "Picky.app did not keep the value in time. Open Picky and try again.");

@@ -1,0 +1,1 @@
+{ "id": "command-2", "protocolVersion": "2026-08-25", "type": "startVaultImport", "settings": { "subject": "both", "approval": "notify", "notifySeconds": 5 }, "trashesFile": true }

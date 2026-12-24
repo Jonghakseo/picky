@@ -8,6 +8,8 @@ import { exposeGitShim } from "../platform/git-shim.js";
 import { planAdoption } from "./adoption.js";
 import { plainGitCreationWorktrees } from "./creation-worktrees.js";
 import { createHostAppSettings } from "./app-settings-wiring.js";
+import { createHostPluginCatalog } from "./plugin-catalog-wiring.js";
+import { ActivityLedgerStore, activityLedgerPath } from "./activity-ledger-store.js";
 import { DockLayoutStore, dockLayoutPath } from "./dock-layout-store.js";
 import { PickleFoldersStore, pickleFoldersPath } from "./pickle-folders-store.js";
 import { PickyDatabase, pickyDatabasePath } from "./picky-db.js";
@@ -427,7 +429,17 @@ const remoteControl = appSettings ? await createHostRemoteControl({
   readCoreSettings: () => pickleAgentSettings.readCoreSettings(),
   sendToPrimary: (body, timeoutMs) => completionLinks?.sendToDaemon({ kind: "primary" }, body, timeoutMs) ?? Promise.reject(new Error("The Host is not connected to the daemon.")),
 }) : undefined;
-const sessionsReady = Promise.all([adoptionDone, dockLayoutStore.ready, pickleFoldersStore.ready, appSettings?.ready]).then(() => undefined);
+const pluginCatalog = createHostPluginCatalog({
+  env, appSupportDir,
+  ...(build.buildId === "dev" ? {} : { build: build.buildId }),
+  // The Host that owns the settings has no Mac app beside it, which looks after the bundled skills itself.
+  maintainsSkills: appSettings !== undefined,
+  readCoreSettings: () => pickleAgentSettings.readCoreSettings(),
+  readFolders: () => pickleFoldersStore.snapshot().folders,
+  log: logHost,
+});
+const activityLedgerStore = new ActivityLedgerStore(activityLedgerPath(appSupportDir));
+const sessionsReady = Promise.all([adoptionDone, dockLayoutStore.ready, pickleFoldersStore.ready, appSettings?.ready, pluginCatalog.ready, activityLedgerStore.ready]).then(() => undefined);
 // Git review work (docs/multi-platform-plan.md section 7, step 3a-3) runs in one worker thread, started by the first query.
 const repositoryWorker = new RepositoryWorkerHost({ log: logHost, appSupportDir, ...repositoryWorkerTuning(env) });
 // The Host's own commands to a Pickle's daemon: the follow-up that hands a pull request's new activity over (waking a sleeping child), and the note a popover action leaves.
@@ -457,7 +469,7 @@ githubFollow.start();
 if (githubFollowStore.listFollowed().length > 0) void github.service.refresh();
 // A client's PR badge that finds an open pull request lets the follow service link that Pickle now, not on its next round.
 const clientRepository = observingPullRequestAnswers(repositoryWorker, (cwd, branch, ref) => githubFollow?.pullRequestSeen(cwd, branch, ref));
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, ...(appSettings ? { appSettings } : {}), repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), ...(remoteControl ? { remoteAccess: remoteControl } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), ...(lifetime === "background" && mailbox ? { onSessionRead: (sessionId: string) => void settleKeptCompletions(mailbox, sessionId) } : {}), retiring: () => retirement.retiring, acceptedWork, log: logHost });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, ...(appSettings ? { appSettings } : {}), repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, pluginCatalog: pluginCatalog.service, activityLedgerStore, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), ...(remoteControl ? { remoteAccess: remoteControl } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), ...(lifetime === "background" && mailbox ? { onSessionRead: (sessionId: string) => void settleKeptCompletions(mailbox, sessionId) } : {}), retiring: () => retirement.retiring, acceptedWork, log: logHost });
 /** What runs under this Host: `hostStatus.work`, and what a retiring Host waits for. */
 function readWork(options: { strict?: boolean } = {}): ReturnType<typeof collectHostWork> {
   return collectHostWork({

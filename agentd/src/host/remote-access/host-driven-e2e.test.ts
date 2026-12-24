@@ -63,7 +63,7 @@ it("pairs a phone from a window of the Host, and closes the port when remote acc
   await window.request({ type: "decideRemotePairing", requestId: waiting.pairing.request.requestId, approve: true });
   const claimed = await post("/api/pair/wait", { ticket: approval.ticket });
   expect(claimed.headers.get("set-cookie")).toContain("picky_remote=");
-  expect(await until(window, (state) => state.pairing.kind === "ended")).toMatchObject({ pairing: { reason: "paired", deviceName: "Fold" }, devices: [{ name: "Fold" }] });
+  expect(await until(window, (state) => state.pairing.kind === "ended" && state.devices.length > 0)).toMatchObject({ pairing: { reason: "paired", deviceName: "Fold" }, devices: [{ name: "Fold" }] });
 
   await window.request({ type: "openRemoteInBrowser" });
   const link = (await window.waitFor((frame) => frame.type === "remoteAccessOpen", 0, 10_000)).url as string;
@@ -82,6 +82,23 @@ it("pairs a phone from a window of the Host, and closes the port when remote acc
   await change(window, "enabled", false);
   await until(window, (state) => state.gateway.kind === "stopped" && !state.isHubConnected);
   await expect.poll(() => fetch(origin).then(() => "open", () => "closed"), { timeout: 10_000 }).toBe("closed");
+}, 240_000);
+
+it("takes the gateway along when the Host stops", async () => {
+  const port = await freePort();
+  host = await startRealHost({ env: { PICKY_HOST_APP_SETTINGS: "host" } });
+  const window = await host.open();
+  await window.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2", "appSettings", "remoteAccess"], profile: "desktop" });
+  await change(window, "entrance", "localOnly");
+  await change(window, "port", port);
+  await change(window, "enabled", true);
+  await until(window, (state) => state.isHubConnected);
+
+  await host.terminate();
+  // Its own exit, not the forced one of a Host that ran out of time with the gateway still up.
+  expect(await host.exited).toEqual({ code: 0, signal: null });
+  expect(host.output()).toContain("remote gateway stopped");
+  await expect(fetch(`http://127.0.0.1:${port}`)).rejects.toThrow();
 }, 240_000);
 
 it("leaves the hub's place to the Mac app in a background Host that the app started", async () => {

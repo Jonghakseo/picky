@@ -72,6 +72,18 @@ describe("a background Host with no app connected", () => {
     expect(await children()).toMatchObject([{ sessionId: "s1", generation: 2 }]);
   }, 300_000);
 
+  it("keeps the activity ledger the Hub's home reads", async () => {
+    const supportDir = await supportFolder();
+    const host = await startHost(supportDir);
+    const hub = await open(host, supportDir);
+    await hub.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2", "hubActivity"], profile: "desktop" }, 60_000);
+    // Known before any session: the page draws from it at once.
+    expect(hub.frames.find((frame) => frame.type === "hubActivitySnapshot")).toMatchObject({ seeded: false, activity: {} });
+    expect(await hub.request({ type: "recordHubActivity", activity: "reviewComment", count: 3 })).toMatchObject({ type: "hubActivitySnapshot", activity: { reviewComment: expect.any(Object) } });
+    const stored = JSON.parse(readFileSync(join(supportDir, "Host", "activity-ledger.json"), "utf8")) as { ledger: { days: Record<string, Record<string, number>> } };
+    expect(Object.values(stored.ledger.days.reviewComment!)).toEqual([3]);
+  }, 300_000);
+
   it("answers each request for the app's share at once with why, and sends a CLI entry on without screen context", async () => {
     const supportDir = await supportFolder();
     const host = await startHost(supportDir);

@@ -8,7 +8,7 @@ import type { JSX, TargetedEvent } from "preact";
 
 import type { ThinkingLevel } from "@src/protocol";
 import { ChevronRight } from "../icons";
-import { useBackLayer, useDialog } from "../../ui/use-dialog";
+import { useBackLayer, useDialog } from "@ui/use-dialog";
 import { t } from "../i18n";
 import { fastModeToggleDecision, filterModels, readFastModeAcknowledged, rememberFastModeAcknowledged } from "../policy/composer-extras";
 import { stopInsideMenu } from "./sheet-anchor";

@@ -7,6 +7,8 @@ export default defineConfig({
     alias: [
       { find: /^@src\//, replacement: fileURLToPath(new URL("./src/", import.meta.url)) },
       { find: /^@ui\//, replacement: fileURLToPath(new URL("../web/ui/src/", import.meta.url)) },
+      // What web/ui asks its page; an app's build answers with its own module.
+      { find: /^picky:(layout|navigation|platform)$/, replacement: fileURLToPath(new URL("../web/ui/src/standalone/$1.ts", import.meta.url)) },
     ],
   },
   test: {

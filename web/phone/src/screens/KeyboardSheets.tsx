@@ -13,7 +13,7 @@ import { quickSwitchRooms } from "../app/room-filter";
 import { movedIndex, quickSwitchKeyLabel } from "../app/shortcuts";
 import type { AppStore } from "../app/store";
 import { ArchiveIcon, SearchIcon } from "@ui/icons";
-import { useDialog } from "../ui/use-dialog";
+import { useDialog } from "@ui/use-dialog";
 import { RoomAvatar } from "./RoomListScreen";
 
 export type KeyboardSheetKind = "quickSwitch" | "help";

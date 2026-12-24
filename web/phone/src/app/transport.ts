@@ -86,15 +86,3 @@ export interface Transport {
   pushPreferences(): Promise<RemotePushPreferences>;
   setPushPreferences(preferences: RemotePushPreferences): Promise<RemotePushPreferences>;
 }
-
-export class TransportError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    /** On a 429 from the gateway's lockout: seconds until it lifts. */
-    readonly retryAfterSeconds?: number,
-  ) {
-    super(message);
-    this.name = "TransportError";
-  }
-}

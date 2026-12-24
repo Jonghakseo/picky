@@ -32,7 +32,7 @@ import type { AppStore } from "../app/store";
 import type { CaptureKit } from "../room/composer/capture-kit";
 import type { AttachChoice } from "../room/policy/attachment";
 import { Spinner } from "@ui/icons";
-import { onRadioGroupKeyDown, useDialog } from "../ui/use-dialog";
+import { onRadioGroupKeyDown, useDialog } from "@ui/use-dialog";
 import "./capture-strings";
 
 export interface InboxAddSheetProps {

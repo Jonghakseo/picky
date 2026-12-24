@@ -23,7 +23,7 @@ import type {
 } from "@src/remote/protocol";
 import { phoneDiagnostics, type PhoneDiagnostics } from "./diagnostics";
 import type { PairOutcome, Transport, TransportHandlers } from "./transport";
-import { TransportError } from "./transport";
+import { TransportError } from "@ui/transport-error";
 
 export const RECONNECT_MIN_MS = 500;
 export const RECONNECT_MAX_MS = 15_000;

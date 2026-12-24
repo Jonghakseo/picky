@@ -17,7 +17,7 @@ import { newPickleFailureKey } from "../app/new-pickle-failure";
 import type { AppStore } from "../app/store";
 import { BranchIcon, FolderIcon, PinIcon, PinSlashIcon, Spinner } from "@ui/icons";
 import { fileName } from "@ui/format";
-import { onRadioGroupKeyDown, useDialog } from "../ui/use-dialog";
+import { onRadioGroupKeyDown, useDialog } from "@ui/use-dialog";
 import { groupClass } from "../ui/group-color";
 import { folderSections, pinFocusTarget, type PendingPin } from "../app/folder-sections";
 

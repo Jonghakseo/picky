@@ -7,8 +7,8 @@
  * On the one-column layout it is also a history entry (`useBackLayer`): the phone's back closes the sheet, not the room.
  */
 import { useEffect, useRef } from "preact/hooks";
-import { currentWide } from "../app/layout";
-import { historyLayers } from "../app/navigation";
+import { currentWide } from "picky:layout";
+import { historyLayers } from "picky:navigation";
 
 const FOCUSABLE = [
   "a[href]",
@@ -35,9 +35,10 @@ export interface DialogOptions {
 
 /**
  * While `active`, the phone's back (Android's back button or gesture, the iOS back swipe) calls `onBack` instead of
- * leaving the screen (app/history-layers.ts). Closing it any other way takes the history entry with it. A page inside a
- * sheet (a call opened from the tool list, a settings sub-page) is a layer of its own, so back closes one step at a time.
- * Only on the one-column layout, decided when it opens: the wide layout's sheets and drawers keep the route's back.
+ * leaving the screen (web/phone/src/app/history-layers.ts). Closing it any other way takes the history entry with it. A
+ * page inside a sheet (a call opened from the tool list, a settings sub-page) is a layer of its own, so back closes one
+ * step at a time. Only on the one-column layout, decided when it opens: the wide layout's sheets and drawers keep the
+ * route's back.
  */
 export function useBackLayer(active: boolean, onBack: () => void): void {
   const back = useRef(onBack);

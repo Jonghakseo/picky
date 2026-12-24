@@ -34,7 +34,7 @@ import {
   type RewindTarget,
   type RewindUndoNotice,
 } from "./policy/rewind";
-import { useDialog } from "../ui/use-dialog";
+import { useDialog } from "@ui/use-dialog";
 import "./styles/work-parity.css";
 
 export interface RewindSheetProps {

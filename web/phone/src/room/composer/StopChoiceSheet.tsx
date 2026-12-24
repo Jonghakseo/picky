@@ -6,7 +6,7 @@
  */
 import type { JSX } from "preact";
 
-import { useDialog } from "../../ui/use-dialog";
+import { useDialog } from "@ui/use-dialog";
 import { t } from "../i18n";
 import type { AbortScope, StopChoice } from "../policy/stop";
 import { stopAlertActions, stopAlertMessageKey } from "../policy/stop";

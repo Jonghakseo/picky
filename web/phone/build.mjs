@@ -224,6 +224,8 @@ function seamPlugin() {
   return {
     name: "picky-room-seam",
     setup(builder) {
+      // What web/ui asks the page it runs in (web/ui/src/standalone/).
+      builder.onResolve({ filter: /^picky:(layout|navigation|platform)$/ }, ({ path }) => ({ path: join(webDir, "src/app", `${path.slice("picky:".length)}.ts`) }));
       builder.onResolve({ filter: /^picky:room$/ }, () => ({ path: pick("src/room/RoomView.tsx", "src/screens/RoomUnavailable.tsx") }));
       builder.onResolve({ filter: /^picky:markdown$/ }, () => ({ path: pick("src/room/markdown/Markdown.tsx", "src/screens/MarkdownFallback.tsx") }));
     },

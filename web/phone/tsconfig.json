@@ -17,7 +17,14 @@
     // Vitest has the same alias (agentd/vitest.config.ts). A rename changes the shipped bundle: esbuild picks its short
     // names by counting letters in the source, and the paths of type-only imports are counted.
     // `@ui/` is the shared package web/ui, with the same twin in Vitest.
-    "paths": { "@src/*": ["../../agentd/src/*"], "@ui/*": ["../ui/src/*"] }
+    "paths": {
+      "@src/*": ["../../agentd/src/*"],
+      "@ui/*": ["../ui/src/*"],
+      // What web/ui asks the page it runs in.
+      "picky:layout": ["./src/app/layout.ts"],
+      "picky:navigation": ["./src/app/navigation.ts"],
+      "picky:platform": ["./src/app/platform.ts"]
+    }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts", "../ui/src/types/*.d.ts"],
   "exclude": ["src/sw.ts", "src/**/*.test.ts"]

@@ -3,7 +3,8 @@
  * remote access locked, or no answer at all.
  */
 import type { RemoteMeResponse } from "@src/remote/protocol";
-import { TransportError, type Transport } from "./transport";
+import { TransportError } from "@ui/transport-error";
+import type { Transport } from "./transport";
 
 export type MeAnswer =
   | { kind: "me"; me: RemoteMeResponse }

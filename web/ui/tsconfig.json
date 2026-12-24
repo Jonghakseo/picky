@@ -14,7 +14,13 @@
     "noUncheckedIndexedAccess": false,
     "types": [],
     // `@src/` is agentd/src, as in the apps that bundle this package (web/phone/tsconfig.json).
-    "paths": { "@src/*": ["../../agentd/src/*"] }
+    "paths": {
+      "@src/*": ["../../agentd/src/*"],
+      // What web/ui asks the page it runs in.
+      "picky:layout": ["./src/standalone/layout.ts"],
+      "picky:navigation": ["./src/standalone/navigation.ts"],
+      "picky:platform": ["./src/standalone/platform.ts"]
+    }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts"],
   "exclude": ["src/**/*.test.ts"]

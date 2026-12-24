@@ -36,7 +36,7 @@ import {
   type ToolHistoryIcon,
   type ToolHistoryRow,
 } from "./policy/tool-history";
-import { useBackLayer, useDialog } from "../ui/use-dialog";
+import { useBackLayer, useDialog } from "@ui/use-dialog";
 
 /** Which calls the sheet shows: one activity summary's block (its range named by the row), or the request under way. */
 export type ToolHistoryRequest = { kind: "activity"; range: ToolHistoryRange; label: string } | { kind: "currentTurn" };

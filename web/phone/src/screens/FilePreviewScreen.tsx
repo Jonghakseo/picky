@@ -18,7 +18,7 @@ import { currentPlatform } from "../app/platform";
 import type { AppStore } from "../app/store";
 import { canShareFiles, canShareText, previewSharePlan, previewShareType, shareOut } from "@ui/share-out";
 import { ChevronLeftIcon, DocumentIcon, ShareIcon, Spinner } from "@ui/icons";
-import { TransportError } from "../app/transport";
+import { TransportError } from "@ui/transport-error";
 
 type LoadState =
   | { kind: "loading" }

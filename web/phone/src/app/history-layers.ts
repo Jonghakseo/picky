@@ -12,7 +12,7 @@
  * (`whenSettled`), and the `popstate` of those steps is consumed here, never read as the person going back.
  *
  * A reload keeps the entry's state but no sheet is open, so `start` steps back over the marked entries left on top.
- * Only the one-column layout uses layers (`ui/use-dialog.ts`); the wide layout's back is the route's alone.
+ * Only the one-column layout uses layers (`web/ui/src/use-dialog.ts`); the wide layout's back is the route's alone.
  */
 
 export interface HistoryEnv {

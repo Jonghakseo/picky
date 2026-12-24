@@ -9,7 +9,7 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 import type { RemoteUploadResponse } from "@src/remote/protocol";
 import { formatBytes } from "@ui/format";
-import { TransportError } from "../../app/transport";
+import { TransportError } from "@ui/transport-error";
 import { DocumentIcon } from "@ui/icons";
 import { locale, t } from "../i18n";
 import { Refresh, Xmark } from "../icons";

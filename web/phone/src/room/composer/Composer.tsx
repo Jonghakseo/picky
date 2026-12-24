@@ -13,11 +13,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks"
 import type { PickyAgentSession, ThinkingLevel } from "@src/protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type { RemoteCommand, RemoteDictationAvailability } from "@src/remote/protocol";
-import { currentPlatform } from "../../app/platform";
+import { currentPlatform } from "picky:platform";
 import type { RoomActions } from "../contract";
 import { ArrowshapeTurnUpLeft, ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, Photo, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
 import { CameraIcon, DocumentIcon } from "@ui/icons";
-import { useDialog } from "../../ui/use-dialog";
+import { useDialog } from "@ui/use-dialog";
 import type { AttachChoice } from "../policy/attachment";
 import { ANY_ATTACHMENT_ACCEPT, FILE_ACCEPT, attachChoices } from "../policy/attachment";
 import { t } from "../i18n";

@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
 import type { RemoteError } from "@src/remote/protocol";
-import { useDialog } from "../ui/use-dialog";
+import { useDialog } from "@ui/use-dialog";
 import { stopInsideMenu } from "./composer/sheet-anchor";
 import { t } from "./i18n";
 import { checkRenameTitle, DELETE_ARM_MS, renameChangesTitle, type RoomMenuAvailability } from "./policy/room-menu";

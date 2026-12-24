@@ -1,6 +1,6 @@
 /**
  * The control that opened the file preview beside the room, so closing the preview with its ✕ or Esc gives focus back to
- * it, as a sheet does (ui/use-dialog.ts). The room stays mounted beside the preview, so the link is usually still there.
+ * it, as a sheet does (web/ui/src/use-dialog.ts). The room stays mounted beside the preview, so the link is usually still there.
  */
 let opener: HTMLElement | null = null;
 

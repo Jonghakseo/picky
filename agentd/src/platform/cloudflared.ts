@@ -1,20 +1,41 @@
 /**
  * Where the user's own `cloudflared` lives, for the Cloudflare entrance's temporary address that the Host runs
  * (docs/remote-pwa-implementation.md 3.1). Mirrors `PickyCloudflaredCLI` in `Picky/Remote/PickyCloudflareQuickTunnel.swift`:
- * Homebrew (Apple silicon, Intel), MacPorts, and Nix. Picky never installs it.
+ * Homebrew (Apple silicon, Intel), MacPorts, and Nix. On Windows the folders of its installer and of WinGet, after `PATH`: a background
+ * Host keeps the `PATH` from its start, so a `cloudflared` installed later is only found by its folder. Picky never installs it.
  */
 import { accessSync, constants, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
+import { environmentValue } from "./env.js";
+import { findExecutable } from "./find-executable.js";
+import { inspectProcess, type ProcessInfo } from "./process-inspector.js";
+import { killProcessTree } from "./process-tree.js";
+import { execFileSync } from "./spawn.js";
 
-export function cloudflaredCandidatePaths(home: string = homedir(), platform: NodeJS.Platform = process.platform): string[] {
+export function cloudflaredCandidatePaths(home: string = homedir(), platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string[] {
+  if (platform === "win32") return windowsCandidatePaths(env);
   const nix = [join(home, ".nix-profile", "bin", "cloudflared"), "/run/current-system/sw/bin/cloudflared"];
   if (platform === "darwin") return ["/opt/homebrew/bin/cloudflared", "/usr/local/bin/cloudflared", "/opt/local/bin/cloudflared", ...nix];
-  if (platform === "win32") return [];
   return ["/usr/local/bin/cloudflared", "/usr/bin/cloudflared", ...nix];
 }
 
-export function locateCloudflared(candidates: readonly string[] = cloudflaredCandidatePaths()): string | undefined {
+function windowsCandidatePaths(env: NodeJS.ProcessEnv): string[] {
+  const below = (variable: string, ...segments: string[]): string[] => {
+    const folder = environmentValue(env, variable, "win32");
+    return folder ? [win32.join(folder, ...segments, "cloudflared.exe")] : [];
+  };
+  return [
+    ...below("ProgramFiles", "cloudflared"),
+    ...below("ProgramFiles(x86)", "cloudflared"),
+    ...below("LOCALAPPDATA", "Microsoft", "WinGet", "Links"),
+    ...below("ProgramFiles", "WinGet", "Links"),
+  ];
+}
+
+export function locateCloudflared(candidates: readonly string[] = cloudflaredCandidatePaths(), platform: NodeJS.Platform = process.platform): string | undefined {
+  const onPath = platform === "win32" ? findExecutable("cloudflared", { platform }) : undefined;
+  if (onPath !== undefined) return onPath;
   for (const path of candidates) {
     try {
       accessSync(path, constants.X_OK);
@@ -49,4 +70,30 @@ export function writeQuickTunnelConfig(dir: string): string {
  */
 export function cloudflaredQuickTunnelArguments(port: number, configPath: string): string[] {
   return ["tunnel", "--config", configPath, "--no-autoupdate", "--protocol", "http2", "--url", `http://127.0.0.1:${port}`];
+}
+
+/** Stops the pid only when it still runs `cloudflared`, so a recycled pid never kills something else. */
+export async function stopLeftoverCloudflared(
+  pid: number,
+  platform: NodeJS.Platform = process.platform,
+  inspect: (pid: number) => Promise<ProcessInfo | undefined> = (target) => inspectProcess(target, { maxAgeMs: 0 }),
+  kill: (pid: number) => Promise<void> = (target) => killProcessTree(target, { signal: "SIGKILL" }),
+): Promise<void> {
+  try {
+    if (platform === "win32") {
+      if (runsCloudflared((await inspect(pid))?.commandLine)) await kill(pid);
+      return;
+    }
+    const command = execFileSync("ps", ["-p", String(pid), "-o", "comm="], { encoding: "utf8", timeout: 2_000 }).trim();
+    if (!command.endsWith("cloudflared")) return;
+    process.kill(pid, "SIGTERM");
+  } catch {
+    // Gone already, or not ours to signal.
+  }
+}
+
+/** Whether the program of a Windows command line, not one of its arguments, is `cloudflared`. */
+function runsCloudflared(commandLine: string | undefined): boolean {
+  const program = /^\s*(?:"([^"]+)"|(\S+))/.exec(commandLine ?? "");
+  return /^cloudflared(?:\.exe)?$/i.test(win32.basename(program?.[1] ?? program?.[2] ?? ""));
 }

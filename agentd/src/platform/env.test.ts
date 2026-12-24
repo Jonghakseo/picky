@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyEnvironment, environmentValue, joinPathList, pathListIncludes, pathOf, setEnvironmentValue, setPath, splitPathList, withPath } from "./env.js";
+import { copyEnvironment, environmentValue, joinPathList, pathListIncludes, pathOf, programEnvironment, setEnvironmentValue, setPath, splitPathList, withPath } from "./env.js";
 
 describe("environments on Windows", () => {
   it("reads PATH whatever its spelling, the last one of two", () => {
@@ -64,5 +64,13 @@ describe("environments on POSIX", () => {
     expect(splitPathList(undefined, "darwin")).toEqual([]);
     expect(joinPathList(["/a;b", "/bin"], "darwin")).toBe("/a;b:/bin");
     expect(pathListIncludes(["/usr/bin/"], "/usr/bin", "darwin")).toBe(false);
+  });
+});
+
+describe("the environment of a program that is not ours", () => {
+  it("has what the program needs on each system and never a token", () => {
+    const base = { Path: "C:\\bin", APPDATA: "C:\\a", https_proxy: "http://proxy:3128", PICKY_AGENTD_TOKEN: "secret", HOME: "/h", USER: "me" };
+    expect(programEnvironment(base, "win32")).toEqual({ PATH: "C:\\bin", APPDATA: "C:\\a", HTTPS_PROXY: "http://proxy:3128", HOME: "/h" });
+    expect(programEnvironment({ ...base, PATH: "/bin" }, "darwin")).toEqual({ PATH: "/bin", HOME: "/h", USER: "me" });
   });
 });

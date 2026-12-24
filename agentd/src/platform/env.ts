@@ -87,3 +87,19 @@ export function pathListIncludes(entries: readonly string[], directory: string, 
   const key = folderKey(directory, platform);
   return entries.some((entry) => folderKey(entry, platform) === key);
 }
+
+const POSIX_PROGRAM_KEYS = ["PATH", "HOME", "TMPDIR", "USER", "LOGNAME", "LANG", "LC_ALL", "SHELL"] as const;
+const WINDOWS_PROGRAM_KEYS = [
+  "PATH", "PATHEXT", "ComSpec", "SystemRoot", "SystemDrive", "windir", "USERPROFILE", "USERNAME", "HOME", "HOMEDRIVE", "HOMEPATH",
+  "APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "TEMP", "TMP", "LANG", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+] as const;
+
+/** Only the variables a command-line program that is not ours needs to run. Everything else, a token above all, stays out. */
+export function programEnvironment(base: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const key of platform === "win32" ? WINDOWS_PROGRAM_KEYS : POSIX_PROGRAM_KEYS) {
+    const value = environmentValue(base, key, platform);
+    if (value !== undefined) env[key] = value;
+  }
+  return env;
+}

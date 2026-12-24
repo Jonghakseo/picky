@@ -13,8 +13,7 @@
  */
 import type { LogField } from "../../local-log.js";
 import { randomBytes } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   hostRemoteAccessStatePath,
@@ -26,7 +25,9 @@ import {
   type HostRemoteGatewayState,
   type HostRemoteQuickTunnelState,
 } from "../../remote/host-remote-access.js";
-import { cloudflaredQuickTunnelArguments, locateCloudflared, writeQuickTunnelConfig } from "../../platform/cloudflared.js";
+import { renameWithRetrySync } from "../../platform/atomic-file.js";
+import { cloudflaredQuickTunnelArguments, locateCloudflared, stopLeftoverCloudflared, writeQuickTunnelConfig } from "../../platform/cloudflared.js";
+import { programEnvironment } from "../../platform/env.js";
 import { appSettingsPath, DEFAULT_REMOTE_ACCESS_SETTINGS, needsGateway, normalizedPublicUrl, readRemoteAccessSettings, usesQuickTunnel, type RemoteAccessSettings } from "./settings.js";
 import { quickTunnelUrlIn, registersTunnelConnection, reportsTunnelGone, tunnelErrorMessage } from "./quick-tunnel-log.js";
 import { RotatingLog, spawnRemoteProcess, type RemoteProcess, type RemoteProcessSpawner } from "./processes.js";
@@ -247,6 +248,7 @@ export class HostRemoteAccess {
         env: { ...launch.env, PICKY_GATEWAY_PORT: String(run.port), PICKY_GATEWAY_HUB_TOKEN: this.hubToken, PICKY_GATEWAY_WEB: run.web ? "1" : "0" },
         ...(launch.cwd ? { cwd: launch.cwd } : {}),
         logs: this.gatewayLogs,
+        listensForStop: true,
         onLine: (stream, line) => this.gatewayLine(run, stream, line),
       });
     } catch (error) {
@@ -489,7 +491,8 @@ export class HostRemoteAccess {
       return;
     }
     if (!Number.isSafeInteger(pid) || pid <= 0) return;
-    (this.options.stopLeftoverTunnel ?? stopCloudflaredPid)(pid);
+    if (this.options.stopLeftoverTunnel) this.options.stopLeftoverTunnel(pid);
+    else void stopLeftoverCloudflared(pid);
   }
 
   /* ----------------------------------------------------------------- */
@@ -516,12 +519,8 @@ export class HostRemoteAccess {
 }
 
 /** Only what a command-line program needs to run; never a Picky token. */
-const TUNNEL_ENV_KEYS = ["PATH", "HOME", "TMPDIR", "USER", "LOGNAME", "LANG", "LC_ALL", "SHELL"] as const;
-
-export function tunnelEnvironment(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const key of TUNNEL_ENV_KEYS) if (base[key] !== undefined) env[key] = base[key];
-  return env;
+export function tunnelEnvironment(base: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+  return programEnvironment(base, platform);
 }
 
 function sameSettings(left: RemoteAccessSettings, right: RemoteAccessSettings): boolean {
@@ -554,7 +553,7 @@ function writeStateFile(appSupportDir: string, state: HostRemoteAccessState): vo
   const path = hostRemoteAccessStatePath(appSupportDir);
   const temporary = `${path}.${randomBytes(4).toString("hex")}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
-  renameSync(temporary, path);
+  renameWithRetrySync(temporary, path);
 }
 
 /**
@@ -573,17 +572,6 @@ export function ensureHubToken(appSupportDir: string): string {
   const token = randomBytes(32).toString("base64url");
   const temporary = `${path}.${randomBytes(4).toString("hex")}.tmp`;
   writeFileSync(temporary, `${token}\n`, { mode: 0o600 });
-  renameSync(temporary, path);
+  renameWithRetrySync(temporary, path);
   return token;
-}
-
-/** Stops the pid only when it still runs `cloudflared`, so a recycled pid never kills something else. */
-function stopCloudflaredPid(pid: number): void {
-  try {
-    const command = execFileSync("ps", ["-p", String(pid), "-o", "comm="], { encoding: "utf8", timeout: 2_000 }).trim();
-    if (!command.endsWith("cloudflared")) return;
-    process.kill(pid, "SIGTERM");
-  } catch {
-    // Gone already, or not ours to signal.
-  }
 }

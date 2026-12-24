@@ -1,6 +1,7 @@
 packages:
   - agentd
   - web/client-core
+  - web/desktop
   - web/phone
   - web/ui
 

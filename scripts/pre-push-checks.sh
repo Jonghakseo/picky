@@ -365,7 +365,7 @@ fi
 # After swiftc is known to exist. The web resolves a user theme on its own; this keeps its fixture what Swift says.
 run_step "user theme fixture matches the Swift theme code" scripts/ui-theme-fixture/run.sh --check
 run_step "agentd: typecheck" pnpm --dir agentd run typecheck
-run_step "agentd: typecheck (phone web app, client-core)" pnpm --dir agentd run typecheck:web
+run_step "agentd: typecheck (phone web app, client-core, desktop pages)" pnpm --dir agentd run typecheck:web
 run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint
 # client-core's tests are part of agentd's test:ci below (agentd/vitest.config.ts); the architecture guard checks that they stay there.
 run_step "web/client-core: lint (zero warnings)" pnpm --dir web/client-core run lint

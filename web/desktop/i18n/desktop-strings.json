@@ -1,0 +1,12 @@
+{
+  "$comment": "Copy only the desktop pages have, and shared room copy that names the Mac from the phone's side. A key of web/ui/i18n is replaced here for the desktop.",
+  "desktop.connection.connecting": { "ko": "Picky 서비스에 연결하는 중이에요", "en": "Connecting to the Picky service" },
+  "desktop.connection.missing": { "ko": "Picky 서비스가 실행 중이 아니에요", "en": "The Picky service isn't running" },
+  "desktop.connection.mismatch": { "ko": "실행 중인 Picky 서비스의 버전이 이 화면과 달라요", "en": "The running Picky service is a different version" },
+  "desktop.connection.refused": { "ko": "Picky 서비스가 연결을 거절했어요", "en": "The Picky service refused the connection" },
+  "desktop.archive.failed": { "ko": "피클을 보관하지 못했어요. %@", "en": "Couldn't archive the Pickle. %@" },
+  "desktop.action.failed": { "ko": "변경하지 못했어요. %@", "en": "Couldn't make the change. %@" },
+  "desktop.action.uncertain": { "ko": "변경됐는지 확인하지 못했어요. 화면에 보이는 상태가 맞아요.", "en": "Couldn't confirm the change. What you see is the current state." },
+  "desktop.card.missing": { "ko": "이 피클을 찾을 수 없어요", "en": "This Pickle can't be found" },
+  "remote.room.composer.macOffline": { "ko": "Picky 서비스에 연결되어야 보낼 수 있어요", "en": "Connect to the Picky service to send" }
+}

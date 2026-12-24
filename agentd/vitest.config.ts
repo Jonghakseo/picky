@@ -16,7 +16,7 @@ export default defineConfig({
     // one run keeps them in every `test:ci` (pre-push, release, Windows CI).
     // client-core's tests run here for the same reasons. `scripts/architecture-rules/web-packages.js` fails when a package
     // under web/ has tests and no pattern here.
-    include: [...configDefaults.include, "../web/phone/src/**/*.test.{ts,tsx}", "../web/ui/src/**/*.test.{ts,tsx}", "../web/client-core/src/**/*.test.ts"],
+    include: [...configDefaults.include, "../web/phone/src/**/*.test.{ts,tsx}", "../web/ui/src/**/*.test.{ts,tsx}", "../web/client-core/src/**/*.test.ts", "../web/desktop/src/**/*.test.{ts,tsx}"],
     // Vitest 4 no longer excludes dist/ by default; the build copies compiled tests there.
     exclude: [...configDefaults.exclude, "**/dist/**"],
     // Tests start without the running Picky's environment, even from a shell inside a Pickle

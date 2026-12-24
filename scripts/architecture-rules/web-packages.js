@@ -45,6 +45,9 @@ const UI_PACKAGE = "web/ui/";
 // page it runs in, which each app's build answers (web/ui/src/standalone/).
 const UI_LIBRARIES = new Set(["@preact/signals", "lovely-mermaid", "marked", "preact", "preact/hooks"]);
 const UI_PAGE_MODULES = new Set(["picky:layout", "picky:navigation", "picky:platform"]);
+const DESKTOP_PACKAGE = "web/desktop/";
+/** What the desktop pages draw with, besides web/ui. A shell is reached through web/desktop/src/page/shell.ts, never imported. */
+const DESKTOP_LIBRARIES = new Set(["@preact/signals", "preact", "preact/hooks"]);
 
 function isWebSource(relative) {
   if (relative.startsWith(CLIENT_CORE)) return /^web\/client-core\/(src\/page|debug-page)\/[^/]+(?<!\.test)\.ts$/.test(relative);
@@ -83,6 +86,8 @@ function webImportViolations(ctx, source, relativeFile) {
     } else if (relativeFile.startsWith(UI_PACKAGE)) {
       const violation = uiImportViolation(specifier, values);
       if (violation) violations.push(violation);
+    } else if (relativeFile.startsWith(DESKTOP_PACKAGE) && !DESKTOP_LIBRARIES.has(specifier) && !specifier.startsWith("@ui/")) {
+      violations.push(`imports ${specifier}; a desktop page draws with web/ui and the libraries listed in ${GUARD_FILE}, and asks its shell through src/page/shell.ts`);
     }
   }
   return violations;
@@ -175,6 +180,20 @@ function uiImportViolation(specifier, values) {
   return `imports ${specifier}; web/ui takes data and actions as props and loads no app, shell or client-core code. A new library goes on the list in ${GUARD_FILE}`;
 }
 
+/**
+ * Whether a desktop style or drawing names `:hover`. The HUD window is click-through and inactive most of the time, so the
+ * browser's own hover state is wrong there; the pointer feed marks elements with `data-hover` (web/desktop/src/page/hover.ts).
+ */
+function namesCssHover(source) {
+  return /:hover\b/.test(source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, ""));
+}
+
+function checkDesktopHover(ctx) {
+  for (const file of ctx.walk("web/desktop/src", (path) => /\.(css|tsx?)$/.test(path))) {
+    if (namesCssHover(ctx.fs.readFileSync(file, "utf8"))) ctx.addError(`${ctx.rel(file)} uses :hover; write [data-hover], which the pointer feed sets (web/desktop/src/page/hover.ts).`);
+  }
+}
+
 /** Why a module of VALUE_MODULES is not safe to load in a page, following what it loads at start, or undefined. */
 function unsafeValueModule(ctx, entry, readSource) {
   const queue = [entry];
@@ -196,6 +215,7 @@ function unsafeValueModule(ctx, entry, readSource) {
 
 function checkWebPackages(ctx) {
   checkClientCore(ctx);
+  checkDesktopHover(ctx);
   const used = new Set();
   for (const file of webSourceFiles(ctx)) {
     const relative = ctx.rel(file);
@@ -283,6 +303,25 @@ function checkWebPackagesFixtures(ctx) {
   for (const fixture of uiAllowed) {
     if (webImportViolations(ctx, fixture, uiFile).length > 0) ctx.addError(`web/ui boundary self-test incorrectly blocked: ${fixture}`);
   }
+
+  const desktopFile = "web/desktop/src/hud/HudPage.tsx";
+  const desktopBlocked = [
+    'import { ipcRenderer } from "electron";',
+    'import { invoke } from "@tauri-apps/api/core";',
+    'import { AppStore } from "../../../phone/src/app/store";',
+    'import { ClientCore } from "../../../client-core/src/client-core";',
+    'import { marked } from "marked";',
+    'import { moveSession } from "@src/host/dock-layout-policy";',
+  ];
+  const desktopAllowed = [
+    'import { RoomView } from "@ui/room/RoomView";',
+    'import { PageClient } from "../../../client-core/src/page/client";',
+    'import { signal } from "@preact/signals";',
+    'import { needsResponse } from "@src/remote/status-presentation";',
+  ];
+  for (const fixture of desktopBlocked) if (webImportViolations(ctx, fixture, desktopFile).length === 0) ctx.addError(`web/desktop boundary self-test failed to block: ${fixture}`);
+  for (const fixture of desktopAllowed) if (webImportViolations(ctx, fixture, desktopFile).length > 0) ctx.addError(`web/desktop boundary self-test incorrectly blocked: ${fixture}`);
+  if (!namesCssHover(".row:hover { color: red }") || namesCssHover("/* not :hover */ .row[data-hover] {}")) ctx.addError("web/desktop hover self-test failed.");
 
   const entry = "agentd/src/remote/entry.ts";
   const unsafe = (files) => unsafeValueModule(ctx, entry, (name) => files[name]) !== undefined;

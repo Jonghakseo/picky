@@ -164,7 +164,9 @@ export default (check) => {
 
   // parity: P11-037, P11-057, P11-058, P11-059
   check("meetings: a title is renamed in its place", MEETINGS, async (page) => {
-    await page.send("Input.dispatchMouseEvent", { type: "mousePressed", ...(await page.evaluate(`(() => { const { x, y } = ${listed("Kick-off")}.getBoundingClientRect(); return { x: x + 40, y: y + 10 }; })()`)), button: "right", clickCount: 1 });
+    // Press and release: Windows opens a context menu when the button comes up, macOS when it goes down.
+    const at = await page.evaluate(`(() => { const { x, y } = ${listed("Kick-off")}.getBoundingClientRect(); return { x: x + 40, y: y + 10 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, ...at, button: "right", clickCount: 1 });
     await page.until("the menu is open", "document.querySelector('.hb-menu')");
     await page.press(find(".hb-menu-row", "Rename"));
     assert.deepEqual(await page.evaluate("[document.activeElement.value, document.activeElement.selectionStart, document.activeElement.selectionEnd]"), ["Kick-off", 0, 8]);

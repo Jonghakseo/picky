@@ -175,19 +175,18 @@ describe("a slow or restarting Host", () => {
 
   it("does not make a Host that comes back pay for the time it was away", async () => {
     const host = await fakeHost();
-    const page = startCore(host, { timing: { ...FAST, startupWindowMs: 0, retryMs: 5, maxRetryMs: 60_000, maxAbsentRetryMs: 10 } });
+    const page = startCore(host, { timing: { ...FAST, startupWindowMs: 0, retryMs: 50, maxRetryMs: 60_000, maxAbsentRetryMs: 50 } });
     await listed(page);
     await host.unpublish();
     host.refuseWith = 503;
     host.dropClients();
     await until("the missing Host is reported", () => status(page) === "hostMissing");
-    // Counted as failures, these would make the next wait minutes long.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // Counted as failures, the attempts of this second would make the wait after the next one 1.6 s.
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
     await host.publish();
     await until("the start is reported", () => status(page) === "hostStarting");
-    await new Promise((resolve) => setTimeout(resolve, 200));
     host.refuseWith = undefined;
-    await listed(page);
+    await until("it connected at the next short retry", () => status(page) === "connected", 800);
   });
 
   it("forgets earlier failures for a new run of the Host and when asked to connect", async () => {

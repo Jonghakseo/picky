@@ -34,9 +34,10 @@ function svgOf(vnode: VNode | null) {
 const icon = (name: string, props: object = {}) => svgOf(Icon({ name: name as SymbolName, ...props }));
 
 describe("icon map", () => {
+  // Reads every Swift file of the Mac app: about a second on macOS, more than the default 5 s on Windows under antivirus.
   it("covers every icon of the Mac app", () => {
     expect(compareWithMap(scanMacApp(map), map).missing).toEqual([]);
-  });
+  }, 60_000);
 
   it("matches the generated modules, so a changed map or a bumped package cannot be forgotten", () => {
     for (const [name, text] of Object.entries(generateIcons(map))) {

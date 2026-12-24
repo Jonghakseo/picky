@@ -43,6 +43,7 @@ import type { ActivityLedgerService } from "./activity-ledger-service.js";
 import { RelayActivityLedger } from "./session-relay-activity-ledger.js";
 import { vaultImportProtocol } from "./session-relay-vault-import.js";
 
+import { HOLD_ERRORS, MAX_REMEMBERED_REQUESTS, forgetOldest, hostEvent, isRecord, type Frame, type HoldKind } from "./session-relay-frames.js";
 export { DEFAULT_RELAY_TIMING, type RelayTiming } from "./session-relay-timing.js";
 
 /** What the relay needs from one client connection. */
@@ -57,7 +58,6 @@ export const MAX_CLIENT_BUFFERED_BYTES = 64 * 1024 * 1024;
 export const MEMBERSHIP_CHANGED_CLOSE_CODE = 4000;
 export const MEMBERSHIP_CHANGED_REASON = "membership-changed";
 const BACKPRESSURE_CLOSE_CODE = 1013;
-const MAX_REMEMBERED_REQUESTS = 1_024;
 /** The commands that delete a session for good: `deletePickle` is the CLI's name for `deleteSession`, answered by the same daemon. */
 const SESSION_DELETE_COMMANDS: ReadonlySet<string> = new Set(["deleteSession", "deletePickle"]);
 /** The registered capability that says a client keeps a projection view of the sessions. */
@@ -132,8 +132,6 @@ export interface SessionRelayOptions {
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
 
-type Frame = Record<string, unknown>;
-
 /**
  * A protocol the Host answers itself (the dock layout and Pickle folders; step 3a-3 adds the repository queries). A command of
  * one of its types never reaches a daemon, and only a client that registered its capability may send it. A new Host protocol is
@@ -153,8 +151,6 @@ export interface HostProtocol {
   detach?: () => void;
   handle: (command: unknown) => void;
 }
-
-type HoldKind = "primaryLinkDown" | "ownerLinkDown" | "childStarting";
 
 interface Bootstrap {
   /** The registration id this bootstrap answers; only a completion with this id counts. */
@@ -249,27 +245,6 @@ interface PendingCommit {
   daemon: DaemonId;
   /** The child acked: it is exiting, and the ack is held for the exit. */
   acked: boolean;
-}
-
-const HOLD_ERRORS: Record<HoldKind, { code: string; message: string }> = {
-  primaryLinkDown: { code: "primaryUnavailable", message: "The primary daemon is not reachable." },
-  ownerLinkDown: { code: "sessionOwnerUnavailable", message: "The daemon that owns this session is not reachable." },
-  childStarting: { code: "sessionOwnerUnavailable", message: "The daemon for this session did not become ready in time." },
-};
-
-/** Drops the oldest entry once a table of remembered requests grows past its bound. */
-function forgetOldest(table: Map<string, unknown> | Set<string>): void {
-  if (table.size <= MAX_REMEMBERED_REQUESTS) return;
-  const oldest = table.keys().next().value;
-  if (oldest !== undefined) table.delete(oldest);
-}
-
-function isRecord(value: unknown): value is Frame {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hostEvent(body: Frame): string {
-  return JSON.stringify({ id: `event-${randomUUID()}`, protocolVersion: PROTOCOL_VERSION, timestamp: new Date().toISOString(), ...body });
 }
 
 /**

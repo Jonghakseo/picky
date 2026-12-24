@@ -6,6 +6,15 @@
 import { applyPatch } from "./patch";
 import type { CommandArgs, CommandName, CommandOutcome, CoreToPage, PageToCore, Topic, TopicState } from "./protocol";
 
+/** Where the loopback page server's one-time link leaves the key of this tab (`bridge/page-server.ts`). */
+export const PAGE_KEY_STORAGE = "picky-page-key";
+
+/** Undefined in a shell and in tests, whose transports need no key. */
+function storedPageKey(): string | undefined {
+  const { sessionStorage } = globalThis as { sessionStorage?: { getItem(name: string): string | null } };
+  return sessionStorage?.getItem(PAGE_KEY_STORAGE) ?? undefined;
+}
+
 type Listener = (state: unknown) => void;
 
 interface HeldTopic {
@@ -23,9 +32,10 @@ export class PageClient {
   private parts?: { id: number; text: string };
 
   /** The transport is open. Every topic somebody listens to is asked for again; the last state stays on screen until it comes. */
-  opened(send: (text: string) => void): void {
+  opened(send: (text: string) => void, key = storedPageKey()): void {
     this.send = send;
     this.parts = undefined;
+    if (key !== undefined) this.post({ type: "signIn", key });
     for (const [topic, held] of this.topics) {
       held.revision = undefined;
       this.post({ type: "subscribe", topic });

@@ -375,6 +375,8 @@ export type PatchOp =
   | { op: "append"; path: PatchPath; text: string };
 
 export type PageToCore =
+  /** Only on the loopback page server, and first: the key its one-time link left in this tab. `PageClient.opened` sends it. */
+  | { type: "signIn"; key: string }
   | { type: "subscribe"; topic: Topic }
   | { type: "unsubscribe"; topic: Topic }
   | { type: "command"; id: string; name: CommandName; args: unknown }

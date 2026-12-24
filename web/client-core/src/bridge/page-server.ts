@@ -3,11 +3,17 @@
  * development and for the desktop mode without a shell.
  *
  * Everything a page can do here acts with the user's full rights, so the door is narrow. A one-time link
- * (`LocalOpenTokens`, as the phone gateway's "Open in browser") sets an HttpOnly session cookie, and nothing is served without
- * it. The `Host` header must be this server's own address, which stops a foreign name that resolves to 127.0.0.1, and a socket
- * must come from this server's own origin. The Host's token stays in client-core.
+ * (`LocalOpenTokens`, as the phone gateway's "Open in browser") signs one browser tab in with two secrets:
+ * - an HttpOnly cookie, without which no file is served and no socket opens. Browsers send it to every port of 127.0.0.1, so
+ *   another local server can read it, and it is not enough by itself;
+ * - a page key in `sessionStorage`, which is kept per port. A socket must name it in its first message before it reaches
+ *   client-core.
+ * Both end after `SESSION_IDLE_MS` without use. The `Host` header must be this server's own address, which stops a foreign name
+ * that resolves to 127.0.0.1, and a socket must come from this server's own origin. The Host's token stays in client-core.
+ *
+ * Anybody on this computer can send a request here, so no request may end the process: whatever cannot be read is answered 400.
  */
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -16,27 +22,46 @@ import { sendBytes } from "@src/gateway/http/responses";
 import { StaticSite } from "@src/gateway/http/static-files";
 import { LocalOpenTokens } from "@src/gateway/local-open";
 import type { ClientCore } from "../client-core";
+import { PAGE_KEY_STORAGE } from "../page/client";
 
 const OPEN_PATH = "/open";
 export const PAGE_SOCKET_PATH = "/pages";
 const MAX_SESSIONS = 32;
+export const SESSION_IDLE_MS = 12 * 60 * 60 * 1000;
+const SIGN_IN_TIMEOUT_MS = 10_000;
+/** The page has to be opened from a new link. */
+const NOT_SIGNED_IN_CLOSE_CODE = 4401;
 /** A page sends text the user typed or pasted, never files. */
 const MAX_INBOUND_BYTES = 8 * 1024 * 1024;
 
+interface Session {
+  key: string;
+  usedAt: number;
+  /** Sockets signed in with it. A page that is open is in use, however quiet. */
+  open: number;
+}
+
 export class PageServer {
   private readonly tokens: LocalOpenTokens;
-  private readonly sessions = new Set<string>();
+  private readonly sessions = new Map<string, Session>();
   private readonly site: StaticSite;
   private readonly sockets: WebSocketServer;
   private readonly server: Server;
   private authority = "";
 
-  constructor(private readonly core: Pick<ClientCore, "connectPage">, pageRoot: string, now: () => number = Date.now) {
+  constructor(private readonly core: Pick<ClientCore, "connectPage">, pageRoot: string, private readonly now: () => number = Date.now) {
     this.tokens = new LocalOpenTokens(now);
     this.site = new StaticSite(pageRoot);
     this.sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_INBOUND_BYTES, perMessageDeflate: false });
     this.server = createServer((request, response) => void this.serve(request, response));
-    this.server.on("upgrade", (request, socket, head) => this.upgrade(request, socket, head));
+    this.server.on("upgrade", (request, socket, head) => {
+      socket.on("error", () => socket.destroy());
+      try {
+        this.upgrade(request, socket, head);
+      } catch {
+        socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+      }
+    });
   }
 
   /** Listens on a free loopback port and returns the origin. */
@@ -72,56 +97,97 @@ export class PageServer {
     return `picky_page_${this.authority.split(":")[1]}`;
   }
 
-  private signedIn(request: IncomingMessage): boolean {
-    const session = parseCookies(request.headers.cookie)[this.cookieName];
-    return session !== undefined && this.sessions.has(session);
+  /** The live session of the request's cookie; using it keeps it alive. */
+  private sessionOf(request: IncomingMessage): Session | undefined {
+    const id = parseCookies(request.headers.cookie)[this.cookieName];
+    const session = id === undefined ? undefined : this.sessions.get(id);
+    if (!id || !session) return undefined;
+    if (session.open === 0 && this.now() - session.usedAt >= SESSION_IDLE_MS) {
+      this.sessions.delete(id);
+      return undefined;
+    }
+    session.usedAt = this.now();
+    return session;
   }
 
   private async serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const method = request.method ?? "GET";
-    if (request.headers.host !== this.authority) return refuse(response, 421, "Wrong host");
-    if (method !== "GET" && method !== "HEAD") return refuse(response, 405, "Method not allowed");
-    const url = new URL(request.url ?? "/", this.origin);
-    if (url.pathname === OPEN_PATH && method === "GET") return this.signIn(url.searchParams.get("token") ?? "", response);
-    if (!this.signedIn(request)) return refuse(response, 403, "Open this page from Picky again: the link works once.");
     try {
+      const method = request.method ?? "GET";
+      if (request.headers.host !== this.authority) return refuse(response, 421, "Wrong host");
+      if (method !== "GET" && method !== "HEAD") return refuse(response, 405, "Method not allowed");
+      const url = new URL(request.url ?? "/", this.origin);
+      if (url.pathname === OPEN_PATH && method === "GET") return this.signIn(url.searchParams.get("token") ?? "", response);
+      if (!this.sessionOf(request)) return refuse(response, 403, "Open this page from Picky again: the link works once.");
       await this.site.serve(response, url.pathname, this.authority, method, request.headers);
     } catch {
       if (response.headersSent) response.destroy();
-      else refuse(response, 500, "The page could not be read");
+      else refuse(response, 400, "Unreadable request");
     }
   }
 
   private signIn(token: string, response: ServerResponse): void {
     if (!this.tokens.consume(token)) return refuse(response, 403, "Open this page from Picky again: the link works once.");
-    const session = randomBytes(32).toString("base64url");
-    this.sessions.add(session);
-    if (this.sessions.size > MAX_SESSIONS) this.sessions.delete(this.sessions.values().next().value!);
-    // A redirect from another site's link would not carry a Strict cookie; a navigation started by this document does.
-    sendBytes(response, 200, Buffer.from('<!doctype html><meta http-equiv="refresh" content="0;url=/">'), "text/html; charset=utf-8", {
-      "Set-Cookie": `${this.cookieName}=${session}; Path=/; HttpOnly; SameSite=Strict`,
+    const id = randomBytes(32).toString("base64url");
+    const key = randomBytes(32).toString("base64url");
+    const nonce = randomBytes(16).toString("base64url");
+    this.sessions.set(id, { key, usedAt: this.now(), open: 0 });
+    if (this.sessions.size > MAX_SESSIONS) this.sessions.delete(this.sessions.keys().next().value!);
+    // The document itself moves on to the page: a redirect from another site's link would not carry a Strict cookie.
+    const script = `sessionStorage.setItem(${JSON.stringify(PAGE_KEY_STORAGE)}, ${JSON.stringify(key)}); location.replace("/");`;
+    sendBytes(response, 200, Buffer.from(`<!doctype html><script nonce="${nonce}">${script}</script>`), "text/html; charset=utf-8", {
+      "Set-Cookie": `${this.cookieName}=${id}; Path=/; HttpOnly; SameSite=Strict`,
+      "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'`,
     });
   }
 
   private upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
-    socket.on("error", () => socket.destroy());
-    const allowed = request.headers.host === this.authority && request.headers.origin === this.origin && this.signedIn(request);
-    if (!allowed || new URL(request.url ?? "/", this.origin).pathname !== PAGE_SOCKET_PATH) {
+    const isPageSocket = new URL(request.url ?? "/", this.origin).pathname === PAGE_SOCKET_PATH;
+    const session = this.sessionOf(request);
+    if (!isPageSocket || !session || request.headers.host !== this.authority || request.headers.origin !== this.origin) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       return;
     }
-    this.sockets.handleUpgrade(request, socket, head, (page) => this.attach(page));
+    this.sockets.handleUpgrade(request, socket, head, (page) => this.awaitSignIn(page, session));
   }
 
-  private attach(socket: WebSocket): void {
+  private awaitSignIn(socket: WebSocket, session: Session): void {
+    const refuseSocket = (): void => socket.close(NOT_SIGNED_IN_CLOSE_CODE, "not signed in");
+    const timer = setTimeout(refuseSocket, SIGN_IN_TIMEOUT_MS);
+    socket.on("close", () => clearTimeout(timer));
+    socket.on("error", () => socket.terminate());
+    socket.once("message", (data) => {
+      clearTimeout(timer);
+      if (isSignIn(data.toString(), session.key)) this.attach(socket, session);
+      else refuseSocket();
+    });
+  }
+
+  private attach(socket: WebSocket, session: Session): void {
+    session.open += 1;
     const page = this.core.connectPage({
       send: (text) => { if (socket.readyState === socket.OPEN) socket.send(text); },
       bufferedBytes: () => socket.bufferedAmount,
     });
     socket.on("message", (data) => page.receive(data.toString()));
-    socket.on("close", () => page.close());
-    socket.on("error", () => socket.terminate());
+    socket.on("close", () => {
+      session.open -= 1;
+      session.usedAt = this.now();
+      page.close();
+    });
   }
+}
+
+function isSignIn(text: string, key: string): boolean {
+  let message: { type?: unknown; key?: unknown } | null;
+  try {
+    message = JSON.parse(text) as { type?: unknown; key?: unknown } | null;
+  } catch {
+    return false;
+  }
+  if (message?.type !== "signIn" || typeof message.key !== "string") return false;
+  const given = Buffer.from(message.key);
+  const expected = Buffer.from(key);
+  return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
 function refuse(response: ServerResponse, status: number, message: string): void {

@@ -8,7 +8,7 @@ import { LOCAL_OPEN_TTL_MS } from "@src/gateway/local-open";
 import { ClientCore } from "../client-core";
 import { PageClient } from "../page/client";
 import { FAKE_TOKEN, FakeHost, until } from "../testing/fake-host";
-import { PageServer } from "./page-server";
+import { PageServer, SESSION_IDLE_MS } from "./page-server";
 
 let host: FakeHost;
 let core: ClientCore;
@@ -52,11 +52,13 @@ function get(url: string, headers: Record<string, string> = {}): Promise<{ statu
   });
 }
 
-async function signIn(): Promise<string> {
+async function signInWithKey(): Promise<{ cookie: string; key: string }> {
   const response = await get(server.issueLink());
   expect(response.status).toBe(200);
-  return String((response.headers["set-cookie"] as string[])[0]).split(";")[0]!;
+  return { cookie: String((response.headers["set-cookie"] as string[])[0]).split(";")[0]!, key: /setItem\("picky-page-key", "([^"]+)"\)/.exec(response.body)![1]! };
 }
+
+const signIn = async (): Promise<string> => (await signInWithKey()).cookie;
 
 function openSocket(headers: Record<string, string>, path = "/pages"): Promise<WebSocket | number> {
   return new Promise((resolve) => {
@@ -99,8 +101,49 @@ describe("the page server", () => {
     expect(await openSocket({ cookie, origin }, "/other")).toBe(403);
   });
 
+  it("survives requests nobody signed in for, and goes on serving", async () => {
+    const cookie = await signIn();
+    expect((await get(`${origin}//`)).status).toBe(400);
+    expect((await get(`${origin}/`, { cookie: "theme=100%" })).status).toBe(403);
+    expect(await openSocket({ cookie: "theme=100%", origin })).toBe(403);
+    expect(await openSocket({ cookie, origin }, "//")).toBe(400);
+    // Another local server's cookie does not lock the user out either.
+    expect((await get(`${origin}/`, { cookie: `theme=100%; ${cookie}` })).status).toBe(200);
+  });
+
+  it("needs the tab's own key on the socket, because the cookie reaches every server on this address", async () => {
+    const { cookie, key } = await signInWithKey();
+    const other = await signInWithKey();
+    const closeCodeAfter = async (first: string): Promise<number> => {
+      const socket = await openSocket({ cookie, origin });
+      if (typeof socket === "number") throw new Error(`refused with ${socket}`);
+      const received: string[] = [];
+      socket.on("message", (data) => void received.push(String(data)));
+      const closed = new Promise<number>((resolve) => socket.on("close", resolve));
+      socket.send(first);
+      socket.send(JSON.stringify({ type: "subscribe", topic: "dock" }));
+      const code = await Promise.race([closed, until("the dock came", () => received.length > 0).then(() => 0)]);
+      socket.terminate();
+      return code;
+    };
+    for (const first of [JSON.stringify({ type: "subscribe", topic: "dock" }), JSON.stringify({ type: "signIn", key: other.key }), "null", "{"]) expect(await closeCodeAfter(first)).toBe(4401);
+    expect(await closeCodeAfter(JSON.stringify({ type: "signIn", key }))).toBe(0);
+  });
+
+  it("forgets a browser that did not come back for twelve hours", async () => {
+    const cookie = await signIn();
+    now += SESSION_IDLE_MS - 1;
+    expect((await get(`${origin}/`, { cookie })).status).toBe(200);
+    now += SESSION_IDLE_MS - 1;
+    expect((await get(`${origin}/`, { cookie })).status).toBe(200);
+    now += SESSION_IDLE_MS;
+    expect((await get(`${origin}/`, { cookie })).status).toBe(403);
+    expect(await openSocket({ cookie, origin })).toBe(403);
+  });
+
   it("carries topics and commands to a signed-in page, without the Host's token", async () => {
-    const socket = await openSocket({ cookie: await signIn(), origin });
+    const { cookie, key } = await signInWithKey();
+    const socket = await openSocket({ cookie, origin });
     if (typeof socket === "number") throw new Error(`refused with ${socket}`);
     const client = new PageClient();
     let received = "";
@@ -109,18 +152,15 @@ describe("the page server", () => {
       client.receive(String(data));
     });
     socket.on("close", () => client.closed());
-    client.opened((text) => socket.send(text));
+    client.opened((text) => socket.send(text), key);
     client.subscribe("dock", () => {});
     client.subscribe("connection", () => {});
     await until("the dock shows the Pickle", () => client.state("dock")?.rows.a?.title === "Hello page" && client.state("connection")?.status === "connected");
     expect(await client.command("session.rename", { sessionId: "a", title: "New" })).toEqual({ ok: true, value: null });
     expect(host.commandsOf("renameSession")).toHaveLength(1);
     expect(received).not.toContain(FAKE_TOKEN);
-    const pending = client.command("ui.select", { sessionId: "a" });
-    await pending;
-    await server.stop();
-    await until("the page heard that its connection ended", () => socket.readyState === WebSocket.CLOSED);
-    server = new PageServer(core, folder);
-    await server.start();
+    now += 2 * SESSION_IDLE_MS;
+    expect((await get(`${origin}/`, { cookie })).status, "an open page keeps its session").toBe(200);
+    socket.terminate();
   });
 });

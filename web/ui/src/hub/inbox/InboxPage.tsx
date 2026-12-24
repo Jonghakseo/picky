@@ -164,25 +164,25 @@ export function InboxPage({ isActive, navigator, data, actions, readNow = Date.n
   };
   const empty = emptyKind(tab, items);
   return (
-    <div ref={page} class="hi-page" data-compact={(width > 0 && width < compactViewportWidth) || undefined}>
+    <div ref={page} class="hin-page" data-compact={(width > 0 && width < compactViewportWidth) || undefined}>
       <header class="hb-page-header"><h1>{t("hub.nav.inbox")}</h1><p>{t("hub.inbox.subtitle")}</p></header>
       {items.length > 0 && (
         <>
           {isNearLimit(mailbox.usage) && <HubInlineStatus tone="warning" message={t("hub.inbox.usage.warning")} />}
           {mailbox.changeFailed && <HubInlineStatus tone="error" message={t("hub.inbox.error.change")} />}
-          <div class="hi-tabs">
+          <div class="hin-tabs">
             {INBOX_TABS.map((one) => <button key={one} type="button" class="hb-focus" aria-pressed={one === tab} onClick={() => setTab(one)}>{t(TAB_KEY[one], itemsIn(mailbox, one).length)}</button>)}
             <span>{t("hub.inbox.arrivalNotices")}</span><HubSwitch label={t("hub.inbox.arrivalNotices")} size="small" isOn={data.arrivalNotices} onChange={actions.setArrivalNotices} />
           </div>
         </>
       )}
       {listed.length === 0 ? <InboxEmptyState empty={empty} now={now} onOpenNext={({ id }) => openItem(id)} /> : (
-        <div class="hb-card hi-browser">
+        <div class="hb-card hin-browser">
           <ItemList key={tab} items={listed} selectedId={mailbox.selectedId} label={t(TAB_KEY[tab], listed.length)} now={now} sourceOf={sourceOf} canRemind={(one) => one.state !== "done" && !isBriefing(one, meetingOf(one))} onSelect={(id) => act({ type: "select", id })} actions={rows} />
           {item && detail(item)}
         </div>
       )}
-      {mailbox.removing && <div class="hb-card hi-undo" role="status"><span>{t("hub.inbox.deleted")}</span><HubTextLink title={t("hub.inbox.undo")} onPress={() => act({ type: "undo" })} /></div>}
+      {mailbox.removing && <div class="hb-card hin-undo" role="status"><span>{t("hub.inbox.deleted")}</span><HubTextLink title={t("hub.inbox.undo")} onPress={() => act({ type: "undo" })} /></div>}
     </div>
   );
 }

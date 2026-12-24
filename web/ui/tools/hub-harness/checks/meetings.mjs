@@ -383,7 +383,7 @@ export default (check) => {
   });
 
   // parity: P11-079, P11-082, P11-083
-  check("meetings: a planned meeting offers its briefing and one way to record", MEETINGS, async (page) => {
+  check("meetings: a planned meeting offers its briefing and one way to record", { ...MEETINGS, plain: "inbox" }, async (page) => {
     await open(page, "Weekly sync");
     await page.press(button("Prepare Now"));
     await shows(page, "Preparing briefing");

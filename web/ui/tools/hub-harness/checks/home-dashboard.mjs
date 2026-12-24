@@ -98,7 +98,7 @@ export default (check) => {
   });
 
   // parity: P11-241, P11-242
-  check("dashboard: the days with Picky load, fail, start empty, and lead to the statistics", DASHBOARD, async (page) => {
+  check("dashboard: the days with Picky load, fail, start empty, and lead to the statistics", { ...DASHBOARD, plain: "statistics" }, async (page) => {
     const activity = (value) => set(page, `{ activity: ${value} }`);
     await activity("{ kind: 'loading' }");
     assert.equal(await page.evaluate("Boolean($('.hd .hb-loading'))"), true);
@@ -173,7 +173,8 @@ export default (check) => {
     await page.until("the details stand still", "document.querySelector('.hb-dialog')?.getBoundingClientRect().width === 540");
     await page.press("$('#plugin-detail')");
     await gone(page);
-    assert.equal(await page.evaluate("document.activeElement.getAttribute('aria-label')"), "Show plugin details");
+    // The focus comes back a moment after the dialog has left.
+    await page.until("the focus is back on the button", "document.activeElement.getAttribute('aria-label') === 'Show plugin details'");
   });
 
   // parity: P11-248

@@ -28,17 +28,17 @@ function CustomTime({ title, arrival, onBack, onCancel, onConfirm }: { title: st
     if (answer.kind === "valid") onConfirm(answer.at);
   };
   return (
-    <div class="hi-custom">
-      <button type="button" class="hi-remind-title hb-focus" aria-label={t("hud.composer.sendTiming.custom.back")} onClick={onBack}><Icon name="chevron.left" size={11} />{t("hud.composer.sendTiming.custom")}</button>
-      <div class="hi-custom-row">
+    <div class="hin-custom">
+      <button type="button" class="hin-remind-title hb-focus" aria-label={t("hud.composer.sendTiming.custom.back")} onClick={onBack}><Icon name="chevron.left" size={11} />{t("hud.composer.sendTiming.custom")}</button>
+      <div class="hin-custom-row">
         <HubMenuPicker label={t("hud.composer.sendTiming.custom.day")} value={draft.day} options={[...days.map((day) => ({ value: day, title: dayTitle(day, now) })), { value: OTHER_DATE, title: t("hud.composer.sendTiming.custom.otherDate") }]} onChange={(day) => send(day === OTHER_DATE ? { type: "openMonth" } : { type: "day", day })} />
-        <span class="hi-custom-time">
+        <span class="hin-custom-time">
           <HubTextField label={t("hud.composer.sendTiming.custom.time")} value={draft.text} isInvalid={draft.showsError} onInput={(text) => send({ type: "typed", text })} onSubmit={confirm} onFocusChange={(isFocused) => { if (!isFocused) send({ type: "committed", now }); }} />
-          <span class="hi-custom-slots"><HubMenuPicker label={t("hud.composer.sendTiming.custom.timeSlots")} value={answer.kind === "valid" && slots.includes(answer.at) ? answer.at : undefined} options={slots.map((at) => ({ value: at, title: clock(at) }))} isEnabled={slots.length > 0} onChange={(at) => at !== undefined && send({ type: "slot", at })} /></span>
+          <span class="hin-custom-slots"><HubMenuPicker label={t("hud.composer.sendTiming.custom.timeSlots")} value={answer.kind === "valid" && slots.includes(answer.at) ? answer.at : undefined} options={slots.map((at) => ({ value: at, title: clock(at) }))} isEnabled={slots.length > 0} onChange={(at) => at !== undefined && send({ type: "slot", at })} /></span>
         </span>
       </div>
       {draft.showsMonth && (
-        <div class="hi-month">
+        <div class="hin-month">
           <header><strong>{monthTitle(draft)}</strong>{([-1, 1] as const).map((by) => <HubGlyphButton key={by} icon={by < 0 ? "chevron.left" : "chevron.right"} size={12} isRound label={t(by < 0 ? "hud.composer.sendTiming.custom.previousMonth" : "hud.composer.sendTiming.custom.nextMonth")} isEnabled={canShowMonth(draft, by, now)} onPress={() => send({ type: "month", by })} />)}</header>
           <div aria-hidden="true">{weekdayInitials().map((initial, index) => <span key={index}>{initial}</span>)}</div>
           <div>{monthDays(draft, now).map(({ day, isInMonth, isSelectable }) => <button key={day} type="button" class="hb-focus" disabled={!isSelectable} data-outside={!isInMonth || undefined} data-today={isSameDay(day, now) || undefined} aria-pressed={isInMonth && day === draft.day} aria-label={fullDate(day)} onClick={() => send({ type: "day", day })}>{new Date(day).getDate()}</button>)}</div>
@@ -73,14 +73,14 @@ export function ReminderMenu({ anchor, title, arrival, onConfirm, onClose }: Rem
     // A popover is placed once, for its first size.
     <PlacedPopover key={String(isCustom)} anchor={anchor} label={title} onClose={onClose}>
       {isCustom ? <CustomTime title={title} {...(arrival === undefined ? {} : { arrival })} onBack={() => setCustom(false)} onCancel={onClose} onConfirm={finish} /> : (
-        <div class="hi-remind">
-          <h3 class="hi-remind-title">{title}</h3>
+        <div class="hin-remind">
+          <h3 class="hin-remind-title">{title}</h3>
           {REMINDERS.map(({ days, titleKey }) => {
             const at = reminderAt(days, now);
-            return <button key={days} type="button" class="hi-remind-row hb-focus" onClick={() => finish(at)}><span>{t(titleKey)}</span><em>{monthDayWeekday(at)} {clock(at)}</em></button>;
+            return <button key={days} type="button" class="hin-remind-row hb-focus" onClick={() => finish(at)}><span>{t(titleKey)}</span><em>{monthDayWeekday(at)} {clock(at)}</em></button>;
           })}
           <hr />
-          <button type="button" class="hi-remind-row hb-focus" onClick={() => setCustom(true)}><span>{t("hud.composer.sendTiming.custom")}</span><Icon name="chevron.right" size={11} /></button>
+          <button type="button" class="hin-remind-row hb-focus" onClick={() => setCustom(true)}><span>{t("hud.composer.sendTiming.custom")}</span><Icon name="chevron.right" size={11} /></button>
         </div>
       )}
     </PlacedPopover>

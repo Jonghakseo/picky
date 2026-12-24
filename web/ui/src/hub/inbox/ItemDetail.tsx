@@ -65,15 +65,15 @@ function TopicMenu({ topic, openId, now, onOpen }: { topic: readonly InboxItemSu
   const [isOpen, setOpen] = useState(false);
   return (
     <>
-      <button ref={button} type="button" class="hi-topic hb-focus" aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{t("hub.inbox.topic.menu", topic.length)}<Icon name="chevron.down" size={10} /></button>
+      <button ref={button} type="button" class="hin-topic hb-focus" aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{t("hub.inbox.topic.menu", topic.length)}<Icon name="chevron.down" size={10} /></button>
       {isOpen && (
         <PlacedPopover anchor={button} label={t("hub.inbox.topic.menu", topic.length)} onClose={() => setOpen(false)}>
-          <div class="hi-topic-menu">
+          <div class="hin-topic-menu">
             {topic.map((item) => (
               <button key={item.id} type="button" class="hb-focus" aria-current={item.id === openId || undefined} data-state={item.state} onClick={() => { setOpen(false); if (item.id !== openId) onOpen(item.id); }}>
-                <span class="hi-topic-check">{item.id === openId && <Icon name="checkmark" size={12} />}</span>
+                <span class="hin-topic-check">{item.id === openId && <Icon name="checkmark" size={12} />}</span>
                 <time>{topicTime(item, now)}</time>
-                <span class="hi-topic-title">{item.title}</span>
+                <span class="hin-topic-title">{item.title}</span>
                 {item.state === "new" && <i role="img" aria-label={t("hub.inbox.row.new")} />}
                 {item.state === "done" && <em>{t("hub.inbox.topic.state.done")}</em>}
                 {item.state === "scheduled" && <em><Icon name="clock" size={11} />{t("hub.inbox.topic.state.scheduled")}</em>}
@@ -90,7 +90,7 @@ function Attachment({ file, onOpen }: { file: InboxAttachment; onOpen: (path: st
   const [menu, setMenu] = useState<MenuPlace>();
   return (
     <>
-      <button type="button" class="hb-card hi-file hb-focus" title={file.name} onClick={() => onOpen(file.path, false)} onContextMenu={(event) => setMenu(menuPlace(event))}>
+      <button type="button" class="hb-card hin-file hb-focus" title={file.name} onClick={() => onOpen(file.path, false)} onContextMenu={(event) => setMenu(menuPlace(event))}>
         <Icon name="doc" size={15} />
         {/* Cut in the middle: the end of a name says what the file is. */}
         <span><strong><span>{file.name.slice(0, -10)}</span><span>{file.name.slice(-10)}</span></strong><em>{sizeText(file.size)}</em></span>
@@ -104,10 +104,10 @@ function ContinueField({ recipient, draft, isSending, hasFailed, onDraft, onSend
   const canSend = draft.trim() !== "" && !isSending;
   const label = t("hub.inbox.continue.placeholder", recipient);
   return (
-    <div class="hi-continue">
+    <div class="hin-continue">
       <div class="hb-field">
         <input type="text" autocomplete="off" aria-label={label} placeholder={label} value={draft} onInput={(event) => onDraft(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === "Enter" && !isComposingKey(event) && canSend) { event.preventDefault(); onSend(); } }} />
-        <button type="button" class="hi-send hb-focus" disabled={!canSend} aria-label={t("hub.inbox.continue.send")} title={t("hub.inbox.continue.send")} onClick={onSend}>{isSending ? <Spinner size={12} /> : <Icon name="arrow.up" size={13} />}</button>
+        <button type="button" class="hin-send hb-focus" disabled={!canSend} aria-label={t("hub.inbox.continue.send")} title={t("hub.inbox.continue.send")} onClick={onSend}>{isSending ? <Spinner size={12} /> : <Icon name="arrow.up" size={13} />}</button>
       </div>
       {hasFailed && <HubInlineStatus tone="error" message={t("hub.inbox.continue.failed")} />}
     </div>
@@ -138,7 +138,7 @@ function Buttons({ item, canOpenSource, isBriefing, actions }: { item: InboxItem
   const arrival = item.deliverAt === undefined ? {} : { arrival: Date.parse(item.deliverAt) };
   const linkIcon: SymbolName = isCopied ? "checkmark" : "link";
   return (
-    <div ref={row} class="hi-buttons">
+    <div ref={row} class="hin-buttons">
       {item.state === "scheduled" ? (
         <><HubButton title={t("hub.inbox.action.receiveNow")} role="secondary" icon="tray.and.arrow.down" onPress={actions.receiveNow} /><ReminderButton titleKey="hub.inbox.action.changeTime" {...arrival} onRemind={actions.remind} /></>
       ) : (
@@ -158,20 +158,20 @@ export function ItemDetail({ item, topic, content, source, now, recipient, canOp
   const latest = item.state === "scheduled" ? undefined : latestArrived(topic, item.id);
   const offersRecording = briefing?.isPlanned && item.state !== "done";
   return (
-    <article class="hi-detail" aria-label={item.title}>
+    <article class="hin-detail" aria-label={item.title}>
       <header>
-        <div class="hi-title"><h2 class="hb-selectable">{item.title}</h2>{topic.length > 1 && <TopicMenu topic={topic} openId={item.id} now={now} onOpen={actions.openItem} />}</div>
-        <div class="hi-meta"><Icon name={sourceIcon(item.source.kind)} size={12} /><span class="hi-meta-source">{source}</span><span>{["", ...metadata(item, now)].join(" \u00b7 ").trim()}</span>{latest && <button type="button" class="hc-link hb-focus" onClick={() => actions.openItem(latest.id)}>{t("hub.inbox.topic.latest")}</button>}</div>
-        {offersRecording && <div class="hi-record"><span>{t("hub.inbox.meeting.autoRecord")}</span><HubSwitch label={t("hub.inbox.meeting.autoRecord")} size="mini" isOn={briefing.autoRecord} onChange={actions.setAutoRecord} /></div>}
-        {offersRecording && briefing.repeats && <div class="hi-meta"><Icon name="repeat" size={12} /><span>{t("hub.meetings.series.inboxNote")}</span><button type="button" class="hc-link hb-focus" onClick={actions.excludeSeries}>{t("hub.meetings.series.exclude")}</button></div>}
+        <div class="hin-title"><h2 class="hb-selectable">{item.title}</h2>{topic.length > 1 && <TopicMenu topic={topic} openId={item.id} now={now} onOpen={actions.openItem} />}</div>
+        <div class="hin-meta"><Icon name={sourceIcon(item.source.kind)} size={12} /><span class="hin-meta-source">{source}</span><span>{["", ...metadata(item, now)].join(" \u00b7 ").trim()}</span>{latest && <button type="button" class="hc-link hb-focus" onClick={() => actions.openItem(latest.id)}>{t("hub.inbox.topic.latest")}</button>}</div>
+        {offersRecording && <div class="hin-record"><span>{t("hub.inbox.meeting.autoRecord")}</span><HubSwitch label={t("hub.inbox.meeting.autoRecord")} size="mini" isOn={briefing.autoRecord} onChange={actions.setAutoRecord} /></div>}
+        {offersRecording && briefing.repeats && <div class="hin-meta"><Icon name="repeat" size={12} /><span>{t("hub.meetings.series.inboxNote")}</span><button type="button" class="hc-link hb-focus" onClick={actions.excludeSeries}>{t("hub.meetings.series.exclude")}</button></div>}
       </header>
-      {item.state === "scheduled" && item.deliverAt !== undefined && <p class="hi-arrives"><Icon name="clock" size={13} />{t("hub.inbox.scheduled.banner", scheduledTime(Date.parse(item.deliverAt)))}</p>}
-      <div class="hi-body" tabIndex={-1}>
+      {item.state === "scheduled" && item.deliverAt !== undefined && <p class="hin-arrives"><Icon name="clock" size={13} />{t("hub.inbox.scheduled.banner", scheduledTime(Date.parse(item.deliverAt)))}</p>}
+      <div class="hin-body" tabIndex={-1}>
         {content ? (
           <>
             <Reading text={content.body} onOpenLink={actions.openLink} />
             {item.source.kind === "meeting" && !canOpenSource && <p class="hc-hint">{t("hub.inbox.meeting.noNewBriefing")}</p>}
-            {content.attachments.length > 0 && <div class="hi-files">{content.attachments.map((file) => <Attachment key={file.path} file={file} onOpen={actions.openAttachment} />)}</div>}
+            {content.attachments.length > 0 && <div class="hin-files">{content.attachments.map((file) => <Attachment key={file.path} file={file} onOpen={actions.openAttachment} />)}</div>}
           </>
         ) : <Spinner size={16} label={t("hub.stats.loading")} />}
       </div>

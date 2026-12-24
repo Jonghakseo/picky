@@ -17,6 +17,15 @@ holds the pages and parts with fixtures of their own.
 2. Put it in the registry the hosting page hands `HubWindow`, with `ownsScrolling` when it scrolls by itself.
 3. Give it a scene in `scenes.tsx`, checks in `checks/`, and its name in `FINISHED`.
 
+Every page draws into one document, and every scene file loads into the one harness page:
+
+- Name the page's classes with a prefix no other folder uses, and start every rule from one of the page's own elements. The
+  architecture guard checks both (`scripts/architecture-rules/hub-styles.js`).
+- Put fixture controls on the page with `expose()` (`expose.ts`), which refuses a name that is taken.
+- A real page takes what another page asked of it at once. A check that reads the request (`navigator.state.value.requests`)
+  adds `plain: "<page>"` to its query, which keeps the stand-in for that page; `plain: "all"` does so for every page.
+- Copy that the Mac keeps in code instead of the catalog goes into `web/ui/i18n/hub/`. `web/ui/i18n/lazy/` is the phone app's.
+
 Build it from `src/hub/components/`. `docs/hub-component-rules.md` holds for the web too. A number with no token goes into
 `constants.ts` or beside its use in `hub.css`, with its Swift source.
 

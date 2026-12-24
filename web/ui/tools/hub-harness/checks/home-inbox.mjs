@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 
 const INBOX = { scene: "hub", page: "inbox", lang: "en" };
 const button = (text, within = "document") => `[...${within}.querySelectorAll('button')].find((node) => node.textContent === ${JSON.stringify(text)})`;
-const row = (title) => `[...document.querySelectorAll('.hi-row')].find((node) => node.querySelector('strong').textContent.startsWith(${JSON.stringify(title)}))`;
-const tab = (name) => `[...document.querySelectorAll('.hi-tabs button')].find((node) => node.textContent.startsWith('${name}'))`;
+const row = (title) => `[...document.querySelectorAll('.hin-row')].find((node) => node.querySelector('strong').textContent.startsWith(${JSON.stringify(title)}))`;
+const tab = (name) => `[...document.querySelectorAll('.hin-tabs button')].find((node) => node.textContent.startsWith('${name}'))`;
 const text = (page, selector) => page.evaluate(`$(${JSON.stringify(selector)})?.textContent.replaceAll('\\u202f', ' ') ?? null`);
 const settled = (page) => page.evaluate("new Promise((done) => setTimeout(done, 30))").then(() => page.settle());
 const fill = (page) => page.evaluate("fillInbox()").then(() => settled(page));
@@ -18,21 +18,21 @@ export default (check) => {
   // parity: P11-193, P12-182, P12-183
   check("inbox: three tabs with counts over a list and the open item", INBOX, async (page) => {
     await fill(page);
-    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hi-tabs button:not([role])')].map((node) => [node.textContent, node.getAttribute('aria-pressed')])"), [["Scheduled 1", "false"], ["Remaining 3", "true"], ["Handled 1", "false"]]);
-    assert.deepEqual(await page.evaluate("[$('.hi-list').offsetWidth - 1, $('.hi-row > i').offsetWidth, css('.hi-row[data-state=new] > strong', 'font-weight'), $('.hi-row-files').textContent]"), [290, 8, "600", "2"]);
-    assert.match(await text(page, ".hi-row"), /^Weekly dependency reportScheduled job · weekly-deps2Today 9:00 AM$/);
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hin-tabs button:not([role])')].map((node) => [node.textContent, node.getAttribute('aria-pressed')])"), [["Scheduled 1", "false"], ["Remaining 3", "true"], ["Handled 1", "false"]]);
+    assert.deepEqual(await page.evaluate("[$('.hin-list').offsetWidth - 1, $('.hin-row > i').offsetWidth, css('.hin-row[data-state=new] > strong', 'font-weight'), $('.hin-row-files').textContent]"), [290, 8, "600", "2"]);
+    assert.match(await text(page, ".hin-row"), /^Weekly dependency reportScheduled job · weekly-deps2Today 9:00 AM$/);
     await press(page, tab("Handled"));
-    assert.equal(await page.evaluate("css('.hi-row > strong', 'color') === css('.hi-row-meta', 'color')"), false);
+    assert.equal(await page.evaluate("css('.hin-row > strong', 'color') === css('.hin-row-meta', 'color')"), false);
     await page.size(760, 700);
     await settled(page);
-    assert.equal(await page.evaluate("$('.hi-list').offsetWidth - 1"), 220);
+    assert.equal(await page.evaluate("$('.hin-list').offsetWidth - 1"), 220);
   });
 
   // parity: P11-194
   check("inbox: the switch for arrival notices", INBOX, async (page) => {
     await fill(page);
-    await page.press("$('.hi-tabs [role=switch]')");
-    assert.deepEqual(await page.evaluate("[asked('inbox.setArrivalNotices'), $('.hi-tabs [role=switch]').getAttribute('aria-checked')]"), [[[false]], "false"]);
+    await page.press("$('.hin-tabs [role=switch]')");
+    assert.deepEqual(await page.evaluate("[asked('inbox.setArrivalNotices'), $('.hin-tabs [role=switch]').getAttribute('aria-checked')]"), [[[false]], "false"]);
   });
 
   // parity: P11-197, P11-198
@@ -47,7 +47,7 @@ export default (check) => {
     await settled(page);
     assert.equal(await page.evaluate("harness.navigator.state.value.requests.inbox.itemId"), "deps-3");
     await fill(page);
-    assert.deepEqual([await page.evaluate("$('.hi-tabs [aria-pressed=true]').textContent"), await page.evaluate("inbox.value.mailbox.selectedId"), await page.evaluate("harness.navigator.state.value.requests.inbox ?? null")], ["Handled 1", "deps-3", null]);
+    assert.deepEqual([await page.evaluate("$('.hin-tabs [aria-pressed=true]').textContent"), await page.evaluate("inbox.value.mailbox.selectedId"), await page.evaluate("harness.navigator.state.value.requests.inbox ?? null")], ["Handled 1", "deps-3", null]);
     await page.evaluate("harness.open('picky://inbox/gone')");
     await settled(page);
     assert.equal(await page.evaluate("harness.navigator.state.value.requests.inbox ?? null"), null);
@@ -60,7 +60,7 @@ export default (check) => {
     const at = await page.evaluate(`(() => { const { x, y, width } = ${row("Design review")}.getBoundingClientRect(); return { x: x + width / 2, y: y + 12 }; })()`);
     await page.mouse("mouseMoved", at);
     await page.settle();
-    assert.deepEqual(await page.evaluate(`[${row("Design review")}.offsetHeight, getComputedStyle(${row("Design review")}.querySelector('time')).visibility, ${row("Design review")}.querySelector('.hi-row-actions').offsetWidth]`), [height, "hidden", 50]);
+    assert.deepEqual(await page.evaluate(`[${row("Design review")}.offsetHeight, getComputedStyle(${row("Design review")}.querySelector('time')).visibility, ${row("Design review")}.querySelector('.hin-row-actions').offsetWidth]`), [height, "hidden", 50]);
     await press(page, `${row("Design review")}.querySelector('[aria-label=Handled]')`);
     assert.deepEqual([await sent(page, "setDone"), await page.evaluate("inbox.value.mailbox.selectedId")], [["brief"], "deps-4"]);
   });
@@ -75,16 +75,16 @@ export default (check) => {
     const [{ id, at: when }] = (await page.evaluate("asked('inbox.host.reschedule')"))[0];
     assert.deepEqual([id, Math.round((when - Date.now()) / 86_400_000), when % 60_000], ["release", 3, 0]);
     await open("Design review");
-    assert.equal(await page.evaluate("document.querySelectorAll('.hi-menu-heading').length"), 0);
+    assert.equal(await page.evaluate("document.querySelectorAll('.hin-menu-heading').length"), 0);
     await press(page, menu("Copy link"));
     assert.deepEqual(await page.evaluate("asked('inbox.copy')"), [["picky://inbox/brief"]]);
     await page.press(row("Weekly"));
-    await page.evaluate("$('.hi-list').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))");
+    await page.evaluate("$('.hin-list').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))");
     await page.settle();
     await page.key("ArrowUp");
     await page.key("Enter");
     await settled(page);
-    assert.deepEqual([await text(page, ".hi-undo span"), await page.evaluate("document.activeElement.className.includes('hi-list')")], ["Deleted", true]);
+    assert.deepEqual([await text(page, ".hin-undo span"), await page.evaluate("document.activeElement.className.includes('hin-list')")], ["Deleted", true]);
   });
 
   // parity: P12-186, P12-187, P12-188, P11-200
@@ -114,9 +114,9 @@ export default (check) => {
   check("inbox: a deletion is sent when five seconds have passed", INBOX, async (page) => {
     await page.evaluate("const later = setTimeout; globalThis.waits = []; globalThis.setTimeout = (run, ms, ...rest) => { waits.push(ms); return later(run, ms === 5000 ? 200 : ms, ...rest); }");
     await fill(page);
-    await press(page, "$('.hi-buttons [aria-label=Delete]')");
+    await press(page, "$('.hin-buttons [aria-label=Delete]')");
     assert.deepEqual([await sent(page, "remove"), await page.evaluate("waits.includes(5000)")], [[], true]);
-    await page.until("the bar has gone", "!$('.hi-undo')");
+    await page.until("the bar has gone", "!$('.hin-undo')");
     assert.deepEqual(await sent(page, "remove"), ["deps-4"]);
   });
 
@@ -124,65 +124,65 @@ export default (check) => {
   check("inbox: a screen reader hears what is new and which row is open", INBOX, async (page) => {
     await fill(page);
     assert.match(await page.evaluate(`${row("Design review")}.getAttribute('aria-label')`), /^New, Design review, Meeting briefing · starts 2:00.PM, Today 8:30.AM$/);
-    assert.equal(await page.evaluate("document.getElementById($('.hi-list').getAttribute('aria-activedescendant')).getAttribute('aria-selected')"), "true");
+    assert.equal(await page.evaluate("document.getElementById($('.hin-list').getAttribute('aria-activedescendant')).getAttribute('aria-selected')"), "true");
   });
 
   // parity: P12-192, P12-193, P12-202
   check("inbox: the head shows at once, then the body as reading text with its files", INBOX, async (page) => {
     await page.evaluate("answersInbox.bodies = false");
     await fill(page);
-    assert.deepEqual([await text(page, ".hi-title h2"), await page.evaluate("Boolean($('.hi-body .hb-spinner'))")], ["Weekly dependency report", true]);
+    assert.deepEqual([await text(page, ".hin-title h2"), await page.evaluate("Boolean($('.hin-body .hb-spinner'))")], ["Weekly dependency report", true]);
     await page.evaluate("answersInbox.bodies = true; inboxActions.mailbox({ type: 'quietlyFailed', command: 'read', id: 'deps-4' })");
     await fill(page);
     await page.until("the text is rendered", "$('.hv-reading table')");
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hv-reading li')].map((node) => node.textContent)"), ["esbuild 0.28", "vitest 5"]);
     await page.press("$('.hv-reading a')");
-    await page.press("$('.hi-file')");
-    await page.evaluate("$('.hi-file').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 500, clientY: 400 }))");
+    await page.press("$('.hin-file')");
+    await page.evaluate("$('.hin-file').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 500, clientY: 400 }))");
     await page.settle();
     await page.press(menu("Show in Finder"));
-    assert.deepEqual(await page.evaluate("[asked('inbox.openLink'), asked('inbox.openAttachment'), $('.hi-file em').textContent]"), [[["https://example.com/checks"]], [["/files/report.csv", false], ["/files/report.csv", true]], "12 KB"]);
+    assert.deepEqual(await page.evaluate("[asked('inbox.openLink'), asked('inbox.openAttachment'), $('.hin-file em').textContent]"), [[["https://example.com/checks"]], [["/files/report.csv", false], ["/files/report.csv", true]], "12 KB"]);
     await page.size(1600, 700);
     await settled(page);
     assert.equal(await page.evaluate("$('.hv-reading').offsetWidth"), 600);
-    const fixed = await page.evaluate("[box('.hi-title').y, box('.hi-buttons').y]");
-    await page.evaluate("$('.hi-body').scrollTop = 200");
-    assert.deepEqual(await page.evaluate("[box('.hi-title').y, box('.hi-buttons').y]"), fixed);
+    const fixed = await page.evaluate("[box('.hin-title').y, box('.hin-buttons').y]");
+    await page.evaluate("$('.hin-body').scrollTop = 200");
+    assert.deepEqual(await page.evaluate("[box('.hin-title').y, box('.hin-buttons').y]"), fixed);
   });
 
   // parity: P12-195, P11-205
   check("inbox: a topic leads to its other items, in whichever tab they are", INBOX, async (page) => {
     await fill(page);
-    await page.press("$('.hi-topic')");
-    assert.deepEqual(await page.evaluate("[$('.hi-topic-menu').offsetWidth, [...document.querySelectorAll('.hi-topic-menu button')].map((node) => [Boolean(node.querySelector('.hi-topic-check svg')), node.querySelector('em')?.textContent ?? ''])]"), [380, [[true, ""], [false, "Handled"]]]);
-    await press(page, "$('.hi-topic-menu button', 1)");
-    assert.deepEqual([await page.evaluate("$('.hi-tabs [aria-pressed=true]').textContent"), await page.evaluate("inbox.value.mailbox.selectedId")], ["Handled 1", "deps-3"]);
+    await page.press("$('.hin-topic')");
+    assert.deepEqual(await page.evaluate("[$('.hin-topic-menu').offsetWidth, [...document.querySelectorAll('.hin-topic-menu button')].map((node) => [Boolean(node.querySelector('.hin-topic-check svg')), node.querySelector('em')?.textContent ?? ''])]"), [380, [[true, ""], [false, "Handled"]]]);
+    await press(page, "$('.hin-topic-menu button', 1)");
+    assert.deepEqual([await page.evaluate("$('.hin-tabs [aria-pressed=true]').textContent"), await page.evaluate("inbox.value.mailbox.selectedId")], ["Handled 1", "deps-3"]);
     await press(page, button("Show latest"));
-    assert.deepEqual([await page.evaluate("$('.hi-tabs [aria-pressed=true]').textContent"), await page.evaluate("inbox.value.mailbox.selectedId")], ["Remaining 3", "deps-4"]);
+    assert.deepEqual([await page.evaluate("$('.hin-tabs [aria-pressed=true]').textContent"), await page.evaluate("inbox.value.mailbox.selectedId")], ["Remaining 3", "deps-4"]);
   });
 
   // parity: P12-196, P12-198, P12-199, P12-194
   check("inbox: a scheduled item is received now or moved, and has no field", INBOX, async (page) => {
     await fill(page);
     await press(page, tab("Scheduled"));
-    assert.match(await text(page, ".hi-arrives"), /^Arrives Fri, Dec 25/);
-    assert.match(await text(page, ".hi-meta"), /Scheduled Yesterday 9:00 AM/);
-    assert.deepEqual(await page.evaluate("[$('.hi-continue'), [...document.querySelectorAll('.hi-buttons button')].map((node) => node.getAttribute('aria-label') ?? node.textContent)]"), [null, ["Receive now", "Change time", "Open conversation", "Delete"]]);
+    assert.match(await text(page, ".hin-arrives"), /^Arrives Fri, Dec 25/);
+    assert.match(await text(page, ".hin-meta"), /Scheduled Yesterday 9:00 AM/);
+    assert.deepEqual(await page.evaluate("[$('.hin-continue'), [...document.querySelectorAll('.hin-buttons button')].map((node) => node.getAttribute('aria-label') ?? node.textContent)]"), [null, ["Receive now", "Change time", "Open conversation", "Delete"]]);
     await page.press(button("Change time"));
-    assert.equal(await page.evaluate("document.querySelectorAll('.hi-remind-row em').length"), 3);
-    await page.press("[...document.querySelectorAll('.hi-remind-row')].at(-1)");
+    assert.equal(await page.evaluate("document.querySelectorAll('.hin-remind-row em').length"), 3);
+    await page.press("[...document.querySelectorAll('.hin-remind-row')].at(-1)");
     const { left, right } = await page.evaluate("(() => { const { left, right } = $('.hb-popover').getBoundingClientRect(); return { left, right }; })()");
     assert.ok(left >= 0 && right <= 1020);
-    await page.press("$('.hi-custom-time input')");
+    await page.press("$('.hin-custom-time input')");
     await page.evaluate("document.activeElement.select()");
     await page.type("soon");
     await page.key("Enter", { text: "\r" });
-    assert.deepEqual(await page.evaluate("[$('.hi-custom-time input').getAttribute('aria-invalid'), asked('inbox.host.reschedule').length]"), ["true", 0]);
-    await page.pick("$('.hi-custom-row [role=combobox]')", "Other date…");
+    assert.deepEqual(await page.evaluate("[$('.hin-custom-time input').getAttribute('aria-invalid'), asked('inbox.host.reschedule').length]"), ["true", 0]);
+    await page.pick("$('.hin-custom-row [role=combobox]')", "Other date…");
     await page.press("$('[aria-label=\"Next month\"]')");
-    assert.equal(await page.evaluate("document.querySelectorAll('.hi-month > div:last-child button').length"), 42);
-    await page.press("[...document.querySelectorAll('.hi-month > div:last-child button:enabled')][9]");
-    await page.evaluate("$('.hi-custom-time input').focus(); document.activeElement.select()");
+    assert.equal(await page.evaluate("document.querySelectorAll('.hin-month > div:last-child button').length"), 42);
+    await page.press("[...document.querySelectorAll('.hin-month > div:last-child button:enabled')][9]");
+    await page.evaluate("$('.hin-custom-time input').focus(); document.activeElement.select()");
     await page.type("1507");
     await page.key("Enter", { text: "\r" });
     await settled(page);
@@ -196,11 +196,11 @@ export default (check) => {
   check("inbox: the buttons of an item wrap instead of leaving the pane", INBOX, async (page) => {
     await page.size(1300, 700);
     await fill(page);
-    const tops = () => page.evaluate("new Set([...document.querySelectorAll('.hi-buttons button')].map((node) => Math.round(box('.hi-buttons').y - node.getBoundingClientRect().y))).size");
+    const tops = () => page.evaluate("new Set([...document.querySelectorAll('.hin-buttons button')].map((node) => Math.round(box('.hin-buttons').y - node.getBoundingClientRect().y))).size");
     assert.equal(await tops(), 1);
     await page.size(800, 700);
     await settled(page);
-    assert.deepEqual([await tops(), await page.evaluate("[...document.querySelectorAll('.hi-buttons button')].every((node) => node.getBoundingClientRect().right <= $('.hi-browser').getBoundingClientRect().right)")], [2, true]);
+    assert.deepEqual([await tops(), await page.evaluate("[...document.querySelectorAll('.hin-buttons button')].every((node) => node.getBoundingClientRect().right <= $('.hin-browser').getBoundingClientRect().right)")], [2, true]);
     await page.press("$('[aria-label=\"Copy link\"]')");
     assert.deepEqual(await page.evaluate("asked('inbox.copy')"), [["picky://inbox/deps-4"]]);
     await press(page, button("Handled"));
@@ -225,13 +225,13 @@ export default (check) => {
     assert.deepEqual([await page.evaluate("asked('inbox.openMeeting')"), await at(page)], [[["m1"]], "meetings"]);
     await page.evaluate("fillInbox([{ ...inboxItems[1], source: { kind: 'cli', label: 'bot' }, topic: undefined }])");
     await home(page);
-    assert.equal(await page.evaluate("[...document.querySelectorAll('.hi-buttons button')].some((node) => node.textContent.startsWith('Open'))"), false);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.hin-buttons button')].some((node) => node.textContent.startsWith('Open'))"), false);
   });
 
   // parity: P12-203, P12-204, P11-201, P11-202
   check("inbox: words written under an item go to whoever left it, and stay when they do not arrive", INBOX, async (page) => {
     await fill(page);
-    const field = "$('.hi-continue input')";
+    const field = "$('.hin-continue input')";
     await page.press(field);
     await page.type("Later");
     await press(page, row("The release"));
@@ -243,13 +243,13 @@ export default (check) => {
     assert.equal(await page.evaluate("asked('inbox.send').length"), 0);
     await page.key("Enter", { text: "\r" });
     await settled(page);
-    assert.deepEqual([await page.evaluate(`${field}.value`), await text(page, ".hi-continue .hb-inline"), await page.evaluate("asked('inbox.openPickle').length")], ["Ship it", "Couldn't send. Try again.", 0]);
+    assert.deepEqual([await page.evaluate(`${field}.value`), await text(page, ".hin-continue .hb-inline"), await page.evaluate("asked('inbox.openPickle').length")], ["Ship it", "Couldn't send. Try again.", 0]);
     await page.evaluate("answersInbox.sends = true");
-    await press(page, "$('.hi-send')");
+    await press(page, "$('.hin-send')");
     assert.deepEqual(await page.evaluate("[asked('inbox.send').at(-1).slice(0, 2), Object.keys(asked('inbox.send').at(-1)[2]), asked('inbox.openPickle')]"), [[{ kind: "pickle", sessionId: "s1" }, "Ship it"], ["id", "title"], [["s1"]]]);
     await press(page, row("Weekly"));
     assert.equal(await page.evaluate(`${field}.value`), "Later");
-    await press(page, "$('.hi-send')");
+    await press(page, "$('.hin-send')");
     assert.deepEqual([await page.evaluate("asked('inbox.send').at(-1)[0].kind"), await at(page)], ["main", "conversation"]);
   });
 
@@ -258,36 +258,36 @@ export default (check) => {
     await fill(page);
     await press(page, row("Design review"));
     assert.equal(await page.evaluate(`${button("Remind me again")} ?? null`), null);
-    await page.press("$('.hi-record [role=switch]')");
+    await page.press("$('.hin-record [role=switch]')");
     assert.deepEqual(await page.evaluate("asked('inbox.setAutoRecord')"), [["m1", true]]);
     await page.press(button("Stop Making It a Meeting"));
     await page.press(button("Stop", "$('.hb-dialog')"));
     assert.deepEqual(await page.evaluate("asked('inbox.excludeSeries')"), [["google:weekly", "Design review"]]);
     await page.evaluate("changeInbox({ meetings: { m1: { ...inbox.value.meetings.m1, status: 'ready' } } })");
     await page.settle();
-    assert.equal(await page.evaluate("$('.hi-record')"), null);
+    assert.equal(await page.evaluate("$('.hin-record')"), null);
     await page.evaluate("changeInbox({ meetings: {} })");
     await page.settle();
-    assert.deepEqual([await page.evaluate(`${button("Open meeting")} ?? null`), await text(page, ".hi-body .hc-hint")], [null, "You’ll be told when a new briefing arrives."]);
+    assert.deepEqual([await page.evaluate(`${button("Open meeting")} ?? null`), await text(page, ".hin-body .hc-hint")], [null, "You’ll be told when a new briefing arrives."]);
   });
 
   // parity: P11-195, P12-209, P12-210, P12-211
   check("inbox: every empty case says what it is, in the same place", INBOX, async (page) => {
-    const title = () => text(page, ".hi-empty h2");
+    const title = () => text(page, ".hin-empty h2");
     assert.equal(await title(), "Your inbox is empty");
-    await page.press("$('.hi-examples p')");
+    await page.press("$('.hin-examples p')");
     assert.deepEqual(await page.evaluate("harness.calls.filter(([name]) => name.startsWith('inbox.') && name !== 'inbox.mailbox')"), []);
     await fill(page);
-    const place = await page.evaluate("box('.hi-browser')");
+    const place = await page.evaluate("box('.hin-browser')");
     await page.evaluate("fillInbox(inboxItems.filter(({ state }) => state === 'scheduled'))");
     await settled(page);
-    assert.deepEqual([await title(), await page.evaluate("box('.hi-empty')"), await page.evaluate("$('.hi-examples')")], ["You're all caught up", place, null]);
-    assert.match(await text(page, ".hi-next"), /^Next · Fri, Dec 25.*Check in for the flight/);
+    assert.deepEqual([await title(), await page.evaluate("box('.hin-empty')"), await page.evaluate("$('.hin-examples')")], ["You're all caught up", place, null]);
+    assert.match(await text(page, ".hin-next"), /^Next · Fri, Dec 25.*Check in for the flight/);
     await press(page, tab("Handled"));
     assert.equal(await title(), "Nothing handled yet");
     await press(page, tab("Remaining"));
-    await press(page, "$('.hi-next')");
-    assert.deepEqual([await page.evaluate("$('.hi-tabs [aria-pressed=true]').textContent"), await page.evaluate("inbox.value.mailbox.selectedId")], ["Scheduled 1", "trip"]);
+    await press(page, "$('.hin-next')");
+    assert.deepEqual([await page.evaluate("$('.hin-tabs [aria-pressed=true]').textContent"), await page.evaluate("inbox.value.mailbox.selectedId")], ["Scheduled 1", "trip"]);
     await page.evaluate("fillInbox(inboxItems.filter(({ state }) => state === 'done'))");
     await settled(page);
     assert.equal(await title(), "Nothing scheduled");
@@ -298,6 +298,6 @@ export default (check) => {
     await fill(page);
     await page.evaluate("inboxActions.mailbox({ type: 'snapshot', revision: 99, items: inboxItems, usage: { items: 1900, maxItems: 2000, attachmentBytes: 0, maxAttachmentBytes: 1 } }); inboxActions.mailbox({ type: 'changeFailed' })");
     await page.settle();
-    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hi-page > .hb-inline')].map((node) => [node.textContent.split('.')[0], node.getBoundingClientRect().y < box('.hi-tabs').y])"), [["Your inbox is almost full", true], ["Couldn't make that change", true]]);
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hin-page > .hb-inline')].map((node) => [node.textContent.split('.')[0], node.getBoundingClientRect().y < box('.hin-tabs').y])"), [["Your inbox is almost full", true], ["Couldn't make that change", true]]);
   });
 };

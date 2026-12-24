@@ -20,19 +20,19 @@ export function InboxEmptyState({ empty, now, onOpenNext }: { empty: EmptyKind; 
   const { icon, titleKey, messageKey } = LOOK[empty.kind];
   const next = empty.kind === "remainingWithNext" ? empty.next : undefined;
   return (
-    <section class="hb-card hi-empty">
+    <section class="hb-card hin-empty">
       <span class="hb-empty-mark"><Icon name={icon} size={26} /></span>
       <h2>{t(titleKey)}</h2>
       {messageKey !== undefined && <p>{t(messageKey, mainAgentName)}</p>}
       {next && (
-        <button type="button" class="hb-card hi-next hb-focus" aria-label={t("hub.inbox.empty.next.accessibility", next.title, rowTime(next, now))} onClick={() => onOpenNext(next)}>
+        <button type="button" class="hb-card hin-next hb-focus" aria-label={t("hub.inbox.empty.next.accessibility", next.title, rowTime(next, now))} onClick={() => onOpenNext(next)}>
           <span><Icon name="clock" size={15} /></span>
           <span><em>{t("hub.inbox.empty.next.label", rowTime(next, now))}</em><strong>{next.title}</strong></span>
           <Icon name="chevron.right" size={12} />
         </button>
       )}
       {/* An example of what to say. It is words, not a button. */}
-      {!next && empty.kind !== "done" && <div class="hi-examples"><h3>{t("hub.connectors.examples.title.connected")}</h3><p class="hb-selectable">{"\u201c"}{t("hub.inbox.empty.example.weekly")}{"\u201d"}</p></div>}
+      {!next && empty.kind !== "done" && <div class="hin-examples"><h3>{t("hub.connectors.examples.title.connected")}</h3><p class="hb-selectable">{"\u201c"}{t("hub.inbox.empty.example.weekly")}{"\u201d"}</p></div>}
     </section>
   );
 }

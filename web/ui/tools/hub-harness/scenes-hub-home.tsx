@@ -16,8 +16,9 @@ import { calendar, calendarActions, calendarNow, changeCalendar, fullCalendar } 
 import { changeDashboard, dashboard, dashboardActions, fullDashboard, guides, mediaUrl } from "./home-dashboard";
 import { answersConversation, changeConversation, conversation, conversationActions, draft, longConversation } from "./home-conversation";
 import { answersInbox, changeInbox, fillInbox, inbox, inboxActions, inboxItems } from "./home-inbox";
+import { expose } from "./expose";
 
-Object.assign(globalThis, { conversation, changeConversation, answersConversation, longConversation, draft, inbox, inboxActions, changeInbox, fillInbox, inboxItems, answersInbox, calendar, calendarNow, changeCalendar, fullCalendar, dashboard, changeDashboard, fullDashboard, guides });
+expose({ conversation, changeConversation, answersConversation, longConversation, draft, inbox, inboxActions, changeInbox, fillInbox, inboxItems, answersInbox, calendar, calendarNow, changeCalendar, fullCalendar, dashboard, changeDashboard, fullDashboard, guides });
 
 const Calendar = (props: HubPageProps): JSX.Element => <CalendarPage {...props} data={calendar.value} actions={calendarActions} readNow={() => calendarNow.value} />;
 const Guides = (props: HubPageProps): JSX.Element => <GuidesPage {...props} guides={guides.value} mediaUrl={mediaUrl} />;

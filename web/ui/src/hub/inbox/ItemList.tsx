@@ -63,7 +63,7 @@ export function ItemList({ items, selectedId, label, now, sourceOf, canRemind, o
   };
   return (
     <div
-      ref={box} class="hi-list hb-focus" role="listbox" aria-label={label} tabIndex={0} {...(selected ? { "aria-activedescendant": `${id}-${selected.id}` } : {})} onKeyDown={onKeyDown}
+      ref={box} class="hin-list hb-focus" role="listbox" aria-label={label} tabIndex={0} {...(selected ? { "aria-activedescendant": `${id}-${selected.id}` } : {})} onKeyDown={onKeyDown}
       onContextMenu={(event) => {
         const row = box.current!.querySelector("[aria-selected=true]")?.getBoundingClientRect();
         event.preventDefault();
@@ -76,16 +76,16 @@ export function ItemList({ items, selectedId, label, now, sourceOf, canRemind, o
         const attachments = item.attachmentCount > 0 ? counted("hub.inbox.attachments.count.one", "hub.inbox.attachments.count.other", item.attachmentCount) : undefined;
         return (
           <div
-            key={item.id} id={`${id}-${item.id}`} class="hi-row" role="option" aria-selected={item.id === selectedId} aria-label={[isNew && t("hub.inbox.row.new"), item.title, source, attachments, time].filter(Boolean).join(", ")} data-state={item.state}
+            key={item.id} id={`${id}-${item.id}`} class="hin-row" role="option" aria-selected={item.id === selectedId} aria-label={[isNew && t("hub.inbox.row.new"), item.title, source, attachments, time].filter(Boolean).join(", ")} data-state={item.state}
             onClick={() => { onSelect(item.id); box.current!.focus({ preventScroll: true }); }} onContextMenu={openMenu(item)}
           >
             <i />
             <strong>{item.title}</strong>
-            <span class="hi-row-meta">
+            <span class="hin-row-meta">
               <span>{source}</span>
-              {item.attachmentCount > 0 && <span class="hi-row-files"><Icon name="paperclip" size={11} />{item.attachmentCount}</span>}
+              {item.attachmentCount > 0 && <span class="hin-row-files"><Icon name="paperclip" size={11} />{item.attachmentCount}</span>}
               <time>{item.state === "scheduled" && item.deliverAt !== undefined && <Icon name="clock" size={11} />}{time}</time>
-              <span class="hi-row-actions"><QuickButton title={title} icon={icon} onPress={() => actions.setDone(item, done)} /><QuickButton title={t("hub.inbox.action.delete")} icon="trash" onPress={() => actions.remove(item)} /></span>
+              <span class="hin-row-actions"><QuickButton title={title} icon={icon} onPress={() => actions.setDone(item, done)} /><QuickButton title={t("hub.inbox.action.delete")} icon="trash" onPress={() => actions.remove(item)} /></span>
             </span>
           </div>
         );

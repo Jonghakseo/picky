@@ -65,7 +65,7 @@ export function ContextMenu({ place, label, actions, onClose }: { place: MenuPla
     <div ref={list} popover="manual" class="hb-menu" role="menu" aria-label={label} tabIndex={-1} onKeyDown={onKeyDown} onContextMenu={(event) => event.preventDefault()}>
       {actions.map((action, index) => {
         if (action === "divider") return <div key={index} class="hb-menu-divider" role="separator" />;
-        if ("heading" in action) return <div key={index} class="hi-menu-heading" role="presentation">{action.heading}</div>;
+        if ("heading" in action) return <div key={index} class="hin-menu-heading" role="presentation">{action.heading}</div>;
         return <div key={index} class={classes("hb-menu-row", action.isDestructive && "hb-menu-destructive")} role="menuitem" aria-disabled={action.disabled || undefined} {...(index === active ? { "data-active": "" } : {})} onPointerMove={() => index !== active && !action.disabled && setActive(index)} onClick={() => choose(index)}>{action.title}</div>;
       })}
     </div>

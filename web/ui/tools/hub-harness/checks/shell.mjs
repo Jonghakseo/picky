@@ -9,7 +9,7 @@ const gone = (page) => page.until("the dialog has left", "!document.querySelecto
 export default (check) => {
   for (const scale of [1, 2]) {
     // parity: P10-206, P10-208, P10-183, P10-219, P12-137
-    check(`the window has the Mac's sizes at ${scale}x`, HUB, async (page) => {
+    check(`the window has the Mac's sizes at ${scale}x`, { ...HUB, plain: "all" }, async (page) => {
       const sizes = await page.evaluate("({ rail: box('.hb-sidebar').width, logo: box('.hb-logo'), art: box('.hb-logo img').width, first: box('.hb-nav-row'), second: box('.hb-nav-row', 1).y, icon: box('.hb-nav-icon').x, title: box('.hb-nav-title').x, border: css('.hb-sidebar', 'width'), column: box('.hb-page-header'), version: box('.hb-version').bottom })");
       assert.deepEqual([sizes.rail, sizes.logo.x, sizes.logo.y, sizes.art], [190, 16, 52, 128]);
       assert.ok(Math.abs(sizes.logo.height - 34) < 0.5);
@@ -30,7 +30,7 @@ export default (check) => {
   }, { size: [760, 560] });
 
   // parity: P10-192, P10-193, P10-195, P10-207, P11-321, P12-141, P12-138
-  check("pages stay as they were left, and choosing one again scrolls it to the top", { ...HUB, tall: "" }, async (page) => {
+  check("pages stay as they were left, and choosing one again scrolls it to the top", { ...HUB, tall: "", plain: "all" }, async (page) => {
     await page.click("#hub-nav-inbox");
     await page.click("#hub-page-inbox input");
     await page.type("half a thought");

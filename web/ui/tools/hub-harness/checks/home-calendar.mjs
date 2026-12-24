@@ -240,7 +240,7 @@ export default (check) => {
   }, { size: [1020, 1000] });
 
   // parity: P10-249, P10-250, P10-254, P11-188
-  check("calendar: a planned meeting offers its switch, its briefing and the way out of the series", CALENDAR, async (page) => {
+  check("calendar: a planned meeting offers its switch, its briefing and the way out of the series", { ...CALENDAR, plain: "inbox" }, async (page) => {
     await fill(page);
     await page.press(block("Design review"));
     assert.match(await panel(page), /^Wed, Dec 23 2:00–3:00 PMDesign reviewRepeatsMinji, SamRecord when it starts/);

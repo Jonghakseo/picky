@@ -1,5 +1,5 @@
 /** What the dashboard says about the rest of the Hub (`PickyHubDashboardSummaryPolicy`, `PickyHubDashboardPresentation.greeting`). */
-import copy from "../../../i18n/lazy/hub-home.json";
+import copy from "../../../i18n/hub/home.json";
 import type { SymbolName } from "../../icon/Icon";
 import { currentLocale, formatString, t } from "../../i18n";
 import { hubTokens } from "../../desktop/tokens/hub";

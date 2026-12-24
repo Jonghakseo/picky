@@ -87,8 +87,9 @@ function ownPrefix(selectors) {
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
 }
 
+/** Whether a selector names a class of the prefix: `.hd-card`, the page's own `.hd`, or `[class*="hd-"]`. */
 function namesPrefix(selector, prefix) {
-  return new RegExp(`\\.${prefix}-|\\[class[*^]="${prefix}-`).test(selector);
+  return new RegExp(`\\.${prefix}(?![\\w])|\\[class[*^]="${prefix}-`).test(selector);
 }
 
 /** What is wrong in the pages' styles. `styles` maps a page folder to the text of its style sheets. */
@@ -133,11 +134,13 @@ function checkHubStylesFixtures(ctx) {
     page("statistics", `${own}@media (min-width: 100px) { .hb { --x: 1 } }`),
     page("plugins", `.hp-a { } .hp-b { } :is(.hmem-toolbar, .hi-scope) .hb-picker-mark { margin: 0 }`),
     page("remote", `.hb-device { } .hb-row { } .hr-a { }`),
+    page("dashboard", `.hd-a { } .hd-b { } .hdx > * { margin: 0 }`),
   ];
   const allowed = [
     new Map([["meetings", [".hm-row { color: red }"]], ["memory", [".hmem-row { color: blue }"]]]),
     page("statistics", `${own}:where(.st-panel) [data-owner="main"] { color: red }`),
     page("statistics", `${own}.hb [class*="st-"] { transition: none }`),
+    page("dashboard", `.hd-a { } .hd-b { } .hd > * { margin: 0 } .hd strong { font-weight: 600 }`),
     page("statistics", `${own}/* .hb mark { } */ @keyframes st-spin { from { opacity: 0 } 50% { opacity: 1 } to { opacity: 0 } }`),
     page("statistics", `@import "../shared.css"; ${own}@media (prefers-reduced-motion: reduce) { .st-a::after { content: "{ .hb }"; } }`),
     page("statistics", `${own}@font-face { font-family: "X"; src: url(x.woff2) } .st-a:is([aria-current], [data-hover]) { color: red }`),

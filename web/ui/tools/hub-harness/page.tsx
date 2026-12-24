@@ -42,7 +42,12 @@ expose({ harness: { calls, navigator, modals, sidebar, open: (url: string) => { 
 const standIn = (page: HubPageId): HubPageEntry => ({
   component: ({ isActive }) => <HubColumn><HubPageHeader title={t(PAGE_TITLE_KEY[page])} subtitle="" /><input aria-label="Typed text" /><p class="activity">{isActive ? "active" : "waiting"}</p>{query.has("tall") && <div style={{ height: "3000px" }} />}</HubColumn>,
 });
-const pages: HubPageRegistry = { ...Object.fromEntries(HUB_PAGES.map((page) => [page, standIn(page)])), ...pageScenes };
+/**
+ * `&plain=inbox,statistics` (or `all`) keeps the stand-in for those pages. A real page takes what another page asked of it at once, so
+ * a check of the asking page could not see it; and the window's own checks should not depend on what any page draws.
+ */
+const plain = new Set((query.get("plain") ?? "").split(","));
+const pages: HubPageRegistry = Object.fromEntries(HUB_PAGES.map((page) => [page, plain.has("all") || plain.has(page) ? standIn(page) : pageScenes[page] ?? standIn(page)]));
 
 const shown = computed(() => sidebar.value);
 function Hub(): JSX.Element {

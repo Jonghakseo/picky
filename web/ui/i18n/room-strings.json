@@ -1,0 +1,56 @@
+{
+  "$comment": "Copy for the conversation room (web/ui/src/room/**). Catalog keys stay in Picky/Resources/Localizable.xcstrings so the HUD and the web read the same; only wording the Mac app does not have belongs here. Keys must not collide with the other files in this folder or in web/phone/i18n.",
+
+  "remote.room.composer.placeholder.steer": { "ko": "메시지 보내기", "en": "Message" },
+  "remote.room.changes.failed": { "ko": "변경사항을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.", "en": "Couldn't load changes. Try again in a moment." },
+  "remote.room.changes.tooLarge": { "ko": "변경사항이 너무 커서 불러오지 못했어요.", "en": "The changes are too large to load." },
+  "remote.room.composer.sendFailed": { "ko": "보내지 못했어요. 잠시 뒤 다시 시도해 주세요.", "en": "Couldn't send it. Try again in a moment." },
+  "remote.room.composer.reconnecting": { "ko": "다시 연결되면 보낼 수 있어요", "en": "You can send once the connection is back" },
+  "remote.room.composer.macOffline": { "ko": "Mac에 연결되어야 보낼 수 있어요", "en": "Connect to your Mac to send" },
+  "remote.room.composer.editingScheduled": { "ko": "예약 메시지를 고치는 중이에요", "en": "Editing a scheduled message" },
+  "remote.room.composer.editingQueued": { "ko": "대기 중인 메시지를 고치는 중이에요", "en": "Editing a queued message" },
+  "remote.room.code.copy": { "ko": "코드 복사", "en": "Copy code" },
+  "remote.room.slash.accessibilityLabel": { "ko": "명령 제안", "en": "Command suggestions" },
+  "remote.room.slash.count.one": { "ko": "명령 제안 %lld개", "en": "%lld command suggestion" },
+  "remote.room.slash.count.other": { "ko": "명령 제안 %lld개", "en": "%lld command suggestions" },
+
+  "remote.room.schedule.sheet.title": { "ko": "보낼 시간", "en": "Send time" },
+  "remote.room.schedule.custom.send": { "ko": "예약", "en": "Schedule" },
+
+  "remote.room.question.answer": { "ko": "답하기", "en": "Answer" },
+
+  "remote.room.newMessages": { "ko": "새 메시지", "en": "New messages" },
+  "remote.room.loading": { "ko": "대화를 불러오는 중이에요", "en": "Loading the conversation" },
+
+  "remote.room.attachment.uploading": { "ko": "올리는 중", "en": "Uploading" },
+  "remote.room.attachment.failed": { "ko": "올리지 못했어요", "en": "Upload failed" },
+  "remote.room.attachment.retry": { "ko": "다시 올리기", "en": "Upload again" },
+  "remote.room.attachment.remove": { "ko": "첨부 빼기", "en": "Remove attachment" },
+
+  "remote.room.voice.cancel": { "ko": "녹음 취소", "en": "Cancel recording" },
+  "remote.room.voice.listening": { "ko": "듣는 중", "en": "Listening" },
+  "remote.room.voice.listening.hint": { "ko": "다시 누르면 입력란에 넣어요", "en": "Press again to add it to the input" },
+  "remote.room.voice.permission.hint": { "ko": "iPhone 설정의 Safari에서 마이크 접근을 켜 주세요", "en": "Turn on microphone access under Safari in iPhone Settings" },
+  "remote.room.voice.permission.hint.browser": { "ko": "브라우저의 사이트 설정에서 이 주소의 마이크 접근을 허용해 주세요", "en": "Allow microphone access for this address in your browser's site settings" },
+  "remote.room.voice.macUnavailable": { "ko": "Mac에서 받아쓸 수 없어요", "en": "Can't transcribe on your Mac" },
+  "remote.room.voice.macUnavailable.permission.hint": { "ko": "Mac의 시스템 설정에서 Picky의 음성 인식을 허용해 주세요", "en": "Allow speech recognition for Picky in System Settings on your Mac" },
+  "remote.room.voice.macUnavailable.service.hint": { "ko": "Mac의 Picky 설정에서 음성 인식 서비스를 확인해 주세요", "en": "Check the speech recognition service in Picky settings on your Mac" },
+  "remote.room.voice.macUnavailable.appClosed.hint": { "ko": "Mac에서 Picky를 열면 받아쓸 수 있어요", "en": "Open Picky on your Mac to use dictation" },
+  "remote.room.work.git.branchTotal": { "ko": "브랜치 전체", "en": "Branch total" },
+  "remote.room.work.git.uncommitted": { "ko": "커밋되지 않음", "en": "Uncommitted" },
+  "remote.room.work.git.ahead.one": { "ko": "푸시할 커밋 %lld개", "en": "%lld commit to push" },
+  "remote.room.work.git.ahead.other": { "ko": "푸시할 커밋 %lld개", "en": "%lld commits to push" },
+  "remote.room.work.git.behind.one": { "ko": "가져올 커밋 %lld개", "en": "%lld commit to pull" },
+  "remote.room.work.git.behind.other": { "ko": "가져올 커밋 %lld개", "en": "%lld commits to pull" },
+
+  "remote.room.tasks.stop": { "ko": "중지", "en": "Stop" },
+  "remote.room.tasks.stop.accessibility": { "ko": "%@ 중지", "en": "Stop %@" },
+  "remote.room.tasks.resume.accessibility": { "ko": "%@ 이어가기", "en": "Continue %@" },
+  "remote.room.delegation.title": { "ko": "피클로 맡길까요?", "en": "Hand this to a Pickle?" },
+  "remote.room.delegation.pickleFailed": { "ko": "피클을 만들지 못했어요", "en": "Couldn't create the Pickle" },
+  "remote.room.attach.camera": { "ko": "사진 찍기", "en": "Take Photo" },
+  "remote.room.attach.photos": { "ko": "사진 보관함", "en": "Photo Library" },
+  "remote.room.attach.files": { "ko": "파일", "en": "Files" },
+  "remote.room.attachment.unsupported": { "ko": "사진, PDF, 텍스트 파일만 보낼 수 있어요", "en": "Only photos, PDFs, and text files can be sent" },
+  "remote.room.attachment.tooLarge": { "ko": "파일이 너무 커요. 사진과 PDF는 20MB, 텍스트 파일은 5MB까지 보낼 수 있어요", "en": "This file is too large. Photos and PDFs can be up to 20 MB, text files up to 5 MB" }
+}

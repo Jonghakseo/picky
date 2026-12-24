@@ -1,5 +1,5 @@
 /**
- * Each Pickle room's reading position on this device (room/policy/read-position.ts decides what it means).
+ * Each Pickle room's reading position on this device (@ui/room/policy/read-position.ts decides what it means).
  *
  * The Mac keeps the same thing per Mac in its user defaults (`PickyUserDefaultsConversationReadPositionStore`): it is how
  * far this screen was read, not session state, so it stays out of the daemon and is not shared between the Mac and the

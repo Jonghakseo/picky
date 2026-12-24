@@ -1,13 +1,13 @@
 /**
  * Binds the store to the conversation UI. Everything the room needs arrives as
  * a `RoomViewModel` plus `RoomActions`, so the conversation UI never touches
- * the transport (`src/room/contract.ts`).
+ * the transport (`@ui/room/contract.ts`).
  */
 import { useEffect, useMemo } from "preact/hooks";
 import type { JSX } from "preact";
 import { RoomView } from "picky:room";
 import { RoomView as RoomNotFound } from "./RoomUnavailable";
-import { PickleRoomsContext } from "../room/pickle-rooms";
+import { PickleRoomsContext } from "@ui/room/pickle-rooms";
 import { MAIN_ROOM_ID } from "@src/remote/constants";
 import type { RemoteRoom } from "@src/remote/protocol";
 import type { RoomActions, RoomViewModel } from "@ui/room/contract";
@@ -69,7 +69,7 @@ export function RoomScreen({
     return <RoomNotFound vm={vm} actions={actions} />;
   }
 
-  // The Picky room's Pickle cards read the live room list (room/pickle-rooms.ts).
+  // The Picky room's Pickle cards read the live room list (@ui/room/pickle-rooms.ts).
   return (
     <PickleRoomsContext.Provider value={store.rooms}>
       <RoomView vm={vm} actions={actions} />

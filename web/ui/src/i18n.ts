@@ -1,8 +1,9 @@
 /**
- * Copy for the PWA. Keys come from `Picky/Resources/Localizable.xcstrings`
- * (the Mac catalog, so HUD wording stays identical) plus the phone-only
- * `remote.*` keys in `web/phone/i18n/remote-strings.json`. `web/phone/build.mjs` inlines
- * the subset the source references as `__STRINGS__`.
+ * Copy for the web pages. Keys come from `Picky/Resources/Localizable.xcstrings`
+ * (the Mac catalog, so HUD wording stays identical) plus the `remote.*` keys that catalog
+ * does not have: `web/ui/i18n/*.json` for what is here, the app's own `i18n/*.json` for its
+ * screens. The app's build (`web/phone/build.mjs`) inlines the subset the source references
+ * as `__STRINGS__`.
  *
  * Format specifiers follow the catalog: `%@` and `%lld` consume the next
  * argument, `%1$@` picks one by position, `%%` is a literal percent.
@@ -21,7 +22,7 @@ function bundledTables(): StringTables {
 }
 
 /**
- * Copy that travels with a chunk loaded on first use (`web/phone/i18n/lazy/*.json`, `capture.*` keys), added when that chunk runs
+ * Copy that travels with a chunk loaded on first use (`i18n/lazy/*.json`, `capture.*` keys), added when that chunk runs
  * so the first load does not carry it (web/phone/build.mjs).
  */
 export function addStrings(table: Record<string, { ko: string; en: string } | string>): void {

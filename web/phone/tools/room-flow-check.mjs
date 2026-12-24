@@ -8,18 +8,18 @@
  * checks can do what a real Mac does on its own time: journal a reply while the phone has the room closed, answer a room's
  * snapshot late, answer a send late or refuse it.
  *
- * - Reading position (room/policy/read-position.ts): a room closed and opened again, a cold start that shows the saved
+ * - Reading position (@ui/room/policy/read-position.ts): a room closed and opened again, a cold start that shows the saved
  *   copy first, a cold start whose markdown renderer arrives after the snapshot, a cold start from the copy kept in
  *   IndexedDB (only the reply written meanwhile travels), and the wide
  *   layout moving between rooms all decide where to open only from the Mac's current snapshot.
  *   Before it nothing is decided or recorded; after it the new reply's first line is the target and is not recorded as
  *   read. A reader who scrolled before the snapshot came is left where they are.
- * - Sending bubble (room/policy/pending-send.ts): it shows the moment the text leaves, one bubble becomes one message, and
+ * - Sending bubble (@ui/room/policy/pending-send.ts): it shows the moment the text leaves, one bubble becomes one message, and
  *   a refused send takes the bubble away and gives the text back.
- * - Tool history (room/ToolHistorySheet.tsx): an activity summary and the presence row open the sheet, a call's output that
+ * - Tool history (@ui/room/ToolHistorySheet.tsx): an activity summary and the presence row open the sheet, a call's output that
  *   holds HTML reads as characters, a long one says it was cut, nothing of it is left in localStorage or the caches, an
  *   older gateway keeps the count grid, and the wide layout uses the work panel's drawer.
- * - A computer's browser (app/shortcuts.ts, screens/KeyboardSheets.tsx, App.tsx `WideRoom`, room/DiffFiles.tsx): ⌘K finds
+ * - A computer's browser (app/shortcuts.ts, screens/KeyboardSheets.tsx, App.tsx `WideRoom`, @ui/room/DiffFiles.tsx): ⌘K finds
  *   a room and opens it, `/` and `?` leave a field's typing alone, a file opens beside the room with the conversation
  *   still there and Esc closes it, the work panel and the preview take turns, and the diff's files fold and jump.
  *   Keys go through the browser's input pipeline (`Input.dispatchKeyEvent`), as a person's would.
@@ -42,12 +42,12 @@
  *   never joins a draft without asking; a shrunk photo's Original sends its own bytes, not over 20 MB; inbox and alarm push
  *   switches, hidden for an older gateway; Android alone gets the line about Chrome's spam warning; the pairing screen of a
  *   phone revoked for inactivity says why.
- * - Code loaded on first use that does not arrive (ui/lazy.tsx, blocked with `Network.setBlockedURLs`): a sheet closes and
+ * - Code loaded on first use that does not arrive (@ui/lazy.tsx, blocked with `Network.setBlockedURLs`): a sheet closes and
  *   the room says so, the next tap opens it; a screen shows "Try again", which loads it; without the markdown renderer a
  *   reply reads as its plain text.
  * - Paths cut from their start (New Pickle sheet, tool history, the diff's file list): the characters read in the path's
  *   order (the first one left of the last), a short or Korean one shows whole, and a long one hides its start, not its end.
- * - Dictation (room/composer/Composer.tsx `VoiceRow`): the recording timer counts in a room that is not working.
+ * - Dictation (@ui/room/composer/Composer.tsx `VoiceRow`): the recording timer counts in a room that is not working.
  *
  * Exits 1 and lists every failed expectation. Chrome runs with a throwaway profile and is killed by pid.
  */
@@ -255,7 +255,7 @@ async function main() {
       coldLive,
     );
 
-    // 3a. Cold start whose markdown renderer arrives after the snapshot (room/markdown/Markdown.tsx): the room waits for
+    // 3a. Cold start whose markdown renderer arrives after the snapshot (@ui/room/markdown/Markdown.tsx): the room waits for
     //     it, then opens at the new reply, and stays there when the bubbles grow.
     await reset();
     await go("/?demo=1");
@@ -360,7 +360,7 @@ async function main() {
     const refused = await run(`({ pending: document.querySelectorAll(".pending-send").length, draft: document.querySelector(".composer-editor").value, note: document.querySelector(".composer-note.is-error")?.textContent ?? null })`);
     expect("refused: the bubble gone, the text back in the composer, the reason shown", refused.pending === 0 && refused.draft === "거절될 메시지" && refused.note !== null, refused);
 
-    // 5b. Replying to a message (room/policy/reply.ts): a tapped agent bubble's "답장" puts its words above the field, the
+    // 5b. Replying to a message (@ui/room/policy/reply.ts): a tapped agent bubble's "답장" puts its words above the field, the
     // send carries them, and the sent bubble shows the quote above it.
     await reset();
     await go("/room/s-release?demo=1");
@@ -377,7 +377,7 @@ async function main() {
     const replied = await run(`({ chip: document.querySelector(".composer-reply") !== null, quote: document.querySelector(".reply-quote-text")?.textContent ?? null, mine: [...document.querySelectorAll(".bubble--user")].some((n) => n.textContent.includes("답장 흐름 확인")) })`);
     expect("reply sent: the chip gone, the quote above the sent bubble", !replied.chip && replied.mine && replied.quote === chip.chip, replied);
 
-    // 6. The tool history sheet (room/ToolHistorySheet.tsx).
+    // 6. The tool history sheet (@ui/room/ToolHistorySheet.tsx).
     await reset();
     await go("/room/s-release?demo=1");
     await run(`document.querySelector(".activity-head").click()`);
@@ -1378,7 +1378,7 @@ async function main() {
     await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: android.identifier });
     await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: withShare.identifier });
 
-    // 13. Code loaded on first use that does not arrive (ui/lazy.tsx): a page still on an older build after Picky
+    // 13. Code loaded on first use that does not arrive (@ui/lazy.tsx): a page still on an older build after Picky
     // updated asks for chunks the gateway no longer has. The sheet closes and says so; the screen offers "Try again".
     await tab.send("Network.enable");
     await tab.send("Network.setBlockedURLs", { urls: ["*room-sheets-*"] });
@@ -1425,7 +1425,7 @@ async function main() {
     await sleep(600);
     const screenAgain = await run(`({ retry: !!document.querySelector(".lazy-retry"), title: document.querySelector(".app-topbar-title")?.textContent ?? null })`);
     expect("lazy screen: Try again loads it", !screenAgain.retry && screenAgain.title !== null, screenAgain);
-    // The markdown renderer is a chunk too (room/markdown/Markdown.tsx): without it a reply reads as its plain text, the
+    // The markdown renderer is a chunk too (@ui/room/markdown/Markdown.tsx): without it a reply reads as its plain text, the
     // table's cells included, and with it the same room draws the table.
     const MARKDOWN = `({
       plain: [...document.querySelectorAll(".room-scroll .md-plain")].map((p) => p.textContent).join("\\n"),
@@ -1487,7 +1487,7 @@ async function main() {
     const diffPaths = await run(PATHS(".diff-index-path"));
     expect("diff file list: each path reads in order with its end shown", pathsRead(diffPaths), diffPaths);
 
-    // 15. The recording timer counts in a room that is not working (room/composer/Composer.tsx `VoiceRow`): the room's own
+    // 15. The recording timer counts in a room that is not working (@ui/room/composer/Composer.tsx `VoiceRow`): the room's own
     // clock stops while it is idle, which is when people dictate. The microphone is a Web Audio stream of a steady tone.
     // The row is a live region, so what a screen reader reads of it holds no ticking time.
     await go("/room/s-release?demo=1");

@@ -343,7 +343,7 @@
           "contains": "\"@preact/signals\": \"2.12.0\""
         },
         {
-          "path": "web/phone/package.json",
+          "path": "web/ui/package.json",
           "contains": "\"marked\": \"18.4.2\""
         },
         {
@@ -359,7 +359,7 @@
       ],
       "usedFor": "The paired phone PWA: UI framework, transcript markdown rendering, pairing QR scan.",
       "usedIn": [
-        "web/phone/src/room/markdown/markdown-render.tsx",
+        "web/ui/src/room/markdown/markdown-render.tsx",
         "web/phone/src/app/qr-scanner.ts",
         "web/phone/src/",
         "web/ui/src/"
@@ -375,7 +375,7 @@
       "detectedBy": [
         "renovate"
       ],
-      "notes": "Bundled from the dependencies of web/phone by its build; they ship inside the app's PWA assets. The Pi SDK (pi-tui, pi-coding-agent) pins its own marked exactly, so the agentd runtime tree can carry a second, older marked; this entry tracks the copy the phone renders with. marked loads in its own chunk the first time a room or a file preview needs it (web/phone/src/room/markdown/Markdown.tsx), so a bump that grows it changes that chunk and leaves FIRST_LOAD_GZIP_BUDGET_BYTES in web/phone/build.mjs alone."
+      "notes": "Bundled from the dependencies of web/phone and web/ui by the phone build; they ship inside the app's PWA assets. The Pi SDK (pi-tui, pi-coding-agent) pins its own marked exactly, so the agentd runtime tree can carry a second, older marked; this entry tracks the copy the phone renders with. marked loads in its own chunk the first time a room or a file preview needs it (web/ui/src/room/markdown/Markdown.tsx), so a bump that grows it changes that chunk and leaves FIRST_LOAD_GZIP_BUDGET_BYTES in web/phone/build.mjs alone."
     },
     {
       "id": "lovely-mermaid",
@@ -396,7 +396,7 @@
           "contains": "\"lovely-mermaid\": \"0.3.3\""
         },
         {
-          "path": "web/phone/package.json",
+          "path": "web/ui/package.json",
           "contains": "\"lovely-mermaid\": \"0.3.3\""
         }
       ],
@@ -406,7 +406,7 @@
       "usedFor": "Mermaid diagrams in conversation bubbles and the report viewer, bundled as picky-mermaid.js and run in JavaScriptCore, and the same diagrams in the phone web app, bundled into a chunk loaded on the first mermaid fence.",
       "usedIn": [
         "agentd/scripts/build-mermaid-bundle.mjs",
-        "web/phone/src/room/markdown/mermaid-layout.ts",
+        "web/ui/src/room/markdown/mermaid-layout.ts",
         "Picky/HUD/Mermaid/PickyMermaidLayoutEngine.swift"
       ],
       "watchFor": [

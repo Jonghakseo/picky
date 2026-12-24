@@ -7,7 +7,7 @@
  * (`agentd/src/domain/session-projection-reducer.ts`), which is what keeps the
  * phone and the HUD showing the same session.
  */
-import { vaultAlwaysOffered } from "../room/vault-scope";
+import { vaultAlwaysOffered } from "@ui/room/vault-scope";
 import { roomAutoRetry, type RoomAutoRetry } from "@ui/room/contract";
 import { PairingDrafts, ROOM_DRAFT_PREFIX } from "./pairing-drafts";
 import type { CapturePrefill } from "./quick-capture";

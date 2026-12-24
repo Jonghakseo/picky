@@ -1,5 +1,5 @@
 /**
- * Stand-in for `src/room/markdown/Markdown.tsx` (the conversation UI's renderer)
+ * Stand-in for `@ui/room/markdown/Markdown.tsx` (the conversation UI's renderer)
  * while that file does not exist. `web/phone/build.mjs` resolves `picky:markdown` to
  * the real one as soon as it lands.
  *

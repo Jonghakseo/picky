@@ -3,7 +3,7 @@
  *
  * The room UI reads the same table as the rest of the PWA: catalog keys come
  * from `Picky/Resources/Localizable.xcstrings` so the wording matches the HUD,
- * and phone-only `remote.room.*` keys live in `web/phone/i18n/room-strings.json`.
+ * and `remote.room.*` keys the Mac does not have live in `web/ui/i18n/`.
  * `web/phone/build.mjs` inlines the subset the source references.
  */
 export { t, setLocale, currentLocale, formatString, resolveLocale } from "../i18n";

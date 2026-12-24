@@ -2,7 +2,7 @@
  * The undo toast after an archive, at the bottom of the screen for six seconds.
  *
  * Source: Picky/HUD/Archive/PickyHUDArchiveUndoToast.swift. Undo is the same `session.archive` the header sends, with
- * `archived: false`; the room list brings the Pickle back when the Host answers. Styled in room/styles/chrome-parity.css,
+ * `archived: false`; the room list brings the Pickle back when the Host answers. Styled in @ui/room/styles/chrome-parity.css,
  * which RoomView loads (the stylesheet must come after room.css, so it is imported there and not here).
  */
 import { useEffect, useState } from "preact/hooks";

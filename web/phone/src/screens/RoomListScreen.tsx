@@ -35,7 +35,7 @@ import {
   statusLabelKey,
 } from "@ui/icons";
 import { InboxAddSheet, NewPickleSheet } from "./lazy-screens";
-import type { CaptureKit } from "../room/composer/capture-kit";
+import type { CaptureKit } from "@ui/room/composer/capture-kit";
 import { PushPromptCard } from "./PushPromptCard";
 import { AlarmStrip } from "./AlarmStrip";
 import { LAZY_FAILURE_NOTICE_MS, lazyFailureIsNewBuild, lazyLoadFailure } from "@ui/lazy";
@@ -64,7 +64,7 @@ export function RoomListScreen({
   /** `/?new=inbox`, the Home Screen shortcut and the share screen's Inbox: the quick capture sheet opens over the list. */
   openInbox?: boolean;
   /**
-   * The composer's pieces the quick capture sheet uses (room/composer/capture-kit.ts), passed from the app shell: imported here,
+   * The composer's pieces the quick capture sheet uses (@ui/room/composer/capture-kit.ts), passed from the app shell: imported here,
    * a module the share screen's chunk also imports, they would leave the first load's entry file for worse-compressing chunks.
    * Without it the sheet is not offered.
    */
@@ -72,7 +72,7 @@ export function RoomListScreen({
 }): JSX.Element {
   const archiveOpen = useSignal(false);
   const sheetOpen = useSignal(false);
-  // The New Pickle sheet's code did not arrive (ui/lazy.tsx): the sheet closed itself, and the list says why for a moment.
+  // The New Pickle sheet's code did not arrive (@ui/lazy.tsx): the sheet closed itself, and the list says why for a moment.
   const [sheetFailed, setSheetFailed] = useState(false);
   // Taking the signal is its own effect: clearing it redraws this list, and a timer in the same effect would be cleared too.
   const failure = lazyLoadFailure.value;

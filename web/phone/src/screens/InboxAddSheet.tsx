@@ -29,7 +29,7 @@ import {
   type ReminderChoice,
 } from "../app/quick-capture";
 import type { AppStore } from "../app/store";
-import type { CaptureKit } from "../room/composer/capture-kit";
+import type { CaptureKit } from "@ui/room/composer/capture-kit";
 import type { AttachChoice } from "@ui/room/policy/attachment";
 import { Spinner } from "@ui/icons";
 import { onRadioGroupKeyDown, useDialog } from "@ui/use-dialog";
@@ -40,7 +40,7 @@ export interface InboxAddSheetProps {
   onClose: () => void;
   /** What another app shared (screens/ShareScreen.tsx), taken once when the sheet opens. */
   prefill?: CapturePrefill;
-  /** The composer's chips, attach menu and dictation (room/composer/capture-kit.ts), handed over by the room list. */
+  /** The composer's chips, attach menu and dictation (@ui/room/composer/capture-kit.ts), handed over by the room list. */
   kit: CaptureKit;
 }
 

@@ -62,7 +62,7 @@ export interface RoomViewModel {
   locale: "ko" | "en";
   /**
    * "wide" when the room is the right pane next to the room list
-   * (`isWideLayout` in app/layout.ts): no back button, a centred reading column, menus kept inside the pane.
+   * (`isWideLayout` in web/phone/src/app/layout.ts): no back button, a centred reading column, menus kept inside the pane.
    * Missing means "phone".
    */
   layout?: "phone" | "wide";
@@ -79,7 +79,7 @@ export interface RoomViewModel {
    */
   toolHistory?: boolean;
   /**
-   * Other rooms that are unread or wait for an answer (app/room-attention.ts), beside the back button. Missing where the
+   * Other rooms that are unread or wait for an answer (web/phone/src/app/room-attention.ts), beside the back button. Missing where the
    * room has no back button (the wide layout) or no room list (the gallery).
    */
   otherRoomsAttention?: number;
@@ -90,7 +90,7 @@ export interface RoomViewModel {
    */
   live?: boolean;
   /**
-   * A file preview is open beside the room (the wide layout from `PREVIEW_BESIDE_ROOM_MIN_WIDTH`, app/layout.ts). One side
+   * A file preview is open beside the room (the wide layout from `PREVIEW_BESIDE_ROOM_MIN_WIDTH`, web/phone/src/app/layout.ts). One side
    * column at a time: while it is open the work panel and the tool history close, and opening either closes the preview
    * (`closeFilePreview`).
    */
@@ -123,7 +123,7 @@ export interface RoomActions {
   openRoom(roomId: string): void;
   /**
    * The room archived its Pickle and is about to close: the shell offers the undo for a few seconds, because the room is gone
-   * by then (`src/app/archive-undo.ts`). Missing where there is no shell, as in the gallery.
+   * by then (`web/phone/src/app/archive-undo.ts`). Missing where there is no shell, as in the gallery.
    */
   offerArchiveUndo?(sessionId: string, title: string): void;
   /** Turns this device's pushes for the room off or on. */
@@ -136,7 +136,7 @@ export interface RoomActions {
   saveReadPosition?(messageId: string): void;
   /** Per-room draft that survives navigation and reloads. */
   loadDraft(): string;
-  /** Files shared from another app for this room (screens/ShareScreen.tsx), taken once by the composer as its chips. */
+  /** Files shared from another app for this room (web/phone/src/screens/ShareScreen.tsx), taken once by the composer as its chips. */
   takeSharedFiles?(): File[];
   saveDraft(text: string): void;
   /** Haptic-like feedback hook (no-op where unsupported). */

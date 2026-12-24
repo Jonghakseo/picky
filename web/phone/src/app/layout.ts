@@ -68,13 +68,13 @@ export function currentWide(): boolean {
 
 /**
  * `SIDE_COLUMN_MIN_WIDTH`: from this window width the room's drawer is a column beside the conversation, and the page's
- * keys stay the page's while it is open. room/styles/room-wide.css repeats it in `@media (min-width: 1200px)`, which cannot read a
+ * keys stay the page's while it is open. @ui/room/styles/room-wide.css repeats it in `@media (min-width: 1200px)`, which cannot read a
  * constant; layout.test.ts fails when the two differ.
  *
  * From this window width a file preview opens as a third column beside the room instead of in its place, so the
  * conversation stays readable while the file is open. 1200 leaves the 320px list, a preview of at least 400px and a
  * room of 480px, more than the HUD card's 446pt default width. It is the width the work panel already turns from an
- * overlaid drawer into a column (room/styles/room-wide.css).
+ * overlaid drawer into a column (@ui/room/styles/room-wide.css).
  */
 export const SIDE_COLUMN_MIN_WIDTH = 1200;
 export const PREVIEW_BESIDE_ROOM_MIN_WIDTH = SIDE_COLUMN_MIN_WIDTH;

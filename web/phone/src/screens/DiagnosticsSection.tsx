@@ -9,7 +9,7 @@ import type { JSX } from "preact";
 import { formatDiagnostics, phoneDiagnostics } from "../app/diagnostics";
 import { t } from "@ui/i18n";
 import type { AppStore } from "../app/store";
-import { useCopyFeedback } from "../room/copy";
+import { useCopyFeedback } from "@ui/room/copy";
 import type { RemoteGatewayDiagnostics } from "@src/remote/protocol";
 import { Spinner } from "@ui/icons";
 

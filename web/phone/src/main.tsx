@@ -15,7 +15,7 @@ import "./styles/screens.css";
 import "@ui/styles/loading.css";
 import "./styles/attention-and-share.css";
 import "./styles/wide.css";
-import "./room/styles/room-wide.css";
+import "@ui/room/styles/room-wide.css";
 import "./styles/wide-panes.css";
 import "@ui/styles/a11y.css";
 import "./styles/splash.css";
@@ -34,7 +34,7 @@ import { rememberedRemoteLock, watchRemoteLock } from "./app/remote-lock";
 import { dismissSplashWhen, showSplashStatus } from "./app/splash";
 import { parseLocation } from "./app/router";
 import { AppStore } from "./app/store";
-import { loadMarkdownRenderer } from "./room/markdown/Markdown";
+import { loadMarkdownRenderer } from "@ui/room/markdown/Markdown";
 import { addressWithoutFresh } from "./sw-navigate";
 import { App } from "./screens/App";
 // After App: esbuild orders CSS by import, and the phone layer must come after the room styles it adjusts.
@@ -72,7 +72,7 @@ showSplashStatus();
 
 let platform = currentPlatform();
 
-// The markdown renderer is a chunk of its own (room/markdown/Markdown.tsx): a launch into a conversation or a file
+// The markdown renderer is a chunk of its own (@ui/room/markdown/Markdown.tsx): a launch into a conversation or a file
 // preview asks for it before anything else runs, alongside the saved copy and the gateway's answer.
 const firstRoute = parseLocation(location.pathname, location.search, location.hash).route.name;
 if (firstRoute === "room" || firstRoute === "preview") void loadMarkdownRenderer();
@@ -330,7 +330,7 @@ function writeSession(key: string, value: string): boolean {
 }
 
 function mount(store: AppStore): void {
-  // A chunk that did not arrive while the gateway serves another build is gone for good: screens offer a reload (ui/lazy.tsx).
+  // A chunk that did not arrive while the gateway serves another build is gone for good: screens offer a reload (@ui/lazy.tsx).
   setNewBuildCheck(() => {
     const served = store.webBuildId.value;
     return runningBuild !== undefined && served !== undefined && served !== runningBuild;

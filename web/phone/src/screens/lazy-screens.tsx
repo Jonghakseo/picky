@@ -1,5 +1,5 @@
 /**
- * Screens a first open does not need, loaded the first time one is drawn (ui/lazy.tsx): settings, pairing, the Home
+ * Screens a first open does not need, loaded the first time one is drawn (@ui/lazy.tsx): settings, pairing, the Home
  * Screen guide, a file preview, the New Pickle and quick capture sheets, and the share screen. They keep the first load inside its budget
  * (web/phone/build.mjs); the service worker precaches their chunks, so later opens are instant and work offline.
  */

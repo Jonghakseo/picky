@@ -1,0 +1,13 @@
+{
+  "$comment": "Copy for the transcript parity work (web/ui/src/room/MessageList.tsx and room/bubbles/**). Catalog keys stay in Picky/Resources/Localizable.xcstrings; only wording the Mac app does not have belongs here. Keys must not collide with the other files in this folder or in web/phone/i18n.",
+
+  "remote.room.error.connectAccountOnMac": {
+    "ko": "AI 계정 연결은 Mac의 Picky 설정에서 할 수 있어요.",
+    "en": "Connect an AI account in Picky settings on your Mac."
+  },
+
+  "remote.room.githubActivity.reviews.one": { "ko": "리뷰 %lld개", "en": "%lld review" },
+  "remote.room.githubActivity.reviews.other": { "ko": "리뷰 %lld개", "en": "%lld reviews" },
+  "remote.room.githubActivity.comments.one": { "ko": "코멘트 %lld개", "en": "%lld comment" },
+  "remote.room.githubActivity.comments.other": { "ko": "코멘트 %lld개", "en": "%lld comments" }
+}

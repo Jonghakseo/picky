@@ -153,7 +153,7 @@ const SHOTS = [
   { name: "preview-markdown", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/docs/report.md&demo=1" },
   { name: "preview-image", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/shot.png&demo=1" },
   { name: "preview-unsupported", url: "/preview?room=s-webhook&path=/Users/you/Pickles/picky/build/Picky.zip&demo=1" },
-  // Conversation rooms (src/room). The demo fixtures cover one state per room.
+  // Conversation rooms (@ui/room). The demo fixtures cover one state per room.
   { name: "room-running", url: "/room/s-archive?demo=1", steps: [{ wait: 300 }] },
   // Pi waits to re-send a failed request: counting down to it, and after the request went out (no time left).
   ...[
@@ -170,7 +170,7 @@ const SHOTS = [
   { name: "room-queued", url: "/room/s-docs?demo=1", steps: [{ wait: 300 }] },
   { name: "room-tool-image", url: "/room/s-pipeline?demo=1", steps: [{ wait: 300 }] },
   { name: "room-main", url: "/room/main?demo=1", steps: [{ wait: 300 }] },
-  // The main agent's activity line (room/MainActivityRow.tsx): an app it operates, a file step, and a query.
+  // The main agent's activity line (@ui/room/MainActivityRow.tsx): an app it operates, a file step, and a query.
   ...[
     ["room-main-activity-chrome", { kind: "tool", toolCallId: "c1", toolName: "bash", status: "running", argsPreview: JSON.stringify({ command: "picky chrome navigate_page 3 https://github.com/login" }) }],
     ["room-main-activity-files", { kind: "tool", toolCallId: "c2", toolName: "read", status: "running", argsPreview: JSON.stringify({ path: "/repo/README.md" }) }],
@@ -232,7 +232,7 @@ const SHOTS = [
     url: "/room/s-release?demo=1",
     steps: [{ wait: 300 }, { click: ".hdr-work" }, { wait: 200 }, { click: ".panel-tabs .panel-tab:nth-child(2)" }, { wait: 300 }],
   },
-  // The diff reader (room/DiffFiles.tsx): the whole branch, its file list, a folded lockfile and the files past the line budget.
+  // The diff reader (@ui/room/DiffFiles.tsx): the whole branch, its file list, a folded lockfile and the files past the line budget.
   {
     name: "room-work-changes-branch",
     url: "/room/s-release?demo=1",
@@ -327,7 +327,7 @@ const SHOTS = [
   // An alarm ringing on the Mac on top of the list, and a Pickle whose notifications are off on this phone.
   { name: "room-list-alarm", url: "/?demo=1&state=alarm" },
   { name: "room-list-alarm-desktop", url: "/?demo=1&state=alarm", viewport: { width: 1280, height: 720, mobile: false, scale: 1 } },
-  // Room navigation (app/room-attention.ts, app/room-filter.ts, room/policy/pending-send.ts): the other rooms' unread count
+  // Room navigation (app/room-attention.ts, app/room-filter.ts, @ui/room/policy/pending-send.ts): the other rooms' unread count
   // by the back button, the notice when another Pickle starts waiting, search with an archived result, no result, the
   // "needs answer" chip, a send on its way and one the Mac refused, and the wide layout's list column searching.
   { name: "room-back-count", url: "/room/s-archive?demo=1", steps: [{ wait: 300 }] },
@@ -351,7 +351,7 @@ const SHOTS = [
     viewport: { width: 1280, height: 720, mobile: false, scale: 1 },
     steps: [{ wait: 300 }, { type: [".list-search-input", "정리"] }, { wait: 200 }],
   },
-  // Tool history (room/ToolHistorySheet.tsx): an activity summary's calls, one call whose output holds HTML (shown as
+  // Tool history (@ui/room/ToolHistorySheet.tsx): an activity summary's calls, one call whose output holds HTML (shown as
   // text), a long output the phone cut, the running request from the presence row, the wide layout's drawer, and the
   // count grid an older gateway still shows.
   { name: "tool-history-list", url: "/room/s-release?demo=1", steps: [{ wait: 300 }, { click: ".activity-head" }, { wait: 600 }] },

@@ -13,7 +13,7 @@ import { isShrinkablePhoto } from "@ui/room/policy/photo-types";
 
 export const SHARE_CACHE = "picky-share-v1";
 /**
- * A camera photo is kept up to this size: the composer shrinks it (#67, room/policy/upload-image.ts) and checks the
+ * A camera photo is kept up to this size: the composer shrinks it (#67, @ui/room/policy/upload-image.ts) and checks the
  * upload limit on what it would send, as for a photo picked in the room. Other files are held to the upload limit here.
  */
 export const SHARED_PHOTO_MAX_BYTES = 64 * 1024 * 1024;

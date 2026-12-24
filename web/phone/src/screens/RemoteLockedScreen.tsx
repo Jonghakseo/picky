@@ -8,7 +8,7 @@ import type { JSX } from "preact";
 import { t } from "@ui/i18n";
 import "./remote-lock-strings";
 
-/** SF Symbols `lock`, drawn here rather than in ui/icons.tsx so the first load does not carry it. */
+/** SF Symbols `lock`, drawn here rather than in @ui/icons.tsx so the first load does not carry it. */
 function LockIcon(): JSX.Element {
   return (
     <svg width="24" height="24" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

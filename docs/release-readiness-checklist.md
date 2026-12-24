@@ -118,7 +118,7 @@
 - [x] 매뉴얼의 Memory Layer·Cron 설치 "보류" 설명을 현행 정책에 맞춘다(`docs/user-manual.md:99`, `agentd/src/domain/curated-package-safety.ts`). `f0cd87a03`
 - [x] 워치독 경고창을 현지화한다(`Picky/Watchdog/PickyWatchdogAlertHelper/main.swift:101-111`). `d20ca4d4f`
 - [x] 재연결 오류 문구를 현지화하고 내부 용어를 뺀다(`PickyCapabilityRegistrationCoordinator.swift:121`). `d20ca4d4f` (단, 이 문구를 보여 줄 오류 채널은 2.1 `lastError` 항목과 함께 결정 대기)
-- [x] 보고서 열기를 키보드와 VoiceOver로 쓸 수 있게 한다. Mac(`PickyAgentBubbleSurfaceView.swift:121,219`)과 PWA(`web/phone/src/room/styles/room.css:569-585`, `Bubbles.tsx:67,97`) 모두 해당한다. `d1f533e4b`, `9a0d954a6` (VoiceOver 실기기 확인은 4장)
+- [x] 보고서 열기를 키보드와 VoiceOver로 쓸 수 있게 한다. Mac(`PickyAgentBubbleSurfaceView.swift:121,219`)과 PWA(`web/ui/src/room/styles/room.css:569-585`, `Bubbles.tsx:67,97`) 모두 해당한다. `d1f533e4b`, `9a0d954a6` (VoiceOver 실기기 확인은 4장)
 
 ## 3. P2: 출시 후 가능
 

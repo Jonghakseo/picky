@@ -2,7 +2,7 @@
  * Shell: pairing gate, routes, and the one connection banner. Each screen owns
  * its own scroll area so the list keeps its position when a room is opened.
  */
-import { captureKit } from "../room/composer/capture-kit";
+import { captureKit } from "@ui/room/composer/capture-kit";
 import { useSignal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
 import type { JSX } from "preact";
@@ -275,7 +275,7 @@ function WideShell({
       if (event.defaultPrevented) return;
       const active = document.activeElement;
       const typing = isTextEntry(active as HTMLInputElement | null);
-      // The room's drawer is a column beside the conversation from SIDE_COLUMN_MIN_WIDTH (room/styles/room-wide.css): the keys stay the
+      // The room's drawer is a column beside the conversation from SIDE_COLUMN_MIN_WIDTH (@ui/room/styles/room-wide.css): the keys stay the
       // page's then, as ⌥↑/⌥↓ always did. An overlaid drawer, a sheet or the switcher keeps them.
       const column = globalThis.innerWidth >= SIDE_COLUMN_MIN_WIDTH;
       const dialogOpen = [...document.querySelectorAll("[aria-modal='true']")].some((dialog) => !(column && dialog.closest(".work-sheet")));

@@ -9,7 +9,7 @@
 //   node web/phone/build.mjs --out DIR  write somewhere else
 //
 // Steps: generate the string catalog from Picky/Resources/Localizable.xcstrings
-// plus web/phone/i18n/*.json, bundle src/main.tsx (JS + CSS, hashed),
+// plus web/phone/i18n/*.json and web/ui/i18n/*.json, bundle src/main.tsx (JS + CSS, hashed),
 // bundle src/sw.ts to /sw.js with the precache list, copy web/phone/public, and fill
 // web/phone/index.html with the hashed asset names. A production build then writes
 // `.br` and `.gz` beside every text file (the gateway sends the one the browser
@@ -17,7 +17,7 @@
 // past FIRST_LOAD_GZIP_BUDGET_BYTES.
 //
 // PICKY_WEB_ROOM=placeholder builds the shell against the stand-in room view
-// even when src/room/RoomView.tsx exists (used to keep the shell buildable
+// even when web/ui/src/room/RoomView.tsx exists (used to keep the shell buildable
 // while the conversation UI is mid-change).
 import { build, context } from "esbuild";
 import { createHash } from "node:crypto";
@@ -123,20 +123,31 @@ function lazyStringsPlugin(lazyFiles, later) {
   };
 }
 
+/** Copy outside the Mac catalog: the phone's own (web/phone/i18n) and the shared room's (web/ui/i18n). */
+const copyDirs = [join(webDir, "i18n"), join(uiDir, "i18n")];
+
+/** The JSON files of `subfolder` in both copy folders, each with the path its messages name. */
+function copyFiles(subfolder = "") {
+  return copyDirs.flatMap((root) => {
+    const dir = join(root, subfolder);
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir).filter((file) => file.endsWith(".json")).sort().map((name) => ({ path: join(dir, name), label: relative(repoDir, join(dir, name)) }));
+  });
+}
+
 /**
- * Phone-only copy: every JSON file in web/phone/i18n/, merged. Each owner keeps its
- * own file (remote-strings.json for the shell, room-strings.json for the
- * conversation UI) so parallel edits never collide. A key defined twice fails
+ * Every JSON file directly in the copy folders, merged. Each owner keeps its own file (remote-strings.json for the
+ * phone's shell, room-strings.json for the conversation) so parallel edits never collide. A key defined twice fails
  * the build instead of silently picking one.
  */
-function phoneStrings() {
+function extraStrings() {
   const merged = {};
-  for (const name of readdirSync(join(webDir, "i18n")).filter((file) => file.endsWith(".json")).sort()) {
-    const table = JSON.parse(readFileSync(join(webDir, "i18n", name), "utf8"));
+  for (const { path, label } of copyFiles()) {
+    const table = JSON.parse(readFileSync(path, "utf8"));
     for (const [key, value] of Object.entries(table)) {
       if (key.startsWith("$")) continue;
-      if (key in merged) throw new Error(`web: ${key} is defined in more than one web/phone/i18n/*.json file`);
-      if (typeof value?.ko !== "string" || typeof value?.en !== "string") throw new Error(`web: ${key} in web/phone/i18n/${name} needs both ko and en`);
+      if (key in merged) throw new Error(`web: ${key} in ${label} is also defined in another web/{phone,ui}/i18n/*.json file`);
+      if (typeof value?.ko !== "string" || typeof value?.en !== "string") throw new Error(`web: ${key} in ${label} needs both ko and en`);
       merged[key] = value;
     }
   }
@@ -144,7 +155,7 @@ function phoneStrings() {
 }
 
 /**
- * Copy that travels with a chunk loaded on first use instead of the first load: `web/phone/i18n/lazy/*.json`, imported by the
+ * Copy that travels with a chunk loaded on first use instead of the first load: `i18n/lazy/*.json` in either package, imported by the
  * chunk itself, which adds it to the tables when it runs (`addStrings` in web/ui/src/i18n.ts). Its keys use their own
  * prefix, so they are never taken for catalog or `remote.*` keys and never inlined here; this only checks the files.
  */
@@ -152,16 +163,14 @@ const LAZY_KEY_PREFIXES = ["capture", "originalPhoto", "pair", "pairApproval", "
 const isLazyKey = (key) => LAZY_KEY_PREFIXES.some((prefix) => key.startsWith(`${prefix}.`));
 
 function lazyStrings() {
-  const directory = join(webDir, "i18n", "lazy");
   const merged = {};
-  if (!existsSync(directory)) return merged;
-  for (const name of readdirSync(directory).filter((file) => file.endsWith(".json")).sort()) {
-    const table = JSON.parse(readFileSync(join(directory, name), "utf8"));
+  for (const { path, label } of copyFiles("lazy")) {
+    const table = JSON.parse(readFileSync(path, "utf8"));
     for (const [key, value] of Object.entries(table)) {
       if (key.startsWith("$")) continue;
-      if (!isLazyKey(key)) throw new Error(`web: ${key} in web/phone/i18n/lazy/${name} must start with one of ${LAZY_KEY_PREFIXES.join(", ")}.`);
-      if (key in merged) throw new Error(`web: ${key} is defined in more than one web/phone/i18n/lazy/*.json file`);
-      if (typeof value?.ko !== "string" || typeof value?.en !== "string") throw new Error(`web: ${key} in web/phone/i18n/lazy/${name} needs both ko and en`);
+      if (!isLazyKey(key)) throw new Error(`web: ${key} in ${label} must start with one of ${LAZY_KEY_PREFIXES.join(", ")}.`);
+      if (key in merged) throw new Error(`web: ${key} in ${label} is also defined in another web/{phone,ui}/i18n/lazy/*.json file`);
+      if (typeof value?.ko !== "string" || typeof value?.en !== "string") throw new Error(`web: ${key} in ${label} needs both ko and en`);
       merged[key] = value;
     }
   }
@@ -186,7 +195,7 @@ function generateStrings(files) {
       strings[lang][key] = value;
     }
   }
-  const remote = phoneStrings();
+  const remote = extraStrings();
   const unusedRemote = [];
   for (const [key, value] of Object.entries(remote)) {
     if (key.startsWith("$")) continue;
@@ -195,10 +204,10 @@ function generateStrings(files) {
     strings.en[key] = value.en;
   }
   const missing = [...wanted].filter((key) => key.startsWith("remote.") && !(key in remote));
-  if (missing.length > 0) throw new Error(`web: these remote.* keys are used but not in web/phone/i18n/*.json: ${missing.join(", ")}`);
+  if (missing.length > 0) throw new Error(`web: these remote.* keys are used but not in web/{phone,ui}/i18n/*.json: ${missing.join(", ")}`);
   const lazy = lazyStrings();
   const missingLazy = [...wanted].filter((key) => isLazyKey(key) && !(key in lazy));
-  if (missingLazy.length > 0) throw new Error(`web: these lazy keys are used but not in web/phone/i18n/lazy/*.json: ${missingLazy.join(", ")}`);
+  if (missingLazy.length > 0) throw new Error(`web: these lazy keys are used but not in web/{phone,ui}/i18n/lazy/*.json: ${missingLazy.join(", ")}`);
   if (unusedRemote.length > 0) console.warn(`web: unused remote.* keys: ${unusedRemote.join(", ")}`);
   // By key, not by where a key was found first: the bundle stays the same when a source or string file moves.
   for (const lang of ["ko", "en"]) strings[lang] = Object.fromEntries(Object.entries(strings[lang]).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -212,13 +221,12 @@ function generateStrings(files) {
 
 /**
  * `picky:room` and `picky:markdown` are the seams with the conversation UI
- * (web/phone/src/room/, built separately). Each resolves to the real file when it
- * exists and to a stand-in in src/screens/ when it does not.
+ * (web/ui/src/room/). Each resolves to the real file when it exists and to a stand-in in src/screens/ when it does not.
  */
 function seamPlugin() {
   const placeholderOnly = process.env.PICKY_WEB_ROOM === "placeholder";
   const pick = (real, fallback) => {
-    const path = join(webDir, real);
+    const path = join(uiDir, real);
     return !placeholderOnly && existsSync(path) ? path : join(webDir, fallback);
   };
   return {
@@ -442,7 +450,7 @@ function writeCompressedCopies(compress) {
  * gzip, taking the first load from 168,237 to 173,954 bytes. Every bubble renders through its lexer, so it is part of
  * the first screen; the new budget keeps the roughly 1 KB of headroom there was before.
  *
- * 2026-12-20: 158,000. The markdown renderer and marked moved to a chunk loaded on first use (room/markdown/Markdown.tsx),
+ * 2026-12-20: 158,000. The markdown renderer and marked moved to a chunk loaded on first use (web/ui/src/room/markdown/Markdown.tsx),
  * taking the first load from 173,074 to 153,155 bytes; the new budget leaves about 3% for ordinary growth.
  */
 const FIRST_LOAD_GZIP_BUDGET_BYTES = 158_000;

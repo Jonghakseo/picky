@@ -1,0 +1,4298 @@
+/* Conversation room styles.
+ *
+ * Ported from the reviewed prototypes in docs/prototypes/picky-remote-pwa/
+ * (header.css, chat-bubbles.css, presence-and-activity.css, question.css,
+ * composer.css), which were themselves ported 1:1 from the HUD SwiftUI
+ * sources. Class names and values are kept so a prototype capture and this
+ * screen can be compared side by side. Every px literal repeats a literal the
+ * Swift source writes; the file:line stays in the comment next to it.
+ *
+ * Tokens come from web/ui/src/styles/tokens.css, which the app imports.
+ */
+
+/* VoiceOver-only label for an icon-only control. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ====================================================================
+ * Room header
+ * Source prototype: docs/prototypes/picky-remote-pwa/header.css
+ * ==================================================================== */
+/* missing DS token: the header's own row padding. The Swift header inherits the
+ * conversation card's content inset instead of declaring one, so the phone row
+ * uses DS spacing directly. */
+
+.room-header {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2); /* DS.Spacing.sm (PickyConversationHeaderView.swift:148) */
+  padding: var(--ds-space-2) var(--ds-space-3);
+  /* Swift uses minHeight 26 (PickyConversationHeaderView.swift:125); the phone row
+   * grows to 44 so every control in it can reach the 44pt tap minimum. */
+  min-height: 44px;
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+}
+
+/* ---- status tone ------------------------------------------------------- */
+/* --status      = fill-grade token (PickyConversationStatusTone.color)
+ * --status-text = foreground-grade token (PickyConversationStatusTone.textColor)
+ * --status-fill = piBadge statusFillOpacity (PickyConversationHeaderView.swift:557) */
+.is-running {
+  --status: var(--ds-color-info);
+  --status-text: var(--ds-color-info);
+  --status-fill: 22%;
+}
+
+.is-waiting {
+  --status: var(--ds-color-warning);
+  --status-text: var(--ds-color-warning-text);
+  --status-fill: 18%;
+}
+
+.is-completed {
+  --status: var(--ds-color-success);
+  --status-text: var(--ds-color-success-text);
+  --status-fill: 18%;
+}
+
+.is-failed {
+  --status: var(--ds-color-destructive-text);
+  --status-text: var(--ds-color-destructive-text);
+  --status-fill: 18%;
+}
+
+.is-blocked {
+  --status: var(--ds-color-warning-text);
+  --status-text: var(--ds-color-warning-text);
+  --status-fill: 18%;
+}
+
+.is-queued,
+.is-cancelled {
+  --status: var(--ds-color-text-tertiary);
+  --status-text: var(--ds-color-text-tertiary);
+  --status-fill: 13%;
+}
+
+/* ---- back control (phone only) ----------------------------------------- */
+/* The HUD has no back control: its card is always the one open Pickle. On the
+ * phone this is how you return to the room list. 24x24 visual like the other
+ * header buttons, hit area extended to 44pt by the ::before. */
+.hdr-back {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-inline-start: calc(-1 * var(--ds-space-1));
+  border-radius: var(--ds-radius-compact); /* DS.CornerRadius.small */
+  color: var(--ds-color-text-secondary);
+}
+
+/* Phone only: the other rooms' unread count beside the chevron, in the unread dot's color
+ * (room list `.avatar-unread`), so the number reads as "waiting elsewhere". */
+.hdr-back.has-count {
+  width: auto;
+  min-width: 24px;
+  gap: 2px;
+  padding-inline-end: 2px;
+}
+
+.hdr-back-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-notification);
+  color: var(--ds-color-notification-text);
+  font: var(--hud-type-meta-semibold);
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.hdr-back::before,
+.hdr-icon::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+/* ---- pi badge ----------------------------------------------------------- */
+/* piBadgeSlot frame 26x26, piBadge 22x22 (PickyConversationHeaderView.swift:377, :512).
+ * Tap-to-arm is Mac-only (screen-context target), so the phone badge is a static
+ * status avatar. */
+.pi-badge {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+}
+
+.pi-badge-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0.8px solid color-mix(in srgb, var(--status) 38%, transparent);
+  border-radius: var(--ds-radius-control); /* DS.CornerRadius.medium */
+  background: color-mix(in srgb, var(--status) var(--status-fill), transparent);
+}
+
+.pi-glyph {
+  display: block;
+  width: 15px; /* PickyConversationHeaderView.swift:524 */
+  height: 15px;
+  color: var(--status);
+}
+
+/* The Picky room: Picky's face (cursorNormal) in Action Blue, as the Mac draws Picky, not the
+ * Pickle glyph in a status color. The face is drawn 15.5pt like the header's armed badge. */
+.pi-badge.is-picky .pi-badge-tile {
+  border-color: color-mix(in srgb, var(--ds-color-accent-text) 38%, transparent);
+  background: var(--ds-color-accent-subtle);
+}
+
+.pi-badge.is-picky .pi-glyph {
+  width: 15.5px;
+  height: 15.5px;
+  color: var(--ds-color-accent-text);
+}
+
+/* statusCornerIndicator (PickyConversationHeaderView.swift:535). Since 8361c7b8d a running
+ * session shows no corner mark; only waiting/blocked (!) and failed (x) do. */
+.pi-badge-corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ds-radius-circle);
+  background: var(--status);
+  /* attentionIndicator strokes the badge with surface1 at lineWidth 1.4 (:554). */
+  box-shadow: 0 0 0 1.4px var(--ds-color-surface1);
+}
+
+.pi-badge-corner.attention {
+  width: 10px;
+  height: 10px;
+  font: var(--hud-type-badge-monospaced-bold);
+  color: var(--ds-color-text-on-accent);
+  transform: translate(calc(3.2px - 2px), calc(-3.2px + 2px));
+}
+
+/* ---- title and status --------------------------------------------------- */
+.hdr-title {
+  flex: 1 1 auto;
+  min-width: 96px; /* PickyConversationHeaderView.swift:171 */
+  overflow: hidden;
+  padding: 2px 5px; /* PickyConversationHeaderView.swift:218-219 */
+  font: var(--hud-type-title);
+  color: var(--ds-color-text-primary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hdr-status {
+  flex: none;
+  font: var(--hud-type-status-semibold);
+  color: var(--status-text);
+  white-space: nowrap;
+}
+
+/* ---- context usage control --------------------------------------------- */
+/* PickyHeaderSessionMetaPill.contextControl (:1000-:1012): bar 24x5, gap xs,
+ * padding space1, radius compact. Tap opens the compaction popover. */
+.ctx {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-1);
+  border-radius: var(--ds-radius-compact);
+}
+
+.ctx::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 100%;
+  height: 44px;
+  min-width: 44px;
+  transform: translate(-50%, -50%);
+}
+
+.ctx-bar {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--ds-radius-pill);
+  background: color-mix(in srgb, var(--ds-color-surface2) 85%, transparent);
+  box-shadow: inset 0 0 0 0.6px color-mix(in srgb, var(--band) 42%, transparent);
+}
+
+.ctx-fill {
+  display: block;
+  width: var(--ctx, 0%);
+  height: 100%;
+  border-radius: var(--ds-radius-pill);
+  background: var(--band);
+}
+
+.ctx-label {
+  font: var(--hud-type-meta-monospaced-semibold);
+  /* PickyHeaderSessionMetaPill applies .opacity(0.88) to the pill text (:995). */
+  color: color-mix(in srgb, var(--band-text) 88%, transparent);
+}
+
+/* PickyHeaderContextUsageDisplay bands (PickyConversationHeaderView.swift:1141-:1152) */
+.band-low {
+  --band: var(--ds-color-text-tertiary);
+  --band-text: var(--ds-color-text-secondary);
+}
+
+.band-caution {
+  --band: var(--ds-color-caution);
+  --band-text: var(--ds-color-caution-text);
+}
+
+.band-warning {
+  --band: var(--ds-color-warning);
+  --band-text: var(--ds-color-warning-text);
+}
+
+.band-critical {
+  --band: var(--ds-color-destructive);
+  --band-text: var(--ds-color-destructive-text);
+}
+
+/* ---- trailing icon buttons ---------------------------------------------- */
+/* Archive 24x24 / icon 11pt (:639-:644), menu 18x18 / icon 12pt (:350-:354).
+ * The menu keeps its HUD size but gets the same 44pt hit area as the rest. */
+.hdr-icon {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ds-radius-compact);
+  color: var(--ds-color-text-tertiary);
+}
+
+.hdr-archive {
+  width: 24px;
+  height: 24px;
+}
+
+.hdr-archive:disabled {
+  opacity: 0.4;
+}
+
+.hdr-menu {
+  width: 18px;
+  height: 18px;
+}
+
+.hdr-work {
+  width: 24px;
+  height: 24px;
+}
+
+/* ====================================================================
+ * Message bubbles
+ * Source prototype: docs/prototypes/picky-remote-pwa/chat-bubbles.css
+ * ==================================================================== */
+/* Message column. Picky/HUD/Conversation/PickyConversationListView.swift:132
+ * VStack(alignment: .leading, spacing: 8) */
+.msgs {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--ds-space-2);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--ds-space-2) var(--ds-space-3) var(--ds-space-4);
+}
+
+/* A wide code block or table must scroll inside its bubble; without this it
+   widens the whole column and pushes every row under the screen edge. */
+.msgs > * {
+  min-width: 0;
+}
+
+/* Where the room opened (policy/read-position.ts): a zero-height marker before that
+ * message's row. The negative margin takes back the gap the marker adds. */
+.read-anchor {
+  height: 0;
+  margin-bottom: calc(-1 * var(--ds-space-2));
+}
+
+/* ---------- date divider ----------
+ * Picky/HUD/Conversation/Bubbles/PickyConversationDateDivider.swift:50-66 */
+.date-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) 0;
+}
+
+.date-divider::before,
+.date-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px; /* Rectangle().frame(height: 1): PickyConversationDateDivider.swift:69 */
+  background: var(--ds-color-border-subtle);
+}
+
+.date-divider > span {
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-tertiary);
+  white-space: nowrap;
+  /* A divider label is a date, so it never wraps. Should anything longer ever
+   * land here, it has to shrink and clip instead of stretching the transcript
+   * and leaving every bubble with a dead strip on the right. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- history window top row ----------
+ * PickyConversationListView.swift historyTopMarker / historyPillLabel: HStack
+ * spacing 5, 8.5pt glyph, statusMedium, textTertiary, padding 9 x 4. Both
+ * states keep the same metrics so swapping them never moves the list; only the
+ * pill that loads earlier turns gets the capsule fill and hairline. */
+.history-pill {
+  position: relative;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 4px 9px;
+  margin-bottom: 4px;
+  border: 0.5px solid transparent;
+  border-radius: var(--ds-radius-pill);
+  background: transparent;
+  color: var(--ds-color-text-tertiary);
+  font: var(--hud-type-status-medium);
+}
+
+.history-pill.is-action {
+  background: color-mix(in srgb, var(--ds-color-surface2) 55%, transparent);
+  border-color: color-mix(in srgb, var(--ds-color-border-subtle) 55%, transparent);
+}
+
+/* The pill is about 22pt tall, as on the Mac; the hit area grows to 44pt and
+ * stays inside the 12px gap above the next row. */
+.history-pill.is-action::after {
+  content: "";
+  position: absolute;
+  inset: -11px -4px;
+}
+
+.history-pill svg {
+  flex: none;
+  width: 8.5px;
+  height: 8.5px;
+}
+
+.history-pill > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- bubble row ---------- */
+.row {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  max-width: 100%;
+  /* gap between a bubble and its send time.
+   * PickyBubbleTimestamp.swift:63 gap = DS.Spacing.space1 */
+  gap: var(--ds-space-1);
+}
+
+.row--agent {
+  justify-content: flex-start;
+}
+
+.row--user {
+  justify-content: flex-end;
+}
+
+/* Width policy: min(96% of the content column, column - 16pt opposite reserve).
+ * PickyConversationBubbleLayout.swift:19-24 defaultMaxWidthFraction = 0.96,
+ * oppositeSideReserve = 16 */
+.bubble {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: min(96%, calc(100% - 16px));
+  /* horizontalPadding 10 / verticalPadding 8:
+   * PickyAgentBubbleSurfaceView.swift:63-64, PickyUserBubbleSurfaceView.swift:71-72 */
+  padding: 8px 10px;
+  color: var(--ds-color-text-body);
+  font: var(--hud-type-body);
+  /* AppKit's bubbleLineHeightMultiple (1.19, PickyMarkdownInlineTextView.swift)
+   * multiplies the font's natural line height, not its point size. SF at 13pt
+   * lays out at 16pt (NSLayoutManager.defaultLineHeight), so the HUD line box
+   * is 16 * 1.19 = 19.04pt, 1.465x the font size. CSS line-height multiplies
+   * the font size, so the ratio has to be composed here. */
+  --bubble-line-height: 1.465;
+  line-height: var(--bubble-line-height);
+  overflow-wrap: anywhere;
+}
+
+/* Corner anchor points to the sender.
+ * PickyConversationBubbleLayout.swift:17-18 bubbleRadius = extraLarge (12),
+ * bubbleAnchorRadius = 4 */
+.bubble--agent {
+  border-radius: var(--ds-radius-extra-large) var(--ds-radius-extra-large) var(--ds-radius-extra-large) 4px;
+  /* surface3 @ 0.84 fill, borderSubtle @ 0.72 hairline:
+   * PickyAgentBubbleSurfaceView.swift:270, 274 */
+  background: color-mix(in srgb, var(--ds-color-surface3) 84%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ds-color-border-subtle) 72%, transparent);
+}
+
+.bubble--user {
+  border-radius: var(--ds-radius-extra-large) var(--ds-radius-extra-large) 4px var(--ds-radius-extra-large);
+  /* accentSubtle @ 0.95: PickyUserBubbleSurfaceView.swift:312 */
+  background: color-mix(in srgb, var(--ds-color-accent-subtle) 95%, transparent);
+}
+
+.bubble p {
+  margin: 0;
+}
+
+/* ---------- markdown inside a bubble ----------
+ * Gaps come from PickyMarkdownBlockSpacing.bubble
+ * (Picky/HUD/PickyMarkdownBlockSpacing.swift:41-48):
+ * paragraph 10, bullet 3, listLeading 7, headingLeading 18, headingTrailing 4,
+ * embedded 8. They are "spacing before", so they map to margin-top. */
+.md > * {
+  margin: 0;
+}
+
+.md > * + p {
+  margin-top: 10px;
+}
+
+/* A document drawn before the markdown renderer has loaded (markdown/Markdown.tsx): its text with its line breaks. */
+.md-plain {
+  white-space: pre-wrap;
+}
+
+.md > h1,
+.md > h2,
+.md > h3 {
+  margin-top: 18px;
+  margin-bottom: 4px;
+  color: var(--ds-color-text-primary);
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > h1 {
+  font: var(--hud-type-heading1);
+}
+
+.md > h2 {
+  font: var(--hud-type-heading2);
+}
+
+.md > h3 {
+  font: var(--hud-type-heading3);
+}
+
+.md ul {
+  margin: 7px 0 0; /* listLeading */
+  padding: 0;
+  list-style: none;
+}
+
+.md li {
+  /* bulletLeaderIndent = 14: PickyMarkdownInlineTextView.swift:84 */
+  padding-left: 14px;
+  position: relative;
+}
+
+.md li + li {
+  margin-top: 3px; /* bullet */
+}
+
+.md li::before {
+  content: "•";
+  position: absolute;
+  left: 0;
+  /* leader is drawn semibold at body size: PickyMarkdownInlineTextView.swift:224 */
+  font: var(--hud-type-body-semibold);
+  color: var(--ds-color-text-body);
+}
+
+/* The `font` shorthand resets line-height to normal; HUD headings share the
+ * bubble paragraph style, so they keep the bubble line height. */
+.md > h1,
+.md > h2,
+.md > h3,
+.md li::before {
+  line-height: var(--bubble-line-height, normal);
+}
+
+.md strong {
+  font-weight: 600;
+  color: var(--ds-color-text-primary);
+}
+
+.md a {
+  color: var(--ds-color-accent-text);
+  text-decoration: none;
+}
+
+.md code {
+  font: var(--hud-type-body-compact-monospaced);
+  color: var(--ds-color-code-text);
+}
+
+/* Fenced code. PickyBubbleMarkdownContentView.swift:421-422 padding 8,
+ * cornerRadius 7; fill surface2 with a borderSubtle stroke (line 526-528).
+ * The frame holds a web-only bar above the code: the fence's language and a
+ * copy button (markdown/CodeBlock.tsx). */
+.md-code {
+  max-width: 100%;
+  margin: 8px 0 0; /* embedded */
+  border-radius: 7px;
+  background: var(--ds-color-surface2);
+  box-shadow: inset 0 0 0 1px var(--ds-color-border-subtle);
+}
+
+.md-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+  padding: 4px 8px 0;
+  font: var(--hud-type-meta);
+  color: var(--ds-color-text-tertiary);
+}
+
+.md-code-lang {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--hud-font-family-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Link-sized like a bubble's Copy. Its target never reaches over the code: the
+ * first line is text to select and, when it is long, the place a finger swipes
+ * the block sideways (an earlier target that reached 18px down took both, and a
+ * click there copied the whole block). With a mouse the button takes clicks on
+ * itself only. On a touch screen the bar itself is 44px tall and the button
+ * fills its height, so the 44pt target is the bar, not the code. */
+.md-code-copy {
+  position: relative;
+  flex: none;
+  font: var(--hud-type-status-medium);
+  line-height: 14px;
+  color: var(--ds-color-accent-text);
+}
+
+@media (pointer: coarse) {
+  .md-code-bar {
+    align-items: stretch;
+    min-height: 44px;
+    padding-top: 0;
+  }
+
+  .md-code-lang {
+    align-self: center;
+  }
+
+  /* To the block's right edge (the bar's 8px padding) and 12px either side of the label. */
+  .md-code-copy {
+    padding: 0 12px;
+    margin-inline-end: -8px;
+  }
+}
+
+.md pre {
+  max-width: 100%;
+  margin: 0;
+  padding: 4px 8px 8px;
+  overflow-x: auto;
+  /* code block text: supporting monospaced in codeText:
+   * PickyBubbleMarkdownContentView.swift:449-450 */
+  font: var(--hud-type-supporting-monospaced);
+  color: var(--ds-color-code-text);
+  line-height: 1.45;
+}
+
+.md pre code {
+  font: inherit;
+  color: inherit;
+}
+
+/* ---------- mermaid diagram ----------
+ * Same frame as fenced code; caption and toggle follow
+ * Picky/HUD/Mermaid/PickyMermaidDiagramView.swift (Style.bubble: padding 8,
+ * caption padding 5, meta/medium caption, trailing fade 36). */
+.md-mermaid {
+  margin: 8px 0 0; /* embedded */
+  border-radius: 7px;
+  background: var(--ds-color-surface2);
+  box-shadow: inset 0 0 0 1px var(--ds-color-border-subtle);
+  max-width: 100%;
+  width: fit-content;
+  min-width: 0;
+}
+
+.md-mermaid-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 8px;
+  min-height: 24px;
+  border-bottom: 0.5px solid color-mix(in srgb, var(--ds-color-border-subtle) 60%, transparent);
+}
+
+.md-mermaid-kind {
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.md-mermaid-toggle {
+  /* The visible label is small; the hit area keeps the 44px touch height. */
+  position: relative;
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-secondary);
+  white-space: nowrap;
+  padding: 4px 0;
+}
+
+.md-mermaid-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -10px -8px;
+}
+
+.md-mermaid-scroll {
+  overflow-x: auto;
+  padding: 4px 8px 8px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.md-mermaid-scroll.is-fading {
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 36px);
+  mask-image: linear-gradient(to left, transparent 0, #000 36px);
+}
+
+.md-mermaid-svg {
+  display: block;
+  font-family: var(--hud-font-family-mono);
+  font-size: 12px;
+}
+
+.md-mermaid-source {
+  display: block;
+  white-space: pre;
+  font: var(--hud-type-supporting-monospaced);
+  color: var(--ds-color-code-text);
+  line-height: 1.45;
+}
+
+.md-mermaid-svg .mm-stroke {
+  fill: none;
+  stroke-width: 1;
+}
+
+.md-mermaid-svg .mm-heavy {
+  stroke-width: 2;
+}
+
+.md-mermaid-svg .mm-dashed {
+  stroke-dasharray: 2.5 2;
+}
+
+.md-mermaid-svg .mm-stroke.mm-border {
+  stroke: var(--ds-color-text-tertiary);
+}
+
+.md-mermaid-svg .mm-stroke.mm-edge {
+  stroke: var(--ds-color-text-secondary);
+}
+
+.md-mermaid-svg .mm-fill.mm-border {
+  fill: var(--ds-color-text-tertiary);
+}
+
+.md-mermaid-svg .mm-fill.mm-edge {
+  fill: var(--ds-color-text-secondary);
+}
+
+/* The light-shade track of a pie bar (`░`). */
+.md-mermaid-svg .mm-fill.mm-shade {
+  opacity: 0.35;
+}
+
+.md-mermaid-svg text.mm-border {
+  fill: var(--ds-color-text-tertiary);
+}
+
+.md-mermaid-svg text.mm-edge {
+  fill: var(--ds-color-text-secondary);
+}
+
+.md-mermaid-svg text.mm-text {
+  fill: var(--ds-color-text-primary);
+  font-weight: 500;
+}
+
+/* ---------- in-place expand control ("더 보기" / "접기") ----------
+ * PickyUserBubbleSurfaceView.swift:74-75 expansionSpacing 7, button height 22;
+ * title is supporting/medium in textSecondary (line 170-175). */
+.bubble-expand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  margin-top: 7px;
+  height: 22px;
+  font: var(--hud-type-supporting-medium);
+  color: var(--ds-color-text-secondary);
+}
+
+/* The control keeps its 22pt visual height; the hit area is grown to 44pt
+ * for touch without changing layout. */
+.bubble-expand::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44px;
+}
+
+.bubble-expand svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* ---------- send time beside the bubble ----------
+ * PickyBubbleTimestamp.swift:97 meta size, monospaced digits, textTertiary;
+ * bottomInset 1 keeps it on the bubble's last text baseline. */
+.sendtime {
+  flex: none;
+  padding-bottom: 1px;
+  font: var(--hud-type-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-color-text-tertiary);
+  white-space: nowrap;
+  /* Hover-only on the Mac; on the phone it appears on tap. opacity keeps the
+   * time in the accessibility tree, which visibility: hidden would remove. */
+  opacity: 0;
+}
+
+/* "보내는 중": pinned, shown without any interaction.
+ * PickyBubbleTimestamp.swift:42 isPinned = true */
+.sendtime--pinned,
+.row--tapped .sendtime,
+.row:focus-within .sendtime {
+  opacity: 1;
+}
+
+.sendtime svg {
+  display: block;
+  width: var(--hud-size-meta);
+  height: var(--hud-size-meta);
+}
+
+/* ---------- open as report ----------
+ * PickyAgentBubbleSurfaceView.swift:75-77 hoverIconSize 22, inset 5,
+ * cornerRadius 6; surface1 @ 0.78 fill, borderSubtle @ 0.55 stroke (139-141). */
+.open-report {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ds-color-surface1) 78%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-border-subtle) 55%, transparent);
+  color: var(--ds-color-text-secondary);
+  /* Hidden until the bubble is tapped or the button takes keyboard focus. It
+   * stays focusable and in the accessibility tree; pointer-events keeps the
+   * invisible button (and its enlarged hit area) from eating taps meant for
+   * the bubble. */
+  opacity: 0;
+  pointer-events: none;
+}
+
+.row--tapped .open-report,
+.bubble--agent:focus-within .open-report {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 22pt is below the 44pt touch minimum; grow the hit area, keep the visual. */
+.open-report::after {
+  content: "";
+  position: absolute;
+  inset: -11px;
+}
+
+.open-report svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* ---------- pending steer ----------
+ * PickyPendingSteerBubbleView.swift:26-36 dimmed bubble + caption link row,
+ * linkRowSpacing 2, status font, trailing inset space1. */
+.steer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.steer .row {
+  /* frame(maxWidth: .infinity, alignment: .trailing):
+   * PickyPendingSteerBubbleView.swift:36 */
+  width: 100%;
+  opacity: 0.6; /* dimmedOpacity: PickyPendingSteerBubbleView.swift:40 */
+}
+
+/* A send on its way (MessageList `PendingSendRow`): the user bubble spans the row as a sent one does. */
+.pending-send .bubble-unit {
+  width: 100%;
+}
+
+.steer-links {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  padding-right: var(--ds-space-1);
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+}
+
+/* Link text stays 11pt as on the Mac; the tap target is extended vertically. */
+.steer-links button {
+  position: relative;
+  color: inherit;
+}
+
+.steer-links button::after {
+  content: "";
+  position: absolute;
+  inset: -16px -8px;
+}
+
+
+/* ---------- image read by a tool ----------
+ * PickyToolImageBubbleView.swift: caption (photo icon in textSecondary + file name in
+ * textTertiary, meta font, middle truncation) above the thumbnail in the agent
+ * bubble shape, surface2 fill and a 0.5 borderSubtle stroke. The journal keeps only
+ * the Mac-local path, so on the phone the gateway serves the thumbnail and, on tap,
+ * the full image for paths recorded in this session's messages only. */
+:root {
+  /* missing DS token: PickyToolImageLayout.maxWidth / maxHeight (280 x 220) */
+  --tool-image-max-width: 280px;
+  /* The exclamation mark inside the badge is cut out of the badge circle. */
+  --tool-image-badge-mark: var(--ds-color-surface1);
+}
+
+.tool-image {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  max-width: var(--tool-image-max-width);
+}
+
+.tool-image-caption {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  font: var(--hud-type-meta);
+  color: var(--ds-color-text-secondary);
+  min-width: 0;
+}
+
+.tool-image-caption svg {
+  flex: none;
+}
+
+.tool-image-name {
+  color: var(--ds-color-text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* PickyToolImageLayout.displaySize: a 2x image is shown at point size, aspect-fit
+ * into 280 x 220 without upscaling, at least 48pt per side. The 1120 x 700 sample
+ * becomes 280 x 175. */
+.tool-image-thumb {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--ds-radius-extra-large) var(--ds-radius-extra-large) var(--ds-radius-extra-large) 4px;
+  background: var(--ds-color-surface2);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle);
+}
+
+.tool-image-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* A tool image this page has not seen load yet: the 280 x 175 sample box holds its place, so the lazily loaded image
+ * does not push the transcript when it arrives. Its size is remembered after that (web/ui/src/room/image-box.ts). */
+.tool-image-thumb.is-loading {
+  width: var(--tool-image-max-width);
+  max-width: 100%;
+  aspect-ratio: 16 / 10;
+}
+
+/* missingPlaceholder: labelMedium, textTertiary, padding space3 x space2, surface2
+ * agent bubble shape. */
+.tool-image-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  align-self: flex-start;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius-extra-large) var(--ds-radius-extra-large) var(--ds-radius-extra-large) 4px;
+  background: var(--ds-color-surface2);
+  font: var(--hud-type-label-medium);
+  color: var(--ds-color-text-tertiary);
+}
+
+/* ---------- screen context sent with a user message ----------
+ * PickyScreenContextThumbnailsView.swift: thumbnails right-aligned under the
+ * user bubble, 132pt wide (103pt each when several), control radius, surface2
+ * fill and a 0.5 borderSubtle stroke. The info button is the hover-only one on
+ * the Mac; here it stays small and dim so the row reads as images first. */
+.screen-context {
+  margin-top: calc(var(--ds-space-1) - var(--ds-space-2));
+}
+
+.screen-context-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ds-space-2);
+  max-width: min(96%, calc(100% - 16px));
+}
+
+.screen-context-thumbs {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ds-space-1);
+}
+
+.screen-context-cell {
+  position: relative;
+}
+
+.screen-context-thumb {
+  display: block;
+  width: 132px;
+  max-height: 120px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface2);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle);
+}
+
+.screen-context-thumb.is-multi {
+  width: 103px;
+}
+
+.screen-context-thumb img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 120px;
+  object-fit: cover;
+}
+
+/* A screenshot whose journal entry has no pixel size: some height to hold its place until it loads. */
+.screen-context-thumb img.is-unsized {
+  min-height: 64px;
+}
+
+.screen-context-info {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(0 0 0 / 0.45);
+  --screen-context-info-mark: rgb(255 255 255 / 0.9);
+  opacity: 0.75;
+}
+
+.screen-context-info[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.screen-context-details {
+  box-sizing: border-box;
+  width: min(320px, 100%);
+  padding: var(--ds-space-3);
+  border-radius: var(--ds-radius-extra-large);
+  background: var(--ds-color-surface2);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle);
+}
+
+.screen-context-details-title {
+  margin-bottom: var(--ds-space-2);
+  font: var(--hud-type-supporting-semibold);
+  color: var(--ds-color-text-primary);
+}
+
+.screen-context-details dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px var(--ds-space-3);
+  margin: 0;
+}
+
+.screen-context-details-row {
+  display: contents;
+}
+
+.screen-context-details dt {
+  font: var(--hud-type-label-medium);
+  color: var(--ds-color-text-tertiary);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.screen-context-details dd {
+  margin: 0;
+  min-width: 0;
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-secondary);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.screen-context-details dd.is-clamped-2 {
+  -webkit-line-clamp: 2;
+}
+
+.screen-context-details dd.is-clamped-3 {
+  -webkit-line-clamp: 3;
+}
+
+/* ---------- inbox item or meeting a user message was written about ----------
+ * PickyMessageReferenceLineView.swift: one quiet line under the user bubble,
+ * right-aligned, tertiary tone, icon first and the title cut at the tail. */
+.inbox-reference {
+  margin-top: calc(var(--ds-space-1) - var(--ds-space-2));
+}
+
+.inbox-reference-body {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  max-width: min(96%, calc(100% - 16px));
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-tertiary);
+}
+
+.inbox-reference-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- the message a user message replied to ----------
+ * PickyReplyQuoteView.swift: one quiet quoted line above the user bubble,
+ * right-aligned, a thin bar on its leading edge, the excerpt cut at the tail. */
+.reply-quote {
+  margin-bottom: calc(var(--ds-space-1) - var(--ds-space-2));
+}
+
+.reply-quote-body {
+  display: flex;
+  align-items: center;
+  max-width: min(80%, calc(100% - 16px));
+  padding-left: var(--ds-space-2);
+  border-left: 2px solid var(--ds-color-border-strong);
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-tertiary);
+}
+
+.reply-quote-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The reply chip above the composer field: the attachment chip's capsule, full width. */
+.composer-reply {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  margin: 2px 2px 0;
+  padding: 3px 2px 3px 6px;
+  border-radius: var(--ds-radius-pill);
+  background: color-mix(in srgb, var(--ds-color-surface2) 75%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--ds-color-border-subtle) 55%, transparent);
+}
+
+.composer-reply-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--ds-color-text-secondary);
+}
+
+.composer-reply-text {
+  flex: 1;
+  min-width: 0;
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ====================================================================
+ * Presence row and tool activity
+ * Source prototype: docs/prototypes/picky-remote-pwa/presence-and-activity.css
+ * ==================================================================== */
+/* ---------- presence row ----------
+ * PickyConversationPresenceRow.swift:247-279 */
+.presence {
+  display: flex;
+  align-items: center;
+  /* HStack(spacing: DS.Spacing.space2) */
+  gap: var(--ds-space-2);
+  /* padding(.trailing, DS.Spacing.space1) */
+  padding-right: var(--ds-space-1);
+  /* frame(minHeight: 28) */
+  min-height: 28px;
+  /* Phone adaptation: the Mac row is 28pt tall. The visual height is kept and
+   * the tap target is grown to 44pt with vertical padding, because the row is
+   * a real button (it opens the tool history). */
+  padding-block: 8px;
+}
+
+/* Three dots in a small agent-side bubble.
+ * PickyPresenceTypingIndicator: PickyConversationPresenceRow.swift:292-317 */
+.presence-dots {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px; /* HStack(spacing: 3) */
+  padding: var(--ds-space-2);
+  background: var(--ds-color-surface2);
+  /* bubbleShape(side: .agent): PickyConversationBubbleLayout.swift:34-41 */
+  border-radius: var(--ds-radius-extra-large) var(--ds-radius-extra-large) var(--ds-radius-extra-large) 4px;
+}
+
+.presence-dots i {
+  width: 5px; /* dotSize = 5 */
+  height: 5px;
+  border-radius: var(--ds-radius-circle);
+  background: var(--ds-color-text-tertiary);
+  /* staticOpacity when the pulse is running. The Mac fades the three dots in
+   * sequence; a still frame of that loop is what a screenshot can show. */
+  opacity: 0.8;
+}
+
+/* waiting for input: no animation, dimmer dots (staticOpacity 0.45) */
+.presence--waiting .presence-dots i {
+  opacity: 0.45;
+}
+
+.presence-text {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  gap: var(--ds-space-1); /* HStack(spacing: DS.Spacing.space1) */
+}
+
+/* Fixed-width digits, as the HUD's .monospacedDigit() title (PickyConversationPresenceRow.swift): a retry countdown
+ * going from 10 to 9 seconds keeps the title's width, so the detail beside it stays put. */
+.presence-title {
+  flex: none;
+  font: var(--hud-type-label-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-color-text-secondary);
+}
+
+.presence-sep,
+.presence-detail {
+  font: var(--hud-type-label-medium);
+  color: var(--ds-color-text-tertiary);
+}
+
+.presence-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Elapsed time. Keeps its slot while hidden so the status text never shifts
+ * (PickyConversationPresenceRow.swift:274-279 opacity(isHovered ? 1 : 0)). */
+.presence-elapsed {
+  flex: none;
+  font: var(--hud-type-meta-monospaced-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-color-text-tertiary);
+  opacity: 0;
+}
+
+.presence--tapped .presence-elapsed {
+  opacity: 1;
+}
+
+/* ---------- tool activity summary ----------
+ * PickyActivitySummaryView.swift:28-36 VStack(spacing: DS.Spacing.space1) */
+.activity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-1);
+}
+
+/* disclosureButton: PickyActivitySummaryView.swift:38-72 */
+.activity-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-1);
+  /* Phone adaptation: the Mac control is ~22pt tall. Visual size kept, tap
+   * target grown to 44pt. */
+  min-height: 44px;
+}
+
+/* One phrase, "19분 동안 완료": status font, secondary text
+ * (PickyActivitySummaryView.disclosureButton). */
+.activity-title {
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+  white-space: nowrap;
+}
+
+.activity-head > svg {
+  flex: none;
+  width: var(--hud-size-meta);
+  height: var(--hud-size-meta);
+  color: var(--ds-color-text-tertiary);
+  /* chevron.right, rotated 90 degrees once expanded */
+  transform: rotate(0deg);
+}
+
+.activity--expanded .activity-head > svg {
+  transform: rotate(90deg);
+}
+
+/* detailGrid: PickyActivitySummaryView.swift:92-121.
+ * Grid(horizontalSpacing: space4, verticalSpacing: space1), three columns,
+ * padding h space3 / v space2, surface2, radius control. */
+.activity-grid {
+  display: inline-grid;
+  grid-template-columns: repeat(3, max-content);
+  column-gap: var(--ds-space-4);
+  row-gap: var(--ds-space-1);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  background: var(--ds-color-surface2);
+  border-radius: var(--ds-radius-control);
+}
+
+.activity-grid > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ds-space-1);
+  white-space: nowrap;
+}
+
+.activity-grid .k {
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+}
+
+.activity-grid .v {
+  font: var(--hud-type-status-monospaced-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-color-text-primary);
+}
+
+/* ====================================================================
+ * Question and error bubbles
+ * Source prototype: docs/prototypes/picky-remote-pwa/question.css
+ * ==================================================================== */
+/* Agent-side bubble shape: PickyConversationBubbleLayout.bubbleShape(side:.agent)
+ * -> topLeading/topTrailing/bottomTrailing = DS.CornerRadius.extraLarge,
+ * bottomLeading = bubbleAnchorRadius 4 (PickyConversationBubbleLayout.swift:17-18). */
+.q-bubble,
+.e-bubble {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  /* VStack(alignment:.leading, spacing: 8) (PickyQuestionBubbleView.swift:44) */
+  gap: 8px;
+  /* .padding(.horizontal, 10) / .padding(.vertical, 9) (PickyQuestionBubbleView.swift:76-77) */
+  padding: 9px 10px;
+  /* maxBubbleWidth(fraction: 0.88, oppositeSideReserve: 36), capped by
+   * narrativeMaxWidth 720 (PickyConversationBubbleLayout.swift:23, 58-69).
+   * Relative to the column so a wide desktop browser is not stuck at phone width. */
+  max-width: min(88%, calc(100% - 36px), 720px);
+  border-radius: var(--ds-radius-surface) var(--ds-radius-surface) var(--ds-radius-surface) 4px;
+  border: 1px solid transparent;
+}
+
+/* Waiting question: a neutral surface with an accent border, because input
+ * needed is the next action, not a warning (design/COMPONENTS.md, Question). */
+.q-bubble {
+  align-items: stretch;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  background: var(--ds-color-surface2);
+  border-color: color-mix(in srgb, var(--ds-color-accent) 45%, transparent);
+}
+
+/* Answered or skipped: surface2 @ 0.55 with the subtle border. */
+.q-bubble.is-closed {
+  gap: 6px;
+  padding: 7px 10px;
+  background: color-mix(in srgb, var(--ds-color-surface2) 55%, transparent);
+  border-color: var(--ds-color-border-subtle);
+}
+
+/* ---------- header ---------- */
+
+.q-header,
+.q-collapse {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+
+/* The collapsed header is the whole tap target. */
+.q-collapse {
+  width: 100%;
+  min-height: 30px;
+  position: relative;
+}
+
+.q-collapse::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px) 0 auto 0;
+  height: 44px;
+}
+
+.q-head-icon {
+  flex: none;
+  color: var(--ds-color-accent-text);
+}
+
+.is-closed .q-head-icon {
+  color: var(--ds-color-success-text);
+}
+
+.is-closed.is-skipped .q-head-icon {
+  color: var(--ds-color-text-tertiary);
+}
+
+.q-status {
+  font: var(--hud-type-meta-semibold);
+  color: var(--ds-color-accent-text);
+  white-space: nowrap;
+}
+
+.is-closed .q-status {
+  color: var(--ds-color-text-secondary);
+}
+
+.q-step {
+  margin-left: auto;
+  font: var(--hud-type-meta-monospaced-medium);
+  color: var(--ds-color-text-tertiary);
+  white-space: nowrap;
+}
+
+.q-collapsed-title {
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.q-chevron {
+  flex: none;
+  margin-left: auto;
+  color: var(--ds-color-text-tertiary);
+}
+
+/* ---------- title and description ---------- */
+
+.q-title {
+  font: var(--hud-type-body-semibold);
+  color: var(--ds-color-text-primary);
+}
+
+.q-body {
+  font: var(--hud-type-body);
+  color: var(--ds-color-text-primary);
+}
+
+.q-description {
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-secondary);
+}
+
+/* ---------- steps ---------- */
+
+.q-progress {
+  display: flex;
+  gap: 4px;
+}
+
+.q-progress span {
+  flex: 1;
+  height: 3px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-border-subtle);
+}
+
+.q-progress span.is-done {
+  background: var(--ds-color-accent);
+}
+
+.q-progress span.is-current {
+  background: color-mix(in srgb, var(--ds-color-accent) 45%, transparent);
+}
+
+/* Answers already given. Tapping one goes back to that step. */
+.q-prev {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.q-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 2px 10px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-surface1);
+  border: 0.5px solid var(--ds-color-border-subtle);
+  min-width: 0;
+}
+
+.q-chip-label {
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.q-chip-value {
+  font: var(--hud-type-meta-semibold);
+  color: var(--ds-color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* ---------- one question ---------- */
+
+.q-q {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.q-prompt-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.q-prompt {
+  font: var(--hud-type-supporting-semibold);
+  color: var(--ds-color-text-primary);
+}
+
+.q-hint {
+  font: var(--hud-type-meta);
+  color: var(--ds-color-text-tertiary);
+  white-space: nowrap;
+  margin-left: auto;
+}
+
+.q-hint.is-required {
+  color: var(--ds-color-destructive-text);
+}
+
+/* ---------- option rows ---------- */
+
+.q-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* The visible row is the tap target: 44px, no transparent overlay. */
+.q-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  text-align: left;
+  border-radius: var(--ds-radius-compact);
+  background: var(--ds-color-surface1);
+  border: 0.5px solid var(--ds-color-border-subtle);
+  color: var(--ds-color-text-primary);
+}
+
+.q-opt.is-selected {
+  background: var(--ds-color-accent-subtle);
+  border-color: color-mix(in srgb, var(--ds-color-accent) 70%, transparent);
+}
+
+.q-opt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.q-opt-label {
+  font: var(--hud-type-supporting-medium);
+}
+
+.q-opt-desc {
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+}
+
+.q-opt.is-other .q-opt-label {
+  color: var(--ds-color-text-secondary);
+}
+
+.q-opt.is-other.is-selected .q-opt-label {
+  color: var(--ds-color-text-primary);
+}
+
+/* Shape carries the rule: a circle takes one answer, a square takes any. */
+.q-ind {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border: 1.5px solid var(--ds-color-border-strong);
+  background: var(--ds-color-surface1);
+  display: grid;
+  place-items: center;
+  color: var(--ds-color-text-on-accent);
+}
+
+.q-ind.is-radio {
+  border-radius: 50%;
+}
+
+.q-ind.is-check {
+  border-radius: 5px;
+}
+
+.is-selected .q-ind {
+  border-color: var(--ds-color-accent);
+  background: var(--ds-color-accent);
+}
+
+.is-selected .q-ind.is-radio::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ds-color-text-on-accent);
+}
+
+/* "Type your own": the field opens inside the row that was picked. */
+.q-other {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ds-radius-compact);
+}
+
+.q-other.is-selected {
+  background: var(--ds-color-accent-subtle);
+  border: 0.5px solid color-mix(in srgb, var(--ds-color-accent) 70%, transparent);
+}
+
+.q-other.is-selected .q-opt {
+  background: none;
+  border-color: transparent;
+}
+
+.q-other-field {
+  margin: 0 10px 10px 38px;
+}
+
+/* ---------- text field ---------- */
+
+.q-field {
+  display: block;
+  flex: none;
+  align-self: stretch;
+  min-width: 0;
+  min-height: 44px;
+  font: var(--hud-type-body);
+  color: var(--ds-color-text-primary);
+  background: var(--ds-color-surface1);
+  border: 0.5px solid var(--ds-color-border-strong);
+  border-radius: var(--ds-radius-compact);
+  padding: 8px 10px;
+}
+
+/* ---------- inline chips (short select options) ---------- */
+
+.q-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.q-chip-btn {
+  font: var(--hud-type-supporting-semibold);
+  min-height: 40px;
+  padding: 6px 16px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-surface1);
+  border: 0.5px solid var(--ds-color-border-strong);
+  color: var(--ds-color-text-primary);
+}
+
+/* ---------- footer ---------- */
+
+.q-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.q-foot-hint {
+  flex-basis: 100%;
+  font: var(--hud-type-meta);
+  color: var(--ds-color-destructive-text);
+  min-width: 0;
+}
+
+/* Primary and secondary take the width a thumb needs; skip stays a text button. */
+.q-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--ds-radius-compact);
+  font: var(--hud-type-body-semibold);
+  color: var(--ds-color-text-primary);
+  white-space: nowrap;
+}
+
+.q-btn.is-primary {
+  background: var(--ds-color-accent);
+  color: var(--ds-color-text-on-accent);
+}
+
+.q-btn.is-primary[disabled] {
+  background: var(--ds-color-disabled-background);
+  color: var(--ds-color-disabled-text);
+}
+
+.q-btn.is-secondary {
+  background: var(--ds-color-surface1);
+  border: 0.5px solid var(--ds-color-border-strong);
+}
+
+.q-btn.is-ghost {
+  flex: 0 0 auto;
+  padding: 0 12px;
+  color: var(--ds-color-text-secondary);
+}
+
+/* ---------- answered summary ---------- */
+
+.q-answers {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+  row-gap: 3px;
+  margin: 0;
+  padding-left: 19px;
+}
+
+.q-answers dt {
+  font: var(--hud-type-meta);
+  color: var(--ds-color-text-tertiary);
+}
+
+.q-answers dd {
+  margin: 0;
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A row the daemon recorded without a label is the whole answer. */
+.q-answers dd.is-wide {
+  grid-column: 1 / -1;
+}
+
+/* Answered askUserQuestion: the form stays, locked. Same surface and spacing as
+ * the waiting form; only the border settles and the unchosen rows step back. */
+.q-bubble.is-answered {
+  border-color: var(--ds-color-border-subtle);
+}
+
+.q-bubble.is-answered .q-head-icon {
+  color: var(--ds-color-success-text);
+}
+
+.q-bubble.is-answered .q-status {
+  color: var(--ds-color-text-secondary);
+}
+
+.q-chip.is-viewing {
+  background: var(--ds-color-accent-subtle);
+  border: 1px solid color-mix(in srgb, var(--ds-color-accent) 70%, transparent);
+}
+
+.q-opt.is-locked {
+  cursor: default;
+}
+
+.q-opt.is-unchosen {
+  opacity: 0.5;
+}
+
+.q-locked-text {
+  padding: 8px 10px;
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-primary);
+  border-radius: var(--ds-radius-compact);
+  background: var(--ds-color-surface1);
+  border: 0.5px solid var(--ds-color-border-subtle);
+  overflow-wrap: anywhere;
+}
+
+.q-closed-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: 19px;
+}
+
+.q-closed-title {
+  font: var(--hud-type-supporting-medium);
+  color: var(--ds-color-text-primary);
+}
+
+.q-closed-text {
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-secondary);
+}
+
+/* ---------- sending and failure ---------- */
+
+.q-bubble.is-sending .q-title,
+.q-bubble.is-sending .q-body,
+.q-bubble.is-sending .q-description,
+.q-bubble.is-sending .q-progress,
+.q-bubble.is-sending .q-prev,
+.q-bubble.is-sending .q-q,
+.q-bubble.is-sending .q-opts,
+.q-bubble.is-sending .q-chips,
+.q-bubble.is-sending .q-field {
+  opacity: 0.55;
+}
+
+.q-spinner {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--ds-color-text-on-accent) 40%, transparent);
+  border-top-color: var(--ds-color-text-on-accent);
+  animation: q-spin 0.8s linear infinite;
+}
+
+@keyframes q-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-spinner {
+    animation: none;
+  }
+}
+
+.q-failed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: var(--hud-type-supporting-medium);
+}
+
+.q-failed-text {
+  color: var(--ds-color-destructive-text);
+}
+
+.q-link {
+  font: var(--hud-type-supporting-semibold);
+  color: var(--ds-color-accent-text);
+  position: relative;
+  min-height: 30px;
+}
+
+/* ---------- pinned bar: the waiting question scrolled out of view ---------- */
+
+.q-pin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 var(--ds-space-3) var(--ds-space-2);
+  padding: 8px 8px 8px 12px;
+  min-height: 48px;
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-color-surface2);
+  border: 1px solid color-mix(in srgb, var(--ds-color-accent) 45%, transparent);
+}
+
+.q-pin-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.q-pin-status {
+  font: var(--hud-type-meta-semibold);
+  color: var(--ds-color-accent-text);
+}
+
+.q-pin-title {
+  font: var(--hud-type-supporting-medium);
+  color: var(--ds-color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-pin .q-btn {
+  flex: 0 0 auto;
+  min-height: 40px;
+  font: var(--hud-type-supporting-semibold);
+}
+
+/* The error bubble's chip keeps the HUD's 22pt look, so its hit area grows
+ * to the 44px phone minimum. */
+.q-link::after,
+.e-chip::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px) 0 auto 0;
+  height: 44px;
+}
+
+/* Error bubble: fill destructiveText @ 0.07, stroke @ 0.58
+ * (PickyErrorBubbleView.swift:70-78). */
+.e-bubble {
+  background: color-mix(in srgb, var(--ds-color-destructive-text) 7%, transparent);
+  border-color: color-mix(in srgb, var(--ds-color-destructive-text) 58%, transparent);
+}
+
+.e-header {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  font: var(--hud-type-meta-bold);
+  color: var(--ds-color-destructive-text);
+  white-space: nowrap;
+}
+
+.e-title {
+  font: var(--hud-type-body-compact-medium);
+  color: var(--ds-color-text-primary);
+}
+
+/* Quoted runtime text keeps its own wording and a monospaced box
+ * (.padding(7), surface2 @ 0.86, DS.CornerRadius.medium). */
+.e-message {
+  width: 100%;
+  font: var(--hud-type-label-monospaced-medium);
+  color: var(--ds-color-text-primary);
+  background: color-mix(in srgb, var(--ds-color-surface2) 86%, transparent);
+  border-radius: var(--ds-radius-control);
+  padding: 7px;
+  overflow-wrap: anywhere;
+}
+
+.e-context {
+  font: var(--hud-type-label-medium);
+  color: var(--ds-color-text-tertiary);
+}
+
+/* recoveryChip: capsule, color @ 0.10 fill and @ 0.32 stroke, padding 7/4. */
+.e-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  font: var(--hud-type-status-semibold);
+  color: var(--ds-color-accent-text);
+  padding: 4px 7px;
+  border-radius: var(--ds-radius-pill);
+  background: color-mix(in srgb, var(--ds-color-accent-text) 10%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--ds-color-accent-text) 32%, transparent);
+  position: relative;
+  white-space: nowrap;
+}
+
+.e-chip::after {
+  border-radius: var(--ds-radius-pill);
+}
+
+/* ====================================================================
+ * Composer
+ * Source prototype: docs/prototypes/picky-remote-pwa/composer.css
+ * ==================================================================== */
+:root {
+  /* missing DS token: PickyComposerToolbarMetrics.controlSize = DS.Spacing.space6 + space1
+   * (PickyConversationRuntimeControlsView.swift:908) */
+  --composer-control-size: 28px;
+  /* missing DS token: settingsChipModelMaximumWidth / settingsChipModelMinimumWidth
+   * (PickyConversationRuntimeControlsView.swift:909-910) */
+  --composer-chip-model-max: 104px;
+  --composer-chip-model-min: 36px;
+  /* missing DS token: phone-only switch size. The HUD uses a mini NSSwitch
+   * (.controlSize(.mini)); a phone needs a larger thumb target. */
+  --composer-switch-width: 38px;
+  --composer-switch-height: 22px;
+}
+
+/* The composer sits at the bottom of the room, above the home indicator. The
+ * card inset is PickyHUDLayoutPolicy.detailHorizontalPadding = 12. */
+.room-composer {
+  position: relative;
+  padding: var(--ds-space-3) var(--ds-space-3)
+    calc(var(--ds-space-3) + env(safe-area-inset-bottom));
+}
+
+/* Slash autocomplete (PickyComposerAutocompletePanelView.swift): accent mono
+ * name, source capsule, one-line description, four rows before it scrolls.
+ * Rows are 40px instead of the HUD's 24pt so a thumb can hit them. */
+.slash-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: calc(4 * 40px + 3px + 2 * var(--ds-space-1));
+  margin-bottom: var(--ds-space-2);
+  padding: var(--ds-space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--ds-radius-extra-large);
+  background: var(--ds-color-surface1);
+  box-shadow: inset 0 0 0 0.8px color-mix(in srgb, var(--ds-color-border-subtle) 70%, transparent),
+    0 8px 12px rgba(0, 0, 0, 0.18);
+}
+
+.slash-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 6px;
+  border-radius: var(--ds-radius-compact);
+  text-align: left;
+}
+
+.slash-row:active,
+.slash-row.is-selected {
+  background: color-mix(in srgb, var(--ds-color-accent-subtle) 55%, transparent);
+}
+
+.slash-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  color: var(--ds-color-accent-text);
+  font: var(--hud-type-label-monospaced-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slash-source {
+  flex: none;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ds-color-surface2) 75%, transparent);
+  color: var(--ds-color-text-tertiary);
+  font: 600 var(--hud-size-minimum-text) var(--hud-font-family);
+}
+
+.slash-description {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ds-color-text-secondary);
+  font: var(--hud-type-status);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* composerSurface (PickyConversationComposerView.swift:403-416):
+ * VStack(spacing: space1), padding leading 12 / trailing 8 / top 12 / bottom 8,
+ * surface2 @ 0.55 fill on DS.CornerRadius.medium. */
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-3) var(--ds-space-2) var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius-control);
+  background: color-mix(in srgb, var(--ds-color-surface2) 55%, transparent);
+  /* composerBorderState .rest: borderSubtle, lineWidth 0.5 */
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle);
+}
+
+/* Border priority (PickyConversationComposerView+Policy.swift:14-25):
+ * file drop > bash > running > focused > rest. */
+.composer.is-focused {
+  box-shadow: inset 0 0 0 1px var(--ds-color-border-strong);
+}
+
+/* PickyRunningComposerBorder: info @ 0.7, lineWidth 1 */
+.composer.is-running {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-info) 70%, transparent);
+}
+
+/* .bash: bash accent (successText for "!", warningText for "!!") @ 0.9 */
+.composer.is-bash {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-success-text) 90%, transparent);
+}
+
+/* PickyComposerEditorHeightPolicy: two-line canvas (space6 * 2 = 48), grows by
+ * an 18pt line to a 78pt maximum; text inset height 2. */
+.composer-editor {
+  min-height: 48px;
+  padding-top: 2px;
+  font: var(--hud-type-body-compact);
+  line-height: 18px;
+  color: var(--ds-color-text-primary);
+}
+
+/* actionBar (PickyConversationComposerView.swift:418-425): HStack(spacing: xs),
+ * Spacer(minLength: sm), controlSize tall. */
+.composer-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  height: var(--composer-control-size);
+}
+
+/* leadingActions: HStack(spacing: space1) [attach][work panel][mic][BASH], fixed
+ * size. The phone has no work panel, so it shows [attach][mic][BASH]. */
+.actions-leading {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  flex: none;
+}
+
+/* trailingActions: HStack(space1) { settings chip .padding(.trailing, space1)
+ * .layoutPriority(-1); HStack(space2) { send, stop } fixed size }. The chip's
+ * model name yields width first so send/stop are never clipped. */
+.actions-trailing {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ds-space-1);
+  margin-left: auto;
+  padding-left: var(--ds-space-2);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.actions-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  padding-right: var(--ds-space-1);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.actions-primary {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex: none;
+}
+
+/* PickyComposerToolbarIcon: 10.5pt semibold glyph in a controlSize square, inside
+ * PickyComposerToolbarGhostButtonStyle (DS.CornerRadius.control). The square is
+ * 28pt, below the 44pt phone minimum, so the hit area grows without changing it. */
+.toolbar-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--composer-control-size);
+  height: var(--composer-control-size);
+  border-radius: var(--ds-radius-control);
+  color: var(--ds-color-text-secondary);
+  position: relative;
+  flex: none;
+}
+
+.toolbar-icon::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px) calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+}
+
+/* GhostButtonStyle(isActive: true): accentSubtle. The mic while listening uses it. */
+.toolbar-icon.is-active {
+  color: var(--ds-color-accent-text);
+  background: var(--ds-color-accent-subtle);
+}
+
+/* The transcribing mic is disabled; its glyph keeps textSecondary
+ * (PickyComposerVoiceInputViews.swift, PickyComposerMicButton). */
+.toolbar-icon:disabled {
+  cursor: default;
+}
+
+/* stopButton: stop.fill in destructiveText. */
+.toolbar-icon.is-stop {
+  color: var(--ds-color-destructive-text);
+}
+
+/* settingsChip (PickyConversationRuntimeControlsView.swift:165-206): status font,
+ * textSecondary, HStack(spacing: space1), padding horizontal space2, controlSize
+ * tall, "·" separators and a 7.5pt bold chevron in textTertiary. */
+.settings-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  height: var(--composer-control-size);
+  padding: 0 var(--ds-space-2);
+  border-radius: var(--ds-radius-control);
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+  min-width: 0;
+  position: relative;
+  white-space: nowrap;
+}
+
+.settings-chip.is-active {
+  background: var(--ds-color-accent-subtle);
+}
+
+.settings-chip::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px) 0 auto 0;
+  height: 44px;
+}
+
+/* PickyComposerCappedWidthLayout: the model name hugs its text, caps at 104pt and
+ * gives way down to 36pt first. SwiftUI truncates in the middle; CSS only has an
+ * end ellipsis, so the fixtures carry the middle-truncated text the HUD shows and
+ * the implementation needs a measured middle truncation. */
+.chip-model {
+  display: inline-block;
+  max-width: var(--composer-chip-model-max);
+  min-width: var(--composer-chip-model-min);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+}
+
+.chip-text {
+  flex: none;
+}
+
+.chip-sep,
+.chip-chevron {
+  color: var(--ds-color-text-tertiary);
+  flex: none;
+}
+
+.chip-chevron {
+  display: inline-flex;
+}
+
+/* PickyComposerBashModeBadge (PickyComposerToolbarItems.swift:31-58): terminal.fill
+ * 11pt bold + "BASH" badge monospaced bold, bash accent, surface2 fill with a 0.5
+ * borderSubtle stroke, controlSize tall. "BASH" is verbatim in the HUD too. */
+.bash-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  height: var(--composer-control-size);
+  padding: 0 var(--ds-space-2);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface2);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle);
+  color: var(--ds-color-success-text);
+  flex: none;
+}
+
+.bash-badge-text {
+  font: var(--hud-type-badge-monospaced-bold);
+}
+
+/* PickyComposerSplitSendButton: send 28 + divider 1 + chevron 20, controlSize
+ * tall, DS.CornerRadius.small, filled with the send tint (accentText, or the bash
+ * accent while the draft is a command). */
+.send {
+  display: inline-flex;
+  align-items: center;
+  height: var(--composer-control-size);
+  border-radius: var(--ds-radius-compact);
+  background: var(--ds-color-accent-text);
+  color: var(--ds-color-text-on-accent);
+  flex: none;
+  position: relative;
+}
+
+.send.is-bash {
+  background: var(--ds-color-success-text);
+}
+
+/* isEnabled == false: surface3 fill at 0.6 opacity. */
+.send.is-disabled {
+  background: var(--ds-color-surface3);
+  opacity: 0.6;
+}
+
+/* The halves carry the rounded corners themselves: clipping the control would
+ * also clip the extended tap area below. */
+.send-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 100%;
+  border-radius: var(--ds-radius-compact) 0 0 var(--ds-radius-compact);
+}
+
+.send-divider {
+  width: 1px;
+  height: 14px;
+  background: color-mix(in srgb, var(--ds-color-text-on-accent) 35%, transparent);
+}
+
+.send-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 100%;
+  border-radius: 0 var(--ds-radius-compact) var(--ds-radius-compact) 0;
+}
+
+/* .background(Color.black.opacity(0.18)) while the menu is open. */
+.send.is-menu-open .send-chevron {
+  background: rgb(0 0 0 / 0.18);
+}
+
+/* The 28 + 20 split control is shorter than 44pt; both halves keep their visual
+ * width and grow their hit area vertically. Each button carries its own ::after:
+ * one drawn by the .send container sat above both buttons and swallowed every
+ * tap (caught by web/phone/tools/hit-test.mjs). */
+.send-main,
+.send-chevron {
+  position: relative;
+}
+
+.send-main::after,
+.send-chevron::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px) 0 auto 0;
+  height: 44px;
+}
+
+/* PickyComposerVoiceStatusRow: one line above the composer. HStack(spacing:
+ * space1), status font, 10pt semibold glyph, padding horizontal space3 and bottom
+ * xs. Tints: listening accentText, transcribing textSecondary, failure warningText.
+ * Phone only: Esc does not exist, so the listening row ends with a cancel button
+ * instead of the "· esc 취소" hint. */
+.voice-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-height: 22px;
+  padding: 0 var(--ds-space-3) var(--ds-space-1);
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+}
+
+.voice-row.is-listening {
+  color: var(--ds-color-accent-text);
+}
+
+.voice-row.is-failed {
+  color: var(--ds-color-warning-text);
+}
+
+.voice-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.voice-primary {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ds-color-text-tertiary);
+}
+
+/* Phone only: failure and permission hints carry the recovery step, so they wrap
+ * under the primary text instead of truncating. The HUD keeps one line and
+ * truncates the hint (PickyComposerVoiceInputViews.swift, lineLimit(1)). */
+.voice-row.is-failed {
+  align-items: flex-start;
+}
+
+.voice-row.is-failed .voice-icon {
+  height: 1lh;
+  align-items: center;
+}
+
+.voice-text {
+  min-width: 0;
+}
+
+.voice-text .voice-hint {
+  margin-left: var(--ds-space-1);
+  white-space: normal;
+}
+
+.voice-cancel {
+  margin-left: auto;
+  padding: 0 var(--ds-space-1);
+  font: var(--hud-type-status-semibold);
+  color: var(--ds-color-accent-text);
+  position: relative;
+  flex: none;
+}
+
+.voice-cancel::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px) -8px auto -8px;
+  height: 44px;
+}
+
+/* settingsMenu (PickyConversationRuntimeControlsView.swift:247-307), opened from the
+ * chip. On the phone it sits above the composer like the send-timing menu. The
+ * keyboard shortcut hints (⌃P, ⌘N) are left out. */
+
+.settings-menu {
+  /* PickyComposerToolbarMetrics.settingsMenuWidth = space8 * 8 + space2 */
+  width: 264px;
+  padding: var(--ds-space-3) 0 var(--ds-space-1);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-color-surface2);
+  border: 0.5px solid var(--ds-color-border-subtle);
+  box-shadow: 0 var(--ds-elevation-floating-panel-shadow-yoffset)
+    var(--ds-elevation-floating-panel-shadow-radius)
+    rgb(0 0 0 / var(--ds-elevation-floating-panel-shadow-opacity));
+}
+
+/* settingsSectionLabel: status, textTertiary, padding horizontal space3, bottom space1. */
+.settings-section {
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+  padding: 0 var(--ds-space-3) var(--ds-space-1);
+}
+
+/* settingsValueRow / settingsToggleRow: HStack(spacing: space2), padding horizontal
+ * space3 and vertical space2. Phone: rows grow to the 44pt minimum tap height. */
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  text-align: left;
+}
+
+.settings-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px; /* design-token-exception in Swift: title/detail optical gap (:383) */
+  margin-right: auto;
+  min-width: 0;
+}
+
+.settings-row-title {
+  font: var(--hud-type-body-compact);
+  color: var(--ds-color-text-primary);
+  flex: none;
+}
+
+.settings-row:not(.is-toggle) .settings-row-title {
+  margin-right: auto;
+}
+
+.settings-row-detail {
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+}
+
+.settings-row-value {
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-row-chevron {
+  display: inline-flex;
+  color: var(--ds-color-text-tertiary);
+  flex: none;
+}
+
+/* Divider().padding(.horizontal, space3).padding(.vertical, space2) */
+.settings-divider {
+  height: 1px;
+  margin: var(--ds-space-2) var(--ds-space-3);
+  background: var(--ds-color-border-subtle);
+}
+
+/* Phone switch standing in for the HUD's mini NSSwitch: accent when on. */
+.switch {
+  position: relative;
+  display: inline-block;
+  width: var(--composer-switch-width);
+  height: var(--composer-switch-height);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-surface4);
+  flex: none;
+}
+
+.switch.is-on {
+  background: var(--ds-color-accent);
+}
+
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(var(--composer-switch-height) - 4px);
+  height: calc(var(--composer-switch-height) - 4px);
+  border-radius: var(--ds-radius-circle);
+  background: var(--ds-color-text-on-accent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+
+.switch.is-on .switch-knob {
+  left: calc(var(--composer-switch-width) - var(--composer-switch-height) + 2px);
+}
+
+/* PickySendTimingMenuView, presented from the chevron. On the phone it sits
+ * above the composer (the HUD popover opens with arrowEdge .top). */
+
+.send-timing-menu {
+  width: 250px; /* PickySendTimingMenuView.width */
+  padding-bottom: var(--ds-space-2);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-color-surface2);
+  border: 0.5px solid var(--ds-color-border-subtle);
+  box-shadow: 0 var(--ds-elevation-floating-panel-shadow-yoffset)
+    var(--ds-elevation-floating-panel-shadow-radius)
+    rgb(0 0 0 / var(--ds-elevation-floating-panel-shadow-opacity));
+}
+
+.send-timing-title {
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+  padding: var(--ds-space-2) var(--ds-space-3) var(--ds-space-1);
+}
+
+/* row(): padding horizontal space2 / vertical 5, inside a space1 outer inset.
+ * Phone: the 23pt HUD row grows to the 44pt minimum tap height. */
+.send-timing-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  width: calc(100% - var(--ds-space-2));
+  min-height: 44px;
+  margin: 0 var(--ds-space-1);
+  padding: 5px var(--ds-space-2);
+  border-radius: var(--ds-radius-compact);
+  text-align: left;
+}
+
+.send-timing-row-title {
+  font: var(--hud-type-body-compact);
+  color: var(--ds-color-text-primary);
+}
+
+/* A disabled option reads as unavailable, like the HUD menu row:
+ * opacity 0.55 and tertiary text (PickyComposerSplitSendButton.swift:135,161). */
+.send-timing-row:disabled {
+  opacity: 0.55;
+}
+
+.send-timing-row:disabled .send-timing-row-title {
+  color: var(--ds-color-text-tertiary);
+}
+
+/* Why some options are off, written out because the phone has no hover help. */
+.send-timing-note {
+  margin: 0 var(--ds-space-3) var(--ds-space-1);
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+}
+
+.send-timing-row-detail {
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+  margin-left: auto;
+}
+
+.send-timing-row-chevron {
+  display: inline-flex;
+  color: var(--ds-color-text-tertiary);
+  margin-left: auto;
+  flex: none;
+}
+
+/* Divider().padding(.vertical, space1) after the first row and before 사용자 지정. */
+.send-timing-divider {
+  height: 1px;
+  margin: var(--ds-space-1) 0;
+  background: var(--ds-color-border-subtle);
+}
+
+/* PickyComposerAttachmentsRow: space6 tall, 2pt content inset. */
+.composer-attachments {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  /* The HUD row is DS.Spacing.space6 (24) tall; on the phone it grows to 44pt
+   * so the chip's remove button reaches the minimum tap height. */
+  height: 44px;
+  padding: 0 2px;
+}
+
+/* PickyComposerAttachmentChipView: HStack(spacing: 5), padding leading 4 /
+ * trailing 2 / vertical 3, surface2 @ 0.75 capsule with a 0.5 subtle stroke. */
+.attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 2px 3px 4px;
+  border-radius: var(--ds-radius-pill);
+  background: color-mix(in srgb, var(--ds-color-surface2) 75%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--ds-color-border-subtle) 55%, transparent);
+  max-width: 100%;
+}
+
+.attachment-thumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--ds-color-text-secondary);
+  flex: none;
+}
+
+.attachment-name {
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-primary);
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What the upload weighs once the phone shrank a large photo. */
+.attachment-size {
+  flex: none;
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+  white-space: nowrap;
+}
+
+/* The 14pt remove button keeps its size; the hit area grows around it. */
+.attachment-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--ds-color-text-tertiary);
+  position: relative;
+  flex: none;
+}
+
+.attachment-remove::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px) calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+}
+
+/* Stop choice (PickyStopChoiceAlert.swift). The HUD asks through a native alert
+ * when background tasks run; a web app cannot show a native alert with custom
+ * buttons, so the phone draws one. Options and copy are the HUD's. */
+
+.stop-alert {
+  /* 270pt is the iOS alert width; the HUD alert width is AppKit's. */
+  width: 270px;
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-color-surface2);
+  border: 0.5px solid var(--ds-color-border-subtle);
+  box-shadow: 0 var(--ds-elevation-floating-panel-shadow-yoffset)
+    var(--ds-elevation-floating-panel-shadow-radius)
+    rgb(0 0 0 / var(--ds-elevation-floating-panel-shadow-opacity));
+  overflow: hidden;
+  text-align: center;
+}
+
+.stop-alert-body {
+  padding: var(--ds-space-4) var(--ds-space-4) var(--ds-space-3);
+}
+
+.stop-alert-title {
+  margin: 0;
+  font: var(--hud-type-title);
+  color: var(--ds-color-text-primary);
+}
+
+.stop-alert-message {
+  margin: var(--ds-space-1) 0 0;
+  font: var(--hud-type-body-compact);
+  color: var(--ds-color-text-secondary);
+}
+
+.stop-alert-action {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border-top: 1px solid var(--ds-color-border-subtle);
+  font: var(--hud-type-body-medium);
+  color: var(--ds-color-accent-text);
+}
+
+/* role: .destructive */
+.stop-alert-action.is-destructive {
+  color: var(--ds-color-destructive-text);
+}
+
+/* role: .cancel */
+.stop-alert-action.is-cancel {
+  font: var(--hud-type-body-semibold);
+}
+
+
+/* ====================================================================
+ * Phone room shell: full-height layout, keyboard, sheets
+ * No prototype file covers these; the prototypes draw one part at a time
+ * on a 390pt page. Values follow the same tokens.
+ * ==================================================================== */
+
+/* A flex child of #app (100dvh), not position: fixed: the shell's reconnecting
+ * banner sits above it in the same column, and a fixed room covered it (seen on
+ * a real Android phone). The keyboard inset is measured against innerHeight,
+ * which is the same box either way. */
+.room-view {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* `--keyboard-inset` is set from visualViewport so the composer rides above
+   * the software keyboard; browsers that resize the viewport leave it at 0. */
+  padding-bottom: var(--keyboard-inset, 0px);
+  background: var(--ds-color-surface1);
+  color: var(--ds-color-text-body);
+  overflow: hidden;
+}
+
+.room-header {
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+  padding-top: calc(var(--ds-space-2) + env(safe-area-inset-top));
+  background: var(--ds-color-surface1);
+}
+
+.room-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.room-foot {
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+  position: relative;
+  background: var(--ds-color-surface1);
+}
+
+/* Shown while the first snapshot has not arrived, and when the room is gone. */
+.room-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-8) var(--ds-space-4);
+  font: var(--hud-type-body-compact);
+  color: var(--ds-color-text-tertiary);
+  text-align: center;
+}
+
+/* "새 메시지": the list only auto-scrolls when the user is already at the
+ * bottom, so this is how they get back down. */
+.new-messages {
+  position: absolute;
+  left: 50%;
+  top: calc(-1 * (var(--ds-space-8) + var(--ds-space-1)));
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-height: 32px;
+  padding: 0 var(--ds-space-3);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-accent-text);
+  color: var(--ds-color-text-on-accent);
+  font: var(--hud-type-status-semibold);
+  box-shadow: 0 var(--ds-elevation-floating-panel-shadow-yoffset)
+    var(--ds-elevation-floating-panel-shadow-radius)
+    rgb(0 0 0 / var(--ds-elevation-floating-panel-shadow-opacity));
+}
+
+.new-messages svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* One reason line under the composer, for example while the Mac is off. */
+/* Stands where the composer would be in an archived Pickle's room. */
+.restore-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  margin: 0 var(--ds-space-3) var(--ds-space-2);
+  padding: 8px 8px 8px 12px;
+  min-height: 48px;
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-color-surface2);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle);
+}
+
+.restore-bar-text {
+  flex: 1;
+  min-width: 0;
+  font: var(--hud-type-supporting-medium);
+  color: var(--ds-color-text-secondary);
+}
+
+.restore-bar .q-btn {
+  flex: 0 0 auto;
+  min-height: 40px;
+  font: var(--hud-type-supporting-semibold);
+}
+
+.composer-note {
+  padding: 0 var(--ds-space-3) var(--ds-space-2);
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+}
+
+.composer-note.is-error {
+  color: var(--ds-color-destructive-text);
+}
+
+/* The composer editor is a real textarea; the prototype draws its text with a
+ * span, so the box metrics are repeated here. */
+textarea.composer-editor {
+  display: block;
+  width: 100%;
+  max-height: 78px; /* PickyComposerEditorHeightPolicy.maximumHeight */
+  padding: 2px 0 0;
+  border: 0;
+  background: none;
+  font: var(--hud-type-body-compact);
+  line-height: 18px;
+  color: var(--ds-color-text-primary);
+  resize: none;
+  outline: none;
+  overflow-y: auto;
+}
+
+textarea.composer-editor::placeholder {
+  color: var(--ds-color-text-tertiary);
+}
+
+/* ---------- sheets (settings, send timing, work panel, stop choice) ------- */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: rgb(0 0 0 / 0.32);
+}
+
+.sheet-backdrop.is-centered {
+  justify-content: center;
+  align-items: center;
+  padding: var(--ds-space-6) var(--ds-space-4);
+}
+
+/* Menus keep their HUD width and sit above the composer, as the popovers do. */
+.sheet-anchor {
+  display: flex;
+  padding: 0 var(--ds-space-3) calc(var(--ds-space-2) + env(safe-area-inset-bottom));
+}
+
+.sheet-anchor.is-leading {
+  justify-content: flex-start;
+}
+
+.sheet-anchor.is-trailing {
+  justify-content: flex-end;
+}
+
+/* A full-width sheet for content that does not fit a menu, like the work panel. */
+.sheet-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 86vh;
+  border-radius: var(--ds-radius-panel) var(--ds-radius-panel) 0 0;
+  background: var(--ds-color-surface1);
+  border-top: 0.5px solid var(--ds-color-border-subtle);
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow: hidden;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-3);
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+}
+
+.sheet-title {
+  font: var(--hud-type-title);
+  color: var(--ds-color-text-primary);
+  margin-right: auto;
+}
+
+.sheet-close {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ds-radius-control);
+  color: var(--ds-color-text-secondary);
+}
+
+.sheet-close::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px) calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+}
+
+.sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ---------- conversation menu (archive, notifications) ------------------- */
+
+.room-menu {
+  width: 264px;
+  padding: var(--ds-space-1) 0;
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-color-surface2);
+  border: 0.5px solid var(--ds-color-border-subtle);
+  box-shadow: 0 var(--ds-elevation-floating-panel-shadow-yoffset)
+    var(--ds-elevation-floating-panel-shadow-radius)
+    rgb(0 0 0 / var(--ds-elevation-floating-panel-shadow-opacity));
+}
+
+.room-menu-anchor {
+  display: flex;
+  justify-content: flex-end;
+  padding: calc(var(--ds-space-2) + env(safe-area-inset-top)) var(--ds-space-3) 0;
+}
+
+.sheet-backdrop.is-top {
+  justify-content: flex-start;
+}
+
+/* ---------- work panel --------------------------------------------------- */
+
+.panel-tabs {
+  display: flex;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-2) var(--ds-space-3);
+}
+
+.panel-tab {
+  position: relative;
+  min-height: 36px;
+  padding: 0 var(--ds-space-3);
+  border-radius: var(--ds-radius-control);
+  font: var(--hud-type-body-compact-medium);
+  color: var(--ds-color-text-secondary);
+}
+
+.panel-tab.is-selected {
+  background: var(--ds-color-accent-subtle);
+  color: var(--ds-color-accent-text);
+}
+
+/* Uncommitted line counts beside the changes tab label. */
+.panel-tab-counts {
+  margin-left: 6px;
+}
+
+.panel-tab-counts .work-git-pair {
+  font: var(--hud-type-meta-monospaced-medium);
+}
+
+/* ---------- Git summary at the top of the work panel ----------
+ * The phone's copy of the HUD context line and its details popover
+ * (PickyConversationContextLineView.swift): repository · branch,
+ * push/pull counts, branch total with the uncommitted subset dimmed at 0.72
+ * (uncommittedMetricOpacity), then the working folder with a copy button.
+ * The push and pull counts are buttons (styles/work-parity.css). */
+.work-git {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px var(--ds-space-3) var(--ds-space-1);
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+}
+
+.work-git-row,
+.work-git-path {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.work-git-icon {
+  flex: none;
+  color: var(--ds-color-text-tertiary);
+}
+
+.work-git-repo {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--hud-type-body-compact-semibold);
+  color: var(--ds-color-text-primary);
+}
+
+.work-git-sep {
+  flex: none;
+  color: var(--ds-color-text-tertiary);
+}
+
+.work-git-branch {
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--hud-type-body-compact-monospaced);
+  color: var(--ds-color-text-body);
+}
+
+.work-git-position {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: var(--ds-radius-pill);
+  font: var(--hud-type-status-monospaced-medium);
+}
+
+.work-git-position.is-ahead {
+  color: var(--ds-color-accent-text);
+  background: var(--ds-color-accent-subtle);
+}
+
+.work-git-position.is-behind {
+  color: var(--ds-color-warning-text);
+  background: color-mix(in srgb, var(--ds-color-warning) 14%, transparent);
+}
+
+.work-git-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  padding-left: 20px;
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+}
+
+.work-git-pair {
+  display: inline-flex;
+  gap: 4px;
+  font: var(--hud-type-status-monospaced-medium);
+}
+
+.work-git-pair.is-dim {
+  opacity: 0.72;
+}
+
+.work-git-add {
+  color: var(--ds-color-success-text);
+}
+
+.work-git-del {
+  color: var(--ds-color-destructive-text);
+}
+
+.work-git-path {
+  min-height: 36px;
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+}
+
+.work-git-path-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 44pt tap target without growing the row: the hit area overhangs it. */
+.work-git-copy {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 32px;
+  margin-left: auto;
+  color: var(--ds-color-accent-text);
+}
+
+.work-git-copy::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
+}
+
+.work-git-copy.is-copied {
+  color: var(--ds-color-success-text);
+}
+
+.panel-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  text-align: left;
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+}
+
+.panel-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.panel-row-title {
+  font: var(--hud-type-body-compact);
+  color: var(--ds-color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-row-detail {
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-badge {
+  flex: none;
+  padding: 2px var(--ds-space-2);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-surface2);
+  font: var(--hud-type-meta-medium);
+  color: var(--ds-color-text-secondary);
+}
+
+.panel-empty {
+  padding: var(--ds-space-6) var(--ds-space-4);
+  font: var(--hud-type-body-compact);
+  color: var(--ds-color-text-tertiary);
+  text-align: center;
+}
+
+/* ---------- the Changes tab's diff (DiffFiles.tsx) ----------
+ * As the Mac's review window draws it (PickyReviewTableKit, PickyReviewDiffTable): code in the body color on the
+ * diff tokens' tinted rows, old and new line numbers in tertiary meta, and the +/− marker in the success or
+ * destructive color. Numbers and markers are CSS content, so copied lines carry only code. */
+.diff-tools {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--ds-space-1) var(--ds-space-3) 0;
+}
+
+.diff-index {
+  margin: 0;
+  padding: var(--ds-space-1) 0;
+  list-style: none;
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+}
+
+.diff-index-row,
+.diff-file-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  width: 100%;
+  min-height: 36px;
+  padding: var(--ds-space-1) var(--ds-space-3);
+  text-align: left;
+}
+
+.diff-index-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--hud-type-supporting-monospaced);
+  color: var(--ds-color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+}
+
+.diff-counts {
+  display: flex;
+  flex: none;
+  gap: var(--ds-space-1);
+  font: var(--hud-type-meta-monospaced-medium);
+}
+
+.diff-status {
+  flex: none;
+  width: 2ch;
+  font: var(--hud-type-meta-monospaced-medium);
+  text-align: center;
+  color: var(--ds-color-warning-text);
+}
+
+.diff-status.is-added {
+  color: var(--ds-color-success-text);
+}
+
+.diff-status.is-deleted {
+  color: var(--ds-color-destructive-text);
+}
+
+.diff-status.is-renamed {
+  color: var(--ds-color-info);
+}
+
+/* A file's header stays at the top while its lines scroll under it: at the panel body's edge, above its top padding
+ * (base.css), so no line shows over the header. */
+.diff-file-toggle {
+  position: sticky;
+  top: calc(-1 * var(--ds-space-2));
+  z-index: 1;
+  min-height: 44px;
+  background: var(--ds-color-surface1);
+  border-bottom: 1px solid var(--ds-color-border-subtle);
+}
+
+.diff-file-toggle > svg {
+  flex: none;
+  color: var(--ds-color-text-tertiary);
+  transform: rotate(-90deg);
+}
+
+.diff-file-toggle.is-open > svg {
+  transform: none;
+}
+
+.diff {
+  overflow-x: auto;
+  padding-bottom: var(--ds-space-2);
+  font: var(--hud-type-supporting-monospaced);
+  line-height: 1.45;
+}
+
+.diff-line {
+  --row-tint: transparent;
+  display: flex;
+  min-width: max-content;
+  background: var(--row-tint);
+  color: var(--ds-color-text-body);
+}
+
+.diff-line.is-add {
+  --row-tint: var(--ds-color-diff-addition-background);
+}
+
+.diff-line.is-remove {
+  --row-tint: var(--ds-color-diff-deletion-background);
+}
+
+.diff-line.is-meta {
+  padding: var(--ds-space-1) var(--ds-space-3);
+  background: var(--ds-color-surface2);
+  color: var(--ds-color-text-tertiary);
+}
+
+/* Old number, new number, marker. Sticky, so the numbers stay while a long line scrolls sideways. */
+.diff-gutter {
+  position: sticky;
+  left: 0;
+  display: flex;
+  flex: none;
+  background: linear-gradient(var(--row-tint), var(--row-tint)), var(--ds-color-surface1);
+  font-family: var(--hud-font-family-mono);
+  font-size: var(--hud-size-meta);
+  /* The code's line box, so the numbers sit on a wrapped line's first row. */
+  line-height: calc(var(--hud-size-supporting) * 1.45);
+  color: var(--ds-color-text-tertiary);
+  user-select: none;
+}
+
+.diff-gutter::before,
+.diff-gutter::after {
+  width: 4.5ch;
+  padding-right: var(--ds-space-1);
+  text-align: right;
+}
+
+.diff-gutter::before {
+  content: attr(data-old);
+}
+
+.diff-gutter::after {
+  content: attr(data-new);
+  order: 1;
+}
+
+.diff-mark {
+  order: 2;
+  width: 2.5ch;
+  text-align: center;
+}
+
+.diff-mark::before {
+  content: attr(data-mark);
+}
+
+.is-add > .diff-gutter .diff-mark {
+  color: var(--ds-color-success-text);
+}
+
+.is-remove > .diff-gutter .diff-mark {
+  color: var(--ds-color-destructive-text);
+}
+
+.diff-text {
+  padding-right: var(--ds-space-3);
+  white-space: pre;
+}
+
+.diff.is-wrapped .diff-line {
+  min-width: 0;
+}
+
+.diff.is-wrapped .diff-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- queued and scheduled rows ------------------------------------ */
+
+.queue-row-links {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  padding-right: var(--ds-space-1);
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+}
+
+.queue-row-links button {
+  position: relative;
+  color: inherit;
+}
+
+.queue-row-links button::after {
+  content: "";
+  position: absolute;
+  inset: -16px -8px;
+}
+
+/* PickyScheduledMessageRow: a timed message waiting in the extension's store. */
+.scheduled-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.scheduled-row .row {
+  width: 100%;
+  opacity: 0.6;
+}
+
+.scheduled-when {
+  font: var(--hud-type-status-medium);
+  color: var(--ds-color-text-tertiary);
+}
+
+/* A Cron run is not text the user wrote: the job name in the secondary tone. */
+.cron-run-bubble p {
+  color: var(--ds-color-text-secondary);
+}
+
+/* ---------- main room ---------------------------------------------------- */
+
+/* The main agent reports one activity line instead of tool history. */
+.main-activity {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-2) 0;
+  min-height: 28px;
+}
+
+.main-activity-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--hud-type-label-medium);
+  color: var(--ds-color-text-secondary);
+}
+
+/* The app, service, or step the line names (MainActivityMark.tsx). The slot keeps its size before the SVG arrives. */
+.main-activity-mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* Step symbols and one-color brand marks take the text color; color marks keep their own. */
+.main-activity-mark--template {
+  color: var(--ds-color-text-secondary);
+}
+
+.main-activity-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--hud-type-label-medium);
+  color: var(--ds-color-text-tertiary);
+}
+
+.main-activity-elapsed {
+  flex: none;
+  font: var(--hud-type-meta-monospaced-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-color-text-tertiary);
+}
+
+/* ---------- markdown blocks the prototypes did not draw ------------------ */
+
+.md ol {
+  margin: 7px 0 0;
+  padding-left: 18px;
+}
+
+.md ol li {
+  padding-left: 0;
+}
+
+.md ol li::before {
+  content: none;
+}
+
+.md li.md-task {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ds-space-1);
+  padding-left: 0;
+}
+
+.md li.md-task::before {
+  content: none;
+}
+
+.md-checkbox {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1px solid var(--ds-color-border-strong);
+}
+
+.md-checkbox.is-checked {
+  border-color: var(--ds-color-accent-text);
+  background: var(--ds-color-accent-text);
+}
+
+.md blockquote {
+  margin: 8px 0 0;
+  padding-left: var(--ds-space-2);
+  border-left: 2px solid var(--ds-color-border-strong);
+  color: var(--ds-color-text-secondary);
+}
+
+.md hr {
+  margin: 10px 0 0;
+  border: 0;
+  border-top: 1px solid var(--ds-color-border-subtle);
+}
+
+.md-table-scroll {
+  margin-top: 8px;
+  overflow-x: auto;
+}
+
+.md table {
+  border-collapse: collapse;
+  min-width: max-content;
+  font: var(--hud-type-supporting);
+}
+
+.md th,
+.md td {
+  padding: 4px 8px;
+  border: 1px solid var(--ds-color-border-subtle);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.md th {
+  font: var(--hud-type-supporting-semibold);
+  color: var(--ds-color-text-primary);
+}
+
+/* A path in the text opens the read-only preview; it reads like a link. */
+.md-file-link {
+  font: inherit;
+  color: var(--ds-color-accent-text);
+  text-align: left;
+  padding: 0;
+}
+
+/* Raw HTML the model wrote is shown as the text it is. */
+.md-raw {
+  font: var(--hud-type-body-compact-monospaced);
+  color: var(--ds-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.md-image {
+  color: var(--ds-color-text-tertiary);
+}
+
+/* ---------- attachments in flight ---------------------------------------- */
+
+.attachment-chip.is-failed {
+  border-color: color-mix(in srgb, var(--ds-color-destructive-text) 55%, transparent);
+  color: var(--ds-color-destructive-text);
+}
+
+.attachment-thumb img {
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+/* ---------- system messages --------------------------------------------- */
+/* Sources: PickyNotifyBubbleView (PickyAgentBubbleView.swift:88),
+ * PickyExtensionCustomMessageBubbleView.swift, PickyCompactStatusViews.swift. */
+
+.notify {
+  display: flex;
+  flex-direction: column;
+  /* VStack(alignment: .leading, spacing: 7) (PickyAgentBubbleView.swift:104) */
+  gap: 7px;
+  min-width: 0;
+  /* .padding(.horizontal, 10) / .padding(.vertical, 8) (PickyAgentBubbleView.swift:136-137) */
+  padding: 8px 10px;
+  max-width: 320px;
+  border-radius: var(--ds-radius-surface) var(--ds-radius-surface) var(--ds-radius-surface) 4px;
+  /* surface3 @ 0.86 with the level tint over it (PickyAgentBubbleView.swift:144-154) */
+  background:
+    linear-gradient(0deg, color-mix(in srgb, var(--notify-tint) 5.5%, transparent), color-mix(in srgb, var(--notify-tint) 5.5%, transparent)),
+    color-mix(in srgb, var(--ds-color-surface3) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--notify-tint) 34%, transparent);
+}
+
+.notify--info {
+  --notify-tint: var(--ds-color-info);
+}
+
+.notify--warning {
+  --notify-tint: var(--ds-color-warning-text);
+}
+
+.notify--error {
+  --notify-tint: var(--ds-color-destructive-text);
+}
+
+.notify-head {
+  display: flex;
+  align-items: center;
+  /* HStack(spacing: 6) (PickyAgentBubbleView.swift:105) */
+  gap: 6px;
+  min-width: 0;
+  color: var(--notify-tint);
+}
+
+/* The glyph punched out of a filled symbol has to read on both themes. */
+.notify-head svg {
+  --notify-glyph: var(--ds-color-surface1);
+  flex: none;
+}
+
+.notify-label {
+  font: var(--hud-type-minimum-semibold);
+  color: var(--ds-color-text-secondary);
+  white-space: nowrap;
+}
+
+.notify-level {
+  font: var(--hud-type-minimum-semibold);
+  color: var(--notify-tint);
+  padding: 0 5px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--notify-tint) 12%, transparent);
+  box-shadow: inset 0 0 0 0.6px color-mix(in srgb, var(--notify-tint) 28%, transparent);
+}
+
+.notify-body {
+  min-width: 0;
+  color: var(--ds-color-text-body);
+}
+
+.notify-expand,
+.xmsg-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-width: 0;
+  position: relative;
+  text-align: left;
+}
+
+.notify-expand {
+  font: var(--hud-type-status-semibold);
+  color: var(--ds-color-text-secondary);
+}
+
+/* Both disclosures are short text, so the row itself is below the 44pt
+ * minimum; the tap area is grown without moving anything. */
+.notify-expand::after,
+.xmsg-head::after,
+.compact-done-head::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px) -10px auto -10px;
+  height: 44px;
+}
+
+.xmsg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  min-width: 0;
+  padding: var(--ds-space-2) 10px;
+  max-width: 320px;
+  border-radius: var(--ds-radius-surface) var(--ds-radius-surface) var(--ds-radius-surface) 4px;
+  background: color-mix(in srgb, var(--ds-color-surface3) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ds-color-border-subtle) 60%, transparent);
+}
+
+.xmsg-head {
+  color: var(--ds-color-text-tertiary);
+}
+
+.xmsg-head svg {
+  flex: none;
+}
+
+.xmsg-type {
+  font: var(--hud-type-meta-monospaced-medium);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xmsg-more {
+  font: var(--hud-type-meta-medium);
+  white-space: nowrap;
+}
+
+/* Pi prints these payloads as fixed-width text. Long tool output has no
+ * spaces to break on, so wrapping is forced rather than scrolled sideways. */
+.xmsg-body {
+  margin: 0;
+  font: var(--hud-type-status-monospaced-medium);
+  color: var(--ds-color-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.compact-done {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-1) 0;
+  min-width: 0;
+  color: var(--ds-color-text-tertiary);
+}
+
+.compact-done-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-width: 0;
+  position: relative;
+  color: inherit;
+  text-align: left;
+}
+
+.compact-done-head svg {
+  flex: none;
+}
+
+.compact-done-title {
+  font: var(--hud-type-status-semibold);
+  white-space: nowrap;
+}
+
+.compact-done-tokens {
+  font: var(--hud-type-status-monospaced-medium);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-done-chevron {
+  display: flex;
+  margin-left: auto;
+}
+
+.compact-done-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+  /* .padding(.leading, DS.Spacing.space4) (PickyCompactStatusViews.swift:103) */
+  padding-left: var(--ds-space-4);
+  min-width: 0;
+}
+
+.compact-done-detail p {
+  margin: 0;
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* .lineLimit(6) on the kept summary (PickyCompactStatusViews.swift:95) */
+.compact-done-summary {
+  color: var(--ds-color-text-tertiary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  overflow: hidden;
+}
+
+.compact-failed {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 10px;
+  max-width: 320px;
+  border-radius: var(--ds-radius-surface) var(--ds-radius-surface) var(--ds-radius-surface) 4px;
+  background: color-mix(in srgb, var(--ds-color-destructive-text) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ds-color-destructive-text) 38%, transparent);
+}
+
+.compact-failed-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 999px;
+  color: var(--ds-color-destructive-text);
+  box-shadow: inset 0 0 0 0.8px color-mix(in srgb, var(--ds-color-destructive-text) 42%, transparent);
+}
+
+.compact-failed-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.compact-failed-title {
+  font: var(--hud-type-label-semibold);
+  color: var(--ds-color-destructive-text);
+}
+
+.compact-failed-detail {
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+/* ---- background work ----------------------------------------------------
+ * PickyRunningTaskFooterView.swift: a 28pt summary row (state symbol, title,
+ * "· status", chevron) that expands into 28pt task rows. The phone keeps the
+ * layout and raises rows to 36px for touch. */
+.bg-work {
+  margin: var(--ds-space-2) var(--ds-space-3) 0;
+  font: var(--hud-type-label-semibold);
+  color: var(--ds-color-text-secondary);
+}
+
+.bg-work-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--ds-space-2);
+  border-radius: var(--ds-radius-compact);
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+.bg-work-bar:active {
+  background: var(--ds-color-surface3, var(--ds-color-surface2));
+}
+
+.bg-work-title {
+  flex: none;
+}
+
+.bg-work-status {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bg-work-chevron {
+  display: flex;
+  flex: none;
+  color: var(--ds-color-text-tertiary);
+}
+
+.bg-work-list {
+  max-height: 180px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bg-work-row,
+.bg-work-group,
+.bg-work-note {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-height: 36px;
+  padding: 0 var(--ds-space-2);
+}
+
+.bg-work-row.is-indented {
+  padding-left: var(--ds-space-6, 24px);
+}
+
+.bg-work-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ds-color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bg-work-group .bg-work-name {
+  flex: none;
+  max-width: 50%;
+}
+
+.bg-work-counts {
+  flex: 1;
+  min-width: 0;
+  color: var(--ds-color-text-secondary);
+}
+
+.bg-work-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.bg-work-time {
+  flex: none;
+  min-width: 42px;
+  color: var(--ds-color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.bg-work-glyph {
+  flex: none;
+}
+
+/* PickyBackgroundWorkState.color */
+.is-running > .bg-work-glyph,
+.bg-work-glyph.is-running,
+.bg-work-state.is-running {
+  color: var(--ds-color-info);
+}
+
+.bg-work-state.is-completed,
+.bg-work-glyph.is-completed {
+  color: var(--ds-color-success-text);
+}
+
+.bg-work-state.is-failed,
+.bg-work-glyph.is-failed,
+.bg-work-result.is-failed {
+  color: var(--ds-color-destructive-text);
+}
+
+.bg-work-state.is-interrupted,
+.bg-work-state.is-unknown,
+.bg-work-glyph.is-unknown,
+.bg-work-result.is-unknown,
+.bg-work-note.is-warning {
+  color: var(--ds-color-warning-text);
+}
+
+.bg-work-result .bg-work-name {
+  color: inherit;
+}
+
+.bg-work-note span {
+  white-space: normal;
+}
+
+/* Keyboard focus in the send-timing menu (opened with Command-Return). */
+.send-timing-row:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--ds-color-accent-subtle) 55%, transparent);
+}
+
+/* ---------- Picky room: Tasks and delegation decisions ---------- */
+
+/* ---------- Picky room: Tasks and delegation questions ----------
+ * Drawn inside the conversation where each one started (MainTaskBlocks.tsx),
+ * as wide as a bubble. Picky/Hub/Pages/PickyHubMainTaskBlocks.swift */
+.main-block {
+  box-sizing: border-box;
+  max-width: min(96%, calc(100% - 16px));
+  border: 0.5px solid var(--ds-color-border-subtle);
+  border-radius: var(--ds-radius-extra-large);
+  background: var(--ds-color-surface1);
+  color: var(--ds-color-text-secondary);
+  font: var(--hud-type-label-semibold);
+}
+
+.main-block:focus-visible {
+  outline: 2px solid var(--ds-color-accent);
+  outline-offset: 2px;
+}
+
+.main-task-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-height: 40px;
+  padding: 0 var(--ds-space-2) 0 var(--ds-space-3);
+}
+
+.main-task-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-width: 0;
+  min-height: 40px;
+  text-align: left;
+}
+
+.main-task-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ds-color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.main-task-state {
+  flex: none;
+}
+
+/* The Task's level (Fast, Balanced, Powerful): quieter than its state. */
+.main-task-tier {
+  flex: none;
+  padding: 0 6px;
+  border: 0.5px solid var(--ds-color-border-subtle);
+  border-radius: var(--ds-radius-compact);
+  color: var(--ds-color-text-tertiary);
+  font: var(--hud-type-status);
+}
+
+.main-task-chevron {
+  display: flex;
+  flex: none;
+  color: var(--ds-color-text-tertiary);
+}
+
+.main-task-state.is-running {
+  color: var(--ds-color-info);
+}
+
+.main-task-state.is-attention {
+  color: var(--ds-color-warning-text);
+}
+
+.main-task-state.is-done {
+  color: var(--ds-color-text-tertiary);
+}
+
+.main-task-action {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0.5px solid var(--ds-color-border-strong);
+  border-radius: var(--ds-radius-compact);
+  background: var(--ds-color-surface1);
+  color: var(--ds-color-text-primary);
+  font: var(--hud-type-label-semibold);
+}
+
+.main-task-action.is-primary {
+  border-color: transparent;
+  background: var(--ds-color-accent);
+  color: var(--ds-color-text-on-accent);
+}
+
+.main-task-action[disabled] {
+  background: var(--ds-color-disabled-background);
+  border-color: transparent;
+  color: var(--ds-color-disabled-text);
+}
+
+.main-task-detail {
+  padding: 0 var(--ds-space-3) var(--ds-space-2);
+  color: var(--ds-color-text-secondary);
+  font: var(--hud-type-status);
+}
+
+.main-task-line,
+.main-task-caption {
+  margin: 0 0 4px;
+}
+
+.main-task-caption {
+  color: var(--ds-color-text-tertiary);
+}
+
+/* A decision nobody answered yet blocks the work, so it reads as the next
+ * thing to do: neutral surface with an accent edge, like the question bubble. */
+.main-decision {
+  padding: var(--ds-space-3);
+}
+
+.main-decision.is-pending {
+  border-color: var(--ds-color-accent);
+}
+
+.main-decision-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ds-color-text-primary);
+}
+
+.main-decision-icon {
+  flex: none;
+  color: var(--ds-color-accent-text);
+}
+
+.main-decision-icon.is-failed {
+  color: var(--ds-color-destructive-text);
+}
+
+.main-decision-question {
+  min-width: 0;
+}
+
+.main-decision-work {
+  margin: 4px 0 0;
+  color: var(--ds-color-text-secondary);
+  font: var(--hud-type-status);
+}
+
+.main-decision-error {
+  margin: 4px 0 0;
+  color: var(--ds-color-destructive-text);
+  font: var(--hud-type-status);
+}
+
+.main-decision-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: var(--ds-space-2);
+}
+
+/* An answered question, kept as one line in the conversation. */
+.main-record {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 var(--ds-space-3);
+  color: var(--ds-color-text-secondary);
+  font: var(--hud-type-status);
+}
+
+.main-record-title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.main-record-dot {
+  flex: none;
+  color: var(--ds-color-text-tertiary);
+}
+
+.main-record-outcome {
+  flex: none;
+}
+
+.main-record-link {
+  flex: none;
+  min-height: 32px;
+  padding: 0 4px;
+  color: var(--ds-color-accent-text);
+  font: var(--hud-type-status);
+  font-weight: 600;
+}
+
+/* ---------- attach menu (touch screens) ---------------------------------- */
+/* Take a photo, pick photos or pick files: rows of the send timing menu with a leading mark. */
+.attach-menu {
+  width: 200px;
+  padding-top: var(--ds-space-1);
+}
+
+.attach-menu-icon {
+  display: inline-flex;
+  width: 18px;
+  justify-content: center;
+  color: var(--ds-color-text-secondary);
+  flex: none;
+}
+
+/* "Original" on a shrunk photo's chip (plan decision 17): a small toggle whose tap area is 44pt tall, like the remove
+ * button's. On, it reads in the accent color. */
+.attachment-original {
+  flex: none;
+  position: relative;
+  padding: 0 4px;
+  border-radius: var(--ds-radius-pill);
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+  border: 0.5px solid var(--ds-color-border-subtle);
+}
+
+.attachment-original.is-on {
+  color: var(--ds-color-accent-text);
+  border-color: var(--ds-color-accent);
+}
+
+.attachment-original::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px) -6px;
+}
+
+/* Neighbouring buttons in a chip ("Original", "Try again", remove) stand 12pt apart (the chip's 5pt gap and a 7pt
+ * margin), and each target reaches only 6pt into that gap, so two targets meet in its middle without reaching under each
+ * other. Every target stays 44pt tall; a chip with only the remove button keeps its 44pt square. */
+.attachment-chip button + button {
+  margin-left: 7px;
+}
+
+.attachment-chip button + button::after {
+  left: -6px;
+  width: auto;
+}
+
+.attachment-chip button:has(+ button)::after {
+  right: -6px;
+  width: auto;
+}
+
+.attachment-note {
+  margin: 0;
+  padding: 0 2px var(--ds-space-1);
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+}

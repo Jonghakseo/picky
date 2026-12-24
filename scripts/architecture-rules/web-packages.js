@@ -44,6 +44,8 @@ const TYPE_ONLY_MODULES = new Set([
   "protocol-meeting-reference",
   "protocol-reply-reference",
   "remote/protocol",
+  "domain/meeting",
+  "domain/meeting-material",
 ]);
 
 const CLIENT_CORE = "web/client-core/";

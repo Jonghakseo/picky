@@ -136,6 +136,7 @@ async function planned(title = "가격 정책 회의"): Promise<MeetingDetail> {
 }
 
 describe("links in the memo and the context", () => {
+  // parity: P11-098
   it("become materials by themselves, are read with the meeting named, and keep the title and text the reader gave", async () => {
     const meeting = await planned();
     const saved = (await call("setMeetingMemo", { meetingId: meeting.id, text: `- 인상안 ${NOTION}\n- 지난주 논의 ${SLACK}` })).meeting!;
@@ -172,6 +173,7 @@ describe("links in the memo and the context", () => {
     await expect.poll(async () => (await byUrl(meeting.id, NOTION)).failure).toBe("failed");
   });
 
+  // parity: P11-098
   it("leave when the link is deleted from its document, move with it to the other one, and are not read twice", async () => {
     const meeting = await planned();
     await call("setMeetingMemo", { meetingId: meeting.id, text: `${NOTION}\n${SLACK}` });

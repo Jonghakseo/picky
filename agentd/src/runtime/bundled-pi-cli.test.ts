@@ -1,10 +1,14 @@
-import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { BUNDLED_PI_BIN_ENV, installBundledPiCli, SUBAGENT_PI_BIN_ENV, useBundledPiForSubagents } from "./bundled-pi-cli.js";
+import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli, SUBAGENT_PI_BIN_ENV, useBundledPiForSubagents } from "./bundled-pi-cli.js";
+import { homeVariables } from "../__tests__/test-home.js";
+import { isExecutableFile } from "../platform/find-executable.js";
+import { nodeLauncherCommand } from "../platform/node-launcher.js";
+import { execFile } from "../platform/spawn.js";
 import { PICKY_RUNTIME_SECTION_TEXT } from "./picky-system-prompt-extension.js";
 
 // Vitest has no import.meta.resolve, so tests point at the installed SDK CLI directly.
@@ -14,7 +18,7 @@ const piAiEntry = join(process.cwd(), "node_modules", "@earendil-works", "pi-ai"
 /** A provider that writes each request's system text to a file instead of calling a service. */
 const recordingProvider = (recordPath: string) => `
 import { appendFileSync } from "node:fs";
-import { createAssistantMessageEventStream } from ${JSON.stringify(piAiEntry)};
+import { createAssistantMessageEventStream } from ${JSON.stringify(pathToFileURL(piAiEntry).href)};
 export default function (pi) {
   pi.registerProvider("picky-recording", {
     baseUrl: "http://127.0.0.1:1", apiKey: "offline", api: "picky-recording-api",
@@ -39,6 +43,8 @@ export default function (pi) {
 `;
 
 const execFileAsync = promisify(execFile);
+/** What a job or a subagent gets at least. Windows programs need `SystemRoot`. */
+const baseEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) };
 
 describe("installBundledPiCli", () => {
   it("writes an executable wrapper that runs the bundled Pi CLI with the given Node", async () => {
@@ -48,7 +54,7 @@ describe("installBundledPiCli", () => {
       const wrapper = await installBundledPiCli({ appSupportDir: join(appSupportDir, "with ' quote"), env, cliEntry: sdkCli });
 
       expect(env[BUNDLED_PI_BIN_ENV]).toBe(wrapper);
-      expect((await stat(wrapper)).mode & 0o111).not.toBe(0);
+      expect(isExecutableFile(wrapper)).toBe(true);
       // Cron runs exactly this: the wrapper path with Pi CLI arguments.
       const { stdout } = await execFileAsync(wrapper, ["--version"]);
       expect(stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
@@ -70,7 +76,7 @@ describe("installBundledPiCli", () => {
 
       // The agent directory has no credentials at all, so any listed model came from Picky's file.
       const { stdout } = await execFileAsync(wrapper, ["--list-models"], {
-        env: { PATH: process.env.PATH, HOME: root, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1" },
+        env: { ...baseEnv, ...homeVariables(root), PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1" },
       });
 
       expect(stdout).toMatch(/^groq\s/m);
@@ -92,7 +98,7 @@ describe("installBundledPiCli", () => {
 
       const run = execFileAsync(wrapper, ["-p", "--no-session", "--extension", providerPath, "--model", "picky-recording/offline", "hi"], {
         cwd: root,
-        env: { PATH: process.env.PATH, HOME: root, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1" },
+        env: { ...baseEnv, ...homeVariables(root), PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1" },
         timeout: 60_000,
       });
       // Print mode also reads piped stdin; Cron and subagents give it none.
@@ -109,7 +115,7 @@ describe("installBundledPiCli", () => {
   }, 90_000);
 
   // The Cron daemon starts one fixed command for a user or project job. That one goes to a Task worker; nothing else does.
-  it("hands the Cron daemon's headless job run to the job runner, and runs Pi for every other call", async () => {
+  it.each([...new Set([process.platform, "win32" as const])])("hands the Cron daemon's headless job run to the job runner, and runs Pi for every other call (%s wrapper)", async (platform) => {
     const root = await mkdtemp(join(tmpdir(), "picky-pi-cli-"));
     try {
       const appSupportDir = join(root, "support with ' quote");
@@ -117,9 +123,10 @@ describe("installBundledPiCli", () => {
       const fakeRunner = join(root, "runner.js");
       await writeFile(fakeCli, "console.log(JSON.stringify({ ran: 'pi', args: process.argv.slice(2) }))\n");
       await writeFile(fakeRunner, "console.log(JSON.stringify({ ran: 'runner', args: process.argv.slice(2), appSupportDir: process.env.PICKY_APP_SUPPORT_DIR, fallback: process.env.PICKY_CRON_FALLBACK_BIN }))\n");
-      const wrapper = await installBundledPiCli({ appSupportDir, env: {}, cliEntry: fakeCli, cronRunnerEntry: fakeRunner, extensionPaths: [] });
-      const env = { PATH: process.env.PATH };
-      const run = async (args: string[], extraEnv: NodeJS.ProcessEnv = {}) => JSON.parse((await execFileAsync(wrapper, args, { env: { ...env, ...extraEnv } })).stdout) as Record<string, unknown>;
+      const wrapper = await installBundledPiCli({ appSupportDir, env: {}, cliEntry: fakeCli, cronRunnerEntry: fakeRunner, extensionPaths: [], platform });
+      const [program, ...programArgs] = nodeLauncherCommand(wrapper) ?? [wrapper];
+      const env = baseEnv;
+      const run = async (args: string[], extraEnv: NodeJS.ProcessEnv = {}) => JSON.parse((await execFileAsync(program!, [...programArgs, ...args], { env: { ...env, ...extraEnv } })).stdout) as Record<string, unknown>;
       const jobRun = ["-p", "--session", "/Users/me/.pi/agent/cron/runs/daily-backup/2026-11-16T01-31-50-943Z.session.jsonl", "@/Users/me/.pi/agent/cron/runs/daily-backup/run.prompt.md"];
 
       expect(await run(jobRun)).toEqual({ ran: "runner", args: jobRun, appSupportDir, fallback: wrapper });
@@ -166,7 +173,7 @@ describe("installBundledPiCli", () => {
     const appSupportDir = await mkdtemp(join(tmpdir(), "picky-pi-cli-"));
     try {
       await expect(installBundledPiCli({ appSupportDir, env: {}, cliEntry: join(appSupportDir, "missing.js") })).rejects.toThrow();
-      await expect(stat(join(appSupportDir, "bin", "picky-pi"))).rejects.toThrow();
+      await expect(stat(bundledPiWrapperPath(appSupportDir))).rejects.toThrow();
     } finally {
       await rm(appSupportDir, { recursive: true, force: true });
     }

@@ -7,6 +7,7 @@
  *   the child's folder first, so a project with a `git.exe` in it would run that one. A name that is not on `PATH` is `ENOENT`;
  * - starts `.cmd` and `.bat` files (npm, pnpm), which Node refuses without a shell
  *   (CVE-2024-27980), as `cmd.exe /d /s /c "..."` with every argument quoted, so an argument cannot become a command;
+ * - starts Picky's own `.cmd` launchers (`platform/node-launcher.ts`) as the Node process behind them, without `cmd.exe`;
  * - gives the child an environment without keys that differ only in case (`platform/env.ts`).
  *
  * A call that sets `shell` itself keeps its command and arguments as they are. A batch file runs below `cmd.exe`, so `child.kill()` ends
@@ -18,7 +19,8 @@
  * - a command line over 8,191 characters after quoting (one `%` takes 8);
  * - a network folder (`\\server\share`) as `cwd`, which cmd.exe silently replaces with the Windows folder.
  *
- * So a program that takes any text, such as npm or picky-pi, is started as `node.exe` with its JavaScript entry, not through its `.cmd`.
+ * So a program that takes any text, such as npm, is started as `node.exe` with its JavaScript entry, not through its `.cmd`; for Picky's
+ * own launchers that happens here.
  * What a batch file starts by name is not looked for in the current folder either (`NoDefaultCurrentDirectoryInExePath`).
  */
 import { execFile as nodeExecFile, execFileSync as nodeExecFileSync, spawn as nodeSpawn } from "node:child_process";
@@ -27,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { copyEnvironment, environmentValue, pathOf } from "./env.js";
 import { findExecutable, type FindExecutableOptions } from "./find-executable.js";
+import { nodeLauncherCommand } from "./node-launcher.js";
 
 interface CommandOptions {
   cwd?: string | URL | undefined;
@@ -70,9 +73,11 @@ export function prepareCommand<Options extends CommandOptions>(
   const hidden: Options = { ...options, windowsHide: true, ...(options.env ? { env: copyEnvironment(options.env, "win32") } : {}) };
   if (options.shell) return { command, args, options: hidden };
   const cwd = options.cwd instanceof URL ? fileURLToPath(options.cwd) : options.cwd;
-  const program = programFile(command, cwd, options.env, processEnv, rules.isExecutable);
+  const program = win32.isAbsolute(command) && nodeLauncherCommand(command) ? command : programFile(command, cwd, options.env, processEnv, rules.isExecutable);
   const batchFile = BATCH_FILE.test(program) ? program : undefined;
   if (batchFile === undefined) return { command: program, args, options: hidden };
+  const [node, ...nodeArgs] = nodeLauncherCommand(batchFile) ?? [];
+  if (node !== undefined) return { command: node, args: [...nodeArgs, ...args], options: hidden };
   if (/^[\\/]{2}/.test(cwd ?? process.cwd())) throw new TypeError(`A .cmd or .bat file cannot run in the network folder ${cwd ?? process.cwd()}`);
   const shell = windowsSystemProgram("cmd.exe", processEnv);
   // `/e:on` is what the `%` escape needs, `/v:off` keeps `!` plain, and both can be set otherwise in the registry.
@@ -171,5 +176,5 @@ function execFileSyncPrepared(command: string, ...rest: unknown[]): unknown {
 
 export const spawn = spawnPrepared as typeof nodeSpawn;
 /** `promisify(execFile)` works as with Node's: it resolves to `{ stdout, stderr }`. */
-export const execFile = Object.assign(execFilePrepared as typeof nodeExecFile, { [promisify.custom]: execFilePromise });
+export const execFile = Object.assign(execFilePrepared as typeof nodeExecFile, { [promisify.custom]: execFilePromise as typeof nodeExecFile.__promisify__ });
 export const execFileSync = execFileSyncPrepared as typeof nodeExecFileSync;

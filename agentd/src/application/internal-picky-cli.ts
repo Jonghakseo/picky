@@ -1,6 +1,8 @@
 import { access, chmod, mkdir, writeFile } from "node:fs/promises";
-import { delimiter, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { joinPathList, pathListIncludes, pathOf, setPath, splitPathList } from "../platform/env.js";
+import { launcherImport, launcherPath, writeWindowsNodeLauncher } from "../platform/node-launcher.js";
 
 export interface InternalPickyCliInstallOptions {
   appSupportDir: string;
@@ -8,6 +10,7 @@ export interface InternalPickyCliInstallOptions {
   execPath?: string;
   execArgv?: string[];
   moduleUrl?: string;
+  platform?: NodeJS.Platform;
 }
 
 /**
@@ -16,6 +19,8 @@ export interface InternalPickyCliInstallOptions {
  * daemon (main agent and in-process Pickles) without relying on the optional
  * /usr/local/bin installation. The wrapper is caller-neutral: the main agent
  * identifies itself with the explicit `--from-main` flag.
+ *
+ * On Windows the wrapper is the launcher of `platform/node-launcher.ts`, and its `.cmd` is the path returned.
  */
 export async function installInternalPickyCli(options: InternalPickyCliInstallOptions): Promise<string> {
   const env = options.env ?? process.env;
@@ -24,8 +29,21 @@ export async function installInternalPickyCli(options: InternalPickyCliInstallOp
   const moduleUrl = options.moduleUrl ?? import.meta.url;
   const cliEntry = await resolveCliEntry(moduleUrl);
   const cliArgs = cliEntry.endsWith(".ts") ? [...execArgv, cliEntry] : [cliEntry];
+  const platform = options.platform ?? process.platform;
   const binDir = join(options.appSupportDir, "bin");
-  const wrapperPath = join(binDir, "picky");
+  if (platform === "win32") {
+    const launcher = await writeWindowsNodeLauncher({
+      binDir,
+      name: "picky",
+      execPath,
+      execArgv: cliArgs.slice(0, -1),
+      keepArguments: true,
+      body: `process.env.PICKY_APP_SUPPORT_DIR = ${JSON.stringify(options.appSupportDir)};\n${launcherImport(cliEntry)}`,
+    });
+    exposeInternalPickyCli(options.appSupportDir, env, platform);
+    return launcher;
+  }
+  const wrapperPath = launcherPath(binDir, "picky", platform);
 
   await mkdir(binDir, { recursive: true });
   const script = [
@@ -40,13 +58,15 @@ export async function installInternalPickyCli(options: InternalPickyCliInstallOp
   ].join("\n");
   await writeFile(wrapperPath, script, "utf8");
   await chmod(wrapperPath, 0o755);
-  exposeInternalPickyCli(options.appSupportDir, env);
+  exposeInternalPickyCli(options.appSupportDir, env, platform);
   return wrapperPath;
 }
 
 /** Children use the primary-owned wrapper without rewriting its shared executable. */
-export function exposeInternalPickyCli(appSupportDir: string, env: NodeJS.ProcessEnv = process.env): void {
-  env.PATH = prependPath(env.PATH, join(appSupportDir, "bin"));
+export function exposeInternalPickyCli(appSupportDir: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): void {
+  const binDir = join(appSupportDir, "bin");
+  const others = splitPathList(pathOf(env, platform), platform).filter((entry) => !pathListIncludes([entry], binDir, platform));
+  setPath(env, joinPathList([binDir, ...others], platform), platform);
 }
 
 async function resolveCliEntry(moduleUrl: string): Promise<string> {
@@ -65,11 +85,6 @@ async function exists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-function prependPath(current: string | undefined, directory: string): string {
-  const entries = (current ?? "").split(delimiter).filter(Boolean).filter((entry) => entry !== directory);
-  return [directory, ...entries].join(delimiter);
 }
 
 function shellQuote(value: string): string {

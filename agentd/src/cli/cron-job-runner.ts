@@ -10,12 +10,12 @@
  * The work runs as a headless Pi after all only when no Task was or will be started for this request: Picky is not running, or
  * its primary cannot run Tasks yet. A request that was sent and then lost is never run a second time.
  */
-import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { loadCliConnection, type PickyCliConnection } from "./connection-loader.js";
 import { PickyCliConnectionError, PickyCliServerError, sendCommand } from "./ws-client.js";
 import type { EventEnvelope } from "../protocol.js";
+import { spawn } from "../platform/spawn.js";
 
 /** Set by the `picky-pi` wrapper: itself, to start again as a plain Pi. */
 export const CRON_FALLBACK_BIN_ENV = "PICKY_CRON_FALLBACK_BIN";

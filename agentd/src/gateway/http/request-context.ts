@@ -138,7 +138,11 @@ export function parseCookies(header: string | undefined): Record<string, string>
     if (separator < 0) continue;
     const name = part.slice(0, separator).trim();
     if (!name) continue;
-    cookies[name] = decodeURIComponent(part.slice(separator + 1).trim());
+    try {
+      cookies[name] = decodeURIComponent(part.slice(separator + 1).trim());
+    } catch {
+      // Not one of ours: any server on this host name can set `theme=100%`.
+    }
   }
   return cookies;
 }

@@ -83,6 +83,11 @@ describe("device cookie", () => {
     expect(deviceTokenOf(request({ cookie: "picky_remote=abc" }))).toBe("abc");
     expect(deviceTokenOf(request({}))).toBeUndefined();
   });
+
+  it("leaves out a cookie that cannot be decoded and still reads the others", () => {
+    expect(parseCookies("theme=100%; picky_remote=abc")).toEqual({ picky_remote: "abc" });
+    expect(deviceTokenOf(request({ cookie: "picky_remote=%zz" }))).toBeUndefined();
+  });
 });
 
 describe("same-origin gate", () => {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { InlineExtension, SessionShutdownEvent, ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import type { PickyCliCallerContext } from "../domain/picky-cli-context.js";
-import { PickyCliCallerContextError, withPickyCliCallerContext } from "../domain/picky-cli-context.js";
+import { PICKY_CLI_CONTEXT_ENV_VAR, PickyCliCallerContextError, serializePickyCliCallerContext, withPickyCliCallerContext } from "../domain/picky-cli-context.js";
 
 /**
  * Per-session caller identity for the `picky` CLI.
@@ -154,19 +154,25 @@ export function injectPickyCliCallerContext(
   if (piSessionId) binding.bindPiSession(piSessionId);
   const context = binding.current();
   if (!context) return undefined;
-  input.command = withPickyCliCallerContext(input.command, context);
+  input.command = event.toolName === "powershell" ? withPowerShellCallerContext(input.command, context) : withPickyCliCallerContext(input.command, context);
   return context;
 }
 
 /**
  * `bash` always carries a command, whether it is Pi's built-in or Picky's enhanced-bash running it
  * in the foreground or the background. `bash_async` comes from a user-installed bash-async (the main
- * agent loads the user's extensions) and only starts one for `action: "start"`.
+ * agent loads the user's extensions) and only starts one for `action: "start"`. `powershell` is Pi's other built-in shell on Windows.
  */
 function isShellCommandToolCall(event: ToolCallEvent): boolean {
-  if (event.toolName === "bash") return true;
+  if (event.toolName === "bash" || event.toolName === "powershell") return true;
   if (event.toolName !== "bash_async") return false;
   return (event.input as { action?: unknown }).action === "start";
+}
+
+/** `withPickyCliCallerContext` in PowerShell, where a single-quoted string has one special character, the quote itself (also as a curly one). */
+function withPowerShellCallerContext(command: string, context: PickyCliCallerContext): string {
+  const statement = `$env:${PICKY_CLI_CONTEXT_ENV_VAR} = '${serializePickyCliCallerContext(context).replace(/['\u2018-\u201b]/g, "$&$&")}'`;
+  return command.startsWith(`${statement}\n`) ? command : `${statement}\n${command}`;
 }
 
 function livePiSessionId(ctx: { sessionManager: { getSessionId: () => string } }): string | undefined {

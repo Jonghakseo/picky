@@ -1,9 +1,10 @@
 import { execFile } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { posixShell } from "../cli/__tests__/posix-shell.js";
 import {
   PICKY_CLI_CONTEXT_ENV_VAR,
   type PickyCliCallerContext,
@@ -75,7 +76,7 @@ function errorCode(check: () => void): string {
 /** Runs the patched command in a real shell and reports what the CLI would have seen. */
 async function readContextFromShell(command: string, piSessionId: string): Promise<PickyCliCallerContext> {
   const probe = `${command}\nprintf '%s' "$${PICKY_CLI_CONTEXT_ENV_VAR}"`;
-  const { stdout } = await run("/bin/sh", ["-c", probe], { env: { PATH: `${cliStandInDir}:${process.env.PATH ?? ""}`, PI_SESSION_ID: piSessionId } });
+  const { stdout } = await run(posixShell(), ["-c", probe], { env: { PATH: `${cliStandInDir}${delimiter}${process.env.PATH ?? ""}`, PI_SESSION_ID: piSessionId } });
   const context = parsePickyCliCallerContext(stdout);
   // The CLI rejects a context issued for another Pi session than the shell's own.
   if (context.piSessionId !== piSessionId) throw new Error(`context was issued for ${context.piSessionId}, not ${piSessionId}`);
@@ -245,6 +246,23 @@ describe("caller context injection into tool calls", () => {
     toolCall(event, sessionContext("pi-1"));
 
     expect(await readContextFromShell(event.input.command, "pi-1")).toEqual(binding.current());
+
+    binding.dispose();
+  });
+
+  it("gives a command of Pi's PowerShell tool the same identity in PowerShell's own syntax", () => {
+    const binding = createPickyCliCallerBinding("pickle'1");
+    const { toolCall } = bindExtension(binding);
+    const event = { toolName: "powershell", toolCallId: "call-6", input: { command: "picky whoami" } };
+
+    toolCall(event, sessionContext("pi-1"));
+    toolCall(event, sessionContext("pi-1"));
+
+    const [assignment, ...command] = event.input.command.split("\n");
+    expect(command).toEqual(["picky whoami"]);
+    const quoted = /^\$env:PICKY_CLI_CONTEXT = '(.*)'$/.exec(assignment!)?.[1];
+    expect(quoted).toContain("pickle''1");
+    expect(parsePickyCliCallerContext(quoted!.replaceAll("''", "'"))).toEqual(binding.current());
 
     binding.dispose();
   });

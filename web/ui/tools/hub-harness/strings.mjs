@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { reviewStrings } from "../review-harness/strings.mjs";
 
 const uiDir = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
-const HUB_KEY = /["'`]((?:hub|settings|footer|common|hud|enum|usageLimits|permission|onboarding|shortcuts?|markdown)\.[A-Za-z0-9_.]*[A-Za-z0-9_])["'`]/g;
+const HUB_KEY = /["'`]((?:hub|mainAgent\.name|settings|footer|common|hud|enum|usageLimits|permission|onboarding|shortcuts?|markdown)\.[A-Za-z0-9_.]*[A-Za-z0-9_])["'`]/g;
 
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]));
 

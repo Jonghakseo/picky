@@ -28,7 +28,7 @@ export async function serveRecordings() {
     close: async () => {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
-      rmSync(outDir, { recursive: true, force: true });
+      rmSync(outDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     },
   };
 }

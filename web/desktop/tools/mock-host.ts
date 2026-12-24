@@ -18,7 +18,7 @@ export async function startMockHost(): Promise<{ supportDir: string; stop: () =>
     hostPort: 0,
     env: { PICKY_AGENTD_MOCK_COMPLETE_TURNS: "1", PICKY_AGENTD_MOCK_PI_SESSION_FILES: "1" },
   });
-  return { supportDir, stop: async () => { await host.stop(); await rm(supportDir, { recursive: true, force: true }); } };
+  return { supportDir, stop: async () => { await host.stop(); await rm(supportDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } };
 }
 
 /** Commands from this process, over the same page protocol. */

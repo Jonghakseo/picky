@@ -128,5 +128,5 @@ try {
   await server.stop();
   await core.stop();
   await host.stop();
-  await rm(pageRoot, { recursive: true, force: true });
+  await rm(pageRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }

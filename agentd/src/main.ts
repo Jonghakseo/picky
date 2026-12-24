@@ -16,6 +16,7 @@ import { exposeInternalPickyCli, installInternalPickyCli } from "./application/i
 import { exposePickyGh } from "./host/github/gh-environment.js";
 import { exposeGitShim } from "./platform/git-shim.js";
 import { createClipboardWriter } from "./platform/clipboard.js";
+import { installTerminationHandler } from "./platform/process-control.js";
 import { filterTerminalOutput, TerminalClipboardFilter } from "./application/terminal-clipboard.js";
 import { usePickySubagentRoles } from "./features/subagents/paths.js";
 import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli, useBundledPiForSubagents } from "./runtime/bundled-pi-cli.js";
@@ -167,11 +168,9 @@ if (config.mode === "primary" && services.mainRuntime) {
     .catch((error) => console.error(`Picky prewarm failed: ${error instanceof Error ? error.message : String(error)}`));
 }
 
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, () => {
-    void shutdown(0);
-  });
-}
+installTerminationHandler(() => {
+  void shutdown(0);
+});
 
 function stopWatchers(): void {
   parentWatcher?.stop();

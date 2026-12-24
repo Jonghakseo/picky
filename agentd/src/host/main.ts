@@ -53,6 +53,8 @@ import { ChildLifecycle } from "./child-lifecycle.js";
 import { CompletionLinks } from "./completion-links.js";
 import { CompletionRouter, type PickleCompletionNotice } from "./completion-router.js";
 import { KeepAwake } from "./keep-awake.js";
+import { installTerminationHandler } from "../platform/process-control.js";
+import { processTiming } from "../platform/process-timing.js";
 import { createSleepPreventer } from "../platform/sleep-prevention.js";
 import { COMPLETION_INBOX_KEY_PREFIX, completionInboxPost } from "./completion-inbox.js";
 import { hostTextLanguage } from "./app-language.js";
@@ -87,7 +89,7 @@ import { startHostRemoteAccess, type HostRemoteAccessHandle } from "./remote-acc
  */
 // Swift gives a terminated Host 2 s before SIGKILL. The supervisor SIGKILLs daemons at 1.5 s; this
 // is the last resort for the Host itself, just inside the 2 s.
-const SHUTDOWN_DEADLINE_MS = 1_900;
+const SHUTDOWN_DEADLINE_MS = processTiming().shutdownDeadlineMs;
 // Reading the primary's list of lent sessions is one local round trip; commands wait this long for it at most.
 const RECONCILE_GATE_MS = 5_000;
 
@@ -171,7 +173,7 @@ const cronSessionDelegates = new CronSessionDelegates({
   log: logHost,
 });
 const supervisor: HostSupervisor = new HostSupervisor({
-  launcher: new NodeDaemonLauncher(daemonEntry, undefined, daemonOutput ? () => daemonOutput : undefined),
+  launcher: new NodeDaemonLauncher(daemonEntry, undefined, daemonOutput ? () => daemonOutput : undefined, { token }),
   baseEnvironment: env,
   hostUrl: () => hostUrl,
   persist: (state) => registry.write(state),
@@ -490,7 +492,7 @@ const parentWatcher = startParentExitWatcher({
   onParentExit: () => void shutdown(),
   log: logHost,
 });
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void shutdown());
+installTerminationHandler(() => void shutdown());
 
 const boundPort = await server.start().catch((error: unknown) => {
   // The port is the last lock: a Host that took a stale `host.pid` at the same moment as another one still cannot bind beside it.

@@ -1,5 +1,5 @@
 import { DEFAULT_LEND_TIMEOUT_MS } from "./lease-client.js";
-import { DEFAULT_SPAWN_TIMEOUT_MS } from "./supervisor.js";
+import { DEFAULT_SHUTDOWN_KILL_GRACE_MS, DEFAULT_SPAWN_TIMEOUT_MS } from "./supervisor.js";
 import type { BackoffOptions } from "./upstream-link.js";
 
 /** How long a session relay (`session-relay.ts`) holds and waits. Tests shorten them; the Host uses the defaults. */
@@ -46,5 +46,5 @@ export const DEFAULT_RELAY_TIMING: RelayTiming = {
   listConsistencyMs: 15_000,
   listRetryMs: 50,
   releaseExitGraceMs: 3_000,
-  releaseKillGraceMs: 1_500,
+  releaseKillGraceMs: DEFAULT_SHUTDOWN_KILL_GRACE_MS,
 };

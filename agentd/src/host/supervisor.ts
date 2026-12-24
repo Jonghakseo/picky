@@ -3,20 +3,22 @@ import path from "node:path";
 import { buildChildEnvironment, buildPrimaryEnvironment, type PickleDaemonLaunch } from "./environment.js";
 import type { PickleAgentSettingsSource } from "./primary-client-link.js";
 import type { LogField } from "../local-log.js";
+import { processTiming } from "../platform/process-timing.js";
 import { READY_FD, type DaemonProcess, type DaemonProcessLauncher, type ProcessExit } from "./process.js";
 import type { RegistryEntry, RegistryState } from "./registry.js";
 import type { HostErrorCode } from "./protocol.js";
 import { HOST_BUILD_ID_ENV, HOST_PID_ENV, type HostLifetime } from "./lifetime.js";
 
-export const DEFAULT_SPAWN_TIMEOUT_MS = 30_000;
-export const DEFAULT_CHILD_KILL_GRACE_MS = 10_000;
-export const DEFAULT_PRIMARY_KILL_GRACE_MS = 15_000;
+const TIMING = processTiming();
+export const DEFAULT_SPAWN_TIMEOUT_MS = TIMING.spawnTimeoutMs;
+export const DEFAULT_CHILD_KILL_GRACE_MS = TIMING.childKillGraceMs;
+export const DEFAULT_PRIMARY_KILL_GRACE_MS = TIMING.primaryKillGraceMs;
 /**
  * Host shutdown (SIGTERM, SIGINT, or the app pid going away). Swift gives a terminated Host 2 s
  * before SIGKILL and the Sparkle update must find no daemon left from the old bundle, so every
  * daemon is signalled at once and whatever is still alive after this is killed.
  */
-export const DEFAULT_SHUTDOWN_KILL_GRACE_MS = 1_500;
+export const DEFAULT_SHUTDOWN_KILL_GRACE_MS = TIMING.shutdownKillGraceMs;
 
 /** Machine-readable details of a spawn failure, sent on the error event next to the message. */
 export interface HostErrorDetails {

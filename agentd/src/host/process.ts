@@ -1,4 +1,7 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
+import { forceKill, isPidAlive, processCommand, requestTermination, TERMINATED_BEFORE_HANDLER_EXIT_CODE, usesPipes, type ProcessControlSeams } from "../platform/process-control.js";
+
+export { isPidAlive, processCommand };
 
 export interface ProcessExit {
   /** Null when killed by a signal, or when the exit status of an adopted process is unknowable. */
@@ -46,56 +49,59 @@ export function parseListeningPort(line: string): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-export function isPidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    // EPERM: it exists, we just may not signal it.
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
 /**
  * Whether a live pid is one of our daemons: its command line runs the daemon entry. A pid recorded
  * by an earlier Host may have been recycled by now, and only a process that passes this is ever
  * terminated without having answered `hello`.
  */
 export function isDaemonProcess(pid: number, entryPath: string): boolean {
-  try {
-    const command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 3_000, stdio: ["ignore", "pipe", "ignore"] });
-    return command.includes(entryPath);
-  } catch {
-    return false;
-  }
+  return processCommand(pid)?.includes(entryPath) ?? false;
 }
 
 /** Whether a live pid runs a Host entry, of any build: `host/index.js` (built) or `host/index.ts` (tsx). */
 export function isHostProcess(pid: number): boolean {
-  try {
-    const command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 3_000, stdio: ["ignore", "pipe", "ignore"] });
-    return HOST_ENTRY.test(command);
-  } catch {
-    return false;
-  }
+  return HOST_ENTRY.test(processCommand(pid) ?? "");
 }
 
 const HOST_ENTRY = /[/\\]host[/\\]index\.(?:js|ts)(?:\s|$)/;
 
-/** The command line of a live pid, or undefined. */
-export function processCommand(pid: number): string | undefined {
-  try {
-    return execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 3_000, stdio: ["ignore", "pipe", "ignore"] });
-  } catch {
-    return undefined;
-  }
+/** How the launcher reaches a daemon's shutdown. The token is what a daemon's Windows endpoint asks for. */
+export interface DaemonControl extends ProcessControlSeams {
+  token?: string;
 }
 
-function sendSignal(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
-  try {
-    process.kill(pid, signal);
-  } catch {
-    // Already gone; the exit is reported separately.
+/**
+ * The stop requests of one daemon. POSIX delivers them as signals and reports them in the exit. On Windows SIGTERM is a request on the
+ * daemon's control pipe and a killed process only leaves exit code 1, so this remembers what was asked and reports the exit the same
+ * way (audit HP-02, HP-04).
+ */
+class StopRequests {
+  private termination = false;
+  private killedBy: NodeJS.Signals | undefined;
+
+  constructor(private readonly pid: number, private readonly control: DaemonControl) {}
+
+  /** `killIfUnreachable`: the daemon is still starting, so one with no endpoint yet has no shutdown to run either. */
+  send(signal: "SIGTERM" | "SIGKILL", killIfUnreachable: () => boolean): void {
+    if (signal === "SIGKILL") {
+      this.killedBy = "SIGKILL";
+      forceKill(this.pid);
+      return;
+    }
+    this.termination = true;
+    const result = requestTermination({ role: "daemon", pid: this.pid, token: this.control.token ?? "" }, this.control);
+    if (!(result instanceof Promise)) return;
+    void result.then((outcome) => {
+      if (outcome !== "no-endpoint" || this.killedBy || !killIfUnreachable()) return;
+      this.killedBy = "SIGTERM";
+      forceKill(this.pid);
+    });
+  }
+
+  exitSeen(exit: ProcessExit): ProcessExit {
+    if (!usesPipes(this.control)) return exit;
+    if (this.termination && exit.code === TERMINATED_BEFORE_HANDLER_EXIT_CODE) return { code: null, signal: "SIGTERM" };
+    return this.killedBy && (exit.code === 1 || exit.signal) ? { code: null, signal: this.killedBy } : exit;
   }
 }
 
@@ -112,6 +118,7 @@ export class NodeDaemonLauncher implements DaemonProcessLauncher {
      * which the app reads.
      */
     private readonly outputFiles?: () => { stdout: number; stderr: number } | undefined,
+    private readonly control: DaemonControl = {},
   ) {}
 
   spawn(request: SpawnDaemonRequest): DaemonProcess {
@@ -121,6 +128,10 @@ export class NodeDaemonLauncher implements DaemonProcessLauncher {
     const child = spawn(process.execPath, [...process.execArgv, this.entryPath], {
       env: request.env,
       stdio: ["ignore", files?.stdout ?? "inherit", files?.stderr ?? "inherit", "pipe"],
+      // libuv puts every child that is not detached into a job object Windows kills together with this process, and a daemon must
+      // outlive its Host (audit HP-01). Detached means no console and a process group of its own; the stdio handles, the ready pipe
+      // among them, are passed in the startup info either way.
+      ...(usesPipes(this.control) ? { detached: true, windowsHide: true } : {}),
     });
     const readyListeners: Array<(port: number) => void> = [];
     let readyPort: number | undefined;
@@ -151,14 +162,15 @@ export class NodeDaemonLauncher implements DaemonProcessLauncher {
       exited = true;
       exitListeners.forEach((listener) => listener(exit));
     };
-    child.on("exit", (code, signal) => finish({ code, signal }));
+    const pid = child.pid ?? 0;
+    const stops = new StopRequests(pid, this.control);
+    child.on("exit", (code, signal) => finish(stops.exitSeen({ code, signal })));
     child.on("error", () => finish({ code: null, signal: null }));
 
-    const pid = child.pid ?? 0;
     return {
       pid,
       adopted: false,
-      signal: (signal) => { if (!exited && pid > 0) sendSignal(pid, signal); },
+      signal: (signal) => { if (!exited && pid > 0) stops.send(signal, () => !exited && readyPort === undefined); },
       onReady: (listener) => {
         readyListeners.push(listener);
         if (readyPort !== undefined) listener(readyPort);
@@ -170,6 +182,7 @@ export class NodeDaemonLauncher implements DaemonProcessLauncher {
   attach(pid: number): DaemonProcess {
     const exitListeners: Array<(exit: ProcessExit) => void> = [];
     let exited = false;
+    const stops = new StopRequests(pid, this.control);
     // Not our child, so there is no exit event and no status: poll the pid.
     const check = (): void => {
       if (isPidAlive(pid)) return;
@@ -185,7 +198,8 @@ export class NodeDaemonLauncher implements DaemonProcessLauncher {
       adopted: true,
       signal: (signal) => {
         if (exited) return;
-        sendSignal(pid, signal);
+        // One with no endpoint is on its way out, or its pid is another program's by now: not a reason to kill it.
+        stops.send(signal, () => false);
         // A stop was asked for: notice the exit quickly, the shutdown deadline is short.
         if (!fast && this.adoptedPollIntervalMs > ADOPTED_STOP_POLL_INTERVAL_MS) {
           fast = true;

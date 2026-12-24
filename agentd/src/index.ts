@@ -1,6 +1,18 @@
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { assertSupportedNodeVersion } from "./node-version-guard.js";
+import { openProcessControl } from "./platform/process-control.js";
+import { daemonProcessDetails } from "./process-details.js";
 
 assertSupportedNodeVersion();
+
+// Before the daemon's modules load: a Host that starts meanwhile must be able to tell what this process is (Windows only).
+openProcessControl({
+  role: "daemon",
+  token: () => process.env.PICKY_AGENTD_TOKEN,
+  details: () => daemonProcessDetails(dirname(fileURLToPath(import.meta.url))),
+  onError: (error) => console.error(`picky-agentd control endpoint unavailable: ${error.message}`),
+});
 
 // Under the Host, stdout and stderr are the Host's own, which the app reads, so they outlive a Host
 // restart. If the reader is gone anyway (the app quit and this daemon has not exited yet), writing

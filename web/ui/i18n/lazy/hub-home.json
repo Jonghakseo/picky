@@ -1,0 +1,10 @@
+{
+  "$comment": "The Hub dashboard's greeting. On the Mac it is in the code (PickyHubDashboardPresentation.greeting), not in Localizable.xcstrings; the words are the same.",
+  "hubGreeting.morning": { "ko": "좋은 아침입니다", "en": "Good morning" },
+  "hubGreeting.afternoon": { "ko": "좋은 오후입니다", "en": "Good afternoon" },
+  "hubGreeting.evening": { "ko": "좋은 저녁입니다", "en": "Good evening" },
+  "hubGreeting.named": { "ko": "%1$@, %2$@님", "en": "%1$@, %2$@" },
+  "hubGreeting.tip.0": { "ko": "잠깐 스트레칭하고 다음 작업을 시작해볼까요?", "en": "Take a short stretch, then start your next task." },
+  "hubGreeting.tip.1": { "ko": "지난 작업을 돌아보고 다음 아이디어를 찾아보세요.", "en": "Look back at recent work and find your next idea." },
+  "hubGreeting.tip.2": { "ko": "Picky와 새 작업을 시작해볼까요?", "en": "Ready to start something new with Picky?" }
+}

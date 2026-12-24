@@ -22,12 +22,17 @@ export default (check) => {
     await page.press(button("Today"));
     await page.press("$('[aria-label=Refresh]')");
     assert.deepEqual((await loads()).slice(2), [[21, false], [21, true]]);
-    await page.evaluate("globalThis.ticks = []; const every = setInterval; globalThis.setInterval = (run, ms) => { ticks.push(ms); return every(run, ms); }; harness.navigator.send({ type: 'windowVisible', visible: false })");
+    await page.evaluate("globalThis.timers = new Map(); const [every, clear] = [setInterval, clearInterval]; globalThis.setInterval = (run, ms) => { const id = every(run, ms); timers.set(id, [run, ms]); return id; }; globalThis.clearInterval = (id) => { timers.delete(id); clear(id); }; harness.navigator.send({ type: 'windowVisible', visible: false })");
     await page.settle();
     const before = (await loads()).length;
     await page.evaluate("harness.navigator.send({ type: 'windowVisible', visible: true })");
     await page.settle();
-    assert.deepEqual([await page.evaluate("ticks"), (await loads()).length], [[30_000], before + 1]);
+    assert.deepEqual([await page.evaluate("[...timers.values()].map(([, ms]) => ms)"), (await loads()).length], [[30_000], before + 1]);
+    await page.evaluate("[...timers.values()][0][0]()");
+    assert.equal((await loads()).length, before + 2);
+    await page.evaluate("harness.navigator.send({ type: 'show', page: 'conversation' })");
+    await page.settle();
+    assert.equal(await page.evaluate("[...timers.values()].filter(([, ms]) => ms === 30_000).length"), 0);
   });
 
   // parity: P11-184
@@ -51,6 +56,10 @@ export default (check) => {
     assert.match(await panel(page), /Daily stand-up/);
     await page.press("$('.hc-connect')");
     assert.equal(await page.evaluate("harness.navigator.state.value.page"), "integrations");
+    // The next one takes its place once this one is over.
+    await page.evaluate("harness.navigator.send({ type: 'show', page: 'calendar' })");
+    await clock(page, 23, 11.5);
+    assert.equal(await page.evaluate("$('.hc-up-next-title').textContent"), "Design review");
   });
 
   // parity: P10-229, P11-185
@@ -92,8 +101,21 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[document.querySelectorAll('.hc-day-column[data-today] .hc-now').length, document.querySelectorAll('.hc-now').length, $('.hc-day-heading[data-today] b').textContent]"), [1, 1, "23"]);
     assert.deepEqual(await page.evaluate(`[${block("Hiring sync")}, ${block("Vendor call")}, ${block("Lunch")}].map((node) => getComputedStyle(node).opacity)`), ["0.6", "0.45", "1"]);
     assert.deepEqual(await page.evaluate(`[getComputedStyle(${block("Vendor call")}.querySelector('strong')).textDecorationLine, getComputedStyle(${block("Planning")}, '::after').borderTopStyle]`), ["line-through", "dashed"]);
+    assert.deepEqual(await page.evaluate("[css('.hc-day-column[data-today]', 'background-color') !== css('.hc-day-column', 'background-color'), css('.hc-day-heading[data-today] b', 'background-color') !== css('.hc-day-heading b', 'background-color')]"), [true, true]);
+    // Over 40 points a title has two lines; Lunch, an hour, has one.
+    assert.deepEqual(await page.evaluate(`[${block("Planning")}, ${block("Lunch")}].map((node) => getComputedStyle(node.querySelector('strong')).webkitLineClamp)`), ["2", "1"]);
+    const look = (title) => page.evaluate(`(() => { const { backgroundColor, boxShadow } = getComputedStyle(${block(title)}); return [backgroundColor, boxShadow]; })()`);
+    const [rest] = [await look("Early call")];
+    await page.evaluate(`${block("Early call")}.scrollIntoView({ block: "center" })`);
+    await page.mouse("mouseMoved", await page.evaluate(`(() => { const { x, y } = ${block("Early call")}.getBoundingClientRect(); return { x: x + 9, y: y + 9 }; })()`));
+    await page.settle();
+    assert.notEqual((await look("Early call"))[0], rest[0]);
+    await page.press(block("Early call"));
+    assert.notEqual((await look("Early call"))[1], rest[1]);
+    await page.key("Escape");
     assert.deepEqual(await page.evaluate(`[${block("Lunch")}.querySelector('em').textContent, ${block("CTO 1:1 - Seo")}.querySelector('em'), ${block("CTO 1:1 - Seo")}.textContent]`), ["Seongsu", null, "Seo · CTO 1:1"]);
     assert.match(await page.evaluate(`${block("Design review")}.getAttribute('aria-label')`), /^Design review, Wednesday, December 23, 2026 2:00.PM, Upcoming meeting, Briefing ready$/);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.hc-all-day > div')][4].querySelector('.hc-line-title').textContent"), "Company day");
     await page.press(button("+1"));
     assert.match(await panel(page), /Fri, Dec 25.*Company day.*Holiday/);
   });
@@ -135,6 +157,28 @@ export default (check) => {
     assert.equal(await panel(page), null);
   }, { size: [1020, 900] });
 
+  // parity: P10-247, P10-227
+  check("calendar: the details stand beside a calendar of 760 points, and the grid needs 660, times the text size", CALENDAR, async (page) => {
+    const at = async (width) => {
+      await page.size(width, 900);
+      await page.settle();
+      const calendar = await page.evaluate("$('.hc-card').offsetWidth");
+      const hasGrid = await page.evaluate("Boolean($('.hc-week'))");
+      await page.press(hasGrid ? block("Early call") : "$('.hc-chip')");
+      const isPanel = await page.evaluate("Boolean($('.hc-panel'))");
+      await page.key("Escape");
+      return [calendar, hasGrid, isPanel];
+    };
+    await fill(page);
+    const beside = 1020 - (await page.evaluate("$('.hc-card').offsetWidth"));
+    assert.deepEqual([await at(760 + beside), await at(759 + beside), await at(660 + beside), await at(659 + beside)], [[760, true, true], [759, true, false], [660, true, false], [659, false, false]]);
+  });
+  check("calendar: large text asks for a wider calendar", { ...CALENDAR, scale: "1.3" }, async (page) => {
+    // parity: P10-247, P10-227
+    await fill(page);
+    assert.deepEqual(await page.evaluate("[$('.hc-card').offsetWidth < 660 * 1.3, $('.hc-week'), Boolean($('.hc-agenda'))]"), [true, null, true]);
+  });
+
   // parity: P10-227, P10-246, P10-247
   check("calendar: a narrow calendar lists its days and opens details in a popover", CALENDAR, async (page) => {
     await fill(page);
@@ -162,6 +206,11 @@ export default (check) => {
     assert.equal(await page.evaluate("[...document.querySelectorAll('.hc-day-lists section:last-child em')].at(-1).textContent.replace('\\u202f', ' ')"), "9:00 AM Completed");
     // A row keeps its height beside a taller list.
     assert.ok(await page.evaluate("$('.hc-day-lists section:last-child .hc-day-row').offsetHeight") < 44);
+    // An evening item makes the strip longer.
+    const width = await page.evaluate("$('.hc-strip-item[title=\"Design review\"]').offsetWidth");
+    await fill(page, "{ events: [...fullCalendar.events, { ...fullCalendar.events[0], ref: 'google:late', title: 'Late call', start: new Date(2026, 11, 23, 22).getTime(), end: new Date(2026, 11, 23, 23).getTime() }] }");
+    assert.ok(await page.evaluate("$('.hc-strip-item[title=\"Design review\"]').offsetWidth") < width);
+    assert.ok(await page.evaluate("$('.hc-strip-item[title=\"Late call\"]').getBoundingClientRect().right <= box('.hc-strip').right + 1"));
     await page.press("$('.hc-strip-item[title=\"Design review\"]')");
     assert.match(await panel(page), /Design review/);
   });
@@ -208,7 +257,15 @@ export default (check) => {
     await page.press("$('[aria-label=\"Copy instructions\"]')");
     assert.match((await page.evaluate("asked('calendar.copy')"))[0][0], /Summarize/);
     await page.press(`${lane("PR watch")}.querySelectorAll('.hc-lane-cell')[1]`);
+    const reasons = new Set([await page.evaluate("$('.hc-problem').textContent")]);
     assert.match(await panel(page), /^Sent to chatPR watch.*The registered instructions file could not be found\./);
+    for (const [kind, day] of [["tooLarge", 0], ["unsafePath", 1], ["unreadable", 0]]) {
+      await page.evaluate(`instructionsAnswer.value = { kind: '${kind}' }`);
+      await page.press(`${lane("Morning brief")}.querySelectorAll('.hc-lane-cell')[${day}]`);
+      await page.settle();
+      reasons.add(await page.evaluate("$('.hc-problem').textContent"));
+    }
+    assert.equal(reasons.size, 4);
   }, { size: [1020, 1000] });
 
   // parity: P10-268, P10-269, P10-270, P10-271, P11-189, P11-190, P11-191
@@ -259,6 +316,11 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[$('.hc-switch'), $('.hc-buttons').textContent]"), [null, "Open Briefing"]);
     await page.press(button("Open Briefing"));
     assert.deepEqual(await page.evaluate("[harness.navigator.state.value.page, harness.navigator.state.value.requests.inbox.itemId]"), ["inbox", "brief-1"]);
+    await page.evaluate("harness.navigator.send({ type: 'show', page: 'calendar' })");
+    await page.settle();
+    await page.press(block("Hiring sync"));
+    await page.press(button("Open in Meetings"));
+    assert.deepEqual(await page.evaluate("[asked('calendar.openMeeting'), harness.navigator.state.value.page]"), [[["Hiring sync"]], "meetings"]);
   }, { size: [1020, 900] });
 
   // parity: P10-251, P10-255, P10-256, P10-249

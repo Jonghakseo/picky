@@ -60,10 +60,14 @@ export default (check) => {
     await set(page, long(20));
     await wait(page, 300);
     assert.equal(await page.evaluate(fromEnd), 0);
-    await page.evaluate("changeConversation({ messages: longConversation(21) })");
-    await wait(page, 20);
-    await wait(page, 300);
-    assert.equal(await page.evaluate(fromEnd), 0);
+    const places = await page.evaluate(`new Promise((done) => {
+      const [seen, start] = [new Set(), performance.now()];
+      changeConversation({ messages: longConversation(21) });
+      const look = () => { seen.add(${fromEnd}); if (performance.now() - start < 400) requestAnimationFrame(look); else done([...seen]); };
+      requestAnimationFrame(look);
+    })`);
+    // It glides there instead of jumping.
+    assert.ok(places.length > 2 && places.at(-1) === 0, String(places));
     await page.evaluate("$('.hv-scroll').scrollTop = 100");
     await page.settle();
     await set(page, long(22));
@@ -115,6 +119,7 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[asked('conversation.send'), $('.hv-reply'), draft.state.value.text]"), [[["Why?", { role: "assistant", excerpt: "Quoted" }]], null, ""]);
     await set(page, "{ messages: [{ id: 'q', role: 'user', text: 'Why?', createdAt: conversation.value.messages[0].createdAt, replyTo: { role: 'assistant', excerpt: 'Quoted\\nwords' } }] }");
     assert.equal(await text(page, ".hv-quote"), "Quoted words");
+    assert.ok(await page.evaluate("box('.hv-quote').bottom <= box('.hv-bubble').y"));
   });
 
   // parity: P11-218
@@ -157,8 +162,13 @@ export default (check) => {
     await page.evaluate("harness.navigator.send({ type: 'show', page: 'conversation' })");
     await page.settle();
     assert.equal(await page.evaluate(`${field}.value`), "Half a thou");
-    // The draft is the hosting page's: another field shows the same.
-    assert.equal(await page.evaluate("draft.state.value.text"), "Half a thou");
+    // Setup takes the page away altogether, unlike another page, which only hides it. Nothing of the draft is written down.
+    await page.evaluate("isConversationDrawn.value = false");
+    await page.settle();
+    assert.equal(await page.evaluate("$('.hv-page')"), null);
+    await page.evaluate("isConversationDrawn.value = true");
+    await page.settle();
+    assert.deepEqual(await page.evaluate(`[${field}.value, localStorage.length + sessionStorage.length]`), ["Half a thou", 0]);
   });
 
   // parity: P11-222, P11-223, P11-224, P11-226
@@ -176,6 +186,9 @@ export default (check) => {
     await page.press(button("Details"));
     const details = await page.evaluate("[...document.querySelectorAll('.hv-task-details section')].map((node) => [...node.children].map((line) => line.textContent).join(': '))");
     assert.deepEqual(details, ["Instructions: Run scripts/monthly_report.py and find out why it fails.", "Summary: Done", "Artifacts: /tmp/a.csv", "Verification: No verification run", "Model: openai/gpt-5 · High reasoning", "Working folder: /Users/you/shop"]);
+    assert.deepEqual(await page.evaluate("[css('.hv-task-details section p', 'user-select'), css('.hv-block-head strong', '-webkit-line-clamp')]"), ["text", "2"]);
+    await set(page, task("{ status: 'failed', error: 'It ran out of time', report: { status: 'blocked', summary: 'Stuck', artifacts: [], verification: [], blockers: ['No key'] } }"));
+    assert.match(await text(page, ".hv-task-details"), /No key[^]*It ran out of time|It ran out of time[^]*No key/);
   });
 
   // parity: P11-224
@@ -237,9 +250,16 @@ export default (check) => {
     assert.equal(await role(), true);
     await set(page, handed("{ status: 'completed', lastSummary: 'Fixed.' }"));
     assert.deepEqual([await role(), await text(page, ".hv-pickle-summary"), await page.evaluate("css('.hv-pickle-summary', '-webkit-line-clamp')")], [true, "Fixed.", "4"]);
+    const looks = [];
+    for (const status of ["queued", "running", "waiting_for_input", "blocked", "completed", "failed", "cancelled"]) {
+      await set(page, handed(`{ status: '${status}' }`));
+      looks.push(await page.evaluate("[$('.hv-pickle svg').innerHTML, $('.hv-pickle em').textContent].join()"));
+    }
+    assert.equal(new Set(looks).size, 7);
+    assert.equal(await page.evaluate("css('.hv-pickle .hv-block-head strong', '-webkit-line-clamp')"), "2");
   });
 
-  // parity: P12-223, P12-224, P12-225
+  // parity: P12-223, P12-225
   check("conversation: the notification of a Pickle's end, and a system that shows none", TALK, async (page) => {
     await set(page, handed());
     await page.press(button("Turn on"));
@@ -257,6 +277,10 @@ export default (check) => {
     await page.press(button("Turn on"));
     await wait(page, 20);
     assert.match(await text(page, ".hv-notify"), /then turn on completion notifications here.*Turn on$/);
+    // The user went to the settings and allowed them.
+    await set(page, "{ notificationsBlocked: true }");
+    await set(page, "{ notificationsBlocked: false }");
+    assert.doesNotMatch(await text(page, ".hv-notify"), /System Settings/);
     await page.evaluate("answersConversation.notify = 'failed'");
     await page.press(button("Turn on"));
     await wait(page, 20);
@@ -269,6 +293,7 @@ export default (check) => {
   check("conversation: next steps after the first answer", TALK, async (page) => {
     await set(page, "{ messages: conversation.value.messages.slice(0, 2), tasks: [], decisions: [], firstReplyAt: Date.parse(conversation.value.messages[1].createdAt) }");
     assert.equal(await text(page, ".hv-next h2"), "What to try next");
+    assert.match(await text(page, ".hv-next > p"), /reopen Picky from the menu bar/);
     await page.press("$('.hv-next button')");
     assert.equal(await page.evaluate("asked('conversation.openVoicePractice').length"), 1);
     await set(page, "{ messages: longConversation(6) }");
@@ -314,9 +339,24 @@ export default (check) => {
     await press("{ key: 'Enter', keyCode: 13 }");
     await wait(page, 50);
     assert.deepEqual(await page.evaluate(`[asked('conversation.send').map(([text]) => text), ${field}.value]`), [[syllable], ""]);
+    // The usual input method reports it once.
+    await page.send("Input.imeSetComposition", { text: syllable, selectionStart: 2, selectionEnd: 2 });
+    await press("{ key: 'Process', keyCode: 229, isComposing: true }");
+    await page.send("Input.insertText", { text: syllable });
+    await wait(page, 50);
+    assert.deepEqual(await page.evaluate(`[asked('conversation.send').length, ${field}.value]`), [2, ""]);
   });
 
-  // parity: P12-217
+  // parity: P12-212
+  check("conversation: the field grows with the text size", { ...TALK, scale: "1.3" }, async (page) => {
+    const height = () => page.evaluate(`${field}.getBoundingClientRect().height`);
+    assert.ok(Math.abs((await height()) - 28.6) < 0.5, String(await height()));
+    await page.evaluate("draft.setText('line\\n'.repeat(30))");
+    await page.settle();
+    assert.ok(Math.abs((await height()) - 143) < 0.5, String(await height()));
+  });
+
+  // parity: P12-217, P10-205
   check("conversation: an example fills the field and is not sent", TALK, async (page) => {
     await page.evaluate("draft.insertExample('Sum up my week')");
     await wait(page, 50);

@@ -6,7 +6,7 @@ import { clock, clockSpan, setHourCycle } from "./model/clock";
 import { addDays, movedAnchor, shownDays, spanOf } from "./model/days";
 import { answerOf, guestName, guestsText, headline, isUndecided, itemMark, itemsByDay, makeItems, mergeDay, offersConnect, secondLine, showsConnectSentence, videoLink, warrantsCaution, type CalendarItem } from "./model/items";
 import { askListing, emptyListing, takeListing, type Listing } from "./model/listing";
-import { distinguishedTitles, linkCandidates, openingHour, overlapColumns, recordChoice, recordPhase, startsRecording } from "./model/timeline";
+import { distinguishedTitles, drawnEnd, linkCandidates, openingHour, overlapColumns, recordChoice, recordPhase, startsRecording } from "./model/timeline";
 import type { CalendarEvent, CalendarMeeting } from "./model/types";
 
 const zone = process.env.TZ;
@@ -143,6 +143,17 @@ describe("the grid", () => {
     expect(openingHour(shown, at(4, 12))).toBe(6);
     expect(openingHour([], at(4, 12))).toBe(8);
     expect(openingHour(items([event("night", 0, 0.5, 1)]), at(4, 12))).toBe(0);
+  });
+});
+
+describe("how long an item is", () => {
+  // parity: P10-238
+  it("is half an hour without an end, and grows with a recording", () => {
+    const { end: _, ...open } = event("open", 1, 9, 10);
+    expect(drawnEnd(one(open), monday)).toBe(at(1, 9.5));
+    expect(drawnEnd(one(event("closed", 1, 9, 10)), monday)).toBe(at(1, 10));
+    const live = one(meeting("live", { startedAt: at(1, 9), status: "recording" }));
+    expect([drawnEnd(live, at(1, 11)), drawnEnd(live, at(1, 8))]).toEqual([at(1, 11), at(1, 9.5)]);
   });
 });
 

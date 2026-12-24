@@ -91,6 +91,19 @@ describe("when jobs run", () => {
     expect(project([], { limit: 0 }).isTruncated).toBe(false);
   });
 
+  // parity: P10-263
+  it("shows 500 runs in a month and 5,000 in a week, and follows a rule for ten years", () => {
+    const jobs = [job("a", minutely), job("b", minutely)];
+    const shown = (mode: "week" | "month") => {
+      const days = shownDays(mode, now);
+      return layoutJobs(jobs, mode, days, spanOf(days), spanOf(days).start).occurrences.length;
+    };
+    expect([shown("month"), shown("week")]).toEqual([500, 5_000]);
+    // The next Monday that is a February 29 comes in 2044.
+    const leapDay = (from: string) => times(project([job("leap", { schedule: "0 9 29 2 1" })], { period: span(from, "2045-01-01T00:00:00Z") }));
+    expect([leapDay("2026-09-17T00:00:00Z"), leapDay("2040-01-01T00:00:00Z")]).toEqual([[], ["2044-02-29T09:00Z"]]);
+  });
+
   it("shares one limit among hundreds of jobs, whatever their order", () => {
     const names = Array.from({ length: 300 }, (_, index) => `job-${String(index).padStart(3, "0")}`);
     const jobs = [...names.map((id) => job(id, minutely)).reverse(), job("recorded", { isEnabled: false, lastRunAt: ms("2026-09-18T00:00:30Z") }), job("scheduled", { runAtText: "2026-09-18T00:01:30Z" })];

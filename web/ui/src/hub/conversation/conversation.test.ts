@@ -107,7 +107,7 @@ describe("the draft", () => {
     expect(await draft.submit(async () => { throw new Error("sent"); })).toBeUndefined();
   });
 
-  // parity: P12-217
+  // parity: P12-217, P10-205
   it("takes an example in without sending it, after what is there, and once", () => {
     const draft = createDraft();
     draft.insertExample(" Sum up my week ");

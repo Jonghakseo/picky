@@ -5,7 +5,7 @@ import { hubStrings } from "../../../tools/hub-harness/strings.mjs";
 import { setLocale } from "../../i18n";
 import { answerOf, canShowMonth, isSelectableDay, monthDays, openDraft, reduceDraft, timeSlots, type TimeDraft } from "./custom-time";
 import { EMPTY_MAILBOX, isNearLimit, itemsIn, newCount, stepMailbox, visibleItems, type Mailbox, type MailboxCommand, type MailboxEvent } from "./mailbox";
-import { adjacentId, emptyKind, latestArrived, metadata, nextArrival, recipientName, recipientOf, relativeTime, reminderAt, rowTime, scheduledTime, sizeText, sourceText, stateAction, topicItems, topicTime } from "./presentation";
+import { adjacentId, emptyKind, latestArrived, metadata, nextArrival, recipientName, recipientOf, relativeTime, reminderAt, rowTime, scheduledTime, sizeText, sourceIcon, sourceText, stateAction, topicItems, topicTime } from "./presentation";
 
 const zone = process.env.TZ;
 beforeAll(() => {
@@ -109,6 +109,7 @@ describe("what a row says", () => {
     const text = (source: InboxSource, meeting?: Parameters<typeof sourceText>[2]) => spaces(sourceText(item("i", "new", { source }), "Lumi", meeting));
     expect([text({ kind: "main" }), text({ kind: "main", label: "Old name" }), text({ kind: "task", label: "Report" }), text({ kind: "pickle", label: " Release notes " }), text({ kind: "cron" }), text({ kind: "cli", label: "deploy-bot" }), text({ kind: "remote", label: "Galaxy" }), text({ kind: "meeting" })])
       .toEqual(["Lumi", "Old name", "Lumi task \u00b7 Report", "Pickle \u00b7 Release notes", "Scheduled job", "Command line \u00b7 deploy-bot", "Remote access \u00b7 Galaxy", "Meeting"]);
+    expect(new Set(["main", "task", "pickle", "cron", "cli", "remote", "meeting"].map(sourceIcon)).size).toBe(7);
     const meeting = { title: "m", status: "planned", briefingItemId: "i", event: { title: "m", start: local(11, 2, 13) } };
     expect([text({ kind: "meeting" }, meeting), text({ kind: "meeting" }, { ...meeting, briefingItemId: "newer" })]).toEqual(["Meeting briefing \u00b7 starts 1:00 PM", "Meeting"]);
   });

@@ -63,7 +63,7 @@ export function ItemList({ items, selectedId, label, now, sourceOf, canRemind, o
   };
   return (
     <div
-      ref={box} class="hin-list hb-focus" role="listbox" aria-label={label} tabIndex={0} {...(selected ? { "aria-activedescendant": `${id}-${selected.id}` } : {})} onKeyDown={onKeyDown}
+      ref={box} class="hin-list hb-focus" role="listbox" aria-keyshortcuts="E Delete" aria-label={label} tabIndex={0} {...(selected ? { "aria-activedescendant": `${id}-${selected.id}` } : {})} onKeyDown={onKeyDown}
       onContextMenu={(event) => {
         const row = box.current!.querySelector("[aria-selected=true]")?.getBoundingClientRect();
         event.preventDefault();

@@ -22,7 +22,9 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[$('.hin-list').offsetWidth - 1, $('.hin-row > i').offsetWidth, css('.hin-row[data-state=new] > strong', 'font-weight'), $('.hin-row-files').textContent]"), [290, 8, "600", "2"]);
     assert.match(await text(page, ".hin-row"), /^Weekly dependency reportScheduled job · weekly-deps2Today 9:00 AM$/);
     await press(page, tab("Handled"));
-    assert.equal(await page.evaluate("css('.hin-row > strong', 'color') === css('.hin-row-meta', 'color')"), false);
+    const handled = await page.evaluate("css('.hin-row > strong', 'color')");
+    await press(page, tab("Remaining"));
+    assert.deepEqual(await page.evaluate("[css('.hin-row > strong', 'color'), css('.hin-row > strong', '-webkit-line-clamp')]").then(([color, lines]) => [color === handled, lines]), [false, "2"]);
     await page.size(760, 700);
     await settled(page);
     assert.equal(await page.evaluate("$('.hin-list').offsetWidth - 1"), 220);
@@ -41,6 +43,10 @@ export default (check) => {
     await home(page);
     assert.deepEqual(await sent(page, "open"), ["deps-4"]);
     await page.evaluate("harness.navigator.send({ type: 'show', page: 'conversation' }); inbox.value.mailbox.items.length; fillInbox(inboxItems.map((item) => ({ ...item, state: 'new' })))");
+    await settled(page);
+    assert.deepEqual(await sent(page, "open"), ["deps-4"]);
+    // Nor does it choose one when what was open has gone.
+    await page.evaluate("fillInbox(inboxItems.filter(({ id }) => id !== 'deps-4').map((item) => ({ ...item, state: 'new' })))");
     await settled(page);
     assert.deepEqual(await sent(page, "open"), ["deps-4"]);
     await page.evaluate("inboxActions.mailbox({ type: 'reset' }); harness.open('picky://inbox/deps-3')");
@@ -65,7 +71,7 @@ export default (check) => {
     assert.deepEqual([await sent(page, "setDone"), await page.evaluate("inbox.value.mailbox.selectedId")], [["brief"], "deps-4"]);
   });
 
-  // parity: P12-185, P11-199
+  // parity: P12-185, P12-189, P11-199
   check("inbox: the row's menu, by a right click and by the menu key", INBOX, async (page) => {
     await fill(page);
     const open = (title) => page.evaluate(`${row(title)}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 250 }))`).then(() => page.settle());
@@ -103,11 +109,23 @@ export default (check) => {
     await page.key("Process", { code: "KeyE", keyCode: 229 });
     await settled(page);
     assert.deepEqual([await sent(page, "setDone"), await open()], [["release"], "brief"]);
+    // Both keys of a full keyboard that delete.
+    await page.key("Delete", { keyCode: 46 });
+    await settled(page);
+    assert.equal(await page.evaluate(`${row("Design review")} ?? null`), null);
+    await press(page, button("Undo"));
+    await press(page, row("Design review"));
     await page.key("Backspace", { keyCode: 8 });
     await settled(page);
     assert.deepEqual([await page.evaluate(`${row("Design review")} ?? null`), await sent(page, "remove"), await open()], [null, [], "deps-4"]);
     await press(page, button("Undo"));
     assert.equal(await page.evaluate(`Boolean(${row("Design review")})`), true);
+    // A row below the edge is brought into view.
+    await page.evaluate("fillInbox(Array.from({ length: 40 }, (_, index) => ({ ...inboxItems[1], id: `many-${index}`, title: `Many ${index}`, state: 'pending', topic: undefined })))");
+    await press(page, row("Many 0"));
+    for (let step = 0; step < 20; step += 1) await page.key("ArrowDown");
+    await settled(page);
+    assert.ok(await page.evaluate("$('.hin-list').scrollTop > 0 && box('.hin-row[aria-selected=true]').bottom <= box('.hin-list').bottom + 1"));
   });
 
   // parity: P11-200, P12-188
@@ -142,6 +160,8 @@ export default (check) => {
     await page.settle();
     await page.press(menu("Show in Finder"));
     assert.deepEqual(await page.evaluate("[asked('inbox.openLink'), asked('inbox.openAttachment'), $('.hin-file em').textContent]"), [[["https://example.com/checks"]], [["/files/report.csv", false], ["/files/report.csv", true]], "12 KB"]);
+    // The end of the name stays whole.
+    assert.deepEqual(await page.evaluate("(() => { const [head, tail] = $('.hin-file strong').children; return [tail.textContent, tail.scrollWidth <= tail.clientWidth + 1, getComputedStyle(head).textOverflow]; })()"), ["report.csv", true, "ellipsis"]);
     await page.size(1600, 700);
     await settled(page);
     assert.equal(await page.evaluate("$('.hv-reading').offsetWidth"), 600);
@@ -166,6 +186,7 @@ export default (check) => {
     await fill(page);
     await press(page, tab("Scheduled"));
     assert.match(await text(page, ".hin-arrives"), /^Arrives Fri, Dec 25/);
+    assert.deepEqual([await page.evaluate("Boolean($('.hin-row time svg'))"), await text(page, ".hin-row time")], [true, "Fri, Dec 25, 9:00 AM"]);
     assert.match(await text(page, ".hin-meta"), /Scheduled Yesterday 9:00 AM/);
     assert.deepEqual(await page.evaluate("[$('.hin-continue'), [...document.querySelectorAll('.hin-buttons button')].map((node) => node.getAttribute('aria-label') ?? node.textContent)]"), [null, ["Receive now", "Change time", "Open conversation", "Delete"]]);
     await page.press(button("Change time"));
@@ -223,9 +244,11 @@ export default (check) => {
     await press(page, row("Design review"));
     await press(page, button("Open meeting"));
     assert.deepEqual([await page.evaluate("asked('inbox.openMeeting')"), await at(page)], [[["m1"]], "meetings"]);
-    await page.evaluate("fillInbox([{ ...inboxItems[1], source: { kind: 'cli', label: 'bot' }, topic: undefined }])");
-    await home(page);
-    assert.equal(await page.evaluate("[...document.querySelectorAll('.hin-buttons button')].some((node) => node.textContent.startsWith('Open'))"), false);
+    for (const kind of ["cli", "remote"]) {
+      await page.evaluate(`fillInbox([{ ...inboxItems[1], id: '${kind}', source: { kind: '${kind}', label: 'bot' }, topic: undefined }])`);
+      await home(page);
+      assert.deepEqual(await page.evaluate("[$('.hin-row').textContent.includes('bot'), [...document.querySelectorAll('.hin-buttons button')].some((node) => node.textContent.startsWith('Open'))]"), [true, false], kind);
+    }
   });
 
   // parity: P12-203, P12-204, P11-201, P11-202
@@ -244,8 +267,17 @@ export default (check) => {
     await page.key("Enter", { text: "\r" });
     await settled(page);
     assert.deepEqual([await page.evaluate(`${field}.value`), await text(page, ".hin-continue .hb-inline"), await page.evaluate("asked('inbox.openPickle').length")], ["Ship it", "Couldn't send. Try again.", 0]);
-    await page.evaluate("answersInbox.sends = true");
-    await press(page, "$('.hin-send')");
+    await page.evaluate("answersInbox.sends = true; answersInbox.delay = 1500");
+    const before = await page.evaluate("asked('inbox.send').length");
+    await page.press("$('.hin-send')");
+    await page.key("Enter", { text: "\r" });
+    // One at a time, also from another item.
+    await page.press(row("Weekly"));
+    await page.press(field);
+    await page.key("Enter", { text: "\r" });
+    assert.equal(await page.evaluate("asked('inbox.send').length"), before + 1);
+    await page.until("it was sent", "asked('inbox.openPickle').length === 1");
+    await page.evaluate("answersInbox.delay = 0");
     assert.deepEqual(await page.evaluate("[asked('inbox.send').at(-1).slice(0, 2), Object.keys(asked('inbox.send').at(-1)[2]), asked('inbox.openPickle')]"), [[{ kind: "pickle", sessionId: "s1" }, "Ship it"], ["id", "title"], [["s1"]]]);
     await press(page, row("Weekly"));
     assert.equal(await page.evaluate(`${field}.value`), "Later");
@@ -261,6 +293,7 @@ export default (check) => {
     await page.press("$('.hin-record [role=switch]')");
     assert.deepEqual(await page.evaluate("asked('inbox.setAutoRecord')"), [["m1", true]]);
     await page.press(button("Stop Making It a Meeting"));
+    assert.deepEqual(await page.evaluate("asked('inbox.excludeSeries')"), []);
     await page.press(button("Stop", "$('.hb-dialog')"));
     assert.deepEqual(await page.evaluate("asked('inbox.excludeSeries')"), [["google:weekly", "Design review"]]);
     await page.evaluate("changeInbox({ meetings: { m1: { ...inbox.value.meetings.m1, status: 'ready' } } })");
@@ -274,6 +307,9 @@ export default (check) => {
   // parity: P11-195, P12-209, P12-210, P12-211
   check("inbox: every empty case says what it is, in the same place", INBOX, async (page) => {
     const title = () => text(page, ".hin-empty h2");
+    const marks = new Set();
+    const mark = async () => marks.add(await page.evaluate("$('.hin-empty .hb-empty-mark').innerHTML"));
+    await mark();
     assert.equal(await title(), "Your inbox is empty");
     await page.press("$('.hin-examples p')");
     assert.deepEqual(await page.evaluate("harness.calls.filter(([name]) => name.startsWith('inbox.') && name !== 'inbox.mailbox')"), []);
@@ -282,15 +318,19 @@ export default (check) => {
     await page.evaluate("fillInbox(inboxItems.filter(({ state }) => state === 'scheduled'))");
     await settled(page);
     assert.deepEqual([await title(), await page.evaluate("box('.hin-empty')"), await page.evaluate("$('.hin-examples')")], ["You're all caught up", place, null]);
+    await mark();
     assert.match(await text(page, ".hin-next"), /^Next · Fri, Dec 25.*Check in for the flight/);
     await press(page, tab("Handled"));
     assert.equal(await title(), "Nothing handled yet");
+    await mark();
     await press(page, tab("Remaining"));
     await press(page, "$('.hin-next')");
     assert.deepEqual([await page.evaluate("$('.hin-tabs [aria-pressed=true]').textContent"), await page.evaluate("inbox.value.mailbox.selectedId")], ["Scheduled 1", "trip"]);
     await page.evaluate("fillInbox(inboxItems.filter(({ state }) => state === 'done'))");
     await settled(page);
     assert.equal(await title(), "Nothing scheduled");
+    await mark();
+    assert.equal(marks.size, 4);
   });
 
   // parity: P11-196

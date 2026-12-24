@@ -1,7 +1,9 @@
-import { execFile } from "node:child_process";
 import { mkdir, readdir, rmdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { runGitCommand } from "../platform/git-command.js";
+import { removeHeldFolder } from "../platform/held-folder.js";
+import { normalizeFolder, safeFileName } from "../platform/paths.js";
 
 /**
  * Creates the git worktree a new Pickle starts in, and removes it again when the Pickle could not
@@ -114,7 +116,7 @@ export async function createRandomlyNamedPickleWorktree(
 /** `~/.worktrees/<repository name>/<last branch segment>`. */
 function pickleWorktreePath(worktreesRoot: string, repoRoot: string, branch: string): string {
   const leaf = branch.split("/").filter(Boolean).at(-1) ?? branch;
-  return path.join(worktreesRoot, path.basename(repoRoot), leaf);
+  return path.join(worktreesRoot, path.basename(repoRoot), safeFileName(leaf));
 }
 
 export async function createPickleWorktree(request: PickleWorktreeRequest, options: PickleWorktreeOptions = {}): Promise<PickleWorktree> {
@@ -164,7 +166,11 @@ export async function findPickleWorktree(args: { repoRoot: string; path: string;
  */
 export async function removePickleWorktree(worktree: Pick<PickleWorktree, "repoRoot" | "path" | "branch">): Promise<void> {
   const problems: string[] = [];
-  await git(worktree.repoRoot, ["worktree", "remove", "--force", worktree.path]).catch((error) => problems.push(gitMessage(error)));
+  await git(worktree.repoRoot, ["worktree", "remove", "--force", worktree.path]).catch(async (error) => {
+    // Git tries once and then forgets the worktree, while a Pickle that just ended can still hold the folder on Windows.
+    if (await removeHeldFolder(worktree.path)) await git(worktree.repoRoot, ["worktree", "prune"]).catch((pruneError) => problems.push(gitMessage(pruneError)));
+    else problems.push(gitMessage(error));
+  });
   await git(worktree.repoRoot, ["branch", "-D", worktree.branch]).catch((error) => problems.push(gitMessage(error)));
   await removeEmptyFolder(path.dirname(worktree.path));
   if (problems.length > 0) throw new PickleWorktreeError("git_failed", `Could not fully remove worktree ${worktree.path}: ${problems.join("; ")}`);
@@ -181,7 +187,8 @@ async function mainRepositoryRoot(repo: string): Promise<string> {
   } catch {
     throw new PickleWorktreeError("not_a_repository", `Not a git repository: ${repo}`);
   }
-  return path.basename(commonDir) === ".git" ? path.dirname(commonDir) : topLevel;
+  // Git for Windows prints `C:/x`; everything else here spells that folder `C:\x`.
+  return normalizeFolder(path.basename(commonDir) === ".git" ? path.dirname(commonDir) : topLevel);
 }
 
 /**
@@ -251,8 +258,8 @@ function gitMessage(error: unknown): string {
 
 function git(cwd: string, args: string[], timeout = GIT_TIMEOUT_MS): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile("git", ["-C", cwd, ...args], {
-      timeout,
+    runGitCommand(["-C", cwd, ...args], {
+      timeoutMs: timeout,
       maxBuffer: 1024 * 1024,
       // Never wait on a credential prompt nobody can answer.
       env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes" },

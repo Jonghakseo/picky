@@ -1,5 +1,5 @@
-import { execFile } from "node:child_process";
 import crypto from "node:crypto";
+import { runGitCommand } from "../../platform/git-command.js";
 
 /**
  * The Memory Layer project id of a working folder, by the extension's own rules (`project-id.ts` in
@@ -37,7 +37,7 @@ export function normalizeRemoteUrl(url: string): string {
 
 function runGit(args: string[], cwd: string): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile("git", args, { cwd, timeout: 5_000, encoding: "utf8" }, (error, stdout) => {
+    runGitCommand(args, { cwd, timeoutMs: 5_000 }, (error, stdout) => {
       resolve(error ? null : stdout.trim() || null);
     });
   });

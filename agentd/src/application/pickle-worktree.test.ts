@@ -1,12 +1,16 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPickleWorktree, createRandomlyNamedPickleWorktree, findPickleWorktree, pickleWorktreeSlug, PickleWorktreeError, randomPickleWorktreeName, removePickleWorktree } from "./pickle-worktree.js";
 
+// Each test makes several repositories, and git is slow to start on Windows.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", ...args], { encoding: "utf8" }).trim();
+  execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", "-c", "core.longpaths=true", ...args], { encoding: "utf8" }).trim();
 
 let root: string;
 let origin: string;
@@ -21,7 +25,7 @@ function commit(cwd: string, file: string): string {
 }
 
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(path.join(tmpdir(), "pickle-worktree-")));
+  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "pickle-worktree-")));
   origin = path.join(root, "origin");
   mkdirSync(origin);
   git(origin, "init", "-q");
@@ -31,7 +35,7 @@ beforeEach(() => {
   worktreesRoot = path.join(root, "worktrees");
 });
 
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
 describe("createPickleWorktree", () => {
   it("files the worktree under the repository name and the last branch segment, from origin's fresh default branch", async () => {
@@ -82,6 +86,31 @@ describe("createPickleWorktree", () => {
     await expect(createPickleWorktree({ repo, branch: "x", base: "no-such-ref" }, { worktreesRoot })).rejects.toMatchObject({ code: "base_not_found" });
     await expect(createPickleWorktree({ repo: root, branch: "x" }, { worktreesRoot })).rejects.toBeInstanceOf(PickleWorktreeError);
     expect(existsSync(path.join(worktreesRoot, "product", "x"))).toBe(false);
+  });
+
+  it("checks out paths longer than Windows' 260 characters, and removes them again", async () => {
+    const deep = path.join(...Array.from({ length: 4 }, (_, index) => `${index}-${"long".repeat(17)}`));
+    mkdirSync(path.join(origin, deep), { recursive: true });
+    commit(origin, path.join(deep, "deep.txt"));
+
+    const worktree = await createPickleWorktree({ repo, branch: "deep" }, { worktreesRoot });
+    expect(existsSync(path.join(worktree.path, deep, "deep.txt"))).toBe(true);
+    await removePickleWorktree(worktree);
+    expect(existsSync(worktree.path)).toBe(false);
+  });
+
+  it("rollback waits for a program that still runs in the folder, which Windows does not remove meanwhile", async () => {
+    const worktree = await createPickleWorktree({ repo, branch: "held" }, { worktreesRoot });
+    const holder = spawn(process.execPath, ["-e", "console.log('up'); setTimeout(() => {}, 3000)"], { cwd: worktree.path, stdio: ["ignore", "pipe", "ignore"] });
+    const ended = once(holder, "exit");
+    await once(holder.stdout, "data");
+
+    await removePickleWorktree(worktree);
+
+    expect(existsSync(worktree.path)).toBe(false);
+    expect(git(repo, "worktree", "list")).not.toContain("held");
+    expect(git(repo, "branch", "--list", "held")).toBe("");
+    await ended;
   });
 
   it("rollback removes the folder and the branch, so the same request works again", async () => {

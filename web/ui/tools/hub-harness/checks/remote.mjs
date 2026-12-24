@@ -138,4 +138,56 @@ export default (check) => {
     await set(page, "{ devices: [], lock: { isLocked: true, at: Date.now(), by: 'iPad', isUnsaved: false } }");
     assert.deepEqual(await page.evaluate("[asked('activity.filter'), asked('activity.reload').length]"), [[["device-1"], [null]], before + 1]);
   });
+
+  // parity: P10-127, P10-144, P10-130, P10-132, P10-158
+  check("remote access: plain switches, speech permission, the local address, a lock not written down", REMOTE, async (page) => {
+    await page.press(control("Prevent sleep", "switch"));
+    await page.settle();
+    await page.press("[...document.querySelectorAll('.hb-row [role=switch]')].find((node) => node.getAttribute('aria-label').includes('Vault'))");
+    await page.settle();
+    assert.deepEqual(await page.evaluate("asked('change').map(([changes]) => changes[0])"), [{ path: ["keepAwake"], value: false }, { path: ["webVaultAlwaysAllow"], value: true }]);
+    assert.deepEqual(await page.evaluate("[$('.hr-address').title, css('.hr-address', 'user-select')]"), ["http://127.0.0.1:17640", "text"]);
+    const speech = "row('Dictation permission').querySelector('button')";
+    await set(page, "{ speechPermission: 'ask' }");
+    await page.press(speech);
+    await set(page, "{ speechPermission: 'blocked' }");
+    await page.press(speech);
+    assert.deepEqual(await page.evaluate("[asked('requestSpeech').length, asked('openSpeechSettings').length]"), [1, 1]);
+    const lines = await page.evaluate("document.querySelectorAll('.hb-inline').length");
+    await set(page, "{ releaseUnsaved: true }");
+    assert.equal(await page.evaluate("document.querySelectorAll('.hb-inline').length"), lines + 1);
+  });
+
+  // parity: P10-138, P10-139, P10-140
+  check("remote access: a temporary address is hidden once it leads elsewhere", REMOTE, async (page) => {
+    await page.evaluate("change({ app: { ...settings.value.app, remoteAccess: { ...settings.value.app.remoteAccess, cloudflareMode: 'quick' } } })");
+    const tunnel = (part) => set(page, `{ quickTunnel: { state: { kind: 'running', url: 'https://a.trycloudflare.com' }, isRechecking: false, addressChanged: false, ...${part} } }`);
+    const shows = () => page.evaluate("[...document.querySelectorAll('.hr-address')].some((node) => node.textContent.includes('trycloudflare'))");
+    await tunnel("{}");
+    assert.equal(await shows(), true);
+    await tunnel("{ strangerStatus: 530 }");
+    assert.equal(await shows(), false);
+    assert.ok(await page.evaluate("document.body.textContent.includes('530')"));
+    await page.press("[...document.querySelectorAll('button')].find((node) => node.textContent === 'Get a new address')");
+    assert.equal(await page.evaluate("asked('quickTunnel.restart').length"), 1);
+    await tunnel("{ state: { kind: 'failed', reason: 'no route' } }");
+    assert.ok(await page.evaluate("document.body.textContent.includes('no route')"));
+    await tunnel("{ addressChanged: true }");
+    await page.press("[...document.querySelectorAll('.hb-inline button')].find((node) => node.textContent === 'Close')");
+    assert.equal(await page.evaluate("asked('quickTunnel.dismissChange').length"), 1);
+  });
+
+  // parity: P10-166
+  check("remote access: the Telegram owner is disconnected after a question", REMOTE, async (page) => {
+    await page.evaluate("change({ app: { ...settings.value.app, remoteAccess: { ...settings.value.app.remoteAccess, telegram: { ...settings.value.app.remoteAccess.telegram, enabled: true } } } })");
+    await setTelegram(page, "{ hasToken: true, status: { state: 'connected', account: { name: 'Picky', username: 'picky_bot' }, owner: { name: 'Minji', username: 'minji' }, candidates: [] } }");
+    const disconnect = "row('Connected account').querySelector('button')";
+    await page.press(disconnect);
+    assert.match(await page.evaluate("$('.hb-dialog h2').textContent"), /@minji/);
+    await page.press(dialogButton("Disconnect"));
+    assert.equal(await page.evaluate("asked('telegram.disconnectOwner').length"), 1);
+    await gone(page);
+    await set(page, "{ isHubConnected: false }");
+    assert.equal(await page.evaluate(`${disconnect}.disabled`), true);
+  });
 };

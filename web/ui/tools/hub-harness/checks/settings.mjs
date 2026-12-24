@@ -267,4 +267,100 @@ export default (check) => {
     await answered(page);
     assert.deepEqual([await cards(), await page.evaluate("settings.value.core['mainAgent.disabledBuiltinTools']")], [false, ["picky_device_control"]]);
   });
+
+  // parity: P10-057, P10-089, P10-091, P10-093, P10-110
+  check("settings: every plain switch and menu saves its own setting", SETTINGS, async (page) => {
+    const press = async (id, index, path, value) => {
+      await page.press(`$('#${id} [role=switch]', ${index})`);
+      await answered(page);
+      assert.deepEqual(await page.evaluate("asked('changeApp').at(-1)[0]"), [{ path, value }]);
+    };
+    await press("hub-settings-leaf-cursorBubbles", 3, ["overlayBubbles", "showUserSpeechRecognitionBubble"], false);
+    await press("hub-settings-leaf-cursorBubbles", 4, ["overlayBubbles", "showPickyResponseBubble"], false);
+    await press("hub-settings-leaf-cursorBubbles", 5, ["showOverlayInScreenRecordings"], true);
+    const menus = (group) => page.evaluate(`[...document.querySelectorAll('#hub-settings-${group} [role=combobox]')].length`);
+    assert.deepEqual([await menus("overlay"), await menus("advanced")], [3, 3]);
+    for (const [group, index, path, value] of [["overlay", 0, "screenContextScope", "allScreens"], ["overlay", 1, "screenshotQuality", "standard"], ["advanced", 0, "deviceControlActionSpeed", "deliberate"], ["advanced", 2, "deviceControlAwayDelay", 2]]) {
+      await page.press(`$('#hub-settings-${group} [role=combobox]', ${index})`);
+      await page.press("$('.hb-menu-row')");
+      await answered(page);
+      assert.deepEqual(await page.evaluate("asked('changeApp').at(-1)[0]"), [{ path: [path], value }]);
+    }
+    await page.press("$('#hub-settings-overlay [role=switch]')");
+    await answered(page);
+    assert.equal(await page.evaluate("settings.value.app.attachScreenshotsOnlyWhenInked"), true);
+    // The main agent has seven levels, a new Pickle "automatic" too.
+    const levels = async (title) => {
+      await page.press(`row('${title}').querySelectorAll('[role=combobox]')[1]`);
+      const count = await page.evaluate("document.querySelectorAll('.hb-menu-row').length");
+      await page.key("Escape");
+      return count;
+    };
+    const pickle = await page.evaluate("[...document.querySelectorAll('.hs-pair')][1].getAttribute('aria-label')");
+    assert.deepEqual([await levels("Main agent"), await levels(pickle)], [7, 8]);
+  });
+
+  // parity: P10-029, P10-044, P10-051, P10-105
+  check("settings: the instructions file, a name that cannot be read, Pi's paths, a waiting sign-in", SETTINGS, async (page) => {
+    await page.press("[...document.querySelectorAll('#hub-settings-agents button')].find((node) => node.textContent.includes('AGENTS.md'))");
+    assert.equal(await page.evaluate("asked('openAgentsFile').length"), 1);
+    await page.evaluate("change({ app: { ...settings.value.app, mainAgentCwd: '' }, identity: { ...settings.value.identity, loadFailed: true } })");
+    await page.settle();
+    await page.press("[...document.querySelectorAll('#hub-settings-agents button')].find((node) => node.textContent.includes('AGENTS.md'))");
+    assert.equal(await page.evaluate("asked('openAgentsFile').length"), 1);
+    assert.equal(await page.evaluate("$('#hub-main-agent-name')"), null);
+    await page.press("$('.hs-name button')");
+    assert.equal(await page.evaluate("asked('identity.reload').length"), 1);
+    await page.evaluate("answers.chosenPath = '/pi'");
+    await page.press(button("PI_CODING_AGENT_DIR", "Choose"));
+    await answered(page);
+    assert.deepEqual(await page.evaluate("[asked('choosePath'), settings.value.app.piCodingAgentDir]"), [[["piFolder", ""]], "/pi"]);
+    await page.evaluate("change({ accounts: { ...settings.value.accounts, providers: { anthropic: { status: { kind: 'signingIn', method: 'browser' }, accounts: [] } } } })");
+    await page.settle();
+    assert.deepEqual(await page.evaluate("[...row('Anthropic / Claude').querySelectorAll('button')].map((node) => node.textContent)"), ["Cancel"]);
+    await page.press(button("Anthropic / Claude", "Cancel"));
+    assert.deepEqual(await page.evaluate("asked('accounts.cancelSignIn')"), [["anthropic"]]);
+  });
+
+  // parity: P10-009, P10-010, P10-066, P10-071
+  check("settings: the word list grows to four lines, Groq has its languages, and dictation can look off", SETTINGS, async (page) => {
+    await page.evaluate("change({ isSystemDictationOff: true })");
+    await page.settle();
+    await page.press("$('.hs-offer[role=alert] button')");
+    assert.deepEqual(await page.evaluate("asked('openSystemSettings')"), [["dictation"]]);
+    await page.evaluate("change({ app: { ...settings.value.app, sttProvider: 'groq', sttVocabulary: '' } })");
+    await page.settle();
+    const box = "$('#hub-settings-voice textarea')";
+    const height = () => page.evaluate(`${box}.getBoundingClientRect().height`);
+    const two = await height();
+    await page.press(box);
+    for (let line = 0; line < 6; line += 1) await page.key("Enter", { modifiers: 1 });
+    const four = await height();
+    assert.ok(four > two && await page.evaluate(`${box}.scrollHeight > ${box}.clientHeight`));
+    await page.type("Pickle");
+    await page.key("Enter", { text: "\r" });
+    await answered(page);
+    assert.match(await page.evaluate("settings.value.app.sttVocabulary"), /Pickle/);
+    await page.press("[...document.querySelectorAll('#hub-settings-voice [role=combobox]')][1]");
+    assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hb-menu-row')].map((node) => node.textContent).slice(1)"), ["\ud55c\uad6d\uc5b4", "English", "\u65e5\u672c\u8a9e", "\u4e2d\u6587"]);
+  });
+
+  // parity: P10-087
+  check("settings: two choices stack at a large text size", { ...SETTINGS, scale: "1.3" }, async (page) => {
+    const [one, other] = await page.evaluate("[box('.hs-dispatch [role=radio]'), box('.hs-dispatch [role=radio]', 1)]");
+    assert.ok(other.y >= one.bottom);
+  }, { size: [1020, 760] });
+  for (const [width, isUnder] of [[600, false], [340, true]]) {
+    // parity: P10-053
+    check(`settings: the name's buttons ${isUnder ? "move under" : "stand beside"} the field at ${width}`, { scene: "name", state: "edited", lang: "en" }, async (page) => {
+      const [field, buttons] = await page.evaluate("[box('.hs-name-field'), box('.hs-name-commit')]");
+      assert.ok(field.width >= 160 && field.width <= 320.5, String(field.width));
+      assert.equal(buttons.y >= field.bottom, isUnder);
+    }, { size: [width, 240] });
+  }
+
+  // parity: P10-017
+  check("settings: the login switch of a first-run list", { scene: "login", lang: "en" }, async (page) => {
+    assert.deepEqual(await page.evaluate("[$('.hs-login-checklist [role=switch]').getAttribute('aria-checked'), css('.hs-login-checklist > div > span', 'font-size'), css('.hs-login-checklist .hb-caption', 'font-size'), Boolean($('.hs-inline-link'))]"), ["true", "13px", "12px", true]);
+  });
 };

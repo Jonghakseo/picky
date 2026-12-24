@@ -2,6 +2,7 @@
  * The words that changed between a removed line and the added line beside it, so a one-word edit reads as one word.
  * Ports `PickyReviewInlineDiff` and `PickyReviewLinePairing` (PickyReviewPolicies.swift).
  */
+import { hudTokens } from "../../desktop/tokens/hud";
 import type { DiffHunk } from "./types";
 
 export interface LinePair {
@@ -48,9 +49,9 @@ export function linePartners(hunk: DiffHunk): Map<number, number> {
 /** `[start, end)` in UTF-16 units. */
 export type TextRange = readonly [start: number, end: number];
 
-export const MAX_COMPARED_LENGTH = 1_000;
+export const MAX_COMPARED_LENGTH = hudTokens.reviewInlineDiff.maximumLength;
 /** Below this share of unchanged text the lines are rewrites, and tinting almost every word would only add noise. */
-export const MIN_SIMILARITY = 0.4;
+export const MIN_SIMILARITY = hudTokens.reviewInlineDiff.minimumSimilarity;
 
 const WORDS = /[\p{L}\p{M}\p{N}_]+|\s+|[^]/gu;
 let graphemes: Intl.Segmenter | undefined;

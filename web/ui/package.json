@@ -5,8 +5,10 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "pnpm --dir ../../agentd exec vitest run web/ui/"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tools/review-harness/tsconfig.json --noEmit",
+    "test": "pnpm --dir ../../agentd exec vitest run web/ui/",
+    "review": "node tools/review-harness/serve.mjs",
+    "check:review": "node tools/review-harness/check.mjs"
   },
   "dependencies": {
     "@fontsource/d2coding": "5.2.1",
@@ -19,6 +21,7 @@
   "devDependencies": {
     "@fluentui/svg-icons": "1.1.348",
     "@types/node": "^24.0.0",
+    "esbuild": "0.28.1",
     "typescript": "^5.7.2",
     "vitest": "^4.1.12"
   }

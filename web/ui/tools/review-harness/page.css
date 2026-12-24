@@ -1,0 +1,4 @@
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--ds-color-surface1); color: var(--ds-color-text-primary); font: var(--hud-type-body); }
+.scenes { padding: 24px; line-height: 1.8; }
+.scenes a { color: var(--ds-color-link); }

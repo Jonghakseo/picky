@@ -2,6 +2,7 @@
  * The rows both viewers draw. Ports `PickyReviewDiffRowBuilder`, `PickyReviewFileRowBuilder` and `PickyReviewCommentIndex`
  * (PickyReviewPolicies.swift). Rows are kept per file, so a comment or a fold rebuilds one file of a large diff.
  */
+import { hudTokens } from "../../desktop/tokens/hud";
 import type { FileGaps } from "./context";
 import { splitRows } from "./inline-diff";
 import { startsCollapsed } from "./policies";
@@ -33,10 +34,12 @@ export interface RowSegment {
   readonly rows: readonly ReviewRow[];
   /** Longest drawn line in UTF-16 units. */
   readonly widest: number;
+  /** Holds a comment or a preview, whose heights follow the viewer's width. */
+  readonly hasCards: boolean;
 }
 
 /** Longer lines are cut, so a minified bundle never lays out thousands of characters. */
-export const MAX_DRAWN_CHARACTERS = 400;
+export const MAX_DRAWN_CHARACTERS = hudTokens.reviewDiffRowBuilder.maxDrawnCharacters;
 /** The code is at least this wide for sideways scrolling. */
 export const MIN_CODE_CHARACTERS = 80;
 
@@ -115,9 +118,11 @@ function fileSegment(
 ): RowSegment {
   const rows: ReviewRow[] = [HEADER];
   let widest = MIN_CODE_CHARACTERS;
+  const draft = input.changesDraft;
+  const attaches = draft?.anchor.path === file.path || input.index.paths.has(file.path);
   const done = (): RowSegment => {
     rows.push(GAP);
-    return { file: index, path: file.path, rows, widest };
+    return { file: index, path: file.path, rows, widest, hasCards: attaches || input.isPreview };
   };
   // Binary files and entries without lines (a mode change, a rename, an empty file) say why instead.
   if (file.isBinary || file.hunks.length === 0) {
@@ -134,13 +139,11 @@ function fileSegment(
     rows.push(PREVIEW);
     return done();
   }
-  const draft = input.changesDraft;
   /** Comments and the editor follow the last line they cover, on their side. An unchanged line is on both. */
   const attach = (side: LineSide, number: number): void => {
     for (const id of input.index.endingAt(file.path, side, number)) rows.push({ type: "comment", id });
     if (draft && draft.anchor.side === side && draft.anchor.endLine === number && anchorCovers(draft.anchor, file.path, side, number, input.numbering)) rows.push(DRAFT);
   };
-  const attaches = draft?.anchor.path === file.path || input.index.paths.has(file.path);
   const measure = (text: string): void => {
     if (text.length > widest) widest = Math.min(text.length, MAX_DRAWN_CHARACTERS);
   };
@@ -192,7 +195,7 @@ export function buildFileRows({ path, lines, numbering, comments, draft }: FileR
     if (index.paths.has(path)) for (const id of index.endingAt(path, "new", line)) rows.push({ type: "comment", id });
     if (own?.anchor.endLine === line) rows.push(DRAFT);
   }
-  return { file: 0, path, rows, widest };
+  return { file: 0, path, rows, widest, hasCards: index.paths.has(path) };
 }
 
 export type MarkdownPreview = { readonly state: "loading" | "unavailable" } | { readonly state: "text"; readonly markdown: string };

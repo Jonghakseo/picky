@@ -3,6 +3,7 @@
  * diff's new side and joins the hunks as an unchanged line, so comments, selection, find and colors work on it unchanged.
  * Port of Picky/HUD/Review/PickyReviewContextExpansion.swift.
  */
+import { hudTokens } from "../../desktop/tokens/hud";
 import { hunkRanges, fileDiff, numberedHunk } from "./diff";
 import type { DiffHunk, DiffLine, FileDiff } from "./types";
 
@@ -23,9 +24,9 @@ export interface FileGaps {
 export type ExpandDirection = "up" | "down" | "all";
 
 /** Lines one click reveals; a gap this short is revealed whole. */
-export const EXPAND_STEP = 20;
+export const EXPAND_STEP = hudTokens.reviewContextExpansion.step;
 /** The unchanged lines Git puts around a change. A last hunk ending with fewer ends at the end of the file. */
-export const GIT_CONTEXT_LINES = 3;
+export const GIT_CONTEXT_LINES = hudTokens.reviewContextExpansion.gitContextLines;
 
 const NO_GAPS: FileGaps = { above: new Map() };
 

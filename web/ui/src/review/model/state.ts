@@ -194,7 +194,7 @@ export function beginDraft(state: ReviewState, anchor: LineAnchor, excerpt: stri
   if (!ready) return { state, outcome: "blocked" };
   const numbered = numberedAnchor(anchor, state.mode === "files" ? openNumbering(state) : changesNumbering(state));
   if (!numbered) return { state: ready, outcome: "none" };
-  return { state: { ...ready, draft: { anchor: numbered, excerpt, origin: state.mode }, draftText: "" }, outcome: "opened" };
+  return { state: { ...ready, draft: { id: newId(), anchor: numbered, excerpt, origin: state.mode }, draftText: "" }, outcome: "opened" };
 }
 
 export function beginEditing(state: ReviewState, id: string, newId: () => string): DraftResult {
@@ -202,7 +202,7 @@ export function beginEditing(state: ReviewState, id: string, newId: () => string
   if (!comment || comment.isSent) return { state, outcome: "none" };
   const ready = state.draft?.editingCommentId === id ? state : makeRoom(state, newId);
   if (!ready) return { state, outcome: "blocked" };
-  return { state: { ...ready, draft: { editingCommentId: id, anchor: comment.anchor, excerpt: comment.excerpt, origin: state.mode }, draftText: comment.text }, outcome: "opened" };
+  return { state: { ...ready, draft: { id: newId(), editingCommentId: id, anchor: comment.anchor, excerpt: comment.excerpt, origin: state.mode }, draftText: comment.text }, outcome: "opened" };
 }
 
 /** Saves the editor. An emptied edit keeps the original: deleting is its own action. */
@@ -260,6 +260,7 @@ export function shownDiff(state: ReviewState): { files: readonly FileDiff[]; gap
 }
 
 const NOTHING: ReadonlySet<number> = new Set();
+const NO_LINES: readonly string[] = [];
 /** Keeps a revealed file the same value while nothing about it changed, so its rows and colors are reused. */
 const revealedFiles = new WeakMap<FileDiff, { lines: readonly string[]; revealed: ReadonlySet<number>; shown: ReturnType<typeof revealContext> }>();
 function joinRevealed(file: FileDiff, lines: readonly string[], revealed: ReadonlySet<number> = NOTHING): ReturnType<typeof revealContext> {
@@ -288,7 +289,7 @@ export function snapshotOf(state: ReviewState, cache?: RowCache): ReviewSnapshot
   const { mode, layout, wrapsLines, comments, draft, collapsedPaths, openFile } = state;
   const shared = { mode, layout, wrapsLines, comments, ...(draft ? { draft } : {}), collapsedPaths, viewedPaths: viewedPaths(state) };
   if (mode === "files") {
-    const lines = openFile?.content?.state === "text" ? openFile.content.lines : [];
+    const lines = openFile?.content?.state === "text" ? openFile.content.lines : NO_LINES;
     const numbering = openNumbering(state);
     const segments = openFile && lines.length > 0 ? [buildFileRows({ path: openFile.path, lines, numbering, comments, ...(draft ? { draft } : {}) })] : [];
     return { ...shared, layout: "unified", segments, files: [], lines, gaps: new Map(), previews: new Map(), numbering };
@@ -303,5 +304,5 @@ export function snapshotOf(state: ReviewState, cache?: RowCache): ReviewSnapshot
     });
   }
   const segments = buildDiffRows({ files, numbering, layout, collapsedPaths, comments, ...(draft ? { draft } : {}), gaps, previewFiles: new Set(previews.keys()) }, cache);
-  return { ...shared, segments, files, lines: [], gaps, previews, numbering, scope: state.scope };
+  return { ...shared, segments, files, lines: NO_LINES, gaps, previews, numbering, scope: state.scope };
 }

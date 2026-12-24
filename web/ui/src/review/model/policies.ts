@@ -1,6 +1,7 @@
 /**
  * Small decisions of the review window, each named after its Swift source in Picky/HUD/Review/.
  */
+import { hudTokens } from "../../desktop/tokens/hud";
 import { changedLineCount } from "./diff";
 import { UNCOMMITTED, BRANCH, supportsBranchScope, type FileDiff, type FileStatus, type ReviewRepository, type ReviewScope } from "./types";
 
@@ -9,11 +10,11 @@ export const REVIEW_LIMITS = {
   listedFiles: 50_000,
   fileBytes: 2 * 1024 * 1024,
   untrackedFileBytes: 1024 * 1024,
-  listedCommits: 100,
+  listedCommits: hudTokens.reviewLimits.maxListedCommits,
 } as const;
 
 /** `PickyReviewCollapsePolicy.largeDiffLineThreshold`. */
-export const LARGE_DIFF_LINES = 800;
+export const LARGE_DIFF_LINES = hudTokens.reviewCollapse.largeDiffLineThreshold;
 
 const GENERATED_NAMES = new Set([
   "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "Cargo.lock",
@@ -84,7 +85,10 @@ export const STATUS_SYMBOLS = {
 } as const satisfies Record<FileStatus, string>;
 
 /** `PickyReviewSidebarWidthPolicy`: the saved width, or 300, within 200 to 640 and what the viewer's 420 leaves. */
-export const SIDEBAR_WIDTH = { initial: 300, minimum: 200, maximum: 640, minimumContent: 420, step: 24 } as const;
+const width = hudTokens.reviewSidebarWidth;
+export const SIDEBAR_WIDTH = {
+  initial: width.defaultWidth, minimum: width.minimumWidth, maximum: width.maximumWidth, minimumContent: width.minimumContentWidth, step: hudTokens.reviewSidebarResizeHandle.step,
+} as const;
 
 export function sidebarWidth(saved: number | undefined, windowWidth: number): number {
   const upper = Math.max(SIDEBAR_WIDTH.minimum, Math.min(SIDEBAR_WIDTH.maximum, windowWidth - SIDEBAR_WIDTH.minimumContent));
@@ -92,11 +96,14 @@ export function sidebarWidth(saved: number | undefined, windowWidth: number): nu
 }
 
 /** `PickyReviewTimelineHeightPolicy`: without a dragged height the commits fit up to `fitFraction` of the sidebar. */
-export const TIMELINE_HEIGHT = { fitFraction: 0.45, minimum: 120, minimumFileTree: 160, step: 24 } as const;
+const height = hudTokens.reviewTimelineHeight;
+export const TIMELINE_HEIGHT = {
+  fitFraction: height.fitFraction, minimum: height.minimumHeight, minimumFileTree: height.minimumFileTreeHeight, step: hudTokens.reviewTimelineResizeHandle.step,
+} as const;
 
-export function timelineHeight(height: number, sidebarHeight: number): number {
+export function timelineHeight(wanted: number, sidebarHeight: number): number {
   const upper = Math.max(TIMELINE_HEIGHT.minimum, sidebarHeight - TIMELINE_HEIGHT.minimumFileTree);
-  return Math.min(Math.max(height, TIMELINE_HEIGHT.minimum), upper);
+  return Math.min(Math.max(wanted, TIMELINE_HEIGHT.minimum), upper);
 }
 
 /** `ByteCountFormatter` with the file style: decimal units, at most one digit after the point for MB. */

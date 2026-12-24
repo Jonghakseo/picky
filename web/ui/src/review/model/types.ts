@@ -183,6 +183,8 @@ export interface ReviewComment {
 }
 
 export interface ReviewDraft {
+  /** One editor, from opening to closing: the page keeps its text box while this stays. */
+  readonly id: string;
   /** Set when the editor edits a saved comment. */
   readonly editingCommentId?: string;
   readonly anchor: LineAnchor;

@@ -2,6 +2,7 @@
  * The commit timeline and the branch picker as values: which rows they show, which rows a scope covers, and which scope a run
  * of rows asks for. Port of Picky/HUD/Review/PickyReviewTimeline.swift.
  */
+import { hudTokens } from "../../desktop/tokens/hud";
 import type { ReviewBranch, ReviewCommit } from "./documents";
 import { REVIEW_LIMITS } from "./policies";
 import type { ReviewScope } from "./types";
@@ -117,8 +118,8 @@ export const TIMELINE_SETTLE_MS = 150;
 
 // The branch picker (`PickyReviewBranchPickerPolicy`): dozens of local branches stay out of the way until they are searched.
 
-export const RECENT_BRANCHES = 5;
-export const SEARCHED_BRANCHES = 50;
+export const RECENT_BRANCHES = hudTokens.reviewBranchPicker.recentLimit;
+export const SEARCHED_BRANCHES = hudTokens.reviewBranchPicker.searchLimit;
 
 export interface PickleFolder {
   readonly title: string;

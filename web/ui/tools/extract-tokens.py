@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Generate the web apps' tokens.css from the Mac app's design system.
+"""Generate the web apps' design tokens from the Mac app's design system.
 
-The HUD is the visual source of truth, so this script only reads Swift sources:
+The HUD is the visual source of truth, so this script only reads Swift sources. It writes two sets.
+
+tokens.css, for every web app:
 
   Picky/DesignSystem.swift            DS.Colors (and its component enums), GroupAccent, Syntax,
                                       Integration, Spacing, CornerRadius, Elevation, Animation, StateLayer
@@ -9,12 +11,18 @@ The HUD is the visual source of truth, so this script only reads Swift sources:
                                       reads from the live theme (`.themed(.token)`)
   Picky/HUD/PickyHUDTypography.swift  text sizes and text roles
 
-and writes web/ui/src/styles/tokens.css. An app's own adjustments do not go in that file: they are a
-layer imported after it (a11y.css beside it, and see web/phone/src/main.tsx).
+An app's own adjustments do not go in that file: they are a layer imported after it (a11y.css beside it, and
+see web/phone/src/main.tsx).
+
+For the desktop pages only, imported after tokens.css (`desktop_tokens.py` reads them and says how):
+
+  styles/desktop-tokens.css    the constants of the HUD, the dock's three sizes, the Hub, and Quick Input
+  desktop/tokens/*.ts          the same values as numbers, for code that lays out or waits
+  desktop/theme-tokens.ts      what a user theme may set, and the variable that draws each
 
 Usage (from the repository root):
-  python3 web/ui/tools/extract-tokens.py           write tokens.css
-  python3 web/ui/tools/extract-tokens.py --check   exit 1 when tokens.css differs from the sources
+  python3 web/ui/tools/extract-tokens.py           write the files
+  python3 web/ui/tools/extract-tokens.py --check   exit 1 when one of them differs from the sources
 
 Every `static let|var` under `DS` and `PickyHUDTypography`, whatever modifiers or attributes it carries,
 becomes a CSS custom property or is listed in EXCLUDED with a reason. A declaration or value the script
@@ -31,11 +39,17 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import desktop_tokens
+
 REPO = Path(__file__).resolve().parents[3]
 DESIGN_SYSTEM = REPO / "Picky/DesignSystem.swift"
 THEME_TOKENS = REPO / "Picky/Theme/PickyColorToken.swift"
 TYPOGRAPHY = REPO / "Picky/HUD/PickyHUDTypography.swift"
+IMAGE_SLOTS = REPO / "Picky/Theme/PickyImageSlot.swift"
 OUTPUT = REPO / "web/ui/src/styles/tokens.css"
+DESKTOP_CSS = REPO / "web/ui/src/styles/desktop-tokens.css"
+DESKTOP_MODULES = REPO / "web/ui/src/desktop/tokens"
+THEME_TS = REPO / "web/ui/src/desktop/theme-tokens.ts"
 SCRIPT = "web/ui/tools/extract-tokens.py"
 
 # Swift declarations left out of tokens.css on purpose, each with the reason: by their path under `DS`
@@ -176,10 +190,18 @@ RGBA = tuple  # (r, g, b, a)
 Pair = tuple  # (light RGBA, dark RGBA)
 
 
-def theme_defaults(source: str) -> dict[str, Pair]:
-    """What each themable token draws without a theme, by Swift case name: the rows of
-    `PickyColorToken.definitions`. A row is `.fixed(light:dark:[lightAlpha:darkAlpha:])` or one of the
-    `.following(...)` forms, which take another token's value (per appearance) at an opacity."""
+@dataclass
+class ThemeTable:
+    """The rows of `PickyColorToken.definitions`, by Swift case name."""
+    keys: dict[str, str]  # the name in a theme document
+    fixed: dict[str, Pair]
+    following: dict[str, tuple[tuple[str, float], tuple[str, float]]]
+    resolved: dict[str, Pair]  # what each token draws without a theme
+
+
+def read_theme_table(source: str) -> ThemeTable:
+    """A row is `.fixed(light:dark:[lightAlpha:darkAlpha:])` or one of the `.following(...)` forms, which take
+    another token's value (per appearance) at an opacity."""
 
     def rgba(hex_value: str, alpha: float) -> RGBA:
         # Swift also takes #RRGGBBAA; read only the form this script can reproduce exactly.
@@ -195,7 +217,8 @@ def theme_defaults(source: str) -> dict[str, Pair]:
             raise ValueError(f"missing {label}:")
         return default
 
-    rows = re.findall(r'^\s*\.init\(\.(\w+),\s*"[^"]+",\s*\.\w+,\s*(.*)$', source, re.M)
+    matches = re.findall(r'^\s*\.init\(\.(\w+),\s*"([^"]+)",\s*\.\w+,\s*(.*)$', source, re.M)
+    rows = [(case, rest) for case, _, rest in matches]
     defaults: dict[str, Pair] = {}
     # case -> ((light base, light alpha), (dark base, dark alpha))
     following: dict[str, tuple[tuple[str, float], tuple[str, float]]] = {}
@@ -249,12 +272,13 @@ def theme_defaults(source: str) -> dict[str, Pair]:
         r, g, b, a = value
         return (r, g, b, round(a * alpha, 4))
 
+    fixed = dict(defaults)
     for case in following:
         light = resolve(case, 0, ())
         dark = resolve(case, 1, ())
         if light is not None and dark is not None:
             defaults[case] = (light, dark)
-    return defaults
+    return ThemeTable({case: key for case, key, _ in matches}, fixed, following, defaults)
 
 
 class ColorEvaluator:
@@ -555,10 +579,41 @@ def typography_tokens(source: str) -> tuple[list[tuple[str, str]], list[tuple[st
 
 # ---------------------------------------------------------------- output
 
-def render() -> str:
+def render() -> dict[Path, str]:
+    """Every generated file and its content."""
+    theme = read_theme_table(THEME_TOKENS.read_text())
+    return {OUTPUT: render_tokens(theme), **render_desktop(theme)}
+
+
+def generated_header(sources: list[str]) -> list[str]:
+    return [
+        f"/* GENERATED by {SCRIPT}. Do not edit by hand.",
+        f" * Sources: {', '.join(sources)}.",
+        f" * Regenerate: python3 {SCRIPT}   Verify: python3 {SCRIPT} --check",
+    ]
+
+
+def render_desktop(theme: ThemeTable) -> dict[Path, str]:
+    reader = desktop_tokens.Reader(REPO, problem, css_color, color_name, theme.resolved)
+    tokens = reader.read()
+    if problems:
+        return {}
+    slots = desktop_tokens.read_image_slots(IMAGE_SLOTS.read_text())
+    images = [desktop_tokens.image_variable(key) for key in slots]
+    header = generated_header([place for _, places in desktop_tokens.SOURCES for place in places])
+    code_header = [*header, " * Lengths are px, durations are ms. A value that follows the app font scale is a function of it.", " */"]
+    modules = desktop_tokens.render_modules(tokens, code_header, images)
+    theme_header = generated_header(["Picky/Theme/PickyColorToken.swift", "Picky/Theme/PickyImageSlot.swift"])
+    return {
+        DESKTOP_CSS: desktop_tokens.render_css(tokens, [*header, " * For the desktop pages, after tokens.css. The phone web app does not load it.", " */"], images),
+        THEME_TS: desktop_tokens.render_theme_ts(tokens, [*theme_header, " */"], theme.keys, theme.fixed, theme.following, slots),
+        **{DESKTOP_MODULES / name: content for name, content in modules.items()},
+    }
+
+
+def render_tokens(theme: ThemeTable) -> str:
     ds_statements = iter_statements(DESIGN_SYSTEM.read_text())
-    themed = theme_defaults(THEME_TOKENS.read_text())
-    colors = color_tokens(ds_statements, themed)
+    colors = color_tokens(ds_statements, theme.resolved)
     scalars = scalar_tokens(ds_statements)
     report_unhandled(ds_statements)
     sizes, roles = typography_tokens(TYPOGRAPHY.read_text())
@@ -566,9 +621,7 @@ def render() -> str:
         problem(f"EXCLUDED names {key}, which the Swift sources no longer declare; remove the entry")
 
     lines = [
-        f"/* GENERATED by {SCRIPT}. Do not edit by hand.",
-        " * Sources: Picky/DesignSystem.swift, Picky/Theme/PickyColorToken.swift, Picky/HUD/PickyHUDTypography.swift.",
-        f" * Regenerate: python3 {SCRIPT}   Verify: python3 {SCRIPT} --check",
+        *generated_header(["Picky/DesignSystem.swift", "Picky/Theme/PickyColorToken.swift", "Picky/HUD/PickyHUDTypography.swift"]),
         " * Web-only adjustments belong in a layer imported after this file, not here.",
         " */",
         "",
@@ -605,38 +658,43 @@ def render() -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--check", action="store_true", help="fail when tokens.css is out of date")
+    parser.add_argument("--check", action="store_true", help="fail when a generated file is out of date")
     args = parser.parse_args()
 
     generated = render()
-    output = OUTPUT.relative_to(REPO)
     if problems:
         for message in problems:
             print(f"error: {message}", file=sys.stderr)
         print(
-            f"{SCRIPT}: {len(problems)} Swift token(s) have no CSS value. Teach the extractor the new form, "
-            f"or add the token to EXCLUDED in {SCRIPT} with the reason.",
+            f"{SCRIPT}: {len(problems)} Swift token(s) have no CSS value. Teach the extractor the new form, or add the "
+            f"token to EXCLUDED in {SCRIPT} (web/ui/tools/desktop_tokens.py for the desktop pages) with the reason.",
             file=sys.stderr,
         )
         return 1
 
     if args.check:
-        current = OUTPUT.read_text() if OUTPUT.exists() else ""
-        if current != generated:
+        stale = False
+        for output, content in generated.items():
+            relative = output.relative_to(REPO)
+            current = output.read_text() if output.exists() else ""
+            if current == content:
+                print(f"{relative} matches the Swift design system.")
+                continue
+            stale = True
             diff = list(difflib.unified_diff(
-                current.splitlines(), generated.splitlines(), f"{output} (committed)", f"{output} (from Swift)", n=0, lineterm=""
+                current.splitlines(), content.splitlines(), f"{relative} (committed)", f"{relative} (from Swift)", n=0, lineterm=""
             ))
             for line in diff[:40]:
                 print(line, file=sys.stderr)
             if len(diff) > 40:
                 print(f"... {len(diff) - 40} more diff lines", file=sys.stderr)
-            print(f"{output} is out of date with the Swift design system. Run: python3 {SCRIPT}", file=sys.stderr)
-            return 1
-        print(f"{output} matches the Swift design system.")
-        return 0
+            print(f"{relative} is out of date with the Swift design system. Run: python3 {SCRIPT}", file=sys.stderr)
+        return 1 if stale else 0
 
-    OUTPUT.write_text(generated)
-    print(f"wrote {output} ({len(generated.splitlines())} lines)")
+    for output, content in generated.items():
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(content)
+        print(f"wrote {output.relative_to(REPO)} ({len(content.splitlines())} lines)")
     return 0
 
 

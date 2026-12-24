@@ -244,6 +244,11 @@ export function isHostProcess(pid: number, seams: ProcessControlSeams = {}): May
 
 // MARK: Internals
 
+/** POSIX can signal a whole process group through its negative id; Windows has no such group, so callers walk their own records. */
+export function hasSignalableProcessGroups(platform: NodeJS.Platform = process.platform): boolean {
+  return platform !== "win32";
+}
+
 export function usesPipes(seams: ProcessControlSeams): boolean {
   return (seams.platform ?? process.platform) === "win32";
 }

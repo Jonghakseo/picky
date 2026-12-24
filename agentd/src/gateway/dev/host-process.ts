@@ -12,7 +12,7 @@ import { join } from "node:path";
 import WebSocket from "ws";
 import { daemonIdentity } from "../../host/daemon-identity.js";
 import { RegistryStore, registryEntries, registryPath } from "../../host/registry.js";
-import { forceKill, requestTermination } from "../../platform/process-control.js";
+import { forceKill, hasSignalableProcessGroups, requestTermination } from "../../platform/process-control.js";
 import { isRunningPickyVariable } from "../../platform/running-picky-environment.js";
 import { PROTOCOL_VERSION } from "../../protocol-base.js";
 import { randomId } from "../storage.js";
@@ -133,7 +133,7 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
 /** The Host and every daemon it started (they share its process group), even when the Host itself already exited. */
 async function killGroup(child: ChildProcess, options: DevHostOptions): Promise<void> {
   if (child.pid === undefined) return;
-  if (process.platform === "win32") return killRecorded(child.pid, options);
+  if (!hasSignalableProcessGroups()) return killRecorded(child.pid, options);
   try {
     process.kill(-child.pid, "SIGKILL");
   } catch {

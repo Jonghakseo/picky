@@ -20,6 +20,7 @@ import { filterTerminalOutput, TerminalClipboardFilter } from "./application/ter
 import { usePickySubagentRoles } from "./features/subagents/paths.js";
 import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli, useBundledPiForSubagents } from "./runtime/bundled-pi-cli.js";
 import { usePickyCredentialFile } from "./runtime/provider-account-store.js";
+import { loadShellCommandEnder } from "./runtime/shell-commands.js";
 
 // pi extensions run in-process within agentd. A throw from a passive hook
 // (e.g. an idle-timer screensaver calling `ctx.ui.custom`, or an extension
@@ -78,6 +79,10 @@ logAgentd("startup", {
 });
 
 const services = composeAgentdServices(config);
+/** Undefined for the mock runtime, which runs no commands. */
+const shellCommandEnder = config.useMockRuntime ? undefined : loadShellCommandEnder().catch((error: unknown) => {
+  logAgentd("shell commands cannot be ended at shutdown", { error: error instanceof Error ? error.message : String(error) });
+});
 let shuttingDown = false;
 /** Primary only, once it is listening; shutdown may run before that. */
 let connectionInfo: ConnectionInfoPublisher | undefined;
@@ -217,6 +222,8 @@ async function shutdown(exitCode: number, options: { forceExitAfterMs?: number }
   if (!writesDrained) {
     logAgentd("session writes still pending at shutdown", { waitedMs: SHUTDOWN_WRITE_BARRIER_MS });
   }
+  // Commands the agents' shells still run would outlive this process. Inside the same grace, right after the writes.
+  (await shellCommandEnder)?.();
   // Unfinished Tasks are recorded as interrupted before their workers are asked to exit; the
   // bound keeps a stuck worker from holding shutdown (its stdin closes with this process anyway).
   await Promise.race([

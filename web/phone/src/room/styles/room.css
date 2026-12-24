@@ -7,7 +7,7 @@
  * screen can be compared side by side. Every px literal repeats a literal the
  * Swift source writes; the file:line stays in the comment next to it.
  *
- * Tokens come from src/styles/tokens.css, which the shell imports.
+ * Tokens come from web/ui/src/styles/tokens.css, which the app imports.
  */
 
 /* VoiceOver-only label for an icon-only control. */

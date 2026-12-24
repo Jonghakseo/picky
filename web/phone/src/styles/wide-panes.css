@@ -1,0 +1,120 @@
+/* ---- a file preview beside the room (app/layout.ts previewBesideRoom) ---- */
+.wide-room {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wide-room > .room-view {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wide-preview {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: clamp(400px, 40%, 640px);
+  min-height: 0;
+  border-left: 1px solid var(--ds-color-border-subtle);
+}
+
+.wide-preview > .app-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.wide-preview .app-topbar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* New Pickle and other full sheets: a centred dialog instead of a bottom sheet.
+ * Both open inside the wide shell (the list's New Pickle, settings' unpair). */
+.wide-shell .sheet-scrim {
+  /* Above the right pane, which is positioned and comes later in the page. */
+  z-index: 20;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ds-space-6);
+}
+
+.wide-shell .sheet-scrim > .sheet {
+  width: min(480px, 100%);
+  border-radius: var(--ds-radius-panel);
+  padding-bottom: 0;
+}
+
+/* ---- keyboard sheets (screens/KeyboardSheets.tsx) ---------------------------- */
+.wide-shell .sheet-scrim.is-top {
+  justify-content: flex-start;
+  padding-top: 12vh;
+}
+
+.quick-switch {
+  overflow: hidden;
+}
+
+.qs-list {
+  max-height: min(420px, 56vh);
+  margin: 0;
+  padding: 0 0 var(--ds-space-2);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.qs-row {
+  min-height: 56px;
+  cursor: pointer;
+}
+
+.qs-row[aria-selected="true"] {
+  background: var(--ds-color-surface2);
+}
+
+.shortcut-help section {
+  padding: var(--ds-space-2) var(--ds-space-4);
+}
+
+.shortcut-help h3 {
+  margin: 0 0 var(--ds-space-2);
+  font: var(--hud-type-status-medium);
+  color: var(--ds-color-text-tertiary);
+}
+
+.shortcut-help dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--ds-space-2) var(--ds-space-4);
+  margin: 0;
+}
+
+.shortcut-help dl > div {
+  display: contents;
+}
+
+.shortcut-help dd {
+  margin: 0;
+  font: var(--hud-type-body-compact);
+}
+
+.shortcut-help kbd {
+  padding: 1px var(--ds-space-1);
+  border-radius: var(--ds-radius-compact);
+  background: var(--ds-color-surface2);
+  font: var(--hud-type-supporting-monospaced);
+}
+
+/* A keyboard sheet whose code could not be fetched (App.tsx). */
+.wide-shell-notice {
+  position: fixed;
+  bottom: var(--ds-space-6);
+  left: 50%;
+  z-index: 30;
+  max-width: min(480px, calc(100% - 2 * var(--ds-space-6)));
+  transform: translateX(-50%);
+}

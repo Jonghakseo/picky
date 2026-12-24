@@ -3,7 +3,7 @@
  * Sources: PickyToolHistoryEntryView.swift (rows), PickyToolCallPanelView.swift
  * (one call), PickyToolHistoryTextBlock (plain, monospaced, scrolls sideways).
  * A bottom sheet on a phone; in the wide layout `.work-sheet` makes it the work
- * panel's drawer (styles/wide.css).
+ * panel's drawer (room-wide.css).
  * ==================================================================== */
 
 .tool-panel {

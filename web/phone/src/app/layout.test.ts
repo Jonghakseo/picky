@@ -76,8 +76,8 @@ describe("a file preview beside the room or in its place", () => {
 });
 
 describe("the side column's width in code and in CSS", () => {
-  it("is the one wide.css turns the drawer into a column at", () => {
-    const css = readFileSync(new URL("../styles/wide.css", import.meta.url), "utf8");
+  it("is the one room-wide.css turns the drawer into a column at", () => {
+    const css = readFileSync(new URL("../room/styles/room-wide.css", import.meta.url), "utf8");
     const columns = [...css.matchAll(/@media \(min-width: (\d+)px\)/g)].map((match) => Number(match[1]));
     expect(columns).toContain(SIDE_COLUMN_MIN_WIDTH);
     expect(css).toMatch(new RegExp(`third column from ${SIDE_COLUMN_MIN_WIDTH}px[^]*?@media \\(min-width: ${SIDE_COLUMN_MIN_WIDTH}px\\)`));

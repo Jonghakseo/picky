@@ -5,12 +5,19 @@
 import { setNewBuildCheck } from "@ui/lazy";
 import { render } from "preact";
 import { effect } from "@preact/signals";
-import "./styles/tokens.css";
-import "./styles/base.css";
+// In this order: a later sheet wins over an earlier one with the same selector.
+import "@ui/styles/tokens.css";
+import "@ui/styles/base.css";
+import "./styles/shell.css";
+import "@ui/styles/controls.css";
 import "./styles/room-list.css";
 import "./styles/screens.css";
+import "@ui/styles/loading.css";
+import "./styles/attention-and-share.css";
 import "./styles/wide.css";
-import "./styles/a11y.css";
+import "./room/styles/room-wide.css";
+import "./styles/wide-panes.css";
+import "@ui/styles/a11y.css";
 import "./styles/splash.css";
 import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry, reloadFromNetwork } from "./app/app-update";
 import { startAppBadge } from "./app/app-badge";

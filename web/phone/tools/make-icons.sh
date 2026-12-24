@@ -14,7 +14,7 @@ web="$(dirname "$here")"
 repo="$(cd "$web/../.." && pwd)"
 source_icon="$repo/Picky/Assets.xcassets/AppIcon.appiconset/1024-mac.png"
 out="$web/public/icons"
-# --ds-color-surface1 (light) from web/phone/src/styles/tokens.css: the icon's own backdrop.
+# --ds-color-surface1 (light) from web/ui/src/styles/tokens.css: the icon's own backdrop.
 maskable_background="#ffffff"
 
 mkdir -p "$out"

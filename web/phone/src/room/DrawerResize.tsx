@@ -1,7 +1,7 @@
 /**
  * The width of the wide layout's right drawer (the work panel and the tool history sheet), which a diff often needs wider
  * than its default. The drawer's left edge drags; arrow keys move it by 16px; a double click goes back to the default.
- * The width is kept on this device. Without one set, styles/wide.css gives 360px, or 440px from a 1440px window, and
+ * The width is kept on this device. Without one set, room/styles/room-wide.css gives 360px, or 440px from a 1440px window, and
  * never lets a column drawer leave the conversation under 360px beside it.
  */
 import { signal } from "@preact/signals";
@@ -64,7 +64,7 @@ export function drawerWidthStyle(): Record<string, string> | undefined {
   return width === undefined ? undefined : { "--drawer-width": `${width}px` };
 }
 
-/** Drawn inside the drawer's panel; styles/wide.css shows it only in the wide layout. */
+/** Drawn inside the drawer's panel; room/styles/room-wide.css shows it only in the wide layout. */
 export function DrawerResizeHandle(): JSX.Element {
   const ref = useRef<HTMLDivElement | null>(null);
   const measure = (handle: HTMLElement): { width: number; room: number; column: boolean } => ({

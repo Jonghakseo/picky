@@ -2,7 +2,7 @@
 
 상태: 검수용 제안 시안이다. 앱과 PWA에 연결되지 않는다. 열기: `open docs/prototypes/picky-ask-question/index.html`
 
-토큰은 웹 앱의 `web/phone/src/styles/tokens.css`를, 페이지 틀은 `../picky-remote-pwa/`의 `base.css`, `theme.js`, `board.*`를 그대로 쓴다. `?theme=light|dark`, `?scale=1.3`이 동작한다.
+토큰은 웹 앱의 `web/ui/src/styles/tokens.css`를, 페이지 틀은 `../picky-remote-pwa/`의 `base.css`, `theme.js`, `board.*`를 그대로 쓴다. `?theme=light|dark`, `?scale=1.3`이 동작한다.
 
 | 파일 | 내용 |
 |---|---|

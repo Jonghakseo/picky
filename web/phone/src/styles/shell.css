@@ -1,0 +1,74 @@
+/* The phone shell: the one-column page, its top bar and its scrolling region. */
+/* ---- shell --------------------------------------------------------------- */
+/* 100dvh, not 100vh: iOS Safari's vh keeps the address bar height, which would
+ * push the composer under the home indicator. */
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.app-shell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--ds-color-surface1);
+}
+
+/* A banner above the shell takes over the status bar inset, so the top bar
+ * below it does not reserve the notch a second time. */
+.connection-banner {
+  flex: none;
+  align-items: center;
+  padding-top: calc(var(--ds-space-2) + env(safe-area-inset-top));
+}
+
+#app:has(> .notice) .app-topbar {
+  padding-top: var(--ds-space-2);
+}
+
+/* Top bar sits under the status bar; its inset keeps the title clear of the notch. */
+.app-topbar {
+  --app-gutter: var(--ds-space-3);
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-height: 44px;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  padding-top: calc(var(--ds-space-2) + env(safe-area-inset-top));
+  background: var(--ds-color-surface1);
+}
+
+.app-topbar.bordered {
+  box-shadow: inset 0 -0.5px 0 var(--ds-color-border-subtle);
+}
+
+.app-topbar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--hud-type-heading1);
+  color: var(--ds-color-text-primary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The one scrolling region per screen. */
+.app-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Safe-area gutters. The inset is added to the gutter the element already
+ * wants, because a bare `padding-left` here would wipe out a `padding`
+ * shorthand that an element set earlier in the sheet. */
+.app-side-inset {
+  padding-left: calc(var(--app-gutter, 0px) + env(safe-area-inset-left));
+  padding-right: calc(var(--app-gutter, 0px) + env(safe-area-inset-right));
+}

@@ -1,0 +1,29 @@
+/* ---- loading -------------------------------------------------------------- */
+.loading-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-6);
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--ds-color-border-strong);
+  border-top-color: var(--ds-color-accent-text);
+  border-radius: var(--ds-radius-circle);
+  animation: picky-spin 0.8s linear infinite;
+}
+
+@keyframes picky-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.4s;
+  }
+}

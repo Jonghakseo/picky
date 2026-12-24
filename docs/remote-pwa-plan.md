@@ -194,7 +194,7 @@ HUD는 SwiftUI, PWA는 웹이라 공유하는 화면 코드가 없다. 그대로
 |---|---|---|
 | 세션 상태 | v2 projection | `agentd/src/domain/session-projection-reducer.ts`와 `contracts/projection/conformance/` 시나리오(완료) |
 | 문구 | `Picky/Resources/Localizable.xcstrings` (`hud.*` 595개) | 빌드할 때 PWA가 쓰는 키만 JSON으로 추출한다 |
-| 색·간격·글꼴 | `Picky/DesignSystem.swift`, `Picky/Theme/PickyColorToken.swift`(테마 색의 기본값), `Picky/HUD/PickyHUDTypography.swift` | `web/phone/tools/extract-tokens.py`가 `web/phone/src/styles/tokens.css`를 생성한다. pre-push가 `--check`로 Swift와 어긋나거나 값을 계산하지 못한 토큰이 있으면 실패시킨다(의도적 제외는 추출기의 `EXCLUDED`에 이유와 함께 둔다). 웹 전용 조정은 생성 파일 뒤에 읽히는 층(`a11y.css` 등)에 둔다. 런타임 사용자 테마는 따라가지 않는다 |
+| 색·간격·글꼴 | `Picky/DesignSystem.swift`, `Picky/Theme/PickyColorToken.swift`(테마 색의 기본값), `Picky/HUD/PickyHUDTypography.swift` | `web/ui/tools/extract-tokens.py`가 `web/ui/src/styles/tokens.css`를 생성한다. pre-push가 `--check`로 Swift와 어긋나거나 값을 계산하지 못한 토큰이 있으면 실패시킨다(의도적 제외는 추출기의 `EXCLUDED`에 이유와 함께 둔다). 웹 전용 조정은 생성 파일 뒤에 읽히는 층(`a11y.css` 등)에 둔다. 런타임 사용자 테마는 따라가지 않는다 |
 | 표시 정책 | 상태 라벨·톤, 도구 요약, 산출물 배지 같은 Swift 정책(`Picky/HUD/PickySessionStatusPresentation.swift` 등) | TS로 옮길 때 언어 중립 fixture로 양쪽을 함께 검증한다. 1-c conformance와 같은 방식이다 |
 | 겉모습 | HUD 렌더 갤러리 | 같은 fixture의 HUD PNG와 PWA 스크린샷을 나란히 놓고 비교한다. 글꼴 렌더링이 달라 픽셀 일치는 요구하지 않는다 |
 

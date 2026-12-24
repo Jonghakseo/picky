@@ -1,0 +1,109 @@
+/* The room rendered with layout "wide" (.room-view.is-wide). The app decides that, never a width query here, which
+ * would split a phone turned sideways; the min-width tiers only resize the drawer. An app that styles its own wide shell
+ * imports this file after that shell's sheet. */
+
+/* ---- the room as the right pane ----------------------------------------- */
+.room-header.no-back {
+  padding-left: var(--ds-space-4);
+}
+
+/* A 760px reading column for messages, work, notes and the composer. */
+.room-view.is-wide .room-scroll .msgs,
+.room-view.is-wide .room-foot > :not(.sheet-backdrop) {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+.room-view.is-wide .room-foot > .room-composer {
+  width: 100%;
+}
+
+/* Menus and sheets belong to the room, not the window: they dim and anchor
+ * inside the pane and line up with the reading column. The composer's menus
+ * render inside .room-foot (position: relative), so an absolute backdrop would
+ * cover only the input strip: the conversation could not dismiss the menu and
+ * the menu hung off the top of the strip. Layout containment makes the room
+ * the containing block of the fixed backdrop instead, wherever it is nested. */
+.room-view.is-wide {
+  contain: layout;
+}
+
+.room-view.is-wide .sheet-anchor {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+/* Work panel and tool history: a drawer from the right up to 1199px... Its width is the
+ * user's (room/DrawerResize.tsx sets --drawer-width) or the default, wider on a big window. */
+.room-view.is-wide {
+  --drawer-default: 360px;
+  --drawer-w: min(var(--drawer-width, var(--drawer-default)), 100% - 48px);
+}
+
+@media (min-width: 1440px) {
+  .room-view.is-wide {
+    --drawer-default: 440px;
+  }
+}
+
+.room-view.is-wide .sheet-backdrop.work-sheet {
+  align-items: flex-end;
+  justify-content: stretch;
+}
+
+.room-view.is-wide .work-sheet .sheet-panel {
+  position: relative;
+  width: var(--drawer-w);
+  max-width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: -12px 0 24px rgb(0 0 0 / 0.28);
+}
+
+/* The left edge drags the width (hidden on a phone, where the panel is a bottom sheet). */
+.drawer-resize {
+  display: none;
+}
+
+.room-view.is-wide .drawer-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  display: block;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.room-view.is-wide .drawer-resize:hover,
+.room-view.is-wide .drawer-resize:focus-visible {
+  background: var(--ds-color-accent);
+  outline: none;
+}
+
+/* ...and a third column from 1200px that leaves the conversation readable. */
+@media (min-width: 1200px) {
+  .room-view.is-wide {
+    --drawer-w: min(var(--drawer-width, var(--drawer-default)), max(320px, 100% - 360px));
+  }
+
+  .room-view.is-wide:has(> .work-sheet) {
+    padding-right: var(--drawer-w);
+  }
+
+  .room-view.is-wide .sheet-backdrop.work-sheet {
+    left: auto;
+    width: var(--drawer-w);
+    background: none;
+    border-left: 1px solid var(--ds-color-border-subtle);
+  }
+
+  .room-view.is-wide .work-sheet .sheet-panel {
+    width: 100%;
+    box-shadow: none;
+  }
+}

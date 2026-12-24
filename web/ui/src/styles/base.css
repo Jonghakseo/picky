@@ -1,0 +1,53 @@
+/* Reset. Every value comes from tokens.css; no raw colors here. It is the
+ * reviewed prototype's base.css (docs/prototypes/picky-remote-pwa/base.css).
+ * An app adds its own shell layout after it, then controls.css.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--ds-color-background);
+  color: var(--ds-color-text-primary);
+  font: var(--hud-type-body);
+  /* No -webkit-font-smoothing override: AppKit draws HUD text with the system
+   * default smoothing, and `antialiased` renders visibly thinner strokes in
+   * macOS browsers. iOS ignores the property either way. */
+  /* HUD text breaks Hangul at word boundaries (AppKit's standard line-break
+   * strategy includes hangulWordPriority); browsers break between syllables. */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  /* The shell owns scrolling, so the page itself never rubber-bands. */
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: var(--ds-color-accent-text);
+}

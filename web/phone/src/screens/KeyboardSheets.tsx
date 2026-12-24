@@ -1,6 +1,6 @@
 /**
  * The wide layout's keyboard sheets: the quick switcher (⌘K, Ctrl+K off Apple systems) and the shortcut list (`?`).
- * Loaded the first time one opens (App.tsx), so the first load does not carry them; their styles live in wide.css.
+ * Loaded the first time one opens (App.tsx), so the first load does not carry them; their styles live in wide-panes.css.
  *
  * The switcher searches with the room list's own rules (app/room-filter.ts `quickSwitchRooms`): nothing goes to the
  * Mac, archived matches come last and say so, and a Korean syllable still being built is left out until it is settled.

@@ -345,8 +345,8 @@ run_step "Windows parity ledger (ids cited by tests exist)" node scripts/check-w
 run_step "test environment isolation guard" python3 scripts/check-test-environment-isolation.py
 run_step "UI design token guard" python3 scripts/lint-ui-design-tokens.py
 run_step "UI design token baseline provenance" python3 scripts/lint-ui-design-tokens.py --verify-baseline
-# The phone web app's tokens.css is generated from the Swift design system; it fails with the command that regenerates it.
-run_step "web design tokens match the Swift design system" python3 web/phone/tools/extract-tokens.py --check
+# The web apps' tokens.css is generated from the Swift design system; it fails with the command that regenerates it.
+run_step "web design tokens match the Swift design system" python3 web/ui/tools/extract-tokens.py --check
 run_step "localization catalog completeness" scripts/check-localizations.sh
 run_step "release helper tests" python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 

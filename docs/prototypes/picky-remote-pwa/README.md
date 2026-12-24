@@ -6,7 +6,7 @@
 
 ## 구성
 
-시안은 폰 웹 앱의 토큰 파일 `web/phone/src/styles/tokens.css`를 그대로 링크한다. 이 파일은 `python3 web/phone/tools/extract-tokens.py`가 Swift 디자인 토큰에서 생성하므로, 시안도 언제나 지금의 Mac 값으로 보인다.
+시안은 폰 웹 앱의 토큰 파일 `web/ui/src/styles/tokens.css`를 그대로 링크한다. 이 파일은 `python3 web/ui/tools/extract-tokens.py`가 Swift 디자인 토큰에서 생성하므로, 시안도 언제나 지금의 Mac 값으로 보인다.
 
 | 파일 | 내용 |
 |---|---|

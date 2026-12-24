@@ -4,8 +4,8 @@
  * light and dark. A shot may name another `viewport` (a phone turned sideways,
  * an unfolded foldable, a desktop window).
  *
- *   node web/tools/shoot-app.mjs                 build, serve, shoot everything
- *   node web/tools/shoot-app.mjs room-list pair  only those shots
+ *   node web/phone/tools/shoot-app.mjs                 build, serve, shoot everything
+ *   node web/phone/tools/shoot-app.mjs room-list pair  only those shots
  *
  * Writes build/render-gallery/remote-pwa-app/<shot>-<theme>.png.
  *

@@ -164,7 +164,7 @@ struct PickyActivitySummaryView: View {
 /// Completed-turn label in the activity summary: "Completed instantly" up to
 /// 5 seconds, otherwise "Completed in <duration>" where the duration lists
 /// hours, minutes and seconds with zero parts left out ("1m", "1h 5s").
-/// The PWA mirrors this in `agentd/web/src/room/policy/message.ts`
+/// The PWA mirrors this in `web/phone/src/room/policy/message.ts`
 /// (`activityCompletionText`).
 enum PickyActivityDurationFormat {
     static let instantMaxSeconds = 5

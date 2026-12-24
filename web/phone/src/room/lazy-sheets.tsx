@@ -1,6 +1,6 @@
 /**
  * Room sheets and menus a first open does not need, loaded the first time one opens (ui/lazy.tsx), so the first load stays inside
- * its budget (web/build.mjs). The service worker precaches the chunk. Their stylesheets stay with the entry.
+ * its budget (web/phone/build.mjs). The service worker precaches the chunk. Their stylesheets stay with the entry.
  */
 import type { ComponentProps } from "preact";
 import { lazyComponent, type LazyOptions } from "../ui/lazy";

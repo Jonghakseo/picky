@@ -32,7 +32,7 @@ export function pushAvailability(environment: PushEnvironment): PushAvailability
 }
 
 /**
- * Copy key for a blocked reason; the strings live in `web/i18n/remote-strings.json`.
+ * Copy key for a blocked reason; the strings live in `web/phone/i18n/remote-strings.json`.
  * Where to undo a denial differs: an iOS Home Screen app is listed in the iOS
  * notification settings, while a browser keeps it in its own site settings
  * (verified on Android Chrome 154, where the device settings do not list sites).

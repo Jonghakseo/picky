@@ -33,10 +33,10 @@ import { App } from "./screens/App";
 // After App: esbuild orders CSS by import, and the phone layer must come after the room styles it adjusts.
 import "./styles/phone.css";
 
-/** `false` in production builds (web/build.mjs), which drops the demo fixtures from the bundle. */
+/** `false` in production builds (web/phone/build.mjs), which drops the demo fixtures from the bundle. */
 declare const __PICKY_DEMO__: boolean;
 
-/** This page's build, from its own `index.html` (web/build.mjs writes the meta). */
+/** This page's build, from its own `index.html` (web/phone/build.mjs writes the meta). */
 const runningBuild = documentBuildId(document.querySelector<HTMLMetaElement>('meta[name="picky-build"]')?.content);
 /** The build this tab already reloaded for, so a stale shell cannot make it reload in a loop. */
 const RELOADED_FOR_KEY = "picky.reloadedForBuild";
@@ -84,7 +84,7 @@ async function boot(): Promise<void> {
     platform = scenarios.scenarioPlatform(scenario, platform);
     const transport = new DemoTransport(scenarios.scenarioTransportOptions(scenario));
     const store = new AppStore(transport);
-    // Demo builds only: the browser checks drive the fake Mac and read the store (web/tools/room-flow-check.mjs).
+    // Demo builds only: the browser checks drive the fake Mac and read the store (web/phone/tools/room-flow-check.mjs).
     // `openOfflineCache` too, so a check can open the saved copy an earlier version left (the demo itself saves none).
     (globalThis as { __pickyDemo?: unknown }).__pickyDemo = { control: transport.control, store, openOfflineCache };
     store.pairing.value = scenarios.scenarioPairing(scenario);

@@ -439,7 +439,7 @@ export type RemoteServerMessage =
       /**
        * Build id of the PWA bundle the gateway serves now (`<meta name="picky-build">` in its
        * `index.html`). A phone running another build reloads when nothing would be lost
-       * (`agentd/web/src/app/app-update.ts`). Absent when the gateway has no bundle.
+       * (`web/phone/src/app/app-update.ts`). Absent when the gateway has no bundle.
        */
       webBuildId?: string;
       /** Absent from an older gateway, which has none of these. */

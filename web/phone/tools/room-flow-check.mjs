@@ -2,7 +2,7 @@
 /**
  * Room flows the unit tests cannot see, run through the real screens in demo mode with headless Chrome.
  *
- *   node web/tools/room-flow-check.mjs
+ *   node web/phone/tools/room-flow-check.mjs
  *
  * The demo's fake Mac is driven through `globalThis.__pickyDemo` (src/demo/demo-transport.ts `DemoControl`), so the
  * checks can do what a real Mac does on its own time: journal a reply while the phone has the room closed, answer a room's

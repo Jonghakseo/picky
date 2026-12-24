@@ -1,5 +1,5 @@
 {
-  "$comment": "Phone-only copy for the room's header menu, rename, delete, archive undo and scheduled-send notice (web/src/room/RoomMenu.tsx, screens/ArchiveUndoToast.tsx, room/policy/send-failure.ts). Catalog keys stay in Picky/Resources/Localizable.xcstrings; only wording that exists on the phone alone belongs here. Keys must not collide with the other files in this folder.",
+  "$comment": "Phone-only copy for the room's header menu, rename, delete, archive undo and scheduled-send notice (web/phone/src/room/RoomMenu.tsx, screens/ArchiveUndoToast.tsx, room/policy/send-failure.ts). Catalog keys stay in Picky/Resources/Localizable.xcstrings; only wording that exists on the phone alone belongs here. Keys must not collide with the other files in this folder.",
 
   "remote.room.menu.rename": { "ko": "이름 바꾸기", "en": "Rename" },
   "remote.room.menu.pushMute": { "ko": "이 방 알림 끄기", "en": "Turn off notifications for this room" },

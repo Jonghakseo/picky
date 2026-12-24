@@ -2,7 +2,7 @@
  * What the quick capture sheet (screens/InboxAddSheet.tsx) borrows from the room's composer: the chips, the attach menu,
  * dictation and its row. The room list hands it over as a value, so the sheet's chunk imports none of these modules. An
  * import from a lazy chunk would move them out of the first load's entry file into shared chunks, which compress worse:
- * 0.7 KB gzip more on the first load, measured 2026-12-13, against a budget with about 1 KB left (web/build.mjs).
+ * 0.7 KB gzip more on the first load, measured 2026-12-13, against a budget with about 1 KB left (web/phone/build.mjs).
  */
 import { currentPlatform } from "../../app/platform";
 import { Mic, Paperclip, Waveform } from "../icons";

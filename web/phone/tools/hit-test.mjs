@@ -2,7 +2,7 @@
 /**
  * Tap-target check for the PWA in demo mode at iPhone size (390x844).
  *
- *   node web/tools/hit-test.mjs
+ *   node web/phone/tools/hit-test.mjs
  *
  * For every visible interactive element (button, link, input, textarea,
  * select, role=button) on each screen below, the element that receives a tap

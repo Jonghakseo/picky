@@ -1,10 +1,10 @@
 /**
  * Which PWA build the gateway serves, for `welcome.webBuildId`.
  *
- * `agentd/web/build.mjs` writes `<meta name="picky-build" content="<id>">` into
+ * `web/phone/build.mjs` writes `<meta name="picky-build" content="<id>">` into
  * `index.html`, hashed from the files the browser loads. A phone whose own
  * document carries another id is running an older bundle and reloads itself
- * when that loses nothing (`agentd/web/src/app/app-update.ts`).
+ * when that loses nothing (`web/phone/src/app/app-update.ts`).
  *
  * Read on each connection and cached by the file's mtime, so a dev rebuild
  * (`build.mjs --watch`) is picked up without restarting the gateway.

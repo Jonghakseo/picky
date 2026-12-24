@@ -1,5 +1,5 @@
 {
-  "$comment": "Phone-only copy for the work panel's additions (commits, link artifacts, git push/pull) and the rewind sheet. Catalog keys stay in Picky/Resources/Localizable.xcstrings; the plural rewind strings are here because the web build reads only a catalog key's plain string, and the catalog keeps English plurals as variations. Keys must not collide with the other files in web/i18n.",
+  "$comment": "Phone-only copy for the work panel's additions (commits, link artifacts, git push/pull) and the rewind sheet. Catalog keys stay in Picky/Resources/Localizable.xcstrings; the plural rewind strings are here because the web build reads only a catalog key's plain string, and the catalog keeps English plurals as variations. Keys must not collide with the other files in web/phone/i18n.",
 
   "remote.room.work.artifacts.files": { "ko": "파일", "en": "Files" },
   "remote.room.work.artifacts.links": { "ko": "링크와 보고서", "en": "Links and reports" },

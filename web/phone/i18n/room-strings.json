@@ -1,5 +1,5 @@
 {
-  "$comment": "Phone-only copy for the conversation room (web/src/room/**). Catalog keys stay in Picky/Resources/Localizable.xcstrings so the HUD and the phone read the same; only wording that exists on the phone alone belongs here. Keys must not collide with web/i18n/remote-strings.json.",
+  "$comment": "Phone-only copy for the conversation room (web/phone/src/room/**). Catalog keys stay in Picky/Resources/Localizable.xcstrings so the HUD and the phone read the same; only wording that exists on the phone alone belongs here. Keys must not collide with web/phone/i18n/remote-strings.json.",
 
   "remote.room.composer.placeholder.steer": { "ko": "메시지 보내기", "en": "Message" },
   "remote.room.changes.failed": { "ko": "변경사항을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.", "en": "Couldn't load changes. Try again in a moment." },

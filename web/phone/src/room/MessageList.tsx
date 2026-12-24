@@ -719,7 +719,7 @@ function mainActivityDots(): JSX.Element {
 
 /**
  * What the main agent is doing (`MainActivityRow.tsx`). Its wording, marks, and policy load on first use so the first
- * load keeps its budget (web/build.mjs); until then, and when the code does not arrive (offline before it was cached, a
+ * load keeps its budget (web/phone/build.mjs); until then, and when the code does not arrive (offline before it was cached, a
  * page older than the gateway's build), the row shows the dots alone, so a working agent never looks idle.
  */
 const MainActivityRow = lazyComponent<ComponentProps<typeof MainActivityRowType>>(

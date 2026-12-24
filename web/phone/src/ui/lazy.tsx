@@ -1,6 +1,6 @@
 /**
  * A component whose code arrives the first time it is drawn, so the first load does not carry it (the budget in
- * web/build.mjs). The service worker precaches the chunk, so later opens are instant and work offline. Until the code is
+ * web/phone/build.mjs). The service worker precaches the chunk, so later opens are instant and work offline. Until the code is
  * there `loading` is drawn (nothing when omitted).
  *
  * A chunk can fail to arrive: offline before it was ever cached, or a page still running an older build after Picky

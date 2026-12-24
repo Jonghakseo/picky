@@ -30,7 +30,7 @@ export const MAIN_ROOM_ID = "main";
 
 /**
  * How often the phone pings its socket (`{ type: "ping" }`). The phone also expects an answer to each
- * ping (agentd/web/src/app/gateway-transport.ts), so a socket that died without closing is replaced.
+ * ping (web/phone/src/app/gateway-transport.ts), so a socket that died without closing is replaced.
  */
 export const REMOTE_PING_INTERVAL_MS = 25_000;
 
@@ -49,7 +49,7 @@ export const REMOTE_ROOM_NOTICE_THROTTLE_MS = 10_000;
 
 /**
  * The manifest's `share_target.action`: Android posts what another app shared here. The service worker answers it on the
- * phone and keeps the shared items on the device (`web/src/share-target.ts`); the gateway only sees it when no service
+ * phone and keeps the shared items on the device (`web/phone/src/share-target.ts`); the gateway only sees it when no service
  * worker was running yet, and sends the app to `/share?missed=1` without reading the body.
  */
 export const SHARE_TARGET_PATH = "/share-target";

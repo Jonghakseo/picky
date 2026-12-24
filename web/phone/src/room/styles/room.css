@@ -980,7 +980,7 @@
 }
 
 /* A tool image this page has not seen load yet: the 280 x 175 sample box holds its place, so the lazily loaded image
- * does not push the transcript when it arrives. Its size is remembered after that (web/src/room/image-box.ts). */
+ * does not push the transcript when it arrives. Its size is remembered after that (web/phone/src/room/image-box.ts). */
 .tool-image-thumb.is-loading {
   width: var(--tool-image-max-width);
   max-width: 100%;
@@ -2376,7 +2376,7 @@
 /* The 28 + 20 split control is shorter than 44pt; both halves keep their visual
  * width and grow their hit area vertically. Each button carries its own ::after:
  * one drawn by the .send container sat above both buttons and swallowed every
- * tap (caught by web/tools/hit-test.mjs). */
+ * tap (caught by web/phone/tools/hit-test.mjs). */
 .send-main,
 .send-chevron {
   position: relative;

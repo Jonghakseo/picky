@@ -20,7 +20,7 @@ let supportDir: string;
 let webRoot: string;
 let port = 0;
 
-/** Writes a file and its `.br`/`.gz` copies the way web/build.mjs does. */
+/** Writes a file and its `.br`/`.gz` copies the way web/phone/build.mjs does. */
 async function writeWithCopies(path: string, body: string): Promise<void> {
   await writeFile(path, body);
   await writeFile(`${path}.br`, brotliCompressSync(Buffer.from(body)));

@@ -3,7 +3,7 @@
  * Keyboard and screen-reader structure check for the PWA in demo mode, at
  * desktop-browser size (1280x820) where people drive it with a keyboard.
  *
- *   node web/tools/keyboard-check.mjs
+ *   node web/phone/tools/keyboard-check.mjs
  *
  * Every sheet and menu must behave as a dialog: opening it from the keyboard
  * moves focus inside, Tab stays inside, Esc closes it (a sub-page first goes

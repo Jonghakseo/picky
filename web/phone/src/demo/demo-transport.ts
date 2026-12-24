@@ -66,7 +66,7 @@ export interface DemoOptions {
 }
 
 /**
- * What the browser checks (web/tools/room-flow-check.mjs) drive through `globalThis.__pickyDemo`: things a real Mac does
+ * What the browser checks (web/phone/tools/room-flow-check.mjs) drive through `globalThis.__pickyDemo`: things a real Mac does
  * on its own time, which a demo would otherwise do at once.
  */
 export interface DemoControl {
@@ -402,7 +402,7 @@ export class DemoTransport implements Transport {
   /**
    * Demo mode has no Mac behind it, so an image path would 404. The bytes are
    * drawn here instead and handed over as a `data:` URL, which the CSP allows
-   * for images and which keeps demo pictures out of `web/public`.
+   * for images and which keeps demo pictures out of `web/phone/public`.
    */
   fileUrl(_roomId: string, path: string): string {
     if (!IMAGE_PATH.test(path)) return `/api/files/raw?path=${encodeURIComponent(path)}`;

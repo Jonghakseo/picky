@@ -46,7 +46,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Everything else is precached with the shell (web/build.mjs), so it never waits on the network
+  // Everything else is precached with the shell (web/phone/build.mjs), so it never waits on the network
   // while the shell is cached; only a newer build's file not cached yet is fetched.
   event.respondWith(
     caches.match(request).then((cached) => cached ?? fetch(request)),

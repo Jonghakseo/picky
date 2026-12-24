@@ -88,7 +88,7 @@
 | Swift 안에 직접 쓴 문구 | 후보 319곳, 실제로 바꿀 곳은 약 50개 파일 | 메뉴 이름 기본값(`PickyAppMenuInstaller`), `AppBundleConfiguration`의 기본 앱 이름, IPS 수집기의 `app_name == "Picky"` 비교, 터미널 `TERM_PROGRAM=Picky`, 받아쓰기 어휘(`BuddyDictationManager`, OpenAI와 Azure 전사 프롬프트의 "Picky는 앱 이름이며 피키라고 적는다"), Hub 플러그인 카탈로그의 `provider: "Picky"`. |
 | 와치독 알림 도우미 | `Picky/Watchdog/PickyWatchdogAlertHelper/main.swift` | 별도 실행 파일이라 문구 카탈로그를 안 거친다. |
 | agentd의 사람용 문구 | 문자열 리터럴에 이름이 든 비테스트 파일 282개 | CLI 도움말과 출력, HUD와 폰에 보이는 오류, 알림, `status-cli`의 "Main agent Picky", 게이트웨이의 메인 방 이름 `MAIN_ROOM_TITLE = "Picky"`, 통계의 기본 폴더 이름 `"Picky"`. |
-| 폰 PWA | `agentd/web` 문구 303곳, i18n 파일 4개, `manifest.webmanifest` | 홈 화면에 설치된 PWA의 이름은 다시 설치해야 바뀔 수 있다(브라우저마다 다름, 단계 2에서 확인). |
+| 폰 PWA | `web/phone` 문구 303곳, i18n 파일 4개, `manifest.webmanifest` | 홈 화면에 설치된 PWA의 이름은 다시 설치해야 바뀔 수 있다(브라우저마다 다름, 단계 2에서 확인). |
 | 에이전트가 읽는 글 | `agentd/src/domain/picky-runtime-contract.ts` 64곳, 번들 스킬 4개(`picky-cli` 54곳, `picky-ui-customise` 24곳 등), 도구 설명과 결과 문장, `contracts/prompts/`, `contracts/context/` | 모델이 사용자에게 Maki라고 말하게 하려면 여기를 같이 바꿔야 한다. 시스템 프롬프트 섹션이 바뀌므로 바뀐 날 한 번 프롬프트 캐시를 다시 쓴다. |
 | 문서 | `docs/` 228개 파일, `docs/user-manual.md` 537곳, `design/UX_WRITING.md` 용어표 | 매뉴얼은 웹사이트로 생성된다. |
 | 웹사이트, 가이드, 영상 | `picky-day/` 콘텐츠 53개(블로그 6개), Hub 가이드 미디어 212개, 런치 영상 | 가이드와 영상은 다시 렌더한다. |
@@ -394,7 +394,7 @@ EOF
 rg -o --no-filename "command\(\s*['\"][a-z0-9-]+" agentd/src/cli.ts agentd/src/cli | sed -E "s/.*['\"]//" | sort -u | grep -c pickle
 
 # URL 스킴 경로, 환경변수, 설정 키
-rg -o --no-filename 'picky://[a-z-]+' Picky agentd/src agentd/web/src pi-skills | sort | uniq -c
+rg -o --no-filename 'picky://[a-z-]+' Picky agentd/src web/phone/src pi-skills | sort | uniq -c
 rg -o --no-filename '\bPICKY_[A-Z0-9_]+' | sort -u | wc -l
 rg -o --no-filename "['\"]pickleAgent\.[A-Za-z]+['\"]" | sort -u
 

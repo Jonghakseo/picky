@@ -10,7 +10,7 @@ _상태: 0~2단계 완료, 3단계 진행 중, 4~5단계는 계획 · 작성일:
 
 2026-10-18 `main` 기준 측정이다.
 
-- **화면:** Swift 614개 파일, 약 15.9만 줄. 그중 HUD와 Hub가 약 7.9만 줄이다. 폰 PWA(`agentd/web/`, Preact)는 테스트를 빼고 약 1.2만 줄이며 TypeScript 세션 리듀서를 그대로 쓴다.
+- **화면:** Swift 614개 파일, 약 15.9만 줄. 그중 HUD와 Hub가 약 7.9만 줄이다. 폰 PWA(`web/phone/`, Preact)는 테스트를 빼고 약 1.2만 줄이며 TypeScript 세션 리듀서를 그대로 쓴다.
 - **제어:** 데몬 실행·명령 라우팅·세션 소유권 판정이 Swift 8개 파일, 4,573줄에 있다(`PickyAgentDaemonLauncher` 1,407, `PickyAgentClientRouter` 1,285, `PickyCliSessionCoordinator` 576, `PickyAgentDaemonPool` 451 등). 같은 소유권 규칙을 폰 게이트웨이가 `agentd/src/gateway/daemon-pool.ts`(267줄)에서 한 번 더 구현한다.
 - **제품 상태:** `settings.json` 최상위 키 87개, UserDefaults를 쓰는 Swift 파일 19개(선택, 보관 목록, 수동 순서, 작성 중 초안 등), 메모리에만 있는 읽음 상태가 모두 Mac 앱에 있다.
 - **되묻기:** 데몬이 앱에 상태나 작업을 요청하는 경로가 있다. `registerAppCapabilities` capability 7개(그중 6개가 되묻기 브리지, 1개는 프로젝션 구독), 앱이 답하는 `complete*` 명령 7개, Pickle 브리지 operation 11개다. CLI가 독 그룹을 바꾸면 데몬이 Mac 앱에 물어서 처리하는 식이다.
@@ -61,7 +61,7 @@ flowchart LR
 | 1. 제품 상태를 TS로 | 설정 키마다 주인을 정한다. 읽음 상태와 코어 설정을 agentd가 저장한다. API 키는 비밀값 포트(Keychain) 뒤로 보낸다. 새 프로토콜 메시지부터 zod에서 Swift 모델을 생성한다. 세부 순서와 진행은 5절 | CLI와 폰이 Mac 앱에 묻지 않고 코어 설정과 읽음 상태를 읽고 쓴다. `settingsControl`은 Mac 화면 설정 3개만 맡는다. `settings.json`에 API 키가 남지 않는다 |
 | 2. 코어(Host) 세우기 | 게이트웨이의 데몬 모으기·라우팅 코드를 코어로 올린다. child 생성·해제, 소유권 판정, 완료 알림 라우팅을 코어 정책으로 옮긴다. primary가 child 세션까지 나열하는 겹침을 없앤다. 독 그룹·순서와 `host`로 분류한 설정도 이때 코어로 옮긴다(5.2). 설계와 하위 단계는 6절 | 소유권 규칙이 한 벌만 남는다. Swift 풀·라우터·원장이 빠지고 Mac 앱은 세션 제어 포트에만 붙는다. `manageGroups` operation이 기준선에서 빠진다. Swift 없이 Node만으로 Host를 띄워 Pickle을 만들고, 대화하고, 보관하는 종단 테스트가 통과한다 |
 | 3. OS 쪽 포트 정의 | `desktop` 프로필을 기능별 capability(오버레이·알림·PTT)로 나눈다. 클라우드 STT/TTS를 음성 포트 어댑터로 옮긴다(Apple 온디바이스 인식은 Mac 어댑터). git 리뷰 계산을 agentd 한 곳으로 모은다. 음성·PTT 상태 머신은 시나리오 fixture로 동작을 고정한다. 순서와 진행은 7절 | 새 OS 앱이 채워야 할 포트 목록이 테스트로 정해진다 |
-| 4. 공유 웹 UI 기반 | `agentd/web`을 독립 패키지로 떼고 전송 계층에 로컬 코어 연결을 추가한다. 디자인 토큰 원본을 Swift에서 중립 JSON으로 옮긴다. 상태 표시 같은 화면 규칙은 TS 원본과 공용 fixture로 둔다 | 셸 없이 브라우저 데스크톱 모드로 Linux·Windows에서 Picky를 쓸 수 있다 |
+| 4. 공유 웹 UI 기반 | 브라우저 코드를 `web/` 아래 패키지로 나누고(폰 앱은 `web/phone`으로 옮겼다. 여기에 `web/ui`, `web/client-core`, `web/desktop`을 더한다) 전송 계층에 로컬 코어 연결을 추가한다. 디자인 토큰 원본을 Swift에서 중립 JSON으로 옮긴다. 상태 표시 같은 화면 규칙은 TS 원본과 공용 fixture로 둔다 | 셸 없이 브라우저 데스크톱 모드로 Linux·Windows에서 Picky를 쓸 수 있다 |
 | 5. 멀티 플랫폼 셸 | Electron과 Tauri를 포트 위에서 1~2주 스파이크로 비교해 고른다. OS별 Node 런타임·서명·자동 업데이트를 만든다. OS 어댑터는 트레이·알림, PTT·마이크, 화면 캡처, 오버레이 순서로 붙인다 | Windows·Linux 사용자에게 배포한다. macOS는 Swift 앱을 유지한다 |
 
 3단계와 4단계는 함께 진행해도 된다. 4단계의 패키지 분리와 디자인 토큰 작업은 코어 완성을 기다리지 않는다.

@@ -29,7 +29,7 @@ export type ReloadDecision = "current" | "wait" | "reload";
 
 /**
  * The running page's build: its own document's `<meta name="picky-build">`
- * (web/build.mjs). Undefined for a template that was never built.
+ * (web/phone/build.mjs). Undefined for a template that was never built.
  */
 export function documentBuildId(content: string | null | undefined): string | undefined {
   return content && /^[0-9A-Za-z_-]{1,64}$/.test(content) ? content : undefined;

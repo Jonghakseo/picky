@@ -1,5 +1,5 @@
 {
-  "$comment": "Phone-only copy for the transcript parity work (web/src/room/MessageList.tsx and room/bubbles/**). Catalog keys stay in Picky/Resources/Localizable.xcstrings; only wording that exists on the phone alone belongs here. Keys must not collide with the other web/i18n/*.json files.",
+  "$comment": "Phone-only copy for the transcript parity work (web/phone/src/room/MessageList.tsx and room/bubbles/**). Catalog keys stay in Picky/Resources/Localizable.xcstrings; only wording that exists on the phone alone belongs here. Keys must not collide with the other web/phone/i18n/*.json files.",
 
   "remote.room.error.connectAccountOnMac": {
     "ko": "AI 계정 연결은 Mac의 Picky 설정에서 할 수 있어요.",

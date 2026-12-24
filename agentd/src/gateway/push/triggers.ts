@@ -10,7 +10,7 @@ import { REMOTE_ROOM_NOTICE_THROTTLE_MS } from "../../remote/constants.js";
 import { dockUnreadBadgeCount } from "../../remote/status-presentation.js";
 import type { RoomPushKind } from "./push-copy.js";
 
-/** The phone's in-app "waiting for your answer" notice uses the same interval (web/src/app/room-attention.ts). */
+/** The phone's in-app "waiting for your answer" notice uses the same interval (web/phone/src/app/room-attention.ts). */
 export const PUSH_THROTTLE_MS = REMOTE_ROOM_NOTICE_THROTTLE_MS;
 /** A main reply only notifies when the user asked recently from that device. */
 export const MAIN_REPLY_WINDOW_MS = 30 * 60 * 1000;
@@ -69,7 +69,7 @@ export function diffRoomPushEvents(
 /**
  * The home screen badge: the number on the Mac's minimized dock, Pickles not opened since they completed,
  * failed, or started waiting (`dockUnreadBadgeCount`). The phone sets the same number itself while the app
- * is open (`web/src/app/app-badge.ts`).
+ * is open (`web/phone/src/app/app-badge.ts`).
  */
 export function badgeCount(rooms: readonly RoomPushState[]): number {
   return dockUnreadBadgeCount(rooms);

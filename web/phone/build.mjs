@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 // Builds the remote PWA into agentd/dist/web (served by the gateway).
 //
-//   node web/build.mjs            production build (minified, hashed assets)
-//   node web/build.mjs --dev      readable build with inline source maps
-//   node web/build.mjs --watch    dev build, rebuilt on change
-//   node web/build.mjs --demo     production build that keeps the ?demo=1 fixtures
+//   node web/phone/build.mjs            production build (minified, hashed assets)
+//   node web/phone/build.mjs --dev      readable build with inline source maps
+//   node web/phone/build.mjs --watch    dev build, rebuilt on change
+//   node web/phone/build.mjs --demo     production build that keeps the ?demo=1 fixtures
 //                                 (screenshot tooling only; --dev and --watch keep them too)
-//   node web/build.mjs --out DIR  write somewhere else
+//   node web/phone/build.mjs --out DIR  write somewhere else
 //
 // Steps: generate the string catalog from Picky/Resources/Localizable.xcstrings
-// plus web/i18n/*.json, bundle src/main.tsx (JS + CSS, hashed),
-// bundle src/sw.ts to /sw.js with the precache list, copy web/public, and fill
-// web/index.html with the hashed asset names. A production build then writes
+// plus web/phone/i18n/*.json, bundle src/main.tsx (JS + CSS, hashed),
+// bundle src/sw.ts to /sw.js with the precache list, copy web/phone/public, and fill
+// web/phone/index.html with the hashed asset names. A production build then writes
 // `.br` and `.gz` beside every text file (the gateway sends the one the browser
 // accepts, src/gateway/http/static-files.ts) and fails when the first load grows
 // past FIRST_LOAD_GZIP_BUDGET_BYTES.
@@ -97,7 +97,7 @@ function splitStrings(strings, firstLoadFiles) {
 const LAZY_STRINGS_MODULE = "picky:lazy-strings";
 
 /**
- * Every web/src module outside the first load (`lazyFiles`, absolute paths) imports the copy `splitStrings` left out of
+ * Every web/phone/src module outside the first load (`lazyFiles`, absolute paths) imports the copy `splitStrings` left out of
  * it, before its own code runs: esbuild then puts that copy in a chunk of its own, loaded with whichever chunk comes
  * first, and precached by the service worker with the rest. The import is added on the module's first line, so source
  * maps keep their lines.
@@ -121,7 +121,7 @@ function lazyStringsPlugin(lazyFiles, later) {
 }
 
 /**
- * Phone-only copy: every JSON file in web/i18n/, merged. Each owner keeps its
+ * Phone-only copy: every JSON file in web/phone/i18n/, merged. Each owner keeps its
  * own file (remote-strings.json for the shell, room-strings.json for the
  * conversation UI) so parallel edits never collide. A key defined twice fails
  * the build instead of silently picking one.
@@ -132,8 +132,8 @@ function phoneStrings() {
     const table = JSON.parse(readFileSync(join(webDir, "i18n", name), "utf8"));
     for (const [key, value] of Object.entries(table)) {
       if (key.startsWith("$")) continue;
-      if (key in merged) throw new Error(`web: ${key} is defined in more than one web/i18n/*.json file`);
-      if (typeof value?.ko !== "string" || typeof value?.en !== "string") throw new Error(`web: ${key} in web/i18n/${name} needs both ko and en`);
+      if (key in merged) throw new Error(`web: ${key} is defined in more than one web/phone/i18n/*.json file`);
+      if (typeof value?.ko !== "string" || typeof value?.en !== "string") throw new Error(`web: ${key} in web/phone/i18n/${name} needs both ko and en`);
       merged[key] = value;
     }
   }
@@ -141,7 +141,7 @@ function phoneStrings() {
 }
 
 /**
- * Copy that travels with a chunk loaded on first use instead of the first load: `web/i18n/lazy/*.json`, imported by the
+ * Copy that travels with a chunk loaded on first use instead of the first load: `web/phone/i18n/lazy/*.json`, imported by the
  * chunk itself, which adds it to the tables when it runs (`addStrings` in src/app/i18n.ts). Its keys use their own
  * prefix, so they are never taken for catalog or `remote.*` keys and never inlined here; this only checks the files.
  */
@@ -156,9 +156,9 @@ function lazyStrings() {
     const table = JSON.parse(readFileSync(join(directory, name), "utf8"));
     for (const [key, value] of Object.entries(table)) {
       if (key.startsWith("$")) continue;
-      if (!isLazyKey(key)) throw new Error(`web: ${key} in web/i18n/lazy/${name} must start with one of ${LAZY_KEY_PREFIXES.join(", ")}.`);
-      if (key in merged) throw new Error(`web: ${key} is defined in more than one web/i18n/lazy/*.json file`);
-      if (typeof value?.ko !== "string" || typeof value?.en !== "string") throw new Error(`web: ${key} in web/i18n/lazy/${name} needs both ko and en`);
+      if (!isLazyKey(key)) throw new Error(`web: ${key} in web/phone/i18n/lazy/${name} must start with one of ${LAZY_KEY_PREFIXES.join(", ")}.`);
+      if (key in merged) throw new Error(`web: ${key} is defined in more than one web/phone/i18n/lazy/*.json file`);
+      if (typeof value?.ko !== "string" || typeof value?.en !== "string") throw new Error(`web: ${key} in web/phone/i18n/lazy/${name} needs both ko and en`);
       merged[key] = value;
     }
   }
@@ -192,10 +192,10 @@ function generateStrings(files) {
     strings.en[key] = value.en;
   }
   const missing = [...wanted].filter((key) => key.startsWith("remote.") && !(key in remote));
-  if (missing.length > 0) throw new Error(`web: these remote.* keys are used but not in web/i18n/*.json: ${missing.join(", ")}`);
+  if (missing.length > 0) throw new Error(`web: these remote.* keys are used but not in web/phone/i18n/*.json: ${missing.join(", ")}`);
   const lazy = lazyStrings();
   const missingLazy = [...wanted].filter((key) => isLazyKey(key) && !(key in lazy));
-  if (missingLazy.length > 0) throw new Error(`web: these lazy keys are used but not in web/i18n/lazy/*.json: ${missingLazy.join(", ")}`);
+  if (missingLazy.length > 0) throw new Error(`web: these lazy keys are used but not in web/phone/i18n/lazy/*.json: ${missingLazy.join(", ")}`);
   if (unusedRemote.length > 0) console.warn(`web: unused remote.* keys: ${unusedRemote.join(", ")}`);
   mkdirSync(generatedDir, { recursive: true });
   const path = join(generatedDir, "strings.json");
@@ -207,7 +207,7 @@ function generateStrings(files) {
 
 /**
  * `picky:room` and `picky:markdown` are the seams with the conversation UI
- * (web/src/room/, built separately). Each resolves to the real file when it
+ * (web/phone/src/room/, built separately). Each resolves to the real file when it
  * exists and to a stand-in in src/screens/ when it does not.
  */
 function seamPlugin() {
@@ -450,11 +450,11 @@ function checkFirstLoadBudget(assets) {
   const breakdown = sizes.map((entry) => `  ${entry.file.padEnd(36)} ${(entry.gzip / 1024).toFixed(1)} KB`).join("\n");
   if (total > FIRST_LOAD_GZIP_BUDGET_BYTES) {
     throw new BudgetError([
-      `web: the first load is ${total} bytes gzip, over its budget of ${FIRST_LOAD_GZIP_BUDGET_BYTES} (FIRST_LOAD_GZIP_BUDGET_BYTES in web/build.mjs).`,
+      `web: the first load is ${total} bytes gzip, over its budget of ${FIRST_LOAD_GZIP_BUDGET_BYTES} (FIRST_LOAD_GZIP_BUDGET_BYTES in web/phone/build.mjs).`,
       breakdown,
       "Look for what joined the first load: a runtime import from agentd/src/protocol.ts or remote/protocol.ts (zod and every",
       "schema; use `import type`), a library imported at the top of a screen that only one screen needs (load it with import()),",
-      "or a large string table. `node web/build.mjs --dev` and esbuild's metafile show which module grew.",
+      "or a large string table. `node web/phone/build.mjs --dev` and esbuild's metafile show which module grew.",
       "Raise the budget only with a reason in the comment above it.",
     ].join("\n"));
   }

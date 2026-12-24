@@ -1,6 +1,6 @@
 /**
  * The room the Mac does not have: a deleted Pickle, or a link that outlived it (`session.unavailable`, `notFound`).
- * It takes the room view's props because `web/build.mjs` can also resolve `picky:room` to it
+ * It takes the room view's props because `web/phone/build.mjs` can also resolve `picky:room` to it
  * (`PICKY_WEB_ROOM=placeholder`), to keep the shell buildable while the conversation UI is mid-change.
  */
 import type { JSX } from "preact";

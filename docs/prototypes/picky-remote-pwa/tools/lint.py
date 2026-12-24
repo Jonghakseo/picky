@@ -17,7 +17,7 @@ from pathlib import Path
 
 PROTO = Path(__file__).resolve().parent.parent
 # The prototypes link the phone web app's generated tokens instead of keeping a copy.
-TOKENS = PROTO.parents[2] / "agentd/web/src/styles/tokens.css"
+TOKENS = PROTO.parents[2] / "web/phone/src/styles/tokens.css"
 
 DEFINE = re.compile(r"(--[A-Za-z0-9_-]+)\s*:")
 USE = re.compile(r"var\(\s*(--[A-Za-z0-9_-]+)")

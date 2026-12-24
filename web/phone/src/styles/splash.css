@@ -1,5 +1,5 @@
 /*
- * Launch splash (markup in web/index.html, removal in src/app/splash.ts).
+ * Launch splash (markup in web/phone/index.html, removal in src/app/splash.ts).
  *
  * Choreography, all within the first 0.8 s: the smile draws itself, the eyes
  * pop in one after the other, and the face gives a small hop. While the

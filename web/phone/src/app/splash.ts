@@ -1,5 +1,5 @@
 /**
- * Removes the launch splash from web/index.html once the app knows what to
+ * Removes the launch splash from web/phone/index.html once the app knows what to
  * show. It stays at least until its opening animation has played, counted from
  * navigation start, so a fast launch does not cut the hop off mid-air.
  */

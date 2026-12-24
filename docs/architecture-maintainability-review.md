@@ -390,4 +390,4 @@ verifier·reviewer·challenger 격리 검토 2사이클. 검증 증거: Swift �
 - **`picky submit --wait`**: mock처럼 `route()` 안에서 즉답이 나오면 ack보다 quickReply가 먼저 와서 CLI가 버리고 타임아웃한다. Phase 1 이전부터 같은 동작.
 - **1-e 추론 폴백**: profile을 보내지 않는 구 앱용. 모든 배포 앱이 profile을 보낸 뒤 `resolveClientProfile`의 capability 추론을 지운다. 연결 직후 등록 전 1 RTT 안의 desktop 전용 broadcast는 버려진다.
 - **요약 문구의 필드 출처**: 요약 발행 시점은 데몬 프레임이 정하지만 실어 보내는 title/status/lastSummary는 적용된 카드에서 읽는다. 트랜잭션이 건드리지 않은 필드는 로컬 낙관적 값(abort 직후의 `cancelled` 등)일 수 있어, 요약이 비고 status 폴백을 쓰는 좁은 경우 커서 문구가 데몬 확정보다 먼저 cancelled를 말할 수 있다. HUD 카드가 이미 같은 값을 보여 주므로 수용했다. terminal 판정은 카드를 읽지 않는다.
-- **TS 레퍼런스 reducer 소비자 연결 완료**(2026-10-18 확인): `agentd/src/gateway/daemon-pool.ts`와 `agentd/web/src/app/store.ts`가 같은 reducer를 사용한다. 미사용 코드가 아니다. 서버 diff 비대칭 2종(중간 삽입·재정렬, async detail 반쪽)은 별도 한계이며 `contracts/projection/conformance/README.md`의 기록을 따른다.
+- **TS 레퍼런스 reducer 소비자 연결 완료**(2026-10-18 확인): `agentd/src/gateway/daemon-pool.ts`와 `web/phone/src/app/store.ts`가 같은 reducer를 사용한다. 미사용 코드가 아니다. 서버 diff 비대칭 2종(중간 삽입·재정렬, async detail 반쪽)은 별도 한계이며 `contracts/projection/conformance/README.md`의 기록을 따른다.

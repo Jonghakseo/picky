@@ -1,5 +1,5 @@
 #!/bin/bash
-# Regenerates web/public/icons/ from the Mac app icon so the Home Screen icon is
+# Regenerates web/phone/public/icons/ from the Mac app icon so the Home Screen icon is
 # the app icon, not a second drawing that can drift from it.
 #
 #   web/phone/tools/make-icons.sh
@@ -14,7 +14,7 @@ web="$(dirname "$here")"
 repo="$(cd "$web/../.." && pwd)"
 source_icon="$repo/Picky/Assets.xcassets/AppIcon.appiconset/1024-mac.png"
 out="$web/public/icons"
-# --ds-color-surface1 (light) from web/src/styles/tokens.css: the icon's own backdrop.
+# --ds-color-surface1 (light) from web/phone/src/styles/tokens.css: the icon's own backdrop.
 maskable_background="#ffffff"
 
 mkdir -p "$out"

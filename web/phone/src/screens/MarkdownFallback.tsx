@@ -1,6 +1,6 @@
 /**
  * Stand-in for `src/room/markdown/Markdown.tsx` (the conversation UI's renderer)
- * while that file does not exist. `web/build.mjs` resolves `picky:markdown` to
+ * while that file does not exist. `web/phone/build.mjs` resolves `picky:markdown` to
  * the real one as soon as it lands.
  *
  * Plain text, never HTML: markdown in a file preview comes from whatever the

@@ -9,7 +9,7 @@
  * revalidation is a 304 when nothing changed.
  *
  * A production build writes `.br` and `.gz` copies beside each text file
- * (`web/build.mjs`); the one the browser accepts goes out with `Vary:
+ * (`web/phone/build.mjs`); the one the browser accepts goes out with `Vary:
  * Accept-Encoding`, because a phone's tunnel (Tailscale Serve) does not
  * compress for it. Files are read once per version (size and modification
  * time) and kept in memory: the bundle is about 1 MB with its copies. A copy is

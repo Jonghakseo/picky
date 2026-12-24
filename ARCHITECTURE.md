@@ -294,7 +294,7 @@ agentd/src/
 
 The development-only `picky-debug` uses the existing authenticated loopback protocol to inspect app state and trace audio/text input transitions. Its repository CLI and Pi skill are not installed onto the product runtime PATH or into bundled skills. Its `debugControl` app bridge routes explicit controls through production input paths; a bounded metadata-only daemon ring links input, context, and command IDs without exporting transcripts. See [debug CLI usage and measurement limits](docs/picky-debug.md).
 
-The browser client lives in `agentd/web/`. It renders the phone UI, reuses the TypeScript session projection reducer, and is bundled with the gateway in the app. Its presentation state is not a replacement for daemon session ownership.
+The browser client lives in `web/phone/`. It renders the phone UI, reuses the TypeScript session projection reducer, and is bundled with the gateway in the app. Its presentation state is not a replacement for daemon session ownership.
 
 `SessionSupervisor` remains the stable facade for app-visible operations: `load`, `list`, `get`, `route`, `create`, `followUp`, `steer`, `abort`, `answerExtensionUi`, and artifact/report materialization through the application-layer stores.
 

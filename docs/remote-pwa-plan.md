@@ -169,7 +169,7 @@ flowchart TB
 
 - 마이크를 누르면 녹음하기 전에 맥이 받아쓸 수 있는지 확인한다(음성 인식 서비스 설정, Apple 음성 인식 권한). 안 되면 녹음하지 않고 이유를 보여 준다.
 - 폰은 `MediaRecorder`로 녹음한다. iOS Safari는 14부터 지원하고([MDN](https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder#browser_compatibility)), 마이크는 https에서만 열린다. 다시 누르면 녹음을 맥으로 보내고, 취소하면 버린다.
-- 녹음 형식은 맥의 `AVAudioFile`이 열 수 있어야 한다. Android Chrome 154 실기기에서 확인하니 기본값 `audio/webm;codecs=opus`와 `audio/mp4`(안에 Opus)는 열리지 않고 `audio/mp4;codecs=mp4a.40.2`(AAC)만 열렸다. 그래서 AAC를 먼저 요청하고, WebKit(iOS)에서는 AAC로 녹음되는 `audio/mp4`를 다음으로 쓰고, 둘 다 안 되면 Web Audio로 16kHz WAV를 만든다(`agentd/web/src/room/policy/recording.ts`).
+- 녹음 형식은 맥의 `AVAudioFile`이 열 수 있어야 한다. Android Chrome 154 실기기에서 확인하니 기본값 `audio/webm;codecs=opus`와 `audio/mp4`(안에 Opus)는 열리지 않고 `audio/mp4;codecs=mp4a.40.2`(AAC)만 열렸다. 그래서 AAC를 먼저 요청하고, WebKit(iOS)에서는 AAC로 녹음되는 `audio/mp4`를 다음으로 쓰고, 둘 다 안 되면 Web Audio로 16kHz WAV를 만든다(`web/phone/src/room/policy/recording.ts`).
 - 맥은 녹음을 PCM으로 풀어 HUD 받아쓰기와 같은 음성 인식 서비스 세션에 넣는다(`Picky/Companion/Dictation/BuddyTranscriptionProvider.swift`). 맥 마이크는 쓰지 않는다. OpenAI, Azure OpenAI, ElevenLabs 연결은 지금도 녹음을 모았다가 끝날 때 한 번에 올리므로, 녹음 파일을 넣어도 같은 방식으로 받아쓴다.
 - 폰 요청으로 맥에 권한 대화상자를 띄우지 않는다. 음성 인식 서비스가 Apple 음성 인식이고 권한을 아직 묻지 않았다면, 맥에서 원격 접속을 켤 때 허용 버튼을 보여 준다.
 - 녹음은 받아쓰기가 끝나면 지운다. 길이 상한은 5분(초기값)이고, 넘으면 녹음을 멈추고 받아쓴다. 녹음과 받아쓴 글은 감사 로그에 남기지 않는다.
@@ -194,7 +194,7 @@ HUD는 SwiftUI, PWA는 웹이라 공유하는 화면 코드가 없다. 그대로
 |---|---|---|
 | 세션 상태 | v2 projection | `agentd/src/domain/session-projection-reducer.ts`와 `contracts/projection/conformance/` 시나리오(완료) |
 | 문구 | `Picky/Resources/Localizable.xcstrings` (`hud.*` 595개) | 빌드할 때 PWA가 쓰는 키만 JSON으로 추출한다 |
-| 색·간격·글꼴 | `Picky/DesignSystem.swift`, `Picky/Theme/PickyColorToken.swift`(테마 색의 기본값), `Picky/HUD/PickyHUDTypography.swift` | `agentd/web/tools/extract-tokens.py`가 `agentd/web/src/styles/tokens.css`를 생성한다. pre-push가 `--check`로 Swift와 어긋나거나 값을 계산하지 못한 토큰이 있으면 실패시킨다(의도적 제외는 추출기의 `EXCLUDED`에 이유와 함께 둔다). 웹 전용 조정은 생성 파일 뒤에 읽히는 층(`a11y.css` 등)에 둔다. 런타임 사용자 테마는 따라가지 않는다 |
+| 색·간격·글꼴 | `Picky/DesignSystem.swift`, `Picky/Theme/PickyColorToken.swift`(테마 색의 기본값), `Picky/HUD/PickyHUDTypography.swift` | `web/phone/tools/extract-tokens.py`가 `web/phone/src/styles/tokens.css`를 생성한다. pre-push가 `--check`로 Swift와 어긋나거나 값을 계산하지 못한 토큰이 있으면 실패시킨다(의도적 제외는 추출기의 `EXCLUDED`에 이유와 함께 둔다). 웹 전용 조정은 생성 파일 뒤에 읽히는 층(`a11y.css` 등)에 둔다. 런타임 사용자 테마는 따라가지 않는다 |
 | 표시 정책 | 상태 라벨·톤, 도구 요약, 산출물 배지 같은 Swift 정책(`Picky/HUD/PickySessionStatusPresentation.swift` 등) | TS로 옮길 때 언어 중립 fixture로 양쪽을 함께 검증한다. 1-c conformance와 같은 방식이다 |
 | 겉모습 | HUD 렌더 갤러리 | 같은 fixture의 HUD PNG와 PWA 스크린샷을 나란히 놓고 비교한다. 글꼴 렌더링이 달라 픽셀 일치는 요구하지 않는다 |
 

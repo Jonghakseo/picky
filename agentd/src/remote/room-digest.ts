@@ -1,7 +1,7 @@
 /**
  * What a phone already holds of a room, told to the gateway as content digests, so a snapshot carries only the rest.
  *
- * The phone keeps its rooms on the device (`web/src/app/offline-cache.ts`). When the gateway cannot resume it from the
+ * The phone keeps its rooms on the device (`web/phone/src/app/offline-cache.ts`). When the gateway cannot resume it from the
  * frames it kept (`gateway/room-backlog.ts`: another epoch after a Pickle's daemon restarted, a gateway that restarted,
  * frames trimmed away), the phone sends `room.open.known`: its message count, a digest per block of
  * `MESSAGE_BLOCK` messages, and a digest of each large collection. The gateway sends the messages after the leading

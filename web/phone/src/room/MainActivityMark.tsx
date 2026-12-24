@@ -2,7 +2,7 @@
  * The mark in front of the main room's activity line (`policy/main-activity.ts`). Brand marks are the Mac's asset
  * catalog SVGs (Picky/Assets.xcassets/*-logo.imageset); Chrome, Xcode, and the Google Docs, Sheets, and Drive marks,
  * which the Mac draws from installed app icons or PNGs, are simplified tracings. Part of the lazy `MainActivityRow.tsx`
- * chunk, so the first load keeps its budget (web/build.mjs).
+ * chunk, so the first load keeps its budget (web/phone/build.mjs).
  */
 import type { JSX } from "preact";
 

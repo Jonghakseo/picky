@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Captures the production remote PWA in its built-in `?demo=1` fixture mode
 // (no gateway, no Mac connection) with a throwaway headless Chrome profile.
-// CDP plumbing follows agentd/web/tools/hit-test.mjs.
+// CDP plumbing follows web/phone/tools/hit-test.mjs.
 //   node tools/hub-guides/pwa/pwa-shots.mjs <web-build-dir> <out-dir>  (copied from the README promo renderer)
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";

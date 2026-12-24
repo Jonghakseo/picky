@@ -60,7 +60,7 @@ const NEW_PICKLE: Record<PushLocale, string> = { ko: "새 피클", en: "New Pick
 
 /**
  * A room's title in the device's language. A Pickle nobody has named yet is stored as "New Pickle · <folder>"; the
- * phone's room list swaps that word for its own (`withShownTitle` in web/src/app/store.ts), and a push or a Telegram
+ * phone's room list swaps that word for its own (`withShownTitle` in web/phone/src/app/store.ts), and a push or a Telegram
  * line about the same room says it the same way.
  */
 export function shownRoomTitle(title: string, roomKind: RemoteRoomKind | undefined, locale: PushLocale): string {

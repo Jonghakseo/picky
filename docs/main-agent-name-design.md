@@ -346,7 +346,7 @@ gateway의 optional 이름 필드는 공통 이름 정책으로 검사하되, �
 | 47 | 원격·PWA | `agentd/src/remote/hub-protocol.ts` |
 | 48 | 원격·PWA | `agentd/src/gateway/rooms.ts` |
 | 49 | 원격·PWA | `agentd/src/gateway/core.ts` |
-| 50 | 원격·PWA | `agentd/web/i18n/remote-strings.json` |
+| 50 | 원격·PWA | `web/phone/i18n/remote-strings.json` |
 | 51 | 신규 | `Picky/MainAgent/PickyMainAgentIdentityStore.swift` |
 | 52 | 신규 | `Picky/MainAgent/PickyMainAgentNamePolicy.swift` |
 | 53 | 신규 | `Picky/Hub/Settings/PickyMainAgentNameEditor.swift` |
@@ -401,7 +401,7 @@ PickyTests/Fixtures/Workspace/legacy-default-before-agent-name.md
 - `PickyVoiceProviderSettings`에 이름을 넣거나 TTS API를 바꾸지 않는다. `PickyRestartRequirement.swift`의 재시작 필요 항목에도 이름을 추가하지 않는다.
 - `agentd/src/runtime/picky-runtime-contract-extension.ts`의 매 실행 주입 방식을 재사용한다. 해당 기존 테스트는 재사용 가능하다.
 - `agentd/src/gateway/hub-link.ts`, `push/`, `remote/protocol.ts`, PWA의 방 store·목록·헤더는 기존 `RemoteRoom.title` 전달을 재사용한다. 통합 검증에서 실제 누락이 발견되지 않는 한 수정하지 않는다.
-- `agentd/web/src/screens/RoomScreen.tsx`의 초기 기본 이름 fallback, PWA manifest·아이콘은 유지한다. `remote.wide.empty.body`는 `왼쪽에서 대화를 고르면 여기에 열려요.` / `Choose a conversation on the left to open it here.`로 바꿔 개인 이름의 하드코딩만 없앤다.
+- `web/phone/src/screens/RoomScreen.tsx`의 초기 기본 이름 fallback, PWA manifest·아이콘은 유지한다. `remote.wide.empty.body`는 `왼쪽에서 대화를 고르면 여기에 열려요.` / `Choose a conversation on the left to open it here.`로 바꿔 개인 이름의 하드코딩만 없앤다.
 - `Picky.xcodeproj/project.pbxproj`는 filesystem-synchronized source group이므로 새 Swift 파일만을 위해 직접 수정하지 않는다.
 - session-field table, generated metaPatch, Pi 세션 파일, 앱 식별자·권한 plist·서명·배포 설정은 변경하지 않는다.
 - 후속 구현에서 `design/UX_WRITING.md`에 제품/역할/표시명 구분을, `docs/i18n.md`에 사용자 이름은 번역하지 않는 규칙을 보완한다. `docs/user-manual.md`에는 초기 이름 선택·Hub 변경과 기존 이름/역할 문구를 반영한다. 이 설계 문서 외의 일반 문서 3개이며 production 수에는 포함하지 않았다.
@@ -563,7 +563,7 @@ settings.taskModels.details.apply
 
 - Swift 정책과 TypeScript 정책은 같은 Unicode White_Space 집합을 사용한다. Foundation 공백 집합과 JavaScript `trim()`의 차이를 피하고 공통 fixture로 대조한다.
 - CLI의 `whoami` 표시명은 기존 `agentd/src/cli/__tests__/cli-e2e.test.ts`에서 실제 CLI 경로로 검증한다. 역할 기반 rollover 문구는 `agentd/src/domain/main-agent-policy.test.ts`에서 확인한다.
-- PWA의 `AppStore`에 이름 갱신 이벤트 후 방 ID·미전송 draft·실행 중 대화가 보존되는 회귀 테스트(`agentd/web/src/app/store.test.ts`)를 추가한다. 화면은 기존 room title projection을 그대로 사용한다.
+- PWA의 `AppStore`에 이름 갱신 이벤트 후 방 ID·미전송 draft·실행 중 대화가 보존되는 회귀 테스트(`web/phone/src/app/store.test.ts`)를 추가한다. 화면은 기존 room title projection을 그대로 사용한다.
 - 문서와 가이드·렌더 하네스 변경은 10.6절의 별도 범위로 추적한다. 가이드 미디어와 카탈로그는 사용자 검수 전 커밋하지 않는다.
 
 

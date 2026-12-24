@@ -118,7 +118,7 @@
 - [x] 매뉴얼의 Memory Layer·Cron 설치 "보류" 설명을 현행 정책에 맞춘다(`docs/user-manual.md:99`, `agentd/src/domain/curated-package-safety.ts`). `f0cd87a03`
 - [x] 워치독 경고창을 현지화한다(`Picky/Watchdog/PickyWatchdogAlertHelper/main.swift:101-111`). `d20ca4d4f`
 - [x] 재연결 오류 문구를 현지화하고 내부 용어를 뺀다(`PickyCapabilityRegistrationCoordinator.swift:121`). `d20ca4d4f` (단, 이 문구를 보여 줄 오류 채널은 2.1 `lastError` 항목과 함께 결정 대기)
-- [x] 보고서 열기를 키보드와 VoiceOver로 쓸 수 있게 한다. Mac(`PickyAgentBubbleSurfaceView.swift:121,219`)과 PWA(`agentd/web/src/room/styles/room.css:569-585`, `Bubbles.tsx:67,97`) 모두 해당한다. `d1f533e4b`, `9a0d954a6` (VoiceOver 실기기 확인은 4장)
+- [x] 보고서 열기를 키보드와 VoiceOver로 쓸 수 있게 한다. Mac(`PickyAgentBubbleSurfaceView.swift:121,219`)과 PWA(`web/phone/src/room/styles/room.css:569-585`, `Bubbles.tsx:67,97`) 모두 해당한다. `d1f533e4b`, `9a0d954a6` (VoiceOver 실기기 확인은 4장)
 
 ## 3. P2: 출시 후 가능
 
@@ -126,7 +126,7 @@
 - [ ] 기기 토큰 유휴 만료(예: 90일), 기기 목록에 마지막 사용 시각 표시(`agentd/src/gateway/device-store.ts`)
 - [x] 업로드와 `tmp/` 정리를 주기 실행(`agentd/src/gateway/core.ts:115`) `cb6841ef6` (1시간 주기)
 - [ ] 게이트웨이 Host 허용목록(`agentd/src/gateway/http/request-context.ts:84-96`). 보류: 게이트웨이가 터널 호스트를 모르고 Cloudflare Quick Tunnel 주소가 매번 바뀐다. 접미사 허용 여부 결정과 `PickyRemoteGatewayLauncher` 연동이 필요
-- [x] PDF 미리보기에 sandbox CSP 적용(`agentd/web/src/screens/FilePreviewScreen.tsx:118-119`) `cb6841ef6` (sandbox는 PDF 뷰어를 막아 `script-src 'none'` 중심 CSP로 대체. iOS Safari 확인 필요)
+- [x] PDF 미리보기에 sandbox CSP 적용(`web/phone/src/screens/FilePreviewScreen.tsx:118-119`) `cb6841ef6` (sandbox는 PDF 뷰어를 막아 `script-src 'none'` 중심 CSP로 대체. iOS Safari 확인 필요)
 - [x] 감사 로그의 `!` 명령 전문 마스킹(`agentd/src/gateway/command-executor.ts:117-124`) `cb6841ef6`
 - [ ] 잠금화면 푸시에서 Pickle 제목 숨김 옵션(`agentd/src/gateway/push/push-copy.ts:45`)
 - [ ] (부분) 세션 원자적 쓰기에 fsync 추가, 실패한 `.tmp` 정리. `.tmp` 정리와 경로별 쓰기 직렬화는 `90f8d53e1`. fsync는 저장마다 지연을 키워 async-task 통합 테스트를 부하 상황에서 흔들어 보류(HEAD 기준 2회 통과, fsync 포함 시 매회 1~2건 실패, fsync만 끄면 2회 통과로 확인)

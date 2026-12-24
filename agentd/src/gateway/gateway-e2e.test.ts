@@ -27,7 +27,7 @@ import { StandInHub } from "./dev/stand-in-hub.js";
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const hubToken = randomBytes(24).toString("base64url");
 const daemonToken = randomBytes(24).toString("base64url");
-/** The build the served PWA names in its index.html, as web/build.mjs writes it. */
+/** The build the served PWA names in its index.html, as web/phone/build.mjs writes it. */
 const servedWebBuild = "e2e0b1d0";
 
 let host: DevHost;

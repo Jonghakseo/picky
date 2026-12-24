@@ -4,7 +4,7 @@
  * The gateway keeps the projection minus its log lines (file previews check
  * tool arguments, the room list reads metadata; nothing in the gateway reads a
  * log line, see `daemon-pool.ts`). The phone renders the conversation and needs
- * only the newest tool for its presence line (`web/src/room/policy/presence.ts`),
+ * only the newest tool for its presence line (`web/phone/src/room/policy/presence.ts`),
  * and it never reads the log lines. Those two sections are most of a long
  * Pickle's weight (one 6.7 MB session carried 5.2 MB of tools), so they are
  * trimmed before anything leaves for the phone.

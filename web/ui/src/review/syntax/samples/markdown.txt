@@ -1,0 +1,51 @@
+---
+title: front matter
+draft: true
+---
+
+# Heading with *emphasis* and `code`
+
+Some **bold**, _italic_ and ~~struck~~ text with a [link](https://picky.day "title"), <https://auto.link> and ![image](a.png).
+A second line with `inline code` and a footnote \* escape.
+
+Setext heading
+==============
+
+- item one
+- [x] done
+  1. nested `x`
+
+> quoted *text*
+> > deeper
+
+```ts
+const a: number = 1; // typed
+export function run(): string { return `x${a}`; }
+```
+
+```swift
+let value: Int? = nil
+```
+
+```python
+def run(x: int) -> str:
+    return "hi"
+```
+
+```json
+{ "a": [1, true] }
+```
+
+```unknown
+plain words
+```
+
+    indented code
+
+| a | b |
+| - | - |
+| `c` | **d** |
+
+[ref]: https://example.com
+
+***

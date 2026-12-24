@@ -16,6 +16,7 @@ import type { SendState } from "../../src/review/model/message";
 import { reviewDiff, sameDiff } from "../../src/review/model/diff";
 import { sameRevision, scopeKey, scopeRevision, type Revision } from "../../src/review/model/types";
 import { ReviewWindow, type ReviewWindowActions, type ReviewWindowProps } from "../../src/review/ReviewWindow";
+import { SyntaxService } from "../../src/review/syntax/service";
 import type { SyntaxSource } from "../../src/review/syntax/spans";
 import type { ReviewViewport } from "../../src/review/view/viewport";
 import { generatedScene, mixedScene, recordedCount, recordedName, recordedScene, referenceScene, type Scene } from "./scenes";
@@ -139,7 +140,7 @@ if (name === null) render(<List />, root);
 else {
   const scene = sceneFor(name);
   void document.fonts.load("400 12px D2Coding").then(() => Promise.all([document.fonts.load("600 12px D2Coding"), document.fonts.load("400 12px 'Pretendard Variable'")])).then(() => {
-    render(<Page scene={scene} />, root);
+    render(<Page scene={scene} {...(query.has("plain") ? {} : { syntax: new SyntaxService(new Worker("./syntax/worker.js", { type: "module" })) })} />, root);
     requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.dataset.ready = "yes"; }));
   });
 }

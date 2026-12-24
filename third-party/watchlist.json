@@ -723,6 +723,46 @@
       ]
     },
     {
+      "id": "web-tree-sitter",
+      "name": "web-tree-sitter and the grammars compiled to WebAssembly",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "tree-sitter/tree-sitter",
+          "npm": "web-tree-sitter"
+        }
+      ],
+      "version": "0.25.10",
+      "pins": [
+        {
+          "path": "web/ui/package.json",
+          "contains": "\"web-tree-sitter\": \"0.25.10\""
+        }
+      ],
+      "packages": [
+        "npm:web-tree-sitter"
+      ],
+      "provenance": "web/ui/syntax/versions.json",
+      "usedFor": "Syntax colors in the review window's web version. web/ui/syntax/grammars holds bash, css, html, json, markdown, python, swift, typescript, tsx and yaml, compiled from the sources Packages/PickySyntax builds.",
+      "usedIn": [
+        "web/ui/src/review/syntax/",
+        "web/ui/syntax/grammars/"
+      ],
+      "watchFor": [
+        "Keep the runtime at the version SwiftTreeSitter resolves for the Mac (0.25.10), so both color alike; web/ui/tools/syntax/compare-mac.mjs proves it.",
+        "A grammar version bump in Packages/PickySyntax also compiles its .wasm again (web/ui/tools/syntax/build-grammars.mjs); a unit test fails until then."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "Parses arbitrary repository files, inside the WebAssembly sandbox of a worker."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
       "id": "pickysyntax-vendored-grammars",
       "name": "Vendored tree-sitter grammar sources (css, python, yaml, sql, vue, lua)",
       "kind": "vendored",

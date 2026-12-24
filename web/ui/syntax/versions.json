@@ -1,0 +1,14 @@
+{
+  "$comment": "What each grammars/*.wasm was compiled from (tools/syntax/build-grammars.mjs): a line of Packages/PickySyntax/Package.swift, or the commit of a vendored grammar in PROVENANCE.md. A test fails when the Mac moves to another version.",
+  "bash": "tree-sitter-bash\", exact: \"0.25.1\"",
+  "css": "dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f",
+  "html": "tree-sitter-html\", exact: \"0.23.2\"",
+  "json": "tree-sitter-json\", exact: \"0.24.8\"",
+  "markdown": "tree-sitter-markdown\", exact: \"0.5.4\"",
+  "markdown_inline": "tree-sitter-markdown\", exact: \"0.5.4\"",
+  "python": "293fdc02038ee2bf0e2e206711b69c90ac0d413f",
+  "swift": "tree-sitter-swift\", exact: \"0.7.4-with-generated-files\"",
+  "tsx": "tree-sitter-typescript\", exact: \"0.23.2\"",
+  "typescript": "tree-sitter-typescript\", exact: \"0.23.2\"",
+  "yaml": "a1c4812a73ec5e089de8e441fdea3a921e8d5079"
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+"use strict";
+const fs = require("node:fs"), { join } = require("path");
+/* block */
+class Shape extends Base {
+  get area() { return this._w * this.h ** 2; }
+  static create(...args) { return new Shape(...args); }
+}
+async function main(argv = process.argv) {
+  const [, , name = "world"] = argv;
+  let total = 0b11 + 0o7 + .5;
+  for (const key in { a: 1, "b-c": null }) total += Number(key) || NaN;
+  await Promise.all([1, 2].map((n) => fs.promises.stat(join(__dirname, `${n}.txt`))));
+  return total >= 3 ? `Hello ${name.trim()}!` : /[a-z]+/.test(name) && void 0;
+}
+main().catch((error) => { console.log(error); process.exitCode = 1; });
+export const el = <Foo.Bar a="1" b={2}>text</Foo.Bar>;

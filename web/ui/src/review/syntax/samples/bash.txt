@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# comment
+readonly ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PATH=/usr/bin:$PATH
+function build() {
+  local name=${1:-app} count=$((2 + 3))
+  if [[ -f "$ROOT/$name" && $count -gt 1 ]]; then
+    echo "building ${name}" >&2 | tee log.txt
+  elif grep -q 'x y' <<< "$name"; then return 1; fi
+  for item in a b c; do printf '%s\n' "$item"; done
+  case "$name" in web|ui) build_web ;; *) exit 2 ;; esac
+}
+cat <<EOF
+text $ROOT
+EOF
+while read -r line; do build "$line" || true; done < list.txt

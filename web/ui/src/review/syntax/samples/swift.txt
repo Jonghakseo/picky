@@ -1,0 +1,45 @@
+import Foundation
+@testable import Picky
+
+/// Doc comment with `code`.
+/* block /* nested */ comment */
+@MainActor
+public final class Store<Value: Codable & Sendable>: ObservableObject where Value: Equatable {
+    @Published private(set) var items: [String: Value] = [:]
+    static let limit = 1_000, ratio = 0.5, mask = 0xFF
+    weak var delegate: (any StoreDelegate)?
+
+    init(root: URL, retries: Int = 3) throws {
+        self.root = root
+        guard retries > 0, let first = root.pathComponents.first else { throw StoreError.empty(count: retries) }
+        super.init()
+        print("root \(first.uppercased()) \u{1F600}\n", #"raw "\d""#)
+    }
+
+    func load(_ id: String, force: Bool = false) async throws -> Value? {
+        if !force, let known = items[id] { return known }
+        let text = """
+            multi \(id)
+            line
+            """
+        defer { Task { @MainActor in await self.finish() } }
+        switch text.count {
+        case 0: return nil
+        case 1...9 where force: fallthrough
+        default: break
+        }
+        return try JSONDecoder().decode(Value.self, from: Data(text.utf8))
+    }
+
+    subscript(index: Int) -> Value? { get { nil } set { items["\(index)"] = newValue } }
+    deinit { NotificationCenter.default.removeObserver(self) }
+}
+
+enum Kind: String, CaseIterable { case plain, rich = "한글", other(Int) }
+extension Array where Element == Int { var total: Int { reduce(0, +) } }
+protocol StoreDelegate: AnyObject { associatedtype Item; func changed(_ store: inout Item) }
+struct Row: View { var body: some View { Text("Hi").font(.system(size: 12)).onTapGesture { [weak self] in self?.tap?() } } }
+#if DEBUG
+let closure: (Int) -> Void = { value in _ = value as? Double ?? Double(value) }
+#endif
+for i in stride(from: 0, to: 10, by: 2) where i != 4 { continue }

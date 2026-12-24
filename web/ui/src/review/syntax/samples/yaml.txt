@@ -1,0 +1,17 @@
+# note
+name: picky
+on: { push: { branches: [main, "release/*"] } }
+count: 3
+ratio: 0.5
+enabled: true
+none: ~
+anchor: &base
+  key: 'value'
+copy:
+  <<: *base
+  text: |
+    block of
+    lines
+  folded: >-
+    more # not a comment
+"quoted key": 2026-12-24

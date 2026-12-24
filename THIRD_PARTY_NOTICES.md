@@ -95,6 +95,15 @@ The Windows client's pages (`web/ui/src/styles/desktop-fonts.css`) bundle two fo
 | [Pretendard Variable](https://github.com/orioncactus/pretendard) (npm `pretendard`) | 1.3.9 | SIL OFL 1.1, copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name Pretendard | `licenses/pretendard-LICENSE.txt` |
 | [D2Coding](https://github.com/naver/d2codingfont) (npm `@fontsource/d2coding`) | 5.2.1 | SIL OFL 1.1, copyright (c) 2015 NAVER Corporation, with Reserved Font Names D2Coding and D2Coding-Bold | `licenses/d2coding-LICENSE.txt` |
 
+### Syntax colors of the desktop web pages
+
+The review window of the Windows client's pages colors code with the tree-sitter runtime and grammars compiled to WebAssembly. Picky.app contains the same grammars as native code (the tables above name their licenses); the phone web app contains neither.
+
+| Component | Version | License | Full text |
+| --- | --- | --- | --- |
+| [web-tree-sitter](https://github.com/tree-sitter/tree-sitter) (npm `web-tree-sitter`) | 0.25.10 | MIT, copyright (c) 2018-2024 Max Brunsfeld | `licenses/tree-sitter-LICENSE.txt` |
+| Grammars for Bash, CSS, HTML, JSON, Markdown, Python, Swift, TypeScript, TSX and YAML (`web/ui/syntax/grammars/`) | `web/ui/syntax/versions.json` | MIT, as listed for each above | `licenses/tree-sitter-*-LICENSE.txt` |
+
 ## 3. Bundled runtime
 
 | Component | Version | License | Full text |

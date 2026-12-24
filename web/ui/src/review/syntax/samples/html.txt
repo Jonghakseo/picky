@@ -1,0 +1,12 @@
+<!doctype html>
+<!-- comment -->
+<html lang="ko">
+  <head>
+    <title>Picky &amp; 피클</title>
+    <style>.box > a:hover { color: #fff; margin: 0 4px; }</style>
+    <script type="module">const a = document.querySelector(".box"); // note</script>
+  </head>
+  <body class='box' data-count=3>
+    <button disabled onclick="run()">Go</button><br/>
+  </body>
+</html>

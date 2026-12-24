@@ -1,0 +1,44 @@
+import { readFile, type Stats } from "node:fs/promises";
+// A line comment, with 한글 and "quotes".
+/** Doc comment over
+ *  several lines. */
+export interface Session<T extends object = {}> {
+  readonly id: string;
+  title?: string | undefined;
+  items: ReadonlyArray<T>;
+}
+
+type Status = "running" | "done" | `step-${number}`;
+const RETRY_LIMIT = 3, pattern = /^\d+(?:\.\d+)?$/giu;
+
+export abstract class Store<T extends object> implements Iterable<T> {
+  static #count = 0;
+  private readonly map = new Map<string, Session<T>>();
+
+  constructor(protected readonly root: string, private limit = 0x1f) {
+    super();
+    Store.#count += 1;
+  }
+
+  async load(id: string, { force = false }: { force?: boolean } = {}): Promise<Session<T> | null> {
+    if (!force && this.map.has(id)) return this.map.get(id) ?? null;
+    const text = await readFile(`${this.root}/${id}.json`, "utf8");
+    try {
+      return JSON.parse(text, (key, value) => (key === "at" ? new Date(value) : value)) as Session<T>;
+    } catch (error: unknown) {
+      console.error("bad\tjson\u0041", error instanceof SyntaxError, undefined);
+      throw error;
+    }
+  }
+
+  *[Symbol.iterator](): Generator<T> {
+    for (const session of this.map.values()) yield* session.items;
+  }
+}
+
+declare module "x" {
+  export function run(this: Window, ...rest: number[]): asserts rest is [1, 2];
+}
+enum Color { Red = 1, Green = Red << 2 }
+export default function* walk(): Generator<number, void, unknown> { let i = 1e3; do { yield i--; } while (i > 0); }
+label: for (;;) { switch (typeof 1n) { case "bigint": break label; default: continue; } }

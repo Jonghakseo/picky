@@ -1,8 +1,9 @@
 /** Builds the review window's harness page: every scene of page.tsx, readable, with the Mac catalog's copy inlined. */
 import { build } from "esbuild";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildSyntaxWorker } from "../syntax/build.mjs";
 import { reviewStrings } from "./strings.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -39,7 +40,6 @@ export async function buildHarness(outDir) {
     }],
   });
   writeFileSync(join(outDir, "index.html"), '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>Review harness</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./page.css"></head><body><div id="root"></div><script type="module" src="./page.js"></script></body></html>');
-  const syntax = join(uiDir, "src/review/syntax/build.mjs");
-  if (existsSync(syntax)) await (await import(syntax)).buildSyntaxWorker(join(outDir, "syntax"));
+  await buildSyntaxWorker(join(outDir, "syntax"));
   return metafile;
 }

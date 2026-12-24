@@ -1,0 +1,11 @@
+/* note */
+@import url("base.css");
+:root { --gap: 4px; --color: rgb(0 0 0 / 0.5); }
+@media (min-width: 40em) and (prefers-color-scheme: dark) {
+  .card#main > a[href^="http"]:not(:hover)::before, li:nth-child(2n + 1) {
+    content: "\201C";
+    margin: calc(var(--gap) * 2) auto -1.5rem;
+    color: #1d4ed8 !important;
+  }
+}
+@keyframes spin { from { rotate: 0deg } 50% { opacity: .5 } to { rotate: 1turn } }

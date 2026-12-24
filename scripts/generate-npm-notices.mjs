@@ -105,6 +105,9 @@ function findDependency(fromDir, name) {
   throw new Error(`cannot resolve ${name} from ${rel(fromDir)}`);
 }
 
+/** Source of the Windows client alone: neither Picky.app nor the phone web app contains it (THIRD_PARTY_NOTICES.md names what it uses). */
+const DESKTOP_ONLY = path.join(root, "web", "ui", "src", "review");
+
 function webImports(packageDir) {
   const names = new Set();
   const stack = [path.join(packageDir, "src")];
@@ -113,7 +116,7 @@ function webImports(packageDir) {
     for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, item.name);
       if (item.isDirectory()) {
-        if (item.name !== "__tests__") stack.push(full);
+        if (item.name !== "__tests__" && full !== DESKTOP_ONLY) stack.push(full);
         continue;
       }
       if (!/\.(ts|tsx|js|mjs)$/.test(item.name) || /\.test\./.test(item.name)) continue;

@@ -687,6 +687,17 @@ check("a screen reader gets the rows in order, with what each line is", { scene:
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.rv-file-name')].map((node) => [node.getAttribute('aria-label'), node.getAttribute('aria-expanded')])[0]"), ["src/auth/session.ts", "false"]);
 });
 
+// parity: P06-042, P07-121, P07-122
+check("colors arrive after the lines, on both sides, and move nothing", { scene: "reviewing" }, async (page) => {
+  await page.until("the colors are there", "document.querySelector('.rv-viewer .rv-keyword')");
+  const colored = "[...lineRow('shop_sid\"').querySelectorAll('span')].map((node) => [node.className.split(' ')[0], node.textContent])";
+  assert.deepEqual((await page.evaluate(colored)).slice(0, 4), [["rv-keyword", "const"], ["rv-keyword", "await"], ["rv-function", "context"], ["rv-function", "cookies"]]);
+  const widths = await page.evaluate("(() => { const node = lineRow('getByRole'); const colored = node.getBoundingClientRect().width; const range = document.createRange(); range.selectNodeContents(node); const width = range.getBoundingClientRect().width; node.textContent = node.textContent; range.selectNodeContents(node); return [width, range.getBoundingClientRect().width]; })()");
+  assert.equal(widths[0], widths[1]);
+  await page.evaluate("document.documentElement.dataset.theme = 'dark'");
+  assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.rv-viewer .rv-keyword')).color"), "rgb(255, 123, 114)");
+});
+
 // parity: P06-016, P07-029
 check("every recorded answer of the Host draws, in both layouts", { scene: "mixed" }, async (page) => {
   const count = await page.evaluate("review.recordedCount");

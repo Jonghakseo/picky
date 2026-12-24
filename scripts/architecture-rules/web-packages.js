@@ -115,6 +115,7 @@ const CLIENT_CORE_MODULES = new Set([
   "host/lifecycle-protocol",
   "host/pickle-folders-protocol",
   "host/repository-protocol",
+  "platform/process-control",
   "protocol",
   "protocol-base",
   "protocol-reply-reference",

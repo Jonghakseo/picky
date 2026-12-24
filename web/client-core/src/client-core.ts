@@ -12,7 +12,7 @@ import { sessionView } from "./fold/session-view";
 import { metaOf, Sessions } from "./fold/sessions";
 import { UnreadMarks } from "./fold/unread";
 import { WarmHints } from "./fold/warm-hints";
-import type { HostEndpoint } from "./host/connection-info";
+import type { HostEndpoint, VerifyHost } from "./host/connection-info";
 import { HostCommandError } from "./host/errors";
 import { HostClient, type HostClientTiming, type HostFrame } from "./host/host-client";
 import { HostControl } from "./host/host-control";
@@ -36,6 +36,8 @@ export interface ClientCoreOptions {
   supportDir: string;
   /** See `HostClientOptions.expectedBuildId`. */
   expectedBuildId?: string;
+  /** See `HostClientOptions.verifyHost`. */
+  verifyHost?: VerifyHost;
   stores?: ClientStores;
   /**
    * Hand an empty dock layout and folder list to a Host that has none, without which it refuses every change. The Host takes
@@ -73,7 +75,7 @@ export class ClientCore {
   constructor(private readonly options: ClientCoreOptions) {
     this.log = options.log ?? silentLog;
     this.stores = options.stores ?? memoryStores();
-    this.hostControl = new HostControl(options.supportDir);
+    this.hostControl = new HostControl(options.supportDir, options.verifyHost);
     this.ui = new UiSelection(this.stores.selection);
     this.hub = new TopicHub((topic) => this.read(topic));
     const { recoveryDeadlineMs, ...hostTiming } = options.timing ?? {};
@@ -89,6 +91,7 @@ export class ClientCore {
       supportDir: options.supportDir,
       capabilities: SERVED_CAPABILITIES,
       ...(options.expectedBuildId === undefined ? {} : { expectedBuildId: options.expectedBuildId }),
+      ...(options.verifyHost ? { verifyHost: options.verifyHost } : {}),
       timing: hostTiming,
       log: this.log,
       handlers: {

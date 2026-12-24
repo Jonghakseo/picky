@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { connectionInfoPath } from "@src/connection-info-store";
+import { identifyProcess, isHostProcess, usesPipes, type ProcessControlSeams } from "@src/platform/process-control";
 import { PROTOCOL_VERSION } from "@src/protocol-base";
 
 /** What this client needs from the Host's connection file. Read loosely, so a Host of another version can still be told apart from no Host. */
@@ -8,6 +9,7 @@ const HostEndpointSchema = z.object({
   protocolVersion: z.string().min(1),
   url: z.string().refine(isLoopbackSocketUrl, "the Host's address must be a loopback WebSocket"),
   token: z.string().min(1),
+  pid: z.number().int().positive(),
   hostBuildId: z.string().optional(),
   hostRunId: z.string().optional(),
   hostLifetime: z.enum(["app", "background"]).optional(),
@@ -27,7 +29,29 @@ function isLoopbackSocketUrl(value: string): boolean {
   return protocol === "ws:" && ["127.0.0.1", "localhost", "[::1]"].includes(hostname);
 }
 
-export async function findHostEndpoint(supportDir: string): Promise<EndpointLookup> {
+/** Whether a pid is a running Host of this user. */
+export type VerifyHost = (pid: number) => Promise<boolean>;
+
+/**
+ * A Host that died leaves its file, and a background Host keeps its token across restarts, so whoever took its port would be
+ * handed a token that still opens the next Host. The process behind the recorded pid has to be a live Host this user may signal
+ * (POSIX) or whose control pipe answers (Windows, where only this user can ask).
+ *
+ * This is not proof: the port may still belong to another process than the pid. That needs a challenge from the client before the
+ * token is sent, which every client of the Host would have to learn (open design item).
+ */
+export async function isOwnLiveHost(pid: number, seams: ProcessControlSeams = {}): Promise<boolean> {
+  if (usesPipes(seams)) return typeof (await identifyProcess("host", pid, seams)) !== "string";
+  try {
+    // Unlike `isPidAlive`: EPERM means another user's process.
+    process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+  return await isHostProcess(pid, seams);
+}
+
+export async function findHostEndpoint(supportDir: string, verify: VerifyHost = isOwnLiveHost): Promise<EndpointLookup> {
   let raw: unknown;
   try {
     raw = JSON.parse(await readFile(connectionInfoPath(supportDir), "utf8"));
@@ -36,5 +60,6 @@ export async function findHostEndpoint(supportDir: string): Promise<EndpointLook
   }
   const parsed = HostEndpointSchema.safeParse(raw);
   if (!parsed.success) return { kind: "missing", reason: parsed.error.issues[0]?.message ?? "invalid" };
+  if (!(await verify(parsed.data.pid))) return { kind: "missing", reason: "the recorded Host is not running" };
   return { kind: parsed.data.protocolVersion === PROTOCOL_VERSION ? "found" : "otherProtocol", endpoint: parsed.data };
 }

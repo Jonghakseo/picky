@@ -20,7 +20,7 @@ let now = 0;
 beforeEach(async () => {
   host = await FakeHost.start();
   host.add({ id: "a", title: "Hello page" });
-  core = new ClientCore({ supportDir: host.supportDir });
+  core = new ClientCore({ supportDir: host.supportDir, verifyHost: async () => true });
   core.start();
   folder = await mkdtemp(join(tmpdir(), "picky-page-server-"));
   await mkdir(join(folder, "site"));

@@ -14,7 +14,7 @@ import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "@src/protocol-base";
 import type { HostConnectionStatus } from "../page/protocol";
 import { errorMessage, silentLog, type Log } from "../log";
-import { findHostEndpoint, type HostEndpoint } from "./connection-info";
+import { findHostEndpoint, type HostEndpoint, type VerifyHost } from "./connection-info";
 import { HostCommandError, HostNoAnswerError, HostNotConnectedError } from "./errors";
 
 /** The Host closes with this after sessions left its table: connect at once and take a new bootstrap. */
@@ -43,10 +43,15 @@ export interface HostClientTiming {
   /** Doubles with every failure in a row, up to the maximum. */
   retryMs: number;
   maxRetryMs: number;
-  /** A missing connection file costs one file read to look for, so the wait stays short. */
-  maxMissingRetryMs: number;
-  /** For the handshake, then for `hello`, then for the registration's answer. */
+  /** For a Host that is not there yet or still starts: looking is cheap and it will come, so these waits do not grow past this. */
+  maxAbsentRetryMs: number;
+  /** For the handshake, then for `hello`. */
   stepTimeoutMs: number;
+  /**
+   * Without any frame while registering. The primary acknowledges a registration only after every snapshot, which takes as long as
+   * it takes; the Host itself waits 30 s for a silent daemon before it goes on without it (`bootstrapTimeoutMs`).
+   */
+  registrationIdleMs: number;
   commandTimeoutMs: number;
 }
 
@@ -55,8 +60,9 @@ const DEFAULT_TIMING: HostClientTiming = {
   startupWindowMs: 10_000,
   retryMs: 1_000,
   maxRetryMs: 30_000,
-  maxMissingRetryMs: 2_000,
+  maxAbsentRetryMs: 2_000,
   stepTimeoutMs: 10_000,
+  registrationIdleMs: 40_000,
   commandTimeoutMs: 10_000,
 };
 /** Refusals in a row after which the user is told. */
@@ -67,6 +73,8 @@ export interface HostClientOptions {
   capabilities: readonly string[];
   /** The Host build that belongs to this client. A Host of another build is not talked to. Absent: any build (development). */
   expectedBuildId?: string;
+  /** Tests that stand in for the Host in their own process replace it. */
+  verifyHost?: VerifyHost;
   handlers: HostClientHandlers;
   timing?: Partial<HostClientTiming>;
   log?: Log;
@@ -76,7 +84,7 @@ interface Pending {
   type: string;
   resolve(reply: HostFrame | undefined): void;
   reject(error: Error): void;
-  timer: NodeJS.Timeout;
+  timer?: NodeJS.Timeout;
   /** The event that answers the command; it comes before the `ack`. */
   matches?: (frame: HostFrame) => boolean;
   reply?: HostFrame;
@@ -109,6 +117,7 @@ export class HostClient {
   private stepTimer?: NodeJS.Timeout;
   private failures = 0;
   private refusals = 0;
+  private lastRunId?: string;
   private startedAt = 0;
   private everGreeted = false;
   private readonly pending = new Map<string, Pending>();
@@ -139,6 +148,7 @@ export class HostClient {
   reconnect(reason: string): void {
     if (!this.running) return;
     this.log("host reconnect", { reason });
+    this.failures = 0;
     this.abandon();
     this.handlers.onStatus("connecting");
     void this.connect();
@@ -188,14 +198,14 @@ export class HostClient {
   private exchange(
     socket: WebSocket,
     command: HostCommand,
-    { id = randomUUID(), timeoutMs = this.timing.commandTimeoutMs, matches }: { id?: string; timeoutMs?: number; matches?: Pending["matches"] },
+    { id = randomUUID(), timeoutMs = this.timing.commandTimeoutMs, matches }: { id?: string; timeoutMs?: number | "none"; matches?: Pending["matches"] },
   ): Promise<HostFrame | undefined> {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const timer = timeoutMs === "none" ? undefined : setTimeout(() => {
         this.pending.delete(id);
         reject(new HostNoAnswerError(`The Host did not answer ${command.type} in time.`, "timeout"));
       }, timeoutMs);
-      this.pending.set(id, { type: command.type, resolve, reject, timer, ...(matches ? { matches } : {}) });
+      this.pending.set(id, { type: command.type, resolve, reject, ...(timer ? { timer } : {}), ...(matches ? { matches } : {}) });
       this.write(socket, id, command);
     });
   }
@@ -237,10 +247,13 @@ export class HostClient {
 
   private async connect(): Promise<void> {
     const attempt = this.attempt;
-    const found = await findHostEndpoint(this.options.supportDir);
+    const found = await findHostEndpoint(this.options.supportDir, this.options.verifyHost);
     if (attempt !== this.attempt) return;
     if (found.kind === "missing") return this.retry("hostMissing");
     const { endpoint } = found;
+    // What an earlier run did says nothing about this one.
+    if (endpoint.hostRunId !== this.lastRunId) this.failures = 0;
+    this.lastRunId = endpoint.hostRunId;
     if (found.kind === "otherProtocol") return this.retry("protocolMismatch", endpoint);
     if (this.options.expectedBuildId !== undefined && endpoint.hostBuildId !== this.options.expectedBuildId) return this.retry("buildMismatch", endpoint);
     this.open(endpoint);
@@ -266,13 +279,14 @@ export class HostClient {
       lost(refusal);
     });
     socket.on("open", () => {
-      this.stepTimer = setTimeout(() => lost("connecting"), this.timing.stepTimeoutMs);
+      this.expectFrame(this.timing.stepTimeoutMs, lost);
     });
     socket.on("message", (data) => {
       if (this.socket !== socket) return;
       const frame = readFrame(data.toString());
       if (!frame) return this.log("host frame unreadable");
       if (frame.type === "hello") return this.greet(socket, endpoint, frame, lost);
+      if (!this.registered) this.expectFrame(this.timing.registrationIdleMs, lost);
       this.receive(frame);
     });
     socket.on("error", (error) => {
@@ -285,24 +299,32 @@ export class HostClient {
     });
   }
 
-  private greet(socket: WebSocket, endpoint: HostEndpoint, hello: HostFrame, lost: (status: HostConnectionStatus) => void): void {
+  /** Gives this attempt up when nothing arrives in time. Every frame starts the wait again. */
+  private expectFrame(timeoutMs: number, lost: (status: HostConnectionStatus) => void): void {
     clearTimeout(this.stepTimer);
+    this.stepTimer = setTimeout(() => lost("connecting"), timeoutMs);
+  }
+
+  private greet(socket: WebSocket, endpoint: HostEndpoint, hello: HostFrame, lost: (status: HostConnectionStatus) => void): void {
+    this.expectFrame(this.timing.registrationIdleMs, lost);
     const supported = Array.isArray(hello.supportedProtocolVersions) ? (hello.supportedProtocolVersions as unknown[]) : [];
     if (!supported.includes(PROTOCOL_VERSION)) return lost("protocolMismatch");
     this.everGreeted = true;
     const id = randomUUID();
     this.handlers.onRegistering(id);
     const command = { type: "registerAppCapabilities", capabilities: [...this.options.capabilities], profile: "desktop" };
-    const answered = this.exchange(socket, command, { id, timeoutMs: this.timing.stepTimeoutMs });
+    const answered = this.exchange(socket, command, { id, timeoutMs: "none" });
     this.greeted = true;
     answered.then(
       () => {
         if (this.socket !== socket) return;
+        clearTimeout(this.stepTimer);
         this.registered = true;
         this.failures = 0;
         this.refusals = 0;
         this.handlers.onStatus("connected", endpoint);
       },
+      // Only the Host's own refusal gets here: a lost connection and a silent Host give the socket up first.
       (error: unknown) => {
         if (this.socket !== socket) return;
         this.log("host registration failed", { error: errorMessage(error) });
@@ -322,11 +344,13 @@ export class HostClient {
   }
 
   private retryDelay(status: HostConnectionStatus): number {
-    const { startupRetryMs, startupWindowMs, retryMs, maxRetryMs, maxMissingRetryMs } = this.timing;
+    const { startupRetryMs, startupWindowMs, retryMs, maxRetryMs, maxAbsentRetryMs } = this.timing;
     if (!this.everGreeted && Date.now() - this.startedAt < startupWindowMs) return startupRetryMs;
     const delay = Math.min(retryMs * 2 ** Math.min(this.failures, 20), maxRetryMs);
+    // Waiting for a Host to come up is no failure, and must not make the first real one wait long.
+    if (status === "hostMissing" || status === "hostStarting") return Math.min(delay, maxAbsentRetryMs);
     this.failures += 1;
-    return status === "hostMissing" ? Math.min(delay, maxMissingRetryMs) : delay;
+    return delay;
   }
 
   // MARK: Frames

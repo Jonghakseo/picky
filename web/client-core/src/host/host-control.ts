@@ -7,13 +7,13 @@ import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
 import { HostLifecycleEventSchema, type HostLifecycleEvent, type HostStatus } from "@src/host/lifecycle-protocol";
 import { PROTOCOL_VERSION } from "@src/protocol-base";
-import { findHostEndpoint } from "./connection-info";
+import { findHostEndpoint, type VerifyHost } from "./connection-info";
 import { HostCommandError, HostNoAnswerError, HostNotConnectedError } from "./errors";
 
 type Answer<T extends HostLifecycleEvent["type"]> = Extract<HostLifecycleEvent, { type: T }>;
 
 export class HostControl {
-  constructor(private readonly supportDir: string, private readonly timeoutMs = 10_000) {}
+  constructor(private readonly supportDir: string, private readonly verify?: VerifyHost, private readonly timeoutMs = 10_000) {}
 
   async status(): Promise<HostStatus> {
     return await this.request({ type: "hostStatus" }, "hostStatusReport");
@@ -29,7 +29,7 @@ export class HostControl {
   }
 
   private async request<T extends HostLifecycleEvent["type"]>(command: { type: string; [key: string]: unknown }, answer: T): Promise<Answer<T>> {
-    const found = await findHostEndpoint(this.supportDir);
+    const found = await findHostEndpoint(this.supportDir, this.verify);
     if (found.kind === "missing") throw new HostNotConnectedError();
     const { url, token } = found.endpoint;
     const socket = new WebSocket(new URL("/host", url), { headers: { Authorization: `Bearer ${token}` }, handshakeTimeout: this.timeoutMs });

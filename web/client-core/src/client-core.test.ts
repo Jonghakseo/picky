@@ -4,12 +4,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { PROTOCOL_VERSION } from "@src/protocol-base";
 import { connectInProcess, type InProcessPage } from "./bridge/in-process";
 import { ClientCore, SERVED_CAPABILITIES, type ClientCoreOptions } from "./client-core";
-import { findHostEndpoint } from "./host/connection-info";
+import { findHostEndpoint, isOwnLiveHost } from "./host/connection-info";
 import type { SessionView, Topic, TopicState } from "./page/protocol";
 import { memoryStores } from "./stores";
 import { FAKE_TOKEN, FakeHost, until } from "./testing/fake-host";
 
-const FAST = { startupRetryMs: 5, retryMs: 5, maxRetryMs: 20, maxMissingRetryMs: 5, commandTimeoutMs: 300, stepTimeoutMs: 300, recoveryDeadlineMs: 150 };
+const FAST = { startupRetryMs: 5, retryMs: 5, maxRetryMs: 20, maxAbsentRetryMs: 5, commandTimeoutMs: 300, stepTimeoutMs: 300, registrationIdleMs: 300, recoveryDeadlineMs: 150 };
 const cleanups: Array<() => Promise<void> | void> = [];
 
 afterEach(async () => {
@@ -22,13 +22,13 @@ async function fakeHost(): Promise<FakeHost> {
   return host;
 }
 
-function startCore(host: FakeHost, options: Partial<ClientCoreOptions> = {}): InProcessPage {
-  const core = new ClientCore({ supportDir: host.supportDir, timing: FAST, ...options });
+function startCore(host: FakeHost, options: Partial<ClientCoreOptions> = {}): InProcessPage & { core: ClientCore } {
+  const core = new ClientCore({ supportDir: host.supportDir, timing: FAST, verifyHost: async () => true, ...options });
   cleanups.push(() => core.stop());
   const page = connectInProcess(core);
   for (const topic of ["connection", "dock", "ui", "main", "settings"] as const) page.client.subscribe(topic, () => {});
   core.start();
-  return page;
+  return { ...page, core };
 }
 
 function state<T extends Topic>(page: InProcessPage, topic: T): TopicState<T> {
@@ -80,15 +80,16 @@ describe("connecting to the Host", () => {
   });
 
   it("never takes the token to another computer, whatever the connection file says", async () => {
-    const elsewhere = { protocolVersion: PROTOCOL_VERSION, token: FAKE_TOKEN };
+    const elsewhere = { protocolVersion: PROTOCOL_VERSION, token: FAKE_TOKEN, pid: 1 };
+    const anyHost = async () => true;
     const host = await fakeHost();
     const file = join(host.supportDir, "agentd-connection.json");
     for (const url of [`ws://127.0.0.1.example.com:${host.port}`, `wss://127.0.0.1:${host.port}`, "ws://example.com"]) {
       await writeFile(file, JSON.stringify({ ...elsewhere, url }));
-      expect(await findHostEndpoint(host.supportDir)).toMatchObject({ kind: "missing" });
+      expect(await findHostEndpoint(host.supportDir, anyHost)).toMatchObject({ kind: "missing" });
     }
     await writeFile(file, JSON.stringify({ ...elsewhere, url: `ws://127.0.0.1:${host.port}` }));
-    expect(await findHostEndpoint(host.supportDir)).toMatchObject({ kind: "found" });
+    expect(await findHostEndpoint(host.supportDir, anyHost)).toMatchObject({ kind: "found" });
   });
 
   it("tells a Host that is still starting from one that refuses the token", async () => {
@@ -132,6 +133,85 @@ describe("connecting to the Host", () => {
     await until("the refusals are reported", () => status(page) === "registrationRejected");
     host.answer = undefined;
     await listed(page);
+  });
+});
+
+describe("a slow or restarting Host", () => {
+  it("stays on a registration whose snapshots keep coming, however late the answer is", async () => {
+    const host = await fakeHost();
+    for (let index = 0; index < 8; index += 1) host.add({ id: `s${index}` });
+    host.answer = (command, reply) => {
+      if (command.type !== "registerAppCapabilities") return undefined;
+      const ids = [...host.sessions.keys()];
+      ids.forEach((id, index) => setTimeout(() => reply(host.snapshot(id)), 40 * index));
+      setTimeout(() => {
+        reply({ type: "sessionProjectionBootstrapComplete", epoch: host.epoch, bootstrapId: command.id, sessionIds: ids });
+        reply({ type: "ack", commandId: command.id });
+      }, 40 * ids.length);
+      return "handled";
+    };
+    const page = startCore(host, { timing: { ...FAST, registrationIdleMs: 150, stepTimeoutMs: 150, commandTimeoutMs: 100 } });
+    await listed(page);
+    expect(host.commandsOf("registerAppCapabilities")).toHaveLength(1);
+    expect(rowIds(page)).toHaveLength(8);
+  });
+
+  it("tries again when a registration goes silent, without calling it a refusal", async () => {
+    const host = await fakeHost();
+    host.answer = (command) => (command.type === "registerAppCapabilities" ? "handled" : undefined);
+    const page = startCore(host, { timing: { ...FAST, registrationIdleMs: 20 } });
+    const seen = new Set<string | undefined>();
+    page.client.subscribe("connection", (state) => void seen.add(state.status));
+    await until("it tried several times", () => host.commandsOf("registerAppCapabilities").length > 5);
+    expect(seen).not.toContain("registrationRejected");
+    host.answer = undefined;
+    await listed(page);
+  });
+
+  it("does not make a Host that comes back pay for the time it was away", async () => {
+    const host = await fakeHost();
+    const page = startCore(host, { timing: { ...FAST, startupWindowMs: 0, retryMs: 5, maxRetryMs: 60_000, maxAbsentRetryMs: 10 } });
+    await listed(page);
+    await host.unpublish();
+    host.refuseWith = 503;
+    host.dropClients();
+    await until("the missing Host is reported", () => status(page) === "hostMissing");
+    // Counted as failures, these would make the next wait minutes long.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await host.publish();
+    await until("the start is reported", () => status(page) === "hostStarting");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    host.refuseWith = undefined;
+    await listed(page);
+  });
+
+  it("forgets earlier failures for a new run of the Host and when asked to connect", async () => {
+    const host = await fakeHost();
+    host.refuseWith = 401;
+    const page = startCore(host, { timing: { ...FAST, startupWindowMs: 0, retryMs: 20, maxRetryMs: 60_000 } });
+    // Four waits that start at 20 ms take 300 ms; after five failures they would take ten seconds.
+    const startsShort = async (what: string): Promise<void> => {
+      const before = host.connections.length;
+      await until(what, () => host.connections.length >= before + 4, 3_000);
+    };
+    await until("several attempts failed", () => host.connections.length >= 6);
+    await host.publish({ hostRunId: "run-2" });
+    await until("the new run was tried", () => page.client.state("connection")?.host?.runId === "run-2");
+    await startsShort("the new run's waits start short");
+    await until("several more attempts failed", () => host.connections.length >= 12, 10_000);
+    page.core.reconnectHost();
+    await startsShort("the waits start short when asked to connect");
+  }, 20_000);
+
+  it("gives its token to a live Host of this user only", async () => {
+    const host = await fakeHost();
+    // The recorded pid is this test's process, which runs but is no Host.
+    const page = startCore(host, { verifyHost: undefined });
+    await until("the leftover file is reported as no Host", () => status(page) === "hostMissing");
+    expect(host.connections).toEqual([]);
+    expect(await isOwnLiveHost(process.pid)).toBe(false);
+    // A process of another user: init on POSIX, the System process on Windows.
+    expect(await isOwnLiveHost(process.platform === "win32" ? 4 : 1)).toBe(false);
   });
 });
 

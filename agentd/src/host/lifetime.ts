@@ -3,7 +3,8 @@ import { chmodSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } f
 import { createServer, type Server } from "node:net";
 import path from "node:path";
 import { z } from "zod";
-import { isHostProcess, isPidAlive, type MaybePromise } from "../platform/process-control.js";
+import { isReservedPortError } from "../platform/loopback-port.js";
+import { isHostProcess, isPidAlive, usesPipes, type MaybePromise } from "../platform/process-control.js";
 import { REGISTRY_DIRECTORY } from "./registry.js";
 
 /**
@@ -194,7 +195,7 @@ export async function acquireHostLockExclusively(appSupportDir: string, pid: num
 
 /** Takes the support folder for this Host the way the platform allows. */
 export function takeHostLock(appSupportDir: string, pid: number, platform: NodeJS.Platform = process.platform): MaybePromise<HostLock> {
-  if (platform === "win32") return acquireHostLockExclusively(appSupportDir, pid, { isPidAlive, isHostProcess: (holder) => isHostProcess(holder, { platform }) });
+  if (usesPipes({ platform })) return acquireHostLockExclusively(appSupportDir, pid, { isPidAlive, isHostProcess: (holder) => isHostProcess(holder, { platform }) });
   return acquireHostLock(appSupportDir, pid, { isPidAlive, isHostProcess: (holder) => isHostProcess(holder, { platform }) === true });
 }
 
@@ -213,7 +214,7 @@ export function probePort(port: number, platform: NodeJS.Platform = process.plat
     const probe = openServer();
     probe.once("error", (error: NodeJS.ErrnoException) => {
       if (error.code === "EADDRINUSE") resolve({ free: false, reason: "in-use" });
-      else if (error.code === "EACCES" && platform === "win32") resolve({ free: false, reason: "reserved" });
+      else if (isReservedPortError(error, platform)) resolve({ free: false, reason: "reserved" });
       else resolve({ free: true });
     });
     probe.listen(port, "127.0.0.1", () => probe.close(() => resolve({ free: true })));

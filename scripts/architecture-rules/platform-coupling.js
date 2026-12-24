@@ -69,7 +69,9 @@ function checkAgentdMacAssumptions(ctx) {
 // Windows support is decided in the same place (docs/multi-platform-plan.md section 4.1): a win32 branch belongs in agentd/src/platform/,
 // and its callers ask a helper there. These files had one before that rule. The list may shrink, not grow.
 const AGENTD_WIN32_BRANCH_FOLDER = "agentd/src/platform/";
-const AGENTD_WIN32_BRANCH_PATTERN = /\bprocess\.platform\s*[!=]==?\s*["'`]win32["'`]|["'`]win32["'`]\s*[!=]==?\s*process\.platform\b/g;
+// Any comparison with the literal, whatever holds the platform (`process.platform`, `os.platform()`, an option), and a `case`. Passing
+// "win32" on as an argument is not a branch.
+const AGENTD_WIN32_BRANCH_PATTERN = /[!=]==?\s*["'`]win32["'`]|["'`]win32["'`]\s*[!=]==?|\bcase\s+["'`]win32["'`]/g;
 const AGENTD_WIN32_BRANCH_EXCEPTIONS = new Map([
   ["agentd/src/host/repository/process-runner.ts", { branches: 1, reason: "starts git and gh in a process group, which Windows does not have; goes when it uses platform/process-tree.ts" }],
   ["agentd/src/host/github/gh-process.ts", { branches: 1, reason: "the same for `gh auth login`; goes when it uses platform/process-tree.ts" }],
@@ -88,7 +90,7 @@ function win32BranchProblem(relative, count, exceptions) {
   if (relative.startsWith(AGENTD_WIN32_BRANCH_FOLDER)) return undefined;
   const allowed = exceptions.get(relative)?.branches ?? 0;
   if (count > allowed) {
-    return `${relative} has ${count} process.platform win32 branch(es), ${allowed} allowed. Put the per-OS decision in ${AGENTD_WIN32_BRANCH_FOLDER} ` +
+    return `${relative} has ${count} win32 branch(es), ${allowed} allowed. Put the per-OS decision in ${AGENTD_WIN32_BRANCH_FOLDER} ` +
       `and call that helper (${PLAN} section 4.1).`;
   }
   if (count < allowed) {
@@ -621,8 +623,10 @@ function checkPlatformCouplingFixtures(ctx) {
     fail("adapter allowlist matching drifted.");
   }
 
-  const win32Branches = ['if (process.platform === "win32") {', "const grouped = process.platform !== 'win32';", 'if ("win32" === process.platform) return;'];
-  const notWin32Branches = ['if (platform === "win32") return [];', 'if (process.platform === "linux") {', 'killProcessTree(pid, { platform: "win32" });'];
+  const win32Branches = ['if (process.platform === "win32") {', "const grouped = process.platform !== 'win32';", 'if ("win32" === process.platform) return;',
+    'if (platform === "win32") return [];', 'return (options.platform ?? process.platform) === "win32";', 'if (os.platform() === "win32") {',
+    'switch (process.platform) { case "win32": return 1; }'];
+  const notWin32Branches = ['if (process.platform === "linux") {', 'killProcessTree(pid, { platform: "win32" });'];
   for (const sample of win32Branches) if (win32BranchCount(sample) !== 1) fail(`failed to detect a win32 branch in: ${sample}`);
   for (const sample of notWin32Branches) if (win32BranchCount(sample) !== 0) fail(`incorrectly detected a win32 branch in: ${sample}`);
   const pinned = new Map([["agentd/src/old.ts", { branches: 1, reason: "x" }]]);

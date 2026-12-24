@@ -27,17 +27,32 @@ export const PICKLE_INPUT_ROUTE_TIMEOUT_MS = 6_000;
 export const PICKLE_INPUT_ROUTE_MESSAGE_LIMIT = 2_000;
 export const PICKLE_INPUT_ROUTE_ACTIVITY_LIMIT = 3_000;
 
-/** One word; the room also covers a model that spends a few tokens on thinking first. */
-export const PICKLE_INPUT_ROUTE_MAX_TOKENS = 200;
+/**
+ * One word, but a model may think first even at its least reasoning, and a reply cut off at the limit is a plain steer. The
+ * time limit bounds the wait, so this only has to be larger than such a thought.
+ */
+export const PICKLE_INPUT_ROUTE_MAX_TOKENS = 1_000;
 
 export const PICKLE_INPUT_ROUTE_SYSTEM_PROMPT = [
-  "A user sent a message to an AI agent that is in the middle of a task. Decide how the message should reach the agent.",
-  "Reply with exactly one word: steer, interrupt, or urgent.",
-  "steer: an adjustment, a correction of detail, extra information, or another request for the agent. The agent reads it at its next step and keeps going. Choose this when unsure.",
-  "interrupt: the task in progress is going the wrong way or is no longer wanted, so letting a long step run on wastes time. The agent should read the message soon, even if a long-running step is stopped for it.",
-  "urgent: the step that is running right now must not finish, because its effect is harmful or cannot be undone (pushing to the wrong branch, deleting or sending something). Everything stops at once.",
-  "Judge by what the message means for the task, in whatever language it is written. No explanation.",
-].join(" ");
+  "A user sent a message to an AI agent that is in the middle of a task. Decide how the message should reach the agent. Reply with exactly one word: steer, interrupt, or urgent.",
+  "",
+  "The agent reads a steer only when the step it is on ends, which can take many minutes. An interrupt stops that step so the agent reads the message now.",
+  "",
+  "interrupt, when any of these holds:",
+  "- The user wants the agent to stop, pause, wait, or hold off, even briefly.",
+  "- The user rules out, or tells the agent not to do, something that is part of the work under way.",
+  "- The user wants the work under way done differently: another method, target, source, or order.",
+  "- The user says the agent misunderstood, or corrects a fact the work under way rests on.",
+  "- The agent is waiting (for a code, a file, an approval, a sign-in, a process to end) and the message supplies it, asks what is needed for it, or says the wait is over.",
+  "",
+  "urgent: like interrupt, and the step running right now would do harm or could not be undone if it finished (pushing to the wrong branch, deleting or sending something the user does not want). A message that asks for such an action is not urgent.",
+  "",
+  "steer, for everything else: the work under way is still wanted as it is, and the message adds to it. Extra information, one more request, a change to something already finished, a small fix to make along the way, what to do next or at the end, a question, a choice the agent asked for, approval, thanks.",
+  "",
+  "Judge by what the message means for the work under way, in whatever language it is written, not by its tone, length, or single words. When it could be either, ask whether the agent would throw away or redo what it is making now once it has read the message: if so choose interrupt, otherwise steer.",
+  "",
+  "A tool stopped halfway can leave its effect half done. When the running tool pushes, publishes, deploys, installs, or migrates something and the message is not against that, choose steer. No explanation.",
+].join("\n");
 
 export type PickleInputRouteSuggestion = { route: PickleInputRoute } | { skipped: "disabled" };
 

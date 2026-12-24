@@ -52,7 +52,7 @@ import { GatedPickleInputRoutes, LazyPickleInputRoutes, pickleAutoRouteEnabled, 
 import { PickleInputRouteService } from "./features/pickle-input-routes/service.js";
 import { pickleInputRouteModel } from "./features/pickle-input-routes/model.js";
 import { PickleInputRouter, pickleInputRouterPort } from "./application/pickle-input-router.js";
-import type { PickleInputRouteSource } from "./domain/pickle-input-route.js";
+import { PICKLE_INPUT_ROUTE_MAX_TOKENS, type PickleInputRouteSource } from "./domain/pickle-input-route.js";
 import { loadBuiltinSubagentRoles } from "./features/subagents/builtin-roles.js";
 import { subagentAgentsDir, subagentDisabledFile, subagentRolesFile } from "./features/subagents/paths.js";
 import { SubagentRolesService } from "./features/subagents/service.js";
@@ -543,6 +543,7 @@ function createPickleInputRoutes(config: AgentdConfig, coreSettings: CoreSetting
     completer: new PiTextCompleter({
       cwd: config.mainAgentCwd,
       modelSelection: () => pickleInputRouteModel(coreSettings, mainTasks),
+      maxTokensCap: PICKLE_INPUT_ROUTE_MAX_TOKENS,
       onUsage: memoryCleanupUsageRecorder(memoryCleanupUsageJournalPath(config.appSupportDir)),
     }),
     enabled: () => coreSettings?.snapshot().settings["pickleAgent.autoRoute"] ?? false,

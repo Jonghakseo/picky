@@ -40,6 +40,7 @@ const FINISHED = [
   "calendar",
   "guides",
   "dashboard",
+  "inbox",
 ];
 const BLOCKS = ".hb-page-header, .hs-badges, .hs-group > header, .hb-card-heading, .hb-row, .hb-row-content, .hb-disclosure, .hb-card-note, .hb-subheading, .hb-subsection-title, .hb-notice, .hb-device, .hb-column > .hb-inline, .hs-section > .hb-inline";
 

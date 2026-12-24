@@ -664,6 +664,15 @@ try {
       await page.key("Enter", { keyCode: 13 });
       await page.until("typing", "document.activeElement?.matches('.composer-editor')");
     }],
+    ["the conversation keeps its whole width and its fonts are there before it opens", async (page) => {
+      // parity: P03-081
+      await page.size(1280, 800);
+      await page.open(`${site.origin}/?lang=ko&theme=light&recording=transcript`);
+      await page.until("every face is loaded without a card", "document.querySelector('[data-card]') === null && document.fonts.size === 3 && [...document.fonts].every((face) => face.status === 'loaded')");
+      await page.click('[data-row="one"]');
+      await page.until("the card is open", "document.querySelector('[data-card=one]:not(.is-opening) .msgs')");
+      same(await page.evaluate("(() => { const node = document.querySelector('.room-scroll'); return [node.offsetWidth - node.clientWidth, node.scrollHeight > node.clientHeight]; })()"), [0, true]);
+    }],
     ["the card's border, badge and corner say the state", async (page) => {
       // parity: P02-109, P02-110, P03-040
       await open(page, "working");

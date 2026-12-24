@@ -11,6 +11,10 @@
   .github-activity-line, .report-copy
 )::after { content: none; }
 
+/* Windows draws scroll bars that take 15 pixels from the text; the conversation hides them, as on the Mac. */
+.hud-card .room-scroll { scrollbar-width: none; }
+.hud-card :is(.todo-list, .bg-work-list, .sheet-panel, .sheet-panel *, .room-menu, .md-code pre, .md-table-scroll) { scrollbar-width: thin; }
+
 /* PickyConversationContextLineView, PickyConversationLiveStepView, PickyTodoProgressOverlayView */
 .hud-card :is(.context-summary, .context-chip) { min-height: 24px; }
 .hud-card .todo-line { min-height: 38px; }

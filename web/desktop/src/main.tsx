@@ -48,6 +48,9 @@ async function start(root: HTMLElement): Promise<void> {
   const shell = new BrowserShell(window);
   document.documentElement.classList.add("is-browser");
   startHover(shell, document);
+  // A face loads when text first needs it, and the text moves when it arrives. The first card needs the code font, so it is fetched
+  // now: on the Windows VM its line was still 13 pixels off 0.4 s after it opened.
+  for (const face of document.fonts) void face.load().catch(() => {});
   const reference = params.get("reference");
   if (__PICKY_RECORDINGS__ && reference !== null) {
     const { ReferencePage } = await import("./testing/ReferencePage");

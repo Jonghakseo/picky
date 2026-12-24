@@ -8,6 +8,7 @@ import type { ReadonlySignal } from "@preact/signals";
 import { t } from "@ui/i18n";
 import { Xmark } from "@ui/room/icons";
 import { markdownRendererState } from "@ui/room/markdown/Markdown";
+import { compactionState } from "@ui/room/policy/compaction";
 import { draftRestoringQueuedInputs } from "@ui/room/policy/composer";
 import { RoomView } from "@ui/room/RoomView";
 import type { ConnectionState, DockRow } from "../../../client-core/src/page/protocol";
@@ -17,6 +18,7 @@ import { sessionFeed } from "./session-feed";
 import { shortcutText } from "../hud/shortcuts";
 import { HUD, hudTokens, type DockSide } from "../tokens";
 import { cardActions, type CardHost } from "./actions";
+import { CompactingOverlay } from "./CompactingOverlay";
 import { StatusBadge } from "./StatusBadge";
 import { questionKey } from "./question-keys";
 import { TitleEditor, type TitleEditorProps } from "./TitleEditor";
@@ -111,6 +113,16 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
     return () => cancelAnimationFrame(frame);
   }, [ready, drawn]);
 
+  // A plan that goes away while its list is open leaves the keyboard to the composer.
+  const hasPlan = (vm.session?.todoState?.tasks.length ?? 0) > 0;
+  const planOpen = useRef(false);
+  planOpen.current = node.current?.querySelector(".todo-list") != null || (planOpen.current && !hasPlan);
+  useEffect(() => {
+    if (hasPlan || !planOpen.current) return;
+    planOpen.current = false;
+    composerOf(node.current)?.focus({ preventScroll: true });
+  }, [hasPlan]);
+
   // The room draws the newest turns and counts the hidden ones, so the page before them is there before it is asked for.
   const hasOlder = feed.older.value;
   useEffect(() => {
@@ -144,6 +156,7 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
       <div class="hud-card-clip">
         {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <RoomView vm={vm} actions={actions} /> : null}
         <button type="button" class="hud-card-close" title={`${t("common.close")} (Esc)`} aria-label={t("common.close")} onClick={() => host.close()}><Xmark size={9} /></button>
+        {ready && compactionState(vm.session?.status ?? "queued", vm.session?.lastSummary) === "compacting" ? <CompactingOverlay card={node} /> : null}
         <StatusBadge status={t(STATUS_KEY[vm.room.status])} armed={armed} onArm={onArm} />
         <KeyBadge action="armPickle" shown={showsKeys} />
         <KeyBadge action="closeCard" shown={showsKeys} />

@@ -514,6 +514,121 @@ try {
       await page.evaluate("__picky.source.set('session/one', { availability: 'missing' })");
       await page.until("missing", "document.querySelector('.hud-card-missing')");
     }],
+    ["compacting covers the conversation, and only that", async (page) => {
+      // parity: P01-102, P01-103, P03-078
+      await open(page, "working");
+      await change(page, { meta: { lastSummary: "Compacting conversation" } });
+      await page.until("the cover", "document.querySelector('.hud-card-compacting')");
+      same(await text(page, ".hud-card-compacting"), ["Compacting…"]);
+      same(await page.evaluate("(() => { const at = (selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return [box.top, box.height]; }; return JSON.stringify(at('.hud-card-compacting')) === JSON.stringify(at('.room-scroll')); })()"), true);
+      same(await page.evaluate("(() => { const box = document.querySelector('.msgs .bubble').getBoundingClientRect(); return document.elementFromPoint(box.x + 5, box.y + 5).closest('.hud-card-compacting') !== null; })()"), true);
+      await change(page, { meta: { lastSummary: "Done" } });
+      await page.until("it goes", "document.querySelector('.hud-card-compacting') === null");
+    }],
+    ["a plan that goes away gives the keyboard to the composer", async (page) => {
+      // parity: P02-113, P03-117
+      await open(page, "working");
+      await change(page, { todo: { updatedAt: "2026-12-20T03:00:00Z", tasks: [{ id: "1", content: "One", status: "in_progress" }] } });
+      await page.until("the line", "document.querySelector('.todo-line')");
+      await page.click(".todo-line");
+      await page.until("the list", "document.querySelector('.todo-list')");
+      await page.evaluate("document.activeElement.blur()");
+      await change(page, { todo: null });
+      await page.until("typing", "document.activeElement?.matches('.composer-editor')");
+    }],
+    ["the time and the report button show under the pointer without moving anything", async (page) => {
+      // parity: P01-013, P01-014, P01-042, P01-043
+      await open(page, "working");
+      const long = "긴 답이에요. ".repeat(30);
+      await change(page, { meta: { status: "completed" }, messages: { older: 0, items: [{ id: "u", kind: "user_text", text: "질문", createdAt: "2026-12-20T03:00:00Z", originatedBy: "user" }, { id: "s", kind: "agent_text", text: "짧은 답", createdAt: "2026-12-20T03:00:30Z" }, { id: "l", kind: "agent_text", text: long, createdAt: "2026-12-20T03:01:00Z" }] } });
+      await page.until("both replies", "document.querySelectorAll('.bubble--agent').length === 2");
+      same(await page.evaluate("[...document.querySelectorAll('.bubble--agent')].map((node) => node.querySelector('.open-report') !== null)"), [false, true]);
+      const seen = "getComputedStyle(document.querySelectorAll('.row--agent')[1].querySelector('.sendtime')).opacity";
+      const height = "document.querySelector('.room-scroll').scrollHeight";
+      const before = await page.evaluate(height);
+      await page.move({ x: 5, y: 5 });
+      await page.until("hidden at rest", `${seen} === '0'`);
+      const box = await page.evaluate("(() => { const { x, y } = document.querySelectorAll('.bubble--agent')[1].getBoundingClientRect(); return { x: x + 20, y: y + 12 }; })()") as { x: number; y: number };
+      await page.move(box);
+      await page.until("shown", `${seen} === '1'`);
+      ok(/^\d{1,2}:\d\d (AM|PM)$/.test((await text(page, ".row--agent .sendtime"))[1]!), "a short time");
+      same(await page.evaluate(height), before);
+      await page.click(".open-report");
+      await page.until("the report", "document.querySelector('.report-body')?.textContent.includes('긴 답이에요')");
+    }],
+    ["new text follows at the end, waits when the reader is elsewhere, and redraws only its own bubble", async (page) => {
+      // parity: P01-009, P03-090, P03-104
+      await open(page, "transcript");
+      const more = (id: string, words: string): Promise<void> => page.evaluate(`(() => { const { source } = __picky; let state; source.subscribe('session/one', (next) => { state = next; })(); const items = state.session.messages.items.filter((item) => item.id !== ${JSON.stringify(id)}); source.set('session/one', { ...state, session: { ...state.session, messages: { older: 0, items: [...items, { id: ${JSON.stringify(id)}, kind: 'agent_text', createdAt: '2026-12-20T03:00:00Z', text: ${JSON.stringify(words)} }] } } }); })()`);
+      const rest = "(() => { const node = document.querySelector('.room-scroll'); return node.scrollHeight - node.scrollTop - node.clientHeight; })()";
+      await page.evaluate("(() => { const node = document.querySelector('.bubble--user p'); globalThis.__node = node; const range = document.createRange(); range.selectNodeContents(node); getSelection().removeAllRanges(); getSelection().addRange(range); })()");
+      const selected = await page.evaluate("getSelection().toString()");
+      await more("live", "한 줄\n\n".repeat(8));
+      await page.until("it followed", `document.querySelector('.msgs').textContent.includes('한 줄') && ${rest} <= 2`);
+      same(await page.evaluate("[document.contains(globalThis.__node), getSelection().toString()]"), [true, selected]);
+      await page.evaluate("(() => { document.querySelector('.room-scroll').scrollTop = 40; })()");
+      await pause(100);
+      const place = await page.evaluate("document.querySelector('.room-scroll').scrollTop");
+      await more("live", "한 줄\n\n".repeat(16));
+      await page.until("a button offers it", "document.querySelector('.new-messages')");
+      same(await page.evaluate("document.querySelector('.room-scroll').scrollTop"), place);
+      await page.click(".new-messages");
+      await page.until("at the end", `${rest} <= 2`);
+    }],
+    ["text size and theme reach what is already drawn", async (page) => {
+      // parity: P01-006, P01-007
+      await open(page, "transcript");
+      const look = (): Promise<string[]> => style(page, ".bubble--user", "fontSize", "backgroundColor");
+      const [size, fill] = await look();
+      await page.evaluate("__picky.store.update({ fontScale: 1.3 })");
+      await page.until("larger", `getComputedStyle(document.querySelector('.bubble--user')).fontSize !== ${JSON.stringify(size)}`);
+      near(parseFloat((await look())[0]!) / parseFloat(size!), 1.3, 0.01, "the text");
+      await page.evaluate("(() => { document.documentElement.dataset.theme = 'dark'; })()");
+      ok((await look())[1] !== fill, "the fill follows the theme");
+    }],
+    ["odd requests and defaults: an unknown method can be closed, defaults are picked", async (page) => {
+      // parity: P01-152, P01-166, P01-158
+      await open(page, "waiting");
+      await accept(page);
+      await change(page, asking(request({ id: "odd", method: "setWidget", title: "?" })));
+      await page.until("a way out", "document.querySelectorAll('.q-bubble .q-btn').length === 1");
+      same(await text(page, ".q-btn"), ["Dismiss"]);
+      // Another question is another message.
+      await change(page, { messages: { older: 0, items: [] }, question: null });
+      await page.until("it went", "document.querySelector('.q-bubble') === null");
+      await change(page, asking(request({ id: "many", method: "askUserQuestion", title: "Where?", questions: [{ id: "w", type: "checkbox", prompt: "Where?", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], default: ["b"] }] })));
+      await page.until("the default", "document.querySelectorAll('.q-opt.is-selected').length === 1 && document.querySelectorAll('.q-opt')[1].classList.contains('is-selected')");
+      // The whole row is the target, not only its words.
+      const row = (await page.box(".q-opt"))!;
+      const edge = { x: row.x + row.width - 40, y: row.y + 3 };
+      await page.mouse("mousePressed", edge, { clickCount: 1 });
+      await page.mouse("mouseReleased", edge, { clickCount: 1 });
+      await page.until("both", "document.querySelectorAll('.q-opt.is-selected').length === 2");
+    }],
+    ["Alt+Return waits for this reply, and Return outside any field goes to the composer", async (page) => {
+      // parity: P02-133, P02-137, P03-139
+      await open(page, "working");
+      await accept(page);
+      await page.click(".composer-editor");
+      await page.type("then ship");
+      await page.key("Enter", { keyCode: 13, modifiers: 1 });
+      same(((await sent(page, "session.send")) as Array<{ kind: string }>).map(({ kind }) => kind), ["followUp"]);
+      await page.evaluate("document.activeElement.blur()");
+      await page.key("Enter", { keyCode: 13 });
+      await page.until("typing", "document.activeElement?.matches('.composer-editor')");
+    }],
+    ["the card's border, badge and corner say the state", async (page) => {
+      // parity: P02-109, P02-110, P03-040
+      await open(page, "working");
+      const seen = new Set<string>();
+      for (const status of ["running", "completed", "waiting_for_input", "failed", "blocked", "cancelled"]) {
+        await change(page, { meta: { status } });
+        await page.until(status, `document.querySelector('.hud-card').classList.contains('status-${status}')`);
+        seen.add(((await style(page, ".hud-card", "boxShadow"))[0]!));
+        same(await page.evaluate("document.querySelector('.pi-badge-tile').getBoundingClientRect().width"), 22);
+      }
+      ok(seen.size >= 5, `${seen.size} different borders`);
+    }],
     ["nothing reaches past the control it belongs to", async (page) => {
       // The phone's 44 pixel hit areas would take clicks meant for the row beside them.
       await transcript(page);

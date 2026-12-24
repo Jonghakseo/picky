@@ -5,7 +5,7 @@
 import { DOCK_LAYOUT_CAPABILITY } from "@src/host/dock-layout-protocol";
 import { PICKLE_FOLDERS_CAPABILITY } from "@src/host/pickle-folders-protocol";
 import { REPOSITORY_CAPABILITY } from "@src/host/repository-protocol";
-import { MAIN_DRAFT_ID, runCommand, type CommandContext } from "./commands";
+import { MAIN_DRAFT_ID, runCommand, SESSION_COMMAND_TIMEOUT_MS, type CommandContext } from "./commands";
 import { Dock } from "./fold/dock";
 import { MainConversation } from "./fold/main-conversation";
 import { sessionView } from "./fold/session-view";
@@ -44,7 +44,7 @@ export interface ClientCoreOptions {
    * only the first copy it is offered, so on a Mac, where Picky.app has a real one to hand over, this must be off.
    */
   seedHostStores?: boolean;
-  timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number };
+  timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number };
   log?: Log;
 }
 
@@ -65,6 +65,10 @@ export class ClientCore {
   private readonly hub: TopicHub;
   private readonly pages = new Set<PageConnection>();
   private readonly active = new Set<string>();
+  /** Pickles this client is creating that have no snapshot yet. */
+  private readonly expected = new Set<string>();
+  /** The ones asked for before this connection: its complete list has them, or they never were. */
+  private expectedBefore: string[] = [];
   private readonly sessionWaiters = new Set<() => void>();
   private readonly context: CommandContext;
   private connection: ConnectionState = { status: "stopped", sessions: "pending", everLoaded: false, host: null };
@@ -78,7 +82,7 @@ export class ClientCore {
     this.hostControl = new HostControl(options.supportDir, options.verifyHost);
     this.ui = new UiSelection(this.stores.selection);
     this.hub = new TopicHub((topic) => this.read(topic));
-    const { recoveryDeadlineMs, ...hostTiming } = options.timing ?? {};
+    const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, ...hostTiming } = options.timing ?? {};
     this.sessions = new Sessions({
       requestSnapshot: (sessionId, requestId) => this.requestSnapshot(sessionId, requestId),
       onChanged: (sessionId) => this.sessionChanged(sessionId),
@@ -115,6 +119,13 @@ export class ClientCore {
         this.stores.drafts.set(draftId, draft);
         this.hub.touch(`draft/${draftId}`);
       },
+      sessionCommandMs,
+      expectSession: (sessionId) => {
+        this.expected.add(sessionId);
+        this.hub.touch(`session/${sessionId}`);
+      },
+      isExpected: (sessionId) => this.expected.has(sessionId),
+      dropExpected: (sessionId) => this.dropExpected(sessionId),
       waitForSession: (sessionId, timeoutMs) => this.waitForSession(sessionId, timeoutMs),
       touch: (topic) => this.hub.touch(topic),
       log: this.log,
@@ -167,7 +178,7 @@ export class ClientCore {
 
   private sessionState(sessionId: string): SessionState {
     const session = this.sessions.get(sessionId);
-    if (!session) return { availability: this.connection.sessions === "complete" ? "missing" : "loading" };
+    if (!session) return { availability: this.connection.sessions === "complete" && !this.expected.has(sessionId) ? "missing" : "loading" };
     // Reading it means a page has it open.
     this.sessions.complete(sessionId);
     const view = sessionView(session, this.isUnread(sessionId), this.sessions.presence(sessionId));
@@ -207,6 +218,7 @@ export class ClientCore {
 
   private registering(bootstrapId: string): void {
     this.sessions.registering(bootstrapId);
+    this.expectedBefore = [...this.expected];
     this.seeded = { layout: false, folders: false };
     this.dock.setLive(true);
   }
@@ -257,6 +269,7 @@ export class ClientCore {
   // MARK: Sessions
 
   private sessionChanged(sessionId: string): void {
+    this.expected.delete(sessionId);
     const mark = this.mark(sessionId);
     this.unread.noteMark(sessionId, mark);
     if (this.active.has(sessionId) === mark.archived) {
@@ -288,6 +301,7 @@ export class ClientCore {
     this.hub.touchSessions();
     this.syncSelection();
     if (outcome === "complete") {
+      for (const sessionId of this.expectedBefore) this.dropExpected(sessionId);
       this.pruneDrafts();
       this.seedHost();
     }
@@ -296,7 +310,7 @@ export class ClientCore {
   /** Drafts kept from an earlier run for Pickles that are gone. An empty list is too weak a reason to delete what a user typed (P22-099). */
   private pruneDrafts(): void {
     if (this.sessions.entries().size === 0) return;
-    for (const draftId of this.stores.drafts.ids()) if (draftId !== MAIN_DRAFT_ID && !this.sessions.get(draftId)) this.stores.drafts.delete(draftId);
+    for (const draftId of this.stores.drafts.ids()) if (draftId !== MAIN_DRAFT_ID && !this.sessions.get(draftId) && !this.expected.has(draftId)) this.stores.drafts.delete(draftId);
   }
 
   private sessionStalled(sessionId: string): void {
@@ -310,6 +324,10 @@ export class ClientCore {
     const active = [...this.active].map((id) => ({ id, updatedAt: metaOf(this.sessions.get(id)!)?.updatedAt ?? "" }));
     this.ui.sync(active, { listed: this.connection.sessions === "complete", archived: (sessionId) => this.mark(sessionId).archived });
     this.hub.touch("ui");
+  }
+
+  private dropExpected(sessionId: string): void {
+    if (this.expected.delete(sessionId)) this.hub.touch(`session/${sessionId}`);
   }
 
   private waitForSession(sessionId: string, timeoutMs: number): Promise<boolean> {

@@ -1,15 +1,17 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_RELAY_TIMING } from "@src/host/session-relay-timing";
 import { PROTOCOL_VERSION } from "@src/protocol-base";
 import { connectInProcess, type InProcessPage } from "./bridge/in-process";
 import { ClientCore, SERVED_CAPABILITIES, type ClientCoreOptions } from "./client-core";
+import { SESSION_COMMAND_TIMEOUT_MS } from "./commands";
 import { findHostEndpoint, isOwnLiveHost } from "./host/connection-info";
 import type { SessionView, Topic, TopicState } from "./page/protocol";
 import { memoryStores } from "./stores";
 import { FAKE_TOKEN, FakeHost, until } from "./testing/fake-host";
 
-const FAST = { startupRetryMs: 5, retryMs: 5, maxRetryMs: 20, maxAbsentRetryMs: 5, commandTimeoutMs: 300, stepTimeoutMs: 300, registrationIdleMs: 300, recoveryDeadlineMs: 150 };
+const FAST = { startupRetryMs: 5, retryMs: 5, maxRetryMs: 20, maxAbsentRetryMs: 5, commandTimeoutMs: 300, stepTimeoutMs: 300, registrationIdleMs: 300, sessionCommandMs: 300, recoveryDeadlineMs: 150 };
 const cleanups: Array<() => Promise<void> | void> = [];
 
 afterEach(async () => {
@@ -496,6 +498,129 @@ describe("command results", () => {
     expect(await waiting).toMatchObject({ ok: false, error: { code: "cancelled" } });
     await until("the Host was told", () => host.commandsOf("cancelRepositoryQuery").length === 1);
     expect(host.commandsOf("cancelRepositoryQuery")[0]?.commandId).toBe(host.commandsOf("queryRepository")[1]?.id);
+  });
+});
+
+describe("answers that take their time", () => {
+  it("waits longer for a Pickle's command than the Host holds it", async () => {
+    expect(SESSION_COMMAND_TIMEOUT_MS).toBeGreaterThan(DEFAULT_RELAY_TIMING.childStartingHoldMs);
+    const host = await fakeHost();
+    host.add({ id: "a" });
+    const page = startCore(host, { timing: { ...FAST, commandTimeoutMs: 40, sessionCommandMs: 2_000 } });
+    await listed(page);
+    host.answer = (command, reply) => {
+      if (command.type !== "steer" && command.type !== "abort") return undefined;
+      setTimeout(() => reply({ type: "ack", commandId: command.id }), 150);
+      return "handled";
+    };
+    expect(await page.client.command("session.send", { sessionId: "a", kind: "steer", text: "wake up" })).toEqual({ ok: true, value: null });
+    expect(await page.client.command("session.abort", { sessionId: "a" })).toEqual({ ok: true, value: null });
+  });
+
+  it("takes silence for a command that answers when it is done as accepted, but not a lost connection", async () => {
+    const host = await fakeHost();
+    host.add({ id: "a" });
+    const page = startCore(host);
+    await listed(page);
+    host.answer = (command) => (command.type === "followUp" ? "handled" : undefined);
+    const send = (text: string) => page.client.command("session.send", { sessionId: "a", kind: "followUp", text });
+    const outcomes = await Promise.all(["/compact", "!sleep 100", "/skill:web look", "/Users/me is a folder", "!"].map(send));
+    expect(outcomes.map(({ ok }) => ok)).toEqual([true, true, false, false, false]);
+    const cut = send("/compact");
+    await until("it reached the Host", () => host.commandsOf("followUp").length === 6);
+    host.dropClients();
+    expect(await cut).toMatchObject({ ok: false, error: { uncertain: true } });
+  });
+
+  it("removes a deleted Pickle when the confirmation comes after the wait", async () => {
+    const host = await fakeHost();
+    host.add({ id: "old", archived: true });
+    host.add({ id: "kept", archived: true });
+    const page = startCore(host, { timing: { ...FAST, sessionCommandMs: 30 } });
+    await listed(page);
+    const late: Array<() => void> = [];
+    host.answer = (command, reply) => {
+      if (command.type !== "deleteSession") return undefined;
+      const answer = command.sessionId === "old" ? { type: "ack" } : { type: "error", code: "busy", message: "no" };
+      late.push(() => reply({ ...answer, commandId: command.id }));
+      return "handled";
+    };
+    for (const sessionId of ["old", "kept"]) expect(await page.client.command("session.delete", { sessionId })).toMatchObject({ ok: false, error: { uncertain: true } });
+    expect(state(page, "dock").archived.count).toBe(2);
+    for (const answer of late) answer();
+    await until("the ghost is gone", () => state(page, "dock").archived.count === 1);
+    expect(await page.client.command("archive.list", {})).toMatchObject({ value: { rows: [{ id: "kept" }] } });
+  });
+
+  it("does not end the running answer when a second message is refused", async () => {
+    const host = await fakeHost();
+    const page = startCore(host);
+    await listed(page);
+    const refuseMain = (refuse: boolean) => {
+      host.answer = (command, reply) => {
+        if (command.type !== "routeTask" || !refuse) return undefined;
+        reply({ type: "error", code: "busy", message: "no", commandId: command.id });
+        return "handled";
+      };
+    };
+    refuseMain(true);
+    expect(await page.client.command("main.send", { text: "first" })).toMatchObject({ ok: false });
+    expect(state(page, "main").busy).toBe(false);
+    refuseMain(false);
+    expect(await page.client.command("main.send", { text: "second" })).toMatchObject({ ok: true });
+    refuseMain(true);
+    expect(await page.client.command("main.send", { text: "third" })).toMatchObject({ ok: false });
+    expect(state(page, "main").busy).toBe(true);
+  });
+});
+
+describe("a Pickle this client creates", () => {
+  const ID = "session-00000000-0000-4000-8000-000000000001";
+
+  it("is loading, not missing, until its first snapshot, and takes a command and a draft meanwhile", async () => {
+    const host = await fakeHost();
+    const page = startCore(host);
+    await listed(page);
+    page.client.subscribe(`session/${ID}`, () => {});
+    expect(state(page, `session/${ID}`)).toEqual({ availability: "missing" });
+    expect(await page.client.command("pickle.create", { sessionId: ID, cwd: "/work" })).toEqual({ ok: true, value: { sessionId: ID, firstMessage: "none" } });
+    expect(host.commandsOf("createEmptyPickleSession")[0]).toMatchObject({ sessionId: ID });
+    expect(state(page, `session/${ID}`)).toEqual({ availability: "loading" });
+    expect(await page.client.command("draft.set", { draftId: ID, editorRevision: 0, text: "typed early" })).toMatchObject({ ok: true });
+    const sent = page.client.command("session.send", { sessionId: ID, kind: "followUp", text: "hello" });
+    host.add({ id: ID });
+    host.broadcast(host.snapshot(ID));
+    expect(await sent).toMatchObject({ ok: true });
+    expect(state(page, `session/${ID}`)).toMatchObject({ availability: "ready" });
+  });
+
+  it("is missing again when the Host refuses it or its next complete list leaves it out", async () => {
+    const host = await fakeHost();
+    host.add({ id: "a" });
+    const page = startCore(host);
+    await listed(page);
+    page.client.subscribe(`session/${ID}`, () => {});
+    let refuse = true;
+    host.answer = (command, reply) => {
+      if (command.type !== "duplicatePickleSession" && command.type !== "createEmptyPickleSession") return undefined;
+      if (refuse) reply({ type: "error", code: "workingDirectoryMissing", message: "gone", commandId: command.id });
+      return "handled";
+    };
+    expect(await page.client.command("pickle.duplicate", { sessionId: "a", newSessionId: ID })).toMatchObject({ ok: false, error: { uncertain: false } });
+    expect(state(page, `session/${ID}`)).toEqual({ availability: "missing" });
+    refuse = false;
+    expect(await page.client.command("pickle.create", { sessionId: ID })).toMatchObject({ ok: false, error: { uncertain: true } });
+    expect(state(page, `session/${ID}`)).toEqual({ availability: "loading" });
+    host.dropClients();
+    await until("the Host's list decided", () => page.client.state("connection")?.sessions === "complete" && page.client.state(`session/${ID}`)?.availability === "missing");
+  });
+
+  it("takes only an id the Host would make itself", async () => {
+    const host = await fakeHost();
+    const page = startCore(host);
+    await listed(page);
+    for (const sessionId of ["main", "session-../../x", "session-1"]) expect(await page.client.command("pickle.create", { sessionId })).toMatchObject({ ok: false, error: { code: "invalid" } });
+    expect(host.commandsOf("createEmptyPickleSession")).toEqual([]);
   });
 });
 

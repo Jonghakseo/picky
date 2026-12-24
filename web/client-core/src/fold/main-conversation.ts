@@ -20,6 +20,7 @@ export class MainConversation {
   private loaded = false;
   private activity?: PickyMainActivity;
   private turnInFlight = false;
+  private turnStarts = 0;
   private question?: PickyExtensionUiRequest;
   private tasks: MainTask[] = [];
   private decisions: MainDelegationDecision[] = [];
@@ -38,12 +39,20 @@ export class MainConversation {
     };
   }
 
-  /** A message was sent; the daemon says when its turn ends. */
-  turnStarted(): void {
+  /**
+   * A message is on its way; the daemon says when its turn ends. The result takes this start back when the message was refused:
+   * not a turn that ran before it, nor one that started after it.
+   */
+  turnStarted(): () => void {
+    const wasInFlight = this.turnInFlight;
+    const start = (this.turnStarts += 1);
     this.turnInFlight = true;
+    return () => {
+      if (!wasInFlight && start === this.turnStarts) this.turnInFlight = false;
+    };
   }
 
-  /** The turn is over without an event saying so: it was stopped, or its message was refused. */
+  /** The turn is over without an event saying so: it was stopped. */
   turnEnded(): void {
     this.turnInFlight = false;
     this.activity = undefined;

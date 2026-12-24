@@ -100,6 +100,7 @@ const CLIENT_CORE_MODULES = new Set([
   "domain/repository/answer-assembler",
   "domain/session-projection-reducer",
   "domain/slash-commands",
+  "domain/user-bash-format",
   "features/core-settings/schema",
   "features/main-tasks/schema",
   "gateway/dock-order",

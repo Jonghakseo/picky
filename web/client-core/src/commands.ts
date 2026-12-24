@@ -8,7 +8,8 @@ import { isAbsolute } from "node:path";
 import { z } from "zod";
 import { RepositoryAnswerAssembler, type RepositoryAnswer } from "@src/domain/repository/answer-assembler";
 import { sectionValue } from "@src/domain/session-projection-reducer";
-import { isNameSlashCommand } from "@src/domain/slash-commands";
+import { isNameSlashCommand, isNonSkillSlashCommand } from "@src/domain/slash-commands";
+import { parseUserBashInput } from "@src/domain/user-bash-format";
 import { CoreSettingsPatchSchema } from "@src/features/core-settings/schema";
 import { neutralPickleContext, trimmedPickleFolder } from "@src/gateway/pickle-creation";
 import { commandClass } from "@src/host/command-classes";
@@ -39,6 +40,16 @@ export interface CommandContext {
   warm(sessionId: string): void;
   draft(draftId: string): DraftState;
   setDraft(draftId: string, draft: DraftState): void;
+  /**
+   * For every command about a session. The Host holds one for up to 40 s while the Pickle's child starts or its lease moves
+   * (`childStartingHoldMs`), so a shorter limit would call a message unknown that is about to be delivered.
+   */
+  sessionCommandMs: number;
+  /** This client is creating the Pickle: until its first snapshot it is on its way, not missing. */
+  expectSession(sessionId: string): void;
+  isExpected(sessionId: string): boolean;
+  /** The Host refused to create it. */
+  dropExpected(sessionId: string): void;
   /** Resolves once the Pickle is in the projection, or with false after the time limit. */
   waitForSession(sessionId: string, timeoutMs: number): Promise<boolean>;
   /** State this client owns changed (`main`, `ui`): the next flush sends it. */
@@ -52,10 +63,7 @@ class CommandRefusal extends Error {
   }
 }
 
-/** The Host holds these while a Pickle's child starts, which can take 40 s (`childStartingHoldMs`). */
-const CHILD_START_TIMEOUT_MS = 60_000;
-/** The owner settles connected work first. */
-const DELETE_TIMEOUT_MS = 30_000;
+export const SESSION_COMMAND_TIMEOUT_MS = 60_000;
 const MAIN_TIMEOUT_MS = 30_000;
 /** How long a new Pickle has to show up before its first message is given up. */
 const CREATED_SESSION_TIMEOUT_MS = 15_000;
@@ -68,6 +76,7 @@ const Id = z.string().min(1).max(500);
 const Text = z.string().min(1).max(MAX_TEXT_CHARS);
 const Folder = z.string().min(1).max(4_096);
 const OnSession = z.object({ sessionId: Id });
+const NewSessionId = z.string().regex(/^session-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, "a new Pickle's id is session-<uuid>").optional();
 const Placement = z.union([z.object({ kind: z.enum(["before", "after"]), anchorId: Id }), z.object({ kind: z.literal("end") })]);
 const Nothing = z.strictObject({});
 const Display = z.string().min(1).max(500).optional();
@@ -115,12 +124,27 @@ function isArchived(session: HeldSession): boolean {
 }
 
 /** An archived Pickle's child is never put to sleep, so only a restore may start one. */
-async function sendToSession(context: CommandContext, command: HostCommand & { sessionId: string }, timeoutMs?: number): Promise<null> {
+async function sendToSession(context: CommandContext, command: HostCommand & { sessionId: string }, onLateAck?: () => void): Promise<null> {
+  if (context.isExpected(command.sessionId)) await context.waitForSession(command.sessionId, CREATED_SESSION_TIMEOUT_MS);
   const session = sessionOrRefuse(context, command.sessionId);
   const restores = command.type === "setPickleArchived";
   if (isArchived(session) && commandClass(command) === "runtime" && !restores) throw new CommandRefusal("archived", "This Pickle is archived. Restore it first.");
-  await context.host.send(command, timeoutMs === undefined ? {} : { timeoutMs });
+  await context.host.send(command, { timeoutMs: context.sessionCommandMs, ...(onLateAck ? { onLateAck } : {}) });
   return null;
+}
+
+/**
+ * A slash command other than a skill, and a `!` command, are acknowledged only when they have finished
+ * (`PickyComposerAcknowledgementPolicy`): silence means that they run. A lost connection stays unknown.
+ */
+async function sendMessage(context: CommandContext, command: HostCommand & { sessionId: string; text: string }): Promise<null> {
+  try {
+    return await sendToSession(context, command);
+  } catch (error) {
+    const runsFirst = parseUserBashInput(command.text) !== undefined || isNonSkillSlashCommand(command.text);
+    if (runsFirst && error instanceof HostNoAnswerError && error.reason === "timeout") return null;
+    throw error;
+  }
 }
 
 async function sendToHost(context: CommandContext, command: HostCommand, timeoutMs?: number): Promise<null> {
@@ -148,7 +172,7 @@ const ROWS: { [N in CommandName]: Row<N> } = {
       // `/name` is a label, not a message: sent as one it would start a sleeping Pickle's process.
       if (isNameSlashCommand(text)) return sendToSession(context, { type: "renameSession", sessionId, title: text.trimStart().slice("/name".length).trim() });
       const withReply = replyTo && !text.trimStart().startsWith("/");
-      return sendToSession(context, { type: kind, sessionId, text, ...(withReply ? { context: textContext("text-follow-up", replyTo) } : {}) });
+      return sendMessage(context, { type: kind, sessionId, text, ...(withReply ? { context: textContext("text-follow-up", replyTo) } : {}) });
     },
   },
   "session.abort": {
@@ -166,19 +190,20 @@ const ROWS: { [N in CommandName]: Row<N> } = {
   "session.archive": {
     args: OnSession.extend({ mode: z.enum(["continue", "stopThenArchive"]).optional() }),
     run: ({ sessionId, mode }, context) =>
-      sendToSession(context, { type: "setPickleArchived", sessionId, archived: true, ...(mode ? { archiveMode: mode } : {}) }, CHILD_START_TIMEOUT_MS),
+      sendToSession(context, { type: "setPickleArchived", sessionId, archived: true, ...(mode ? { archiveMode: mode } : {}) }),
   },
   "session.restore": {
     args: OnSession,
-    run: ({ sessionId }, context) => sendToSession(context, { type: "setPickleArchived", sessionId, archived: false }, CHILD_START_TIMEOUT_MS),
+    run: ({ sessionId }, context) => sendToSession(context, { type: "setPickleArchived", sessionId, archived: false }),
   },
   "session.delete": {
     args: OnSession,
     run: async ({ sessionId }, context) => {
       if (!isArchived(sessionOrRefuse(context, sessionId))) throw new CommandRefusal("notArchived", "Only an archived Pickle can be deleted.");
-      await sendToSession(context, { type: "deleteSession", sessionId }, DELETE_TIMEOUT_MS);
-      // The Host tells every client but the one that asked.
-      context.sessions.remove([sessionId]);
+      // The Host tells every client but the one that asked, so the acknowledgement counts whenever it comes.
+      const remove = (): void => context.sessions.remove([sessionId]);
+      await sendToSession(context, { type: "deleteSession", sessionId }, remove);
+      remove();
       return null;
     },
   },
@@ -278,15 +303,15 @@ const ROWS: { [N in CommandName]: Row<N> } = {
     },
   },
   "pickle.create": {
-    args: z.object({ cwd: Folder.optional(), text: Text.optional(), newWorktree: z.boolean().optional(), dockGroupId: Id.optional() }),
+    args: z.object({ sessionId: NewSessionId, cwd: Folder.optional(), text: Text.optional(), newWorktree: z.boolean().optional(), dockGroupId: Id.optional() }),
     run: createPickle,
   },
   "pickle.duplicate": {
-    args: OnSession,
-    run: async ({ sessionId: sourceSessionId }, context) => {
+    args: OnSession.extend({ newSessionId: NewSessionId }),
+    run: async ({ sessionId: sourceSessionId, newSessionId }, context) => {
       sessionOrRefuse(context, sourceSessionId);
-      const sessionId = `session-${randomUUID()}`;
-      await context.host.send({ type: "duplicatePickleSession", sessionId, sourceSessionId }, { timeoutMs: CHILD_START_TIMEOUT_MS });
+      const sessionId = newSessionId ?? `session-${randomUUID()}`;
+      await sendCreation(context, { type: "duplicatePickleSession", sessionId, sourceSessionId });
       return { sessionId };
     },
   },
@@ -336,14 +361,14 @@ const ROWS: { [N in CommandName]: Row<N> } = {
     args: z.object({ text: Text, replyTo: PickyReplyReferenceSchema.optional() }),
     run: async ({ text, replyTo }, context) => {
       const packet = textContext("text", replyTo, text);
-      context.main.turnStarted();
+      const undoStart = context.main.turnStarted();
       context.touch("main");
       try {
         await sendToHost(context, { type: "routeTask", context: packet }, MAIN_TIMEOUT_MS);
       } catch (error) {
         // Without an answer the turn may be running: its own events end it.
         if (!(error instanceof HostNoAnswerError)) {
-          context.main.turnEnded();
+          undoStart();
           context.touch("main");
         }
         throw error;
@@ -491,7 +516,7 @@ const ROWS: { [N in CommandName]: Row<N> } = {
 export const MAIN_DRAFT_ID = "main";
 
 function draftOrRefuse(context: CommandContext, draftId: string): DraftState {
-  if (draftId !== MAIN_DRAFT_ID) sessionOrRefuse(context, draftId);
+  if (draftId !== MAIN_DRAFT_ID && !context.isExpected(draftId)) sessionOrRefuse(context, draftId);
   return context.draft(draftId);
 }
 
@@ -513,23 +538,33 @@ function openCard(context: CommandContext, sessionId: string, display: string | 
   context.touch("ui");
 }
 
-async function createPickle({ cwd, text, newWorktree, dockGroupId }: CommandArgs<"pickle.create">, context: CommandContext): Promise<CommandValue<"pickle.create">> {
-  const sessionId = `session-${randomUUID()}`;
+/** Until the Host refuses it, or a complete list leaves it out, the Pickle is on its way. */
+async function sendCreation(context: CommandContext, command: HostCommand & { sessionId: string }): Promise<void> {
+  context.expectSession(command.sessionId);
+  try {
+    await context.host.send(command, { timeoutMs: context.sessionCommandMs });
+  } catch (error) {
+    if (!(error instanceof HostNoAnswerError)) context.dropExpected(command.sessionId);
+    throw error;
+  }
+}
+
+async function createPickle({ sessionId = `session-${randomUUID()}`, cwd, text, newWorktree, dockGroupId }: CommandArgs<"pickle.create">, context: CommandContext): Promise<CommandValue<"pickle.create">> {
   const folder = trimmedPickleFolder(cwd ?? "");
-  await context.host.send({
+  await sendCreation(context, {
     type: "createEmptyPickleSession",
     sessionId,
     context: neutralPickleContext(sessionId, folder, new Date()),
     ...(newWorktree ? { newWorktree } : {}),
     ...(dockGroupId ? { dockGroupId } : {}),
-  }, { timeoutMs: CHILD_START_TIMEOUT_MS });
+  });
   if (folder) {
     context.host.send({ type: "recordPickleFolder", cwd: folder }).catch((error: unknown) => context.log("recording the folder failed", { error: errorMessage(error) }));
   }
   if (text === undefined) return { sessionId, firstMessage: "none" };
   try {
     if (!(await context.waitForSession(sessionId, CREATED_SESSION_TIMEOUT_MS))) throw new CommandRefusal("notFound", "The new Pickle did not appear in time. Its first message was not sent.");
-    await context.host.send({ type: "followUp", sessionId, text });
+    await sendMessage(context, { type: "followUp", sessionId, text });
     return { sessionId, firstMessage: "sent" };
   } catch (error) {
     return { sessionId, firstMessage: failureOf(error, "pickle.create", context.log) };

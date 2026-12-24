@@ -204,7 +204,7 @@ export interface SessionView {
 }
 
 export type SessionState =
-  /** The Host has not listed its sessions yet, or the Pickle was just asked to open. */
+  /** The Host has not listed its sessions yet, or this client is creating the Pickle. */
   | { availability: "loading" }
   /** The Host listed its sessions and this one is not among them. */
   | { availability: "missing" }
@@ -265,6 +265,10 @@ type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
 export interface PageCommands {
+  /**
+   * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
+   * acknowledged when they have finished, so after that minute they count as accepted.
+   */
   "session.send": { args: OnSession<{ kind: "followUp" | "steer"; text: string; replyTo?: PickyReplyReference }>; result: Done };
   "session.abort": { args: OnSession<{ scope?: "response" | "all" }>; result: Done };
   "session.answer": { args: OnSession<{ requestId: string; value?: unknown }>; result: Done };
@@ -296,13 +300,14 @@ export interface PageCommands {
   "archive.list": { args: { after?: string; limit?: number }; result: { rows: ArchivedRow[]; version: number; next: string | null } };
   /**
    * `firstMessage` says what became of `text`. The Pickle exists either way, so a page must not create it again. An uncertain
-   * failure of the command itself means the Pickle may appear in the dock.
+   * failure of the command itself means the Pickle may appear in the dock. A page that names it (`sessionId`, `session-<uuid>`)
+   * can recognise it then, and can open `session/<id>` at once: it is `loading` until the Pickle is there.
    */
   "pickle.create": {
-    args: { cwd?: string; text?: string; newWorktree?: boolean; dockGroupId?: string };
+    args: { sessionId?: string; cwd?: string; text?: string; newWorktree?: boolean; dockGroupId?: string };
     result: { sessionId: string; firstMessage: "none" | "sent" | CommandFailure };
   };
-  "pickle.duplicate": { args: OnSession; result: { sessionId: string } };
+  "pickle.duplicate": { args: OnSession<{ newSessionId?: string }>; result: { sessionId: string } };
   "dock.createGroup": { args: { groupId: string; name?: string; memberIds?: string[]; colorRaw?: number }; result: Done };
   "dock.renameGroup": { args: { groupId: string; name: string }; result: Done };
   "dock.setGroupColor": { args: { groupId: string; colorRaw: number }; result: Done };

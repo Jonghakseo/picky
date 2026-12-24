@@ -121,6 +121,8 @@ export class HostClient {
   private startedAt = 0;
   private everGreeted = false;
   private readonly pending = new Map<string, Pending>();
+  /** Commands whose wait ran out on this connection, with what their acknowledgement still changes. */
+  private readonly late = new Map<string, () => void>();
   private readonly streams = new Map<string, HostStreamListener>();
 
   constructor(private readonly options: HostClientOptions) {
@@ -154,8 +156,8 @@ export class HostClient {
     void this.connect();
   }
 
-  /** Resolves on the Host's `ack`. */
-  async send(command: HostCommand, options: { id?: string; timeoutMs?: number } = {}): Promise<void> {
+  /** Resolves on the Host's `ack`. `onLateAck` runs when that comes on this connection after the time limit. */
+  async send(command: HostCommand, options: { id?: string; timeoutMs?: number; onLateAck?: () => void } = {}): Promise<void> {
     await this.dispatch(command, options);
   }
 
@@ -190,7 +192,7 @@ export class HostClient {
     return this.greeted && this.socket?.readyState === WebSocket.OPEN ? this.socket : undefined;
   }
 
-  private dispatch(command: HostCommand, options: { id?: string; timeoutMs?: number; matches?: Pending["matches"] }): Promise<HostFrame | undefined> {
+  private dispatch(command: HostCommand, options: { id?: string; timeoutMs?: number; matches?: Pending["matches"]; onLateAck?: () => void }): Promise<HostFrame | undefined> {
     const socket = this.readySocket();
     return socket ? this.exchange(socket, command, options) : Promise.reject(new HostNotConnectedError());
   }
@@ -198,11 +200,12 @@ export class HostClient {
   private exchange(
     socket: WebSocket,
     command: HostCommand,
-    { id = randomUUID(), timeoutMs = this.timing.commandTimeoutMs, matches }: { id?: string; timeoutMs?: number | "none"; matches?: Pending["matches"] },
+    { id = randomUUID(), timeoutMs = this.timing.commandTimeoutMs, matches, onLateAck }: { id?: string; timeoutMs?: number | "none"; matches?: Pending["matches"]; onLateAck?: () => void },
   ): Promise<HostFrame | undefined> {
     return new Promise((resolve, reject) => {
       const timer = timeoutMs === "none" ? undefined : setTimeout(() => {
         this.pending.delete(id);
+        if (onLateAck) this.late.set(id, onLateAck);
         reject(new HostNoAnswerError(`The Host did not answer ${command.type} in time.`, "timeout"));
       }, timeoutMs);
       this.pending.set(id, { type: command.type, resolve, reject, ...(timer ? { timer } : {}), ...(matches ? { matches } : {}) });
@@ -218,6 +221,7 @@ export class HostClient {
     const pending = [...this.pending.values()];
     const streams = [...this.streams.values()];
     this.pending.clear();
+    this.late.clear();
     this.streams.clear();
     for (const entry of pending) {
       clearTimeout(entry.timer);
@@ -382,6 +386,9 @@ export class HostClient {
     }
     const pending = commandId ? this.pending.get(commandId) : undefined;
     if (!commandId || !pending) {
+      const onLateAck = commandId ? this.late.get(commandId) : undefined;
+      if (commandId) this.late.delete(commandId);
+      if (!error) onLateAck?.();
       if (error) this.log("host error without a waiting command", { code: error.code });
       return;
     }

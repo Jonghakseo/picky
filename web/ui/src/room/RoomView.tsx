@@ -446,7 +446,9 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     if (node.scrollHeight - node.scrollTop - node.clientHeight > READ_END_SLACK) return;
     actions.saveReadPosition?.(id);
   }, [actions]);
-  useEffect(recordIfEndInView, [recordIfEndInView, lastDurableId, signature, atBottom]);
+  // `decided` and `markdown` too: a room that opens at its end once the renderer has arrived changes nothing else, and one whose
+  // text fits the screen never scrolls, so its end would never count as read.
+  useEffect(recordIfEndInView, [recordIfEndInView, lastDurableId, signature, atBottom, opening.current.decided, markdown]);
 
   function toBottom(): void {
     const node = scroll.current;

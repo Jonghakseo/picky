@@ -1,8 +1,10 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import type { spawn } from "node:child_process";
+import { execFileSync, type spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { createClipboardWriter } from "./clipboard.js";
+import { windowsPowerShellCommand } from "./powershell.js";
+import { spawn as platformSpawn } from "./spawn.js";
 
 function fakeSpawn(exitCode: number) {
   const calls: Array<{ command: string; args: readonly string[]; stdin: string }> = [];
@@ -62,4 +64,38 @@ describe("copies asked in a row", () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(children.map((child) => child.text)).toEqual(["first, long", "second"]);
   });
+});
+
+describe("the clipboard adapter on Windows", () => {
+  it("gives the text to PowerShell on stdin as UTF-8, never in its arguments", async () => {
+    const { start, calls } = fakeSpawn(0);
+    createClipboardWriter({ platform: "win32", spawnProcess: start })!("비밀 아닌 text 😀");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.command).toMatch(/\\WindowsPowerShell\\v1\.0\\powershell\.exe$/);
+    expect(calls[0]!.stdin).toBe("비밀 아닌 text 😀");
+    expect(calls[0]!.args.join(" ")).not.toContain("비밀");
+  });
+
+  // Uses the clipboard of the desktop it runs on, so only a machine made for tests runs it: CI, or a VM with this variable.
+  it.runIf(process.platform === "win32" && Boolean(process.env.CI || process.env.PICKY_TEST_CLIPBOARD))("puts exactly the text on the real clipboard", async () => {
+    const read = (): string => {
+      const { command, args, env } = windowsPowerShellCommand("Add-Type -AssemblyName System.Windows.Forms; [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([Windows.Forms.Clipboard]::GetText()))");
+      return Buffer.from(execFileSync(command, args, { env, encoding: "latin1" }).trim(), "base64").toString("utf16le");
+    };
+    for (const text of ["가", "漢字", "한글 😀 line\r\nnext\n", "Bush hid the facts", ""]) {
+      const errors: Error[] = [];
+      const exited = new Promise<void>((resolve) => {
+        const copy = createClipboardWriter({
+          onError: (error) => errors.push(error),
+          spawnProcess: ((...call: Parameters<typeof platformSpawn>) => { const child = platformSpawn(...call); child.once("exit", () => resolve()); return child; }) as typeof spawn,
+        })!;
+        copy(text);
+      });
+      await exited;
+      expect(errors).toEqual([]);
+      expect(read()).toBe(text);
+    }
+  }, 60_000);
 });

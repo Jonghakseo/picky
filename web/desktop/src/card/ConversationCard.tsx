@@ -109,14 +109,6 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
   // The composer takes the keyboard once, when the card opened; a later redraw does not take it again.
   useLayoutEffect(() => { if (mounts) composerOf(node.current)?.focus({ preventScroll: true }); }, [mounts]);
   const settled = useSettled(ready);
-  const drawn = markdownRendererState.value !== "loading";
-  // The room notes how far was read when its content changes or it scrolls. A conversation already at its end when the renderer
-  // arrived does neither, and its next reply would not count as unread; an event without movement makes the room look.
-  useEffect(() => {
-    if (!ready || !drawn) return;
-    const frame = requestAnimationFrame(() => node.current?.querySelector(".room-scroll")?.dispatchEvent(new Event("scroll")));
-    return () => cancelAnimationFrame(frame);
-  }, [ready, drawn]);
 
   // A plan that goes away while its list is open leaves the keyboard to the composer.
   const hasPlan = (vm.session?.todoState?.tasks.length ?? 0) > 0;
@@ -154,6 +146,7 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
   return (
     <section
       onDblClick={editTitle}
+      onClickCapture={(event) => { if ((event.target as Element).closest(".history-pill.is-action")) keepPlace(node.current); }}
       onKeyDown={(event) => { if (questionKey(event)) event.preventDefault(); }}
       ref={node} class={`hud-card status-${vm.room.status} side-${side}${settled ? "" : " is-opening"}${armed ? " is-armed" : ""}`} data-chrome={14} data-card={sessionId} aria-label={vm.room.title}
       style={{ left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.width}px`, height: `${frame.height}px` }}
@@ -191,6 +184,17 @@ function KeyBadge({ action, shown }: { action: "armPickle" | "closeCard"; shown:
 
 function composerOf(card: HTMLElement | null): HTMLTextAreaElement | null {
   return card?.querySelector<HTMLTextAreaElement>(".composer-editor") ?? null;
+}
+
+/**
+ * Earlier turns come in above what is on screen. The room keeps the place when it drew them; a wide table turns into cards after that
+ * and pushes everything down, before the frame is painted.
+ */
+function keepPlace(card: HTMLElement | null): void {
+  const scroll = card?.querySelector(".room-scroll");
+  if (!scroll) return;
+  const fromEnd = scroll.scrollHeight - scroll.scrollTop;
+  requestAnimationFrame(() => { scroll.scrollTop = scroll.scrollHeight - fromEnd; });
 }
 
 /** As if it was typed: the composer owns its text and hears about it from its field. */

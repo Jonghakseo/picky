@@ -100,10 +100,6 @@
   color: var(--ds-color-text-primary);
 }
 
-/* PickyBubbleMarkdown keeps the line breaks inside a paragraph, which Markdown joins into one line. */
-.hud-card .md > p,
-.hud-card .md li > p { white-space: pre-line; }
-
 /* PickyConversationHeaderView: the badge as a button, and the keys of the header's buttons. */
 .hud-card-badge {
   position: absolute;

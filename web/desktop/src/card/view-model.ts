@@ -26,6 +26,8 @@ export function roomViewModel(input: CardInput): RoomViewModel {
     room: roomOf(input, view),
     ...(view ? { session: agentSession(view, input.revision) } : {}),
     ...(autoRetry ? { autoRetry } : {}),
+    ...(view ? { streaming: { writing: view.presence.writing, preparingTool: view.presence.preparingTool } } : {}),
+    markdown: "mac",
     loading: view === undefined && input.state?.availability !== "missing",
     // "The Mac" of the room is the Host here.
     macConnected: input.connection?.status === "connected",

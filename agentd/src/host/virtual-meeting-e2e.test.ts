@@ -7,15 +7,12 @@
 import { execFile } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
+import { sourceCliArgs } from "../cli/__tests__/source-cli.js";
 import { startRealHost, type Frame, type Peer, type RealHost } from "./__tests__/real-host.js";
 
 const execFileAsync = promisify(execFile);
-const here = path.dirname(fileURLToPath(import.meta.url));
-const cliEntry = path.resolve(here, "..", "cli.ts");
-const tsxBin = path.resolve(here, "..", "..", "node_modules", ".bin", "tsx");
 
 let host: RealHost | undefined;
 afterEach(async () => {
@@ -174,7 +171,7 @@ describe("a virtual meeting through the real Host and the mock primary", () => {
 
 async function picky(real: RealHost, args: string[]): Promise<string> {
   try {
-    const result = await execFileAsync(tsxBin, [cliEntry, ...args], { env: { ...process.env, PICKY_APP_SUPPORT_DIR: real.supportDir } });
+    const result = await execFileAsync(process.execPath, sourceCliArgs(args), { env: { ...process.env, PICKY_APP_SUPPORT_DIR: real.supportDir } });
     return result.stdout;
   } catch (error) {
     const failure = error as { stdout?: string; stderr?: string; code?: number };

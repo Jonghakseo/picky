@@ -10,7 +10,7 @@ import { decidePlugins } from "./decisions.js";
 import { gmailSetup } from "./gmail-setup.js";
 import { readInstalledPackages } from "./installed-packages.js";
 import { packageIdentity } from "./package-source.js";
-import { readFingerprint, readPluginFiles } from "./plugin-files.js";
+import { readFingerprint, readPluginFiles, type PluginFile } from "./plugin-files.js";
 import { hasProjectResources, projectFolders } from "./project-folders.js";
 import { isResourceEntry } from "./resource-trash.js";
 import { compareSkillFiles } from "./skill-comparison.js";
@@ -19,9 +19,11 @@ const recorded = <Case>(name: string): Case[] => JSON.parse(readFileSync(path.jo
 
 let root: string;
 beforeAll(async () => { root = await mkdtemp(path.join(tmpdir(), "picky-plugin-answers-")); });
-afterAll(async () => { await rm(root, { recursive: true, force: true }); });
+afterAll(async () => { await rm(root, { recursive: true, force: true, maxRetries: 5 }); });
 
 type RecordedFile = { text: string } | { base64: string } | { repeat: string; count: number; end?: string } | { link: string };
+const contentOf = (file: Exclude<RecordedFile, { link: string }>): Buffer =>
+  "text" in file ? Buffer.from(file.text) : "base64" in file ? Buffer.from(file.base64, "base64") : Buffer.from(file.repeat.repeat(file.count) + (file.end ?? ""));
 async function makeTree(folder: string, tree: Record<string, RecordedFile>): Promise<void> {
   await rm(folder, { recursive: true, force: true });
   await mkdir(folder, { recursive: true });
@@ -31,9 +33,7 @@ async function makeTree(folder: string, tree: Record<string, RecordedFile>): Pro
     await mkdir(path.dirname(target), { recursive: true });
     // Windows lets everyone make a junction, and only some users a symbolic link; both are links to the reader.
     if ("link" in file) await symlink(path.join(folder, file.link), target, "junction");
-    else if ("text" in file) await writeFile(target, file.text);
-    else if ("base64" in file) await writeFile(target, Buffer.from(file.base64, "base64"));
-    else await writeFile(target, file.repeat.repeat(file.count) + (file.end ?? ""));
+    else await writeFile(target, contentOf(file));
   }
 }
 async function makePaths(folder: string, paths: readonly string[]): Promise<void> {
@@ -113,11 +113,16 @@ describe("skill folders", () => {
   it("are compared line by line as on the Mac, and a file that cannot be shown is still named", async () => {
     const cases = recorded<{ installed: Record<string, RecordedFile>; bundled: Record<string, RecordedFile>; answer: { canOpen: boolean; changes: { path: string; lines?: [string, string][] }[] } | null }>("comparisons.json");
     expect(cases.length).toBeGreaterThan(150);
-    const [one, other] = [path.join(root, "installed"), path.join(root, "bundled")];
+    /** From the disk only where a link decides: hundreds of folders take a Windows machine longer than the test may. */
+    const filesOf = async (tree: Record<string, RecordedFile>): Promise<PluginFile[] | undefined> => {
+      const files = Object.entries(tree).flatMap(([name, file]) => ("link" in file ? [] : [{ path: name, data: contentOf(file) }]));
+      if (files.length === Object.keys(tree).length) return files;
+      const folder = path.join(root, "compared");
+      await makeTree(folder, tree);
+      return readPluginFiles(folder, "skill");
+    };
     for (const [index, { installed, bundled, answer }] of cases.entries()) {
-      await makeTree(one, installed);
-      await makeTree(other, bundled);
-      const [before, after] = [await readPluginFiles(one, "skill"), await readPluginFiles(other, "skill")];
+      const [before, after] = [await filesOf(installed), await filesOf(bundled)];
       const comparison = before && after ? await compareSkillFiles(before, after) : null;
       expect(comparison && { ...comparison, changes: comparison.changes.map(({ path: name, lines }) => ({ path: name, ...(lines ? { lines: lines.map(({ mark, text }) => [mark, text]) } : {}) })) }, `case ${index}`).toEqual(answer);
     }

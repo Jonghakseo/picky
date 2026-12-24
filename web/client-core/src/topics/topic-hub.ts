@@ -24,7 +24,8 @@ export class TopicHub {
   private revision = 0;
   private timer?: NodeJS.Timeout;
 
-  constructor(private readonly read: (topic: Topic) => unknown) {}
+  /** `onWatched`: somebody looks at a topic nobody looked at before. */
+  constructor(private readonly read: (topic: Topic) => unknown, private readonly onWatched: (topic: Topic) => void = () => {}) {}
 
   subscribe(topic: Topic, sink: TopicSink): void {
     let held = this.topics.get(topic);
@@ -37,8 +38,10 @@ export class TopicHub {
       held = { state: this.read(topic), revision: ++this.revision, sinks: new Set() };
       this.topics.set(topic, held);
     }
+    const isFirst = held.sinks.size === 0;
     held.sinks.add(sink);
     sink({ type: "snapshot", topic, revision: held.revision, state: held.state });
+    if (isFirst) this.onWatched(topic);
   }
 
   unsubscribe(topic: Topic, sink: TopicSink): void {
@@ -54,8 +57,9 @@ export class TopicHub {
     this.timer ??= setTimeout(() => this.flush(), FLUSH_DELAY_MS);
   }
 
-  touchSessions(): void {
-    for (const topic of this.topics.keys()) if (topic.startsWith("session/")) this.touch(topic);
+  /** Every topic of a family: `session/`, `overlay/`. */
+  touchAll(family: `${string}/`): void {
+    for (const topic of this.topics.keys()) if (topic.startsWith(family)) this.touch(topic);
   }
 
   flush(): void {

@@ -8,6 +8,7 @@ import type { CommandName } from "../page/protocol";
 import type { ShellPort } from "../shell/port";
 import { jsonBytes } from "../topics/budget";
 import { CommandRefusal, Folder, Id, MAX_TEXT_CHARS, Nothing, OnSession, sendToHost, type CommandContext, type Rows } from "./context";
+import { DisplayId } from "./voice";
 
 /** `gh` runs on the network behind these. */
 const GITHUB_TIMEOUT_MS = 120_000;
@@ -16,13 +17,12 @@ const MAX_DISPLAY_BYTES = 64 * 1024;
 const FilePath = z.string().min(1).max(4_096);
 const PullRequest = OnSession.extend({ repo: GithubRepoSchema, number: GithubNumberSchema });
 const StyleId = z.string().min(1).max(100);
-const DisplayName = z.string().regex(/^[^/\s]{1,200}$/, "a display name has no spaces or slashes");
 const Window = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("hub"), page: Id.optional(), itemId: Id.optional() }),
   z.object({ kind: z.literal("review"), sessionId: Id }),
   z.object({ kind: z.literal("report"), sessionId: Id, messageId: Id.optional(), path: FilePath.optional() }),
   z.object({ kind: z.literal("toolHistory"), sessionId: Id, toolCallId: Id.optional() }),
-  z.object({ kind: z.literal("quickInput") }),
+  z.object({ kind: z.literal("quickInput"), at: z.object({ x: z.number(), y: z.number() }).optional() }),
 ]);
 const WebUrl = z.string().max(8_192).refine((value) => URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol), "only a web address can be opened");
 
@@ -107,7 +107,7 @@ export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `al
     },
   },
   "display.set": {
-    args: z.object({ display: DisplayName, key: Id, value: z.unknown().optional() }),
+    args: z.object({ display: DisplayId, key: Id, value: z.unknown().optional() }),
     run: async ({ display, key, value }, context) => {
       if (value !== undefined && jsonBytes({ ...context.displays.get(display), [key]: value }) > MAX_DISPLAY_BYTES) throw new CommandRefusal("tooLarge", "This display keeps too much already.");
       context.displays.set(display, key, value);

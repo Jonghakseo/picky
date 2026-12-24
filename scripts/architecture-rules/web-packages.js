@@ -93,7 +93,9 @@ function webImportViolations(ctx, source, relativeFile) {
       const ownPackage = relativeFile.split("/", 2).join("/");
       if (!resolved.startsWith("web/")) violations.push(`imports ${specifier}, outside web/; agentd modules come through ${ALIAS}`);
       else if (resolved.startsWith(CLIENT_CORE)) {
-        if (!resolved.startsWith(CLIENT_CORE_PAGE)) violations.push(`imports ${specifier}; a page reaches client-core only through ${CLIENT_CORE_PAGE}`);
+        // The wire types may name types of client-core itself; a page still loads no code of it.
+        const isWireType = relativeFile.startsWith(CLIENT_CORE_PAGE) && !values.has(specifier);
+        if (!resolved.startsWith(CLIENT_CORE_PAGE) && !isWireType) violations.push(`imports ${specifier}; a page reaches client-core only through ${CLIENT_CORE_PAGE}`);
       } else if (!resolved.startsWith(`${ownPackage}/`)) violations.push(`imports ${specifier}, outside ${ownPackage}; web/ui comes through @ui/, and no package imports an app`);
     } else if (relativeFile.startsWith(UI_PACKAGE)) {
       const violation = uiImportViolation(specifier, values);
@@ -131,6 +133,7 @@ const CLIENT_CORE_MODULES = new Set([
   "gateway/main-conversation",
   "gateway/pickle-creation",
   "gateway/submission-text",
+  "host/app-settings-protocol",
   "host/command-classes",
   "host/dock-layout-policy",
   "host/dock-layout-protocol",
@@ -142,6 +145,7 @@ const CLIENT_CORE_MODULES = new Set([
   "host/vault-protocol",
   "platform/atomic-file",
   "platform/process-control",
+  "platform/system-language",
   "protocol",
   "protocol-base",
   "protocol-reply-reference",
@@ -359,6 +363,10 @@ function checkWebPackagesFixtures(ctx) {
     if (!unsafe(through(line))) ctx.addError(`Web value module self-test failed to block: ${line}`);
   }
   if (unsafe(through('import type { Event } from "../protocol.js";'))) ctx.addError("Web value module self-test incorrectly blocked a type-only import.");
+
+  const wireFile = "web/client-core/src/page/protocol.ts";
+  if (webImportViolations(ctx, 'import type { OverlayState } from "../voice/overlay-state";', wireFile).length > 0) ctx.addError("Web page protocol self-test incorrectly blocked a type of client-core.");
+  if (webImportViolations(ctx, 'import { overlayState } from "../voice/overlay-state";', wireFile).length === 0) ctx.addError("Web page protocol self-test failed to block code of client-core.");
 
   checkClientCoreFixtures(ctx);
   checkHubStylesFixtures(ctx);

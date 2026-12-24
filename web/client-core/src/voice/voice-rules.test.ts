@@ -96,6 +96,11 @@ describe("what the user is told", () => {
 
 // parity: P13-162
 it("asks for a transcription in the interface's language", () => {
+  expect([transcriptionPrompt("ko", [], "darwin"), transcriptionPrompt("ko", [], "win32")].map((prompt) => prompt.split("\n")[0])).toEqual([
+    "이 음성은 Picky macOS 앱을 조작하는 한국어/영어 혼합 명령입니다.",
+    "이 음성은 Picky Windows 앱을 조작하는 한국어/영어 혼합 명령입니다.",
+  ]);
+  expect(transcriptionPrompt("en", [], "win32")).toContain("a voice command for the Picky Windows app,");
   expect(transcriptionPrompt("en", [])).toMatch(/^This audio is a voice command[\s\S]*without summarising\.$/);
   expect(transcriptionPrompt("en", ["Picky", "K8s"])).toMatch(/\nKey terms: Picky, K8s\.$/);
 });

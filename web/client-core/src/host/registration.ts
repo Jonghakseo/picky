@@ -3,8 +3,8 @@
  *
  * With a presenter (a shell that shows notices, narration, and overlays) it is a `desktop` client. The Host counts a
  * finished Pickle's notice as delivered once any desktop client got it, so whoever registers this way must show it. It then also
- * takes the mailbox's arrivals, which the Host holds for the next `inbox` client, and lets the Host count on a screen that can show a
- * waiting Vault use (`vault`).
+ * takes the mailbox's arrivals, which the Host holds for the next `inbox` client. While a page shows waiting Vault uses it also says so
+ * (`vault`): without such a client the Host refuses a use it has to announce, with `vaultNeedsUser`, as beside no Mac app.
  *
  * Without one (the dev commands, a browser page, tests) it is a `core` client, which takes nothing away from the user's other
  * clients: a background Host keeps such a notice for the inbox, and an app Host holds it for the next desktop client. The price is
@@ -26,6 +26,7 @@
  */
 import type { PickyClientProfile } from "@src/domain/client-profile";
 import { DOCK_LAYOUT_CAPABILITY } from "@src/host/dock-layout-protocol";
+import { APP_SETTINGS_CAPABILITY } from "@src/host/app-settings-protocol";
 import { GITHUB_CAPABILITY } from "@src/host/github/protocol";
 import { INBOX_CAPABILITY } from "@src/host/inbox-protocol";
 import { PICKLE_FOLDERS_CAPABILITY } from "@src/host/pickle-folders-protocol";
@@ -38,11 +39,20 @@ export interface Registration {
 }
 
 /** Exactly what client-core serves (P20-202), and none of it is taken from another client. `meetings` joins with its topic. */
-const SERVED_CAPABILITIES: readonly string[] = ["sessionProjectionV2", DOCK_LAYOUT_CAPABILITY, PICKLE_FOLDERS_CAPABILITY, REPOSITORY_CAPABILITY, GITHUB_CAPABILITY];
-const PRESENTER_CAPABILITIES: readonly string[] = [INBOX_CAPABILITY, VAULT_CAPABILITY];
+const SERVED_CAPABILITIES: readonly string[] = ["sessionProjectionV2", DOCK_LAYOUT_CAPABILITY, PICKLE_FOLDERS_CAPABILITY, REPOSITORY_CAPABILITY, GITHUB_CAPABILITY, APP_SETTINGS_CAPABILITY];
+/** The CLI may ask for what the user sees, and press the talk key. */
+const VOICE_CAPABILITIES: readonly string[] = ["externalEntry", "pushToTalkControl"];
 
-export function registrationFor(options: { presenter: boolean }): Registration {
-  return options.presenter
-    ? { profile: "desktop", capabilities: [...SERVED_CAPABILITIES, ...PRESENTER_CAPABILITIES] }
+export interface Served {
+  presenter: boolean;
+  /** The native helper is attached. */
+  voice?: boolean;
+  /** Some page shows waiting Vault uses. */
+  vault?: boolean;
+}
+
+export function registrationFor({ presenter, voice, vault }: Served): Registration {
+  return presenter
+    ? { profile: "desktop", capabilities: [...SERVED_CAPABILITIES, INBOX_CAPABILITY, ...(vault ? [VAULT_CAPABILITY] : []), ...(voice ? VOICE_CAPABILITIES : [])] }
     : { profile: "core", capabilities: SERVED_CAPABILITIES };
 }

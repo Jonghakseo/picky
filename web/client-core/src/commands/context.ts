@@ -18,9 +18,11 @@ import type { NoticeDesk } from "../notices";
 import type { NoticeBoards } from "../fold/notice-boards";
 import type { CommandArgs, CommandName, CommandValue } from "../page/protocol";
 import type { Presentation } from "../presentation";
+import type { Settings } from "../settings";
 import type { ShellPort } from "../shell/port";
 import type { DisplayStore } from "../stores";
 import type { UiSelection } from "../ui-state";
+import type { VoiceSide } from "../voice/voice-side";
 
 export interface CommandContext {
   host: Pick<HostClient, "send" | "sendForOutcome" | "request" | "openStream" | "sendUnanswered">;
@@ -31,6 +33,8 @@ export interface CommandContext {
   notices: NoticeDesk;
   boards: NoticeBoards;
   presentation: Presentation;
+  settings: Settings;
+  voice: VoiceSide;
   drafts: Drafts;
   displays: DisplayStore;
   slashCommands: SlashCommands;

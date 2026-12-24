@@ -17,6 +17,10 @@ export type BoardTopic = "alarms" | "inbox" | "vault" | "github";
 export interface NoticeBoardsHandlers {
   send(command: HostCommand): void;
   onChanged(topic: BoardTopic): void;
+  /** A Vault use waits and no page showed it. */
+  onVaultUnseen(): void;
+  /** For the texts the Host writes itself (built-in GitHub response styles). */
+  language(): "ko" | "en";
 }
 
 interface FollowedSession extends Omit<GithubSession, "unread"> {
@@ -37,7 +41,7 @@ export class NoticeBoards {
   private shown: string[] = [];
   private trackTimer?: NodeJS.Timeout;
 
-  constructor(private readonly handlers: NoticeBoardsHandlers, private readonly acknowledgeMs: number, private readonly language: () => "ko" | "en" | undefined = () => undefined) {}
+  constructor(private readonly handlers: NoticeBoardsHandlers, private readonly acknowledgeMs: number) {}
 
   state(topic: BoardTopic): AlarmsState | InboxState | VaultState | GithubState {
     switch (topic) {
@@ -136,8 +140,11 @@ export class NoticeBoards {
 
   /** With a `sessionId`: a shown card that wants its pull request read now. */
   trackCommand(sessionId?: string): HostCommand {
-    const language = this.language();
-    return { type: "githubTrackSessions", sessionIds: this.shown.slice(0, MAX_TRACKED), ...(sessionId ? { sessionId } : {}), ...(language ? { language } : {}) };
+    return { type: "githubTrackSessions", sessionIds: this.shown.slice(0, MAX_TRACKED), ...(sessionId ? { sessionId } : {}), language: this.handlers.language() };
+  }
+
+  languageChanged(): void {
+    this.track();
   }
 
   private track(): void {
@@ -178,7 +185,8 @@ export class NoticeBoards {
 
   /**
    * The Host uses the credential at `firesAt` unless somebody objects, and it only waits because a desktop client can show that. A
-   * notice no page took is therefore cancelled: a use the user never saw coming must not happen.
+   * use the user never saw coming must not happen: when no page took the notice, this client stops claiming that it shows them, and
+   * the Host then refuses the use as it does without a desktop (`vaultNeedsUser`). A page that looks at the topic again ends that.
    */
   private replaceVaultNotices(notices: VaultNotice[]): void {
     const waiting = new Set(notices.map(({ id }) => id));
@@ -192,8 +200,8 @@ export class NoticeBoards {
       if (this.vaultTimers.has(id) || this.takenVaultNotices.has(id)) continue;
       const time = Math.min(this.acknowledgeMs, Math.max((Date.parse(firesAt) - Date.now()) / 2, 0));
       this.vaultTimers.set(id, setTimeout(() => {
-        this.acknowledgeVaultNotice(id);
-        this.handlers.send({ type: "resolveVaultNotice", noticeId: id, action: "cancel" });
+        this.vaultTimers.delete(id);
+        this.handlers.onVaultUnseen();
       }, time));
     }
     this.vaultNotices = notices;

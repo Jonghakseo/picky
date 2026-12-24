@@ -72,6 +72,11 @@ export class MainConversation {
     this.activity = undefined;
   }
 
+  /** What the agent was doing is not shown any more; the turn's own events still end it. */
+  activityCleared(): void {
+    this.activity = undefined;
+  }
+
   /** A new conversation starts empty at once. Tasks belong to the daemon and stay until it says otherwise. */
   cleared(): void {
     this.replaceMessages([]);

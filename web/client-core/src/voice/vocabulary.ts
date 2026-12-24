@@ -34,14 +34,14 @@ export function keyterms({ agentName, contextTerms }: TranscriptionHints, settin
 
 const PROMPTS: Readonly<Record<VoiceLanguage, { readonly text: string; readonly terms: string }>> = {
   ko: {
-    text: `이 음성은 Picky macOS 앱을 조작하는 한국어/영어 혼합 명령입니다.
+    text: `이 음성은 Picky %os 앱을 조작하는 한국어/영어 혼합 명령입니다.
 "Picky"는 앱 이름이며 한국어로 말하면 "피키"라고 적습니다.
 "Pickle"은 Picky 안의 작업 세션 이름이며 한국어로 말하면 "피클"이라고 적습니다. "Pi"는 로컬 코딩 에이전트 이름입니다.
 제품명과 개발 용어는 그대로 보존하고, 말한 내용을 요약하지 말고 그대로 전사하세요.`,
     terms: "주요 용어",
   },
   en: {
-    text: `This audio is a voice command for the Picky macOS app, possibly mixing English and other languages.
+    text: `This audio is a voice command for the Picky %os app, possibly mixing English and other languages.
 "Picky" is the app name.
 "Pickle" is a work session inside Picky, and "Pi" is the local coding agent name.
 Preserve product and developer terminology verbatim, and transcribe what is said without summarising.`,
@@ -49,7 +49,9 @@ Preserve product and developer terminology verbatim, and transcribe what is said
   },
 };
 
-export function transcriptionPrompt(language: VoiceLanguage, terms: readonly string[]): string {
+/** `platform`: whose app the user talks to. */
+export function transcriptionPrompt(language: VoiceLanguage, terms: readonly string[], platform: NodeJS.Platform = process.platform): string {
   const prompt = PROMPTS[language];
-  return terms.length === 0 ? prompt.text : `${prompt.text}\n${prompt.terms}: ${terms.join(", ")}.`;
+  const text = prompt.text.replace("%os", platform === "win32" ? "Windows" : "macOS");
+  return terms.length === 0 ? text : `${text}\n${prompt.terms}: ${terms.join(", ")}.`;
 }

@@ -36,7 +36,7 @@ interface Setup {
 function options({ keys = KEYS, environment = {}, timeoutSeconds }: Setup) {
   return {
     secrets: new FakeSecrets(keys), environment, clock: systemClock, timeoutSeconds,
-    log: (event: string, fields?: LogFields) => void logged.push({ event, fields }), language: () => "ko" as const, onGroqAudio: (seconds: number) => void billed.push(seconds),
+    log: (event: string, fields?: LogFields) => void logged.push({ event, fields }), language: () => "ko" as const, platform: "darwin" as const, onGroqAudio: (seconds: number) => void billed.push(seconds),
   };
 }
 

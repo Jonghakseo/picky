@@ -10,6 +10,8 @@ import type { VoiceLanguage } from "./voice-text";
 
 export interface TranscriptionServiceOptions extends UploadOptions {
   readonly language: () => VoiceLanguage;
+  /** Whose app the prompt names; this computer's by default. */
+  readonly platform?: NodeJS.Platform;
   /**
    * Seconds that Groq bills for a dictation, at least 10. Its limits are shared with meetings, so whoever keeps
    * `Groq/audio-usage.json` adds them there (`PickyGroqAudioBudget`).
@@ -27,7 +29,7 @@ function languageField(name: string, language: string | undefined): Fields {
 }
 
 export function uploadService(choice: CloudChoice, settings: VoiceSettings, options: TranscriptionServiceOptions): UploadService {
-  const prompt = (hints: Parameters<UploadService["fields"]>[0]): Fields => [["prompt", transcriptionPrompt(options.language(), keyterms(hints, settings))]];
+  const prompt = (hints: Parameters<UploadService["fields"]>[0]): Fields => [["prompt", transcriptionPrompt(options.language(), keyterms(hints, settings), options.platform)]];
   switch (choice.service) {
     case "azure":
       return {

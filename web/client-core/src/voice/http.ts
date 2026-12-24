@@ -50,9 +50,10 @@ export async function sendRequest(request: VoiceRequest, signal: AbortSignal): P
   expectBytes();
   async function* chunks(): AsyncGenerator<Uint8Array> {
     try {
-      for await (const chunk of response.body ?? []) {
+      const reader = response.body?.getReader();
+      for (let part = await reader?.read(); part && !part.done; part = await reader?.read()) {
         expectBytes();
-        yield chunk as Uint8Array;
+        yield part.value;
       }
     } catch {
       throw problem();

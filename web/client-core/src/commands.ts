@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isNameSlashCommand } from "@src/domain/slash-commands";
-import { CoreSettingsPatchSchema } from "@src/features/core-settings/schema";
+import { CORE_SETTING_KEYS, CoreSettingsPatchSchema } from "@src/features/core-settings/schema";
 import { neutralPickleContext, trimmedPickleFolder } from "@src/gateway/pickle-creation";
 import { submissionTextWithAttachments } from "@src/gateway/submission-text";
 import type { PickyContextPacket } from "@src/protocol";
@@ -19,6 +19,7 @@ import {
 } from "./commands/context";
 import { repositoryRows } from "./commands/repository";
 import { SURROUNDINGS_ROWS } from "./commands/surroundings";
+import { voiceRows } from "./commands/voice";
 import { workRows } from "./commands/work";
 import { MAIN_DRAFT_ID } from "./drafts";
 import { FileRefusal } from "./files";
@@ -27,7 +28,7 @@ import { metaOf, type HeldSession } from "./fold/sessions";
 import { HostCommandError, HostNoAnswerError, HostNotConnectedError } from "./host/errors";
 import type { HostCommand } from "./host/host-client";
 import { errorMessage, type Log } from "./log";
-import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, CommandValue, DraftState, SessionListItem, SessionListName } from "./page/protocol";
+import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, CommandValue, DraftState, SessionListItem, SettingChange, SessionListName } from "./page/protocol";
 import { SESSION_SHARES } from "./topics/budget";
 import { cutToFit, newest, readToken } from "./topics/newest";
 
@@ -40,6 +41,8 @@ const Message = { text: MessageText, attachments: Attachments.optional() };
 const NewSessionId = z.string().regex(/^session-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, "a new Pickle's id is session-<uuid>").optional();
 const Placement = z.union([z.object({ kind: z.enum(["before", "after"]), anchorId: Id }), z.object({ kind: z.literal("end") })]);
 const ListName = z.enum(Object.keys(SESSION_SHARES) as [SessionListName, ...SessionListName[]]);
+/** A setting, then a field, a display, or a display's group inside it. */
+const SettingPath = z.array(z.string().min(1).max(500)).min(1).max(3);
 const Display = z.string().min(1).max(500).optional();
 
 /** The files go under the words as paths, as every client of the daemon sends them. */
@@ -94,6 +97,7 @@ const ROWS: Rows<CommandName> = {
   ...workRows((error) => failureOf(error, "archive.deleteAll")),
   ...repositoryRows(),
   ...SURROUNDINGS_ROWS,
+  ...voiceRows(sendMain),
   "session.send": {
     args: OnSession.extend({ kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional() }),
     run: async ({ sessionId, kind, replyTo, ...message }, context) => {
@@ -305,22 +309,7 @@ const ROWS: Rows<CommandName> = {
   "folders.forgetFrequent": { args: z.object({ cwd: Folder }), run: (args, context) => sendToHost(context, { type: "forgetFrequentPickleFolder", ...args }) },
   "main.send": {
     args: z.object({ ...Message, replyTo: PickyReplyReferenceSchema.optional() }),
-    run: async ({ replyTo, ...message }, context) => {
-      const packet = textContext("text", replyTo, messageText(message));
-      const undoStart = context.main.turnStarted();
-      context.touch("main");
-      try {
-        await sendToHost(context, { type: "routeTask", context: packet }, MAIN_TIMEOUT_MS);
-      } catch (error) {
-        // Without an answer the turn may be running: its own events end it.
-        if (!(error instanceof HostNoAnswerError)) {
-          undoStart();
-          context.touch("main");
-        }
-        throw error;
-      }
-      return { contextId: packet.id };
-    },
+    run: sendMain,
   },
   "main.message": {
     args: z.object({ messageId: Id }),
@@ -333,7 +322,9 @@ const ROWS: Rows<CommandName> = {
   "main.abort": {
     args: Nothing,
     run: async (_args, context) => {
-      await sendToHost(context, { type: "abortMainAgent" }, MAIN_TIMEOUT_MS);
+      // It has a sentence to silence and a request to the daemon of its own.
+      if (context.voice.running) context.voice.running.stopTurn();
+      else await sendToHost(context, { type: "abortMainAgent" }, MAIN_TIMEOUT_MS);
       // The daemon sends no event for a turn that was stopped.
       context.main.turnEnded();
       context.touch("main");
@@ -349,6 +340,7 @@ const ROWS: Rows<CommandName> = {
     run: async (_args, context) => {
       await sendToHost(context, { type: "resetMainAgent" }, MAIN_TIMEOUT_MS);
       context.main.cleared();
+      context.voice.running?.conversationReset();
       context.touch("main");
       return null;
     },
@@ -425,6 +417,15 @@ const ROWS: Rows<CommandName> = {
       return null;
     },
   },
+  "settings.change": {
+    args: z.object({
+      changes: z.array(z.union([
+        z.strictObject({ path: SettingPath, remove: z.literal(true) }),
+        z.strictObject({ path: SettingPath, value: z.unknown() }),
+      ])).min(1).max(100),
+    }),
+    run: changeSettings,
+  },
   "settings.updateCore": {
     args: z.object({ values: z.record(z.string(), z.unknown()) }),
     run: ({ values }, context) => {
@@ -470,6 +471,21 @@ function messagesOf(session: HeldSession) {
   return sessionList(session, "messages") ?? [];
 }
 
+/** The daemon's settings and the Host's go to their owners; each is saved as a whole, the daemon's first. */
+async function changeSettings({ changes }: CommandArgs<"settings.change">, context: CommandContext): Promise<null> {
+  const isCore = ({ path: [name] }: SettingChange): boolean => (CORE_SETTING_KEYS as readonly string[]).includes(name!);
+  const core = changes.filter(isCore);
+  const app = changes.filter((change) => !isCore(change));
+  if (core.length > 0) {
+    if (core.some((change) => !("value" in change) || change.path.length !== 1)) throw new CommandRefusal("invalid", "This setting is changed as a whole.");
+    const patch = CoreSettingsPatchSchema.safeParse(Object.fromEntries(core.map((change) => [change.path[0], "value" in change ? change.value : undefined])));
+    if (!patch.success) throw new CommandRefusal("invalid", patch.error.issues[0]?.message ?? "invalid settings");
+    await sendToHost(context, { type: "updateCoreSettings", value: patch.data });
+  }
+  if (app.length > 0) await sendToHost(context, { type: "changeAppSettings", changes: app });
+  return null;
+}
+
 /** An edit replaces the whole text, so a page that was shown a cut item has to have read all of it, in the version held now. */
 function requireWholeRead(context: CommandContext, sessionId: string, lists: Array<"steers" | "followUps" | "held" | "scheduled">, itemId: string, editToken: string | undefined): void {
   const session = sessionOrRefuse(context, sessionId);
@@ -493,6 +509,23 @@ function requireActive(context: CommandContext, sessionId: string): void {
 function openCard(context: CommandContext, sessionId: string, display: string | undefined): void {
   context.ui.openCard(sessionId, { ...(display ? { display } : {}), active: isActive(context, sessionId) });
   context.touch("ui");
+}
+
+async function sendMain({ replyTo, ...message }: CommandArgs<"main.send">, context: CommandContext): Promise<CommandValue<"main.send">> {
+  const packet = textContext("text", replyTo, messageText(message));
+  const undoStart = context.main.turnStarted();
+  context.touch("main");
+  try {
+    await sendToHost(context, { type: "routeTask", context: packet }, MAIN_TIMEOUT_MS);
+  } catch (error) {
+    // Without an answer the turn may be running: its own events end it.
+    if (!(error instanceof HostNoAnswerError)) {
+      undoStart();
+      context.touch("main");
+    }
+    throw error;
+  }
+  return { contextId: packet.id };
 }
 
 /** Until the Host refuses it, or a complete list leaves it out, the Pickle is on its way. */

@@ -36,10 +36,12 @@ import type {
   PickyTodoState,
   PickyToolActivity,
 } from "@src/protocol";
+import type { AppSettingsSnapshotEvent } from "@src/host/app-settings-protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type { RemoteFileKind } from "@src/remote/protocol";
+import type { OverlayState } from "../voice/overlay-state";
 
-export type { InboxItemSummary, PickyAutocompleteItem, PickyRewindTarget, VaultNotice };
+export type { InboxItemSummary, OverlayState, PickyAutocompleteItem, PickyRewindTarget, VaultNotice };
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
@@ -57,8 +59,9 @@ export interface FixedTopicStates {
   inbox: InboxState;
   /** Only with a presenter: stored credentials about to be used. */
   vault: VaultState;
-  /** For the page that speaks and draws for the main agent. */
+  /** For a page that speaks and draws for the main agent itself, when no native helper does (see `voice`). */
   presentation: PresentationState;
+  voice: VoiceState;
 }
 
 export type SessionTopic = `session/${string}`;
@@ -66,14 +69,17 @@ export type SessionTopic = `session/${string}`;
 export type DraftTopic = `draft/${string}`;
 /** What pages keep for one display, by the shell's name for it. It survives a restart. */
 export type DisplayTopic = `display/${string}`;
-export type Topic = keyof FixedTopicStates | SessionTopic | DraftTopic | DisplayTopic;
+/** What a turn shows on one display, by the helper's name for it. Null while the voice is off or that display is not connected. */
+export type OverlayTopic = `overlay/${string}`;
+export type Topic = keyof FixedTopicStates | SessionTopic | DraftTopic | DisplayTopic | OverlayTopic;
 
 export type TopicState<T extends Topic> =
   T extends keyof FixedTopicStates ? FixedTopicStates[T]
     : T extends SessionTopic ? SessionState
       : T extends DraftTopic ? DraftState
         : T extends DisplayTopic ? DisplayState
-          : never;
+          : T extends OverlayTopic ? OverlayState | null
+            : never;
 
 export type HostConnectionStatus =
   /** Trying to reach the Host. */
@@ -295,9 +301,34 @@ export interface UiState {
   notices: CompletionNotice[];
 }
 
-/** The settings the primary daemon owns, by their `picky settings` names. Null until it sent them. */
 export interface SettingsState {
+  /** The settings the primary daemon owns, by their `picky settings` names (`mainAgent.model`). Null until it sent them. */
   core: { revision: number; values: Record<string, unknown>; unsetKeys: string[] } | null;
+  /**
+   * The settings the Host keeps in `settings.json`, by their names there (`ttsProvider`). Null until it sent them, and for good beside
+   * a Mac app, which keeps them itself. `file: "unreadable"`: these are defaults and no change is taken. A key's value is never here,
+   * only whether it is set.
+   */
+  app: { revision: number; file: AppSettingsSnapshotEvent["file"]; values: Record<string, unknown>; secrets: AppSettingsSnapshotEvent["secrets"] } | null;
+  /** Both in one record: no name is in both. `settings.change` takes the same names. */
+  values: Record<string, unknown>;
+}
+
+export interface VoiceState {
+  /** Off, no key and no microphone is heard and nothing is said. */
+  status: "on" | "off";
+  /** `noHelper`: the native helper is not running, or starts again. `noPresenter`: this client does not show the user anything. */
+  offReason: "noHelper" | "noPresenter" | null;
+  /** The spoken request under way. */
+  phase: "idle" | "preparing" | "recording" | "finalizing";
+  /** Words for a composer. They are added to its draft. `problem` is for the user and stays until the next `voice.dictate`. */
+  composer: { draftId: string; phase: VoiceState["phase"]; problem?: string } | null;
+  /** What the user chose for single displays, for the next request only. The others follow the setting. */
+  displayOverrides: Record<string, "included" | "excluded">;
+  /** The shortcuts are asleep while the user records a new one. */
+  keysPaused: boolean;
+  /** Grows when a press of the talk key takes the floor: an open Quick Input closes. */
+  presses: number;
 }
 
 export interface DraftState {
@@ -402,7 +433,8 @@ export type ShellWindow =
   | { kind: "review"; sessionId: string }
   | { kind: "report"; sessionId: string; messageId?: string; path?: string }
   | { kind: "toolHistory"; sessionId: string; toolCallId?: string }
-  | { kind: "quickInput" };
+  /** `at`: where the user asked for it, in the points of the helper (global, y growing upward). */
+  | { kind: "quickInput"; at?: { x: number; y: number } };
 
 /* Commands ----------------------------------------------------------------------------------------------------------------- */
 
@@ -411,6 +443,7 @@ type Placement = { kind: "before" | "after"; anchorId: string } | { kind: "end" 
 type OnPullRequest<Extra = unknown> = OnSession<{ repo: string; number: number } & Extra>;
 /** The draft's lines and the cursor in them, in UTF-16 units. `force`: the user asked for suggestions without a trigger. */
 type AutocompleteText = { lines: string[]; cursorLine: number; cursorCol: number; force?: boolean };
+export type SettingChange = { path: string[]; value: unknown } | { path: string[]; remove: true };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
@@ -593,6 +626,32 @@ export interface PageCommands {
   /** The presenter has the notice. Dismissing says so too. */
   "ui.acknowledgeNotice": { args: { completionId: string }; result: Done };
   "ui.dismissNotice": { args: { completionId: string }; result: Done };
+  /**
+   * Changes settings by the names of `values`. Each part is saved whole or not at all, in the order the changes arrive, on the newest
+   * settings: the last write wins, and changes of different fields both stay. Refused with the Host's code (`appSettingsInvalidValue`,
+   * `appSettingsUnreadable`, ...). A path goes at most into a display's group inside a setting; `remove` takes an optional field out.
+   */
+  "settings.change": { args: { changes: SettingChange[] }; result: Done };
+  /**
+   * A typed request with the screens the user looks at, for the armed Pickle, or for the main agent when none is armed or `sessionId` is
+   * null. Refused with `notDelivered`: the text is still the user's. `withScreens` is false when there was no helper to ask.
+   */
+  "quickInput.submit": { args: { text: string; sessionId?: string | null; replyTo?: PickyReplyReference }; result: { withScreens: boolean } };
+  /** The panel opened: an armed Pickle gets ready. */
+  "quickInput.opened": { args: Record<string, never>; result: Done };
+  /** The stop pill or Escape. This and the ones below are refused with `voiceOff` while the voice is off. */
+  "voice.stopTurn": { args: Record<string, never>; result: Done };
+  /** Closes the reply; its work goes on. */
+  "voice.dismissReply": { args: Record<string, never>; result: Done };
+  "voice.dismissDrawings": { args: Record<string, never>; result: Done };
+  /** The overlay page tells how far the flight of `pointer` got. */
+  "voice.pointerParked": { args: { pointerId: string }; result: Done };
+  "voice.pointerReturned": { args: { pointerId: string }; result: Done };
+  "voice.pauseKeys": { args: { paused: boolean }; result: Done };
+  /** Null goes back to the setting. */
+  "voice.chooseDisplay": { args: { display: string; choice: "included" | "excluded" | null }; result: Done };
+  /** The microphone button of a composer. Refused with `busy` while another input is heard. `stop` and `cancel` also clear a `problem`. */
+  "voice.dictate": { args: { action: "start" | "stop" | "cancel"; draftId?: string }; result: Done };
   "settings.updateCore": { args: { values: Record<string, unknown> }; result: Done };
   /** Refused with `staleDraft` when another page changed the draft after `editorRevision`. */
   "draft.set": {

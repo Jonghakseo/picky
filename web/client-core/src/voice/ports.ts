@@ -162,3 +162,13 @@ export interface ContextPort {
   /** The app the user was in, never Picky. */
   front(signal: AbortSignal): Promise<FrontContext>;
 }
+
+/** All of them, as one helper process answers them. */
+export interface VoicePorts {
+  readonly keys: KeyInputPort;
+  readonly capture: CapturePort;
+  readonly recognizer: RecognizerPort;
+  readonly playback: PlaybackPort;
+  readonly systemVoice: SystemVoicePort;
+  readonly context: ContextPort;
+}

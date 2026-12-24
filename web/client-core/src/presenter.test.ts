@@ -124,19 +124,28 @@ describe("notices on a shell", () => {
   const vault = (...notices: unknown[]) => ({ type: "vaultSnapshot", revision: 1, items: [{ id: "i", name: "not for this topic" }], grants: [], notices });
 
   // parity: P08-205, P08-207
-  it("cancels the use of a credential that no page showed, and only that", async () => {
+  it("stops claiming to show credential uses when no page took one, until a page looks again", async () => {
     const { host, page } = await attached({ noticeAcknowledgeMs: 100 });
-    page.client.subscribe("vault", () => {});
-    host.broadcast(vault(notice("shown", 60_000), notice("unseen", 60_000)));
-    await until("both wait", () => state(page, "vault").notices.length === 2);
+    const capabilities = () => host.commandsOf("registerAppCapabilities").at(-1)!.capabilities as string[];
+    const reconnected = (count: number) => until("it registered again", () => host.commandsOf("registerAppCapabilities").length === count && page.client.state("connection")?.sessions === "complete");
+    const watch = () => page.client.subscribe("vault", () => {});
+    const leave = watch();
+    host.broadcast(vault(notice("shown", 60_000)));
+    await until("it waits", () => state(page, "vault").notices.length === 1);
     expect(JSON.stringify(state(page, "vault"))).not.toContain("not for this topic");
     await run(page, "vault.acknowledgeNotice", { noticeId: "shown" });
-    await until("the unseen use is cancelled", () => host.commandsOf("resolveVaultNotice").length === 1);
-    host.broadcast(vault(notice("shown", 60_000), notice("unseen", 60_000)));
+    host.broadcast(vault(notice("shown", 60_000)));
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(host.commandsOf("resolveVaultNotice").map(({ noticeId, action }) => [noticeId, action])).toEqual([["unseen", "cancel"]]);
-    host.broadcast(vault());
-    await until("the Host settled them", () => state(page, "vault").notices.length === 0);
+    expect(capabilities()).toContain("vault");
+    // Without a desktop client that shows it the Host refuses the use with `vaultNeedsUser`, in its own words for the agent.
+    host.broadcast(vault(notice("shown", 60_000), notice("unseen", 60_000)));
+    await reconnected(3);
+    expect(capabilities()).not.toContain("vault");
+    expect(host.commandsOf("resolveVaultNotice")).toEqual([]);
+    leave();
+    watch();
+    await reconnected(4);
+    expect(capabilities()).toContain("vault");
   });
 
   // parity: P22-196, P22-197, P22-205

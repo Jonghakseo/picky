@@ -16,6 +16,7 @@ import { composeTurn, viewTurn } from "../interaction/turn-composition";
 import type { ArmedTarget, SpeechSettings, TurnEffect, TurnInput, TurnNotice, TurnState } from "../interaction/turn-state";
 import { initialTurnState } from "../interaction/turn-state";
 import type { Log } from "../log";
+import { errorMessage } from "../log";
 import type { ContextSettings, ScreenChoice } from "./context-capture";
 import { ContextCapture } from "./context-capture";
 import type { DictationListener } from "./dictation";
@@ -26,7 +27,7 @@ import type { OverlayState } from "./overlay-state";
 import { overlayState } from "./overlay-state";
 import { OverlayVisibility } from "./overlay-visibility";
 import { Player } from "./player";
-import type { CapturePort, Clock, ContextPort, KeyEvent, KeyInputPort, PlaybackPort, RecognizerPort, StopListening, SystemVoicePort } from "./ports";
+import type { Clock, KeyEvent, StopListening, VoicePorts } from "./ports";
 import type { PressRoute, RouteTransition, RunningConversation } from "./shortcut-route";
 import { routePress, routeRelease, routeReset } from "./shortcut-route";
 import type { SpeechServiceOptions } from "./speech-services";
@@ -43,15 +44,6 @@ import type { VoiceLanguage, VoiceTextKey } from "./voice-text";
 import { voiceText } from "./voice-text";
 
 export type RuntimeSettings = VoiceSettings & ContextSettings & Pick<AppSettings, "armedPickleDispatchMode" | "cursor">;
-
-export interface VoicePorts {
-  readonly keys: KeyInputPort;
-  readonly capture: CapturePort;
-  readonly recognizer: RecognizerPort;
-  readonly playback: PlaybackPort;
-  readonly systemVoice: SystemVoicePort;
-  readonly context: ContextPort;
-}
 
 /** The Pickle the user armed for the next request (`UiSelection`). */
 export interface ArmedPickle {
@@ -141,6 +133,9 @@ export class VoiceRuntime {
   private readonly player: Player;
   private readonly visibility: OverlayVisibility;
   private readonly runner: TurnRunner;
+  private readonly context: ContextCapture;
+  /** Turns of a phone or a messenger, by context id (`remoteChannel`). */
+  private readonly remote = new Set<string>();
   private readonly inputs: TurnInput[] = [];
   private isApplying = false;
   private isRunning = false;
@@ -169,10 +164,11 @@ export class VoiceRuntime {
       noSpeechMessage: () => this.text("dictation.noSpeech"),
       listener,
     });
+    this.context = new ContextCapture({ port: ports.context, clock, log, settings, makeContextID: options.makeContextID });
     this.runner = new TurnRunner({
       apply: (input) => this.apply(input),
       dictation: this.dictation,
-      context: new ContextCapture({ port: ports.context, clock, log, settings, makeContextID: options.makeContextID }),
+      context: this.context,
       voice: () => this.voice,
       visibility: this.visibility,
       host,
@@ -363,8 +359,35 @@ export class VoiceRuntime {
       this.control(frame.action === "press" ? "press" : "release");
       return this.options.host.tell({ type: "completePushToTalkControlRequest", requestId: frame.requestId });
     }
+    if (frame.type === "externalEntryRequested") return void this.captureExternal(frame);
+    this.noteRemote(frame);
     const input = turnInputOf(frame, this.options);
     if (input) this.apply(input);
+  }
+
+  /**
+   * A turn that a phone or a messenger started leaves this desktop alone: no bubble, no speech. The daemon knows it from the context's
+   * marker and has to say so with the answer, in `remoteChannel` (`phone`, `telegram`); a Host that does not send it yet makes such a
+   * turn look like one typed here.
+   */
+  private noteRemote({ contextId, remoteChannel }: HostFrame): void {
+    if (typeof contextId !== "string" || typeof remoteChannel !== "string" || this.remote.has(contextId)) return;
+    this.remote.add(contextId);
+    this.apply({ type: "remoteSubmitted", context: { id: contextId, hasScreenshots: false } });
+  }
+
+  /** `picky submit` and `picky pickle-create` see what the user sees. The daemon goes on without it when this fails. */
+  private async captureExternal({ requestId, kind, text }: HostFrame): Promise<void> {
+    const { host } = this.options;
+    const words = typeof text === "string" ? text : "";
+    try {
+      const packet = await this.context.takeNow(`external-${String(requestId)}`, "cli", words);
+      if (!packet) throw new Error("The voice was turned off meanwhile.");
+      this.externalSubmitted(kind === "createPickle" ? "createPickle" : "submitMain", words, packet);
+      host.tell({ type: "completeExternalEntryRequest", requestId, context: packet });
+    } catch (error) {
+      host.tell({ type: "completeExternalEntryRequest", requestId, errorMessage: errorMessage(error) || "The screen could not be captured." });
+    }
   }
 
   connectionChanged(isConnected: boolean): void {

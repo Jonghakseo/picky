@@ -4,8 +4,8 @@
  *
  * - Real audio and keys: `CapturePort`, `PlaybackPort`, `KeyInputPort`, `ContextPort` (ports.ts), answered by the native helper.
  * - An engine on this computer: `RecognizerPort.open`. The system's voice: `SystemVoicePort.synthesize`.
- * - A page: `VoiceRuntime.overlay(display)` is the state of `overlay/<display>`; it answers with `pointerParked`, `pointerReturned`,
- *   `dismissReply`, `dismissDrawings` and `stopTurn`. Ink comes in through `takeScreenChoice`.
+ * - A page: `VoiceRuntime.overlay(display)` is the state of `overlay/<display>`; it answers with the `voice.*` commands
+ *   (`voice-side.ts`). Ink comes in through `takeScreenChoice`; no page draws it yet.
  * - Meetings: `MeetingSide` takes the talk key, `yieldSpeech` frees the loudspeaker, and `talk-machine.ts` decides what is said. A hands-free
  *   listener will need `CapturePort.open` with echo removed, and `RecognizerPort.open` for its words.
  */
@@ -22,8 +22,9 @@ export { checkTranscription } from "./transcription";
 export type { ConnectionCheck } from "./transcription";
 export { uploadService } from "./transcription-services";
 export { VoiceRuntime } from "./turn-runtime";
-export type { ArmedPickle, MeetingSide, RuntimeSettings, SubmitOutcome, VoicePorts, VoiceRuntimeOptions } from "./turn-runtime";
+export type { ArmedPickle, MeetingSide, RuntimeSettings, SubmitOutcome, VoiceRuntimeOptions } from "./turn-runtime";
 export { VoiceHostLink } from "./voice-host";
+export { VoiceSide } from "./voice-side";
 export type { VoiceHost } from "./voice-host";
 export { transcriptionChoice } from "./voice-settings";
 export type { SecretPort, VoiceEnvironment, VoiceSettings } from "./voice-settings";

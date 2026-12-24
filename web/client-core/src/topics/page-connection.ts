@@ -13,7 +13,7 @@ export interface PageTransport {
 
 export type RunCommand = (name: CommandName, args: unknown, signal: AbortSignal) => Promise<CommandOutcome>;
 
-const TopicSchema = z.custom<Topic>((value) => typeof value === "string" && (/^(connection|dock|main|ui|settings|alarms|github|inbox|vault|presentation)$/.test(value) || /^(session|draft|display)\/[^/\s]{1,200}$/.test(value)), "unknown topic");
+const TopicSchema = z.custom<Topic>((value) => typeof value === "string" && (/^(connection|dock|main|ui|settings|alarms|github|inbox|vault|presentation|voice)$/.test(value) || /^(session|draft)\/[^/\s]{1,200}$/.test(value) || /^(display|overlay)\/.{1,500}$/.test(value)), "unknown topic");
 const PageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("subscribe"), topic: TopicSchema }),
   z.object({ type: z.literal("unsubscribe"), topic: TopicSchema }),

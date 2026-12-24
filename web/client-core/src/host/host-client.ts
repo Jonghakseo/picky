@@ -372,7 +372,8 @@ export class HostClient {
       if (commandId) this.streams.get(commandId)?.onEvent(frame);
       return;
     }
-    if (frame.type === "ack" || frame.type === "error") return this.settle(frame, commandId);
+    // An error without a command is news of the daemon's own, for whoever listens.
+    if (frame.type === "ack" || (frame.type === "error" && commandId !== undefined)) return this.settle(frame, commandId);
     for (const pending of this.pending.values()) {
       if (pending.reply || !pending.matches?.(frame)) continue;
       pending.reply = frame;

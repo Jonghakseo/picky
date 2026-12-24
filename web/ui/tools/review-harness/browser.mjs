@@ -6,11 +6,12 @@ import { extname, join, normalize } from "node:path";
 import { openCheckTab } from "../../../phone/tools/check-chrome.mjs";
 import { buildHarness } from "./build.mjs";
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".json": "application/json" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".json": "application/json", ".woff2": "font/woff2" };
 
-export async function serveHarness(port = 0) {
-  const outDir = mkdtempSync(join(tmpdir(), "picky-review-harness-"));
-  await buildHarness(outDir);
+/** Serves what `build` writes into a folder of its own; the review window's page unless told otherwise. */
+export async function serveHarness(port = 0, build = buildHarness) {
+  const outDir = mkdtempSync(join(tmpdir(), "picky-harness-"));
+  await build(outDir);
   const server = createServer((request, response) => {
     const path = normalize(new URL(request.url, "http://x").pathname).replace(/^[/\\]+/, "") || "index.html";
     try {

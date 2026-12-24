@@ -1,0 +1,11 @@
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--picky-hub-color-canvas); color: var(--picky-hub-color-text-primary); font-family: var(--picky-font-ui); }
+.scenes { padding: 24px; line-height: 1.8; }
+.scenes a { color: var(--picky-hub-color-link); }
+/* A part drawn alone, as the Mac's gallery draws it: on the card's color, 20 points in. */
+.part { box-sizing: border-box; padding: var(--picky-hub-space-card-inset); background: var(--picky-hub-color-surface); overflow: hidden; }
+.hb:has(> * > .part) { min-width: 0; }
+.gallery { box-sizing: border-box; width: 100%; height: 100%; overflow: hidden auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.gallery > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.gallery > .wide { display: block; }
+.gallery > * { flex-shrink: 0; }

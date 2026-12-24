@@ -1,0 +1,26 @@
+{"source":"PickyTests/PickyVoiceInteractionMachineTests.swift","machine":"cursor",
+  "scenarios": [
+    {"name": "abortFromStandardLoadingCancelsMainAndTargetPickleThenReturnsIdle",
+     "steps": [
+      {"at":0,"event":{"loadingStarted":{"inputID":"00000000-0000-0000-0000-00000000000b","promptBubbleVisibility":"visible","targetSessionID":"pickle-1","transcript":"질문"}},"expect":{"cursor":"processing","effects":[{"kind":"schedulePromptBubbleAutoHide"}],"prompt":"질문"}},
+      {"at":0,"event":{"abort":{}},"expect":{"cursor":"idle","effects":[{"kind":"abortMainAgent"},{"kind":"abortPickle","sessionID":"pickle-1"},{"kind":"scheduleTransientHide"}]}}]},
+    {"name": "hiddenPromptPolicySurvivesLateFinalTranscriptForSameInput",
+     "steps": [
+      {"at":0,"event":{"loadingStarted":{"inputID":"00000000-0000-0000-0000-00000000000a","promptBubbleVisibility":"hidden","transcript":"처음 보였던 STT"}},"expect":{"cursor":"processing","effects":[]}},
+      {"at":0.1,"event":{"sttFinal":{"inputID":"00000000-0000-0000-0000-00000000000a","text":"  늦게 도착한 STT  "}},"expect":{"cursor":"processing","effects":[{"inputID":"00000000-0000-0000-0000-00000000000a","kind":"captureContext","transcript":"늦게 도착한 STT"}]}}]},
+    {"name": "loadingStartedCanKeepTranscriptWhileHidingPromptBubble",
+     "steps": [
+      {"at":0,"event":{"loadingStarted":{"inputID":"00000000-0000-0000-0000-00000000000a","promptBubbleVisibility":"hidden","transcript":"  다시 보여주지 않을 STT  "}},"expect":{"cursor":"processing","effects":[]}}]},
+    {"name": "speechInterruptedDuringLoadingIsIgnored",
+     "steps": [
+      {"at":0,"event":{"loadingStarted":{"inputID":"00000000-0000-0000-0000-00000000000a","promptBubbleVisibility":"visible","transcript":"질문"}},"expect":{"cursor":"processing","effects":[{"kind":"schedulePromptBubbleAutoHide"}],"prompt":"질문"}},
+      {"at":0,"event":{"speechInterrupted":{}},"expect":{"cursor":"processing","effects":[],"prompt":"질문"}}]},
+    {"name": "speechInterruptedStopsActiveSpeechAndClearsQueue",
+     "steps": [
+      {"at":0,"event":{"agentReply":{"inputID":"00000000-0000-0000-0000-00000000000a","shouldSpeak":true,"speechID":"20000000-0000-0000-0000-00000000000a","text":"first","timerID":"10000000-0000-0000-0000-00000000000a"}},"expect":{"cursor":"responding","effects":[{"delay":0.35,"inputID":"00000000-0000-0000-0000-00000000000a","kind":"scheduleMinimumDisplay","speechID":"20000000-0000-0000-0000-00000000000a","timerID":"10000000-0000-0000-0000-00000000000a"},{"kind":"speak","speechID":"20000000-0000-0000-0000-00000000000a","text":"first"}],"response":"first"}},
+      {"at":0,"event":{"agentReply":{"inputID":"00000000-0000-0000-0000-00000000000b","shouldSpeak":true,"speechID":"20000000-0000-0000-0000-00000000000b","text":"second","timerID":"10000000-0000-0000-0000-00000000000b"}},"expect":{"cursor":"responding","effects":[],"queued":["second"],"response":"first"}},
+      {"at":0,"event":{"speechInterrupted":{"speechID":"20000000-0000-0000-0000-00000000000a"}},"expect":{"cursor":"idle","effects":[{"kind":"scheduleTransientHide"}]}}]},
+    {"name": "speechInterruptedWithoutSpeechIDClearsWhateverIsSpeaking",
+     "steps": [
+      {"at":0,"event":{"agentReply":{"inputID":"00000000-0000-0000-0000-00000000000a","shouldSpeak":true,"speechID":"20000000-0000-0000-0000-00000000000a","text":"first","timerID":"10000000-0000-0000-0000-00000000000a"}},"expect":{"cursor":"responding","effects":[{"delay":0.35,"inputID":"00000000-0000-0000-0000-00000000000a","kind":"scheduleMinimumDisplay","speechID":"20000000-0000-0000-0000-00000000000a","timerID":"10000000-0000-0000-0000-00000000000a"},{"kind":"speak","speechID":"20000000-0000-0000-0000-00000000000a","text":"first"}],"response":"first"}},
+      {"at":0,"event":{"speechInterrupted":{}},"expect":{"cursor":"idle","effects":[{"kind":"scheduleTransientHide"}]}}]}]}

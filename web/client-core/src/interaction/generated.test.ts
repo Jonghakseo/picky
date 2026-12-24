@@ -1,0 +1,51 @@
+/** Random sequences answered by Swift (contracts/voice/README.md, "Generated sequences"). A failure names the seeds of the batch. */
+import { describe, expect, it } from "vitest";
+import { digestOf } from "./scenario/canonical";
+import { generatedAnswers } from "./scenario/files";
+import { GENERATED_SETS, SEQUENCES_PER_DIGEST, batchDigests } from "./scenario/generated-sets";
+
+const answers = generatedAnswers();
+
+function expectSwiftAnswers(set: string): void {
+  const { count, make } = GENERATED_SETS[set];
+  const recorded = answers.sets[set];
+  expect({ sequencesPerDigest: answers.sequencesPerDigest, sequences: recorded.sequences }).toEqual({ sequencesPerDigest: SEQUENCES_PER_DIGEST, sequences: count });
+  const mine = batchDigests(Array.from({ length: count }, (_, index) => digestOf(make(index + 1).answers)));
+  const wrong = mine.flatMap((digest, batch) => (digest === recorded.digests[batch] ? [] : [`seeds ${batch * SEQUENCES_PER_DIGEST + 1} to ${(batch + 1) * SEQUENCES_PER_DIGEST}`]));
+  expect(wrong).toEqual([]);
+}
+
+describe("generated sequences", () => {
+  // parity: P14-069, P14-072, P14-073, P14-079, P14-080, P14-086
+  it("move the interaction machine through the same states as in Swift", () => expectSwiftAnswers("interaction"), 60_000);
+
+  // parity: P14-079, P14-084
+  it("forget the oldest closed replies, ended turns and steps as in Swift", () => expectSwiftAnswers("crowded"));
+
+  // parity: P14-042
+  it("move the cursor machine through the same states as in Swift", () => expectSwiftAnswers("cursor"));
+
+  // parity: P14-031, P14-032, P14-033, P14-034, P14-035, P14-036, P13-052
+  it("are read aloud, weighed and previewed as in Swift", () => expectSwiftAnswers("text"));
+
+  // parity: P14-077
+  it("weigh every kind of character as in Swift", () => expectSwiftAnswers("weight"));
+
+  // parity: P14-102, P14-103, P14-104, P14-105
+  it("lead a guide through the same steps as in Swift", () => expectSwiftAnswers("guide"));
+
+  // parity: P14-107
+  it("settle the screen after a guide step at the same sample as in Swift", () => expectSwiftAnswers("settle"));
+
+  // parity: P14-092, P14-093, P14-099
+  it("show and hide drawings after the same samples as in Swift", () => expectSwiftAnswers("stability"));
+
+  // parity: P14-096, P14-097, P14-098
+  it("compare screens as in Swift", () => expectSwiftAnswers("scene"));
+
+  // parity: P13-108
+  it("drop the same repeated replies as in Swift", () => expectSwiftAnswers("repeat"));
+
+  // parity: P14-037
+  it("give the cursor the same look for every claim on it as in Swift", () => expectSwiftAnswers("policy"));
+});

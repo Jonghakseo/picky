@@ -3,7 +3,8 @@
 Step 3b-1 of `docs/multi-platform-plan.md` (section 7). Each file freezes what a push-to-talk turn shows and says, as data:
 a list of events with the time each one arrives and, after each event, the record users meet. The Swift half is
 `PickyTests/PickyVoiceScenarioTests.swift`, which plays every file through the production machine the file names. A
-second implementation (a web desktop client in step 4, an OS adapter in step 5) must give the same records.
+second implementation (a web desktop client in step 4, an OS adapter in step 5) must give the same records. The first one is
+the TypeScript port in `web/client-core/src/interaction/`; it plays these files and the folder below.
 
 The rules these files freeze are the Swift machines `PickyInteractionReducer` (`Picky/Interaction/`) and
 `PickyVoiceInteractionMachine`. The files record what they do today. Nothing here changes either machine.
@@ -126,3 +127,34 @@ The first slice is one push-to-talk turn, eight behaviours, each in the machines
 | `08-press-while-speaking` | barge-in: stop speech, drop the queue, listen; late stops do nothing |
 
 Quick Input, CLI, remote input, narration, and annotations are later slices (plan 7.8, 3b-2).
+
+## The TypeScript port
+
+The files above are the shared slice, and both test suites play them. `port/` holds what proves the port beyond it. Only
+`web/client-core/src/interaction/*.test.ts` plays them; `PickyVoiceScenarioTests` reads this folder alone.
+
+### `port/`: answers of the Swift machines
+
+Nobody writes these files. A harness compiles `Picky/Interaction/` with `swiftc`, runs it, and records what it does.
+
+- `<Suite>.<machine>.json`: the app's own tests of the machines as scenarios. The harness runs the Swift tests unchanged and writes
+  down each transition they make, so a scenario has the name of its test (`-2` when a test takes two ways from one state). They
+  use the format above with these additions:
+  - One file holds many: `source`, `machine` and `record` once, then `scenarios`.
+  - `initial`: the state to start from, for a test that builds one. `PickyInteractionState` as it encodes, only with the fields
+    that differ from the initial state, and dates as seconds from the scenario's start.
+  - `"record": "drawings"`: the record also has `drawings` and `spotlights` (ids of the visible ones), `dismissControl`, `pointer`
+    (the id of its target), `waitingAtCursor`, and `upcoming` (sentences after the one being read).
+  - The machine gives the reveal timer of a buffered drawing a random id. Here the first is `reveal-1`, the next `reveal-2`.
+  - `delay` is rounded to a millionth of a second. Random ids of a test start with `9`.
+- `generated.json`: digests. `tests` has one for each scenario, over the whole state, projection, effects and journal instead of
+  the record.
+
+#### Generated sequences
+
+`sets` has a digest for every 20 sequences that `scenario/generated-sets.ts` makes from the seeds 1 to `sequences`: random events for
+both machines, and random inputs for the rules around them (spoken text, pace, guides, the comparison of screens). The digest covers
+the canonical text that `scenario/canonical.ts` and the harness write alike. A change of a generator, of a digest's text or of a
+Swift rule needs a new recording; a digest that no longer matches otherwise is a bug in the port.
+
+The harness is not in the repository yet, so no gate notices when the Swift machines change and this folder does not.

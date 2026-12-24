@@ -1,0 +1,18 @@
+{"source":"PickyTests/PickyInteractionCoordinatorTests.swift","machine":"interaction","record":"drawings",
+  "scenarios": [
+    {"name": "acceptAndWaitReturnsAfterTheEventsTurnWhichComesBeforeLaterEvents",
+     "steps": [
+      {"at":0,"id":"10000000-0000-0000-0000-00000000000a","correlation":{"inputID":"00000000-0000-0000-0000-00000000000a","source":"text"},"event":{"textSubmitted":{"inputID":"00000000-0000-0000-0000-00000000000a","text":"first"}},"expect":{"effects":[{"inputID":"00000000-0000-0000-0000-00000000000a","kind":"captureTextContext","text":"first"}],"input":"typing","output":"idle"}},
+      {"at":0,"id":"10000000-0000-0000-0000-00000000000b","correlation":{"inputID":"00000000-0000-0000-0000-00000000000a","source":"text"},"event":{"textSubmissionFailed":{"inputID":"00000000-0000-0000-0000-00000000000a","message":"boom"}},"expect":{"effects":[],"input":"idle","output":"idle"}},
+      {"at":0,"id":"10000000-0000-0000-0000-00000000000c","correlation":{"source":"unknown"},"event":{"appStarted":{}},"expect":{"effects":[],"input":"idle","output":"idle"}}]},
+    {"name": "acceptEnqueuesEventsFIFO",
+     "steps": [
+      {"at":0,"id":"10000000-0000-0000-0000-00000000000a","correlation":{"inputID":"00000000-0000-0000-0000-00000000000a","source":"text"},"event":{"textSubmitted":{"inputID":"00000000-0000-0000-0000-00000000000a","text":"first"}},"expect":{"effects":[{"inputID":"00000000-0000-0000-0000-00000000000a","kind":"captureTextContext","text":"first"}],"input":"typing","output":"idle"}},
+      {"at":0,"id":"10000000-0000-0000-0000-00000000000b","correlation":{"inputID":"00000000-0000-0000-0000-00000000000a","source":"text"},"event":{"textSubmissionFailed":{"inputID":"00000000-0000-0000-0000-00000000000a","message":"boom"}},"expect":{"effects":[],"input":"idle","output":"idle"}}]},
+    {"name": "effectRunnerReceivesEffectsAfterProjectionUpdate",
+     "steps": [
+      {"at":0,"id":"10000000-0000-0000-0000-00000000000a","correlation":{"inputID":"00000000-0000-0000-0000-00000000000a","source":"text"},"event":{"textSubmitted":{"inputID":"00000000-0000-0000-0000-00000000000a","text":"hello"}},"expect":{"effects":[{"inputID":"00000000-0000-0000-0000-00000000000a","kind":"captureTextContext","text":"hello"}],"input":"typing","output":"idle"}}]},
+    {"name": "synchronousEffectCallbackIsProcessedAfterCurrentProjectionAndEffects",
+     "steps": [
+      {"at":0,"id":"10000000-0000-0000-0000-00000000000a","correlation":{"inputID":"00000000-0000-0000-0000-00000000000a","source":"text"},"event":{"textSubmitted":{"inputID":"00000000-0000-0000-0000-00000000000a","text":"hello"}},"expect":{"effects":[{"inputID":"00000000-0000-0000-0000-00000000000a","kind":"captureTextContext","text":"hello"}],"input":"typing","output":"idle"}},
+      {"at":0,"id":"10000000-0000-0000-0000-00000000000b","correlation":{"contextID":"text-context","inputID":"00000000-0000-0000-0000-00000000000a","source":"text"},"event":{"textContextCaptured":{"context":{"capturedAt":"2027-01-15T08:00:00Z","cwd":"/tmp/project","id":"text-context","inkMarks":[],"screenshots":[],"source":"text","transcript":"hello","warnings":[]},"inputID":"00000000-0000-0000-0000-00000000000a"}},"expect":{"effects":[{"contextID":"text-context","inputID":"00000000-0000-0000-0000-00000000000a","kind":"recordContextOwnership","owner":"text"},{"contextID":"text-context","inputID":"00000000-0000-0000-0000-00000000000a","kind":"submitText","text":"hello"}],"input":"typing","output":"waiting","prompt":"hello"}}]}]}

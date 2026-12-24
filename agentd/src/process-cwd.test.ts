@@ -1,7 +1,8 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { defaultPickyAppSupportDir } from "./platform/app-support-dir.js";
 import type { AgentRuntime } from "./runtime/types.js";
 import { cwdOrFallback, enterFolderAfterResume, fallbackProcessCwd, moveProcessCwd, stabilizeChildProcessCwd, stabilizeProcessCwd } from "./process-cwd.js";
 
@@ -73,6 +74,8 @@ describe("the process folder of a child daemon", () => {
     try {
       const target = join(root, "deleted-worktree");
       const visited: string[] = [];
+      // The support folder on Windows, in this test's own home; the real `chdir` makes it.
+      mkdirSync(fallbackProcessCwd(target), { recursive: true });
 
       const result = stabilizeChildProcessCwd(target, { resume: true, chdir: fakeChdir(visited), cwd: () => visited.at(-1)! });
 
@@ -80,7 +83,7 @@ describe("the process folder of a child daemon", () => {
       expect(existsSync(root)).toBe(true);
       expect(visited).toEqual([target, fallbackProcessCwd(target)]);
       expect(result).toEqual({ ok: true, cwd: fallbackProcessCwd(target), missing: true });
-      expect(fallbackProcessCwd(target)).toBe("/");
+      expect(fallbackProcessCwd(target)).toBe(process.platform === "win32" ? process.env.PICKY_APP_SUPPORT_DIR ?? defaultPickyAppSupportDir() : "/");
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 

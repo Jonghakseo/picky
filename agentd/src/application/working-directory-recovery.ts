@@ -1,5 +1,5 @@
 import { mkdirSync, rmdirSync, statSync } from "node:fs";
-import { isAbsolute, resolve, sep } from "node:path";
+import { isAbsolute, resolve, sep, toNamespacedPath } from "node:path";
 import { KeyedSerialQueue } from "../domain/keyed-serial-queue.js";
 import { logAgentd } from "../local-log.js";
 import { SessionInputUnavailableError } from "../domain/session-input-errors.js";
@@ -31,7 +31,9 @@ export interface RestoreRecreation {
 /** Removes `leaf` and the parents the recreation made (down to `first`), stopping at the first folder that is not empty. */
 function removeEmptyFolders(leaf: string, first: string | undefined): void {
   if (first === undefined) return;
-  let folder = leaf;
+  // Windows names the first created folder in its `\\?\` form, so both are compared in that one. It is the path itself on POSIX.
+  first = toNamespacedPath(first);
+  let folder = toNamespacedPath(leaf);
   while (folder === first || folder.startsWith(first + sep)) {
     try { rmdirSync(folder); } catch { return; }
     if (folder === first) return;

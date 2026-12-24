@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { parse, resolve } from "node:path";
+import { neutralProcessFolder, presentProcessFolder, processFolderIsLocked } from "./platform/process-folder.js";
 import type { AgentRuntime } from "./runtime/types.js";
 
 type MkdirSync = typeof mkdirSync;
@@ -48,9 +48,19 @@ export function stabilizeProcessCwd(targetDir: string, options: ProcessCwdStabil
  * Where a child that resumes a session stands while the session's folder is gone: the filesystem root, outside the user's home
  * tree. Nothing there names a project or Pi configuration, and a stray relative write fails instead of landing in a folder the
  * user did not choose. The session's own work never uses the process folder: the runtime is handed the session's folder.
+ * On Windows it is Picky's support folder (`platform/process-folder.ts`).
  */
 export function fallbackProcessCwd(targetDir: string): string {
-  return parse(resolve(targetDir)).root;
+  return neutralProcessFolder(targetDir);
+}
+
+/**
+ * Enters a session's folder. On Windows, which locks the folder a process stands in, the child only presents it: it stands in
+ * `fallbackProcessCwd` and `process.cwd()` answers the session's folder.
+ */
+function enterSessionFolder(targetDir: string): void {
+  if (processFolderIsLocked()) presentProcessFolder(targetDir, fallbackProcessCwd(targetDir));
+  else process.chdir(targetDir);
 }
 
 /**
@@ -60,8 +70,8 @@ export function fallbackProcessCwd(targetDir: string): string {
  * until a recovery moves it.
  */
 export function stabilizeChildProcessCwd(targetDir: string, options: ProcessCwdStabilizerOptions & { resume: boolean }): ProcessCwdStabilizerResult {
-  if (!options.resume) return stabilizeProcessCwd(targetDir, options);
-  const chdir = options.chdir ?? process.chdir;
+  const chdir = options.chdir ?? enterSessionFolder;
+  if (!options.resume) return stabilizeProcessCwd(targetDir, { ...options, chdir });
   const cwd = options.cwd ?? process.cwd;
   try {
     chdir(targetDir);
@@ -90,7 +100,7 @@ function isMissingFolder(error: unknown): boolean {
 /** Moves the process into a folder a recovery made available. A failure is only reported: the session still works from its own folder. */
 export function moveProcessCwd(targetDir: string, options: Pick<ProcessCwdStabilizerOptions, "chdir" | "onError"> = {}): boolean {
   try {
-    (options.chdir ?? process.chdir)(targetDir);
+    (options.chdir ?? enterSessionFolder)(targetDir);
     return true;
   } catch (error) {
     options.onError?.(error);

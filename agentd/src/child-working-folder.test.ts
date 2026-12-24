@@ -8,8 +8,9 @@
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, parse } from "node:path";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { fallbackProcessCwd } from "./process-cwd.js";
 import type { PickyAgentSession } from "./protocol.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
 import type { AgentRuntime, RuntimeCreateOptions, RuntimeSessionHandle } from "./runtime/types.js";
@@ -148,7 +149,7 @@ describe("a child whose Pickle's working folder is gone", () => {
     await expect(f.supervisor.recoverWorkingDirectory(ID, f.other)).rejects.toThrow("Could not continue this Pickle in the chosen folder");
 
     expect(f.session().cwd).toBe(f.gone);
-    expect(f.moves).toEqual([f.other, parse(f.gone).root]);
+    expect(f.moves).toEqual([f.other, fallbackProcessCwd(f.gone)]);
   });
 
   it("recreates the folder empty on the user's request, moves the process into it, and tells the model", async () => {

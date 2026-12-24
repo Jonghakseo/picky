@@ -1,0 +1,31 @@
+html, body, #root { margin: 0; min-height: 100%; }
+body { background: var(--ds-color-background); color: var(--ds-color-text-primary); font: var(--hud-type-body); }
+.scenes { line-height: 1.8; }
+.scenes a { color: var(--ds-color-link); }
+/* The boards of the reference pictures: 20 around, 8 under a caption. */
+.board { display: flex; flex-direction: column; gap: 16px; width: max-content; padding: 20px; }
+.board h2 { margin: 0 0 8px; font: var(--hud-type-status-semibold); color: var(--ds-color-text-secondary); }
+.piece { width: max-content; }
+.piece[data-stage="plain"] > :is(.qi-window, .pill-frame) { background: var(--ds-color-surface3); }
+.piece[data-stage="desk"] { position: relative; background: #dde1e6; }
+[data-theme="dark"] .piece[data-stage="desk"] { background: #0e0f12; }
+.piece[data-stage="desk"]::before { content: ""; position: absolute; inset: 8px; border-radius: 12px; background: #fbfbfa; }
+[data-theme="dark"] .piece[data-stage="desk"]::before { background: #1b1d22; }
+.piece[data-stage="desk"] > * { position: relative; box-sizing: border-box; }
+.pill-frame { width: 360px; height: 60px; }
+.pill-stage { width: 376px; padding: 16px 8px; }
+.pill-stage .pill-frame { height: 58px; }
+.input-stage { width: 380px; padding: 16px 12px 8px; }
+.cursor-stage { display: flex; flex-direction: column; gap: 0.5px; width: 460px; padding: 16px 16px 24px; }
+.cursor-stage > .ov-surface { margin-left: 31.5px; }
+.mascot-frame { position: relative; width: 39px; height: 39px; }
+.mascot-frame > * { position: absolute; left: -44.5px; top: -44.5px; }
+
+.display { position: relative; width: 800px; height: 600px; overflow: hidden; background: linear-gradient(135deg, #f4f6fa, #dfe5ee); }
+[data-theme="dark"] .display { background: linear-gradient(135deg, #20242c, #14161b); }
+.shell-window { position: absolute; }
+.pointer { position: absolute; width: 0; height: 0; border: 6px solid transparent; border-left-color: #111; border-top-color: #111; }
+.pills, .bubbles { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px; background: linear-gradient(135deg, #eef1f6, #c9d2df); }
+.faces { display: flex; }
+.composer-window { display: flex; flex-direction: column; justify-content: flex-end; width: 342px; height: 420px; background: #c9d2df; }
+[data-theme="dark"] :is(.pills, .bubbles, .composer-window) { background: #0e0f12; }

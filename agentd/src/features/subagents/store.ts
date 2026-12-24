@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
+import { renameWithRetry } from "../../platform/atomic-file.js";
 import { DEFAULT_SUBAGENT_ROLES_STATE, type SubagentRolesState } from "../../domain/subagent-roles.js";
 import type { ModelSelection, TaskTier } from "../../domain/task-record.js";
 import { logAgentd } from "../../local-log.js";
@@ -57,6 +58,6 @@ export class SubagentRolesStore {
     await mkdir(dirname(this.file), { recursive: true });
     const temporary = `${this.file}.${process.pid}.tmp`;
     await writeFile(temporary, `${JSON.stringify({ schemaVersion: 1, ...content.state, tierModels: content.tierModels }, null, 2)}\n`, "utf8");
-    await rename(temporary, this.file);
+    await renameWithRetry(temporary, this.file);
   }
 }

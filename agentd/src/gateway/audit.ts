@@ -7,10 +7,13 @@
  * trace of what it ran. That trace is its length plus a masked opening
  * (`shell-audit.ts`), never the full line.
  */
-import { appendFile, rename, stat, unlink } from "node:fs/promises";
+import { appendFile, stat, unlink } from "node:fs/promises";
+import { renameWithRetry } from "../platform/atomic-file.js";
 import { dataPath, ensureDirectory, FILE_MODE } from "./storage.js";
 
 export const AUDIT_ROTATE_BYTES = 5 * 1024 * 1024;
+/** After a rotation that failed (on Windows a viewer can hold the file), the log grows this long before the next try. */
+const AUDIT_ROTATE_RETRY_MS = 60_000;
 
 /**
  * Where a device's request came from: its client address and entrance (`local`, `tailscale`, `cloudflare`). Added to the
@@ -110,6 +113,7 @@ export const AUDIT_ACTIONS_COMPLETE: MissingAuditAction extends never ? true : n
 export class AuditLog implements AuditRecorder {
   private readonly path: string;
   private writing: Promise<void> = Promise.resolve();
+  private rotateAfter = 0;
 
   constructor(private readonly dataDir: string) {
     this.path = dataPath(dataDir, "audit.jsonl");
@@ -144,11 +148,13 @@ export class AuditLog implements AuditRecorder {
 
   private async rotateIfNeeded(): Promise<void> {
     const size = await stat(this.path).then((info) => info.size).catch(() => 0);
-    if (size < AUDIT_ROTATE_BYTES) return;
+    if (size < AUDIT_ROTATE_BYTES || Date.now() < this.rotateAfter) return;
     await unlink(`${this.path}.${AUDIT_KEPT_FILES}`).catch(() => {});
     for (let index = AUDIT_KEPT_FILES - 1; index >= 1; index -= 1) {
-      await rename(`${this.path}.${index}`, `${this.path}.${index + 1}`).catch(() => {});
+      await renameWithRetry(`${this.path}.${index}`, `${this.path}.${index + 1}`).catch(() => {});
     }
-    await rename(this.path, `${this.path}.1`).catch(() => {});
+    await renameWithRetry(this.path, `${this.path}.1`).catch(() => {
+      this.rotateAfter = Date.now() + AUDIT_ROTATE_RETRY_MS;
+    });
   }
 }

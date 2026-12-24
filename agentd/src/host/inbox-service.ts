@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { LogField } from "../local-log.js";
 import {
@@ -12,6 +12,7 @@ import {
   validateInboxBody,
 } from "./inbox-policy.js";
 import type { InboxAttachment, InboxErrorCode, InboxItem, InboxItemState, InboxItemSummary, InboxSource, InboxUsage } from "./inbox-protocol.js";
+import { renameWithRetry } from "../platform/atomic-file.js";
 import { inboxRecordState, toInboxItem, toInboxSummary, type InboxRecord, type InboxStore } from "./inbox-store.js";
 
 export function inboxAttachmentsDir(appSupportDir: string): string {
@@ -141,7 +142,7 @@ export class InboxService {
     this.now = options.now ?? Date.now;
     this.idFactory = options.idFactory ?? (() => `inbox-${randomUUID().slice(0, 12)}`);
     this.checkIntervalMs = options.checkIntervalMs ?? 15_000;
-    this.moveFolder = options.moveFolder ?? rename;
+    this.moveFolder = options.moveFolder ?? ((from, to) => renameWithRetry(from, to));
   }
 
   /** Delivers what came due while the Host was not running, then keeps the clock going. */

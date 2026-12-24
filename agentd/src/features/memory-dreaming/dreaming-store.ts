@@ -1,6 +1,7 @@
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { renameWithRetry } from "../../platform/atomic-file.js";
 import { MemoryEntrySchema } from "../memory/schema.js";
 import { DreamLastRunSchema, DreamProposalSchema, DreamRuleSchema, DreamUndoSchema } from "./schema.js";
 
@@ -83,7 +84,7 @@ export class MemoryDreamingStore {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return structuredClone(EMPTY_DREAMING_STATE);
       // An unreadable state must not keep cleanup from running forever; keep the file for inspection.
-      await rename(this.statePath, `${this.statePath}.unreadable-${Date.now()}`).catch(() => {});
+      await renameWithRetry(this.statePath, `${this.statePath}.unreadable-${Date.now()}`).catch(() => {});
       return structuredClone(EMPTY_DREAMING_STATE);
     }
   }
@@ -118,5 +119,5 @@ async function writeAtomically(target: string, contents: string): Promise<void> 
   await mkdir(path.dirname(target), { recursive: true });
   const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
   await writeFile(temp, contents, "utf8");
-  await rename(temp, target);
+  await renameWithRetry(temp, target);
 }

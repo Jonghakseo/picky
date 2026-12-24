@@ -1,7 +1,8 @@
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { renameWithRetry } from "../platform/atomic-file.js";
 import { logHost } from "./log.js";
 
 /**
@@ -104,7 +105,7 @@ export class HostDocumentStore<T> {
 
   private async setAside(reason: string): Promise<void> {
     const aside = `${this.file}.corrupt-${this.now()}`;
-    const moved = await rename(this.file, aside).then(() => true, () => false);
+    const moved = await renameWithRetry(this.file, aside).then(() => true, () => false);
     logHost(`${this.options.label} file set aside; starting unseeded`, { reason, moved });
   }
 
@@ -115,7 +116,7 @@ export class HostDocumentStore<T> {
     try {
       const body = { version: 1, revision: next.revision, seeded: next.seeded, [this.options.key]: next.value };
       await writeFile(temporary, `${JSON.stringify(body, null, 2)}\n`, { mode: 0o600 });
-      await rename(temporary, this.file);
+      await renameWithRetry(temporary, this.file);
     } catch (error) {
       await rm(temporary, { force: true });
       throw error;

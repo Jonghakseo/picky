@@ -7,8 +7,9 @@
  * that would silently unpair every phone.
  */
 import { randomBytes } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { renameWithRetry } from "../platform/atomic-file.js";
 
 export const DIRECTORY_MODE = 0o700;
 export const FILE_MODE = 0o600;
@@ -36,7 +37,7 @@ export async function writeFileAtomic(path: string, data: string | Uint8Array): 
   const temporaryPath = `${path}.${randomBytes(6).toString("hex")}.tmp`;
   try {
     await writeFile(temporaryPath, data, { mode: FILE_MODE });
-    await rename(temporaryPath, path);
+    await renameWithRetry(temporaryPath, path);
   } catch (error) {
     await unlink(temporaryPath).catch(() => {});
     throw error;

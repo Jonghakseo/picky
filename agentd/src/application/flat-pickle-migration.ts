@@ -1,5 +1,6 @@
-import { mkdir, open, readdir, readFile, rename, rm, unlink } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rm, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { renameWithRetry } from "../platform/atomic-file.js";
 import { hasPickleSessionMarkerLog } from "../domain/pi-session-files.js";
 import { logAgentd } from "../local-log.js";
 import type { SessionSupervisorOptions } from "./session-supervisor-options.js";
@@ -88,7 +89,7 @@ async function migrateOne(sessionsDir: string, stagingRoot: string, name: string
   } finally {
     await file.close();
   }
-  await rename(staged, join(sessionsDir, name));
+  await renameWithRetry(staged, join(sessionsDir, name));
   // The new entry is flushed before the flat file goes: a power loss must leave one of the two copies, never neither.
   await syncFolder(sessionsDir);
   await unlink(flatPath);

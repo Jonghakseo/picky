@@ -1,7 +1,8 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { renameWithRetry } from "../../platform/atomic-file.js";
 import { logAgentd } from "../../local-log.js";
 import { CORE_SETTING_KEYS, CoreSettingsPatchSchema, CoreSettingsValuesSchema, type CoreSettingKey, type CoreSettingsPatch, type CoreSettingsValues } from "./schema.js";
 
@@ -121,7 +122,7 @@ export class CoreSettingsStore {
       parsed = CoreSettingsFileSchema.parse(JSON.parse(raw));
     } catch (error) {
       const aside = `${this.file}.invalid-${this.now()}`;
-      await rename(this.file, aside).catch(() => undefined);
+      await renameWithRetry(this.file, aside).catch(() => undefined);
       logAgentd("core settings file failed validation; set aside", { aside, error: error instanceof Error ? error.message : String(error) });
       return;
     }
@@ -139,7 +140,7 @@ export class CoreSettingsStore {
     await mkdir(dirname(this.file), { recursive: true, mode: 0o700 });
     const temporary = `${this.file}.${process.pid}-${this.now()}.tmp`;
     await writeFile(temporary, `${JSON.stringify({ schemaVersion: 1, revision, settings }, null, 2)}\n`, { mode: 0o600 });
-    await rename(temporary, this.file);
+    await renameWithRetry(temporary, this.file);
     this.revision = revision;
     this.set = settings;
   }

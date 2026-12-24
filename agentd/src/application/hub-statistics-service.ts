@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import type { Dirent } from "node:fs";
-import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { renameWithRetry } from "../platform/atomic-file.js";
 import { PickyMainAgentStateSchema, type PickyAgentSession } from "../protocol.js";
 import { parseStoredSession } from "../session-store.js";
 import {
@@ -387,7 +388,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
     const tempPath = join(directory, `.history.${process.pid}.${randomUUID()}.tmp`);
     try {
       await writeFile(tempPath, serialized, "utf8");
-      await rename(tempPath, this.historyPath);
+      await renameWithRetry(tempPath, this.historyPath);
     } catch (error) {
       await this.fileSystem.unlink(tempPath).catch(() => undefined);
       throw error;
@@ -418,7 +419,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
     await mkdir(directory, { recursive: true });
     const tempPath = join(directory, `.classification-settings.${process.pid}.${randomUUID()}.tmp`);
     await writeFile(tempPath, JSON.stringify(settings, null, 2), "utf8");
-    await rename(tempPath, this.classificationSettingsPath);
+    await renameWithRetry(tempPath, this.classificationSettingsPath);
   }
 
   private async writeClassifications(classifications: PickleClassifications): Promise<void> {
@@ -426,7 +427,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
     await mkdir(directory, { recursive: true });
     const tempPath = join(directory, `.classifications.${process.pid}.${randomUUID()}.tmp`);
     await writeFile(tempPath, JSON.stringify(classifications, null, 2), "utf8");
-    await rename(tempPath, this.classificationsPath);
+    await renameWithRetry(tempPath, this.classificationsPath);
   }
 
   private async enqueueClassificationPersistence(operation: () => Promise<void>): Promise<void> {
@@ -651,7 +652,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
         ...value,
       };
       await writeFile(tempPath, JSON.stringify(record), "utf8");
-      await rename(tempPath, derivedPath);
+      await renameWithRetry(tempPath, derivedPath);
     } catch (error) {
       logAgentd("hub statistics Pi usage derived record write skipped", { path: derivedPath, error: messageOf(error) });
       try {

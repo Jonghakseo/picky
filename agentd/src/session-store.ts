@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { renameWithRetry } from "./platform/atomic-file.js";
 import { prefixedUserInputFromLogLine } from "./domain/log-prefixes.js";
 import { hasQuiescentReleasedAsyncOwner, wasInterruptedMidTurn } from "./domain/session-supervisor-projection-policy.js";
 import { isTerminalStatus } from "./domain/session-status.js";
@@ -468,7 +469,7 @@ export class SessionStore {
     }
     if (scoped === "missing") {
       try {
-        await rename(flatPath, scopedPath);
+        await renameWithRetry(flatPath, scopedPath);
       } catch (error) {
         return { sessionId: name, outcome: "left-in-place", reason: "could not move the flat copy into the scoped folder, it stays where it was", errorCode: errorCodeOf(error) };
       }
@@ -605,7 +606,7 @@ export function pendingFileWrites(): Promise<void>[] {
 async function writeAndRename(tempPath: string, targetPath: string, data: string): Promise<void> {
   try {
     await writeFile(tempPath, data);
-    await rename(tempPath, targetPath);
+    await renameWithRetry(tempPath, targetPath);
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => undefined);
     throw error;
@@ -627,7 +628,7 @@ function corruptCopyTimestamp(name: string): number | undefined {
 async function quarantineCorruptFile(filePath: string): Promise<void> {
   const quarantinePath = `${filePath}.corrupt-${Date.now()}`;
   try {
-    await rename(filePath, quarantinePath);
+    await renameWithRetry(filePath, quarantinePath);
     console.warn(`Preserved unreadable Picky file as ${quarantinePath}`);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
@@ -676,7 +677,7 @@ async function moveAside(path: string, directory: string): Promise<string> {
   await mkdir(directory, { recursive: true });
   let target = join(directory, basename(path));
   if (await stat(target).then(() => true, () => false)) target = `${target}.${Date.now()}-${randomUUID().slice(0, 8)}`;
-  await rename(path, target);
+  await renameWithRetry(path, target);
   return target;
 }
 

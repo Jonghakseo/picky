@@ -1,7 +1,9 @@
-import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { renameWithRetry } from "./platform/atomic-file.js";
+import { keepDirectoryPrivate } from "./platform/private-directory.js";
 import { PROTOCOL_VERSION } from "./protocol-base.js";
 
 const CONNECTION_INFO_FILE_NAME = "agentd-connection.json";
@@ -41,10 +43,14 @@ export async function writeConnectionInfo(appSupportDir: string, info: PickyAgen
   const path = connectionInfoPath(appSupportDir);
   PickyAgentdConnectionInfoSchema.parse(info);
   await mkdir(dirname(path), { recursive: true });
+  // The daemon still has to be reachable when the folder's access list cannot be changed.
+  await keepDirectoryPrivate(dirname(path)).catch((error: unknown) => {
+    console.warn(`Could not make the Picky support folder private: ${error instanceof Error ? error.message : String(error)}`);
+  });
   const tempPath = join(dirname(path), `.${CONNECTION_INFO_FILE_NAME}.${process.pid}.${Date.now()}.${randomUUID()}.tmp`);
   await writeFile(tempPath, `${JSON.stringify(info, null, 2)}\n`, { mode: 0o600 });
   await chmod(tempPath, 0o600);
-  await rename(tempPath, path);
+  await renameWithRetry(tempPath, path);
   await chmod(path, 0o600);
   return path;
 }

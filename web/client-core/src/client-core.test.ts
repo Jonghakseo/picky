@@ -582,12 +582,13 @@ describe("answers that take their time", () => {
     const page = startCore(host, { timing: { ...FAST, commandTimeoutMs: 40, sessionCommandMs: 2_000 } });
     await listed(page);
     host.answer = (command, reply) => {
-      if (command.type !== "steer" && command.type !== "abort") return undefined;
+      if (!["steer", "abort", "createEmptyPickleSession"].includes(command.type)) return undefined;
       setTimeout(() => reply({ type: "ack", commandId: command.id }), 150);
       return "handled";
     };
     expect(await page.client.command("session.send", { sessionId: "a", kind: "steer", text: "wake up" })).toEqual({ ok: true, value: null });
     expect(await page.client.command("session.abort", { sessionId: "a" })).toEqual({ ok: true, value: null });
+    expect(await page.client.command("pickle.create", { cwd: "/work" })).toMatchObject({ ok: true, value: { firstMessage: "none" } });
   });
 
   it("takes silence for a command that answers when it is done as accepted, but not a lost connection", async () => {

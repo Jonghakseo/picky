@@ -23,7 +23,11 @@ export function voiceRows(sendMain: (message: { text: string; replyTo?: CommandA
     },
     "quickInput.submit": {
       args: z.object({ text: z.string().min(1).max(MAX_TEXT_CHARS), sessionId: Id.nullable().optional(), replyTo: PickyReplyReferenceSchema.optional() }),
-      run: (args, context) => submit(args, context, sendMain),
+      run: async (args, context) => {
+        const sent = await submit(args, context, sendMain);
+        context.hubRecords.activity.record("quickInput");
+        return sent;
+      },
     },
     "voice.stopTurn": onRuntime((voice) => voice.stopTurn()),
     "voice.dismissReply": onRuntime((voice) => voice.dismissReply()),

@@ -26,11 +26,13 @@
  */
 import type { PickyClientProfile } from "@src/domain/client-profile";
 import { DOCK_LAYOUT_CAPABILITY } from "@src/host/dock-layout-protocol";
+import { HUB_ACTIVITY_CAPABILITY } from "@src/host/activity-ledger-protocol";
 import { APP_SETTINGS_CAPABILITY } from "@src/host/app-settings-protocol";
 import { GITHUB_CAPABILITY } from "@src/host/github/protocol";
 import { INBOX_CAPABILITY } from "@src/host/inbox-protocol";
 import { PICKLE_FOLDERS_CAPABILITY } from "@src/host/pickle-folders-protocol";
 import { REPOSITORY_CAPABILITY } from "@src/host/repository-protocol";
+import { VAULT_IMPORT_CAPABILITY } from "@src/host/vault-import-protocol";
 import { VAULT_CAPABILITY } from "@src/host/vault-protocol";
 
 export interface Registration {
@@ -40,6 +42,8 @@ export interface Registration {
 
 /** Exactly what client-core serves (P20-202), and none of it is taken from another client. `meetings` joins with its topic. */
 const SERVED_CAPABILITIES: readonly string[] = ["sessionProjectionV2", DOCK_LAYOUT_CAPABILITY, PICKLE_FOLDERS_CAPABILITY, REPOSITORY_CAPABILITY, GITHUB_CAPABILITY, APP_SETTINGS_CAPABILITY];
+/** Only of a desktop client: a file import names a file of this computer, and a ledger beside a Mac app would be a second one. */
+const HUB_CAPABILITIES: readonly string[] = [HUB_ACTIVITY_CAPABILITY, VAULT_IMPORT_CAPABILITY];
 /** `picky open`, `picky stop`, and `picky main-new` go to the app the user sees. */
 const SHELL_CAPABILITIES: readonly string[] = ["appControl"];
 /** The CLI may ask for what the user sees, and press the talk key. */
@@ -57,6 +61,6 @@ export interface Served {
 
 export function registrationFor({ presenter, shell, voice, vault }: Served): Registration {
   return presenter
-    ? { profile: "desktop", capabilities: [...SERVED_CAPABILITIES, INBOX_CAPABILITY, ...(vault ? [VAULT_CAPABILITY] : []), ...(shell ? SHELL_CAPABILITIES : []), ...(voice ? VOICE_CAPABILITIES : [])] }
+    ? { profile: "desktop", capabilities: [...SERVED_CAPABILITIES, INBOX_CAPABILITY, ...(vault ? [VAULT_CAPABILITY] : []), ...(shell ? SHELL_CAPABILITIES : []), ...(voice ? VOICE_CAPABILITIES : []), ...HUB_CAPABILITIES] }
     : { profile: "core", capabilities: SERVED_CAPABILITIES };
 }

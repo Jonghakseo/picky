@@ -1,6 +1,6 @@
 /**
  * A shell on the other end of two pipes: one JSON object per line, in the words of `main.ts`. A call that wants an answer carries an
- * `id`; an answer that never comes is a refusal, except for the folder dialog, which waits for the user.
+ * `id`; an answer that never comes is a refusal, except for a file or folder dialog, which waits for the user.
  */
 import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
@@ -68,6 +68,7 @@ export class StdioShell implements ShellPort {
   writeClipboardText = async (text: string): Promise<void> => { await this.call("writeClipboardText", { text }); };
   readClipboardText = async (): Promise<string> => z.string().parse(await this.call("readClipboardText", {}));
   chooseFolder = async (options: { startIn?: string }): Promise<string | null> => z.string().nullable().parse(await this.call("chooseFolder", options, null) ?? null);
+  chooseFile = async (options: { extensions: string[] }): Promise<string | null> => z.string().nullable().parse(await this.call("chooseFile", options, null) ?? null);
 
   showNotice(notice: ShellNotice): void {
     this.send({ type: "call", method: "showNotice", args: notice });

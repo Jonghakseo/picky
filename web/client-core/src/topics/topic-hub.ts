@@ -24,8 +24,12 @@ export class TopicHub {
   private revision = 0;
   private timer?: NodeJS.Timeout;
 
-  /** `onWatched`: somebody looks at a topic nobody looked at before. */
-  constructor(private readonly read: (topic: Topic) => unknown, private readonly onWatched: (topic: Topic) => void = () => {}) {}
+  /** `onWatched`: somebody looks at a topic nobody looked at before. `onLeft`: the last one stopped looking. */
+  constructor(private readonly read: (topic: Topic) => unknown, private readonly onWatched: (topic: Topic) => void = () => {}, private readonly onLeft: (topic: Topic) => void = () => {}) {}
+
+  isWatched(topic: Topic): boolean {
+    return this.topics.has(topic);
+  }
 
   subscribe(topic: Topic, sink: TopicSink): void {
     let held = this.topics.get(topic);
@@ -49,6 +53,7 @@ export class TopicHub {
     if (!held?.sinks.delete(sink) || held.sinks.size > 0) return;
     this.topics.delete(topic);
     this.dirty.delete(topic);
+    this.onLeft(topic);
   }
 
   touch(topic: Topic): void {

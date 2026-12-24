@@ -18,7 +18,9 @@ import {
   sessionOrRefuse, type CommandContext, type Row, type Rows,
 } from "./commands/context";
 import { repositoryRows } from "./commands/repository";
+import { STATISTICS_ROWS } from "./commands/statistics";
 import { SURROUNDINGS_ROWS } from "./commands/surroundings";
+import { VAULT_ITEMS_ROWS } from "./commands/vault-items";
 import { voiceRows } from "./commands/voice";
 import { workRows } from "./commands/work";
 import { MAIN_DRAFT_ID } from "./drafts";
@@ -98,6 +100,8 @@ const ROWS: Rows<CommandName> = {
   ...repositoryRows(),
   ...SURROUNDINGS_ROWS,
   ...voiceRows(sendMain),
+  ...STATISTICS_ROWS,
+  ...VAULT_ITEMS_ROWS,
   "session.send": {
     args: OnSession.extend({ kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional() }),
     run: async ({ sessionId, kind, replyTo, ...message }, context) => {

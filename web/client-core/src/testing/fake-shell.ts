@@ -28,6 +28,14 @@ export class FakeShell implements ShellPort {
     return "/chosen";
   }
 
+  /** What the user picks; null closes the dialog. */
+  file: string | null = "/chosen/logins.csv";
+
+  async chooseFile(options: { extensions: string[] }): Promise<string | null> {
+    await this.note("chooseFile", options);
+    return this.file;
+  }
+
   readClipboardText(): Promise<string> {
     return Promise.resolve(this.clipboard);
   }

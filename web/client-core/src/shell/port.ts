@@ -36,6 +36,8 @@ export interface ShellPort {
   revealFile(path: string): Promise<void>;
   /** The system's folder dialog. Null when the user closed it. */
   chooseFolder(options: { startIn?: string }): Promise<string | null>;
+  /** The system's dialog for one file, offering files with these extensions. Null when the user closed it. */
+  chooseFile(options: { extensions: string[] }): Promise<string | null>;
   readClipboardText(): Promise<string>;
   writeClipboardText(text: string): Promise<void>;
 }

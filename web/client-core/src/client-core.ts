@@ -12,6 +12,7 @@ import { Desktop } from "./desktop/desktop";
 import { Drafts, MAIN_DRAFT_ID } from "./drafts";
 import { FileAccess, type Conversation } from "./files";
 import { Dock } from "./fold/dock";
+import { HubRecords } from "./fold/hub-records";
 import { MainConversation } from "./fold/main-conversation";
 import { NoticeBoards } from "./fold/notice-boards";
 import { RewindUndo } from "./fold/rewind-undo";
@@ -27,7 +28,7 @@ import { HostControl } from "./host/host-control";
 import { registrationFor } from "./host/registration";
 import { errorMessage, silentLog, type Log } from "./log";
 import { NoticeDesk, type Presenter } from "./notices";
-import type { ConnectionState, HostConnectionStatus, HostServiceState, SessionState, Topic } from "./page/protocol";
+import type { ConnectionState, HostConnectionStatus, HostServiceState, SessionState, Topic, VaultNotice } from "./page/protocol";
 import type { NativeEvents, NativePort } from "./native/port";
 import { Presentation } from "./presentation";
 import { Settings } from "./settings";
@@ -110,6 +111,7 @@ export class ClientCore {
   private readonly notices: NoticeDesk;
   private readonly boards: NoticeBoards;
   private readonly presentation: Presentation;
+  private readonly hubRecords: HubRecords;
   private readonly unread: UnreadMarks;
   private readonly drafts: Drafts;
   private readonly rewindUndo = new RewindUndo();
@@ -144,7 +146,8 @@ export class ClientCore {
     this.stores = options.stores ?? memoryStores();
     this.hostControl = new HostControl(options.supportDir, options.verifyHost);
     this.ui = new UiSelection(this.stores.selection);
-    this.hub = new TopicHub((topic) => this.read(topic), (topic) => { if (topic === "vault") this.vaultShown(true); });
+    this.hub = new TopicHub((topic) => this.read(topic), (topic) => this.watched(topic), (topic) => this.hubRecords.left(topic));
+    this.hubRecords = this.makeHubRecords();
     this.settings = new Settings(options.systemLanguages);
     const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, archiveUndoMs, ...hostTiming } = options.timing ?? {};
     this.presenter = options.presenter;
@@ -168,7 +171,7 @@ export class ClientCore {
       send: (command) => this.sendQuietly(command),
       onChanged: (topic) => this.hub.touch(topic),
       onArrived: (item) => this.desktop?.arrived(item) ?? true,
-      onVaultUnseen: () => this.vaultShown(false),
+      onVaultUnseen: (waiting) => this.vaultUnseen(waiting),
       language: () => this.settings.language,
     }, noticeAcknowledgeMs);
     this.presentation = new Presentation(noticeAcknowledgeMs, () => this.hub.touch("presentation"), this.log);
@@ -228,6 +231,7 @@ export class ClientCore {
       rewindUndo: this.rewindUndo,
       generations: new Map(),
       files: this.files,
+      hubRecords: this.hubRecords,
       ...(options.shell ? { shell: options.shell } : {}),
       ...(this.desktop ? { desktop: this.desktop } : {}),
       ...(options.hostService ? { hostService: options.hostService } : {}),
@@ -257,6 +261,7 @@ export class ClientCore {
     this.host.stop();
     this.notices.stop();
     this.boards.stop();
+    this.hubRecords.stop();
     this.presentation.stop();
     this.voice.stop();
     this.desktop?.stop();
@@ -313,6 +318,25 @@ export class ClientCore {
     if (this.showsVault === isShown) return;
     this.showsVault = isShown;
     if (this.presenter) this.host.reconnect("vault notices changed");
+  }
+
+  private watched(topic: Topic): void {
+    if (topic === "vault") this.vaultShown(true);
+    this.hubRecords.watched(topic);
+  }
+
+  private vaultUnseen(waiting: readonly VaultNotice[]): void {
+    this.hubRecords.vaultUnseen(waiting);
+    this.vaultShown(false);
+  }
+
+  private makeHubRecords(): HubRecords {
+    return new HubRecords({
+      send: (command) => this.sendQuietly(command),
+      onChanged: (topic) => this.hub.touch(topic),
+      isWatched: (topic) => this.hub.isWatched(topic),
+      claimVault: () => this.vaultShown(true),
+    });
   }
 
   private makeVoice(): VoiceSide {
@@ -417,6 +441,7 @@ export class ClientCore {
       case "settings": return this.settings.state();
       case "voice": return this.voice.state();
       case "presentation": return this.presentation.state();
+      case "hubActivity": case "vaultItems": case "vaultImport": return this.hubRecords.state(topic);
       case "alarms": case "github": case "inbox": case "vault": return this.boards.state(topic);
     }
     const id = topic.slice(topic.indexOf("/") + 1);
@@ -488,6 +513,7 @@ export class ClientCore {
       return;
     }
     this.boards.disconnected();
+    this.hubRecords.disconnected();
     this.sessions.disconnected();
     this.main.disconnected();
     this.dock.setLive(false);
@@ -509,7 +535,7 @@ export class ClientCore {
     if (this.desktop?.receive(frame)) return;
     this.voice.receive(frame);
     if (this.settings.receive(frame)) return this.settingsChanged();
-    if (this.sessions.receive(frame) || this.boards.receive(frame)) return;
+    if (this.sessions.receive(frame) || this.receiveBoards(frame)) return;
     if (this.main.receive(frame)) return this.hub.touch("main");
     if (this.dock.receive(frame)) {
       this.seedHost();
@@ -531,6 +557,11 @@ export class ClientCore {
         if (method === "set_editor_text" && this.sessions.get(sessionId)) this.drafts.replaceText(sessionId, (text ?? "").trim());
       }
     }
+  }
+
+  /** The Vault's list and its waiting uses come in one frame, so the records read first and leave it to the boards. */
+  private receiveBoards(frame: HostFrame): boolean {
+    return this.hubRecords.receive(frame) || this.boards.receive(frame);
   }
 
   private settingsChanged(): void {

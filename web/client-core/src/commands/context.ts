@@ -7,6 +7,7 @@ import { commandClass } from "@src/host/command-classes";
 import type { Drafts } from "../drafts";
 import type { FileAccess } from "../files";
 import type { Dock } from "../fold/dock";
+import type { HubRecords } from "../fold/hub-records";
 import type { MainConversation } from "../fold/main-conversation";
 import type { RewindUndo } from "../fold/rewind-undo";
 import { metaOf, type HeldSession, type Sessions } from "../fold/sessions";
@@ -49,6 +50,7 @@ export interface CommandContext {
   /** The version of each Pickle's Pi session that its autocomplete answers for. An old one is refused and asked for again. */
   generations: Map<string, number>;
   files: FileAccess;
+  hubRecords: HubRecords;
   /** Both absent without a desktop shell. */
   shell?: ShellPort;
   desktop?: { openLink(url: string): Promise<void> };

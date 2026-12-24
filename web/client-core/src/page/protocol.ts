@@ -40,12 +40,16 @@ import type { AppSettingsSnapshotEvent } from "@src/host/app-settings-protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type { RemoteFileKind } from "@src/remote/protocol";
 import type { OverlayState } from "../voice/overlay-state";
+import type { StatisticsPageCommands, StatisticsTopicStates } from "./protocol-statistics";
+import type { VaultPageCommands, VaultPageTopicStates } from "./protocol-vault-items";
 
 export type { InboxItemSummary, OverlayState, PickyAutocompleteItem, PickyRewindTarget, VaultNotice };
+export type * from "./protocol-statistics";
+export type * from "./protocol-vault-items";
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
-export interface FixedTopicStates {
+export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates {
   connection: ConnectionState;
   dock: DockState;
   main: MainState;
@@ -492,7 +496,7 @@ export type SettingChange = { path: string[]; value: unknown } | { path: string[
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted.

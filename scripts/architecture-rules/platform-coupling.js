@@ -66,6 +66,55 @@ function checkAgentdMacAssumptions(ctx) {
   }
 }
 
+// Windows support is decided in the same place (docs/multi-platform-plan.md section 4.1): a win32 branch belongs in agentd/src/platform/,
+// and its callers ask a helper there. These files had one before that rule. The list may shrink, not grow.
+const AGENTD_WIN32_BRANCH_FOLDER = "agentd/src/platform/";
+const AGENTD_WIN32_BRANCH_PATTERN = /\bprocess\.platform\s*[!=]==?\s*["'`]win32["'`]|["'`]win32["'`]\s*[!=]==?\s*process\.platform\b/g;
+const AGENTD_WIN32_BRANCH_EXCEPTIONS = new Map([
+  ["agentd/src/host/repository/process-runner.ts", { branches: 1, reason: "starts git and gh in a process group, which Windows does not have; goes when it uses platform/process-tree.ts" }],
+  ["agentd/src/host/github/gh-process.ts", { branches: 1, reason: "the same for `gh auth login`; goes when it uses platform/process-tree.ts" }],
+  ["agentd/src/application/package-process-controller.ts", { branches: 1, reason: "the same for package commands; goes when it uses platform/process-tree.ts" }],
+  ["agentd/src/application/npm-command-runner.ts", { branches: 1, reason: "the same for the npm runner's child; goes when it uses platform/process-tree.ts" }],
+]);
+// Lower-only: lower it when an entry above goes.
+const AGENTD_WIN32_BRANCH_EXCEPTIONS_SIZE = 4;
+
+function win32BranchCount(text) {
+  return [...text.matchAll(AGENTD_WIN32_BRANCH_PATTERN)].length;
+}
+
+// The error for a file with `count` win32 branches, or undefined when that is what the list allows.
+function win32BranchProblem(relative, count, exceptions) {
+  if (relative.startsWith(AGENTD_WIN32_BRANCH_FOLDER)) return undefined;
+  const allowed = exceptions.get(relative)?.branches ?? 0;
+  if (count > allowed) {
+    return `${relative} has ${count} process.platform win32 branch(es), ${allowed} allowed. Put the per-OS decision in ${AGENTD_WIN32_BRANCH_FOLDER} ` +
+      `and call that helper (${PLAN} section 4.1).`;
+  }
+  if (count < allowed) {
+    return `${relative} has ${count} win32 branch(es) but AGENTD_WIN32_BRANCH_EXCEPTIONS in ${GUARD_FILE} allows ${allowed}; lower or remove the entry so the ratchet keeps the gain.`;
+  }
+  return undefined;
+}
+
+function checkAgentdWin32Branches(ctx) {
+  const files = ctx.walk("agentd/src", (file) => file.endsWith(".ts") && !file.endsWith(".test.ts") && !ctx.rel(file).includes("/__tests__/"));
+  for (const file of files) {
+    const problem = win32BranchProblem(ctx.rel(file), win32BranchCount(ctx.fs.readFileSync(file, "utf8")), AGENTD_WIN32_BRANCH_EXCEPTIONS);
+    if (problem) ctx.addError(problem);
+  }
+  for (const [relative, entry] of AGENTD_WIN32_BRANCH_EXCEPTIONS) {
+    if (!ctx.exists(relative)) ctx.addError(`${GUARD_FILE} allows a win32 branch in ${relative}, which no longer exists; remove the entry.`);
+    if (!entry.reason) ctx.addError(`AGENTD_WIN32_BRANCH_EXCEPTIONS "${relative}" needs a reason.`);
+  }
+  if (AGENTD_WIN32_BRANCH_EXCEPTIONS.size !== AGENTD_WIN32_BRANCH_EXCEPTIONS_SIZE) {
+    ctx.addError(
+      `AGENTD_WIN32_BRANCH_EXCEPTIONS has ${AGENTD_WIN32_BRANCH_EXCEPTIONS.size} files, AGENTD_WIN32_BRANCH_EXCEPTIONS_SIZE is ${AGENTD_WIN32_BRANCH_EXCEPTIONS_SIZE}. ` +
+        `Lower the size when an entry goes; do not add entries, put the branch in ${AGENTD_WIN32_BRANCH_FOLDER}.`,
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 2. The daemon must not gain new ways to ask Picky.app for state or work.
 //    Every such ask-back is something a Windows/Linux client, the phone, and
@@ -572,6 +621,16 @@ function checkPlatformCouplingFixtures(ctx) {
     fail("adapter allowlist matching drifted.");
   }
 
+  const win32Branches = ['if (process.platform === "win32") {', "const grouped = process.platform !== 'win32';", 'if ("win32" === process.platform) return;'];
+  const notWin32Branches = ['if (platform === "win32") return [];', 'if (process.platform === "linux") {', 'killProcessTree(pid, { platform: "win32" });'];
+  for (const sample of win32Branches) if (win32BranchCount(sample) !== 1) fail(`failed to detect a win32 branch in: ${sample}`);
+  for (const sample of notWin32Branches) if (win32BranchCount(sample) !== 0) fail(`incorrectly detected a win32 branch in: ${sample}`);
+  const pinned = new Map([["agentd/src/old.ts", { branches: 1, reason: "x" }]]);
+  if (!win32BranchProblem("agentd/src/new.ts", 1, pinned) || !win32BranchProblem("agentd/src/old.ts", 2, pinned) || !win32BranchProblem("agentd/src/old.ts", 0, pinned)) {
+    fail("a new, an extra, or a stale win32 branch passed.");
+  }
+  if (win32BranchProblem("agentd/src/old.ts", 1, pinned) || win32BranchProblem("agentd/src/platform/spawn.ts", 3, pinned)) fail("an allowed win32 branch was blocked.");
+
   const protocolSample = [
     "export const PickyAppCapabilitySchema = z.enum([",
     '  "alpha",',
@@ -629,6 +688,7 @@ function checkPlatformCouplingFixtures(ctx) {
 
 function checkPlatformCoupling(ctx) {
   checkAgentdMacAssumptions(ctx);
+  checkAgentdWin32Branches(ctx);
   checkAppAskBacks(ctx);
   checkSwiftPersistedState(ctx);
 }

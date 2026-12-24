@@ -20,6 +20,7 @@ import { HUD, hudTokens, type DockSide } from "../tokens";
 import { cardActions, type CardHost } from "./actions";
 import { CompactingOverlay } from "./CompactingOverlay";
 import { StatusBadge } from "./StatusBadge";
+import type { ToolList } from "./queries";
 import { questionKey } from "./question-keys";
 import { TitleEditor, type TitleEditorProps } from "./TitleEditor";
 import { roomViewModel } from "./view-model";
@@ -34,7 +35,7 @@ export interface CardControls {
 }
 
 export interface CardProps {
-  host: Omit<CardHost, "sessionId" | "cwd" | "draft" | "editToken">;
+  host: Omit<CardHost, "sessionId" | "cwd" | "draft" | "editToken" | "tools">;
   sessionId: string;
   frame: Rect;
   side: DockSide;
@@ -64,7 +65,11 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
   );
   const cwd = useRef<string | undefined>(undefined);
   cwd.current = vm.session?.cwd ?? row?.cwd;
-  const actions = useMemo(() => cardActions({ ...host, sessionId, cwd: () => cwd.current, draft: () => draft.value.peek(), editToken: feed.editToken }), []);
+  const tools = (): ToolList => {
+    const now = feed.state.peek();
+    return (now?.availability === "ready" ? now.session.tools : null) ?? { items: [], older: 0 };
+  };
+  const actions = useMemo(() => cardActions({ ...host, sessionId, tools, cwd: () => cwd.current, draft: () => draft.value.peek(), editToken: feed.editToken }), []);
   useEffect(() => () => actions.flushDraft(), []);
 
   // The room reads the draft once, when it mounts.

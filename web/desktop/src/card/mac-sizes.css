@@ -199,3 +199,11 @@
 }
 
 @media (prefers-reduced-transparency: reduce) { .hud-card-compacting { background: var(--ds-color-surface1); backdrop-filter: none; } }
+
+/* PickyToolHistoryEntryView, and the rows of the changes beside it. The time a run has taken shows under the pointer. */
+.hud-card .tool-row { min-height: 30px; }
+.hud-card :is(.tool-file, .tool-retry) { min-height: 24px; }
+.hud-card :is(.panel-row, .commit-row, .diff-file-toggle, .artifact-open) { min-height: 32px; padding-block: 4px; }
+.hud-card .artifact-copy { width: 32px; height: 32px; }
+.hud-card .presence--opens .presence-elapsed { opacity: 0; }
+.hud-card .presence--opens:is([data-hover], :focus-visible) .presence-elapsed { opacity: 1; }

@@ -6,6 +6,7 @@ import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from "@
 import type { RoomActions, RoomCommandResult } from "@ui/room/contract";
 import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, DraftState } from "../../../client-core/src/page/protocol";
 import type { PageSource } from "../page/source";
+import { roomQuery, type ToolList } from "./queries";
 
 const UNSUPPORTED: { ok: false; error: RemoteError } = { ok: false, error: { code: "unsupported", message: "This page cannot do that yet." } };
 
@@ -80,6 +81,8 @@ export interface CardHost {
   close(): void;
   open(sessionId: string): void;
   openExternal(url: string): void;
+  /** The Pickle's tool calls as the topic has them now. */
+  tools(): ToolList;
   positions: { get(sessionId: string): string | undefined; set(sessionId: string, messageId: string): void };
 }
 
@@ -120,10 +123,8 @@ export function cardActions(host: CardHost): CardActions {
     saving = saving.then(() => save(text));
   };
   const query = async (request: RemoteQuery): ReturnType<RoomActions["query"]> => {
-    const cwd = host.cwd();
-    if (request.type !== "session.gitSummary" || !cwd) return UNSUPPORTED;
-    const outcome = await source.command("repository.query", { cwd, query: { kind: "summary" } });
-    return outcome.ok ? { ok: true, data: outcome.value.document } : { ok: false, error: roomError(outcome.error) };
+    const asked = roomQuery(source, request, { cwd: host.cwd(), tools: host.tools() }, ({ error }) => roomError(error));
+    return asked ?? UNSUPPORTED;
   };
   return {
     command: async (command) => {

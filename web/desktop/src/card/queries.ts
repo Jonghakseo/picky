@@ -1,0 +1,80 @@
+/**
+ * What the room asks about a Pickle (`RoomActions.query`), answered from client-core: Git from the Host's repository documents, and
+ * the tool calls from the topic itself. The phone's gateway (agentd/src/gateway/command-executor.ts) answers the same questions.
+ */
+import type { PickyToolActivity } from "@src/protocol";
+import type { RemoteError, RemoteQuery, RemoteToolHistory, RemoteToolHistoryEntry } from "@src/remote/protocol";
+import type { CommandOutcome } from "../../../client-core/src/page/protocol";
+import type { PageSource } from "../page/source";
+
+export type QueryResult = { ok: true; data: unknown } | { ok: false; error: RemoteError };
+
+/** A diff the page draws at once; the Host cuts the rest off (`limits` of its `diff` question). */
+const DIFF_LIMITS = { maxFileBytes: 200 * 1024, maxTotalBytes: 2 * 1024 * 1024, maxFiles: 200 };
+
+type Scope = { kind: "uncommitted" | "branch" } | { kind: "commit"; hash: string };
+
+/** Undefined for a question client-core cannot answer. */
+export function roomQuery(source: PageSource, request: RemoteQuery, pickle: { cwd: string | undefined; tools: ToolList }, failed: (outcome: CommandOutcome & { ok: false }) => RemoteError): Promise<QueryResult> | undefined {
+  if (request.type === "session.toolHistory") return Promise.resolve({ ok: true, data: toolHistory(pickle.tools, request, pickle.cwd) });
+  const { cwd } = pickle;
+  if (!cwd) return undefined;
+  const document = async (folder: string, query: { kind: string; [key: string]: unknown }): Promise<QueryResult> => {
+    const outcome = await source.command("repository.query", { cwd: folder, query });
+    return outcome.ok ? { ok: true, data: outcome.value.document } : { ok: false, error: failed(outcome) };
+  };
+  /** The Host wants the facts of a probe with every question but `summary`, and the folder that probe found. */
+  const inRepository = async (kind: "diff" | "commits", query: object): Promise<QueryResult> => {
+    const probe = await document(cwd, { kind: "probe" });
+    if (!probe.ok) return probe;
+    const facts = (probe.data ?? {}) as { error?: unknown; isGitRepository?: boolean; root?: string; baseRef?: string; baseCommit?: string };
+    if (facts.error) return { ok: true, data: { kind, error: facts.error } };
+    if (!facts.isGitRepository || !facts.root) return { ok: true, data: { kind, error: { code: "notGitRepository" } } };
+    const { baseRef, baseCommit } = facts;
+    return document(facts.root, { kind, ...query, repository: { isGitRepository: true, ...(baseRef ? { baseRef } : {}), ...(baseCommit ? { baseCommit } : {}) } });
+  };
+  const diff = (scope: Scope): Promise<QueryResult> => inRepository("diff", { scope, limits: DIFF_LIMITS });
+  switch (request.type) {
+    case "session.gitSummary": return document(cwd, { kind: "summary" });
+    case "session.diff": return diff({ kind: request.scope });
+    case "session.commitDiff": return diff({ kind: "commit", hash: request.hash });
+    case "session.commits": return inRepository("commits", {});
+    default: return undefined;
+  }
+}
+
+/** The topic's tool calls; `older` counts those it left out. */
+export interface ToolList {
+  items: readonly PickyToolActivity[];
+  older: number;
+}
+
+/** The calls that started in `[start, end)`. One without a start time belongs to no turn, so only the open range lists it. */
+export function toolHistory({ items, older }: ToolList, range: { start?: string | undefined; end?: string | undefined }, cwd: string | undefined): RemoteToolHistory {
+  const [start, end] = [time(range.start), time(range.end)];
+  const entries = items.filter((tool) => {
+    const started = time(tool.startedAt);
+    if (started === undefined) return start === undefined && end === undefined;
+    return (start === undefined || started >= start) && (end === undefined || started < end);
+  });
+  return { entries: entries.map(entry), ...(cwd ? { cwd } : {}), ...(older > 0 ? { toolsIncomplete: true as const } : {}) };
+}
+
+function time(value: string | undefined): number | undefined {
+  const at = value ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(at) ? undefined : at;
+}
+
+function entry(tool: PickyToolActivity): RemoteToolHistoryEntry {
+  const { toolCallId, name, status, argsPreview, startedAt, endedAt, durationMs, subagentSummary } = tool;
+  // A finished call without a result shows its activity, as the Mac's list does.
+  const resultPreview = tool.resultPreview ?? (status === "running" ? undefined : tool.preview);
+  return {
+    toolCallId, name, status,
+    ...(argsPreview !== undefined ? { argsPreview } : {}),
+    ...(resultPreview !== undefined ? { resultPreview } : {}),
+    ...(tool.resultPreviewTruncated ? { previewTruncated: true as const } : {}),
+    ...(subagentSummary ? { subagentAction: subagentSummary.action, subagentAgents: subagentSummary.agents } : {}),
+    ...(startedAt ? { startedAt } : {}), ...(endedAt ? { endedAt } : {}), ...(typeof durationMs === "number" ? { durationMs } : {}),
+  };
+}

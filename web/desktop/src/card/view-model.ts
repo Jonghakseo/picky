@@ -33,6 +33,7 @@ export function roomViewModel(input: CardInput): RoomViewModel {
     dictation: { available: false, reason: "macUnavailable" },
     locale: input.locale,
     layout: "wide",
+    toolHistory: true,
   };
 }
 

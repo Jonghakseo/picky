@@ -130,8 +130,6 @@ try {
       const days = await text(page, ".date-divider");
       ok(days.length === 3 && new Set(days).size === 3, `the dividers: ${days.join(", ")}`);
       same((await text(page, ".activity-title")).length, 1);
-      await page.evaluate("document.querySelector('.activity-head').click()");
-      await page.until("the counts show", "document.querySelector('.activity-grid')");
     }],
     ["the newest five turns open first, and earlier ones come above without moving the rest", async (page) => {
       // parity: P03-069, P03-070, P03-071, P03-072
@@ -408,6 +406,55 @@ try {
       await page.key("Escape", { keyCode: 27 });
       await change(page, { backgroundTasks: { older: 0, items: [] }, meta: { asyncWorkSummary: summary(0) } });
       await page.until("it goes with the work", "document.querySelector('.bg-work-bar') === null");
+    }],
+    ["a turn's work opens as the list of its calls, and a running one keeps its own", async (page) => {
+      // parity: P01-125, P01-126, P01-131, P03-085, P03-094
+      await open(page, "working");
+      const call = (toolCallId: string, name: string, startedAt: string, more: object): object => ({ toolCallId, name, status: "succeeded", startedAt, ...more });
+      const [asked, again] = ["2026-12-20T01:00:00Z", "2026-12-20T02:00:00Z"];
+      await change(page, {
+        messages: { older: 0, items: [{ id: "u1", kind: "user_text", text: "하나", createdAt: asked, originatedBy: "user" }, { id: "w", kind: "agent_activity", createdAt: "2026-12-20T01:10:00Z", activitySnapshot: { read: 1, bash: 1, edit: 0, write: 0, thinking: 0, other: 0 } }, { id: "a1", kind: "agent_text", text: "끝", createdAt: "2026-12-20T01:10:01Z" }, { id: "u2", kind: "user_text", text: "둘", createdAt: again, originatedBy: "user" }] },
+        tools: { older: 0, items: [call("t1", "read", "2026-12-20T01:01:00Z", { argsPreview: '{"path":"/Users/me/shop/cart.ts"}', durationMs: 20 }), call("t2", "bash", "2026-12-20T01:02:00Z", { argsPreview: '{"command":"pnpm test","title":"Run the tests"}', status: "failed", durationMs: 4200 }), call("t3", "bash", "2026-12-20T02:01:00Z", { argsPreview: '{"command":"ls","title":"Look around"}', status: "running" })] },
+      });
+      await page.until("the turn's line", "document.querySelector('.activity-title')");
+      same(await text(page, ".activity-title"), ["Completed in 10m"]);
+      await page.click(".activity-head");
+      await page.until("its two calls", "document.querySelectorAll('.tool-row').length === 2");
+      ok((await text(page, ".tool-row"))[1]!.includes("Run the tests"), "by their titles");
+      same(await page.evaluate("document.querySelectorAll('.tool-row')[1].querySelector('.tool-status').classList.contains('is-failed')"), true);
+      near((await page.box(".tool-row"))!.height, 30, 1, "a row");
+      await page.key("Escape", { keyCode: 27 });
+      await page.until("Esc closes the list, not the card or the run", "document.querySelector('.tool-row') === null && document.querySelector('[data-card]')");
+      same(await sent(page, "session.abort"), []);
+      const elapsed = "getComputedStyle(document.querySelector('.presence-elapsed')).opacity";
+      await page.move({ x: 5, y: 5 });
+      await page.until("no time at rest", `${elapsed} === '0'`);
+      const line = (await page.box(".presence"))!;
+      await page.move({ x: line.x + 20, y: line.y + 10 });
+      await page.until("the time under the pointer", `${elapsed} === '1'`);
+      await page.click(".presence");
+      await page.until("only the running call", "document.querySelectorAll('.tool-row').length === 1 && document.querySelector('.tool-row').innerText.includes('Look around')");
+    }],
+    ["the line under the header names the repository and what is not committed, and opens the changes", async (page) => {
+      // parity: P03-001, P03-002, P03-007, P03-010
+      await page.size(1280, 800);
+      await page.open(`${site.origin}/?lang=en&theme=light&recording=working`);
+      await page.evaluate(`(() => {
+        const summary = { kind: "summary", repositoryName: "shop", branchName: "feat/totals", hasUncommittedChanges: true, insertions: 12, deletions: 3, branchDiff: { insertions: 40, deletions: 8 }, aheadCount: 2, behindCount: 1 };
+        const answers = { summary, probe: { kind: "probe", isGitRepository: true, root: "/Users/me/shop" }, commits: { kind: "commits", commits: [] }, diff: { kind: "diff", files: [], filesTruncated: false } };
+        __picky.source.answer = (name, args) => (name === "repository.query" ? { ok: true, value: { document: answers[args.query.kind], fingerprint: "f" } } : { ok: true, value: null });
+      })()`);
+      await page.click('[data-row="one"]');
+      await page.until("the line", "document.querySelector('.context-line')");
+      await page.until("the branch", "document.querySelector('.context-line').innerText.includes('feat/totals')");
+      ok((await text(page, ".context-line"))[0]!.startsWith("shop - feat/totals"), "repository and branch");
+      ok((await text(page, ".context-line"))[0]!.includes("\u21912"), "what is ahead");
+      await page.click(".context-chip");
+      await page.until("the panel", "document.querySelector('.panel-tab')");
+      const asked = (await sent(page, "repository.query")) as Array<{ query: { kind: string } }>;
+      ok(asked.some(({ query }) => query.kind === "summary"), "the Host was asked");
+      await page.evaluate("[...document.querySelectorAll('.panel-tab')].find((node) => node.innerText.startsWith('Changes'))?.click()");
+      await page.until("it asks for the diff", "__picky.source.sent.some(({ name, args }) => name === 'repository.query' && args.query.kind === 'diff' && args.cwd === '/Users/me/shop')");
     }],
     ["the menu duplicates, switches notices and stops", async (page) => {
       // parity: P03-061, P03-064, P03-065, P03-067

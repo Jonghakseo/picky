@@ -9,6 +9,9 @@ import type { HiddenText } from "./vault-import-hidden.js";
 import { settleVaultImport, sortVaultImport, type VaultImportPlan } from "./vault-import-plan.js";
 import { VAULT_IMPORT_REVIEW_NAMES, type VaultImportCommand, type VaultImportErrorCode, type VaultImportState } from "./vault-import-protocol.js";
 
+/** Whether the file went to the trash. The platform helper throws with the reason; the dialog only says that it stayed. */
+const intoTrash = (file: string): Promise<boolean> => moveToTrash(file).then(() => true, () => false);
+
 /** The Vault as an import uses it (`VaultService`): the same store and policy as every other way to add an item. */
 export interface VaultImportTarget {
   items(): readonly VaultItem[];
@@ -231,7 +234,7 @@ export class VaultImport {
     log?.("vault import finished", { ...outcome, stopped: this.generation === current ? 0 : 1 });
     // The dialog closed meanwhile: what was made stays, and nobody is there to be told.
     if (this.generation !== current) return;
-    const isFileTrashed = trashed !== undefined && outcome.failed === 0 ? await (this.options.trash ?? moveToTrash)(trashed).catch(() => false) : undefined;
+    const isFileTrashed = trashed !== undefined && outcome.failed === 0 ? await (this.options.trash ?? intoTrash)(trashed).catch(() => false) : undefined;
     if (this.generation !== current) return;
     this.file = undefined;
     this.show({ kind: "done", outcome, source: { kind: "file" }, ...(isFileTrashed !== undefined ? { isFileTrashed } : {}) });

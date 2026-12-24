@@ -1,0 +1,8 @@
+{
+  "id": "plugins-cmd-10",
+  "protocolVersion": "2026-08-25",
+  "type": "seedKeptPluginRecommendations",
+  "recommendationIds": [
+    "bash-async-to-enhanced-bash-v1"
+  ]
+}

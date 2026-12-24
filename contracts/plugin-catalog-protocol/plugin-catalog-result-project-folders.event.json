@@ -1,0 +1,13 @@
+{
+  "id": "plugins-event-9",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-25T00:00:00.000Z",
+  "type": "pluginCatalogResult",
+  "commandId": "plugins-cmd-1",
+  "result": {
+    "kind": "projectFolders",
+    "folders": [
+      "/Users/example/work"
+    ]
+  }
+}

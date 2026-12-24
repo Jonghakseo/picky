@@ -6,6 +6,7 @@ import { REPOSITORY_COMMAND_TYPES } from "./repository-protocol.js";
 import { HUB_ACTIVITY_COMMAND_TYPES } from "./activity-ledger-protocol.js";
 import { VAULT_IMPORT_COMMAND_TYPES } from "./vault-import-protocol.js";
 import { REMOTE_ACCESS_COMMAND_TYPES } from "./remote-access-protocol.js";
+import { PLUGIN_CATALOG_COMMAND_TYPES } from "./plugin-catalog-protocol.js";
 import { SESSION_COMMAND_ROUTES, type SessionCommandType } from "./command-routing.js";
 
 /**
@@ -125,8 +126,8 @@ export const HOST_ONLY_COMMAND_TYPES: ReadonlySet<string> = new Set([
   "listOwnedSessions",
 ]);
 
-/** The commands the Host answers itself: the dock layout, Pickle folder, settings, and repository query protocols (`dock-layout-protocol.ts`, `pickle-folders-protocol.ts`, `app-settings-protocol.ts`, `repository-protocol.ts`). */
-export const HOST_HANDLED_COMMAND_TYPES: ReadonlySet<string> = new Set([...DOCK_LAYOUT_COMMAND_TYPES, ...PICKLE_FOLDERS_COMMAND_TYPES, ...APP_SETTINGS_COMMAND_TYPES, ...REPOSITORY_COMMAND_TYPES, ...HUB_ACTIVITY_COMMAND_TYPES, ...VAULT_IMPORT_COMMAND_TYPES, ...REMOTE_ACCESS_COMMAND_TYPES]);
+/** The commands the Host answers itself: the dock layout, Pickle folder, settings, repository query, activity ledger, Vault import, remote access, and plugin catalog protocols (each list is in its `*-protocol.ts`). */
+export const HOST_HANDLED_COMMAND_TYPES: ReadonlySet<string> = new Set([...DOCK_LAYOUT_COMMAND_TYPES, ...PICKLE_FOLDERS_COMMAND_TYPES, ...APP_SETTINGS_COMMAND_TYPES, ...REPOSITORY_COMMAND_TYPES, ...HUB_ACTIVITY_COMMAND_TYPES, ...VAULT_IMPORT_COMMAND_TYPES, ...REMOTE_ACCESS_COMMAND_TYPES, ...PLUGIN_CATALOG_COMMAND_TYPES]);
 
 /**
  * The class of one command. `setSessionArchived` with `archived: false` is a restore and needs a runtime;

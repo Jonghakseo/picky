@@ -1,0 +1,24 @@
+{
+  "id": "plugins-event-2",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-25T00:00:00.000Z",
+  "type": "pluginCatalogSnapshot",
+  "commandId": "plugins-cmd-1",
+  "revision": 3,
+  "seeded": true,
+  "keptRecommendations": [
+    "auto-name-builtin-v1"
+  ],
+  "connectors": [
+    {
+      "id": "notion",
+      "state": "connected",
+      "toolCount": 12
+    },
+    {
+      "id": "gmail",
+      "state": "disconnected",
+      "clientConfigured": false
+    }
+  ]
+}

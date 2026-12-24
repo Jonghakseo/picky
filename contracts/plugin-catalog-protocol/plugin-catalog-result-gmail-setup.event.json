@@ -1,0 +1,19 @@
+{
+  "id": "plugins-event-10",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-25T00:00:00.000Z",
+  "type": "pluginCatalogResult",
+  "commandId": "plugins-cmd-1",
+  "result": {
+    "kind": "gmailSetup",
+    "setup": {
+      "pages": [
+        {
+          "step": "createProject",
+          "url": "https://console.cloud.google.com/projectcreate"
+        }
+      ],
+      "instruction": "Set up Gmail for Picky on this Mac, then connect it."
+    }
+  }
+}

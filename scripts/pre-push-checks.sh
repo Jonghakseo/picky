@@ -376,6 +376,7 @@ run_step "Markdown fixture matches the Swift Markdown code" scripts/markdown-fix
 run_step "Host rules match the Swift code" scripts/host-rules-fixture/run.sh --check
 # The Host's port of remote access for clients without the Mac app is compared with these answers. About ten seconds.
 run_step "remote access answers match the Swift code" scripts/remote-access-fixture/run.sh --check
+run_step "plugin catalog answers match the Swift plugin rules" scripts/plugin-catalog-fixture/run.sh --check
 run_step "agentd: typecheck" pnpm --dir agentd run typecheck
 run_step "agentd: typecheck (phone web app, client-core, desktop pages)" pnpm --dir agentd run typecheck:web
 run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint

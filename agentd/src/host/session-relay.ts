@@ -9,6 +9,8 @@ import type { DockLayoutCommand } from "./dock-layout-protocol.js";
 import { DOCK_LAYOUT_CAPABILITY, DOCK_LAYOUT_COMMAND_TYPES, DockLayoutCommandSchema } from "./dock-layout-protocol.js";
 import type { PickleFoldersService } from "./pickle-folders-service.js";
 import { pickleFoldersProtocol } from "./session-relay-pickle-folders.js";
+import type { PluginCatalogService } from "./plugin-catalog-service.js";
+import { pluginCatalogProtocol } from "./session-relay-plugin-catalog.js";
 import type { AppSettingsService } from "../features/app-settings/app-settings-service.js";
 import { RelayAppSettings } from "./session-relay-app-settings.js";
 import { RelayRemoteAccess, type HostRemoteAccessService } from "./session-relay-remote-access.js";
@@ -128,6 +130,8 @@ export interface SessionRelayOptions {
   activityLedger?: ActivityLedgerService;
   /** Remote access, when this Host drives it itself (`session-relay-remote-access.ts`). Without it `picky telegram-*` goes to the primary. */
   remoteAccess?: HostRemoteAccessService;
+  /** The Host's plugin catalog (`session-relay-plugin-catalog.ts`); likewise optional. */
+  pluginCatalog?: PluginCatalogService;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -370,6 +374,7 @@ export class SessionRelay {
       this.activityLedger.hostProtocol,
       vaultImportProtocol(options.vault, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), log: options.log }),
       this.remoteAccess.hostProtocol,
+      pluginCatalogProtocol(options.pluginCatalog, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message) }),
     ];
   }
 

@@ -1,0 +1,40 @@
+{
+  "id": "plugins-event-8",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-25T00:00:00.000Z",
+  "type": "pluginCatalogResult",
+  "commandId": "plugins-cmd-1",
+  "result": {
+    "kind": "comparison",
+    "fingerprint": "f00d",
+    "comparison": {
+      "canOpen": true,
+      "changes": [
+        {
+          "path": "SKILL.md",
+          "lines": [
+            {
+              "mark": "gap",
+              "text": ""
+            },
+            {
+              "mark": "same",
+              "text": "a"
+            },
+            {
+              "mark": "removed",
+              "text": "mine"
+            },
+            {
+              "mark": "added",
+              "text": "new"
+            }
+          ]
+        },
+        {
+          "path": "icon.png"
+        }
+      ]
+    }
+  }
+}

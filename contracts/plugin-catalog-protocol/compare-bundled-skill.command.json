@@ -1,0 +1,6 @@
+{
+  "id": "plugins-cmd-6",
+  "protocolVersion": "2026-08-25",
+  "type": "compareBundledSkill",
+  "name": "picky-cli"
+}

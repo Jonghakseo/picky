@@ -1,0 +1,30 @@
+{
+  "id": "plugins-cmd-2",
+  "protocolVersion": "2026-08-25",
+  "type": "readPluginStates",
+  "language": "ko",
+  "updates": [
+    "npm:@ryan_nookpi/pi-extension-clipboard"
+  ],
+  "conflicts": [
+    {
+      "source": "npm:@ryan_nookpi/pi-skill-a4",
+      "kind": "skill",
+      "name": "a4",
+      "ownerPath": "/Users/example/.pi/agent/skills/a4/SKILL.md",
+      "removal": {
+        "kind": "trash",
+        "path": "/Users/example/.pi/agent/skills/a4"
+      }
+    }
+  ],
+  "activity": {
+    "busy": [
+      "cron"
+    ],
+    "failed": [],
+    "succeeded": [
+      "a4"
+    ]
+  }
+}

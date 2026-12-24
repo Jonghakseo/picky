@@ -1,0 +1,53 @@
+{
+  "id": "plugins-event-4",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-25T00:00:00.000Z",
+  "type": "pluginCatalogResult",
+  "commandId": "plugins-cmd-1",
+  "result": {
+    "kind": "catalog",
+    "catalog": {
+      "plugins": [
+        {
+          "id": "cron",
+          "source": "npm:@ryan_nookpi/pi-extension-cron",
+          "command": "cron",
+          "category": "taskManagement",
+          "provider": "@ryan_nookpi",
+          "icon": "calendar.badge.clock",
+          "kind": "extension",
+          "isRequired": true,
+          "checksDuplicates": true,
+          "title": "extensions.curated.cron.title",
+          "description": "extensions.curated.cron.description",
+          "useCases": [
+            "hub.plugins.useCase.cron.1"
+          ]
+        }
+      ],
+      "categories": [
+        {
+          "id": "taskManagement",
+          "title": "hub.plugins.category.taskManagement"
+        }
+      ],
+      "recommendations": [
+        {
+          "id": "generative-ui-to-excalidraw-v1",
+          "plugin": "generative-ui",
+          "replacement": "excalidraw",
+          "reason": "hub.plugins.recommendation.generativeUI.reason"
+        }
+      ],
+      "dashboard": {
+        "pool": [
+          "clipboard"
+        ],
+        "limit": 4
+      },
+      "subagentSkills": [
+        "self-healing"
+      ]
+    }
+  }
+}

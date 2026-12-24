@@ -1,0 +1,6 @@
+{
+  "id": "plugins-cmd-4",
+  "protocolVersion": "2026-08-25",
+  "type": "removeBundledPlugin",
+  "name": "picky-handoff"
+}

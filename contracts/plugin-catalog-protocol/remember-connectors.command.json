@@ -1,0 +1,17 @@
+{
+  "id": "plugins-cmd-11",
+  "protocolVersion": "2026-08-25",
+  "type": "rememberConnectors",
+  "connectors": [
+    {
+      "id": "notion",
+      "state": "connected",
+      "toolCount": 12
+    },
+    {
+      "id": "gmail",
+      "state": "disconnected",
+      "clientConfigured": false
+    }
+  ]
+}

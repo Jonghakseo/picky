@@ -1,0 +1,16 @@
+{
+  "id": "plugins-event-6",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-25T00:00:00.000Z",
+  "type": "pluginCatalogResult",
+  "commandId": "plugins-cmd-1",
+  "result": {
+    "kind": "bundled",
+    "bundled": {
+      "name": "picky-cli",
+      "kind": "skill",
+      "state": "conflict",
+      "reason": "Custom directory at /Users/example/.pi/agent/skills/picky-cli."
+    }
+  }
+}

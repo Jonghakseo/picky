@@ -1,0 +1,63 @@
+{
+  "id": "plugins-event-5",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-25T00:00:00.000Z",
+  "type": "pluginCatalogResult",
+  "commandId": "plugins-cmd-1",
+  "result": {
+    "kind": "states",
+    "states": {
+      "plugins": [
+        {
+          "id": "clipboard",
+          "isInstalled": true,
+          "installedSource": "npm:@ryan_nookpi/pi-extension-clipboard@^1.0.0",
+          "isPinned": false,
+          "version": "1.0.0",
+          "isUnofferedEdition": false,
+          "isVisible": true,
+          "canInstall": false,
+          "canRemove": true,
+          "hasUpdate": true,
+          "allowsBulkUpdate": true,
+          "canRemoveDuplicates": false,
+          "replacedSources": [],
+          "blockingOwners": []
+        },
+        {
+          "id": "picky-cli",
+          "isInstalled": true,
+          "isPinned": false,
+          "isUnofferedEdition": false,
+          "isVisible": true,
+          "canInstall": false,
+          "canRemove": true,
+          "hasUpdate": true,
+          "allowsBulkUpdate": true,
+          "canRemoveDuplicates": false,
+          "replacedSources": [],
+          "blockingOwners": [],
+          "bundled": {
+            "name": "picky-cli",
+            "kind": "skill",
+            "state": "outdated",
+            "modifiedSkill": {
+              "fingerprint": "f00d"
+            }
+          }
+        }
+      ],
+      "dashboard": [
+        "clipboard"
+      ],
+      "advice": [
+        {
+          "id": "auto-name-builtin-v1",
+          "isKept": true,
+          "canInstallReplacement": false,
+          "canRemoveCurrent": true
+        }
+      ]
+    }
+  }
+}

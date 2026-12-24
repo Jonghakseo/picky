@@ -589,6 +589,9 @@ function hostHandledProtocolMessages() {
     ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingTranscriptionCancelledEventSchema"],
     ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingRecoveryRequestedEventSchema"],
     ["agentd/src/host/github/protocol.ts", "GithubCommandSchema", "GithubConnectorUpdatedEventSchema"],
+    ["agentd/src/host/plugin-catalog-protocol.ts", "PluginCatalogCommandSchema", "PluginCatalogSnapshotEventSchema"],
+    ["agentd/src/host/plugin-catalog-protocol.ts", undefined, "PluginCatalogResultEventSchema"],
+    ["agentd/src/host/plugin-catalog-protocol.ts", undefined, "PluginFilesChangedEventSchema"],
   ]) {
     const source = read(file);
     const commandStart = commandSchema === undefined ? 0 : source.indexOf(`export const ${commandSchema}`);

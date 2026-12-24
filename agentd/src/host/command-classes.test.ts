@@ -44,9 +44,10 @@ describe("command classes", () => {
     expect([...HOST_ONLY_COMMAND_TYPES].sort()).toEqual(["lendSessionLease", "listLentSessionLeases", "listOwnedSessions", "returnSessionLease"]);
   });
 
-  it("classifies the dock layout, Pickle folder, settings, repository, and remote access commands as the Host's own, and no daemon schema carries them", () => {
+  it("classifies the commands of the Host's own protocols as the Host's, and no daemon schema carries them", () => {
     const daemonTypes = new Set(protocolCommands().map((command) => command.type));
-    expect(HOST_HANDLED_COMMAND_TYPES.size).toBe(56);
+    // 22 before; the activity ledger and Vault import add 6, remote access 28, the plugin catalog 12.
+    expect(HOST_HANDLED_COMMAND_TYPES.size).toBe(68);
     for (const type of HOST_HANDLED_COMMAND_TYPES) {
       expect(commandClass({ type }), type).toBe("hostHandled");
       expect(daemonTypes.has(type), type).toBe(false);

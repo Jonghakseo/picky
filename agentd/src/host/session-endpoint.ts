@@ -15,6 +15,7 @@ import { DockLayoutService } from "./dock-layout-service.js";
 import type { DockLayoutStore } from "./dock-layout-store.js";
 import { PickleFoldersService } from "./pickle-folders-service.js";
 import type { PickleFoldersStore } from "./pickle-folders-store.js";
+import type { PluginCatalogService } from "./plugin-catalog-service.js";
 import { SessionDirectory, type SessionTopology } from "./session-directory.js";
 import type { PickleCompletionNotice } from "./completion-router.js";
 import type { RepositoryQueryRunner } from "./repository/repository-worker-host.js";
@@ -70,6 +71,8 @@ export interface SessionEndpointOptions {
   githubFollow?: GithubFollowService;
   /** Remote access, when this Host drives it itself: served to desktop clients that register `remoteAccess`, and to `picky telegram-*`. */
   remoteAccess?: HostRemoteAccessService;
+  /** The Host's plugin catalog, served to clients that register `pluginCatalog`. Fold its `ready` into `ready` (`plugin-catalog-wiring.ts`). */
+  pluginCatalog?: PluginCatalogService;
   /**
    * A client registered and was sent the end of its bootstrap. `send` sends it a completion's macOS notice and returns whether it took it (only a desktop client does).
    * The Host uses this to give a desktop client the banners that had nobody to go to when their Pickle finished.
@@ -294,6 +297,7 @@ export class SessionEndpoint {
       ...(this.options.githubFollow ? { githubFollow: this.options.githubFollow } : {}),
       ...(this.activityLedger ? { activityLedger: this.activityLedger } : {}),
       ...(this.options.remoteAccess ? { remoteAccess: this.options.remoteAccess } : {}),
+      ...(this.options.pluginCatalog ? { pluginCatalog: this.options.pluginCatalog } : {}),
       ...(this.options.timing ? { timing: this.options.timing } : {}),
       ...(this.options.log ? { log: this.options.log } : {}),
       hooks: {

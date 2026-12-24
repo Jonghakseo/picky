@@ -1,0 +1,9 @@
+{
+  "id": "plugins-event-1",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-25T00:00:00.000Z",
+  "type": "pluginCatalogSnapshot",
+  "revision": 0,
+  "seeded": false,
+  "keptRecommendations": []
+}

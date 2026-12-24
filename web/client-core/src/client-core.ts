@@ -3,6 +3,7 @@
  * Host sends, answers pages through the page protocol (`page/protocol.ts`), and is the only writer of every store.
  */
 import { access } from "node:fs/promises";
+import { parse } from "node:path";
 import type { PickyExtensionUiRequest } from "@src/protocol";
 import { runCommand } from "./commands";
 import { resourcesKey } from "./commands/composer";
@@ -63,6 +64,12 @@ export interface ClientCoreOptions {
   seedHostStores?: boolean;
   timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number; noticeAcknowledgeMs?: number };
   log?: Log;
+}
+
+/** Not on a drive that is only away: Windows says "no such file" for everything on an unplugged or disconnected one. */
+async function isMissing(path: string): Promise<boolean> {
+  const exists = (what: string): Promise<boolean> => access(what).then(() => true, (error: NodeJS.ErrnoException) => error.code !== "ENOENT");
+  return !(await exists(path)) && await exists(parse(path).root || ".");
 }
 
 interface RewoundFrame {
@@ -494,7 +501,7 @@ export class ClientCore {
     for (const path of new Set(this.stores.drafts.ids().flatMap((draftId) => this.drafts.get(draftId).attachments))) {
       // A link to something of Picky's is no file.
       if (path.startsWith("picky://")) continue;
-      await access(path).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") gone.add(path); });
+      if (await isMissing(path)) gone.add(path);
     }
     if (gone.size === 0) return;
     for (const draftId of this.stores.drafts.ids()) {

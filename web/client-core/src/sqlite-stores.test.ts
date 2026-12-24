@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DatabaseSync as DatabaseSyncType } from "node:sqlite";
@@ -67,9 +68,7 @@ describe("the stores on disk", () => {
       stdio: ["ignore", "pipe", "inherit"],
     });
     const typed: Array<{ count: number; at: number }> = [];
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-      for (const line of chunk.split("\n")) if (line) typed.push(JSON.parse(line) as { count: number; at: number });
-    });
+    createInterface(child.stdout).on("line", (line) => typed.push(JSON.parse(line) as { count: number; at: number }));
     const exited = new Promise((resolve) => child.once("exit", resolve));
     await until("it typed for a while", () => typed.length > 100, 60_000);
     child.kill("SIGKILL");
@@ -182,6 +181,16 @@ describe("client-core on them", () => {
     await until("the missing file left the draft", () => state(again, "draft/a").attachments.length === 2);
     expect(state(again, "draft/a")).toMatchObject({ text: "to be continued", attachments: [kept, "picky://meeting/1"] });
     expect(state(again, "display/left").values).toEqual({ openCard: "a" });
+  });
+
+  it.runIf(process.platform === "win32")("keeps an attachment on a drive that is not there now", async () => {
+    const host = await fakeHost();
+    const stores = openStores();
+    stores.drafts.set("main", { ...draft("x"), attachments: ["Q:\\away.txt", join(folder, "gone.txt")] });
+    const page = startCore(host, { stores });
+    page.client.subscribe("draft/main", () => {});
+    await until("the missing file left the draft", () => state(page, "draft/main").attachments.length === 1);
+    expect(state(page, "draft/main").attachments).toEqual(["Q:\\away.txt"]);
   });
 
   // parity: P22-068, P22-069

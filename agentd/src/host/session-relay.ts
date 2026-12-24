@@ -191,6 +191,8 @@ interface HeldCommand {
   /** When it reached the Host, among every held command of every connection: held commands are released in this order. */
   sequence: number;
   kind: HoldKind;
+  /** The longest bound it was held under so far, from `startedAt`: a child that took long to start does not use up the time its link needs to open. */
+  boundMs?: number;
   timer?: NodeJS.Timeout;
 }
 
@@ -658,7 +660,8 @@ export class SessionRelay {
   }
 
   private hold(item: HeldCommand): void {
-    const remaining = item.startedAt + this.holdLimit(item.kind) - Date.now();
+    item.boundMs = Math.max(item.boundMs ?? 0, this.holdLimit(item.kind));
+    const remaining = item.startedAt + item.boundMs - Date.now();
     if (remaining <= 0) {
       this.failHeld(item);
       return;

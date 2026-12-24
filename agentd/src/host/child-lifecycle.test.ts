@@ -908,6 +908,21 @@ describe("a command's hold covers the whole handover", () => {
     expect(world.supervisor.childState("c1")?.phase).toBe("ready");
   });
 
+  it("still covers the moment the Host needs to connect to a child that took longer to start than a lost link is waited for", async () => {
+    vi.useFakeTimers();
+    const world = new World();
+    const { client, send } = world.connect();
+    await vi.advanceTimersByTimeAsync(10);
+    world.supervisor.onSpawn = async (request, generation) => {
+      await new Promise((resolve) => setTimeout(resolve, DEFAULT_RELAY_TIMING.linkDownHoldMs + 2_000));
+      return world.makeChild(request.sessionId, generation).daemon.port;
+    };
+    send(command("create", "createEmptyPickleSession", { sessionId: "n1", context: { id: "context-1", cwd: "/work" } }));
+    await vi.advanceTimersByTimeAsync(DEFAULT_RELAY_TIMING.linkDownHoldMs + 3_000);
+    expect(client.framesOfType("error")).toEqual([]);
+    expect(world.latest().arrivals).toEqual(["create"]);
+  });
+
   it("is longer than a lend plus a child start and shorter than the 45 s the app waits for a follow-up", () => {
     expect(DEFAULT_RELAY_TIMING.childStartingHoldMs).toBeGreaterThan(DEFAULT_LEND_TIMEOUT_MS + DEFAULT_SPAWN_TIMEOUT_MS);
     // PickyComposerSender: 30 s rejection window plus 15 s delivery allowance.

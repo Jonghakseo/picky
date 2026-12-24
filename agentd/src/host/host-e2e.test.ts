@@ -16,6 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { killIfDaemon, terminate } from "./__tests__/processes.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { isPidAlive } from "./process.js";
 import { HostEventEnvelopeSchema, type HostEventEnvelope } from "./protocol.js";
@@ -41,7 +42,7 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) host.child.kill("SIGKILL");
   // The daemons outlive a killed Host on purpose, so reap them by pid.
   for (const pid of registryPids()) trackedPids.add(pid);
-  for (const pid of trackedPids) killIfDaemon(pid);
+  for (const pid of trackedPids) await killIfDaemon(pid);
   trackedPids.clear();
   await rm(supportDir, { recursive: true, force: true }).catch(() => {});
 });
@@ -138,7 +139,7 @@ describe("Host with real daemons", () => {
     trackedPids.add(thirdChildPid);
     adoptingClient.close();
     const terminatedAt = Date.now();
-    second.child.kill("SIGTERM");
+    await terminate("host", second.child, token);
     expect(await second.exited).toBe(0);
     // Swift gives a terminated Host 2 s before SIGKILL (docs/multi-platform-plan.md 6.5, 2b-2).
     expect(Date.now() - terminatedAt).toBeLessThan(2_000);
@@ -181,7 +182,7 @@ describe("Host with real daemons", () => {
     const respawnedPort = respawned.type === "pickleDaemonSpawned" ? respawned.port : 0;
     trackedPids.add((await readDaemonInstance(respawnedPort))?.pid ?? 0);
     secondClient.close();
-    second.child.kill("SIGTERM");
+    await terminate("host", second.child, token);
     expect(await second.exited).toBe(0);
   }, 300_000);
 
@@ -207,7 +208,8 @@ describe("Host with real daemons", () => {
   }, 300_000);
 });
 
-describe("Host with a real primary, the settings of a new Pickle's child", () => {
+// Reads another process's environment, which Windows offers no command for; supervisor.test.ts covers the values on every platform.
+describe.skipIf(process.platform === "win32")("Host with a real primary, the settings of a new Pickle's child", () => {
   it("starts each new Pickle's child with the Pickle model and thinking level the primary holds at that moment", async () => {
     const host = startHost();
     const hostPort = await host.hostPort;
@@ -275,16 +277,6 @@ async function childEnvironment(port: number): Promise<Record<string, string>> {
 
 /* ------------------------------------------------------------------ */
 
-
-/** Only ever kills a process that is still one of this test's daemons, never a pid the OS reused. */
-function killIfDaemon(pid: number): void {
-  try {
-    const command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" });
-    if (command.includes(join(packageRoot, "src", "index.ts"))) process.kill(pid, "SIGKILL");
-  } catch {
-    // ps found nothing: already gone.
-  }
-}
 
 /** The pid of the first child recorded without a port, as soon as the Host writes it. */
 async function waitForRegistryChild(timeoutMs = 60_000): Promise<number> {

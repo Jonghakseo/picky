@@ -10,6 +10,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import WebSocket from "ws";
+import { daemonIdentity } from "../../host/daemon-identity.js";
+import { RegistryStore, registryEntries, registryPath } from "../../host/registry.js";
+import { forceKill, requestTermination } from "../../platform/process-control.js";
 import { isRunningPickyVariable } from "../../platform/running-picky-environment.js";
 import { PROTOCOL_VERSION } from "../../protocol-base.js";
 import { randomId } from "../storage.js";
@@ -108,13 +111,13 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
   const deadline = Date.now() + START_TIMEOUT_MS;
   while (Date.now() < deadline && !(hostPort !== undefined && primaryPort !== undefined)) {
     if (child.exitCode !== null) {
-      killGroup(child);
+      await killGroup(child, options);
       throw new Error(`the Host exited with code ${String(child.exitCode)} before it was ready`);
     }
     await new Promise((done) => setTimeout(done, 50));
   }
   if (hostPort === undefined || primaryPort === undefined) {
-    killGroup(child);
+    await killGroup(child, options);
     throw new Error(`the Host did not become ready in time (saw ${lines.slice(-5).join(" | ")})`);
   }
 
@@ -123,13 +126,14 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
     hostPort,
     primaryPort,
     piCodingAgentDir,
-    stop: () => stopHost(child),
+    stop: () => stopHost(child, options),
   };
 }
 
 /** The Host and every daemon it started (they share its process group), even when the Host itself already exited. */
-function killGroup(child: ChildProcess): void {
+async function killGroup(child: ChildProcess, options: DevHostOptions): Promise<void> {
   if (child.pid === undefined) return;
+  if (process.platform === "win32") return killRecorded(child.pid, options);
   try {
     process.kill(-child.pid, "SIGKILL");
   } catch {
@@ -137,12 +141,20 @@ function killGroup(child: ChildProcess): void {
   }
 }
 
-/** SIGTERM lets the Host stop every daemon it started; SIGKILL to its process group is the fallback. */
-async function stopHost(child: ChildProcess): Promise<void> {
+/** Windows has no process group to signal: the Host, then the daemons it recorded that still are daemons of this support folder. */
+async function killRecorded(hostPid: number, options: DevHostOptions): Promise<void> {
+  forceKill(hostPid);
+  const recorded = new RegistryStore(registryPath(options.supportDir)).read();
+  const { isOurDaemon } = daemonIdentity({ daemonEntry: join(options.packageRoot, "src", "index.ts"), supportDir: options.supportDir });
+  for (const { pid } of recorded ? registryEntries(recorded) : []) if (await isOurDaemon(pid)) forceKill(pid);
+}
+
+/** SIGTERM (a request on Windows) lets the Host stop every daemon it started; SIGKILL to its process group is the fallback. */
+async function stopHost(child: ChildProcess, options: DevHostOptions): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise<void>((done) => child.once("exit", () => done()));
-  child.kill("SIGTERM");
-  const timer = setTimeout(() => killGroup(child), 5_000);
+  if (child.pid !== undefined) void requestTermination({ role: "host", pid: child.pid, token: options.token });
+  const timer = setTimeout(() => void killGroup(child, options), 5_000);
   timer.unref?.();
   await exited;
   clearTimeout(timer);

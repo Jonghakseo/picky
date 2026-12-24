@@ -11,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { isPidAlive } from "./process.js";
+import { terminate } from "./__tests__/processes.js";
 import { startRealHost, type Peer, type RealHost } from "./__tests__/real-host.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -124,8 +125,9 @@ describe("the file the Host writes", () => {
       expect(info).not.toHaveProperty("hostUrl");
       expect(statSync(file).mode & 0o777).toBe(0o600);
 
-      child.kill("SIGTERM");
-      await new Promise<void>((exited) => child.once("exit", () => exited()));
+      const exited = new Promise<void>((done) => child.once("exit", () => done()));
+      await terminate("daemon", child, "standalone-token");
+      await exited;
       expect(existsSync(file)).toBe(false);
     } finally {
       child.kill("SIGKILL");

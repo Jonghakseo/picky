@@ -3,7 +3,7 @@
  * support directory, the Host's own token file and log files. It never touches the user's Picky (17631, 17640) or its support folder,
  * and registers nothing with launchd. A test file runs `runCleanups` after each test.
  */
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -11,12 +11,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect } from "vitest";
+import { killIfDaemon } from "./processes.js";
 import { contextPacket, Peer } from "./real-host.js";
 import { hostTokenPath } from "../lifetime.js";
 import { registryPath } from "../registry.js";
 
 export const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-export const DAEMON_ENTRY = join(packageRoot, "src", "index.ts");
 
 export interface RunningHost {
   process: ChildProcess;
@@ -35,7 +35,7 @@ export async function supportFolder(): Promise<string> {
   cleanups.push(async () => {
     clearInterval(timer);
     reap();
-    for (const pid of seen) killIfDaemon(pid);
+    for (const pid of seen) await killIfDaemon(pid);
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   });
   return dir;
@@ -72,7 +72,7 @@ export async function startHost(supportDir: string, env: Record<string, string> 
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
     const text = logText(supportDir).slice(from);
-    if (text.includes(`picky-host listening on 127.0.0.1:${host.port}`) && /picky-agentd listening on 127\.0\.0\.1:\d+/.test(text)) return host;
+    if (text.includes(`picky-host listening on 127.0.0.1:${host.port}`) && /picky-agentd listening on 127\.0\.0\.1:\d+/.test(text) && recordedPrimaryReady(supportDir, host)) return host;
     if (host.process.exitCode !== null) throw new Error(`the Host exited (${host.process.exitCode}) before it was ready\n${text.slice(-2000)}`);
     await delay(100);
   }
@@ -100,8 +100,18 @@ export async function createPickle(host: RunningHost, supportDir: string, sessio
   return childPid(supportDir, sessionId);
 }
 
-export function registry(supportDir: string): { hostLifetime?: string; hostBuildId?: string; primary?: { pid: number; buildId?: string }; children: Array<{ sessionId: string; pid: number; port?: number; buildId?: string }> } {
+export function registry(supportDir: string): { hostPid: number; hostLifetime?: string; hostBuildId?: string; primary?: { pid: number; ready: boolean; buildId?: string }; children: Array<{ sessionId: string; pid: number; port?: number; buildId?: string }> } {
   return JSON.parse(readFileSync(registryPath(supportDir), "utf8")) as ReturnType<typeof registry>;
+}
+
+/** The primary's line is in the log a moment before the Host has read it and written the registry. */
+function recordedPrimaryReady(supportDir: string, host: RunningHost): boolean {
+  try {
+    const { hostPid, primary } = registry(supportDir);
+    return hostPid === host.process.pid && primary?.ready === true;
+  } catch {
+    return false;
+  }
 }
 
 export function childPid(supportDir: string, sessionId: string): number {
@@ -140,15 +150,6 @@ export function registryPids(supportDir: string): number[] {
     return [...(parsed.primary ? [parsed.primary.pid] : []), ...parsed.children.map((entry) => entry.pid)];
   } catch {
     return [];
-  }
-}
-
-export function killIfDaemon(pid: number): void {
-  try {
-    const command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" });
-    if (command.includes(DAEMON_ENTRY)) process.kill(pid, "SIGKILL");
-  } catch {
-    // Gone already.
   }
 }
 

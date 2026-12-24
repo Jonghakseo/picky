@@ -7,7 +7,7 @@
  * Everything is throwaway: free ports, a temporary support directory, `PICKY_AGENTD_PARENT_PID` set to
  * this test process. It never touches the user's Picky (17631, 17640) or its support folder.
  */
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { killIfDaemon } from "./__tests__/processes.js";
 import type { PickyAgentSession } from "../protocol.js";
 import { SessionStore } from "../session-store.js";
 import { registryPath } from "./registry.js";
@@ -34,7 +35,7 @@ beforeEach(async () => {
 afterEach(async () => {
   host?.kill("SIGKILL");
   host = undefined;
-  for (const pid of registryPids()) killIfDaemon(pid);
+  for (const pid of registryPids()) await killIfDaemon(pid);
   await rm(supportDir, { recursive: true, force: true }).catch(() => {});
 });
 
@@ -137,16 +138,6 @@ function registryPids(): number[] {
     return [...(parsed.primary ? [parsed.primary.pid] : []), ...(parsed.children ?? []).map((entry) => entry.pid)];
   } catch {
     return [];
-  }
-}
-
-/** Only ever kills a process that is still one of this test's daemons, never a pid the OS reused. */
-function killIfDaemon(pid: number): void {
-  try {
-    const command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" });
-    if (command.includes(join(packageRoot, "src", "index.ts"))) process.kill(pid, "SIGKILL");
-  } catch {
-    // ps found nothing: already gone.
   }
 }
 

@@ -250,7 +250,7 @@ describe("ProcessRunner", () => {
       "outside.mjs",
       `import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
-const child = spawn("sleep", ["30"], { detached: true, stdio: ["ignore", "inherit", "inherit"] });
+const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"], { detached: true, stdio: ["ignore", "inherit", "inherit"] });
 writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
 child.unref();
 `,

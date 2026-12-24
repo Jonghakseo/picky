@@ -4,7 +4,7 @@
  * (17631, 17640) or its support folder. Used by the tests that need no Swift: a Node client that talks to the Host the way the
  * app does.
  */
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { PROTOCOL_VERSION } from "../../protocol-base.js";
 import { registryPath } from "../registry.js";
+import { killIfDaemon, terminate } from "./processes.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -176,7 +177,7 @@ export async function startRealHost(options: StartRealHostOptions = {}): Promise
     for (const peer of peers.splice(0)) peer.close();
     child.kill("SIGKILL");
     // Daemons outlive a killed Host on purpose, so reap them by the pids the Host recorded.
-    for (const pid of registryPids(supportDir)) killIfDaemon(pid);
+    for (const pid of registryPids(supportDir)) await killIfDaemon(pid);
     await rm(supportDir, { recursive: true, force: true }).catch(() => {});
   };
 
@@ -203,7 +204,7 @@ export async function startRealHost(options: StartRealHostOptions = {}): Promise
     terminate: async () => {
       if (child.exitCode !== null || child.signalCode !== null) return;
       const exited = new Promise<void>((done) => child.once("exit", () => done()));
-      child.kill("SIGTERM");
+      await terminate("host", child, options.env?.PICKY_AGENTD_TOKEN ?? token);
       await Promise.race([exited, delay(20_000)]);
     },
     exited,
@@ -239,16 +240,6 @@ function registryPids(supportDir: string): number[] {
     return [...(parsed.primary ? [parsed.primary.pid] : []), ...(parsed.children ?? []).map((entry) => entry.pid)];
   } catch {
     return [];
-  }
-}
-
-/** Only ever kills a process that is still one of this test's daemons, never a pid the OS reused. */
-function killIfDaemon(pid: number): void {
-  try {
-    const command = execFileSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" });
-    if (command.includes(join(packageRoot, "src", "index.ts"))) process.kill(pid, "SIGKILL");
-  } catch {
-    // ps found nothing: already gone.
   }
 }
 

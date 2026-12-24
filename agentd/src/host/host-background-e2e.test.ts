@@ -11,8 +11,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { killIfDaemon } from "./__tests__/processes.js";
 import { Peer } from "./__tests__/real-host.js";
-import { childPid, cleanups, packageRoot, createPickle, delay, freePort, killIfDaemon, launch, logText, open, registry, runCleanups, startHost, supportFolder, token, waitUntil, withoutPickyIdentity } from "./__tests__/background-host.js";
+import { childPid, cleanups, packageRoot, createPickle, delay, freePort, launch, logText, open, registry, runCleanups, startHost, supportFolder, token, waitUntil, withoutPickyIdentity } from "./__tests__/background-host.js";
 import { HOST_RETIRE_EXIT_CODE } from "./lifecycle-protocol.js";
 import { HOST_ALREADY_RUNNING_EXIT_CODE, parseHostAlreadyRunningLine } from "./lifetime.js";
 import { isPidAlive } from "./process.js";
@@ -32,7 +33,7 @@ afterEach(runCleanups);
 describe("a background Host", () => {
   it("stays up with its daemons when the app goes away", async () => {
     const supportDir = await supportFolder();
-    const app = spawn("sleep", ["600"], { stdio: "ignore" });
+    const app = spawn(process.execPath, ["-e", "setTimeout(() => {}, 600_000)"], { stdio: "ignore" });
     cleanups.push(() => { app.kill("SIGKILL"); });
     const host = await startHost(supportDir, { PICKY_AGENTD_PARENT_PID: String(app.pid), PICKY_APP_RUN_ID: "app-run" });
     const child = await createPickle(host, supportDir, "pickle-1");
@@ -87,7 +88,7 @@ describe("a background Host", () => {
     recorded.primary.buildId = "other-build";
     for (const entry of recorded.children) entry.buildId = "other-build";
     writeFileSync(registryPath(supportDir), JSON.stringify(recorded));
-    cleanups.push(() => { killIfDaemon(primary); killIfDaemon(child); });
+    cleanups.push(async () => { await killIfDaemon(primary); await killIfDaemon(child); });
 
     // A crash after a version change: the other build's primary would otherwise share the store with this Host's.
     const second = await startHost(supportDir, { PICKY_HOST_LINGERING_WAIT_MS: "500" }, first.port);

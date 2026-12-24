@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -102,6 +102,24 @@ describe("a background Host's launch environment on Windows", () => {
   });
 });
 
+describe.runIf(process.platform === "win32")("a Pi installed on this Windows machine", () => {
+  it.each([["pi.cmd", {}], ["pi.exe", {}], ["pi.cmd", { piBinaryPath: "~\\tools\\pi" }]])("is found on the disk as %s with settings %j", (name, settings) => {
+    const root = mkdtempSync(join(tmpdir(), "picky-windows-pi-"));
+    try {
+      const folder = join(root, "tools");
+      mkdirSync(folder);
+      // npm puts a shell script without an extension beside it, which Windows cannot start.
+      for (const file of ["pi", name]) writeFileSync(join(folder, file), "");
+      const env = buildBackgroundLaunchEnvironment({
+        env: { Path: folder }, appSupportDir: join(root, "support"), token: "t".repeat(43), settings, build: { buildId: "dev" }, homeDir: root,
+      });
+      expect(env.PICKY_PI_BINARY_PATH).toBe(join(folder, name));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("reading the app's settings", () => {
   it("keeps each usable key and leaves out the rest", () => {
     const dir = mkdtempSync(join(tmpdir(), "picky-host-settings-"));
@@ -139,6 +157,8 @@ describe("the launch environment the app and a background Host share", () => {
       const env = buildBackgroundLaunchEnvironment({
         env: { ...Object.fromEntries(Object.entries(testCase.env).map(([key, value]) => [key, fill(value)])), HOME: home },
         appSupportDir: support, token: "t".repeat(43), settings: readAppLaunchSettings(support), build: { buildId: "dev" }, homeDir: home, platform: "darwin",
+        // These are the macOS app's cases. NTFS keeps no execute bit, so on Windows the default check finds none of the files made above.
+        ...(process.platform === "win32" ? { isExecutableFile: existsSync } : {}),
       });
       for (const [key, value] of Object.entries(testCase.expected)) {
         expect(env[key], key).toBe(value === null ? undefined : fill(value));

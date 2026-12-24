@@ -4,7 +4,7 @@ Step 3b-1 of `docs/multi-platform-plan.md` (section 7). Each file freezes what a
 a list of events with the time each one arrives and, after each event, the record users meet. The Swift half is
 `PickyTests/PickyVoiceScenarioTests.swift`, which plays every file through the production machine the file names. A
 second implementation (a web desktop client in step 4, an OS adapter in step 5) must give the same records. The first one is
-the TypeScript port in `web/client-core/src/interaction/`; it plays these files and the folder below.
+the TypeScript port in `web/client-core/src/interaction/`; it plays these files and the two folders below.
 
 The rules these files freeze are the Swift machines `PickyInteractionReducer` (`Picky/Interaction/`) and
 `PickyVoiceInteractionMachine`. The files record what they do today. Nothing here changes either machine.
@@ -130,7 +130,7 @@ Quick Input, CLI, remote input, narration, and annotations are later slices (pla
 
 ## The TypeScript port
 
-The files above are the shared slice, and both test suites play them. `port/` holds what proves the port beyond it. Only
+The files above are the shared slice, and both test suites play them. Two folders hold what proves the port beyond it. Only
 `web/client-core/src/interaction/*.test.ts` plays them; `PickyVoiceScenarioTests` reads this folder alone.
 
 ### `port/`: answers of the Swift machines
@@ -158,3 +158,10 @@ the canonical text that `scenario/canonical.ts` and the harness write alike. A c
 Swift rule needs a new recording; a digest that no longer matches otherwise is a bug in the port.
 
 The harness is not in the repository yet, so no gate notices when the Swift machines change and this folder does not.
+
+### `turn/`: the wiring around the machines
+
+`CompanionManager` connects the machines, and its Swift code cannot run without the app. These scenarios were read from its tests:
+`swiftTest` names the test, and `expect` holds only what that test asserts. They prove the port against the tests, not against
+running Swift code. `input` is a `TurnInput` of `turn-state.ts`, or one of three events of the made-up world in
+`scenario/turn-player.ts`: `voiceEnds`, `stopAnswer`, `wait`. That file also explains `world` and the fields of `expect`.

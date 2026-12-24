@@ -197,6 +197,8 @@ function generateStrings(files) {
   const missingLazy = [...wanted].filter((key) => isLazyKey(key) && !(key in lazy));
   if (missingLazy.length > 0) throw new Error(`web: these lazy keys are used but not in web/phone/i18n/lazy/*.json: ${missingLazy.join(", ")}`);
   if (unusedRemote.length > 0) console.warn(`web: unused remote.* keys: ${unusedRemote.join(", ")}`);
+  // By key, not by where a key was found first: the bundle stays the same when a source or string file moves.
+  for (const lang of ["ko", "en"]) strings[lang] = Object.fromEntries(Object.entries(strings[lang]).sort(([a], [b]) => (a < b ? -1 : 1)));
   mkdirSync(generatedDir, { recursive: true });
   const path = join(generatedDir, "strings.json");
   const next = JSON.stringify(strings);

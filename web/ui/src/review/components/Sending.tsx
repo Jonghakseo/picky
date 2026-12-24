@@ -2,11 +2,11 @@
 import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { hudTokens } from "../../desktop/tokens/hud";
-import { Icon } from "../../icon/Icon";
 import { counted, t, versionedAnchorLabel } from "../copy";
 import { canSend, sendBar, type SendState } from "../model/message";
 import type { ReviewComment } from "../model/types";
 import { TextButton } from "./controls";
+import { ReviewIcon } from "./ReviewIcon";
 
 export function SendBar({ pendingCount, overallNote, sendState, onOpen }: { pendingCount: number; overallNote: string; sendState: SendState; onOpen: () => void }): JSX.Element {
   const { status, action } = sendBar(pendingCount, overallNote.trim() !== "", sendState);
@@ -14,10 +14,10 @@ export function SendBar({ pendingCount, overallNote, sendState, onOpen }: { pend
   return (
     <footer class="rv-send-bar">
       <span class="rv-send-status" data-status={status.kind} title={status.kind === "summary" ? undefined : text} role={status.kind === "failed" ? "alert" : undefined}>
-        <Icon name={status.kind === "failed" ? "exclamationmark.circle" : "text.bubble"} size={16} /><span>{text}</span>
+        <ReviewIcon name={status.kind === "failed" ? "exclamationmark.circle" : "text.bubble"} size={16} /><span>{text}</span>
       </span>
       {action.kind === "send"
-        ? <button type="button" class="rv-send" disabled={!action.isEnabled} title={t("hud.review.send.help")} onClick={onOpen}><Icon name="arrow.up" size={14} />{t("hud.review.send")}</button>
+        ? <button type="button" class="rv-send" disabled={!action.isEnabled} title={t("hud.review.send.help")} onClick={onOpen}><ReviewIcon name="arrow.up" size={14} />{t("hud.review.send")}</button>
         : <TextButton quiet title={t("hud.review.send.help")} onClick={onOpen}>{t("hud.review.send.overallOnly")}</TextButton>}
     </footer>
   );
@@ -141,7 +141,7 @@ export function SendSheet(props: SendSheetProps): JSX.Element {
       <h3>{t("hud.review.send.confirm.overallHeading")}</h3>
       <textarea ref={box} value={note} disabled={isSending} aria-label={t("hud.review.send.confirm.overallHeading")} spellcheck={false} onInput={(event) => type(event.currentTarget.value)} />
       <details open={showsMessage} onToggle={(event) => setShowsMessage(event.currentTarget.open)}>
-        <summary><Icon name="chevron.right" size={12} />{t("hud.review.send.confirm.showMessage")}</summary>
+        <summary><ReviewIcon name="chevron.right" size={12} />{t("hud.review.send.confirm.showMessage")}</summary>
         {showsMessage && <pre>{props.message(note)}</pre>}
       </details>
       {sendState.kind === "failed" && <p class="rv-sheet-error" role="alert">{t("hud.review.send.failed", sendState.message)}</p>}

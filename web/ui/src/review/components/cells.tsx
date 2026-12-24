@@ -4,7 +4,6 @@
  */
 import { render, type JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
-import { Icon } from "../../icon/Icon";
 import { anchorLabel, counted, expandTitle, hiddenLabel, minus, noLinesNotice, plus, statusLabel, t, truncatedDiffNotice } from "../copy";
 import { expandButtons, hunkSection, type ExpandDirection, type HiddenLines } from "../model/context";
 import { changedLineCount } from "../model/diff";
@@ -13,6 +12,7 @@ import type { MarkdownPreview, ReviewRow, ReviewSnapshot, RowSegment } from "../
 import { canPreview } from "../model/state";
 import { anchorIsVisible, type FileDiff, type FileStatus, type ReviewComment } from "../model/types";
 import type { CellRenderer } from "../view/viewport";
+import { ReviewIcon } from "./ReviewIcon";
 
 export interface CellActions {
   toggleCollapsed(path: string): void;
@@ -28,7 +28,7 @@ export interface CellActions {
 }
 
 export function StatusIcon({ status, size = 14 }: { status: FileStatus; size?: number }): JSX.Element {
-  return <span class={`rv-status rv-status-${status}`}><Icon name={STATUS_SYMBOLS[status]} size={size} label={statusLabel(status)} /></span>;
+  return <span class={`rv-status rv-status-${status}`}><ReviewIcon name={STATUS_SYMBOLS[status]} size={size} label={statusLabel(status)} /></span>;
 }
 
 /** A button drawn inside a row. The viewer keeps the keyboard, so it is no tab stop; screen readers reach it all the same. */
@@ -53,13 +53,13 @@ function FileHeader({ file, snapshot, actions }: { file: FileDiff; snapshot: Rev
       onContextMenu={(event) => { event.preventDefault(); actions.openMenu({ path, isKnownMissing: file.status === "deleted" }, { x: event.clientX, y: event.clientY }); }}
     >
       <button type="button" tabIndex={-1} class="rv-file-name" title={title} aria-label={path} aria-expanded={!isCollapsed} data-viewed={isViewed ? "" : undefined}>
-        <span class="rv-chevron"><Icon name={isCollapsed ? "chevron.right" : "chevron.down"} size={12} /></span>
+        <span class="rv-chevron"><ReviewIcon name={isCollapsed ? "chevron.right" : "chevron.down"} size={12} /></span>
         <StatusIcon status={file.status} />
         {/* Cut from the front: the text runs right to left, and the mark keeps its own order. */}
         <span class="rv-path"><bdi>{title}</bdi></span>
       </button>
       {isGeneratedPath(path) && <span class="rv-generated">{t("hud.review.generatedTag")}</span>}
-      {comments > 0 && <span class="rv-comment-count"><Icon name="text.bubble" size={14} />{comments}</span>}
+      {comments > 0 && <span class="rv-comment-count"><ReviewIcon name="text.bubble" size={14} />{comments}</span>}
       <span class="rv-counts"><span class="rv-plus">{plus(file.additions)}</span> <span class="rv-minus">{minus(file.deletions)}</span></span>
       {canPreview(file) && (
         <span class="rv-preview-switch" role="group" aria-label={t("hud.review.markdown.accessibilityLabel")}>
@@ -68,9 +68,9 @@ function FileHeader({ file, snapshot, actions }: { file: FileDiff; snapshot: Rev
           ))}
         </span>
       )}
-      {!file.isBinary && file.status !== "deleted" && <RowButton label={t("hud.review.mode.files")} class="rv-open" onClick={() => actions.openFile(path)}><Icon name="doc.text" size={15} /></RowButton>}
+      {!file.isBinary && file.status !== "deleted" && <RowButton label={t("hud.review.mode.files")} class="rv-open" onClick={() => actions.openFile(path)}><ReviewIcon name="doc.text" size={15} /></RowButton>}
       <RowButton label={t("hud.review.viewed")} class="rv-viewed" aria-pressed={isViewed} onClick={() => actions.toggleViewed(path)}>
-        <span class="rv-checkbox">{isViewed && <Icon name="checkmark" size={12} />}</span>
+        <span class="rv-checkbox">{isViewed && <ReviewIcon name="checkmark" size={12} />}</span>
         {t("hud.review.viewed")}
       </RowButton>
     </div>
@@ -84,8 +84,8 @@ function HunkRow({ header, hidden, isBelow, onExpand }: { header: string; hidden
     <div class="rv-hunk-row">
       <span class="rv-hunk-gutter">
         {hidden ? expandButtons(hidden, isBelow).map((direction) => (
-          <RowButton key={direction} label={expandTitle(direction)} class="rv-expand" onClick={() => onExpand(direction)}><Icon name={EXPAND_SYMBOLS[direction]} size={12} /></RowButton>
-        )) : <span class="rv-ellipsis"><Icon name="ellipsis" size={14} /></span>}
+          <RowButton key={direction} label={expandTitle(direction)} class="rv-expand" onClick={() => onExpand(direction)}><ReviewIcon name={EXPAND_SYMBOLS[direction]} size={12} /></RowButton>
+        )) : <span class="rv-ellipsis"><ReviewIcon name="ellipsis" size={14} /></span>}
       </span>
       {hidden && <span class="rv-hidden">{hiddenLabel(hidden)}</span>}
       <span class="rv-hunk-header">{hidden ? hunkSection(header) : header}</span>
@@ -96,9 +96,9 @@ function HunkRow({ header, hidden, isBelow, onExpand }: { header: string; hidden
 function Notice({ message, detail, onExpand }: { message: string; detail?: string; onExpand?: () => void }): JSX.Element {
   return (
     <div class="rv-notice-row" data-expandable={onExpand ? "" : undefined} onClick={onExpand}>
-      <span class="rv-notice-icon"><Icon name={onExpand ? "arrow.up.and.down.text.horizontal" : "doc.badge.ellipsis"} size={14} /></span>
+      <span class="rv-notice-icon"><ReviewIcon name={onExpand ? "arrow.up.and.down.text.horizontal" : "doc.badge.ellipsis"} size={14} /></span>
       <span class="rv-notice-text">{message}{detail && <span class="rv-notice-detail">{`  \u00b7  ${detail}`}</span>}</span>
-      {onExpand && <button type="button" tabIndex={-1} class="rv-expand-file"><Icon name="chevron.down" size={12} />{t("hud.review.expand")}</button>}
+      {onExpand && <button type="button" tabIndex={-1} class="rv-expand-file"><ReviewIcon name="chevron.down" size={12} />{t("hud.review.expand")}</button>}
     </div>
   );
 }
@@ -136,7 +136,7 @@ function PreviewCell({ path, preview, actions }: { path: string; preview: Markdo
   }, [path, actions]);
   return (
     <div ref={cell}>
-      <div class="rv-preview-notice"><span class="rv-notice-icon"><Icon name="doc.richtext" size={12} /></span>{t("hud.review.markdown.notice")}</div>
+      <div class="rv-preview-notice"><span class="rv-notice-icon"><ReviewIcon name="doc.richtext" size={12} /></span>{t("hud.review.markdown.notice")}</div>
       <div class="rv-preview-body">
         {preview.state === "text" ? actions.renderMarkdown(preview.markdown)
           : preview.state === "loading" ? <span class="rv-loading"><span class="rv-spinner" />{t("hud.review.markdown.loading")}</span> : t("hud.review.markdown.unavailable")}

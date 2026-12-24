@@ -1,8 +1,9 @@
 /** Small controls the window's bars share. Ports from PickyReviewWindowView.swift and PickyReviewSidebar.swift. */
 import type { ComponentChildren, JSX, Ref } from "preact";
 import { useEffect, useRef } from "preact/hooks";
-import { Icon, type SymbolName } from "../../icon/Icon";
+import type { SymbolName } from "../../icon/Icon";
 import { t } from "../copy";
+import { ReviewIcon } from "./ReviewIcon";
 
 export interface Segment<Id extends string> {
   readonly id: Id;
@@ -17,7 +18,7 @@ export function SegmentedControl<Id extends string>({ segments, selected, label,
     <div class="rv-segments" role="group" aria-label={label}>
       {segments.map(({ id, title, symbol }) => (
         <button key={id} type="button" class="rv-segment" aria-pressed={id === selected} title={title} aria-label={title} onClick={() => onSelect(id)}>
-          {symbol ? <Icon name={symbol} size={16} /> : title}
+          {symbol ? <ReviewIcon name={symbol} size={16} /> : title}
         </button>
       ))}
     </div>
@@ -25,7 +26,7 @@ export function SegmentedControl<Id extends string>({ segments, selected, label,
 }
 
 export function IconButton({ symbol, label, size = 16, disabled, class: name = "", onClick, children }: { symbol: SymbolName; label: string; size?: number; disabled?: boolean; class?: string; onClick: () => void; children?: ComponentChildren }): JSX.Element {
-  return <button type="button" class={`rv-icon-button ${name}`} title={label} aria-label={label} disabled={disabled} onClick={onClick}><Icon name={symbol} size={size} />{children}</button>;
+  return <button type="button" class={`rv-icon-button ${name}`} title={label} aria-label={label} disabled={disabled} onClick={onClick}><ReviewIcon name={symbol} size={size} />{children}</button>;
 }
 
 /** `PickyReviewTextButtonStyle`: Action Blue for the next step, secondary for quiet actions. */
@@ -37,7 +38,7 @@ export function TextButton({ quiet, title, label, onClick, children }: { quiet?:
 export function FilterField({ value, placeholder, onInput, onKeyDown, inputRef }: { value: string; placeholder: string; onInput: (value: string) => void; onKeyDown?: (event: KeyboardEvent) => void; inputRef?: Ref<HTMLInputElement> }): JSX.Element {
   return (
     <label class="rv-field">
-      <Icon name="magnifyingglass" size={14} />
+      <ReviewIcon name="magnifyingglass" size={14} />
       <input ref={inputRef} type="text" value={value} placeholder={placeholder} aria-label={placeholder} spellcheck={false} onInput={(event) => onInput(event.currentTarget.value)} onKeyDown={onKeyDown} />
     </label>
   );
@@ -49,7 +50,7 @@ export const Loading = (): JSX.Element => <div class="rv-state rv-loading"><span
 export function EmptyState({ symbol, title, detail, action }: { symbol: SymbolName; title: string; detail?: string; action?: { title: string; run: () => void } }): JSX.Element {
   return (
     <div class="rv-state">
-      <span class="rv-state-icon"><Icon name={symbol} size={20} /></span>
+      <span class="rv-state-icon"><ReviewIcon name={symbol} size={20} /></span>
       <strong>{title}</strong>
       {detail && <p>{detail}</p>}
       {action && <TextButton onClick={action.run}>{action.title}</TextButton>}
@@ -57,7 +58,7 @@ export function EmptyState({ symbol, title, detail, action }: { symbol: SymbolNa
   );
 }
 
-export const InlineNotice = ({ text }: { text: string }): JSX.Element => <div class="rv-inline-notice"><Icon name="info.circle" size={14} />{text}</div>;
+export const InlineNotice = ({ text }: { text: string }): JSX.Element => <div class="rv-inline-notice"><ReviewIcon name="info.circle" size={14} />{text}</div>;
 
 /** A divider that resizes what is beside it: drag, double-click for the default, arrow keys in steps. */
 export function ResizeHandle({ axis, value, step, label, help, onDrag, onDone, onReset }: { axis: "x" | "y"; value: number; step: number; label: string; help: string; onDrag: (value: number) => void; onDone: (value: number) => void; onReset: () => void }): JSX.Element {
@@ -112,7 +113,7 @@ export function ContextMenu({ at, entries, onClose }: { at: { x: number; y: numb
     <div class="rv-menu" role="menu" tabIndex={-1} ref={menu} onKeyDown={typed}>
       {entries.map((entry, index) => (entry === "separator" ? <hr key={index} /> : (
         <button key={entry.title} type="button" role="menuitem" tabIndex={-1} disabled={entry.isEnabled === false} onClick={() => { onClose(); entry.run(); }}>
-          <span class="rv-menu-icon">{entry.symbol && <Icon name={entry.symbol} size={14} />}</span>{entry.title}
+          <span class="rv-menu-icon">{entry.symbol && <ReviewIcon name={entry.symbol} size={14} />}</span>{entry.title}
         </button>
       )))}
     </div>

@@ -6,13 +6,13 @@ import type { JSX } from "preact";
 import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { hudTokens } from "../../desktop/tokens/hud";
 import { currentLocale } from "../../i18n";
-import { Icon } from "../../icon/Icon";
 import { counted, t } from "../copy";
 import { REVIEW_LIMITS } from "../model/policies";
 import { buildTree, collapsedFolders, filterPaths, flattenTree, folderIds, foldersWithout, INITIAL_FOLDERS, isFolder, resetFileFolders, resetFilteredFolders, revealInFolders, toggleFolder, treePaths, withCollapsedFolders, type FolderTree, type TreeRow } from "../model/tree";
 import type { FileDiff, FileListing, ReviewMode } from "../model/types";
 import { StatusIcon } from "./cells";
 import { FilterField, IconButton } from "./controls";
+import { ReviewIcon } from "./ReviewIcon";
 
 const { rowHeight, rowSpacing, indent, itemSpacing, chevronWidth } = hudTokens.reviewSidebar;
 const STRIDE = rowHeight + rowSpacing;
@@ -170,17 +170,17 @@ function TreeItem({ row: { node, depth }, top, mode, byPath, collapsed, viewedPa
       onContextMenu={(event) => { event.preventDefault(); onMenu(target, { x: event.clientX, y: event.clientY }); }}
     >
       <button type="button" class="rv-tree-name" style={{ paddingLeft: `${depth * indent + 4}px` }} title={file ? `${label}  +${file.additions} \u2212${file.deletions}` : label} data-viewed={isViewed && mode === "changes" ? "" : undefined} onClick={() => (path === undefined ? onToggleFolder(node.id) : onOpen(path))}>
-        <span class="rv-tree-chevron">{path === undefined && <Icon name={isCollapsed ? "chevron.right" : "chevron.down"} size={12} />}</span>
-        {path === undefined ? <span class="rv-tree-icon"><Icon name="folder.fill" size={16} /></span> : file ? <StatusIcon status={file.status} /> : <span class="rv-tree-icon"><Icon name="doc" size={14} /></span>}
+        <span class="rv-tree-chevron">{path === undefined && <ReviewIcon name={isCollapsed ? "chevron.right" : "chevron.down"} size={12} />}</span>
+        {path === undefined ? <span class="rv-tree-icon"><ReviewIcon name="folder.fill" size={16} /></span> : file ? <StatusIcon status={file.status} /> : <span class="rv-tree-icon"><ReviewIcon name="doc" size={14} /></span>}
         <span>{node.name}</span>
       </button>
       <span class="rv-tree-edge">
-        {comments > 0 && <span class="rv-comment-count" role="img" aria-label={counted.comments(comments)}><Icon name="text.bubble" size={14} />{comments}</span>}
+        {comments > 0 && <span class="rv-comment-count" role="img" aria-label={counted.comments(comments)}><ReviewIcon name="text.bubble" size={14} />{comments}</span>}
         {changed > 0 && <span class="rv-changed-dot" title={counted.folderChanges(changed)} />}
         {viewedInside !== undefined && <span class="rv-folder-progress">{viewedInside === node.filePaths.length ? t("hud.review.sidebar.allViewed") : t("hud.review.sidebar.viewedProgress", viewedInside, node.filePaths.length)}</span>}
         {mode === "changes" && file && (
           <button type="button" role="checkbox" aria-checked={isViewed} class="rv-tree-viewed" title={t(isViewed ? "hud.review.viewed.unmark" : "hud.review.viewed.mark")} aria-label={`${t("hud.review.viewed")}, ${node.name}`} onClick={() => onToggleViewed(file.path)}>
-            <span class="rv-checkbox">{isViewed && <Icon name="checkmark" size={12} />}</span>
+            <span class="rv-checkbox">{isViewed && <ReviewIcon name="checkmark" size={12} />}</span>
           </button>
         )}
       </span>

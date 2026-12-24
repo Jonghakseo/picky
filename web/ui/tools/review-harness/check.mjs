@@ -473,7 +473,7 @@ check("files without lines say what they are", { scene: "mixed", lang: "en" }, a
   assert.equal(await page.evaluate("document.querySelector('.rv-git')"), null);
 });
 
-// parity: P07-067, P07-068, P07-069, P07-023, P06-138, P06-163, P07-066
+// parity: P07-067, P07-068, P07-069, P06-138, P06-163, P07-066
 check("loading, failed and empty diffs each say so, with the next step", { scene: "mixed", lang: "en" }, async (page) => {
   const pane = () => page.evaluate("document.querySelector('.rv-main .rv-state').innerText");
   await page.evaluate("harness.setState(({ diff, ...state }) => state)");
@@ -510,6 +510,28 @@ check("the tree folds, filters, opens files and keeps its edge in view", { scene
   const [edge, box] = await page.evaluate("[document.querySelector('.rv-tree').getBoundingClientRect().right, document.querySelector('.rv-tree-viewed').getBoundingClientRect().right]");
   assert.ok(edge - box >= 0 && edge - box < 20);
   assert.deepEqual(await page.evaluate("[document.querySelector('.rv-tree-row').offsetHeight, document.querySelectorAll('.rv-tree-row')[1].offsetTop]"), [26, 27]);
+});
+
+// parity: P06-053, P06-059, P06-160
+check("paths keep their end, tooltips have all of it, and controls light up under the pointer", { scene: "mixed", lang: "en", scale: 1.5 }, async (page) => {
+  await page.evaluate("harness.set({ sidebarWidth: 640 })");
+  await page.size(760, 760);
+  await scrollTo(page, "src/new/name.ts");
+  const [path, box] = await page.evaluate("(() => { const node = [...document.querySelectorAll('.rv-file-header .rv-path')].find((item) => item.textContent.includes('src/new')); const text = node.firstElementChild.getBoundingClientRect(); const own = node.getBoundingClientRect(); return [[Math.round(text.right - own.right), text.left < own.left], [node.scrollWidth > node.clientWidth]]; })()");
+  assert.deepEqual([path, box], [[0, true], [true]]);
+  await page.evaluate("[...document.querySelectorAll('.rv-file-header')].find((node) => node.textContent.includes('src/new')).querySelector('.rv-viewed').setAttribute('data-target', '')");
+  await page.mouse("mouseMoved", await page.centre("[data-target]"));
+  await page.settle();
+  assert.deepEqual(await page.evaluate("(() => { const style = getComputedStyle(document.querySelector('[data-target]')); return [style.backgroundColor, style.borderRadius]; })()"), ["rgb(229, 231, 230)", "6px"]);
+  assert.ok(await page.evaluate("[...document.querySelectorAll('.rv-tree-name')].some((node) => node.title === 'docs/old.md  +0 \u22122' && node.querySelector('.rv-status-deleted'))"));
+});
+
+// parity: P06-162
+check("a cut listing says how much it shows", { scene: "mixed", lang: "en" }, async (page) => {
+  await page.click(".rv-toolbar .rv-segment", { index: 1 });
+  await page.evaluate("harness.set({ listing: { state: 'loaded', value: { paths: ['a.ts'], isTruncated: true } } })");
+  await page.settle();
+  assert.equal(await page.evaluate("(document.querySelector('.rv-tree').scrollTop = 1e6, document.querySelector('.rv-tree-cut').textContent)"), "Showing the first 50000 files");
 });
 
 // parity: P06-157, P07-076, P06-103
@@ -589,7 +611,7 @@ check("right clicks offer the file and commit actions", { scene: "mixed", lang: 
   assert.equal((await page.evaluate(menu)).length, 2);
 });
 
-// parity: P07-040, P06-026, P07-031, P07-039, P07-041, P07-033
+// parity: P07-040, P07-031, P07-039, P07-041, P07-033
 check("the toolbar names the place, marks new changes and wraps", { scene: "mixed", lang: "en" }, async (page) => {
   assert.equal(await page.evaluate("document.querySelector('.rv-location-title').textContent"), "shop · fix/login-tests");
   const before = await page.evaluate("topLines()");
@@ -625,6 +647,7 @@ check("the sheet shows everything that is sent, sends with Ctrl+Return and close
   assert.equal(await page.evaluate("document.querySelector('dialog').open && document.querySelector('dialog').matches(':modal')"), true);
   assert.equal((await page.box("dialog")).width, 560);
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.rv-sheet-comments strong')].map((node) => node.textContent)"), ["tests/e2e/login.spec.ts", "tests/fixtures/session.ts"]);
+  await page.evaluate("Promise.all(document.querySelector('dialog').getAnimations().map((animation) => animation.finished)).then(() => true)");
   await page.click(".rv-sheet summary");
   await page.click(".rv-sheet textarea");
   await page.evaluate("document.activeElement.setSelectionRange(1e6, 1e6)");
@@ -700,7 +723,7 @@ check("colors arrive after the lines, on both sides, and move nothing", { scene:
   assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.rv-viewer .rv-keyword')).color"), "rgb(255, 123, 114)");
 });
 
-// parity: P06-016, P07-029
+// parity: P07-029
 check("every recorded answer of the Host draws, in both layouts", { scene: "mixed" }, async (page) => {
   const count = await page.evaluate("review.recordedCount");
   assert.ok(count > 25);

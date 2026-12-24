@@ -9,7 +9,8 @@
     "test": "pnpm --dir ../../agentd exec vitest run web/ui/",
     "review": "node tools/review-harness/serve.mjs",
     "check:review": "node tools/review-harness/check.mjs",
-    "check:review-speed": "node tools/review-harness/speed.mjs"
+    "check:review-speed": "node tools/review-harness/speed.mjs",
+    "compare:review": "node tools/review-harness/compare.mjs"
   },
   "dependencies": {
     "@fontsource/d2coding": "5.2.1",

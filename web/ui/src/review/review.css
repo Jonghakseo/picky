@@ -9,10 +9,12 @@
   color: var(--picky-hud-review-palette-text-primary);
   font: var(--hud-type-supporting);
   user-select: none;
+  /* Korean wraps between words, as AppKit does. */
+  word-break: keep-all;
   /* The Mac draws in the display's own font metrics; code must not shift when a color starts inside a word. */
   font-kerning: normal;
 }
-.rv-window :is(button, input, textarea, h2, h3, p, ul, pre) { margin: 0; padding: 0; border: 0; font: inherit; color: inherit; background: none; }
+:where(.rv-window) :where(button, input, textarea, h2, h3, p, ul, pre) { margin: 0; padding: 0; border: 0; font: inherit; color: inherit; background: none; }
 .rv-window svg { flex: none; display: block; }
 .rv-window :focus-visible { outline: 2px solid var(--picky-hud-review-palette-accent); outline-offset: 1px; }
 .rv-window :is(.rv-scroller, .rv-timeline, .rv-tree, input, textarea, .rv-menu, dialog):focus-visible { outline: none; }
@@ -25,7 +27,7 @@
   display: flex;
   align-items: center;
   gap: var(--ds-space-3);
-  height: 47px;
+  height: 48px;
   box-sizing: border-box;
   padding: 0 var(--ds-space-4);
   background: var(--picky-hud-review-palette-surface-control);
@@ -130,7 +132,7 @@
 .rv-timeline-row[data-joins*="below"] { --rv-down: var(--picky-hud-review-palette-accent); }
 .rv-rail::after { content: ""; position: absolute; box-sizing: border-box; left: 0.5px; top: calc(var(--rv-node) - 6.5px); width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--picky-hud-review-palette-surface-control); background: var(--picky-hud-review-palette-text-tertiary); }
 .rv-timeline-row[data-picked] .rv-rail::after { background-color: var(--picky-hud-review-palette-accent); }
-.rv-timeline-row[data-kind="working-tree"] .rv-rail::after { --rv-ring: var(--picky-hud-review-palette-text-tertiary); background: radial-gradient(circle, var(--picky-hud-review-palette-surface-control) 3.6px, transparent 3.9px), repeating-conic-gradient(var(--rv-ring) 0 20deg, var(--picky-hud-review-palette-surface-control) 20deg 36deg); }
+.rv-timeline-row[data-kind="working-tree"] .rv-rail::after { --rv-ring: var(--picky-hud-review-palette-text-tertiary); border-width: 1.25px; background: radial-gradient(circle, var(--picky-hud-review-palette-surface-control) 3.6px, transparent 3.9px), repeating-conic-gradient(var(--rv-ring) 0 25deg, var(--picky-hud-review-palette-surface-control) 25deg 45deg); }
 .rv-timeline-row[data-kind="working-tree"][data-picked] .rv-rail::after { --rv-ring: var(--picky-hud-review-palette-accent); }
 .rv-timeline-end { position: relative; display: flex; align-items: center; height: 26px; padding-left: 30px; font: var(--hud-type-meta); color: var(--picky-hud-review-palette-text-tertiary); }
 .rv-timeline-end .rv-rail { --rv-node: 13px; }

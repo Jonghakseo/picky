@@ -5,11 +5,11 @@
 import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { currentLocale } from "../../i18n";
-import { Icon } from "../../icon/Icon";
 import { counted, relativeDate, runText, t } from "../copy";
 import type { ReviewCommit } from "../model/documents";
 import { dragRows, moveRows, type BranchDetail, type BranchPickerContent, type BranchSection, type RowRun, type Timeline, type TimelineNode } from "../model/timeline";
 import { ContextMenu, FilterField, Loading, type MenuEntry } from "./controls";
+import { ReviewIcon } from "./ReviewIcon";
 
 export interface GitPanelProps {
   readonly branch: string;
@@ -38,7 +38,7 @@ export function GitPanel(props: GitPanelProps): JSX.Element {
     <section class="rv-git" style={height === undefined ? {} : { height: `${height}px` }}>
       <div class="rv-branch-anchor">
         <button type="button" class="rv-branch" title={props.branch} aria-label={`${t("hud.review.branch.picker")}, ${props.branch}`} aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
-          <Icon name="arrow.triangle.branch" size={14} /><MiddleCut text={props.branch} /><Icon name="chevron.up.chevron.down" size={14} />
+          <ReviewIcon name="arrow.triangle.branch" size={14} /><MiddleCut text={props.branch} /><ReviewIcon name="chevron.up.chevron.down" size={14} />
         </button>
         {isOpen && <BranchPicker {...props} onClose={() => setOpen(false)} />}
       </div>
@@ -159,9 +159,9 @@ function TimelineList({ timeline, selection, filesRow, maxHeight, onPick, onFile
             >
               <span class="rv-rail" aria-hidden="true" />
               <span class="rv-timeline-text"><span class="rv-timeline-title">{nodeName(node)}</span><span class="rv-timeline-meta"><NodeMeta node={node} /></span></span>
-              {isFiles && isShown && <span class="rv-eye" title={t("hud.review.timeline.viewing")}><Icon name="eye" size={14} /></span>}
+              {isFiles && isShown && <span class="rv-eye" title={t("hud.review.timeline.viewing")}><ReviewIcon name="eye" size={14} /></span>}
               {!isFiles && row > 0 && !dragged && (
-                <button type="button" class="rv-from-here" tabIndex={-1} title={t("hud.review.timeline.fromHere.help")} onClick={(event) => { event.stopPropagation(); onPick([0, row], false); }}><Icon name="arrow.up.to.line" size={12} />{t("hud.review.timeline.fromHere")}</button>
+                <button type="button" class="rv-from-here" tabIndex={-1} title={t("hud.review.timeline.fromHere.help")} onClick={(event) => { event.stopPropagation(); onPick([0, row], false); }}><ReviewIcon name="arrow.up.to.line" size={12} />{t("hud.review.timeline.fromHere")}</button>
               )}
               {dragged && row === dragged[1] && <span class="rv-run">{runText(dragged, timeline)}</span>}
             </div>
@@ -246,11 +246,11 @@ function BranchPicker({ branch: current, branches, areBranchesLoading, onBranch,
                 const pin = t(row.isPinned ? "hud.review.branch.unpin" : "hud.review.branch.pin");
                 return (
                   <div key={row.name} class="rv-branch-row" role="option" aria-selected={row.name === current} data-focused={index === focused ? "" : undefined} title={row.name} onClick={() => choose(row.name)} onContextMenu={(event) => { event.preventDefault(); setMenu({ name: row.name, title: pin, x: event.clientX, y: event.clientY }); }}>
-                    <Icon name={row.isPinned ? "pin.fill" : "arrow.triangle.branch"} size={14} />
+                    <ReviewIcon name={row.isPinned ? "pin.fill" : "arrow.triangle.branch"} size={14} />
                     <Matched name={row.name} query={query} />
                     <span class="rv-branch-detail">{detailText(row.detail)}</span>
-                    <button type="button" class="rv-pin" tabIndex={-1} title={pin} aria-label={pin} onClick={(event) => { event.stopPropagation(); onPin(row.name); }}><Icon name={row.isPinned ? "pin.slash" : "pin"} size={14} /></button>
-                    {row.name === current && <Icon name="checkmark" size={12} class="rv-branch-check" />}
+                    <button type="button" class="rv-pin" tabIndex={-1} title={pin} aria-label={pin} onClick={(event) => { event.stopPropagation(); onPin(row.name); }}><ReviewIcon name={row.isPinned ? "pin.slash" : "pin"} size={14} /></button>
+                    {row.name === current && <ReviewIcon name="checkmark" size={12} class="rv-branch-check" />}
                   </div>
                 );
               })}

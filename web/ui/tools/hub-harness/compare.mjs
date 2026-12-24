@@ -27,7 +27,7 @@ const [refs, out] = [resolve(values.refs), resolve(values.out)];
 
 const PAGES = ["conversation", "inbox", "meetings", "dashboard", "guides", "statistics", "plugins", "integrations", "vault", "memory", "calendar", "remote", "settings"];
 /** Pages that are drawn whole. A package that finishes a page adds it here. */
-const FINISHED = ["settings"];
+const FINISHED = ["settings", "remote"];
 const BLOCKS = ".hb-page-header, .hs-badges, .hs-group > header, .hb-card-heading, .hb-row, .hb-row-content, .hb-disclosure, .hb-card-note, .hb-subheading, .hb-subsection-title, .hb-notice, .hb-device, .hb-column > .hb-inline, .hs-section > .hb-inline";
 
 /** What to open for a reference, and how to compare it. */
@@ -51,8 +51,11 @@ function plan(file, width, height) {
   return undefined;
 }
 
-/** Runs in the page: finds each block in the reference, measures, and draws reference | page | difference. */
-const compareInPage = async (reference, page, blocks) => {
+/**
+ * Runs in the page: finds each block in the reference, measures, and draws reference | page | difference. `reach` is how far a row
+ * only the Mac has may push the next one: none in the `hub-` pictures, whose headings show a raw key and would match elsewhere.
+ */
+const compareInPage = async (reference, page, blocks, reach) => {
   const load = async (base64) => {
     const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: "image/png" }));
     const draw = (blur, scale) => {
@@ -91,7 +94,7 @@ const compareInPage = async (reference, page, blocks) => {
     if (isFree) {
       const small = { x: Math.round(x), y: Math.round(y), width: Math.floor(width), height: Math.floor(height) };
       let best = { cost: Infinity, at: shift };
-      for (let candidate = shift - 14; candidate <= shift + 330; candidate += 1) {
+      for (let candidate = shift - 14; candidate <= shift + reach; candidate += 1) {
         const { total, count } = measure(a.small, b.small, small, candidate, 2);
         // The nearest of equals: a row's empty half looks the same everywhere.
         const cost = total / count + Math.abs(candidate - shift) * 0.004;
@@ -159,7 +162,7 @@ try {
           : [sidebar, ...await page.evaluate(blocksInPage(BLOCKS))];
     const picture = await page.screenshot();
     writeFileSync(join(out, "pages", `${name}.png`), picture);
-    const { sheet, drifts, ...score } = await page.evaluate(`(${compareInPage})(${JSON.stringify(reference.toString("base64"))}, ${JSON.stringify(picture.toString("base64"))}, ${JSON.stringify(blocks)})`);
+    const { sheet, drifts, ...score } = await page.evaluate(`(${compareInPage})(${JSON.stringify(reference.toString("base64"))}, ${JSON.stringify(picture.toString("base64"))}, ${JSON.stringify(blocks)}, ${name.startsWith("hub-") ? 14 : 330})`);
     const jumps = drifts.filter(({ drift }) => drift > 24);
     const steps = drifts.filter(({ drift }) => drift <= 24 && drift !== 0);
     scores[name] = { ...Object.fromEntries(Object.entries(score).map(([key, value]) => [key, Number(value.toFixed(2))])), compared: scene.kind, ...(drifts.length > 0 ? { blocks: drifts.length, moved: steps, skipped: jumps } : {}) };

@@ -1,6 +1,7 @@
 /** Pages and parts with fixtures of their own. A package that adds a Hub page adds its scenes here. */
 import type { JSX } from "preact";
 import "../../src/hub/settings/settings.css";
+import "../../src/hub/remote/remote.css";
 import { HubDisclosureRow } from "../../src/hub/components/cards";
 import type { HubPageProps, HubPageRegistry } from "../../src/hub/shell/registry";
 import { SettingsEditorProvider, useSettingsEditor } from "../../src/hub/settings/editor";
@@ -8,13 +9,16 @@ import { SettingsPage } from "../../src/hub/settings/SettingsPage";
 import { LoginItemChecklistRow } from "../../src/hub/settings/view/GeneralSection";
 import { NameEditor } from "../../src/hub/settings/view/NameEditor";
 import { KeyFields, Vocabulary } from "../../src/hub/settings/view/VoiceCards";
+import { RemotePage } from "../../src/hub/remote/RemotePage";
 import { t } from "../../src/i18n";
+import { changeRemote, entries, remote, remoteActions } from "./remote-fixture";
 import { answers, change, settings, settingsActions, shortcutDefaults } from "./settings-fixture";
 
-Object.assign(globalThis, { settings, change, answers });
+Object.assign(globalThis, { settings, change, answers, remote, changeRemote, entries });
 
 const Settings = (props: HubPageProps): JSX.Element => <SettingsPage {...props} data={settings.value} actions={settingsActions} shortcutDefaults={shortcutDefaults} />;
-export const pageScenes: HubPageRegistry = { settings: { component: Settings, ownsScrolling: true } };
+const Remote = (props: HubPageProps): JSX.Element => <RemotePage {...props} settings={settings.value.app.remoteAccess} {...(remote.value ? { data: remote.value } : {})} current={() => ({ data: remote.value!, settings: settings.value.app.remoteAccess })} actions={remoteActions} />;
+export const pageScenes: HubPageRegistry = { settings: { component: Settings, ownsScrolling: true }, remote: { component: Remote } };
 
 const query = new URLSearchParams(location.search);
 const NAMES: Record<string, { name?: string; text?: string }> = {

@@ -3,6 +3,7 @@ import { digestOf, writtenTransition, writtenVoiceTransition } from "./canonical
 import { crowdedInteraction, generatedCursor, generatedInteraction } from "./generate";
 import type { PureCase } from "./generate-pure";
 import { guideCase, policyCase, repeatCase, sceneCase, settleCase, stabilityCase, textCase, weightCase } from "./generate-pure";
+import { servicesCase, talkCase } from "../../voice/scenario/generate-voice";
 import { playCursor, playInteraction } from "./player";
 
 export const SEQUENCES_PER_DIGEST = 20;
@@ -30,6 +31,8 @@ export const GENERATED_SETS: Readonly<Record<string, { readonly count: number; r
   scene: { count: 600, make: sceneCase },
   repeat: { count: 100, make: repeatCase },
   policy: { count: 1, make: policyCase },
+  talk: { count: 1500, make: talkCase },
+  services: { count: 500, make: servicesCase },
   weight: { count: 1, make: () => weightCase(WEIGHED_CHARACTERS) },
 };
 

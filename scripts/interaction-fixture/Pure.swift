@@ -112,6 +112,8 @@ private func guideTarget(_ value: Any) -> PickyGuideTarget {
         return ([], (input["replies"] as! [[String: Any]]).map {
             b(guardian.isDuplicate(contextID: $0["contextID"] as! String, replyKind: PickyQuickReplyKind.normalized($0["replyKind"] as? String), sessionID: $0["sessionID"] as? String, text: $0["text"] as! String, now: at(double($0["at"])))).written
         })
+    case "talk": return ([], playTalk(input["steps"] as! [[String: Any]]))
+    case "services": return ([], playServices(input))
     default: fatalError("unknown machine")
     }
 }

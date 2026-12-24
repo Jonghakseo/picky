@@ -104,6 +104,8 @@ const CLIENT_CORE_MODULES = new Set([
   "domain/session-projection-reducer",
   "domain/slash-commands",
   "domain/user-bash-format",
+  "features/app-settings/catalog.generated",
+  "features/app-settings/swift-enums.generated",
   "features/core-settings/schema",
   "features/main-tasks/schema",
   "gateway/dock-order",

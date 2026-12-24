@@ -136,8 +136,8 @@ The files above are the shared slice, and both test suites play them. Two folder
 ### `port/`: answers of the Swift machines
 
 Nobody writes these files. `scripts/interaction-fixture/run.sh` compiles `Picky/Interaction/` with `swiftc`, runs it, and records
-what it does. Pre-push runs it with `--check`, which fails when the machines, their tests or a generator changed and the files here
-did not. After recording, run the port's tests: they fail until the port does what Swift does now.
+what it does; the talk machine of virtual meetings and the text rules of the speech services come from their own files the same way.
+Pre-push runs it with `--check`, which fails when the machines, their tests or a generator changed and the files here did not. After recording, run the port's tests: they fail until the port does what Swift does now.
 
 - `<Suite>.<machine>.json`: the app's own tests of the machines as scenarios. The harness runs the Swift tests unchanged and writes
   down each transition they make, so a scenario has the name of its test (`-2` when a test takes two ways from one state). They
@@ -155,10 +155,17 @@ did not. After recording, run the port's tests: they fail until the port does wh
 #### Generated sequences
 
 `sets` has a digest for every 20 sequences that `scenario/generated-sets.ts` makes from the seeds 1 to `sequences`: random events for
-both machines, and random inputs for the rules around them (spoken text, pace, guides, the comparison of screens). The digest covers
-the canonical text that `scenario/canonical.ts` and the harness write alike. A change of a generator, of a digest's text or of a
-Swift rule needs a new recording; a digest that no longer matches otherwise is a bug in the port. To find it, `run.sh --compare
-<set> <first seed> <count>` prints the first step where the two part.
+both machines, and random inputs for the rules around them:
+
+- `text`, `weight`, `policy`, `repeat`, `guide`, `settle`, `stability`, `scene`: spoken text, pace, the cursor, guides, and the
+  comparison of screens.
+- `talk`: conversations for `PickyTalkMachine` (`web/client-core/src/voice/talk-machine.ts`), 40 inputs each.
+- `services`: what the speech services are sent and what is told of their answers: silence phrases and quiet recordings, spelling
+  hints, usage limits, redacted failures, server addresses, and how long a silent reply stays.
+
+The digest covers the canonical text that `scenario/canonical.ts` and the harness write alike. A change of a generator, of a digest's
+text or of a Swift rule needs a new recording; a digest that no longer matches otherwise is a bug in the port. To find it,
+`run.sh --compare <set> <first seed> <count>` prints the first step where the two part.
 
 ### `turn/`: the wiring around the machines
 

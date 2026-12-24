@@ -46,6 +46,12 @@ describe("generated sequences", () => {
   // parity: P13-108
   it("drop the same repeated replies as in Swift", () => expectSwiftAnswers("repeat"));
 
+  // parity: P17-066, P17-067, P17-068, P17-069
+  it("hold a spoken conversation as in Swift", () => expectSwiftAnswers("talk"));
+
+  // parity: P13-138, P13-148, P13-149, P13-154, P13-155, P13-156, P13-157, P13-160, P13-161, P14-002
+  it("treat the texts around the speech services as in Swift", () => expectSwiftAnswers("services"));
+
   // parity: P14-037
   it("give the cursor the same look for every claim on it as in Swift", () => expectSwiftAnswers("policy"));
 });

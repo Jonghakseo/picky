@@ -1,0 +1,43 @@
+/* The fonts of the desktop pages, imported after tokens.css. Windows has neither SF Pro nor SF Mono, so the pages bring
+ * their own; the phone web app keeps the system's fonts and does not load this file. Both fonts are under the SIL Open
+ * Font License 1.1 and ship as published (licenses/pretendard-LICENSE.txt, licenses/d2coding-LICENSE.txt).
+ */
+
+/* Weights 45 to 920 in one file, so every --hud-type-* weight is a real one. */
+@font-face {
+  font-family: "Pretendard Variable";
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: block;
+  src: url("pretendard/dist/web/variable/woff2/PretendardVariable.woff2") format("woff2");
+}
+
+/* D2Coding: Latin is 0.5 em wide and Hangul 1 em, so a syllable covers exactly two columns, which a terminal grid, an ASCII
+ * table and a diff's columns count on. Its x-height (0.526 em) is SF Mono's, so --hud-size-* reads at the same size.
+ * It has two weights: the browser draws 500 with the regular face and 600 and up with the bold one.
+ */
+@font-face {
+  font-family: "D2Coding";
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+  src: url("@fontsource/d2coding/files/d2coding-korean-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "D2Coding";
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+  src: url("@fontsource/d2coding/files/d2coding-korean-700-normal.woff2") format("woff2");
+}
+
+:root {
+  /* What follows the bundled font draws what it lacks (rare Hanja, emoji), and everything if the file is missing. */
+  --picky-font-ui: "Pretendard Variable", "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", "Segoe UI Emoji", system-ui, sans-serif;
+  --picky-font-code: "D2Coding", "Cascadia Mono", Consolas, "Malgun Gothic", "Segoe UI Emoji", monospace;
+
+  /* The text roles of tokens.css (--hud-type-*) name these three. Windows has no rounded UI font. */
+  --hud-font-family: var(--picky-font-ui);
+  --hud-font-family-mono: var(--picky-font-code);
+  --hud-font-family-rounded: var(--picky-font-ui);
+}

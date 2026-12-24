@@ -86,6 +86,15 @@ Mermaid diagrams in conversation bubbles and the report viewer (bundled as `Cont
 
 Source: Nerd Fonts `license-audit.md` at tag v3.4.0. CC BY 4.0 glyphs (Codicons, Font Awesome) are shared here under <https://creativecommons.org/licenses/by/4.0/>, and the font was changed by the Nerd Fonts patcher. Full texts: `licenses/nerd-fonts-LICENSE.md` (MIT and SIL OFL 1.1), `licenses/nerd-fonts-license-audit.md`, and `Picky/Resources/Fonts/NerdFontsSymbolsOnly-LICENSE.txt` (the copy shipped next to the font).
 
+### Fonts of the desktop web pages
+
+The Windows client's pages (`web/ui/src/styles/desktop-fonts.css`) bundle two fonts, unmodified. Picky.app and the phone web app do not contain them.
+
+| Font | Version | License | Full text |
+| --- | --- | --- | --- |
+| [Pretendard Variable](https://github.com/orioncactus/pretendard) (npm `pretendard`) | 1.3.9 | SIL OFL 1.1, copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name Pretendard | `licenses/pretendard-LICENSE.txt` |
+| [D2Coding](https://github.com/naver/d2codingfont) (npm `@fontsource/d2coding`) | 5.2.1 | SIL OFL 1.1, copyright (c) 2015 NAVER Corporation, with Reserved Font Names D2Coding and D2Coding-Bold | `licenses/d2coding-LICENSE.txt` |
+
 ## 3. Bundled runtime
 
 | Component | Version | License | Full text |

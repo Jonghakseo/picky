@@ -196,7 +196,7 @@ describe("the message budget", () => {
     sessions.receive({ type: "sessionProjectionSnapshot", sessionId: "large", epoch: "e", revision: 1, complete: true, omittedFields: [], projection });
     return sessions;
   }
-  const view = (sessions: Sessions) => ({ availability: "ready", session: sessionView(sessions.get("large")!, false, sessions.presence("large"))! });
+  const view = (sessions: Sessions) => ({ availability: "ready", session: sessionView(sessions.get("large")!, false, sessions.presence("large"), null)! });
 
   it("holds for a 6.7 MB session: one message, the newest items, long text cut", () => {
     const sessions = largeSession();

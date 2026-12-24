@@ -48,6 +48,7 @@ describe("files a conversation names", () => {
     for (const path of ["secret.txt", join(folder, "secret.txt"), join(folder, "sub", "..", "secret.txt"), folder]) {
       expect(await describeFile(page, path)).toMatchObject({ ok: false, error: { code: "notReferenced" } });
     }
+    expect(await run(page, "file.exist", { sessionId: "a", paths: ["linked.md", "changed.ts", "secret.txt", "missing.txt"] })).toEqual({ exist: { "linked.md": true, "changed.ts": true, "secret.txt": false, "missing.txt": false } });
     expect(await describeFile(page, "missing.txt")).toMatchObject({ ok: false, error: { code: "notFound" } });
     expect(await describeFile(page, "linked.md", "another")).toMatchObject({ ok: false, error: { code: "notFound" } });
   });

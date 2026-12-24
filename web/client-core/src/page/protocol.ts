@@ -250,6 +250,28 @@ type SessionMetaField =
   | "archivedAt" | "pinned" | "lastRequest" | "asyncWorkSummary" | "fastMode" | "fastModeSupported" | "runtimeRecovery" | "promptCache";
 
 /**
+ * The working line, with the holds that keep it from flickering already in it: a page draws what is here and keeps no time of its own but the
+ * retry's countdown and the hover's clock. Absent words are the page's: "thinking", "read the skill …", "delegated to …".
+ */
+export interface PresenceLine {
+  phase:
+    | "thinking" | "writing" | "preparing" | "readingFile" | "editingFile" | "writingFile" | "working" | "workCompleted" | "workFailed"
+    | "retrying" | "waitingForNetwork" | "waitingForInput";
+  /** Shown as it is: a file's name, a command's title, the provider's own words. */
+  detail?: string;
+  /** Behind a file's name. */
+  path?: string;
+  skill?: string;
+  agents?: string[];
+  attempt?: number;
+  maxAttempts?: number;
+  /** Until then "retrying" counts down. */
+  retryAt?: string;
+  /** When the turn began. One turn keeps one wording of "writing". */
+  startedAt?: string;
+}
+
+/**
  * The open Pickle. A list that is `null` was left out by the Host: it is unknown, not empty. `incomplete` names lists that hold
  * only what arrived since then.
  */
@@ -283,7 +305,7 @@ export interface SessionView {
   /** The last message this device showed to its end (`session.readThrough`), also after a restart. */
   readThrough?: string;
   /** Live only: gone when the connection is. */
-  presence: { writing: boolean; preparingTool: boolean; retry: SessionRetry | null };
+  presence: { writing: boolean; preparingTool: boolean; retry: SessionRetry | null; line?: PresenceLine | null };
 }
 
 /** The lists of an open Pickle, for the commands that read what the topic leaves out. The last four are those of `queue`. */
@@ -529,8 +551,8 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands 
   /** Kept until they change; see `resourcesRevision`. */
   "session.slashCommands": { args: OnSession; result: { commands: PickySlashCommand[] } };
   "session.autocomplete.capabilities": { args: OnSession; result: { triggerCharacters: string[] } };
-  /** `cancel` it when the text or the cursor moved on. */
-  "session.autocomplete.query": { args: OnSession<AutocompleteText>; result: { generation: number; prefix?: string; items: PickyAutocompleteItem[] } };
+  /** `cancel` it when the text or the cursor moved on. client-core knows the `generation` itself; one that is given is not used. */
+  "session.autocomplete.query": { args: OnSession<AutocompleteText & { generation?: number }>; result: { generation: number; prefix?: string; items: PickyAutocompleteItem[] } };
   /** `generation`, `item` and `prefix` as the query gave them. Refused with `stale_autocomplete_generation` when the Pi session changed: ask again. */
   "session.autocomplete.apply": {
     args: OnSession<AutocompleteText & { generation: number; item: PickyAutocompleteItem; prefix: string }>;
@@ -644,6 +666,8 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands 
    * file. Anything else is refused with `notReferenced`.
    */
   "file.describe": { args: OnSession<{ path: string }>; result: ConversationFile };
+  /** Which of these files are still there, for a list of them: `false` for one that is gone or that the conversation does not name. */
+  "file.exist": { args: OnSession<{ paths: string[] }>; result: { exist: Record<string, boolean> } };
   /** One part, from `offset` to `next`. Refused with `fileChanged` when the file was written since `file.describe`. */
   "file.read": { args: { fileId: string; offset: number }; result: { base64: string; size: number; next: number | null } };
   "alarm.dismiss": { args: { alarmId: string }; result: Done };

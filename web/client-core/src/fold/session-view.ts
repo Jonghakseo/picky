@@ -1,5 +1,5 @@
 import { sectionValue } from "@src/domain/session-projection-reducer";
-import type { Newest, SessionListItem, SessionListName, SessionView } from "../page/protocol";
+import type { Newest, PresenceLine, SessionListItem, SessionListName, SessionView } from "../page/protocol";
 import { FINAL_ANSWER_BYTES, SESSION_SHARES } from "../topics/budget";
 import { cutToFit, newest, shortText } from "../topics/newest";
 import { metaOf, type HeldSession, type Presence } from "./sessions";
@@ -43,7 +43,7 @@ export function sessionListPage<L extends SessionListName>(session: HeldSession,
 }
 
 /** The part of a Pickle an open card needs, within the budget (`topics/budget.ts`). */
-export function sessionView(session: HeldSession, unread: boolean, presence: Presence): SessionView | undefined {
+export function sessionView(session: HeldSession, unread: boolean, presence: Presence, line: PresenceLine | null): SessionView | undefined {
   const meta = metaOf(session);
   if (!meta) return undefined;
   const { sections, queueModes } = session.state;
@@ -68,7 +68,7 @@ export function sessionView(session: HeldSession, unread: boolean, presence: Pre
     activity: sectionValue(sections.activity) ?? null,
     question: sectionValue(sections.extensionUiRequest) ?? null,
     incomplete: [...session.incomplete].filter((field) => !UNSHOWN_FIELDS.has(field)).sort(),
-    presence,
+    presence: { ...presence, line },
   };
 }
 

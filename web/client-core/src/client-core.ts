@@ -15,6 +15,7 @@ import { Dock } from "./fold/dock";
 import { HubRecords } from "./fold/hub-records";
 import { MainConversation } from "./fold/main-conversation";
 import { NoticeBoards } from "./fold/notice-boards";
+import { liveLine, PresenceLines } from "./fold/presence-line";
 import { RewindUndo } from "./fold/rewind-undo";
 import { sessionList, sessionView } from "./fold/session-view";
 import { metaOf, Sessions, type RemovalReason } from "./fold/sessions";
@@ -116,6 +117,7 @@ export class ClientCore {
   private readonly drafts: Drafts;
   private readonly rewindUndo = new RewindUndo();
   private readonly slashCommands: SlashCommands;
+  private readonly presenceLines: PresenceLines;
   /** What each Pickle's slash commands depend on, as last seen. */
   private readonly resources = new Map<string, string>();
   private presenter?: Presenter;
@@ -146,8 +148,9 @@ export class ClientCore {
     this.stores = options.stores ?? memoryStores();
     this.hostControl = new HostControl(options.supportDir, options.verifyHost);
     this.ui = new UiSelection(this.stores.selection);
-    this.hub = new TopicHub((topic) => this.read(topic), (topic) => this.watched(topic), (topic) => this.hubRecords.left(topic));
+    this.hub = new TopicHub((topic) => this.read(topic), (topic) => this.watched(topic), (topic) => this.left(topic));
     this.hubRecords = this.makeHubRecords();
+    this.presenceLines = new PresenceLines((sessionId) => this.hub.touch(`session/${sessionId}`));
     this.settings = new Settings(options.systemLanguages);
     const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, archiveUndoMs, ...hostTiming } = options.timing ?? {};
     this.presenter = options.presenter;
@@ -268,6 +271,7 @@ export class ClientCore {
     for (const page of this.pages) page.close();
     this.pages.clear();
     this.hub.stop();
+    this.presenceLines.stop();
     await this.stores.flush();
     this.stores.close?.();
   }
@@ -323,6 +327,12 @@ export class ClientCore {
   private watched(topic: Topic): void {
     if (topic === "vault") this.vaultShown(true);
     this.hubRecords.watched(topic);
+  }
+
+  /** Nobody looks at the topic any more. */
+  private left(topic: Topic): void {
+    this.hubRecords.left(topic);
+    if (topic.startsWith("session/")) this.presenceLines.forget(topic.slice("session/".length));
   }
 
   private vaultUnseen(waiting: readonly VaultNotice[]): void {
@@ -455,7 +465,8 @@ export class ClientCore {
     if (!session) return { availability: this.connection.sessions === "complete" && !this.expected.has(sessionId) ? "missing" : "loading" };
     // Reading it means a page has it open.
     this.sessions.complete(sessionId);
-    const view = sessionView(session, this.isUnread(sessionId), this.sessions.presence(sessionId));
+    const presence = this.sessions.presence(sessionId);
+    const view = sessionView(session, this.isUnread(sessionId), presence, this.presenceLines.read(sessionId, liveLine(session, presence)));
     if (!view) return { availability: "loading" };
     const rewindUndo = this.rewindUndo.get(sessionId);
     const resourcesRevision = this.slashCommands.revision(sessionId);
@@ -645,6 +656,7 @@ export class ClientCore {
   private sessionsRemoved(sessionIds: string[], reason: RemovalReason): void {
     this.warmHints.forget(sessionIds);
     this.slashCommands.forget(sessionIds);
+    for (const sessionId of sessionIds) this.presenceLines.forget(sessionId);
     this.boards.forget(sessionIds);
     this.voice.running?.sessionsRemoved(sessionIds);
     this.desktop?.sessionsRemoved(sessionIds);

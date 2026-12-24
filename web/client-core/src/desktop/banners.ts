@@ -4,6 +4,7 @@
  * or asks something is read from its state here. The shell shows what it is given.
  */
 import type { AppSettings } from "@src/features/app-settings/catalog.generated";
+import type { PickyExtensionUiRequest } from "@src/protocol";
 import { inlineMarkdownText } from "../interaction/inline-markdown";
 import type { CompletionNotice, InboxItemSummary, SessionStatus } from "../page/protocol";
 import type { Language } from "../settings";
@@ -15,6 +16,13 @@ export const BANNER_TEXTS = {
   "notif.session.failed.title": { en: "Pickle task failed", ko: "피클 작업이 실패했어요" },
   "notif.session.failed.fallbackBody": { en: "Open logs for details.", ko: "자세한 내용은 로그에서 확인해 주세요." },
   "notif.session.waiting.title": { en: "Input needed", ko: "입력이 필요해요" },
+  "hud.question.gmail.search.title": { en: "Let Picky search your Gmail?", ko: "Picky가 Gmail을 검색할까요?" },
+  "hud.question.gmail.readThread.title": { en: "Let Picky read this Gmail thread?", ko: "Picky가 이 Gmail 대화를 읽을까요?" },
+  "hud.question.gmail.createDraft.title": { en: "Let Picky save a Gmail draft?", ko: "Picky가 Gmail 초안을 저장할까요?" },
+  "vault.approval.card.title": { en: "Use the “%@” token?", ko: "‘%@’ 토큰을 써도 될까요?" },
+  "vault.approval.browser.title": { en: "Use the “%@” login?", ko: "‘%@’ 로그인을 써도 될까요?" },
+  "vault.approval.enroll.title": { en: "Register an OTP for “%@”?", ko: "‘%@’에 OTP를 등록할까요?" },
+  "vault.approval.command.title": { en: "Use the “%@” token in a command?", ko: "‘%@’ 토큰을 명령에 써도 될까요?" },
   "hub.nav.inbox": { en: "Inbox", ko: "수신함" },
   "hub.inbox.banner.subtitleMore": { en: "Inbox · and %1$lld more", ko: "수신함 · 외 %1$lld개" },
   "hub.inbox.source.task": { en: "%@ task", ko: "%@ 작업" },
@@ -24,6 +32,9 @@ export const BANNER_TEXTS = {
   "hub.inbox.source.remote": { en: "Remote access", ko: "원격 접속" },
   "hub.inbox.source.meeting": { en: "Meeting", ko: "회의" },
 } as const;
+/** The questions of Picky's own tools (`PickyExtensionUiPresentationCopy.swift`). The daemon's words are English, for the CLI and older clients. */
+const VAULT_TITLES = { http: "vault.approval.card.title", browser: "vault.approval.browser.title", otpEnroll: "vault.approval.enroll.title", command: "vault.approval.command.title" } as const;
+const GMAIL_TITLES = { connectorGmailSearch: "hud.question.gmail.search.title", connectorGmailReadThread: "hud.question.gmail.readThread.title", connectorGmailCreateDraft: "hud.question.gmail.createDraft.title" } as const;
 /** What the daemon writes when the runtime gave no reason (`pi-event-normalizer.ts`). */
 const NO_REASON = "Agent error";
 /** Mail that arrives this soon after the last notice replaces it. */
@@ -35,7 +46,7 @@ export interface BannerSession {
   title: string;
   status: SessionStatus;
   lastSummary?: string;
-  question?: { id: string; title?: string; prompt?: string };
+  question?: Pick<PickyExtensionUiRequest, "id" | "title" | "prompt" | "presentation">;
 }
 
 export type BannerTarget = { kind: "session"; sessionId: string } | { kind: "inbox"; itemId: string };
@@ -112,7 +123,7 @@ export class Banners {
       return { key: "failed", title: this.text("notif.session.failed.title"), body: hasReason ? lastSummary : this.text("notif.session.failed.fallbackBody") };
     }
     if (status === "waiting_for_input" && notifyOnWaitingForInput && question) {
-      return { key: `waiting:${question.id}`, title: this.text("notif.session.waiting.title"), body: question.prompt ?? question.title ?? title };
+      return { key: `waiting:${question.id}`, title: this.text("notif.session.waiting.title"), body: question.prompt ?? this.questionTitle(question.presentation) ?? question.title ?? title };
     }
     return undefined;
   }
@@ -130,6 +141,12 @@ export class Banners {
       case "main":
       default: return name || agentName;
     }
+  }
+
+  private questionTitle(presentation: PickyExtensionUiRequest["presentation"]): string | undefined {
+    if (!presentation) return undefined;
+    if (presentation.code !== "vaultUseApproval") return this.text(GMAIL_TITLES[presentation.code]);
+    return this.text(VAULT_TITLES[presentation.params.route ?? "http"], presentation.params.item);
   }
 
   private text(key: keyof typeof BANNER_TEXTS, argument: string | number = ""): string {

@@ -73,6 +73,19 @@ describe("notices of Pickles", () => {
     expect(opened(shell)).toEqual([]);
   });
 
+  // parity: P23-066, P23-067
+  it("words the questions of Picky's own tools itself", async () => {
+    const { host, shell } = await desktop();
+    const params = { item: "Sentry_API", target: "GET sentry.io", requesterKind: "pickle", scopes: ["once"] };
+    const presentations: unknown[] = [
+      { code: "vaultUseApproval", params: { ...params, route: "command" } }, { code: "vaultUseApproval", params }, { code: "connectorGmailSearch", params: { query: "from:bank" } },
+    ];
+    patch(host, "a", { status: "waiting_for_input" });
+    for (const [index, presentation] of presentations.entries()) ask(host, "a", question(`q${index}`, { title: "Allow the daemon's words?", presentation }) as PickyExtensionUiRequest);
+    await until("all show", () => shell.notices.length === 3);
+    expect(shell.notices.map(({ body }) => body)).toEqual(["Use the “Sentry_API” token in a command?", "Use the “Sentry_API” token?", "Let Picky search your Gmail?"]);
+  });
+
   // parity: P22-076, P22-072
   it("is silent about what was so before, what the user sees on a card, and what the settings turn off", async () => {
     const { host, shell, page, events } = await desktop([{ id: "a", status: "failed" }, { id: "b", status: "running" }, { id: "c", status: "running" }]);

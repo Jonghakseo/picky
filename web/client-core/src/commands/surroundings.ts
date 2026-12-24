@@ -28,6 +28,10 @@ const WebUrl = z.string().max(8_192).refine((value) => URL.canParse(value) && ["
 
 export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `alarm.${string}` | `inbox.${string}` | `vault.${string}` | `github.${string}` | `presentation.${string}` | `display.${string}` | `shell.${string}` | `host.${string}`>> = {
   "file.describe": { args: OnSession.extend({ path: FilePath }), run: ({ sessionId, path }, context) => context.files.describe(sessionId, path) },
+  "file.exist": {
+    args: OnSession.extend({ paths: z.array(FilePath).max(200) }),
+    run: async ({ sessionId, paths }, context) => ({ exist: Object.fromEntries(await Promise.all(paths.map(async (path) => [path, await context.files.exists(sessionId, path)] as const))) }),
+  },
   "file.read": { args: z.object({ fileId: Id, offset: z.number().int().nonnegative() }), run: ({ fileId, offset }, context) => context.files.read(fileId, offset) },
 
   "alarm.dismiss": { args: z.object({ alarmId: Id }), run: (args, context) => sendToHost(context, { type: "removeAlarm", ...args }) },

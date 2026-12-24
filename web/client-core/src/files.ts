@@ -74,6 +74,17 @@ export class FileAccess {
     };
   }
 
+  /** Reads nothing of them. */
+  async exists(conversation: string, requested: string): Promise<boolean> {
+    try {
+      await this.resolve(conversation, requested);
+      return true;
+    } catch (error) {
+      if (error instanceof FileRefusal && (error.code === "notFound" || error.code === "notReferenced")) return false;
+      throw error;
+    }
+  }
+
   /** One part of the file `describe` saw. A file that was written since is refused, so parts of two versions never mix. */
   async read(fileId: string, offset: number): Promise<{ base64: string; size: number; next: number | null }> {
     const file = await this.open(fileId);

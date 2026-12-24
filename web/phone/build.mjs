@@ -32,8 +32,8 @@ const agentdDir = join(repoDir, "agentd");
 /** The shared package the app is built from beside its own sources (web/ui). */
 const uiDir = join(dirname(webDir), "ui");
 const sourceRoots = [join(webDir, "src"), join(uiDir, "src")];
-/** The desktop's review window (web/ui/src/review). The app never imports it, so its copy and its build id stay without it. */
-const desktopOnly = new Set([join(uiDir, "src", "review")]);
+/** The desktop's review window and Hub. The app never imports them, so its copy and its build id stay without them. */
+const desktopOnly = new Set([join(uiDir, "src", "review"), join(uiDir, "src", "hub")]);
 const isWebSource = (path) => sourceRoots.some((root) => path.startsWith(root + sep));
 const args = process.argv.slice(2);
 const watch = args.includes("--watch");

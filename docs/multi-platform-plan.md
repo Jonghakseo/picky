@@ -831,7 +831,7 @@ fixture는 `contracts/voice/`에 두고 README에 형식을 적는다. Swift 러
 
 - 근거 없이 Electron과 Tauri 중 하나로 정하는 것. 두 셸의 시제품을 같은 Windows VM에서 같은 항목으로 시험한 결과로 정한다(10.2).
 - macOS의 HUD와 Hub를 웹으로 바꾸는 것. macOS는 Swift 앱을 유지한다. Windows 클라이언트는 같은 동작을 웹 UI로 구현한다(10.3).
-- 음성·PTT 상태 머신을 TS로 옮기는 것. 3단계에서 fixture로 동작만 고정한다.
+- macOS의 음성·PTT 상태 머신을 TS로 바꾸는 것. macOS는 Swift 머신을 그대로 쓴다. Windows 클라이언트는 같은 규칙의 TS 이식본(`web/client-core/src/interaction/`)을 쓰고, 이식본은 Swift 머신이 낸 답을 기록한 `contracts/voice/` 시나리오로 맞춘다(10.6).
 - agentd와 Pi의 실행 구조를 바꾸거나 실행을 원격으로 옮기는 것.
 
 ## 10. Windows 이식 (2026-12-24 시작)
@@ -905,6 +905,8 @@ client-core, 공용 화면 부품, Host로 옮기는 규칙은 2번을 기다리
 ### 10.6 동등성을 재는 방법
 
 `Picky/`의 Swift 파일 1,009개를 26구역으로 나눠 사용자가 겪는 동작 5,762개를 행으로 뽑았다(행마다 `P05-019` 같은 ID). 웹 UI만으로 되는 것 3,422개, 웹 UI와 작은 셸 API 756개, 네이티브 연동 816개, 이미 Host에 있는 것 591개, Windows 대응을 정해야 하는 macOS 전용 개념 177개다. 원장은 `contracts/windows-parity/ledger.jsonl`이다. Windows 쪽 테스트는 증명하는 행의 ID를 `// parity:` 주석으로 적고, `scripts/check-windows-parity.mjs`가 없는 ID를 막고 구역별 수를 낸다. 이식이 끝났다는 기준은 모든 행이 통과한 테스트나 승인된 차이 하나에 연결되는 것이다.
+
+상태 머신처럼 Swift 쪽이 순수한 코드는 답을 직접 기록해 비교한다. 상호작용·음성·내레이션 머신(`Picky/Interaction/`)은 `swiftc`로 따로 빌드해 시나리오마다 답을 기록했고, TS 이식본이 같은 답을 낸다: 기존 시나리오 16개, Swift 테스트에서 옮긴 119개, 생성한 9,105개. 머신들을 잇는 `CompanionManager`의 배선은 순수 함수가 아니어서, Swift 테스트를 읽어 옮긴 시나리오 74개로만 맞췄다.
 
 ### 10.7 사용자가 정할 것
 

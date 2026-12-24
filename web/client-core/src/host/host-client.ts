@@ -1,5 +1,5 @@
 /**
- * The one connection to the Host's session endpoint (docs/per-pickle-daemon-topology.md), registered as a `desktop` client.
+ * The one connection to the Host's session endpoint (docs/per-pickle-daemon-topology.md), registered as `registration.ts` says.
  *
  * It finds the Host through the support folder's connection file, read again for every attempt because a restarted Host has a
  * new port and token. It checks the protocol version and the build before anything is sent, registers, matches answers to
@@ -16,6 +16,7 @@ import type { HostConnectionStatus } from "../page/protocol";
 import { errorMessage, silentLog, type Log } from "../log";
 import { findHostEndpoint, type HostEndpoint, type VerifyHost } from "./connection-info";
 import { HostCommandError, HostNoAnswerError, HostNotConnectedError } from "./errors";
+import type { Registration } from "./registration";
 
 /** The Host closes with this after sessions left its table: connect at once and take a new bootstrap. */
 const MEMBERSHIP_CHANGED_CLOSE_CODE = 4000;
@@ -70,7 +71,7 @@ const REPORTED_REGISTRATION_REFUSALS = 3;
 
 export interface HostClientOptions {
   supportDir: string;
-  capabilities: readonly string[];
+  registration: Registration;
   /** The Host build that belongs to this client. A Host of another build is not talked to. Absent: any build (development). */
   expectedBuildId?: string;
   /** Tests that stand in for the Host in their own process replace it. */
@@ -316,7 +317,7 @@ export class HostClient {
     this.everGreeted = true;
     const id = randomUUID();
     this.handlers.onRegistering(id);
-    const command = { type: "registerAppCapabilities", capabilities: [...this.options.capabilities], profile: "desktop" };
+    const command = { type: "registerAppCapabilities", ...this.options.registration };
     const answered = this.exchange(socket, command, { id, timeoutMs: "none" });
     this.greeted = true;
     answered.then(

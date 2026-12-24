@@ -2,9 +2,6 @@
  * client-core: the one process of the desktop client that holds the Host connection and the client's state. It folds what the
  * Host sends, answers pages through the page protocol (`page/protocol.ts`), and is the only writer of every store.
  */
-import { DOCK_LAYOUT_CAPABILITY } from "@src/host/dock-layout-protocol";
-import { PICKLE_FOLDERS_CAPABILITY } from "@src/host/pickle-folders-protocol";
-import { REPOSITORY_CAPABILITY } from "@src/host/repository-protocol";
 import { MAIN_DRAFT_ID, runCommand, SESSION_COMMAND_TIMEOUT_MS, type CommandContext } from "./commands";
 import { Dock } from "./fold/dock";
 import { MainConversation } from "./fold/main-conversation";
@@ -16,21 +13,19 @@ import type { HostEndpoint, VerifyHost } from "./host/connection-info";
 import { HostCommandError } from "./host/errors";
 import { HostClient, type HostClientTiming, type HostFrame } from "./host/host-client";
 import { HostControl } from "./host/host-control";
+import { registrationFor } from "./host/registration";
 import { errorMessage, silentLog, type Log } from "./log";
+import { NoticeDesk, type Presenter } from "./notices";
 import type { ConnectionState, DraftState, HostConnectionStatus, SessionState, SettingsState, Topic } from "./page/protocol";
 import { memoryStores, type ClientStores } from "./stores";
 import { PageConnection, type PageTransport } from "./topics/page-connection";
 import { TopicHub } from "./topics/topic-hub";
 import { UiSelection } from "./ui-state";
 
-/**
- * Exactly what client-core serves (P20-202). `inbox`, `github`, `meetings`, and `vault` join with their topics: registering one
- * asks the Host for state nobody would show, and the Host counts on a desktop client to act on it.
- */
-export const SERVED_CAPABILITIES: readonly string[] = ["sessionProjectionV2", DOCK_LAYOUT_CAPABILITY, PICKLE_FOLDERS_CAPABILITY, REPOSITORY_CAPABILITY];
-
 /** One stuck session must not make its neighbours reconnect again and again. */
 const STALL_RECONNECT_INTERVAL_MS = 30_000;
+/** How long a presenter has to say that it took a notice. */
+const NOTICE_ACKNOWLEDGE_MS = 10_000;
 
 export interface ClientCoreOptions {
   supportDir: string;
@@ -40,11 +35,17 @@ export interface ClientCoreOptions {
   verifyHost?: VerifyHost;
   stores?: ClientStores;
   /**
+   * Whoever shows this client's notices: the shell. With one, client-core registers as a desktop client and takes a finished
+   * Pickle's notice away from every other route the Host has for it. See `host/registration.ts` for what is limited without.
+   */
+  presenter?: Presenter;
+  /**
    * Hand an empty dock layout and folder list to a Host that has none, without which it refuses every change. The Host takes
-   * only the first copy it is offered, so on a Mac, where Picky.app has a real one to hand over, this must be off.
+   * only the first copy it is offered, so this is off unless the embedder knows that no Picky.app has a real one to hand over: the
+   * Windows shell, the demo, and tests on their own Host.
    */
   seedHostStores?: boolean;
-  timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number };
+  timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number; noticeAcknowledgeMs?: number };
   log?: Log;
 }
 
@@ -60,6 +61,7 @@ export class ClientCore {
   private readonly dock: Dock;
   private readonly main = new MainConversation();
   private readonly ui: UiSelection;
+  private readonly notices: NoticeDesk;
   private readonly unread = new UnreadMarks();
   private readonly warmHints: WarmHints;
   private readonly hub: TopicHub;
@@ -82,7 +84,8 @@ export class ClientCore {
     this.hostControl = new HostControl(options.supportDir, options.verifyHost);
     this.ui = new UiSelection(this.stores.selection);
     this.hub = new TopicHub((topic) => this.read(topic));
-    const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, ...hostTiming } = options.timing ?? {};
+    const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, ...hostTiming } = options.timing ?? {};
+    this.notices = new NoticeDesk(options.presenter, noticeAcknowledgeMs, this.log);
     this.sessions = new Sessions({
       requestSnapshot: (sessionId, requestId) => this.requestSnapshot(sessionId, requestId),
       onChanged: (sessionId) => this.sessionChanged(sessionId),
@@ -93,7 +96,7 @@ export class ClientCore {
     this.dock = new Dock(this.sessions, (sessionId) => this.isUnread(sessionId));
     this.host = new HostClient({
       supportDir: options.supportDir,
-      capabilities: SERVED_CAPABILITIES,
+      registration: registrationFor({ presenter: options.presenter !== undefined }),
       ...(options.expectedBuildId === undefined ? {} : { expectedBuildId: options.expectedBuildId }),
       ...(options.verifyHost ? { verifyHost: options.verifyHost } : {}),
       timing: hostTiming,
@@ -111,6 +114,7 @@ export class ClientCore {
       dock: this.dock,
       main: this.main,
       ui: this.ui,
+      notices: this.notices,
       isUnread: (sessionId) => this.isUnread(sessionId),
       markRead: (sessionId) => this.markRead(sessionId),
       warm: (sessionId) => this.warm(sessionId),
@@ -139,6 +143,7 @@ export class ClientCore {
   /** Ends the Host connection and every page. The Host and its Pickles go on. */
   async stop(): Promise<void> {
     this.host.stop();
+    this.notices.stop();
     for (const page of this.pages) page.close();
     this.pages.clear();
     this.hub.stop();
@@ -169,7 +174,7 @@ export class ClientCore {
       case "connection": return this.connection;
       case "dock": return this.dock.state();
       case "main": return this.main.state();
-      case "ui": return this.ui.state();
+      case "ui": return { ...this.ui.state(), notices: this.notices.list() };
       case "settings": return this.settings;
     }
     const id = topic.slice(topic.indexOf("/") + 1);
@@ -235,7 +240,7 @@ export class ClientCore {
       this.hub.touch("settings");
     } else if (frame.type === "pickleCompletionNotice") {
       const { completionId, sessionId, title, summary } = frame as HostFrame & { completionId: string; sessionId: string; title: string; summary?: string };
-      this.ui.addNotice({ completionId, sessionId, title, ...(summary ? { summary } : {}) });
+      this.notices.add({ completionId, sessionId, title, ...(summary ? { summary } : {}) });
       this.hub.touch("ui");
     }
     // Overlay, narration, and device events reach every desktop client; nothing here serves them yet.
@@ -254,7 +259,7 @@ export class ClientCore {
 
   /** Once per connection, after the sessions are known: the Host puts the ones its layout lacks in this order. */
   private seedHost(): void {
-    if (this.options.seedHostStores === false || this.connection.sessions !== "complete") return;
+    if (this.options.seedHostStores !== true || this.connection.sessions !== "complete") return;
     const wanted = this.dock.unseeded();
     if (wanted.layout && !this.seeded.layout) {
       this.seeded.layout = true;

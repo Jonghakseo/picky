@@ -20,7 +20,7 @@ const host = await startDevHost({
   hostPort: 0,
 });
 
-const seeder = new ClientCore({ supportDir });
+const seeder = new ClientCore({ supportDir, seedHostStores: true });
 const page = connectInProcess(seeder);
 const connected = new Promise<void>((resolve) => page.client.subscribe("connection", ({ sessions }) => { if (sessions === "complete") resolve(); }));
 seeder.start();
@@ -34,7 +34,12 @@ for (const text of ["Show me the first demo Pickle", "Second demo Pickle: check 
 page.close();
 await seeder.stop();
 
-const stop = await serve({ supportDir });
+const stop = await serve({
+  supportDir,
+  seedHostStores: true,
+  // Its own Host has no other client that could show a notice.
+  presenter: { onUnacknowledged: ({ title }) => print(`finished, and no page took the notice: ${title}`) },
+});
 stopOnSignal(async () => {
   await stop();
   await host.stop();

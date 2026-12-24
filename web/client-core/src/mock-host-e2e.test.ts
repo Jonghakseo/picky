@@ -31,7 +31,7 @@ const startHost = () => startDevHost({
 beforeAll(async () => {
   supportDir = await mkdtemp(join(tmpdir(), "picky-client-core-e2e-"));
   host = await startHost();
-  core = new ClientCore({ supportDir });
+  core = new ClientCore({ supportDir, seedHostStores: true, presenter: { onUnacknowledged: () => {} } });
   page = connectInProcess(core);
   for (const topic of ["connection", "dock", "main", "settings", "ui"] as const) page.client.subscribe(topic, () => {});
   core.start();

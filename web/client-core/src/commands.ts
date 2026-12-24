@@ -23,6 +23,7 @@ import { metaOf, type HeldSession, type Sessions } from "./fold/sessions";
 import { HostCommandError, HostNoAnswerError, HostNotConnectedError } from "./host/errors";
 import type { HostClient, HostCommand, HostFrame } from "./host/host-client";
 import { errorMessage, type Log } from "./log";
+import type { NoticeDesk } from "./notices";
 import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, CommandValue, DraftState, SessionListItem, SessionListName } from "./page/protocol";
 import { SESSION_SHARES } from "./topics/budget";
 import { cutToFit, newest, readToken } from "./topics/newest";
@@ -34,6 +35,7 @@ export interface CommandContext {
   dock: Dock;
   main: MainConversation;
   ui: UiSelection;
+  notices: NoticeDesk;
   isUnread(sessionId: string): boolean;
   /** Hides the dot now and tells the daemon. */
   markRead(sessionId: string): Promise<void>;
@@ -509,10 +511,17 @@ const ROWS: { [N in CommandName]: Row<N> } = {
       return null;
     },
   },
+  "ui.acknowledgeNotice": {
+    args: z.object({ completionId: Id }),
+    run: async ({ completionId }, context) => {
+      context.notices.acknowledge(completionId);
+      return null;
+    },
+  },
   "ui.dismissNotice": {
     args: z.object({ completionId: Id }),
     run: async ({ completionId }, context) => {
-      context.ui.dismissNotice(completionId);
+      context.notices.dismiss(completionId);
       context.touch("ui");
       return null;
     },

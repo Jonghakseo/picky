@@ -5,7 +5,7 @@ import type { PickySessionProjectionMutation } from "@src/protocol";
 import { DEFAULT_RELAY_TIMING } from "@src/host/session-relay-timing";
 import { PROTOCOL_VERSION } from "@src/protocol-base";
 import { connectInProcess, type InProcessPage } from "./bridge/in-process";
-import { ClientCore, SERVED_CAPABILITIES, type ClientCoreOptions } from "./client-core";
+import { ClientCore, type ClientCoreOptions } from "./client-core";
 import { SESSION_COMMAND_TIMEOUT_MS } from "./commands";
 import { findHostEndpoint, isOwnLiveHost } from "./host/connection-info";
 import type { SessionView, Topic, TopicState } from "./page/protocol";
@@ -59,15 +59,17 @@ const rename = (title: string) => [{ type: "metaPatch", patch: { title } } as co
 
 describe("connecting to the Host", () => {
   // parity: P23-002, P23-010
-  it("registers as a desktop client with exactly the capabilities it serves, and never puts the token in a page message", async () => {
+  it.each([
+    { name: "a core client, which takes no notice from another client, without a presenter", presenter: undefined, profile: "core" },
+    { name: "a desktop client with one", presenter: { onUnacknowledged: () => {} }, profile: "desktop" },
+  ])("registers as $name, with the capabilities it serves, and keeps the token out of page messages", async ({ presenter, profile }) => {
     const host = await fakeHost();
     host.add({ id: "a" });
-    const page = startCore(host);
+    const page = startCore(host, presenter ? { presenter } : {});
     await listed(page);
     const registrations = host.commandsOf("registerAppCapabilities");
     expect(registrations).toHaveLength(1);
-    expect(registrations[0]).toMatchObject({ profile: "desktop", capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository"] });
-    expect(SERVED_CAPABILITIES).toHaveLength(4);
+    expect(registrations[0]).toMatchObject({ profile, capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository"] });
     expect(host.connections[0]?.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
     expect(page.received.join("")).not.toContain(FAKE_TOKEN);
   });
@@ -766,7 +768,7 @@ describe("the dock layout and folders", () => {
     host.add({ id: "newer", createdAt: "2026-12-02T00:00:00.000Z" });
     host.add({ id: "older", createdAt: "2026-12-01T00:00:00.000Z" });
     layoutBeforeSnapshots(host, [layoutFrame(0, false, []), foldersFrame(false)]);
-    const page = startCore(host);
+    const page = startCore(host, { seedHostStores: true });
     await until("both seeds left", () => host.commandsOf("seedDockLayout").length + host.commandsOf("seedPickleFolders").length === 2);
     expect(host.commandsOf("seedDockLayout")[0]).toMatchObject({ layout: { entries: [] }, appendOrder: ["older", "newer"] });
     expect(state(page, "dock").canEdit).toBe(false);
@@ -775,10 +777,10 @@ describe("the dock layout and folders", () => {
     expect(host.commandsOf("seedDockLayout")).toHaveLength(1);
   });
 
-  it("leaves an unseeded Host alone when told to", async () => {
+  it("leaves an unseeded Host alone unless told otherwise, because Picky.app may still hand over its layout", async () => {
     const host = await fakeHost();
     layoutBeforeSnapshots(host, [layoutFrame(0, false, []), foldersFrame(false)]);
-    const page = startCore(host, { seedHostStores: false });
+    const page = startCore(host);
     await listed(page);
     await until("the settings were asked for", () => host.commandsOf("getCoreSettings").length === 1);
     expect(host.commandsOf("seedDockLayout")).toEqual([]);
@@ -805,6 +807,8 @@ describe("the dock layout and folders", () => {
 });
 
 describe("selection, the armed target, and notices", () => {
+  const completed = (completionId: string) => ({ type: "pickleCompletionNotice", completionId, sessionId: "a", title: "Done", status: "completed" });
+
   // parity: P21-118
   it("keeps a saved choice until the Host's complete list proves it gone, then falls back to the newest without saving it", async () => {
     const host = await fakeHost();
@@ -871,16 +875,32 @@ describe("selection, the armed target, and notices", () => {
 
   it("offers a finished Pickle's notice once per completion until it is dismissed", async () => {
     const host = await fakeHost();
-    const page = startCore(host);
+    const page = startCore(host, { presenter: { onUnacknowledged: () => {} } });
     await listed(page);
-    const notice = { type: "pickleCompletionNotice", completionId: "c1", sessionId: "a", title: "Done", status: "completed" };
-    host.broadcast(notice);
+    host.broadcast(completed("c1"));
     await until("the notice shows", () => state(page, "ui").notices.length === 1);
     await page.client.command("ui.dismissNotice", { completionId: "c1" });
-    host.broadcast(notice);
-    host.broadcast({ ...notice, completionId: "c2" });
+    host.broadcast(completed("c1"));
+    host.broadcast(completed("c2"));
     await until("the next one shows", () => state(page, "ui").notices.length > 0);
     expect(state(page, "ui").notices.map(({ completionId }) => completionId)).toEqual(["c2"]);
+  });
+
+  it("reports a notice nobody acknowledged, in time or before it stops, exactly once", async () => {
+    const host = await fakeHost();
+    const reported: string[] = [];
+    const page = startCore(host, { presenter: { onUnacknowledged: ({ completionId }) => void reported.push(completionId) }, timing: { ...FAST, noticeAcknowledgeMs: 80 } });
+    await listed(page);
+    for (const id of ["taken", "dismissed", "ignored"]) host.broadcast(completed(id));
+    await until("the notices show", () => state(page, "ui").notices.length === 3);
+    await page.client.command("ui.acknowledgeNotice", { completionId: "taken" });
+    await page.client.command("ui.dismissNotice", { completionId: "dismissed" });
+    await until("the ignored one is reported", () => reported.length > 0);
+    expect(state(page, "ui").notices.map(({ completionId }) => completionId)).toEqual(["taken", "ignored"]);
+    host.broadcast(completed("last"));
+    await until("the last one shows", () => state(page, "ui").notices.length === 3);
+    await page.core.stop();
+    expect(reported).toEqual(["ignored", "last"]);
   });
 });
 

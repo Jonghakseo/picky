@@ -97,6 +97,7 @@ function webImportViolations(ctx, source, relativeFile) {
 // the Host, the gateway, or a daemon.
 const CLIENT_CORE_MODULES = new Set([
   "connection-info-store",
+  "domain/client-profile",
   "domain/repository/answer-assembler",
   "domain/session-projection-reducer",
   "domain/slash-commands",

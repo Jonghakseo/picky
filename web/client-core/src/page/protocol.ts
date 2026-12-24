@@ -246,7 +246,11 @@ export interface MainState {
   piSession: { sessionFilePath?: string; cwd?: string } | null;
 }
 
-/** A Pickle finished and asked for a system notification. The shell or HUD decides whether to show it, then dismisses it. */
+/**
+ * A Pickle finished and asked for a system notification. Only a client-core with a presenter gets these, and then no other client
+ * does: the presenter says at once that it took the notice (`ui.acknowledgeNotice`), decides whether to show it, and dismisses it
+ * when it is done. One nobody acknowledges in time is reported to the embedder.
+ */
 export interface CompletionNotice {
   completionId: string;
   sessionId: string;
@@ -369,6 +373,8 @@ export interface PageCommands {
   "ui.toggleArmed": { args: OnSession<{ sticky: boolean }>; result: Done };
   /** The armed message was sent. A sticky target, or one armed after `revision`, stays. */
   "ui.consumeArmed": { args: { revision: number }; result: Done };
+  /** The presenter has the notice. Dismissing says so too. */
+  "ui.acknowledgeNotice": { args: { completionId: string }; result: Done };
   "ui.dismissNotice": { args: { completionId: string }; result: Done };
   "settings.updateCore": { args: { values: Record<string, unknown> }; result: Done };
   /** Refused with `staleDraft` when another page changed the draft after `editorRevision`. */

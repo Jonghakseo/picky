@@ -1,9 +1,6 @@
 /** Which Pickle is selected, armed, or asked to open, for every window alike (`Picky/PickySessionViewModel.swift`). */
-import type { CompletionNotice, UiState } from "./page/protocol";
+import type { UiState } from "./page/protocol";
 import type { SelectionStore } from "./stores";
-
-const MAX_NOTICES = 20;
-const MAX_REMEMBERED_COMPLETIONS = 200;
 
 export interface ActiveSession {
   id: string;
@@ -16,8 +13,6 @@ export class UiSelection {
   private armed: UiState["armedTarget"] = null;
   private request: UiState["cardRequest"] = null;
   private lastOpened?: string;
-  private notices: CompletionNotice[] = [];
-  private readonly seenCompletions = new Set<string>();
   private revision = 0;
 
   constructor(private readonly store: SelectionStore) {
@@ -25,8 +20,8 @@ export class UiSelection {
     this.explicit = this.selected !== null;
   }
 
-  state(): UiState {
-    return { selectedSessionId: this.selected, armedTarget: this.armed, cardRequest: this.request, notices: this.notices };
+  state(): Omit<UiState, "notices"> {
+    return { selectedSessionId: this.selected, armedTarget: this.armed, cardRequest: this.request };
   }
 
   /**
@@ -78,17 +73,5 @@ export class UiSelection {
 
   consumeArmed(revision: number): void {
     if (this.armed?.revision === revision && !this.armed.sticky) this.armed = null;
-  }
-
-  /** Once per completion, also when the Host announces it again after a reconnect. */
-  addNotice(notice: CompletionNotice): void {
-    if (this.seenCompletions.has(notice.completionId)) return;
-    this.seenCompletions.add(notice.completionId);
-    if (this.seenCompletions.size > MAX_REMEMBERED_COMPLETIONS) this.seenCompletions.delete(this.seenCompletions.values().next().value!);
-    this.notices = [...this.notices, notice].slice(-MAX_NOTICES);
-  }
-
-  dismissNotice(completionId: string): void {
-    this.notices = this.notices.filter((notice) => notice.completionId !== completionId);
   }
 }

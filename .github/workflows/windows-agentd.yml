@@ -9,13 +9,10 @@ name: Windows agentd
 on:
   push:
     branches: [feat/windows-support]
+    # Runs only when asked: change .github/windows-ci-trigger (or this file). A run on every push of the
+    # branch would use the account's Actions budget quickly, and the branch gets dozens of pushes a day.
     paths:
-      - "agentd/**"
-      - "web/**"
-      - "patches/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
+      - ".github/windows-ci-trigger"
       - ".github/workflows/windows-agentd.yml"
   workflow_dispatch:
 

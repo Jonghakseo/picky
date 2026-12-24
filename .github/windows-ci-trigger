@@ -1,0 +1,3 @@
+# Change this file to start the Windows agentd workflow on feat/windows-support (see .github/workflows/windows-agentd.yml).
+# Runs so far: 2026-12-24 first failure list (run 51576239767), 2026-12-24 with the platform foundation (run 51580498951).
+requested: never since the trigger was made explicit

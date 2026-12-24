@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
 import { forceKill, isPidAlive, processCommand, requestTermination, TERMINATED_BEFORE_HANDLER_EXIT_CODE, usesPipes, type ProcessControlSeams } from "../platform/process-control.js";
+import { spawn } from "../platform/spawn.js";
 
 export { isPidAlive, processCommand };
 
@@ -124,7 +124,7 @@ export class NodeDaemonLauncher implements DaemonProcessLauncher {
       // libuv puts every child that is not detached into a job object Windows kills together with this process, and a daemon must
       // outlive its Host (audit HP-01). Detached means no console and a process group of its own; the stdio handles, the ready pipe
       // among them, are passed in the startup info either way.
-      ...(usesPipes(this.control) ? { detached: true, windowsHide: true } : {}),
+      ...(usesPipes(this.control) ? { detached: true } : {}),
     });
     const readyListeners: Array<(port: number) => void> = [];
     let readyPort: number | undefined;

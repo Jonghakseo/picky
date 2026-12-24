@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { expectPrivateToUser } from "../__tests__/private-path.js";
-import { acquireHostLock, acquireHostLockExclusively, describeHostHolder, findHostHolder, probePort, formatHostAlreadyRunningLine, parseHostAlreadyRunningLine, hostPidPath, hostTokenPath, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
+import { ControlledProcesses, controlDirPrefix, hang, windowsSeams } from "../platform/__tests__/controlled-process.js";
+import { readControlKey, readOrCreateControlKey } from "../platform/control-key.js";
+import { newControlId, openProcessControl } from "../platform/process-control.js";
+import { acquireHostLock, acquireHostLockExclusively, describeHostHolder, findHostHolder, probePort, formatHostAlreadyRunningLine, parseHostAlreadyRunningLine, hostControlPath, hostPidPath, hostTokenPath, isHostOfFolder, takeHostLock, parseHostLifetime, readBuildInfo, readOrCreateHostToken } from "./lifetime.js";
 
 const supportDir = () => mkdtempSync(join(tmpdir(), "picky-host-lifetime-"));
 
@@ -88,6 +91,51 @@ describe("one Host per support folder on Windows", () => {
     writeFileSync(hostPidPath(dir), "");
     setTimeout(() => writeFileSync(hostPidPath(dir), "100\n"), 60);
     expect(await acquireHostLockExclusively(dir, 200, effects([100], [100]))).toEqual({ acquired: false, holderPid: 100 });
+  });
+});
+
+/** Real processes answer for themselves; outside Windows a Unix socket stands in for the pipe. */
+describe("the Host that a pid file names, on Windows", { timeout: 60_000 }, () => {
+  /** A folder a Host with this script left its pid and control id in. */
+  async function heldFolder(script: { supportDir?: string; body?: string } = {}) {
+    const dir = mkdtempSync(controlDirPrefix());
+    const seams = { ...windowsSeams(dir), timeoutMs: 1_000 };
+    const controlId = newControlId();
+    const processes = new ControlledProcesses(dir);
+    const { pid } = await processes.start({ role: "host", controlId, key: readOrCreateControlKey(dir), details: { supportDir: script.supportDir ?? dir }, ...(script.body ? { body: script.body } : {}) });
+    writeFileSync(hostPidPath(dir), `${pid}\n`);
+    writeFileSync(hostControlPath(dir), JSON.stringify({ pid, controlId }));
+    return { dir, seams, pid, processes };
+  }
+
+  it("holds the folder, also while it is too busy to answer", async () => {
+    for (const script of [{}, { body: hang() }]) {
+      const { dir, seams, pid, processes } = await heldFolder(script);
+      expect(await takeHostLock(dir, process.pid, seams)).toEqual({ acquired: false, holderPid: pid });
+      processes.stop();
+    }
+  });
+
+  it("does not hold it when it serves another support folder or has no record under its pid", async () => {
+    const elsewhere = await heldFolder({ supportDir: "C:\\Users\\u\\AppData\\Local\\Picky Dev" });
+    expect(await takeHostLock(elsewhere.dir, process.pid, elsewhere.seams)).toMatchObject({ acquired: true });
+    elsewhere.processes.stop();
+
+    const reused = await heldFolder();
+    writeFileSync(hostControlPath(reused.dir), JSON.stringify({ pid: reused.pid + 1, controlId: newControlId() }));
+    expect(await takeHostLock(reused.dir, process.pid, reused.seams)).toMatchObject({ acquired: true });
+    reused.processes.stop();
+  });
+
+  it("can be asked by the next Host, and leaves nothing behind when it stops", async () => {
+    const dir = mkdtempSync(controlDirPrefix());
+    const seams = windowsSeams(dir);
+    const endpoint = openProcessControl({ role: "host", key: () => readControlKey(dir), details: () => ({ supportDir: dir }) }, seams);
+    const lock = await takeHostLock(dir, process.pid, seams);
+    expect(await isHostOfFolder(dir, process.pid, seams)).toBe(true);
+    if (lock.acquired) lock.release();
+    expect([existsSync(hostPidPath(dir)), existsSync(hostControlPath(dir))]).toEqual([false, false]);
+    endpoint?.close();
   });
 });
 

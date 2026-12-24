@@ -3,9 +3,9 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { requestTermination } from "../platform/process-control.js";
+import { ControlledProcesses, controlDirPrefix, controlledSource, hang, KEY, windowsSeams } from "../platform/__tests__/controlled-process.js";
+import { CONTROL_ID_ENV, newControlId, requestTermination } from "../platform/process-control.js";
 import { isDaemonProcess, isPidAlive, NodeDaemonLauncher, parseListeningPort, READY_FD, type DaemonControl, type DaemonProcess, type ProcessExit } from "./process.js";
 
 describe("parseListeningPort", () => {
@@ -70,7 +70,7 @@ describe.skipIf(process.platform === "win32")("an adopted process", () => {
   it("notices its exit quickly once it was told to stop, however slowly it is polled otherwise", async () => {
     const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
     const reaped = new Promise((resolve) => child.on("exit", resolve));
-    const handle = new NodeDaemonLauncher("unused", 60_000).attach(child.pid ?? 0);
+    const handle = new NodeDaemonLauncher("unused", 60_000).attach({ pid: child.pid ?? 0, role: "child" });
     const exited = new Promise<ProcessExit>((resolve) => handle.onExit(resolve));
     try {
       const startedAt = Date.now();
@@ -88,39 +88,40 @@ describe.skipIf(process.platform === "win32")("an adopted process", () => {
  * The launcher's Windows path with real processes: detached daemons, a control pipe instead of SIGTERM, and exits that read the same as
  * on POSIX. Elsewhere a Unix socket stands in for the pipe.
  */
-describe("a daemon under the Windows launcher", () => {
+describe("a daemon under the Windows launcher", { timeout: 60_000 }, () => {
   let dir: string;
-  let control: DaemonControl & { token: string };
+  let control: DaemonControl;
+  let processes: ControlledProcesses;
+  const logged: Array<Record<string, unknown>> = [];
   const started: DaemonProcess[] = [];
 
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), "picky-win-"));
-    control = { token: "daemon-token", platform: "win32", ...(process.platform === "win32" ? {} : { pipePath: (role, pid) => path.join(dir, `${role}-${pid}`) }) };
+    dir = await mkdtemp(controlDirPrefix());
+    logged.length = 0;
+    control = { key: () => KEY, log: (event, fields) => logged.push({ event, ...fields }), ...windowsSeams(dir) };
+    processes = new ControlledProcesses(dir);
   });
   afterEach(async () => {
     for (const handle of started.splice(0)) handle.signal("SIGKILL");
+    processes.stop();
     // Windows keeps the folder busy until the processes are really gone.
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   /** A daemon that opens its endpoint (unless `endpoint` is false), runs `body`, and with `ready` reports a port. */
-  async function start(options: { endpoint?: boolean; ready?: boolean; body?: string }): Promise<{ handle: DaemonProcess; exit: Promise<ProcessExit> }> {
+  async function start(options: { endpoint?: boolean; ready?: boolean; body?: string; key?: string }): Promise<{ handle: DaemonProcess; exit: Promise<ProcessExit> }> {
     const entry = path.join(dir, "daemon.mjs");
     const up = path.join(dir, "up");
-    await writeFile(entry, `import { writeFileSync, writeSync } from "node:fs";
-import { join } from "node:path";
-const control = await import(${JSON.stringify(pathToFileURL(path.join(import.meta.dirname, "..", "platform", "process-control.ts")).href)});
-const seams = { platform: "win32", ...(process.platform === "win32" ? {} : { pipePath: (role, pid) => join(${JSON.stringify(dir)}, role + "-" + pid) }) };
-if (${options.endpoint !== false}) control.openProcessControl({ role: "daemon", token: () => process.env.TEST_TOKEN, details: () => ({}) }, seams);
-setInterval(() => {}, 1_000);
-${options.body ?? ""}
+    const body = `${options.body ?? ""}
 if (${options.ready === true}) writeSync(${READY_FD}, "picky-agentd listening on 127.0.0.1:4321\\n");
-writeFileSync(${JSON.stringify(up)}, "");
-`);
-    const handle = new NodeDaemonLauncher(entry, 60_000, undefined, control).spawn({ env: { ...process.env, TEST_TOKEN: control.token } });
+writeFileSync(${JSON.stringify(up)}, "");`;
+    await writeFile(entry, options.endpoint === false
+      ? `import { writeFileSync } from "node:fs";\nsetInterval(() => {}, 1_000);\nwriteFileSync(${JSON.stringify(up)}, "");`
+      : controlledSource(dir, { role: "daemon", body, ...(options.key ? { key: options.key } : {}) }));
+    const handle = new NodeDaemonLauncher(entry, 60_000, undefined, control).spawn({ env: { ...process.env, PICKY_AGENTD_MODE: "child" } });
     started.push(handle);
     const exit = new Promise<ProcessExit>((resolve) => handle.onExit(resolve));
-    await expect.poll(() => existsSync(up), { timeout: 10_000 }).toBe(true);
+    await expect.poll(() => existsSync(up), { timeout: 30_000 }).toBe(true);
     return { handle, exit };
   }
 
@@ -136,7 +137,7 @@ writeFileSync(${JSON.stringify(up)}, "");
 
   it("runs the shutdown of an adopted daemon too, and notices its exit quickly", async () => {
     const { handle } = await start({ ready: true, body: gracefulBody });
-    const adopted = new NodeDaemonLauncher("unused", 60_000, undefined, control).attach(handle.pid);
+    const adopted = new NodeDaemonLauncher("unused", 60_000, undefined, control).attach({ pid: handle.pid, role: "child", controlId: handle.controlId });
     const exited = new Promise<ProcessExit>((resolve) => adopted.onExit(resolve));
     const startedAt = Date.now();
     adopted.signal("SIGTERM");
@@ -159,10 +160,57 @@ writeFileSync(${JSON.stringify(up)}, "");
   it("leaves a daemon that ignores the request to the forced kill, and reports that", async () => {
     const { handle, exit } = await start({ ready: true, body: "control.installTerminationHandler(() => {}, seams);" });
     handle.signal("SIGTERM");
-    expect(await requestTermination({ role: "daemon", pid: handle.pid, token: control.token }, control)).toBe("delivered");
+    expect(await requestTermination({ role: "daemon", pid: handle.pid, controlId: handle.controlId, key: KEY }, control)).toBe("delivered");
     expect(isPidAlive(handle.pid)).toBe(true);
     handle.signal("SIGKILL");
     expect(await exit).toEqual({ code: null, signal: "SIGKILL" });
+  });
+
+  it("says which daemon did not take the request, so a forced kill can be explained", async () => {
+    const { handle } = await start({ ready: true, key: "another folder's key" });
+    handle.signal("SIGTERM");
+    await expect.poll(() => logged).toEqual([{ event: "daemon stop request failed", role: "child", pid: handle.pid, outcome: "refused" }]);
+  });
+
+  it("follows a daemon that had to take another name", async () => {
+    // The body runs in the daemon: it reports a name of its own the way a taken one is reported, and opens it.
+    const moved = newControlId();
+    const { handle, exit } = await start({ ready: true, body: `writeSync(${READY_FD}, control.controlMovedLine(${JSON.stringify(moved)}) + "\\n"); await control.openProcessControl({ role: "daemon", controlId: ${JSON.stringify(moved)}, key: () => ${JSON.stringify(KEY)}, details: () => ({}) }, seams).listening;\n${gracefulBody}` });
+    await new Promise<number>((resolve) => handle.onReady(resolve));
+    expect(handle.controlId).toBe(moved);
+    handle.signal("SIGTERM");
+    expect(await exit).toEqual({ code: 0, signal: null });
+  });
+
+  it("gives a daemon its own name, not the one of the process the Host was started from", async () => {
+    const { handle } = await start({ ready: true, body: `writeFileSync(join(import.meta.dirname, "env"), JSON.stringify(process.env[${JSON.stringify(CONTROL_ID_ENV)}] ?? null));` });
+    expect(await readFile(path.join(dir, "env"), "utf8")).toBe("null");
+    expect(await requestTermination({ role: "daemon", pid: handle.pid, controlId: handle.controlId, key: KEY }, control)).toBe("delivered");
+  });
+
+  it("kills an adopted daemon that hangs", async () => {
+    const controlId = newControlId();
+    const daemon = await processes.start({ role: "daemon", controlId, body: hang() });
+    const adopted = new NodeDaemonLauncher("unused", 60_000, undefined, control).attach({ pid: daemon.pid, role: "primary", controlId });
+    const exited = new Promise<ProcessExit>((resolve) => adopted.onExit(resolve));
+    adopted.signal("SIGTERM");
+    adopted.signal("SIGKILL");
+    await exited;
+    expect(isPidAlive(daemon.pid)).toBe(false);
+  });
+
+  it("takes an adopted daemon for gone when its pid belongs to another program, and does not kill that program", async () => {
+    // The daemon claims the pid the other program has: what is left when it died and Windows gave its number out again.
+    const other = await processes.run(`setInterval(() => {}, 1_000);\nconsole.log("up");`);
+    const controlId = newControlId();
+    const daemon = await processes.start({ role: "daemon", controlId, pid: other.pid, body: `setTimeout(() => process.exit(0), 1_500);` });
+    const adopted = new NodeDaemonLauncher("unused", 50, undefined, control).attach({ pid: other.pid, role: "child", controlId });
+    const exited = new Promise<ProcessExit>((resolve) => adopted.onExit(resolve));
+    await daemon.exited;
+    adopted.signal("SIGTERM");
+    adopted.signal("SIGKILL");
+    expect(await exited).toEqual({ code: null, signal: null });
+    expect(isPidAlive(other.pid)).toBe(true);
   });
 });
 

@@ -177,7 +177,7 @@ export async function startRealHost(options: StartRealHostOptions = {}): Promise
     for (const peer of peers.splice(0)) peer.close();
     child.kill("SIGKILL");
     // Daemons outlive a killed Host on purpose, so reap them by the pids the Host recorded.
-    for (const pid of registryPids(supportDir)) await killIfDaemon(pid);
+    for (const pid of registryPids(supportDir)) await killIfDaemon(pid, supportDir);
     await rm(supportDir, { recursive: true, force: true }).catch(() => {});
   };
 
@@ -204,7 +204,7 @@ export async function startRealHost(options: StartRealHostOptions = {}): Promise
     terminate: async () => {
       if (child.exitCode !== null || child.signalCode !== null) return;
       const exited = new Promise<void>((done) => child.once("exit", () => done()));
-      await terminate("host", child, options.env?.PICKY_AGENTD_TOKEN ?? token);
+      await terminate("host", child, supportDir);
       await Promise.race([exited, delay(20_000)]);
     },
     exited,

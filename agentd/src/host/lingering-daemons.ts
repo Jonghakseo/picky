@@ -21,12 +21,11 @@ export const DEFAULT_LINGERING_WAIT_MS = 10_000;
 /** The drops whose process still runs one of our daemons; a dead pid or another program's is left alone. */
 export function lingeringEntries(
   decisions: readonly AdoptionDecision[],
-  effects: { isPidAlive: (pid: number) => boolean; isOurDaemon: (pid: number) => boolean },
+  effects: { isPidAlive: (pid: number) => boolean; isOurDaemon: (entry: RegistryEntry) => boolean },
 ): RegistryEntry[] {
   return decisions.flatMap((decision) => {
     if (decision.action !== "drop" || decision.reason === "pid-not-running") return [];
-    const { pid } = decision.entry;
-    return effects.isPidAlive(pid) && effects.isOurDaemon(pid) ? [decision.entry] : [];
+    return effects.isPidAlive(decision.entry.pid) && effects.isOurDaemon(decision.entry) ? [decision.entry] : [];
   });
 }
 
@@ -36,7 +35,7 @@ export async function findLingeringEntries(
   effects: Pick<LingeringEffects, "isPidAlive" | "isOurDaemon">,
 ): Promise<RegistryEntry[]> {
   const running = lingeringEntries(decisions, { isPidAlive: effects.isPidAlive, isOurDaemon: () => true });
-  const ours = await Promise.all(running.map((entry) => effects.isOurDaemon(entry.pid)));
+  const ours = await Promise.all(running.map((entry) => effects.isOurDaemon(entry)));
   return running.filter((_, index) => ours[index]);
 }
 
@@ -52,7 +51,7 @@ export function runsOurDaemonEntry(command: string, places: { daemonEntry: strin
 export interface LingeringEffects {
   isPidAlive: (pid: number) => boolean;
   /** Checked again right before a signal: the pid may have ended and been reused while it was waited for. */
-  isOurDaemon: (pid: number) => MaybePromise<boolean>;
+  isOurDaemon: (entry: RegistryEntry) => MaybePromise<boolean>;
   /** SIGTERM, then SIGKILL after the supervisor's grace; registers the process with the supervisor before it returns its promise. */
   terminate: (entry: RegistryEntry) => Promise<void>;
   sleep: (ms: number) => Promise<void>;
@@ -110,7 +109,7 @@ export class LingeringDaemons {
 
   private async stop(entry: RegistryEntry): Promise<void> {
     if (!this.effects.isPidAlive(entry.pid)) return;
-    const ours = this.effects.isOurDaemon(entry.pid);
+    const ours = this.effects.isOurDaemon(entry);
     if (typeof ours === "boolean") {
       if (ours) await this.terminate(entry);
       return;

@@ -2,16 +2,25 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertSupportedNodeVersion } from "./node-version-guard.js";
 import { isBrokenPipeError } from "./platform/broken-pipe.js";
+import { writeSync } from "node:fs";
+import { readControlKey } from "./platform/control-key.js";
 import { hideChildWindowsByDefault } from "./platform/hidden-child-windows.js";
-import { openProcessControl } from "./platform/process-control.js";
-import { daemonProcessDetails } from "./process-details.js";
+import { controlMovedLine, openProcessControl, takeControlId } from "./platform/process-control.js";
+import { daemonProcessDetails, supportDirOf } from "./process-details.js";
+import { parseReadyFd, READY_FD_ENV } from "./ready-fd.js";
 
 assertSupportedNodeVersion();
 
 // Before the daemon's modules load: a Host that starts meanwhile must be able to tell what this process is (Windows only).
+const readyFd = parseReadyFd(process.env[READY_FD_ENV]);
 openProcessControl({
   role: "daemon",
-  token: () => process.env.PICKY_AGENTD_TOKEN,
+  controlId: takeControlId(),
+  key: () => readControlKey(supportDirOf()),
+  onMoved: (controlId) => {
+    // The Host reads this pipe until the ready line.
+    if (readyFd !== undefined) writeSync(readyFd, `${controlMovedLine(controlId)}\n`);
+  },
   details: () => daemonProcessDetails(dirname(fileURLToPath(import.meta.url))),
   onError: (error) => console.error(`picky-agentd control endpoint unavailable: ${error.message}`),
 });

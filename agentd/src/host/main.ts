@@ -44,7 +44,7 @@ import { NodeDaemonLauncher } from "./process.js";
 import { daemonIdentity } from "./daemon-identity.js";
 import { DEFAULT_LINGERING_WAIT_MS, findLingeringEntries, LingeringDaemons } from "./lingering-daemons.js";
 import { writeLastExit } from "./last-exit.js";
-import { findHostHolder, formatHostAlreadyRunningLine, HOST_ALREADY_RUNNING_EXIT_CODE, HOST_LIFETIME_ENV, parseHostLifetime, probePort, readBuildInfo, readOrCreateHostToken, takeHostLock } from "./lifetime.js";
+import { findHostHolder, formatHostAlreadyRunningLine, HOST_ALREADY_RUNNING_EXIT_CODE, HOST_LIFETIME_ENV, isHostOfFolder, parseHostLifetime, probePort, readBuildInfo, readOrCreateHostToken, takeHostLock } from "./lifetime.js";
 import { buildBackgroundLaunchEnvironment, DEFAULT_HOST_PORT, readAppLaunchSettings } from "./background-environment.js";
 import { AGENTD_STDOUT_LOG, HostLogFiles, logsDir } from "./log-files.js";
 import { collectHostWork, isTurnStatus, MAIN_AGENT_WORK_TIMEOUT_MS } from "./host-status.js";
@@ -55,7 +55,8 @@ import { ChildLifecycle } from "./child-lifecycle.js";
 import { CompletionLinks } from "./completion-links.js";
 import { CompletionRouter, type PickleCompletionNotice } from "./completion-router.js";
 import { KeepAwake } from "./keep-awake.js";
-import { installTerminationHandler, isHostProcess, isPidAlive } from "../platform/process-control.js";
+import { readControlKey } from "../platform/control-key.js";
+import { installTerminationHandler, isPidAlive } from "../platform/process-control.js";
 import { processTiming } from "../platform/process-timing.js";
 import { createSleepPreventer } from "../platform/sleep-prevention.js";
 import { COMPLETION_INBOX_KEY_PREFIX, completionInboxPost } from "./completion-inbox.js";
@@ -178,7 +179,7 @@ const cronSessionDelegates = new CronSessionDelegates({
   log: logHost,
 });
 const supervisor: HostSupervisor = new HostSupervisor({
-  launcher: new NodeDaemonLauncher(daemonEntry, undefined, daemonOutput ? () => daemonOutput : undefined, { token }),
+  launcher: new NodeDaemonLauncher(daemonEntry, undefined, daemonOutput ? () => daemonOutput : undefined, { key: () => readControlKey(appSupportDir), log: logHost }),
   baseEnvironment: env,
   hostUrl: () => hostUrl,
   persist: (state) => registry.write(state),
@@ -546,6 +547,7 @@ if ((lifetime === "background" || remoteControl) && !shuttingDown) {
       remoteWantsAwake = wanted;
       void keepAwake?.check();
     },
+    recordGateway: (gateway) => supervisor.recordGateway(gateway),
     log: logHost,
   });
 }
@@ -646,7 +648,7 @@ function repositoryWorkerTuning(environment: NodeJS.ProcessEnv): { idleMs?: numb
  * fails as it did before the lock existed: Node's `EADDRINUSE` line and exit 1, which the app reports as a port conflict.
  */
 async function exitBesideRunningHost(holderPid: number | undefined, port?: number): Promise<never> {
-  const holder = await findHostHolder(appSupportDir, holderPid, { isPidAlive, isHostProcess: (pid) => isHostProcess(pid) });
+  const holder = await findHostHolder(appSupportDir, holderPid, { isPidAlive, isHostProcess: (pid) => isHostOfFolder(appSupportDir, pid) });
   if (lifetime === "app" && holder.pid === undefined) {
     try {
       writeSync(2, `Error: listen EADDRINUSE: address already in use 127.0.0.1:${port ?? hostPortForMessage()}\n`);

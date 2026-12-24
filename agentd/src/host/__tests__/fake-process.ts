@@ -9,7 +9,7 @@ export class FakeDaemonProcess implements DaemonProcess {
   /** When set, a SIGTERM makes the process exit with this status, like a daemon that shuts down. */
   exitOnTerm?: ProcessExit;
 
-  constructor(readonly pid: number, readonly adopted: boolean, readonly env: NodeJS.ProcessEnv = {}) {}
+  constructor(readonly pid: number, readonly adopted: boolean, readonly env: NodeJS.ProcessEnv = {}, readonly controlId?: string) {}
 
   signal(signal: "SIGTERM" | "SIGKILL"): void {
     if (this.exited) return;
@@ -45,8 +45,8 @@ export class FakeDaemonLauncher implements DaemonProcessLauncher {
     return process;
   }
 
-  attach(pid: number): FakeDaemonProcess {
-    const process = new FakeDaemonProcess(pid, true);
+  attach({ pid, controlId }: { pid: number; controlId?: string | undefined }): FakeDaemonProcess {
+    const process = new FakeDaemonProcess(pid, true, {}, controlId);
     if (this.exitOnTerm) process.exitOnTerm = this.exitOnTerm;
     this.attached.push(process);
     return process;

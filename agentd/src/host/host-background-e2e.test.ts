@@ -88,7 +88,7 @@ describe("a background Host", () => {
     recorded.primary.buildId = "other-build";
     for (const entry of recorded.children) entry.buildId = "other-build";
     writeFileSync(registryPath(supportDir), JSON.stringify(recorded));
-    cleanups.push(async () => { await killIfDaemon(primary); await killIfDaemon(child); });
+    cleanups.push(async () => { await killIfDaemon(primary, supportDir); await killIfDaemon(child, supportDir); });
 
     // A crash after a version change: the other build's primary would otherwise share the store with this Host's.
     const second = await startHost(supportDir, { PICKY_HOST_LINGERING_WAIT_MS: "500" }, first.port);

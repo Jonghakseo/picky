@@ -482,6 +482,17 @@ describe("shutdown with a daemon of an earlier Host still being stopped", () => 
   });
 });
 
+describe("the names processes are asked under (Windows)", () => {
+  it("stay in the registry for an adopted daemon and the gateway, so the next Host and an updater can find them", () => {
+    const h = harness();
+    h.supervisor.adoptPrimary({ pid: 555, port: 17640, controlId: "primary-name" });
+    h.supervisor.recordGateway({ pid: 600, controlId: "gateway-name" });
+    expect(lastSnapshot(h)).toMatchObject({ primary: { pid: 555, controlId: "primary-name" }, gateway: { pid: 600, controlId: "gateway-name" } });
+    h.supervisor.recordGateway(undefined);
+    expect(lastSnapshot(h).gateway).toBeUndefined();
+  });
+});
+
 describe("shutdown", () => {
   it("signals every child and the primary at once and leaves the registry empty", async () => {
     const h = harness();

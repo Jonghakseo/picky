@@ -6,8 +6,9 @@ import type { LogField } from "../../local-log.js";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostRemoteAccessStatePath } from "../../remote/host-remote-access.js";
+import { readControlKey } from "../../platform/control-key.js";
 import type { HostRemoteControl } from "./control.js";
-import { HostRemoteAccess } from "./supervisor.js";
+import { HostRemoteAccess, type HostRemoteAccessOptions } from "./supervisor.js";
 
 /** What the Host keeps of remote access: a way to stop it with everything it started. */
 export interface HostRemoteAccessHandle {
@@ -30,6 +31,8 @@ export interface HostRemoteAccessWiring {
   env: NodeJS.ProcessEnv;
   /** Remote access wants the Mac kept awake (the user's switch, with the gateway up): the Host's `KeepAwake` counts it. */
   keepAwake: (wanted: boolean) => void;
+  /** The gateway process belongs in the Host's registry (Windows). */
+  recordGateway?: HostRemoteAccessOptions["recordGateway"];
   log: (event: string, fields?: Record<string, LogField>) => void;
   /** Set in a Host that drives remote access itself (`control-wiring.ts`); without it the Mac app does. */
   control?: HostRemoteControl;
@@ -66,10 +69,11 @@ export function startHostRemoteAccess(wiring: HostRemoteAccessWiring): HostRemot
       args: [...process.execArgv, entry],
       env: gatewayEnvironment(wiring, process.pid, webRoot),
       cwd: dirname(dirname(entry)),
-      controlToken: wiring.hostToken,
+      controlKey: () => readControlKey(wiring.appSupportDir),
     },
     keepAwake: wiring.keepAwake,
     ...(wiring.control ? { onState: (state) => wiring.control?.processesChanged(state) } : {}),
+    ...(wiring.recordGateway ? { recordGateway: wiring.recordGateway } : {}),
     log: wiring.log,
   });
   wiring.control?.start(remote);

@@ -4,7 +4,9 @@ import { createServer, type Server } from "node:net";
 import path from "node:path";
 import { z } from "zod";
 import { isReservedPortError } from "../platform/loopback-port.js";
-import { isHostProcess, isPidAlive, usesPipes, type MaybePromise } from "../platform/process-control.js";
+import { readControlKey, readOrCreateControlKey } from "../platform/control-key.js";
+import { identifyProcess, isPidAlive, ownControlId, runsHostEntry, usesPipes, type MaybePromise, type ProcessControlSeams } from "../platform/process-control.js";
+import { folderKey } from "../platform/paths.js";
 import { REGISTRY_DIRECTORY } from "./registry.js";
 
 /**
@@ -145,6 +147,44 @@ export function acquireHostLock(appSupportDir: string, pid: number, effects: Hos
   throw new Error("The Host pid file could not be taken.");
 }
 
+// MARK: Telling a Host from another program
+
+/**
+ * `<appSupportDir>/Host/host-control.json`, Windows only: the control id (`platform/process-control.ts`) of the Host in `host.pid`.
+ * Written by the Host that took the lock, right after it took it, so a record with another pid is one an earlier Host left.
+ */
+export const HOST_CONTROL_FILE = "host-control.json";
+
+export function hostControlPath(appSupportDir: string): string {
+  return path.join(appSupportDir, REGISTRY_DIRECTORY, HOST_CONTROL_FILE);
+}
+
+const HostControlSchema = z.object({ pid: z.number().int().positive(), controlId: z.string().min(1) });
+
+/** The control id recorded for the Host with this pid, if there is one. */
+export function readHostControlId(appSupportDir: string, pid: number): string | undefined {
+  try {
+    const parsed = HostControlSchema.safeParse(JSON.parse(readFileSync(hostControlPath(appSupportDir), "utf8")));
+    return parsed.success && parsed.data.pid === pid ? parsed.data.controlId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeHostControlId(appSupportDir: string, pid: number, controlId: string): void {
+  writeFileSync(hostControlPath(appSupportDir), `${JSON.stringify({ pid, controlId })}\n`, { mode: 0o600 });
+}
+
+/**
+ * Whether the live process behind `pid` is a Host. POSIX reads its command line. Windows asks it under the control id recorded in this
+ * support folder; a Host too busy to answer still holds that name, and one that answers must serve this folder.
+ */
+export function isHostOfFolder(appSupportDir: string, pid: number, seams: ProcessControlSeams = {}): MaybePromise<boolean> {
+  if (!usesPipes(seams)) return runsHostEntry(pid);
+  return identifyProcess({ role: "host", pid, controlId: readHostControlId(appSupportDir, pid), key: readControlKey(appSupportDir) }, seams)
+    .then((identity) => (typeof identity === "object" ? identity.supportDir !== undefined && folderKey(identity.supportDir, seams.platform) === folderKey(appSupportDir, seams.platform) : identity === "unanswered"));
+}
+
 /** `HostLockEffects` where telling a Host from another program means asking it. */
 export interface HostEndpointEffects {
   isPidAlive: (pid: number) => boolean;
@@ -155,6 +195,8 @@ const PID_FILE_ATTEMPTS = 20;
 const PID_FILE_RETRY_MS = 50;
 /** Rounds a pid file with no pid in it is taken for one that is just being written; after them, for one a crash left. */
 const EMPTY_PID_FILE_ROUNDS = 5;
+/** Rounds a live pid in the file may have no control record yet. */
+const CONTROL_RECORD_ROUNDS = 10;
 /** What Windows answers for a file another process has open or is deleting. */
 const BUSY_FILE_ERRORS: ReadonlySet<string | undefined> = new Set(["EPERM", "EACCES", "EBUSY"]);
 
@@ -163,7 +205,7 @@ const BUSY_FILE_ERRORS: ReadonlySet<string | undefined> = new Set(["EPERM", "EAC
  * exclusively under its own name, and may be read while it is still empty. The holder is asked through its control endpoint, which a
  * Host opens before it comes here.
  */
-export async function acquireHostLockExclusively(appSupportDir: string, pid: number, effects: HostEndpointEffects): Promise<HostLock> {
+export async function acquireHostLockExclusively(appSupportDir: string, pid: number, effects: HostEndpointEffects, controlId?: string): Promise<HostLock> {
   const file = hostPidPath(appSupportDir);
   prepareHostDirectory(appSupportDir);
   let emptyRounds = 0;
@@ -171,6 +213,7 @@ export async function acquireHostLockExclusively(appSupportDir: string, pid: num
     if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, PID_FILE_RETRY_MS));
     try {
       writeFileSync(file, `${pid}\n`, { flag: "wx", mode: 0o600 });
+      if (controlId !== undefined) writeHostControlId(appSupportDir, pid, controlId);
       return { acquired: true, release: () => releaseHostLock(file, pid) };
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
@@ -194,9 +237,21 @@ export async function acquireHostLockExclusively(appSupportDir: string, pid: num
 }
 
 /** Takes the support folder for this Host the way the platform allows. */
-export function takeHostLock(appSupportDir: string, pid: number, platform: NodeJS.Platform = process.platform): MaybePromise<HostLock> {
-  if (usesPipes({ platform })) return acquireHostLockExclusively(appSupportDir, pid, { isPidAlive, isHostProcess: (holder) => isHostProcess(holder, { platform }) });
-  return acquireHostLock(appSupportDir, pid, { isPidAlive, isHostProcess: (holder) => isHostProcess(holder, { platform }) === true });
+export function takeHostLock(appSupportDir: string, pid: number, seams: ProcessControlSeams = {}): MaybePromise<HostLock> {
+  if (!usesPipes(seams)) return acquireHostLock(appSupportDir, pid, { isPidAlive, isHostProcess: runsHostEntry });
+  return takeHostLockWithEndpoint(appSupportDir, pid, seams);
+}
+
+async function takeHostLockWithEndpoint(appSupportDir: string, pid: number, seams: ProcessControlSeams): Promise<HostLock> {
+  readOrCreateControlKey(appSupportDir);
+  // Listening before it can be found: whoever reads the record can ask at once.
+  const controlId = await ownControlId();
+  const isHostProcess = async (holder: number): Promise<boolean> => {
+    // A Host that has just taken the lock writes its record next.
+    for (let round = 0; round < CONTROL_RECORD_ROUNDS && readHostControlId(appSupportDir, holder) === undefined && isPidAlive(holder); round += 1) await new Promise((resolve) => setTimeout(resolve, PID_FILE_RETRY_MS));
+    return isHostOfFolder(appSupportDir, holder, seams);
+  };
+  return acquireHostLockExclusively(appSupportDir, pid, { isPidAlive, isHostProcess }, controlId);
 }
 
 /** `reserved`: nothing listens, but Windows keeps the port for itself (Hyper-V, WSL, and Docker reserve ranges), so no Host can. */
@@ -227,7 +282,10 @@ function parseHolderPid(recorded: string | undefined): number | undefined {
 
 function releaseHostLock(file: string, pid: number): void {
   try {
-    if (readTrimmed(file) === String(pid)) rmSync(file, { force: true });
+    if (readTrimmed(file) !== String(pid)) return;
+    // The record first: a Host that finds the file gone writes its own.
+    if (readHostControlId(path.dirname(path.dirname(file)), pid) !== undefined) rmSync(path.join(path.dirname(file), HOST_CONTROL_FILE), { force: true });
+    rmSync(file, { force: true });
   } catch {
     // Gone already.
   }

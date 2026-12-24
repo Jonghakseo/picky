@@ -1,93 +1,162 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { mkdtempSync, rmSync } from "node:fs";
+import { connect, createServer, type Server, type Socket } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { controlPipePath, forceKill, identifyProcess, isHostProcess, requestTermination, TERMINATED_BEFORE_HANDLER_EXIT_CODE, type ProcessControlSeams } from "./process-control.js";
+import { ControlledProcesses, controlDirPrefix, hang, KEY, windowsSeams } from "./__tests__/controlled-process.js";
+import { CONTROL_ID_ENV, controlPipePath, forceKill, identifyProcess, newControlId, parseControlMovedLine, requestTermination, takeControlId, TERMINATED_BEFORE_HANDLER_EXIT_CODE, type ProcessControlSeams } from "./process-control.js";
 
-/** The Windows endpoint in a real second process. A Unix socket stands in for the named pipe, except on Windows itself. */
-describe("the Windows control endpoint", () => {
-  const TOKEN = "shared-daemon-token";
+describe("the Windows control endpoint", { timeout: 60_000 }, () => {
   let dir: string;
   let seams: ProcessControlSeams;
-  const children: ChildProcess[] = [];
+  let processes: ControlledProcesses;
+  let controlId: string;
+  const servers: Server[] = [];
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "picky-ctl-"));
-    seams = { platform: "win32", timeoutMs: 2_000, ...(process.platform === "win32" ? {} : { pipePath: (role, pid) => join(dir, `${role}-${pid}`) }) };
+    dir = mkdtempSync(controlDirPrefix());
+    seams = { ...windowsSeams(dir), timeoutMs: 5_000 };
+    processes = new ControlledProcesses(dir);
+    controlId = newControlId();
   });
-  afterEach(() => {
-    for (const child of children.splice(0)) child.kill("SIGKILL");
-    rmSync(dir, { recursive: true, force: true });
+  afterEach(async () => {
+    processes.stop();
+    for (const server of servers.splice(0)) server.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
-  /** `body` runs after the endpoint opened, with `control` (the module) and `seams` in scope. */
-  async function start(role: "host" | "daemon", body: string): Promise<{ pid: number; entry: string; lines: () => string[]; exited: Promise<number | null> }> {
-    const entry = join(dir, "entry.mjs");
-    writeFileSync(entry, `import { join } from "node:path";
-const control = await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, "process-control.ts")).href)});
-const seams = { platform: "win32", ...(process.platform === "win32" ? {} : { pipePath: (role, pid) => join(${JSON.stringify(dir)}, role + "-" + pid) }) };
-control.openProcessControl({ role: ${JSON.stringify(role)}, token: () => ${JSON.stringify(TOKEN)}, details: () => ({ mode: "child", sessionId: "s1", supportDir: "/support", buildId: "b1" }) }, seams);
-setInterval(() => {}, 1_000);
-${body}
-console.log("up");
-`);
-    const child = spawn(process.execPath, [entry], { stdio: ["ignore", "pipe", "inherit"] });
-    children.push(child);
-    let output = "";
-    child.stdout.on("data", (chunk: Buffer) => { output += chunk.toString(); });
-    const exited = new Promise<number | null>((done) => child.once("exit", (code) => done(code)));
-    await expect.poll(() => output, { timeout: 10_000 }).toContain("up");
-    return { pid: child.pid as number, entry, lines: () => output.trim().split("\n"), exited };
+  const pipe = (id: string): string => (seams.pipePath ?? controlPipePath)(id);
+
+  /** Another program that serves the recorded name. */
+  async function squat(id: string, onSocket: (socket: Socket) => void): Promise<void> {
+    const server = createServer((socket) => { socket.on("error", () => {}); onSocket(socket); });
+    servers.push(server);
+    await new Promise<void>((done) => server.listen(pipe(id), done));
   }
 
-  it("says who runs behind the pid, without the token", async () => {
-    const child = await start("daemon", "");
-    const identity = await identifyProcess("daemon", child.pid, seams);
+  it("says who runs behind the recorded name, without the key", async () => {
+    const child = await processes.start({ role: "daemon", controlId, details: { mode: "child", sessionId: "s1", supportDir: "/support", buildId: "b1" } });
+    const identity = await identifyProcess({ role: "daemon", pid: child.pid, controlId, key: KEY }, seams);
     expect(identity).toMatchObject({ role: "daemon", pid: child.pid, entryPath: child.entry, execPath: process.execPath, mode: "child", sessionId: "s1", supportDir: "/support", buildId: "b1" });
-    expect(JSON.stringify(identity)).not.toContain(TOKEN);
-    expect(await isHostProcess(child.pid, seams)).toBe(false);
+    expect(JSON.stringify(identity)).not.toContain(KEY);
+    // The same name for another pid or role is not the recorded process.
+    expect(await identifyProcess({ role: "daemon", pid: child.pid + 1, controlId, key: KEY }, seams)).toBe("unverified");
+    expect(await identifyProcess({ role: "host", pid: child.pid, controlId, key: KEY }, seams)).toBe("unverified");
   });
 
-  it("refuses to terminate for a wrong token, and runs the handler once for the right one", async () => {
-    const child = await start("host", `control.installTerminationHandler(() => { console.log("handler"); setTimeout(() => process.exit(0), 300); }, seams);`);
-    expect(await requestTermination({ role: "host", pid: child.pid, token: "wrong" }, seams)).toBe("refused");
-    expect(await isHostProcess(child.pid, seams)).toBe(true);
+  it("refuses to terminate for another folder's key, and runs the handler once for its own", async () => {
+    const child = await processes.start({ role: "host", controlId, body: `control.installTerminationHandler(() => { console.log("handler"); setTimeout(() => process.exit(0), 500); }, seams);` });
+    const target = { role: "host" as const, pid: child.pid, controlId };
+    expect(await requestTermination({ ...target, key: "wrong" }, seams)).toBe("refused");
     expect(child.lines()).toEqual(["up"]);
 
-    expect(await requestTermination({ role: "host", pid: child.pid, token: TOKEN }, seams)).toBe("delivered");
-    expect(await requestTermination({ role: "host", pid: child.pid, token: TOKEN }, seams)).toBe("delivered");
+    expect(await Promise.all([requestTermination({ ...target, key: KEY }, seams), requestTermination({ ...target, key: KEY }, seams)])).toEqual(["delivered", "delivered"]);
     expect(await child.exited).toBe(0);
     expect(child.lines()).toEqual(["up", "handler"]);
   });
 
   it("ends a process that has no handler yet, as SIGTERM's default action does", async () => {
-    const child = await start("daemon", "");
-    expect(await requestTermination({ role: "daemon", pid: child.pid, token: TOKEN }, seams)).toBe("delivered");
+    const child = await processes.start({ role: "daemon", controlId });
+    expect(await requestTermination({ role: "daemon", pid: child.pid, controlId, key: KEY }, seams)).toBe("delivered");
     expect(await child.exited).toBe(TERMINATED_BEFORE_HANDLER_EXIT_CODE);
   });
 
-  it("reports a dead process at once, not after the answer timeout", async () => {
-    const child = await start("host", "");
+  it("reports a dead process, and one nothing was recorded for, at once", async () => {
+    const child = await processes.start({ role: "host", controlId });
     forceKill(child.pid);
     await child.exited;
     const startedAt = Date.now();
-    expect(await identifyProcess("host", child.pid, seams)).toBe("no-endpoint");
-    expect(await requestTermination({ role: "host", pid: child.pid, token: TOKEN }, seams)).toBe("no-endpoint");
-    expect(await isHostProcess(child.pid, seams)).toBe(false);
-    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(await identifyProcess({ role: "host", pid: child.pid, controlId, key: KEY }, seams)).toBe("no-endpoint");
+    expect(await requestTermination({ role: "host", pid: child.pid, controlId, key: KEY }, seams)).toBe("no-endpoint");
+    expect(await identifyProcess({ role: "host", pid: child.pid, key: KEY }, seams)).toBe("no-endpoint");
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
   });
 
-  it("takes a Host that is too busy to answer for a Host, but does not vouch for who it is", async () => {
-    const child = await start("host", `setTimeout(() => { for (const end = Date.now() + 5_000; Date.now() < end;); }, 50);`);
-    await new Promise((done) => setTimeout(done, 300));
-    const impatient = { ...seams, timeoutMs: 200 };
-    expect(await identifyProcess("host", child.pid, impatient)).toBe("unanswered");
-    expect(await isHostProcess(child.pid, impatient)).toBe(true);
+  it("tells a process that is too busy to answer from one that is gone", async () => {
+    const child = await processes.start({ role: "host", controlId, body: hang() });
+    expect(await identifyProcess({ role: "host", pid: child.pid, controlId, key: KEY }, { ...seams, timeoutMs: 300 })).toBe("unanswered");
+    expect(await requestTermination({ role: "host", pid: child.pid, controlId, key: KEY }, { ...seams, timeoutMs: 300 })).toBe("unanswered");
   });
 
-  it("is named by role and pid", () => {
-    expect(controlPipePath("daemon", 42)).toBe("\\\\.\\pipe\\picky-agentd-daemon-42");
+  it("does not believe a program that took the name and answers", async () => {
+    const identity = JSON.stringify({ role: "daemon", pid: 42, startedAt: "2026-01-01T00:00:00.000Z", entryPath: "x", execPath: "y" });
+    for (const answer of ['{"ok":true}', JSON.stringify({ v: 1, identity, nonce: "n", proof: "guessed" }), "not json", "x".repeat(100_000)]) {
+      const id = newControlId();
+      await squat(id, (socket) => socket.on("data", () => socket.write(`${answer}\n`)));
+      expect(await identifyProcess({ role: "daemon", pid: 42, controlId: id, key: KEY }, seams)).toBe("unverified");
+      expect(await requestTermination({ role: "daemon", pid: 42, controlId: id, key: KEY }, seams)).toBe("refused");
+    }
+  });
+
+  it("gives up on an answer that never ends", async () => {
+    await squat(controlId, (socket) => {
+      const flood = setInterval(() => socket.write("x".repeat(1_000)), 1);
+      socket.on("close", () => clearInterval(flood));
+    });
+    expect(await identifyProcess({ role: "daemon", pid: 42, controlId, key: KEY }, seams)).toBe("unverified");
+  });
+
+  /** Sends lines as they are and collects the answers until the other side closes. */
+  function talk(onAnswer: (answers: string[], send: (line: string) => void) => void, first: string): Promise<string[]> {
+    return new Promise((resolve) => {
+      const socket = connect(pipe(controlId));
+      const answers: string[] = [];
+      let buffer = "";
+      socket.setEncoding("utf8");
+      socket.on("connect", () => socket.write(`${first}\n`));
+      socket.on("data", (chunk: string) => {
+        buffer += chunk;
+        for (let newline = buffer.indexOf("\n"); newline !== -1; newline = buffer.indexOf("\n")) {
+          answers.push(buffer.slice(0, newline));
+          buffer = buffer.slice(newline + 1);
+          onAnswer(answers, (line) => socket.write(`${line}\n`));
+        }
+      });
+      socket.on("error", () => {});
+      socket.on("close", () => resolve(answers));
+    });
+  }
+
+  it("does not stop for a stop request that was recorded and is sent again", async () => {
+    // A relay between the asker and the process records what the asker says.
+    const child = await processes.start({ role: "daemon", controlId, body: `control.installTerminationHandler(() => { console.log("handler"); }, seams);` });
+    const relayId = newControlId();
+    const recorded: string[] = [];
+    await squat(relayId, (socket) => {
+      const upstream = connect(pipe(controlId));
+      upstream.on("error", () => {});
+      socket.on("data", (chunk: Buffer) => { recorded.push(...chunk.toString().trim().split("\n")); upstream.write(chunk); });
+      upstream.on("data", (chunk: Buffer) => socket.write(chunk));
+    });
+    expect(await requestTermination({ role: "daemon", pid: child.pid, controlId: relayId, key: KEY }, seams)).toBe("delivered");
+    await expect.poll(child.lines).toEqual(["up", "handler"]);
+    expect(recorded).toHaveLength(2);
+
+    const answers = await talk((all, send) => { if (all.length === 1) send(recorded[1] as string); }, recorded[0] as string);
+    expect(JSON.parse(answers[1] as string)).toEqual({ ok: false });
+  });
+
+  it("drops a request that is too long, and stays reachable", async () => {
+    const child = await processes.start({ role: "daemon", controlId });
+    expect(await talk(() => {}, "x".repeat(100_000))).toEqual([]);
+    expect(await identifyProcess({ role: "daemon", pid: child.pid, controlId, key: KEY }, seams)).toMatchObject({ pid: child.pid });
+  });
+
+  it("takes another name when its own is taken, and says which", async () => {
+    await squat(controlId, () => {});
+    const child = await processes.start({ role: "daemon", controlId });
+    const moved = parseControlMovedLine(child.lines()[0] as string);
+    expect(moved).toMatch(/^[0-9a-f]{32}$/);
+    expect(moved).not.toBe(controlId);
+    expect(await identifyProcess({ role: "daemon", pid: child.pid, controlId: moved, key: KEY }, seams)).toMatchObject({ pid: child.pid });
+  });
+
+  it("takes the id its starter chose out of the environment, so no program it starts claims the name", () => {
+    const env = { [CONTROL_ID_ENV]: controlId, OTHER: "1" };
+    expect(takeControlId(env)).toBe(controlId);
+    expect(env).toEqual({ OTHER: "1" });
+    expect(takeControlId({ [CONTROL_ID_ENV]: "..\\evil" })).toBeUndefined();
+  });
+
+  it("is a pipe of the Picky daemon by its name", () => {
+    expect(controlPipePath("0123456789abcdef0123456789abcdef")).toBe("\\\\.\\pipe\\picky-agentd-0123456789abcdef0123456789abcdef");
   });
 });

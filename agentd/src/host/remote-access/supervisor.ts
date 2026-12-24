@@ -52,8 +52,8 @@ export interface GatewayLaunch {
   /** The environment without the per-launch values (port and hub token), which the supervisor adds. */
   env: NodeJS.ProcessEnv;
   cwd?: string;
-  /** What the gateway's control endpoint asks for before it stops (`RemoteProcessSpec.gatewayControl`). */
-  controlToken?: string;
+  /** The key its control endpoint proves itself with (`RemoteProcessSpec.gatewayControl`). */
+  controlKey?: () => string | undefined;
 }
 
 export interface HostRemoteAccessOptions {
@@ -68,6 +68,8 @@ export interface HostRemoteAccessOptions {
   stopLeftoverTunnel?: (pid: number) => void;
   /** The remote-access reason of the Host's keep-awake holder. */
   keepAwake?: (wanted: boolean) => void;
+  /** The gateway process that can be asked by name (Windows), or that there is none any more. */
+  recordGateway?: (gateway: { pid: number; controlId: string } | undefined) => void;
   pollIntervalMs?: number;
   /** What runs changed. For a Host that drives remote access itself (`control.ts`); the Mac app reads the state file. */
   onState?: (state: HostRemoteAccessState) => void;
@@ -257,7 +259,7 @@ export class HostRemoteAccess {
         args: launch.args,
         env: { ...launch.env, PICKY_GATEWAY_PORT: String(run.port), PICKY_GATEWAY_HUB_TOKEN: this.hubToken, PICKY_GATEWAY_WEB: run.web ? "1" : "0" },
         ...(launch.cwd ? { cwd: launch.cwd } : {}),
-        ...(launch.controlToken ? { gatewayControl: { token: launch.controlToken } } : {}),
+        ...(launch.controlKey ? { gatewayControl: { key: launch.controlKey } } : {}),
         logs: this.gatewayLogs,
         onLine: (stream, line) => this.gatewayLine(run, stream, line),
       });
@@ -268,6 +270,7 @@ export class HostRemoteAccess {
       return;
     }
     run.process = process;
+    this.recordGateway(process);
     this.options.log?.("remote gateway started", { port: run.port, pid: process.pid ?? null });
     void process.exited.then(({ code, signal }) => this.gatewayExited(run, process, code, signal));
   }
@@ -278,6 +281,8 @@ export class HostRemoteAccess {
       const ready = GATEWAY_READY.exec(line.trim());
       if (ready) {
         this.gatewayFailures = 0;
+        // It listens under its final name by now.
+        if (run.process) this.recordGateway(run.process);
         this.setGatewayState({ state: "running", port: Number(ready[1]) });
       }
     } else if (GATEWAY_PORT_IN_USE.test(line.trim())) {
@@ -288,6 +293,7 @@ export class HostRemoteAccess {
   private gatewayExited(run: GatewayRun, process: RemoteProcess, code: number | null, signal: NodeJS.Signals | null): void {
     if (this.gatewayRun !== run || run.process !== process) return;
     run.process = undefined;
+    this.options.recordGateway?.(undefined);
     this.options.log?.("remote gateway exited", { code, signal });
     if (this.stopped || !needsGateway(this.settings)) {
       this.setGatewayState({ state: "stopped" });
@@ -303,6 +309,14 @@ export class HostRemoteAccess {
     }
     this.setGatewayState({ state: "failed", port: run.port, reason: "exited", ...(code !== null ? { exitStatus: code } : {}) });
     this.scheduleGatewayRestart(run);
+  }
+
+  private hasGatewayProcess(): boolean {
+    return this.gatewayRun?.process !== undefined;
+  }
+
+  private recordGateway(process: RemoteProcess): void {
+    if (process.pid !== undefined && process.controlId !== undefined) this.options.recordGateway?.({ pid: process.pid, controlId: process.controlId });
   }
 
   private scheduleGatewayRestart(run: GatewayRun, ceilingMs?: number): void {
@@ -328,6 +342,8 @@ export class HostRemoteAccess {
     if (!run || !process) return;
     run.process = undefined;
     await process.terminate();
+    // A new gateway may have been started and recorded during the wait.
+    if (!this.hasGatewayProcess()) this.options.recordGateway?.(undefined);
     this.options.log?.("remote gateway stopped", { port: run.port });
   }
 

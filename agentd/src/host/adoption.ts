@@ -82,7 +82,7 @@ export interface AdoptionEffects {
   /** Connects with the shared token and reads `hello`; resolves undefined on any failure. */
   probeInstance: (entry: AdoptableEntry) => Promise<ObservedInstance | undefined>;
   /** Whether the process behind this pid runs the daemon entry. */
-  isDaemonProcess: (pid: number) => MaybePromise<boolean>;
+  isDaemonProcess: (entry: RegistryEntry) => MaybePromise<boolean>;
 }
 
 /** Probes every recorded entry (skipping dead pids) and decides each one. */
@@ -102,7 +102,7 @@ export async function planAdoption(
     const instance = isAdoptable(entry) ? await effects.probeInstance(entry) : undefined;
     // Only a daemon that never became ready can be terminated, so only then is the check needed.
     const mayTerminate = !isAdoptable(entry) || (entry.role === "primary" && !entry.ready && !instance);
-    const isDaemonProcess = mayTerminate ? await effects.isDaemonProcess(entry.pid) : undefined;
+    const isDaemonProcess = mayTerminate ? await effects.isDaemonProcess(entry) : undefined;
     return decideAdoption(entry, { pidAlive, instance, isDaemonProcess }, decisionContext);
   });
   return Promise.all(decisions);

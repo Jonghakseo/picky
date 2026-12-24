@@ -5,7 +5,7 @@
 import { closeSync, mkdirSync, openSync, rmSync, statSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { renameWithRetrySync } from "../../platform/atomic-file.js";
-import { requestTermination, type ProcessControlSeams } from "../../platform/process-control.js";
+import { CONTROL_ID_ENV, newControlId, parseControlMovedLine, requestTermination, usesPipes, type ProcessControlSeams } from "../../platform/process-control.js";
 import { signalChild } from "../../platform/process-tree.js";
 import { spawn } from "../../platform/spawn.js";
 
@@ -19,11 +19,13 @@ export interface RemoteProcessSpec {
   /** Raw output is appended here, rotated by size. */
   logs: { stdout?: RotatingLog; stderr?: RotatingLog };
   /** Set for the gateway, which stops for a request on its control endpoint where there is no SIGTERM (Windows). */
-  gatewayControl?: ProcessControlSeams & { token: string };
+  gatewayControl?: ProcessControlSeams & { key: () => string | undefined };
 }
 
 export interface RemoteProcess {
   readonly pid: number | undefined;
+  /** Windows only: the name the gateway can be asked under. */
+  readonly controlId?: string | undefined;
   /** Resolves once the process has exited; `code` is null when a signal ended it. */
   readonly exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
   /** SIGTERM, then SIGKILL after the grace period; resolves when it is gone. On Windows the first already ends it, with
@@ -37,7 +39,9 @@ export type RemoteProcessSpawner = (spec: RemoteProcessSpec) => RemoteProcess;
 export const REMOTE_PROCESS_GRACE_MS = 2_000;
 
 export const spawnRemoteProcess: RemoteProcessSpawner = (spec) => {
-  const child = spawn(spec.command, spec.args, { env: spec.env, ...(spec.cwd ? { cwd: spec.cwd } : {}), stdio: ["ignore", "pipe", "pipe"] });
+  const control = spec.gatewayControl;
+  let controlId = control && usesPipes(control) ? newControlId() : undefined;
+  const child = spawn(spec.command, spec.args, { env: controlId === undefined ? spec.env : { ...spec.env, [CONTROL_ID_ENV]: controlId }, ...(spec.cwd ? { cwd: spec.cwd } : {}), stdio: ["ignore", "pipe", "pipe"] });
   const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
     child.once("exit", (code, signal) => resolve({ code, signal }));
     // A spawn that failed (missing executable) emits `error` and never `exit`.
@@ -52,6 +56,7 @@ export const spawnRemoteProcess: RemoteProcessSpawner = (spec) => {
       for (let newline = buffer.indexOf("\n"); newline !== -1; newline = buffer.indexOf("\n")) {
         const line = buffer.slice(0, newline).replace(/\r$/, "");
         buffer = buffer.slice(newline + 1);
+        if (controlId !== undefined && stream === "stdout") controlId = parseControlMovedLine(line) ?? controlId;
         spec.onLine(stream, line);
       }
     });
@@ -59,15 +64,15 @@ export const spawnRemoteProcess: RemoteProcessSpawner = (spec) => {
   }
   return {
     pid: child.pid,
+    get controlId() { return controlId; },
     exited,
     terminate: async () => {
       if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
-      const control = spec.gatewayControl;
       const timer = setTimeout(() => signalChild(child, "SIGKILL"), REMOTE_PROCESS_GRACE_MS);
       timer.unref();
       if (!control) signalChild(child, "SIGTERM");
       // One that cannot be asked has no shutdown to wait for.
-      else if ((await requestTermination({ role: "gateway", pid: child.pid, token: control.token }, control)) !== "delivered") signalChild(child, "SIGTERM");
+      else if ((await requestTermination({ role: "gateway", pid: child.pid, controlId, key: control.key() }, control)) !== "delivered") signalChild(child, "SIGTERM");
       await exited;
       clearTimeout(timer);
     },

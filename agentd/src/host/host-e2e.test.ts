@@ -43,7 +43,7 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) host.child.kill("SIGKILL");
   // The daemons outlive a killed Host on purpose, so reap them by pid.
   for (const pid of registryPids()) trackedPids.add(pid);
-  for (const pid of trackedPids) await killIfDaemon(pid);
+  for (const pid of trackedPids) await killIfDaemon(pid, supportDir);
   trackedPids.clear();
   await rm(supportDir, { recursive: true, force: true }).catch(() => {});
 });
@@ -140,7 +140,7 @@ describe("Host with real daemons", () => {
     trackedPids.add(thirdChildPid);
     adoptingClient.close();
     const terminatedAt = Date.now();
-    await terminate("host", second.child, token);
+    await terminate("host", second.child, supportDir);
     expect(await second.exited).toBe(0);
     // Swift gives a terminated Host 2 s before SIGKILL (docs/multi-platform-plan.md 6.5, 2b-2).
     expect(Date.now() - terminatedAt).toBeLessThan(2_000);
@@ -183,7 +183,7 @@ describe("Host with real daemons", () => {
     const respawnedPort = respawned.type === "pickleDaemonSpawned" ? respawned.port : 0;
     trackedPids.add((await readDaemonInstance(respawnedPort))?.pid ?? 0);
     secondClient.close();
-    await terminate("host", second.child, token);
+    await terminate("host", second.child, supportDir);
     expect(await second.exited).toBe(0);
   }, 300_000);
 

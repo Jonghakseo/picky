@@ -10,14 +10,22 @@ import { fileURLToPath } from "node:url";
 import { parseGatewayConfig } from "./config.js";
 import { GATEWAY_PORT_IN_USE_EXIT_CODE, GatewayPortInUseError, GatewayServer } from "./server.js";
 import { startParentExitWatcher } from "../parent-watchdog.js";
-import { installTerminationHandler, openProcessControl } from "../platform/process-control.js";
-import { hostProcessDetails } from "../process-details.js";
+import { readControlKey } from "../platform/control-key.js";
+import { controlMovedLine, installTerminationHandler, openProcessControl, takeControlId } from "../platform/process-control.js";
+import { hostProcessDetails, supportDirOf } from "../process-details.js";
 import { logGateway } from "./log.js";
 import { applyGatewayNetworkDefaults } from "./network-defaults.js";
 
 const entryDir = dirname(fileURLToPath(import.meta.url));
 // The Host that started this gateway stops it through here where there is no SIGTERM (Windows only).
-openProcessControl({ role: "gateway", token: () => process.env.PICKY_GATEWAY_HOST_TOKEN, details: () => hostProcessDetails(dirname(entryDir)), onError: (error) => logGateway("control endpoint unavailable", { error: error.message }) });
+openProcessControl({
+  role: "gateway",
+  controlId: takeControlId(),
+  key: () => readControlKey(supportDirOf()),
+  details: () => hostProcessDetails(dirname(entryDir)),
+  onMoved: (controlId) => process.stdout.write(`${controlMovedLine(controlId)}\n`),
+  onError: (error) => logGateway("control endpoint unavailable", { error: error.message }),
+});
 const config = parseGatewayConfig({ env: process.env, entryDir });
 // Before any outgoing connection: Telegram's long poll and Web Push both go through it.
 const network = applyGatewayNetworkDefaults();

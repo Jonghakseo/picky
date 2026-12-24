@@ -45,7 +45,7 @@ afterEach(async () => {
   for (const peer of peers.splice(0)) peer.close();
   host?.kill("SIGKILL");
   host = undefined;
-  for (const pid of registryPids()) await killIfDaemon(pid);
+  for (const pid of registryPids()) await killIfDaemon(pid, supportDir);
   await rm(supportDir, { recursive: true, force: true }).catch(() => {});
 });
 

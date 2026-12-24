@@ -153,7 +153,7 @@ describe("lingering daemons", () => {
       { action: "drop", entry: gone, reason: "other-build" },
       { action: "drop", entry: recycled, reason: "other-app" },
       { action: "adopt", entry: { ...child, pid: 14, port: 1 } },
-    ], { isPidAlive: (pid) => alive.has(pid), isOurDaemon: (pid) => pid !== 13 });
+    ], { isPidAlive: (pid) => alive.has(pid), isOurDaemon: ({ pid }) => pid !== 13 });
     expect(entries.map((entry) => entry.pid)).toEqual([10, 11]);
   });
 
@@ -163,7 +163,7 @@ describe("lingering daemons", () => {
     const terminated: number[] = [];
     const lingering = new LingeringDaemons({
       isPidAlive: (pid) => alive.has(pid),
-      isOurDaemon: (pid) => pid !== 23,
+      isOurDaemon: ({ pid }) => pid !== 23,
       terminate: async (entry) => { terminated.push(entry.pid); alive.delete(entry.pid); },
       sleep: () => new Promise((done) => setTimeout(done, 1)),
     }, 1);
@@ -185,7 +185,7 @@ describe("lingering daemons", () => {
   it("hands every waited daemon over before a stopping Host goes on, also where the process has to be asked", async () => {
     const { findLingeringEntries, LingeringDaemons } = await import("./lingering-daemons.js");
     const terminated: number[] = [];
-    const isOurDaemon = async (pid: number): Promise<boolean> => { await new Promise((done) => setTimeout(done, 20)); return pid !== 31; };
+    const isOurDaemon = async ({ pid }: { pid: number }): Promise<boolean> => { await new Promise((done) => setTimeout(done, 20)); return pid !== 31; };
     const lingering = new LingeringDaemons({
       isPidAlive: () => true,
       isOurDaemon,

@@ -19,7 +19,9 @@ const PositiveInt = z.number().int().positive();
  * adopts only daemons of its own build; one recorded without it is of another build.
  */
 const BuildId = z.string().min(1).optional();
-export const PrimaryEntrySchema = z.object({ role: z.literal("primary"), pid: PositiveInt, port: PositiveInt.optional(), ready: z.boolean(), buildId: BuildId });
+/** Windows only: the name the process listens under for its stop request (`platform/process-control.ts`). The key it needs is not in here. */
+const ControlId = z.string().min(1).optional();
+export const PrimaryEntrySchema = z.object({ role: z.literal("primary"), pid: PositiveInt, port: PositiveInt.optional(), ready: z.boolean(), buildId: BuildId, controlId: ControlId });
 export const ChildEntrySchema = z.object({
   role: z.literal("child"),
   sessionId: z.string().min(1),
@@ -28,6 +30,7 @@ export const ChildEntrySchema = z.object({
   port: PositiveInt.optional(),
   generation: PositiveInt,
   buildId: BuildId,
+  controlId: ControlId,
 });
 export type PrimaryEntry = z.infer<typeof PrimaryEntrySchema>;
 export type ChildEntry = z.infer<typeof ChildEntrySchema>;
@@ -55,6 +58,8 @@ const RegistryFileSchema = z.object({
   hostBuildId: z.string().min(1).optional(),
   primary: PrimaryEntrySchema.omit({ role: true }).optional(),
   children: z.array(ChildEntrySchema.omit({ role: true })),
+  /** Windows only: the remote gateway a background Host runs. It ends with its Host, so no Host adopts it. */
+  gateway: z.object({ pid: PositiveInt, controlId: z.string().min(1) }).optional(),
   /** Last generation handed out per session; never reset, so a generation names one spawn forever. */
   generations: z.record(z.string(), PositiveInt),
   /**
@@ -73,6 +78,7 @@ export interface RegistryState {
   hostBuildId?: string | undefined;
   primary?: Omit<PrimaryEntry, "role"> | undefined;
   children: Array<Omit<ChildEntry, "role">>;
+  gateway?: { pid: number; controlId: string } | undefined;
   generations: Record<string, number>;
   childSessions?: Record<string, { cwd: string }> | undefined;
 }

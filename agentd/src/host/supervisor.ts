@@ -173,6 +173,7 @@ export class HostSupervisor {
   private readonly generations: Record<string, number>;
   /** Sessions a child was spawned or adopted for in this app run, with the folder it started in. */
   private readonly childSessions = new Map<string, { cwd: string }>();
+  private gateway: RegistryState["gateway"];
   private shuttingDown = false;
   private shutdownPromise?: Promise<void>;
   private readonly spawnTimeoutMs: number;
@@ -226,8 +227,8 @@ export class HostSupervisor {
   }
 
   /** Takes over a primary found still running, and announces it the way a fresh one would. */
-  adoptPrimary(entry: { pid: number; port: number; buildId?: string | undefined }): void {
-    const record = this.trackPrimary(this.options.launcher.attach(entry.pid), entry.buildId);
+  adoptPrimary(entry: { pid: number; port: number; buildId?: string | undefined; controlId?: string | undefined }): void {
+    const record = this.trackPrimary(this.options.launcher.attach({ pid: entry.pid, role: "primary", controlId: entry.controlId }), entry.buildId);
     record.port = entry.port;
     record.ready = true;
     this.persist();
@@ -258,9 +259,9 @@ export class HostSupervisor {
   // MARK: Children
 
   /** Takes over a child that was ready when the last Host died and still answers as itself. */
-  adoptChild(entry: { sessionId: string; cwd: string; pid: number; port: number; generation: number; buildId?: string | undefined }): void {
+  adoptChild(entry: { sessionId: string; cwd: string; pid: number; port: number; generation: number; buildId?: string | undefined; controlId?: string | undefined }): void {
     if (this.children.has(entry.sessionId)) return;
-    const record = this.makeChild(entry.sessionId, entry.cwd, entry.generation, this.options.launcher.attach(entry.pid), entry.buildId);
+    const record = this.makeChild(entry.sessionId, entry.cwd, entry.generation, this.options.launcher.attach({ pid: entry.pid, role: "child", controlId: entry.controlId }), entry.buildId);
     record.phase = "ready";
     record.port = entry.port;
     this.generations[entry.sessionId] = Math.max(this.generations[entry.sessionId] ?? 0, entry.generation);
@@ -276,7 +277,7 @@ export class HostSupervisor {
    * beside it. The caller has already checked that the pid really is one of our daemons.
    */
   async terminateUnadopted(entry: RegistryEntry): Promise<void> {
-    const processHandle = this.options.launcher.attach(entry.pid);
+    const processHandle = this.options.launcher.attach({ pid: entry.pid, role: entry.role, controlId: entry.controlId });
     const exited = new Promise<void>((resolve) => processHandle.onExit(() => resolve()));
     processHandle.signal("SIGTERM");
     const grace = this.shuttingDown ? this.shutdownKillGraceMs : entry.role === "primary" ? this.primaryKillGraceMs : this.childKillGraceMs;
@@ -517,6 +518,13 @@ export class HostSupervisor {
     this.persist();
   }
 
+  /** The remote gateway this Host runs, or none: written down so that whoever waits for a stopped Host's processes can find it. */
+  recordGateway(gateway: RegistryState["gateway"]): void {
+    if (this.gateway?.pid === gateway?.pid && this.gateway?.controlId === gateway?.controlId) return;
+    this.gateway = gateway;
+    this.persist();
+  }
+
   // MARK: Internals
 
   /**
@@ -612,7 +620,7 @@ export class HostSupervisor {
       ...(this.options.appRunId !== undefined ? { appRunId: this.options.appRunId } : {}),
       ...(this.options.lifetime !== undefined ? { hostLifetime: this.options.lifetime } : {}),
       ...(this.options.buildId !== undefined ? { hostBuildId: this.options.buildId } : {}),
-      ...(this.primary ? { primary: { pid: this.primary.process.pid, ...(this.primary.port !== undefined ? { port: this.primary.port } : {}), ready: this.primary.ready, ...(this.primary.buildId !== undefined ? { buildId: this.primary.buildId } : {}) } } : {}),
+      ...(this.primary ? { primary: { pid: this.primary.process.pid, ...(this.primary.port !== undefined ? { port: this.primary.port } : {}), ready: this.primary.ready, ...(this.primary.buildId !== undefined ? { buildId: this.primary.buildId } : {}), ...(this.primary.process.controlId !== undefined ? { controlId: this.primary.process.controlId } : {}) } } : {}),
       // A child is recorded from the moment its process exists, and stays recorded while it is being
       // stopped, until it is really gone: if the Host dies meanwhile, the next one can still find it.
       children: [...this.children.values()].map((record) => ({
@@ -622,7 +630,9 @@ export class HostSupervisor {
         generation: record.generation,
         ...(record.port !== undefined ? { port: record.port } : {}),
         ...(record.buildId !== undefined ? { buildId: record.buildId } : {}),
+        ...(record.process.controlId !== undefined ? { controlId: record.process.controlId } : {}),
       })),
+      ...(this.gateway ? { gateway: this.gateway } : {}),
       generations: { ...this.generations },
       childSessions: Object.fromEntries(this.childSessions),
     };

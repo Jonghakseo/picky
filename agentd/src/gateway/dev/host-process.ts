@@ -11,7 +11,9 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import WebSocket from "ws";
 import { daemonIdentity } from "../../host/daemon-identity.js";
+import { readHostControlId } from "../../host/lifetime.js";
 import { RegistryStore, registryEntries, registryPath } from "../../host/registry.js";
+import { readControlKey } from "../../platform/control-key.js";
 import { forceKill, hasSignalableProcessGroups, requestTermination } from "../../platform/process-control.js";
 import { isRunningPickyVariable } from "../../platform/running-picky-environment.js";
 import { PROTOCOL_VERSION } from "../../protocol-base.js";
@@ -149,14 +151,14 @@ async function killRecorded(hostPid: number, options: DevHostOptions): Promise<v
   forceKill(hostPid);
   const recorded = new RegistryStore(registryPath(options.supportDir)).read();
   const { isOurDaemon } = daemonIdentity({ daemonEntry: join(options.packageRoot, "src", "index.ts"), supportDir: options.supportDir });
-  for (const { pid } of recorded ? registryEntries(recorded) : []) if (await isOurDaemon(pid)) forceKill(pid);
+  for (const entry of recorded ? registryEntries(recorded) : []) if (await isOurDaemon(entry)) forceKill(entry.pid);
 }
 
 /** SIGTERM (a request on Windows) lets the Host stop every daemon it started; SIGKILL to its process group is the fallback. */
 async function stopHost(child: ChildProcess, options: DevHostOptions): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise<void>((done) => child.once("exit", () => done()));
-  if (child.pid !== undefined) void requestTermination({ role: "host", pid: child.pid, token: options.token });
+  if (child.pid !== undefined) void requestTermination({ role: "host", pid: child.pid, controlId: readHostControlId(options.supportDir, child.pid), key: readControlKey(options.supportDir) });
   const timer = setTimeout(() => void killGroup(child, options), 5_000);
   timer.unref?.();
   await exited;

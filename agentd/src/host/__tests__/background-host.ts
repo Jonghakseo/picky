@@ -35,7 +35,7 @@ export async function supportFolder(): Promise<string> {
   cleanups.push(async () => {
     clearInterval(timer);
     reap();
-    for (const pid of seen) await killIfDaemon(pid);
+    for (const pid of seen) await killIfDaemon(pid, dir);
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   });
   return dir;

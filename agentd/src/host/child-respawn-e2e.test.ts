@@ -41,7 +41,7 @@ afterEach(async () => {
   host?.kill("SIGKILL");
   host = undefined;
   // Daemons outlive a killed Host on purpose, so reap them by the pids the Host recorded.
-  for (const pid of registryPids()) await killIfDaemon(pid);
+  for (const pid of registryPids()) await killIfDaemon(pid, supportDir);
   await rm(supportDir, { recursive: true, force: true }).catch(() => {});
 });
 

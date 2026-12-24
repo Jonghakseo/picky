@@ -1,14 +1,21 @@
-import path from "node:path";
+import { readControlKey } from "../platform/control-key.js";
+import { folderKey } from "../platform/paths.js";
 import { identifyProcess, usesPipes, type MaybePromise, type ProcessControlSeams, type ProcessIdentity } from "../platform/process-control.js";
 import { runsOurDaemonEntry } from "./lingering-daemons.js";
 import { isDaemonProcess, isPidAlive, processCommand } from "./process.js";
 
-/** Whether a recorded pid still is what the registry says, before the Host stops the process behind it. Synchronous on POSIX. */
+/** A daemon as the registry has it. */
+export interface RecordedDaemon {
+  pid: number;
+  controlId?: string | undefined;
+}
+
+/** Whether a recorded daemon still is what the registry says, before the Host stops the process behind it. Synchronous on POSIX. */
 export interface DaemonIdentity {
   /** It runs this Host's own daemon entry (`AdoptionEffects.isDaemonProcess`). */
-  isDaemonProcess: (pid: number) => MaybePromise<boolean>;
+  isDaemonProcess: (daemon: RecordedDaemon) => MaybePromise<boolean>;
   /** It runs a daemon entry of this support folder, of any build (`LingeringEffects.isOurDaemon`). */
-  isOurDaemon: (pid: number) => MaybePromise<boolean>;
+  isOurDaemon: (daemon: RecordedDaemon) => MaybePromise<boolean>;
 }
 
 /** How long a live process with no endpoint may still be a daemon that is only starting; `ps` had the same bound. */
@@ -17,36 +24,37 @@ const STARTING_POLL_MS = 100;
 
 /**
  * POSIX reads the command line. On Windows the process says itself which entry it runs and for which support folder (audit HP-06,
- * HP-07); one that has an endpoint and does not answer is not verified, and is left alone.
+ * HP-07). One that has the pipe the registry names and says nothing is the recorded daemon, hung: leaving it alone would start a second
+ * primary on the store it still holds.
  */
-export function daemonIdentity(places: { daemonEntry: string; supportDir: string }, seams: ProcessControlSeams & { startingWaitMs?: number } = {}): DaemonIdentity {
+export function daemonIdentity(places: { daemonEntry: string; supportDir: string }, seams: ProcessControlSeams & { startingWaitMs?: number; key?: () => string | undefined } = {}): DaemonIdentity {
   if (!usesPipes(seams)) {
     return {
-      isDaemonProcess: (pid) => isDaemonProcess(pid, places.daemonEntry),
-      isOurDaemon: (pid) => {
+      isDaemonProcess: ({ pid }) => isDaemonProcess(pid, places.daemonEntry),
+      isOurDaemon: ({ pid }) => {
         const command = processCommand(pid);
         return command !== undefined && runsOurDaemonEntry(command, places);
       },
     };
   }
-  const servesFolder = (identity: ProcessIdentity | "no-endpoint" | "unanswered"): identity is ProcessIdentity =>
-    typeof identity === "object" && identity.supportDir !== undefined && sameWindowsPath(identity.supportDir, places.supportDir);
-  return {
-    // Asked about daemons that never became ready: Node may not have come as far as the endpoint yet.
-    isDaemonProcess: async (pid) => {
-      const deadline = Date.now() + (seams.startingWaitMs ?? STARTING_WAIT_MS);
-      let identity = await identifyProcess("daemon", pid, seams);
-      while (identity === "no-endpoint" && isPidAlive(pid) && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, STARTING_POLL_MS));
-        identity = await identifyProcess("daemon", pid, seams);
-      }
-      return servesFolder(identity) && sameWindowsPath(identity.entryPath, places.daemonEntry);
-    },
-    isOurDaemon: async (pid) => servesFolder(await identifyProcess("daemon", pid, seams)),
+  const key = seams.key ?? (() => readControlKey(places.supportDir));
+  const same = (left: string, right: string): boolean => folderKey(left, seams.platform) === folderKey(right, seams.platform);
+  /** Asks again while a live process has no endpoint: Node may not have come that far yet. */
+  const identify = async ({ pid, controlId }: RecordedDaemon): Promise<ProcessIdentity | "hung" | undefined> => {
+    const deadline = Date.now() + (seams.startingWaitMs ?? STARTING_WAIT_MS);
+    for (;;) {
+      const identity = await identifyProcess({ role: "daemon", pid, controlId, key: key() }, seams);
+      if (identity === "unanswered") return "hung";
+      if (typeof identity === "object") return identity.supportDir !== undefined && same(identity.supportDir, places.supportDir) ? identity : undefined;
+      if (identity === "unverified" || controlId === undefined || !isPidAlive(pid) || Date.now() >= deadline) return undefined;
+      await new Promise((resolve) => setTimeout(resolve, STARTING_POLL_MS));
+    }
   };
-}
-
-function sameWindowsPath(left: string, right: string): boolean {
-  const normalized = (value: string): string => path.win32.normalize(value).replace(/\\+$/, "").toLowerCase();
-  return normalized(left) === normalized(right);
+  return {
+    isDaemonProcess: async (daemon) => {
+      const identity = await identify(daemon);
+      return identity === "hung" || (identity !== undefined && same(identity.entryPath, places.daemonEntry));
+    },
+    isOurDaemon: async (daemon) => (await identify(daemon)) !== undefined,
+  };
 }

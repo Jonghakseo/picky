@@ -169,7 +169,7 @@ describe("adoption plan", () => {
     const checked: number[] = [];
     const decisions = await planAdoption(mixed, { parentPid: 99 }, {
       isPidAlive: () => true,
-      isDaemonProcess: (pid) => { checked.push(pid); return true; },
+      isDaemonProcess: ({ pid }) => { checked.push(pid); return true; },
       probeInstance: async (entry) => {
         probed.push(entry.pid);
         return entry.role === "child" ? { pid: entry.pid, mode: "child", sessionId: entry.sessionId } : undefined;

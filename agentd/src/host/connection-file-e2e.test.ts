@@ -12,6 +12,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { expectPrivateToUser } from "../__tests__/private-path.js";
 import { isPidAlive } from "./process.js";
+import { readOrCreateControlKey } from "../platform/control-key.js";
+import { CONTROL_ID_ENV, newControlId } from "../platform/process-control.js";
 import { terminate } from "./__tests__/processes.js";
 import { startRealHost, type Peer, type RealHost } from "./__tests__/real-host.js";
 
@@ -109,9 +111,12 @@ describe("the file the Host writes", () => {
   it("is still written by a primary that no Host started, with its own endpoint and no HTTP base of its own", async () => {
     const support = join((await import("node:os")).tmpdir(), `picky-standalone-${process.pid}-${Date.now()}`);
     const port = await freePort();
+    // What a Host would have prepared for asking it to stop on Windows.
+    const controlId = newControlId();
+    readOrCreateControlKey(support);
     const child = spawn("node", ["--import", "tsx", join(packageRoot, "src", "index.ts")], {
       cwd: packageRoot,
-      env: { ...process.env, NODE_ENV: "development", PICKY_AGENTD_RUNTIME: "mock", PICKY_AGENTD_MODE: "primary", PICKY_AGENTD_PORT: String(port), PICKY_AGENTD_TOKEN: "standalone-token", PICKY_APP_SUPPORT_DIR: support, PICKY_DEFAULT_CWD: support, PICKY_MAIN_AGENT_CWD: support, PI_CODING_AGENT_DIR: join(support, "pi-agent"), PICKY_AGENTD_PARENT_PID: String(process.pid) },
+      env: { ...process.env, NODE_ENV: "development", PICKY_AGENTD_RUNTIME: "mock", PICKY_AGENTD_MODE: "primary", PICKY_AGENTD_PORT: String(port), PICKY_AGENTD_TOKEN: "standalone-token", [CONTROL_ID_ENV]: controlId, PICKY_APP_SUPPORT_DIR: support, PICKY_DEFAULT_CWD: support, PICKY_MAIN_AGENT_CWD: support, PI_CODING_AGENT_DIR: join(support, "pi-agent"), PICKY_AGENTD_PARENT_PID: String(process.pid) },
       stdio: ["ignore", "pipe", "pipe"],
     });
     try {
@@ -127,7 +132,7 @@ describe("the file the Host writes", () => {
       expectPrivateToUser(file);
 
       const exited = new Promise<void>((done) => child.once("exit", () => done()));
-      await terminate("daemon", child, "standalone-token");
+      await terminate("daemon", child, support, controlId);
       await exited;
       expect(existsSync(file)).toBe(false);
     } finally {

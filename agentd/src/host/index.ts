@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertSupportedNodeVersion } from "../node-version-guard.js";
 import { readControlKey } from "../platform/control-key.js";
+import { hideChildWindowsByDefault } from "../platform/hidden-child-windows.js";
 import { openProcessControl, takeControlId } from "../platform/process-control.js";
 import { hostProcessDetails, supportDirOf } from "../process-details.js";
 
@@ -16,5 +17,8 @@ openProcessControl({
   details: () => hostProcessDetails(join(dirname(fileURLToPath(import.meta.url)), "..")),
   onError: (error) => console.error(`picky-host control endpoint unavailable: ${error.message}`),
 });
+
+// Before the Host's modules load, some of which start programs without saying that their windows stay hidden (Windows only).
+hideChildWindowsByDefault();
 
 await import("./main.js");

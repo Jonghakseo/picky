@@ -7,6 +7,7 @@ import { isReservedPortError } from "../platform/loopback-port.js";
 import { readControlKey, readOrCreateControlKey } from "../platform/control-key.js";
 import { identifyProcess, isPidAlive, ownControlId, runsHostEntry, usesPipes, type MaybePromise, type ProcessControlSeams } from "../platform/process-control.js";
 import { folderKey } from "../platform/paths.js";
+import { keepDirectoryPrivate } from "../platform/private-directory.js";
 import { REGISTRY_DIRECTORY } from "./registry.js";
 
 /**
@@ -249,6 +250,9 @@ export function takeHostLock(appSupportDir: string, pid: number, seams: ProcessC
 }
 
 async function takeHostLockWithEndpoint(appSupportDir: string, pid: number, seams: ProcessControlSeams): Promise<HostLock> {
+  // Before the key is in it. The Host makes the folder private itself first; this covers every other caller, and costs nothing then.
+  mkdirSync(appSupportDir, { recursive: true, mode: 0o700 });
+  await keepDirectoryPrivate(appSupportDir).catch(() => {});
   readOrCreateControlKey(appSupportDir);
   // Listening before it can be found: whoever reads the record can ask at once.
   const controlId = await ownControlId();

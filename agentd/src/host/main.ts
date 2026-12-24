@@ -58,6 +58,7 @@ import { CompletionLinks } from "./completion-links.js";
 import { CompletionRouter, type PickleCompletionNotice } from "./completion-router.js";
 import { KeepAwake } from "./keep-awake.js";
 import { readControlKey } from "../platform/control-key.js";
+import { keepDirectoryPrivate } from "../platform/private-directory.js";
 import { installTerminationHandler, isPidAlive } from "../platform/process-control.js";
 import { processTiming } from "../platform/process-timing.js";
 import { createSleepPreventer } from "../platform/sleep-prevention.js";
@@ -108,6 +109,8 @@ const hostRunId = randomUUID();
 let logFiles: HostLogFiles | undefined;
 // Before anything else, in both lifetimes: a second Host must not open the database, write the files, or touch a daemon. One Host per
 // support folder (its `host.pid`), and the port it would listen on, which a Host of an older build may hold without a pid file.
+mkdirSync(appSupportDir, { recursive: true, mode: 0o700 });
+await keepDirectoryPrivate(appSupportDir).catch((error: unknown) => logHost("support folder not private", { error: String(error) }));
 const lock = await takeHostLock(appSupportDir, process.pid);
 if (!lock.acquired) await exitBesideRunningHost(lock.holderPid);
 else process.on("exit", lock.release);

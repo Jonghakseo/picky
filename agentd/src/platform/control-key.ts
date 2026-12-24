@@ -26,7 +26,10 @@ export function readControlKey(supportDir: string): string | undefined {
   }
 }
 
-/** Written the way `Host/host-token` is (exclusive, mode 0600). On Windows the mode says nothing; the folder's ACL is what protects it. */
+/**
+ * Written the way `Host/host-token` is (exclusive, mode 0600). On Windows the mode says nothing; the support folder's access list protects
+ * it, which the Host narrows to the user first (`private-directory.ts`).
+ */
 export function readOrCreateControlKey(supportDir: string): string {
   const file = controlKeyPath(supportDir);
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });

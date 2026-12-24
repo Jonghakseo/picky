@@ -73,13 +73,11 @@ const AGENTD_WIN32_BRANCH_FOLDER = "agentd/src/platform/";
 // "win32" on as an argument is not a branch.
 const AGENTD_WIN32_BRANCH_PATTERN = /[!=]==?\s*["'`]win32["'`]|["'`]win32["'`]\s*[!=]==?|\bcase\s+["'`]win32["'`]/g;
 const AGENTD_WIN32_BRANCH_EXCEPTIONS = new Map([
-  ["agentd/src/host/repository/process-runner.ts", { branches: 1, reason: "starts git and gh in a process group, which Windows does not have; goes when it uses platform/process-tree.ts" }],
-  ["agentd/src/host/github/gh-process.ts", { branches: 1, reason: "the same for `gh auth login`; goes when it uses platform/process-tree.ts" }],
-  ["agentd/src/application/package-process-controller.ts", { branches: 1, reason: "the same for package commands; goes when it uses platform/process-tree.ts" }],
+  ["agentd/src/application/package-process-controller.ts", { branches: 1, reason: "starts package commands in a process group, which Windows does not have; goes when it uses platform/process-tree.ts" }],
   ["agentd/src/application/npm-command-runner.ts", { branches: 1, reason: "the same for the npm runner's child; goes when it uses platform/process-tree.ts" }],
 ]);
 // Lower-only: lower it when an entry above goes.
-const AGENTD_WIN32_BRANCH_EXCEPTIONS_SIZE = 4;
+const AGENTD_WIN32_BRANCH_EXCEPTIONS_SIZE = 2;
 
 function win32BranchCount(text) {
   return [...text.matchAll(AGENTD_WIN32_BRANCH_PATTERN)].length;

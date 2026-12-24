@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { OS_PID_FUNCTION } from "./fake-command.js";
 
 // A test run inside a git hook or a linked worktree must not reach the repository that runs it.
 for (const key of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_PREFIX"]) {
@@ -24,7 +25,7 @@ export interface TestRepository {
 
 export function createRepository(): TestRepository {
   const parent = mkdtempSync(path.join(tmpdir(), "picky-repo-test-"));
-  const root = path.join(realpathSync(parent), "work");
+  const root = path.join(realpathSync.native(parent), "work");
   mkdirSync(root);
   const env = {
     ...process.env,
@@ -52,7 +53,7 @@ export function createRepository(): TestRepository {
       git("add", "-A");
       git("commit", "-q", "-m", message);
     },
-    cleanUp: () => rmSync(parent, { recursive: true, force: true }),
+    cleanUp: () => rmSync(parent, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
   };
 }
 
@@ -62,24 +63,19 @@ export function bigText(lines: number, variant: string): string {
 }
 
 /**
- * Makes every git command in the repository start a program that records its pid in `<root>/../hook-pids` and then sleeps (the
+ * Makes every git command in the repository start a shell that records its pid and that of the `sleep` it waits for in `<root>/../hook-pids` (the
  * `core.fsmonitor` hook runs for any command that reads the index), so a query hangs until something ends its processes.
  */
 export function hangEveryGitCommand(repository: TestRepository): { pids(): number[] } {
   const pidFile = path.join(repository.root, "..", "hook-pids");
   const hook = path.join(repository.root, "..", "hook.sh");
-  writeFileSync(hook, `#!/bin/sh\necho $$ >> '${pidFile}'\nexec sleep 120\n`, { mode: 0o755 });
-  repository.git("config", "core.fsmonitor", hook);
+  // Git runs the hook through a shell, on Windows too: `/` is the separator it keeps.
+  const shellPath = (file: string): string => file.replaceAll(path.sep, "/");
+  writeFileSync(hook, `#!/bin/sh\n${OS_PID_FUNCTION}sleep 120 &\npids="$(os_pid $$) $(os_pid $!)"\necho "$pids" >> '${shellPath(pidFile)}'\nwait\n`, { mode: 0o755 });
+  repository.git("config", "core.fsmonitor", shellPath(hook));
   return {
-    pids: () => (existsSync(pidFile) ? readFileSync(pidFile, "utf8").split("\n").filter(Boolean).map(Number) : []),
+    pids: () => (existsSync(pidFile) ? readFileSync(pidFile, "utf8").split(/\s+/).filter(Boolean).map(Number) : []),
   };
 }
 
-export function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
+export { isPidAlive as isAlive } from "../../platform/process-control.js";

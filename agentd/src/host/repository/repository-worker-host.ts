@@ -3,6 +3,8 @@ import { extname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import type { LogField } from "../../local-log.js";
+import { hasSignalableProcessGroups } from "../../platform/process-control.js";
+import { killProcessTree, type StartedBetween } from "../../platform/process-tree.js";
 import type { RepositoryRemoteAction } from "./repository-service.js";
 import type { RepositoryQuery } from "./repository-types.js";
 import type { AnswerStats, FromWorkerMessage, ToWorkerMessage } from "./worker-messages.js";
@@ -96,8 +98,8 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
   private readonly inflight = new Map<number, Inflight>();
   private nextId = 0;
   private idleTimer: NodeJS.Timeout | undefined;
-  /** The git process groups the current worker started and has not reported ended. */
-  private runningGroups = new Set<number>();
+  /** The git process groups the current worker started and has not reported ended: the leader's pid, and when it was started. */
+  private runningGroups = new Map<number, StartedBetween>();
   private stopped = false;
   private readonly idleMs: number;
   private readonly maxHeapMb: number;
@@ -187,7 +189,7 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
     worker.on("error", (error) => this.workerGone(worker, `error: ${error.message}`));
     worker.on("exit", (code) => this.workerGone(worker, `exit ${code}`));
     this.worker = worker;
-    this.runningGroups = new Set();
+    this.runningGroups = new Map();
     this.options.log?.("repository worker started", { maxHeapMb: this.maxHeapMb });
     this.options.onWorkerStarted?.(worker);
     return worker;
@@ -196,7 +198,7 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
   private handle(worker: Worker, message: FromWorkerMessage): void {
     if (worker !== this.worker || message.type === "stopped") return;
     if (message.type === "processStarted") {
-      this.runningGroups.add(message.pid);
+      this.runningGroups.set(message.pid, message.started);
       return;
     }
     if (message.type === "processEnded") {
@@ -248,9 +250,11 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
    */
   private endOrphanedGroups(): void {
     const groups = [...this.runningGroups];
-    this.runningGroups = new Set();
+    this.runningGroups = new Map();
     if (groups.length === 0) return;
     signalGroups(groups, "SIGTERM");
+    // Without groups that ended the whole trees already.
+    if (!hasSignalableProcessGroups()) return;
     const timer = setTimeout(() => signalGroups(groups, "SIGKILL"), ORPHAN_KILL_GRACE_MS);
     timer.unref();
   }
@@ -301,14 +305,8 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
   }
 }
 
-function signalGroups(pids: readonly number[], signal: NodeJS.Signals): void {
-  for (const pid of pids) {
-    try {
-      process.kill(-pid, signal);
-    } catch {
-      // The group is already gone.
-    }
-  }
+function signalGroups(groups: ReadonlyArray<readonly [number, StartedBetween]>, signal: NodeJS.Signals): void {
+  for (const [pid, startedAt] of groups) void killProcessTree(pid, { signal, startedAt, gitShell: true });
 }
 
 /**

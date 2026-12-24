@@ -1,4 +1,8 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { copyEnvironment, pathOf, setEnvironmentValue, setPath } from "../../platform/env.js";
+import { hasSignalableProcessGroups } from "../../platform/process-control.js";
+import { killProcessTree, type StartedBetween } from "../../platform/process-tree.js";
+import { spawn } from "../../platform/spawn.js";
 import { extraToolDirectories } from "../../platform/tool-path.js";
 import { withExtraDirectories } from "../github/gh-environment.js";
 import { locateGhSync } from "../github/gh-locator.js";
@@ -69,8 +73,9 @@ export interface ProcessRequest {
 }
 
 export interface ProcessResult {
-  /** Null when a signal ended the process, or when it never started. */
+  /** Null when a signal ended the process, or when it never started. Windows has no signals: a process the runner ended there has exit code 1. */
   exitCode: number | null;
+  /** Always null on Windows for a process the runner ended. Ask `timedOut`, `cancelled`, and `outputTruncated` why it ended. */
   signal: NodeJS.Signals | null;
   stdout: Uint8Array;
   /** Decoded leniently; at most `maxStderrBytes` of the start of it. */
@@ -84,7 +89,7 @@ export interface ProcessResult {
 }
 
 export interface ProcessRunnerOptions {
-  /** Time between SIGTERM and SIGKILL. Default 500 ms, Swift's. */
+  /** Time between SIGTERM and SIGKILL. Default 500 ms, Swift's. On Windows the first request already ends the whole tree. */
   killGraceMs?: number;
   /** Time a closed process may keep its pipes open before the runner stops waiting. Default 500 ms. */
   drainGraceMs?: number;
@@ -99,12 +104,16 @@ export interface ProcessRunnerOptions {
    */
   appSupportDir?: string;
   /**
-   * Called with the pid of each process group the runner starts, and again when its leader has exited. The repository
-   * worker passes these to the Host's main thread, which ends the groups still running if the worker dies.
+   * Called with the pid of each process group (on Windows: process tree) the runner starts, and again when its leader has exited. The
+   * repository worker passes these to the Host's main thread, which ends the groups still running if the worker dies. `started` tells
+   * the process from a later one with its pid.
    */
-  onGroupStarted?: (pid: number) => void;
+  onGroupStarted?: (pid: number, started: StartedBetween) => void;
   onGroupEnded?: (pid: number) => void;
 }
+
+/** Node's clock and the start time the system keeps for a process are read in different ways. */
+const CLOCK_MARGIN_MS = 1_000;
 
 type EndReason = "timedOut" | "cancelled" | "outputTruncated";
 
@@ -140,7 +149,7 @@ export class ProcessRunner {
   private readonly baseEnv: () => NodeJS.ProcessEnv;
   private readonly extraPathDirectories: readonly string[];
   private readonly appSupportDir: string | undefined;
-  private readonly onGroupStarted: ((pid: number) => void) | undefined;
+  private readonly onGroupStarted: ((pid: number, started: StartedBetween) => void) | undefined;
   private readonly onGroupEnded: ((pid: number) => void) | undefined;
 
   constructor(options: ProcessRunnerOptions = {}) {
@@ -233,16 +242,17 @@ export class ProcessRunner {
   private launch(request: ProcessRequest, resolve: (result: ProcessResult) => void): (reason: EndReason) => void {
     const maxStdout = request.maxStdoutBytes ?? DEFAULT_MAX_STDOUT_BYTES;
     const maxStderr = request.maxStderrBytes ?? DEFAULT_MAX_STDERR_BYTES;
-    const grouped = process.platform !== "win32";
 
     let child: ChildProcess;
+    let spawnedFrom: number;
     try {
       const env = this.environment(request);
+      spawnedFrom = Date.now();
       child = spawn(this.executable(request.command, env), spawnArguments(request), {
         // Swift passes `git -C <cwd>` and leaves the working folder alone; `gh` and `find` have no such flag.
         cwd: request.command === "git" ? undefined : request.cwd,
         env,
-        detached: grouped,
+        detached: hasSignalableProcessGroups(),
         stdio: ["ignore", "pipe", "pipe"],
       });
     } catch (error) {
@@ -258,19 +268,13 @@ export class ProcessRunner {
     let exit: { code: number | null; signal: NodeJS.Signals | null } | undefined;
     let spawnError: string | undefined;
     let settled = false;
+    let ending: Promise<unknown> | undefined;
     let timeoutTimer: NodeJS.Timeout | undefined;
     let killTimer: NodeJS.Timeout | undefined;
     let drainTimer: NodeJS.Timeout | undefined;
     let backstopTimer: NodeJS.Timeout | undefined;
 
-    const signalGroup = (signal: NodeJS.Signals) => {
-      try {
-        if (grouped && child.pid !== undefined) process.kill(-child.pid, signal);
-        else child.kill(signal);
-      } catch {
-        // The group is already gone.
-      }
-    };
+    const signalGroup = (signal: NodeJS.Signals) => killProcessTree(child, { signal, gitShell: request.command === "git" });
 
     const finish = () => {
       if (settled) return;
@@ -282,11 +286,11 @@ export class ProcessRunner {
       // A group we ended must not outlive its result, even a member that ignored SIGTERM while its leader
       // exited. The signal cannot reach another group: the kernel keeps a group's number while any member
       // lives, and once none does it gives the number out again only after the pid counter wraps around.
-      if (endReason) signalGroup("SIGKILL");
+      if (endReason && hasSignalableProcessGroups()) void signalGroup("SIGKILL");
       // A grandchild outside the group may still hold the pipes; stop reading them.
       child.stdout?.destroy();
       child.stderr?.destroy();
-      resolve({
+      const result: ProcessResult = {
         exitCode: exit?.code ?? null,
         signal: exit?.signal ?? null,
         stdout: Buffer.concat(stdoutChunks),
@@ -295,18 +299,24 @@ export class ProcessRunner {
         cancelled: endReason === "cancelled",
         outputTruncated: endReason === "outputTruncated",
         ...(spawnError === undefined ? {} : { spawnError }),
-      });
+      };
+      // On Windows the leader can be gone before the rest of its tree is; the caller may end this process once it has the result.
+      if (ending) void ending.then(() => resolve(result));
+      else resolve(result);
     };
 
     const end = (reason: EndReason) => {
       if (settled || exit || endReason) return;
       endReason = reason;
       clearTimeout(timeoutTimer);
-      signalGroup("SIGTERM");
+      ending = signalGroup("SIGTERM");
       killTimer = setTimeout(() => {
-        signalGroup("SIGKILL");
-        // If even SIGKILL produces no exit event, stop waiting for one.
-        backstopTimer = setTimeout(finish, this.killGraceMs);
+        // Without groups the first request ends everything. It is a program there, which a busy machine can take longer over than the grace.
+        if (hasSignalableProcessGroups()) void signalGroup("SIGKILL");
+        void ending?.then(() => {
+          // If even SIGKILL produces no exit event, stop waiting for one.
+          if (!settled) backstopTimer = setTimeout(finish, this.killGraceMs);
+        });
       }, this.killGraceMs);
     };
 
@@ -333,7 +343,7 @@ export class ProcessRunner {
     child.on("close", finish);
     child.on("exit", (code, signal) => {
       exit = { code, signal };
-      if (grouped && child.pid !== undefined) this.onGroupEnded?.(child.pid);
+      if (child.pid !== undefined) this.onGroupEnded?.(child.pid);
       clearTimeout(timeoutTimer);
       clearTimeout(killTimer);
       // The pipes normally close with the process. Something outside its group may hold them open.
@@ -347,7 +357,7 @@ export class ProcessRunner {
     });
 
     if (child.pid !== undefined) {
-      if (grouped) this.onGroupStarted?.(child.pid);
+      this.onGroupStarted?.(child.pid, { from: spawnedFrom - CLOCK_MARGIN_MS, to: Date.now() + CLOCK_MARGIN_MS });
       timeoutTimer = setTimeout(() => end("timedOut"), request.timeoutMs);
     }
     return end;
@@ -356,18 +366,16 @@ export class ProcessRunner {
   /** `gh` is the binary the connector's locator finds in the environment the process gets; a `gh` it does not find fails to start like any missing command. */
   private executable(command: ProcessRequest["command"], env: NodeJS.ProcessEnv): string {
     if (command !== "gh") return command;
-    const located = locateGhSync({ pathValue: env.PATH, extraDirectories: [], appSupportDir: this.appSupportDir });
+    const located = locateGhSync({ pathValue: pathOf(env), extraDirectories: [], appSupportDir: this.appSupportDir });
     return located?.path ?? command;
   }
 
   private environment(request: ProcessRequest): NodeJS.ProcessEnv {
-    const env: NodeJS.ProcessEnv = { ...this.baseEnv() };
-    if (request.disablesOptionalLocks ?? true) env.GIT_OPTIONAL_LOCKS = "0";
-    for (const [key, value] of Object.entries(request.env ?? {})) {
-      if (value === undefined) delete env[key];
-      else env[key] = value;
-    }
-    env.PATH = withExtraDirectories(env.PATH, this.extraPathDirectories);
+    // In the repository worker `process.env` is a plain copy, where Windows' `Path` is not found as `PATH`.
+    const env = copyEnvironment(this.baseEnv());
+    if (request.disablesOptionalLocks ?? true) setEnvironmentValue(env, "GIT_OPTIONAL_LOCKS", "0");
+    for (const [key, value] of Object.entries(request.env ?? {})) setEnvironmentValue(env, key, value);
+    setPath(env, withExtraDirectories(pathOf(env), this.extraPathDirectories));
     return env;
   }
 }

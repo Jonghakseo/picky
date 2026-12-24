@@ -5,6 +5,7 @@
 // when the answer is ready and every later part when the main thread asks for it (`next`), which the main thread does after it
 // handed the previous part to the client's socket. So the text exists once, in the worker, and the main thread holds one part.
 
+import type { StartedBetween } from "../../platform/process-tree.js";
 import type { RepositoryQuery } from "./repository-types.js";
 import type { RepositoryRemoteAction } from "./repository-service.js";
 
@@ -39,6 +40,6 @@ export type FromWorkerMessage =
    * A git (or find) process group the worker started, and later its leader's exit. If the OS kills the worker, its
    * processes keep running, and only the main thread is left to end the groups that were started and not yet ended.
    */
-  | { type: "processStarted"; pid: number }
+  | { type: "processStarted"; pid: number; started: StartedBetween }
   | { type: "processEnded"; pid: number }
   | { type: "stopped" };

@@ -1,4 +1,7 @@
-import { execFile, spawn, type ExecFileException } from "node:child_process";
+import type { ChildProcess, ExecFileException } from "node:child_process";
+import { hasSignalableProcessGroups } from "../../platform/process-control.js";
+import { killProcessTree } from "../../platform/process-tree.js";
+import { execFile, spawn } from "../../platform/spawn.js";
 
 /**
  * The two ways the connector starts a process itself, behind small ports so tests never run a real `gh`, `codesign`, or login.
@@ -16,7 +19,7 @@ export interface StreamExit {
 }
 
 export interface StreamHandle {
-  /** Ends the process group: SIGTERM, then SIGKILL after a short grace. Resolves `done` once it is gone. */
+  /** Ends the process group: SIGTERM, then SIGKILL after a short grace (on Windows the process tree, at once). Resolves `done` once it is gone. */
   kill(): void;
   done: Promise<StreamExit>;
 }
@@ -35,7 +38,6 @@ const MAX_CAPTURE_BYTES = 64 * 1024;
 const KILL_GRACE_MS = 500;
 
 export const spawnStreaming: StreamSpawner = (request, onOutput) => {
-  const grouped = process.platform !== "win32";
   let stdout = "";
   let stderr = "";
   let resolveDone: (exit: StreamExit) => void = () => {};
@@ -47,9 +49,9 @@ export const spawnStreaming: StreamSpawner = (request, onOutput) => {
     resolveDone(exit);
   };
 
-  let child;
+  let child: ChildProcess;
   try {
-    child = spawn(request.command, [...request.args], { cwd: request.cwd, env: request.env, detached: grouped, stdio: ["ignore", "pipe", "pipe"] });
+    child = spawn(request.command, [...request.args], { cwd: request.cwd, env: request.env, detached: hasSignalableProcessGroups(), stdio: ["ignore", "pipe", "pipe"] });
   } catch (error) {
     settle({ exitCode: null, signal: null, stdout, stderr, spawnError: error instanceof Error ? error.message : String(error) });
     return { kill: () => {}, done };
@@ -64,17 +66,14 @@ export const spawnStreaming: StreamSpawner = (request, onOutput) => {
   child.on("close", (exitCode, signal) => settle({ exitCode, signal, stdout, stderr }));
 
   const signalGroup = (signal: NodeJS.Signals): void => {
-    try {
-      if (grouped && child.pid !== undefined) process.kill(-child.pid, signal);
-      else child.kill(signal);
-    } catch {
-      // Already gone.
-    }
+    void killProcessTree(child, { signal });
   };
   return {
     kill: () => {
       if (settled) return;
       signalGroup("SIGTERM");
+      // Without groups that already ended the whole tree.
+      if (!hasSignalableProcessGroups()) return;
       const timer = setTimeout(() => signalGroup("SIGKILL"), KILL_GRACE_MS);
       timer.unref();
       void done.then(() => clearTimeout(timer));

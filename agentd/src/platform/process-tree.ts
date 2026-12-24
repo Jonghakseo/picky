@@ -15,6 +15,7 @@
  * The promise never rejects, so it can be left alone (`void`). It resolves when the request is done, not when the processes have exited.
  */
 import type { ChildProcess } from "node:child_process";
+import { listGitShellProcesses, startedByGitShells, type GitShellProcess } from "./git-shell-processes.js";
 import { forceKill, hasSignalableProcessGroups } from "./process-control.js";
 import { inspectProcess, type ProcessInfo } from "./process-inspector.js";
 import { spawn, windowsSystemProgram } from "./spawn.js";
@@ -30,19 +31,37 @@ export type KillTreeResult = "delivered" | "gone" | "failed";
 
 export interface KillProcessTreeOptions {
   signal: NodeJS.Signals;
-  /** With a pid: when the process that is meant started. On Windows any other process with that pid is left alone. */
-  startedAt?: number;
+  /**
+   * With a pid: when the process that is meant started, or the time it was started in when nobody asked the system yet. On Windows any
+   * other process with that pid is left alone.
+   */
+  startedAt?: number | StartedBetween;
   /** With a pid: the leader's exit was seen. A POSIX group is still signalled; on Windows nothing is done. */
   leaderExited?: boolean;
+  /**
+   * The target is a `git`, whose hooks and aliases start programs on Windows that `taskkill` does not find (`git-shell-processes.ts`).
+   * The caller must live until the promise resolves.
+   */
+  gitShell?: boolean;
   platform?: NodeJS.Platform;
   env?: NodeJS.ProcessEnv;
   /** Sends a POSIX signal. Default: `process.kill`. */
   kill?: (pid: number, signal: NodeJS.Signals) => void;
-  /** Runs a Windows program and gives its exit code, or undefined when it did not end in time. Rejects when it could not start. */
-  run?: (file: string, args: readonly string[]) => Promise<number | undefined>;
+  /**
+   * Runs a Windows program and gives its exit code, or undefined when it did not end in time. Rejects when it could not start. What it
+   * prints goes to `onOutput`, in the system's code page.
+   */
+  run?: (file: string, args: readonly string[], onOutput?: (text: string) => void) => Promise<number | undefined>;
   /** Ends only the leader, when `taskkill` could not. */
   forceKill?: (pid: number) => void;
   inspect?: (pid: number) => Promise<ProcessInfo | undefined>;
+  listShellProcesses?: () => Promise<GitShellProcess[]>;
+}
+
+/** Epoch milliseconds, both included. */
+export interface StartedBetween {
+  from: number;
+  to: number;
 }
 
 const TASKKILL_TIMEOUT_MS = 10_000;
@@ -88,22 +107,38 @@ function signalGroup(pid: number, options: KillProcessTreeOptions): KillTreeResu
   }
 }
 
-async function isSameProcess(pid: number, startedAt: number, options: KillProcessTreeOptions): Promise<"same" | "gone" | "failed"> {
+async function isSameProcess(pid: number, startedAt: number | StartedBetween, options: KillProcessTreeOptions): Promise<"same" | "gone" | "failed"> {
   try {
     const info = await (options.inspect ?? ((target) => inspectProcess(target, { maxAgeMs: 0 })))(pid);
     if (info === undefined) return "gone";
     if (info.startedAt === undefined) return "failed";
-    return info.startedAt === startedAt ? "same" : "gone";
+    const { from, to } = typeof startedAt === "number" ? { from: startedAt, to: startedAt } : startedAt;
+    return info.startedAt >= from && info.startedAt <= to ? "same" : "gone";
   } catch {
     return "failed";
   }
 }
 
 async function endWindowsTree(pid: number, exited: () => boolean, options: KillProcessTreeOptions): Promise<KillTreeResult> {
+  const run = options.run ?? runDetached;
+  const taskkill = windowsSystemProgram("taskkill.exe", options.env);
+  const args = ["/T", "/F", "/PID", String(pid)];
+  // Read before the kill: a shell that has ended is no longer in the table.
+  const shells = options.gitShell ? await (options.listShellProcesses ?? listGitShellProcesses)().catch(() => []) : [];
+  if (exited()) return "gone";
   let code: number | undefined;
   let timedOut = false;
   try {
-    code = await (options.run ?? runDetached)(windowsSystemProgram("taskkill.exe", options.env), ["/T", "/F", "/PID", String(pid)]);
+    if (shells.length === 0) {
+      code = await run(taskkill, args);
+    } else {
+      let printed = "";
+      code = await run(taskkill, args, (text) => { printed += text; });
+      // One line for each process, in the system's language. The numbers in it are that process and its parent; the leader's parent is
+      // this process, which is no shell.
+      const rest = startedByGitShells(shells, new Set((printed.match(/\d+/g) ?? []).map(Number)));
+      if (rest.length > 0) await run(taskkill, ["/T", "/F", ...rest.flatMap((entry) => ["/PID", String(entry)])]).catch(() => undefined);
+    }
     timedOut = code === undefined;
   } catch {
     // It could not start; the leader can still be ended.
@@ -116,9 +151,10 @@ async function endWindowsTree(pid: number, exited: () => boolean, options: KillP
 }
 
 /** Detached, because Windows ends a normal child with its parent, and a caller may exit right after it asked for the kill. */
-function runDetached(file: string, args: readonly string[]): Promise<number | undefined> {
+function runDetached(file: string, args: readonly string[], onOutput?: (text: string) => void): Promise<number | undefined> {
   return new Promise((resolve, reject) => {
-    const child = spawn(file, args, { stdio: "ignore", detached: true });
+    const child = spawn(file, args, { stdio: ["ignore", onOutput ? "pipe" : "ignore", "ignore"], detached: true });
+    child.stdout?.on("data", (chunk: Buffer) => onOutput?.(chunk.toString("latin1")));
     const timer = setTimeout(() => {
       child.kill();
       resolve(undefined);
@@ -127,7 +163,8 @@ function runDetached(file: string, args: readonly string[]): Promise<number | un
       clearTimeout(timer);
       reject(error);
     });
-    child.once("exit", (code) => {
+    // `close`, not `exit`: all output has been read by then.
+    child.once("close", (code) => {
       clearTimeout(timer);
       resolve(code ?? undefined);
     });

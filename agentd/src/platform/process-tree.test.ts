@@ -52,6 +52,30 @@ describe("killProcessTree", () => {
     expect(await outcome(async () => { throw new Error("timed out"); })).toEqual(["failed", 0]);
   });
 
+  it("takes the time a pid was recorded in for its start when nobody asked the system then", async () => {
+    const outcome = async (startedAt: number) => {
+      const { options } = windows();
+      return await killProcessTree(4242, { ...options, startedAt: { from: 100, to: 200 }, inspect: async () => ({ startedAt }) });
+    };
+    expect([await outcome(99), await outcome(100), await outcome(200), await outcome(201)]).toEqual(["gone", "delivered", "delivered", "gone"]);
+  });
+
+  it("ends what a git hook's shell had started, which taskkill does not see", async () => {
+    const { options } = windows();
+    const run = vi.fn(async (_file: string, _args: readonly string[], onOutput?: (text: string) => void) => {
+      // Korean Windows: the process, then its parent. 100 is this process.
+      onOutput?.("\uC131\uACF5: PID 5584\uC778 \uD504\uB85C\uC138\uC2A4(PID 4242\uC778 \uC790\uC2DD \uD504\uB85C\uC138\uC2A4)\n\uC131\uACF5: PID 4242(PID 100)\n");
+      return 0;
+    });
+    const listShellProcesses = async () => [
+      { pid: 1201, parentPid: 1, groupId: 1201, windowsPid: 5584 },
+      { pid: 1202, parentPid: 1201, groupId: 1201, windowsPid: 7392 },
+      { pid: 1300, parentPid: 1, groupId: 1300, windowsPid: 9000 },
+    ];
+    expect(await killProcessTree(running, { ...options, run, gitShell: true, listShellProcesses })).toBe("delivered");
+    expect(run.mock.calls.map(([, args]) => args)).toEqual([["/T", "/F", "/PID", "4242"], ["/T", "/F", "/PID", "7392"]]);
+  });
+
   it("tells a missing process from a kill that failed, and then ends at least the leader", async () => {
     const outcome = async (code: Parameters<typeof windows>[0]) => {
       const { forceKill, options } = windows(code);

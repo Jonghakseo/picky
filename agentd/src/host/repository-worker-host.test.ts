@@ -1,5 +1,5 @@
 import type { Worker } from "node:worker_threads";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRepository, bigText, hangEveryGitCommand, isAlive, type TestRepository } from "./__tests__/repository-fixture.js";
 import { ProcessRunner } from "./repository/process-runner.js";
 import { serializeRepositoryDocument } from "./repository/repository-document.js";
@@ -10,6 +10,9 @@ import { RepositoryWorkerHost, type AnswerPart, type QueryHandle } from "./repos
 // The worker thread with real git in real repositories. The documents themselves are pinned by the scenario files; these tests
 // are about what the worker adds: the answer reaching the main thread whole and in order, parts only when asked for, a worker that
 // dies or idles out, and git processes that end with their query.
+
+// Each test makes a repository with several git processes, which are slow to start on Windows.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** A high surrogate without its low half, or a low one without its high half. */
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;

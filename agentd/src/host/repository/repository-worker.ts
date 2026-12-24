@@ -30,7 +30,7 @@ const post = (message: FromWorkerMessage): void => port.postMessage(message);
 const appSupportDir = (workerData as { appSupportDir?: unknown } | null | undefined)?.appSupportDir;
 const runner = new ProcessRunner({
   ...(typeof appSupportDir === "string" ? { appSupportDir } : {}),
-  onGroupStarted: (pid) => post({ type: "processStarted", pid }),
+  onGroupStarted: (pid, started) => post({ type: "processStarted", pid, started }),
   onGroupEnded: (pid) => post({ type: "processEnded", pid }),
 });
 const answers = new Map<number, Answer>();

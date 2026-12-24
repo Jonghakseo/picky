@@ -24,6 +24,12 @@ import type { DisplayStore, PositionStore } from "../stores";
 import type { UiSelection } from "../ui-state";
 import type { VoiceSide } from "../voice/voice-side";
 
+/** Whoever starts this client's own Host. */
+export interface HostService {
+  retry(): void;
+  stopOtherHostAndStart(): void;
+}
+
 export interface CommandContext {
   host: Pick<HostClient, "send" | "sendForOutcome" | "request" | "openStream" | "sendUnanswered">;
   sessions: Sessions;
@@ -46,6 +52,8 @@ export interface CommandContext {
   /** Both absent without a desktop shell. */
   shell?: ShellPort;
   desktop?: { openLink(url: string): Promise<void> };
+  /** Absent when this client only attaches to a Host. */
+  hostService?: HostService;
   isUnread(sessionId: string): boolean;
   /** Hides the dot now and tells the daemon. */
   markRead(sessionId: string): Promise<void>;

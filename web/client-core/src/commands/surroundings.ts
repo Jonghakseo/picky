@@ -7,7 +7,7 @@ import type { HostFrame } from "../host/host-client";
 import type { CommandName } from "../page/protocol";
 import type { ShellPort } from "../shell/port";
 import { jsonBytes } from "../topics/budget";
-import { CommandRefusal, Folder, Id, MAX_TEXT_CHARS, Nothing, OnSession, sendToHost, type CommandContext, type Rows } from "./context";
+import { CommandRefusal, Folder, Id, MAX_TEXT_CHARS, Nothing, OnSession, sendToHost, type CommandContext, type HostService, type Rows } from "./context";
 import { DisplayId } from "./voice";
 
 /** `gh` runs on the network behind these. */
@@ -26,7 +26,7 @@ const Window = z.discriminatedUnion("kind", [
 ]);
 const WebUrl = z.string().max(8_192).refine((value) => URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol), "only a web address can be opened");
 
-export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `alarm.${string}` | `inbox.${string}` | `vault.${string}` | `github.${string}` | `presentation.${string}` | `display.${string}` | `shell.${string}`>> = {
+export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `alarm.${string}` | `inbox.${string}` | `vault.${string}` | `github.${string}` | `presentation.${string}` | `display.${string}` | `shell.${string}` | `host.${string}`>> = {
   "file.describe": { args: OnSession.extend({ path: FilePath }), run: ({ sessionId, path }, context) => context.files.describe(sessionId, path) },
   "file.read": { args: z.object({ fileId: Id, offset: z.number().int().nonnegative() }), run: ({ fileId, offset }, context) => context.files.read(fileId, offset) },
 
@@ -116,6 +116,9 @@ export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `al
     },
   },
 
+  "host.retry": { args: Nothing, run: async (_args, context) => onService(context, (service) => service.retry()) },
+  "host.stopOther": { args: Nothing, run: async (_args, context) => onService(context, (service) => service.stopOtherHostAndStart()) },
+
   "shell.openWindow": { args: z.object({ window: Window }), run: ({ window }, context) => done(shellOf(context).openWindow(window)) },
   "shell.openLink": {
     args: z.object({ url: z.string().max(2_000) }),
@@ -144,6 +147,12 @@ export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `al
 function shellOf({ shell }: CommandContext): ShellPort {
   if (!shell) throw noShell();
   return shell;
+}
+
+function onService({ hostService }: CommandContext, act: (service: HostService) => void): null {
+  if (!hostService) throw new CommandRefusal("noService", "This Picky did not start the service itself.");
+  act(hostService);
+  return null;
 }
 
 function noShell(): CommandRefusal {

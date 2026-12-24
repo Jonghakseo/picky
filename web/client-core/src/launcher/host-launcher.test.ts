@@ -1,0 +1,213 @@
+/** The launcher's rules on a scripted process: what each exit means, and when it stops trying. A real Host is in `product-e2e.test.ts`. */
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { HostServiceState } from "../page/protocol";
+import { until } from "../testing/fake-host";
+import { HostLauncher, type LauncherTiming } from "./host-launcher";
+import type { HostExit, HostProcess } from "./host-program";
+
+/** Above every pid of these systems: nobody runs behind it. */
+const NOBODY = 2 ** 30;
+const cleanups: Array<() => Promise<unknown>> = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+class FakeProcess implements HostProcess {
+  pid = NOBODY;
+  private output: (stream: "stdout" | "stderr", chunk: Buffer) => void = () => {};
+  private exit: (exit: HostExit) => void = () => {};
+  onOutput(listener: typeof this.output): void { this.output = listener; }
+  onExit(listener: typeof this.exit): void { this.exit = listener; }
+  says(text: string | Buffer, stream: "stdout" | "stderr" = "stdout"): void { this.output(stream, Buffer.from(text)); }
+  ends(code: number | null): void { this.exit({ code, signal: code === null ? "SIGKILL" : null }); }
+}
+
+async function launcher(timing: Partial<LauncherTiming> = {}, files = true) {
+  const root = await mkdtemp(join(tmpdir(), "picky-launcher-"));
+  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  if (files) {
+    await mkdir(join(root, "dist", "host"), { recursive: true });
+    await writeFile(join(root, "package.json"), "{}");
+    await writeFile(join(root, "dist", "host", "index.js"), "");
+  }
+  const states: HostServiceState[] = [];
+  const started: Array<{ process: FakeProcess; environment: NodeJS.ProcessEnv }> = [];
+  const copied: string[] = [];
+  let refuses = false;
+  const made = new HostLauncher({
+    supportDir: join(root, "support"),
+    agentdRoot: root,
+    environment: { PATH: "/bin", PICKY_AGENTD_SESSION_ID: "leaked" },
+    onState: (state) => void states.push(state),
+    onClipboard: (text) => void copied.push(text),
+    starter: () => ({
+      start: async (environment) => {
+        if (refuses) throw new Error("no");
+        const process = new FakeProcess();
+        started.push({ process, environment });
+        return process;
+      },
+    }),
+    timing: { backoffMs: () => 1, otherHostSettleMs: 50, stopGraceMs: 50, terminateGraceMs: 50, ...timing },
+  });
+  cleanups.push(() => made.stop());
+  const nextRun = async (count: number): Promise<FakeProcess> => {
+    await until(`run ${count} started`, () => started.length === count);
+    // The launcher listens to it in the same turn that it got it.
+    await new Promise((resolve) => setImmediate(resolve));
+    return started[count - 1]!.process;
+  };
+  return { made, root, states, started, copied, nextRun, refuse: () => { refuses = true; } };
+}
+
+const failure = (made: HostLauncher) => (made.state.status === "failed" ? made.state.failure : undefined);
+
+describe("the Host's process", () => {
+  // parity: P21-047, P21-048, P21-049, P21-052
+  it("runs once it says where it listens, however its output is cut, tied to this process", async () => {
+    const { made, started, nextRun } = await launcher();
+    made.start();
+    const host = await nextRun(1);
+    host.says("noise\npicky-host listen");
+    expect(made.state).toEqual({ status: "starting" });
+    host.says("ing on 127.0.0.1:4321\r\n");
+    expect(made.state).toEqual({ status: "running", pid: NOBODY, port: 4321 });
+    expect(started[0]!.environment).toMatchObject({ PICKY_HOST_LIFETIME: "app", PICKY_AGENTD_PARENT_PID: String(process.pid), PICKY_AGENTD_MODE: "primary", PICKY_AGENTD_PORT: "17631" });
+    expect(started[0]!.environment.PICKY_AGENTD_TOKEN).toMatch(/^[\w-]{43}$/);
+    expect(started[0]!.environment).not.toHaveProperty("PICKY_AGENTD_SESSION_ID");
+  });
+
+  // parity: P21-061, P21-063, P21-065, P21-038
+  it("starts again after a crash, later each time, and gives up after five until the user asks", async () => {
+    const delays: number[] = [];
+    const { made, root, states, nextRun, started } = await launcher({ backoffMs: (attempt) => { delays.push(attempt); return 1; } });
+    made.start();
+    for (let run = 1; run <= 6; run += 1) (await nextRun(run)).ends(1);
+    await until("it gave up", () => made.state.status === "failed");
+    expect(delays).toEqual([1, 2, 3, 4, 5]);
+    expect(failure(made)).toMatchObject({ cause: "repeatedCrash", restartAttempts: 5, lastExitCode: 1 });
+    expect(states.filter(({ status }) => status === "restarting")).toHaveLength(5);
+    expect(JSON.parse(await readFile(join(root, "support", "Logs", "agentd.status.json"), "utf8"))).toMatchObject({ state: "failed", attempts: 5, lastFailureKind: "repeatedCrash" });
+    made.retry();
+    const host = await nextRun(7);
+    host.says("picky-host listening on 127.0.0.1:1\n");
+    made.retry();
+    expect(made.state.status).toBe("running");
+    expect(started).toHaveLength(7);
+  });
+
+  // parity: P21-062
+  it("forgets earlier crashes after a run that lasted", async () => {
+    const { made, nextRun } = await launcher({ stableAfterMs: 0 });
+    made.start();
+    for (let run = 1; run <= 8; run += 1) (await nextRun(run)).ends(1);
+    await nextRun(9);
+    expect(made.state.status).toBe("starting");
+  });
+
+  // parity: P21-067
+  it("stays down when somebody asked it to stop", async () => {
+    const { made, nextRun, started } = await launcher();
+    made.start();
+    (await nextRun(1)).ends(0);
+    await until("it is told", () => failure(made)?.cause === "hostStopped");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(started).toHaveLength(1);
+  });
+
+  // parity: P21-068
+  it("is replaced at once when it retires, three times, then like one that crashed", async () => {
+    const { made, states, nextRun } = await launcher();
+    made.start();
+    for (let run = 1; run <= 4; run += 1) {
+      expect(states.some(({ status }) => status === "restarting")).toBe(false);
+      (await nextRun(run)).ends(75);
+    }
+    await nextRun(5);
+    expect(states.filter(({ status }) => status === "restarting")).toHaveLength(1);
+  });
+
+});
+
+describe("what keeps the Host from running", () => {
+  // parity: P21-055, P21-056, P21-064
+  it("says what is wrong when trying again cannot help, or did not", async () => {
+    const old = await launcher();
+    old.made.start();
+    const host = await old.nextRun(1);
+    host.says("PICKY_UNSUPPORTED_NODE:20.1.0:required=22.19.0\n", "stderr");
+    host.ends(2);
+    await until("the Node is too old", () => failure(old.made)?.cause === "nodeUnsupported");
+    expect(failure(old.made)!.message).toContain("22.19.0");
+
+    const missing = await launcher({}, false);
+    missing.made.start();
+    expect(failure(missing.made)?.cause).toBe("filesMissing");
+
+    for (const [line, cause] of [["Error: listen EADDRINUSE: address already in use 127.0.0.1:17631", "portInUse"], ["Error: listen EACCES: permission denied 127.0.0.1:17631 (the system reserves this port)", "portReserved"]] as const) {
+      const taken = await launcher();
+      taken.made.start();
+      for (let run = 1; run <= 6; run += 1) {
+        const process = await taken.nextRun(run);
+        process.says(`${line}\n`, "stderr");
+        process.ends(1);
+      }
+      await until("the port is told", () => failure(taken.made)?.cause === cause);
+      expect(failure(taken.made)!.port).toBe(17631);
+    }
+    const refused = await launcher();
+    refused.refuse();
+    refused.made.start();
+    await until("it cannot be started", () => failure(refused.made)?.cause === "launchFailed");
+  });
+
+  // parity: P21-069, P21-070, P21-071
+  it("never fights another Picky's Host: it waits for one that is leaving and names one that stays", async () => {
+    const leaving = await launcher();
+    leaving.made.start();
+    const beside = await leaving.nextRun(1);
+    beside.says(`picky-host-already-running {"pid":${NOBODY}}\n`, "stderr");
+    beside.ends(73);
+    await leaving.nextRun(2);
+
+    const staying = await launcher();
+    staying.made.start();
+    const process2 = await staying.nextRun(1);
+    process2.says(`picky-host-already-running {"pid":${process.pid},"lifetime":"app"}\n`, "stderr");
+    process2.ends(73);
+    await until("it gave up", () => failure(staying.made)?.cause === "otherHostRunning");
+    expect(failure(staying.made)!.holder).toEqual({ pid: process.pid, lifetime: "app" });
+    staying.made.stopOtherHostAndStart();
+    expect(staying.made.state.status, "only its own app may end that one").toBe("failed");
+    expect(staying.started).toHaveLength(1);
+  });
+
+  // parity: P21-057, P21-058, P21-041
+  it("puts a tool's copy on the clipboard, and only logs what an earlier run still writes", async () => {
+    const { made, root, copied, nextRun } = await launcher();
+    const copy = (text: string) => `\u001b]52;c;${Buffer.from(text).toString("base64")}\u0007`;
+    made.start();
+    const first = await nextRun(1);
+    first.says(copy("mine"));
+    first.ends(1);
+    const second = await nextRun(2);
+    second.says("picky-host listening on 127.0.0.1:2\n");
+    first.says(`${copy("late")}picky-host listening on 127.0.0.1:1\n`);
+    expect(copied).toEqual(["mine"]);
+    expect(made.state).toMatchObject({ port: 2 });
+    expect(await readFile(join(root, "support", "Logs", "agentd.stdout.log"), "utf8")).toContain("127.0.0.1:1\n");
+  });
+
+  it("does not come back after a stop, whatever was under way", async () => {
+    const { made, nextRun, started } = await launcher({ backoffMs: () => 20 });
+    made.start();
+    (await nextRun(1)).ends(1);
+    await until("it waits", () => made.state.status === "restarting");
+    await made.stop();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect([made.state.status, started.length]).toEqual(["stopped", 1]);
+  });
+});

@@ -7,7 +7,7 @@ import { parse } from "node:path";
 import type { PickyExtensionUiRequest } from "@src/protocol";
 import { runCommand } from "./commands";
 import { resourcesKey } from "./commands/composer";
-import { SESSION_COMMAND_TIMEOUT_MS, type CommandContext } from "./commands/context";
+import { SESSION_COMMAND_TIMEOUT_MS, type CommandContext, type HostService } from "./commands/context";
 import { Desktop } from "./desktop/desktop";
 import { Drafts, MAIN_DRAFT_ID } from "./drafts";
 import { FileAccess, type Conversation } from "./files";
@@ -27,7 +27,7 @@ import { HostControl } from "./host/host-control";
 import { registrationFor } from "./host/registration";
 import { errorMessage, silentLog, type Log } from "./log";
 import { NoticeDesk, type Presenter } from "./notices";
-import type { ConnectionState, HostConnectionStatus, SessionState, Topic } from "./page/protocol";
+import type { ConnectionState, HostConnectionStatus, HostServiceState, SessionState, Topic } from "./page/protocol";
 import type { NativeEvents, NativePort } from "./native/port";
 import { Presentation } from "./presentation";
 import { Settings } from "./settings";
@@ -71,6 +71,8 @@ export interface ClientCoreOptions {
    * Windows shell, the demo, and tests on their own Host.
    */
   seedHostStores?: boolean;
+  /** Whoever starts this client's own Host (`launcher/`). It reports through `hostServiceChanged`. */
+  hostService?: HostService;
   timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number; noticeAcknowledgeMs?: number; archiveUndoMs?: number };
   log?: Log;
 }
@@ -228,6 +230,7 @@ export class ClientCore {
       files: this.files,
       ...(options.shell ? { shell: options.shell } : {}),
       ...(this.desktop ? { desktop: this.desktop } : {}),
+      ...(options.hostService ? { hostService: options.hostService } : {}),
       isUnread: (sessionId) => this.isUnread(sessionId),
       markRead: (sessionId) => this.markRead(sessionId),
       warm: (sessionId) => this.warm(sessionId),
@@ -379,7 +382,14 @@ export class ClientCore {
     this.hub.touch("ui");
   }
 
-  /** Looks for the Host now instead of at the next retry: the shell just started one. */
+  /** The Host this client starts: the pages show it, and one that just began to listen is looked for now instead of at the next retry. */
+  hostServiceChanged(service: HostServiceState): void {
+    this.connection = { ...this.connection, service };
+    this.hub.touch("connection");
+    if (service.status === "running") this.reconnectHost();
+  }
+
+  /** Looks for the Host now instead of at the next retry. */
   reconnectHost(): void {
     this.host.reconnect("requested");
   }

@@ -107,8 +107,47 @@ export interface ConnectionState {
   sessions: "pending" | "partial" | "complete";
   /** Sessions were listed at least once since client-core started: an empty dock is now really empty. */
   everLoaded: boolean;
+  /**
+   * The Host this client starts itself, for the status panel. Absent when it only attaches to one. `running` says that the process
+   * listens; `status` says whether it can be used.
+   */
+  service?: HostServiceState;
   host: { buildId?: string; runId?: string; lifetime?: "app" | "background"; protocolVersion?: string } | null;
 }
+
+export type HostFailureCause =
+  /** Files of Picky are not where they belong: it has to be installed again. */
+  | "filesMissing"
+  | "nodeUnsupported"
+  /** Another program has the port. */
+  | "portInUse"
+  /** Windows keeps the port for itself: no program can be quit to free it. */
+  | "portReserved"
+  | "launchFailed"
+  | "repeatedCrash"
+  /** Somebody asked it to stop. */
+  | "hostStopped"
+  | "otherHostRunning";
+
+export interface HostFailure {
+  cause: HostFailureCause;
+  /** For a log. The pages have words of their own for each cause. */
+  message: string;
+  restartAttempts: number;
+  lastExitCode?: number;
+  port?: number;
+  /** Who holds the support folder. With `lifetime: "background"` the user may have it stopped (`host.stopOther`); any other ends with its own app. */
+  holder?: { pid?: number; lifetime?: "app" | "background"; buildId?: string };
+}
+
+export type HostServiceState =
+  | { status: "stopped" }
+  | { status: "starting" }
+  | { status: "running"; pid: number; port: number }
+  /** Worth showing from the second attempt on. */
+  | { status: "restarting"; attempt: number; delayMs: number }
+  /** It is not started again by itself. */
+  | { status: "failed"; failure: HostFailure };
 
 export type SessionStatus = PickyAgentSession["status"];
 
@@ -575,6 +614,10 @@ export interface PageCommands {
   "folders.reorderPinned": { args: { cwds: string[] }; result: Done };
   "folders.removeRecent": { args: { cwd: string }; result: Done };
   "folders.forgetFrequent": { args: { cwd: string }; result: Done };
+  /** "Try again" after `connection.service` failed. Nothing happens in any other state. These two are refused with `noService` where this client starts no Host. */
+  "host.retry": { args: Record<string, never>; result: Done };
+  /** The user agreed that another Picky's background work stops: it is stopped, then this client's Host starts. Only for `otherHostRunning`. */
+  "host.stopOther": { args: Record<string, never>; result: Done };
   "main.send": { args: { text: string; attachments?: string[]; replyTo?: PickyReplyReference }; result: { contextId: string } };
   /** One main message in full. */
   "main.message": { args: { messageId: string }; result: MainMessage };

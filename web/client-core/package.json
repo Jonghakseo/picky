@@ -5,6 +5,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
+    "start": "tsx src/main.ts",
     "dev": "tsx src/dev/run.ts",
     "demo": "tsx src/dev/demo.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p debug-page/tsconfig.json --noEmit",

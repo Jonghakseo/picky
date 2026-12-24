@@ -40,7 +40,7 @@ it("tells the time in whole units of the page's language", () => {
   expect([ago(90, "ko"), ago(7_300, "en"), ago(86_400 * 15, "ko"), ago(86_400 * 230, "en")]).toEqual(["1분 전", "2 hours ago", "2주 전", "7 months ago"]);
 });
 
-// parity: P05-012, P05-093, P05-105, P05-107, P05-138, P05-176
+// parity: P05-093, P05-105, P05-107, P05-138, P05-176
 it("remembers each display's own choices, and survives what it cannot read", () => {
   const kept = new Map<string, string>();
   const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };

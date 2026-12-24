@@ -11,7 +11,9 @@
  * - A long page: block by block. Rows that only a Mac has are not on the page, so everything after one stands higher. Each heading
  *   and row is looked for in the reference near where the last one was found, and `drift` is how far its place is from there.
  *
- * Writes `<out>/pages`, `<out>/sheets` (reference, page, difference) and `<out>/scores.json`. `score` is the mean absolute channel
+ * Writes `<out>/pages`, `<out>/sheets` (reference, page, difference) and `<out>/scores.json`. For a long page, `content` is the share of
+ * the page that the compared blocks cover: a low number means the score is mostly the sidebar's.
+ * `score` is the mean absolute channel
  * difference in percent of full scale; `far` the share of pixels that differ by more than 25%; `layout` the score after both are
  * blurred by 4 points, which leaves places and colors and drops letter shapes.
  */
@@ -43,7 +45,19 @@ const FINISHED = [
   "inbox",
   "conversation",
 ];
-const BLOCKS = ".hb-page-header, .hs-badges, .hs-group > header, .hb-card-heading, .hb-row, .hb-row-content, .hb-disclosure, .hb-card-note, .hb-subheading, .hb-subsection-title, .hb-notice, .hb-device, .hb-column > .hb-inline, .hs-section > .hb-inline";
+/** The parts of a page that are looked for in the reference one by one. A package adds its page's parts on a line of its own. */
+const BLOCKS = [
+  ".hb-page-header, .hs-badges, .hs-group > header, .hb-card-heading, .hb-row, .hb-row-content, .hb-disclosure, .hb-card-note, .hb-subheading, .hb-subsection-title, .hb-notice, .hb-device, .hb-column > .hb-inline, .hs-section > .hb-inline",
+  ".st-tabs, .st-streak, .st-calendar, .st-filter, .st-hours, .st-distribution, .st-table, .st-caption, .st-banner, .st-tiles > *, .st-total, .st-awards, .st-footer",
+  ".hm-header, .hm-page > .hb-empty",
+].join(", ");
+/** Pages that compare-hub-plugins.mjs measures whole, point for point. Here only their sidebar is compared, and the table says so. */
+const MEASURED_ELSEWHERE = ["plugins", "integrations", "memory"];
+const kindOf = (page) => (FINISHED.includes(page) && !MEASURED_ELSEWHERE.includes(page) ? "page" : "sidebar");
+/** The tab a statistics picture shows. */
+const STATISTICS_TAB = { statisticsBadges: "badges", statisticsHallOfFame: "hallOfFame" };
+/** How much of the page right of the sidebar the compared parts cover, in percent. Parts may lie inside each other, so it is an upper bound. */
+const covered = (blocks, width, height) => Math.min(100, Math.round((100 * blocks.reduce((sum, block) => sum + Math.max(0, Math.min(block.x + block.width, width) - Math.max(block.x, 190)) * Math.max(0, Math.min(block.y + block.height, height) - Math.max(block.y, 0)), 0)) / ((width - 190) * height)));
 
 /** What to open for a reference, and how to compare it. */
 function plan(file, width, height) {
@@ -54,10 +68,10 @@ function plan(file, width, height) {
     const page = { pluginDetail: "plugins", guideViewer: "guides", statisticsReset: "settings", statisticsBadges: "statistics", statisticsHallOfFame: "statistics" }[match[1]] ?? match[1];
     if (match[1] === "statisticsReset") return { query: { scene: "hub", page, theme, lang: "en" }, press: "#hub-statistics-reset", kind: "dialog" };
     if (match[1] === "pluginDetail" || match[1] === "guideViewer") return undefined;
-    return { query: { scene: "hub", page, theme, lang: "en" }, kind: FINISHED.includes(page) ? "page" : "sidebar", part: [0, 0, width, height], footer: 250 };
+    return { query: { scene: "hub", page, theme, lang: "en", ...(STATISTICS_TAB[match[1]] ? { tab: STATISTICS_TAB[match[1]] } : {}) }, kind: kindOf(page), part: [0, 0, width, height], footer: 250 };
   }
   match = /^([a-z]+)-(1020|760)-(?:(dark|light)-)?(100|130)(-steer)?$/.exec(name);
-  if (match && PAGES.includes(match[1])) return { query: { scene: "hub", page: match[1], theme, lang: "ko", scale: String(Number(match[4]) / 100), ...(match[5] ? { steer: "" } : {}) }, kind: FINISHED.includes(match[1]) ? "page" : "sidebar", footer: 0 };
+  if (match && PAGES.includes(match[1])) return { query: { scene: "hub", page: match[1], theme, lang: "ko", scale: String(Number(match[4]) / 100), ...(match[5] ? { steer: "" } : {}) }, kind: kindOf(match[1]), footer: 0 };
   match = /^name-editor-(.+)-(en|ko)-(dark|light)$/.exec(name);
   if (match) return { query: { scene: "name", state: match[1], theme, lang: match[2] }, kind: "whole" };
   match = /^stt-fields-hub-/.exec(name);
@@ -180,7 +194,7 @@ try {
     const { sheet, drifts, ...score } = await page.evaluate(`(${compareInPage})(${JSON.stringify(reference.toString("base64"))}, ${JSON.stringify(picture.toString("base64"))}, ${JSON.stringify(blocks)}, ${name.startsWith("hub-") ? 14 : 330})`);
     const jumps = drifts.filter(({ drift }) => drift > 24);
     const steps = drifts.filter(({ drift }) => drift <= 24 && drift !== 0);
-    scores[name] = { ...Object.fromEntries(Object.entries(score).map(([key, value]) => [key, Number(value.toFixed(2))])), compared: scene.kind, ...(drifts.length > 0 ? { blocks: drifts.length, moved: steps, skipped: jumps } : {}) };
+    scores[name] = { ...Object.fromEntries(Object.entries(score).map(([key, value]) => [key, Number(value.toFixed(2))])), compared: scene.kind, ...(scene.kind === "page" ? { content: covered(blocks.slice(1), width, height) } : {}), ...(drifts.length > 0 ? { blocks: drifts.length, moved: steps, skipped: jumps } : {}) };
     writeFileSync(join(out, "sheets", `${name}.png`), Buffer.from(sheet, "base64"));
   }
   writeFileSync(join(out, positionals.length === 0 ? "scores.json" : "scores-part.json"), `${JSON.stringify(scores, null, 1)}\n`);
@@ -189,3 +203,7 @@ try {
   await site.close();
 }
 console.table(Object.fromEntries(Object.entries(scores).map(([name, { moved, skipped, ...score }]) => [name, { ...score, ...(moved ? { moved: moved.length, most: Math.max(0, ...moved.map(({ drift }) => Math.abs(drift))), skipped: skipped.length } : {}) }])));
+// A page whose parts are not in BLOCKS is compared by its sidebar, and at most its header, alone: its score says little about the page.
+// (`content` alone does not tell: an empty page draws little, and all of it may have been compared.)
+const thin = Object.entries(scores).filter(([, { compared, blocks = 0 }]) => compared === "page" && blocks < 2).map(([name]) => name);
+if (thin.length > 0) console.log(`\nOnly the sidebar and at most the header were compared in these ${thin.length} pictures: ${thin.join(", ")}.\nTheir scores say little about the pages. Add the pages' parts to BLOCKS.`);

@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pageAnswers } from "../page-answers.mjs";
 import { reviewStrings } from "../review-harness/strings.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -27,7 +28,7 @@ async function buildPage(outDir) {
     logLevel: "warning",
     loader: { ".woff2": "file" },
     define: { __STRINGS__: JSON.stringify(reviewStrings()), __TURNS__: JSON.stringify(scenarios) },
-    plugins: [{ name: "page-answers", setup: (builder) => builder.onResolve({ filter: /^picky:(layout|navigation|platform)$/ }, ({ path }) => ({ path: join(uiDir, "src/standalone", `${path.slice("picky:".length)}.ts`) })) }],
+    plugins: [pageAnswers],
   });
   writeFileSync(join(outDir, "index.html"), '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>Overlay harness</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./page.css"></head><body><div id="root"></div><script type="module" src="./page.js"></script></body></html>');
 }

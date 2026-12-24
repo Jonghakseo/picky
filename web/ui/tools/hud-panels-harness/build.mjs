@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pageAnswers } from "../page-answers.mjs";
 import { reviewStrings } from "../review-harness/strings.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -30,7 +31,7 @@ export async function serveHarness(port = 0) {
   await build({
     absWorkingDir: uiDir, entryPoints: { page: join(here, "page.tsx") }, outdir: outDir, bundle: true, splitting: true, format: "esm", target: "chrome120", jsx: "automatic", jsxImportSource: "preact", sourcemap: "linked", logLevel: "warning",
     loader: { ".woff2": "file" }, define: { __STRINGS__: JSON.stringify(strings()) },
-    plugins: [{ name: "page-answers", setup: (builder) => builder.onResolve({ filter: /^picky:(layout|navigation|platform)$/ }, ({ path }) => ({ path: join(uiDir, "src/standalone", `${path.slice("picky:".length)}.ts`) })) }],
+    plugins: [pageAnswers],
   });
   writeFileSync(join(outDir, "index.html"), '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>HUD panels</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./page.css"></head><body><div id="root"></div><script type="module" src="./page.js"></script></body></html>');
   const server = createServer((request, response) => {

@@ -34,6 +34,18 @@ export function addStrings(table: Record<string, { ko: string; en: string } | st
   }
 }
 
+/**
+ * Puts a system's own wording in place of single keys (`usePlatformStrings` in desktop/platform-strings.ts). It holds: a chunk that
+ * adds its copy later (`addStrings`) does not bring the replaced words back.
+ */
+export function overrideStrings(table: Record<string, { ko: string; en: string } | string>): void {
+  const tables = bundledTables();
+  for (const [key, value] of Object.entries(table)) {
+    if (typeof value === "string") continue;
+    for (const locale of ["ko", "en"] as const) Object.defineProperty(tables[locale], key, { get: () => value[locale], set: () => {}, enumerable: true, configurable: true });
+  }
+}
+
 /** ko for Korean browsers, en for everything else (the catalog has no other locale). */
 export function resolveLocale(language: string | undefined | null): Locale {
   return (language ?? "").toLowerCase().startsWith("ko") ? "ko" : "en";

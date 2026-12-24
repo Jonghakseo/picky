@@ -7,6 +7,7 @@ import "@ui/styles/desktop-fonts.css";
 import "@ui/styles/base.css";
 import "@ui/styles/controls.css";
 import "@ui/styles/loading.css";
+import { usePlatformStrings } from "@ui/desktop/platform-strings";
 import { resolveLocale, setLocale } from "@ui/i18n";
 import { IconSprite } from "@ui/icons";
 import { DisplayStore, type KeyValueStore } from "./hud/display-state";
@@ -28,6 +29,7 @@ const params = new URLSearchParams(location.search);
 const theme = params.get("theme");
 if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
 const locale = resolveLocale(params.get("lang") ?? navigator.language);
+usePlatformStrings();
 setLocale(locale);
 document.documentElement.lang = locale;
 

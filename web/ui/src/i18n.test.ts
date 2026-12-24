@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addStrings, createTranslator, formatString, resolveLocale, setLocale, t } from "./i18n";
+import { addStrings, createTranslator, formatString, overrideStrings, resolveLocale, setLocale, t } from "./i18n";
 
 describe("resolveLocale", () => {
   it("is ko for Korean browsers and en for the rest", () => {
@@ -51,5 +51,17 @@ describe("copy a chunk brings with it", () => {
     expect(t(key)).toBe(key);
     addStrings({ $comment: "ignored", [key]: { ko: "수신함에 넣었어요.", en: "Added to your inbox." } });
     expect(t(key)).toBe("수신함에 넣었어요.");
+  });
+});
+
+describe("wording of one system", () => {
+  it("replaces single keys and keeps them when a chunk brings its copy later", () => {
+    const [named, shared] = ["named", "shared"].map((name) => ["capture", name].join("."));
+    const copy = { [named!]: { ko: "Finder에서 보기", en: "Show in Finder" }, [shared!]: { ko: "열기", en: "Open" } };
+    setLocale("en");
+    addStrings(copy);
+    overrideStrings({ [named!]: { ko: "파일 탐색기에서 보기", en: "Show in File Explorer" } });
+    addStrings(copy);
+    expect([t(named!), t(shared!)]).toEqual(["Show in File Explorer", "Open"]);
   });
 });

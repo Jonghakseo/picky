@@ -9,6 +9,7 @@ import "../../src/styles/desktop-tokens.css";
 import "../../src/styles/desktop-fonts.css";
 import "../../src/review/review.css";
 import "./page.css";
+import { usePlatformStrings } from "../../src/desktop/platform-strings";
 import { setLocale, type Locale } from "../../src/i18n";
 import { Markdown } from "../../src/room/markdown/Markdown";
 import { receiveDiff, receiveNewSide, dropDiff, INITIAL_STATE, markDelivered, pendingComments, toggleViewed, type ReviewState } from "../../src/review/model/state";
@@ -23,6 +24,7 @@ import { generatedScene, mixedScene, recordedCount, recordedName, recordedScene,
 
 const query = new URLSearchParams(location.search);
 const locale = (query.get("lang") ?? "ko") as Locale;
+usePlatformStrings();
 setLocale(locale);
 document.documentElement.lang = locale;
 document.documentElement.dataset.theme = query.get("theme") ?? "light";

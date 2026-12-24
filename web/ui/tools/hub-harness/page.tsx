@@ -19,6 +19,7 @@ import { HUB_PAGES, PAGE_TITLE_KEY, type HubPageId } from "../../src/hub/model/p
 import { markInput } from "../../src/hub/shell/focus";
 import { HubWindow } from "../../src/hub/shell/HubWindow";
 import type { HubPageEntry, HubPageRegistry } from "../../src/hub/shell/registry";
+import { usePlatformStrings } from "../../src/desktop/platform-strings";
 import { setLocale, t, type Locale } from "../../src/i18n";
 import { calls, sidebar, sidebarActions } from "./fixture";
 import { Gallery } from "./gallery";
@@ -29,6 +30,7 @@ const query = new URLSearchParams(location.search);
 const fontScale = Number(query.get("scale") ?? 1);
 const root = document.documentElement;
 const locale = (query.get("lang") ?? "ko") as Locale;
+usePlatformStrings();
 setLocale(locale);
 root.lang = locale;
 root.dataset.theme = query.get("theme") ?? "light";

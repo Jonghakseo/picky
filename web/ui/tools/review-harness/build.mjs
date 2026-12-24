@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSyntaxWorker } from "../syntax/build.mjs";
+import { pageAnswers } from "../page-answers.mjs";
 import { reviewStrings } from "./strings.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -34,10 +35,7 @@ export async function buildHarness(outDir) {
     logLevel: "warning",
     loader: { ".woff2": "file" },
     define: { __STRINGS__: JSON.stringify(reviewStrings()), __RECORDED_DIFFS__: JSON.stringify(recordedDiffs()) },
-    plugins: [{
-      name: "page-answers",
-      setup: (builder) => builder.onResolve({ filter: /^picky:(layout|navigation|platform)$/ }, ({ path }) => ({ path: join(uiDir, "src/standalone", `${path.slice("picky:".length)}.ts`) })),
-    }],
+    plugins: [pageAnswers],
   });
   writeFileSync(join(outDir, "index.html"), '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>Review harness</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./page.css"></head><body><div id="root"></div><script type="module" src="./page.js"></script></body></html>');
   await buildSyntaxWorker(join(outDir, "syntax"));

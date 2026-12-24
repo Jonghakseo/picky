@@ -1,0 +1,9 @@
+{
+  "$comment": "Strings that name something of the Mac and are right on Windows as they are, each with the reason (scripts/check-windows-wording.mjs).",
+  "hub.github.tool.source.homebrew": "The name of the package manager a found gh came from. The Host never reports it on Windows.",
+  "hud.header.target.armed.help": "The page writes the key of web/desktop/shortcuts.json in place of the sign (StatusBadge.tsx).",
+  "hud.header.target.route.help": "The page writes the key of web/desktop/shortcuts.json in place of the sign (StatusBadge.tsx).",
+  "overlay.activity.xcodeBuild": "Names what an agent runs. Xcode exists only on a Mac, so the line never comes up on Windows.",
+  "remote.room.voice.permission.hint": "Shown only on an iPhone, and it names the settings of that iPhone.",
+  "settings.language.system": "Means the language of the system Picky runs on, and Windows has one too."
+}

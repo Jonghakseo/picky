@@ -16,6 +16,13 @@ const replace = async (page, field, text) => {
 };
 
 export default (check) => {
+  check("settings: on Windows a string that names the Mac has its Windows text", { ...SETTINGS, platform: "windows" }, async (page) => {
+    const names = async (text) => (await page.evaluate("document.querySelector('.hs-page').textContent")).includes(text);
+    assert.deepEqual([await names("Turn on missing permissions in Windows Settings."), await names("System Settings"), await names("Agent name")], [true, false, true]);
+    await page.open(SETTINGS);
+    assert.deepEqual([await names("Turn on missing permissions in System Settings."), await names("Windows Settings")], [true, false]);
+  });
+
   // parity: P10-001, P10-197, P10-198
   check("settings: links and badges bring a group or one control under the badges", SETTINGS, async (page) => {
     const top = (id) => page.evaluate(`Math.round(box('#${id}').y - box('.hs-pinned').bottom)`);

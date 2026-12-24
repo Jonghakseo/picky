@@ -11,6 +11,7 @@ import "../../src/styles/desktop-fonts.css";
 import "../../src/room/styles/room.css";
 import "../../src/hud-panels/hud-panels.css";
 import "./page.css";
+import { usePlatformStrings } from "../../src/desktop/platform-strings";
 import { setLocale, type Locale } from "../../src/i18n";
 import { ArchiveDialogs, ArchivedList, ArtifactList } from "../../src/hud-panels/components/Lists";
 import { HandoffSheet, MeetingActionList, MeetingCard, type MeetingCardActions } from "../../src/hud-panels/components/MeetingCard";
@@ -30,6 +31,7 @@ import { loadMarkdownRenderer } from "../../src/room/markdown/Markdown";
 import * as data from "./scenes";
 
 const query = new URLSearchParams(location.search);
+usePlatformStrings();
 setLocale((query.get("lang") ?? "ko") as Locale);
 document.documentElement.lang = query.get("lang") ?? "ko";
 document.documentElement.dataset.theme = query.get("theme") ?? "light";

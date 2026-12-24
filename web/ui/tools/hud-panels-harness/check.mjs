@@ -327,6 +327,18 @@ check("a file's path opens it, its menu shows or copies it, and a failure says s
   assert.equal(await page.evaluate("document.querySelector('dialog')"), null);
 }, WINDOW);
 
+check("on Windows the menu of a path names File Explorer and a step names its Windows key", { scene: "call:read", lang: "en", platform: "windows" }, async (page) => {
+  assert.equal(await page.evaluate("document.querySelector('[aria-label=\"Next Call\"]').title"), "Next Call (Alt+↓)");
+  await page.open({ scene: "history", lang: "en", platform: "windows" });
+  await row(page, "릴리즈 노트.md");
+  await page.click("[data-row] .hp-entry-row");
+  await page.until("the path is there", "document.querySelector('[data-row] .hp-file-path')");
+  const point = await page.centre("[data-row] .hp-file-path");
+  for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, ...point, button: "right", clickCount: 1 });
+  await page.settle();
+  assert.deepEqual(await text(page, ".hp-menu button"), ["Open", "Reveal in File Explorer", "Copy path"]);
+}, WINDOW);
+
 // parity: P08-082
 check("calls that arrive keep open rows and the reading place, also with 800 of them", { scene: "history", whole: "" }, async (page) => {
   await page.evaluate("harness.many = Array.from({ length: 800 }, (_, index) => ({ toolCallId: 'many' + index, name: 'bash', status: 'succeeded', argsPreview: JSON.stringify({ command: 'echo ' + index }), startedAt: harness.data.at(index) }))");

@@ -4,7 +4,7 @@ The Hub (`web/ui/src/hub/`) on fixture data, without a Host or a shell. `page.ts
 holds the pages and parts with fixtures of their own.
 
 - `pnpm --dir web/ui run hub` serves it and prints the address. The first page lists the scenes. `theme=dark`, `lang=en` and
-  `scale=1.3` go in the address too.
+  `scale=1.3` go in the address too, and `platform=windows` for the Windows wording.
 - `pnpm --dir web/ui run check:hub [part of a name]` works the Hub in headless Chrome like a user. Each package's checks are a file
   in `checks/`.
 - `compare.mjs --refs DIR --out DIR [name ...]` draws the scenes of the Mac's render gallery and writes sheets with the difference.
@@ -37,4 +37,4 @@ Build it from `src/hub/components/`. `docs/hub-component-rules.md` holds for the
   `windowVisible` when it is shown, hidden or minimized.
 - Passes `picky://` addresses through `parseHubLink` to the navigator. `isPickyLink` addresses never go to a browser.
 - Asks `model/window.ts` where the window opens. `--hb-title-bar-inset` moves the wordmark when the window's buttons are elsewhere.
-- Replaces copy that names the Mac in its own string table.
+- Calls `usePlatformStrings()` (`src/desktop/platform-strings.ts`) before it draws: the Windows wording of `web/ui/i18n/windows/`.

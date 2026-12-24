@@ -7,12 +7,14 @@ import { parse } from "node:path";
 import type { PickyExtensionUiRequest } from "@src/protocol";
 import { runCommand } from "./commands";
 import { resourcesKey } from "./commands/composer";
+import { readMeeting } from "./commands/meetings";
 import { SESSION_COMMAND_TIMEOUT_MS, type CommandContext, type HostService } from "./commands/context";
 import { Desktop } from "./desktop/desktop";
 import { Drafts, MAIN_DRAFT_ID } from "./drafts";
 import { FileAccess, type Conversation } from "./files";
 import { Dock } from "./fold/dock";
 import { HubRecords } from "./fold/hub-records";
+import { HubHome } from "./fold/hub-home";
 import { MainConversation } from "./fold/main-conversation";
 import { NoticeBoards } from "./fold/notice-boards";
 import { liveLine, PresenceLines } from "./fold/presence-line";
@@ -116,6 +118,7 @@ export class ClientCore {
   private readonly unread: UnreadMarks;
   private readonly drafts: Drafts;
   private readonly rewindUndo = new RewindUndo();
+  private readonly hubHome: HubHome;
   private readonly slashCommands: SlashCommands;
   private readonly presenceLines: PresenceLines;
   /** What each Pickle's slash commands depend on, as last seen. */
@@ -151,6 +154,13 @@ export class ClientCore {
     this.hub = new TopicHub((topic) => this.read(topic), (topic) => this.watched(topic), (topic) => this.left(topic));
     this.hubRecords = this.makeHubRecords();
     this.presenceLines = new PresenceLines((sessionId) => this.hub.touch(`session/${sessionId}`));
+    this.hubHome = new HubHome({
+      onChanged: (topic) => this.hub.touch(topic),
+      isWatched: (topic) => this.hub.isWatched(topic),
+      readMeeting: (meetingId) => readMeeting(this.host, meetingId),
+      decisions: () => this.main.state().decisions,
+      session: (sessionId) => this.sessions.get(sessionId),
+    });
     this.settings = new Settings(options.systemLanguages);
     const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, archiveUndoMs, ...hostTiming } = options.timing ?? {};
     this.presenter = options.presenter;
@@ -235,6 +245,7 @@ export class ClientCore {
       generations: new Map(),
       files: this.files,
       hubRecords: this.hubRecords,
+      hubHome: this.hubHome,
       ...(options.shell ? { shell: options.shell } : {}),
       ...(this.desktop ? { desktop: this.desktop } : {}),
       ...(options.hostService ? { hostService: options.hostService } : {}),
@@ -327,6 +338,7 @@ export class ClientCore {
   private watched(topic: Topic): void {
     if (topic === "vault") this.vaultShown(true);
     this.hubRecords.watched(topic);
+    if (HubHome.owns(topic)) this.hubHome.watched(topic);
   }
 
   /** Nobody looks at the topic any more. */
@@ -443,6 +455,7 @@ export class ClientCore {
   // MARK: Topics
 
   private read(topic: Topic): unknown {
+    if (HubHome.owns(topic)) return this.hubHome.read(topic);
     switch (topic) {
       case "connection": return this.connection;
       case "dock": return this.dock.state();
@@ -525,6 +538,7 @@ export class ClientCore {
     }
     this.boards.disconnected();
     this.hubRecords.disconnected();
+    this.hubHome.disconnected();
     this.sessions.disconnected();
     this.main.disconnected();
     this.dock.setLive(false);
@@ -543,6 +557,7 @@ export class ClientCore {
 
   private receive(frame: HostFrame): void {
     this.presentation.receive(frame);
+    this.hubHome.receive(frame);
     if (this.desktop?.receive(frame)) return;
     this.voice.receive(frame);
     if (this.settings.receive(frame)) return this.settingsChanged();
@@ -650,6 +665,7 @@ export class ClientCore {
     this.desktop?.sessionChanged(sessionId, session);
     this.hub.touch(`session/${sessionId}`);
     this.hub.touch("dock");
+    this.hubHome.sessionChanged();
     for (const check of [...this.sessionWaiters]) check();
   }
 
@@ -675,6 +691,7 @@ export class ClientCore {
     }
     this.syncSelection();
     this.hub.touch("dock");
+    this.hubHome.sessionChanged();
   }
 
   private sessionsListed(outcome: "partial" | "complete"): void {
@@ -693,7 +710,7 @@ export class ClientCore {
   private pruneStores(): void {
     if (this.sessions.entries().size === 0) return;
     for (const draftId of this.drafts.ids()) {
-      if (draftId === MAIN_DRAFT_ID || this.sessions.get(draftId) || this.expected.has(draftId)) continue;
+      if (this.sessions.get(draftId) || this.expected.has(draftId)) continue;
       this.drafts.delete(draftId);
     }
     for (const sessionId of this.stores.positions.ids()) if (!this.sessions.get(sessionId)) this.stores.positions.delete(sessionId);

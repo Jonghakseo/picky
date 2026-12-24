@@ -13,7 +13,13 @@ export interface PageTransport {
 
 export type RunCommand = (name: CommandName, args: unknown, signal: AbortSignal) => Promise<CommandOutcome>;
 
-const TopicSchema = z.custom<Topic>((value) => typeof value === "string" && (/^(connection|dock|main|ui|settings|alarms|github|inbox|vault|presentation|voice|hubActivity|vaultItems|vaultImport)$/.test(value) || /^(session|draft)\/[^/\s]{1,200}$/.test(value) || /^(display|overlay)\/.{1,500}$/.test(value)), "unknown topic");
+/** The topics with a fixed name. A package that adds topics adds a line of its own, so that two of them merge without a conflict. */
+const FIXED_TOPICS: ReadonlySet<string> = new Set([
+  "connection", "dock", "main", "ui", "settings", "alarms", "github", "inbox", "vault", "presentation", "voice",
+  "hubActivity", "vaultItems", "vaultImport",
+  "meetings", "mailbox", "cronJobs", "handedPickles",
+]);
+const TopicSchema = z.custom<Topic>((value) => typeof value === "string" && (FIXED_TOPICS.has(value) || /^(session|draft|meeting)\/[^/\s]{1,200}$/.test(value) || /^(display|overlay)\/.{1,500}$/.test(value)), "unknown topic");
 const PageMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("subscribe"), topic: TopicSchema }),
   z.object({ type: z.literal("unsubscribe"), topic: TopicSchema }),

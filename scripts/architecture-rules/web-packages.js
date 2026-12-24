@@ -49,6 +49,7 @@ const TYPE_ONLY_MODULES = new Set([
   "remote/protocol",
   "domain/meeting",
   "domain/meeting-material",
+  "host/meeting-protocol",
 ]);
 
 const CLIENT_CORE = "web/client-core/";
@@ -116,6 +117,8 @@ const CLIENT_CORE_MODULES = new Set([
   "connection-info-store",
   "domain/async-task-contract",
   "domain/client-profile",
+  "domain/inbox",
+  "domain/meeting",
   "domain/repository/answer-assembler",
   "domain/session-projection-reducer",
   "domain/slash-commands",
@@ -148,6 +151,7 @@ const CLIENT_CORE_MODULES = new Set([
   "host/lifecycle-protocol",
   "host/lifetime",
   "host/log-files",
+  "host/meeting-protocol",
   "host/pickle-folders-protocol",
   "host/protocol",
   "host/repository-protocol",

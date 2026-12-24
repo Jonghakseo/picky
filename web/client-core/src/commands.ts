@@ -17,6 +17,8 @@ import {
   CommandRefusal, CREATED_SESSION_TIMEOUT_MS, EditedText, Folder, Id, isArchived, MAX_TEXT_CHARS, Nothing, OnSession, sendMessage, sendToHost, sendToSession,
   sessionOrRefuse, type CommandContext, type Row, type Rows,
 } from "./commands/context";
+import { MAILBOX_ROWS } from "./commands/mailbox";
+import { MEETING_ROWS } from "./commands/meetings";
 import { repositoryRows } from "./commands/repository";
 import { STATISTICS_ROWS } from "./commands/statistics";
 import { SURROUNDINGS_ROWS } from "./commands/surroundings";
@@ -30,7 +32,7 @@ import { metaOf, type HeldSession } from "./fold/sessions";
 import { HostCommandError, HostNoAnswerError, HostNotConnectedError } from "./host/errors";
 import type { HostCommand } from "./host/host-client";
 import { errorMessage, type Log } from "./log";
-import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, CommandValue, DraftState, SessionListItem, SettingChange, SessionListName } from "./page/protocol";
+import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, CommandValue, DraftState, MessageSubject, SessionListItem, SettingChange, SessionListName } from "./page/protocol";
 import { SESSION_SHARES } from "./topics/budget";
 import { cutToFit, newest, readToken } from "./topics/newest";
 
@@ -40,6 +42,7 @@ const MessageText = z.string().max(MAX_TEXT_CHARS);
 const Attachments = z.array(z.string().min(1).max(4_096)).max(200);
 /** Text, files, or both. */
 const Message = { text: MessageText, attachments: Attachments.optional() };
+const Subject = z.object({ id: z.string().min(1).max(128), title: z.string() });
 const NewSessionId = z.string().regex(/^session-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, "a new Pickle's id is session-<uuid>").optional();
 const Placement = z.union([z.object({ kind: z.enum(["before", "after"]), anchorId: Id }), z.object({ kind: z.literal("end") })]);
 const ListName = z.enum(Object.keys(SESSION_SHARES) as [SessionListName, ...SessionListName[]]);
@@ -74,20 +77,26 @@ function failure(code: string, message: string, uncertain = false): CommandFailu
 }
 
 function failureOf(error: unknown, name: CommandName, log?: Log): CommandFailure {
-  if (error instanceof HostNoAnswerError) return failure("noAnswer", error.message, true);
+  if (error instanceof HostNoAnswerError) return { ...failure("noAnswer", error.message, true), noAnswer: error.reason };
   if (error instanceof HostNotConnectedError) return failure("notConnected", error.message);
   if (error instanceof HostCommandError || error instanceof CommandRefusal || error instanceof FileRefusal) return failure(error.code, error.message);
   log?.("command failed", { name, error: errorMessage(error) });
   return failure("internal", errorMessage(error));
 }
 
-function textContext(source: PickyContextPacket["source"], replyTo: PickyReplyReference | undefined, transcript?: string): PickyContextPacket {
+type Subjects = { meeting?: MessageSubject; inboxItem?: MessageSubject };
+/** `PickyMeetingReference` and `PickyInboxItemReference` cut a longer title. */
+const subject = ({ id, title }: MessageSubject): MessageSubject => ({ id, title: title.slice(0, 200) });
+
+function textContext(source: PickyContextPacket["source"], replyTo: PickyReplyReference | undefined, transcript?: string, { meeting, inboxItem }: Subjects = {}): PickyContextPacket {
   return {
     id: `context-${randomUUID()}`,
     source,
     capturedAt: new Date().toISOString(),
     ...(transcript === undefined ? {} : { transcript }),
     ...(replyTo ? { replyTo } : {}),
+    ...(meeting ? { meeting: subject(meeting) } : {}),
+    ...(inboxItem ? { inboxItem: subject(inboxItem) } : {}),
     screenshots: [],
     inkMarks: [],
     warnings: [],
@@ -102,14 +111,16 @@ const ROWS: Rows<CommandName> = {
   ...voiceRows(sendMain),
   ...STATISTICS_ROWS,
   ...VAULT_ITEMS_ROWS,
+  ...MEETING_ROWS,
+  ...MAILBOX_ROWS,
   "session.send": {
-    args: OnSession.extend({ kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional() }),
-    run: async ({ sessionId, kind, replyTo, ...message }, context) => {
+    args: OnSession.extend({ kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional() }),
+    run: async ({ sessionId, kind, replyTo, inboxItem, ...message }, context) => {
       const text = messageText(message);
       // `/name` is a label, not a message: sent as one it would start a sleeping Pickle's process.
       if (isNameSlashCommand(text)) return await sendToSession(context, { type: "renameSession", sessionId, title: text.trimStart().slice("/name".length).trim() });
-      const withReply = replyTo && !text.trimStart().startsWith("/");
-      return await sendMessage(context, { type: kind, sessionId, text, ...(withReply ? { context: textContext("text-follow-up", replyTo) } : {}) });
+      const withContext = (replyTo || inboxItem) && !text.trimStart().startsWith("/");
+      return await sendMessage(context, { type: kind, sessionId, text, ...(withContext ? { context: textContext("text-follow-up", replyTo, undefined, inboxItem ? { inboxItem } : {}) } : {}) });
     },
   },
   "session.answer": {
@@ -312,7 +323,7 @@ const ROWS: Rows<CommandName> = {
   "folders.removeRecent": { args: z.object({ cwd: Folder }), run: (args, context) => sendToHost(context, { type: "removeRecentPickleFolder", ...args }) },
   "folders.forgetFrequent": { args: z.object({ cwd: Folder }), run: (args, context) => sendToHost(context, { type: "forgetFrequentPickleFolder", ...args }) },
   "main.send": {
-    args: z.object({ ...Message, replyTo: PickyReplyReferenceSchema.optional() }),
+    args: z.object({ ...Message, replyTo: PickyReplyReferenceSchema.optional(), meeting: Subject.optional(), inboxItem: Subject.optional() }),
     run: sendMain,
   },
   "main.message": {
@@ -515,8 +526,8 @@ function openCard(context: CommandContext, sessionId: string, display: string | 
   context.touch("ui");
 }
 
-async function sendMain({ replyTo, ...message }: CommandArgs<"main.send">, context: CommandContext): Promise<CommandValue<"main.send">> {
-  const packet = textContext("text", replyTo, messageText(message));
+async function sendMain({ replyTo, meeting, inboxItem, ...message }: CommandArgs<"main.send">, context: CommandContext): Promise<CommandValue<"main.send">> {
+  const packet = textContext("text", replyTo, messageText(message), { ...(meeting ? { meeting } : {}), ...(inboxItem ? { inboxItem } : {}) });
   const undoStart = context.main.turnStarted();
   context.touch("main");
   try {

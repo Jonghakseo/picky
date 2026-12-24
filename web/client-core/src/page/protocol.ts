@@ -42,14 +42,16 @@ import type { RemoteFileKind } from "@src/remote/protocol";
 import type { OverlayState } from "../voice/overlay-state";
 import type { StatisticsPageCommands, StatisticsTopicStates } from "./protocol-statistics";
 import type { VaultPageCommands, VaultPageTopicStates } from "./protocol-vault-items";
+import type { HubHomeCommands, HubHomeTopicStates, MeetingState, MeetingTopic } from "./protocol-hub-home";
 
+export type * from "./protocol-hub-home";
 export type { InboxItemSummary, OverlayState, PickyAutocompleteItem, PickyRewindTarget, VaultNotice };
 export type * from "./protocol-statistics";
 export type * from "./protocol-vault-items";
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
-export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates {
+export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates, HubHomeTopicStates {
   connection: ConnectionState;
   dock: DockState;
   main: MainState;
@@ -75,7 +77,7 @@ export type DraftTopic = `draft/${string}`;
 export type DisplayTopic = `display/${string}`;
 /** What a turn shows on one display, by the helper's name for it. Null while the voice is off or that display is not connected. */
 export type OverlayTopic = `overlay/${string}`;
-export type Topic = keyof FixedTopicStates | SessionTopic | DraftTopic | DisplayTopic | OverlayTopic;
+export type Topic = keyof FixedTopicStates | SessionTopic | DraftTopic | DisplayTopic | OverlayTopic | MeetingTopic;
 
 export type TopicState<T extends Topic> =
   T extends keyof FixedTopicStates ? FixedTopicStates[T]
@@ -83,7 +85,8 @@ export type TopicState<T extends Topic> =
       : T extends DraftTopic ? DraftState
         : T extends DisplayTopic ? DisplayState
           : T extends OverlayTopic ? OverlayState | null
-            : never;
+            : T extends MeetingTopic ? MeetingState
+              : never;
 
 export type HostConnectionStatus =
   /** Trying to reach the Host. */
@@ -515,15 +518,17 @@ type OnPullRequest<Extra = unknown> = OnSession<{ repo: string; number: number }
 /** The draft's lines and the cursor in them, in UTF-16 units. `force`: the user asked for suggestions without a trigger. */
 type AutocompleteText = { lines: string[]; cursorLine: number; cursorCol: number; force?: boolean };
 export type SettingChange = { path: string[]; value: unknown } | { path: string[]; remove: true };
+/** The meeting or the inbox item a message is about. The agent reads it by its id; the conversation shows the title, cut to 200 characters. */
+export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted.
    */
-  "session.send": { args: OnSession<{ kind: "followUp" | "steer"; text: string; attachments?: string[]; replyTo?: PickyReplyReference }>; result: Done };
+  "session.send": { args: OnSession<{ kind: "followUp" | "steer"; text: string; attachments?: string[]; replyTo?: PickyReplyReference; inboxItem?: MessageSubject }>; result: Done };
   /**
    * Refused with the outcome (`blocked_cleanup`, `blocked_delivery`, `stale`, ...) when background work did not stop. Nothing left to
    * stop is a success.
@@ -644,7 +649,7 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands 
   "host.retry": { args: Record<string, never>; result: Done };
   /** The user agreed that another Picky's background work stops: it is stopped, then this client's Host starts. Only for `otherHostRunning`. */
   "host.stopOther": { args: Record<string, never>; result: Done };
-  "main.send": { args: { text: string; attachments?: string[]; replyTo?: PickyReplyReference }; result: { contextId: string } };
+  "main.send": { args: { text: string; attachments?: string[]; replyTo?: PickyReplyReference; meeting?: MessageSubject; inboxItem?: MessageSubject }; result: { contextId: string } };
   /** One main message in full. */
   "main.message": { args: { messageId: string }; result: MainMessage };
   "main.abort": { args: Record<string, never>; result: Done };
@@ -771,6 +776,8 @@ export interface CommandFailure {
    * sent again by itself; the page shows that the outcome is unknown and the topics show what really happened.
    */
   uncertain: boolean;
+  /** Why no answer came, where the page says it. */
+  noAnswer?: "timeout" | "disconnected";
 }
 
 export type CommandOutcome<N extends CommandName = CommandName> = { ok: true; value: CommandValue<N> } | { ok: false; error: CommandFailure };

@@ -6,14 +6,21 @@ const EMPTY_DRAFT: DraftState = { text: "", attachments: [], replyTo: null, edit
 
 /** Every draft and who may change it: a page through `draft.set`, and what puts text in the box or takes it out again. */
 export class Drafts {
-  constructor(private readonly store: DraftStore, private readonly onChanged: (draftId: string) => void) {}
+  /** The main conversation's outlives its page, but not Picky, as on the Mac (P12-216). */
+  private main = EMPTY_DRAFT;
+
+  constructor(private readonly store: DraftStore, private readonly onChanged: (draftId: string) => void) {
+    store.delete(MAIN_DRAFT_ID);
+  }
 
   get(draftId: string): DraftState {
+    if (draftId === MAIN_DRAFT_ID) return this.main;
     return this.store.get(draftId) ?? EMPTY_DRAFT;
   }
 
   set(draftId: string, draft: DraftState): void {
-    this.store.set(draftId, draft);
+    if (draftId === MAIN_DRAFT_ID) this.main = draft;
+    else this.store.set(draftId, draft);
     this.onChanged(draftId);
   }
 

@@ -186,11 +186,11 @@ describe("client-core on them", () => {
   it.runIf(process.platform === "win32")("keeps an attachment on a drive that is not there now", async () => {
     const host = await fakeHost();
     const stores = openStores();
-    stores.drafts.set("main", { ...draft("x"), attachments: ["Q:\\away.txt", join(folder, "gone.txt")] });
+    stores.drafts.set("a", { ...draft("x"), attachments: ["Q:\\away.txt", join(folder, "gone.txt")] });
     const page = startCore(host, { stores });
-    page.client.subscribe("draft/main", () => {});
-    await until("the missing file left the draft", () => state(page, "draft/main").attachments.length === 1);
-    expect(state(page, "draft/main").attachments).toEqual(["Q:\\away.txt"]);
+    page.client.subscribe("draft/a", () => {});
+    await until("the missing file left the draft", () => state(page, "draft/a").attachments.length === 1);
+    expect(state(page, "draft/a").attachments).toEqual(["Q:\\away.txt"]);
   });
 
   // parity: P22-068, P22-069

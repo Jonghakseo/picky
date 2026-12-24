@@ -30,6 +30,7 @@ import { HUB_ACTIVITY_CAPABILITY } from "@src/host/activity-ledger-protocol";
 import { APP_SETTINGS_CAPABILITY } from "@src/host/app-settings-protocol";
 import { GITHUB_CAPABILITY } from "@src/host/github/protocol";
 import { INBOX_CAPABILITY } from "@src/host/inbox-protocol";
+import { MEETINGS_CAPABILITY } from "@src/host/meeting-protocol";
 import { PICKLE_FOLDERS_CAPABILITY } from "@src/host/pickle-folders-protocol";
 import { REPOSITORY_CAPABILITY } from "@src/host/repository-protocol";
 import { VAULT_IMPORT_CAPABILITY } from "@src/host/vault-import-protocol";
@@ -40,8 +41,8 @@ export interface Registration {
   capabilities: readonly string[];
 }
 
-/** Exactly what client-core serves (P20-202), and none of it is taken from another client. `meetings` joins with its topic. */
-const SERVED_CAPABILITIES: readonly string[] = ["sessionProjectionV2", DOCK_LAYOUT_CAPABILITY, PICKLE_FOLDERS_CAPABILITY, REPOSITORY_CAPABILITY, GITHUB_CAPABILITY, APP_SETTINGS_CAPABILITY];
+/** Exactly what client-core serves (P20-202), and none of it is taken from another client. */
+const SERVED_CAPABILITIES: readonly string[] = ["sessionProjectionV2", DOCK_LAYOUT_CAPABILITY, PICKLE_FOLDERS_CAPABILITY, REPOSITORY_CAPABILITY, GITHUB_CAPABILITY, APP_SETTINGS_CAPABILITY, MEETINGS_CAPABILITY];
 /** Only of a desktop client: a file import names a file of this computer, and a ledger beside a Mac app would be a second one. */
 const HUB_CAPABILITIES: readonly string[] = [HUB_ACTIVITY_CAPABILITY, VAULT_IMPORT_CAPABILITY];
 /** `picky open`, `picky stop`, and `picky main-new` go to the app the user sees. */

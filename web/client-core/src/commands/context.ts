@@ -8,6 +8,7 @@ import type { Drafts } from "../drafts";
 import type { FileAccess } from "../files";
 import type { Dock } from "../fold/dock";
 import type { HubRecords } from "../fold/hub-records";
+import type { HubHome } from "../fold/hub-home";
 import type { MainConversation } from "../fold/main-conversation";
 import type { RewindUndo } from "../fold/rewind-undo";
 import { metaOf, type HeldSession, type Sessions } from "../fold/sessions";
@@ -51,6 +52,8 @@ export interface CommandContext {
   generations: Map<string, number>;
   files: FileAccess;
   hubRecords: HubRecords;
+  /** Meetings, the mailbox, and the rest of what the Hub's home pages show. */
+  hubHome: HubHome;
   /** Both absent without a desktop shell. */
   shell?: ShellPort;
   desktop?: { openLink(url: string): Promise<void> };

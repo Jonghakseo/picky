@@ -25,7 +25,7 @@ describe("connecting to the Host", () => {
     await listed(page);
     const registrations = host.commandsOf("registerAppCapabilities");
     expect(registrations).toHaveLength(1);
-    expect(registrations[0]).toMatchObject({ profile, capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "github", "appSettings", ...capabilities] });
+    expect(registrations[0]).toMatchObject({ profile, capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "github", "appSettings", "meetings", ...capabilities] });
     expect(host.connections[0]?.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
     expect(page.received.join("")).not.toContain(FAKE_TOKEN);
   });
@@ -904,13 +904,13 @@ describe("drafts", () => {
     const host = await fakeHost();
     const stores = memoryStores();
     const draft = { text: "typed", attachments: [], replyTo: null, editorRevision: 1 };
-    for (const id of ["gone", "kept", "main"]) stores.drafts.set(id, draft);
+    for (const id of ["gone", "kept"]) stores.drafts.set(id, draft);
     const page = startCore(host, { stores });
     await listed(page);
-    expect(stores.drafts.ids()).toEqual(["gone", "kept", "main"]);
+    expect(stores.drafts.ids()).toEqual(["gone", "kept"]);
     host.add({ id: "kept" });
     host.dropClients();
     await until("the real list arrived", () => rowIds(page).join() === "kept" && page.client.state("connection")?.sessions === "complete");
-    expect(stores.drafts.ids()).toEqual(["kept", "main"]);
+    expect(stores.drafts.ids()).toEqual(["kept"]);
   });
 });

@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { AutocompleteItem, AutocompleteProvider } from "@earendil-works/pi-tui";
 import { type AgentSessionServices, type PromptOptions, createAgentSessionFromServices, SessionManager } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
@@ -803,12 +803,12 @@ describe("PiSdkRuntime", () => {
       type: "agent_end", messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text }] }],
     });
     complete("Waiting for worker");
-    await vi.waitFor(async () => expect((await store.loadReadOnly(session.id))?.status).toBe("completed"));
+    await vi.waitFor(async () => expect((await store.loadReadOnly(session.id))?.status).toBe("completed"), { timeout: 4_000 });
 
     if (compacted) {
       fakeSession.emit("event", { type: "compaction_start", reason: "manual" });
       fakeSession.emit("event", { type: "compaction_end", reason: "manual", willRetry: false, aborted: false, result: { summary: "Condensed context" } });
-      await vi.waitFor(async () => expect(await store.loadReadOnly(session.id)).toMatchObject({ status: "completed", lastSummary: "Session compacted" }));
+      await vi.waitFor(async () => expect(await store.loadReadOnly(session.id)).toMatchObject({ status: "completed", lastSummary: "Session compacted" }), { timeout: 4_000 });
     }
 
     // The worker's result is context, not a new user/custom message. Pi can continue
@@ -831,7 +831,7 @@ describe("PiSdkRuntime", () => {
     expect(projected.at(-1)).toMatchObject({ status: "running" });
     expect(projected.at(-1)?.messages).toContainEqual(expect.objectContaining({ kind: "agent_text", text: "Reviewing worker output" }));
     complete("Review complete");
-    await vi.waitFor(async () => expect(await store.loadReadOnly(session.id)).toMatchObject({ status: "completed", finalAnswer: "Review complete" }));
+    await vi.waitFor(async () => expect(await store.loadReadOnly(session.id)).toMatchObject({ status: "completed", finalAnswer: "Review complete" }), { timeout: 4_000 });
   });
 
   it("persists only the file explicitly reported by a script workflow without counting it as a Pickle edit", async () => {
@@ -1264,7 +1264,7 @@ describe("PiSdkRuntime", () => {
 
     const finished = events.filter((event): event is Extract<RuntimeEvent, { type: "tool" }> => event.type === "tool" && event.status !== "running");
     expect(finished.map((event) => [event.toolCallId, event.imagePath, event.imageMimeType])).toEqual([
-      ["read-image", "/work/project/shots/screen.png", "image/png"],
+      ["read-image", resolve("/work/project", "shots/screen.png"), "image/png"],
       ["read-text", undefined, undefined],
       ["read-failed", undefined, undefined],
     ]);
@@ -2288,7 +2288,7 @@ describe("PiSdkRuntime", () => {
     }, { title: "Compaction", instructions: "Investigate" });
     await vi.waitFor(() => expect(fakeSession.prompts.length).toBe(1));
     fakeSession.emit("event", { type: "agent_end", messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Done" }] }] });
-    await vi.waitFor(async () => expect((await store.loadReadOnly(session.id))?.status).toBe("completed"));
+    await vi.waitFor(async () => expect((await store.loadReadOnly(session.id))?.status).toBe("completed"), { timeout: 4_000 });
 
     fakeSession.emit("event", { type: "compaction_start", reason: "threshold" });
     fakeSession.emit("event", {

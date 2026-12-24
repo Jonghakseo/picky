@@ -62,6 +62,16 @@ function mainAgentRules(beforeAgentStart: BeforeAgentStartHandler): string {
   return event.systemPromptOptions.sections.picky_main_agent ?? "";
 }
 
+function canLinkFiles(folder: string): boolean {
+  try {
+    symlinkSync(join(folder, "link-probe-target"), join(folder, "link-probe"), "file");
+    return true;
+  } catch (error) {
+    if (process.platform === "win32" && (error as NodeJS.ErrnoException).code === "EPERM") return false;
+    throw error;
+  }
+}
+
 function tmpAppSupportDir(): string {
   return mkdtempSync(join(tmpdir(), "picky-agentd-bootstrap-"));
 }
@@ -245,7 +255,7 @@ describe("composeAgentdServices", () => {
     const capsule = qualifiedCapsule();
     const config = baseConfig({ mode: "child", sessionId: "pickle-async", sessionCwd: "/tmp", useMockRuntime: false });
     const real = composeAgentdServices(config, { asyncProviderCapsule: capsule, stabilizeCwd: () => ({ ok: true, cwd: "/tmp" }) });
-    expect(piSdkRuntimeOptions.at(-1)).toMatchObject({ asyncProvidersQualified: true, asyncProviderPaths: [expect.stringContaining("enhanced-bash/index.ts"), expect.stringContaining("subagent/index.ts")] });
+    expect(piSdkRuntimeOptions.at(-1)).toMatchObject({ asyncProvidersQualified: true, asyncProviderPaths: [expect.stringContaining(join("enhanced-bash", "index.ts")), expect.stringContaining(join("subagent", "index.ts"))] });
     const legacy = composeAgentdServices(config, { stabilizeCwd: () => ({ ok: true, cwd: "/tmp" }) });
     expect(piSdkRuntimeOptions.at(-1)).toMatchObject({ asyncProvidersQualified: false });
     expect(piSdkRuntimeOptions.at(-1)?.asyncProviderPaths).toEqual([]);
@@ -309,12 +319,14 @@ describe("composeAgentdServices", () => {
     for (const file of ["draft.ts", ".hidden.md", "temporary.pdf"]) writeFileSync(join(cwd, file), "Scratch");
     mkdirSync(join(cwd, "folder.md"));
     writeFileSync(join(root, "outside.md"), "Outside");
-    symlinkSync(join(root, "outside.md"), join(cwd, "file-link.md"));
-    symlinkSync(root, join(cwd, "folder-link"));
-    symlinkSync(cwd, join(cwd, "internal-link"));
+    // Windows lets a normal user make a link to a folder (a junction), and one to a file only in developer mode.
+    const fileLinks = canLinkFiles(root);
+    if (fileLinks) symlinkSync(join(root, "outside.md"), join(cwd, "file-link.md"));
+    symlinkSync(root, join(cwd, "folder-link"), "junction");
+    symlinkSync(cwd, join(cwd, "internal-link"), "junction");
     mkdirSync(join(cwd, ".private"));
     writeFileSync(join(cwd, ".private", "secret.md"), "Private");
-    for (const path of ["internal-link/report.md", ".private/secret.md", "draft.ts", ".hidden.md", "temporary.pdf", "folder.md", "missing.md", "../outside.md", "file-link.md", "folder-link/outside.md"]) {
+    for (const path of ["internal-link/report.md", ".private/secret.md", "draft.ts", ".hidden.md", "temporary.pdf", "folder.md", "missing.md", "../outside.md", ...(fileLinks ? ["file-link.md"] : []), "folder-link/outside.md"]) {
       await expect(report(path), path).rejects.toThrow("regular file");
     }
   });

@@ -24,6 +24,7 @@ import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { toForwardSlashes } from "../platform/paths.js";
 import { describe, expect, it } from "vitest";
 import * as pi from "@earendil-works/pi-coding-agent";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
@@ -208,7 +209,7 @@ describe("pi-ai Google AI Ultra wording", () => {
   it("keeps the phrases Picky classifies inside the Google AI Ultra modules", async () => {
     const dist = fileURLToPath(new URL("../../node_modules/@earendil-works/pi-ai/dist", import.meta.url));
     const files = (await readdir(dist, { recursive: true })).filter((file) => file.endsWith(".js"));
-    const sources = await Promise.all(files.map(async (file) => ({ file: relative(dist, join(dist, file)), text: await readFile(join(dist, file), "utf8") })));
+    const sources = await Promise.all(files.map(async (file) => ({ file: toForwardSlashes(relative(dist, join(dist, file))), text: await readFile(join(dist, file), "utf8") })));
     const ultraModules = ["api/google-interactions-errors.js", "auth/oauth/google-ai-ultra.js"];
     for (const phrase of [
       "Run /login to sign in again.",

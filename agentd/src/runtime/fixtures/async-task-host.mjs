@@ -1,7 +1,10 @@
 // Offline public-SDK probe. Copied into a temporary dependency root by the test.
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
@@ -241,8 +244,11 @@ async function generationReopen() {
 async function subagentLifecycle() {
   // Only this finite executable can be found as pi. It never loads an SDK/model.
   const bin = join(root, 'fake-bin'); mkdirSync(bin, { recursive: true });
-  const socketPath = join(root, 'child.sock');
-  writeFileSync(join(bin, 'pi'), `#!${process.execPath}
+  const windows = process.platform === 'win32';
+  // Windows has no socket files; the pipe's name is unique to this root.
+  const socketPath = windows ? `\\\\.\\pipe\\${basename(root)}-${VERSION}` : join(root, 'child.sock');
+  const program = join(bin, windows ? 'pi.mjs' : 'pi');
+  writeFileSync(program, `#!${process.execPath}
 import net from 'node:net';
 const socket = net.connect(process.env.PICKY_W0_SOCKET);
 process.on('SIGTERM', () => socket.write('signal\\n'));
@@ -253,7 +259,13 @@ socket.on('data', data => {
 });
 `, { mode: 0o755 });
   const previousPath = process.env.PATH;
-  process.env.PATH = bin; process.env.PICKY_W0_SOCKET = socketPath;
+  // Only an .exe can be started by its bare name on Windows, so there `pi` is started as Node with the script.
+  const nativeSpawn = childProcess.spawn;
+  if (windows) {
+    childProcess.spawn = (command, args, options) => command === 'pi' ? nativeSpawn(process.execPath, [program, ...args], options) : nativeSpawn(command, args, options);
+    syncBuiltinESMExports();
+  } else process.env.PATH = bin;
+  process.env.PICKY_W0_SOCKET = socketPath;
   const connections = []; let next = deferred();
   const server = createServer(socket => {
     let buffer = '';
@@ -287,7 +299,7 @@ socket.on('data', data => {
     assert.notEqual(result.isError, true);
     record('subagent-headless', { resolvedBeforeExit: false, resultCaptured: true });
 
-    const { runSingleAgent } = await import(join(root, 'packages/subagent/runner.ts'));
+    const { runSingleAgent } = await import(pathToFileURL(join(root, 'packages/subagent/runner.ts')).href);
     const agent = { name: 'finite', description: 'fixture', source: 'user', filePath: join(agentsDir, 'finite.md'),
       systemPrompt: 'Offline', runtime: 'pi', tools: [], toolsConfigured: true };
     next = deferred();
@@ -322,13 +334,14 @@ socket.on('data', data => {
   } finally {
     for (const socket of connections) { try { process.kill(socket.childPid, 'SIGKILL'); } catch {} socket.destroy(); }
     await new Promise(resolve => server.close(resolve));
+    if (windows) { childProcess.spawn = nativeSpawn; syncBuiltinESMExports(); }
     process.env.PATH = previousPath; delete process.env.PICKY_W0_SOCKET;
     await f.close();
   }
 }
 
 async function resourceExit() {
-  const { JobManager } = await import(join(root, 'packages/enhanced-bash/background/job-manager.ts'));
+  const { JobManager } = await import(pathToFileURL(join(root, 'packages/enhanced-bash/background/job-manager.ts')).href);
   const f = await fixture();
   const ready = deferred(); const cancellation = deferred();
   let child; let closed = false; let resultResolved = false;

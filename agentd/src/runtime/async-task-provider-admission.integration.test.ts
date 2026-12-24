@@ -3,10 +3,13 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type Socket } from "node:net";
 import WebSocket from "ws";
+import { installFakeProgram, isolatedPath } from "../__tests__/fake-program.js";
+import { stubHome } from "../__tests__/test-home.js";
+import { testSocketPath } from "../__tests__/test-socket.js";
 import { AgentdServer } from "../server.js";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAssistantMessageEventStream, type AssistantMessage, type ToolCall } from "@earendil-works/pi-ai";
 import { createAgentSessionFromServices, createAgentSessionServices, SettingsManager, VERSION, type AgentSession, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -58,6 +61,9 @@ function providerPackageRoot(): string {
 // goes idle must finish the job after the offline model's immediate final turn.
 const AFTER_IDLE = "sleep 0.3; ";
 
+/** For waits on work that a real shell or a store write has to finish. A shell alone takes up to a second to start on Windows. */
+const SETTLE = { timeout: 10_000 };
+
 type ToolInput = { name: string; arguments: ToolCall["arguments"] };
 // A function receives the 1-based model request number and returns that request's tool calls.
 type ToolPlan = ToolInput | ToolInput[] | ((request: number) => ToolInput[]);
@@ -68,7 +74,7 @@ async function fixture(tool: ToolPlan, includeBuiltinTools = false, pausedReques
   // A session store or daemon may still be writing as the test ends; retry the removal so that write does not fail it (ENOTEMPTY).
   cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }));
   const agentDir = join(root, "home/.pi/agent"); await mkdir(agentDir, { recursive: true });
-  vi.stubEnv("HOME", join(root, "home")); vi.stubEnv("PI_CODING_AGENT_DIR", agentDir); vi.stubEnv("PI_OFFLINE", "1");
+  stubHome(join(root, "home")); vi.stubEnv("PI_CODING_AGENT_DIR", agentDir); vi.stubEnv("PI_OFFLINE", "1");
   // Background starts return at once, as the scenarios below expect a job still running after its tool call.
   vi.stubEnv("PI_ENHANCED_BASH_SYNC_WINDOW_MS", "0");
   let bus!: { emit(channel: string, data: unknown): void };
@@ -79,30 +85,29 @@ async function fixture(tool: ToolPlan, includeBuiltinTools = false, pausedReques
   const requests: unknown[] = [];
   const frames: AsyncTaskHostMessage[] = [];
   for (const name of ["enhanced-bash", "subagent"]) {
-    await cp(join(extensionRoot, "packages", name), join(root, "packages", name), { recursive: true, filter: path => !path.includes("/node_modules") });
+    await cp(join(extensionRoot, "packages", name), join(root, "packages", name), { recursive: true, filter: path => !/[\\/]node_modules/.test(path) });
     if (process.env.PICKY_TEST_EXTENSION_ARTIFACT === "1") {
-      await symlink(join(extensionRoot, "node_modules"), join(root, "packages", name, "node_modules"));
+      await symlink(join(extensionRoot, "node_modules"), join(root, "packages", name, "node_modules"), "junction");
     }
   }
-  await symlink(join(process.cwd(), "node_modules"), join(root, "node_modules"));
+  await symlink(join(process.cwd(), "node_modules"), join(root, "node_modules"), "junction");
   await writeFile(join(root, "package.json"), JSON.stringify({ type: "module" }));
   vi.stubEnv("PICKY_APP_SUPPORT_DIR", join(root, "store")); vi.stubEnv("PICKY_AGENTD_PORT", "19873");
   const child = deferred<Socket>();
   const sockets: Socket[] = [];
   const server = createServer(socket => { sockets.push(socket); socket.once("data", () => child.resolve(socket)); });
-  server.listen(join(root, "child.sock")); await once(server, "listening");
+  const socketPath = testSocketPath(root, "child");
+  server.listen(socketPath); await once(server, "listening");
   cleanups.push(async () => {
     for (const socket of sockets) { if (!socket.destroyed) socket.end("exit\n"); }
     await new Promise<void>(resolve => server.close(() => resolve()));
   });
-  await mkdir(join(root, "bin"));
-  await writeFile(join(root, "bin/pi"), `#!${process.execPath}
-import net from 'node:net';
+  const uninstallPi = installFakeProgram(join(root, "bin"), "pi", `import net from 'node:net';
 import { appendFileSync } from 'node:fs';
 appendFileSync(${JSON.stringify(join(root, "spawns"))}, 'spawn\\n');
 appendFileSync(${JSON.stringify(join(root, "child-pids"))}, String(process.pid) + '\\n');
 process.on('SIGTERM', () => {});
-const socket = net.connect(${JSON.stringify(join(root, "child.sock"))});
+const socket = net.connect(${JSON.stringify(socketPath)});
 socket.on('connect', () => socket.write('ready\\n'));
 socket.on('data', data => {
  if (data.toString().includes('result')) console.log(JSON.stringify({type:'message_end',message:{role:'assistant',content:[{type:'text',text:'W0B_FINITE_CHILD_RESULT'}],provider:'w0b-child',model:'child-model',stopReason:'stop',usage:{input:11,output:7,cacheRead:5,cacheWrite:3,totalTokens:26,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}}}));
@@ -110,8 +115,9 @@ socket.on('data', data => {
 });
 socket.on('end', () => process.exit(0));
 setTimeout(() => process.exit(70), 15000);
-`, { mode: 0o755 });
-  vi.stubEnv("PATH", `${join(root, "bin")}:/usr/bin:/bin:/usr/sbin:/sbin`);
+`, { outlivesSigterm: true });
+  cleanups.push(async () => uninstallPi());
+  vi.stubEnv("PATH", isolatedPath(join(root, "bin")));
   await mkdir(join(agentDir, "agents"));
   await writeFile(join(agentDir, "agents/finite.md"), "---\nname: finite\ndescription: Offline fixture\ntools: []\n---\nFinite local process only.\n");
   const runtime = new PiSdkRuntime({ agentDir, modelPattern: "w0b-offline/finite",
@@ -174,7 +180,7 @@ setTimeout(() => process.exit(70), 15000);
     while (pending.size) await Promise.allSettled([...pending]);
     if (supervisor.get("session-sdk")) await supervisor.withSessionProjectionBarrier("session-sdk", async () => {});
   });
-  await vi.waitFor(() => expect(handle.asyncTasks?.coverage().tracking).toBe("ready"));
+  await vi.waitFor(() => expect(handle.asyncTasks?.coverage().tracking).toBe("ready"), SETTLE);
   expect(session.getAllTools().map(tool => tool.name)).toEqual(expect.arrayContaining(["bash", "bash_stop", "subagent"]));
   expect(handle.asyncTasks?.coverage().expectedProviders).toEqual(expect.arrayContaining(["enhanced-bash", "subagent"]));
   async function drainEvents() {
@@ -191,7 +197,7 @@ it.each(["foreground", "background"])("binds real %s bash execution to the hoste
   const command = 'printf "%s" "$PICKY_CLI_CONTEXT" > caller-context.json; printf "%s" "$PI_SESSION_ID" > caller-pi-id';
   const f = await fixture({ name: "bash", arguments: mode === "foreground" ? { command, title: "identity" } : { runInBackground: true, title: "identity", command, timeout: 5 } }, true);
   await f.supervisor.followUp("session-sdk", "Write the calling session identity");
-  await vi.waitFor(() => expect(existsSync(join(f.root, "caller-pi-id"))).toBe(true));
+  await vi.waitFor(() => expect(existsSync(join(f.root, "caller-pi-id"))).toBe(true), SETTLE);
   const rawContext = await readFile(join(f.root, "caller-context.json"), "utf8");
   const piId = await readFile(join(f.root, "caller-pi-id"), "utf8");
   const caller = readCliCallerContext({ PICKY_CLI_CONTEXT: rawContext, PI_SESSION_ID: piId });
@@ -201,7 +207,7 @@ it.each(["foreground", "background"])("binds real %s bash execution to the hoste
   expect(process.env.PICKY_CLI_CONTEXT).toBe(previousContext);
   await f.handle.dispose?.();
   expect(() => validatePickyCliContext(caller)).toThrow();
-});
+}, 20000);
 
 it("holds actual bash admission until the approval is durable and consumes its real result", async () => {
   const f = await fixture({ name: "bash", arguments: { runInBackground: true, title: "job", command: "printf W0B_REAL_RESULT; printf spawn >> actual-spawns", timeout: 5 } });
@@ -254,11 +260,11 @@ it("keeps the earlier request as the prefix of one sent while a background job r
   let note = "first";
   f.api.on("before_agent_start", (event) => { event.systemPromptOptions.sections.fixture_note = note; });
   await f.supervisor.followUp("session-sdk", "First turn");
-  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"));
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"), SETTLE);
   await f.session.waitForIdle(); await f.drainEvents();
   note = "second";
   await f.supervisor.followUp("session-sdk", "Second turn");
-  await vi.waitFor(() => expect(f.requests.length).toBeGreaterThanOrEqual(3));
+  await vi.waitFor(() => expect(f.requests.length).toBeGreaterThanOrEqual(3), SETTLE);
   const [, started, whileRunning] = (f.requests as Array<{ messages: Array<{ role: string }> }>).map(request => request.messages);
   expect(JSON.stringify(whileRunning)).toContain("Still running or awaiting delivery");
   // The changed section went into the conversation, and stays there: the provider's cache is keyed on this prefix.
@@ -271,7 +277,7 @@ it("keeps the earlier request as the prefix of one sent while a background job r
 it("records actual subagent validation rejection before any runner starts", async () => {
   const f = await fixture({ name: "subagent", arguments: { command: "subagent run w0b-nonexistent --isolated -- finite" } });
   await f.supervisor.followUp("session-sdk", "Reject the unknown agent");
-  await vi.waitFor(() => expect(f.requests.length).toBeGreaterThanOrEqual(2));
+  await vi.waitFor(() => expect(f.requests.length).toBeGreaterThanOrEqual(2), SETTLE);
   await f.session.waitForIdle(); await f.drainEvents();
   const disk = await f.store.loadReadOnly("session-sdk");
   console.log("W0B_REJECTION_TRACE", JSON.stringify({ disk, frames: f.frames, transactions: f.transactions }));
@@ -299,7 +305,7 @@ it("retains a real subagent result until its original child exits, then settles 
   const requests = f.requests.length;
   const transactionStart = f.transactions.length;
   const closed = once(child, "close"); child.end("exit\n"); await closed;
-  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"));
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"), SETTLE);
   await f.drainEvents();
   const after = await f.store.loadReadOnly("session-sdk");
   expect(after?.asyncTasks?.every(task => task.presence === "settled")).toBe(true);
@@ -378,7 +384,7 @@ it("retries a failed real-result settlement save without replaying model or exec
   fault.mockRestore();
   await f.supervisor.retryAsyncWorkPersistence("session-sdk");
   console.log("W0B_RETRY_DIAGNOSTIC", JSON.stringify({ disk: await f.store.loadReadOnly("session-sdk"), events: f.events, frames: f.frames }));
-  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"));
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"), SETTLE);
   await f.drainEvents();
   const after = await f.store.loadReadOnly("session-sdk");
   expect(after?.completionTickets?.[0]?.state).toBe("handled");
@@ -423,7 +429,7 @@ it.each(["before", "after"] as const)("does not revive actual provider completio
   await f.supervisor.followUp("session-sdk", "Run the old generation");
   if (ordering === "before") await entered.promise;
   else await f.session.waitForIdle();
-  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.completionTickets?.[0]?.state).toBe("pending"), { interval: 5 });
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.completionTickets?.[0]?.state).toBe("pending"), { ...SETTLE, interval: 5 });
   await f.handle.asyncTasks!.closeAdmission();
   await f.handle.asyncTasks!.control(f.handle.asyncTasks!.snapshot().tasks[0]!, "closeAdmission");
   release.resolve();
@@ -432,7 +438,7 @@ it.each(["before", "after"] as const)("does not revive actual provider completio
   await f.handle.asyncTasks!.reopenAdmission();
   await f.supervisor.followUp("session-sdk", "New authorized generation");
   await f.session.waitForIdle(); await f.drainEvents();
-  await vi.waitFor(() => expect(f.requests.some(request => userTexts(request).includes("New authorized generation"))).toBe(true));
+  await vi.waitFor(() => expect(f.requests.some(request => userTexts(request).includes("New authorized generation"))).toBe(true), SETTLE);
   await f.session.waitForIdle(); await f.drainEvents();
   console.log("W5C_RACE_TRACE", JSON.stringify({ ordering, oldRequests, requests: f.requests, sdkEvents, frames: f.frames, disk: await f.store.loadReadOnly("session-sdk"), projection: f.projections.at(-1) }));
   // Closing before the post-tool context reaches the model legitimately removes
@@ -457,7 +463,7 @@ it.each([0, 31_000])("automatically consumes an actual result after held compact
     return { compaction: { summary: "Offline held compaction", firstKeptEntryId: event.preparation.firstKeptEntryId, tokensBefore: event.preparation.tokensBefore } };
   });
   await f.supervisor.followUp("session-sdk", "Start before compaction");
-  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.completionTickets?.[0]?.state).toBe("pending"), { interval: 5 });
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.completionTickets?.[0]?.state).toBe("pending"), { ...SETTLE, interval: 5 });
   await f.session.waitForIdle();
   const compact = f.session.compact();
   await entered.promise;
@@ -496,13 +502,13 @@ it.each(["abort", "close-reopen"])("prevents a later model call when %s wins dur
     return { compaction: { summary: "Offline held compaction", firstKeptEntryId: event.preparation.firstKeptEntryId, tokensBefore: event.preparation.tokensBefore } };
   });
   await f.supervisor.followUp("session-sdk", "Start before stop");
-  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.completionTickets?.[0]?.state).toBe("pending"), { interval: 5 });
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.completionTickets?.[0]?.state).toBe("pending"), { ...SETTLE, interval: 5 });
   await f.session.waitForIdle();
   const compact = f.session.compact().catch(error => error as Error);
   let stop: Promise<void> | undefined;
   await entered.promise;
   try {
-    await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.completionTickets?.[0]?.state).toBe("submitted"));
+    await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.completionTickets?.[0]?.state).toBe("submitted"), SETTLE);
     expect(f.requests).toHaveLength(2);
     if (action === "abort") stop = f.handle.abort();
     else {
@@ -517,7 +523,7 @@ it.each(["abort", "close-reopen"])("prevents a later model call when %s wins dur
   expect((await f.store.loadReadOnly("session-sdk"))?.completionTickets?.[0]?.state).not.toBe("handled");
   if (action === "close-reopen") {
     await f.supervisor.followUp("session-sdk", "New authorized generation");
-    await vi.waitFor(() => expect(f.requests).toHaveLength(3));
+    await vi.waitFor(() => expect(f.requests).toHaveLength(3), SETTLE);
     await f.session.waitForIdle(); await f.drainEvents();
     const last = f.requests.at(-1) as { messages: Array<{ role: string; content: unknown }> };
     expect(JSON.stringify(last.messages.filter(message => message.role === "user"))).not.toContain("W0B_STOPPED_RESULT");
@@ -539,7 +545,7 @@ it("keeps a durably approved unknown registration non-releasable after owner los
     emit(channel, data);
   });
   await f.supervisor.followUp("session-sdk", "Lose the owner before permission arrives");
-  await vi.waitFor(() => expect(partitioned).toBe(true));
+  await vi.waitFor(() => expect(partitioned).toBe(true), SETTLE);
   await f.handle.abort();
   await f.handle.dispose?.();
   await f.drainEvents();
@@ -648,7 +654,7 @@ it("explicitly deletes an archived Pickle through v2 after its connected native 
   cleanups.push(async () => { ws.close(); });
   await once(ws, "open");
   ws.send(JSON.stringify({ id: "v2-delete-register", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"] }));
-  await vi.waitFor(() => expect(received.some(event => event.type === "sessionProjectionBootstrapComplete")).toBe(true));
+  await vi.waitFor(() => expect(received.some(event => event.type === "sessionProjectionBootstrapComplete")).toBe(true), SETTLE);
   expect(received.some(event => event.type === "sessionProjectionSnapshot" && event.sessionId === "session-sdk")).toBe(true);
   const frameStart = f.frames.length;
   ws.send(JSON.stringify({ id: "explicit-delete", protocolVersion: PROTOCOL_VERSION, type: "deleteSession", sessionId: "session-sdk" }));
@@ -664,7 +670,7 @@ it("explicitly deletes an archived Pickle through v2 after its connected native 
   cleanups.push(async () => { reconnect.close(); });
   await once(reconnect, "open");
   reconnect.send(JSON.stringify({ id: "v2-after-delete", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"] }));
-  await vi.waitFor(() => expect(replay.some(event => event.type === "sessionProjectionBootstrapComplete")).toBe(true));
+  await vi.waitFor(() => expect(replay.some(event => event.type === "sessionProjectionBootstrapComplete")).toBe(true), SETTLE);
   expect(replay.some(event => event.type === "sessionProjectionSnapshot" && event.sessionId === "session-sdk")).toBe(false);
   console.log("EXPLICIT_DELETE_NATIVE", JSON.stringify({ before: { status: before?.status, archived: before?.archived, tasks: before?.asyncTasks?.length }, pid, cancelIds: nativeCancelIds(f.frames.slice(frameStart)), childExited: true, ack: true, reconnectBootstrap: true, disk: await f.store.loadReadOnly("session-sdk"), replayIds: replay.filter(event => event.type === "sessionProjectionSnapshot").map(event => event.sessionId) }));
 }, 30000);
@@ -739,14 +745,14 @@ it("W5 guards direct SDK new, reload and rewind while a real child remains alive
   expect(f.handle.asyncTasks!.coverage().runtimeInstanceId).toBe(owner);
   expect((await f.store.loadReadOnly("session-sdk"))?.asyncTasks?.[0]?.presence).toBe("active");
   const closed = once(child, "close"); child.end("exit\n"); await closed;
-  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.asyncTasks?.[0]?.presence).toBe("settled"));
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.asyncTasks?.[0]?.presence).toBe("settled"), SETTLE);
   await f.drainEvents();
   const requestsBeforeReload = f.requests.length;
   await f.handle.followUp({ text: "/reload", imagePaths: [] });
   const reloadOwner = f.handle.asyncTasks!.coverage().runtimeInstanceId;
   expect(reloadOwner).not.toBe(owner);
   await f.supervisor.followUp("session-sdk", "Fresh input after allowed reload");
-  await vi.waitFor(() => expect(f.requests.some(request => userTexts(request).includes("Fresh input after allowed reload"))).toBe(true));
+  await vi.waitFor(() => expect(f.requests.some(request => userTexts(request).includes("Fresh input after allowed reload"))).toBe(true), SETTLE);
   await f.session.waitForIdle(); await f.drainEvents();
   expect(f.requests).toHaveLength(requestsBeforeReload + 1);
   // The result the model already answered stays in the history after the runtime identity changed, once.
@@ -761,7 +767,7 @@ it("W5 guards direct SDK new, reload and rewind while a real child remains alive
   expect(freshOwner).not.toBe(owner);
   const requestsBeforeFreshInput = f.requests.length;
   await f.supervisor.followUp("session-sdk", "Fresh input after allowed replacement");
-  await vi.waitFor(() => expect(f.requests.some(request => userTexts(request).includes("Fresh input after allowed replacement"))).toBe(true));
+  await vi.waitFor(() => expect(f.requests.some(request => userTexts(request).includes("Fresh input after allowed replacement"))).toBe(true), SETTLE);
   await f.session.waitForIdle(); await f.drainEvents();
   expect(f.requests).toHaveLength(requestsBeforeFreshInput + 1);
   expect(userTexts(f.requests.at(-1))).toEqual(["Fresh input after allowed replacement"]);
@@ -784,7 +790,7 @@ async function replayRecorder(f: ProviderFixture, scenario: "bash" | "subagent")
   cleanups.push(async () => { ws.close(); await server.stop(); });
   await once(ws, "open");
   ws.send(JSON.stringify({ id: "w7-register", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"] }));
-  await vi.waitFor(() => expect(wire.some(event => event.type === "sessionProjectionBootstrapComplete")).toBe(true));
+  await vi.waitFor(() => expect(wire.some(event => event.type === "sessionProjectionBootstrapComplete")).toBe(true), SETTLE);
   const snapshots = wire.filter(event => event.type === "sessionProjectionSnapshot");
   expect(snapshots.map(event => event.sessionId)).toEqual(["session-sdk"]);
   const checkpoints: Array<{ name: string; through: number; disk: { revision: number; status: string; asyncTasks: PickyAgentSession["asyncTasks"]; completionTickets: PickyAgentSession["completionTickets"]; asyncWorkSummary: PickyAgentSession["asyncWorkSummary"]; agentCycle: PickyAgentSession["agentCycle"] } }> = [];
@@ -793,7 +799,7 @@ async function replayRecorder(f: ProviderFixture, scenario: "bash" | "subagent")
     const disk = await f.store.loadReadOnly("session-sdk");
     expect(disk).toBeDefined();
     const revision = disk!.revision!;
-    await vi.waitFor(() => expect(wire.some(event => event.type === "sessionProjectionTransaction" && event.sessionId === "session-sdk" && event.revision === revision)).toBe(true));
+    await vi.waitFor(() => expect(wire.some(event => event.type === "sessionProjectionTransaction" && event.sessionId === "session-sdk" && event.revision === revision)).toBe(true), SETTLE);
     const frames = wire.filter(event => event.type === "sessionProjectionSnapshot" || event.type === "sessionProjectionTransaction" || event.type === "sessionProjectionBootstrapComplete");
     const through = frames.findIndex(event => event.type === "sessionProjectionTransaction" && event.sessionId === "session-sdk" && event.revision === revision);
     expect(through).toBeGreaterThan(1);
@@ -845,7 +851,7 @@ async function replayRecorder(f: ProviderFixture, scenario: "bash" | "subagent")
     const normalize = (value: unknown): unknown => {
       if (typeof value === "string") return value.replace(sessionPath, match => alias(sessionFiles, match, index => `<fixture-root>/home/.pi/agent/sessions/session-${index}.jsonl`))
         .replaceAll(f.root, "<fixture-root>")
-        .replaceAll(f.root.split("/").at(-1)!, "<fixture-name>")
+        .replaceAll(basename(f.root), "<fixture-name>")
         .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, match => alias(uuids, match, index => `00000000-0000-4000-8000-${index.toString(16).padStart(12, "0")}`))
         .replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z\b/g, match => alias(times, match, index => new Date(Date.UTC(2026, 0, 1) + index).toISOString()));
       if (Array.isArray(value)) return value.map(normalize);
@@ -898,7 +904,7 @@ it("records real subagent v2 result retention through native child exit and ordi
   expect(checkpointsActive(await f.store.loadReadOnly("session-sdk"))).toBe(true);
   const count = f.requests.length;
   await f.supervisor.followUp("session-sdk", "Ordinary input while child is alive");
-  await vi.waitFor(() => expect(f.requests.length).toBe(count + 1));
+  await vi.waitFor(() => expect(f.requests.length).toBe(count + 1), SETTLE);
   await f.session.waitForIdle();
   await recorder.checkpoint("task-only-running-input-delivered");
   const closed = once(child, "close"); child.end("exit\n"); await closed;
@@ -984,7 +990,7 @@ async function verifyQueuedRegistration(mode: "continue" | undefined, f: Awaited
 it.each([undefined, "continue"] as const)("commits %s archive before queued actual provider registration resolves", async mode => {
   const f = await fixture({ name: "bash_stop", arguments: { jobId: "no-such-job" } });
   await f.supervisor.followUp("session-sdk", "Complete a turn that starts no job");
-  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"));
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"), SETTLE);
   await f.session.waitForIdle(); await f.drainEvents();
   expect(f.frames.filter(frame => frame.type === "task-register")).toHaveLength(0);
 
@@ -996,7 +1002,7 @@ it.each([undefined, "continue"] as const)("commits %s archive before queued actu
   cleanups.push(async () => { ws.close(); await server.stop(); });
   await once(ws, "open");
   ws.send(JSON.stringify({ id: "w5-v2", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"] }));
-  await vi.waitFor(() => expect(wire.some(event => event.type === "sessionProjectionBootstrapComplete")).toBe(true));
+  await vi.waitFor(() => expect(wire.some(event => event.type === "sessionProjectionBootstrapComplete")).toBe(true), SETTLE);
 
   const requestId = `w5-${mode ?? "implicit"}`;
   const entered = deferred<void>(), release = deferred<void>();
@@ -1033,7 +1039,7 @@ it.each([undefined, "continue"] as const)("commits %s archive before queued actu
 
     ownedChild = await verifyQueuedRegistration(mode, f, direct, requestId);
     const final = await f.store.loadReadOnly("session-sdk");
-    await vi.waitFor(() => expect(wire.filter(event => event.type === "sessionProjectionTransaction").at(-1)).toMatchObject({ revision: final?.revision }));
+    await vi.waitFor(() => expect(wire.filter(event => event.type === "sessionProjectionTransaction").at(-1)).toMatchObject({ revision: final?.revision }), SETTLE);
     const archiveTransaction = wire.filter(event => event.type === "sessionProjectionTransaction").find(event => event.mutations.some(mutation => mutation.type === "metaPatch" && mutation.patch.archived === true));
     expect(archiveTransaction?.mutations).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: "asyncControlSet", control: expect.objectContaining({ admissionState: mode === undefined ? "closed" : "open", controlGeneration: final?.asyncControl?.controlGeneration }) }),

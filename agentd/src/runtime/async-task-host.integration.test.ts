@@ -3,8 +3,11 @@ import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/pr
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
+import { homeVariables } from "../__tests__/test-home.js";
+import { hasSignalableProcessGroups } from "../platform/process-control.js";
+import { killProcessTree } from "../platform/process-tree.js";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const extensionRoot = process.env.PICKY_TEST_EXTENSION_ROOT?.trim();
@@ -13,10 +16,10 @@ const tsxLoader = join(dirname(require.resolve("tsx/package.json")), "dist/loade
 
 async function run(root: string): Promise<string> {
   return new Promise((resolveRun, rejectRun) => {
-    const child = spawn(process.execPath, ["--import", tsxLoader, join(root, "harness.mjs")], {
+    const child = spawn(process.execPath, ["--import", pathToFileURL(tsxLoader).href, join(root, "harness.mjs")], {
       cwd: root,
-      detached: true,
-      env: { ...process.env, HOME: join(root, "home"), PI_CODING_AGENT_DIR: join(root, "home/.pi/agent"),
+      detached: hasSignalableProcessGroups(),
+      env: { ...process.env, ...homeVariables(join(root, "home")), PI_CODING_AGENT_DIR: join(root, "home/.pi/agent"),
         PI_OFFLINE: "1", PICKY_W0_ROOT: root },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -25,9 +28,7 @@ async function run(root: string): Promise<string> {
     const timeout = setTimeout(() => {
       timedOut = true;
       // The isolated process group includes the controlled resource-exit child.
-      if (child.pid !== undefined) {
-        try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
-      }
+      void killProcessTree(child, { signal: "SIGKILL" });
     }, 45_000);
     child.stdout.on("data", chunk => { output += String(chunk); });
     child.stderr.on("data", chunk => { output += String(chunk); });
@@ -47,13 +48,13 @@ for (const sdk of ["picky", "extension"] as const) {
     const root = await mkdtemp(join(tmpdir(), "picky-w0-"));
     try {
       const dependencies = sdk === "picky" ? join(repositoryRoot, "agentd/node_modules") : join(extensionRoot!, "node_modules");
-      await symlink(dependencies, join(root, "node_modules"));
+      await symlink(dependencies, join(root, "node_modules"), "junction");
       await mkdir(join(root, "home/.pi/agent"), { recursive: true });
       await writeFile(join(root, "package.json"), JSON.stringify({ type: "module" }));
       await cp(join(repositoryRoot, "agentd/src/runtime/fixtures/async-task-host.mjs"), join(root, "harness.mjs"));
       for (const name of ["enhanced-bash", "subagent"]) {
         await cp(join(extensionRoot!, "packages", name), join(root, "packages", name), {
-          recursive: true, filter: path => !path.includes("/node_modules"),
+          recursive: true, filter: path => !/[\\/]node_modules/.test(path),
         });
       }
       const output = await run(root);
@@ -63,7 +64,7 @@ for (const sdk of ["picky", "extension"] as const) {
       expect(output).toContain('"fenced":true,"externalRequests":1,"admissionRejections":1');
       console.log(output.trim());
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   }, 60_000);
 }

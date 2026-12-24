@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
+import { isolatedPath, requiredSystemEnvironment } from "../__tests__/fake-program.js";
+import { homeVariables } from "../__tests__/test-home.js";
 
 const fixture = fileURLToPath(new URL("./async-task-sdk-spawn-fence.fixture.mjs", import.meta.url));
 const installedSDK = fileURLToPath(new URL("../../node_modules/@earendil-works/pi-coding-agent", import.meta.url));
@@ -22,8 +24,9 @@ for (const [version, sdk] of Object.entries(targets)) {
       const output = execFileSync(process.execPath, [fixture, sdk, version, "fenced"], {
         cwd: home,
         env: {
-          PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
-          HOME: home,
+          ...requiredSystemEnvironment(),
+          PATH: isolatedPath(),
+          ...homeVariables(home),
           PI_CODING_AGENT_DIR: join(home, "agent"),
           PICKY_APP_SUPPORT_DIR: join(home, "support"),
         },
@@ -34,7 +37,7 @@ for (const [version, sdk] of Object.entries(targets)) {
       expect(output).toContain('"output":"sdk-fence-ok"');
       console.log(output.trim());
     } finally {
-      rmSync(home, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 }

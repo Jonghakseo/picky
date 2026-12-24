@@ -11,7 +11,9 @@ assert.ok(["baseline", "fenced"].includes(mode));
 const metadata = JSON.parse(await readFile(join(sdk, "package.json"), "utf8"));
 assert.equal(metadata.version, expectedVersion);
 const { createLocalShellOperations } = await import(pathToFileURL(join(sdk, "dist/core/tools/bash.js")).href);
-const ops = createLocalShellOperations("bash", () => ({ shell: "/bin/bash", args: ["-c"] }));
+// The SDK's own choice on Windows (Git Bash); a fixed shell elsewhere, so the user's settings do not matter.
+const { getShellConfig } = await import(pathToFileURL(join(sdk, "dist/utils/shell.js")).href);
+const ops = createLocalShellOperations("bash", () => (process.platform === "win32" ? getShellConfig() : { shell: "/bin/bash", args: ["-c"] }));
 let controller;
 let spawns = 0;
 let afterAbort = 0;
@@ -47,12 +49,12 @@ try {
   await assert.rejects(ops.exec("true", join(process.cwd(), "missing-cwd"), { onData() {} }), /Working directory does not exist:/);
   controller = new AbortController();
   let ready = false;
-  await assert.rejects(ops.exec("printf ready; exec /bin/sleep 2", process.cwd(), {
+  await assert.rejects(ops.exec("printf ready; exec sleep 2", process.cwd(), {
     signal: controller.signal,
     onData() { ready = true; controller.abort(); },
   }), /^Error: aborted$/);
   assert.equal(ready, true);
-  await assert.rejects(ops.exec("exec /bin/sleep 2", process.cwd(), {
+  await assert.rejects(ops.exec("exec sleep 2", process.cwd(), {
     timeout: 0.05, onData() {},
   }), /^Error: timeout:0.05$/);
   console.log(JSON.stringify({ cwdError: "preserved", runningAbort: "aborted after output", timeout: "timeout:0.05" }));

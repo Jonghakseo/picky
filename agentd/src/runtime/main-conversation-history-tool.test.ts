@@ -39,13 +39,13 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true });
 });
 
-describe("localMessageTime", () => {
-  const originalTimeZone = process.env.TZ;
-  afterEach(() => {
-    if (originalTimeZone === undefined) delete process.env.TZ;
-    else process.env.TZ = originalTimeZone;
-  });
+const originalTimeZone = process.env.TZ;
+afterEach(() => {
+  if (originalTimeZone === undefined) delete process.env.TZ;
+  else process.env.TZ = originalTimeZone;
+});
 
+describe("localMessageTime", () => {
   it("shows a stored UTC time as the Mac's local time with its offset", () => {
     process.env.TZ = "Asia/Seoul";
     expect(localMessageTime("2026-11-03T05:25:38.631Z")).toBe("2026-11-03 14:25 +09:00");
@@ -56,6 +56,8 @@ describe("localMessageTime", () => {
 
 describe("conversation_history", () => {
   it("finds what the user asked in an earlier main session, without Pickle sessions or captured context", async () => {
+    // The local date below is the stored UTC one only in a zone that is not behind UTC.
+    process.env.TZ = "Asia/Seoul";
     await writeMainSession("2026-11-01T00-00-00-000Z_a.jsonl", [["totp가 뭐의 약자야?", "Time-based One-Time Password예요."]]);
     await fs.writeFile(path.join(root, "2026-11-02T00-00-00-000Z_pickle.jsonl"), [line("user", "# Picky Pickle task\n\ntotp 설정 화면 고쳐줘"), line("assistant", "totp 화면을 고쳤어요.")].join("\n"), "utf8");
     await writeMainSession("2026-11-03T00-00-00-000Z_b.jsonl", [["시트 만들어줘", "만들었어요."]]);

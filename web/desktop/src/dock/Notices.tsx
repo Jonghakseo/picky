@@ -7,7 +7,8 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { t } from "@ui/i18n";
 import { Checkmark, ClockArrowCirclepath } from "@ui/room/icons";
 import { useHover } from "../page/hover";
-import { AlarmMissed, AlarmRinging, EnvelopeFill } from "./glyphs";
+import { Glyph } from "@ui/icon/Glyph";
+import { alarm as alarmMissed, alarmWavesLeftAndRightFill, envelopeFill } from "@ui/icon/glyphs.generated";
 import type { AlarmNotice, DockModel, MailNotice } from "./model";
 import { alarmStatus } from "./text";
 
@@ -24,14 +25,14 @@ function Others({ count, kind }: { count: number; kind: "alarm" | "mail" }): JSX
 export function AlarmGlyph({ alarm, side }: { alarm: AlarmNotice; side: number }): JSX.Element {
   return (
     <span class={`dock-alarm-glyph${alarm.ringing ? " is-ringing" : ""}`} style={{ height: `${side}px` }} aria-hidden="true">
-      {alarm.ringing ? <AlarmRinging size={side * 1.22} /> : <AlarmMissed size={side} />}
+      <Glyph glyph={alarm.ringing ? alarmWavesLeftAndRightFill : alarmMissed} size={side * 0.92} />
       <Others count={alarm.others} kind="alarm" />
     </span>
   );
 }
 
 export function MailGlyph({ mail, side }: { mail: MailNotice; side: number }): JSX.Element {
-  return <span class="dock-mail-glyph" style={{ height: `${side}px` }} aria-hidden="true"><EnvelopeFill size={side * 0.69} /><Others count={mail.others} kind="mail" /></span>;
+  return <span class="dock-mail-glyph" style={{ height: `${side}px` }} aria-hidden="true"><Glyph glyph={envelopeFill} size={side * 0.8} /><Others count={mail.others} kind="mail" /></span>;
 }
 
 const FULL = 0;

@@ -7,7 +7,7 @@ import { useLayoutEffect } from "preact/hooks";
 import type { DockModel } from "../dock/model";
 import { MinimizedDock, Rail, type RailProps } from "../dock/Rail";
 import { withCollapse } from "../dock/layout";
-import { dockMetrics, hudVariables, type DockSide } from "../pending-tokens";
+import { dockMetrics, dockSizeKey, type DockSide } from "../tokens";
 import { REFERENCE_NOW, presetOfLetter, referenceScene, type ReferenceScene } from "./recordings";
 
 const nothing = (): void => {};
@@ -27,14 +27,14 @@ export function ReferencePage({ name, fontScale, edge }: { name: string; fontSca
     document.documentElement.classList.remove("is-browser");
   }, []);
   const at = { position: "absolute", left: "20px", top: "20px" } as const;
-  if (minimized) return <div style={hudVariables(metrics)}><div style={at}><MinimizedDock unread={0} onRestore={nothing} onDrag={nothing} /></div></div>;
+  if (minimized) return <div data-dock-size={dockSizeKey(metrics.preset)}><div style={at}><MinimizedDock unread={0} onRestore={nothing} onDrag={nothing} /></div></div>;
   const scene = referenceScene(rest.join("-") as ReferenceScene, side);
   const model: DockModel = {
     layout: withCollapse(scene.dock.entries, {}), rows: scene.dock.rows, side, metrics, available: scene.available, flashing: new Set(), canEdit: true, pinned: false, showsNumbers: false, now: REFERENCE_NOW, locale: "ko",
     ...(scene.openId ? { openId: scene.openId } : {}), ...(scene.armed ? { armed: scene.armed } : {}), ...(scene.alarm ? { alarm: scene.alarm } : {}), ...(scene.mail ? { mail: scene.mail } : {}),
   };
   return (
-    <div style={hudVariables(metrics)} data-reference={name}>
+    <div data-reference={name} data-dock-size={dockSizeKey(metrics.preset)}>
       <div style={at}><Rail model={model} actions={NO_ACTIONS} held={false} addingTo={undefined} still={{ expanded: scene.expanded, ...(scene.hoversMail ? { hovers: "mail" } : {}) }} /></div>
     </div>
   );

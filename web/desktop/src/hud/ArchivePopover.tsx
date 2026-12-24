@@ -6,7 +6,7 @@ import type { ArchivedRow, CommandOutcome } from "../../../client-core/src/page/
 import type { Anchor } from "../dock/model";
 import { pickleName } from "../dock/text";
 import type { PageSource } from "../page/source";
-import type { DockSide } from "../pending-tokens";
+import type { DockSide } from "../tokens";
 import { Layer } from "./Popups";
 
 /** How long the second click deletes. */

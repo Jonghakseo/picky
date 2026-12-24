@@ -10,12 +10,11 @@ import { Checkmark, Xmark } from "@ui/room/icons";
 import type { DockRow, PickleFolders } from "../../../client-core/src/page/protocol";
 import type { Anchor } from "../dock/model";
 import { GROUP_COLOR_ORDER, groupAccent, groupColorName, pickleName } from "../dock/text";
-import type { DockSide } from "../pending-tokens";
+import { hudTokens, type DockSide } from "../tokens";
 import { Layer } from "./Popups";
 
-const FREQUENT_LIMIT = 3;
-const RECENT_LIMIT = 5;
-const RECENT_BESIDE_PINNED_LIMIT = 3;
+const FREQUENT_LIMIT = hudTokens.recentPickleFolder.maxVisibleFrequentPickleCwds;
+const { maxVisibleRecentPickleCwds: RECENT_LIMIT, maxVisibleRecentPickleCwdsWhenPinned: RECENT_BESIDE_PINNED_LIMIT } = hudTokens.settings;
 
 /** Each folder once: pinned, then at most 3 frequent, then at most 5 recent (3 beside pinned ones). */
 export function folderSections(folders: PickleFolders): PickleFolders {

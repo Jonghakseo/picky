@@ -5,6 +5,8 @@
  */
 import { useId } from "preact/hooks";
 import type { ComponentChildren, JSX } from "preact";
+import { Glyph } from "@ui/icon/Glyph";
+import { folder, folderFill } from "@ui/icon/glyphs.generated";
 import type { SessionStatus } from "../../../client-core/src/page/protocol";
 
 const ROSETTE = "M481,195.71l-45.69-43.24-14.6-61.18-61.18-14.6-43.24-45.68-60.29,17.94-60.29-17.94-43.24,45.68-61.18,14.6-14.6,61.18-45.69,43.24,17.94,60.29-17.94,60.29,45.69,43.24,14.6,61.18,61.18,14.6,43.24,45.69,60.29-17.94,60.29,17.94,43.24-45.69,61.18-14.6,14.6-61.18,45.69-43.24-17.94-60.29,17.94-60.29Z";
@@ -148,9 +150,6 @@ function RunningBadge({ count, x, y }: { count: number; x: number; y: number }):
   );
 }
 
-const FOLDER_OUTLINE = "M1.9 6V5.4C1.9 4.4 2.4 3.9 3.3 3.9H5.3C5.8 3.9 6.1 4 6.4 4.2L6.8 4.5C7.1 4.7 7.4 4.8 7.9 4.8H12.6C13.6 4.8 14.1 5.3 14.1 6.3V11.6C14.1 12.6 13.6 13.1 12.6 13.1H3.4C2.4 13.1 1.9 12.6 1.9 11.6ZM3.9 6.9H12.4";
-const FOLDER_FILLED = "M1.6 4.5C1.6 3.3 2.2 2.7 3.4 2.7H5.5C6.1 2.7 6.5 2.8 6.9 3.1L7.3 3.4C7.6 3.7 7.8 3.8 8.3 3.8H12.8C14.1 3.8 14.8 4.4 14.8 5.6H3C2.8 5.6 2.7 5.7 2.7 5.9C2.7 6.1 2.8 6.3 3 6.3H14.8V11.5C14.8 12.8 14.1 13.4 12.8 13.4H3.6C2.3 13.4 1.6 12.8 1.6 11.5Z";
-
 /** `PickyHUDDockGroupFolderGlyph`: filled while collapsed, when it also counts the running members it hides. */
 export function FolderGlyph({ collapsed, running, corner, outset }: { collapsed: boolean; running: number; corner: Corner; outset: number }): JSX.Element {
   const id = useId();
@@ -160,9 +159,8 @@ export function FolderGlyph({ collapsed, running, corner, outset }: { collapsed:
     <Box side={box} class="dock-folder">
       {centre ? <Knockout id={id} box={box} centre={centre} radius={RUNNING.side / 2 + RUNNING.gap} /> : null}
       <g mask={centre ? `url(#${id})` : undefined}>
-        <g transform="translate(1 1.4)" data-folder={collapsed ? "filled" : "outline"}>
-          {collapsed ? <path d={FOLDER_FILLED} fill="currentColor" /> : <path d={FOLDER_OUTLINE} fill="none" stroke="currentColor" stroke-width={1} stroke-linejoin="round" stroke-linecap="round" />}
-        </g>
+        {/* 13.3 points wide in the 18 point slot, where the Mac's symbol is. */}
+        <g transform="translate(1.4 2)" data-folder={collapsed ? "filled" : "outline"}><Glyph glyph={collapsed ? folderFill : folder} size={15.2} /></g>
       </g>
       {centre ? <RunningBadge count={running} x={centre.x} y={centre.y} /> : null}
     </Box>
@@ -196,38 +194,3 @@ export function NotchShape({ length, depth, shoulder }: { length: number; depth:
     </svg>
   );
 }
-
-/* SF Symbols web/ui has no drawing of yet. ----------------------------------------------------------------------------------- */
-
-function symbol(name: string, size: number, viewBox: string, children: ComponentChildren): JSX.Element {
-  return <svg width={size} height={size} viewBox={viewBox} aria-hidden="true" data-symbol={name}>{children}</svg>;
-}
-
-/** `alarm.waves.left.and.right.fill`. */
-export const AlarmRinging = ({ size }: { size: number }): JSX.Element => symbol("alarm.waves.left.and.right.fill", size, "0 0 28 28", (
-  <g>
-    <path d="M9.9 6.7A2.4 2.4 0 1 0 6.9 10.1ZM18.1 6.7A2.4 2.4 0 1 1 21.1 10.1Z" fill="currentColor" />
-    <circle cx="14" cy="15" r="6.9" fill="currentColor" />
-    <path d="M9.9 19.9L8.4 21.8M18.1 19.9L19.6 21.8" stroke="currentColor" stroke-width={1.9} stroke-linecap="round" />
-    <path d="M14 10.9V15.2H11" fill="none" stroke="var(--dock-surface)" stroke-width={1.4} stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M4.6 11.6A9.8 9.8 0 0 0 4.6 18.4M23.4 11.6A9.8 9.8 0 0 1 23.4 18.4M2 10A13 13 0 0 0 2 20M26 10A13 13 0 0 1 26 20" fill="none" stroke="currentColor" stroke-width={1.4} stroke-linecap="round" />
-  </g>
-));
-
-/** `alarm`: a missed alarm rests. */
-export const AlarmMissed = ({ size }: { size: number }): JSX.Element => symbol("alarm", size, "0 0 28 28", (
-  <g fill="none" stroke="currentColor" stroke-width={1.9} stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="14" cy="14.8" r="7.4" />
-    <path d="M14 10.6V15H11M8.6 20.4L7 22.6M19.4 20.4L21 22.6M9.4 5.6A2.2 2.2 0 1 0 6.6 8.4M18.6 5.6A2.2 2.2 0 1 1 21.4 8.4" />
-  </g>
-));
-
-/** `envelope.fill`. */
-export const EnvelopeFill = ({ size }: { size: number }): JSX.Element => symbol("envelope.fill", size, "0 0 16 16", (
-  <path fill="currentColor" d="M.9 3.4 8 9.1l7.1-5.7a1.9 1.9 0 0 0-1.4-.6H2.3a1.9 1.9 0 0 0-1.4.6ZM.4 4.6v6.9l4.2-3.5ZM15.6 4.6v6.9L11.4 8ZM5.6 8.8.9 12.6c.3.4.8.6 1.4.6h11.4c.6 0 1.1-.2 1.4-.6l-4.7-3.8L8 10.7Z" />
-));
-
-/** `pin.fill`. */
-export const PinFill = ({ size }: { size: number }): JSX.Element => symbol("pin.fill", size, "0 0 16 16", (
-  <path fill="currentColor" d="M5.1 1.4h5.8c.5 0 .7.6.4.9l-.9.9.3 3.6c1.3.7 2.1 1.7 2.3 2.9.1.4-.2.7-.6.7H8.7L8 14.8l-.7-4.4H3.6a.6.6 0 0 1-.6-.7c.2-1.2 1-2.2 2.3-2.9l.3-3.6-.9-.9c-.3-.3-.1-.9.4-.9Z" />
-));

@@ -4,7 +4,7 @@
  * panel to whole points; the page is the whole work area, so what remains is where the visible shapes land.
  */
 import { minimizedButtonOrigin, type Point, type Rect, type Size } from "../dock/layout";
-import { HUD, orientationOf, type DockSide } from "../pending-tokens";
+import { HUD, hudTokens, orientationOf, type DockSide } from "../tokens";
 
 export interface DockPosition {
   side: DockSide;
@@ -16,8 +16,9 @@ export const DEFAULT_POSITION: DockPosition = { side: "right", anchorPercent: HU
 
 /** One rail width stays above the bottom edge; 1% to 98% in any case (`maxDockTopAnchorPercent`). */
 export function clampedAnchor(percent: number, height: number, keepVisible: number): number {
-  const highest = height > 0 ? 100 * (1 - keepVisible / height) : 98;
-  return Math.min(Math.max(percent, 1), Math.min(Math.max(highest, 1), 98));
+  const { minimum, maximum } = HUD.anchorRange;
+  const highest = height > 0 ? 100 * (1 - keepVisible / height) : maximum;
+  return Math.min(Math.max(percent, minimum), Math.min(Math.max(highest, minimum), maximum));
 }
 
 /** `dockTopAnchoredPointAlignedPanelTopY`: a whole point, whatever the card's height. */
@@ -68,7 +69,7 @@ export function cardFrame(area: Size, position: DockPosition, rail: Rect, stored
 export function sideAt(center: number, extent: number, current: DockSide): DockSide {
   const at = extent > 0 ? center / extent : 0.5;
   const [low, high]: [DockSide, DockSide] = orientationOf(current) === "vertical" ? ["left", "right"] : ["top", "bottom"];
-  return at < 0.4 ? low : at > 0.6 ? high : current;
+  return at < hudTokens.dockLayout.dockSideSnapLeftThreshold ? low : at > hudTokens.dockLayout.dockSideSnapRightThreshold ? high : current;
 }
 
 /** Double-clicking the handle: vertical goes to the top or bottom edge, whichever its anchor is nearer to; horizontal to the right. */

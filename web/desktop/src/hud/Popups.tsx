@@ -10,7 +10,7 @@ import { ChevronRightIcon } from "@ui/icons";
 import { Checkmark } from "@ui/room/icons";
 import { useHover } from "../page/hover";
 import type { Anchor } from "../dock/model";
-import type { DockSide } from "../pending-tokens";
+import type { DockSide } from "../tokens";
 
 interface LayerProps {
   /** A point for a menu, a box for a popover. */

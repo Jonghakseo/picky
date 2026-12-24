@@ -3,12 +3,15 @@
  * Draws every dock picture of the Swift gallery (PickyTests/PickyHUDDockChromeTests.swift, `scripts/render-ui-gallery.sh
  * dock-chrome`) from the same fixture in headless Chrome and measures how far apart the two are.
  *
- *   node web/desktop/tools/compare-dock.mjs --refs DIR --out DIR [name-part ...]
+ *   node web/desktop/tools/compare-dock.mjs --refs DIR --out DIR [--fonts bundled] [name-part ...]
  *
  * Writes `<out>/pages/<name>.png`, `<out>/sheets/<scene>.png` (reference, page, difference) and `<out>/scores.json`. The
  * offscreen Swift renderer leaves out what carries a shadow or a material: the shell's surface, its border, the minimized
  * button's tile and a selected row's neighbours stay transparent there, so the page leaves the same parts out. Pictures are
  * compared over the theme's surface color, each converted to sRGB by the browser that decodes them.
+ *
+ * The pictures use the Mac's fonts, which the pages do not ship. By default the page borrows them too, so that the numbers are about
+ * everything else; `--fonts bundled` compares what a Windows user sees.
  *
  * `score` is the mean absolute channel difference in percent of full scale over the whole picture; `ink` the same over the
  * pixels either picture draws; `far` the share of drawn pixels that differ by more than 25%.
@@ -18,7 +21,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { driver, openCheckTab, serveRecordings } from "./browser.mjs";
 
-const { values, positionals } = parseArgs({ options: { refs: { type: "string" }, out: { type: "string" } }, allowPositionals: true });
+const { values, positionals } = parseArgs({ options: { refs: { type: "string" }, out: { type: "string" }, fonts: { type: "string", default: "system" } }, allowPositionals: true });
 if (!values.refs || !values.out) throw new Error("--refs <pictures of the Swift gallery> and --out <folder outside the repository> are required");
 const [refs, out] = [resolve(values.refs), resolve(values.out)];
 const names = readdirSync(refs).filter((file) => file.endsWith(".png")).map((file) => file.slice(0, -4))
@@ -26,7 +29,9 @@ const names = readdirSync(refs).filter((file) => file.endsWith(".png")).map((fil
 
 /** The pictures over a wallpaper are transparent as well: they are the medium vertical expanded group once more. */
 const sceneOf = (name) => (name.startsWith("backdrop-") ? `m-${name.split("-")[1]}-vertical-expanded-group` : name);
-const HIDE = ".dock-surface { display: none } .dock-minimized { background: none !important; box-shadow: none !important } * { animation: none !important; transition: none !important; caret-color: transparent !important } html, body { background: transparent !important }";
+/** The font variables of tokens.css, which desktop-fonts.css replaces. */
+const MAC_FONTS = ':root { --hud-font-family: -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", sans-serif; --hud-font-family-rounded: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; }';
+const HIDE = (values.fonts === "system" ? MAC_FONTS : "") + ".dock-surface { display: none } .dock-minimized { background: none !important; box-shadow: none !important } * { animation: none !important; transition: none !important; caret-color: transparent !important } html, body { background: transparent !important }";
 
 /** Runs in the page: decodes both, composes them over the surface, measures, and draws reference | page | difference. */
 const compareInPage = async (reference, page, surface) => {

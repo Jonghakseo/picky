@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { openAfterCycle, openAfterNumber } from "../dock/interaction";
 import { projectDock, shortcutSessionIds, type DockLayout } from "../dock/layout";
+import { hudTokens } from "../tokens";
 
 export interface Shortcuts {
   openId: string | undefined;
@@ -16,7 +17,7 @@ export interface Shortcuts {
 }
 
 const EDITABLE = "input, textarea, select, [contenteditable]";
-const HINT_DELAY_MS = 1_000;
+const HINT_DELAY_MS = hudTokens.commandShortcutHint.revealDelay;
 
 /** Ctrl stands for the Mac's Command (PickyHUDKeyboardShortcutPolicy.swift). A browser keeps some of these for itself. */
 export function useShortcuts(input: Shortcuts): void {

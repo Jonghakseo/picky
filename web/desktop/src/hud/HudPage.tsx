@@ -17,7 +17,7 @@ import { MinimizedDock, Rail } from "../dock/Rail";
 import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, pickleName } from "../dock/text";
 import type { HudShell } from "../page/shell";
 import { topicSignal, type PageSource } from "../page/source";
-import { dockMetrics, hudVariables, orientationOf } from "../pending-tokens";
+import { dockMetrics, dockSizeKey, hudTokens, orientationOf } from "../tokens";
 import { ArchivePopover } from "./ArchivePopover";
 import type { DisplayStore } from "./display-state";
 import { NewPicklePopover } from "./NewPickle";
@@ -48,7 +48,7 @@ export interface HudPageProps {
   recorded?: { now?: number; alarm?: AlarmNotice; mail?: MailNotice; expanded?: boolean };
 }
 
-const NOTICE_MS = 6_000;
+const NOTICE_MS = hudTokens.archiveUndoToast.duration;
 const point = ({ x, y }: { x: number; y: number }): Anchor => ({ left: x, top: y, right: x, bottom: y });
 
 export function HudPage({ source, shell, display, positions, locale, fontScale, recorded }: HudPageProps): JSX.Element {
@@ -215,6 +215,8 @@ export function HudPage({ source, shell, display, positions, locale, fontScale, 
     onStop: stop,
   });
 
+  // On the document: tokens that do not change with the dock size are computed there.
+  useLayoutEffect(() => document.documentElement.style.setProperty("--hud-font-scale", String(fontScale)), [fontScale]);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => reportHitShapes(root.current!, shell), []);
 
@@ -222,7 +224,7 @@ export function HudPage({ source, shell, display, positions, locale, fontScale, 
   const button = minimizedButtonOrigin(position.side, metrics, size);
   const status = source.signedOut.value ? t("desktop.connection.signedOut") : connectionText(source.linked.value, connection?.status);
   return (
-    <div ref={root} class="hud" style={hudVariables(metrics)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
+    <div ref={root} class="hud" data-dock-size={dockSizeKey(preset)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
       {cardBox && shown !== undefined ? (
         <ConversationCard
           key={shown} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} places={places}

@@ -6,7 +6,7 @@
 import type { CommandName } from "../../client-core/src/page/protocol";
 import { fixedChromeLength, projectDock, railLayout, railSize, withCollapse, type Rect } from "../src/dock/layout";
 import { availableRailLength, railFrame } from "../src/hud/placement";
-import { DOCK_SIZE_PRESETS, dockMetrics, type DockSide } from "../src/pending-tokens";
+import { DOCK_SIZE_PRESETS, dockMetrics, type DockSide } from "../src/tokens";
 import { expectedDockBoxes } from "../src/testing/dock-boxes";
 import { REFERENCE_SCENES, referenceScene } from "../src/testing/recordings";
 import { serveRecordings } from "./browser.mjs";

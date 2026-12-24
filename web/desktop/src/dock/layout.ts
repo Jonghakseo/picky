@@ -4,7 +4,7 @@
  * the same numbers; `tools/dock-geometry` checks the two against each other in a browser.
  */
 import type { DockEntry, DockGroup } from "../../../client-core/src/page/protocol";
-import { DOCK, HUD, orientationOf, type DockMetrics, type DockOrientation, type DockSide } from "../pending-tokens";
+import { DOCK, HUD, orientationOf, type DockMetrics, type DockOrientation, type DockSide } from "../tokens";
 
 export type { DockEntry, DockGroup };
 export interface DockLayout {
@@ -147,10 +147,10 @@ export function fixedChromeLength(side: DockSide, metrics: DockMetrics, hasAddUt
   const count = (notices.alarm ? 1 : 0) + (notices.mail ? 1 : 0);
   if (orientationOf(side) === "horizontal") {
     const cell = metrics.horizontalCellSide;
-    return DOCK.horizontalHandleWidth + DOCK.horizontalSeparatorWidth + cell * (hasAddUtility ? 2 : 1) + DOCK.collapseHitDepth + count * (cell + DOCK.horizontalSeparatorWidth);
+    return DOCK.horizontalCompactHandleWidth + DOCK.horizontalCompactSeparatorWidth + cell * (hasAddUtility ? 2 : 1) + DOCK.collapseHitDepth + count * (cell + DOCK.horizontalCompactSeparatorWidth);
   }
   const utilities = hasAddUtility ? DOCK.utilityButtonSide * 2 + DOCK.utilitySpacing : DOCK.utilityButtonSide;
-  const gap = DOCK.chromeSpacing * 2 + DOCK.separatorThickness;
+  const gap = DOCK.chromeSpacing * 2 + DOCK.chromeSeparatorThickness;
   return DOCK.handleInset + DOCK.collapseInset + utilities + gap + count * (metrics.rowHeight + gap);
 }
 
@@ -212,7 +212,7 @@ export function minimizedButtonOrigin(side: DockSide, metrics: DockMetrics, rail
     return { x: Math.min(Math.max(center - half, 0), Math.max(0, rail.width - half * 2)), y: DOCK.handleInset / 2 - half };
   }
   const cell = metrics.horizontalCellSide / 2;
-  return { x: DOCK.horizontalHandleWidth / 2 - half, y: (side === "top" ? cell : rail.height - cell) - half };
+  return { x: DOCK.horizontalCompactHandleWidth / 2 - half, y: (side === "top" ? cell : rail.height - cell) - half };
 }
 
 export { HUD };

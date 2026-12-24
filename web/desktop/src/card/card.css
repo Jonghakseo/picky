@@ -5,7 +5,7 @@
   z-index: 4;
   border-radius: 14px;
   background: linear-gradient(var(--ds-color-card-background) 0 0), var(--ds-color-surface1);
-  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--card-status) 58%, transparent), inset 0 0 0 0.5px color-mix(in srgb, var(--card-status) 58%, transparent), 0 4px 16px rgb(0 0 0 / 0.12);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--card-status) 58%, transparent), inset 0 0 0 0.5px color-mix(in srgb, var(--card-status) 58%, transparent), var(--picky-hud-shadow-card);
   color: var(--ds-color-text-primary);
   pointer-events: auto;
 }
@@ -81,7 +81,7 @@
   color: var(--ds-color-info);
   opacity: 0;
   touch-action: none;
-  transition: opacity 0.12s ease-out;
+  transition: opacity var(--picky-hud-motion-card-resize-handle-duration) var(--picky-hud-motion-card-resize-handle-easing);
 }
 
 .hud-card-resize[data-hover],

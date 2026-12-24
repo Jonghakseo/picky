@@ -4,7 +4,7 @@
  * `PickyHUDDockAutoScrollPolicy` and `PickyHUDDockScrollFadePolicy` (PickyHUDDockListChrome.swift).
  */
 import type { DockRow, SessionStatus } from "../../../client-core/src/page/protocol";
-import { DOCK, DOCK_SIZE_PRESETS, DOCK_TIMING, type DockSide, type DockSizePreset } from "../pending-tokens";
+import { DOCK_SIZE_PRESETS, DOCK_TIMING, hudTokens, type DockSide, type DockSizePreset } from "../tokens";
 import type { AxisExtent } from "./drop";
 import type { Point } from "./layout";
 
@@ -82,7 +82,7 @@ export function rowTitle(row: Pick<DockRow, "title" | "cwd">): string {
 
 /* Resize tab --------------------------------------------------------------------------------------------------------------- */
 
-const RESIZE_STEP = 40;
+const RESIZE_STEP = hudTokens.dockResize.stepDistance;
 
 /** 40 points of travel toward the interior buy one size; going back out of a size needs half a step more. Y grows downward. */
 export function presetAfterDrag(start: DockSizePreset, current: DockSizePreset, delta: Point, side: DockSide): DockSizePreset {
@@ -106,8 +106,8 @@ export function scrollFades(offset: number, contentLength: number, viewportLengt
 /** -1 toward the start, 1 toward the end, 0 while the pointer is away from an end that hides rows. */
 export function autoScrollDirection(cursor: number, viewport: AxisExtent, offset: number, contentLength: number): -1 | 0 | 1 {
   const fades = scrollFades(offset, contentLength, viewport.upper - viewport.lower);
-  if (cursor < viewport.lower + DOCK.scrollFadeLength && fades.leading) return -1;
-  if (cursor > viewport.upper - DOCK.scrollFadeLength && fades.trailing) return 1;
+  if (cursor < viewport.lower + hudTokens.dockAutoScroll.edgeZone && fades.leading) return -1;
+  if (cursor > viewport.upper - hudTokens.dockAutoScroll.edgeZone && fades.trailing) return 1;
   return 0;
 }
 

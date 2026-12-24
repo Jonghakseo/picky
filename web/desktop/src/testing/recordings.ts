@@ -4,7 +4,7 @@
  */
 import type { ConnectionState, DockGroup, DockRow, DockState, SessionStatus, SessionView, UiState } from "../../../client-core/src/page/protocol";
 import type { AlarmNotice, MailNotice } from "../dock/model";
-import { orientationOf, type DockSide, type DockSizePreset } from "../pending-tokens";
+import { orientationOf, type DockSide, type DockSizePreset } from "../tokens";
 import type { DisplayState } from "../hud/display-state";
 import type { Recording } from "../page/source";
 

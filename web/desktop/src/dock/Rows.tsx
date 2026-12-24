@@ -10,9 +10,11 @@ import { groupRunningCount, groupUnreadCount, needsResponse } from "@src/remote/
 import { t } from "@ui/i18n";
 import { PlusIcon } from "@ui/icons";
 import { ArchiveBox } from "@ui/room/icons";
+import { Glyph } from "@ui/icon/Glyph";
+import { pinFill } from "@ui/icon/glyphs.generated";
 import { useHover } from "../page/hover";
-import { DOCK_TIMING } from "../pending-tokens";
-import { EmptySlotGlyph, FolderGlyph, PinFill, RowGlyph, ScheduleClock } from "./glyphs";
+import { DOCK_TIMING } from "../tokens";
+import { EmptySlotGlyph, FolderGlyph, RowGlyph, ScheduleClock } from "./glyphs";
 import type { DockActions, DockModel } from "./model";
 import { groupAccent, groupColorName, groupName, pickleName, relativeTime, scheduleText, statusText } from "./text";
 
@@ -95,7 +97,7 @@ export function PickleRow({ row, model, actions, number, expanded, floating = fa
           <span class="dock-glyph-box">
             <RowGlyph status={row.status} side={metrics.rowGlyphSide} armed={armed} {...(row.todo ? { todo: row.todo } : {})} {...(clock ? { clock } : {})} />
             {badge ? <span class={`dock-dot ${badge}`} /> : null}
-            {sticky && badgeInLane ? <span class="dock-pin-mark"><PinFill size={9} /></span> : null}
+            {sticky && badgeInLane ? <span class="dock-pin-mark"><Glyph glyph={pinFill} size={11} /></span> : null}
           </span>
         )}
       </span>
@@ -112,7 +114,7 @@ export function PickleRow({ row, model, actions, number, expanded, floating = fa
           </span>
           {badgeInLane ? null : (
             <span class="dock-row-accessory">
-              {sticky ? <PinFill size={9} /> : null}
+              {sticky ? <Glyph glyph={pinFill} size={11} /> : null}
               {showsNumber ? <NumberBadge number={number} /> : null}
             </span>
           )}

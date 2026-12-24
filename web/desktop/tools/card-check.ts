@@ -44,6 +44,20 @@ try {
       await page.until("it closed", "document.querySelector('[data-card]') === null");
       same(await sent(page, "ui.closeCard"), [{ sessionId: "one", display: "browser" }]);
     }],
+    ["every letter comes from the fonts the page brings, never from the system's", async (page) => {
+      await open(page, "one");
+      const { root } = await page.send("DOM.getDocument", { depth: 0 }) as { root: { nodeId: number } };
+      await page.send("CSS.enable");
+      const fonts = async (selector: string): Promise<Array<{ familyName: string; isCustomFont: boolean }>> => {
+        const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector }) as { nodeId: number };
+        const { fonts: used } = await page.send("CSS.getPlatformFontsForNode", { nodeId }) as { fonts: Array<{ familyName: string; isCustomFont: boolean }> };
+        return used.map(({ familyName, isCustomFont }) => ({ familyName, isCustomFont }));
+      };
+      for (const selector of [".hdr-title", `${row("two")} .dock-title`, ".dock-group-name", ".hdr-status"]) same(await fonts(selector), [{ familyName: "Pretendard Variable", isCustomFont: true }]);
+      await page.evaluate("(() => { const code = document.querySelector('.msgs code'); code.textContent = 'const 합계 = 12;'; })()");
+      await page.evaluate("document.fonts.ready.then(() => true)");
+      same(await fonts(".msgs code"), [{ familyName: "D2Coding", isCustomFont: true }]);
+    }],
     ["Return sends what was typed, and a refusal gives it back", async (page) => {
       // parity: P02-135, P02-136, P02-185, P02-187, P03-138
       await open(page, "one");
@@ -160,7 +174,7 @@ try {
       same(await sent(page, "ui.toggleArmed"), [{ sessionId: "one", sticky: false }]);
       await topic(page, "ui", "{ ...state, armedTarget: { sessionId: 'one', sticky: true, revision: 1 } }");
       await page.until("the card went", "document.querySelector('[data-card]') === null");
-      same(await page.evaluate(`(() => { const node = document.querySelector('${row("one")}'); return [node.classList.contains("is-armed"), node.querySelector("[data-face]").dataset.face, node.querySelector("[data-symbol='pin.fill']") !== null]; })()`), [true, "picky", true]);
+      same(await page.evaluate(`(() => { const node = document.querySelector('${row("one")}'); return [node.classList.contains("is-armed"), node.querySelector("[data-face]").dataset.face, node.querySelector(".dock-row-accessory svg") !== null]; })()`), [true, "picky", true]);
       await page.click(row("one"));
       await page.until("open again", "document.querySelector('[data-card=one]')");
       await topic(page, "ui", "{ ...state, armedTarget: null }");

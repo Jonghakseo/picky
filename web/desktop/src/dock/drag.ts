@@ -5,15 +5,15 @@
  */
 import type { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { DOCK, DOCK_TIMING, orientationOf } from "../pending-tokens";
+import { DOCK, DOCK_TIMING, hudTokens, orientationOf } from "../tokens";
 import { axisOf, groupPlacement, groupPreview, placeSession, pullOutDistance, pullOutThreshold, resolveDrop, resolveGroupDrop, sessionDestination, sessionPreview, structureChanged, type AxisExtent, type DragReference } from "./drop";
 import { autoScrollDirection, autoScrollTarget } from "./interaction";
 import { containerOf, listLength, projectDock, sameContainer, type DockContainer, type DockLayout, type DockProjection, type Point } from "./layout";
 import type { DockActions, DockModel } from "./model";
 import { scrollAxisTo } from "./motion";
 
-const DRAG_THRESHOLD = 10;
-const AUTO_SCROLL_MS = 120;
+const DRAG_THRESHOLD = hudTokens.dockReorder.dragThreshold;
+const AUTO_SCROLL_MS = hudTokens.motion.dockAutoScroll.duration;
 
 export type Drag =
   | { kind: "session"; id: string; reference: DragReference; start: Point; center: Point; scroll: number; target: DockContainer | undefined; armed: boolean }

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { dockGroup } from "../testing/recordings";
 import { groupPlacement, groupPreview, placeGroup, placeSession, pullOutDistance, pullOutThreshold, resolveDrop, resolveGroupDrop, sessionDestination, sessionPreview, structureChanged, type AxisExtent, type DockPlacement } from "./drop";
 import { projectDock, type DockContainer, type DockEntry, type DockLayout } from "./layout";
-import { dockMetrics } from "../pending-tokens";
+import { dockMetrics } from "../tokens";
 
 const session = (id: string): DockEntry => ({ kind: "session", id });
 const group = (id: string, memberIds: string[], isCollapsed = false): DockEntry => ({ kind: "group", group: dockGroup(id, memberIds, { isCollapsed }) });

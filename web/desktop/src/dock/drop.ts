@@ -5,7 +5,7 @@
  * geometry captured when the drag began, so the preview that follows never moves the target under the pointer.
  */
 import type { CommandArgs } from "../../../client-core/src/page/protocol";
-import { orientationOf, type DockMetrics, type DockOrientation, type DockSide } from "../pending-tokens";
+import { hudTokens, orientationOf, type DockMetrics, type DockOrientation, type DockSide } from "../tokens";
 import { containerOf, entryId, groupWithId, sameContainer, type DockContainer, type DockEntry, type DockLayout, type DockProjection, type Point } from "./layout";
 
 export type DockPlacement = CommandArgs<"dock.moveGroup">["placement"];
@@ -254,5 +254,5 @@ export function pullOutDistance(delta: Point, side: DockSide): number {
 
 /** Half the rail and 40 more: the row must clearly leave the dock. */
 export function pullOutThreshold(side: DockSide, metrics: DockMetrics): number {
-  return (orientationOf(side) === "vertical" ? metrics.listWidth : metrics.horizontalCellSide) / 2 + 40;
+  return (orientationOf(side) === "vertical" ? metrics.listWidth : metrics.horizontalCellSide) / 2 + hudTokens.dock.pullOutMargin;
 }

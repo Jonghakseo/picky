@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOCK, DOCK_SIZE_PRESETS, dockMetrics } from "../pending-tokens";
+import { DOCK, DOCK_SIZE_PRESETS, dockMetrics } from "../tokens";
 import { dockGroup } from "../testing/recordings";
 import { horizontalNotchLength, listLength, minimizedButtonOrigin, overflowLayout, projectDock, railCrossSize, railLayout, scrollTargetId, shortcutSessionIds, withCollapse, type DockEntry, type DockLayout } from "./layout";
 
@@ -54,8 +54,8 @@ describe("rail length", () => {
   // parity: P05-110, P05-112
   it("sizes rows, cells and lanes by preset and grows them with the text, never below their base", () => {
     const table = DOCK_SIZE_PRESETS.map((preset) => dockMetrics(preset));
-    expect(table.map(({ listWidth, iconColumnWidth, rowHeight, rowGlyphSide, horizontalCellSide, titleFontSize }) => [listWidth, iconColumnWidth, rowHeight, rowGlyphSide, horizontalCellSide, titleFontSize]))
-      .toEqual([[112, 28, 27, 15, 36, 12], [168, 36, 28, 15, 36, 13], [200, 36, 38, 16, 47, 13]]);
+    expect(table.map(({ listWidth, iconColumnWidth, rowHeight, rowGlyphSide, horizontalCellSide }) => [listWidth, iconColumnWidth, rowHeight, rowGlyphSide, horizontalCellSide]))
+      .toEqual([[112, 28, 27, 15, 36], [168, 36, 28, 15, 36], [200, 36, 38, 16, 47]]);
     expect(dockMetrics("medium", 1.3)).toMatchObject({ rowHeight: 37, groupHeaderHeight: 34, horizontalCellSide: 45, horizontalPreviewHeight: 39 });
     expect(dockMetrics("medium", 0.9).rowHeight).toBe(28);
     expect([railCrossSize("left", table[0]!), railCrossSize("top", table[2]!)]).toEqual([112, 77]);

@@ -83,6 +83,8 @@ export async function buildDesktop({ outDir = join(desktopDir, "dist"), dev = fa
     metafile: true,
     logLevel: "warning",
     define: { __STRINGS__: JSON.stringify(desktopStrings()), __PICKY_RECORDINGS__: JSON.stringify(dev) },
+    loader: { ".woff2": "file" },
+    assetNames: "[name]-[hash]",
     plugins: [plugin],
   });
   const outputs = Object.keys(metafile.outputs).map((file) => relative(outDir, join(desktopDir, file)).split("\\").join("/"));

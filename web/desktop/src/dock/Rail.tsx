@@ -10,7 +10,7 @@ import { t } from "@ui/i18n";
 import { PickyMark, PlusIcon } from "@ui/icons";
 import { ArchiveBox, ChevronLeft, ChevronUp } from "@ui/room/icons";
 import { useHover } from "../page/hover";
-import { DOCK, DOCK_SIZE_PRESETS, DOCK_TIMING, orientationOf, type DockSizePreset } from "../pending-tokens";
+import { DOCK, DOCK_SIZE_PRESETS, DOCK_TIMING, hudTokens, orientationOf, type DockSizePreset } from "../tokens";
 import { draggedLayout, useDockDrag } from "./drag";
 import { NotchShape } from "./glyphs";
 import { ExpansionState, presetAfterDrag, previewTarget, scrollFades, type PreviewTarget } from "./interaction";
@@ -212,7 +212,7 @@ function useReveal(list: RefObject<HTMLElement | null>, vertical: boolean, openI
     if (!node || !row || !needsScroll) return;
     const [box, view] = [row.getBoundingClientRect(), node.getBoundingClientRect()];
     const offset = vertical ? node.scrollTop + (box.top + box.bottom - view.top - view.bottom) / 2 : node.scrollLeft + (box.left + box.right - view.left - view.right) / 2;
-    scrollAxisTo(node, vertical, offset, shown.current ? 180 : 1);
+    scrollAxisTo(node, vertical, offset, shown.current ? hudTokens.motion.dockScrollReveal.duration : 1);
     shown.current = true;
   }, [openId, needsScroll]);
 }

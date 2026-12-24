@@ -5,7 +5,7 @@
  */
 import { signal, type ReadonlySignal } from "@preact/signals";
 import type { Size } from "../dock/layout";
-import { DOCK_SIZE_PRESETS, type DockSide, type DockSizePreset } from "../pending-tokens";
+import { DOCK_SIZE_PRESETS, type DockSide, type DockSizePreset } from "../tokens";
 import { DEFAULT_POSITION, type DockPosition } from "./placement";
 
 export interface DisplayState {

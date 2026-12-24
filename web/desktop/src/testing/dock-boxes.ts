@@ -2,8 +2,8 @@
  * Where every part of the rail belongs, added up from the metrics alone: rows, headers, gaps and chrome one after the other, as
  * `PickyHUDDockRailLayoutPolicy.listLength` counts them. The browser check compares it with what CSS made of the same dock.
  */
-import type { DockMetrics, DockSide } from "../pending-tokens";
-import { DOCK, orientationOf } from "../pending-tokens";
+import type { DockMetrics, DockSide } from "../tokens";
+import { DOCK, orientationOf } from "../tokens";
 import { railCrossSize, visibleMemberIds, type DockNotices, type DockProjection, type Rect } from "../dock/layout";
 
 /** Boxes by selector, in rail coordinates, for a rail that does not scroll. `length` is the rail's own. */
@@ -14,7 +14,7 @@ export function expectedDockBoxes(projection: DockProjection, side: DockSide, me
   const cell = metrics.horizontalCellSide;
   const row = vertical ? metrics.rowHeight : cell;
   const header = vertical ? metrics.groupHeaderHeight : cell;
-  let at: number = vertical ? DOCK.handleInset : DOCK.horizontalHandleWidth;
+  let at: number = vertical ? DOCK.handleInset : DOCK.horizontalCompactHandleWidth;
   /** Members are indented on their label side, and every row's icon lane stays at the screen edge. */
   const put = (selector: string, length: number, indent = 0): void => {
     boxes.set(selector, vertical
@@ -23,7 +23,7 @@ export function expectedDockBoxes(projection: DockProjection, side: DockSide, me
     if (vertical && selector.startsWith("[data-row=")) boxes.set(`${selector} .dock-lane-icon`, { x: side === "right" ? cross - metrics.iconColumnWidth : 0, y: -1, width: metrics.iconColumnWidth, height: -1 });
     at += length;
   };
-  const rule = (): void => { at += vertical ? 2 * DOCK.chromeSpacing + DOCK.separatorThickness : DOCK.horizontalSeparatorWidth; };
+  const rule = (): void => { at += vertical ? 2 * DOCK.chromeSpacing + DOCK.chromeSeparatorThickness : DOCK.horizontalCompactSeparatorWidth; };
   for (const [name, target] of [["alarm", '[data-notice="alarm"], [data-target="alarm"]'], ["mail", '[data-notice="mail"], [data-target="mail"]']] as const) {
     if (!notices[name]) continue;
     put(target, row);

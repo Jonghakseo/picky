@@ -2,6 +2,8 @@
 import { render } from "preact";
 // In this order: a later sheet wins over an earlier one with the same selector.
 import "@ui/styles/tokens.css";
+import "@ui/styles/desktop-tokens.css";
+import "@ui/styles/desktop-fonts.css";
 import "@ui/styles/base.css";
 import "@ui/styles/controls.css";
 import "@ui/styles/loading.css";
@@ -10,7 +12,7 @@ import { IconSprite } from "@ui/icons";
 import { DisplayStore, type KeyValueStore } from "./hud/display-state";
 import { HudPage, type HudPageProps } from "./hud/HudPage";
 import { startHover } from "./page/hover";
-import type { DockSide } from "./pending-tokens";
+import type { DockSide } from "./tokens";
 import { BrowserShell } from "./page/shell";
 import { RecordedSource, socketSource } from "./page/source";
 // The phone's a11y.css stays out: it darkens two text colors the Mac has as they are. After the room's sheets, which the import above brings: the card sets the room on its own sizes.
@@ -48,6 +50,7 @@ async function start(root: HTMLElement): Promise<void> {
   const reference = params.get("reference");
   if (__PICKY_RECORDINGS__ && reference !== null) {
     const { ReferencePage } = await import("./testing/ReferencePage");
+    document.documentElement.style.setProperty("--hud-font-scale", params.get("scale") ?? "1");
     render(<ReferencePage name={reference} fontScale={Number(params.get("scale") ?? 1)} {...(params.has("edge") ? { edge: params.get("edge") as DockSide } : {})} />, root);
     return;
   }

@@ -1,6 +1,6 @@
 /** What the rail draws and what it may ask for. The page fills it from topics; fixtures fill it by hand. */
 import type { DockRow } from "../../../client-core/src/page/protocol";
-import type { DockMetrics, DockSide, DockSizePreset } from "../pending-tokens";
+import type { DockMetrics, DockSide, DockSizePreset } from "../tokens";
 import type { SessionDestination, DockPlacement } from "./drop";
 import type { DockLayout } from "./layout";
 

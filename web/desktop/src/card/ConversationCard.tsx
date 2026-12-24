@@ -12,7 +12,7 @@ import type { ConnectionState, DockRow } from "../../../client-core/src/page/pro
 import type { Rect, Size } from "../dock/layout";
 import { topicSignal } from "../page/source";
 import { sessionFeed } from "./session-feed";
-import type { DockSide } from "../pending-tokens";
+import { HUD, type DockSide } from "../tokens";
 import { cardActions, type CardHost } from "./actions";
 import { ReadingPlaces } from "./places";
 import { roomViewModel } from "./view-model";
@@ -82,7 +82,6 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
 
 /** How close to the top earlier messages are fetched. */
 const OLDER_AHEAD = 600;
-const STEP = 8;
 
 /** The corner away from the dock. Sizes move in steps of 8; a double click goes back to the default. */
 function ResizeCorner({ side, frame, onResize }: { side: DockSide; frame: Rect; onResize: CardProps["onResize"] }): JSX.Element {
@@ -94,7 +93,7 @@ function ResizeCorner({ side, frame, onResize }: { side: DockSide; frame: Rect; 
     if (ended) start.current = undefined;
     // A press that never moved keeps the default a default.
     if (dx === 0 && dy === 0) return;
-    const snap = (value: number): number => Math.round(value / STEP) * STEP;
+    const snap = (value: number): number => Math.round(value / HUD.resizeStep) * HUD.resizeStep;
     onResize({ width: snap(from.width + (side === "right" ? -dx : dx)), height: snap(from.height + (side === "bottom" ? -dy : dy)) }, ended);
   };
   return (

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDaemonLauncher, type FakeDaemonProcess } from "./__tests__/fake-process.js";
 import type { PickleAgentSettings, PickleAgentSettingsSource } from "./primary-client-link.js";
+import { processTiming } from "../platform/process-timing.js";
 import { registryEntries, type RegistryState } from "./registry.js";
 import { HostError, HostSupervisor, type ChildExitEvent } from "./supervisor.js";
 
@@ -27,6 +28,8 @@ function harness(overrides: { initialGenerations?: Record<string, number>; initi
     hostPid: 1,
     parentPid: 2,
     appRunId: "run-1",
+    // The Mac's, on every system these tests run on.
+    shutdownKillGraceMs: processTiming("darwin").shutdownKillGraceMs,
     onChildExited: (event) => h.exits.push(event),
     onPrimaryExited: (exit) => h.primaryExits.push(exit),
     ...overrides,

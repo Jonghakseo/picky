@@ -17,13 +17,15 @@ afterEach(async () => {
 it("leaves no command behind when the Host is stopped while one runs", async () => {
   host = await startRealHost({ env: { PICKY_AGENTD_RUNTIME: "pi", PI_OFFLINE: "1" } });
   const script = join(host.supportDir, "long.mjs");
-  // Started by a shell of its own inside the command, as a build's or a dev server's processes are.
   writeFileSync(script, 'console.log(`pid=${process.pid};`);\nsetInterval(() => {}, 1_000);\n');
   const client = await host.open();
   await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" });
   await client.request({ type: "createEmptyPickleSession", sessionId: "s1", context: contextPacket("c1", host.supportDir) }, 120_000);
 
-  client.fire({ type: "followUp", sessionId: "s1", text: `!bash -c 'node "${script.replaceAll("\\", "/")}"; true'` });
+  // Started by a shell of its own inside the command, as a build's or a dev server's processes are. Not on Windows yet: a program Git Bash
+  // starts through another of its own processes has no living parent there, and Pi's `taskkill /T` does not find it.
+  const program = `node "${script.replaceAll("\\", "/")}"`;
+  client.fire({ type: "followUp", sessionId: "s1", text: process.platform === "win32" ? `!${program}` : `!bash -c '${program}; true'` });
   await client.waitFor((frame) => /pid=\d+;/.test(JSON.stringify(frame)), 0, 60_000);
   command = Number(/pid=(\d+);/.exec(client.frames.map((frame) => JSON.stringify(frame)).join("\n"))?.[1]);
   expect(isPidAlive(command)).toBe(true);

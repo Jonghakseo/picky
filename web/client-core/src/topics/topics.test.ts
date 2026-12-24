@@ -131,6 +131,17 @@ describe("a page's topics", () => {
     expect(client.state("dock")).toEqual({ count: 50 });
   });
 
+  it("answer a page that asks again with one snapshot, not with the change it missed as well", () => {
+    let count = 1;
+    const { hub, client, connection, messages } = pageOn(() => ({ count }));
+    client.subscribe("dock", () => {});
+    count = 2;
+    hub.touch("dock");
+    connection.receive(JSON.stringify({ type: "subscribe", topic: "dock" }));
+    expect(messages.map(({ type }) => type)).toEqual(["snapshot", "snapshot"]);
+    expect(client.state("dock")).toEqual({ count: 2 });
+  });
+
   it("show what a command changed before its result", async () => {
     let count = 1;
     const box: { hub?: TopicHub } = {};

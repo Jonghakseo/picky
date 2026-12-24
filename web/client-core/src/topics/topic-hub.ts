@@ -29,6 +29,8 @@ export class TopicHub {
   subscribe(topic: Topic, sink: TopicSink): void {
     let held = this.topics.get(topic);
     if (held) {
+      // This one gets the snapshot only: it asked again because it missed changes.
+      held.sinks.delete(sink);
       // The others get the change as a patch first, so that every page is at the revision of the new snapshot.
       this.flush();
     } else {

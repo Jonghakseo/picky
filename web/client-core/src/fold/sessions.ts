@@ -40,11 +40,14 @@ export interface Presence {
 
 const NO_PRESENCE: Presence = { writing: false, preparingTool: false, retry: null };
 
+/** `deleted`: somebody deleted it for good. `unlisted`: a complete list left it out, which an empty list after a restart does to every one. */
+export type RemovalReason = "deleted" | "unlisted";
+
 export interface SessionsHandlers {
   requestSnapshot(sessionId: string, requestId: string): void;
   onChanged(sessionId: string): void;
   /** Together, so several Pickles leave the dock in one step. */
-  onRemoved(sessionIds: string[]): void;
+  onRemoved(sessionIds: string[], reason: RemovalReason): void;
   onListed(outcome: "partial" | "complete"): void;
   /** Only a new connection repairs this session. */
   onStalled(sessionId: string): void;
@@ -127,13 +130,13 @@ export class Sessions {
   }
 
   /** A deletion was confirmed, here or by another client. */
-  remove(sessionIds: readonly string[]): void {
+  remove(sessionIds: readonly string[], reason: RemovalReason = "deleted"): void {
     const removed = sessionIds.filter((sessionId) => {
       this.recovery.forget(sessionId);
       this.presences.delete(sessionId);
       return this.held.delete(sessionId);
     });
-    if (removed.length > 0) this.handlers.onRemoved(removed);
+    if (removed.length > 0) this.handlers.onRemoved(removed, reason);
   }
 
   /** Takes a frame that is about sessions; returns false for any other. */
@@ -177,7 +180,7 @@ export class Sessions {
     if (outcome === "discard") return this.log("bootstrap completion discarded");
     if (outcome === "complete") {
       const listed = new Set(sessionIds as unknown[]);
-      this.remove([...this.held.keys()].filter((sessionId) => !listed.has(sessionId)));
+      this.remove([...this.held.keys()].filter((sessionId) => !listed.has(sessionId)), "unlisted");
     }
     this.handlers.onListed(outcome);
   }
@@ -241,10 +244,15 @@ function isTransaction(frame: HostFrame): frame is HostFrame & TransactionFrame 
     && (frame.mutations as unknown[]).every((mutation) => isMutationFor(mutation, frame.sessionId as string));
 }
 
-/** A known change, and not another Pickle's question. */
+/** A known change, and not another Pickle's question or background work. */
 function isMutationFor(mutation: unknown, sessionId: string): boolean {
   if (typeof mutation !== "object" || mutation === null) return false;
-  const { type, request } = mutation as { type?: unknown; request?: { sessionId?: unknown } | null };
+  const { type } = mutation as { type?: unknown };
   if (typeof type !== "string" || !MUTATION_TYPES.has(type)) return false;
-  return type !== "extensionUiRequestSet" || !request || request.sessionId === sessionId;
+  const change = mutation as PickySessionProjectionMutation;
+  switch (change.type) {
+    case "extensionUiRequestSet": return !change.request || change.request.sessionId === sessionId;
+    case "asyncTaskDetailSet": return !change.detail || [...change.detail.tasks, ...change.detail.tickets].every((owned) => owned.sessionId === sessionId);
+    default: return true;
+  }
 }

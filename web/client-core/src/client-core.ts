@@ -9,7 +9,7 @@ import { MAIN_DRAFT_ID, runCommand, SESSION_COMMAND_TIMEOUT_MS, type CommandCont
 import { Dock } from "./fold/dock";
 import { MainConversation } from "./fold/main-conversation";
 import { sessionView } from "./fold/session-view";
-import { metaOf, Sessions } from "./fold/sessions";
+import { metaOf, Sessions, type RemovalReason } from "./fold/sessions";
 import { UnreadMarks } from "./fold/unread";
 import { WarmHints } from "./fold/warm-hints";
 import type { HostEndpoint, VerifyHost } from "./host/connection-info";
@@ -86,7 +86,7 @@ export class ClientCore {
     this.sessions = new Sessions({
       requestSnapshot: (sessionId, requestId) => this.requestSnapshot(sessionId, requestId),
       onChanged: (sessionId) => this.sessionChanged(sessionId),
-      onRemoved: (sessionIds) => this.sessionsRemoved(sessionIds),
+      onRemoved: (sessionIds, reason) => this.sessionsRemoved(sessionIds, reason),
       onListed: (outcome) => this.sessionsListed(outcome),
       onStalled: (sessionId) => this.sessionStalled(sessionId),
     }, this.log, recoveryDeadlineMs);
@@ -282,12 +282,13 @@ export class ClientCore {
     for (const check of [...this.sessionWaiters]) check();
   }
 
-  private sessionsRemoved(sessionIds: string[]): void {
+  private sessionsRemoved(sessionIds: string[], reason: RemovalReason): void {
     this.warmHints.forget(sessionIds);
     for (const sessionId of sessionIds) {
       this.active.delete(sessionId);
       this.unread.dropRead(sessionId);
-      this.stores.drafts.delete(sessionId);
+      // What a list left out is `pruneDrafts`' to judge.
+      if (reason === "deleted") this.stores.drafts.delete(sessionId);
       this.hub.touch(`session/${sessionId}`);
       this.hub.touch(`draft/${sessionId}`);
     }
@@ -310,7 +311,11 @@ export class ClientCore {
   /** Drafts kept from an earlier run for Pickles that are gone. An empty list is too weak a reason to delete what a user typed (P22-099). */
   private pruneDrafts(): void {
     if (this.sessions.entries().size === 0) return;
-    for (const draftId of this.stores.drafts.ids()) if (draftId !== MAIN_DRAFT_ID && !this.sessions.get(draftId) && !this.expected.has(draftId)) this.stores.drafts.delete(draftId);
+    for (const draftId of this.stores.drafts.ids()) {
+      if (draftId === MAIN_DRAFT_ID || this.sessions.get(draftId) || this.expected.has(draftId)) continue;
+      this.stores.drafts.delete(draftId);
+      this.hub.touch(`draft/${draftId}`);
+    }
   }
 
   private sessionStalled(sessionId: string): void {

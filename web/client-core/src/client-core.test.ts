@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { PickySessionProjectionMutation } from "@src/protocol";
 import { DEFAULT_RELAY_TIMING } from "@src/host/session-relay-timing";
 import { PROTOCOL_VERSION } from "@src/protocol-base";
 import { connectInProcess, type InProcessPage } from "./bridge/in-process";
@@ -375,19 +376,24 @@ describe("repairing a missed update", () => {
     expect(host.commandsOf("registerAppCapabilities")).toHaveLength(2);
   });
 
+  const owner = { sessionId: "b", piSessionId: "p", runtimeInstanceId: "r", providerId: "x", providerInstanceId: "y" };
+  const ticket = { ...owner, completionId: "c", rootTaskId: "t", target: "model", state: "pending", controlGeneration: 0 } as const;
   // parity: P23-004, P23-012, P23-014
-  it("drops an update it cannot read as a whole and repairs the gap with the next one", async () => {
+  it.each<[string, PickySessionProjectionMutation]>([
+    ["another Pickle's question", { type: "extensionUiRequestSet", request: { id: "q", sessionId: "b", method: "confirm", createdAt: "2026-12-01T00:00:00.000Z" } }],
+    ["another Pickle's background work", { type: "asyncTaskDetailSet", detail: { tasks: [], tickets: [ticket] } }],
+    ["a change this build does not know", { type: "inventedLater" } as never],
+  ])("drops an update with %s as a whole and repairs the gap with the next one", async (_name, unreadable) => {
     const host = await fakeHost();
     host.add({ id: "a" });
     const page = startCore(host);
     await listed(page);
-    const foreignQuestion = { type: "extensionUiRequestSet", request: { id: "q", sessionId: "b", method: "confirm", createdAt: "2026-12-01T00:00:00.000Z" } } as const;
-    host.commit("a", [...rename("half applied"), foreignQuestion]);
-    host.commit("a", [...rename("half applied"), { type: "inventedLater" } as never]);
+    host.commit("a", [...rename("half applied"), unreadable]);
     host.sessions.get("a")!.projection.title = "whole";
     host.commit("a", [{ type: "metaPatch", patch: { pinned: true } }]);
     await until("the snapshot repaired it", () => state(page, "dock").rows.a?.title === "whole");
     expect(page.received.join("")).not.toContain("half applied");
+    expect(host.commandsOf("getSessionProjectionSnapshot")).toHaveLength(1);
   });
 
   // parity: P22-037
@@ -825,6 +831,29 @@ describe("drafts", () => {
     expect(state(page, "draft/a")).toEqual({ text: "first, longer", attachments: ["/x.png"], replyTo: null, editorRevision: 2 });
     await page.client.command("draft.clear", { draftId: "a" });
     expect(state(page, "draft/a")).toMatchObject({ text: "", attachments: [], editorRevision: 3 });
+  });
+
+  // parity: P22-099
+  it("keeps what the user is writing when a restarted Host first lists nothing", async () => {
+    const host = await fakeHost();
+    host.add({ id: "a" });
+    host.add({ id: "b" });
+    const page = startCore(host);
+    await listed(page);
+    page.client.subscribe("draft/a", () => {});
+    await page.client.command("draft.set", { draftId: "a", editorRevision: 0, text: "half a sentence" });
+    const held = [...host.sessions];
+    host.sessions.clear();
+    host.dropClients();
+    await until("the empty list arrived", () => rowIds(page).length === 0 && page.client.state("connection")?.sessions === "complete");
+    await settled(page);
+    expect(state(page, "draft/a").text).toBe("half a sentence");
+    for (const [id, session] of held) host.sessions.set(id, session);
+    host.dropClients();
+    await until("the Pickles are back", () => rowIds(page).length === 2);
+    expect(state(page, "draft/a").text).toBe("half a sentence");
+    host.broadcast({ type: "sessionProjectionRemoved", sessionId: "a" });
+    await until("a deleted Pickle's draft goes with it", () => state(page, "draft/a").text === "");
   });
 
   // parity: P22-099

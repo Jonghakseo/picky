@@ -7,6 +7,7 @@ import { defaultPickyAppSupportDir } from "../platform/app-support-dir.js";
 import { exposeGitShim } from "../platform/git-shim.js";
 import { planAdoption } from "./adoption.js";
 import { plainGitCreationWorktrees } from "./creation-worktrees.js";
+import { createHostAppSettings } from "./app-settings-wiring.js";
 import { DockLayoutStore, dockLayoutPath } from "./dock-layout-store.js";
 import { PickleFoldersStore, pickleFoldersPath } from "./pickle-folders-store.js";
 import { PickyDatabase, pickyDatabasePath } from "./picky-db.js";
@@ -407,7 +408,9 @@ const pickleCreator = new PickleCreator({
 // The dock layout and the Pickle folders are the user's own data: sessions are served only once they are loaded, so the first snapshots are the stored ones.
 const dockLayoutStore = new DockLayoutStore(dockLayoutPath(appSupportDir));
 const pickleFoldersStore = new PickleFoldersStore(pickleFoldersPath(appSupportDir));
-const sessionsReady = Promise.all([adoptionDone, dockLayoutStore.ready, pickleFoldersStore.ready]).then(() => undefined);
+// Only for a client that has no Mac app to keep `Settings/settings.json`: its launcher says so (`PICKY_HOST_APP_SETTINGS`).
+const appSettings = createHostAppSettings({ env, appSupportDir, readCoreSettings: () => pickleAgentSettings.readCoreSettings(), log: logHost });
+const sessionsReady = Promise.all([adoptionDone, dockLayoutStore.ready, pickleFoldersStore.ready, appSettings?.ready]).then(() => undefined);
 // Git review work (docs/multi-platform-plan.md section 7, step 3a-3) runs in one worker thread, started by the first query.
 const repositoryWorker = new RepositoryWorkerHost({ log: logHost, appSupportDir, ...repositoryWorkerTuning(env) });
 // The Host's own commands to a Pickle's daemon: the follow-up that hands a pull request's new activity over (waking a sleeping child), and the note a popover action leaves.
@@ -437,7 +440,7 @@ githubFollow.start();
 if (githubFollowStore.listFollowed().length > 0) void github.service.refresh();
 // A client's PR badge that finds an open pull request lets the follow service link that Pickle now, not on its next round.
 const clientRepository = observingPullRequestAnswers(repositoryWorker, (cwd, branch, ref) => githubFollow?.pullRequestSeen(cwd, branch, ref));
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), ...(lifetime === "background" && mailbox ? { onSessionRead: (sessionId: string) => void settleKeptCompletions(mailbox, sessionId) } : {}), retiring: () => retirement.retiring, acceptedWork, log: logHost });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, ...(appSettings ? { appSettings } : {}), repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), ...(lifetime === "background" && mailbox ? { onSessionRead: (sessionId: string) => void settleKeptCompletions(mailbox, sessionId) } : {}), retiring: () => retirement.retiring, acceptedWork, log: logHost });
 /** What runs under this Host: `hostStatus.work`, and what a retiring Host waits for. */
 function readWork(options: { strict?: boolean } = {}): ReturnType<typeof collectHostWork> {
   return collectHostWork({

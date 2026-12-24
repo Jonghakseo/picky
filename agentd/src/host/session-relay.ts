@@ -7,9 +7,10 @@ import { CreationWorktrees, type CreationWorktreeGit } from "./creation-worktree
 import { CliGroupError, cliGroupRequest, type CreationPlacement, type DockLayoutClient, type DockLayoutService } from "./dock-layout-service.js";
 import type { DockLayoutCommand } from "./dock-layout-protocol.js";
 import { DOCK_LAYOUT_CAPABILITY, DOCK_LAYOUT_COMMAND_TYPES, DockLayoutCommandSchema } from "./dock-layout-protocol.js";
-import { PICKLE_FOLDERS_CAPABILITY, PICKLE_FOLDERS_COMMAND_TYPES, PickleFoldersCommandSchema, type PickleFoldersCommand } from "./pickle-folders-protocol.js";
-import { frequentFolders } from "./pickle-folders-policy.js";
-import type { PickleFoldersClient, PickleFoldersService } from "./pickle-folders-service.js";
+import type { PickleFoldersService } from "./pickle-folders-service.js";
+import { pickleFoldersProtocol } from "./session-relay-pickle-folders.js";
+import type { AppSettingsService } from "../features/app-settings/app-settings-service.js";
+import { RelayAppSettings } from "./session-relay-app-settings.js";
 import type { InboxService } from "./inbox-service.js";
 import { RelayInbox } from "./session-relay-inbox.js";
 import type { VaultService } from "./vault-service.js";
@@ -102,6 +103,8 @@ export interface SessionRelayOptions {
   dockLayout?: DockLayoutService;
   /** The Host's keeper of the recent and pinned Pickle folders; likewise optional. */
   pickleFolders?: PickleFoldersService;
+  /** The settings the Mac app keeps on macOS, when this Host owns them (`session-relay-app-settings.ts`). Without it `picky settings` goes to the primary. */
+  appSettings?: AppSettingsService;
   /** Makes the worktree of a creation that asks for one (`newWorktree`). Without it such a creation is refused. */
   creationWorktrees?: CreationWorktreeGit;
   /** The Host's repository worker: the relay serves repository queries to clients that register `repository` when it is given. */
@@ -293,19 +296,6 @@ export class SessionRelay {
   private readonly pacing: ClientPacing;
   /** The Host capabilities the client's latest registration named. */
   private readonly optedIn = new Set<string>();
-  private readonly pickleFoldersClient: PickleFoldersClient = {
-    sendPickleFoldersSnapshot: (snapshot, commandId) => this.sendToClient(hostEvent({
-      type: "pickleFoldersSnapshot",
-      ...(commandId ? { commandId } : {}),
-      revision: snapshot.revision,
-      seeded: snapshot.seeded,
-      pinned: snapshot.folders.pinned,
-      recent: snapshot.folders.recent,
-      frequent: frequentFolders(snapshot.folders, Date.now()),
-    })),
-    ackPickleFoldersCommand: (commandId) => this.sendToClient(hostEvent({ type: "ack", commandId })),
-    failPickleFoldersCommand: (commandId, code, message) => this.sendError(commandId, code, message),
-  };
   private readonly dockClient: DockLayoutClient = {
     sendDockLayoutSnapshot: (snapshot, commandId) => this.sendToClient(hostEvent({
       type: "dockLayoutSnapshot",
@@ -326,6 +316,7 @@ export class SessionRelay {
   private readonly meetings?: RelayMeetings;
   private readonly vault?: RelayVault;
   private readonly github?: RelayGithub;
+  private readonly appSettings: RelayAppSettings;
 
   private readonly hostProtocols: readonly HostProtocol[];
   /** This client's repository queries; present when the Host serves them. */
@@ -355,6 +346,7 @@ export class SessionRelay {
     if (options.meetings) this.meetings = new RelayMeetings(options.meetings, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), requestOwner: (id, body, ms) => this.requestOwner(id, body, ms), isRemote: () => isRemoteRegistration(this.registration?.frame), stopped: () => this.stopped });
     if (options.vault) this.vault = new RelayVault(options.vault, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), registered: () => this.optedIn.has(VAULT_CAPABILITY), stopped: () => this.stopped });
     if (options.github) this.github = new RelayGithub(options.github, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped }, options.githubFollow);
+    this.appSettings = new RelayAppSettings(options.appSettings, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped });
     this.hostProtocols = [
       {
         capability: DOCK_LAYOUT_CAPABILITY,
@@ -366,16 +358,8 @@ export class SessionRelay {
         detach: () => options.dockLayout?.detach(this.dockClient),
         handle: (command) => void options.dockLayout?.handle(this.dockClient, command as DockLayoutCommand),
       },
-      {
-        capability: PICKLE_FOLDERS_CAPABILITY,
-        types: PICKLE_FOLDERS_COMMAND_TYPES,
-        notRegisteredCode: "pickleFoldersNotRegistered",
-        schema: PickleFoldersCommandSchema,
-        served: options.pickleFolders !== undefined,
-        attach: () => options.pickleFolders?.attach(this.pickleFoldersClient),
-        detach: () => options.pickleFolders?.detach(this.pickleFoldersClient),
-        handle: (command) => void options.pickleFolders?.handle(this.pickleFoldersClient, command as PickleFoldersCommand),
-      },
+      pickleFoldersProtocol(options.pickleFolders, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message) }),
+      this.appSettings.hostProtocol,
       // Without a mailbox (a `picky.db` that would not open) the capability is still the Host's own: a client that lists it is not turned away by a daemon.
       ...(this.inbox?.hostProtocols ?? [INBOX_CAPABILITY, INBOX_ARRIVALS_CAPABILITY].map((capability) => ({ capability, types: new Set<string>(), notRegisteredCode: "inboxNotRegistered", schema: InboxCommandSchema, served: false, handle: () => undefined }))),
       ...(this.meetings?.hostProtocols ?? unservedMeetingProtocols()),
@@ -545,7 +529,7 @@ export class SessionRelay {
       void this.answerGroups(frame);
       return;
     }
-    if ([this.inbox, this.alarms, this.meetings, this.vault, this.github].some((service) => service?.handles(frame))) return;
+    if ([this.inbox, this.alarms, this.meetings, this.vault, this.github, this.appSettings].some((service) => service?.handles(frame))) return;
     if (this.refuseWithoutPickyDb(frame)) return;
     if (commandClass(frame) === "creation" && (this.worktrees.take(frame) || this.placeCreationInDock(frame, text))) return;
     if (frame.type === WHOAMI_COMMAND && typeof frame.id === "string") this.rememberWhoami(frame.id);

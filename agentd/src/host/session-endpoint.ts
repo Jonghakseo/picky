@@ -1,4 +1,5 @@
 import type { AlarmService } from "../features/alarms/alarm-service.js";
+import type { AppSettingsService } from "../features/app-settings/app-settings-service.js";
 import type { InboxService } from "./inbox-service.js";
 import type { MeetingService } from "./meeting-service.js";
 import type { VaultService } from "./vault-service.js";
@@ -44,6 +45,8 @@ export interface SessionEndpointOptions {
   dockLayoutStore?: DockLayoutStore;
   /** The Host's recent and pinned Pickle folders, served the same way to clients that register `pickleFolders`. */
   pickleFoldersStore?: PickleFoldersStore;
+  /** The settings the Mac app keeps on macOS, when this Host owns them: served to clients that register `appSettings`, and to `picky settings`. Fold its `ready` into `ready`. */
+  appSettings?: AppSettingsService;
   /** The Host's repository worker, served to clients that register `repository` (docs/multi-platform-plan.md step 3a-3). */
   repository?: RepositoryQueryRunner;
   /** Makes the worktree of a creation that asks for one; see `creation-worktrees.ts`. */
@@ -269,6 +272,7 @@ export class SessionEndpoint {
       connector: this.options.connector,
       ...(this.dockLayout ? { dockLayout: this.dockLayout } : {}),
       ...(this.pickleFolders ? { pickleFolders: this.pickleFolders } : {}),
+      ...(this.options.appSettings ? { appSettings: this.options.appSettings } : {}),
       ...(this.options.repository ? { repository: this.options.repository } : {}),
       ...(this.options.creationWorktrees ? { creationWorktrees: this.options.creationWorktrees } : {}),
       ...(this.options.inbox ? { inbox: this.options.inbox } : {}),

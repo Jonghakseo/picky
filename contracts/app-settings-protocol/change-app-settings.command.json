@@ -1,0 +1,27 @@
+{
+  "id": "command-2",
+  "protocolVersion": "2026-08-25",
+  "type": "changeAppSettings",
+  "changes": [
+    {
+      "path": [
+        "cursor",
+        "showPiCursor"
+      ],
+      "value": false
+    },
+    {
+      "path": [
+        "reviewSidebarWidth"
+      ],
+      "value": null
+    },
+    {
+      "path": [
+        "hudDockVisibilityByDisplayID",
+        "42"
+      ],
+      "remove": true
+    }
+  ]
+}

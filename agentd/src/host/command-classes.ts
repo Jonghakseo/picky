@@ -1,4 +1,5 @@
 import type { AsyncTaskCommand } from "../domain/async-task-contract.js";
+import { APP_SETTINGS_COMMAND_TYPES } from "./app-settings-protocol.js";
 import { DOCK_LAYOUT_COMMAND_TYPES } from "./dock-layout-protocol.js";
 import { PICKLE_FOLDERS_COMMAND_TYPES } from "./pickle-folders-protocol.js";
 import { REPOSITORY_COMMAND_TYPES } from "./repository-protocol.js";
@@ -121,8 +122,8 @@ export const HOST_ONLY_COMMAND_TYPES: ReadonlySet<string> = new Set([
   "listOwnedSessions",
 ]);
 
-/** The commands the Host answers itself: the dock layout, Pickle folder, and repository query protocols (`dock-layout-protocol.ts`, `pickle-folders-protocol.ts`, `repository-protocol.ts`). */
-export const HOST_HANDLED_COMMAND_TYPES: ReadonlySet<string> = new Set([...DOCK_LAYOUT_COMMAND_TYPES, ...PICKLE_FOLDERS_COMMAND_TYPES, ...REPOSITORY_COMMAND_TYPES]);
+/** The commands the Host answers itself: the dock layout, Pickle folder, settings, and repository query protocols (`dock-layout-protocol.ts`, `pickle-folders-protocol.ts`, `app-settings-protocol.ts`, `repository-protocol.ts`). */
+export const HOST_HANDLED_COMMAND_TYPES: ReadonlySet<string> = new Set([...DOCK_LAYOUT_COMMAND_TYPES, ...PICKLE_FOLDERS_COMMAND_TYPES, ...APP_SETTINGS_COMMAND_TYPES, ...REPOSITORY_COMMAND_TYPES]);
 
 /**
  * The class of one command. `setSessionArchived` with `archived: false` is a restore and needs a runtime;

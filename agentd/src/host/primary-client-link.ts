@@ -159,6 +159,7 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
   private readonly link: UpstreamLink;
   private latest: PickleAgentSettings | undefined;
   private defaultCwd: string | undefined;
+  private coreSettings: Record<string, unknown> | undefined;
   /** Set once the unreadable defaults were logged, cleared when they are read again, so an outage is one line. */
   private defaultsUnreadableLogged = false;
   private waiters: Array<() => void> = [];
@@ -414,6 +415,12 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     });
   }
 
+  /** Every core setting as the primary last reported it, asked again first (`refresh`). */
+  async readCoreSettings(): Promise<Record<string, unknown> | undefined> {
+    await this.refresh();
+    return this.coreSettings;
+  }
+
   private register(): void {
     this.sendCommand({ type: "registerAppCapabilities", capabilities: ["pickleCreation"], profile: "core" });
   }
@@ -490,6 +497,7 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
       return;
     }
     if (frame.type !== "coreSettingsSnapshot" || typeof frame.settings !== "object" || frame.settings === null) return;
+    this.coreSettings = frame.settings;
     const cwd = frame.settings["pickleAgent.defaultCwd"];
     if (typeof cwd === "string" && cwd.trim() !== "" && cwd !== this.defaultCwd) {
       this.defaultCwd = cwd;

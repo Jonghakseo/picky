@@ -1,6 +1,10 @@
-import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { getAgentDir, getShellConfig, SettingsManager, SHELL_COMMAND_ENV_VAR } from "@earendil-works/pi-coding-agent";
 import { redactVaultValue } from "../domain/vault-redaction.js";
+import { fixedCommandShell } from "../platform/command-shell.js";
+import { copyEnvironment } from "../platform/env.js";
+import { hasSignalableProcessGroups } from "../platform/process-control.js";
+import { killProcessTree } from "../platform/process-tree.js";
+import { spawn } from "../platform/spawn.js";
 
 /**
  * Runs the command of a `vault_run_command` call (docs/vault-implementation.md 14): a shell command with one Vault token in its
@@ -39,7 +43,27 @@ export interface VaultCommandResult {
   stopped?: "timeout" | "aborted";
 }
 
-const shell = (): string => (existsSync("/bin/bash") ? "/bin/bash" : "/bin/sh");
+/** How one command line is handed to a shell. `stdin` is set for a shell that reads the command there. */
+interface ShellInvocation {
+  shell: string;
+  args: string[];
+  env: NodeJS.ProcessEnv;
+  stdin?: string;
+}
+
+/**
+ * The shell on POSIX is `fixedCommandShell`. On Windows it is the bash of the agent's own shell tool, found by the Pi SDK with the
+ * user's own `shellPath` (never a project's: it would name the program that gets the token). A bash there cuts a long quoted
+ * argument, so the SDK names another way in (`commandTransport`); see its `shell.js`.
+ */
+function shellInvocation(command: string, cwd: string): ShellInvocation {
+  const fixed = fixedCommandShell();
+  if (fixed !== undefined) return { shell: fixed, args: ["-c", command], env: {} };
+  const config = getShellConfig(SettingsManager.create(cwd, getAgentDir(), { projectTrusted: false }).getShellPath());
+  if (config.commandTransport === "env") return { shell: config.shell, args: config.args, env: { [SHELL_COMMAND_ENV_VAR]: command } };
+  if (config.commandTransport === "stdin") return { shell: config.shell, args: config.args, env: {}, stdin: command };
+  return { shell: config.shell, args: [...config.args, command], env: {} };
+}
 
 export function clampVaultCommandTimeout(seconds: number | undefined): number {
   if (seconds === undefined || !Number.isFinite(seconds)) return VAULT_COMMAND_DEFAULT_TIMEOUT_SECONDS;
@@ -50,13 +74,22 @@ export function runVaultCommand(run: VaultCommandRun): Promise<VaultCommandResul
   const timeoutSeconds = clampVaultCommandTimeout(run.timeoutSeconds);
   return new Promise((resolve, reject) => {
     if (run.signal?.aborted) return resolve({ exitCode: null, output: "", truncated: false, stopped: "aborted" });
-    // Its own process group, so a stop reaches what the command started too.
-    const child = spawn(shell(), ["-c", run.command], {
+    let invocation: ShellInvocation;
+    try {
+      invocation = shellInvocation(run.command, run.cwd);
+    } catch (error) {
+      // Windows without a bash. The SDK's sentence says what to install and names no command.
+      return reject(new Error(`The command could not be started: ${error instanceof Error ? error.message : "no shell was found"}`));
+    }
+    // Its own process group, so a stop reaches what the command started too. Windows has none; there the stop ends the tree.
+    const child = spawn(invocation.shell, invocation.args, {
       cwd: run.cwd,
-      env: { ...(run.baseEnv ?? process.env), [run.env.name]: run.env.value },
-      stdio: ["ignore", "pipe", "pipe"],
-      detached: true,
+      env: copyEnvironment({ ...(run.baseEnv ?? process.env), [run.env.name]: run.env.value, ...invocation.env }),
+      stdio: [invocation.stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+      detached: hasSignalableProcessGroups(),
     });
+    child.stdin?.on("error", () => { /* The shell is gone; its exit is the answer. */ });
+    child.stdin?.end(invocation.stdin);
     const chunks: Buffer[] = [];
     let kept = 0;
     let dropped = false;
@@ -70,20 +103,22 @@ export function runVaultCommand(run: VaultCommandRun): Promise<VaultCommandResul
         dropped = true;
       }
     };
-    const signalGroup = (signal: NodeJS.Signals): void => {
-      if (child.pid === undefined) return;
-      try {
-        process.kill(-child.pid, signal);
-      } catch {
-        // The group is gone already.
-      }
+    const signalTree = (signal: NodeJS.Signals): void => {
+      void killProcessTree(child, { signal });
     };
     let forceKill: NodeJS.Timeout | undefined;
     const stop = (why: NonNullable<VaultCommandResult["stopped"]>): void => {
       if (stopped || settled) return;
       stopped = why;
-      signalGroup("SIGTERM");
-      forceKill = setTimeout(() => signalGroup("SIGKILL"), KILL_GRACE_MS);
+      signalTree("SIGTERM");
+      forceKill = setTimeout(() => {
+        signalTree("SIGKILL");
+        if (hasSignalableProcessGroups()) return;
+        // On Windows a process whose parent had already ended is in no tree any more. It may still hold the output open, and the
+        // answer must not wait for it.
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+      }, KILL_GRACE_MS);
     };
     const timer = setTimeout(() => stop("timeout"), timeoutSeconds * 1000);
     const onAbort = (): void => stop("aborted");
@@ -94,8 +129,8 @@ export function runVaultCommand(run: VaultCommandRun): Promise<VaultCommandResul
       if (forceKill) clearTimeout(forceKill);
       run.signal?.removeEventListener("abort", onAbort);
     };
-    child.stdout.on("data", keep);
-    child.stderr.on("data", keep);
+    child.stdout?.on("data", keep);
+    child.stderr?.on("data", keep);
     child.once("error", (error) => {
       finish();
       // The system's own words (no such folder, no shell). The command line and the environment are not in them.

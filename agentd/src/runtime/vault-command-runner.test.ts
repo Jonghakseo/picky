@@ -6,18 +6,20 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { toForwardSlashes } from "../platform/paths.js";
 import { clampVaultCommandTimeout, runVaultCommand, VAULT_COMMAND_MAX_OUTPUT_CHARS } from "./vault-command-runner.js";
 
 const TOKEN = "tok_live_9f8e7d6c5b4a";
-const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "picky-vault-command-")));
+const cwd = realpathSync.native(mkdtempSync(path.join(tmpdir(), "picky-vault-command-")));
 afterAll(() => rmSync(cwd, { recursive: true, force: true }));
 const run = (command: string, extra: { timeoutSeconds?: number; signal?: AbortSignal } = {}) => runVaultCommand({ command, cwd, env: { name: "PICKY_TEST_KEY", value: TOKEN }, ...extra });
 
 describe("runVaultCommand", () => {
   it("runs the command in the given folder with the token in the named variable", async () => {
-    const result = await run('pwd; test "$PICKY_TEST_KEY" = "tok_live_9f8e7d6c5b4a" && echo has-token; echo to-stderr >&2; exit 3');
+    // Git Bash prints its own spelling of a folder; `-W` asks for Windows'.
+    const result = await run(`${process.platform === "win32" ? "pwd -W" : "pwd"}; test "$PICKY_TEST_KEY" = "tok_live_9f8e7d6c5b4a" && echo has-token; echo to-stderr >&2; exit 3`);
     expect(result.exitCode).toBe(3);
-    expect(result.output).toContain(cwd);
+    expect(result.output).toContain(toForwardSlashes(cwd));
     expect(result.output).toContain("has-token");
     expect(result.output).toContain("to-stderr");
     expect(result.stopped).toBeUndefined();
@@ -51,6 +53,15 @@ describe("runVaultCommand", () => {
     expect(result.output).toContain("before");
     expect(Date.now() - started).toBeLessThan(6_000);
   });
+
+  it("does not wait for a process that left the command's tree and still holds the output", async () => {
+    // Its parent ends first, so on Windows no tree reaches it; on POSIX it stays in the group.
+    const started = Date.now();
+    const result = await run("(sleep 20 &) ; echo before; sleep 20", { timeoutSeconds: 1 });
+    expect(result.stopped).toBe("timeout");
+    expect(result.output).toContain("before");
+    expect(Date.now() - started).toBeLessThan(10_000);
+  }, 30_000);
 
   it("stops when the turn is stopped, and does not start at all when it already was", async () => {
     const controller = new AbortController();

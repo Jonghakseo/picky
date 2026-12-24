@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { LoadedMcpConfig, McpServerConfig } from "@earendil-works/pi-coding-agent";
+import { renameWithRetrySync } from "../platform/atomic-file.js";
 
 /**
  * Keeps the line of an MCP server in the system prompt the same before and after the server connects.
@@ -118,6 +119,6 @@ export function rememberMcpServerSummaries(path: string, servers: LoadedMcpConfi
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.${process.pid}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(file, null, 2)}\n`);
-  renameSync(temporary, path);
+  renameWithRetrySync(temporary, path);
   return true;
 }

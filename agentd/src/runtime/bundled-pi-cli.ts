@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
-import { access, chmod, mkdir, rename, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { renameWithRetry } from "../platform/atomic-file.js";
 import { pickySystemPromptExtensionPath } from "./picky-system-prompt-extension.js";
 import { CRON_DIRECT_ENV, CRON_FALLBACK_BIN_ENV } from "../cli/cron-job-runner.js";
 import { launcherImport, launcherPath, startsThroughLauncherFiles, writeWindowsNodeLauncher } from "../platform/node-launcher.js";
@@ -101,7 +102,7 @@ export async function installBundledPiCli(options: BundledPiCliInstallOptions): 
   const temporaryPath = `${wrapperPath}.${process.pid}.tmp`;
   await writeFile(temporaryPath, script, "utf8");
   await chmod(temporaryPath, 0o755);
-  await rename(temporaryPath, wrapperPath);
+  await renameWithRetry(temporaryPath, wrapperPath);
   env[BUNDLED_PI_BIN_ENV] = wrapperPath;
   return wrapperPath;
 }

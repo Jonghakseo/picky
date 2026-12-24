@@ -1,5 +1,5 @@
-import { rename } from "node:fs/promises";
 import path from "node:path";
+import { renameWithRetry } from "../platform/atomic-file.js";
 import { readAlarmsFile, type AlarmStorage } from "../features/alarms/alarm-service.js";
 import { logAgentd } from "../local-log.js";
 import type { Alarm } from "../features/alarms/schema.js";
@@ -53,6 +53,6 @@ export class SqliteAlarmStorage implements AlarmStorage {
       }
       db.prepare("INSERT INTO host_meta (key, value) VALUES (?, 1)").run(IMPORTED_KEY);
     });
-    if (contents.status === "ok") await rename(this.legacyFile, `${this.legacyFile}.migrated`).catch(() => undefined);
+    if (contents.status === "ok") await renameWithRetry(this.legacyFile, `${this.legacyFile}.migrated`).catch(() => undefined);
   }
 }

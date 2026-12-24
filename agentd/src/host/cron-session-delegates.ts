@@ -1,7 +1,8 @@
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
+import { renameWithRetry } from "../platform/atomic-file.js";
 import { CRON_SESSION_RESERVATION_ENV, CronSessionDelegateInfoSchema, type CronSessionDelegateInfo } from "../domain/cron-session-delegate.js";
 import { KeyedSerialQueue } from "../domain/keyed-serial-queue.js";
 import type { LogField } from "../local-log.js";
@@ -249,7 +250,7 @@ export class CronSessionDelegates {
         await mkdir(path.dirname(this.options.file), { recursive: true });
         const temporary = `${this.options.file}.${process.pid}.tmp`;
         await writeFile(temporary, body, { mode: 0o600 });
-        await rename(temporary, this.options.file);
+        await renameWithRetry(temporary, this.options.file);
       } catch (error) {
         this.log("cron session delegates not saved", { error: message(error) });
       }

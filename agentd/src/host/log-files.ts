@@ -1,5 +1,6 @@
-import { closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, renameSync, rmSync, statSync, truncateSync, writeSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, rmSync, statSync, truncateSync, writeSync } from "node:fs";
 import path from "node:path";
+import { renameWithRetrySync } from "../platform/atomic-file.js";
 
 /**
  * The log files of a background Host (docs/host-background-mode.md, "Logs"). The app no longer holds the Host's output pipe, so the Host
@@ -97,7 +98,7 @@ export function rotateLogFile(file: string, maxSize: number, maxRotations: numbe
     if (maxRotations >= 1) {
       rmSync(`${file}.${maxRotations}`, { force: true });
       for (let index = maxRotations - 1; index >= 1; index -= 1) {
-        if (existsSync(`${file}.${index}`)) renameSync(`${file}.${index}`, `${file}.${index + 1}`);
+        if (existsSync(`${file}.${index}`)) renameWithRetrySync(`${file}.${index}`, `${file}.${index + 1}`);
       }
       copyFileSync(file, `${file}.1`);
     }

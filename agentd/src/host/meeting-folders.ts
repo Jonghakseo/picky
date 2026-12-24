@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { renameWithRetry } from "../platform/atomic-file.js";
 
 /** `<appSupportDir>/Host/meetings`: one folder per meeting (docs/meeting-mode-plan.md 5.1). */
 export function meetingsDir(appSupportDir: string): string {
@@ -81,7 +82,7 @@ export async function copyOriginal(source: string, folder: MeetingFolder, extens
   const temporary = path.join(directory, `.original.${extension}.tmp-${randomUUID().slice(0, 8)}`);
   try {
     await pipeline(createReadStream(source), createWriteStream(temporary, { flags: "wx", mode: 0o600 }));
-    await rename(temporary, target);
+    await renameWithRetry(temporary, target);
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => undefined);
     throw error;

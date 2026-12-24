@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
+import { renameWithRetry } from "../../platform/atomic-file.js";
 import { logAgentd } from "../../local-log.js";
 import { AlarmSchema, ALARM_LABEL_MAX_CHARS, ALARM_MESSAGE_MAX_CHARS, type Alarm } from "./schema.js";
 
@@ -78,7 +79,7 @@ export function alarmFileStorage(file: string): AlarmStorage {
       await mkdir(dirname(file), { recursive: true });
       const temporary = `${file}.${process.pid}.tmp`;
       await writeFile(temporary, `${JSON.stringify({ schemaVersion: 1, alarms }, null, 2)}\n`, "utf8");
-      await rename(temporary, file);
+      await renameWithRetry(temporary, file);
     },
   };
 }

@@ -1,5 +1,6 @@
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { renameWithRetrySync } from "../platform/atomic-file.js";
 
 /**
  * `<support>/Host/last-exit.json`: why the last Host run ended, when it ended on request. A background Host is not the app's child, so
@@ -24,7 +25,7 @@ export function writeLastExit(appSupportDir: string, exit: HostLastExit): void {
     mkdirSync(path.dirname(file), { recursive: true });
     const temp = `${file}.${process.pid}.tmp`;
     writeFileSync(temp, `${JSON.stringify(exit)}\n`, { mode: 0o600 });
-    renameSync(temp, file);
+    renameWithRetrySync(temp, file);
   } catch {
     // See above.
   }

@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { AuthOperationOptions, Credential, CredentialInfo, CredentialStore } from "@earendil-works/pi-ai";
+import { renameWithRetrySync } from "../platform/atomic-file.js";
 import {
   ACCOUNT_PROVIDER_IDS,
   accountSlotKey,
@@ -398,5 +399,5 @@ function writeAccountsFile(path: string, file: ProviderAccountsFile): void {
   // Write then rename, so a reader never sees half a file.
   const temporary = `${path}.${process.pid}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(file, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-  renameSync(temporary, path);
+  renameWithRetrySync(temporary, path);
 }

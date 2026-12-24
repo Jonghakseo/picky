@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { renameWithRetrySync } from "../../platform/atomic-file.js";
 
 /**
  * What the daemon remembers about connectors that no credential store can say.
@@ -53,7 +54,7 @@ export class FileConnectorMemory implements ConnectorMemory {
     mkdirSync(dirname(this.path), { recursive: true });
     const temporary = `${this.path}.tmp`;
     writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`);
-    renameSync(temporary, this.path);
+    renameWithRetrySync(temporary, this.path);
   }
 
   /** A missing file is a fresh install and readable. Any other failure, or content that is not an object, is not. */

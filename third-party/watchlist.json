@@ -378,6 +378,51 @@
       "notes": "Bundled from the dependencies of web/phone and web/ui by the phone build; they ship inside the app's PWA assets. The Pi SDK (pi-tui, pi-coding-agent) pins its own marked exactly, so the agentd runtime tree can carry a second, older marked; this entry tracks the copy the phone renders with. marked loads in its own chunk the first time a room or a file preview needs it (web/ui/src/room/markdown/Markdown.tsx), so a bump that grows it changes that chunk and leaves FIRST_LOAD_GZIP_BUDGET_BYTES in web/phone/build.mjs alone."
     },
     {
+      "id": "fluent-system-icons",
+      "name": "Fluent System Icons (@fluentui/svg-icons)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "microsoft/fluentui-system-icons",
+          "npm": "@fluentui/svg-icons"
+        }
+      ],
+      "version": "1.1.348",
+      "pins": [
+        {
+          "path": "web/ui/package.json",
+          "contains": "\"@fluentui/svg-icons\": \"1.1.348\""
+        },
+        {
+          "path": "THIRD_PARTY_NOTICES.md",
+          "contains": "[Fluent System Icons](https://github.com/microsoft/fluentui-system-icons) 1.1.348"
+        }
+      ],
+      "packages": [
+        "npm:@fluentui/svg-icons"
+      ],
+      "usedFor": "The icons of the Windows client, where Apple's license does not allow SF Symbols. A development dependency: build-icons.mjs copies the path data of the mapped icons into web/ui, and nothing else of the package ships.",
+      "usedIn": [
+        "web/ui/icon/map.json",
+        "web/ui/src/icon/glyphs.generated.ts",
+        "web/ui/tools/icon/build-icons.mjs"
+      ],
+      "watchFor": [
+        "Drawings for the symbols that have only a near match today (the `note` fields in web/ui/icon/map.json) and for the three in web/ui/icon/custom/.",
+        "Renamed or removed icons: build-icons.mjs stops with the name. After a bump, run it and look at a new contact sheet (web/ui/icon/README.md)."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Path data read at build time; no code of the package runs."
+      },
+      "detectedBy": [
+        "renovate"
+      ],
+      "notes": "The npm package has no license file; licenses/fluentui-system-icons-LICENSE.txt is the one of the repository at tag 1.1.348."
+    },
+    {
       "id": "lovely-mermaid",
       "name": "lovely-mermaid (Mermaid renderer)",
       "kind": "package",

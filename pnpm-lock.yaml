@@ -176,6 +176,9 @@ importers:
         specifier: 11.3.0
         version: 11.3.0
     devDependencies:
+      '@fluentui/svg-icons':
+        specifier: 1.1.348
+        version: 1.1.348
       '@types/node':
         specifier: ^24.0.0
         version: 24.13.3
@@ -572,6 +575,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fluentui/svg-icons@1.1.348':
+    resolution: {integrity: sha512-NbIPFqGAf8FhYumpsuuUw5/vEaFmZZ9mY9WcWw5/c/uOlzpHYObDhoHVibHBZ2ciF2fGOpnU5Sgp2soRLL5kTQ==}
 
   '@google/genai@3.6.1':
     resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==}
@@ -2494,6 +2500,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.1':
     optional: true
+
+  '@fluentui/svg-icons@1.1.348': {}
 
   '@google/genai@3.6.1':
     dependencies:

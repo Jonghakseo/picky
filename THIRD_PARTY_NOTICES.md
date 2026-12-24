@@ -297,3 +297,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 ## 7. Names and logos of other companies
 
 The service logos in the app's asset catalog (Figma, GitHub, Gmail, Google Docs, Drive, Sheets and Slides, Jira, Linear, Notion, Sentry, Slack, Claude and OpenAI) identify those products in the UI. They are trademarks of their owners. Picky is not affiliated with or endorsed by them. Their use is covered by each owner's brand guidelines, not by the licenses above.
+
+## 8. Icons of the Windows client
+
+The Windows client draws its icons from [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons) 1.1.348 (`@fluentui/svg-icons`), copyright Microsoft Corporation, MIT License. Picky ships the path data of the icons listed in `web/ui/icon/map.json`, copied into `web/ui/src/icon/glyphs.generated.ts`; the macOS app and the phone web app do not contain them. The full text is in `licenses/fluentui-system-icons-LICENSE.txt`.

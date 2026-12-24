@@ -5,7 +5,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tools/review-harness/tsconfig.json --noEmit && tsc -p tools/hub-harness/tsconfig.json --noEmit && tsc -p tools/overlay-harness/tsconfig.json --noEmit",
+    "typecheck": "node tools/typecheck.mjs",
     "test": "pnpm --dir ../../agentd exec vitest run web/ui/",
     "review": "node tools/review-harness/serve.mjs",
     "check:review": "node tools/review-harness/check.mjs",

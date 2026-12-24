@@ -1,25 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { inspectProcess, parseWindowsProcess, processCommandSync, type ProcessInfoCache } from "./process-inspector.js";
 
-describe("what Windows PowerShell prints about a process", () => {
+const record = (commandLine: string, startedAt: number) => `process ${startedAt} ${Buffer.from(commandLine, "utf8").toString("base64")}`;
+
+describe("what the Windows query prints about a process", () => {
+  it("is read as Windows 11 printed it", () => {
+    expect(parseWindowsProcess("process 1798115416572 bm9kZSAgLS1pbXBvcnQgdHN4IHdwYS1iZW5jaC5tdHM="))
+      .toEqual({ commandLine: "node  --import tsx wpa-bench.mts", startedAt: 1798115416572 });
+  });
+
   it.each([
-    ["a quoted path with spaces", '{"CreationDate":1766574361123,"CommandLine":"\\"C:\\\\Program Files\\\\Picky\\\\node.exe\\" C:\\\\p\\\\host\\\\index.js"}', '"C:\\Program Files\\Picky\\node.exe" C:\\p\\host\\index.js'],
-    ["an unquoted path", '{"CommandLine":"C:\\\\node.exe  -v","CreationDate":1766574361123}\r\n', "C:\\node.exe  -v"],
-    ["Korean characters", '\uFEFF{"CommandLine":"C:\\\\사용자\\\\피키.exe","CreationDate":1766574361123}', "C:\\사용자\\피키.exe"],
-    ["PowerShell's escapes", '{"CommandLine":"a \\u0026 \\u0027b\\u0027","CreationDate":1766574361123}', "a & 'b'"],
-  ])("reads %s", (_name, output, commandLine) => {
-    expect(parseWindowsProcess(output)).toEqual({ commandLine, startedAt: 1766574361123 });
+    ["a quoted path with spaces", '"C:\\Program Files\\Picky\\node.exe" C:\\p\\host\\index.js'],
+    ["an unquoted path with spaces", "C:\\Program Files\\Picky\\node.exe -v"],
+    ["Korean characters", "C:\\사용자\\피키.exe"],
+  ])("keeps %s", (_name, commandLine) => {
+    expect(parseWindowsProcess(`${record(commandLine, 1766574361123)}\r\n`)).toEqual({ commandLine, startedAt: 1766574361123 });
   });
 
   it("has no command line for a protected process, and nothing for a missing one", () => {
-    expect(parseWindowsProcess('{"CommandLine":null,"CreationDate":1766574361123}')).toEqual({ startedAt: 1766574361123 });
-    expect(parseWindowsProcess('{"CommandLine":null,"CreationDate":null}')).toEqual({});
+    expect(parseWindowsProcess("process 1766574361123 -")).toEqual({ startedAt: 1766574361123 });
+    expect(parseWindowsProcess("process - -")).toEqual({});
     expect(parseWindowsProcess("\r\n")).toBeUndefined();
   });
 
   it("does not take a failed query for a missing process", () => {
-    expect(() => parseWindowsProcess("Get-CimInstance : Access denied")).toThrow();
-    expect(() => parseWindowsProcess("null")).toThrow();
+    expect(() => parseWindowsProcess("Access denied")).toThrow();
+    expect(() => parseWindowsProcess("process ")).toThrow();
   });
 });
 
@@ -29,7 +35,7 @@ describe("inspecting on Windows", () => {
     const cache: ProcessInfoCache = new Map();
     const inspect = (maxAgeMs?: number) => inspectProcess(42, {
       platform: "win32", cache, now: () => state.now, isAlive: () => state.alive, ...(maxAgeMs === undefined ? {} : { maxAgeMs }),
-      run: async () => { state.queries += 1; return JSON.stringify({ CommandLine: "node host", CreationDate: state.startedAt }); },
+      run: async () => { state.queries += 1; return record("node host", state.startedAt); },
     });
     return { state, inspect };
   }
@@ -61,17 +67,35 @@ describe("inspecting on Windows", () => {
     expect((await inspect())?.startedAt).toBe(200);
   });
 
-  it("rejects when PowerShell fails", async () => {
-    const run = async () => { throw Object.assign(new Error("timed out"), { code: null }); };
-    await expect(inspectProcess(42, { platform: "win32", cache: new Map(), isAlive: () => true, run })).rejects.toThrow("timed out");
+  it("shares one PowerShell between callers that ask at the same time, except one that wants a new answer", async () => {
+    const { state, inspect } = windows();
+    const answers = await Promise.all([inspect(), inspect(), inspect()]);
+    expect(answers.map((info) => info?.startedAt)).toEqual([100, 100, 100]);
+    expect(state.queries).toBe(1);
+    await Promise.all([inspect(0), inspect(0)]);
+    expect(state.queries).toBe(3);
+  });
+
+  it("rejects when PowerShell fails, and asks again the next time", async () => {
+    let calls = 0;
+    const run = async () => {
+      calls += 1;
+      if (calls === 1) throw Object.assign(new Error("timed out"), { code: null });
+      return record("node host", 100);
+    };
+    const options = { platform: "win32", cache: new Map(), isAlive: () => true, run } as const;
+    await expect(Promise.all([inspectProcess(42, options), inspectProcess(42, options)])).rejects.toThrow("timed out");
+    expect(await inspectProcess(42, options)).toEqual({ commandLine: "node host", startedAt: 100 });
   });
 });
 
 describe("inspecting a real process", () => {
-  it("names this process and when it started", async () => {
+  // On Windows this starts PowerShell: seconds, and more on a busy machine (the header of process-inspector.ts).
+  it("names this process and when it started", { timeout: 40_000 }, async () => {
+    const startedAt = Date.now() - process.uptime() * 1_000;
     const info = await inspectProcess(process.pid);
     expect(info?.commandLine).toContain("node");
-    expect(Math.abs(info!.startedAt! - (Date.now() - process.uptime() * 1_000))).toBeLessThan(5_000);
+    expect(Math.abs(info!.startedAt! - startedAt)).toBeLessThan(5_000);
   });
 
   it("knows no process for a pid that cannot exist", async () => {

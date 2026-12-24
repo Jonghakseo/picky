@@ -1,4 +1,4 @@
-import { isAbsolute, relative } from "node:path";
+import { pathFor, toForwardSlashes, toNativePath } from "../platform/paths.js";
 import type { PickyAgentSession } from "../protocol.js";
 
 type PickyChangedFile = PickyAgentSession["changedFiles"][number];
@@ -22,8 +22,8 @@ export interface FileMutation {
  * Paths inside the session cwd are stored relative to it, matching the git-status style
  * the explicit lines use, so both sources collapse onto one entry.
  */
-export function mergeToolFileMutation(existing: PickyAgentSession["changedFiles"], mutation: FileMutation, cwd: string | undefined): PickyAgentSession["changedFiles"] {
-  const path = changedFilePath(mutation.filePath, cwd);
+export function mergeToolFileMutation(existing: PickyAgentSession["changedFiles"], mutation: FileMutation, cwd: string | undefined, platform: NodeJS.Platform = process.platform): PickyAgentSession["changedFiles"] {
+  const path = changedFilePath(mutation.filePath, cwd, platform);
   const previous = existing.find((file) => file.path === path);
   // A file created earlier in the session stays "added" after later edits; an explicit
   // entry the agent already wrote keeps its status and summary.
@@ -32,9 +32,11 @@ export function mergeToolFileMutation(existing: PickyAgentSession["changedFiles"
   return [...existing, incoming];
 }
 
-function changedFilePath(filePath: string, cwd: string | undefined): string {
+function changedFilePath(filePath: string, cwd: string | undefined, platform: NodeJS.Platform): string {
+  const { isAbsolute, relative } = pathFor(platform);
   if (!cwd || !isAbsolute(cwd)) return filePath;
-  const relativePath = relative(cwd, filePath);
+  const relativePath = relative(cwd, toNativePath(filePath, platform));
   if (!relativePath || relativePath.startsWith("..") || isAbsolute(relativePath)) return filePath;
-  return relativePath;
+  // Git and the agent's own lines write `src/a.ts` on Windows too.
+  return toForwardSlashes(relativePath, platform);
 }

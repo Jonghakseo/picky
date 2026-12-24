@@ -1,6 +1,6 @@
 import path from "node:path";
-import { msysPath } from "../platform/node-launcher.js";
-import { expandHome, pathFor } from "../platform/paths.js";
+import { msysPath } from "./node-launcher.js";
+import { expandHome, pathFor } from "./paths.js";
 
 export interface PathArgumentRules {
   platform?: NodeJS.Platform;

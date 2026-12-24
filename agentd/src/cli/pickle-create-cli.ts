@@ -8,7 +8,7 @@ import { PickyCliConnectionError, PickyCliServerError, sendCommand, sendCommandA
 import type { CliDeps } from "./cli-deps.js";
 import { readStdinText } from "./text-input.js";
 import { createPickleWithRuntimeChoice } from "./pickle-create-model.js";
-import { resolvePathArgument } from "./path-argument.js";
+import { resolvePathArgument } from "../platform/path-argument.js";
 
 /** `picky pickle-create`: validation, the optional new worktree, and creation through the external route. */
 

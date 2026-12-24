@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pickySystemPromptExtensionPath } from "./picky-system-prompt-extension.js";
 import { CRON_DIRECT_ENV, CRON_FALLBACK_BIN_ENV } from "../cli/cron-job-runner.js";
-import { launcherImport, launcherPath, writeWindowsNodeLauncher } from "../platform/node-launcher.js";
+import { launcherImport, launcherPath, startsThroughLauncherFiles, writeWindowsNodeLauncher } from "../platform/node-launcher.js";
 import { routeSpawn } from "../platform/spawn-route.js";
 import { PI_AUTH_PATH_ENV, pickyAuthPath } from "./provider-account-store.js";
 
@@ -64,7 +64,7 @@ export async function installBundledPiCli(options: BundledPiCliInstallOptions): 
   const wrapperPath = bundledPiWrapperPath(options.appSupportDir, platform);
   const authPath = options.authPath ?? pickyAuthPath(options.appSupportDir);
   const extensionArgs = (options.extensionPaths ?? [pickySystemPromptExtensionPath()]).flatMap((path) => ["--extension", path]);
-  if (platform === "win32") {
+  if (startsThroughLauncherFiles(platform)) {
     const body = windowsWrapperBody({ appSupportDir: options.appSupportDir, authPath, wrapperPath, cliEntry, cronRunnerEntry, extensionArgs });
     await writeWindowsNodeLauncher({ binDir: dirname(wrapperPath), name: BUNDLED_PI_WRAPPER_NAME, execPath, body });
     env[BUNDLED_PI_BIN_ENV] = wrapperPath;

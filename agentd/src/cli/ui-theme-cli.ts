@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import type { Command } from "commander";
-import { nativePathArgument, resolvePathArgument } from "./path-argument.js";
+import { nativePathArgument, resolvePathArgument } from "../platform/path-argument.js";
 
 /** `picky ui-theme-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
 export class UiThemeCliInputError extends Error {}

@@ -65,6 +65,19 @@ export async function killProcessTree(target: ProcessTreeTarget, options: KillPr
   return await endWindowsTree(pid, exited, options);
 }
 
+/**
+ * Asks a child that leads no process group to stop: `child.kill(signal)` on POSIX, where the child ends its own children. On Windows it
+ * would only end the child and leave what it started running, so the whole tree goes.
+ */
+export function signalChild(
+  child: Pick<ChildProcess, "kill" | "pid" | "exitCode" | "signalCode">,
+  signal: NodeJS.Signals,
+  options: Omit<KillProcessTreeOptions, "signal"> = {},
+): void {
+  if (hasSignalableProcessGroups(options.platform)) child.kill(signal);
+  else void killProcessTree(child, { ...options, signal });
+}
+
 function signalGroup(pid: number, options: KillProcessTreeOptions): KillTreeResult {
   try {
     if (options.kill) options.kill(-pid, options.signal);

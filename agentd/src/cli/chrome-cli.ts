@@ -5,7 +5,7 @@ import {
 import { DEVICE_CONTROL_MAX_TITLE_LENGTH } from "../features/device-control/schema.js";
 import { DEVICE_EXIT, deviceExitCode, formatDeviceRunResult, sendDeviceRun } from "./device-control-cli.js";
 import { parseWaitArgs, WAIT_HELP, type WaitConditions, waitForPage, WaitUsageError } from "./chrome-wait.js";
-import { absolutePathArgument } from "./path-argument.js";
+import { absolutePathArgument } from "../platform/path-argument.js";
 
 export { CHROME_COMMANDS } from "../features/chrome/engine.js";
 

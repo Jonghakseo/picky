@@ -20,7 +20,7 @@ import type {
 } from "../domain/meeting.js";
 import { MEETING_SPEAKER_COUNT_MAX, meetingSegmentSpeakerLabel } from "../domain/meeting.js";
 import { describeVirtualFeedback, describeVirtualMeeting, describeVirtualPersona, registerVirtualMeetingCommands } from "./meeting-virtual-cli.js";
-import { resolvePathArgument } from "./path-argument.js";
+import { resolvePathArgument } from "../platform/path-argument.js";
 
 /** `picky meeting-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
 export class MeetingCliInputError extends Error {}

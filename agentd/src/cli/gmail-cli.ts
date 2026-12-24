@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Command } from "commander";
-import { resolvePathArgument } from "./path-argument.js";
+import { resolvePathArgument } from "../platform/path-argument.js";
 
 /**
  * `picky gmail-client` and `picky gmail-connect` (docs/connectors.md "Gmail"). A Pickle that set up the user's own Google Cloud

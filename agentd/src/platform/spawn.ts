@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { copyEnvironment, environmentValue, pathOf } from "./env.js";
 import { findExecutable, type FindExecutableOptions } from "./find-executable.js";
-import { nodeLauncherCommand } from "./node-launcher.js";
+import { launcherArguments, nodeLauncherCommand } from "./node-launcher.js";
 
 interface CommandOptions {
   cwd?: string | URL | undefined;
@@ -77,7 +77,17 @@ export function prepareCommand<Options extends CommandOptions>(
   const batchFile = BATCH_FILE.test(program) ? program : undefined;
   if (batchFile === undefined) return { command: program, args, options: hidden };
   const [node, ...nodeArgs] = nodeLauncherCommand(batchFile) ?? [];
-  if (node !== undefined) return { command: node, args: [...nodeArgs, ...args], options: hidden };
+  if (node !== undefined) return { command: node, args: [...nodeArgs, ...launcherArguments(args)], options: hidden };
+  return prepareBatchFile(batchFile, args, cwd, hidden, processEnv);
+}
+
+function prepareBatchFile<Options extends CommandOptions>(
+  batchFile: string,
+  args: readonly string[],
+  cwd: string | undefined,
+  hidden: Options,
+  processEnv: NodeJS.ProcessEnv,
+): PreparedCommand<Options> {
   if (/^[\\/]{2}/.test(cwd ?? process.cwd())) throw new TypeError(`A .cmd or .bat file cannot run in the network folder ${cwd ?? process.cwd()}`);
   const shell = windowsSystemProgram("cmd.exe", processEnv);
   // `/e:on` is what the `%` escape needs, `/v:off` keeps `!` plain, and both can be set otherwise in the registry.

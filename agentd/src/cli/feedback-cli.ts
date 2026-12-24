@@ -6,7 +6,7 @@ import {
   type FeedbackCategory,
   type FeedbackDiagnostics,
 } from "../features/feedback/schema.js";
-import { resolvePathArgument } from "./path-argument.js";
+import { resolvePathArgument } from "../platform/path-argument.js";
 
 /** `--diagnostics` values on the command line; `logs` reads better than the wire's `logsOnly`. */
 export const FEEDBACK_DIAGNOSTICS_OPTIONS = ["off", "logs", "full"] as const;

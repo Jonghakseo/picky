@@ -3,7 +3,7 @@ import { readDeviceCallerIdentity } from "./caller-context.js";
 import { loadCliConnection } from "./connection-loader.js";
 import { sendCommand } from "./ws-client.js";
 import { DEVICE_CONTROL_APPROVAL_WAIT_MS, DEVICE_CONTROL_DEFAULT_DURATION_MS, DeviceControlRunInputSchema, type DeviceControlRunInput, type DeviceControlRunResult } from "../features/device-control/schema.js";
-import { resolvePathArgument } from "./path-argument.js";
+import { resolvePathArgument } from "../platform/path-argument.js";
 import { readStdinText } from "./text-input.js";
 
 /** Exit codes of `picky device run` and `picky device snapshot` (docs/device-control-design.md section 8.6). */

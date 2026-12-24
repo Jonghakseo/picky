@@ -7,7 +7,7 @@ import { InboxCommandResultEventSchema } from "../host/inbox-protocol.js";
 import type { PickyCliCallerContext } from "../domain/picky-cli-context.js";
 import type { InboxItem, InboxItemState, InboxItemSummary } from "../domain/inbox.js";
 import { AlarmTimeError, formatAlarmTime, parseAlarmAt, parseAlarmDuration } from "./alarm-time.js";
-import { nativePathArgument, resolvePathArgument } from "./path-argument.js";
+import { nativePathArgument, resolvePathArgument } from "../platform/path-argument.js";
 
 /** `picky inbox-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
 export class InboxCliInputError extends Error {}

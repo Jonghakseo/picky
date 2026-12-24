@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import { killProcessTree } from "./process-tree.js";
+import { killProcessTree, signalChild } from "./process-tree.js";
 import { inspectProcess, type ProcessInfo } from "./process-inspector.js";
 import { spawn } from "./spawn.js";
 
@@ -107,5 +107,20 @@ describe("killProcessTree", () => {
     expect(await killProcessTree(child.pid, { signal: "SIGKILL", startedAt: startedAt! })).toBe("delivered");
     await exited;
     expect(await killProcessTree(2 ** 30, { signal: "SIGKILL" })).toBe("gone");
+  });
+});
+
+describe("signalChild", () => {
+  it("signals only the child on POSIX, and ends its whole tree on Windows", () => {
+    const child = { pid: 4242, exitCode: null, signalCode: null, kill: vi.fn(() => true) };
+    const run = vi.fn(async (_file: string, _args: readonly string[]) => 0);
+
+    signalChild(child, "SIGTERM", { platform: "darwin", run });
+    expect(child.kill.mock.calls).toEqual([["SIGTERM"]]);
+    expect(run).not.toHaveBeenCalled();
+
+    signalChild(child, "SIGTERM", { platform: "win32", env: {}, run });
+    expect(child.kill).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls.map(([, args]) => args)).toEqual([["/T", "/F", "/PID", "4242"]]);
   });
 });

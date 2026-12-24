@@ -15,6 +15,7 @@ import { basename, dirname } from "node:path";
 import { loadCliConnection, type PickyCliConnection } from "./connection-loader.js";
 import { PickyCliConnectionError, PickyCliServerError, sendCommand } from "./ws-client.js";
 import type { EventEnvelope } from "../protocol.js";
+import { signalChild } from "../platform/process-tree.js";
 import { spawn } from "../platform/spawn.js";
 
 /** Set by the `picky-pi` wrapper: itself, to start again as a plain Pi. */
@@ -154,7 +155,7 @@ function runHeadlessPi(env: NodeJS.ProcessEnv): CronJobRunnerDependencies["runHe
     }
     return await new Promise<number>((resolve) => {
       const child = spawn(bin, [...args], { stdio: "inherit", env: { ...env, [CRON_DIRECT_ENV]: "1" } });
-      const onAbort = (): void => { child.kill("SIGTERM"); };
+      const onAbort = (): void => { signalChild(child, "SIGTERM"); };
       signal.addEventListener("abort", onAbort, { once: true });
       child.on("error", (error) => {
         process.stderr.write(`picky: could not start ${bin}: ${error.message}\n`);

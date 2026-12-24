@@ -2,7 +2,7 @@ import { access, chmod, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { joinPathList, pathListIncludes, pathOf, setPath, splitPathList } from "../platform/env.js";
-import { launcherImport, launcherPath, writeWindowsNodeLauncher } from "../platform/node-launcher.js";
+import { launcherImport, launcherPath, startsThroughLauncherFiles, writeWindowsNodeLauncher } from "../platform/node-launcher.js";
 
 export interface InternalPickyCliInstallOptions {
   appSupportDir: string;
@@ -31,7 +31,7 @@ export async function installInternalPickyCli(options: InternalPickyCliInstallOp
   const cliArgs = cliEntry.endsWith(".ts") ? [...execArgv, cliEntry] : [cliEntry];
   const platform = options.platform ?? process.platform;
   const binDir = join(options.appSupportDir, "bin");
-  if (platform === "win32") {
+  if (startsThroughLauncherFiles(platform)) {
     const launcher = await writeWindowsNodeLauncher({
       binDir,
       name: "picky",

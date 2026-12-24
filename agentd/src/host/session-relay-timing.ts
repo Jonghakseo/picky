@@ -1,3 +1,4 @@
+import { processTiming } from "../platform/process-timing.js";
 import { DEFAULT_LEND_TIMEOUT_MS } from "./lease-client.js";
 import { DEFAULT_SHUTDOWN_KILL_GRACE_MS, DEFAULT_SPAWN_TIMEOUT_MS } from "./supervisor.js";
 import type { BackoffOptions } from "./upstream-link.js";
@@ -29,7 +30,7 @@ export interface RelayTiming {
   listRetryMs: number;
   /**
    * A child acked `commitRuntimeRelease` and exits by itself. The child's own shutdown after its ack is
-   * bounded by its 2 s force-exit (`PARENT_EXIT_FORCE_SHUTDOWN_MS`), so a child still alive after this has
+   * bounded by its force-exit (`PARENT_EXIT_FORCE_SHUTDOWN_MS`, 2 s on a Mac), so a child still alive after this has
    * missed that bound: the Host sends SIGTERM.
    */
   releaseExitGraceMs: number;
@@ -45,6 +46,6 @@ export const DEFAULT_RELAY_TIMING: RelayTiming = {
   bootstrapMaxMs: 5 * 60_000,
   listConsistencyMs: 15_000,
   listRetryMs: 50,
-  releaseExitGraceMs: 3_000,
+  releaseExitGraceMs: processTiming().releaseExitGraceMs,
   releaseKillGraceMs: DEFAULT_SHUTDOWN_KILL_GRACE_MS,
 };

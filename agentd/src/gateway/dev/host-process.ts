@@ -15,6 +15,7 @@ import { readHostControlId } from "../../host/lifetime.js";
 import { RegistryStore, registryEntries, registryPath } from "../../host/registry.js";
 import { readControlKey } from "../../platform/control-key.js";
 import { forceKill, hasSignalableProcessGroups, requestTermination } from "../../platform/process-control.js";
+import { processTiming } from "../../platform/process-timing.js";
 import { isRunningPickyVariable } from "../../platform/running-picky-environment.js";
 import { PROTOCOL_VERSION } from "../../protocol-base.js";
 import { randomId } from "../storage.js";
@@ -159,7 +160,7 @@ async function stopHost(child: ChildProcess, options: DevHostOptions): Promise<v
   if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise<void>((done) => child.once("exit", () => done()));
   if (child.pid !== undefined) void requestTermination({ role: "host", pid: child.pid, controlId: readHostControlId(options.supportDir, child.pid), key: readControlKey(options.supportDir) });
-  const timer = setTimeout(() => void killGroup(child, options), 5_000);
+  const timer = setTimeout(() => void killGroup(child, options), Math.max(5_000, processTiming().clientStopWaitMs));
   timer.unref?.();
   await exited;
   clearTimeout(timer);

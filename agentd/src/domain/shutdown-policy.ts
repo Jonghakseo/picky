@@ -12,8 +12,8 @@ export const PARENT_EXIT_FORCE_SHUTDOWN_MS = TIMING.parentExitForceShutdownMs;
 // A daemon that exits must first let the session writes it started reach disk (an unfinished temp
 // file + rename simply never lands). The wait is bounded so one stuck write cannot hold shutdown.
 // The Host SIGKILLs a daemon 1.5 s after its SIGTERM (HostSupervisor's shutdown grace), so the
-// barrier ends a half second before that (Windows has longer bounds, `platform/process-timing.ts`), leaving the rest for closing sockets and exiting. A
-// stuck write is abandoned, not waited for.
+// barrier ends a half second before that, leaving the rest for closing sockets and exiting. Windows has
+// longer bounds (`platform/process-timing.ts`). A stuck write is abandoned, not waited for.
 export const SHUTDOWN_WRITE_BARRIER_MS = TIMING.shutdownWriteBarrierMs;
 // A refreshed sign-in token being written when the daemon exits must land too, or a provider that
 // rotates refresh tokens makes the user sign in again (application/credential-write-settle.ts). It

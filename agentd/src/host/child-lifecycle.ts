@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import type { LogField } from "../local-log.js";
+import { processTiming } from "../platform/process-timing.js";
 import { commandClass, type CommandClass } from "./command-classes.js";
 import type { LeaseClient } from "./lease-client.js";
 import { childDaemonId, PRIMARY_DAEMON, type CommandPlacement, type DaemonId, type SessionTopology } from "./session-directory.js";
@@ -86,8 +87,8 @@ const DEFAULT_RETURN_RETRY_DELAYS_MS: readonly number[] = [250, 500, 1_000, 2_00
 const DEFAULT_PIN_SAFETY_MS = 10_000;
 /** A child that was just sent a command may have it in a socket buffer its idle check has not seen. */
 export const DEFAULT_IDLE_RELEASE_QUIET_MS = 5_000;
-/** The child's own shutdown after its ack is bounded by its 2 s force-exit; one alive after this has missed that bound. */
-export const DEFAULT_IDLE_RELEASE_EXIT_GRACE_MS = 3_000;
+/** The child's own shutdown after its ack is bounded by its force-exit (2 s on a Mac); one alive after this has missed that bound. */
+export const DEFAULT_IDLE_RELEASE_EXIT_GRACE_MS = processTiming().releaseExitGraceMs;
 /** How many deleted session ids the lifecycle remembers (their children may still be exiting). */
 const MAX_REMEMBERED_DELETED_SESSIONS = 1_024;
 

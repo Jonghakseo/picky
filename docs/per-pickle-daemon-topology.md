@@ -155,7 +155,7 @@ with these substitutions: "SIGTERM" is that request, a command line check is the
 support folder, or when its recorded pipe exists and says nothing: it hangs), `host.pid` is created exclusively instead of linked, and
 daemons are spawned detached, because Windows would otherwise end them with their Host. A port Windows reserves for itself ends the
 Host with `EACCES` and exit 1 before it opens anything. The stop bounds are longer (`platform/process-timing.ts`): a client that stops
-a Host waits at least 9 s before it kills it.
+a Host waits 13 s (`clientStopWaitMs`) before it kills it.
 
 ### Without the app (background mode)
 

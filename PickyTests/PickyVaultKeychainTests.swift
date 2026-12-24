@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import Security
 import Testing
 @testable import Picky
 
@@ -45,6 +46,9 @@ nonisolated final class PickyVaultFakeKeychainItems: PickyVaultKeychainItems, @u
     /// Whether the user answers the bundle's question with "Always Allow", which puts this build on its access list.
     var alwaysAllowsBundle = false
 
+    /// Whether the Keychain refuses to write the bundle.
+    var refusesBundleWrites = false
+
     /// The bundle as another build left it.
     func distrustBundle() {
         locked { bundle?.trusted = false }
@@ -65,7 +69,8 @@ nonisolated final class PickyVaultFakeKeychainItems: PickyVaultKeychainItems, @u
     }
 
     func saveBundle(values: Data, index: Data) throws {
-        locked {
+        try locked {
+            if refusesBundleWrites { throw PickyVaultValueStoreError.keychain(errSecIO) }
             bundle = Item(data: values, index: index, trusted: bundle?.trusted ?? true)
         }
     }
@@ -215,8 +220,10 @@ struct PickyVaultKeychainTests {
         store.migrateLegacyValues()
         store.migrateLegacyValues()
         #expect(keychain.callsWithoutPrompts - before <= 4)
+        // A write reads the bundle back once without asking, and does not try the refused delete again.
+        let beforeWrite = keychain.callsWithoutPrompts
         try store.write("again", itemID: "item-0", slot: .password)
-        #expect(keychain.callsWithoutPrompts - before <= 4)
+        #expect(keychain.callsWithoutPrompts - beforeWrite <= 1)
         #expect(try store.read(itemID: "item-0", slot: .password) == "again")
         #expect(keychain.questions == 0)
     }
@@ -238,11 +245,87 @@ struct PickyVaultKeychainTests {
         #expect(keychain.legacyLeft.count == 100)
         #expect(try store.storedValues().count == 101)
 
-        // A use asks for the bundle once ("Always Allow") and moves the old item it needed.
+        // A use asks for the bundle once ("Always Allow") and moves every old item with it.
         keychain.alwaysAllowsBundle = true
         #expect(try store.read(itemID: "item-7", slot: .token) == "value-item-7")
         #expect(keychain.questions == 1)
-        #expect(keychain.legacyLeft.count == 99)
+        #expect(try store.readMany(itemIDs: ids, slot: .token).count == 100)
+        #expect(keychain.questions == 1)
+
+        // The old items go at the next start, which sees the bundle holds their values.
+        let next = PickyVaultKeychain(items: keychain)
+        next.migrateLegacyValues()
+        #expect(keychain.legacyLeft.isEmpty)
+        #expect(try next.read(itemID: "item-42", slot: .token) == "value-item-42")
+        #expect(keychain.questions == 1)
+    }
+
+    /// Two signatures on one Mac: the bundle is the debug build's, the old items are the release's.
+    private func makeReleaseWithADebugBundle(oldItems: Int) throws -> (PickyVaultKeychain, PickyVaultFakeKeychainItems) {
+        let (store, keychain) = makeStore()
+        try store.write("tok-a", itemID: "a", slot: .token)
+        keychain.distrustBundle()
+        for number in 0..<oldItems { keychain.addLegacy("item-\(number).password", "value-\(number)", trusted: true) }
+        store.migrateLegacyValues()
+        return (store, keychain)
+    }
+
+    @Test func usingAValueOfTheBundleMovesTheOldItemsAndSkipsTheOnesThatWouldAsk() throws {
+        let (store, keychain) = try makeReleaseWithADebugBundle(oldItems: 20)
+        keychain.addLegacy("foreign.password", "value-foreign", trusted: false)
+        keychain.alwaysAllowsBundle = true
+
+        #expect(try store.read(itemID: "a", slot: .token) == "tok-a")
+        #expect(try store.readMany(itemIDs: (0..<20).map { "item-\($0)" } + ["foreign"], slot: .password).count == 20)
+        #expect(keychain.questions == 1)
+        #expect(try store.read(itemID: "foreign", slot: .password) == "value-foreign")
+        #expect(keychain.questions == 2)
+    }
+
+    /// "Allow" lets one read through: the write is not followed by a second question, and nothing old is deleted unseen.
+    @Test func allowingTheBundleOnceAsksOnceAndKeepsTheOldItems() throws {
+        let (store, keychain) = try makeReleaseWithADebugBundle(oldItems: 5)
+
+        #expect(try store.read(itemID: "item-3", slot: .password) == "value-3")
+        #expect(keychain.questions == 1)
+        #expect(keychain.legacyLeft.count == 5)
+        PickyVaultKeychain(items: keychain).migrateLegacyValues()
+        #expect(keychain.legacyLeft.count == 5)
+
+        try store.write("new", itemID: "item-4", slot: .password)
+        #expect(keychain.questions == 2)
+        #expect(try store.read(itemID: "item-4", slot: .password) == "new")
+        #expect(try store.read(itemID: "item-1", slot: .password) == "value-1")
+    }
+
+    @Test func aWriteThatOpensTheBundleKeepsTheNewValueOverTheOldItem() throws {
+        let (store, keychain) = try makeReleaseWithADebugBundle(oldItems: 5)
+        keychain.alwaysAllowsBundle = true
+
+        try store.write("new", itemID: "item-0", slot: .password)
+        #expect(keychain.questions == 1)
+        #expect(try store.read(itemID: "item-0", slot: .password) == "new")
+        #expect(try store.read(itemID: "item-1", slot: .password) == "value-1")
+        #expect(keychain.questions == 1)
+    }
+
+    @Test func aMoveTheKeychainRefusesKeepsTheOldItemsAndStillGivesTheValue() throws {
+        let (store, keychain) = try makeReleaseWithADebugBundle(oldItems: 5)
+        keychain.alwaysAllowsBundle = true
+        keychain.refusesBundleWrites = true
+
+        #expect(try store.read(itemID: "a", slot: .token) == "tok-a")
+        #expect(try store.read(itemID: "item-2", slot: .password) == "value-2")
+        #expect(keychain.legacyLeft.count == 5)
+
+        // The next start moves them once the Keychain takes the write.
+        keychain.refusesBundleWrites = false
+        let next = PickyVaultKeychain(items: keychain)
+        next.migrateLegacyValues()
+        #expect(keychain.legacyLeft.isEmpty)
+        #expect(try next.read(itemID: "item-2", slot: .password) == "value-2")
+        #expect(try next.read(itemID: "a", slot: .token) == "tok-a")
+        #expect(keychain.questions == 1)
     }
 
     @Test func listingAndCleaningUpNeverAskEvenWhenAnotherBuildMadeTheBundle() throws {

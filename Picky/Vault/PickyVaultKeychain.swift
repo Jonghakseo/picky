@@ -21,6 +21,9 @@
 //    the bundle and moves again.
 //  - A later start tries again only until the first refusal, and reads no old item when the bundle itself would ask, so the prompt
 //    switch goes off a bounded number of times per start.
+//  - When the bundle itself would ask at the start (another signature made it), the first use or write the user allows also takes
+//    every old item this build can read, in that one write: one question moves them all, not one item per question. Those old
+//    items stay until a later start that opens the bundle without asking.
 //
 
 import Foundation
@@ -91,6 +94,8 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
     /// One read-modify-write of the bundle at a time in this app. A call holding it may wait on the Keychain's prompt for the bundle,
     /// so every caller is off the main actor.
     private let lock = NSLock()
+    /// Set by a start that found the bundle closed to this build, so its old items were not moved. Guarded by `lock`.
+    private var movesLegacyWhenOpened = false
 
     init(items: any PickyVaultKeychainItems) {
         self.items = items
@@ -108,7 +113,13 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
             }
         }
         guard index.accounts.contains(account) else { return nil }
-        let value = try locked { try loadValues(askingUser: true)[account] }
+        let value = try locked { () -> String? in
+            let values = try loadValues(askingUser: true)
+            // The value is in hand: a move that fails leaves the old items as they are and does not fail the use.
+            let waiting = takeWaitingLegacy(legacy, index: index, except: [])
+            if !waiting.isEmpty { try? save(values, adding: waiting, legacy: legacy) }
+            return values[account]
+        }
         return value.flatMap { $0.isEmpty ? nil : $0 }
     }
 
@@ -139,11 +150,13 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
         let legacy = try items.legacyItems()
         let stale = try locked { () -> [String] in
             var values = try loadValues(askingUser: true)
-            values.merge(written) { _, new in new }
             var index = try loadIndex()
+            let waiting = takeWaitingLegacy(legacy, index: index, except: Set(written.keys))
+            values.merge(waiting) { _, old in old }
+            values.merge(written) { _, new in new }
+            _ = Self.supersede(Set(waiting.keys), legacy: legacy, in: &index)
             let stale = Self.supersede(Set(written.keys), legacy: legacy, in: &index)
-            try save(values, index: index, askingUser: true)
-            return stale
+            return try save(values, index: index) ? stale : []
         }
         deleteSuperseded(stale)
     }
@@ -165,7 +178,7 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
             let stale = Self.supersede(accounts, legacy: legacy, in: &index)
             if inBundle {
                 for account in accounts { values[account] = nil }
-                try save(values, index: index, askingUser: false)
+                guard try save(values, index: index) else { return [] }
             } else if index != before {
                 try items.saveBundleIndex(try Self.encode(index))
             }
@@ -184,7 +197,12 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
         guard let legacy = try? items.legacyItems(), !legacy.isEmpty, let index = try? locked({ try loadIndex() }) else { return }
         // Moving needs the bundle's values. When this build would be asked for them (another signature made the bundle, or it is
         // refused), no old item is read this start: what was read could not be kept, and the next start would read it all again.
-        let canMove = (try? locked { try loadValues(askingUser: false) }) != nil
+        // The next opening the user allows moves them (`takeWaitingLegacy`).
+        let canMove = locked { () -> Bool in
+            let opens = (try? loadValues(askingUser: false)) != nil
+            movesLegacyWhenOpened = !opens
+            return opens
+        }
         var moved: [String: (String, Int64)] = [:]
         var asking: Set<String> = []
         // Each old item not seen before is tried once. One this build was refused before is tried only until the first refusal
@@ -210,7 +228,9 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
                 try items.saveBundleIndex(try Self.encode(index))
             }
         }
-        // Stale copies a build of another signature left: deleted until the first refusal, the rest wait for a build that may.
+        // Stale copies are deleted until the first refusal, the rest wait for a build that may. Not while the bundle is closed to
+        // this build: it cannot see that the values it took over are there.
+        guard canMove else { return }
         let stale = legacy.filter { !index.isLive($0.key, modified: $0.value) }.keys.sorted()
         deleteSuperseded(stale, stopAtRefusal: true)
     }
@@ -222,13 +242,37 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
     private func adopt(_ legacy: [String: (value: String, modified: Int64)], askingUser: Bool) throws {
         let stale = try locked { () -> [String] in
             var values = try loadValues(askingUser: askingUser)
-            for (account, entry) in legacy { values[account] = entry.value }
             var index = try loadIndex()
+            if askingUser, movesLegacyWhenOpened, let others = try? items.legacyItems() {
+                let waiting = takeWaitingLegacy(others, index: index, except: Set(legacy.keys))
+                values.merge(waiting) { _, old in old }
+                _ = Self.supersede(Set(waiting.keys), legacy: others, in: &index)
+            }
+            for (account, entry) in legacy { values[account] = entry.value }
             let stale = Self.supersede(Set(legacy.keys), legacy: legacy.mapValues(\.modified), in: &index)
-            try save(values, index: index, askingUser: askingUser)
-            return stale
+            return try save(values, index: index) ? stale : []
         }
         deleteSuperseded(stale)
+    }
+
+    /// The old items a start left because the bundle was closed to this build, now that the user let it in: every one this build can
+    /// read without asking. Tried once per start, on every item, since one another signature made says nothing about the next.
+    /// Must be called holding the lock, with the bundle's values already read.
+    private func takeWaitingLegacy(_ legacy: [String: Int64], index: PickyVaultBundleIndex, except: Set<String>) -> [String: String] {
+        guard movesLegacyWhenOpened else { return [:] }
+        movesLegacyWhenOpened = false
+        var found: [String: String] = [:]
+        for (account, modified) in legacy where !except.contains(account) && index.isLive(account, modified: modified) {
+            if let value = try? items.readLegacy(account, askingUser: false), !value.isEmpty { found[account] = value }
+        }
+        return found
+    }
+
+    /// Must be called holding the lock.
+    private func save(_ values: [String: String], adding waiting: [String: String], legacy: [String: Int64]) throws {
+        var index = try loadIndex()
+        _ = Self.supersede(Set(waiting.keys), legacy: legacy, in: &index)
+        _ = try save(values.merging(waiting) { _, old in old }, index: index)
     }
 
     /// Marks the old items under these names as taken over, in the index about to be saved with the new values. Returns the ones newly
@@ -258,14 +302,21 @@ nonisolated final class PickyVaultKeychain: PickyVaultValueStoring, @unchecked S
         }
     }
 
-    /// Must be called holding the lock.
-    private func save(_ values: [String: String], index: PickyVaultBundleIndex, askingUser: Bool) throws {
+    /// Writes the bundle and checks that it holds these values: the Host learns of an item only after its value is written, and a
+    /// missing or different value would fail its first use. Never asks. True when the values were read back; false when this build
+    /// may not read them without asking (the user allowed one read, not every one). Then the names, written in the same call, are
+    /// what is checked, and the caller must not delete the old items. Must be called holding the lock.
+    private func save(_ values: [String: String], index: PickyVaultBundleIndex) throws -> Bool {
         var index = index
         index.accounts = Set(values.keys)
         try items.saveBundle(values: try Self.encode(values), index: try Self.encode(index))
-        // A save that reports success must leave these values: the Host learns of an item only after its value is written, and a
-        // missing or different value would fail its first use.
-        guard try loadValues(askingUser: askingUser) == values else { throw PickyVaultValueStoreError.keychain(errSecInternalError) }
+        do {
+            guard try loadValues(askingUser: false) == values else { throw PickyVaultValueStoreError.keychain(errSecInternalError) }
+            return true
+        } catch PickyVaultValueStoreError.needsUser {
+            guard try loadIndex() == index else { throw PickyVaultValueStoreError.keychain(errSecInternalError) }
+            return false
+        }
     }
 
     private func loadValues(askingUser: Bool) throws -> [String: String] {

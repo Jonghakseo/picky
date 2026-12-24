@@ -3,7 +3,7 @@
   "license": "UNLICENSED",
   "packageManager": "pnpm@10.34.5",
   "scripts": {
-    "prepare": "git config core.hooksPath .githooks || true",
+    "prepare": "node -e \"require('node:child_process').spawnSync('git',['config','core.hooksPath','.githooks'],{stdio:'ignore'})\"",
     "commitlint": "commitlint",
     "check:agent-docs": "python3 scripts/check-agent-docs.py",
     "check:architecture": "node scripts/check-architecture-rules.js",

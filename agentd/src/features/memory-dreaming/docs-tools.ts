@@ -1,5 +1,6 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { isInside, toNativePath } from "../../platform/paths.js";
 import { redactSecrets } from "./principles.js";
 
 /**
@@ -46,12 +47,12 @@ export async function docsTools(roots: readonly string[]): Promise<DocsToolset |
 
   /** The real path of `input` when it is inside a root, else an error the model sees. */
   const resolve = async (input: unknown): Promise<string> => {
-    const raw = typeof input === "string" && input.trim() ? input.trim() : real[0]!;
+    const raw = typeof input === "string" && input.trim() ? toNativePath(input.trim()) : real[0]!;
     const absolute = path.isAbsolute(raw) ? raw : path.join(real[0]!, raw);
     const resolved = await realpath(absolute).catch(() => {
       throw new Error(`${raw} does not exist.`);
     });
-    if (!real.some((root) => resolved === root || resolved.startsWith(root + path.sep))) {
+    if (!real.some((root) => isInside(root, resolved))) {
       throw new Error(`${raw} is outside the folders you can read: ${real.join(", ")}.`);
     }
     return resolved;
@@ -162,7 +163,7 @@ async function* documents(start: string, roots: readonly string[]): AsyncGenerat
     for (const entry of entries.sort((lhs, rhs) => lhs.name.localeCompare(rhs.name))) {
       const full = path.join(folder, entry.name);
       if (entry.isDirectory() && !skipsDir(entry.name)) pending.push(full);
-      else if (entry.isFile() && isDocument(entry.name) && roots.some((root) => full.startsWith(root + path.sep))) yield full;
+      else if (entry.isFile() && isDocument(entry.name) && roots.some((root) => isInside(root, full))) yield full;
     }
   }
 }

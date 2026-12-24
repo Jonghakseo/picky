@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 import { hasActivity, zeroActivitySummary } from "../domain/activity-summary.js";
 import { categorizeTool } from "../domain/tool-categorizer.js";
 import { toolImageMessage } from "../domain/tool-image-message.js";
 import { resolveTodoStateFromPiSessionEntries } from "../domain/todo-state.js";
+import { expandHome, toNativePath } from "../platform/paths.js";
 import type { PickyActivitySummary, PickySessionMessage, PickyTodoState } from "../protocol.js";
 
 export interface PiSessionEntry {
@@ -247,7 +247,7 @@ function rememberReadPaths(content: unknown, cwd: string | undefined, paths: Map
 
 function resolveToolPath(rawPath: unknown, cwd: string | undefined): string | undefined {
   if (typeof rawPath !== "string" || !rawPath || rawPath.includes("\0")) return undefined;
-  const expanded = rawPath === "~" || rawPath.startsWith("~/") ? `${homedir()}${rawPath.slice(1)}` : rawPath;
+  const expanded = expandHome(toNativePath(rawPath));
   if (isAbsolute(expanded)) return expanded;
   return cwd ? resolve(cwd, expanded) : undefined;
 }

@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testPath } from "../__tests__/test-path.js";
 import { FakeClient, FakeNetwork, FakeTopology, completionFrame, registrationCommand, snapshotFrame, type FakeDaemon } from "./__tests__/session-testkit.js";
 import { DockLayoutStore, dockLayoutPath } from "./dock-layout-store.js";
 import { PickleFoldersStore, pickleFoldersPath } from "./pickle-folders-store.js";
@@ -19,7 +20,7 @@ let endpoint: SessionEndpoint;
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), "picky-relay-pickle-folders-"));
-  foldersStore = new PickleFoldersStore(pickleFoldersPath(root), "/Users/example");
+  foldersStore = new PickleFoldersStore(pickleFoldersPath(root), testPath("/Users/example"));
   const dockStore = new DockLayoutStore(dockLayoutPath(root));
   await Promise.all([foldersStore.ready, dockStore.ready]);
   topology = new FakeTopology();
@@ -85,10 +86,10 @@ describe("a client that registers pickleFolders", () => {
     actor.send(register("A", ["pickleFolders"]));
     watcher.send(register("W", ["pickleFolders"]));
     await network.quiesce();
-    actor.send(folderCommand("seed-1", "seedPickleFolders", { pinned: ["/p"], recent: ["/r"] }));
-    await vi.waitFor(() => expect(latest(watcher.client)).toEqual({ pinned: ["/p"], recent: ["/r"] }));
+    actor.send(folderCommand("seed-1", "seedPickleFolders", { pinned: [testPath("/p")], recent: [testPath("/r")] }));
+    await vi.waitFor(() => expect(latest(watcher.client)).toEqual({ pinned: [testPath("/p")], recent: [testPath("/r")] }));
     actor.send(folderCommand("rec-1", "recordPickleFolder", { cwd: "~/work" }));
-    await vi.waitFor(() => expect(latest(watcher.client)?.recent).toEqual(["/Users/example/work", "/r"]));
+    await vi.waitFor(() => expect(latest(watcher.client)?.recent).toEqual([testPath("/Users/example/work"), testPath("/r")]));
     expect(actor.client.framesOfType("ack").map((frame) => frame.commandId)).toEqual(expect.arrayContaining(["seed-1", "rec-1"]));
     expect(actor.client.framesOfType("pickleFoldersSnapshot").some((frame) => frame.commandId === "rec-1")).toBe(true);
     expect(primary.current.frames.map((frame) => frame.type)).toEqual(["registerAppCapabilities"]);
@@ -98,7 +99,7 @@ describe("a client that registers pickleFolders", () => {
     const bystander = connect();
     bystander.send(registrationCommand("B"));
     await network.quiesce();
-    bystander.send(folderCommand("nope", "pinPickleFolder", { cwd: "/x" }));
+    bystander.send(folderCommand("nope", "pinPickleFolder", { cwd: testPath("/x") }));
     await network.quiesce();
     expect(bystander.client.framesOfType("error")).toMatchObject([{ code: "pickleFoldersNotRegistered", commandId: "nope" }]);
 

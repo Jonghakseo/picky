@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { basename, resolve } from "node:path";
+import { resolve } from "node:path";
+import { folderKey, pathFor, toNativePath } from "../platform/paths.js";
 import type { PickyAgentSession, PickySessionMessage } from "../protocol.js";
 
 export type PickleStatisticsCategory = "fix" | "research" | "create" | "review" | "unclassified";
@@ -138,13 +139,11 @@ const AGENT_WORK_MESSAGE_KINDS = new Set<PickySessionMessage["kind"]>([
   "subagent_invocation",
 ]);
 
-export function projectNameForCwd(cwd: string | undefined, homeDir?: string): string {
+export function projectNameForCwd(cwd: string | undefined, homeDir?: string, platform: NodeJS.Platform = process.platform): string {
   const trimmed = cwd?.trim();
   if (!trimmed || trimmed === "~") return "Picky";
-  const normalized = trimmed.replace(/\/+$/, "");
-  if (!normalized) return "Picky";
-  if (homeDir && normalized === homeDir.replace(/\/+$/, "")) return "Home";
-  return basename(normalized) || "Picky";
+  if (homeDir && folderKey(trimmed, platform) === folderKey(homeDir, platform)) return "Home";
+  return pathFor(platform).basename(toNativePath(trimmed, platform)) || "Picky";
 }
 
 export function pickleStatisticsRecord(

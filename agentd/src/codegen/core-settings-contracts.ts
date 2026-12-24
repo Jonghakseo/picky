@@ -34,7 +34,7 @@ export function renderCoreSettingContracts(): GeneratedContractFile[] {
 }
 
 function renderCoreSettingDefaults(): string {
-  const contract = { appSupportDir: CONTRACT_APP_SUPPORT_DIR, settings: defaultCoreSettings(CONTRACT_APP_SUPPORT_DIR) };
+  const contract = { appSupportDir: CONTRACT_APP_SUPPORT_DIR, settings: defaultCoreSettings(CONTRACT_APP_SUPPORT_DIR, "darwin") };
   return `${JSON.stringify(contract, null, 2)}\n`;
 }
 

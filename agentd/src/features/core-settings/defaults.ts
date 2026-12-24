@@ -1,5 +1,5 @@
-import { join } from "node:path";
 import { DEFAULT_MAIN_AGENT_DISPLAY_NAME } from "../../domain/main-agent-name.js";
+import { pathFor } from "../../platform/paths.js";
 import type { CoreSettingsValues } from "./schema.js";
 
 /**
@@ -9,7 +9,7 @@ import type { CoreSettingsValues } from "./schema.js";
  * generated from this function, and a Swift test compares the app's defaults
  * with it.
  */
-export function defaultCoreSettings(appSupportDir: string): CoreSettingsValues {
+export function defaultCoreSettings(appSupportDir: string, platform: NodeJS.Platform = process.platform): CoreSettingsValues {
   return {
     "mainAgent.model": "",
     "mainAgent.thinkingLevel": "off",
@@ -22,7 +22,7 @@ export function defaultCoreSettings(appSupportDir: string): CoreSettingsValues {
     "mainAgent.disabledBuiltinTools": [],
     "mainAgent.taskModelPresets": {},
     // The workspace the Mac app seeds (PickyWorkspaceSeeder.defaultWorkspacePath).
-    "pickleAgent.defaultCwd": join(appSupportDir, "Workspace"),
+    "pickleAgent.defaultCwd": pathFor(platform).join(appSupportDir, "Workspace"),
     "memory.cleanupModel": "",
     "meetingNotes.model": "",
     "pickleAgent.autoName": true,

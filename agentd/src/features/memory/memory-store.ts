@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { renameWithRetry, retryLockRace } from "../../platform/atomic-file.js";
+import { safeFileName } from "../../platform/paths.js";
 import { unusedSuggestion } from "./cleanup-policy.js";
 import { MEMORY_LOCK_KINDS, MEMORY_TIERS } from "./types.js";
 import type { MemoryDraft, MemoryEntry, MemoryLockKind, MemoryLocks, MemoryProject, MemoryScope, MemorySnapshot, MemoryTier, MemoryUsage } from "./types.js";
@@ -54,7 +56,7 @@ export function memoryEntryId(scope: MemoryScope | "agent", projectId: string | 
 }
 
 /** Same slug rules as the extension, so a typed topic lands in the file the extension would use. */
-export function sanitizeTopic(topic: string): string {
+export function sanitizeTopic(topic: string, platform: NodeJS.Platform = process.platform): string {
   const slug = topic
     .replace(/\.\./g, "")
     .replace(/[/\\]/g, "")
@@ -64,7 +66,8 @@ export function sanitizeTopic(topic: string): string {
     .replace(/^-|-$/g, "")
     .slice(0, 50);
   if (!slug) throw new MemoryStoreError("invalid", `Invalid topic name: "${topic}"`);
-  return slug;
+  // A topic called `con` or `nul` is a device on Windows, not a file.
+  return safeFileName(slug, platform);
 }
 
 const MAX_TITLE_LENGTH = 200;
@@ -416,7 +419,7 @@ const LOCK_MAX_RETRIES = 10;
 async function acquireLock(lockPath: string): Promise<() => Promise<void>> {
   for (let attempt = 0; attempt < LOCK_MAX_RETRIES; attempt++) {
     try {
-      const handle = await fs.open(lockPath, "wx");
+      const handle = await retryLockRace(() => fs.open(lockPath, "wx"));
       try {
         await handle.writeFile(JSON.stringify({ pid: process.pid, ts: new Date().toISOString() }), "utf8");
       } catch (writeError) {
@@ -447,7 +450,7 @@ async function atomicWrite(filePath: string, content: string): Promise<void> {
   const tmp = path.join(dir, `.tmp_${crypto.randomBytes(4).toString("hex")}`);
   try {
     await fs.writeFile(tmp, content, "utf8");
-    await fs.rename(tmp, filePath);
+    await renameWithRetry(tmp, filePath);
   } catch (error) {
     await fs.unlink(tmp).catch(() => {});
     throw error;

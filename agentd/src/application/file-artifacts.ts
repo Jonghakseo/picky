@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
+import { folderKey, isInside } from "../platform/paths.js";
 import type { PickyArtifact } from "../protocol.js";
 
 export const FILE_ARTIFACT_EXTENSIONS = new Set([
@@ -59,12 +60,13 @@ export function isFileArtifactPath(path: string, temporaryDirectories: readonly 
   const normalizedPath = resolve(path);
   const extension = extname(normalizedPath).slice(1).toLowerCase();
   if (!FILE_ARTIFACT_EXTENSIONS.has(extension)) return false;
-  const segments = normalizedPath.split(sep).filter(Boolean);
+  // Windows folder names ignore case, so `C:\Temp` and `Build` count there too.
+  const segments = folderKey(normalizedPath).split(sep).filter(Boolean);
   if (segments.some((segment) => segment.startsWith("."))) return false;
   if (segments.some((segment) => FILE_ARTIFACT_EXCLUDED_DIRECTORIES.has(segment))) return false;
   if (TEMPORARY_ARTIFACT_EXTENSIONS.has(extension)) return true;
   if (segments.some((segment) => TEMPORARY_DIRECTORY_SEGMENTS.has(segment))) return false;
-  return !temporaryDirectories.some((directory) => isWithinDirectory(normalizedPath, directory));
+  return !temporaryDirectories.some((directory) => isInside(directory, normalizedPath));
 }
 
 /** Reporting an existing file makes it reachable from paired devices. Check both the requested location
@@ -74,8 +76,8 @@ export async function canReportArtifact(path: string, cwd?: string): Promise<boo
   const home = homedir();
   // A Pickle opened at home or / should not implicitly make the whole tree available.
   const roots = ["Documents", "Downloads", "Desktop"].map((name) => join(home, name));
-  if (cwd && isAbsolute(cwd) && resolve(cwd) !== home) roots.push(resolve(cwd));
-  const root = roots.find((candidate) => isWithinDirectory(path, candidate));
+  if (cwd && isAbsolute(cwd) && folderKey(cwd) !== folderKey(home)) roots.push(resolve(cwd));
+  const root = roots.find((candidate) => isInside(candidate, path));
   if (!root) return false;
   try {
     const file = await lstat(path);
@@ -84,8 +86,8 @@ export async function canReportArtifact(path: string, cwd?: string): Promise<boo
     const base = await realpath(root);
     // Allow macOS /var -> /private/var and Unicode normalization, not nested links.
     const expected = join(base, path.slice(root.length));
-    return base !== dirname(base) && base !== home && isWithinDirectory(target, base)
-      && target.normalize() === expected.normalize() && isFileArtifactPath(target);
+    return base !== dirname(base) && folderKey(base) !== folderKey(home) && isInside(base, target)
+      && folderKey(target.normalize()) === folderKey(expected.normalize()) && isFileArtifactPath(target);
   } catch {
     return false;
   }
@@ -113,11 +115,6 @@ function safeRealpath(path: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-function isWithinDirectory(path: string, directory: string): boolean {
-  const normalizedDirectory = resolve(directory);
-  return path === normalizedDirectory || path.startsWith(`${normalizedDirectory}${sep}`);
 }
 
 function fileArtifact(path: string, updatedAt: string): PickyArtifact {

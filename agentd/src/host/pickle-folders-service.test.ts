@@ -2,13 +2,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { testPath } from "../__tests__/test-path.js";
 import type { PickleFoldersCommand, PickleFoldersErrorCode } from "./pickle-folders-protocol.js";
 import { frequentFolders } from "./pickle-folders-policy.js";
 import { PickleFoldersService, type PickleFoldersClient } from "./pickle-folders-service.js";
 import { PickleFoldersStore, pickleFoldersPath, type PickleFoldersSnapshot } from "./pickle-folders-store.js";
 
 const PROTOCOL = "2026-08-25";
-const HOME = "/Users/example";
+const HOME = testPath("/Users/example");
 
 type Sent =
   | { kind: "snapshot"; snapshot: PickleFoldersSnapshot; commandId?: string }
@@ -55,7 +56,7 @@ describe("pickle folders service", () => {
   it("refuses changes before the seed and leaves nothing behind", async () => {
     const client = new Recorder();
     service.attach(client);
-    const record = command("recordPickleFolder", { cwd: "/a" });
+    const record = command("recordPickleFolder", { cwd: testPath("/a") });
     await service.handle(client, record);
     expect(client.sent.at(-1)).toEqual({ kind: "error", commandId: record.id, code: "pickleFoldersNotSeeded" });
     expect(store.snapshot()).toEqual({ revision: 0, seeded: false, folders: { pinned: [], recent: [] } });
@@ -64,15 +65,15 @@ describe("pickle folders service", () => {
   it("answers the seed with the snapshot that carries its id, then the ack, and ignores a second offer", async () => {
     const client = new Recorder();
     service.attach(client);
-    const first = command("seedPickleFolders", { pinned: ["/p"], recent: ["/r"] });
+    const first = command("seedPickleFolders", { pinned: [testPath("/p")], recent: [testPath("/r")] });
     await service.handle(client, first);
     expect(client.sent.slice(1)).toEqual([
-      { kind: "snapshot", snapshot: { revision: 1, seeded: true, folders: { pinned: ["/p"], recent: ["/r"] } }, commandId: first.id },
+      { kind: "snapshot", snapshot: { revision: 1, seeded: true, folders: { pinned: [testPath("/p")], recent: [testPath("/r")] } }, commandId: first.id },
       { kind: "ack", commandId: first.id },
     ]);
     const second = command("seedPickleFolders", { pinned: [], recent: [] });
     await service.handle(client, second);
-    expect(client.latest()).toEqual({ pinned: ["/p"], recent: ["/r"] });
+    expect(client.latest()).toEqual({ pinned: [testPath("/p")], recent: [testPath("/r")] });
     expect(store.snapshot().revision).toBe(1);
   });
 
@@ -81,15 +82,15 @@ describe("pickle folders service", () => {
     const watcher = new Recorder();
     service.attach(actor);
     service.attach(watcher);
-    await service.handle(actor, command("seedPickleFolders", { pinned: ["/p/a", "/p/b"], recent: ["/r/1"] }));
+    await service.handle(actor, command("seedPickleFolders", { pinned: [testPath("/p/a"), testPath("/p/b")], recent: [testPath("/r/1")] }));
     await service.handle(actor, command("recordPickleFolder", { cwd: "~/work" }));
-    expect(watcher.latest()).toEqual({ pinned: ["/p/a", "/p/b"], recent: ["/Users/example/work", "/r/1"] });
-    await service.handle(actor, command("pinPickleFolder", { cwd: "/r/1" }));
-    await service.handle(actor, command("reorderPinnedPickleFolders", { cwds: ["/r/1", "/p/b"] }));
-    expect(watcher.latest()).toEqual({ pinned: ["/r/1", "/p/b", "/p/a"], recent: ["/Users/example/work"] });
-    await service.handle(actor, command("unpinPickleFolder", { cwd: "/p/a" }));
-    await service.handle(actor, command("removeRecentPickleFolder", { cwd: "/Users/example/work" }));
-    expect(watcher.latest()).toEqual({ pinned: ["/r/1", "/p/b"], recent: ["/p/a"] });
+    expect(watcher.latest()).toEqual({ pinned: [testPath("/p/a"), testPath("/p/b")], recent: [testPath("/Users/example/work"), testPath("/r/1")] });
+    await service.handle(actor, command("pinPickleFolder", { cwd: testPath("/r/1") }));
+    await service.handle(actor, command("reorderPinnedPickleFolders", { cwds: [testPath("/r/1"), testPath("/p/b")] }));
+    expect(watcher.latest()).toEqual({ pinned: [testPath("/r/1"), testPath("/p/b"), testPath("/p/a")], recent: [testPath("/Users/example/work")] });
+    await service.handle(actor, command("unpinPickleFolder", { cwd: testPath("/p/a") }));
+    await service.handle(actor, command("removeRecentPickleFolder", { cwd: testPath("/Users/example/work") }));
+    expect(watcher.latest()).toEqual({ pinned: [testPath("/r/1"), testPath("/p/b")], recent: [testPath("/p/a")] });
     // The watcher's copy of a change it did not ask for has no command id.
     expect(watcher.sent.filter((item) => item.kind === "snapshot" && item.commandId !== undefined)).toEqual([]);
   });
@@ -99,8 +100,8 @@ describe("pickle folders service", () => {
     const watcher = new Recorder();
     service.attach(actor);
     service.attach(watcher);
-    await service.handle(actor, command("seedPickleFolders", { pinned: [], recent: ["/r"] }));
-    const noop = command("removeRecentPickleFolder", { cwd: "/not-recent" });
+    await service.handle(actor, command("seedPickleFolders", { pinned: [], recent: [testPath("/r")] }));
+    const noop = command("removeRecentPickleFolder", { cwd: testPath("/not-recent") });
     await service.handle(actor, noop);
     expect(actor.sent.slice(-2)).toMatchObject([{ kind: "snapshot", commandId: noop.id }, { kind: "ack", commandId: noop.id }]);
     expect(store.snapshot().revision).toBe(1);
@@ -113,8 +114,8 @@ describe("pickle folders service", () => {
     service.attach(a);
     service.attach(b);
     await service.handle(a, command("seedPickleFolders", { pinned: [], recent: [] }));
-    await Promise.all([service.handle(a, command("recordPickleFolder", { cwd: "/one" })), service.handle(b, command("recordPickleFolder", { cwd: "/two" }))]);
-    expect(store.snapshot().folders.recent).toEqual(["/two", "/one"]);
+    await Promise.all([service.handle(a, command("recordPickleFolder", { cwd: testPath("/one") })), service.handle(b, command("recordPickleFolder", { cwd: testPath("/two") }))]);
+    expect(store.snapshot().folders.recent).toEqual([testPath("/two"), testPath("/one")]);
     for (const recorder of [a, b]) {
       const revisions = recorder.snapshots().map((snapshot) => snapshot.revision);
       expect(revisions).toEqual([...revisions].sort((x, y) => x - y));
@@ -127,29 +128,29 @@ describe("pickle folders service", () => {
     const app = new Recorder();
     service.attach(app);
     await service.handle(app, command("seedPickleFolders", { pinned: [], recent: [] }));
-    await service.handle(app, command("recordPickleFolder", { cwd: "/work" }));
+    await service.handle(app, command("recordPickleFolder", { cwd: testPath("/work") }));
     now += 1;
-    await service.recordPickleStart("/work");
+    await service.recordPickleStart(testPath("/work"));
     expect(frequentFolders(store.snapshot().folders, now)).toEqual([]);
     now += 1;
-    await service.recordPickleStart("/work/");
-    expect(frequentFolders(store.snapshot().folders, now)).toEqual(["/work"]);
+    await service.recordPickleStart(testPath("/work/"));
+    expect(frequentFolders(store.snapshot().folders, now)).toEqual([testPath("/work")]);
     // A start the Host recorded reaches the app as an unprompted change.
     expect(app.sent.at(-1)).toEqual({ kind: "snapshot", snapshot: store.snapshot() });
-    expect(app.latest()).toEqual({ pinned: [], recent: ["/work"] });
+    expect(app.latest()).toEqual({ pinned: [], recent: [testPath("/work")] });
 
-    await service.handle(app, command("forgetFrequentPickleFolder", { cwd: "/work" }));
+    await service.handle(app, command("forgetFrequentPickleFolder", { cwd: testPath("/work") }));
     expect(frequentFolders(store.snapshot().folders, now)).toEqual([]);
-    expect(store.snapshot().folders.recent).toEqual(["/work"]);
+    expect(store.snapshot().folders.recent).toEqual([testPath("/work")]);
   });
 
   it("records a Host-created Pickle as recent, and records nothing before the app seeded the lists", async () => {
     const app = new Recorder();
     service.attach(app);
-    await service.recordPickleStart("/early");
+    await service.recordPickleStart(testPath("/early"));
     expect(store.snapshot()).toEqual({ revision: 0, seeded: false, folders: { pinned: [], recent: [] } });
-    await service.handle(app, command("seedPickleFolders", { pinned: [], recent: ["/r"] }));
-    await service.recordPickleStart("/cli");
-    expect(app.latest()).toEqual({ pinned: [], recent: ["/cli", "/r"] });
+    await service.handle(app, command("seedPickleFolders", { pinned: [], recent: [testPath("/r")] }));
+    await service.recordPickleStart(testPath("/cli"));
+    expect(app.latest()).toEqual({ pinned: [], recent: [testPath("/cli"), testPath("/r")] });
   });
 });

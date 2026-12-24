@@ -1,10 +1,12 @@
-import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   deleteSubagentRole, normalizeSubagentRolesState, restoreSubagentRole, saveSubagentRole, subagentRoleFiles, subagentsView,
   type BuiltinSubagentRole, type SaveSubagentRoleInput, type SubagentRolesState, type SubagentsView,
 } from "../../domain/subagent-roles.js";
+import { renameWithRetry } from "../../platform/atomic-file.js";
+import { safeFileName } from "../../platform/paths.js";
 import { logAgentd } from "../../local-log.js";
 import type { SubagentRolesStore, TierModels } from "./store.js";
 
@@ -89,11 +91,12 @@ export class SubagentRolesService {
   private async materialize(): Promise<void> {
     const { agentsDir, disabledFile } = this.options;
     await mkdir(agentsDir, { recursive: true });
-    const files = subagentRoleFiles(this.state, this.options.builtins, this.tierModels);
+    // A role called `con` or `nul` needs another file name on Windows; its own name is in the file.
+    const files = Object.fromEntries(Object.entries(subagentRoleFiles(this.state, this.options.builtins, this.tierModels)).map(([name, content]) => [safeFileName(name), content]));
     for (const [name, content] of Object.entries(files)) {
       const temporary = join(agentsDir, `.${name}.${process.pid}.tmp`);
       await writeFile(temporary, content, "utf8");
-      await rename(temporary, join(agentsDir, name));
+      await renameWithRetry(temporary, join(agentsDir, name));
     }
     for (const name of await readdir(agentsDir)) {
       if (name.endsWith(".md") && !Object.hasOwn(files, name)) await rm(join(agentsDir, name), { force: true });

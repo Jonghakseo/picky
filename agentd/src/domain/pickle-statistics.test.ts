@@ -145,6 +145,12 @@ describe("pickle statistics", () => {
     expect(projectNameForCwd("/work/mobile/", "/Users/example")).toBe("mobile");
   });
 
+  it("names a Windows folder once, however it is written", () => {
+    const name = (cwd: string) => projectNameForCwd(cwd, "C:\\Users\\example", "win32");
+    expect(["C:\\work\\mobile", "C:\\work\\mobile\\", "c:/work/mobile/", "/c/work/mobile"].map(name)).toEqual(["mobile", "mobile", "mobile", "mobile"]);
+    expect(name("c:\\users\\Example\\")).toBe("Home");
+  });
+
   it("keeps Pi reasoning tokens within the reported output total", () => {
     const samples = aggregateUsageSamples([
       { messageId: "answer-1", timestamp: "2026-09-02T10:00:00.000Z", provider: "anthropic", model: "claude", inputTokens: 10, outputTokens: 20, cacheReadTokens: 4, cacheWriteTokens: 5 },

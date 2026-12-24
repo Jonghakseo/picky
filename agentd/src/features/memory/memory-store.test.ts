@@ -2,8 +2,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { toForwardSlashes } from "../../platform/paths.js";
 import { UNUSED_IDLE_DAYS, UNUSED_MIN_INDEXED_SESSIONS } from "./cleanup-policy.js";
-import { MemoryFileStore, defaultMemoryBaseDir, type MemoryStoreError } from "./memory-store.js";
+import { MemoryFileStore, defaultMemoryBaseDir, sanitizeTopic, type MemoryStoreError } from "./memory-store.js";
 
 // Files written by the real Memory Layer 0.6.0 `storage.ts` for three saves:
 // user/general "규칙 하나" (profile, two lines), user/general "기록 둘" (log),
@@ -43,7 +44,7 @@ async function readFiles(): Promise<Record<string, string>> {
     for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) await walk(full);
-      else files[path.relative(root, full)] = await fs.readFile(full, "utf8");
+      else files[toForwardSlashes(path.relative(root, full))] = await fs.readFile(full, "utf8");
     }
   }
   await walk(root);
@@ -181,14 +182,16 @@ describe("MemoryFileStore", () => {
 
   it("lists readable files and names the ones it could not read", async () => {
     await writeFiles(EXTENSION_FILES);
-    await writeFiles({ "user/broken.md": "# Broken\n" });
-    await fs.chmod(path.join(root, "user/broken.md"), 0o000);
+    const broken = path.join(root, "user", "broken.md");
+    // Windows has no mode that takes the owner's read access away; a folder of that name cannot be read as a file on any system.
+    if (process.platform === "win32") await fs.mkdir(broken);
+    else await fs.writeFile(broken, "# Broken\n", { mode: 0o000 });
     try {
       const snapshot = await store.list();
       expect(snapshot.entries).toHaveLength(3);
-      expect(snapshot.readErrors).toEqual(["user/broken.md"]);
+      expect(snapshot.readErrors).toEqual([path.join("user", "broken.md")]);
     } finally {
-      await fs.chmod(path.join(root, "user/broken.md"), 0o600);
+      await fs.chmod(broken, 0o600);
     }
   });
 
@@ -370,8 +373,17 @@ describe("MemoryFileStore", () => {
   });
 
   it("uses the extension's directory rules", () => {
-    expect(defaultMemoryBaseDir({}, "/home/u")).toBe("/home/u/.pi/memory");
-    expect(defaultMemoryBaseDir({ PI_CODING_AGENT_DIR: "/home/u/.pi/agent/" }, "/home/u")).toBe("/home/u/.pi/memory");
-    expect(defaultMemoryBaseDir({ PI_CODING_AGENT_DIR: "/custom/agent" }, "/home/u")).toBe("/custom/agent/memory");
+    const beside = path.join("/home/u", ".pi", "memory");
+    expect(defaultMemoryBaseDir({}, "/home/u")).toBe(beside);
+    expect(defaultMemoryBaseDir({ PI_CODING_AGENT_DIR: "/home/u/.pi/agent/" }, "/home/u")).toBe(beside);
+    expect(defaultMemoryBaseDir({ PI_CODING_AGENT_DIR: "/custom/agent" }, "/home/u")).toBe(path.join("/custom/agent", "memory"));
+  });
+
+  it("keeps a topic that Windows takes for a device in a real file, and only there", () => {
+    expect(sanitizeTopic("NUL", "win32")).toBe("_nul");
+    // Typing the stored name again finds the same topic.
+    expect(sanitizeTopic("_nul", "win32")).toBe("_nul");
+    expect(sanitizeTopic("console", "win32")).toBe("console");
+    expect(sanitizeTopic("nul", "darwin")).toBe("nul");
   });
 });

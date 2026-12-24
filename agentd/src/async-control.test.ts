@@ -17,6 +17,8 @@ import type { PickyAgentSession } from "./protocol.js";
 import { RuntimeWorkingDirectoryMissingError } from "./domain/working-directory.js";
 import { hasQuiescentReleasedAsyncOwner } from "./domain/session-supervisor-projection-policy.js";
 
+// Every step here saves the session first, and a save can take a large part of `vi.waitFor`'s one second on a busy Windows machine.
+const waitFor = <T>(callback: () => T | Promise<T>, options: { interval?: number } = {}): Promise<T> => vi.waitFor(callback, { timeout: 4_000, ...options });
 const roots: string[] = [];
 afterEach(async () => { vi.restoreAllMocks(); await Promise.all(roots.splice(0).map((path) => rm(path, { recursive: true, force: true }))); });
 const capabilities = { registration: true, snapshot: true, cancel: true, detail: true, closeAdmission: true, suppressDelivery: true };
@@ -28,7 +30,8 @@ async function fixture(options: { missing?: boolean; fail?: "suppressDelivery" |
   const handle = new MockRuntimeSession("session-1");
   let bridge!: AsyncTaskHostBridge;
   const runtime: AgentRuntime = { create: new MockRuntime().create, prewarm: async (input) => {
-    bridge = new AsyncTaskHostBridge(bus, input.sessionId!, input.asyncTaskHost!, () => {}, 40);
+    // Only a test whose provider never answers waits for the timeout; the others read a file before they answer.
+    bridge = new AsyncTaskHostBridge(bus, input.sessionId!, input.asyncTaskHost!, () => {}, options.noReply ? 40 : 4_000);
     await bridge.bind("pi-1", options.missing ? ["bash", "bash_stop", "subagent"] : ["bash", "bash_stop"]);
     return Object.assign(handle, { asyncTasks: bridge });
   } };
@@ -217,7 +220,7 @@ it("rechecks local unarchive after provider closure before persisting release au
   let resume!: () => void;
   f.holdClose(new Promise<void>((resolve) => { resume = resolve; }));
   const preparing = f.supervisor.executeAsyncTaskCommand(f.command("prepareRuntimeRelease", { archiveIntentId: "intent-1" }));
-  await vi.waitFor(() => expect(f.persistedAtClose.length).toBe(1), { interval: 1, timeout: 200 });
+  await waitFor(() => expect(f.persistedAtClose.length).toBe(1), { interval: 1 });
   await f.supervisor.setSessionArchived("session-1", false);
   resume();
   expect((await preparing).outcome).toBe("stale");
@@ -234,17 +237,17 @@ it("serves context and correlated operations through the real WebSocket dispatch
   try {
     await once(ws, "open");
     ws.send(JSON.stringify({ id: "context-request", protocolVersion: PROTOCOL_VERSION, type: "getAsyncControlContext", sessionId: "session-1" }));
-    await vi.waitFor(() => expect(events.some((event) => event.type === "asyncControlContext" && event.requestId === "context-request")).toBe(true));
+    await waitFor(() => expect(events.some((event) => event.type === "asyncControlContext" && event.requestId === "context-request")).toBe(true));
     const context = events.find((event) => event.type === "asyncControlContext");
     expect(context).toMatchObject({ requiresArchiveChoice: true, releasesRuntime: false, daemonInstanceId: f.supervisor.asyncControls.daemonInstanceId, runtimeInstanceId: f.owner.runtimeInstanceId });
     ws.send(JSON.stringify({ id: "abort-wire", protocolVersion: PROTOCOL_VERSION, type: "abort", sessionId: "session-1" }));
-    await vi.waitFor(() => expect(events.some((event) => event.type === "asyncTaskCommandResult" && event.result.requestId === "abort-wire")).toBe(true));
+    await waitFor(() => expect(events.some((event) => event.type === "asyncTaskCommandResult" && event.result.requestId === "abort-wire")).toBe(true));
     const stopped = events.find((event) => event.type === "asyncTaskCommandResult" && event.result.requestId === "abort-wire");
     expect(stopped).toMatchObject({ result: { outcome: "settled" } });
     expect((await f.store.loadReadOnly("session-1"))?.asyncTasks?.[0]?.presence).toBe("settled");
     const command = f.command("prepareSessionArchive", { archiveIntentId: "wire-intent" }, "wire-prepare");
     ws.send(JSON.stringify({ id: "wire-envelope", protocolVersion: PROTOCOL_VERSION, type: "asyncTaskCommand", command }));
-    await vi.waitFor(() => expect(events.some((event) => event.type === "asyncTaskCommandResult" && event.result.requestId === "wire-prepare")).toBe(true));
+    await waitFor(() => expect(events.some((event) => event.type === "asyncTaskCommandResult" && event.result.requestId === "wire-prepare")).toBe(true));
     expect((await f.store.loadReadOnly("session-1"))?.asyncControlJournal?.at(-1)?.result.outcome).toBe("settled");
   } finally {
     ws.close(); await server.stop();
@@ -261,7 +264,7 @@ it("stops only the response over the wire and leaves background tasks running", 
   try {
     await once(ws, "open");
     ws.send(JSON.stringify({ id: "abort-response", protocolVersion: PROTOCOL_VERSION, type: "abort", sessionId: "session-1", scope: "response" }));
-    await vi.waitFor(() => expect(f.supervisor.get("session-1")?.messages?.some((message) => message.text === "Cancelled by user")).toBe(true));
+    await waitFor(() => expect(f.supervisor.get("session-1")?.messages?.some((message) => message.text === "Cancelled by user")).toBe(true));
     await f.supervisor.withSessionProjectionBarrier("session-1", async () => {});
     // The Pickle's whole-work status stays running while its background task runs.
     expect(f.supervisor.get("session-1")?.status).toBe("running");
@@ -302,7 +305,7 @@ it("stops background tasks over the wire while a response-only abort is still pe
     await once(ws, "open");
     ws.send(JSON.stringify({ id: "abort-response", protocolVersion: PROTOCOL_VERSION, type: "abort", sessionId: "session-1", scope: "response" }));
     sentCommandIDs.push("abort-response");
-    await vi.waitFor(() => expect(responseAbortEntered).toBe(true));
+    await waitFor(() => expect(responseAbortEntered).toBe(true));
 
     ws.send(JSON.stringify({ id: "abort-all", protocolVersion: PROTOCOL_VERSION, type: "abort", sessionId: "session-1" }));
     sentCommandIDs.push("abort-all");
@@ -311,11 +314,11 @@ it("stops background tasks over the wire while a response-only abort is still pe
     // Pong proves receipt of the preceding abort frame without requiring one
     // command to finish before the other, so serialized execution is valid too.
     ws.ping();
-    await vi.waitFor(() => expect(fullStopFrameReceived).toBe(true));
+    await waitFor(() => expect(fullStopFrameReceived).toBe(true));
     expect(events).not.toContainEqual(expect.objectContaining({ type: "ack", commandId: "abort-response" }));
     releaseResponseAbort();
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(events).toEqual(expect.arrayContaining([
         expect.objectContaining({ type: "asyncTaskCommandResult", result: expect.objectContaining({ requestId: "abort-all", outcome: "settled" }) }),
         expect.objectContaining({ type: "ack", commandId: "abort-all" }),
@@ -333,7 +336,7 @@ it("stops background tasks over the wire while a response-only abort is still pe
     releaseResponseAbort();
     try {
       // Finish every request before afterEach removes the temporary store.
-      await vi.waitFor(() => {
+      await waitFor(() => {
         for (const commandId of sentCommandIDs) {
           expect(events.some((event) => (event.type === "ack" || event.type === "error") && event.commandId === commandId)).toBe(true);
         }
@@ -403,10 +406,10 @@ it("does not release across a user input accepted before the admission cut", asy
   expect(release.outcome).toBe("rejected");
   expect((await f.store.loadReadOnly("session-1"))?.asyncControl?.releasePrepared).toBeUndefined();
   resume(); await input;
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     const disk = await f.store.loadReadOnly("session-1");
     expect(disk?.messages?.some((message) => message.kind === "user_text" && message.text === "accepted earlier")).toBe(true);
-  }, { interval: 1, timeout: 500 });
+  }, { interval: 1 });
 });
 
 it("rechecks archive revision in the final writer when a grant arrives during confirmation", async () => {
@@ -577,11 +580,11 @@ it("retains original resource observers when the external JSONL tail advances", 
   const file = join(f.root, "terminal.jsonl");
   await writeFile(file, JSON.stringify({ type: "session", version: 3, id: "pi-1", cwd: f.root, timestamp: new Date().toISOString() }) + "\n");
   f.handle.emit({ type: "log", line: `pi session: ${file}` });
-  await vi.waitFor(() => expect(f.supervisor.get("session-1")?.piSessionFilePath).toBe(file));
+  await waitFor(() => expect(f.supervisor.get("session-1")?.piSessionFilePath).toBe(file));
   await f.supervisor.setTerminalSessionTailEnabled("session-1", true);
   try {
     await appendFile(file, JSON.stringify({ type: "message", id: "external", timestamp: new Date().toISOString(), message: { role: "assistant", content: [{ type: "text", text: "External terminal reply" }], stopReason: "stop" } }) + "\n");
-    await vi.waitFor(() => expect(f.supervisor.get("session-1")?.lastSummary).toContain("Terminal transcript changed"));
+    await waitFor(() => expect(f.supervisor.get("session-1")?.lastSummary).toContain("Terminal transcript changed"));
     expect(f.supervisor.asyncControls.context("session-1").runtimeInstanceId).toBe(f.owner.runtimeInstanceId);
     expect((await f.supervisor.asyncControls.stop("session-1", "after-tail-conflict")).outcome).toBe("settled");
     expect((await f.store.loadReadOnly("session-1"))?.asyncTasks?.[0]?.presence).toBe("settled");
@@ -591,7 +594,7 @@ it("retains original resource observers when the external JSONL tail advances", 
 it("permits plain archive of a completed Pickle while the live owner reports no required choice", async () => {
   const f = await fixture();
   f.handle.emit({ type: "status", status: "completed", summary: "Finished" });
-  await vi.waitFor(() => expect(f.supervisor.get("session-1")?.status).toBe("completed"));
+  await waitFor(() => expect(f.supervisor.get("session-1")?.status).toBe("completed"));
   expect(f.supervisor.asyncControls.context("session-1").requiresArchiveChoice).toBe(false);
   await f.supervisor.setSessionArchived("session-1", true);
   expect((await f.store.loadReadOnly("session-1"))?.archived).toBe(true);
@@ -805,7 +808,7 @@ it("retains implicit preparation intent when legacy archive resumes with explici
 async function settledAsyncPickle() {
   const f = await fixture();
   f.handle.emit({ type: "status", status: "completed", summary: "Finished" });
-  await vi.waitFor(() => expect(f.supervisor.get("session-1")?.status).toBe("completed"));
+  await waitFor(() => expect(f.supervisor.get("session-1")?.status).toBe("completed"));
   // Mirror a live Pickle whose response cycle and work episode have both settled.
   const cycleId = "cycle-1";
   await (f.supervisor as unknown as { commitSession(id: string, build: (current: PickyAgentSession) => PickyAgentSession): Promise<unknown> }).commitSession("session-1", (current) => ({ ...current,
@@ -823,7 +826,7 @@ async function plainCompletedPickle() {
   await supervisor.load();
   await supervisor.createEmptyPickleSession({ id: "context-1", source: "text", capturedAt: new Date().toISOString(), cwd: root, screenshots: [], inkMarks: [], warnings: [] });
   handle.emit({ type: "status", status: "completed", summary: "Finished" });
-  await vi.waitFor(() => expect(supervisor.get("session-1")?.status).toBe("completed"));
+  await waitFor(() => expect(supervisor.get("session-1")?.status).toBe("completed"));
   return { supervisor, handle, session: () => supervisor.get("session-1")! };
 }
 
@@ -854,8 +857,8 @@ const noTurnWorkContract: { name: string; run(f: CompletedPickle): Promise<void>
       await f.supervisor.followUp("session-1", "/name 새 이름");
     },
     async expectVisible(f) {
-      await vi.waitFor(() => expect(f.session().title).toBe("새 이름"));
-      await vi.waitFor(() => expect(f.session().status).toBe("completed"));
+      await waitFor(() => expect(f.session().title).toBe("새 이름"));
+      await waitFor(() => expect(f.session().status).toBe("completed"));
     },
   },
   {
@@ -865,8 +868,8 @@ const noTurnWorkContract: { name: string; run(f: CompletedPickle): Promise<void>
       await f.supervisor.followUp("session-1", "/delay 1h 확인");
     },
     async expectVisible(f) {
-      await vi.waitFor(() => expect(f.session().messages?.some((message) => message.kind === "system" && message.text === "✓ delay-1 예약됨")).toBe(true));
-      await vi.waitFor(() => expect(f.session().status).toBe("completed"));
+      await waitFor(() => expect(f.session().messages?.some((message) => message.kind === "system" && message.text === "✓ delay-1 예약됨")).toBe(true));
+      await waitFor(() => expect(f.session().status).toBe("completed"));
     },
   },
   {
@@ -879,9 +882,12 @@ const noTurnWorkContract: { name: string; run(f: CompletedPickle): Promise<void>
       await f.supervisor.followUp("session-1", "/delay-list");
     },
     async expectVisible(f) {
-      await vi.waitFor(() => expect(f.session().pendingExtensionUiRequest?.id).toBe("ui-select"));
-      expect(f.session().status).toBe("waiting_for_input");
-      expect(f.session().messages?.some((message) => message.kind === "agent_question" && message.question?.id === "ui-select")).toBe(true);
+      // The request, the status, and the question message are saved one after another.
+      await waitFor(() => {
+        expect(f.session().pendingExtensionUiRequest?.id).toBe("ui-select");
+        expect(f.session().status).toBe("waiting_for_input");
+        expect(f.session().messages?.some((message) => message.kind === "agent_question" && message.question?.id === "ui-select")).toBe(true);
+      });
     },
   },
   {
@@ -893,12 +899,12 @@ const noTurnWorkContract: { name: string; run(f: CompletedPickle): Promise<void>
         resolve();
       }; }) });
       await f.supervisor.followUp("session-1", "/long-extension-command");
-      await vi.waitFor(() => expect(finish).toBeDefined());
+      await waitFor(() => expect(finish).toBeDefined());
       expect(f.session().status).toBe("running");
       finish();
     },
     async expectVisible(f) {
-      await vi.waitFor(() => expect(f.session().status).toBe("completed"));
+      await waitFor(() => expect(f.session().status).toBe("completed"));
     },
   },
   {
@@ -914,7 +920,7 @@ const noTurnWorkContract: { name: string; run(f: CompletedPickle): Promise<void>
       expect(statusDuringBash).toBe("running");
     },
     async expectVisible(f) {
-      await vi.waitFor(() => expect(f.session().status).toBe("completed"));
+      await waitFor(() => expect(f.session().status).toBe("completed"));
       expect(f.session().contextUsage).toEqual({ tokens: 4242, contextWindow: 200000, percent: 2.1 });
     },
   },
@@ -925,7 +931,7 @@ const noTurnWorkContract: { name: string; run(f: CompletedPickle): Promise<void>
       await f.supervisor.followUp("session-1", "continue");
     },
     async expectVisible(f) {
-      await vi.waitFor(() => expect(f.session().lastSummary).toBe("Follow-up failed: No API key for provider"));
+      await waitFor(() => expect(f.session().lastSummary).toBe("Follow-up failed: No API key for provider"));
     },
   },
   {
@@ -934,7 +940,7 @@ const noTurnWorkContract: { name: string; run(f: CompletedPickle): Promise<void>
       f.handle.emit({ type: "context_usage", usage: { tokens: 1500, contextWindow: 200000, percent: 0.75 } });
     },
     async expectVisible(f) {
-      await vi.waitFor(() => expect(f.session().contextUsage?.tokens).toBe(1500));
+      await waitFor(() => expect(f.session().contextUsage?.tokens).toBe(1500));
       expect(f.session().status).toBe("completed");
     },
   },
@@ -954,8 +960,8 @@ it("surfaces a follow-up delivery failure on a settled async Pickle", async () =
 
   await f.supervisor.followUp("session-1", "continue");
 
-  await vi.waitFor(() => expect(f.session().messages?.at(-1)).toMatchObject({ kind: "agent_error", errorMessage: "Follow-up failed: No API key for provider" }));
-  expect(f.session().lastSummary).toBe("Follow-up failed: No API key for provider");
+  await waitFor(() => expect(f.session().messages?.at(-1)).toMatchObject({ kind: "agent_error", errorMessage: "Follow-up failed: No API key for provider" }));
+  await waitFor(() => expect(f.session().lastSummary).toBe("Follow-up failed: No API key for provider"));
 });
 
 describe("a session's control journal stays bounded", () => {
@@ -1032,7 +1038,7 @@ describe("what keeps an idle Pickle's runtime from being released", () => {
     f.holdClose(new Promise<void>((resolve) => { release = resolve; }));
     const stopping = f.supervisor.asyncControls.stop("session-1", "slow-stop");
     // The fixture's provider answers within 40 ms, so look the moment the close request is on the wire.
-    await vi.waitFor(() => expect(f.calls.some((call) => call.action === "closeAdmission")).toBe(true), { interval: 1, timeout: 200 });
+    await waitFor(() => expect(f.calls.some((call) => call.action === "closeAdmission")).toBe(true), { interval: 1 });
     expect(f.supervisor.asyncControls.idleReleaseBlocker("session-1")).toBe("control operation settling");
     release();
     await stopping;

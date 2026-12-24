@@ -90,7 +90,8 @@ afterAll(async () => {
   for (const directory of [supportDir, gatewayDir, folder]) await rm(directory, { recursive: true, force: true }).catch(() => {});
 });
 
-describe("session.diff through the Host", () => {
+// Each question starts several git processes on the Host, which takes seconds on a busy Windows machine.
+describe("session.diff through the Host", { timeout: 60_000 }, () => {
   it("answers 'not a repository' for a room whose folder is not one, and does not know a room it never saw", async () => {
     await expect(ask("uncommitted")).resolves.toEqual({ kind: "diff", error: { code: "notGitRepository" } });
     await expect(executeQuery(gateway.core.commandContext(), { type: "session.diff", sessionId: "nope", scope: "uncommitted" }))

@@ -27,6 +27,8 @@ export interface DevHostOptions {
   hostPort: number;
   /** The default cwd of the primary and of the main agent. */
   cwd?: string;
+  /** More of the mock runtime, by its `PICKY_AGENTD_MOCK_*` variables (`bootstrap.ts`). */
+  env?: Record<string, string>;
   print?: (line: string) => void;
 }
 
@@ -78,6 +80,7 @@ export async function startDevHost(options: DevHostOptions): Promise<DevHost> {
       PICKY_MAIN_AGENT_CWD: cwd,
       PI_CODING_AGENT_DIR: piCodingAgentDir,
       PICKY_AGENTD_PARENT_PID: String(process.pid),
+      ...options.env,
     }),
     // Its own process group, with the daemons it starts: a Host that never got ready is stopped together with them.
     detached: true,

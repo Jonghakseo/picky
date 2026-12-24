@@ -223,7 +223,7 @@ run_web_checks() (
     return 1
   fi
   local log_dir status=0 check start=$SECONDS
-  local checks=(check:web-taps check:web-keyboard check:web-flows)
+  local checks=(check:web-taps check:web-keyboard check:web-flows check:desktop)
   local pids=()
   log_dir="$(mktemp -d "${TMPDIR:-/tmp}/picky-web-checks.XXXXXX")"
   trap 'rm -rf "$log_dir"' EXIT

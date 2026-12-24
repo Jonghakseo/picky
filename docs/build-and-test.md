@@ -14,7 +14,7 @@ cd agentd && pnpm run build
 ./scripts/package-signed-app.sh
 ```
 
-Local pre-push runs `check:web-taps`, `check:web-keyboard` and `check:web-flows` together on one demo build for web, gateway, remote or shared input changes, and when no range is known. Install `/Applications/Google Chrome.app` or set `PICKY_CHROME_PATH` to the executable; a missing browser fails the check. Rerun one with e.g. `pnpm --dir agentd run check:web-flows` (builds its own demo).
+Local pre-push runs `check:web-taps`, `check:web-keyboard`, `check:web-flows` (on one demo build) and `check:desktop` (the desktop pages, one part with `pnpm --dir web/desktop run check:dock`, `check:card` or `check:e2e`) together for web, gateway, remote or shared input changes, and when no range is known. Install `/Applications/Google Chrome.app` or set `PICKY_CHROME_PATH` to the executable; a missing browser fails the check. Rerun one with e.g. `pnpm --dir agentd run check:web-flows` (builds its own demo).
 
 SwiftTerm 1.19.0 and later run a SwiftPM build-tool plugin, `SwiftTermBuildInfoPlugin`, that generates one Swift file holding SwiftTerm's git version. We trust it: every scripted `xcodebuild` that builds `Picky.xcodeproj` passes `-skipPackagePluginValidation` (without it the build stops at `Validate plug-in`; `scripts/tests/test_xcodebuild_plugin_trust.py` checks scripts and docs), and in the Xcode app you trust the plugin once when Xcode asks.
 

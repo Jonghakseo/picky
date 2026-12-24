@@ -31,7 +31,7 @@ export interface ProcessTiming {
   releaseExitGraceMs: number;
 }
 
-/** Windows ends the commands of a daemon's agents with `taskkill`, which the Pi SDK waits for this long at most, after the writes. */
+/** Windows ends the commands of a daemon's agents with programs of its own, which a stopping daemon waits for this long, after the writes. */
 export const WINDOWS_COMMAND_END_MS = 2_000;
 
 const POSIX_TIMING: ProcessTiming = {

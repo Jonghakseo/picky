@@ -1,7 +1,7 @@
 /**
  * The programs Git's own shell started on Windows, for `killProcessTree`.
  *
- * Git for Windows runs hooks and `!` aliases with an MSYS `sh`. To start a program it forks, and the fork becomes the program by starting a
+ * Git for Windows runs hooks and `!` aliases with an MSYS `sh`, and Pi runs an agent's commands with the MSYS `bash` of that installation. To start a program it forks, and the fork becomes the program by starting a
  * new Windows process and ending itself, so Windows sees a program whose parent is gone and `taskkill /T` does not find it. MSYS keeps
  * the real relation in a table of its own, which the `ps` beside that `sh` prints together with the Windows pids.
  */
@@ -22,9 +22,12 @@ export interface GitShellProcess {
 
 const PS_TIMEOUT_MS = 3_000;
 
-/** Every process of the MSYS that belongs to the `git` on `PATH`; none when that Git has no `ps` or it fails. */
-export async function listGitShellProcesses(env: NodeJS.ProcessEnv = process.env): Promise<GitShellProcess[]> {
-  const ps = gitPsProgram(env);
+/**
+ * Every process of the MSYS that belongs to the `git` on `PATH`, or to `shell` (a path); none when there is no `ps` with it or it fails.
+ * `ps` took 0.16 to 0.45 s in a Windows 11 ARM64 VM and 2 s the first time; it is given up after 3 s.
+ */
+export async function listGitShellProcesses(env: NodeJS.ProcessEnv = process.env, shell?: string): Promise<GitShellProcess[]> {
+  const ps = shell === undefined ? gitPsProgram(env) : psProgramOfShell(shell);
   if (ps === undefined) return [];
   return await new Promise((resolve) => {
     execFile(ps, [], { encoding: "utf8", env, timeout: PS_TIMEOUT_MS }, (_error, stdout) => resolve(parseGitShellProcesses(stdout ?? "")));
@@ -40,6 +43,15 @@ export function gitPsProgram(env: NodeJS.ProcessEnv, exists: (file: string) => b
     ...(programFiles ? [path.win32.join(programFiles, "Git")] : []),
   ];
   return roots.map((root) => path.win32.join(root, "usr", "bin", "ps.exe")).find(exists);
+}
+
+/**
+ * The `ps` of the installation a shell belongs to: `usr\bin\bash.exe` has it beside it, the launcher `bin\bash.exe` in `usr\bin`. Another
+ * MSYS on the PC has a table and numbers of its own. PowerShell and `cmd` have none and need none.
+ */
+export function psProgramOfShell(shell: string, exists: (file: string) => boolean = existsSync): string | undefined {
+  const folder = path.win32.dirname(shell);
+  return [path.win32.join(folder, "ps.exe"), path.win32.join(folder, "..", "usr", "bin", "ps.exe")].find(exists);
 }
 
 /** Reads the table `ps` prints: a status letter or none, then PID, PPID, PGID, WINPID, and columns that are not needed. */

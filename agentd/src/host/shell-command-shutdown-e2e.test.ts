@@ -22,10 +22,9 @@ it("leaves no command behind when the Host is stopped while one runs", async () 
   await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" });
   await client.request({ type: "createEmptyPickleSession", sessionId: "s1", context: contextPacket("c1", host.supportDir) }, 120_000);
 
-  // Started by a shell of its own inside the command, as a build's or a dev server's processes are. Not on Windows yet: a program Git Bash
-  // starts through another of its own processes has no living parent there, and Pi's `taskkill /T` does not find it.
-  const program = `node "${script.replaceAll("\\", "/")}"`;
-  client.fire({ type: "followUp", sessionId: "s1", text: process.platform === "win32" ? `!${program}` : `!bash -c '${program}; true'` });
+  // Started by a shell of its own inside the command, as a build's or a dev server's processes are. On Windows Git Bash leaves that inner
+  // shell without a living parent, so `taskkill /T` alone does not find it.
+  client.fire({ type: "followUp", sessionId: "s1", text: `!bash -c 'node "${script.replaceAll("\\", "/")}"; true'` });
   await client.waitFor((frame) => /pid=\d+;/.test(JSON.stringify(frame)), 0, 60_000);
   command = Number(/pid=(\d+);/.exec(client.frames.map((frame) => JSON.stringify(frame)).join("\n"))?.[1]);
   expect(isPidAlive(command)).toBe(true);

@@ -71,7 +71,7 @@ index 771c474717cc2c57e254a0e97a920548e5aed49c..6cf164ad7f3c01e9a4f5510d27c722ce
 +    return override && /(^|[\\/])auth\.json$/.test(authPath) ? override : authPath;
 +}
 diff --git a/dist/core/tools/bash.js b/dist/core/tools/bash.js
-index 750c823eb603f3013a07c6f51dca9965fa956fc4..e4b5ff98df238b8f8c48f51812437a94964e6bcf 100644
+index 750c823eb603f3013a07c6f51dca9965fa956fc4..66537781e539a7c09a956ee7defbc21eb9d69c4c 100644
 --- a/dist/core/tools/bash.js
 +++ b/dist/core/tools/bash.js
 @@ -72,6 +72,10 @@ export function createLocalShellOperations(shellName, resolveShellConfig) {
@@ -85,6 +85,33 @@ index 750c823eb603f3013a07c6f51dca9965fa956fc4..e4b5ff98df238b8f8c48f51812437a94
              const transport = shellConfig.commandTransport ?? "argv";
              const commandFromStdin = transport === "stdin";
              const shellEnv = env ?? getShellEnv();
+@@ -87,7 +91,7 @@ export function createLocalShellOperations(shellName, resolveShellConfig) {
+                 child.stdin?.end(command);
+             }
+             if (child.pid)
+-                trackDetachedChildPid(child.pid);
++                trackDetachedChildPid(child.pid, child);
+             const startedAt = performance.now();
+             let shellExitedAfterMs;
+             child.once("exit", () => {
+@@ -98,7 +102,7 @@ export function createLocalShellOperations(shellName, resolveShellConfig) {
+             let timeoutHandle;
+             const onAbort = () => {
+                 if (child.pid)
+-                    killProcessTree(child.pid);
++                    killProcessTree(child.pid, child);
+             };
+             try {
+                 // Set timeout if provided.
+@@ -109,7 +113,7 @@ export function createLocalShellOperations(shellName, resolveShellConfig) {
+                         // Also when the shell already exited: on Unix the group kill still reaches background
+                         // processes holding the pipes. Windows cannot find them once the shell pid is gone.
+                         if (child.pid)
+-                            killProcessTree(child.pid);
++                            killProcessTree(child.pid, child);
+                     }, timeoutMs);
+                 }
+                 // Stream stdout and stderr.
 diff --git a/dist/extensions/mcp/cli.d.ts b/dist/extensions/mcp/cli.d.ts
 index cec408526ef4c15d02b1ae913807b51f5acfa2d6..037351a39cd1f3a97ba08c13927f18a4c0277546 100644
 --- a/dist/extensions/mcp/cli.d.ts
@@ -119,3 +146,55 @@ index 85964cbcabc5d256e33b99c2424e44546072ffcb..706bd92d2e10b991d978b967ca67fa94
              : `Sign-in to MCP server "${name}" failed: ${errorMessage(signInError)}`);
          return 1;
      }
+diff --git a/dist/utils/shell.js b/dist/utils/shell.js
+index 30aa4c250f9e58dde10389cf7836378a7080a7d7..50bd3d30edd1119d36d3ec8051d5f24abcc4a6cd 100644
+--- a/dist/utils/shell.js
++++ b/dist/utils/shell.js
+@@ -242,11 +242,24 @@ export function sanitizeBinaryOutput(str) {
+  * shutdown signals (SIGHUP/SIGTERM).
+  */
+ const trackedDetachedChildPids = new Set();
+-export function trackDetachedChildPid(pid) {
++const trackedDetachedChildren = new Map();
++export function trackDetachedChildPid(pid, child) {
+     trackedDetachedChildPids.add(pid);
++    if (child)
++        trackedDetachedChildren.set(pid, child);
++}
++// Picky: ends the command trees on Windows in place of the plain `taskkill /T` below, which does not find what Git Bash started. Takes the
++// running `ChildProcess` of a shell; the embedding app sets it (agentd/src/runtime/shell-commands.ts).
++let windowsTreeKiller;
++export function setWindowsTreeKiller(killer) {
++    windowsTreeKiller = killer;
++}
++export function trackedShellChildren() {
++    return [...trackedDetachedChildren.values()];
+ }
+ export function untrackDetachedChildPid(pid) {
+     trackedDetachedChildPids.delete(pid);
++    trackedDetachedChildren.delete(pid);
+ }
+ /** Kill every tracked shell process tree. On Windows this blocks until taskkill finishes. */
+ export function killTrackedDetachedChildren() {
+@@ -269,6 +282,7 @@ export function killTrackedDetachedChildren() {
+         }
+     }
+     trackedDetachedChildPids.clear();
++    trackedDetachedChildren.clear();
+ }
+ // Use the trusted System32 executable so cleanup does not depend on PATH.
+ function getTaskkillPath() {
+@@ -277,8 +291,12 @@ function getTaskkillPath() {
+ /**
+  * Kill a process and all its children (cross-platform)
+  */
+-export function killProcessTree(pid) {
++export function killProcessTree(pid, child) {
+     if (process.platform === "win32") {
++        if (windowsTreeKiller && child) {
++            windowsTreeKiller(child);
++            return;
++        }
+         try {
+             const child = spawn(getTaskkillPath(), ["/F", "/T", "/PID", String(pid)], {
+                 stdio: "ignore",

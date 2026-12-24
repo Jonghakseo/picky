@@ -39,10 +39,11 @@ export interface KillProcessTreeOptions {
   /** With a pid: the leader's exit was seen. A POSIX group is still signalled; on Windows nothing is done. */
   leaderExited?: boolean;
   /**
-   * The target is a `git`, whose hooks and aliases start programs on Windows that `taskkill` does not find (`git-shell-processes.ts`).
-   * The caller must live until the promise resolves.
+   * The target is a `git`, whose hooks and aliases start programs on Windows that `taskkill` does not find (`git-shell-processes.ts`), or
+   * is itself a shell, named by its path. The caller must live until the promise resolves. On Windows the kill then waits for that table:
+   * 0.2 to 0.5 s as measured, 2 s the first time, 3 s at most.
    */
-  gitShell?: boolean;
+  gitShell?: boolean | string;
   platform?: NodeJS.Platform;
   env?: NodeJS.ProcessEnv;
   /** Sends a POSIX signal. Default: `process.kill`. */
@@ -124,7 +125,7 @@ async function endWindowsTree(pid: number, exited: () => boolean, options: KillP
   const taskkill = windowsSystemProgram("taskkill.exe", options.env);
   const args = ["/T", "/F", "/PID", String(pid)];
   // Read before the kill: a shell that has ended is no longer in the table.
-  const shells = options.gitShell ? await (options.listShellProcesses ?? listGitShellProcesses)().catch(() => []) : [];
+  const shells = options.gitShell ? await listShells(options).catch(() => []) : [];
   if (exited()) return "gone";
   let code: number | undefined;
   let timedOut = false;
@@ -148,6 +149,10 @@ async function endWindowsTree(pid: number, exited: () => boolean, options: KillP
   // After a timeout the pid is old news.
   if (!timedOut && !exited()) (options.forceKill ?? forceKill)(pid);
   return "failed";
+}
+
+function listShells({ gitShell, listShellProcesses, env }: KillProcessTreeOptions): Promise<GitShellProcess[]> {
+  return listShellProcesses ? listShellProcesses() : listGitShellProcesses(env, typeof gitShell === "string" ? gitShell : undefined);
 }
 
 /** Detached, because Windows ends a normal child with its parent, and a caller may exit right after it asked for the kill. */

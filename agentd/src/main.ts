@@ -20,7 +20,7 @@ import { filterTerminalOutput, TerminalClipboardFilter } from "./application/ter
 import { usePickySubagentRoles } from "./features/subagents/paths.js";
 import { BUNDLED_PI_BIN_ENV, bundledPiWrapperPath, installBundledPiCli, useBundledPiForSubagents } from "./runtime/bundled-pi-cli.js";
 import { usePickyCredentialFile } from "./runtime/provider-account-store.js";
-import { loadShellCommandEnder } from "./runtime/shell-commands.js";
+import { loadShellCommands, NO_SHELL_COMMANDS } from "./runtime/shell-commands.js";
 
 // pi extensions run in-process within agentd. A throw from a passive hook
 // (e.g. an idle-timer screensaver calling `ctx.ui.custom`, or an extension
@@ -79,9 +79,9 @@ logAgentd("startup", {
 });
 
 const services = composeAgentdServices(config);
-/** Undefined for the mock runtime, which runs no commands. */
-const shellCommandEnder = config.useMockRuntime ? undefined : loadShellCommandEnder().catch((error: unknown) => {
+const shellCommands = config.useMockRuntime ? Promise.resolve(NO_SHELL_COMMANDS) : loadShellCommands().catch((error: unknown) => {
   logAgentd("shell commands cannot be ended at shutdown", { error: error instanceof Error ? error.message : String(error) });
+  return NO_SHELL_COMMANDS;
 });
 let shuttingDown = false;
 /** Primary only, once it is listening; shutdown may run before that. */
@@ -215,6 +215,7 @@ async function shutdown(exitCode: number, options: { forceExitAfterMs?: number }
   // during them loses no session write. New admission is not stopped first; stopping the server is not cheap
   // enough to put in front of the barrier, and a late write is covered by the barrier's own bound. A sign-in
   // token a cached model runtime is refreshing is settled alongside, under the same bound.
+  const endShellCommands = shellCommands.then((commands) => commands.beginShutdown());
   const [writesDrained] = await Promise.all([
     services.supervisor.drainWrites(SHUTDOWN_WRITE_BARRIER_MS),
     settleCredentialWritesBeforeExit(services.credentialWriters, SHUTDOWN_CREDENTIAL_SETTLE_MS, logAgentd),
@@ -223,7 +224,7 @@ async function shutdown(exitCode: number, options: { forceExitAfterMs?: number }
     logAgentd("session writes still pending at shutdown", { waitedMs: SHUTDOWN_WRITE_BARRIER_MS });
   }
   // Commands the agents' shells still run would outlive this process. Inside the same grace, right after the writes.
-  (await shellCommandEnder)?.();
+  await (await endShellCommands)();
   // Unfinished Tasks are recorded as interrupted before their workers are asked to exit; the
   // bound keeps a stuck worker from holding shutdown (its stdin closes with this process anyway).
   await Promise.race([

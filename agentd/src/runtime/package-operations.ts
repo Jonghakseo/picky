@@ -198,6 +198,8 @@ export interface CronPackageLifecycleLike {
     desiredState: "installed" | "uninstalled";
     forceCommand?: boolean;
   }): Promise<CronLifecycleResult>;
+  /** Why this system cannot run Cron at all; the package is then left as it is. */
+  unsupportedMessage?(): string | undefined;
   /** True when a LaunchAgent (or an unknown launchd state) may already own Cron. */
   isLaunchAgentConfigured(): Promise<boolean>;
   /** Moves a LaunchAgent that starts the user's own Pi to Picky's wrapper, only while no job runs. */
@@ -573,6 +575,11 @@ export class PackageOperations {
     packageManager: PackageManager,
   ): Promise<void> {
     const lifecycle = this.createCronLifecycle(packageManager);
+    const unsupported = operation === "remove" ? undefined : lifecycle.unsupportedMessage?.();
+    if (unsupported) {
+      sink.complete({ requestId, operation, source, ok: false, errorMessage: unsupported, packageChanged: false });
+      return;
+    }
     if (operation === "setup") {
       const result = await lifecycle.reconcile({ source, agentDir, desiredState: "installed" });
       sink.complete({ requestId, operation, source, ok: result.ok, errorMessage: result.errorMessage, packageChanged: false });

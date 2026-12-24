@@ -30,6 +30,7 @@ function lifecycle(overrides: LifecycleOverrides = {}) {
     probe: probe(),
     environment: { PI_CRON_PI_BIN: piBinary, PI_CRON_LAUNCHD_PLIST_PATH: "/tmp/dev.pi.cron.plist" },
     isExecutable: vi.fn(async () => true),
+    platform: "darwin",
     ...rest,
   });
 }
@@ -261,7 +262,8 @@ describe("CronPackageLifecycle", () => {
     expect(runCommand).toHaveBeenCalledWith(expect.objectContaining({ command: "uninstall" }));
   });
 
-  it("verifies plist contents and loaded state through hermetic command overrides", async () => {
+  // The probe reads launchd's state for a numeric uid through shell scripts that stand in for plutil and launchctl.
+  it.runIf(process.platform !== "win32")("verifies plist contents and loaded state through hermetic command overrides", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-cron-probe-"));
     const plistPath = join(root, "dev.pi.cron.plist");
     const plutilPath = join(root, "plutil");
@@ -369,6 +371,35 @@ printf 'arguments = {\\n\\t%s\\n}\\nenvironment = {\\n\\tPI_CRON_PI_BIN => %s\\n
 
     await expect(subject.reconcile({ source: "npm:@example/plugin", agentDir: "/tmp/picky-agent", desiredState: "installed" })).resolves.toMatchObject({ ok: false });
     expect(resolveExtension).not.toHaveBeenCalled();
+  });
+});
+
+describe("Cron where it has no scheduler (Windows)", () => {
+  function unsupported() {
+    const runCommand = vi.fn();
+    const resolveExtension = vi.fn();
+    const probes = probe({ isConfigured: vi.fn(async () => true), readPlist: vi.fn(async () => ({ programArguments: [], piBinaryPath: "C:\\pi.cmd" })) });
+    return { runCommand, resolveExtension, probes, subject: lifecycle({ platform: "win32", runCommand, resolveExtension, probe: probes }) };
+  }
+
+  it("says scheduled jobs are not supported there, before it looks for launchd or runs anything", async () => {
+    const { runCommand, resolveExtension, probes, subject } = unsupported();
+    for (const forceCommand of [false, true]) {
+      await expect(subject.reconcile({ source: CRON_PACKAGE_SOURCE, agentDir: "C:\\agent", desiredState: "installed", forceCommand }))
+        .resolves.toEqual({ ok: false, errorMessage: "Scheduled jobs are not supported on Windows yet." });
+    }
+    expect(subject.unsupportedMessage()).toBe("Scheduled jobs are not supported on Windows yet.");
+    expect(resolveExtension).not.toHaveBeenCalled();
+    expect(runCommand).not.toHaveBeenCalled();
+    expect(probes.isConfigured).not.toHaveBeenCalled();
+  });
+
+  it("has nothing registered: an uninstall succeeds, nothing is configured, and nothing moves", async () => {
+    const { runCommand, subject } = unsupported();
+    await expect(subject.reconcile({ source: CRON_PACKAGE_SOURCE, agentDir: "C:\\agent", desiredState: "uninstalled" })).resolves.toEqual({ ok: true });
+    await expect(subject.isLaunchAgentConfigured()).resolves.toBe(false);
+    await expect(subject.moveToBundledPi({ source: CRON_PACKAGE_SOURCE, agentDir: "C:\\agent" })).resolves.toEqual({ status: "notNeeded" });
+    expect(runCommand).not.toHaveBeenCalled();
   });
 });
 

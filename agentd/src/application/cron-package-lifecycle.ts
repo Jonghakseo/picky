@@ -1,8 +1,10 @@
 import { access, constants, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
+import { cronUnsupportedMessage } from "../platform/job-scheduler.js";
+import { pathFor } from "../platform/paths.js";
 import { PiExtensionCommandRunner, type PiExtensionCommandRunResult } from "../runtime/pi-extension-command-runner.js";
 
 const execFileAsync = promisify(execFile);
@@ -55,6 +57,7 @@ export interface CronPackageLifecycleDependencies {
   environment?: NodeJS.ProcessEnv;
   homeDirectory?: () => string;
   isExecutable?: (path: string) => Promise<boolean>;
+  platform?: NodeJS.Platform;
 }
 
 export interface CronLifecycleResult {
@@ -75,6 +78,11 @@ export function isCronPackageSource(source: string): boolean {
 export class CronPackageLifecycle {
   constructor(private readonly dependencies: CronPackageLifecycleDependencies) {}
 
+  /** Why Cron cannot be set up on this system at all, or undefined where it can. Ask before installing or updating the package. */
+  unsupportedMessage(): string | undefined {
+    return cronUnsupportedMessage(this.dependencies.platform);
+  }
+
   async reconcile(input: {
     source: string;
     agentDir: string;
@@ -84,6 +92,10 @@ export class CronPackageLifecycle {
     if (!isCronPackageSource(input.source)) {
       return { ok: false, errorMessage: `Cron lifecycle is unavailable for non-Cron source: ${input.source}` };
     }
+
+    const unsupported = this.unsupportedMessage();
+    // Nothing can be registered there, so the package may go; it cannot be set up.
+    if (unsupported) return input.desiredState === "uninstalled" ? { ok: true } : { ok: false, errorMessage: unsupported };
 
     const environment = this.dependencies.environment ?? process.env;
     const plistPath = this.plistPath();
@@ -98,7 +110,7 @@ export class CronPackageLifecycle {
     } catch (error) {
       return { ok: false, errorMessage: `Unable to resolve the installed Cron extension: ${error instanceof Error ? error.message : String(error)}` };
     }
-    const daemonPath = join(dirname(extensionPath), "daemon.mjs");
+    const daemonPath = this.daemonPath(extensionPath);
 
     if (input.desiredState === "uninstalled") {
       const run = await this.safeRun({
@@ -159,6 +171,7 @@ export class CronPackageLifecycle {
    * as configured, so a caller that only wants a first-time setup never rewrites a LaunchAgent it cannot read.
    */
   async isLaunchAgentConfigured(): Promise<boolean> {
+    if (this.unsupportedMessage()) return false;
     return await this.probe().isConfigured({ plistPath: this.plistPath() }).catch(() => true);
   }
 
@@ -169,6 +182,7 @@ export class CronPackageLifecycle {
    * daemon ticks every 30 seconds, and the next schedule runs it again.
    */
   async moveToBundledPi(input: { source: string; agentDir: string; now?: number }): Promise<CronBundledPiMove> {
+    if (this.unsupportedMessage()) return { status: "notNeeded" };
     const environment = this.dependencies.environment ?? process.env;
     const wrapper = environment.PICKY_BUNDLED_PI_BIN;
     if (!wrapper || !await (this.dependencies.isExecutable ?? executableFile)(wrapper)) return { status: "notNeeded" };
@@ -182,7 +196,7 @@ export class CronPackageLifecycle {
     } catch {
       return { status: "notNeeded" };
     }
-    const daemonPath = join(dirname(extensionPath), "daemon.mjs");
+    const daemonPath = this.daemonPath(extensionPath);
     if (plist.agentDir !== input.agentDir || !plist.programArguments.includes(daemonPath)) return { status: "notNeeded" };
     if (await cronJobsMayBeRunning(input.agentDir, input.now ?? Date.now())) return { status: "busy" };
     const run = await this.safeRun({
@@ -194,6 +208,11 @@ export class CronPackageLifecycle {
     return await this.isInstalled(plistPath, daemonPath, wrapper, input.agentDir)
       ? { status: "moved" }
       : { status: "failed", message: lifecycleFailureMessage("install", run) };
+  }
+
+  private daemonPath(extensionPath: string): string {
+    const { dirname, join: joinPath } = pathFor(this.dependencies.platform);
+    return joinPath(dirname(extensionPath), "daemon.mjs");
   }
 
   private plistPath(): string {

@@ -26,6 +26,7 @@ function subject(input: {
   reconcile?: Mock<CronPackageLifecycleLike["reconcile"]>;
   launchAgentConfigured?: boolean;
   bundledPiMove?: Awaited<ReturnType<CronPackageLifecycleLike["moveToBundledPi"]>>;
+  unsupported?: string;
   enableCronExtension?: ReturnType<typeof vi.fn>;
   inspectConflicts?: () => Promise<never[] | Array<{ source: string; kind: "tool" | "skill"; name: string; owner: string }>>;
 } = {}) {
@@ -36,7 +37,7 @@ function subject(input: {
   const enableCronExtension = input.enableCronExtension ?? vi.fn(async () => []);
   const operations = new PackageOperations({
     createPackageManager: () => manager,
-    createCronLifecycle: () => ({ reconcile, isLaunchAgentConfigured, moveToBundledPi: async () => input.bundledPiMove ?? { status: "notNeeded" } }),
+    createCronLifecycle: () => ({ reconcile, isLaunchAgentConfigured, unsupportedMessage: () => input.unsupported, moveToBundledPi: async () => input.bundledPiMove ?? { status: "notNeeded" } }),
     getAgentDir: () => "/tmp/picky-agent",
     enableCronExtension: enableCronExtension as never,
     ...(input.inspectConflicts ? { inspectConflicts: input.inspectConflicts as never } : {}),
@@ -65,6 +66,21 @@ describe("default npm command", () => {
 });
 
 describe("PackageOperations Cron lifecycle sequencing", () => {
+  it("says why Cron cannot run on this system before it installs or updates the package", async () => {
+    const { operations, events, manager, reconcile } = subject({ unsupported: "Scheduled jobs are not supported on Windows yet." });
+    for (const operation of ["install", "update", "setup"] as const) {
+      const requestId = `unsupported-${operation}`;
+      if (operation === "setup") await operations.runSetup({} as WebSocket, requestId, CRON_PACKAGE_SOURCE);
+      else await operations.runOperation({} as WebSocket, requestId, operation, CRON_PACKAGE_SOURCE);
+      expect(events).toContainEqual(expect.objectContaining({
+        type: "packageOperationCompleted", requestId, ok: false, packageChanged: false, errorMessage: "Scheduled jobs are not supported on Windows yet.",
+      }));
+    }
+    expect(manager.installAndPersist).not.toHaveBeenCalled();
+    expect(manager.update).not.toHaveBeenCalled();
+    expect(reconcile).not.toHaveBeenCalled();
+  });
+
   it("rejects curated installs and updates pinned before the safety cutover without touching files", async () => {
     const mutations = packageManager();
     const manager = createDefaultPackageManager({ cwd: "/tmp", agentDir: "/tmp/unused-safety-agent" }, {

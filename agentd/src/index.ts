@@ -1,6 +1,7 @@
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertSupportedNodeVersion } from "./node-version-guard.js";
+import { hideChildWindowsByDefault } from "./platform/hidden-child-windows.js";
 import { openProcessControl } from "./platform/process-control.js";
 import { daemonProcessDetails } from "./process-details.js";
 
@@ -22,6 +23,9 @@ for (const stream of [process.stdout, process.stderr]) {
     if (error.code !== "EPIPE") throw error;
   });
 }
+
+// Before the Pi SDK and its extensions load, which start programs without saying that their windows stay hidden (Windows only).
+hideChildWindowsByDefault();
 
 // npm lifecycle scripts inherit this PATH, so they use the daemon's bundled Node.
 const { prependNodeBinToPath } = await import("./domain/npm-command.js");

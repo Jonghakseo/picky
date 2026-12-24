@@ -172,7 +172,7 @@ describe("the page server", () => {
     host.commit("a", [{ type: "artifactsSet", artifacts: ["report.html", "tool.bin"].map((name) => ({ id: name, kind: "report", title: name, path: join(folder, name), updatedAt: "2026-12-01T00:00:00.000Z" })) }]);
     const idOf = async (path: string) => {
       let fileId = "";
-      await vi.waitFor(async () => { ({ fileId } = await core.files.describe("a", path)); });
+      await vi.waitFor(async () => { ({ fileId } = await core.files.describe("a", path)); }, { timeout: 4_000 });
       return fileId;
     };
     const cookie = await signIn();

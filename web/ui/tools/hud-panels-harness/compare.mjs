@@ -76,10 +76,10 @@ try {
     await page.size(frame[2], frame[3], 2);
     await page.open({ scene: "none", theme });
     await page.evaluate(`harness.draw(harness.recordedWork(${JSON.stringify(turns[turn])}, ${JSON.stringify(cut)}))`);
-    await page.until("the panel is drawn", "document.querySelector('.hp-work-list')");
+    await page.until("the panel is drawn", "document.querySelector('.pn-work-list')");
     await page.settle();
     // The Mac's still picture was taken before its list had scrolled.
-    if (!follows) await page.evaluate("document.querySelector('.hp-work-list').scrollTop = 0");
+    if (!follows) await page.evaluate("document.querySelector('.pn-work-list').scrollTop = 0");
     await page.settle();
     const picture = await page.screenshot();
     const reference = readFileSync(join(refs, folder, `${name}-${theme}.png`));

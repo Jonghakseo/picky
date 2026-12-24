@@ -218,10 +218,10 @@
 .rv-line, .rv-fileLine, .rv-split, .rv-half { display: flex; }
 .rv-line, .rv-fileLine, .rv-half { background-color: var(--rv-tint, transparent); }
 /* A frame may replace every line on screen, so a line is as few layers as it can be: only the row is positioned. */
-[data-kind="addition"] { --rv-tint: var(--picky-hud-review-palette-addition-background); --rv-word: var(--picky-hud-review-palette-addition-emphasis); }
-[data-kind="deletion"] { --rv-tint: var(--picky-hud-review-palette-deletion-background); --rv-word: var(--picky-hud-review-palette-deletion-emphasis); }
+:where(.rv-line, .rv-fileLine, .rv-half)[data-kind="addition"] { --rv-tint: var(--picky-hud-review-palette-addition-background); --rv-word: var(--picky-hud-review-palette-addition-emphasis); }
+:where(.rv-line, .rv-fileLine, .rv-half)[data-kind="deletion"] { --rv-tint: var(--picky-hud-review-palette-deletion-background); --rv-word: var(--picky-hud-review-palette-deletion-emphasis); }
 .rv-half[data-kind="empty"] { --rv-tint: var(--picky-hud-review-palette-surface-control); }
-[data-picked] { background-image: linear-gradient(var(--picky-hud-review-palette-accent), var(--picky-hud-review-palette-accent)), linear-gradient(var(--picky-hud-review-palette-accent-subtle), var(--picky-hud-review-palette-accent-subtle)); background-size: 3px 100%, auto; background-repeat: no-repeat; }
+:where(.rv-line, .rv-fileLine, .rv-half)[data-picked] { background-image: linear-gradient(var(--picky-hud-review-palette-accent), var(--picky-hud-review-palette-accent)), linear-gradient(var(--picky-hud-review-palette-accent-subtle), var(--picky-hud-review-palette-accent-subtle)); background-size: 3px 100%, auto; background-repeat: no-repeat; }
 .rv-half { min-width: 0; }
 /* The left half is cut at the middle. The right one ends where the viewer does. */
 .rv-old { flex: none; width: var(--rv-half); overflow: clip; }

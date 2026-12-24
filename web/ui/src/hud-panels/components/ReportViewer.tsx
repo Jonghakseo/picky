@@ -66,24 +66,24 @@ export function ReportWindow({ pickle, tabs, selectedId, onSelectTab, onCloseTab
     }
   };
   return (
-    <main class="hp hp-report-window" style={{ ...panelStyle, "--hp-pickle": pickle.color }}>
+    <main class="pn pn-report-window" style={{ ...panelStyle, "--pn-pickle": pickle.color }}>
       <ReportViewer {...viewer} document={document} onClose={onClose} isWindow chrome={(tools) => (
-        <header class="hp-window-header">
-          <div class="hp-window-title" data-window-drag>
-            <span class="hp-pickle-dot" aria-hidden="true" />
+        <header class="pn-window-header">
+          <div class="pn-window-title" data-window-drag>
+            <span class="pn-pickle-dot" aria-hidden="true" />
             <h1>{pickle.title}</h1>
-            {pickle.groupName === undefined ? null : <span class="hp-pickle-group">{pickle.groupName}</span>}
+            {pickle.groupName === undefined ? null : <span class="pn-pickle-group">{pickle.groupName}</span>}
             <ToolButton symbol="arrow.uturn.backward" label={t("hud.report.openPickle")} onClick={onOpenPickle} />
-            <span class="hp-spacer" />
+            <span class="pn-spacer" />
             {tools}
           </div>
-          <div ref={list} class="hp-tabs" role="tablist">
+          <div ref={list} class="pn-tabs" role="tablist">
             {tabs.map((tab, index) => {
               const title = tabTitle(tab);
               return (
-                <div key={tab.id} class="hp-tab" data-selected={tab === document || undefined}>
+                <div key={tab.id} class="pn-tab" data-selected={tab === document || undefined}>
                   <button type="button" role="tab" aria-selected={tab === document} tabIndex={tab === document ? 0 : -1} title={title} onClick={() => onSelectTab(tab.id)} onKeyDown={(event) => move(event, index)}>{title}</button>
-                  <button type="button" class="hp-tab-close" tabIndex={-1} title={t("hud.report.tab.close")} aria-label={t("hud.report.tab.close")} onClick={() => onCloseTab(tab.id)}><Icon name="xmark" size={10} /></button>
+                  <button type="button" class="pn-tab-close" tabIndex={-1} title={t("hud.report.tab.close")} aria-label={t("hud.report.tab.close")} onClick={() => onCloseTab(tab.id)}><Icon name="xmark" size={10} /></button>
                 </div>
               );
             })}
@@ -173,7 +173,7 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
   const openSearch = (): void => { setQuery((held) => held ?? ""); requestAnimationFrame(() => field.current?.select()); };
   const closeSearch = (): void => { setQuery(undefined); setMatch(0); root.current?.focus({ preventScroll: true }); };
   const toggleOutline = (): void => {
-    if (document.activeElement?.closest(".hp-outline")) root.current?.focus({ preventScroll: true });
+    if (document.activeElement?.closest(".pn-outline")) root.current?.focus({ preventScroll: true });
     onPreferences({ ...preferences, showsOutline: !preferences.showsOutline });
   };
   const step = (by: 1 | -1): void => setMatch((held) => stepMatch(held, matches.length, by));
@@ -199,7 +199,7 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
 
   const isPushed = width >= OUTLINE_PUSHED_FROM;
   const tools = (
-    <span class="hp-report-tools">
+    <span class="pn-report-tools">
       {hasOutline ? <ToolButton symbol="list.bullet.indent" isActive={preferences.showsOutline} label={t("hud.report.outline.toggle")} help={t("hud.report.outline.help")} aria-pressed={preferences.showsOutline} onClick={toggleOutline} /> : null}
       <ToolButton symbol="magnifyingglass" isActive={query !== undefined} label={t("hud.report.search")} help={t("hud.report.search.help")} onClick={openSearch} />
       <ToolButton symbol={isCopied ? "checkmark" : "doc.on.doc"} isActive={isCopied} isDisabled={report.markdown === ""} label={isCopied ? t("hud.report.copied") : t("hud.report.copy")} help={t("hud.report.copyMarkdown.help")} onClick={() => copy(report.markdown)}>{isCopied ? <span>{t("hud.report.copied")}</span> : null}</ToolButton>
@@ -207,24 +207,24 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
     </span>
   );
   return (
-    <div ref={root} class="hp-report" tabIndex={-1} style={{ "--hp-zoom": preferences.zoom }} onKeyDown={onKeyDown} {...(isWindow ? keepKeyboard(() => root.current) : {})}>
+    <div ref={root} class="pn-report" tabIndex={-1} style={{ "--pn-zoom": preferences.zoom }} onKeyDown={onKeyDown} {...(isWindow ? keepKeyboard(() => root.current) : {})}>
       {chrome(tools, outline)}
       {query === undefined ? null : (
-        <div class="hp-search" role="search">
-          <input ref={field} class="hp-field" type="text" value={query} placeholder={t("hud.report.search.placeholder")} aria-label={t("hud.report.search.field.accessibilityLabel")}
+        <div class="pn-search" role="search">
+          <input ref={field} class="pn-field" type="text" value={query} placeholder={t("hud.report.search.placeholder")} aria-label={t("hud.report.search.field.accessibilityLabel")}
             onInput={(event) => { setQuery(event.currentTarget.value); setMatch(0); }}
             onKeyDown={(event) => { if (event.key === "Enter" && !isTyping(event)) { event.preventDefault(); step(event.shiftKey ? -1 : 1); } }} />
-          <span class="hp-search-count" role="status">{t("hud.report.search.matchCount", matches.length === 0 ? 0 : match + 1, matches.length)}</span>
+          <span class="pn-search-count" role="status">{t("hud.report.search.matchCount", matches.length === 0 ? 0 : match + 1, matches.length)}</span>
           <ToolButton symbol="chevron.up" label={t("hud.report.search.previous")} isDisabled={matches.length === 0} onClick={() => step(-1)} />
           <ToolButton symbol="chevron.down" label={t("hud.report.search.next")} isDisabled={matches.length === 0} onClick={() => step(1)} />
           <ToolButton symbol="xmark" label={t("hud.report.search.close")} onClick={closeSearch} />
         </div>
       )}
-      <div class={classes("hp-report-body", showsOutline && isPushed && "is-pushed")}>
+      <div class={classes("pn-report-body", showsOutline && isPushed && "is-pushed")}>
         {showsOutline ? (
           <>
-            {isPushed ? null : <div class="hp-outline-backdrop" onClick={toggleOutline} />}
-            <nav class="hp-outline" aria-label={t("hud.report.outline")}>
+            {isPushed ? null : <div class="pn-outline-backdrop" onClick={toggleOutline} />}
+            <nav class="pn-outline" aria-label={t("hud.report.outline")}>
               {outline.map((entry) => (
                 <button key={entry.block} type="button" data-level={entry.level} aria-current={active === entry.block ? "location" : undefined} onClick={() => {
                   setActive(entry.block);
@@ -235,9 +235,9 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
             </nav>
           </>
         ) : null}
-        <div ref={scroller} class="hp-scroll hp-report-scroll" tabIndex={0} onScroll={track}>
-          <div ref={body} class="hp-report-text">
-            {report.markdown.trim() === "" ? <p class="hp-report-empty">{t("hud.report.empty")}</p> : <Markdown class="md md--report" text={report.markdown} onOpenExternal={actions.openUrl} onOpenFile={onOpenPath} />}
+        <div ref={scroller} class="pn-scroll pn-report-scroll" tabIndex={0} onScroll={track}>
+          <div ref={body} class="pn-report-text">
+            {report.markdown.trim() === "" ? <p class="pn-report-empty">{t("hud.report.empty")}</p> : <Markdown class="md md--report" text={report.markdown} onOpenExternal={actions.openUrl} onOpenFile={onOpenPath} />}
           </div>
         </div>
       </div>

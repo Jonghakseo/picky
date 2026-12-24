@@ -37,21 +37,21 @@ export function WorkProcessPanel({ work, back, actions, onOpenCall, onDetach, on
   const onScroll = ({ currentTarget: node }: { currentTarget: HTMLElement }): void => { isFollowing.current = node.scrollTop + node.clientHeight >= node.scrollHeight - FOLLOW_DISTANCE; };
 
   return (
-    <section class="hp-work" tabIndex={-1} aria-label={t("hud.workProcess.title")}>
+    <section class="pn-work" tabIndex={-1} aria-label={t("hud.workProcess.title")}>
       <PanelHeader back={back} symbol="list.bullet.rectangle" title={t("hud.workProcess.title")}>
         <CopyButton text={items.length === 0 ? undefined : workCopyText(items)} copyText={actions.copyText} />
         <ToolButton symbol="macwindow" label={t("hud.activity.summary.openHistoryWindow")} onClick={onDetach} />
         <ToolButton symbol="xmark" label={t("hud.report.sidePanel.close")} onClick={onClose} />
       </PanelHeader>
       {items.length === 0 ? (
-        <div class="hp-empty"><strong>{t("hud.workProcess.empty.title")}</strong><p>{t("hud.workProcess.empty.body")}</p></div>
+        <div class="pn-empty"><strong>{t("hud.workProcess.empty.title")}</strong><p>{t("hud.workProcess.empty.body")}</p></div>
       ) : (
-        <div ref={scroller} class="hp-scroll hp-work-list" tabIndex={0} onScroll={onScroll}>
-          <p class="hp-status">{workSummary(items)}</p>
+        <div ref={scroller} class="pn-scroll pn-work-list" tabIndex={0} onScroll={onScroll}>
+          <p class="pn-status">{workSummary(items)}</p>
           {items.map((item) => (item.kind === "thought" ? <ThoughtView key={item.id} thought={item.thought} /> : (
             <ToolRun key={item.id} entries={item.entries} isExpanded={expanded.has(item.id)} onExpand={() => setExpanded((known) => new Set(known).add(item.id))} onOpenCall={onOpenCall} />
           )))}
-          <p class="hp-work-footnote">{t("hud.workProcess.footnote")}</p>
+          <p class="pn-work-footnote">{t("hud.workProcess.footnote")}</p>
         </div>
       )}
     </section>
@@ -59,9 +59,9 @@ export function WorkProcessPanel({ work, back, actions, onOpenCall, onDetach, on
 }
 
 const ThoughtView = ({ thought }: { thought: Thought }): JSX.Element => (
-  <article class={classes("hp-thought", thought.isLive && "is-live")}>
+  <article class={classes("pn-thought", thought.isLive && "is-live")}>
     <h3>{thoughtLabel(thought)}</h3>
-    <p class="hp-text">{thought.text}</p>
+    <p class="pn-text">{thought.text}</p>
   </article>
 );
 
@@ -75,13 +75,13 @@ function ToolRun({ entries, isExpanded, onExpand, onOpenCall }: { entries: reado
   };
   const row = (entry: ToolEntry): JSX.Element => <WorkToolRow key={entry.id} entry={entry} onOpen={() => onOpenCall(entry.id)} />;
   return (
-    <div ref={list} class="hp-work-run">
+    <div ref={list} class="pn-work-run">
       {leading.map(row)}
       {hiddenCount > 0 ? (
-        <button type="button" class="hp-work-row is-more" aria-expanded="false" onClick={expand}>
-          <span class="hp-work-icon"><Icon name="ellipsis" size={14} /></span>
-          <span class="hp-work-more">{counted.moreTools(hiddenCount)}</span>
-          <span class="hp-chevron"><Icon name="chevron.down" size={12} /></span>
+        <button type="button" class="pn-work-row is-more" aria-expanded="false" onClick={expand}>
+          <span class="pn-work-icon"><Icon name="ellipsis" size={14} /></span>
+          <span class="pn-work-more">{counted.moreTools(hiddenCount)}</span>
+          <span class="pn-chevron"><Icon name="chevron.down" size={12} /></span>
         </button>
       ) : null}
       {running ? row(running) : null}
@@ -92,12 +92,12 @@ function ToolRun({ entries, isExpanded, onExpand, onOpenCall }: { entries: reado
 function WorkToolRow({ entry, onOpen }: { entry: ToolEntry; onOpen: () => void }): JSX.Element {
   const isRunning = entry.status === "running";
   return (
-    <button type="button" class={classes("hp-work-row", isRunning && "is-running")} title={entry.title} aria-description={t("hud.toolCall.row.hint")} onClick={onOpen}>
+    <button type="button" class={classes("pn-work-row", isRunning && "is-running")} title={entry.title} aria-description={t("hud.toolCall.row.hint")} onClick={onOpen}>
       <StatusIcon status={entry.status} />
-      <span class="hp-work-name">{entry.displayName}</span>
-      <MiddleText class="hp-work-title" text={entry.title} />
-      {isRunning ? <span class="hp-work-running">{t("hud.conversation.status.running")}</span> : <span class="hp-work-duration">{durationText(entry.durationMs)}</span>}
-      <span class="hp-chevron"><Icon name="chevron.right" size={12} /></span>
+      <span class="pn-work-name">{entry.displayName}</span>
+      <MiddleText class="pn-work-title" text={entry.title} />
+      {isRunning ? <span class="pn-work-running">{t("hud.conversation.status.running")}</span> : <span class="pn-work-duration">{durationText(entry.durationMs)}</span>}
+      <span class="pn-chevron"><Icon name="chevron.right" size={12} /></span>
     </button>
   );
 }
@@ -105,4 +105,4 @@ function WorkToolRow({ entry, onOpen }: { entry: ToolEntry; onOpen: () => void }
 const STATUS_SYMBOLS = { succeeded: "checkmark", failed: "xmark.circle", running: "ellipsis.circle" } as const;
 
 /** `PickyToolHistoryStatusIcon`. */
-export const StatusIcon = ({ status }: { status: ToolStatus }): JSX.Element => <span class={`hp-status-icon is-${status}`} title={statusText(status)}><Icon name={STATUS_SYMBOLS[status]} size={14} label={statusText(status)} /></span>;
+export const StatusIcon = ({ status }: { status: ToolStatus }): JSX.Element => <span class={`pn-status-icon is-${status}`} title={statusText(status)}><Icon name={STATUS_SYMBOLS[status]} size={14} label={statusText(status)} /></span>;

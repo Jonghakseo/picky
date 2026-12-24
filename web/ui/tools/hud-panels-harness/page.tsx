@@ -157,7 +157,7 @@ const scenes: Record<string, Scene> = {
   "archived": { title: "Archived Pickles", fit: "content", draw: () => <Archived /> },
   "archiving": { title: "Archive question and error", fit: "content", draw: () => <Archiving /> },
   ...Object.fromEntries(Object.keys(data.phases).map((name) => [`meeting:${name}`, { title: `Meeting: ${name}`, fit: "content", draw: () => <MeetingCard meeting={data.meeting(name)} place={data.place} actions={recorder<MeetingCardActions>()} onClose={() => record("close")} /> } satisfies Scene])),
-  "actions-hub": { title: "Actions, stacked in the Hub's look", fit: "content", draw: () => <div class="hp" style={{ width: "300px" }}><MeetingActionList items={data.meetingActions} look="hub" isStacked place={data.place} actions={recorder<MeetingCardActions>()} /></div> },
+  "actions-hub": { title: "Actions, stacked in the Hub's look", fit: "content", draw: () => <div class="pn" style={{ width: "300px" }}><MeetingActionList items={data.meetingActions} look="hub" isStacked place={data.place} actions={recorder<MeetingCardActions>()} /></div> },
   "handoff": { title: "Hand to a Pickle", fit: "content", draw: () => <Handoff /> },
 };
 

@@ -14,16 +14,16 @@ interface HeadlineProps { tone: NoticeTone; symbol?: SymbolName | undefined; isP
 
 /** The icon sits on the title's first line, or in the middle of a notice that is one line. Without a symbol it is a spinner. */
 const Headline = ({ tone, symbol, isPulsing = false, title, titleLines, detail, detailLines, textWidth }: HeadlineProps): JSX.Element => (
-  <div class={classes("hp-notice-headline", detail === undefined && "is-single")}>
-    {symbol === undefined ? <span class="hp-notice-progress"><Spinner /></span> : <span class={classes("hp-notice-icon", isPulsing && "is-pulsing")} data-tone={tone} aria-hidden="true"><Icon name={symbol} size={13} /></span>}
-    <div class="hp-notice-text" style={textWidth === undefined ? undefined : { maxWidth: `${textWidth}px` }}>
-      <p class="hp-notice-title" style={titleLines === undefined ? undefined : { "--hp-lines": titleLines }}>{title}</p>
-      {detail === undefined ? null : <p class="hp-notice-detail" style={detailLines === undefined ? undefined : { "--hp-lines": detailLines }}>{detail}</p>}
+  <div class={classes("pn-notice-headline", detail === undefined && "is-single")}>
+    {symbol === undefined ? <span class="pn-notice-progress"><Spinner /></span> : <span class={classes("pn-notice-icon", isPulsing && "is-pulsing")} data-tone={tone} aria-hidden="true"><Icon name={symbol} size={13} /></span>}
+    <div class="pn-notice-text" style={textWidth === undefined ? undefined : { maxWidth: `${textWidth}px` }}>
+      <p class="pn-notice-title" style={titleLines === undefined ? undefined : { "--pn-lines": titleLines }}>{title}</p>
+      {detail === undefined ? null : <p class="pn-notice-detail" style={detailLines === undefined ? undefined : { "--pn-lines": detailLines }}>{detail}</p>}
     </div>
   </div>
 );
 
-const DismissButton = ({ onClick }: { onClick: () => void }): JSX.Element => <button type="button" class="hp-notice-dismiss" title={t("common.dismiss")} aria-label={t("common.dismiss")} onClick={onClick}><Icon name="xmark" size={11} /></button>;
+const DismissButton = ({ onClick }: { onClick: () => void }): JSX.Element => <button type="button" class="pn-notice-dismiss" title={t("common.dismiss")} aria-label={t("common.dismiss")} onClick={onClick}><Icon name="xmark" size={11} /></button>;
 
 interface CardProps extends HeadlineProps {
   label?: string;
@@ -38,15 +38,15 @@ interface CardProps extends HeadlineProps {
 
 function NoticeCard({ label, badge, isEmphasized = false, buttons = [], onButton, onDismiss, children, ...headline }: CardProps): JSX.Element {
   return (
-    <section class="hp hp-notice hp-notice-card" data-tone={headline.tone} data-emphasized={isEmphasized || undefined} style={panelStyle} aria-label={label ?? headline.title}>
-      <div class="hp-notice-top">
+    <section class="pn pn-notice pn-notice-card" data-tone={headline.tone} data-emphasized={isEmphasized || undefined} style={panelStyle} aria-label={label ?? headline.title}>
+      <div class="pn-notice-top">
         <Headline {...headline} />
-        {badge === undefined ? null : <span class="hp-notice-badge" aria-hidden="true">{badge}</span>}
+        {badge === undefined ? null : <span class="pn-notice-badge" aria-hidden="true">{badge}</span>}
         {onDismiss ? <DismissButton onClick={onDismiss} /> : null}
       </div>
       {children}
       {buttons.length === 0 ? null : (
-        <div class="hp-notice-buttons">{buttons.map((button) => <button key={button.id} type="button" data-prominent={button.isProminent || undefined} disabled={button.isDisabled} title={button.help} onClick={() => onButton?.(button.id)}>{button.title}</button>)}</div>
+        <div class="pn-notice-buttons">{buttons.map((button) => <button key={button.id} type="button" data-prominent={button.isProminent || undefined} disabled={button.isDisabled} title={button.help} onClick={() => onButton?.(button.id)}>{button.title}</button>)}</div>
       )}
     </section>
   );
@@ -54,9 +54,9 @@ function NoticeCard({ label, badge, isEmphasized = false, buttons = [], onButton
 
 function Toast({ text, width, onAction, onDismiss }: { text: ToastText; width?: number; onAction?: (() => void) | undefined; onDismiss?: (() => void) | undefined }): JSX.Element {
   return (
-    <section class="hp hp-notice hp-toast" data-tone={text.tone} style={{ ...panelStyle, ...(width === undefined ? {} : { width: `${width}px`, maxWidth: "none" }) }} role={text.tone === "error" ? "alert" : "status"} aria-label={text.label}>
+    <section class="pn pn-notice pn-toast" data-tone={text.tone} style={{ ...panelStyle, ...(width === undefined ? {} : { width: `${width}px`, maxWidth: "none" }) }} role={text.tone === "error" ? "alert" : "status"} aria-label={text.label}>
       <Headline tone={text.tone} symbol={text.symbol} title={text.title} detail={text.detail} detailLines={text.detailLines} textWidth={text.textWidth} />
-      {text.action === undefined ? null : <button type="button" class="hp-toast-action" onClick={onAction}>{text.action}</button>}
+      {text.action === undefined ? null : <button type="button" class="pn-toast-action" onClick={onAction}>{text.action}</button>}
       {text.canDismiss && onDismiss ? <DismissButton onClick={onDismiss} /> : null}
     </section>
   );
@@ -95,7 +95,7 @@ export function VaultCards({ notices, resolutions, onCancel, onUseNow, clock = D
     return () => clearInterval(timer);
   }, [notices.length === 0, clock]);
   return (
-    <div class="hp-vault">
+    <div class="pn-vault">
       {notices.map((notice) => {
         const { seconds, fractionLeft } = vaultCountdown(notice, now);
         const resolution = resolutions[notice.id];
@@ -103,9 +103,9 @@ export function VaultCards({ notices, resolutions, onCancel, onUseNow, clock = D
         return (
           <NoticeCard key={notice.id} label={`${t("vault.notice.accessibility")}, ${counted.usedIn(seconds)}`} tone="info" symbol="timer" title={t("vault.notice.title", notice.itemName)} titleLines={2} detail={notice.detail} detailLines={3} badge={t("vault.notice.badge", seconds)}
             buttons={[{ id: "cancel", title: t("vault.notice.cancel"), isDisabled: isResolving }, { id: "useNow", title: t("vault.notice.useNow"), isProminent: true, isDisabled: isResolving }]} onButton={(id) => (id === "cancel" ? onCancel : onUseNow)(notice.id)}>
-            <div class="hp-notice-extra">
-              <span class="hp-notice-bar" aria-hidden="true"><span style={{ width: `${fractionLeft * 100}%` }} /></span>
-              {resolution === "cancelFailed" || resolution === "useNowFailed" ? <p class="hp-notice-failure" role="alert">{resolution === "cancelFailed" ? t("vault.notice.cancelFailed") : t("vault.notice.useNowFailed")}</p> : null}
+            <div class="pn-notice-extra">
+              <span class="pn-notice-bar" aria-hidden="true"><span style={{ width: `${fractionLeft * 100}%` }} /></span>
+              {resolution === "cancelFailed" || resolution === "useNowFailed" ? <p class="pn-notice-failure" role="alert">{resolution === "cancelFailed" ? t("vault.notice.cancelFailed") : t("vault.notice.useNowFailed")}</p> : null}
             </div>
           </NoticeCard>
         );

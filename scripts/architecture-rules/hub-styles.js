@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Keeps one Hub page's styles from reaching another page.
+ * Keeps one Hub page's styles from reaching another page, and one part of web/ui from reaching another part.
  *
  * Every page of the web Hub draws into one document (web/ui/src/hub), so a rule in a page's style sheet reaches all of them.
  * Each page folder names its classes with one prefix of its own (`hm-` for Meetings, `st-` for Statistics). Two folders with one
@@ -10,6 +10,12 @@
  */
 
 const HUB = "web/ui/src/hub";
+/**
+ * Parts of web/ui that are drawn inside other documents: a HUD panel in the HUD page, its meeting list in the Hub. The same two
+ * rules hold for them, and their prefix is theirs among the Hub's pages too (the HUD panels and the Plugins page both said `hp-`
+ * and shared ten class names before one of them was renamed).
+ */
+const PARTS = ["web/ui/src/hud-panels", "web/ui/src/overlay", "web/ui/src/quick-input", "web/ui/src/review"];
 /** The prefix of the parts every page builds on: hub.css and the folders below. */
 const SHARED_PREFIX = "hb";
 /** Folders of web/ui/src/hub that are not a page. Their rules may style anything. */
@@ -92,7 +98,7 @@ function namesPrefix(selector, prefix) {
   return new RegExp(`\\.${prefix}(?![\\w])|\\[class[*^]="${prefix}-`).test(selector);
 }
 
-/** What is wrong in the pages' styles. `styles` maps a page folder to the text of its style sheets. */
+/** What is wrong in the styles. `styles` maps a folder (a Hub page's or a part's, repo-relative) to the text of its style sheets. */
 function hubStyleViolations(styles) {
   const violations = [];
   const owners = new Map();
@@ -101,13 +107,13 @@ function hubStyleViolations(styles) {
     const prefix = ownPrefix(selectors);
     if (!prefix) continue;
     if (prefix === SHARED_PREFIX) {
-      violations.push(`${HUB}/${folder} names most of its classes ${SHARED_PREFIX}-, the prefix of the shared parts; give the page a prefix of its own`);
+      violations.push(`${folder} names most of its classes ${SHARED_PREFIX}-, the prefix of the Hub's shared parts; give it a prefix of its own`);
       continue;
     }
-    if (owners.has(prefix)) violations.push(`${HUB}/${folder} and ${HUB}/${owners.get(prefix)} both name their classes ${prefix}-; the pages share one document, so one of them needs another prefix`);
+    if (owners.has(prefix)) violations.push(`${folder} and ${owners.get(prefix)} both name their classes ${prefix}-; they can be drawn in one document, so one of them needs another prefix`);
     owners.set(prefix, folder);
     for (const selector of selectors) {
-      if (!namesPrefix(selector, prefix)) violations.push(`${HUB}/${folder} has the rule "${selector}", which names no ${prefix}- class and so styles every page of the Hub; start it from one of the page's own elements (":where(.${prefix}-…) …" keeps its weight), or move it to hub.css if every page needs it`);
+      if (!namesPrefix(selector, prefix)) violations.push(`${folder} has the rule "${selector}", which names no ${prefix}- class and so styles whatever shares its document; start it from one of its own elements (":where(.${prefix}-…) …" keeps its weight), or move it to hub.css if every Hub page needs it`);
     }
   }
   return violations;
@@ -115,11 +121,12 @@ function hubStyleViolations(styles) {
 
 function checkHubStyles(ctx) {
   const styles = new Map();
+  const add = (folder, file) => styles.set(folder, [...(styles.get(folder) ?? []), ctx.fs.readFileSync(file, "utf8")]);
   for (const file of ctx.walk(HUB, (path) => path.endsWith(".css"))) {
     const [folder, ...rest] = ctx.rel(file).slice(HUB.length + 1).split("/");
-    if (rest.length === 0 || SHARED_FOLDERS.has(folder)) continue;
-    styles.set(folder, [...(styles.get(folder) ?? []), ctx.fs.readFileSync(file, "utf8")]);
+    if (rest.length > 0 && !SHARED_FOLDERS.has(folder)) add(`${HUB}/${folder}`, file);
   }
+  for (const part of PARTS) for (const file of ctx.walk(part, (path) => path.endsWith(".css"))) add(part, file);
   for (const violation of hubStyleViolations(styles)) ctx.addError(`${violation}.`);
 }
 
@@ -135,6 +142,8 @@ function checkHubStylesFixtures(ctx) {
     page("plugins", `.hp-a { } .hp-b { } :is(.hmem-toolbar, .hi-scope) .hb-picker-mark { margin: 0 }`),
     page("remote", `.hb-device { } .hb-row { } .hr-a { }`),
     page("dashboard", `.hd-a { } .hd-b { } .hdx > * { margin: 0 }`),
+    new Map([["web/ui/src/hub/plugins", [".hp-row { } .hp-card { }"]], ["web/ui/src/hud-panels", [".hp-row { } .hp-toast { }"]]]),
+    page("web/ui/src/hud-panels", `.pn-a { } .pn-b { } [data-look="hub"] button:active { opacity: 0.6 }`),
   ];
   const allowed = [
     new Map([["meetings", [".hm-row { color: red }"]], ["memory", [".hmem-row { color: blue }"]]]),
@@ -145,6 +154,7 @@ function checkHubStylesFixtures(ctx) {
     page("statistics", `@import "../shared.css"; ${own}@media (prefers-reduced-motion: reduce) { .st-a::after { content: "{ .hb }"; } }`),
     page("statistics", `${own}@font-face { font-family: "X"; src: url(x.woff2) } .st-a:is([aria-current], [data-hover]) { color: red }`),
     page("vault", ""),
+    new Map([["web/ui/src/hub/plugins", [".hp-row { } .hp-card { }"]], ["web/ui/src/hud-panels", [".pn-row { } :where(.pn)[data-look=\"hub\"] button:active { }"]]]),
   ];
   for (const fixture of blocked) if (hubStyleViolations(fixture).length === 0) ctx.addError(`Hub style self-test failed to block: ${JSON.stringify([...fixture])}`);
   for (const fixture of allowed) if (hubStyleViolations(fixture).length > 0) ctx.addError(`Hub style self-test incorrectly blocked: ${JSON.stringify([...fixture])} (${hubStyleViolations(fixture)[0]})`);

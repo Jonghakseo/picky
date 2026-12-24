@@ -35,9 +35,9 @@ export interface ArtifactListProps {
 export function ArtifactList({ kind, artifacts, place, exists, actions }: ArtifactListProps): JSX.Element {
   const shown = kind === "files" ? fileArtifacts(artifacts) : artifacts.filter((artifact) => artifact.kind !== "file");
   return (
-    <section class="hp hp-tray" style={panelStyle} aria-label={kind === "files" ? t("hud.artifacts.accessibilityLabel") : t("hud.artifactTray.title")}>
+    <section class="pn pn-tray" style={panelStyle} aria-label={kind === "files" ? t("hud.artifacts.accessibilityLabel") : t("hud.artifactTray.title")}>
       <h2>{t("hud.artifactTray.title")}</h2>
-      {shown.length === 0 ? <p class="hp-tray-empty">{t("hud.artifacts.empty")}</p> : <ul class="hp-tray-list">{shown.map((artifact) => <ArtifactRow key={artifact.id} artifact={artifact} place={place} exists={exists} actions={actions} />)}</ul>}
+      {shown.length === 0 ? <p class="pn-tray-empty">{t("hud.artifacts.empty")}</p> : <ul class="pn-tray-list">{shown.map((artifact) => <ArtifactRow key={artifact.id} artifact={artifact} place={place} exists={exists} actions={actions} />)}</ul>}
     </section>
   );
 }
@@ -53,15 +53,15 @@ function ArtifactRow({ artifact, place, exists, actions }: Omit<ArtifactListProp
   const value = artifact.url ?? artifact.path;
   const open = (): void => { if (artifact.url) actions.openUrl(artifact.url); else if (file?.path) void actions.revealFile(file.path); };
   return (
-    <li class="hp-artifact" data-state={state}>
-      <button type="button" class="hp-artifact-open" disabled={state !== "available"} title={artifact.url ? t("hud.artifactTray.openURL") : state === "missing" ? t("hud.artifactTray.missing") : t("hud.artifactTray.revealPath")} onClick={open}>
-        <span class="hp-artifact-icon">{badge === null || badge === "generic" ? <Icon name={badge === "generic" ? "link" : artifact.path === undefined ? "doc.text" : "doc"} size={15} /> : <Mark name={LOGOS[badge]} size={15} />}</span>
-        <span class="hp-artifact-text">
-          <span class="hp-artifact-title"><MiddleText text={artifactTitle(artifact)} />{reference === undefined || artifactTitle(artifact).includes(reference) ? null : <span class="hp-artifact-reference">{reference}</span>}</span>
-          {artifact.url ? <span class="hp-artifact-where">{subtitle}</span> : <MiddleText class="hp-artifact-where" text={subtitle} />}
+    <li class="pn-artifact" data-state={state}>
+      <button type="button" class="pn-artifact-open" disabled={state !== "available"} title={artifact.url ? t("hud.artifactTray.openURL") : state === "missing" ? t("hud.artifactTray.missing") : t("hud.artifactTray.revealPath")} onClick={open}>
+        <span class="pn-artifact-icon">{badge === null || badge === "generic" ? <Icon name={badge === "generic" ? "link" : artifact.path === undefined ? "doc.text" : "doc"} size={15} /> : <Mark name={LOGOS[badge]} size={15} />}</span>
+        <span class="pn-artifact-text">
+          <span class="pn-artifact-title"><MiddleText text={artifactTitle(artifact)} />{reference === undefined || artifactTitle(artifact).includes(reference) ? null : <span class="pn-artifact-reference">{reference}</span>}</span>
+          {artifact.url ? <span class="pn-artifact-where">{subtitle}</span> : <MiddleText class="pn-artifact-where" text={subtitle} />}
         </span>
       </button>
-      {value === undefined ? null : <button type="button" class={classes("hp-artifact-copy", isCopied && "is-copied")} title={isCopied ? t("hud.artifactTray.copied") : t("hud.artifactTray.copy")} aria-label={isCopied ? t("hud.artifactTray.copied") : t("hud.artifactTray.copy")} onClick={() => copy(value)}><Icon name={isCopied ? "checkmark" : "doc.on.doc"} size={13} /></button>}
+      {value === undefined ? null : <button type="button" class={classes("pn-artifact-copy", isCopied && "is-copied")} title={isCopied ? t("hud.artifactTray.copied") : t("hud.artifactTray.copy")} aria-label={isCopied ? t("hud.artifactTray.copied") : t("hud.artifactTray.copy")} onClick={() => copy(value)}><Icon name={isCopied ? "checkmark" : "doc.on.doc"} size={13} /></button>}
     </li>
   );
 }
@@ -113,22 +113,22 @@ export function ArchivedList({ rows, count, place, showsHeader = true, onMore, o
     leave(index);
   };
   return (
-    <section class="hp hp-archived" style={panelStyle} aria-label={t("hud.archivedList.title")}>
+    <section class="pn pn-archived" style={panelStyle} aria-label={t("hud.archivedList.title")}>
       {showsHeader ? (
         <header>
           <h2>{t("hud.archivedList.title")}</h2>
-          {count > 0 ? <><span class="hp-archived-count">{count}</span><span class="hp-spacer" /><button type="button" class="hp-archived-all" aria-label={t("hud.archive.deleteAll.accessibility")} onClick={() => { setArmed(undefined); setAsksForAll(true); }}>{t("hud.archivedList.deleteAll")}</button></> : null}
+          {count > 0 ? <><span class="pn-archived-count">{count}</span><span class="pn-spacer" /><button type="button" class="pn-archived-all" aria-label={t("hud.archive.deleteAll.accessibility")} onClick={() => { setArmed(undefined); setAsksForAll(true); }}>{t("hud.archivedList.deleteAll")}</button></> : null}
         </header>
       ) : null}
-      {failure === undefined ? null : <p class="hp-archived-failure" role="alert">{failure}</p>}
-      {rows?.length === 0 ? <p class="hp-archived-empty">{t("hud.archivedList.empty")}</p> : null}
+      {failure === undefined ? null : <p class="pn-archived-failure" role="alert">{failure}</p>}
+      {rows?.length === 0 ? <p class="pn-archived-empty">{t("hud.archivedList.empty")}</p> : null}
       {rows && rows.length > 0 ? (
         <ul ref={list} onScroll={({ currentTarget: node }) => { if (onMore && node.scrollTop + node.clientHeight > node.scrollHeight - 80) onMore(); }}>
           {rows.map((row, index) => (
             <li key={row.id} onClick={(event) => { if (armed !== row.id && !(event.target as Element).closest("button")) setArmed(undefined); }}>
-              <span class="hp-archived-title" title={row.title}>{row.title}</span>
-              {row.cwd?.trim() ? <MiddleText class="hp-archived-folder" text={homeRelative(row.cwd.trim(), place)} /> : null}
-              <span class="hp-archived-buttons">
+              <span class="pn-archived-title" title={row.title}>{row.title}</span>
+              {row.cwd?.trim() ? <MiddleText class="pn-archived-folder" text={homeRelative(row.cwd.trim(), place)} /> : null}
+              <span class="pn-archived-buttons">
                 <button type="button" aria-label={t("hud.archive.restore.accessibility")} onClick={() => { setArmed(undefined); void run(onRestore(row.id), (reason) => reason).then(() => leave(index)); }}>{t("hud.archivedList.restore")}</button>
                 <button type="button" data-armed={armed === row.id || undefined} title={t("hud.archive.delete.accessibility")} aria-label={armed === row.id ? t("hud.archive.confirmDelete.accessibility") : t("hud.archive.delete.accessibility")} onClick={() => void remove(row.id, index)}>{armed === row.id ? t("hud.archivedList.confirmDelete") : t("hud.archivedList.delete")}</button>
               </span>

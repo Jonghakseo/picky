@@ -4,23 +4,23 @@
  */
 const PENDING = {
   /** `PickyHUDExpansion.duration`: toasts and the report window's notice fade in and out. */
-  "--hp-fade": "220ms",
+  "--pn-fade": "220ms",
   /** PickyReportWindowComponents.swift, `PickyReportToolButtonBody`: glyph, side, and opacity while disabled. */
-  "--hp-tool-glyph": "12.5px",
-  "--hp-tool-side": "28px",
-  "--hp-tool-disabled": "0.45",
+  "--pn-tool-glyph": "12.5px",
+  "--pn-tool-side": "28px",
+  "--pn-tool-disabled": "0.45",
   /** PickyMeetingCardView.swift, `PickyMeetingCardButton`, `PickyMeetingCardComposer`. */
-  "--hp-meeting-button": "26px",
-  "--hp-meeting-field": "34px",
-  "--hp-meeting-scroll": "480px",
+  "--pn-meeting-button": "26px",
+  "--pn-meeting-field": "34px",
+  "--pn-meeting-scroll": "480px",
   /** PickyMeetingHandoffSheet.swift: the panel's width. */
-  "--hp-handoff-width": "360px",
+  "--pn-handoff-width": "360px",
   /** PickyMeetingActionRowView.swift, `PickyMeetingActionRowStyle.hud`: tags and buttons. */
-  "--hp-chip": "22px",
+  "--pn-chip": "22px",
   /** PickyHUDArchivedSessionsListView.swift: `listMaxHeight`. PickyArtifactTrayView.swift: the tray's width and height. */
-  "--hp-archive-height": "280px",
-  "--hp-tray-width": "320px",
-  "--hp-tray-height": "320px",
+  "--pn-archive-height": "280px",
+  "--pn-tray-width": "320px",
+  "--pn-tray-height": "320px",
 } as const;
 
 export const panelStyle: Readonly<Record<string, string>> = PENDING;

@@ -24,14 +24,14 @@ export function ToolButton({ symbol, label, help = label, isActive = false, isDi
   "aria-expanded"?: boolean; "aria-haspopup"?: "menu"; "aria-pressed"?: boolean;
 }): JSX.Element {
   return (
-    <button type="button" class="hp-tool" data-active={isActive || undefined} disabled={isDisabled} title={help} aria-label={label} onClick={onClick} {...rest}>
+    <button type="button" class="pn-tool" data-active={isActive || undefined} disabled={isDisabled} title={help} aria-label={label} onClick={onClick} {...rest}>
       <Icon name={symbol} size={16} />
       {children}
     </button>
   );
 }
 
-export const ToolDivider = (): JSX.Element => <span class="hp-tool-divider" aria-hidden="true" />;
+export const ToolDivider = (): JSX.Element => <span class="pn-tool-divider" aria-hidden="true" />;
 
 export interface BackAction { title: string | undefined; perform(): void }
 
@@ -44,12 +44,12 @@ export function BackButton({ back }: { back: BackAction | undefined }): JSX.Elem
 /** The header row of a side panel page: Back, an icon, one line of title, then tools. */
 export function PanelHeader({ back, symbol, title, isFailed = false, subtitle, children }: { back: BackAction | undefined; symbol?: SymbolName; title: string; isFailed?: boolean; subtitle?: string | undefined; children: ComponentChildren }): JSX.Element {
   return (
-    <header class="hp-header">
+    <header class="pn-header">
       <BackButton back={back} />
-      {symbol ? <span class={classes("hp-header-icon", isFailed && "is-failed")}><Icon name={symbol} size={16} /></span> : null}
-      <h2 class={classes("hp-header-title", subtitle !== undefined && "is-fixed")} title={title}>{title}</h2>
-      {subtitle === undefined ? null : <span class="hp-header-subtitle">{subtitle}</span>}
-      <span class="hp-spacer" />
+      {symbol ? <span class={classes("pn-header-icon", isFailed && "is-failed")}><Icon name={symbol} size={16} /></span> : null}
+      <h2 class={classes("pn-header-title", subtitle !== undefined && "is-fixed")} title={title}>{title}</h2>
+      {subtitle === undefined ? null : <span class="pn-header-subtitle">{subtitle}</span>}
+      <span class="pn-spacer" />
       {children}
     </header>
   );
@@ -108,13 +108,13 @@ export function MiddleText({ text, class: className }: { text: string; class?: s
     return () => observer.disconnect();
   }, [text]);
   // The whole text takes part in the layout, unseen, so the room for it does not depend on what is shown.
-  return <span ref={node} class={classes("hp-middle", className)}><span class="hp-middle-whole">{text}</span><span class="hp-middle-shown" aria-hidden="true">{shown}</span></span>;
+  return <span ref={node} class={classes("pn-middle", className)}><span class="pn-middle-whole">{text}</span><span class="pn-middle-shown" aria-hidden="true">{shown}</span></span>;
 }
 
 /** One line cut at its start, for folders: the end names them. */
-export const HeadText = ({ text, class: className }: { text: string; class?: string }): JSX.Element => <span class={classes("hp-head", className)}><bdi dir="ltr">{text}</bdi></span>;
+export const HeadText = ({ text, class: className }: { text: string; class?: string }): JSX.Element => <span class={classes("pn-head", className)}><bdi dir="ltr">{text}</bdi></span>;
 
-export const Spinner = ({ size = 14 }: { size?: number }): JSX.Element => <span class="hp-spinner" style={{ width: `${size}px`, height: `${size}px` }} aria-hidden="true" />;
+export const Spinner = ({ size = 14 }: { size?: number }): JSX.Element => <span class="pn-spinner" style={{ width: `${size}px`, height: `${size}px` }} aria-hidden="true" />;
 
 /** A key press that belongs to an input method is not a command (`isComposing`; 229 in older engines). */
 export const isTyping = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
@@ -164,10 +164,10 @@ export function Menu({ items, at, onClose }: { items: readonly MenuItem[]; at?: 
     buttons[(buttons.indexOf(document.activeElement as HTMLButtonElement) + step + buttons.length) % buttons.length]?.focus();
   };
   return (
-    <div ref={node} class="hp-menu" role="menu" popover="manual" onKeyDown={move}>
+    <div ref={node} class="pn-menu" role="menu" popover="manual" onKeyDown={move}>
       {items.map((item, index) => (item === "divider" ? <hr key={index} /> : (
         <button key={index} type="button" role={item.isChecked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={item.isChecked} disabled={item.isDisabled} onClick={() => { onClose(); item.perform(); }}>
-          {item.isChecked === undefined ? null : <span class="hp-menu-check">{item.isChecked ? <Icon name="checkmark" size={12} /> : null}</span>}
+          {item.isChecked === undefined ? null : <span class="pn-menu-check">{item.isChecked ? <Icon name="checkmark" size={12} /> : null}</span>}
           {item.title}
         </button>
       )))}
@@ -179,10 +179,10 @@ export function MenuButton({ symbol, label, items, isActive = false, children }:
   const [isOpen, setOpen] = useState(false);
   const toggle = (): void => setOpen((known) => !known);
   return (
-    <span class="hp-menu-anchor" onPointerDownCapture={(event) => { if (isOpen && !(event.target as Element).closest(".hp-menu")) event.stopPropagation(); }}>
+    <span class="pn-menu-anchor" onPointerDownCapture={(event) => { if (isOpen && !(event.target as Element).closest(".pn-menu")) event.stopPropagation(); }}>
       {symbol
         ? <ToolButton symbol={symbol} label={label} isActive={isActive} aria-haspopup="menu" aria-expanded={isOpen} onClick={toggle} />
-        : <button type="button" class="hp-menu-title" title={label} aria-haspopup="menu" aria-expanded={isOpen} onClick={toggle}>{children}<Icon name="chevron.down" size={10} /></button>}
+        : <button type="button" class="pn-menu-title" title={label} aria-haspopup="menu" aria-expanded={isOpen} onClick={toggle}>{children}<Icon name="chevron.down" size={10} /></button>}
       {isOpen ? <Menu items={items} onClose={() => setOpen(false)} /> : null}
     </span>
   );
@@ -195,7 +195,7 @@ export function OpenFileLink({ path, label, title, actions }: { path: string | u
   const [hasFailed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [path]);
   const open = async (): Promise<void> => setFailed(path === undefined || !(await actions.openFile(path)));
-  return <button type="button" class={classes("hp-link", hasFailed && "is-dim")} title={title} onClick={() => void open()}>{hasFailed ? t("hud.toolHistory.file.unavailable") : label}</button>;
+  return <button type="button" class={classes("pn-link", hasFailed && "is-dim")} title={title} onClick={() => void open()}>{hasFailed ? t("hud.toolHistory.file.unavailable") : label}</button>;
 }
 
 /* Dialogs --------------------------------------------------------------------------------------------------------------------- */
@@ -206,10 +206,10 @@ export interface DialogButton { title: string; role?: "primary" | "destructive";
 export function AlertDialog({ title, message, buttons, onCancel }: { title: string; message: string; buttons: readonly DialogButton[]; onCancel: () => void }): JSX.Element {
   const dialog = useModal(onCancel);
   return (
-    <dialog ref={dialog} class="hp-alert" aria-labelledby="hp-alert-title" aria-describedby="hp-alert-text">
-      <h2 id="hp-alert-title">{title}</h2>
-      <p id="hp-alert-text">{message}</p>
-      <div class="hp-alert-buttons">{buttons.map((button) => <button key={button.title} type="button" data-role={button.role} disabled={button.isDisabled} onClick={button.perform}>{button.title}</button>)}</div>
+    <dialog ref={dialog} class="pn-alert" aria-labelledby="pn-alert-title" aria-describedby="pn-alert-text">
+      <h2 id="pn-alert-title">{title}</h2>
+      <p id="pn-alert-text">{message}</p>
+      <div class="pn-alert-buttons">{buttons.map((button) => <button key={button.title} type="button" data-role={button.role} disabled={button.isDisabled} onClick={button.perform}>{button.title}</button>)}</div>
     </dialog>
   );
 }

@@ -17,7 +17,7 @@ the hosting page, `scenes.ts` has the data.
 - It marks what is under the pointer with `data-hover`, as `web/desktop/src/page/hover.ts` does. The panels never say `:hover`.
 - It gives `place` (home and session folder); paths come back absolute, in the system's own form.
 - It places windows with the frame functions of `model/` and keeps `ToolDetails`, `ToastSlot`, `ArchiveQueue` and the panel's path.
-- Rows marked `data-window-drag` move the window. `--hp-caption-left` and `--hp-caption-right` keep the title rows clear of the
+- Rows marked `data-window-drag` move the window. `--pn-caption-left` and `--pn-caption-right` keep the title rows clear of the
   window's own buttons.
 - It replaces copy that names the Mac: `hud.artifactTray.revealPath`, `hud.artifacts.action.reveal`, `hud.report.revealInFinder`,
   `hud.report.outline.help`, `hud.report.search.help`, `hud.report.sidePanel.backHelp`, `hud.report.sidePanel.backToHelp`,

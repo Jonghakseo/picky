@@ -47,12 +47,12 @@ export function SidePanel({ path, onPath, onClose, children }: SidePanelProps): 
     event.stopPropagation();
   };
   return (
-    <div ref={root} class="hp hp-side" style={panelStyle} onKeyDown={onKeyDown} {...keepKeyboard(() => root.current?.querySelector<HTMLElement>("[data-page]:not([inert]) > *"))}>
+    <div ref={root} class="pn pn-side" style={panelStyle} onKeyDown={onKeyDown} {...keepKeyboard(() => root.current?.querySelector<HTMLElement>("[data-page]:not([inert]) > *"))}>
       {path.map((page, index) => {
         const isTop = index === path.length - 1;
         if (!isTop && page.kind === "report") return null;
         return (
-          <div key={page.kind === "report" ? "report" : `${index}:${page.id}`} class="hp-page" data-page={page.kind} inert={!isTop} onFocusCapture={(event) => { left.current.set(page.id, event.target as HTMLElement); }}>
+          <div key={page.kind === "report" ? "report" : `${index}:${page.id}`} class="pn-page" data-page={page.kind} inert={!isTop} onFocusCapture={(event) => { left.current.set(page.id, event.target as HTMLElement); }}>
             {children(page, isTop ? back : undefined, isTop)}
           </div>
         );

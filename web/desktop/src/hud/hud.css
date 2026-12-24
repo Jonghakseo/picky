@@ -1,0 +1,152 @@
+/* The HUD page: a transparent layer over the work area. Only what a `data-chrome` box covers may take the mouse. */
+html,
+body,
+#hud {
+  height: 100%;
+  background: transparent;
+}
+
+/* A browser tab has no desktop behind it. */
+html.is-browser { background: var(--ds-color-surface3); }
+
+h1.hdr-title { margin: 0; }
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--ds-color-accent);
+  outline-offset: 1px;
+}
+
+.hud {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hud-layer {
+  position: fixed;
+  z-index: 20;
+  pointer-events: auto;
+  border-radius: 8px;
+  background: var(--ds-color-surface1);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-strong), 0 6px 20px rgb(0 0 0 / 0.22);
+  color: var(--ds-color-text-primary);
+  outline: none;
+}
+
+.hud-menu-items { display: flex; flex-direction: column; min-width: 168px; padding: 5px; }
+
+.hud-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 5px;
+  font: var(--hud-type-body);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.hud-menu-item > span:last-of-type { flex: 1 1 auto; }
+.hud-menu-item[data-hover]:not(:disabled),
+.hud-menu-item:focus-visible { background: var(--ds-color-accent); color: var(--ds-color-text-on-accent); outline: none; }
+.hud-menu-item:disabled { opacity: 0.4; }
+.hud-menu-check { display: flex; flex: none !important; width: 11px; }
+.hud-menu-swatch { flex: none !important; width: 10px; height: 10px; border-radius: 2.5px; }
+.hud-menu-separator { height: 1px; margin: 5px 9px; background: var(--ds-color-border-subtle); }
+.hud-submenu { position: relative; }
+.hud-submenu > .hud-layer { position: absolute; top: -5px; left: calc(100% - 2px); }
+.hud-submenu.is-flipped > .hud-layer { right: calc(100% - 2px); left: auto; }
+
+.hud-popover { padding: 12px; border-radius: 12px; }
+.hud-popover h2 { margin: 0 0 8px; font: var(--hud-type-title); }
+.hud-popover h3 { margin: 10px 0 4px; font: var(--hud-type-status-semibold); color: var(--ds-color-text-secondary); }
+.hud-popover p { margin: 0 0 8px; font: var(--hud-type-supporting); color: var(--ds-color-text-secondary); }
+.hud-popover p.is-error { color: var(--ds-color-destructive-text); }
+.hud-count { font: var(--hud-type-supporting); color: var(--ds-color-text-tertiary); }
+
+.hud-folder { display: flex; align-items: center; border-radius: 8px; }
+.hud-folder[data-hover] { background: var(--ds-color-surface2); }
+.hud-folder-start { display: flex; flex: 1 1 0; align-items: center; gap: 8px; min-width: 0; padding: 5px 6px; text-align: start; }
+.hud-folder-start > span,
+.hud-archived-text { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; }
+.hud-folder-name,
+.hud-folder-parent { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-folder-parent { font: var(--hud-type-status); color: var(--ds-color-text-tertiary); }
+.hud-icon-button { display: flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; color: var(--ds-color-text-secondary); opacity: 0.35; }
+.hud-folder[data-hover] .hud-icon-button,
+.hud-icon-button:focus-visible { opacity: 1; }
+.hud-icon-button[data-hover] { background: var(--ds-color-surface4); }
+.hud-text-button { margin-top: 8px; padding: 4px 6px; border-radius: 6px; font: var(--hud-type-supporting-medium); color: var(--ds-color-accent-text); }
+.hud-text-button[data-hover] { background: var(--ds-color-surface2); }
+
+.hud-field { width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--ds-color-border-strong); border-radius: 6px; background: var(--ds-color-surface1); font: var(--hud-type-body); }
+.hud-field:focus-visible { border-color: var(--ds-color-accent); outline: 1px solid var(--ds-color-accent); }
+.hud-swatches { display: flex; gap: 6px; margin-bottom: 8px; }
+.hud-swatches button { width: 16px; height: 16px; border-radius: 4px; }
+.hud-swatches button[aria-checked="true"] { outline: 2px solid var(--ds-color-text-primary); outline-offset: 1px; }
+.hud-members { max-height: 180px; overflow-y: auto; }
+.hud-member { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; border-radius: 6px; text-align: start; }
+.hud-member[data-hover] { background: var(--ds-color-surface2); }
+.hud-box { display: flex; flex: none; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--ds-color-border-strong); }
+.hud-member[aria-checked="true"] .hud-box { background: var(--ds-color-accent); box-shadow: none; color: var(--ds-color-text-on-accent); }
+
+.hud-archive-list { max-height: 280px; overflow-y: auto; }
+.hud-archived { display: flex; align-items: center; gap: 6px; padding: 5px 0; }
+
+.hud-dialog-place { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; }
+
+.hud-dialog {
+  width: 320px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--ds-color-surface1);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-strong), 0 12px 32px rgb(0 0 0 / 0.3);
+  pointer-events: auto;
+}
+
+.hud-dialog h2 { margin: 0 0 6px; font: var(--hud-type-title); }
+.hud-dialog p { margin: 0 0 12px; font: var(--hud-type-supporting); color: var(--ds-color-text-secondary); }
+.hud-dialog-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+.hud-dialog-buttons button,
+.hud-archived button {
+  min-height: 26px;
+  padding: 0 11px;
+  border-radius: 6px;
+  background: var(--ds-color-surface3);
+  font: var(--hud-type-supporting-medium);
+}
+
+.hud-dialog-buttons button[data-hover],
+.hud-archived button[data-hover] { background: var(--ds-color-surface4); }
+.hud-dialog-buttons .is-primary,
+.hud-dialog-buttons .is-primary[data-hover] { background: var(--ds-color-accent); color: var(--ds-color-text-on-accent); }
+.hud-dialog-buttons .is-danger,
+.hud-archived .is-danger,
+.hud-archived .is-danger[data-hover] { background: var(--ds-color-destructive); color: var(--ds-color-text-on-accent); }
+.hud-dialog-buttons button:disabled { opacity: 0.4; }
+
+.hud-notice {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 304px;
+  min-height: 78px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--ds-color-surface1);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-strong), 0 4px 24px rgb(0 0 0 / 0.28);
+  font: var(--hud-type-supporting);
+  pointer-events: auto;
+}
+
+.hud-notice > span { flex: 1 1 0; overflow-wrap: anywhere; }
+.hud-notice button { flex: none; font: var(--hud-type-supporting-semibold); color: var(--ds-color-accent-text); }
+.hud-connection { position: fixed; top: 12px; left: 50%; z-index: 15; padding: 6px 12px; border-radius: 12px; background: var(--ds-color-surface1); box-shadow: 0 2px 12px rgb(0 0 0 / 0.2); font: var(--hud-type-supporting); transform: translateX(-50%); }

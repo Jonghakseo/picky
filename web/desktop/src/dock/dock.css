@@ -1,0 +1,1003 @@
+/* The dock (Picky/HUD/Dock/). Sizes are the variables of src/pending-tokens.ts and the literals the Swift views write, named
+ * beside them; heights and gaps add up to `railLayout` in layout.ts. Hover is `[data-hover]`, set by the pointer feed
+ * (src/page/hover.ts). `.is-vertical` rows keep their full width and the shell uncovers it, so nothing reflows. */
+
+.dock {
+  position: absolute;
+  --dock-surface: var(--ds-color-surface1);
+  color: var(--ds-color-text-primary);
+  pointer-events: none;
+  user-select: none;
+  touch-action: none;
+}
+
+.dock button {
+  font: inherit;
+  cursor: default;
+}
+
+.dock-shell {
+  position: absolute;
+  pointer-events: auto;
+}
+
+/* PickyHUDDockChrome.surface: material under a 94% scrim, half-point border, black 12% radius 8 y 3. A CSS blur is twice
+ * SwiftUI's shadow radius. */
+.dock-surface {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: linear-gradient(var(--ds-color-dock-shell-scrim) 0 0), var(--ds-color-surface1);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle), 0 3px 16px rgb(0 0 0 / 0.12);
+}
+
+.dock-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+/* ---- vertical shell ------------------------------------------------------------------------------------------------------- */
+.dock.is-vertical .dock-shell {
+  top: 0;
+  bottom: 0;
+  width: var(--dock-icon-lane);
+  transition: width 0.18s ease-out;
+}
+
+.dock.is-vertical.is-expanded .dock-shell {
+  width: var(--dock-list-width);
+}
+
+.dock.side-right .dock-shell,
+.dock.side-right .dock-body {
+  right: 0;
+}
+
+.dock.side-left .dock-shell,
+.dock.side-left .dock-body {
+  left: 0;
+}
+
+.dock.is-vertical .dock-body {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: var(--dock-list-width);
+  padding: 16px 0; /* handleInset, collapseInset */
+}
+
+.dock.is-vertical .dock-list {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dock.is-vertical .dock-separator {
+  flex: none;
+  height: 0.5px;
+  margin: 0 8px;
+  background: var(--ds-color-border-subtle);
+}
+
+/* At rest a notice's rule spans the icon lane, not a cut-off part of the full width. */
+.dock.is-vertical:not(.is-expanded) .dock-separator.is-notice {
+  width: calc(var(--dock-icon-lane) - 16px);
+}
+
+.dock.side-right .dock-separator.is-notice {
+  align-self: flex-end;
+}
+
+.dock.is-vertical.is-expanded .dock-separator.is-notice {
+  align-self: stretch;
+}
+
+.dock.is-vertical .dock-utilities {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* ---- lanes: the icon at the screen edge, labels toward the interior -------------------------------------------------------- */
+.dock-row,
+.dock-header,
+.dock-empty,
+.dock-notice,
+.dock-utility {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: start;
+}
+
+.dock.side-right .dock-row,
+.dock.side-right .dock-header,
+.dock.side-right .dock-empty,
+.dock.side-right .dock-notice,
+.dock.side-right .dock-utility {
+  flex-direction: row-reverse;
+}
+
+.dock-lane-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--dock-icon-lane);
+}
+
+.dock-lane-label {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* labelLeadingPadding, labelTrailingPadding: 4 beside the icon lane, the row's padding outside; titles 2 further in. */
+.dock.side-right .dock-lane-label {
+  padding: 0 4px 0 var(--dock-row-padding);
+}
+
+.dock.side-left .dock-lane-label {
+  padding: 0 var(--dock-row-padding) 0 4px;
+}
+
+.dock.side-right .dock-row .dock-lane-label {
+  padding-left: calc(var(--dock-row-padding) + 2px);
+}
+
+.dock.side-left .dock-row .dock-lane-label {
+  padding-left: 6px;
+}
+
+.dock-hit {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+
+.dock-lane-icon,
+.dock-lane-label {
+  pointer-events: none;
+}
+
+.dock-lane-label > button,
+.dock-lane-label > .dock-alarm-buttons {
+  pointer-events: auto;
+}
+
+/* ---- Pickle rows ----------------------------------------------------------------------------------------------------------- */
+.dock-row {
+  flex: none;
+  height: var(--dock-row-height);
+  border-radius: 8px;
+  transition: background 0.12s ease-out;
+}
+
+.dock-row[data-hover] {
+  background: var(--ds-color-dock-row-hover);
+}
+
+.dock-row.is-open {
+  background: var(--ds-color-dock-row-selected);
+}
+
+.dock-row.is-armed {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-accent-text) 85%, transparent);
+}
+
+.dock-row.status-cancelled {
+  opacity: 0.6;
+}
+
+.dock-row.is-placeholder {
+  visibility: hidden;
+}
+
+.dock-row.is-floating {
+  background: var(--ds-color-dock-row-dragging);
+  box-shadow: 0 3px 16px rgb(0 0 0 / 0.28);
+}
+
+.dock-row-flash {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.dock-row-text {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dock-title {
+  overflow: hidden;
+  font-size: calc(var(--dock-title-size) * var(--hud-font-scale));
+  font-weight: 500;
+  line-height: normal;
+  color: var(--ds-color-text-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock-row.is-strong .dock-title,
+.dock-notice .dock-title {
+  color: var(--ds-color-text-primary);
+}
+
+.size-small .dock-row .dock-title {
+  font-size: calc((var(--dock-title-size) - 1px) * var(--hud-font-scale));
+}
+
+.is-fading {
+  min-width: 0;
+  text-overflow: clip;
+}
+
+.is-fading.is-cut {
+  mask-image: linear-gradient(to right, #000 calc(100% - 10px), transparent);
+}
+
+.dock-detail {
+  display: flex;
+  overflow: hidden;
+  font: var(--hud-type-meta);
+  color: var(--ds-color-text-tertiary);
+  white-space: pre;
+}
+
+.dock-detail-status {
+  color: var(--dock-status);
+}
+
+.dock-detail-schedule {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ds-color-text-secondary);
+}
+
+.status-queued { --dock-status: var(--ds-color-accent-text); }
+.status-running { --dock-status: var(--ds-color-pickle-status-running); }
+.status-waiting_for_input { --dock-status: var(--ds-color-pickle-status-waiting); }
+.status-blocked { --dock-status: var(--ds-color-pickle-status-blocked); }
+.status-completed { --dock-status: var(--ds-color-pickle-status-completed); }
+.status-failed { --dock-status: var(--ds-color-pickle-status-failed); }
+.status-cancelled { --dock-status: var(--ds-color-text-tertiary); }
+
+.dock-glyph-box,
+.dock-folder-box {
+  position: relative;
+  display: flex;
+}
+
+.dock-glyph {
+  color: var(--dock-status);
+}
+
+.dock-todo-ring {
+  transition: stroke-dasharray 0.2s ease-out;
+}
+
+/* Marks sit on the corner that faces the labels; the pin on the one at the screen edge. */
+.dock-dot {
+  position: absolute;
+  top: -1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ds-color-notification);
+}
+
+.dock-dot.is-attention {
+  width: var(--dock-attention-dot);
+  height: var(--dock-attention-dot);
+  background: var(--dock-status);
+}
+
+.dock-dot.is-blocked {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.dock.side-right .dock-dot { left: -2px; }
+.dock.side-left .dock-dot { right: -2px; }
+.dock.side-right .dock-folder-box .dock-dot { left: -3px; }
+.dock.side-left .dock-folder-box .dock-dot { right: -3px; }
+
+.dock-pin-mark {
+  position: absolute;
+  bottom: -2px;
+  display: flex;
+  color: var(--ds-color-accent-text);
+}
+
+.dock.side-right .dock-pin-mark,
+.dock.is-horizontal .dock-pin-mark { right: -2px; }
+.dock.side-left .dock-pin-mark { left: -2px; }
+
+.dock-row-accessory {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--ds-color-accent-text);
+}
+
+/* PickyShortcutKeyBadge. The key is a word here, not a symbol. */
+.shortcut-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 15px;
+  padding: 0 4.5px;
+  border-radius: 8px;
+  background: var(--ds-color-surface1);
+  box-shadow: inset 0 0 0 0.7px color-mix(in srgb, var(--ds-color-border-subtle) 72%, transparent), 0 1.5px 8px rgb(0 0 0 / 0.18);
+  font: var(--hud-type-badge-bold-rounded);
+  color: var(--ds-color-text-primary);
+  white-space: nowrap;
+}
+
+.dock-mini-button {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--ds-color-surface3);
+  color: var(--ds-color-text-secondary);
+}
+
+.dock-archive {
+  position: absolute;
+}
+
+.dock.side-right .dock-archive { right: calc(var(--dock-icon-lane) + 4px); }
+.dock.side-left .dock-archive { right: calc(var(--dock-row-padding) - 2px); }
+
+/* ---- groups ---------------------------------------------------------------------------------------------------------------- */
+.dock-entry {
+  position: relative;
+  flex: none;
+}
+
+.dock-group-card {
+  position: relative;
+  display: flex;
+}
+
+.is-vertical .dock-group-card {
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* groupCardOuterGap: a collapsed header keeps the top gap too, so folding does not shift it. */
+.is-vertical .dock-entry.is-group:not(.is-first) {
+  margin-top: 2px;
+}
+
+.is-vertical .dock-entry.is-open-group:not(.is-last) {
+  margin-bottom: 2px;
+}
+
+.dock-entry.is-open-group > .dock-group-card {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--group-accent) 10%, transparent);
+}
+
+.dock-entry.is-open-group.is-targeted > .dock-group-card {
+  background: color-mix(in srgb, var(--group-accent) 18%, transparent);
+}
+
+.is-vertical .dock-entry.is-open-group > .dock-group-card {
+  padding-bottom: 2px;
+}
+
+.dock-card-outline {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1.2px var(--ds-color-accent-text);
+  pointer-events: none;
+}
+
+.dock-members {
+  display: flex;
+}
+
+.is-vertical .dock-members {
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dock.side-right .dock-members { padding-left: var(--dock-member-indent); }
+.dock.side-left .dock-members { padding-right: var(--dock-member-indent); }
+
+.dock-header {
+  flex: none;
+  height: var(--dock-header-height);
+  border-radius: 8px;
+  transition: background 0.12s ease-out;
+}
+
+.dock-header.is-selected { background: var(--ds-color-dock-row-selected); }
+
+.dock-header[data-hover],
+.dock-header.is-adding { background: var(--ds-color-dock-row-hover); }
+
+.dock-header.is-drop-target {
+  background: var(--ds-color-dock-row-selected);
+  box-shadow: inset 0 0 0 1.2px var(--ds-color-accent-text);
+}
+
+.dock-folder {
+  color: var(--group-accent);
+}
+
+.dock-swatch {
+  position: relative;
+  flex: none;
+  width: calc(var(--dock-swatch-side) + 5px);
+  height: calc(var(--dock-swatch-side) + 5px);
+}
+
+.dock-swatch::before {
+  content: "";
+  position: absolute;
+  inset: 2.5px;
+  border-radius: 2.5px;
+  background: var(--group-accent);
+}
+
+.dock-group-name {
+  overflow: hidden;
+  font-size: calc(12px * var(--hud-font-scale));
+  font-weight: 600;
+  line-height: 15px;
+  color: var(--ds-color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Two lines share L's 38: a 16 point title and the meta line, as AppKit measures them. */
+.size-large .dock-row-text .dock-title {
+  line-height: 16px;
+}
+
+.size-small .dock-group-name {
+  font-size: calc(11px * var(--hud-font-scale));
+  line-height: normal;
+}
+
+.dock.side-right.size-small .dock-header .dock-lane-label { padding-left: calc(var(--dock-row-padding) + 2px); }
+.dock.side-left.size-small .dock-header .dock-lane-label { padding-left: 6px; }
+
+.dock-group-name.is-fading {
+  flex: 1 1 0;
+  text-overflow: clip;
+}
+
+.dock-header[data-hover] .dock-group-name,
+.dock-header.is-adding .dock-group-name,
+.dock-header.is-drop-target .dock-group-name {
+  color: var(--ds-color-text-primary);
+}
+
+.dock-count {
+  flex: none;
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-tertiary);
+}
+
+.size-small .dock-count {
+  font: var(--hud-type-meta);
+}
+
+.dock-fill {
+  flex: 1 1 0;
+  min-width: 2px;
+}
+
+.dock-empty {
+  flex: none;
+  height: var(--dock-row-height);
+  color: var(--ds-color-text-tertiary);
+}
+
+.dock-empty[data-hover] { color: var(--ds-color-text-secondary); }
+.dock-empty.is-drop-target { color: var(--ds-color-accent-text); }
+
+.is-vertical .dock-empty::before {
+  content: "";
+  position: absolute;
+  inset: 2px 4px;
+  border-radius: 8px;
+}
+
+.is-vertical .dock-empty[data-hover]::before { background: var(--ds-color-dock-row-hover); }
+.is-vertical .dock-empty.is-drop-target::before { background: var(--ds-color-dock-row-selected); }
+
+.dock-empty .dock-title {
+  position: relative;
+  flex: 1 1 0;
+  font-weight: 400;
+  color: inherit;
+}
+
+.dock.side-right .dock-empty .dock-lane-label { padding-left: calc(var(--dock-row-padding) + 2px + var(--dock-member-indent)); }
+.dock.side-left .dock-empty .dock-lane-label { padding: 0 calc(var(--dock-row-padding) + var(--dock-member-indent)) 0 6px; }
+
+/* ---- notices --------------------------------------------------------------------------------------------------------------- */
+.is-vertical .dock-notice {
+  flex: none;
+  height: var(--dock-row-height);
+  border-radius: 8px;
+}
+
+.is-vertical .dock-notice .dock-lane-label { visibility: hidden; }
+.is-vertical.is-expanded .dock-notice .dock-lane-label { visibility: visible; }
+
+.is-expanded .dock-notice.is-alarm { background: color-mix(in srgb, var(--ds-color-warning) 6%, transparent); }
+.is-expanded .dock-notice.is-alarm.is-ringing { background: color-mix(in srgb, var(--ds-color-warning) 12%, transparent); }
+.is-expanded .dock-notice.is-mail { background: color-mix(in srgb, var(--ds-color-accent) 10%, transparent); }
+.is-expanded .dock-notice.is-mail[data-hover] { background: color-mix(in srgb, var(--ds-color-accent) 20%, transparent); }
+
+.dock-notice .dock-row-text { gap: 1px; }
+.dock-notice.is-alarm .dock-detail { color: var(--ds-color-warning-text); }
+.dock-notice.is-mail .dock-detail { display: block; color: var(--ds-color-text-secondary); text-overflow: ellipsis; }
+
+.dock-alarm-glyph,
+.dock-mail-glyph {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.dock-alarm-glyph { color: var(--ds-color-warning-text); }
+.dock-mail-glyph { color: var(--ds-color-accent); }
+.dock-mail-glyph > svg { margin-top: 1px; }
+
+.dock-alarm-glyph.is-ringing > svg { animation: dock-alarm 0.7s ease-in-out infinite alternate; }
+
+@keyframes dock-alarm {
+  to { opacity: 0.45; }
+}
+
+.dock-others {
+  position: absolute;
+  top: -1px;
+  min-width: 11px;
+  height: 11px;
+  padding: 0 2.5px;
+  border-radius: 6px;
+  font: 800 7.5px / 11px var(--hud-font-family-rounded);
+  text-align: center;
+}
+
+.dock.side-right .dock-others { left: -1px; }
+.dock.side-left .dock-others { right: -1px; }
+.is-horizontal .dock-others { top: -6px; right: -6px; }
+
+.dock-others.is-alarm { background: var(--ds-color-warning-text); box-shadow: 0 0 0 0.5px var(--ds-color-surface1); color: var(--ds-color-text-on-accent); }
+.dock-others.is-mail { background: var(--ds-color-text-primary); color: var(--ds-color-surface1); }
+
+.dock-alarm-buttons {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.dock-alarm-buttons.is-filling { flex: 1 1 0; min-width: 0; }
+
+.dock-alarm-buttons button {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--ds-color-surface3);
+  font: 600 11px var(--hud-font-family-rounded);
+  color: var(--ds-color-text-primary);
+  white-space: nowrap;
+}
+
+.dock-alarm-buttons.is-filling button { flex: 1 0 auto; }
+.dock-alarm-buttons button.is-prominent { background: var(--ds-color-accent); color: var(--ds-color-text-on-accent); }
+.dock-alarm-buttons button[data-hover] { filter: brightness(1.06); }
+
+/* ---- New and Archive ------------------------------------------------------------------------------------------------------- */
+.dock-utility {
+  flex: none;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--ds-color-text-secondary);
+}
+
+.dock-utility[data-hover] { background: var(--ds-color-surface3); }
+.dock-utility:active { background: var(--ds-color-surface4); }
+.dock-utility .dock-lane-label { padding: 0 8px !important; opacity: 0; font: var(--hud-type-supporting); }
+.is-expanded .dock-utility .dock-lane-label { opacity: 1; }
+.dock-utility.is-new { color: var(--ds-color-accent-text); }
+.dock-utility.is-new .dock-lane-label { color: var(--ds-color-text-secondary); }
+.is-vertical .dock-utility.is-empty-dock { height: var(--dock-row-height); }
+
+/* ---- handle, notch, ribbon, resize tab -------------------------------------------------------------------------------------- */
+.dock-handle {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+  cursor: grab;
+}
+
+.dock-handle.is-active { cursor: grabbing; }
+.dock-handle span { border-radius: 2px; background: var(--ds-color-text-secondary); }
+.dock-handle[data-hover] span,
+.dock-handle.is-active span { background: var(--ds-color-text-primary); }
+
+.is-vertical .dock-handle { top: 0; width: var(--dock-icon-lane); height: 16px; }
+.is-vertical .dock-handle span { width: 14px; height: 2.5px; margin-top: 8px; }
+.dock.side-right .dock-handle { right: 0; }
+.dock.side-left .dock-handle { left: 0; }
+.is-horizontal .dock-handle { left: 0; align-items: center; width: 20px; height: var(--dock-cell); }
+.is-horizontal .dock-handle span { width: 2.5px; height: 14px; }
+
+.dock-notch {
+  position: absolute;
+  color: var(--ds-color-text-secondary);
+}
+
+.dock-notch-shape { position: absolute; display: flex; color: var(--ds-color-surface3); }
+.dock-notch[data-hover],
+.dock-notch:focus-visible { color: var(--ds-color-text-primary); }
+.dock-notch[data-hover] .dock-notch-shape,
+.dock-notch:focus-visible .dock-notch-shape { color: var(--ds-color-surface4); }
+.dock-notch-chevron { position: absolute; display: flex; align-items: center; justify-content: center; stroke-width: 2; }
+.dock-notch-chevron svg { stroke-width: 2; }
+
+.is-vertical .dock-notch { bottom: 0; height: 14px; }
+.dock.side-right .dock-notch { right: calc((var(--dock-icon-lane) - 28px) / 2); }
+.dock.side-left .dock-notch { left: calc((var(--dock-icon-lane) - 28px) / 2); }
+.is-vertical .dock-notch-shape { bottom: 0; left: 0; transform: rotate(180deg); }
+.is-vertical .dock-notch-chevron { right: 0; bottom: 0; left: 0; height: 11px; }
+
+.is-horizontal .dock-notch { right: 0; width: 14px; }
+.is-horizontal .dock-notch-shape { top: 50%; right: 5.5px; transform: translate(50%, -50%) rotate(90deg); }
+.is-horizontal .dock-notch-chevron { top: 0; right: 0; bottom: 0; width: 11px; }
+
+/* PickyHUDDockPinRibbon: 10 wide in a 24 x 16 hit area, 8 long at rest, 11 pointed at, 15 pinned. */
+.dock-ribbon { position: absolute; top: 0; width: 24px; height: 16px; }
+.dock.side-right .dock-ribbon { left: 9px; }
+.dock.side-left .dock-ribbon { right: 9px; }
+
+.dock-ribbon span {
+  --length: 8px;
+  position: absolute;
+  top: 0;
+  left: 7px;
+  width: 10px;
+  height: var(--length);
+  background: var(--ds-color-surface4);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - min(4px, var(--length) / 3)), 0 100%);
+  transition: height 0.15s ease-out;
+}
+
+.dock-ribbon[data-hover] span,
+.dock-ribbon:focus-visible span { --length: 11px; background: var(--ds-color-text-tertiary); }
+.dock-ribbon.is-pinned span { --length: 15px; background: var(--ds-color-accent); }
+.dock-ribbon.is-pinned[data-hover] span { background: var(--ds-color-accent-hover); }
+
+.dock-resize-tab {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ds-color-surface3);
+  box-shadow: 0 0 0 0.25px var(--ds-color-border-strong), 0 0 4px rgb(0 0 0 / 0.12);
+  opacity: 0;
+}
+
+.dock-resize-tab.is-visible { opacity: 1; pointer-events: auto; }
+.dock-resize-tab[data-hover] { background: var(--ds-color-surface4); }
+.dock-resize-tab span { border-radius: 1px; background: var(--ds-color-text-secondary); }
+.dock-resize-tab[data-hover] span { background: var(--ds-color-text-primary); }
+.is-vertical .dock-resize-tab { top: calc(50% - 16px); width: 8px; height: 32px; cursor: ew-resize; }
+.is-vertical .dock-resize-tab span { width: 2px; height: 14px; }
+.is-horizontal .dock-resize-tab { left: calc(50% - 16px); width: 32px; height: 8px; cursor: ns-resize; }
+.is-horizontal .dock-resize-tab span { width: 14px; height: 2px; }
+.dock.side-right .dock-resize-tab { left: -7.5px; border-radius: 5px 0 0 5px; }
+.dock.side-left .dock-resize-tab { right: -7.5px; border-radius: 0 5px 5px 0; }
+.dock.side-bottom .dock-resize-tab { top: -7.5px; border-radius: 5px 5px 0 0; }
+.dock.side-top .dock-resize-tab { bottom: -7.5px; border-radius: 0 0 5px 5px; }
+
+/* ---- overflow -------------------------------------------------------------------------------------------------------------- */
+.dock-list.is-scrolling {
+  --lead: 0px;
+  --trail: 0px;
+  /* A list shorter than both fades keeps them whole, centred on it. */
+  --over: max(0px, 24px - 50%);
+  overflow: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+.dock-list.fades-leading { --lead: 24px; }
+.dock-list.fades-trailing { --trail: 24px; }
+.is-vertical .dock-list.is-scrolling { mask-image: linear-gradient(to bottom, transparent calc(0px - var(--over)), #000 calc(var(--lead) - var(--over)), #000 calc(100% - var(--trail) + var(--over)), transparent calc(100% + var(--over))); }
+.is-horizontal .dock-list.is-scrolling { mask-image: linear-gradient(to right, transparent calc(0px - var(--over)), #000 calc(var(--lead) - var(--over)), #000 calc(100% - var(--trail) + var(--over)), transparent calc(100% + var(--over))); }
+
+/* ---- horizontal ------------------------------------------------------------------------------------------------------------ */
+.dock.is-horizontal .dock-shell {
+  right: 0;
+  left: 0;
+  height: var(--dock-cell);
+  transition: height 0.18s ease-out;
+}
+
+.dock.is-horizontal.is-expanded .dock-shell { height: calc(var(--dock-cell) + var(--dock-preview-height)); }
+.dock.side-bottom .dock-shell { bottom: 0; }
+.dock.side-top .dock-shell { top: 0; }
+
+.is-horizontal .dock-body {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  height: var(--dock-cell);
+}
+
+.side-bottom .dock-body,
+.side-bottom .dock-handle,
+.side-bottom .dock-notch { bottom: 0; }
+.side-top .dock-body,
+.side-top .dock-handle,
+.side-top .dock-notch { top: 0; }
+.is-horizontal .dock-notch { margin: calc((var(--dock-cell) - 23px) / 2) 0; }
+
+.dock-handle-space { flex: none; width: 20px; }
+.dock-notch-space { flex: none; width: 14px; }
+.is-horizontal .dock-list,
+.is-horizontal .dock-utilities { position: relative; display: flex; flex: none; }
+
+.is-horizontal .dock-separator {
+  flex: none;
+  align-self: center;
+  width: 0.5px;
+  height: 18px;
+  margin: 0 4.25px;
+  background: var(--ds-color-border-subtle);
+}
+
+.is-horizontal .dock-row,
+.is-horizontal .dock-header,
+.is-horizontal .dock-empty,
+.is-horizontal .dock-notice-cell {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--dock-cell);
+  height: var(--dock-cell);
+  background: none;
+  box-shadow: none;
+}
+
+.is-horizontal .dock-lane-icon { width: auto; }
+.is-horizontal .dock-hit { inset: 0; }
+
+/* Fills are inset 3 so neighbouring cells read as separate targets without dead points between them. */
+.is-horizontal .dock-row::before,
+.is-horizontal .dock-header::before,
+.is-horizontal .dock-empty::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 8px;
+}
+
+.is-horizontal .dock-row-flash { inset: 3px; }
+.is-horizontal .dock-row[data-hover]::before,
+.is-horizontal .dock-header[data-hover]::before { background: var(--ds-color-dock-row-hover); }
+.is-horizontal .dock-header.is-collapsed:not([data-hover], .is-selected, .is-drop-target)::before { background: color-mix(in srgb, var(--group-accent) 8%, transparent); }
+.is-horizontal .dock-row.is-open::before,
+.is-horizontal .dock-header.is-selected:not([data-hover])::before,
+.is-horizontal .dock-header.is-drop-target::before { background: var(--ds-color-dock-row-selected); }
+.is-horizontal .dock-row.is-armed::before { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-color-accent-text) 85%, transparent); }
+.is-horizontal .dock-header.is-drop-target::before { box-shadow: inset 0 0 0 1.2px var(--ds-color-accent-text); }
+.is-horizontal .dock-row.is-floating::before { background: var(--ds-color-dock-row-dragging); box-shadow: 0 3px 16px rgb(0 0 0 / 0.28); }
+.is-horizontal .dock-empty::before { border: 1px dashed var(--ds-color-border-strong); }
+.is-horizontal .dock-empty.is-drop-target::before { border-color: var(--ds-color-accent-text); background: var(--ds-color-dock-row-selected); }
+
+.is-horizontal .dock-dot,
+.is-horizontal .dock-folder-box .dock-dot { top: -2px; right: -2px; }
+
+.is-horizontal .dock-entry.is-open-group:not(.is-first) { margin-left: 2px; }
+.is-horizontal .dock-entry.is-open-group:not(.is-last) { margin-right: 2px; }
+.is-horizontal .dock-entry.is-open-group > .dock-group-card { background: none !important; }
+
+.is-horizontal .dock-entry.is-open-group > .dock-group-card::before {
+  content: "";
+  position: absolute;
+  inset: 1.5px 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--group-accent) 10%, transparent);
+}
+
+.is-horizontal .dock-entry.is-targeted > .dock-group-card::before { background: color-mix(in srgb, var(--group-accent) 18%, transparent); }
+.is-horizontal .dock-card-outline { inset: 1.5px 0; }
+
+.dock-add-slot {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--dock-add-slot);
+  height: var(--dock-cell);
+  color: var(--ds-color-text-tertiary);
+}
+
+.dock-add-slot::before { content: ""; position: absolute; inset: 7px 2px; border-radius: 6px; }
+.dock-add-slot svg { position: relative; }
+.dock-add-slot[data-hover],
+.dock-add-slot.is-adding { color: var(--ds-color-text-primary); }
+.dock-add-slot[data-hover]::before,
+.dock-add-slot.is-adding::before { background: var(--ds-color-surface3); }
+
+.is-horizontal .dock-utility { justify-content: center; width: var(--dock-cell); height: var(--dock-cell); background: none; }
+.is-horizontal .dock-utility .dock-lane-label { display: none; }
+.is-horizontal .dock-utility::before { content: ""; position: absolute; inset: calc((var(--dock-cell) - 24px) / 2); border-radius: 6px; }
+.is-horizontal .dock-utility svg { position: relative; }
+.is-horizontal .dock-utility[data-hover]::before { background: var(--ds-color-surface3); }
+.is-horizontal .dock-utility:active::before { background: var(--ds-color-surface4); }
+.is-horizontal .dock-utility.is-empty-dock::before { inset: 0; border-radius: 8px; background: var(--ds-color-accent-subtle); }
+
+.dock-name-row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--dock-preview-height);
+  padding: 0 12px;
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-secondary);
+  opacity: 0;
+  transition: opacity 0.18s ease-out;
+}
+
+.is-expanded .dock-name-row { opacity: 1; }
+.dock:not(.is-expanded) .dock-name-row { visibility: hidden; }
+.side-bottom .dock-name-row { bottom: var(--dock-cell); }
+.side-top .dock-name-row { top: var(--dock-cell); }
+
+.dock-name-title,
+.dock-name-notice,
+.dock-name-group,
+.dock-name-words {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock-name-title { font-size: calc(var(--dock-title-size) * var(--hud-font-scale)); font-weight: 500; color: var(--ds-color-text-primary); }
+.dock-name-notice { line-height: 16px; font-size: calc(var(--dock-title-size) * var(--hud-font-scale)) !important; font-weight: 600 !important; color: var(--ds-color-text-primary); }
+.dock-name-notice.is-button { flex: 1 1 0; text-align: start; }
+.dock-name-group { font: var(--hud-type-supporting-semibold); color: var(--ds-color-text-primary); }
+.dock-name-words.is-strong { flex: 1 1 0; color: var(--ds-color-text-primary); text-overflow: clip; }
+.dock-name-missed { flex: none; font-size: calc((var(--dock-title-size) - 1px) * var(--hud-font-scale)); font-weight: 600; color: var(--ds-color-warning-text); }
+.dock-name-meta { flex: none; font: var(--hud-type-meta); }
+
+.dock-name-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+}
+
+.dock-name-button[data-hover] { background: var(--ds-color-surface3); }
+.dock-name-button:active { background: var(--ds-color-surface4); }
+
+/* ---- dragging -------------------------------------------------------------------------------------------------------------- */
+.dock-floating { position: absolute; z-index: 3; width: 0; height: 0; }
+.dock-floating-row { width: inherit; transform: translate(-50%, -50%) scale(1.03); transition: opacity 0.16s ease-out; }
+.is-vertical .dock-floating-row { width: var(--dock-list-width); }
+.is-horizontal .dock-floating-row { width: var(--dock-cell); }
+.dock-floating-row.is-leaving,
+.dock-entry.is-leaving > .dock-group-card { opacity: 0.5; }
+.dock-entry.is-moving { z-index: 2; }
+
+/* While something is dragged it may leave the shell, except a scrolled list's clip. */
+.dock.is-dragging .dock-clip { overflow: visible; }
+
+.dock-leave-badge {
+  position: absolute;
+  left: 50%;
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.82);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+  font: var(--hud-type-status-semibold);
+  color: #fff;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.dock-floating .dock-leave-badge { top: calc(-14px - var(--dock-row-height) / 2); }
+.dock-entry .dock-leave-badge { top: -8px; }
+
+/* ---- minimized ------------------------------------------------------------------------------------------------------------- */
+.dock-minimized {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--ds-color-surface1);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle), 0 2px 8px rgb(0 0 0 / 0.1);
+  color: var(--ds-color-accent-text);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.dock-minimized[data-hover] { background: var(--ds-color-surface3); }
+
+.dock-minimized-count {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: var(--ds-color-notification);
+  box-shadow: 0 0 0 0.6px var(--ds-color-background);
+  font: 600 10px / 14px var(--hud-font-family);
+  color: var(--ds-color-notification-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.dock :focus-visible,
+.dock-minimized:focus-visible {
+  outline: 2px solid var(--ds-color-accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock .dock-shell,
+  .dock-name-row,
+  .dock-ribbon span { transition: none !important; }
+  .dock-alarm-glyph.is-ringing > svg { animation: none; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dock-surface { background: var(--ds-color-surface1); }
+}

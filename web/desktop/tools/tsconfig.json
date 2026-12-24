@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "types": ["node"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "noImplicitAny": false,
+    "paths": { "@src/*": ["../../../agentd/src/*"], "@ui/*": ["../../ui/src/*"], "picky:layout": ["../../ui/src/standalone/layout.ts"], "picky:navigation": ["../../ui/src/standalone/navigation.ts"], "picky:platform": ["../../ui/src/standalone/platform.ts"] }
+  },
+  "include": ["*.ts"],
+  "exclude": []
+}

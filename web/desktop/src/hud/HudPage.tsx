@@ -1,0 +1,402 @@
+/**
+ * The HUD of one display: dock, menus, dialogs and notices in one page.
+ * Topics say what exists; what belongs to the display (which card is open, minimized, sizes) is kept here.
+ */
+import type { JSX } from "preact";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { t } from "@ui/i18n";
+import { dockUnreadBadgeCount } from "@src/remote/status-presentation";
+import type { CommandName, CommandArgs, CommandOutcome, DockEntry, TopicState } from "../../../client-core/src/page/protocol";
+import { placeGroup, placeSession } from "../dock/drop";
+import { canCompact, canStop, openAfterClick } from "../dock/interaction";
+import { groupWithId, projectDock, railLayout, railSize, withCollapse, type DockLayout } from "../dock/layout";
+import type { AlarmNotice, Anchor, DockModel, MailNotice } from "../dock/model";
+import { MinimizedDock, Rail } from "../dock/Rail";
+import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, pickleName } from "../dock/text";
+import type { HudShell } from "../page/shell";
+import { topicSignal, type PageSource } from "../page/source";
+import { dockMetrics, hudVariables, orientationOf } from "../pending-tokens";
+import { ArchivePopover } from "./ArchivePopover";
+import type { DisplayStore } from "./display-state";
+import { NewPicklePopover } from "./NewPickle";
+import { availableRailLength, clampedAnchor, minimizedButtonOrigin, railFrame, sideAt, toggledSide } from "./placement";
+import { Dialog, Menu, RenameDialog, type MenuItem } from "./Popups";
+import { reportHitShapes } from "./hit-shapes";
+import { useShortcuts } from "./shortcuts";
+
+type Popup =
+  | { kind: "row" | "group"; id: string; at: Anchor }
+  | { kind: "color"; id: string; at: Anchor }
+  | { kind: "new"; group: string | undefined; at: Anchor }
+  | { kind: "archive"; at: Anchor };
+
+type Question =
+  | { kind: "rename" | "removeGroup"; groupId: string }
+  | { kind: "archiveWork"; sessionId: string; answer: (mode: "continue" | "stopThenArchive" | undefined) => void }
+  | { kind: "stopWork"; sessionId: string };
+
+export interface HudPageProps {
+  source: PageSource;
+  shell: HudShell;
+  display: DisplayStore;
+  locale: "ko" | "en";
+  fontScale: number;
+  /** Drawings only: a fixed clock, notices no topic carries yet, and an expanded dock at rest. */
+  recorded?: { now?: number; alarm?: AlarmNotice; mail?: MailNotice; expanded?: boolean };
+}
+
+const NOTICE_MS = 6_000;
+const point = ({ x, y }: { x: number; y: number }): Anchor => ({ left: x, top: y, right: x, bottom: y });
+
+export function HudPage({ source, shell, display, locale, fontScale, recorded }: HudPageProps): JSX.Element {
+  const topics = useMemo(() => ({ connection: topicSignal(source, "connection"), dock: topicSignal(source, "dock"), ui: topicSignal(source, "ui") }), []);
+  useEffect(() => () => { for (const topic of Object.values(topics)) topic.dispose(); }, []);
+  const connection = topics.connection.value.value;
+  const dock = topics.dock.value.value;
+  const ui = topics.ui.value.value;
+  const { position, preset, collapsed, pinned } = display.state.value;
+  const area = shell.workArea.value;
+  const metrics = useMemo(() => dockMetrics(preset, fontScale), [preset, fontScale]);
+
+  const [openId, setOpenId] = useState<string | undefined>(undefined);
+  const [minimized, setMinimized] = useState(false);
+  const [popup, setPopup] = useState<Popup | undefined>(undefined);
+  const [question, setQuestion] = useState<Question | undefined>(undefined);
+  const [notice, setNotice] = useState<{ text: string; action?: { label: string; run: () => void } } | undefined>(undefined);
+  const [flashing, setFlashing] = useState<ReadonlySet<string>>(new Set());
+  const [showsNumbers, setShowsNumbers] = useState(false);
+  const now = useNow(recorded?.now);
+
+  const say = useCallback((failure: { message: string; uncertain: boolean }, key = "desktop.action.failed") => setNotice({ text: failure.uncertain ? t("desktop.action.uncertain") : t(key, failure.message) }), []);
+  /** Sends a change and says when it failed; what really happened shows in the topics. */
+  const change = useCallback(async <N extends CommandName>(name: N, args: CommandArgs<N>): Promise<CommandOutcome<N>> => {
+    const outcome = await source.command(name, args);
+    if (!outcome.ok) say(outcome.error);
+    return outcome;
+  }, []);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(undefined), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const moves = usePendingMoves();
+  const entries: DockEntry[] = dock?.entries ?? [];
+  const rows = dock?.rows ?? {};
+  const layout = moves.apply(withCollapse(entries, collapsed));
+  const ids = Object.keys(rows);
+  const shown = openId !== undefined && rows[openId] ? openId : undefined;
+
+  /* Cards ------------------------------------------------------------------------------------------------------------------ */
+
+  const requests = useRef({ outstanding: 0, revision: 0 });
+  /** Every window of this display shows the same card, so the choice goes through client-core. */
+  const showCard = useCallback((next: string | undefined, current: string | undefined): void => {
+    setOpenId(next);
+    if (next !== undefined) setMinimized(false);
+    const sessionId = next ?? current;
+    if (sessionId === undefined) return;
+    requests.current.outstanding += 1;
+    void source.command(next === undefined ? "ui.closeCard" : "ui.openCard", { sessionId, display: shell.display }).finally(() => { requests.current.outstanding -= 1; });
+  }, []);
+  const request = ui?.cardRequest;
+  useEffect(() => {
+    if (!request || request.revision === requests.current.revision) return;
+    requests.current.revision = request.revision;
+    // This page's own requests come back; a later click may already have gone further.
+    if (requests.current.outstanding > 0 || (request.display !== undefined && request.display !== shell.display)) return;
+    if (request.action === "close") return setOpenId((held) => (held === request.sessionId ? undefined : held));
+    setMinimized(false);
+    setOpenId(request.sessionId);
+  }, [request]);
+  // Removed or archived: the card goes with it. One that has not arrived yet keeps waiting.
+  const seen = useRef(false);
+  useEffect(() => {
+    if (shown !== undefined) seen.current = true;
+    else if (seen.current) {
+      seen.current = false;
+      setOpenId((held) => (held !== undefined && !rows[held] ? undefined : held));
+    }
+  }, [shown]);
+  // Arming a Pickle puts its card away, so the next words can come from another app.
+  const armedRevision = useRef<number | undefined>(undefined);
+  const armed = ui?.armedTarget ?? undefined;
+  useEffect(() => {
+    if (!ui) return;
+    if (armed && armedRevision.current !== undefined && armed.revision !== armedRevision.current) setOpenId(undefined);
+    armedRevision.current = armed?.revision ?? 0;
+  }, [ui]);
+  // Read while the card is open and the page has the keyboard. The card is not the only way a mark can arrive.
+  const focused = useFocused();
+  const unread = shown !== undefined && rows[shown]?.unread === true;
+  useEffect(() => { if (shown !== undefined && unread && focused && !minimized) void source.command("session.markRead", { sessionId: shown }); }, [shown, unread, focused, minimized]);
+  useEffect(() => { if (shown !== undefined) void source.command("session.warm", { sessionId: shown }); }, [shown]);
+
+  // A Pickle that completes while this page watches flashes; one that was already done does not.
+  const statuses = useRef(new Map<string, string>());
+  useEffect(() => {
+    const done = ids.filter((id) => rows[id]!.status === "completed" && statuses.current.has(id) && statuses.current.get(id) !== "completed");
+    statuses.current = new Map(ids.map((id) => [id, rows[id]!.status]));
+    if (done.length > 0) setFlashing((held) => new Set([...held, ...done]));
+  }, [dock?.rows]);
+
+  /* Pickle and group actions ------------------------------------------------------------------------------------------------ */
+
+  const archive = useCallback(async (sessionId: string): Promise<CommandOutcome | "kept"> => {
+    let outcome = await source.command("session.archive", { sessionId });
+    if (!outcome.ok && outcome.error.code === "archive_mode_required") {
+      const mode = await new Promise<"continue" | "stopThenArchive" | undefined>((answer) => setQuestion({ kind: "archiveWork", sessionId, answer }));
+      if (!mode) return "kept";
+      outcome = await source.command("session.archive", { sessionId, mode });
+    }
+    if (outcome.ok) setNotice({ text: t("hud.archiveToast.title"), action: { label: t("hud.archiveToast.undo"), run: () => void change("session.restore", { sessionId }) } });
+    else say(outcome.error, "desktop.archive.failed");
+    return outcome;
+  }, []);
+  const stop = (sessionId: string): void => {
+    if (rows[sessionId]?.backgroundWork) setQuestion({ kind: "stopWork", sessionId });
+    else void change("session.abort", { sessionId, scope: "all" });
+  };
+  const removeGroup = (groupId: string): void => {
+    const group = groupWithId(layout, groupId);
+    if (group?.memberIds.some((id) => rows[id])) setQuestion({ kind: "removeGroup", groupId });
+    else void change("dock.removeGroup", { groupId });
+  };
+  const deleteGroup = async (groupId: string): Promise<void> => {
+    for (const sessionId of groupWithId(layout, groupId)?.memberIds ?? []) {
+      const outcome = rows[sessionId] ? await archive(sessionId) : "kept";
+      if (rows[sessionId] && (outcome === "kept" || !outcome.ok)) return;
+    }
+    await change("dock.removeGroup", { groupId });
+  };
+  const moveSession = (sessionId: string, destination: Parameters<typeof placeSession>[2]): void => {
+    moves.hold((held) => placeSession(held, sessionId, destination), change("dock.moveSession", { sessionId, ...destination }));
+  };
+
+  const dragFrom = useRef<{ x: number; y: number } | undefined>(undefined);
+  const rail = railLayout(projectDock(layout, ids), position.side, metrics, availableRailLength(area, position), { alarm: recorded?.alarm !== undefined, mail: recorded?.mail !== undefined });
+  const size = railSize(position.side, metrics, rail.railLength);
+  const frame = railFrame(area, position, size);
+  const dragDock = (delta: { x: number; y: number }, ended: boolean): void => {
+    const vertical = orientationOf(position.side) === "vertical";
+    dragFrom.current ??= { x: frame.x + frame.width / 2, y: frame.y };
+    const from = dragFrom.current;
+    if (ended) dragFrom.current = undefined;
+    const side = vertical ? sideAt(from.x + delta.x, area.width, position.side) : sideAt(from.y + frame.height / 2 + delta.y, area.height, position.side);
+    const anchorPercent = vertical ? clampedAnchor(((from.y + delta.y) / area.height) * 100, area.height, metrics.listWidth) : position.anchorPercent;
+    if (side !== position.side || anchorPercent !== position.anchorPercent) display.update({ position: { side, anchorPercent } });
+  };
+
+  const model: DockModel = {
+    layout, rows, metrics, side: position.side, available: availableRailLength(area, position), flashing, pinned, showsNumbers, now, locale,
+    canEdit: dock?.canEdit === true,
+    ...(shown === undefined ? {} : { openId: shown }),
+    ...(armed ? { armed } : {}),
+    ...(recorded?.alarm ? { alarm: recorded.alarm } : {}),
+    ...(recorded?.mail ? { mail: recorded.mail } : {}),
+  };
+
+  useShortcuts({
+    openId: shown, layout, ids, disabled: minimized || question !== undefined,
+    onNumbers: setShowsNumbers,
+    onOpen: (next) => showCard(next, shown),
+    onArm: (sessionId) => void change("ui.toggleArmed", { sessionId, sticky: false }),
+    running: shown !== undefined && canStop(rows[shown]!.status) && rows[shown]!.status !== "waiting_for_input",
+    onStop: stop,
+  });
+
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => reportHitShapes(root.current!, shell), []);
+
+  const button = minimizedButtonOrigin(position.side, metrics, size);
+  const status = connectionText(source.linked.value, connection?.status);
+  return (
+    <div ref={root} class="hud" style={hudVariables(metrics)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
+      {/* An empty dock is drawn only once the Host said it is empty. */}
+      {!connection?.everLoaded ? null : minimized ? (
+        <div class="dock-minimized-place" style={{ position: "absolute", left: `${frame.x + button.x}px`, top: `${frame.y + button.y}px` }}>
+          <MinimizedDock unread={dockUnreadBadgeCount(Object.values(rows).map((row) => ({ kind: "pickle", unread: row.unread, archived: false })))} onRestore={() => setMinimized(false)} onDrag={dragDock} />
+        </div>
+      ) : (
+        <div class="dock-place" style={{ position: "absolute", left: `${frame.x}px`, top: `${frame.y}px` }}>
+          <Rail
+            model={model} held={popup !== undefined && popup.kind !== "new"} addingTo={popup?.kind === "new" ? (popup.group ?? null) : undefined}
+            {...(recorded?.expanded === undefined ? {} : { still: { expanded: recorded.expanded } })}
+            actions={{
+              toggleCard: (id) => showCard(openAfterClick(shown, id), shown),
+              toggleArmed: (sessionId, sticky) => void change("ui.toggleArmed", { sessionId, sticky }),
+              archive: (id) => void archive(id),
+              setCollapsed: (id, value) => display.update({ collapsed: { ...collapsed, [id]: value } }),
+              setGroupColor: (groupId, colorRaw) => void change("dock.setGroupColor", { groupId, colorRaw }),
+              removeGroup,
+              moveSession,
+              moveGroup: (groupId, placement) => moves.hold((held) => placeGroup(held, groupId, placement), change("dock.moveGroup", { groupId, placement })),
+              setPreset: (next) => display.update({ preset: next }),
+              setPinned: (next) => display.update({ pinned: next }),
+              minimize: () => { setMinimized(true); setPopup(undefined); if (shown !== undefined) showCard(undefined, shown); },
+              dragDock,
+              toggleOrientation: () => display.update({ position: { ...position, side: toggledSide(position) } }),
+              flashed: (id) => setFlashing((held) => new Set([...held].filter((other) => other !== id))),
+              openRowMenu: (id, at) => setPopup({ kind: "row", id, at: point(at) }),
+              openGroupMenu: (id, at) => setPopup({ kind: "group", id, at: point(at) }),
+              openColorMenu: (id, at) => setPopup({ kind: "color", id, at }),
+              openNew: (at, group) => setPopup({ kind: "new", group, at }),
+              openArchive: (at) => setPopup({ kind: "archive", at }),
+              snoozeAlarm: () => {}, dismissAlarm: () => {}, openMail: () => {},
+            }}
+          />
+        </div>
+      )}
+      {popup ? renderPopup(popup) : null}
+      {question ? renderQuestion(question) : null}
+      {notice ? (
+        <div class="hud-notice" data-chrome={12} role="status"><span>{notice.text}</span>{notice.action ? <button type="button" onClick={() => { setNotice(undefined); notice.action?.run(); }}>{notice.action.label}</button> : null}</div>
+      ) : null}
+      {status ? <div class="hud-connection" role="status">{status}</div> : null}
+    </div>
+  );
+
+  function renderPopup(open: Popup): JSX.Element | null {
+    const close = (): void => setPopup((held) => (held === open ? undefined : held));
+    if (open.kind === "archive") return <ArchivePopover at={open.at} side={position.side} source={source} count={dock?.archived.count ?? 0} version={dock?.archived.version ?? 0} onClose={close} />;
+    if (open.kind === "new") {
+      return (
+        <NewPicklePopover
+          at={open.at} side={position.side} folders={dock?.folders ?? { pinned: [], recent: [], frequent: [] }} canEditFolders={dock?.canEditFolders === true} canCreateGroup={dock?.canEdit === true}
+          rows={ids.map((id) => rows[id]!)} groupColors={layout.entries.flatMap((entry) => (entry.kind === "group" ? [entry.group.colorRaw] : []))} onClose={close}
+          onStart={(cwd) => { close(); void startPickle(cwd, open.group); }}
+          onPin={(cwd, pin) => void change(pin ? "folders.pin" : "folders.unpin", { cwd })}
+          onForget={(cwd, list) => void change(list === "recent" ? "folders.removeRecent" : "folders.forgetFrequent", { cwd })}
+          onCreateGroup={(name, memberIds, colorRaw) => void change("dock.createGroup", { groupId: crypto.randomUUID(), name, memberIds, colorRaw })}
+        />
+      );
+    }
+    if (open.kind === "row") return rows[open.id] ? <Menu items={rowMenu(open.id)} at={open.at} label={pickleName(rows[open.id]!)} onClose={close} /> : null;
+    const group = groupWithId(layout, open.id);
+    if (!group) return null;
+    const colors = GROUP_COLOR_ORDER.map((colorRaw): MenuItem => ({ label: groupColorName(colorRaw), checked: colorRaw === group.colorRaw, swatch: groupAccent(colorRaw), onSelect: () => void change("dock.setGroupColor", { groupId: group.id, colorRaw }) }));
+    if (open.kind === "color") return <Menu items={colors} at={open.at} side={position.side} label={t("group.menu.color")} onClose={close} />;
+    return (
+      <Menu
+        at={open.at} label={groupName(group)} onClose={close}
+        items={[
+          { label: t("group.menu.rename"), onSelect: () => setQuestion({ kind: "rename", groupId: group.id }) },
+          { label: t("group.menu.color"), submenu: colors },
+          "separator",
+          { label: t("group.menu.ungroup"), onSelect: () => void change("dock.removeGroup", { groupId: group.id }) },
+          { label: t("group.menu.delete"), danger: true, onSelect: () => removeGroup(group.id) },
+        ]}
+      />
+    );
+  }
+
+  function rowMenu(sessionId: string): MenuItem[] {
+    const { status: at } = rows[sessionId]!;
+    const isArmed = armed?.sessionId === sessionId;
+    const sticky = isArmed && armed?.sticky === true;
+    const home = layout.entries.findIndex((entry) => entry.kind === "group" && entry.group.memberIds.includes(sessionId));
+    const targets = layout.entries.flatMap((entry, index) => (entry.kind === "group" && index !== home ? [entry.group] : []));
+    const homeEntry = layout.entries[home];
+    return [
+      { label: t(sticky ? "dock.contextMenu.unpinInput" : "dock.contextMenu.pinInput"), checked: sticky, onSelect: () => void change("ui.toggleArmed", { sessionId, sticky: true }) },
+      ...(sticky ? [] : [{ label: t(isArmed ? "dock.contextMenu.cancelNextInput" : "dock.contextMenu.sendNextInput"), onSelect: () => void change("ui.toggleArmed", { sessionId, sticky: false }) }]),
+      { label: t("dock.contextMenu.compact"), disabled: !canCompact(at), onSelect: () => void change("session.send", { sessionId, kind: at === "failed" || at === "cancelled" ? "steer" : "followUp", text: "/compact" }) },
+      ...(targets.length > 0 || homeEntry ? ["separator" as const] : []),
+      ...(targets.length > 0 ? [{ label: t("group.list.menu.move"), submenu: targets.map((group): MenuItem => ({ label: groupName(group), onSelect: () => moveSession(sessionId, { groupId: group.id, placement: { kind: "end" } }) })) }] : []),
+      ...(homeEntry?.kind === "group" ? [{ label: t("group.list.menu.ungroup"), onSelect: () => moveSession(sessionId, { placement: { kind: "after", anchorId: homeEntry.group.id } }) }] : []),
+      "separator",
+      { label: t("dock.contextMenu.archive"), onSelect: () => void archive(sessionId) },
+      { label: t("dock.contextMenu.stop"), disabled: !canStop(at), onSelect: () => stop(sessionId) },
+    ];
+  }
+
+  function renderQuestion(asked: Question): JSX.Element | null {
+    const close = (): void => setQuestion(undefined);
+    if (asked.kind === "archiveWork") {
+      const answer = (mode?: "continue" | "stopThenArchive"): void => { close(); asked.answer(mode); };
+      return (
+        <Dialog
+          title={t("hud.asyncTasks.archiveChoice.namedTitle", rows[asked.sessionId] ? pickleName(rows[asked.sessionId]!) : asked.sessionId)} message={t("hud.asyncTasks.archiveChoice.message")} onClose={() => answer()}
+          buttons={[
+            { label: t("hud.asyncTasks.archiveChoice.cancel"), onSelect: () => answer() },
+            { label: t("hud.asyncTasks.archiveChoice.stop"), kind: "danger", onSelect: () => answer("stopThenArchive") },
+            { label: t("hud.asyncTasks.archiveChoice.continue"), kind: "primary", onSelect: () => answer("continue") },
+          ]}
+        />
+      );
+    }
+    if (asked.kind === "stopWork") {
+      const { sessionId } = asked;
+      const responding = rows[sessionId]?.status === "running";
+      const run = (scope: "response" | "all"): void => { close(); void change("session.abort", { sessionId, scope }); };
+      return (
+        <Dialog
+          title={t("hud.stopChoice.title")} message={t(responding ? "hud.stopChoice.message" : "hud.stopChoice.backgroundOnly.message")} onClose={close}
+          buttons={[
+            { label: t("hud.stopChoice.cancel"), onSelect: close },
+            { label: t(responding ? "hud.stopChoice.stopAll" : "hud.stopChoice.stopBackground"), kind: "danger", onSelect: () => run("all") },
+            ...(responding ? [{ label: t("hud.stopChoice.stopResponse"), kind: "primary" as const, onSelect: () => run("response") }] : []),
+          ]}
+        />
+      );
+    }
+    const group = groupWithId(layout, asked.groupId);
+    if (!group) return null;
+    if (asked.kind === "rename") return <RenameDialog name={group.name} onSave={(name) => void change("dock.renameGroup", { groupId: group.id, name })} onClose={close} />;
+    return (
+      <Dialog
+        title={t("group.delete.confirm.title", groupName(group))} message={t("group.delete.confirm.message")} onClose={close}
+        buttons={[{ label: t("common.cancel"), onSelect: close }, { label: t("group.delete.confirm.archive"), kind: "danger", onSelect: () => { close(); void deleteGroup(group.id); } }]}
+      />
+    );
+  }
+
+  async function startPickle(cwd: string, groupId: string | undefined): Promise<void> {
+    const known = groupId !== undefined && groupWithId(layout, groupId) ? groupId : undefined;
+    const outcome = await source.command("pickle.create", { cwd, ...(known ? { dockGroupId: known } : {}) });
+    if (outcome.ok) showCard(outcome.value.sessionId, shown);
+    else setNotice({ text: `${t("hud.actionFailure.createPickle")}. ${outcome.error.message}` });
+  }
+}
+
+/** The dock's own copy of a move until the Host's answer, on top of whatever the layout is meanwhile. */
+function usePendingMoves() {
+  const [held, setHeld] = useState<ReadonlyArray<{ apply: (layout: DockLayout) => DockLayout }>>([]);
+  return {
+    apply: (layout: DockLayout): DockLayout => held.reduce((next, move) => move.apply(next), layout),
+    hold: (apply: (layout: DockLayout) => DockLayout, answer: Promise<unknown>): void => {
+      const move = { apply };
+      setHeld((all) => [...all, move]);
+      // The layout the Host answered with arrives before the result.
+      void answer.finally(() => setHeld((all) => all.filter((other) => other !== move)));
+    },
+  };
+}
+
+function useNow(fixed: number | undefined): number {
+  const [now, setNow] = useState(() => fixed ?? Date.now());
+  useEffect(() => {
+    if (fixed !== undefined) return;
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+function useFocused(): boolean {
+  const [focused, setFocused] = useState(() => document.hasFocus());
+  useEffect(() => {
+    const read = (): void => setFocused(document.hasFocus());
+    window.addEventListener("focus", read);
+    window.addEventListener("blur", read);
+    return () => { window.removeEventListener("focus", read); window.removeEventListener("blur", read); };
+  }, []);
+  return focused;
+}
+
+function connectionText(linked: boolean, status: TopicState<"connection">["status"] | undefined): string | undefined {
+  if (!linked || status === "connecting" || status === "hostStarting" || status === "registrationRejected") return t("desktop.connection.connecting");
+  if (status === "hostMissing" || status === "stopped") return t("desktop.connection.missing");
+  if (status === "protocolMismatch" || status === "buildMismatch") return t("desktop.connection.mismatch");
+  return status === "unauthorized" ? t("desktop.connection.refused") : undefined;
+}

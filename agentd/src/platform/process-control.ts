@@ -68,7 +68,7 @@ export interface ProcessControlSeams {
 }
 
 /** The bound `ps` has too. A process that is busy loading its modules answers late, not never. */
-const ANSWER_TIMEOUT_MS = 3_000;
+export const ANSWER_TIMEOUT_MS = 3_000;
 const MAX_LINE_CHARS = 16_384;
 const PROTOCOL = 1;
 const LISTEN_ATTEMPTS = 5;

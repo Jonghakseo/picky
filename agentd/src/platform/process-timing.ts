@@ -15,6 +15,8 @@ export interface ProcessTiming {
   shutdownKillGraceMs: number;
   /** The Host's own last resort: it exits after this long whatever is left. */
   shutdownDeadlineMs: number;
+  /** One deadline for all a starting Host asks its recorded daemons (Windows, where asking takes time). */
+  adoptionPlanMs: number;
   /** A Host told to stop while it still decides about recorded daemons waits this long for that first; the deadline runs from there. */
   adoptionPlanWaitMs: number;
   /** What a client allows a Host it asked to stop before it kills it (on macOS the app, `PickyAgentDaemonLauncher`). */
@@ -38,6 +40,7 @@ const POSIX_TIMING: ProcessTiming = {
   primaryKillGraceMs: 15_000,
   shutdownKillGraceMs: 1_500,
   shutdownDeadlineMs: 1_900,
+  adoptionPlanMs: 6_000,
   adoptionPlanWaitMs: 4_000,
   clientStopWaitMs: 2_000,
   shutdownWriteBarrierMs: 1_000,

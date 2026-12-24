@@ -174,8 +174,12 @@ export class HostSupervisor {
   /** Sessions a child was spawned or adopted for in this app run, with the folder it started in. */
   private readonly childSessions = new Map<string, { cwd: string }>();
   private gateway: RegistryState["gateway"];
+  /** Recorded daemons nothing is decided about yet; they stay in the registry whatever else is written. */
+  private undecided: RegistryEntry[] = [];
   private shuttingDown = false;
   private shutdownPromise?: Promise<void>;
+  /** When whatever is still alive is killed, once the Host stops. */
+  private shutdownKillAt = 0;
   private readonly spawnTimeoutMs: number;
   private readonly childKillGraceMs: number;
   private readonly primaryKillGraceMs: number;
@@ -280,7 +284,8 @@ export class HostSupervisor {
     const processHandle = this.options.launcher.attach({ pid: entry.pid, role: entry.role, controlId: entry.controlId });
     const exited = new Promise<void>((resolve) => processHandle.onExit(() => resolve()));
     processHandle.signal("SIGTERM");
-    const grace = this.shuttingDown ? this.shutdownKillGraceMs : entry.role === "primary" ? this.primaryKillGraceMs : this.childKillGraceMs;
+    // One that is handed over while the Host stops has what is left of the common grace.
+    const grace = this.shuttingDown ? Math.max(this.shutdownKillAt - Date.now(), 0) : entry.role === "primary" ? this.primaryKillGraceMs : this.childKillGraceMs;
     const killTimer = setTimeout(() => processHandle.signal("SIGKILL"), grace);
     this.unadopted.set(processHandle, { exited, killTimer });
     this.options.log?.("unready daemon terminating", { role: entry.role, pid: entry.pid });
@@ -484,14 +489,18 @@ export class HostSupervisor {
    * shutdown grace, then waits until all of them are gone and leaves the registry empty. Unlike an
    * explicit release it does not wait for the primary to see its children leave first: the app is
    * already going away, and the daemons would exit on their own when they see its pid vanish.
+   *
+   * `handedOver` settles once every other daemon this shutdown has to stop was given to `terminateUnadopted`. The daemons the
+   * supervisor has do not wait for it.
    */
-  shutdown(): Promise<void> {
-    this.shutdownPromise ??= this.runShutdown();
+  shutdown(handedOver: Promise<void> = Promise.resolve()): Promise<void> {
+    this.shutdownPromise ??= this.runShutdown(handedOver);
     return this.shutdownPromise;
   }
 
-  private async runShutdown(): Promise<void> {
+  private async runShutdown(handedOver: Promise<void>): Promise<void> {
     this.shuttingDown = true;
+    this.shutdownKillAt = Date.now() + this.shutdownKillGraceMs;
     const pending: Promise<void>[] = [];
     for (const record of [...this.children.values()]) {
       this.requestStop(record, this.shutdownKillGraceMs);
@@ -512,10 +521,19 @@ export class HostSupervisor {
       entry.killTimer = setTimeout(() => processHandle.signal("SIGKILL"), this.shutdownKillGraceMs);
       pending.push(entry.exited);
     }
-    await Promise.all(pending);
+    await Promise.all([...pending, handedOver]);
+    await Promise.all([...this.unadopted.values()].map((entry) => entry.exited));
     // A clean shutdown ends the app run these records were valid for: nothing that survives it may qualify again.
     this.childSessions.clear();
     this.persist();
+  }
+
+  /**
+   * What a starting Host has not decided about, replaced as it decides. Not written by itself: the file still holds these entries until
+   * something else is written.
+   */
+  keepUndecided(entries: RegistryEntry[]): void {
+    this.undecided = entries;
   }
 
   /** The remote gateway this Host runs, or none: written down so that whoever waits for a stopped Host's processes can find it. */
@@ -632,6 +650,7 @@ export class HostSupervisor {
         ...(record.buildId !== undefined ? { buildId: record.buildId } : {}),
         ...(record.process.controlId !== undefined ? { controlId: record.process.controlId } : {}),
       })),
+      ...(this.undecided.length > 0 ? { undecided: this.undecided } : {}),
       ...(this.gateway ? { gateway: this.gateway } : {}),
       generations: { ...this.generations },
       childSessions: Object.fromEntries(this.childSessions),

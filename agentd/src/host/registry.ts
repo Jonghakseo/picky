@@ -42,6 +42,8 @@ export function isAdoptable(entry: RegistryEntry): entry is AdoptableEntry {
   return entry.port !== undefined;
 }
 
+const RegistryEntrySchema = z.discriminatedUnion("role", [PrimaryEntrySchema, ChildEntrySchema]);
+
 const RegistryFileSchema = z.object({
   version: z.literal(1),
   hostPid: PositiveInt,
@@ -58,6 +60,11 @@ const RegistryFileSchema = z.object({
   hostBuildId: z.string().min(1).optional(),
   primary: PrimaryEntrySchema.omit({ role: true }).optional(),
   children: z.array(ChildEntrySchema.omit({ role: true })),
+  /**
+   * Daemons an earlier Host recorded that this one could not tell from another program before it had to go on: the next Host looks at
+   * them again. Absent when there are none.
+   */
+  undecided: z.array(RegistryEntrySchema).optional(),
   /** Windows only: the remote gateway a background Host runs. It ends with its Host, so no Host adopts it. */
   gateway: z.object({ pid: PositiveInt, controlId: z.string().min(1) }).optional(),
   /** Last generation handed out per session; never reset, so a generation names one spawn forever. */
@@ -78,6 +85,7 @@ export interface RegistryState {
   hostBuildId?: string | undefined;
   primary?: Omit<PrimaryEntry, "role"> | undefined;
   children: Array<Omit<ChildEntry, "role">>;
+  undecided?: RegistryEntry[] | undefined;
   gateway?: { pid: number; controlId: string } | undefined;
   generations: Record<string, number>;
   childSessions?: Record<string, { cwd: string }> | undefined;
@@ -113,6 +121,7 @@ export function registryEntries(state: RegistryState): RegistryEntry[] {
   return [
     ...(state.primary ? [{ role: "primary" as const, ...state.primary }] : []),
     ...state.children.map((child) => ({ role: "child" as const, ...child })),
+    ...(state.undecided ?? []),
   ];
 }
 

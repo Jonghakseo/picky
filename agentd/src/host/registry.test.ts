@@ -20,6 +20,13 @@ const state: RegistryState = {
 };
 
 describe("daemon registry", () => {
+  it("gives the next Host the daemons this one could not decide about", () => {
+    const store = new RegistryStore(registryPath(root));
+    const undecided = { role: "child" as const, sessionId: "s1", cwd: "/w", pid: 12, port: 5001, generation: 2, buildId: "b", controlId: "name" };
+    store.write({ hostPid: 1, children: [], generations: {}, undecided: [undecided] });
+    expect(registryEntries(store.read() as RegistryState)).toEqual([undecided]);
+  });
+
   it("round-trips a snapshot through <appSupport>/Host/daemons.json with private permissions", async () => {
     const file = registryPath(root);
     expect(file).toBe(path.join(root, "Host", "daemons.json"));

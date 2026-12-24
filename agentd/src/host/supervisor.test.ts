@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDaemonLauncher, type FakeDaemonProcess } from "./__tests__/fake-process.js";
 import type { PickleAgentSettings, PickleAgentSettingsSource } from "./primary-client-link.js";
-import type { RegistryState } from "./registry.js";
+import { registryEntries, type RegistryState } from "./registry.js";
 import { HostError, HostSupervisor, type ChildExitEvent } from "./supervisor.js";
 
 const baseEnvironment = { PICKY_AGENTD_TOKEN: "token", PICKY_AGENTD_MODE: "primary", PICKY_AGENTD_PORT: "17631" };
@@ -490,6 +490,39 @@ describe("the names processes are asked under (Windows)", () => {
     expect(lastSnapshot(h)).toMatchObject({ primary: { pid: 555, controlId: "primary-name" }, gateway: { pid: 600, controlId: "gateway-name" } });
     h.supervisor.recordGateway(undefined);
     expect(lastSnapshot(h).gateway).toBeUndefined();
+  });
+});
+
+describe("shutdown while daemons of an earlier Host are still being checked", () => {
+  it("stops its own daemons at once, and the ones handed over later within the same grace", async () => {
+    const h = harness();
+    h.launcher.exitOnTerm = undefined;
+    const child = await spawnReady(h, "s1", 5001);
+    let handOver!: () => void;
+    let shutDown = false;
+    const done = h.supervisor.shutdown(new Promise((resolve) => { handOver = resolve; })).then(() => { shutDown = true; });
+    expect(child.process.signals).toEqual(["SIGTERM"]);
+    child.process.exit();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(shutDown).toBe(false);
+
+    const termination = h.supervisor.terminateUnadopted({ role: "primary", pid: 888, ready: true });
+    handOver();
+    const late = h.launcher.attached[0] as FakeDaemonProcess;
+    expect(late.signals).toEqual(["SIGTERM"]);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(late.signals).toEqual(["SIGTERM"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(late.signals).toEqual(["SIGTERM", "SIGKILL"]);
+    await Promise.all([termination, done]);
+    expect(shutDown).toBe(true);
+  });
+
+  it("leaves the ones nothing was decided about in the registry", async () => {
+    const h = harness();
+    h.supervisor.keepUndecided([{ role: "primary", pid: 888, port: 17640, ready: true, controlId: "name" }]);
+    await h.supervisor.shutdown();
+    expect(registryEntries(lastSnapshot(h))).toEqual([{ role: "primary", pid: 888, port: 17640, ready: true, controlId: "name" }]);
   });
 });
 

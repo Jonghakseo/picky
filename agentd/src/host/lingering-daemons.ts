@@ -91,7 +91,7 @@ export class LingeringDaemons {
 
   /**
    * The Host is stopping: every daemon still waited for is stopped now, and is in the supervisor's list by the time this returns (on
-   * Windows, once `handedOver` resolves), so the supervisor's shutdown waits for it and a daemon of another build never outlives the
+   * Windows, once `handedOver` resolves, which a hung daemon holds up for half a second), so the supervisor's shutdown waits for it and a daemon of another build never outlives the
    * Host that found it.
    */
   stopNow(): void {

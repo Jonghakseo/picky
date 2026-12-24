@@ -68,7 +68,7 @@ import { PickleCreator } from "./pickle-creator.js";
 import { PrimaryClientLink } from "./primary-client-link.js";
 import { hasChildHome, hasFlatSessionFile, isExistingFolder, readAnyStoredSessionFile, readStoredSessionFile, readStoredSessionRun, readStoredSessionStatus } from "./session-cwd.js";
 import { formatHostLogLine } from "./log.js";
-import { backgroundRespawnRecords, RegistryStore, registryPath, respawnRecordsFor } from "./registry.js";
+import { backgroundRespawnRecords, registryEntries, RegistryStore, registryPath, respawnRecordsFor } from "./registry.js";
 import { listChildSessionHomes, readScheduledDueTimes, ScheduledMessageWake } from "./scheduled-message-wake.js";
 import { HostServer } from "./server.js";
 import { SessionDirectory } from "./session-directory.js";
@@ -133,7 +133,7 @@ const appRunId = lifetime === "background" ? undefined : env.PICKY_APP_RUN_ID?.t
 // A background Host's daemons write to its log files, which they keep after the Host is gone.
 const daemonOutput = logFiles ? { stdout: logFiles.stdout, stderr: logFiles.stderr } : undefined;
 const daemonEntry = join(dirname(fileURLToPath(import.meta.url)), "..", `index${extname(fileURLToPath(import.meta.url))}`);
-const { isDaemonProcess, isOurDaemon } = daemonIdentity({ daemonEntry, supportDir: appSupportDir });
+const daemonPlaces = { daemonEntry, supportDir: appSupportDir };
 const registry = new RegistryStore(registryPath(appSupportDir));
 const recorded = registry.read();
 const recordedForThisApp = lifetime === "background" ? backgroundRespawnRecords(recorded, build.buildId) : respawnRecordsFor(recorded, appRunId);
@@ -224,6 +224,8 @@ const supervisor: HostSupervisor = new HostSupervisor({
     void (connectionFile?.remove() ?? Promise.resolve()).then(() => cronSessionDelegates.stop()).then(() => server?.stop()).then(() => repositoryWorker.shutdown()).finally(() => process.exit(exitCode));
   },
 });
+// Whatever is written before the adoption plan is done must not lose what it is about.
+supervisor.keepUndecided(recorded ? registryEntries(recorded) : []);
 // Commands wait for this: until recorded daemons are adopted (or terminated), the Host does not know
 // which sessions already have a child.
 // Retiring for a newer build (`retireHost`, host-retirement.ts): new work is refused, and the Host exits 75 once nothing runs. A primary
@@ -231,7 +233,7 @@ const supervisor: HostSupervisor = new HostSupervisor({
 // Unadopted daemons that still run: waited for during adoption, handed to the supervisor at once when the Host stops meanwhile.
 const lingering = new LingeringDaemons({
   isPidAlive,
-  isOurDaemon,
+  isOurDaemon: daemonIdentity(daemonPlaces).isStillOurDaemon,
   terminate: (entry) => supervisor.terminateUnadopted(entry),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   log: logHost,
@@ -255,8 +257,11 @@ const adoptionDone = new Promise<void>((resolve) => { finishAdoption = resolve; 
 // adopted is stopped with the others instead of being dropped from the registry while still running.
 let finishAdoptionPlan!: () => void;
 const adoptionPlanned = new Promise<void>((resolve) => { finishAdoptionPlan = resolve; });
-/** Probing a recorded daemon takes 3 s at most; a shutdown waits a little longer for the plan, never forever. */
-const ADOPTION_PLAN_WAIT_MS = 4_000;
+/**
+ * Probing a recorded daemon takes 3 s at most; a shutdown waits a little longer for the plan, never forever. On Windows it does not wait
+ * for all of it: what is not decided by then stays in the registry for the next Host.
+ */
+const ADOPTION_PLAN_WAIT_MS = processTiming().adoptionPlanWaitMs;
 // The session endpoint (the root path) is the one place clients see sessions: it relays to every daemon
 // and takes ownership from the supervisor alone.
 const directory = new SessionDirectory();
@@ -590,11 +595,18 @@ async function adoptRecordedDaemons(): Promise<void> {
 
 async function adoptRecorded(): Promise<void> {
   if (!recorded) return;
+  const undecided = new Set<number>();
+  const { isDaemonProcess, isOurDaemon } = daemonIdentity(daemonPlaces, { deadlineAt: Date.now() + processTiming().adoptionPlanMs, onUndecided: ({ pid }) => undecided.add(pid) });
   const decisions = await planAdoption(recorded, { parentPid, ...(lifetime === "background" ? { backgroundBuildId: build.buildId } : {}) }, {
     isPidAlive,
     probeInstance: (entry) => probeDaemonInstance({ port: entry.port, token }),
     isDaemonProcess,
   });
+  // Looked for before the first decision is applied, which writes the registry: until then it holds every entry.
+  const lingeringEntries = await findLingeringEntries(decisions, { isPidAlive, isOurDaemon });
+  const unknown = registryEntries(recorded).filter((entry) => undecided.has(entry.pid));
+  supervisor.keepUndecided(unknown);
+  for (const entry of unknown) logHost("recorded daemon undecided", { role: entry.role, pid: entry.pid });
   const terminations: Promise<void>[] = [];
   for (const decision of decisions) {
     if (decision.action === "terminate") {
@@ -615,7 +627,7 @@ async function adoptRecorded(): Promise<void> {
   }
   // Daemons it did not adopt that still run end before anything new starts beside them (lingering-daemons.ts).
   const lingeringWaitMs = Number(env.PICKY_HOST_LINGERING_WAIT_MS) >= 0 && env.PICKY_HOST_LINGERING_WAIT_MS?.trim() ? Number(env.PICKY_HOST_LINGERING_WAIT_MS) : DEFAULT_LINGERING_WAIT_MS;
-  for (const entry of await findLingeringEntries(decisions, { isPidAlive, isOurDaemon })) {
+  for (const entry of lingeringEntries) {
     logHost("lingering daemon found", { role: entry.role, pid: entry.pid });
     terminations.push(lingering.settle(entry, lingeringWaitMs));
   }
@@ -752,10 +764,10 @@ async function shutdown(exitCode = 0): Promise<void> {
   clearTimeout(forceExit);
   await Promise.race([adoptionPlanned, new Promise<void>((resolve) => setTimeout(resolve, ADOPTION_PLAN_WAIT_MS).unref())]);
   forceExit = armForceExit();
-  // A lingering daemon still waited for is in the supervisor's list before its shutdown starts (lingering-daemons.ts).
+  // A lingering daemon still waited for is in the supervisor's list before its shutdown starts, or on Windows, where each is asked
+  // first, shortly after it (lingering-daemons.ts). The Host's own daemons are told to stop without waiting for that.
   lingering.stopNow();
-  await lingering.handedOver();
-  await supervisor.shutdown();
+  await supervisor.shutdown(lingering.handedOver());
   pickyDatabase?.close();
   await repositoryStopped;
   await githubStopped;

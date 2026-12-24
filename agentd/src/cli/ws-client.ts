@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { WebSocket } from "ws";
 import type { EventEnvelope } from "../protocol.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
+import { commandTimeLimitMs } from "./command-time-limit.js";
 import type { PickyCliConnection } from "./connection-loader.js";
 
 export class PickyCliTimeoutError extends Error {
@@ -38,8 +39,6 @@ export class PickyCliAbortedError extends Error {
   }
 }
 
-const DEFAULT_TIMEOUT_MS = 10_000;
-
 /**
  * Send a single command to picky-agentd and wait for the matching response event.
  *
@@ -52,14 +51,14 @@ export async function sendCommand<T>(
   command: { type: string; [key: string]: unknown },
   options: {
     matchEvent: (event: EventEnvelope, commandId: string) => T | null;
-    /** Default 10 s. `null`: no deadline, for a wait the caller chose to make as long as it takes (`picky pickle-wait`). */
+    /** Default: what the command may take (`commandTimeLimitMs`). `null`: no deadline, for a wait the caller chose to make as long as it takes (`picky pickle-wait`). */
     timeoutMs?: number | null;
     /** Gives up when it aborts: the connection is closed, which is how the daemon learns of it. Rejects with `PickyCliAbortedError`. */
     signal?: AbortSignal;
   },
 ): Promise<T> {
   const commandId = `cli-${randomUUID()}`;
-  const timeoutMs = options.timeoutMs === null ? undefined : options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = options.timeoutMs === null ? undefined : options.timeoutMs ?? commandTimeLimitMs(command);
   const url = `${connection.url}?token=${encodeURIComponent(connection.token)}`;
   const ws = new WebSocket(url);
 
@@ -156,7 +155,7 @@ export async function sendCommandAndWaitForReply<Ack>(
   },
 ): Promise<{ ack: Ack; replyText: string }> {
   const commandId = `cli-${randomUUID()}`;
-  const ackTimeoutMs = options.ackTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const ackTimeoutMs = options.ackTimeoutMs ?? commandTimeLimitMs(command);
   const replyTimeoutMs = options.replyTimeoutMs;
   const url = `${connection.url}?token=${encodeURIComponent(connection.token)}`;
   const ws = new WebSocket(url);

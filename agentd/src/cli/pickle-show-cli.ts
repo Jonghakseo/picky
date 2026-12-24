@@ -16,7 +16,6 @@ const MAIN_AGENT_MAX_MESSAGES = 20;
 const MAIN_AGENT_FINAL_ANSWER_MAX_CHARS = 6_000;
 const MAIN_AGENT_MESSAGE_MAX_CHARS = 2_000;
 const CHANGED_FILES_SHOWN = 10;
-const ANSWER_TIMEOUT_MS = 30_000;
 
 export interface PickleShowMessage {
   kind: PickySessionMessage["kind"];
@@ -301,7 +300,7 @@ Examples:
           if (error instanceof AnswerInputError) deps.fail(error.message, 64);
           throw error;
         }
-        await deps.send({ type: "answerExtensionUi", sessionId: session.id, requestId: request.id, value: built.value }, matchAck, { timeoutMs: ANSWER_TIMEOUT_MS });
+        await deps.send({ type: "answerExtensionUi", sessionId: session.id, requestId: request.id, value: built.value }, matchAck);
         printResult(deps, options.json, { id: session.id, requestId: request.id, answered: built.value }, answeredLine(session.id, request, built.display));
       });
     });

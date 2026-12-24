@@ -55,7 +55,7 @@ async function sendDelayedActionCommand(deps: CliDeps, frame: { type: string; [k
 }
 
 async function sendPickleInput(deps: CliDeps, type: "steer" | "followUp", sessionId: string, text: string): Promise<void> {
-  await deps.send({ type: "controlPickle", pickleAction: type, sessionId, text }, matchPickleSessionUpdated, { timeoutMs: 4_000 });
+  await deps.send({ type: "controlPickle", pickleAction: type, sessionId, text }, matchPickleSessionUpdated);
 }
 
 function cliInput<T>(deps: CliDeps, read: () => T): T {
@@ -198,7 +198,7 @@ Examples:
     .action(async (reference: string) => {
       await run(async () => {
         const target = await findSteerablePickle(deps, reference, "abort");
-        await deps.send({ type: "controlPickle", pickleAction: "abort", sessionId: target.id }, matchPickleSessionUpdated, { timeoutMs: 4_000 });
+        await deps.send({ type: "controlPickle", pickleAction: "abort", sessionId: target.id }, matchPickleSessionUpdated);
         deps.write(`Abort requested for ${target.id}\n`);
       });
     });

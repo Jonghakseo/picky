@@ -8,7 +8,7 @@ export type CliCommandFrame = { type: string; [key: string]: unknown };
 export type CliEventMatcher<T> = (event: EventEnvelope, commandId: string) => T | null;
 
 export interface CliSendOptions {
-  /** Default 10 s. `null`: no deadline. */
+  /** Default: `commandTimeLimitMs`. `null`: no deadline. */
   timeoutMs?: number | null;
 }
 

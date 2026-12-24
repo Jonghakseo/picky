@@ -363,7 +363,7 @@ program
       const rename = async (id: string): Promise<PickleSessionUpdatedEvent> => {
         try {
           return await sendCommand(connection, { type: "renamePickle", sessionId: id, title, ...(callerContext ? { callerContext } : {}) }, {
-            matchEvent: matchPickleSessionUpdated, timeoutMs: 20_000,
+            matchEvent: matchPickleSessionUpdated,
           });
         } catch (error) {
           if (error instanceof PickyCliTimeoutError || error instanceof PickyCliConnectionError) {
@@ -545,7 +545,6 @@ Examples:
       }
       const event = await sendCommand(connection, { type: "setPickleNotifications", sessionId, ...change, ...callerFields }, {
         matchEvent: matchPickleSessionUpdated,
-        timeoutMs: 17_000,
       });
       printPickleNotifications(sessionId, pickleNotificationState(event.session), true, options.json);
     });

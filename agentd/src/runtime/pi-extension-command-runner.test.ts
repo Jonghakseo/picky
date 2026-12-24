@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 import { PiExtensionCommandRunner, type RpcChildProcess } from "./pi-extension-command-runner.js";
 
 class FakeRpcChild extends EventEmitter implements RpcChildProcess {
+  readonly exitCode = null;
+  readonly signalCode = null;
   stdin = new PassThrough();
   stdout = new PassThrough();
   stderr = new PassThrough();
@@ -25,6 +27,8 @@ class FakeRpcChild extends EventEmitter implements RpcChildProcess {
 }
 
 class SigtermResistantRpcChild extends EventEmitter implements RpcChildProcess {
+  readonly exitCode = null;
+  readonly signalCode = null;
   stdin = new PassThrough();
   stdout = new PassThrough();
   stderr = new PassThrough();
@@ -35,11 +39,16 @@ class SigtermResistantRpcChild extends EventEmitter implements RpcChildProcess {
 }
 
 class UnresponsiveRpcChild extends EventEmitter implements RpcChildProcess {
+  readonly exitCode = null;
+  readonly signalCode = null;
   stdin = new PassThrough();
   stdout = new PassThrough();
   stderr = new PassThrough();
   readonly kill = vi.fn((_signal?: NodeJS.Signals | number) => false);
 }
+
+/** The fakes have no pid, so they are signalled directly on every system; `platform/process-tree.test.ts` covers the tree. */
+const signalFake = (child: RpcChildProcess, signal: NodeJS.Signals): void => { child.kill(signal); };
 
 function request() {
   return {
@@ -65,7 +74,7 @@ describe("PiExtensionCommandRunner", () => {
       }
     });
     const spawn = vi.fn(() => child);
-    const runner = new PiExtensionCommandRunner({ resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn });
+    const runner = new PiExtensionCommandRunner({ signal: signalFake, resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn });
 
     await expect(runner.run(request())).resolves.toMatchObject({ ok: true });
     expect(spawn).toHaveBeenCalledWith(process.execPath, expect.arrayContaining([
@@ -92,7 +101,7 @@ describe("PiExtensionCommandRunner", () => {
         child.exit();
       }
     });
-    const runner = new PiExtensionCommandRunner({ resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn: () => child });
+    const runner = new PiExtensionCommandRunner({ signal: signalFake, resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn: () => child });
 
     await expect(runner.run({ ...request(), command: "update" })).resolves.toMatchObject({ ok: true, notifications: ["cron daemon updated"] });
     expect(requests.at(-1)).toEqual({ id: "picky-cron-prompt", type: "prompt", message: "/cron update-runtime" });
@@ -109,7 +118,7 @@ describe("PiExtensionCommandRunner", () => {
         child.exit();
       }
     });
-    const runner = new PiExtensionCommandRunner({ resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn: () => child });
+    const runner = new PiExtensionCommandRunner({ signal: signalFake, resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn: () => child });
 
     await expect(runner.run({ ...request(), command: "update" })).resolves.toMatchObject({
       ok: false,
@@ -125,7 +134,7 @@ describe("PiExtensionCommandRunner", () => {
       requests.push(frame);
       child.respond({ id: frame.id, type: "response", command: "get_commands", success: true, data: { commands: [] } });
     });
-    const runner = new PiExtensionCommandRunner({ resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn: () => child });
+    const runner = new PiExtensionCommandRunner({ signal: signalFake, resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn: () => child });
 
     await expect(runner.run(request())).resolves.toMatchObject({ ok: false, errorMessage: "Cron command was not registered by the isolated extension" });
     expect(requests).toEqual([{ id: "picky-cron-get-commands", type: "get_commands" }]);
@@ -142,7 +151,7 @@ describe("PiExtensionCommandRunner", () => {
         child.respond({ type: "extension_ui_request", id: "confirm-1", method: "confirm", title: "Unexpected", message: "No" });
       }
     });
-    const runner = new PiExtensionCommandRunner({ resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn: () => child });
+    const runner = new PiExtensionCommandRunner({ signal: signalFake, resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn: () => child });
 
     await expect(runner.run(request())).resolves.toMatchObject({ ok: false, errorMessage: "Cron lifecycle command requested unexpected confirm dialog" });
     expect(child.kill).toHaveBeenCalledWith("SIGTERM");
@@ -160,7 +169,7 @@ describe("PiExtensionCommandRunner", () => {
         child.exit();
       }
     });
-    const runner = new PiExtensionCommandRunner({ resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn: () => child });
+    const runner = new PiExtensionCommandRunner({ signal: signalFake, resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn: () => child });
 
     await expect(runner.run(request())).resolves.toMatchObject({
       ok: false,
@@ -180,7 +189,7 @@ describe("PiExtensionCommandRunner", () => {
         child.respond({ type: "extension_error", extensionPath: "/tmp/cron/index.ts", event: "command", error: "launchctl failed" });
       }
     });
-    const runner = new PiExtensionCommandRunner({ resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn: () => child });
+    const runner = new PiExtensionCommandRunner({ signal: signalFake, resolveRpcEntry: () => "/tmp/rpc-entry.mjs", spawn: () => child });
 
     await expect(runner.run(request())).resolves.toMatchObject({
       ok: false,
@@ -197,7 +206,7 @@ describe("PiExtensionCommandRunner", () => {
 }\n`);
     try {
       const runner = new PiExtensionCommandRunner({
-        timeoutMs: 5_000,
+        signal: signalFake, timeoutMs: 5_000,
         // Vitest's import.meta shim has no resolve(). The package export itself
         // is exercised by production's ESM resolver; this test executes its
         // bundled entry against a temporary extension.
@@ -217,7 +226,7 @@ describe("PiExtensionCommandRunner", () => {
   it("force-kills a hanging RPC child that ignores SIGTERM", async () => {
     const child = new SigtermResistantRpcChild();
     const runner = new PiExtensionCommandRunner({
-      resolveRpcEntry: () => "/tmp/rpc-entry.mjs",
+      signal: signalFake, resolveRpcEntry: () => "/tmp/rpc-entry.mjs",
       spawn: () => child,
       timeoutMs: 5,
       forceKillGraceMs: 5,
@@ -230,7 +239,7 @@ describe("PiExtensionCommandRunner", () => {
   it("settles at the force-kill deadline even when the child never emits exit", async () => {
     const child = new UnresponsiveRpcChild();
     const runner = new PiExtensionCommandRunner({
-      resolveRpcEntry: () => "/tmp/rpc-entry.mjs",
+      signal: signalFake, resolveRpcEntry: () => "/tmp/rpc-entry.mjs",
       spawn: () => child,
       timeoutMs: 5,
       forceKillGraceMs: 5,
@@ -243,7 +252,7 @@ describe("PiExtensionCommandRunner", () => {
   it("bounds a hanging RPC command with termination", async () => {
     const child = new FakeRpcChild();
     const runner = new PiExtensionCommandRunner({
-      resolveRpcEntry: () => "/tmp/rpc-entry.mjs",
+      signal: signalFake, resolveRpcEntry: () => "/tmp/rpc-entry.mjs",
       spawn: () => child,
       timeoutMs: 5,
       forceKillGraceMs: 5,

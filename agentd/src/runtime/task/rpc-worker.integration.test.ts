@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
+import { isolatedPath, requiredSystemEnvironment } from "../../__tests__/fake-program.js";
+import { homeVariables } from "../../__tests__/test-home.js";
 import { taskWorkerMcpArgs } from "./picky-task-runtime.js";
 import { createRpcWorker, resolveCliPath } from "./rpc-worker.js";
 import type { TaskReport, TaskWorker } from "./types.js";
@@ -91,13 +93,14 @@ afterEach(async () => {
   active = undefined;
   if (!harness) return;
   await harness.worker.stop().catch(() => false);
-  await rm(harness.root, { recursive: true, force: true });
+  await rm(harness.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 function isolatedEnv(root: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   return {
-    HOME: join(root, "home"),
-    PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+    ...requiredSystemEnvironment(),
+    ...homeVariables(join(root, "home")),
+    PATH: isolatedPath(dirname(process.execPath)),
     TMPDIR: join(root, "tmp"),
     PI_CODING_AGENT_DIR: join(root, "agent"),
     PI_OFFLINE: "1",

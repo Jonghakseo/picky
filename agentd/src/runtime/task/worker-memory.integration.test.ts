@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
+import { isolatedPath, requiredSystemEnvironment } from "../../__tests__/fake-program.js";
+import { homeVariables } from "../../__tests__/test-home.js";
 import { MemoryFileStore } from "../../features/memory/memory-store.js";
 import { taskWorkerExtensionArgs } from "./picky-task-runtime.js";
 import { createRpcWorker } from "./rpc-worker.js";
@@ -45,7 +47,7 @@ afterEach(async () => {
   started = false;
   if (!harness) return;
   await harness.worker.stop().catch(() => false);
-  await rm(harness.root, { recursive: true, force: true });
+  await rm(harness.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 async function createHarness(options: { withMemoryLayerPackage?: "lazyTools" | "eagerTools" } = {}): Promise<Harness> {
@@ -69,8 +71,9 @@ async function createHarness(options: { withMemoryLayerPackage?: "lazyTools" | "
       readonly: false,
       requestTimeoutMs: 45_000,
       env: {
-        HOME: join(root, "home"),
-        PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+        ...requiredSystemEnvironment(),
+        ...homeVariables(join(root, "home")),
+        PATH: isolatedPath(dirname(process.execPath)),
         TMPDIR: join(root, "tmp"),
         PI_CODING_AGENT_DIR: agentDir,
         PI_OFFLINE: "1",

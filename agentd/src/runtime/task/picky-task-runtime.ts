@@ -1,5 +1,7 @@
 import path from "node:path";
 import { resolveCliModel, type InlineExtension, type ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { copyEnvironment, joinPathList, pathOf, setPath, splitPathList } from "../../platform/env.js";
+import { folderKey } from "../../platform/paths.js";
 import { ENV_TASK_APP_SUPPORT_DIR, ENV_TASK_INBOX_KEY, ENV_TASK_SCHEDULED_RUN, ENV_TASK_VAULT_KEY, ENV_WORKER_MARKER } from "./protocol.js";
 import { createRpcWorker, resolveWorkerExtensionPath } from "./rpc-worker.js";
 import { buildTaskConfig, DEFAULT_TASK_TIER, resolveDefaultPresets, type TaskPresetOverrides } from "./routing/config.js";
@@ -21,13 +23,13 @@ export const WORKER_UNATTENDED_EXCLUDED_TOOLS = ["ask_user_question"] as const;
  */
 export function taskWorkerEnvironment(env: NodeJS.ProcessEnv, internalBinDir: string): NodeJS.ProcessEnv {
   const result: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(env)) {
+  for (const [key, value] of Object.entries(copyEnvironment(env))) {
     if (value === undefined || key.startsWith("PICKY_")) continue;
     result[key] = value;
   }
   const bin = path.resolve(internalBinDir);
-  const others = (result.PATH ?? "").split(path.delimiter).filter((entry) => entry && path.resolve(entry) !== bin);
-  result.PATH = [bin, ...others].join(path.delimiter);
+  const others = splitPathList(pathOf(result)).filter((entry) => folderKey(path.resolve(entry)) !== folderKey(bin));
+  setPath(result, joinPathList([bin, ...others]));
   return result;
 }
 

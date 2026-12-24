@@ -1,6 +1,8 @@
-import { spawn, type SpawnOptionsWithoutStdio } from "node:child_process";
+import type { ChildProcess, SpawnOptionsWithoutStdio } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { Readable, Writable } from "node:stream";
+import { signalChild } from "../platform/process-tree.js";
+import { spawn } from "../platform/spawn.js";
 const GET_COMMANDS_REQUEST_ID = "picky-cron-get-commands";
 const PROMPT_REQUEST_ID = "picky-cron-prompt";
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -25,7 +27,7 @@ export interface PiExtensionCommandRunResult {
   extensionErrors: string[];
 }
 
-export interface RpcChildProcess {
+export interface RpcChildProcess extends Pick<ChildProcess, "pid" | "exitCode" | "signalCode"> {
   stdin: Writable | null;
   stdout: Readable | null;
   stderr: Readable | null;
@@ -37,6 +39,8 @@ export interface RpcChildProcess {
 export interface PiExtensionCommandRunnerDependencies {
   resolveRpcEntry?: () => string;
   spawn?: (command: string, args: string[], options: SpawnOptionsWithoutStdio) => RpcChildProcess;
+  /** Ends the child that `spawn` gave. Default: `signalChild`, which ends the whole tree on Windows. */
+  signal?: (child: RpcChildProcess, signal: NodeJS.Signals) => void;
   timeoutMs?: number;
   forceKillGraceMs?: number;
 }
@@ -69,6 +73,7 @@ export class PiExtensionCommandRunner {
   async run(request: PiExtensionCommandRunRequest): Promise<PiExtensionCommandRunResult> {
     const resolveRpcEntry = this.dependencies.resolveRpcEntry ?? (() => fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent/rpc-entry")));
     const spawnRpc = this.dependencies.spawn ?? ((command, args, options) => spawn(command, args, options));
+    const signal = this.dependencies.signal ?? signalChild;
     const child = spawnRpc(process.execPath, [
       resolveRpcEntry(),
       "--mode", "rpc",
@@ -107,9 +112,9 @@ export class PiExtensionCommandRunner {
       };
       const terminate = () => {
         endInput();
-        try { child.kill("SIGTERM"); } catch { /* Child may already be gone. */ }
+        try { signal(child, "SIGTERM"); } catch { /* Child may already be gone. */ }
         forceKillTimer ??= setTimeout(() => {
-          try { child.kill("SIGKILL"); } catch { /* Child may already be gone. */ }
+          try { signal(child, "SIGKILL"); } catch { /* Child may already be gone. */ }
           fail("Pi RPC did not exit before the force-kill deadline");
           complete(null, "SIGKILL");
         }, this.dependencies.forceKillGraceMs ?? DEFAULT_FORCE_KILL_GRACE_MS);
@@ -121,12 +126,12 @@ export class PiExtensionCommandRunner {
         }
         child.stdin.write(`${JSON.stringify(payload)}\n`);
       };
-      const complete = (code: number | null, signal: NodeJS.Signals | null) => {
+      const complete = (code: number | null, exitSignal: NodeJS.Signals | null) => {
         if (finished) return;
         finished = true;
         if (timeout) clearTimeout(timeout);
         if (forceKillTimer) clearTimeout(forceKillTimer);
-        if (code !== 0 && !state.failure) fail(`Pi RPC exited with ${signal ? `signal ${signal}` : `code ${code ?? "unknown"}`}`);
+        if (code !== 0 && !state.failure) fail(`Pi RPC exited with ${exitSignal ? `signal ${exitSignal}` : `code ${code ?? "unknown"}`}`);
         if (!state.registered && !state.failure) fail("Cron command was not registered by the isolated extension");
         if (!state.promptAcknowledged && !state.failure) fail("Pi RPC did not acknowledge the Cron command prompt");
         if (request.command === "update" && !state.updateCompletionAcknowledged && !state.failure) {

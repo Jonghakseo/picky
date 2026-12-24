@@ -11,7 +11,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
+import { isolatedPath, requiredSystemEnvironment } from "../../__tests__/fake-program.js";
+import { homeVariables } from "../../__tests__/test-home.js";
 import { DaemonVaultAccess } from "../../application/vault-access.js";
+import { toForwardSlashes } from "../../platform/paths.js";
 import { writeConnectionInfo } from "../../connection-info-store.js";
 import { VaultAgentOperationSchema, VaultAgentResultSchema } from "../../domain/vault.js";
 import { taskVaultCommandHandlers } from "../../features/task-vault/handlers.js";
@@ -84,7 +87,7 @@ async function createHarness(answer: () => unknown): Promise<Harness> {
       task: () => task.title,
     }),
     ask: async (build) => { asked.push(build()); return answer(); },
-    commandEnvironment: () => taskWorkerCommandEnvironment({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, PICKY_AGENTD_TOKEN: "daemon-token" }, join(appSupportDir, "bin")),
+    commandEnvironment: () => taskWorkerCommandEnvironment({ ...requiredSystemEnvironment(), PATH: isolatedPath(dirname(process.execPath)), PICKY_AGENTD_TOKEN: "daemon-token" }, join(appSupportDir, "bin")),
     questionSessionId: "picky",
   });
 
@@ -118,8 +121,9 @@ async function createHarness(answer: () => unknown): Promise<Harness> {
       readonly: false,
       requestTimeoutMs: 45_000,
       env: {
-        HOME: join(root, "home"),
-        PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+        ...requiredSystemEnvironment(),
+        ...homeVariables(join(root, "home")),
+        PATH: isolatedPath(dirname(process.execPath)),
         TMPDIR: join(root, "tmp"),
         PI_CODING_AGENT_DIR: join(root, "agent"),
         PI_OFFLINE: "1",
@@ -153,7 +157,7 @@ async function createHarness(answer: () => unknown): Promise<Harness> {
       await new Promise<void>((resolve) => { endpoint.close(() => resolve()); for (const client of endpoint.clients) client.terminate(); });
       service.stop();
       database.close();
-      await rm(root, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     },
   };
   return active;
@@ -168,9 +172,9 @@ it("a Task lists the Vault, is allowed a command by the user in the main convers
 
   // The command prints the variable, the worker's mark, the daemon's own variable, and where it runs. `${IFS}` stands for the spaces
   // the fixture cannot carry.
-  const ran = await harness.run('CMD:TOOL vault_run_command {"item":"ElevenLabs","env":"ELEVENLABS_API_KEY","command":"echo${IFS}$ELEVENLABS_API_KEY${IFS}worker=$PICKY_TASK_WORKER${IFS}daemon=$PICKY_AGENTD_TOKEN;pwd"}');
+  const ran = await harness.run('CMD:TOOL vault_run_command {"item":"ElevenLabs","env":"ELEVENLABS_API_KEY","command":"echo${IFS}$ELEVENLABS_API_KEY${IFS}worker=$PICKY_TASK_WORKER${IFS}daemon=$PICKY_AGENTD_TOKEN;PWD_COMMAND"}'.replace("PWD_COMMAND", process.platform === "win32" ? "pwd${IFS}-W" : "pwd"));
   expect(ran.toolResult).toMatchObject({ name: "vault_run_command", isError: false });
-  expect(ran.toolResult?.text).toContain(`[redacted] worker=1 daemon=\n${harness.work}`);
+  expect(ran.toolResult?.text).toContain(`[redacted] worker=1 daemon=\n${toForwardSlashes(harness.work)}`);
   expect(ran.toolResult?.text).not.toContain(TOKEN);
   expect(ran.toolResult?.text).not.toContain("daemon-token");
 

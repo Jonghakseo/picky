@@ -5,7 +5,7 @@ import type { TaskRecord, TaskWorker, WorkerEvents } from "./types.js";
 
 describe("taskWorkerEnvironment", () => {
   it("keeps provider credentials, drops the daemon token and Picky pointers, and puts the internal picky CLI first on PATH once", () => {
-    const bin = "/Users/me/Library/Application Support/Picky/bin";
+    const bin = path.resolve("/Users/me/Library/Application Support/Picky/bin");
     const env = taskWorkerEnvironment({
       HOME: "/Users/me",
       OPENAI_API_KEY: "sk-test",
@@ -23,7 +23,7 @@ describe("taskWorkerEnvironment", () => {
   });
 
   it("adds the internal picky CLI even when the parent PATH lacks it or is unset", () => {
-    const bin = "/Users/me/Library/Application Support/Picky/bin";
+    const bin = path.resolve("/Users/me/Library/Application Support/Picky/bin");
     expect(taskWorkerEnvironment({ PATH: "/usr/bin" }, bin).PATH).toBe([bin, "/usr/bin"].join(path.delimiter));
     expect(taskWorkerEnvironment({}, bin).PATH).toBe(bin);
   });
@@ -71,7 +71,7 @@ describe("a worker's Vault", () => {
 
   it("loads the Vault tools' extension in every worker, and runs a worker's command with the worker's environment", () => {
     expect(taskWorkerExtensionArgs().some((arg) => /worker-vault\.(ts|js)$/.test(arg))).toBe(true);
-    const bin = "/Users/me/Library/Application Support/Picky/bin";
+    const bin = path.resolve("/Users/me/Library/Application Support/Picky/bin");
     expect(taskWorkerCommandEnvironment({ HOME: "/Users/me", PICKY_AGENTD_TOKEN: "secret-token", PATH: "/usr/bin" }, bin)).toEqual({
       HOME: "/Users/me",
       PATH: [bin, "/usr/bin"].join(path.delimiter),
@@ -82,18 +82,18 @@ describe("a worker's Vault", () => {
 
 describe("taskWorkerProcessEnvironment", () => {
   it("tells the worker's Google tools where this Picky is under a name of its own, and still drops the daemon's pointer", () => {
-    const support = "/Users/me/Library/Application Support/Picky";
+    const support = path.resolve("/Users/me/Library/Application Support/Picky");
     const parent = { HOME: "/Users/me", PICKY_APP_SUPPORT_DIR: support, PICKY_AGENTD_TOKEN: "secret-token", PATH: "/usr/bin" };
     expect(taskWorkerProcessEnvironment(parent, { internalBinDir: `${support}/bin`, appSupportDir: support })).toEqual({
       HOME: "/Users/me",
-      PATH: [`${support}/bin`, "/usr/bin"].join(path.delimiter),
+      PATH: [path.join(support, "bin"), "/usr/bin"].join(path.delimiter),
       PICKY_TASK_APP_SUPPORT_DIR: support,
     });
     expect(taskWorkerProcessEnvironment(parent, { internalBinDir: `${support}/bin` })).not.toHaveProperty("PICKY_TASK_APP_SUPPORT_DIR");
   });
 
   it("marks only a scheduled job's worker as one, so only it offers Gmail's reading tools, and loads the inbox tools' extension in every worker", () => {
-    const support = "/Users/me/Library/Application Support/Picky";
+    const support = path.resolve("/Users/me/Library/Application Support/Picky");
     expect(taskWorkerProcessEnvironment({ PATH: "/usr/bin" }, { internalBinDir: `${support}/bin`, scheduled: {} })).toMatchObject({ PICKY_TASK_SCHEDULED_RUN: "1" });
     expect(taskWorkerProcessEnvironment({ PATH: "/usr/bin", PICKY_TASK_SCHEDULED_RUN: "1" }, { internalBinDir: `${support}/bin` })).not.toHaveProperty("PICKY_TASK_SCHEDULED_RUN");
     expect(taskWorkerExtensionArgs().some((arg) => /worker-inbox\.(ts|js)$/.test(arg))).toBe(true);

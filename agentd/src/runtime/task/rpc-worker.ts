@@ -6,11 +6,13 @@
  * sends new instructions into the same process, so detached work and tool state survive the edit.
  * Only a validated `task_report` tool result finishes a revision.
  */
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { signalChild } from "../../platform/process-tree.js";
+import { spawn } from "../../platform/spawn.js";
 import type { ModelSelection, TaskWorker, WorkerEvents, WorkerFactory, WorkerInput, WorkerOptions } from "./types.js";
 import {
   ENV_TASK_CONTEXT_FILE,
@@ -437,9 +439,9 @@ class RpcWorker implements TaskWorker {
       // Already closed; the signal escalation below still applies.
     }
     if (await this.exitedWithin(STDIN_CLOSE_GRACE_MS)) return;
-    child.kill("SIGTERM");
+    signalChild(child, "SIGTERM");
     if (await this.exitedWithin(SIGTERM_GRACE_MS)) return;
-    child.kill("SIGKILL");
+    signalChild(child, "SIGKILL");
     await this.exitedWithin(SIGKILL_GRACE_MS);
   }
 

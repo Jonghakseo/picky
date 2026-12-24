@@ -39,6 +39,7 @@ const desktopOnly = new Set(
     "hub",
     "overlay",
     "quick-input",
+    "hud-panels",
   ].map((name) => join(uiDir, "src", name)),
 );
 const isWebSource = (path) => sourceRoots.some((root) => path.startsWith(root + sep));

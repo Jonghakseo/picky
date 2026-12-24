@@ -3,6 +3,7 @@ import type { Command } from "commander";
 import type { z } from "zod";
 import { VAULT_LIMITS, VaultItemDraftSchema, VaultItemsPatchSchema, vaultNameKey, type VaultItem, type VaultItemsPatch } from "../domain/vault.js";
 import { VaultCommandResultEventSchema } from "../host/vault-protocol.js";
+import { readStdinText } from "./text-input.js";
 
 /** `picky vault-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
 export class VaultCliInputError extends Error {}
@@ -314,13 +315,6 @@ function promptHidden(label: string): Promise<string> {
   });
 }
 
-/** Everything standard input holds: what a pipe or a redirect gave. */
-async function readPipedInput(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string));
-  return Buffer.concat(chunks).toString("utf8");
-}
-
 export interface VaultCliDeps {
   /** Sends one command through the Host's session endpoint and resolves with the event `matchEvent` accepts. */
   send<T>(command: { type: string; [key: string]: unknown }, matchEvent: (event: unknown, commandId: string) => T | null): Promise<T>;
@@ -458,7 +452,7 @@ Examples:
       await deps.run(async () => {
         const draft = input(() => buildVaultAddDraft(name, options, randomUUID()));
         const what = draft.kind === "login" ? "Password" : "Token";
-        const typed = process.stdin.isTTY ? await promptHidden(`${what} for ${name}: `).catch((error: unknown) => input<string>(() => { throw error; })) : await readPipedInput();
+        const typed = process.stdin.isTTY ? await promptHidden(`${what} for ${name}: `).catch((error: unknown) => input<string>(() => { throw error; })) : await readStdinText();
         const value = input(() => vaultValueFromInput(draft.kind, typed));
         const item = (await send({ type: "createVaultItemWithValue", item: draft, value })).item;
         if (!item) return deps.fail("Picky did not say what it added. Run picky vault-list to see.", 1);

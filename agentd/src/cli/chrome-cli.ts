@@ -1,4 +1,3 @@
-import { isAbsolute, resolve as resolvePath } from "node:path";
 import {
   CHROME_BUNDLE_ID, CHROME_COMMANDS, chromeConnectFailureGuidance, ChromeEngineError, DAEMON_COMMANDS, DEVTOOLS_COMMANDS, ensureDaemon, isChromeConnectFailure,
   pickyDaemonRunning, runEngine, SELECTED_TAB_LINE, stopForeignDaemon, UPLOAD_COMMAND,
@@ -6,6 +5,7 @@ import {
 import { DEVICE_CONTROL_MAX_TITLE_LENGTH } from "../features/device-control/schema.js";
 import { DEVICE_EXIT, deviceExitCode, formatDeviceRunResult, sendDeviceRun } from "./device-control-cli.js";
 import { parseWaitArgs, WAIT_HELP, type WaitConditions, waitForPage, WaitUsageError } from "./chrome-wait.js";
+import { absolutePathArgument } from "./path-argument.js";
 
 export { CHROME_COMMANDS } from "../features/chrome/engine.js";
 
@@ -274,7 +274,7 @@ function planUpload(command: string, args: string[], cwd: string, pageId: string
   const flags = firstFlag < 0 ? [] : args.slice(firstFlag);
   const [uploadPage, uid, ...paths] = positional;
   if (!uploadPage || !uid || paths.length === 0) throw new ChromeCommandError("upload_file needs a page id, a uid, and at least one file.");
-  const files = paths.map((path) => (isAbsolute(path) ? path : resolvePath(cwd, path)));
+  const files = paths.map((path) => absolutePathArgument(cwd, path));
   return { command, kind: "upload", args: [uploadPage, uid, ...files, ...flags], files, ...(pageId ? { pageId } : {}) };
 }
 

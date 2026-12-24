@@ -1,5 +1,4 @@
 import { statSync } from "node:fs";
-import { resolve } from "node:path";
 import {
   FEEDBACK_CATEGORIES,
   FEEDBACK_MAX_ATTACHMENTS,
@@ -7,6 +6,7 @@ import {
   type FeedbackCategory,
   type FeedbackDiagnostics,
 } from "../features/feedback/schema.js";
+import { resolvePathArgument } from "./path-argument.js";
 
 /** `--diagnostics` values on the command line; `logs` reads better than the wire's `logsOnly`. */
 export const FEEDBACK_DIAGNOSTICS_OPTIONS = ["off", "logs", "full"] as const;
@@ -57,7 +57,7 @@ export function buildFeedbackCommand(
   if (!(FEEDBACK_DIAGNOSTICS_OPTIONS as readonly string[]).includes(options.diagnostics)) {
     throw new FeedbackInputError(`--diagnostics must be one of ${FEEDBACK_DIAGNOSTICS_OPTIONS.join(", ")}.`);
   }
-  const attachmentPaths = [...new Set((options.attach ?? []).map((path) => resolve(cwd, path)))];
+  const attachmentPaths = [...new Set((options.attach ?? []).map((path) => resolvePathArgument(cwd, path)))];
   if (attachmentPaths.length > FEEDBACK_MAX_ATTACHMENTS) {
     throw new FeedbackInputError(`Attach at most ${FEEDBACK_MAX_ATTACHMENTS} files.`);
   }

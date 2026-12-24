@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import type { Command } from "commander";
+import { nativePathArgument, resolvePathArgument } from "./path-argument.js";
 
 /** `picky ui-theme-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
 export class UiThemeCliInputError extends Error {}
@@ -86,7 +87,7 @@ export function resolveThemeImages(theme: Record<string, unknown>, folder: strin
   const absolute = (path: string): string => {
     if (path === "~") return homedir();
     if (path.startsWith("~/")) return resolve(homedir(), path.slice(2));
-    return path ? resolve(folder, path) : path;
+    return path ? resolvePathArgument(folder, path) : path;
   };
   return {
     ...theme,
@@ -259,8 +260,8 @@ Examples:
 `)
     .action(async (file: string, options: { json?: boolean }) => {
       await deps.run(async () => {
-        const text = file === "-" ? await deps.readStdin() : await readFile(file, "utf8").catch((error: Error) => deps.fail(`Cannot read ${file}: ${error.message}`, 64));
-        const theme = resolveThemeImages(input(() => parseThemeText(text, file === "-" ? "Standard input" : file)), file === "-" ? process.cwd() : dirname(resolve(file)));
+        const text = file === "-" ? await deps.readStdin() : await readFile(nativePathArgument(file), "utf8").catch((error: Error) => deps.fail(`Cannot read ${file}: ${error.message}`, 64));
+        const theme = resolveThemeImages(input(() => parseThemeText(text, file === "-" ? "Standard input" : file)), file === "-" ? process.cwd() : dirname(resolvePathArgument(process.cwd(), file)));
         const result = await deps.setting(theme);
         if (!result.theme) deps.fail("This Picky build does not report themes. Update Picky and try again.", 1);
         print(options.json, { theme: result.value ?? null, report: result.theme }, formatThemeApplied(result.theme));

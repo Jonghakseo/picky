@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import path from "node:path";
 import type { Command } from "commander";
 import type { z } from "zod";
 import { readOptionalCliCallerContext } from "./caller-context.js";
@@ -8,6 +7,7 @@ import { InboxCommandResultEventSchema } from "../host/inbox-protocol.js";
 import type { PickyCliCallerContext } from "../domain/picky-cli-context.js";
 import type { InboxItem, InboxItemState, InboxItemSummary } from "../domain/inbox.js";
 import { AlarmTimeError, formatAlarmTime, parseAlarmAt, parseAlarmDuration } from "./alarm-time.js";
+import { nativePathArgument, resolvePathArgument } from "./path-argument.js";
 
 /** `picky inbox-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
 export class InboxCliInputError extends Error {}
@@ -37,7 +37,7 @@ export function buildInboxAddCommand(
     title,
     ...(options.body !== undefined ? { body: options.body } : {}),
     ...(deliverAt ? { deliverAt: deliverAt.toISOString() } : {}),
-    ...(options.attach?.length ? { attachments: options.attach.map((file) => path.resolve(context.cwd, file)) } : {}),
+    ...(options.attach?.length ? { attachments: options.attach.map((file) => resolvePathArgument(context.cwd, file)) } : {}),
     ...(options.key?.trim() ? { key: options.key.trim() } : {}),
     ...(options.source?.trim() && !context.callerContext ? { sourceLabel: options.source.trim() } : {}),
     ...(context.callerContext ? { callerContext: context.callerContext } : {}),
@@ -160,7 +160,7 @@ Examples:
     .action(async (title: string, options: InboxAddOptions & { bodyFile?: string; json?: boolean }) => {
       await runWithErrorHandling(async () => {
         if (options.body !== undefined && options.bodyFile !== undefined) fail("Pass --body or --body-file, not both", 64);
-        const body = options.bodyFile !== undefined ? await readFile(options.bodyFile, "utf8") : options.body === "-" ? await readStdinText() : options.body;
+        const body = options.bodyFile !== undefined ? await readFile(nativePathArgument(options.bodyFile), "utf8") : options.body === "-" ? await readStdinText() : options.body;
         const callerContext = readOptionalCliCallerContext(process.env);
         const command = inboxInput(() => buildInboxAddCommand(title, { ...options, ...(body !== undefined ? { body } : {}) }, { cwd: process.cwd(), now: new Date(), ...(callerContext ? { callerContext } : {}) }));
         const result = await sendInboxCommand(command);

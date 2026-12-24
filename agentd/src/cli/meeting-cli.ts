@@ -1,4 +1,3 @@
-import path from "node:path";
 import type { Command } from "commander";
 import type { z } from "zod";
 import { readOptionalCliCallerContext } from "./caller-context.js";
@@ -21,6 +20,7 @@ import type {
 } from "../domain/meeting.js";
 import { MEETING_SPEAKER_COUNT_MAX, meetingSegmentSpeakerLabel } from "../domain/meeting.js";
 import { describeVirtualFeedback, describeVirtualMeeting, describeVirtualPersona, registerVirtualMeetingCommands } from "./meeting-virtual-cli.js";
+import { resolvePathArgument } from "./path-argument.js";
 
 /** `picky meeting-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
 export class MeetingCliInputError extends Error {}
@@ -245,7 +245,7 @@ export function buildMeetingImportCommand(file: string, options: MeetingImportOp
   const at = options.at !== undefined ? parseMeetingTime(options.at, context.now, "--at") : undefined;
   return {
     type: "importMeeting",
-    path: path.resolve(context.cwd, requireText(file, "<file>")),
+    path: resolvePathArgument(context.cwd, requireText(file, "<file>")),
     ...(options.title !== undefined ? { title: requireText(options.title, "--title") } : {}),
     ...(at ? { at: at.toISOString() } : {}),
     ...(event ? { event } : {}),
@@ -416,7 +416,7 @@ export function buildMeetingHandoffCommand(
     meetingId,
     numbers: parsed,
     mode: options.group ? "group" : "each",
-    ...(options.cwd !== undefined ? { cwd: path.resolve(context.cwd, requireText(options.cwd, "--cwd")) } : {}),
+    ...(options.cwd !== undefined ? { cwd: resolvePathArgument(context.cwd, requireText(options.cwd, "--cwd")) } : {}),
     ...(context.callerContext ? { callerContext: context.callerContext } : {}),
   };
 }

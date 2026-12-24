@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { resolve as resolvePath } from "node:path";
 import { createPickleWorktree, PickleWorktreeError, removePickleWorktree, type PickleWorktree, type PickleWorktreeErrorCode } from "../application/pickle-worktree.js";
 import { workingDirectoryProblem } from "../application/working-directory.js";
 import type { EventEnvelope } from "../protocol.js";
@@ -9,6 +8,7 @@ import { PickyCliConnectionError, PickyCliServerError, sendCommand, sendCommandA
 import type { CliDeps } from "./cli-deps.js";
 import { readStdinText } from "./text-input.js";
 import { createPickleWithRuntimeChoice } from "./pickle-create-model.js";
+import { resolvePathArgument } from "./path-argument.js";
 
 /** `picky pickle-create`: validation, the optional new worktree, and creation through the external route. */
 
@@ -71,7 +71,7 @@ export async function runPickleCreate(title: string | undefined, options: Pickle
 async function readInstructions(options: PickleCreateOptions): Promise<string | undefined> {
   if (options.instructionsFile !== undefined && options.instructions !== undefined) fail("Pass --instructions or --instructions-file, not both", 64);
   if (options.instructionsFile !== undefined) {
-    const path = resolvePath(options.instructionsFile);
+    const path = resolvePathArgument(process.cwd(), options.instructionsFile);
     try {
       return await readFile(path, "utf8");
     } catch (error) {
@@ -113,7 +113,7 @@ function resolveWorktreeOptions(options: PickleCreateOptions): string | undefine
   if (options.empty) fail("--worktree cannot be combined with --empty", 64);
   if (options.branch !== undefined && !options.branch.trim()) fail("--branch cannot be empty", 64);
   if (options.base !== undefined && !options.base.trim()) fail("--base cannot be empty", 64);
-  return resolvePath(repo);
+  return resolvePathArgument(process.cwd(), repo);
 }
 
 async function createEmptyPickle(
@@ -234,7 +234,7 @@ export function worktreeLines(worktree: PickleWorktree | undefined, asJson: bool
 export async function resolveCwdOption(raw: string | undefined): Promise<string | undefined> {
   const trimmed = raw?.trim();
   if (!trimmed) return undefined;
-  const cwd = resolvePath(trimmed);
+  const cwd = resolvePathArgument(process.cwd(), trimmed);
   const problem = await workingDirectoryProblem(cwd);
   if (problem) fail(`--cwd: ${problem}`, 66);
   return cwd;

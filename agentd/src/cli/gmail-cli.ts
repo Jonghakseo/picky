@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
-import path from "node:path";
 import type { Command } from "commander";
+import { resolvePathArgument } from "./path-argument.js";
 
 /**
  * `picky gmail-client` and `picky gmail-connect` (docs/connectors.md "Gmail"). A Pickle that set up the user's own Google Cloud
@@ -32,7 +32,7 @@ export interface GmailCliDeps {
 }
 
 export async function readGmailClientFile(file: string, cwd: string): Promise<string> {
-  const resolved = path.resolve(cwd, file);
+  const resolved = resolvePathArgument(cwd, file);
   let text: string;
   try {
     text = await readFile(resolved, "utf8");

@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
-import { resolve as resolvePath } from "node:path";
 import { readDeviceCallerIdentity } from "./caller-context.js";
 import { loadCliConnection } from "./connection-loader.js";
 import { sendCommand } from "./ws-client.js";
 import { DEVICE_CONTROL_APPROVAL_WAIT_MS, DEVICE_CONTROL_DEFAULT_DURATION_MS, DeviceControlRunInputSchema, type DeviceControlRunInput, type DeviceControlRunResult } from "../features/device-control/schema.js";
+import { resolvePathArgument } from "./path-argument.js";
+import { readStdinText } from "./text-input.js";
 
 /** Exit codes of `picky device run` and `picky device snapshot` (docs/device-control-design.md section 8.6). */
 export const DEVICE_EXIT = { completed: 0, stopped: 1, refused: 2, inputError: 64 } as const;
@@ -96,17 +97,11 @@ export async function loadDeviceRunInput(options: { file?: string; stdin?: boole
   if (Boolean(options.file) === Boolean(options.stdin)) throw new DeviceControlInputError("Give the request with exactly one of --file <path> or --stdin.");
   let text: string;
   try {
-    text = options.file ? await readFile(resolvePath(options.file), "utf8") : await readStdin();
+    text = options.file ? await readFile(resolvePathArgument(process.cwd(), options.file), "utf8") : await readStdinText();
   } catch (error) {
     throw new DeviceControlInputError(`Could not read the request: ${(error as Error).message}`);
   }
   return parseDeviceRunInput(text);
-}
-
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  return Buffer.concat(chunks).toString("utf8");
 }
 
 /** Sends one run to the daemon and returns its result. Who is calling comes from the injected session context. */

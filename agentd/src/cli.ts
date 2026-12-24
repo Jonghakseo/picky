@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { sep } from "node:path";
 import { Command, Option } from "commander";
 import type { DockGroup, EventEnvelope, PickyAgentSession } from "./protocol.js";
 // Values come from protocol-base: importing protocol.js for one builds every command and event schema on each CLI call.
@@ -23,6 +25,7 @@ import { registerStatusCommand } from "./cli/status-cli.js";
 import { registerMcpCommands } from "./cli/mcp-cli.js";
 import { registerAlarmCommands } from "./cli/alarm-cli.js";
 import { registerPrAutoManageCommand } from "./cli/pr-auto-manage-cli.js";
+import { defaultPickyAppSupportDir } from "./platform/app-support-dir.js";
 import { sliceUtf16Safe } from "./domain/safe-truncate.js";
 import { normalizePickleRenameTitle } from "./domain/session-rename-policy.js";
 import { taskWorkerCliRefusal } from "./domain/task-worker-cli-policy.js";
@@ -42,6 +45,12 @@ import {
 } from "./cli/pickle-list-page.js";
 
 const VERSION = "0.1.0";
+
+/** A folder as the help shows it: with `~` for the home folder. */
+function helpPath(folder: string): string {
+  const home = homedir();
+  return folder.startsWith(`${home}${sep}`) ? `~${folder.slice(home.length)}` : folder;
+}
 
 interface SharedOptions {
   json?: boolean;
@@ -194,7 +203,7 @@ Examples:
 
 Environment:
   PICKY_APP_SUPPORT_DIR   Override the directory containing agentd-connection.json
-                          (default: ~/Library/Application Support/Picky)
+                          (default: ${helpPath(defaultPickyAppSupportDir())})
 
 Naming a Pickle:
   Commands that take <pickle> accept its session id, latest (the Pickle that is

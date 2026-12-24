@@ -1,9 +1,11 @@
+import { decodeInputText } from "../platform/input-text.js";
+
 /** Long input for the `picky` CLI: standard input read to the end, and the one-source rule for a text argument. */
 
 export async function readStdinText(stdin: AsyncIterable<unknown> = process.stdin): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of stdin) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string));
-  return Buffer.concat(chunks).toString("utf8");
+  return decodeInputText(Buffer.concat(chunks));
 }
 
 export class CliTextInputError extends Error {}

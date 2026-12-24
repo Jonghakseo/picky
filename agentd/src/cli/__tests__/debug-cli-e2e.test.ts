@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import WebSocket from "ws";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeConnectionInfo } from "../../connection-info-store.js";
 import { PROTOCOL_VERSION, type EventEnvelope } from "../../protocol.js";
 import { MockRuntime } from "../../runtime/mock-runtime.js";
@@ -15,10 +15,11 @@ import { AgentdServer } from "../../server.js";
 import { SessionStore } from "../../session-store.js";
 import { SessionSupervisor } from "../../session-supervisor.js";
 import { DebugClient } from "../debug-client.js";
+import { homeVariables } from "../../__tests__/test-home.js";
+import { CLI_TEST_CONFIG, TSX_ARGV } from "./source-cli.js";
 
 const execute = promisify(execFile);
 const entry = fileURLToPath(new URL("../../debug-cli.ts", import.meta.url));
-const loader = fileURLToPath(new URL("../../../node_modules/tsx/dist/loader.mjs", import.meta.url));
 let server: AgentdServer;
 let support: string;
 let port: number;
@@ -42,9 +43,9 @@ afterEach(async () => {
 
 async function run(args: string[]) {
   // Only the isolated connection directory crosses into the CLI process.
-  const env = { PATH: process.env.PATH, HOME: support, PICKY_APP_SUPPORT_DIR: support };
+  const env = { PATH: process.env.PATH, ...homeVariables(support), PICKY_APP_SUPPORT_DIR: support };
   try {
-    const result = await execute(process.execPath, ["--import", loader, entry, ...args], { env, timeout: 10000 });
+    const result = await execute(process.execPath, [...TSX_ARGV, entry, ...args], { env, timeout: 10000 });
     return { ...result, code: 0 };
   } catch (error) {
     const result = error as { stdout: string; stderr: string; code: number };
@@ -70,6 +71,8 @@ async function connectApp(handle: (event: EventEnvelope, socket: WebSocket) => v
 function send(socket: WebSocket, command: Record<string, unknown>) {
   socket.send(JSON.stringify({ id: `app-${randomUUID()}`, protocolVersion: PROTOCOL_VERSION, ...command }));
 }
+
+vi.setConfig(CLI_TEST_CONFIG);
 
 describe("picky-debug CLI against a real isolated daemon", () => {
   it("reads app state and links an explicitly executed text input to redacted trace records", async () => {

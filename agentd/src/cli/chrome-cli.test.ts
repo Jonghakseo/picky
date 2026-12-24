@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { chromeEngineSourcePath } from "../features/chrome/engine.js";
@@ -170,10 +171,10 @@ describe("limitTabs with JSON output", () => {
 describe("planChromeCommand", () => {
   it("takes the files of an upload up to the first flag and passes the flags with their values through", () => {
     const plan = planChromeCommand("upload_file", ["3", "1_4", "a.pdf", "--includeSnapshot", "true"], "/work");
-    expect(plan.files).toEqual(["/work/a.pdf"]);
-    expect(plan.args).toEqual(["3", "1_4", "/work/a.pdf", "--includeSnapshot", "true"]);
+    expect(plan.files).toEqual([resolve("/work/a.pdf")]);
+    expect(plan.args).toEqual(["3", "1_4", resolve("/work/a.pdf"), "--includeSnapshot", "true"]);
     const two = planChromeCommand("upload_file", ["3", "1_4", "/abs/a.pdf", "b.png"], "/work");
-    expect(two.files).toEqual(["/abs/a.pdf", "/work/b.png"]);
+    expect(two.files).toEqual([resolve("/abs/a.pdf"), resolve("/work/b.png")]);
   });
 
   it("accepts --query as a separate or an inline argument and keeps it from the engine", () => {

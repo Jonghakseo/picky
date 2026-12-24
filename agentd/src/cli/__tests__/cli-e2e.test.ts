@@ -1,10 +1,8 @@
-import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import WebSocket from "ws";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installInternalPickyCli } from "../../application/internal-picky-cli.js";
@@ -19,13 +17,13 @@ import { attachCreationHost, type CreationHost } from "../../__tests__/creation-
 import { taskWorkerEnvironment } from "../../runtime/task/picky-task-runtime.js";
 import { ENV_WORKER_MARKER } from "../../runtime/task/protocol.js";
 import { applySessionProjectionSnapshot, applySessionProjectionTransaction, emptySessionProjectionState, materializeSessionProjection } from "../../domain/session-projection-reducer.js";
+import { withPath } from "../../platform/env.js";
+import { execFile } from "../../platform/spawn.js";
+import { posixShell, systemPath } from "./posix-shell.js";
+import { CLI_TEST_CONFIG, sourceCliArgs, TSX_ARGV } from "./source-cli.js";
 
 const execFileAsync = promisify(execFile);
-const here = fileURLToPath(new URL(".", import.meta.url));
-const cliEntry = resolve(here, "..", "..", "cli.ts");
-const tsxBin = resolve(here, "..", "..", "..", "node_modules", ".bin", "tsx");
-const tsxLoader = resolve(here, "..", "..", "..", "node_modules", "tsx", "dist", "loader.mjs");
-const internalCliModuleUrl = pathToFileURL(resolve(here, "..", "..", "application", "internal-picky-cli.ts")).href;
+const internalCliModuleUrl = new URL("../../application/internal-picky-cli.ts", import.meta.url).href;
 
 let server: AgentdServer;
 let supervisor: SessionSupervisor;
@@ -69,7 +67,7 @@ afterEach(async () => {
 });
 
 async function runCli(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs?: number): Promise<{ stdout: string; stderr: string; code: number }> {
-  return await runExecutable(tsxBin, [cliEntry, ...args], {
+  return await runExecutable(process.execPath, sourceCliArgs(args), {
     ...process.env,
     PICKY_APP_SUPPORT_DIR: appSupportDir,
     ...env,
@@ -133,6 +131,8 @@ function context(text: string): PickyContextPacket {
     warnings: [],
   };
 }
+
+vi.setConfig(CLI_TEST_CONFIG);
 
 describe("picky CLI against a real agentd server", () => {
   it("changes one Pickle's completion notifications through the owner and reads back the persisted state", async () => {
@@ -415,7 +415,7 @@ describe("picky CLI against a real agentd server", () => {
       appSupportDir,
       env: wrapperEnv,
       execPath: process.execPath,
-      execArgv: ["--import", tsxLoader],
+      execArgv: [...TSX_ARGV],
       moduleUrl: internalCliModuleUrl,
     });
 
@@ -438,7 +438,7 @@ describe("picky CLI against a real agentd server", () => {
       appSupportDir,
       env: { ...process.env },
       execPath: process.execPath,
-      execArgv: ["--import", tsxLoader],
+      execArgv: [...TSX_ARGV],
       moduleUrl: internalCliModuleUrl,
     });
     // The worker's environment as the Task runtime builds it. The parent's PATH lacks the wrapper
@@ -446,10 +446,10 @@ describe("picky CLI against a real agentd server", () => {
     // PATH can bring the worker back to this Picky. The PATH holds system folders only, so a
     // `picky` installed on this machine can never answer for the test and reach the user's Picky.
     const workerEnv: NodeJS.ProcessEnv = {
-      ...taskWorkerEnvironment({ ...process.env, PATH: ["/usr/bin", "/bin"].join(delimiter), PICKY_APP_SUPPORT_DIR: join(appSupportDir, "elsewhere"), PICKY_AGENTD_TOKEN: "daemon-only" }, join(appSupportDir, "bin")),
+      ...taskWorkerEnvironment({ ...withPath(process.env, systemPath()), PICKY_APP_SUPPORT_DIR: join(appSupportDir, "elsewhere"), PICKY_AGENTD_TOKEN: "daemon-only" }, join(appSupportDir, "bin")),
       [ENV_WORKER_MARKER]: "1",
     };
-    const picky = (...args: string[]) => runExecutable("/bin/sh", ["-c", 'picky "$@"', "sh", ...args], workerEnv);
+    const picky = (...args: string[]) => runExecutable(posixShell(), ["-c", 'picky "$@"', "sh", ...args], workerEnv);
     const target = await supervisor.createEmptyPickleSession(context("worker target"));
 
     const listed = await picky("pickle-list", "--json");

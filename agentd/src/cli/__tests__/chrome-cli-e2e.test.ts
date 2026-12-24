@@ -2,11 +2,10 @@ import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
-import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeConnectionInfo } from "../../connection-info-store.js";
 import type { DeviceControlRequest, DeviceControlRunResult } from "../../features/device-control/schema.js";
 import { PROTOCOL_VERSION } from "../../protocol.js";
@@ -15,15 +14,14 @@ import { MockRuntime } from "../../runtime/mock-runtime.js";
 import { AgentdServer } from "../../server.js";
 import { SessionStore } from "../../session-store.js";
 import { SessionSupervisor } from "../../session-supervisor.js";
+import { writeWindowsNodeLauncher } from "../../platform/node-launcher.js";
+import { CLI_TEST_CONFIG, sourceCliArgs } from "./source-cli.js";
 
 /**
  * `picky chrome` end to end (design 8.10): the CLI process, a real daemon, a stand-in app that answers the check,
  * and a stand-in engine script that records what it was run with, so no real Chrome is touched.
  */
 const execFileAsync = promisify(execFile);
-const here = fileURLToPath(new URL(".", import.meta.url));
-const cliEntry = resolve(here, "..", "..", "cli.ts");
-const tsxBin = resolve(here, "..", "..", "..", "node_modules", ".bin", "tsx");
 const TOKEN = "chrome-cli-e2e-token";
 
 let server: AgentdServer;
@@ -53,8 +51,7 @@ beforeEach(async () => {
   // Chrome's Local State and the URL opener are stand-ins too: no test reads the user's Chrome settings or opens a tab.
   chromeLocalState = join(appSupportDir, "Local State");
   openedUrlsLog = join(appSupportDir, "opened-urls.log");
-  urlOpener = join(appSupportDir, "open-url.sh");
-  await writeFile(urlOpener, `#!/bin/sh\nprintf '%s\\n' "$1" >> '${openedUrlsLog}'\n`, { mode: 0o755 });
+  urlOpener = await writeUrlOpener();
 });
 
 afterEach(async () => {
@@ -62,6 +59,19 @@ afterEach(async () => {
   await Promise.all(sockets.map(async (socket) => { if (socket.readyState !== WebSocket.CLOSED) await once(socket, "close"); }));
   await server.stop();
 });
+
+/** A program that adds the URL it is given to `openedUrlsLog`. */
+async function writeUrlOpener(): Promise<string> {
+  if (process.platform === "win32") {
+    return await writeWindowsNodeLauncher({
+      binDir: appSupportDir, name: "open-url", execPath: process.execPath,
+      body: `(await import("node:fs")).appendFileSync(${JSON.stringify(openedUrlsLog)}, process.argv[2] + "\\n");`,
+    });
+  }
+  const file = join(appSupportDir, "open-url.sh");
+  await writeFile(file, `#!/bin/sh\nprintf '%s\\n' "$1" >> '${openedUrlsLog}'\n`, { mode: 0o755 });
+  return file;
+}
 
 interface EngineScript {
   /** What `status` reports: running with these args (default: Picky's own), or not running (`null`). */
@@ -123,7 +133,7 @@ if (args[0] === "status") {
 async function runChrome(args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
   const env = { ...process.env, PICKY_CLI_CONTEXT: undefined, PI_SESSION_ID: undefined, PICKY_APP_SUPPORT_DIR: appSupportDir, PICKY_CHROME_ENGINE_SCRIPT: engineScript, PICKY_CHROME_LOCAL_STATE: chromeLocalState, PICKY_CHROME_URL_OPENER: urlOpener };
   try {
-    const result = await execFileAsync(tsxBin, [cliEntry, "chrome", ...args], { env, timeout: 30_000, cwd: appSupportDir });
+    const result = await execFileAsync(process.execPath, sourceCliArgs(["chrome", ...args]), { env, timeout: 30_000, cwd: appSupportDir });
     return { stdout: result.stdout, stderr: result.stderr, code: 0 };
   } catch (error) {
     const failure = error as { stdout?: string; stderr?: string; code?: number };
@@ -185,6 +195,8 @@ async function connectApp(answer: "completed" | "refused" | ((request: DeviceCon
   }
   return requests;
 }
+
+vi.setConfig(CLI_TEST_CONFIG);
 
 describe("picky chrome", () => {
   it("runs a look through Picky's own daemon with usage statistics and update checks off", async () => {
@@ -342,7 +354,7 @@ describe("picky chrome", () => {
     // The CLI ran in appSupportDir; macOS may name it through /private, so only the absolute form is checked.
     const sent = requests[0]?.steps[0] as { files?: string[] } | undefined;
     expect(sent?.files?.length).toBe(1);
-    expect(sent?.files?.[0]?.startsWith("/") && sent.files[0].endsWith("/report.pdf")).toBe(true);
+    expect(isAbsolute(sent?.files?.[0] ?? "") && basename(sent?.files?.[0] ?? "") === "report.pdf").toBe(true);
     const engine = (await engineCalls()).find((call) => call.args[0] === "upload_file")?.args ?? [];
     expect(engine.slice(0, 3)).toEqual(["upload_file", "3", "1_4"]);
     expect(engine[3]).toBe(sent?.files?.[0]);

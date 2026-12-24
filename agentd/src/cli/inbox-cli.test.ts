@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildInboxAddCommand, inboxItemIdArgument, InboxCliInputError, inboxStateOption } from "./inbox-cli.js";
 
@@ -7,7 +8,7 @@ const CALLER = { bindingId: "b", sessionId: "s-pay", piSessionId: "p", generatio
 describe("picky inbox-add", () => {
   it("schedules with --in, resolves attachments from the working folder, and names an external caller by --source", () => {
     expect(buildInboxAddCommand("주간 리포트", { in: "1h30m", attach: ["report.csv"], key: " weekly ", source: "weekly-deps" }, { cwd: "/work", now: NOW })).toEqual({
-      type: "addInboxItem", title: "주간 리포트", deliverAt: "2026-11-02T07:30:00.000Z", attachments: ["/work/report.csv"], key: "weekly", sourceLabel: "weekly-deps",
+      type: "addInboxItem", title: "주간 리포트", deliverAt: "2026-11-02T07:30:00.000Z", attachments: [resolve("/work/report.csv")], key: "weekly", sourceLabel: "weekly-deps",
     });
   });
 

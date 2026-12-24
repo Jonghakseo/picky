@@ -2,11 +2,10 @@ import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
-import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeConnectionInfo } from "../../connection-info-store.js";
 import type { DeviceControlRequest, DeviceControlRunResult } from "../../features/device-control/schema.js";
 import { PROTOCOL_VERSION } from "../../protocol.js";
@@ -15,11 +14,9 @@ import { createPickyCliCallerBinding, type PickyCliCallerBinding } from "../../r
 import { AgentdServer } from "../../server.js";
 import { SessionStore } from "../../session-store.js";
 import { SessionSupervisor } from "../../session-supervisor.js";
+import { CLI_TEST_CONFIG, sourceCliArgs } from "./source-cli.js";
 
 const execFileAsync = promisify(execFile);
-const here = fileURLToPath(new URL(".", import.meta.url));
-const cliEntry = resolve(here, "..", "..", "cli.ts");
-const tsxBin = resolve(here, "..", "..", "..", "node_modules", ".bin", "tsx");
 const TOKEN = "device-cli-e2e-token";
 
 let server: AgentdServer;
@@ -64,7 +61,7 @@ function cliEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
 
 async function runCli(args: string[], env: NodeJS.ProcessEnv = {}): Promise<CliRun> {
   try {
-    const result = await execFileAsync(tsxBin, [cliEntry, ...args], { env: cliEnv(env), timeout: 30_000 });
+    const result = await execFileAsync(process.execPath, sourceCliArgs(args), { env: cliEnv(env), timeout: 30_000 });
     return { stdout: result.stdout, stderr: result.stderr, code: 0 };
   } catch (error) {
     const failure = error as { stdout?: string; stderr?: string; code?: number };
@@ -73,7 +70,7 @@ async function runCli(args: string[], env: NodeJS.ProcessEnv = {}): Promise<CliR
 }
 
 async function runCliWithStdin(args: string[], stdin: string): Promise<CliRun> {
-  const child = spawn(tsxBin, [cliEntry, ...args], { env: cliEnv() });
+  const child = spawn(process.execPath, sourceCliArgs(args), { env: cliEnv() });
   let stdout = "";
   let stderr = "";
   child.stdout.on("data", (chunk) => { stdout += String(chunk); });
@@ -125,6 +122,8 @@ async function writeSteps(body: unknown): Promise<string> {
 }
 
 const snapshotAndClick = { steps: [{ op: "snapshot", app: "com.apple.TextEdit" }, { op: "click", target: { app: "com.apple.TextEdit", role: "button", name: "Save" } }] };
+
+vi.setConfig(CLI_TEST_CONFIG);
 
 describe("picky device", () => {
   it("runs a request file, prints one line per step then the last snapshot, and exits 0 when completed", async () => {

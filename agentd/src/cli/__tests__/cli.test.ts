@@ -4,8 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeConnectionInfo } from "../../connection-info-store.js";
 import { PROTOCOL_VERSION, type PickyAgentSession } from "../../protocol.js";
 
@@ -81,13 +80,12 @@ function sensitiveSessionFixture(): Record<string, unknown> {
     },
   });
 }
+import { homeVariables } from "../../__tests__/test-home.js";
+import { CLI_TEST_CONFIG, sourceCliArgs } from "./source-cli.js";
 import { startMockAgentd, type MockAgentd } from "./mock-agentd.js";
 
 const execFileAsync = promisify(execFile);
 
-const here = fileURLToPath(new URL(".", import.meta.url));
-const cliEntry = resolve(here, "..", "..", "cli.ts");
-const tsxBin = resolve(here, "..", "..", "..", "node_modules", ".bin", "tsx");
 
 let server: MockAgentd;
 let appSupportDir: string;
@@ -125,7 +123,7 @@ const CLI_SEQUENCE_TIMEOUT_MS = 30_000;
 
 async function runCli(args: string[], env: NodeJS.ProcessEnv = {}): Promise<{ stdout: string; stderr: string; code: number }> {
   try {
-    const result = await execFileAsync(tsxBin, [cliEntry, ...args], {
+    const result = await execFileAsync(process.execPath, sourceCliArgs(args), {
       env: { ...process.env, PICKY_APP_SUPPORT_DIR: appSupportDir, ...env },
     });
     return { stdout: result.stdout, stderr: result.stderr, code: 0 };
@@ -134,6 +132,8 @@ async function runCli(args: string[], env: NodeJS.ProcessEnv = {}): Promise<{ st
     return { stdout: err.stdout ?? "", stderr: err.stderr ?? "", code: err.code ?? 1 };
   }
 }
+
+vi.setConfig(CLI_TEST_CONFIG);
 
 describe("picky cli", () => {
   const callerContext = { bindingId: "binding-1", sessionId: "pickle-self", piSessionId: "pi-self", generation: 1 };
@@ -346,7 +346,7 @@ describe("picky cli", () => {
   ])("%s rejects a missing --cwd before contacting the daemon", async (...args) => {
     const result = await runCli([...args, "--cwd", "/nonexistent/picky-missing-cwd", "--no-context"]);
     expect(result.code).toBe(66);
-    expect(result.stderr).toContain("--cwd: Working directory does not exist or is not a folder: /nonexistent/picky-missing-cwd");
+    expect(result.stderr).toContain(`--cwd: Working directory does not exist or is not a folder: ${resolve("/nonexistent/picky-missing-cwd")}`);
     expect(server.received).toHaveLength(0);
   });
 
@@ -397,7 +397,7 @@ describe("picky cli", () => {
       server.onCommand("createPickleFromExternal", (command, send) => {
         send({ type: "externalEntryAck", commandId: (command as { id: string }).id, kind: "createPickle", sessionId: "pickle-wt" });
       });
-      const result = await runCli(["pickle-create", "Login fix", "--instructions", "Fix it", "--worktree", repo, "--branch", "fix/login", "--no-context", "--json"], { HOME: home });
+      const result = await runCli(["pickle-create", "Login fix", "--instructions", "Fix it", "--worktree", repo, "--branch", "fix/login", "--no-context", "--json"], homeVariables(home));
 
       const worktreePath = join(home, ".worktrees", "product", "login");
       expect(result.code).toBe(0);
@@ -410,7 +410,7 @@ describe("picky cli", () => {
       server.onCommand("createPickleFromExternal", (command, send) => {
         send({ type: "externalEntryAck", commandId: (command as { id: string }).id, kind: "createPickle", errorMessage: "creation refused" });
       });
-      const result = await runCli(["pickle-create", "Login fix", "--instructions", "Fix it", "--worktree", repo, "--no-context"], { HOME: home });
+      const result = await runCli(["pickle-create", "Login fix", "--instructions", "Fix it", "--worktree", repo, "--no-context"], homeVariables(home));
 
       expect(result.code).toBe(1);
       expect(result.stderr).toContain("creation refused");
@@ -421,7 +421,7 @@ describe("picky cli", () => {
 
     it("removes the new worktree when the daemon cannot be reached, since nothing was sent", async () => {
       await server.stop();
-      const result = await runCli(["pickle-create", "Login fix", "--instructions", "Fix it", "--worktree", repo, "--no-context"], { HOME: home });
+      const result = await runCli(["pickle-create", "Login fix", "--instructions", "Fix it", "--worktree", repo, "--no-context"], homeVariables(home));
 
       expect(result.code).toBe(2);
       expect(result.stderr).toContain("Removed the new worktree");
@@ -433,7 +433,7 @@ describe("picky cli", () => {
       [["--cwd", "/tmp"], "--worktree cannot be combined with --cwd"],
       [["--empty"], "--worktree cannot be combined with --empty"],
     ])("rejects %j before contacting the daemon", async (extra, message) => {
-      const result = await runCli(["pickle-create", ...(extra[0] === "--empty" ? [] : ["Audit", "--instructions", "Check"]), "--worktree", repo, ...extra], { HOME: home });
+      const result = await runCli(["pickle-create", ...(extra[0] === "--empty" ? [] : ["Audit", "--instructions", "Check"]), "--worktree", repo, ...extra], homeVariables(home));
       expect(result.code).toBe(64);
       expect(result.stderr).toContain(message);
       expect(server.received).toHaveLength(0);
@@ -441,7 +441,7 @@ describe("picky cli", () => {
 
     it("refuses an existing branch without creating anything", async () => {
       git(repo, "branch", "taken");
-      const result = await runCli(["pickle-create", "Audit", "--instructions", "Check", "--worktree", repo, "--branch", "taken"], { HOME: home });
+      const result = await runCli(["pickle-create", "Audit", "--instructions", "Check", "--worktree", repo, "--branch", "taken"], homeVariables(home));
       expect(result.code).toBe(73);
       expect(result.stderr).toContain("Branch taken already exists");
       expect(server.received).toHaveLength(0);
@@ -1199,7 +1199,7 @@ describe("picky cli", () => {
     let stderr = "";
     let code = 0;
     try {
-      await exec(tsxBin, [cliEntry, "submit", "hi"], {
+      await exec(process.execPath, sourceCliArgs(["submit", "hi"]), {
         env: { ...process.env, PICKY_APP_SUPPORT_DIR: empty },
       });
     } catch (error) {
@@ -1523,7 +1523,7 @@ describe("picky CLI parity commands", () => {
     server.onCommand("submitMainFromExternal", (command, send) => {
       send({ type: "externalEntryAck", commandId: (command as { id: string }).id, kind: "submitMain", contextId: "ctx-1" });
     });
-    const child = execFile(tsxBin, [cliEntry, "submit", "--stdin", "--no-context"], { env: { ...process.env, PICKY_APP_SUPPORT_DIR: appSupportDir } });
+    const child = execFile(process.execPath, sourceCliArgs(["submit", "--stdin", "--no-context"]), { env: { ...process.env, PICKY_APP_SUPPORT_DIR: appSupportDir } });
     child.stdin?.end("line one\nline two\n");
     const code = await new Promise<number | null>((resolve) => child.on("exit", resolve));
     expect(code).toBe(0);

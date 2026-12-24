@@ -2,11 +2,10 @@ import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
-import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeConnectionInfo } from "../../connection-info-store.js";
 import { AlarmService } from "../../features/alarms/alarm-service.js";
 import { PROTOCOL_VERSION, type EventEnvelope } from "../../protocol.js";
@@ -14,11 +13,9 @@ import { MockRuntime } from "../../runtime/mock-runtime.js";
 import { AgentdServer } from "../../server.js";
 import { SessionStore } from "../../session-store.js";
 import { SessionSupervisor } from "../../session-supervisor.js";
+import { CLI_TEST_CONFIG, sourceCliArgs } from "./source-cli.js";
 
 const execFileAsync = promisify(execFile);
-const here = fileURLToPath(new URL(".", import.meta.url));
-const cliEntry = resolve(here, "..", "..", "cli.ts");
-const tsxBin = resolve(here, "..", "..", "..", "node_modules", ".bin", "tsx");
 const TOKEN = "alarm-cli-e2e-token";
 
 let server: AgentdServer;
@@ -52,7 +49,7 @@ afterEach(async () => {
 
 async function runCli(args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
   try {
-    const result = await execFileAsync(tsxBin, [cliEntry, ...args], { env: { ...process.env, PICKY_APP_SUPPORT_DIR: appSupportDir } });
+    const result = await execFileAsync(process.execPath, sourceCliArgs(args), { env: { ...process.env, PICKY_APP_SUPPORT_DIR: appSupportDir } });
     return { stdout: result.stdout, stderr: result.stderr, code: 0 };
   } catch (error) {
     const failure = error as { stdout?: string; stderr?: string; code?: number };
@@ -71,6 +68,8 @@ async function connectApp(): Promise<{ updates: EventEnvelope[]; close: () => Pr
   await once(socket, "open");
   return { updates, close: async () => { socket.close(); await once(socket, "close"); } };
 }
+
+vi.setConfig(CLI_TEST_CONFIG);
 
 describe("picky alarm-*", () => {
   it("sets, lists, and cancels an alarm by label, and the app sees each change", async () => {

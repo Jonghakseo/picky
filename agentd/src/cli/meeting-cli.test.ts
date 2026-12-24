@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { Command } from "commander";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -125,7 +126,7 @@ describe("picky meeting-import", () => {
   it("resolves the file against the working folder and normalizes the transcriber", () => {
     expect(buildMeetingImportCommand("rec/call.m4a", { title: "Call", at: "14:00", transcriber: "groq" }, context)).toEqual({
       type: "importMeeting",
-      path: "/work/rec/call.m4a",
+      path: resolve("/work/rec/call.m4a"),
       title: "Call",
       at: local(14, 0),
       transcriber: "groq:whisper-large-v3-turbo",
@@ -190,7 +191,7 @@ describe("picky meeting-edit and actions", () => {
 describe("picky meeting-handoff", () => {
   it("makes one Pickle per action unless --group, drops repeated numbers, and resolves --cwd", () => {
     expect(buildMeetingHandoffCommand("latest", ["1", "3", "1"], { cwd: "partner" }, { ...context, callerContext: CALLER })).toEqual({
-      type: "handOffMeetingActions", meetingId: "latest", numbers: [1, 3], mode: "each", cwd: "/work/partner", callerContext: CALLER,
+      type: "handOffMeetingActions", meetingId: "latest", numbers: [1, 3], mode: "each", cwd: resolve("/work/partner"), callerContext: CALLER,
     });
     expect(buildMeetingHandoffCommand("latest", ["2"], { group: true }, context)).toMatchObject({ mode: "group" });
   });
@@ -307,7 +308,7 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
 
   it("says when the same recording was imported before", async () => {
     const run = await runCli(["meeting-import", "/tmp/a.m4a"], { meeting: { ...summary, audio: [], folder: "/f", actions: [], runs: [] }, duplicate: true });
-    expect(run.frames[0]).toEqual({ type: "importMeeting", path: "/tmp/a.m4a" });
+    expect(run.frames[0]).toEqual({ type: "importMeeting", path: resolve("/tmp/a.m4a") });
     expect(run.out).toBe("Already imported (m_7f2)\n");
   });
 

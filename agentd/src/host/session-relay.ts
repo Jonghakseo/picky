@@ -11,6 +11,7 @@ import type { PickleFoldersService } from "./pickle-folders-service.js";
 import { pickleFoldersProtocol } from "./session-relay-pickle-folders.js";
 import type { AppSettingsService } from "../features/app-settings/app-settings-service.js";
 import { RelayAppSettings } from "./session-relay-app-settings.js";
+import { RelayRemoteAccess, type HostRemoteAccessService } from "./session-relay-remote-access.js";
 import type { InboxService } from "./inbox-service.js";
 import { RelayInbox } from "./session-relay-inbox.js";
 import type { VaultService } from "./vault-service.js";
@@ -125,6 +126,8 @@ export interface SessionRelayOptions {
   githubFollow?: GithubFollowService;
   /** The Host's counts of what people do with Picky, and the medals (`session-relay-activity-ledger.ts`). */
   activityLedger?: ActivityLedgerService;
+  /** Remote access, when this Host drives it itself (`session-relay-remote-access.ts`). Without it `picky telegram-*` goes to the primary. */
+  remoteAccess?: HostRemoteAccessService;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -323,6 +326,7 @@ export class SessionRelay {
   private readonly github?: RelayGithub;
   private readonly appSettings: RelayAppSettings;
   private readonly activityLedger: RelayActivityLedger;
+  private readonly remoteAccess: RelayRemoteAccess;
 
   private readonly hostProtocols: readonly HostProtocol[];
   /** This client's repository queries; present when the Host serves them. */
@@ -354,6 +358,7 @@ export class SessionRelay {
     if (options.github) this.github = new RelayGithub(options.github, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped }, options.githubFollow);
     this.appSettings = new RelayAppSettings(options.appSettings, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped });
     this.activityLedger = new RelayActivityLedger(options.activityLedger, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), isRemote: () => isRemoteRegistration(this.registration?.frame) });
+    this.remoteAccess = new RelayRemoteAccess(options.remoteAccess, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped });
     this.hostProtocols = [
       {
         capability: DOCK_LAYOUT_CAPABILITY,
@@ -389,6 +394,7 @@ export class SessionRelay {
       },
       this.activityLedger.hostProtocol,
       vaultImportProtocol(options.vault, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), log: options.log }),
+      this.remoteAccess.hostProtocol,
     ];
   }
 
@@ -538,7 +544,7 @@ export class SessionRelay {
       void this.answerGroups(frame);
       return;
     }
-    if ([this.inbox, this.alarms, this.meetings, this.vault, this.github, this.appSettings].some((service) => service?.handles(frame))) return;
+    if ([this.inbox, this.alarms, this.meetings, this.vault, this.github, this.appSettings, this.remoteAccess].some((service) => service?.handles(frame))) return;
     if (this.refuseWithoutPickyDb(frame)) return;
     if (commandClass(frame) === "creation" && (this.worktrees.take(frame) || this.placeCreationInDock(frame, text))) return;
     if (frame.type === WHOAMI_COMMAND && typeof frame.id === "string") this.rememberWhoami(frame.id);

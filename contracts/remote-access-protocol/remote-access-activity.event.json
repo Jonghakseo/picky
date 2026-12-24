@@ -1,0 +1,22 @@
+{
+  "id": "remote-event-remote-access-activity",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-13T05:00:00.000Z",
+  "type": "remoteAccessActivity",
+  "entries": [
+    {
+      "id": "0:0",
+      "at": 1797138000000,
+      "action": "pair.attempt",
+      "fields": {
+        "at": "2026-12-13T05:00:00.000Z",
+        "action": "pair.attempt",
+        "ip": "100.101.4.22",
+        "ok": true
+      }
+    }
+  ],
+  "hasMore": true,
+  "isLoading": false,
+  "deviceFilter": "dev_2kq9x"
+}

@@ -1,0 +1,5 @@
+{
+  "id": "remote-cmd-open-tailscale-app",
+  "protocolVersion": "2026-08-25",
+  "type": "openTailscaleApp"
+}

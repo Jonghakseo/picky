@@ -44,7 +44,7 @@ function coded(error: unknown): unknown {
   return error;
 }
 
-function isMessengerAction(action: AppControlAction): action is MessengerAppControlAction {
+export function isMessengerAction(action: AppControlAction): action is MessengerAppControlAction {
   return (MESSENGER_APP_CONTROL_ACTIONS as readonly string[]).includes(action);
 }
 
@@ -52,7 +52,7 @@ function isMessengerAction(action: AppControlAction): action is MessengerAppCont
  * What a messenger action must carry: the channel always, a token source only to connect, never two token sources, and the
  * request to open the owner link on this Mac only where a link can be made.
  */
-function checkMessengerRequest(action: AppControlAction, messenger: MessengerControlRequest | undefined): void {
+export function checkMessengerRequest(action: AppControlAction, messenger: MessengerControlRequest | undefined): void {
   if (!isMessengerAction(action)) {
     if (messenger !== undefined) throw new AppControlError("APP_CONTROL_MESSENGER_UNEXPECTED", `${action} takes no messenger`);
     return;

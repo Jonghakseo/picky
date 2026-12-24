@@ -1,0 +1,95 @@
+{
+  "id": "remote-event-remote-access-snapshot-for-command",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-13T05:00:00.000Z",
+  "type": "remoteAccessSnapshot",
+  "commandId": "remote-cmd-get-remote-access",
+  "revision": 7,
+  "state": {
+    "isRunByBackgroundHost": true,
+    "gateway": {
+      "kind": "running",
+      "port": 17640
+    },
+    "isHubConnected": true,
+    "publicUrl": "https://calm-river-words.trycloudflare.com",
+    "localUrl": "http://127.0.0.1:17640",
+    "isOpeningBrowser": false,
+    "tailscale": {
+      "setup": "connected",
+      "name": "desk.tailnet-1234.ts.net",
+      "isServing": false,
+      "isBusy": false,
+      "canOpenApp": true,
+      "error": {
+        "code": "commandFailed",
+        "message": "Serve is not enabled on your tailnet.\nhttps://login.tailscale.com/f/serve?node=abc"
+      }
+    },
+    "quickTunnel": {
+      "state": {
+        "kind": "running",
+        "url": "https://calm-river-words.trycloudflare.com"
+      },
+      "strangerStatus": 404,
+      "isRechecking": true,
+      "addressChanged": true
+    },
+    "devices": [
+      {
+        "id": "dev_2kq9x",
+        "name": "Galaxy Z Fold",
+        "isLocal": false,
+        "isOnline": false,
+        "pushEnabled": true,
+        "createdAt": 1797138000000,
+        "lastSeenAt": 1797138060000,
+        "lastIp": "100.101.4.22",
+        "lastIngress": "tailscale",
+        "autoRevokeAt": 1797224400000
+      }
+    ],
+    "releaseUnsaved": false,
+    "isReleasing": false,
+    "pairing": {
+      "kind": "approval",
+      "request": {
+        "requestId": "pairreq_8f3a2c1d",
+        "deviceName": "iPhone",
+        "browser": "Safari",
+        "ingress": "cloudflare",
+        "ip": "203.0.113.9",
+        "confirmCode": "47",
+        "expiresAt": 1797138300000,
+        "isContested": true
+      }
+    },
+    "telegram": {
+      "hasToken": true,
+      "status": {
+        "state": "awaitingOwner",
+        "account": {
+          "name": "Picky Bot",
+          "username": "my_picky_bot"
+        },
+        "candidates": [
+          {
+            "name": "Jong",
+            "username": "jong"
+          }
+        ]
+      },
+      "ownerLink": {
+        "url": "https://t.me/my_picky_bot?start=pk_example",
+        "expiresAt": 1797138600000
+      },
+      "isRequestingLink": false,
+      "isApproving": false,
+      "approval": "wrongCode",
+      "confirmation": {
+        "id": 1,
+        "kind": "replaceBot"
+      }
+    }
+  }
+}

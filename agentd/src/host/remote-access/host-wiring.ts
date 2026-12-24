@@ -6,6 +6,7 @@ import type { LogField } from "../../local-log.js";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostRemoteAccessStatePath } from "../../remote/host-remote-access.js";
+import type { HostRemoteControl } from "./control.js";
 import { HostRemoteAccess } from "./supervisor.js";
 
 /** What the Host keeps of remote access: a way to stop it with everything it started. */
@@ -30,6 +31,8 @@ export interface HostRemoteAccessWiring {
   /** Remote access wants the Mac kept awake (the user's switch, with the gateway up): the Host's `KeepAwake` counts it. */
   keepAwake: (wanted: boolean) => void;
   log: (event: string, fields?: Record<string, LogField>) => void;
+  /** Set in a Host that drives remote access itself (`control-wiring.ts`); without it the Mac app does. */
+  control?: HostRemoteControl;
   /** Where the gateway entry is; tests point it elsewhere. Defaults to `gateway/main.{js,ts}` beside the Host. */
   gatewayEntry?: string;
 }
@@ -65,8 +68,15 @@ export function startHostRemoteAccess(wiring: HostRemoteAccessWiring): HostRemot
       cwd: dirname(dirname(entry)),
     },
     keepAwake: wiring.keepAwake,
+    ...(wiring.control ? { onState: (state) => wiring.control?.processesChanged(state) } : {}),
     log: wiring.log,
   });
+  wiring.control?.start(remote);
   remote.start();
-  return { stop: () => remote.stop() };
+  return {
+    stop: () => {
+      wiring.control?.stop();
+      return remote.stop();
+    },
+  };
 }

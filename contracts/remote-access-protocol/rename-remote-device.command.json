@@ -1,0 +1,7 @@
+{
+  "id": "remote-cmd-rename-remote-device",
+  "protocolVersion": "2026-08-25",
+  "type": "renameRemoteDevice",
+  "deviceId": "dev_2kq9x",
+  "name": "Galaxy Z Fold"
+}

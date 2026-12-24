@@ -1,0 +1,53 @@
+{
+  "id": "remote-event-remote-access-snapshot-locked",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-13T05:00:00.000Z",
+  "type": "remoteAccessSnapshot",
+  "revision": 8,
+  "state": {
+    "isRunByBackgroundHost": true,
+    "gateway": {
+      "kind": "running",
+      "port": 17640
+    },
+    "isHubConnected": true,
+    "localUrl": "http://127.0.0.1:17640",
+    "isOpeningBrowser": false,
+    "tailscale": {
+      "setup": "notInstalled",
+      "isServing": false,
+      "isBusy": false,
+      "canOpenApp": false
+    },
+    "quickTunnel": {
+      "state": {
+        "kind": "stopped"
+      },
+      "isRechecking": false,
+      "addressChanged": false
+    },
+    "devices": [],
+    "releaseUnsaved": false,
+    "isReleasing": false,
+    "pairing": {
+      "kind": "idle"
+    },
+    "telegram": {
+      "hasToken": false,
+      "isRequestingLink": false,
+      "isApproving": false
+    },
+    "lock": {
+      "isLocked": true,
+      "lockedAt": 1797138000000,
+      "by": {
+        "kind": "device",
+        "name": "Galaxy Z Fold",
+        "ingress": "tailscale",
+        "ip": "100.101.4.22"
+      },
+      "isUnreadable": false,
+      "isUnsaved": false
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "remote-event-remote-access-open",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-13T05:00:00.000Z",
+  "type": "remoteAccessOpen",
+  "target": "browser",
+  "url": "http://127.0.0.1:17640/api/local-open?token=example"
+}

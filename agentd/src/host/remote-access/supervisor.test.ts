@@ -9,6 +9,7 @@ import {
   hostRemoteQuickTunnelRestartRequestPath,
   hostRemoteRestartRequestPath,
   parseHostRemoteAccessState,
+  type HostRemoteAccessState,
 } from "../../remote/host-remote-access.js";
 import { expectPrivateToUser } from "../../__tests__/private-path.js";
 import { appSettingsPath, readRemoteAccessSettings } from "./settings.js";
@@ -71,7 +72,7 @@ function tunnels(): FakeProcess[] {
   return spawned.filter((process) => process.spec.command === "/fake/cloudflared");
 }
 
-function start(): HostRemoteAccess {
+function start(onState?: (state: HostRemoteAccessState) => void): HostRemoteAccess {
   remote = new HostRemoteAccess({
     appSupportDir,
     hostPid: 4242,
@@ -85,6 +86,7 @@ function start(): HostRemoteAccess {
     locateCloudflared: () => cloudflared,
     stopLeftoverTunnel: () => {},
     keepAwake: (wanted) => keepAwake.push(wanted),
+    ...(onState ? { onState } : {}),
     pollIntervalMs: 60_000,
   });
   remote.start();
@@ -171,6 +173,7 @@ describe("HostRemoteAccess", () => {
     expect(gateways()[0]?.terminated).toBe(true);
   });
 
+  // parity: P24-006
   it("restarts a gateway that exited, with backoff", async () => {
     vi.useFakeTimers();
     writeSettings({ enabled: true });
@@ -212,6 +215,17 @@ describe("HostRemoteAccess", () => {
     await waitUntil(() => gateways().length === 2);
   });
 
+  it("starts even a running gateway again when a Host's own client asks, and reports each state to it", async () => {
+    writeSettings({ enabled: true, port: 18_003 });
+    const states: string[] = [];
+    const running = start((next) => states.push(next.gateway.state));
+    gateways()[0]?.line("stdout", "picky-gateway listening on 127.0.0.1:18003");
+    running.restartGateway();
+    await waitUntil(() => gateways().length === 2);
+    expect(gateways()[0]?.terminated).toBe(true);
+    expect(states.filter((next, index) => next !== states[index - 1])).toEqual(["stopped", "starting", "running", "stopped", "starting"].slice(states[0] === "stopped" ? 0 : 1));
+  });
+
   it("keeps running when the settings file cannot be read for a moment", async () => {
     writeSettings({ enabled: true });
     start();
@@ -243,6 +257,7 @@ describe("HostRemoteAccess", () => {
     expect(gateways()[0]?.spec.env.PICKY_GATEWAY_HOST_TOKEN).toBe("secret");
   });
 
+  // parity: P24-048, P24-049
   it("runs cloudflared for a temporary address and publishes the address once the edge registers it", () => {
     cloudflared = "/fake/cloudflared";
     writeSettings({ enabled: true, entrance: "cloudflare", cloudflareMode: "quick", port: 18_100 });
@@ -305,6 +320,7 @@ describe("HostRemoteAccess", () => {
     expect(state()?.quickTunnel).toEqual({ state: "starting" });
   });
 
+  // parity: P24-054
   it("keeps the tunnel and its address when only the gateway restarts", async () => {
     vi.useFakeTimers();
     cloudflared = "/fake/cloudflared";
@@ -318,6 +334,7 @@ describe("HostRemoteAccess", () => {
     expect(tunnels()[0]?.terminated).toBe(false);
   });
 
+  // parity: P24-052
   it("starts a tunnel Cloudflare deleted again, for a new address", async () => {
     vi.useFakeTimers();
     cloudflared = "/fake/cloudflared";

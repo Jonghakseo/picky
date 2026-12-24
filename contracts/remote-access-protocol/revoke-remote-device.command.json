@@ -1,0 +1,6 @@
+{
+  "id": "remote-cmd-revoke-remote-device",
+  "protocolVersion": "2026-08-25",
+  "type": "revokeRemoteDevice",
+  "deviceId": "dev_2kq9x"
+}

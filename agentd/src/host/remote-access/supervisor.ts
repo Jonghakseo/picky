@@ -67,6 +67,8 @@ export interface HostRemoteAccessOptions {
   /** The remote-access reason of the Host's keep-awake holder. */
   keepAwake?: (wanted: boolean) => void;
   pollIntervalMs?: number;
+  /** What runs changed. For a Host that drives remote access itself (`control.ts`); the Mac app reads the state file. */
+  onState?: (state: HostRemoteAccessState) => void;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
 
@@ -201,11 +203,17 @@ export class HostRemoteAccess {
     }
   }
 
+  /** A new gateway in whatever state it is: a messenger channel that gave up inside a running one starts again only with it. */
+  restartGateway(): void {
+    const port = this.gatewayRun?.port;
+    if (port !== undefined) void this.stopGateway().then(() => this.startGateway(port));
+  }
+
   /**
    * The app found that the temporary address does not reach Picky: a new `cloudflared` run, with a new address, whatever
    * state the tunnel is in. Only on this request, never on a timer: Cloudflare refuses Quick Tunnels asked for too often.
    */
-  private restartTunnel(): void {
+  restartTunnel(): void {
     const port = this.tunnelPort;
     if (port === undefined) return;
     this.options.log?.("quick tunnel restart requested");
@@ -514,6 +522,7 @@ export class HostRemoteAccess {
     } catch (error) {
       this.options.log?.("remote access state not written", { error: error instanceof Error ? error.message : String(error) });
     }
+    this.options.onState?.(this.state());
   }
 }
 

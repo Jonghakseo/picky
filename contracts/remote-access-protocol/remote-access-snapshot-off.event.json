@@ -1,0 +1,40 @@
+{
+  "id": "remote-event-remote-access-snapshot-off",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-13T05:00:00.000Z",
+  "type": "remoteAccessSnapshot",
+  "revision": 0,
+  "state": {
+    "isRunByBackgroundHost": true,
+    "gateway": {
+      "kind": "stopped"
+    },
+    "isHubConnected": false,
+    "localUrl": "http://127.0.0.1:17640",
+    "isOpeningBrowser": false,
+    "tailscale": {
+      "setup": "notInstalled",
+      "isServing": false,
+      "isBusy": false,
+      "canOpenApp": false
+    },
+    "quickTunnel": {
+      "state": {
+        "kind": "stopped"
+      },
+      "isRechecking": false,
+      "addressChanged": false
+    },
+    "devices": [],
+    "releaseUnsaved": false,
+    "isReleasing": false,
+    "pairing": {
+      "kind": "idle"
+    },
+    "telegram": {
+      "hasToken": false,
+      "isRequestingLink": false,
+      "isApproving": false
+    }
+  }
+}

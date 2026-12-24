@@ -21,6 +21,7 @@ import type { RepositoryQueryRunner } from "./repository/repository-worker-host.
 import { SessionRelay, type RelayClient, type RelayTiming } from "./session-relay.js";
 import { retiringRefusal, type AcceptedWork } from "./host-retirement.js";
 import type { UpstreamConnector } from "./upstream-link.js";
+import type { HostRemoteAccessService } from "./session-relay-remote-access.js";
 
 /**
  * The Host's root path behaves like one agentd daemon, so anything that takes a daemon URL (the
@@ -67,6 +68,8 @@ export interface SessionEndpointOptions {
   github?: GithubConnectorService;
   /** The Host's following of pull requests (docs/github-connector-plan.md 11.3): served with the connector's commands and events. */
   githubFollow?: GithubFollowService;
+  /** Remote access, when this Host drives it itself: served to desktop clients that register `remoteAccess`, and to `picky telegram-*`. */
+  remoteAccess?: HostRemoteAccessService;
   /**
    * A client registered and was sent the end of its bootstrap. `send` sends it a completion's macOS notice and returns whether it took it (only a desktop client does).
    * The Host uses this to give a desktop client the banners that had nobody to go to when their Pickle finished.
@@ -290,6 +293,7 @@ export class SessionEndpoint {
       ...(this.options.github ? { github: this.options.github } : {}),
       ...(this.options.githubFollow ? { githubFollow: this.options.githubFollow } : {}),
       ...(this.activityLedger ? { activityLedger: this.activityLedger } : {}),
+      ...(this.options.remoteAccess ? { remoteAccess: this.options.remoteAccess } : {}),
       ...(this.options.timing ? { timing: this.options.timing } : {}),
       ...(this.options.log ? { log: this.options.log } : {}),
       hooks: {

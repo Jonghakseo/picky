@@ -1,0 +1,5 @@
+{
+  "id": "remote-cmd-restart-remote-gateway",
+  "protocolVersion": "2026-08-25",
+  "type": "restartRemoteGateway"
+}

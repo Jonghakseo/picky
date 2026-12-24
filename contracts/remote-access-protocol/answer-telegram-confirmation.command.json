@@ -1,0 +1,7 @@
+{
+  "id": "remote-cmd-answer-telegram-confirmation",
+  "protocolVersion": "2026-08-25",
+  "type": "answerTelegramConfirmation",
+  "confirmationId": 1,
+  "isConfirmed": true
+}

@@ -1,0 +1,5 @@
+{
+  "id": "remote-cmd-dismiss-telegram-approval",
+  "protocolVersion": "2026-08-25",
+  "type": "dismissTelegramApproval"
+}

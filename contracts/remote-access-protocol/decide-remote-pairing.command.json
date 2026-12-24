@@ -1,0 +1,7 @@
+{
+  "id": "remote-cmd-decide-remote-pairing",
+  "protocolVersion": "2026-08-25",
+  "type": "decideRemotePairing",
+  "requestId": "pairreq_8f3a2c1d",
+  "approve": true
+}

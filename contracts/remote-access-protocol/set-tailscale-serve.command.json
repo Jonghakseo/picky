@@ -1,0 +1,6 @@
+{
+  "id": "remote-cmd-set-tailscale-serve",
+  "protocolVersion": "2026-08-25",
+  "type": "setTailscaleServe",
+  "enabled": true
+}

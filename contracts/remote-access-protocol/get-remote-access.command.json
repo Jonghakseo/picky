@@ -1,0 +1,5 @@
+{
+  "id": "remote-cmd-get-remote-access",
+  "protocolVersion": "2026-08-25",
+  "type": "getRemoteAccess"
+}

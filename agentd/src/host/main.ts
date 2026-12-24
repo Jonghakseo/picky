@@ -76,6 +76,7 @@ import { HostSupervisor } from "./supervisor.js";
 import { stopChromeEngine } from "../features/chrome/engine.js";
 import { createWsUpstreamConnector } from "./ws-upstream-connector.js";
 import { startHostRemoteAccess, type HostRemoteAccessHandle } from "./remote-access/host-wiring.js";
+import { createHostRemoteControl } from "./remote-access/control-wiring.js";
 
 /**
  * The Host: a small Node process that owns daemon lifecycle (docs/multi-platform-plan.md 6.3). It
@@ -410,6 +411,15 @@ const dockLayoutStore = new DockLayoutStore(dockLayoutPath(appSupportDir));
 const pickleFoldersStore = new PickleFoldersStore(pickleFoldersPath(appSupportDir));
 // Only for a client that has no Mac app to keep `Settings/settings.json`: its launcher says so (`PICKY_HOST_APP_SETTINGS`).
 const appSettings = createHostAppSettings({ env, appSupportDir, readCoreSettings: () => pickleAgentSettings.readCoreSettings(), log: logHost });
+// The same Host then drives remote access, which the Mac app does on macOS: pairing, the lock, Tailscale, and Telegram.
+const remoteControl = appSettings ? await createHostRemoteControl({
+  appSettings,
+  appSupportDir,
+  isBackground: lifetime === "background",
+  appVersion: env.PICKY_APP_VERSION?.trim() || build.buildId,
+  readCoreSettings: () => pickleAgentSettings.readCoreSettings(),
+  sendToPrimary: (body, timeoutMs) => completionLinks?.sendToDaemon({ kind: "primary" }, body, timeoutMs) ?? Promise.reject(new Error("The Host is not connected to the daemon.")),
+}) : undefined;
 const sessionsReady = Promise.all([adoptionDone, dockLayoutStore.ready, pickleFoldersStore.ready, appSettings?.ready]).then(() => undefined);
 // Git review work (docs/multi-platform-plan.md section 7, step 3a-3) runs in one worker thread, started by the first query.
 const repositoryWorker = new RepositoryWorkerHost({ log: logHost, appSupportDir, ...repositoryWorkerTuning(env) });
@@ -440,7 +450,7 @@ githubFollow.start();
 if (githubFollowStore.listFollowed().length > 0) void github.service.refresh();
 // A client's PR badge that finds an open pull request lets the follow service link that Pickle now, not on its next round.
 const clientRepository = observingPullRequestAnswers(repositoryWorker, (cwd, branch, ref) => githubFollow?.pullRequestSeen(cwd, branch, ref));
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, ...(appSettings ? { appSettings } : {}), repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), ...(lifetime === "background" && mailbox ? { onSessionRead: (sessionId: string) => void settleKeptCompletions(mailbox, sessionId) } : {}), retiring: () => retirement.retiring, acceptedWork, log: logHost });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, ...(appSettings ? { appSettings } : {}), repository: clientRepository, creationWorktrees: plainGitCreationWorktrees, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), ...(vaultService ? { vault: vaultService } : {}), ...(remoteControl ? { remoteAccess: remoteControl } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), ...(lifetime === "background" && mailbox ? { onSessionRead: (sessionId: string) => void settleKeptCompletions(mailbox, sessionId) } : {}), retiring: () => retirement.retiring, acceptedWork, log: logHost });
 /** What runs under this Host: `hostStatus.work`, and what a retiring Host waits for. */
 function readWork(options: { strict?: boolean } = {}): ReturnType<typeof collectHostWork> {
   return collectHostWork({
@@ -524,9 +534,10 @@ connectionFile = new HostConnectionFile({
 });
 await connectionFile.publish();
 // Remote access with the app closed (docs/host-background-mode.md, U6): only a background Host runs the gateway and the tunnel; an
-// app-lifetime Host leaves them to the app as before.
-if (lifetime === "background" && !shuttingDown) {
+// app-lifetime Host leaves them to the app as before. A Host that drives remote access itself has no app to leave them to.
+if ((lifetime === "background" || remoteControl) && !shuttingDown) {
   remoteAccess = startHostRemoteAccess({
+    ...(remoteControl ? { control: remoteControl.control } : {}),
     appSupportDir,
     hostUrl,
     hostToken: token,

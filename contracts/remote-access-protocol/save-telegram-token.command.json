@@ -1,0 +1,6 @@
+{
+  "id": "remote-cmd-save-telegram-token",
+  "protocolVersion": "2026-08-25",
+  "type": "saveTelegramToken",
+  "token": "123456789:AAH-example_token_not_real_000000"
+}

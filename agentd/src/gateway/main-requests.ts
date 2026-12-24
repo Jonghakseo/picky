@@ -32,7 +32,7 @@ export function remoteMainContext(text: string, contextId: string | undefined, n
 }
 
 /** Runs one hub request on the primary through the Host link. Failures come back as `HubRequestError`, as from the hub. */
-export async function mainRequestWithoutApp(host: DaemonLink, request: HubRequest, now = new Date()): Promise<unknown> {
+export async function mainRequestWithoutApp(host: Pick<DaemonLink, "send">, request: HubRequest, now = new Date()): Promise<unknown> {
   try {
     switch (request.type) {
       case "main.send": {

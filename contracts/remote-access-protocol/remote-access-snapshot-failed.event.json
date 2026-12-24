@@ -1,0 +1,45 @@
+{
+  "id": "remote-event-remote-access-snapshot-failed",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-12-13T05:00:00.000Z",
+  "type": "remoteAccessSnapshot",
+  "revision": 9,
+  "state": {
+    "isRunByBackgroundHost": true,
+    "gateway": {
+      "kind": "failed",
+      "reason": "exited",
+      "port": 17640,
+      "exitStatus": 1
+    },
+    "isHubConnected": false,
+    "localUrl": "http://127.0.0.1:17640",
+    "isOpeningBrowser": false,
+    "tailscale": {
+      "setup": "notInstalled",
+      "isServing": false,
+      "isBusy": false,
+      "canOpenApp": false
+    },
+    "quickTunnel": {
+      "state": {
+        "kind": "failed",
+        "message": "failed to request quick Tunnel",
+        "exitStatus": 1
+      },
+      "isRechecking": false,
+      "addressChanged": false
+    },
+    "devices": [],
+    "releaseUnsaved": false,
+    "isReleasing": false,
+    "pairing": {
+      "kind": "idle"
+    },
+    "telegram": {
+      "hasToken": false,
+      "isRequestingLink": false,
+      "isApproving": false
+    }
+  }
+}

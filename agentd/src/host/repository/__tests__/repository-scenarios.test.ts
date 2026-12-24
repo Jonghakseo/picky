@@ -8,8 +8,10 @@ import { queryRepository } from "../repository-service.js";
 import type { RepositoryQuery, RepositoryServiceDeps } from "../repository-types.js";
 import {
   appliesHere,
+  canCreateSymlinks,
   clearGitLocalEnvironment,
   comparable,
+  notExpressibleHere,
   readScenario,
   ScenarioWorkspace,
   type ScenarioFile,
@@ -27,7 +29,8 @@ clearGitLocalEnvironment();
 // scenario's steps run in order. Scenarios do not depend on each other and run a few at a time
 // (all of them in sequence take about 40 s); each question is still its own test, named by
 // scenario and step.
-const SCENARIOS_AT_ONCE = 4;
+// Starting git takes about ten times as long on Windows, and the service's five-second budgets must hold beside the other scenarios.
+const SCENARIOS_AT_ONCE = process.platform === "win32" ? 2 : 4;
 const scenarioDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../../contracts/repository/scenarios");
 const scenarioNames = readdirSync(scenarioDirectory)
   .filter((file) => file.endsWith(".json"))
@@ -43,7 +46,18 @@ function needsReadDenial(name: string, step: ScenarioStep): boolean {
   return step.query?.kind !== "file" || step.query.path === "secret.txt";
 }
 
-type Outcome = { actual: unknown } | { failure: unknown };
+const here = { platform: process.platform, symlinks: canCreateSymlinks() };
+
+/** Why the repository a question is about cannot exist on this machine: the first build step before it that cannot be made here. */
+function notBuildable(scenario: ScenarioFile, index: number): string | undefined {
+  for (const step of scenario.steps.slice(0, index)) {
+    const reason = appliesHere(step) ? notExpressibleHere(step, here) : undefined;
+    if (reason !== undefined) return `not expressible here: ${reason}`;
+  }
+  return undefined;
+}
+
+type Outcome = { actual: unknown; error?: string } | { failure: unknown };
 
 /**
  * Asks as the Mac's review window does: probe the folder first, then ask with the probe's `root` and what it answered, as the
@@ -76,6 +90,8 @@ async function runScenario(name: string): Promise<Outcome[]> {
     let failure: unknown;
     for (const [index, step] of scenario.steps.entries()) {
       if (!appliesHere(scenario) || !appliesHere(step)) continue;
+      // Every later question is skipped too, with this reason.
+      if (notExpressibleHere(step, here) !== undefined) break;
       if (step.query === undefined) {
         // A broken build step fails every later question of the scenario, not only the next one.
         if (failure === undefined) {
@@ -93,7 +109,10 @@ async function runScenario(name: string): Promise<Outcome[]> {
       }
       try {
         const answer = await askLikeTheReviewWindow({ runner }, workspace.cwdFor(step), workspace.queryFor(step));
-        outcomes[index] = { actual: workspace.recordable(answer, step.digest === true) };
+        outcomes[index] = {
+          actual: workspace.recordable(answer, step.digest === true),
+          ...("error" in answer ? { error: answer.error.message ?? answer.error.code } : {}),
+        };
       } catch (error) {
         outcomes[index] = { failure: error };
       }
@@ -111,7 +130,7 @@ beforeAll(async () => {
   await mapConcurrently(scenarioNames, SCENARIOS_AT_ONCE, async (name) => {
     results.set(name, await runScenario(name));
   });
-}, 180_000);
+}, 600_000);
 
 describe("scenario directory", () => {
   it("has scenarios", () => {
@@ -129,11 +148,12 @@ describe.each(scenarioNames)("repository scenario %s", (name) => {
       ? `recorded for ${(step.platforms ?? scenario.platforms ?? []).join(", ")} only`
       : runningAsRoot && needsReadDenial(name, step)
         ? "running as root: chmod 000 does not deny reads"
-        : undefined;
+        : notBuildable(scenario, index);
     it.skipIf(skipReason !== undefined)(skipReason === undefined ? label : `${label} [skipped: ${skipReason}]`, () => {
       const outcome = (results.get(name) as Outcome[])[index] as Outcome;
       if ("failure" in outcome) throw outcome.failure;
-      expect(comparable(outcome.actual)).toBe(comparable(step.expect));
+      // The recorded answers hold no error text, so a failure names it.
+      expect(comparable(outcome.actual), outcome.error).toBe(comparable(step.expect));
     });
   });
 });

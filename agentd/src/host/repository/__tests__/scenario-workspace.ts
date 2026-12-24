@@ -8,9 +8,11 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { toForwardSlashes } from "../../../platform/paths.js";
+import { windowsSystemProgram } from "../../../platform/spawn.js";
 import { canonicalJson } from "../repository-document.js";
 import type { RepositoryQuery } from "../repository-types.js";
 
@@ -48,7 +50,7 @@ const PINNED_CONFIG: ReadonlyArray<readonly [string, string]> = [
   ["core.eol", "lf"], ["core.quotePath", "true"], ["core.abbrev", "7"],
   ["core.fsmonitor", "false"], ["core.untrackedCache", "false"],
   ["core.excludesFile", "/dev/null"], ["core.attributesFile", "/dev/null"],
-  ["core.precomposeUnicode", "true"], ["core.filemode", "true"], ["core.symlinks", "true"],
+  ["core.precomposeUnicode", "true"], ["core.filemode", process.platform === "win32" ? "false" : "true"], ["core.symlinks", "true"],
   ["diff.noprefix", "false"], ["diff.mnemonicPrefix", "false"], ["diff.renames", "true"],
   ["diff.algorithm", "myers"], ["diff.context", "3"], ["diff.interHunkContext", "0"],
   ["diff.indentHeuristic", "true"], ["diff.relative", "false"], ["diff.ignoreSubmodules", "none"],
@@ -58,6 +60,12 @@ const PINNED_CONFIG: ReadonlyArray<readonly [string, string]> = [
   ["log.decorate", "no"], ["log.abbrevCommit", "false"],
   ["color.ui", "never"], ["gc.auto", "0"], ["advice.detachedHead", "false"],
 ];
+
+/** The settings as git's own file holds them. Written at once: a `git config` for each took several seconds per repository on Windows. */
+const PINNED_CONFIG_TEXT = PINNED_CONFIG.map(([key, value]) => {
+  const dot = key.indexOf(".");
+  return `[${key.slice(0, dot)}]\n\t${key.slice(dot + 1)} = ${value}\n`;
+}).join("");
 
 /**
  * Removes git's repository-local environment variables (`git rev-parse --local-env-vars`) from
@@ -81,7 +89,7 @@ export class ScenarioWorkspace {
 
   constructor(private readonly scenario: ScenarioFile) {
     // realpath so Git's top level and the paths in the answers read the same as the paths built here.
-    this.parent = realpathSync(mkdtempSync(path.join(tmpdir(), "picky-repository-scenario-")));
+    this.parent = realpathSync.native(mkdtempSync(path.join(tmpdir(), "picky-repository-scenario-")));
     this.root = path.join(this.parent, scenario.folderName ?? "work");
     this.emptyConfig = path.join(this.parent, ".empty-gitconfig");
     writeFileSync(this.emptyConfig, "");
@@ -94,7 +102,7 @@ export class ScenarioWorkspace {
 
   cleanUp(): void {
     // Worktrees and clones live inside `parent`, so removing it removes them too.
-    rmSync(this.parent, { recursive: true, force: true });
+    rmSync(this.parent, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 
   /** Creates the repository folder the scenario asks for. */
@@ -108,7 +116,7 @@ export class ScenarioWorkspace {
       case "repository":
         mkdirSync(this.root, { recursive: true });
         this.git(["init", "-q", "-b", "main"], this.root);
-        for (const [key, value] of PINNED_CONFIG) this.git(["config", key, value], this.root);
+        appendFileSync(path.join(this.root, ".git", "config"), PINNED_CONFIG_TEXT);
     }
   }
 
@@ -160,7 +168,7 @@ export class ScenarioWorkspace {
         return;
       }
       case "chmod":
-        chmodSync(this.resolve(requireText(step.path, index, "path")), Number.parseInt(requireText(step.mode, index, "mode"), 8));
+        this.changeMode(requireText(step.path, index, "path"), Number.parseInt(requireText(step.mode, index, "mode"), 8));
         return;
       case "hide":
         // macOS only: the hidden flag (UF_HIDDEN) that `~/Library` has. Steps that use it carry `platforms: ["darwin"]`.
@@ -183,6 +191,17 @@ export class ScenarioWorkspace {
     }
   }
 
+  /**
+   * NTFS has no mode bits, but both changes the scenarios make have their Windows form: the execute bit is recorded in Git's index (what
+   * a Windows user runs, and what `core.filemode=false` reads), and a file nobody may read has an access rule that denies it.
+   */
+  private changeMode(file: string, mode: number): void {
+    const target = this.resolve(file);
+    if (process.platform !== "win32") chmodSync(target, mode);
+    else if (mode === 0) execFileSync(windowsSystemProgram("icacls.exe"), [target, "/deny", "*S-1-1-0:(RD)"], { stdio: "ignore" });
+    else this.git(["update-index", `--chmod=${(mode & 0o100) === 0 ? "-x" : "+x"}`, "--", file], this.root);
+  }
+
   private writeFile(file: string, step: ScenarioStep): void {
     this.writeBytes(file, typeof step.base64 === "string" ? Buffer.from(step.base64, "base64") : Buffer.from(typeof step.text === "string" ? step.text : ""));
   }
@@ -202,7 +221,7 @@ export class ScenarioWorkspace {
   /** A path in a step: absolute after placeholder substitution, or relative to the repository root. */
   resolve(text: string): string {
     const substituted = this.substitute(text);
-    return substituted.startsWith("/") ? substituted : path.join(this.root, substituted);
+    return path.isAbsolute(substituted) ? substituted : path.join(this.root, substituted);
   }
 
   substitute(text: string): string {
@@ -283,7 +302,9 @@ export class ScenarioWorkspace {
       if (value === hashes.hash) return `$${label}`;
       if (value === hashes.short) return `$${label}:short`;
     }
-    return value.replaceAll(this.root, "$ROOT").replaceAll(this.parent, "$PARENT");
+    const replaced = value.replaceAll(this.root, "$ROOT").replaceAll(this.parent, "$PARENT");
+    // A path in an answer is the platform's own; the recorded one has `/`.
+    return replaced !== value && path.isAbsolute(value) ? toForwardSlashes(replaced) : replaced;
   }
 }
 
@@ -337,6 +358,33 @@ function digestLines(value: unknown): unknown {
 /** Whether a step (or a whole scenario) applies on this platform. */
 export function appliesHere(holder: { platforms?: string[] }, platform: string = process.platform): boolean {
   return holder.platforms === undefined || holder.platforms.includes(platform);
+}
+
+/** Characters no Windows file name can hold, `\\` included: there it separates names. */
+const WINDOWS_REFUSED_IN_NAME = /["<>|?*:\\\u0000-\u001f]/;
+
+/** Whether this process may create symbolic links: on Windows that takes Developer Mode or an administrator. */
+export function canCreateSymlinks(): boolean {
+  const folder = mkdtempSync(path.join(tmpdir(), "picky-symlink-check-"));
+  try {
+    symlinkSync("target", path.join(folder, "link"));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+/** Why this machine's file system cannot hold what a build step makes, or undefined when it can. The questions after such a step are not asked. */
+export function notExpressibleHere(step: ScenarioStep, here: { platform: string; symlinks: boolean }): string | undefined {
+  if (here.platform !== "win32" || step.op === undefined) return undefined;
+  for (const field of ["path", "from", "to", "pattern"]) {
+    const name = step[field];
+    if (typeof name === "string" && WINDOWS_REFUSED_IN_NAME.test(name)) return `Windows has no file named ${JSON.stringify(name)}`;
+  }
+  if (step.op === "symlink" && !here.symlinks) return "this Windows user may not create symbolic links";
+  return undefined;
 }
 
 /**

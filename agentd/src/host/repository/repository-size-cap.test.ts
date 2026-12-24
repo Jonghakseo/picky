@@ -1,3 +1,4 @@
+import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRepository, type TestRepository } from "../__tests__/repository-fixture.js";
 import { listPlainFolder, MAX_LISTED_FILES, readUntrackedFile } from "./plain-files.js";
@@ -26,7 +27,7 @@ function repositoryWithCommit(): TestRepository {
 
 /** Untracked files this repository's query opened (reads of an earlier test's repository may still be finishing). */
 function untrackedReads(repository: TestRepository): number {
-  return opened.filter((file) => file.startsWith(`${repository.root}/untracked/`)).length;
+  return opened.filter((file) => file.startsWith(path.join(repository.root, "untracked") + path.sep)).length;
 }
 
 async function ask(repository: TestRepository, query: RepositoryQuery, maxDocumentBytes: number) {

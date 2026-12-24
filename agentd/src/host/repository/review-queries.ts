@@ -24,6 +24,7 @@ import {
   type RepositoryDiffDocument,
   type RepositoryFileDiff,
 } from "../../domain/repository/unified-diff.js";
+import { normalizeFolder } from "../../platform/paths.js";
 import { isCleanRevision, isSafeRevision, type GitContext } from "./git-context.js";
 import {
   FILE_READ_CONCURRENCY,
@@ -36,6 +37,7 @@ import {
   mapConcurrently,
   readWorkingTreeFile,
   resolveInsideRoot,
+  resolveInsideTree,
   sortBytewise,
 } from "./plain-files.js";
 import {
@@ -69,8 +71,10 @@ export interface ReviewRepository {
 export async function probeRepository(git: GitContext, cwd: string): Promise<ReviewRepository | undefined> {
   const folder = cwd.trim();
   if (folder === "" || !(await isDirectory(folder))) return undefined;
-  const topLevel = ((await git.output(["rev-parse", "--show-toplevel"], folder)) ?? "").trim();
-  if (topLevel === "") return { root: folder, isGitRepository: false };
+  const printed = ((await git.output(["rev-parse", "--show-toplevel"], folder)) ?? "").trim();
+  if (printed === "") return { root: folder, isGitRepository: false };
+  // Git for Windows prints `C:/x`; clients compare the root with a session's folder, `C:\x`.
+  const topLevel = normalizeFolder(printed);
 
   const [branch, shortHead, base] = await Promise.all([
     git.output(["branch", "--show-current"], topLevel),
@@ -260,7 +264,10 @@ export async function listBranches(git: GitContext, repository: ReviewRepository
       ["for-each-ref", "--sort=-committerdate", `--count=${MAX_LISTED_BRANCHES}`, `--format=${BRANCH_RECORD_FORMAT}`, "refs/heads"],
       repository.root,
     )) ?? "";
-  return { kind: "branches", branches: parseBranchRecords(raw) };
+  const branches = parseBranchRecords(raw).map((branch) =>
+    branch.worktreePath === undefined ? branch : { ...branch, worktreePath: normalizeFolder(branch.worktreePath) },
+  );
+  return { kind: "branches", branches };
 }
 
 /** The working tree against `HEAD`, untracked files counted as the HUD chip counts them. */
@@ -313,7 +320,8 @@ export async function readRepositoryFile(
   revision?: RepositoryRevision,
 ): Promise<RepositoryFileDocument> {
   const root = repository.root;
-  if (resolveInsideRoot(root, relativePath) === undefined) return { kind: "file", state: "unreadable" };
+  const resolved = revision ? resolveInsideTree(root, relativePath) : resolveInsideRoot(root, relativePath);
+  if (resolved === undefined) return { kind: "file", state: "unreadable" };
   if (revision) return readCommittedFile(git, root, revision.hash, relativePath);
   const read = await readWorkingTreeFile(root, relativePath);
   if (read.state !== "read") return { kind: "file", state: read.state };

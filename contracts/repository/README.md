@@ -56,6 +56,12 @@ listed, the step is not performed, and a query step is not asked: the TypeScript
 affect the steps around it. Today this marks what the folder walk does only on
 macOS: the hidden flag and packages (`not-a-repository`).
 
+The recorded answers hold on Windows too. There the runner writes the platform's `\` in an answer's folder paths back as
+`/`, sets an execute bit with `git update-index --chmod` and denies reads with an access rule, because NTFS has no mode
+bits. A build step Windows cannot perform at all (a file name with `"`, `\`, or a tab; a symlink without the right to
+make one) ends that scenario: the questions after it are skipped with the reason (`notExpressibleHere` in
+`agentd/src/host/repository/__tests__/scenario-workspace.ts`).
+
 Relative paths are relative to the repository folder. Every `git` and `commit` step advances a fake clock by 60 s
 (starting at 1700000000) and uses it as author and committer date, with the identity `Picky Fixture
 <fixture@example.com>`, so commit hashes are the same on every machine. Build commands run with `GIT_CONFIG_NOSYSTEM=1`,

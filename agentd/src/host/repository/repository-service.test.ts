@@ -6,7 +6,7 @@ import { ProcessRunner, type ProcessRequest, type ProcessResult } from "./proces
 import { serializeRepositoryDocument } from "./repository-document.js";
 import { queryRepository, runRepositoryRemote } from "./repository-service.js";
 import type { RepositoryFacts, RepositoryProcessRunner, RepositoryQuery } from "./repository-types.js";
-import { clearGitLocalEnvironment, ScenarioWorkspace, type ScenarioFile } from "./__tests__/scenario-workspace.js";
+import { canCreateSymlinks, clearGitLocalEnvironment, ScenarioWorkspace, type ScenarioFile } from "./__tests__/scenario-workspace.js";
 
 // A run inside a git hook or a linked worktree must not reach this repository.
 clearGitLocalEnvironment();
@@ -28,7 +28,7 @@ afterEach(async () => {
 function workspaceFor(scenario: ScenarioFile): ScenarioWorkspace {
   const workspace = new ScenarioWorkspace(scenario);
   // Nothing in these tests may touch a repository outside its own temporary folder.
-  expect(workspace.root.startsWith(realpathSync(tmpdir()))).toBe(true);
+  expect(workspace.root.startsWith(realpathSync.native(tmpdir()))).toBe(true);
   workspace.prepare();
   cleanups.push(() => workspace.cleanUp());
   return workspace;
@@ -331,6 +331,8 @@ describe("a query that names its repository", () => {
 
 describe("a folder that is not a repository", () => {
   it("is listed with names as the filesystem holds them, skipping hidden and heavy folders", async () => {
+    // A Windows user without Developer Mode cannot make the link; the rest of the listing is the same.
+    const symlinks = canCreateSymlinks();
     const workspace = workspaceFor({
       repository: "plain",
       steps: [
@@ -340,7 +342,7 @@ describe("a folder that is not a repository", () => {
         { op: "write", path: "src/build/inner.txt", text: "i\n" },
         { op: "write", path: "build", text: "a file named build is a file\n" },
         { op: "write", path: ".hidden/h.txt", text: "h\n" },
-        { op: "symlink", path: "link-to-dir", target: "src" },
+        ...(symlinks ? [{ op: "symlink", path: "link-to-dir", target: "src" }] : []),
       ],
     });
     build(workspace, workspace.scenarioSteps());
@@ -349,7 +351,7 @@ describe("a folder that is not a repository", () => {
 
     expect(answer).toEqual({
       kind: "files",
-      paths: ["a.txt", "build", "link-to-dir", "\u00dcn\u00ef/c.txt"],
+      paths: ["a.txt", "build", ...(symlinks ? ["link-to-dir"] : []), "\u00dcn\u00ef/c.txt"],
       isTruncated: false,
     });
   });

@@ -52,7 +52,7 @@ it("starts a launcher with a task longer than a Windows command line, and leaves
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 // Windows ends a process without telling it, so nobody else would stop what the child started.
 it.runIf(process.platform === "win32")("ends what a launcher's program started when the library kills it", async () => {

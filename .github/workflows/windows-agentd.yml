@@ -1,0 +1,195 @@
+name: Windows agentd
+
+# Typecheck and test agentd on real Windows. The first runs are for collecting a
+# complete failure list, so every stage runs even when an earlier one fails, and
+# the last step turns the job red if anything failed.
+#
+# The push trigger is needed while this file exists only on the branch:
+# workflow_dispatch needs the workflow file on the default branch.
+on:
+  push:
+    branches: [feat/windows-support]
+    paths:
+      - "agentd/**"
+      - "patches/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/windows-agentd.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-agentd-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # Git Bash. GitHub runs it with `-eo pipefail`, so `| tee` keeps the exit code.
+    shell: bash
+
+jobs:
+  agentd:
+    name: agentd (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025 # Windows Server 2025, x64
+            arch: x64
+          - runner: windows-11-arm # Windows 11 Enterprise, ARM64
+            arch: arm64
+    env:
+      CI: "1"
+      REPORTS: ${{ github.workspace }}/build/windows-check
+    steps:
+      # The repository has no .gitattributes; Git for Windows would check out CRLF.
+      - name: Keep LF line endings
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+          git config --global core.longpaths true
+          git config --global core.symlinks true
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Reads the pnpm version from packageManager in the root package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: agentd/package.json
+          package-manager-cache: false
+
+      - name: Record the environment
+        run: |
+          mkdir -p "$REPORTS"
+          {
+            node -p '`node ${process.version} ${process.platform} ${process.arch} (${os.release()}), ${os.availableParallelism()} CPUs, ${Math.round(os.totalmem() / 2 ** 30)} GiB`'
+            echo "pnpm $(pnpm --version)"
+            echo "workspace $GITHUB_WORKSPACE, temp $(node -p 'os.tmpdir()')"
+            df -h
+          } | tee "$REPORTS/environment.txt"
+          node -e 'if (process.arch !== process.argv[1]) throw new Error(`expected ${process.argv[1]}, got ${process.arch}`)' "${{ matrix.arch }}"
+
+      - name: Install dependencies
+        working-directory: agentd
+        run: pnpm install --frozen-lockfile --reporter=append-only 2>&1 | tee "$REPORTS/install.log"
+
+      - name: Typecheck
+        id: typecheck
+        continue-on-error: true
+        timeout-minutes: 5
+        working-directory: agentd
+        run: pnpm run typecheck 2>&1 | tee "$REPORTS/typecheck.log"
+
+      # The three stages mirror `test:ci` in agentd/package.json; keep them in step.
+      # `pnpm run test:ci` itself is not usable here: `&&` stops at the first
+      # failing stage, and cmd.exe passes its single quotes on as literal text,
+      # so the quoted --exclude patterns would match nothing.
+      # The JSON and JUnit files appear only when a stage finishes. If one hangs,
+      # its log still shows which files completed.
+      - name: Tests 1/3 (parallel)
+        id: parallel
+        continue-on-error: true
+        timeout-minutes: 18
+        working-directory: agentd
+        run: |
+          node node_modules/vitest/vitest.mjs run \
+            --exclude src/server.test.ts \
+            --exclude src/session-supervisor.test.ts \
+            --exclude 'src/**/*-e2e.test.ts' \
+            --exclude 'src/**/*.integration.test.ts' \
+            --exclude src/async-control.test.ts \
+            --reporter=default --reporter=json --reporter=junit \
+            --outputFile.json="$REPORTS/1-parallel.json" \
+            --outputFile.junit="$REPORTS/1-parallel.xml" \
+            2>&1 | tee "$REPORTS/1-parallel.log"
+
+      - name: Tests 2/3 (e2e and integration)
+        id: e2e
+        continue-on-error: true
+        timeout-minutes: 10
+        working-directory: agentd
+        run: |
+          node node_modules/vitest/vitest.mjs run --maxWorkers=4 \
+            e2e.test.ts .integration.test.ts async-control.test.ts \
+            --reporter=default --reporter=json --reporter=junit \
+            --outputFile.json="$REPORTS/2-e2e.json" \
+            --outputFile.junit="$REPORTS/2-e2e.xml" \
+            2>&1 | tee "$REPORTS/2-e2e.log"
+
+      - name: Tests 3/3 (serial)
+        id: serial
+        continue-on-error: true
+        timeout-minutes: 8
+        working-directory: agentd
+        run: |
+          node node_modules/vitest/vitest.mjs run --no-file-parallelism \
+            src/session-supervisor.test.ts src/server.test.ts \
+            --reporter=default --reporter=json --reporter=junit \
+            --outputFile.json="$REPORTS/3-serial.json" \
+            --outputFile.junit="$REPORTS/3-serial.xml" \
+            2>&1 | tee "$REPORTS/3-serial.log"
+
+      - name: Summarize failures
+        if: ${{ !cancelled() }}
+        run: |
+          cat > "$RUNNER_TEMP/summary.mjs" <<'JS'
+          import { existsSync, readFileSync, writeFileSync } from "node:fs";
+          import path from "node:path";
+          const root = process.env.REPORTS;
+          const lines = [];
+          const failures = [];
+          for (const stage of ["1-parallel", "2-e2e", "3-serial"]) {
+            const file = path.join(root, `${stage}.json`);
+            if (!existsSync(file)) {
+              lines.push(`- ${stage}: no report (did not run, crashed, or timed out; see ${stage}.log)`);
+              continue;
+            }
+            const report = JSON.parse(readFileSync(file, "utf8"));
+            lines.push(`- ${stage}: ${report.numPassedTests} passed, ${report.numFailedTests} failed, ${report.numPendingTests} skipped`);
+            for (const suite of report.testResults) {
+              const name = path.relative(process.env.GITHUB_WORKSPACE, suite.name).replaceAll("\\", "/");
+              const failed = suite.assertionResults.filter((test) => test.status === "failed");
+              for (const test of failed) {
+                failures.push(`${name} > ${test.fullName}: ${(test.failureMessages[0] ?? "").split("\n")[0]}`);
+              }
+              if (suite.status === "failed" && failed.length === 0) {
+                failures.push(`${name}: file failed to run: ${(suite.message ?? "").split("\n")[0]}`);
+              }
+            }
+          }
+          writeFileSync(path.join(root, "failures.txt"), failures.join("\n") + "\n");
+          const shown = failures.slice(0, 200).join("\n");
+          console.log(`${lines.join("\n")}\n\n${failures.length} failures (full list: failures.txt in the artifact)\n\n~~~text\n${shown}\n~~~`);
+          JS
+          {
+            echo "## agentd on Windows ${{ matrix.arch }}"
+            echo "- typecheck: ${{ steps.typecheck.outcome }}"
+            node "$RUNNER_TEMP/summary.mjs"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-agentd-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/windows-check/
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Fail when a stage failed
+        if: ${{ !cancelled() }}
+        env:
+          OUTCOMES: ${{ steps.typecheck.outcome }} ${{ steps.parallel.outcome }} ${{ steps.e2e.outcome }} ${{ steps.serial.outcome }}
+        run: |
+          echo "typecheck, parallel, e2e, serial: $OUTCOMES"
+          [ "$OUTCOMES" = "success success success success" ]

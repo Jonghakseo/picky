@@ -1,0 +1,200 @@
+name: Windows 11 x64 VM
+
+# Boots a throwaway Windows 11 x64 client (Enterprise Evaluation) in QEMU on a
+# Linux runner, runs scripts/windows/vm-probe.ps1 on its desktop and uploads the evidence.
+# GitHub hosts Windows 11 only as ARM64; its x64 images are Windows Server.
+#
+# Sized for the private-repository runner: 2 vCPU, 8 GB RAM, 75 GB disk with
+# about 14 GB free. GitHub does not officially support nested virtualization.
+#
+# Meant to run once per beta. On the branch it starts only when this file or the
+# probe changes; workflow_dispatch works once the file is on the default branch.
+on:
+  push:
+    branches: [feat/windows-support]
+    paths:
+      - ".github/workflows/windows-x64-vm.yml"
+      - "scripts/windows/vm-probe.ps1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-x64-vm-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  windows-11-x64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env:
+      # v6.06 from the project's GHCR mirror (same digest as Docker Hub).
+      WINDOWS_IMAGE: ghcr.io/dockur/windows:6.06@sha256:16fd7c39a3e48bb946d29c59dc6015942e5b900a1fa5d7e5552053bfc48ee2ea
+      VM: picky-win11
+      # Covers ISO download, Windows setup and the probe.
+      GUEST_DEADLINE_MINUTES: "60"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Prepare directories
+        run: |
+          root="$RUNNER_TEMP/vm"
+          mkdir -p "$root/storage" "$root/oem" "$root/evidence/host"
+          # Windows writes here as an unprivileged Samba guest.
+          chmod 0777 "$root/evidence"
+          echo "VM_ROOT=$root" >> "$GITHUB_ENV"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          {
+            nproc
+            free -m
+            lscpu | grep -E 'Model name|Hypervisor|Virtualization' || true
+            uname -r
+          } | tee "$VM_ROOT/evidence/host/runner.txt"
+          if [ ! -c /dev/kvm ]; then
+            echo "::error::This runner has no /dev/kvm. Re-run the job to get another host."
+            exit 1
+          fi
+
+      - name: Free disk space
+        run: |
+          free_gb() { df --output=avail -BG "$VM_ROOT" | tail -1 | tr -dc '0-9'; }
+          echo "Before: $(free_gb) GB free"
+          # The ISO (about 7 GB) and the installed system share this disk.
+          # Stop deleting as soon as there is enough room.
+          for path in /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell \
+            /usr/local/share/boost /opt/hostedtoolcache; do
+            [ "$(free_gb)" -ge 45 ] && break
+            sudo rm -rf "$path"
+            echo "Removed $path: $(free_gb) GB free"
+          done
+          df -h | tee "$VM_ROOT/evidence/host/disk-before.txt"
+          if [ "$(free_gb)" -lt 32 ]; then
+            echo "::error::Only $(free_gb) GB free; Windows setup needs at least 32 GB."
+            exit 1
+          fi
+
+      # dockur copies /oem to C:\OEM and starts install.bat on the desktop after
+      # the first logon. /shared is \\host.lan\Data inside Windows.
+      - name: Stage the probe
+        run: |
+          cp scripts/windows/vm-probe.ps1 "$VM_ROOT/oem/"
+          node_version="$(jq -er '.engines.node' agentd/package.json)"
+          printf '%s' "$node_version" > "$VM_ROOT/oem/node-version.txt"
+          cat > "$VM_ROOT/oem/install.bat" <<'BAT'
+          @echo off
+          set "OUT=\\host.lan\Data"
+          echo started> "%OUT%\started.txt"
+          powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File C:\OEM\vm-probe.ps1 -OutDir "%OUT%" > C:\OEM\probe.log 2>&1
+          set "RC=%ERRORLEVEL%"
+          copy /y C:\OEM\probe.log "%OUT%\probe.log"
+          > "%OUT%\result.tmp" echo %RC%
+          move /y "%OUT%\result.tmp" "%OUT%\result.txt"
+          BAT
+
+      - name: Pull the VM image
+        run: |
+          for attempt in 1 2 3; do
+            docker pull --quiet "$WINDOWS_IMAGE" && exit 0
+            echo "Pull $attempt failed"
+            sleep 20
+          done
+          exit 1
+
+      # 5 GB leaves the host about 2.5 GB for QEMU, Docker and the runner agent.
+      # The disk is a sparse file, so 64G is only its upper bound.
+      - name: Start Windows
+        run: |
+          password="$(openssl rand -hex 12)"
+          echo "::add-mask::$password"
+          docker run --detach --name "$VM" --stop-timeout 30 \
+            --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN \
+            -e VERSION=11e -e RAM_SIZE=5G -e CPU_CORES=2 -e DISK_SIZE=64G \
+            -e USERNAME=picky -e PASSWORD="$password" \
+            -e MONITOR=/run/picky-monitor.sock \
+            -v "$VM_ROOT/storage:/storage" \
+            -v "$VM_ROOT/oem:/oem:ro" \
+            -v "$VM_ROOT/evidence:/shared" \
+            "$WINDOWS_IMAGE"
+
+      - name: Wait for the probe
+        run: |
+          evidence="$VM_ROOT/evidence"
+          # Screenshots taken from outside show setup screens and crashes that the
+          # probe inside Windows cannot report.
+          screenshot() {
+            docker exec "$VM" bash -c \
+              'echo "screendump /tmp/screen.png -f png" | nc -q 2 -w 3 -U /run/picky-monitor.sock' \
+              >/dev/null 2>&1 || true
+            docker cp "$VM:/tmp/screen.png" "$evidence/host/screen-$1.png" >/dev/null 2>&1 || true
+          }
+          start=$SECONDS
+          next_shot=300
+          while [ ! -s "$evidence/result.txt" ]; do
+            elapsed=$((SECONDS - start))
+            if [ "$(docker inspect --format '{{.State.Running}}' "$VM")" != true ]; then
+              echo "::error::The VM container stopped before the probe finished."
+              exit 1
+            fi
+            if [ "$elapsed" -ge $((GUEST_DEADLINE_MINUTES * 60)) ]; then
+              screenshot timeout
+              if [ -e "$evidence/started.txt" ]; then
+                echo "::error::Windows reached the desktop, but the probe did not finish in time."
+              else
+                echo "::error::Windows did not reach the desktop in time. See host/screen-timeout.png."
+              fi
+              exit 1
+            fi
+            if [ "$elapsed" -ge "$next_shot" ]; then
+              screenshot "$(printf '%02d' $((elapsed / 60)))m"
+              echo "$((elapsed / 60)) min: disk used $(sudo du -sh "$VM_ROOT/storage" | cut -f1), $(df -h --output=avail "$VM_ROOT" | tail -1 | xargs) free, desktop: $([ -e "$evidence/started.txt" ] && echo yes || echo no)"
+              next_shot=$((next_shot + 300))
+            fi
+            sleep 10
+          done
+          screenshot final
+          echo "Finished after $(((SECONDS - start) / 60)) min"
+          cat "$evidence/probe.log" || true
+          result="$(tr -dc '0-9-' < "$evidence/result.txt")"
+          if [ "$result" != 0 ]; then
+            echo "::error::The probe exited with $result. See probe.log."
+            exit 1
+          fi
+
+      - name: Collect host logs and stop the VM
+        if: ${{ always() }}
+        run: |
+          [ -n "${VM_ROOT:-}" ] || exit 0
+          docker logs "$VM" > "$VM_ROOT/evidence/host/vm.log" 2>&1 || true
+          {
+            df -h
+            free -m
+            sudo du -sh "$VM_ROOT/storage"
+            sudo dmesg | grep -iE 'kvm|out of memory|oom' | tail -30
+          } > "$VM_ROOT/evidence/host/after.txt" 2>&1 || true
+          docker rm --force "$VM" >/dev/null 2>&1 || true
+          sudo chown -R "$(id -u):$(id -g)" "$VM_ROOT/evidence"
+
+      # Only the evidence folder: never the Windows disk, ISO or password.
+      - name: Upload evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-x64-vm-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vm/evidence/
+          retention-days: 14
+          if-no-files-found: warn

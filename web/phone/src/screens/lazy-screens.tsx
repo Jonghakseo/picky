@@ -5,9 +5,9 @@
  */
 import type { JSX } from "preact";
 import { reloadFromNetwork } from "../app/app-update";
-import { t } from "../app/i18n";
-import { DocumentIcon, Spinner } from "../ui/icons";
-import { lazyComponent, lazyFailureIsNewBuild, type LazyOptions } from "../ui/lazy";
+import { t } from "@ui/i18n";
+import { DocumentIcon, Spinner } from "@ui/icons";
+import { lazyComponent, lazyFailureIsNewBuild, type LazyOptions } from "@ui/lazy";
 import type { FilePreviewScreen as FilePreviewScreenType } from "./FilePreviewScreen";
 import type { InboxAddSheetProps } from "./InboxAddSheet";
 import type { InstallScreen as InstallScreenType } from "./InstallScreen";

@@ -9,7 +9,7 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "types": [],
-    "paths": { "@src/*": ["../../agentd/src/*"] }
+    "paths": { "@src/*": ["../../agentd/src/*"], "@ui/*": ["../ui/src/*"] }
   },
   "include": ["src/sw.ts", "src/sw-env.d.ts"]
 }

@@ -16,7 +16,7 @@ import type { JSX } from "preact";
 import type { PickyAgentSession } from "@src/protocol";
 import type { RoomActions } from "./contract";
 import { locale, t } from "./i18n";
-import { PickyMark } from "../ui/icons";
+import { PickyMark } from "@ui/icons";
 import { PickleGlyph } from "./icons";
 import {
   parseRewindOutcome,

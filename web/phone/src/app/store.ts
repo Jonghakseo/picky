@@ -37,7 +37,7 @@ import type {
 } from "@src/remote/protocol";
 import { CommandRegistry, type CommandResult } from "./commands";
 import { shownPickleTitle } from "@src/domain/pickle-placeholder-title";
-import { currentLocale, t, type Locale } from "./i18n";
+import { currentLocale, t, type Locale } from "@ui/i18n";
 import { decideResume, decideSnapshot, decideTransaction, resumeCursor, type RoomCursor } from "./room-sync";
 import { ReadPositionStore } from "./read-positions";
 import { NO_FILTER, type RoomFilter } from "./room-filter";

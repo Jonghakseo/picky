@@ -7,12 +7,12 @@
  */
 import { useState } from "preact/hooks";
 import type { JSX } from "preact";
-import { t } from "../app/i18n";
+import { t } from "@ui/i18n";
 import { navigate } from "../app/navigation";
 import { quickSwitchRooms } from "../app/room-filter";
 import { movedIndex, quickSwitchKeyLabel } from "../app/shortcuts";
 import type { AppStore } from "../app/store";
-import { ArchiveIcon, SearchIcon } from "../ui/icons";
+import { ArchiveIcon, SearchIcon } from "@ui/icons";
 import { useDialog } from "../ui/use-dialog";
 import { RoomAvatar } from "./RoomListScreen";
 

@@ -335,6 +335,14 @@
           "contains": "\"@preact/signals\": \"2.12.0\""
         },
         {
+          "path": "web/ui/package.json",
+          "contains": "\"preact\": \"11.3.0\""
+        },
+        {
+          "path": "web/ui/package.json",
+          "contains": "\"@preact/signals\": \"2.12.0\""
+        },
+        {
           "path": "web/phone/package.json",
           "contains": "\"marked\": \"18.4.2\""
         },
@@ -353,7 +361,8 @@
       "usedIn": [
         "web/phone/src/room/markdown/markdown-render.tsx",
         "web/phone/src/app/qr-scanner.ts",
-        "web/phone/src/"
+        "web/phone/src/",
+        "web/ui/src/"
       ],
       "watchFor": [
         "marked security fixes and sanitization changes (it renders model output in a browser).",

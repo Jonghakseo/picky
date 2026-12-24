@@ -2,6 +2,7 @@ packages:
   - agentd
   - web/client-core
   - web/phone
+  - web/ui
 
 patchedDependencies:
   "@earendil-works/pi-coding-agent@1.11.0": patches/pi-coding-agent@1.11.0.patch

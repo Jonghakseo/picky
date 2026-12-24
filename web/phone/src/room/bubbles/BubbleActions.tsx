@@ -8,7 +8,7 @@
  */
 import type { JSX } from "preact";
 
-import { canShareText, shareOut } from "../../app/share-out";
+import { canShareText, shareOut } from "@ui/share-out";
 import { useCopyFeedback } from "../copy";
 import { t } from "../i18n";
 

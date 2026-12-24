@@ -8,9 +8,9 @@
 import { useSignal } from "@preact/signals";
 import type { JSX } from "preact";
 import type { RemoteAlarm } from "@src/remote/protocol";
-import { t } from "../app/i18n";
+import { t } from "@ui/i18n";
 import type { AppStore } from "../app/store";
-import { BellIcon } from "../ui/icons";
+import { BellIcon } from "@ui/icons";
 
 export function AlarmStrip({ store }: { store: AppStore }): JSX.Element | null {
   const alarms = store.alarms.value;

@@ -22,13 +22,17 @@
 import { build, context } from "esbuild";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 
 const webDir = dirname(fileURLToPath(import.meta.url));
 const repoDir = dirname(dirname(webDir));
 const agentdDir = join(repoDir, "agentd");
+/** The shared package the app is built from beside its own sources (web/ui). */
+const uiDir = join(dirname(webDir), "ui");
+const sourceRoots = [join(webDir, "src"), join(uiDir, "src")];
+const isWebSource = (path) => sourceRoots.some((root) => path.startsWith(root + sep));
 const args = process.argv.slice(2);
 const watch = args.includes("--watch");
 const dev = watch || args.includes("--dev");
@@ -42,7 +46,6 @@ const generatedDir = join(webDir, ".generated");
 
 /** Every source file the app bundles, for key scanning and the build id. */
 function sourceFiles() {
-  const root = join(webDir, "src");
   const files = [];
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -51,7 +54,7 @@ function sourceFiles() {
       else if (/\.(ts|tsx|css)$/.test(entry.name)) files.push(path);
     }
   };
-  walk(root);
+  sourceRoots.forEach(walk);
   return files.sort();
 }
 
@@ -97,7 +100,7 @@ function splitStrings(strings, firstLoadFiles) {
 const LAZY_STRINGS_MODULE = "picky:lazy-strings";
 
 /**
- * Every web/phone/src module outside the first load (`lazyFiles`, absolute paths) imports the copy `splitStrings` left out of
+ * Every web/phone/src and web/ui/src module outside the first load (`lazyFiles`, absolute paths) imports the copy `splitStrings` left out of
  * it, before its own code runs: esbuild then puts that copy in a chunk of its own, loaded with whichever chunk comes
  * first, and precached by the service worker with the rest. The import is added on the module's first line, so source
  * maps keep their lines.
@@ -108,7 +111,7 @@ function lazyStringsPlugin(lazyFiles, later) {
     setup(builder) {
       builder.onResolve({ filter: /^picky:lazy-strings$/ }, () => ({ path: LAZY_STRINGS_MODULE, namespace: "picky-lazy-strings" }));
       builder.onLoad({ filter: /.*/, namespace: "picky-lazy-strings" }, () => ({
-        contents: `import { addStrings } from ${JSON.stringify(join(webDir, "src/app/i18n.ts"))};\naddStrings(${JSON.stringify(later)});\n`,
+        contents: `import { addStrings } from ${JSON.stringify(join(uiDir, "src/i18n.ts"))};\naddStrings(${JSON.stringify(later)});\n`,
         loader: "js",
         resolveDir: webDir,
       }));
@@ -142,7 +145,7 @@ function phoneStrings() {
 
 /**
  * Copy that travels with a chunk loaded on first use instead of the first load: `web/phone/i18n/lazy/*.json`, imported by the
- * chunk itself, which adds it to the tables when it runs (`addStrings` in src/app/i18n.ts). Its keys use their own
+ * chunk itself, which adds it to the tables when it runs (`addStrings` in web/ui/src/i18n.ts). Its keys use their own
  * prefix, so they are never taken for catalog or `remote.*` keys and never inlined here; this only checks the files.
  */
 const LAZY_KEY_PREFIXES = ["capture", "originalPhoto", "pair", "pairApproval", "pushHelp", "pushKinds", "remoteLock", "shareConfirm"];
@@ -309,8 +312,8 @@ async function moduleLoads() {
 
 async function buildApp(strings) {
   const files = await moduleLoads();
-  const { inline, later } = splitStrings(strings, [...files.first].filter((path) => path.startsWith(join(webDir, "src"))));
-  const lazyFiles = new Set([...files.later].filter((path) => path.startsWith(join(webDir, "src")) && /\.(ts|tsx)$/.test(path)));
+  const { inline, later } = splitStrings(strings, [...files.first].filter(isWebSource));
+  const lazyFiles = new Set([...files.later].filter((path) => isWebSource(path) && /\.(ts|tsx)$/.test(path)));
   if (lazyFiles.size === 0 && Object.keys(later).length > 0) throw new Error("web: copy left out of the first load has no chunk loaded on first use to carry it");
   appDefine = { __STRINGS__: JSON.stringify(inline) };
   rmSync(join(outDir, "assets"), { recursive: true, force: true });

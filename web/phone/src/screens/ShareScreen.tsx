@@ -15,14 +15,14 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import type { RemoteDockGroup, RemoteRoom } from "@src/remote/protocol";
-import { formatBytes } from "../app/format";
-import { t } from "../app/i18n";
+import { formatBytes } from "@ui/format";
+import { t } from "@ui/i18n";
 import { navigate } from "../app/navigation";
 import { quickSwitchRooms } from "../app/room-filter";
 import type { Route } from "../app/router";
 import type { AppStore } from "../app/store";
 import { deleteShare, loadShare, pruneShares, sharedDraft, sharedTextWithoutBidiControls, showingBidiControls, withoutBidiControls, type SharedItem } from "../share-target";
-import { DocumentIcon, SearchIcon, Spinner, TrayInIcon } from "../ui/icons";
+import { DocumentIcon, SearchIcon, Spinner, TrayInIcon } from "@ui/icons";
 import { capturePrefill, loadCaptureDraft } from "../app/quick-capture";
 import "./capture-strings";
 import "./share-confirm-strings";

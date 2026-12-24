@@ -16,8 +16,9 @@
     // `@src/` is agentd/src: the one way browser code reaches the protocol and domain modules. esbuild reads it here, and
     // Vitest has the same alias (agentd/vitest.config.ts). A rename changes the shipped bundle: esbuild picks its short
     // names by counting letters in the source, and the paths of type-only imports are counted.
-    "paths": { "@src/*": ["../../agentd/src/*"] }
+    // `@ui/` is the shared package web/ui, with the same twin in Vitest.
+    "paths": { "@src/*": ["../../agentd/src/*"], "@ui/*": ["../ui/src/*"] }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts"],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts", "../ui/src/types/*.d.ts"],
   "exclude": ["src/sw.ts", "src/**/*.test.ts"]
 }

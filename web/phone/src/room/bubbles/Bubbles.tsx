@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
-import { memo } from "../../ui/memo";
+import { memo } from "@ui/memo";
 
 import type { PickyScreenContextAttachment, PickyToolImage } from "@src/protocol";
 import type { PickyInboxItemReference } from "@src/protocol-inbox-item";

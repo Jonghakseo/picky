@@ -16,7 +16,7 @@ import type {
   PickySessionMessage,
 } from "@src/protocol";
 import type { RemoteCommand, RemoteCronRun, RemoteMainState } from "@src/remote/protocol";
-import { cronRuleText, upcomingCronRuns } from "../app/schedule-marks";
+import { cronRuleText, upcomingCronRuns } from "@ui/schedule-marks";
 import {
   ActivitySummary,
   AgentBubble,
@@ -83,8 +83,8 @@ import type { ToolHistoryRequest } from "./ToolHistorySheet";
 import { userBubbleContent } from "./policy/user-message";
 import { ReportSheet } from "./lazy-sheets";
 import type { ReportDocument } from "./ReportSheet";
-import { memo } from "../ui/memo";
-import { lazyComponent } from "../ui/lazy";
+import { memo } from "@ui/memo";
+import { lazyComponent } from "@ui/lazy";
 import type { MainActivityRow as MainActivityRowType } from "./MainActivityRow";
 import "./styles/transcript-parity.css";
 

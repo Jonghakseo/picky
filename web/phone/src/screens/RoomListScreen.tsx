@@ -10,11 +10,11 @@ import type { JSX } from "preact";
 import { MAIN_ROOM_ID } from "@src/remote/constants";
 import type { RemoteDockGroup, RemoteRoom, RemoteTodoProgress } from "@src/remote/protocol";
 import { groupRunningCount, groupUnreadCount } from "@src/remote/status-presentation";
-import { formatRoomTime, type RoomTimeLabels } from "../app/format";
-import { t } from "../app/i18n";
+import { formatRoomTime, type RoomTimeLabels } from "@ui/format";
+import { t } from "@ui/i18n";
 import { navigate } from "../app/navigation";
 import type { PlatformFacts } from "../app/platform";
-import { nextSchedule, nextScheduleText } from "../app/schedule-marks";
+import { nextSchedule, nextScheduleText } from "@ui/schedule-marks";
 import { buildRoomSections } from "../app/room-sections";
 import { filterRooms, isFiltering, needsAnswerCount, searchTerms, type RoomFilter } from "../app/room-filter";
 import type { AppStore } from "../app/store";
@@ -33,13 +33,13 @@ import {
   TrayInIcon,
   statusClass,
   statusLabelKey,
-} from "../ui/icons";
+} from "@ui/icons";
 import { InboxAddSheet, NewPickleSheet } from "./lazy-screens";
 import type { CaptureKit } from "../room/composer/capture-kit";
 import { PushPromptCard } from "./PushPromptCard";
 import { AlarmStrip } from "./AlarmStrip";
-import { LAZY_FAILURE_NOTICE_MS, lazyFailureIsNewBuild, lazyLoadFailure } from "../ui/lazy";
-import { memo } from "../ui/memo";
+import { LAZY_FAILURE_NOTICE_MS, lazyFailureIsNewBuild, lazyLoadFailure } from "@ui/lazy";
+import { memo } from "@ui/memo";
 import { groupClass } from "../ui/group-color";
 
 export function RoomListScreen({

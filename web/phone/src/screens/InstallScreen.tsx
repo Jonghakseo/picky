@@ -6,8 +6,8 @@
  * the Home Screen app gets notifications; the button then closes the guide.
  */
 import type { JSX } from "preact";
-import { t } from "../app/i18n";
-import { PickyMark, ShareIcon } from "../ui/icons";
+import { t } from "@ui/i18n";
+import { PickyMark, ShareIcon } from "@ui/icons";
 
 export function InstallScreen({ action }: { action: { label: string; run: () => void } }): JSX.Element {
   return (

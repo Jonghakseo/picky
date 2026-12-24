@@ -9,7 +9,7 @@
 import type { CSSProperties, JSX } from "preact";
 
 import type { RemoteRoomStatus } from "@src/remote/protocol";
-import { PickyMark } from "../ui/icons";
+import { PickyMark } from "@ui/icons";
 import { ArchiveBox, ChevronLeft, Ellipsis, ListBullet, PickleGlyph } from "./icons";
 import { t } from "./i18n";
 

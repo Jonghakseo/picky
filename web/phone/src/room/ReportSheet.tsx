@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
-import { canShareText, shareOut } from "../app/share-out";
+import { canShareText, shareOut } from "@ui/share-out";
 import { useDialog } from "../ui/use-dialog";
 import { t } from "./i18n";
 import { Markdown } from "./markdown/Markdown";

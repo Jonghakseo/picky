@@ -4,7 +4,7 @@
  * navigation start, so a fast launch does not cut the hop off mid-air.
  */
 import { effect } from "@preact/signals";
-import { t } from "./i18n";
+import { t } from "@ui/i18n";
 
 /** End of the opening choreography in styles/splash.css (hop: 480 ms + 360 ms). */
 const OPENING_MS = 840;

@@ -9,7 +9,7 @@ import { cronRuleText, nextSchedule, nextScheduleText, upcomingCronRuns } from "
 
 /** The keys this module uses, read from the Mac catalog so both surfaces share wording. */
 beforeAll(() => {
-  const catalog = JSON.parse(readFileSync(new URL("../../../../Picky/Resources/Localizable.xcstrings", import.meta.url), "utf8")) as {
+  const catalog = JSON.parse(readFileSync(new URL("../../../Picky/Resources/Localizable.xcstrings", import.meta.url), "utf8")) as {
     strings: Record<string, { localizations: Record<string, { stringUnit: { value: string } }> }>;
   };
   const tables: Record<string, Record<string, string>> = { ko: {}, en: {} };

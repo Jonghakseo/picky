@@ -16,7 +16,7 @@ import type { RemoteCommand, RemoteDictationAvailability } from "@src/remote/pro
 import { currentPlatform } from "../../app/platform";
 import type { RoomActions } from "../contract";
 import { ArrowshapeTurnUpLeft, ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, Photo, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
-import { CameraIcon, DocumentIcon } from "../../ui/icons";
+import { CameraIcon, DocumentIcon } from "@ui/icons";
 import { useDialog } from "../../ui/use-dialog";
 import type { AttachChoice } from "../policy/attachment";
 import { ANY_ATTACHMENT_ACCEPT, FILE_ACCEPT, attachChoices } from "../policy/attachment";

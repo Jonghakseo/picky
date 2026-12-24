@@ -11,7 +11,7 @@
 import type { JSX, TargetedEvent } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { RemoteCommand, RemoteInboxAdded } from "@src/remote/protocol";
-import { currentLocale, t } from "../app/i18n";
+import { currentLocale, t } from "@ui/i18n";
 import {
   captureFailureKey,
   captureProblem,
@@ -31,7 +31,7 @@ import {
 import type { AppStore } from "../app/store";
 import type { CaptureKit } from "../room/composer/capture-kit";
 import type { AttachChoice } from "../room/policy/attachment";
-import { Spinner } from "../ui/icons";
+import { Spinner } from "@ui/icons";
 import { onRadioGroupKeyDown, useDialog } from "../ui/use-dialog";
 import "./capture-strings";
 

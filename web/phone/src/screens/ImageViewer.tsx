@@ -1,8 +1,8 @@
 import type { JSX, TargetedPointerEvent } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { t } from "../app/i18n";
+import { t } from "@ui/i18n";
 import { goBack } from "../app/navigation";
-import { Spinner } from "../ui/icons";
+import { Spinner } from "@ui/icons";
 import "../styles/image-viewer.css";
 
 type Point = { x: number; y: number };

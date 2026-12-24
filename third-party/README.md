@@ -6,7 +6,7 @@
 
 - an entry is malformed or a path it names is gone,
 - a pinned file no longer contains the recorded version (`pins[].contains`),
-- a runtime dependency in `agentd/package.json`, `web/phone/package.json`, `picky-backend/package.json`, or the app's `Package.resolved` belongs to no entry,
+- a runtime dependency in `agentd/package.json`, `web/phone/package.json`, `web/ui/package.json`, `picky-backend/package.json`, or the app's `Package.resolved` belongs to no entry,
 - a tracked `PROVENANCE*` file belongs to no entry,
 - a listed or ignored package left every manifest.
 

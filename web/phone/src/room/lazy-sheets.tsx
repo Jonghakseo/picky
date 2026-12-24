@@ -3,7 +3,7 @@
  * its budget (web/phone/build.mjs). The service worker precaches the chunk. Their stylesheets stay with the entry.
  */
 import type { ComponentProps } from "preact";
-import { lazyComponent, type LazyOptions } from "../ui/lazy";
+import { lazyComponent, type LazyOptions } from "@ui/lazy";
 import type { SendTimingMenu as SendTimingMenuType } from "./composer/SendTimingMenu";
 import type { SettingsSheet as SettingsSheetType } from "./composer/SettingsSheet";
 import type { ContextUsageSheet as ContextUsageSheetType } from "./ContextUsageSheet";

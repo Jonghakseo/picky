@@ -11,13 +11,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { Markdown } from "picky:markdown";
 import type { RemoteFileMetaResponse } from "@src/remote/protocol";
-import { fileName, formatBytes } from "../app/format";
-import { t } from "../app/i18n";
+import { fileName, formatBytes } from "@ui/format";
+import { t } from "@ui/i18n";
 import { goBack } from "../app/navigation";
 import { currentPlatform } from "../app/platform";
 import type { AppStore } from "../app/store";
-import { canShareFiles, canShareText, previewSharePlan, previewShareType, shareOut } from "../app/share-out";
-import { ChevronLeftIcon, DocumentIcon, ShareIcon, Spinner } from "../ui/icons";
+import { canShareFiles, canShareText, previewSharePlan, previewShareType, shareOut } from "@ui/share-out";
+import { ChevronLeftIcon, DocumentIcon, ShareIcon, Spinner } from "@ui/icons";
 import { TransportError } from "../app/transport";
 
 type LoadState =

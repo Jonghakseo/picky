@@ -3,15 +3,18 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
-    // The web packages' name for agentd/src (their tsconfig.json `paths`, which esbuild and tsc read).
-    alias: [{ find: /^@src\//, replacement: fileURLToPath(new URL("./src/", import.meta.url)) }],
+    // The browser packages' names for agentd/src and web/ui/src (`paths` in their tsconfig.json, which esbuild and tsc read).
+    alias: [
+      { find: /^@src\//, replacement: fileURLToPath(new URL("./src/", import.meta.url)) },
+      { find: /^@ui\//, replacement: fileURLToPath(new URL("../web/ui/src/", import.meta.url)) },
+    ],
   },
   test: {
-    // The phone web app's tests run here too: some drive its store and transport against the real gateway modules, and
+    // The browser packages' tests run here too: some drive the phone's store and transport against the real gateway modules, and
     // one run keeps them in every `test:ci` (pre-push, release, Windows CI).
     // client-core's tests run here for the same reasons. `scripts/architecture-rules/web-packages.js` fails when a package
     // under web/ has tests and no pattern here.
-    include: [...configDefaults.include, "../web/phone/src/**/*.test.{ts,tsx}", "../web/client-core/src/**/*.test.ts"],
+    include: [...configDefaults.include, "../web/{phone,ui}/src/**/*.test.{ts,tsx}", "../web/client-core/src/**/*.test.ts"],
     // Vitest 4 no longer excludes dist/ by default; the build copies compiled tests there.
     exclude: [...configDefaults.exclude, "**/dist/**"],
     // Tests start without the running Picky's environment, even from a shell inside a Pickle

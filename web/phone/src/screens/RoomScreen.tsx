@@ -13,7 +13,7 @@ import type { RemoteRoom } from "@src/remote/protocol";
 import type { RoomActions, RoomViewModel } from "../room/contract";
 import { offerArchiveUndo } from "../app/archive-undo";
 import { otherRoomsAttentionCount } from "../app/room-attention";
-import { t } from "../app/i18n";
+import { t } from "@ui/i18n";
 import { backToList, currentLocation, goBack, navigate } from "../app/navigation";
 import { rememberPreviewOpener } from "../app/preview-opener";
 import type { AppStore } from "../app/store";

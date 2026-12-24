@@ -6,10 +6,10 @@
  * and phone-only `remote.room.*` keys live in `web/phone/i18n/room-strings.json`.
  * `web/phone/build.mjs` inlines the subset the source references.
  */
-export { t, setLocale, currentLocale, formatString, resolveLocale } from "../app/i18n";
-export type { Locale, Locale as RoomLocale } from "../app/i18n";
+export { t, setLocale, currentLocale, formatString, resolveLocale } from "@ui/i18n";
+export type { Locale, Locale as RoomLocale } from "@ui/i18n";
 
-import { currentLocale } from "../app/i18n";
+import { currentLocale } from "@ui/i18n";
 
 /** Locale as a value, for `toLocaleDateString` and friends. */
 export function locale(): "ko" | "en" {

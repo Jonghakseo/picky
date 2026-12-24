@@ -2,7 +2,7 @@
  * Entry point. Picks a transport (gateway or `?demo=1` fixtures), asks who this
  * device is, and renders the shell.
  */
-import { setNewBuildCheck } from "./ui/lazy";
+import { setNewBuildCheck } from "@ui/lazy";
 import { render } from "preact";
 import { effect } from "@preact/signals";
 import "./styles/tokens.css";
@@ -16,7 +16,7 @@ import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry, reloadFromNe
 import { startAppBadge } from "./app/app-badge";
 import { phoneDiagnostics } from "./app/diagnostics";
 import { GatewayTransport, RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "./app/gateway-transport";
-import { resolveLocale, setLocale } from "./app/i18n";
+import { resolveLocale, setLocale } from "@ui/i18n";
 import { launchVerdict, rememberPaired, rememberedPaired, watchReach } from "./app/launch-pairing";
 import { askMe, type MeAnswer } from "./app/me-answer";
 import { openOfflineCache } from "./app/offline-cache";

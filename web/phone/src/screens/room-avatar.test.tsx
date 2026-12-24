@@ -3,7 +3,7 @@ import type { ComponentChildren, VNode } from "preact";
 
 import { MAIN_ROOM_ID } from "@src/remote/constants";
 import type { RemoteRoom } from "@src/remote/protocol";
-import { PickleGlyph, PickyMark } from "../ui/icons";
+import { PickleGlyph, PickyMark } from "@ui/icons";
 import { RoomAvatar } from "./RoomListScreen";
 
 function room(overrides: Partial<RemoteRoom>): RemoteRoom {

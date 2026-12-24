@@ -46,7 +46,7 @@ import { RuntimeRecoveryBanner } from "./RuntimeRecoveryBanner";
 import { TodoProgress } from "./TodoProgress";
 import type { ToolHistoryRequest, ToolHistorySheetProps } from "./ToolHistorySheet";
 import type { WorkPanelProps } from "./WorkPanel";
-import { lazyComponent, lazyFailureIsNewBuild, lazyLoadFailure } from "../ui/lazy";
+import { lazyComponent, lazyFailureIsNewBuild, lazyLoadFailure } from "@ui/lazy";
 import { drawerWidthStyle } from "./DrawerResize";
 import { startPresenceClock } from "./presence-clock";
 import "./styles/room.css";

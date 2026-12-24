@@ -10,13 +10,13 @@
 import { useSignal } from "@preact/signals";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import type { JSX } from "preact";
-import { t } from "../app/i18n";
+import { t } from "@ui/i18n";
 import { formatPairingCode, isCompletePairingCode, lockMinutesLeft, lockedUntilMs, normalizePairingCode } from "../app/pairing";
 import type { PlatformFacts } from "../app/platform";
 import type { ScannerHandle } from "../app/qr-scanner";
 import type { PairApprovalClient, PendingPairing, Transport } from "../app/transport";
 import { httpPairApproval, PAIR_WAIT_GRACE_MS, pairWaitRetryMs } from "../app/pair-approval";
-import { CameraIcon, PickyMark, Spinner } from "../ui/icons";
+import { CameraIcon, PickyMark, Spinner } from "@ui/icons";
 import "./pair-approval-strings";
 
 /** Written out so the build's key scanner sees every string the screen can show. */

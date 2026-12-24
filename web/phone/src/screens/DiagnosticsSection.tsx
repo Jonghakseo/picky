@@ -7,11 +7,11 @@ import { useSignal } from "@preact/signals";
 import { useRef } from "preact/hooks";
 import type { JSX } from "preact";
 import { formatDiagnostics, phoneDiagnostics } from "../app/diagnostics";
-import { t } from "../app/i18n";
+import { t } from "@ui/i18n";
 import type { AppStore } from "../app/store";
 import { useCopyFeedback } from "../room/copy";
 import type { RemoteGatewayDiagnostics } from "@src/remote/protocol";
-import { Spinner } from "../ui/icons";
+import { Spinner } from "@ui/icons";
 
 /** The gateway answers from memory; a socket that does not answer this fast is the thing being diagnosed. */
 const GATEWAY_WAIT_MS = 5_000;

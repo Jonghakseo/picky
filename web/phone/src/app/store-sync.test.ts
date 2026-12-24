@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PickyAgentSession, PickySessionMessage } from "@src/protocol";
 import type { RemoteRoom } from "@src/remote/protocol";
-import { setLocale } from "./i18n";
+import { setLocale } from "@ui/i18n";
 import { AppStore } from "./store";
 import type { Transport, TransportHandlers } from "./transport";
 

@@ -7,9 +7,9 @@
  * the phone's settings are not the cause then, and the check goes again once the network is back (main.tsx).
  */
 import type { JSX } from "preact";
-import { t } from "../app/i18n";
+import { t } from "@ui/i18n";
 import type { PlatformFacts } from "../app/platform";
-import { PickyMark, Spinner } from "../ui/icons";
+import { PickyMark, Spinner } from "@ui/icons";
 
 /** What the phone can check, in order: the Mac, Tailscale on this phone, then Safari's private relay. */
 export function unreachableChecks(platform: Pick<PlatformFacts, "tailnet" | "iosSafari">): string[] {

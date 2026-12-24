@@ -5,7 +5,7 @@
  * (web/phone/build.mjs), so the chips import this with `import()` (attachments.tsx). A chip shows the toggle only after its photo
  * was shrunk, which is after this ran.
  */
-import { addStrings } from "../../app/i18n";
+import { addStrings } from "@ui/i18n";
 import strings from "../../../i18n/lazy/original-photo.json";
 import { browserImageCodec, prepareUploadImage, type PreparedUpload } from "../policy/upload-image";
 

@@ -9,7 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
 import { ARCHIVE_UNDO_MS, archiveUndoOffer, dismissArchiveUndo } from "../app/archive-undo";
-import { t } from "../app/i18n";
+import { t } from "@ui/i18n";
 import type { AppStore } from "../app/store";
 
 export function ArchiveUndoToast({ store }: { store: AppStore }): JSX.Element | null {

@@ -5,14 +5,14 @@
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import type { JSX } from "preact";
-import { t } from "../app/i18n";
+import { t } from "@ui/i18n";
 import { keyboardSheet, setSingleKeyShortcuts, singleKeyShortcuts } from "../app/keyboard-prefs";
 import { goBack } from "../app/navigation";
 import type { PlatformFacts } from "../app/platform";
 import { disablePush, readPushAvailability, refreshPushSubscribed, turnOnPush } from "../app/push";
 import { pushBlockedKey } from "../app/push-policy";
 import type { AppStore } from "../app/store";
-import { BellIcon, ChevronLeftIcon, Spinner } from "../ui/icons";
+import { BellIcon, ChevronLeftIcon, Spinner } from "@ui/icons";
 import { DiagnosticsSection } from "./DiagnosticsSection";
 import "./remote-lock-strings";
 import "./push-kinds-strings";

@@ -5,8 +5,8 @@
  */
 import type { JSX } from "preact";
 import type { RoomViewProps } from "../room/contract";
-import { t } from "../app/i18n";
-import { ChevronLeftIcon } from "../ui/icons";
+import { t } from "@ui/i18n";
+import { ChevronLeftIcon } from "@ui/icons";
 
 export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   return (

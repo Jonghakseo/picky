@@ -3,7 +3,7 @@
 // actually ships:
 //   - agentd runtime: the production tree `pnpm deploy --prod` builds, as scripts/package-agentd-runtime.sh does,
 //   - async provider capsule: agentd/async-task-provider-deps installed from its lockfile, plus the vendored sources,
-//   - phone web app bundle: the packages web/phone/src imports, with their dependencies.
+//   - phone web app bundle: the packages web/phone/src and web/ui/src import, with their dependencies.
 // Packages whose tarball has no license file take their text from third-party/npm-license-fallbacks.json.
 //
 // Usage: node scripts/generate-npm-notices.mjs [--check]
@@ -105,9 +105,9 @@ function findDependency(fromDir, name) {
   throw new Error(`cannot resolve ${name} from ${rel(fromDir)}`);
 }
 
-function webImports() {
+function webImports(packageDir) {
   const names = new Set();
-  const stack = [path.join(root, "web/phone/src")];
+  const stack = [path.join(packageDir, "src")];
   while (stack.length > 0) {
     const dir = stack.pop();
     for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -120,8 +120,8 @@ function webImports() {
       const source = fs.readFileSync(full, "utf8");
       for (const match of source.matchAll(/(?:from\s+|import\s*\(?\s*)["']([^"'.][^"']*)["']/g)) {
         const specifier = match[1];
-        // `@src/` is agentd/src (web/phone/tsconfig.json), not a package.
-        if (/^(node|picky):|^@src\//.test(specifier) || specifier === "vitest") continue;
+        // `@src/` is agentd/src and `@ui/` is web/ui/src (web/phone/tsconfig.json), not packages.
+        if (/^(node|picky):|^@(src|ui)\//.test(specifier) || specifier === "vitest") continue;
         const parts = specifier.split("/");
         names.add(specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0]);
       }
@@ -132,7 +132,10 @@ function webImports() {
 
 function webPackageDirs() {
   const seen = new Set();
-  const queue = webImports().map((name) => findDependency(path.join(root, "web/phone"), name));
+  const queue = ["web/phone", "web/ui"].flatMap((name) => {
+    const packageDir = path.join(root, name);
+    return webImports(packageDir).map((dependency) => findDependency(packageDir, dependency));
+  });
   while (queue.length > 0) {
     const dir = queue.shift();
     if (seen.has(dir)) continue;

@@ -5,7 +5,7 @@
  * turns it back on, which the app notices on its own (main.tsx asks the gateway again on the reconnect schedule).
  */
 import type { JSX } from "preact";
-import { t } from "../app/i18n";
+import { t } from "@ui/i18n";
 import "./remote-lock-strings";
 
 /** SF Symbols `lock`, drawn here rather than in ui/icons.tsx so the first load does not carry it. */

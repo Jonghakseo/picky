@@ -6,13 +6,13 @@
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import type { JSX } from "preact";
-import { t } from "../app/i18n";
+import { t } from "@ui/i18n";
 import type { PlatformFacts } from "../app/platform";
 import { readPushEnvironment, refreshPushSubscribed, turnOnPush } from "../app/push";
 import { pushBlockedKey } from "../app/push-policy";
 import { pushPrompt, readPushPromptDismissed, rememberPushPromptDismissed } from "../app/push-prompt";
 import type { AppStore } from "../app/store";
-import { BellIcon, Spinner } from "../ui/icons";
+import { BellIcon, Spinner } from "@ui/icons";
 
 export function PushPromptCard({
   store,

@@ -6,7 +6,7 @@ import { effect } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
-import { t } from "../app/i18n";
+import { t } from "@ui/i18n";
 import { navigate } from "../app/navigation";
 import { ATTENTION_NOTICE_MS, RoomAttentionWatcher } from "../app/room-attention";
 import type { AppStore } from "../app/store";

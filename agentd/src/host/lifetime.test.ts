@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,6 +83,21 @@ describe("one Host per support folder on Windows", () => {
       expect((await acquireHostLockExclusively(dir, 200, effects(alive, []))).acquired).toBe(true);
       expect(readFileSync(hostPidPath(dir), "utf8").trim()).toBe("200");
     }
+  });
+
+  // A file without read permission stands in for one another program keeps shut; Windows has no such mode.
+  it.skipIf(process.platform === "win32")("does not take over a file it cannot read, which may be a running Host's", async () => {
+    const dir = supportDir();
+    mkdirSync(join(dir, "Host"), { recursive: true });
+    writeFileSync(hostPidPath(dir), "100\n");
+    chmodSync(hostPidPath(dir), 0o000);
+    await expect(acquireHostLockExclusively(dir, 200, effects([100], [100]))).rejects.toMatchObject({ code: "EACCES" });
+    chmodSync(hostPidPath(dir), 0o600);
+    expect(readFileSync(hostPidPath(dir), "utf8").trim()).toBe("100");
+
+    chmodSync(hostPidPath(dir), 0o000);
+    setTimeout(() => chmodSync(hostPidPath(dir), 0o600), 300);
+    expect(await acquireHostLockExclusively(dir, 200, effects([100], [100]))).toEqual({ acquired: false, holderPid: 100 });
   });
 
   it("waits for the pid of a Host that is just writing the file", async () => {

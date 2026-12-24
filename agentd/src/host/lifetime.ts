@@ -211,27 +211,23 @@ export async function acquireHostLockExclusively(appSupportDir: string, pid: num
   let emptyRounds = 0;
   for (let attempt = 1; attempt <= PID_FILE_ATTEMPTS; attempt += 1) {
     if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, PID_FILE_RETRY_MS));
-    try {
-      writeFileSync(file, `${pid}\n`, { flag: "wx", mode: 0o600 });
+    const lastAttempt = attempt === PID_FILE_ATTEMPTS;
+    const created = createPidFile(file, pid, lastAttempt);
+    if (created === "created") {
       if (controlId !== undefined) writeHostControlId(appSupportDir, pid, controlId);
       return { acquired: true, release: () => releaseHostLock(file, pid) };
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== "EEXIST" && (!BUSY_FILE_ERRORS.has(code) || attempt === PID_FILE_ATTEMPTS)) throw error;
-      if (code !== "EEXIST") continue;
     }
-    const recorded = readTrimmed(file);
-    const holderPid = parseHolderPid(recorded);
+    if (created === "busy") continue;
+    const read = readPidFile(file);
+    // It may be the file of a Host that runs: neither taken over nor removed.
+    if (read.state === "unreadable" && lastAttempt) throw read.error;
+    if (read.state !== "read") continue;
+    const holderPid = parseHolderPid(read.text);
     if (holderPid === undefined && (emptyRounds += 1) < EMPTY_PID_FILE_ROUNDS) continue;
     if (holderPid !== undefined && holderPid !== pid && effects.isPidAlive(holderPid) && (await effects.isHostProcess(holderPid))) {
       return { acquired: false, holderPid };
     }
-    // Stale, removed under the same condition as above.
-    try {
-      if (readTrimmed(file) === recorded) rmSync(file, { force: true });
-    } catch (error) {
-      if (!BUSY_FILE_ERRORS.has((error as NodeJS.ErrnoException).code)) throw error;
-    }
+    removeStalePidFile(file, read.text);
   }
   throw new Error("The Host pid file could not be taken.");
 }
@@ -274,6 +270,39 @@ export function probePort(port: number, platform: NodeJS.Platform = process.plat
     });
     probe.listen(port, "127.0.0.1", () => probe.close(() => resolve({ free: true })));
   });
+}
+
+function createPidFile(file: string, pid: number, lastAttempt: boolean): "created" | "exists" | "busy" {
+  try {
+    writeFileSync(file, `${pid}\n`, { flag: "wx", mode: 0o600 });
+    return "created";
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === "EEXIST") return "exists";
+    if (!BUSY_FILE_ERRORS.has(code) || lastAttempt) throw error;
+    return "busy";
+  }
+}
+
+/** Removed only while it still says what was read, so a Host that took it meanwhile keeps it. */
+function removeStalePidFile(file: string, text: string): void {
+  try {
+    const again = readPidFile(file);
+    if (again.state === "read" && again.text === text) rmSync(file, { force: true });
+  } catch (error) {
+    if (!BUSY_FILE_ERRORS.has((error as NodeJS.ErrnoException).code)) throw error;
+  }
+}
+
+type PidFileRead = { state: "read"; text: string } | { state: "missing" } | { state: "unreadable"; error: unknown };
+
+/** Tells an empty file from a missing one and from one another program keeps shut for a moment. */
+function readPidFile(file: string): PidFileRead {
+  try {
+    return { state: "read", text: readFileSync(file, "utf8").trim() };
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? { state: "missing" } : { state: "unreadable", error };
+  }
 }
 
 function parseHolderPid(recorded: string | undefined): number | undefined {

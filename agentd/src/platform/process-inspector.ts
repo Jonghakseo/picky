@@ -6,7 +6,7 @@
  * and one pid with one start time is one process.
  *
  * Windows has no `ps`; the answer comes from Windows PowerShell and takes seconds. Measured on a Windows 11 ARM64 VM with 4 cores: 0.9 to
- * 2.3 s, 1.4 s for the first call minutes after a boot, nearly all of it the start of PowerShell. (`Get-CimInstance` took 12.5 s the first time, 9 s the second, and 2.7 s after that,
+ * 2.3 s, 1.4 s for the first call minutes after a boot, and 3.8 to 5.7 s under x64 emulation; nearly all of it the start of PowerShell. (`Get-CimInstance` took 12.5 s the first time, 9 s the second, and 2.7 s after that,
  * because it loads a module; the query here uses the .NET class instead.) Nothing faster that is part of Windows gives both values:
  * `tasklist` answers in 0.1 s without either, and Node has no call for them.
  *

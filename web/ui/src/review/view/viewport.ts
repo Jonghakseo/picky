@@ -75,6 +75,9 @@ interface RowView {
   section?: HTMLElement;
   /** The cells of a line: the code column, or the left and right halves. */
   readonly cells: LineCell[];
+  /** Drawn without its colors, which `colorRows` adds. */
+  isPlain: boolean;
+  codeX: number;
 }
 
 interface LineCell {
@@ -97,6 +100,12 @@ interface ReadingAnchor {
 }
 
 const MINUS = "\u2212";
+/** Moving more than this share of the view between two frames, code is drawn without colors: nobody reads it, and it costs half. */
+const RUSH = 0.15;
+/** Colors wait until the rush has been over this long: a line that is about to leave again does not need them. */
+const REST_MS = 60;
+/** How many lines get their colors per frame once they are ready or the scroll slows down. */
+const COLORED_PER_FRAME = 14;
 /** How far outside the view rows are drawn, so a fast scroll meets drawn rows. */
 const OVERSCAN = 280;
 /** Sections longer than this are cut to the part near the view: no box may be as tall as a very large file. */
@@ -106,6 +115,15 @@ function element(name: string, className: string): HTMLElement {
   const node = document.createElement(name);
   node.className = className;
   return node;
+}
+
+/** Changes the words in place: replacing the text node costs style and layout for the element around it. */
+function setText(node: HTMLElement, text: string): void {
+  const child = node.firstChild;
+  if (child === null) node.append(text);
+  else if (child === node.lastChild && child.nodeType === 3) {
+    if ((child as Text).data !== text) (child as Text).data = text;
+  } else node.textContent = text;
 }
 
 function setAttribute(node: HTMLElement, name: string, value: string | undefined): void {
@@ -146,6 +164,9 @@ export class ReviewViewport {
   private topLine?: number;
   private pendingMatch?: FindMatch;
   private orderTimer?: ReturnType<typeof setTimeout>;
+  private isRushing = false;
+  private rushedAt = 0;
+  private colorFrame = 0;
   private readonly releases: (() => void)[] = [];
   readonly codeScrollListeners = new Set<(byUser: boolean) => void>();
 
@@ -176,6 +197,7 @@ export class ReviewViewport {
 
   destroy(): void {
     clearTimeout(this.orderTimer);
+    cancelAnimationFrame(this.colorFrame);
     this.selection.destroy();
     for (const release of this.releases) release();
     for (const view of [...this.views.values(), ...[...this.pool.values()].flat()]) if (view.cells.length === 0) this.cells.clear(view.element);
@@ -326,6 +348,7 @@ export class ReviewViewport {
     const position = this.scroller.scrollTop;
     if (position === this.containerTop) return;
     const { top, rebase } = this.space.scrolled(position, this.containerTop);
+    this.isRushing = Math.abs(top - this.top) > this.height * RUSH;
     this.containerTop = rebase ?? position;
     this.top = top;
     if (rebase !== undefined) {
@@ -334,6 +357,10 @@ export class ReviewViewport {
     }
     this.draw();
     this.reportPosition();
+    if (!this.isRushing) return;
+    this.isRushing = false;
+    this.rushedAt = performance.now();
+    this.colorSoon();
   };
 
   /** Puts the document at `top` now, without animation. */
@@ -463,9 +490,22 @@ export class ReviewViewport {
     const next = Math.min(Math.max(0, Math.round(value)), this.codeMaximum);
     if (next === this.codeX && !always) return;
     this.codeX = next;
-    this.host.style.setProperty("--rv-x", `${-next}px`);
+    for (const view of this.views.values()) this.shiftCode(view);
     for (const listener of this.codeScrollListeners) listener(byUser);
     if (!always) this.events.onPosition?.({ top: this.top, codeX: next });
+  }
+
+  /**
+   * Moves a row's code and cuts it at its gutter. Set on each line, not as a variable above them: that would make the browser
+   * look at every element of the view again.
+   */
+  private shiftCode(view: RowView): void {
+    if (view.codeX === this.codeX) return;
+    view.codeX = this.codeX;
+    for (const { code } of view.cells) {
+      code.style.transform = this.codeX === 0 ? "" : `translateX(${-this.codeX}px)`;
+      code.style.clipPath = this.codeX === 0 ? "" : `inset(0 ${-this.codeX}px 0 ${this.codeX}px)`;
+    }
   }
 
   // Lines
@@ -708,6 +748,7 @@ export class ReviewViewport {
     if (view.cells.length > 0) {
       const height = `${this.geometry.heightOf(row)}px`;
       if (view.element.style.height !== height) view.element.style.height = height;
+      this.shiftCode(view);
       this.drawLineRow(view, shown, segment);
     } else {
       if (shown.type !== "preview") view.element.style.height = `${this.geometry.heightOf(row)}px`;
@@ -721,51 +762,71 @@ export class ReviewViewport {
     const row = element("div", `rv-row rv-${type}`);
     row.setAttribute("role", "listitem");
     const cells = type === "split" ? [this.makeCell(row, "old", 1), this.makeCell(row, "new", 1)] : type === "line" ? [this.makeCell(row, undefined, 2)] : type === "fileLine" ? [this.makeCell(row, undefined, 1)] : [];
-    return { type, element: row, row: -1, cells };
+    return { type, element: row, row: -1, cells, isPlain: false, codeX: 0 };
   }
 
   private makeCell(row: HTMLElement, side: LineSide | undefined, numberCount: number): LineCell {
     const root = side === undefined ? row : row.appendChild(element("div", `rv-half rv-${side}`));
-    const gutter = root.appendChild(element("div", "rv-gutter"));
-    const numbers = Array.from({ length: numberCount }, () => gutter.appendChild(element("span", "rv-number")));
-    const marker = gutter.appendChild(element("span", "rv-marker"));
-    const code = root.appendChild(element("div", "rv-code")).appendChild(element("div", "rv-text"));
+    const numbers = Array.from({ length: numberCount }, () => root.appendChild(element("span", "rv-number")));
+    const marker = root.appendChild(element("span", "rv-marker"));
+    const code = root.appendChild(element("div", "rv-text"));
     return { root, numbers, marker, code, ...(side === undefined ? {} : { side }) };
   }
 
   private drawLineRow(view: RowView, row: ReviewRow, segment: RowSegment): void {
     const { snapshot, marks } = this.input;
+    view.isPlain = this.isRushing;
     if (row.type === "fileLine") {
       const cell = view.cells[0]!;
       const [mark, removed] = [marks?.marks.get(row.line), marks?.removedBefore.get(row.line) ?? 0];
-      cell.numbers[0]!.textContent = String(row.line);
+      setText(cell.numbers[0]!, String(row.line));
       setAttribute(cell.root, "data-mark", mark);
       setAttribute(cell.root, "data-removed", removed > 0 ? "" : undefined);
       setAttribute(view.element, "aria-label", fileLineLabel(row.line, snapshot.lines[row.line - 1]!, mark, removed));
     } else if (row.type === "line") {
       const line = snapshot.files[segment.file]!.hunks[row.hunk]!.lines[row.line]!;
       const cell = view.cells[0]!;
-      cell.numbers[0]!.textContent = line.oldNumber > 0 ? String(line.oldNumber) : "";
-      cell.numbers[1]!.textContent = line.newNumber > 0 ? String(line.newNumber) : "";
+      setText(cell.numbers[0]!, line.oldNumber > 0 ? String(line.oldNumber) : "");
+      setText(cell.numbers[1]!, line.newNumber > 0 ? String(line.newNumber) : "");
       this.drawMarker(cell, line);
-      setAttribute(view.element, "aria-label", lineLabel(line));
     } else if (row.type === "split") {
       const { lines } = snapshot.files[segment.file]!.hunks[row.hunk]!;
-      const labels: string[] = [];
       for (const cell of view.cells) {
         const line = cell.side === "old" ? (row.left === undefined ? undefined : lines[row.left]) : row.right === undefined ? undefined : lines[row.right];
-        cell.numbers[0]!.textContent = line ? String(cell.side === "old" ? line.oldNumber : line.newNumber) : "";
+        setText(cell.numbers[0]!, line ? String(cell.side === "old" ? line.oldNumber : line.newNumber) : "");
         this.drawMarker(cell, line);
-        if (line) labels.push(lineLabel(line, cell.side));
       }
-      setAttribute(view.element, "aria-label", labels.join("; "));
     }
+    this.drawCells(view);
+  }
+
+  /** The code of a row, and what a screen reader says for it: a row only rushing by gets neither colors nor words of its own. */
+  private drawCells(view: RowView): void {
     for (const cell of view.cells) this.drawCell(view, cell);
+    if (view.isPlain || view.cells[0]!.side === undefined && this.geometry.row(view.row).type === "fileLine") return;
+    const labels = view.cells.map((cell) => this.lineAt(view.row, cell.side)?.line).map((line, index) => line && lineLabel(line, view.cells[index]!.side));
+    setAttribute(view.element, "aria-label", labels.filter((label) => label !== undefined).join("; "));
+  }
+
+  /** Colors the lines that were drawn without, a few per frame from the top of the view down. */
+  private colorSoon(): void {
+    if (this.colorFrame !== 0) return;
+    this.colorFrame = requestAnimationFrame(() => {
+      this.colorFrame = 0;
+      if (performance.now() - this.rushedAt < REST_MS) return this.colorSoon();
+      const start = this.geometry.rowAt(this.top);
+      const plain = [...this.views.values()].filter((view) => view.isPlain).sort((a, b) => Number(a.row < start) - Number(b.row < start) || a.row - b.row);
+      for (const view of plain.slice(0, COLORED_PER_FRAME)) {
+        view.isPlain = false;
+        this.drawCells(view);
+      }
+      if (plain.length > COLORED_PER_FRAME) this.colorSoon();
+    });
   }
 
   private drawMarker(cell: LineCell, line: DiffLine | undefined): void {
     setAttribute(cell.root, "data-kind", line?.kind ?? "empty");
-    cell.marker.textContent = line?.kind === "addition" ? "+" : line?.kind === "deletion" ? MINUS : "";
+    setText(cell.marker, line?.kind === "addition" ? "+" : line?.kind === "deletion" ? MINUS : "");
   }
 
   /** The code of one cell with everything drawn around its text, and whether its line is picked or under the open editor. */
@@ -774,7 +835,7 @@ export class ReviewViewport {
     const line = this.lineAt(row, cell.side);
     setAttribute(cell.root, "data-picked", line && (this.selection.isPicked(row, cell.side) || this.isUnderDraft(line, cell.side, row)) ? "" : undefined);
     if (!line) {
-      cell.code.textContent = "";
+      setText(cell.code, "");
       return;
     }
     const { find } = this.input;
@@ -782,7 +843,8 @@ export class ReviewViewport {
     const current = matches && find.currentIndex !== undefined ? find.matches[find.currentIndex] : undefined;
     const selected = this.selection.text;
     const selection = selected && selected.side === cell.side ? selectionInRow(selected, row, line.text.length) : undefined;
-    const [spans, changed, wrap] = [this.spansOf(row, line), this.changedIn(row, line), this.wrap(line.text)];
+    const wrap = this.wrap(line.text);
+    const [spans, changed] = view.isPlain ? [undefined, undefined] : [this.spansOf(row, line), this.changedIn(line)];
     drawCode(cell.code, {
       text: line.text,
       ...(spans ? { spans } : {}),
@@ -817,7 +879,7 @@ export class ReviewViewport {
   }
 
   /** The words that differ from the line beside it. */
-  private changedIn(_row: number, line: ShownLine): readonly TextRange[] | undefined {
+  private changedIn(line: ShownLine): readonly TextRange[] | undefined {
     const hunk = line.line && line.line.kind !== "context" ? this.hunkOf(line) : undefined;
     if (!hunk) return undefined;
     let known = this.words.get(hunk);
@@ -843,10 +905,11 @@ export class ReviewViewport {
   }
 
   private colorsArrived(content: string | readonly string[]): void {
-    this.redrawLines(({ row }) => {
-      if (typeof content !== "string") return content === this.input.snapshot.lines;
-      const line = this.lineAt(row, undefined) ?? this.lineAt(row, "old") ?? this.lineAt(row, "new");
-      return line !== undefined && this.hunkOf(line)?.contentId === content;
-    });
+    for (const view of this.views.values()) {
+      if (view.cells.length === 0) continue;
+      const line = this.lineAt(view.row, undefined) ?? this.lineAt(view.row, "old") ?? this.lineAt(view.row, "new");
+      view.isPlain ||= typeof content === "string" ? line !== undefined && this.hunkOf(line)?.contentId === content : content === this.input.snapshot.lines;
+    }
+    this.colorSoon();
   }
 }

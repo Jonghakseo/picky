@@ -127,7 +127,9 @@ export function ReviewWindow(props: ReviewWindowProps): JSX.Element {
     observer.observe(root.current!);
     return () => observer.disconnect();
   }, []);
-  const ask = (path: string, line?: number): void => setRequest((known) => ({ token: (known?.token ?? 0) + 1, path, ...(line === undefined ? {} : { line }) }));
+  // Counted apart from the request, which is dropped once it was carried out: the next one never repeats a number.
+  const requests = useRef(0);
+  const ask = (path: string, line?: number): void => setRequest({ token: (requests.current += 1), path, ...(line === undefined ? {} : { line }) });
 
   const commits = props.commits.state === "loaded" ? props.commits.value : [];
   const shortHash = useMemo(() => shortHashOf(commits), [commits]);
@@ -282,7 +284,7 @@ export function ReviewWindow(props: ReviewWindowProps): JSX.Element {
     />
   );
   // The request was carried out by the viewer drawn above; a viewer built later starts from its own place.
-  useEffect(() => { if (request && (state.mode === "changes" || state.openFile?.content)) setRequest(undefined); }, [request]);
+  useEffect(() => { if (request && (state.mode === "changes" || state.openFile?.content)) setRequest((known) => (known === request ? undefined : known)); }, [request]);
 
   const timeline = useMemo(() => buildTimeline({
     commits, includesWorkingTree: props.viewedBranch === undefined, ...(props.workingTree ? { summary: props.workingTree } : {}), ...(repository?.baseRef === undefined ? {} : { baseRef: repository.baseRef }),

@@ -14,10 +14,11 @@ const IN_PAGE = `
   globalThis.view = () => harness.viewport;
   globalThis.drawn = () => [...document.querySelectorAll(".rv-viewer .rv-row")].filter((row) => row.isConnected);
   globalThis.lineRow = (text, side = "") => [...document.querySelectorAll(\`.rv-viewer \${side ? ".rv-" + side + " " : ""}.rv-text\`)].find((node) => node.textContent.includes(text));
+  globalThis.codeX = (text) => { const range = document.createRange(); range.selectNodeContents(lineRow(text)); return range.getBoundingClientRect().x; };
   globalThis.topOf = (text) => { const node = lineRow(text); return node ? node.getBoundingClientRect().top : null; };
   globalThis.topLines = () => { const box = document.querySelector(".rv-scroller").getBoundingClientRect(); const head = harness.viewport.topInset; return [...document.querySelectorAll(".rv-line, .rv-split, .rv-fileLine")].map((row) => ({ y: row.getBoundingClientRect().top - box.top, text: row.textContent })).filter(({ y }) => y >= head && y < box.height).sort((a, b) => a.y - b.y); };
 `;
-const at = (page, text, { side = "", dx = 3, dy = 10 } = {}) => page.evaluate(`(() => { const node = lineRow(${JSON.stringify(text)}, ${JSON.stringify(side)}); if (!node) return null; const { x, y } = node.parentElement.getBoundingClientRect(); return { x: x + ${dx}, y: y + ${dy} }; })()`);
+const at = (page, text, { side = "", dx = 3, dy = 10 } = {}) => page.evaluate(`(() => { const node = lineRow(${JSON.stringify(text)}, ${JSON.stringify(side)}); if (!node) return null; const { x, y } = node.getBoundingClientRect(); return { x: x + ${dx}, y: y + ${dy} }; })()`);
 /** A point in the gutter of a line. */
 const gutter = async (page, text, side = "") => ({ ...(await at(page, text, { side, dx: -12 })) });
 const scrollTo = async (page, path, line) => {
@@ -143,7 +144,7 @@ check("a drag over the gutter comments on every line passed, and the card sits u
   assert.equal(bottom, card);
   const { width, x } = await page.box(".rv-card");
   assert.equal(width, 640);
-  assert.ok(Math.abs(x - ((await page.box(".rv-code")).x - 8)) < 1);
+  assert.ok(Math.abs(x - ((await page.box(".rv-text")).x - 8)) < 1);
   assert.equal(await page.evaluate("document.activeElement.className"), "rv-scroller");
 });
 
@@ -240,7 +241,7 @@ check("a selection across hunks comments on the first one", { scene: "mixed" }, 
 // parity: P06-087, P06-088, P06-089, P07-106, P06-090, P06-091, P06-097
 check("sideways scrolling moves only code, stops at the widest line, and wrapping ends it", { scene: "mixed" }, async (page) => {
   await scrollTo(page, "src/wide.ts", 21);
-  const places = "({ code: lineRow('const table = [0').getBoundingClientRect().x, number: document.querySelector('.rv-number').getBoundingClientRect().x, header: document.querySelector('.rv-file-name').getBoundingClientRect().x, hunk: lineRow('const table = [0').closest('.rv-section').querySelector('.rv-hidden').getBoundingClientRect().x })";
+  const places = "({ code: codeX('const table = [0'), number: document.querySelector('.rv-number').getBoundingClientRect().x, header: document.querySelector('.rv-file-name').getBoundingClientRect().x, hunk: lineRow('const table = [0').closest('.rv-section').querySelector('.rv-hidden').getBoundingClientRect().x })";
   const before = await page.evaluate(places);
   await page.wheel({ x: 800, y: 300 }, 90, 3);
   await page.wheel({ x: 800, y: 300 }, 10, 40);
@@ -412,8 +413,8 @@ check("a match far to the side scrolls the code to it", { scene: "mixed" }, asyn
   await type(page, "1110");
   await page.until("the match is shown", "document.querySelector('.rv-current')");
   await page.settle();
-  const [code, match] = [await page.evaluate("lineRow('const table = [0').parentElement.getBoundingClientRect().toJSON()"), await page.box(".rv-current")];
-  assert.equal(match.x - code.x, CODE * 4);
+  const [code, match] = [{ x: (await page.box('.rv-scroller')).x + await page.evaluate('view().input.metrics.unifiedText') }, await page.box(".rv-current")];
+  assert.ok(Math.abs(match.x - code.x - CODE * 4) < 0.1);
 });
 
 // parity: P06-101, P06-100, P07-038, P07-036, P07-081
@@ -437,9 +438,10 @@ check("the Files viewer marks changes, steps between them, takes comments and go
   await page.click(".rv-sidebar .rv-field input");
   await type(page, "app.ts");
   await page.evaluate("[...document.querySelectorAll('.rv-tree-name')].at(-1).click()");
-  await page.until("the file is open", "document.querySelector('.rv-fileLine[data-mark]')");
+  await page.until("the file is open at its first change", "view().top > 0 && document.querySelector('.rv-fileLine[data-mark]')");
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.rv-fileLine[data-mark]')].map((node) => [node.dataset.mark, node.querySelector('.rv-number').textContent])"), [["modified", "30"]]);
   await page.click(".rv-open-file .rv-icon-button", { index: 1 });
+  await page.until("the next change is shown", "topOf('const app80 = ') !== null");
   assert.equal(await page.evaluate("Math.round(topOf('const app80 = ') - document.querySelector('.rv-scroller').getBoundingClientRect().top)"), 60);
   await page.click(await gutter(page, "const app82 = "));
   await type(page, "from files");

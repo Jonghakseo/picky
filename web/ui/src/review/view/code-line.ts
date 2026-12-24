@@ -38,7 +38,9 @@ export function drawCode(target: HTMLElement, content: CodeContent): void {
   const { spans, selection } = content;
   const isPlain = !spans?.length && !content.changed?.length && !content.matches?.length && !selection;
   if (isPlain && !content.wrap) {
-    target.textContent = text;
+    const child = target.firstChild;
+    if (child !== null && child === target.lastChild && child.nodeType === 3) (child as Text).data = text;
+    else target.textContent = text;
     return;
   }
   colors.fill(0, 0, text.length + 1);

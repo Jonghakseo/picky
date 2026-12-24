@@ -81,7 +81,16 @@ export async function openCheckTab() {
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? "page threw");
       return result.result.value;
     };
-    return { send, evaluate, close };
+    /** Hears the browser's events until the function it answers with is called. */
+    const listen = (heard) => {
+      const receive = (data) => {
+        const { method, params } = JSON.parse(data.toString());
+        if (method) heard(method, params);
+      };
+      socket.on("message", receive);
+      return () => socket.off("message", receive);
+    };
+    return { send, evaluate, close, listen };
   } catch (error) {
     await close();
     throw error;

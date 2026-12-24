@@ -174,7 +174,7 @@
 .rv-changed-only { display: flex; align-items: center; gap: 6px; color: var(--picky-hud-review-palette-text-secondary); }
 .rv-window .rv-changed-only input { accent-color: var(--picky-hud-review-palette-accent); margin: 0; }
 .rv-window .rv-tree-empty { padding-top: var(--ds-space-2); color: var(--picky-hud-review-palette-text-tertiary); }
-.rv-tree { flex: 1 1 0; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.rv-tree { flex: 1 1 0; min-height: 0; contain: strict; overflow: auto; scrollbar-width: thin; }
 .rv-tree-content { position: relative; min-width: 100%; }
 .rv-tree-row { position: absolute; left: 0; width: 100%; height: 26px; border-radius: var(--ds-radius-compact); display: flex; }
 .rv-tree-row:hover { background: var(--picky-hud-review-palette-surface-hover); }
@@ -204,7 +204,7 @@
 
 /* The viewers */
 
-.rv-viewer { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
+.rv-viewer { position: relative; flex: 1 1 0; min-height: 0; contain: strict; }
 .rv-scroller { position: absolute; inset: 0; overflow: hidden auto; overflow-anchor: none; overscroll-behavior: contain; background: var(--picky-hud-review-palette-surface); }
 .rv-content { position: relative; overflow: clip; }
 .rv-section { position: absolute; left: 0; right: 0; }
@@ -213,45 +213,41 @@
 .rv-draft-slot { position: absolute; left: 0; right: 0; z-index: 1; box-sizing: border-box; padding-top: 8px; padding-bottom: 4px; }
 .rv-draft-slot[hidden] { display: none; }
 
+.rv-line, .rv-fileLine, .rv-split, .rv-half { display: flex; }
 .rv-line, .rv-fileLine, .rv-half { background-color: var(--rv-tint, transparent); }
-.rv-row:is(.rv-line, .rv-split, .rv-fileLine) { contain: strict; }
+/* A frame may replace every line on screen, so a line is as few layers as it can be: only the row is positioned. */
 [data-kind="addition"] { --rv-tint: var(--picky-hud-review-palette-addition-background); --rv-word: var(--picky-hud-review-palette-addition-emphasis); }
 [data-kind="deletion"] { --rv-tint: var(--picky-hud-review-palette-deletion-background); --rv-word: var(--picky-hud-review-palette-deletion-emphasis); }
 .rv-half[data-kind="empty"] { --rv-tint: var(--picky-hud-review-palette-surface-control); }
 [data-picked] { background-image: linear-gradient(var(--picky-hud-review-palette-accent), var(--picky-hud-review-palette-accent)), linear-gradient(var(--picky-hud-review-palette-accent-subtle), var(--picky-hud-review-palette-accent-subtle)); background-size: 3px 100%, auto; background-repeat: no-repeat; }
-.rv-half { position: absolute; top: 0; bottom: 0; }
-.rv-old { left: 0; width: var(--rv-half); }
-.rv-new { left: var(--rv-half); right: 0; }
-.rv-new::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--picky-hud-review-palette-separator); }
+.rv-half { min-width: 0; }
+/* The left half is cut at the middle. The right one ends where the viewer does. */
+.rv-old { flex: none; width: var(--rv-half); overflow: clip; }
+.rv-new { flex: 1 1 0; box-shadow: inset 1px 0 var(--picky-hud-review-palette-separator); }
 
-.rv-gutter { position: absolute; left: 0; top: 0; bottom: 0; display: flex; cursor: pointer; line-height: var(--rv-line); }
+.rv-number, .rv-marker { flex: none; height: var(--rv-line); line-height: var(--rv-line); white-space: pre; cursor: pointer; }
 .rv-number { width: var(--rv-number); box-sizing: border-box; padding-right: 4px; text-align: right; font-family: var(--hud-font-family-mono); font-size: var(--hud-size-meta); color: var(--picky-hud-review-palette-text-tertiary); }
-.rv-marker { position: relative; margin-left: 4px; width: 16px; font-family: var(--hud-font-family-mono); font-size: var(--hud-size-supporting); }
-[data-kind="addition"] > .rv-gutter .rv-marker { color: var(--picky-hud-review-palette-success-text); }
-[data-kind="deletion"] > .rv-gutter .rv-marker { color: var(--picky-hud-review-palette-destructive-text); }
+.rv-marker { margin-left: 4px; width: 16px; font-family: var(--hud-font-family-mono); font-size: var(--hud-size-supporting); }
+[data-kind="addition"] > .rv-marker { color: var(--picky-hud-review-palette-success-text); }
+[data-kind="deletion"] > .rv-marker { color: var(--picky-hud-review-palette-destructive-text); }
 /* The + that says a line can be commented on takes the marker's place under the pointer. */
-.rv-scroller:not([data-dragging]) :is(.rv-line, .rv-fileLine, .rv-half:not([data-kind="empty"])):hover > .rv-gutter .rv-marker { font-size: 0; }
-.rv-scroller:not([data-dragging]) :is(.rv-line, .rv-fileLine, .rv-half:not([data-kind="empty"])):hover > .rv-gutter .rv-marker::before {
+.rv-scroller:not([data-dragging]) :is(.rv-line, .rv-fileLine, .rv-half:not([data-kind="empty"])):hover > .rv-marker { position: relative; font-size: 0; }
+.rv-scroller:not([data-dragging]) :is(.rv-line, .rv-fileLine, .rv-half:not([data-kind="empty"])):hover > .rv-marker::before {
   content: ""; position: absolute; left: -4px; top: calc((var(--rv-line) - 16px) / 2); width: 16px; height: 16px; border-radius: 50%;
   background: linear-gradient(var(--picky-hud-review-palette-text-on-accent), var(--picky-hud-review-palette-text-on-accent)) center / 8px 1.75px no-repeat, linear-gradient(var(--picky-hud-review-palette-text-on-accent), var(--picky-hud-review-palette-text-on-accent)) center / 1.75px 8px no-repeat, var(--picky-hud-review-palette-accent);
 }
-.rv-code { position: absolute; left: var(--rv-unified-text); right: 0; top: 0; bottom: 0; overflow: hidden; cursor: text; }
-.rv-half .rv-code { left: var(--rv-split-text); }
-.rv-fileLine .rv-code { left: var(--rv-file-text); }
-.rv-fileLine .rv-gutter { padding-left: 3px; }
-.rv-fileLine .rv-number { width: calc(var(--rv-number) + 4px); }
+.rv-fileLine .rv-number { width: calc(var(--rv-number) + 7px); }
 .rv-fileLine[data-mark] .rv-number { color: var(--picky-hud-review-palette-text-secondary); }
-.rv-fileLine::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
+.rv-fileLine[data-mark]::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
 .rv-fileLine[data-mark="added"]::after { background: var(--picky-hud-review-palette-success-fill); }
 .rv-fileLine[data-mark="modified"]::after { background: var(--picky-hud-review-palette-warning-fill); }
 .rv-fileLine[data-removed]::before { content: ""; position: absolute; z-index: 1; left: 0; top: 0; width: 8px; height: 8px; background: var(--picky-hud-review-palette-destructive-fill); clip-path: polygon(0 0, 100% 0, 0 100%); }
 
 .rv-text {
-  white-space: pre; width: max-content; min-width: 100%; transform: translateX(var(--rv-x, 0)); font: 400 var(--hud-size-supporting) / var(--rv-line) var(--hud-font-family-mono); color: var(--picky-hud-review-palette-text-body);
+  flex: 1 1 0; min-width: 0; cursor: text; white-space: pre; font: 400 var(--hud-size-supporting) / var(--rv-line) var(--hud-font-family-mono); color: var(--picky-hud-review-palette-text-body);
   /* A cut into colored runs must not move a letter, and every column has one width. */
   font-kerning: none; font-variant-ligatures: none; tab-size: 28px;
 }
-[data-wraps] .rv-text { width: auto; }
 .rv-piece { height: var(--rv-line); overflow: hidden; }
 .rv-keyword { color: var(--ds-syntax-keyword); }
 .rv-string { color: var(--ds-syntax-string); }

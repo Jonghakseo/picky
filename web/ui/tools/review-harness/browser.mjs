@@ -52,6 +52,15 @@ export async function openHarness(origin) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
     },
+    /** Fills `events` with a trace's events until the trace is complete. */
+    traced: (events) => new Promise((resolve) => {
+      const stop = tab.listen((method, params) => {
+        if (method === "Tracing.dataCollected") for (const event of params.value) events.push(event);
+        if (method !== "Tracing.tracingComplete") return;
+        stop();
+        resolve();
+      });
+    }),
     /** Two frames: a state change has been drawn. */
     settle: () => evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))"),
     box: (selector, index = 0) => evaluate(`(() => { const node = document.querySelectorAll(${JSON.stringify(selector)})[${index}]; if (!node) return null; const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height }; })()`),

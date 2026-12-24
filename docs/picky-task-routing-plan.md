@@ -276,7 +276,7 @@ PWA에서도 메인 Task의 상태·질문·중지·결과를 확인하는 최�
 | 메인 상태·저장 | [main coordinator](../agentd/src/application/main-agent-coordinator.ts), [protocol](../agentd/src/protocol.ts), [session store](../agentd/src/session-store.ts) | 작업·결정·인계의 영속화와 앱 전달. |
 | 질문·피클 생성 | [ask tool](../agentd/src/runtime/ask-user-question-tool.ts), [UI bridge](../agentd/src/runtime/extension-ui-bridge.ts), [server](../agentd/src/server.ts), [CLI](../agentd/src/cli.ts) | 닫기를 승인으로 보지 않는 경로, 원요청·범위 연결, 생성 중복·우회 방지. |
 | Mac 표시·입력 | [메인 대화](../Picky/MainAgent/PickyMainAgentConversationStore.swift), [메인 활동](../Picky/MainAgent/PickyMainAgentActivityStore.swift), [background presentation](../Picky/HUD/Conversation/PickyBackgroundWorkFooterPresentation.swift), [음성 대상 정책](../Picky/Companion/PickyVoiceTranscriptRoutingPolicy.swift) | 메인 Task 표시와 제어, 응답/작업 수명 분리, 질문 음성 답변. |
-| 원격 | [gateway rooms](../agentd/src/gateway/rooms.ts), [PWA](../agentd/web/), [main adapter](../Picky/Remote/PickyRemoteMainAgentAdapter.swift) | 메인 작업 상태·질문·제어, remote origin 보존. |
+| 원격 | [gateway rooms](../agentd/src/gateway/rooms.ts), [PWA](../web/phone/), [main adapter](../Picky/Remote/PickyRemoteMainAgentAdapter.swift) | 메인 작업 상태·질문·제어, remote origin 보존. |
 | 패키징 | [runtime package](../scripts/package-agentd-runtime.sh), [provider install](../scripts/install-async-task-providers.mjs) | 내재화한 소스와 worker bridge 포함, 외부 Task npm 설치 의존 없음. |
 | 안내 | [Picky CLI skill](../pi-skills/picky-cli/SKILL.md), [사용자 매뉴얼](./user-manual.md) | 기존 자동 위임 설명을 새 정책과 일치시킴. |
 
@@ -347,7 +347,7 @@ Task 추적·제어가 없는 상태에서 정책부터 바꾸어 출시하지 �
 | 메인 도구 `Task`, `pickle_delegation` | `agentd/src/runtime/main-task-tools.ts` |
 | 앱 프로토콜 `mainTasksUpdated`, `controlMainTask`, `resolveMainDelegation` | `agentd/src/features/main-tasks/` |
 | 앱 표시·제어 | `Picky/MainAgent/`, Hub 대화 페이지 |
-| 원격 표시·제어 | `agentd/src/gateway/`, `agentd/src/remote/`, `agentd/web/` |
+| 원격 표시·제어 | `agentd/src/gateway/`, `agentd/src/remote/`, `web/phone/` |
 | 상시 라우팅 정책 | `agentd/src/domain/picky-runtime-contract.ts`의 `Work routing` 절 |
 
 ### 13.2 구현하며 정한 값

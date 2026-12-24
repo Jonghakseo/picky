@@ -1,5 +1,6 @@
 packages:
   - agentd
+  - web/phone
 
 patchedDependencies:
   "@earendil-works/pi-coding-agent@1.11.0": patches/pi-coding-agent@1.11.0.patch

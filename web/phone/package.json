@@ -1,0 +1,27 @@
+{
+  "name": "@picky/phone",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.sw.json --noEmit",
+    "test": "pnpm --dir ../../agentd exec vitest run web/phone/"
+  },
+  "dependencies": {
+    "@preact/signals": "2.12.0",
+    "jsqr": "1.4.0",
+    "lovely-mermaid": "0.3.3",
+    "marked": "18.4.2",
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "0.28.1",
+    "fake-indexeddb": "6.2.9",
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.12",
+    "ws": "^8.23.4"
+  }
+}

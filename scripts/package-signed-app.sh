@@ -240,7 +240,7 @@ agentd_input_hash() {
     {
     /usr/bin/find \
       agentd/src \
-      agentd/web \
+      web \
       agentd/scripts/build.mjs \
       Picky/Resources/Localizable.xcstrings \
       agentd/vendor/async-task-providers \
@@ -253,7 +253,7 @@ agentd_input_hash() {
       scripts/install-async-task-providers.mjs \
       docs/user-manual.md \
       pnpm-lock.yaml \
-      -type f -not -path '*/.generated/*' -print0 2>/dev/null \
+      -type f -not -path '*/.generated/*' -not -path 'web/*/node_modules/*' -print0 2>/dev/null \
       | LC_ALL=C sort -z \
       | /usr/bin/xargs -0 /usr/bin/shasum -a 256
     printf 'minify=%s\n' "${PICKY_SKIP_AGENTD_MINIFY:-0}"

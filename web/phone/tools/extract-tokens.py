@@ -9,12 +9,12 @@ The HUD is the visual source of truth, so this script only reads Swift sources:
                                       reads from the live theme (`.themed(.token)`)
   Picky/HUD/PickyHUDTypography.swift  text sizes and text roles
 
-and writes agentd/web/src/styles/tokens.css. Phone-only adjustments do not go in that file: they are a
-layer imported after it (see agentd/web/src/main.tsx).
+and writes web/phone/src/styles/tokens.css. Phone-only adjustments do not go in that file: they are a
+layer imported after it (see web/phone/src/main.tsx).
 
 Usage (from the repository root):
-  python3 agentd/web/tools/extract-tokens.py           write tokens.css
-  python3 agentd/web/tools/extract-tokens.py --check   exit 1 when tokens.css differs from the sources
+  python3 web/phone/tools/extract-tokens.py           write tokens.css
+  python3 web/phone/tools/extract-tokens.py --check   exit 1 when tokens.css differs from the sources
 
 Every `static let|var` under `DS` and `PickyHUDTypography`, whatever modifiers or attributes it carries,
 becomes a CSS custom property or is listed in EXCLUDED with a reason. A declaration or value the script
@@ -35,8 +35,8 @@ REPO = Path(__file__).resolve().parents[3]
 DESIGN_SYSTEM = REPO / "Picky/DesignSystem.swift"
 THEME_TOKENS = REPO / "Picky/Theme/PickyColorToken.swift"
 TYPOGRAPHY = REPO / "Picky/HUD/PickyHUDTypography.swift"
-OUTPUT = REPO / "agentd/web/src/styles/tokens.css"
-SCRIPT = "agentd/web/tools/extract-tokens.py"
+OUTPUT = REPO / "web/phone/src/styles/tokens.css"
+SCRIPT = "web/phone/tools/extract-tokens.py"
 
 # Swift declarations left out of tokens.css on purpose, each with the reason: by their path under `DS`
 # ("Colors.overlayCursorBlue") or their full path in the typography file ("PickyHUDTypography.Size.badge").

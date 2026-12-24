@@ -327,19 +327,19 @@
       "version": null,
       "pins": [
         {
-          "path": "agentd/package.json",
+          "path": "web/phone/package.json",
           "contains": "\"preact\": \"11.3.0\""
         },
         {
-          "path": "agentd/package.json",
+          "path": "web/phone/package.json",
           "contains": "\"@preact/signals\": \"2.12.0\""
         },
         {
-          "path": "agentd/package.json",
+          "path": "web/phone/package.json",
           "contains": "\"marked\": \"18.4.2\""
         },
         {
-          "path": "agentd/package.json",
+          "path": "web/phone/package.json",
           "contains": "\"jsqr\": \"1.4.0\""
         }
       ],
@@ -351,9 +351,9 @@
       ],
       "usedFor": "The paired phone PWA: UI framework, transcript markdown rendering, pairing QR scan.",
       "usedIn": [
-        "agentd/web/src/room/markdown/markdown-render.tsx",
-        "agentd/web/src/app/qr-scanner.ts",
-        "agentd/web/src/"
+        "web/phone/src/room/markdown/markdown-render.tsx",
+        "web/phone/src/app/qr-scanner.ts",
+        "web/phone/src/"
       ],
       "watchFor": [
         "marked security fixes and sanitization changes (it renders model output in a browser).",
@@ -366,7 +366,7 @@
       "detectedBy": [
         "renovate"
       ],
-      "notes": "Bundled from agentd devDependencies by the web build; they ship inside the app's PWA assets. The Pi SDK (pi-tui, pi-coding-agent) pins its own marked exactly, so the agentd runtime tree can carry a second, older marked; this entry tracks the copy the phone renders with. marked loads in its own chunk the first time a room or a file preview needs it (agentd/web/src/room/markdown/Markdown.tsx), so a bump that grows it changes that chunk and leaves FIRST_LOAD_GZIP_BUDGET_BYTES in agentd/web/build.mjs alone."
+      "notes": "Bundled from the dependencies of web/phone by its build; they ship inside the app's PWA assets. The Pi SDK (pi-tui, pi-coding-agent) pins its own marked exactly, so the agentd runtime tree can carry a second, older marked; this entry tracks the copy the phone renders with. marked loads in its own chunk the first time a room or a file preview needs it (web/phone/src/room/markdown/Markdown.tsx), so a bump that grows it changes that chunk and leaves FIRST_LOAD_GZIP_BUDGET_BYTES in web/phone/build.mjs alone."
     },
     {
       "id": "lovely-mermaid",
@@ -385,6 +385,10 @@
         {
           "path": "agentd/package.json",
           "contains": "\"lovely-mermaid\": \"0.3.3\""
+        },
+        {
+          "path": "web/phone/package.json",
+          "contains": "\"lovely-mermaid\": \"0.3.3\""
         }
       ],
       "packages": [
@@ -393,7 +397,7 @@
       "usedFor": "Mermaid diagrams in conversation bubbles and the report viewer, bundled as picky-mermaid.js and run in JavaScriptCore, and the same diagrams in the phone web app, bundled into a chunk loaded on the first mermaid fence.",
       "usedIn": [
         "agentd/scripts/build-mermaid-bundle.mjs",
-        "agentd/web/src/room/markdown/mermaid-layout.ts",
+        "web/phone/src/room/markdown/mermaid-layout.ts",
         "Picky/HUD/Mermaid/PickyMermaidLayoutEngine.swift"
       ],
       "watchFor": [
@@ -1235,7 +1239,7 @@
       "usedIn": [
         "docs/remote-pwa-plan.md",
         "agentd/src/gateway/",
-        "agentd/web/"
+        "web/phone/"
       ],
       "watchFor": [
         "Remote transport, push notification, or mobile UX ideas the PWA lacks."
@@ -1270,8 +1274,8 @@
       "usedIn": [
         "agentd/src/runtime/offline-model-wait.ts",
         "agentd/src/gateway/core.ts",
-        "agentd/web/src/app/app-update.ts",
-        "agentd/web/src/app/offline-cache.ts",
+        "web/phone/src/app/app-update.ts",
+        "web/phone/src/app/offline-cache.ts",
         "docs/remote-pwa-plan.md"
       ],
       "watchFor": [

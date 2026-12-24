@@ -2,7 +2,7 @@
 # Regenerates web/public/icons/ from the Mac app icon so the Home Screen icon is
 # the app icon, not a second drawing that can drift from it.
 #
-#   agentd/web/tools/make-icons.sh
+#   web/phone/tools/make-icons.sh
 #
 # Plain sizes come from `sips`; the notification badge needs python3 with Pillow. The maskable icon needs the glyph composited on
 # an opaque square (Android masks cut the rounded corners away), which `sips`

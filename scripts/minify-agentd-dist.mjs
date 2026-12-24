@@ -7,7 +7,7 @@
 // so the module graph, file paths, and dynamic imports stay exactly as tsc wrote
 // them; only whitespace, comments, and local identifiers change. keepNames
 // preserves Function/Class `.name`, which agentd reads for error kinds and logs.
-// dist/web is skipped: web/build.mjs already bundles and minifies the PWA.
+// dist/web is skipped: web/phone/build.mjs already bundles and minifies the PWA.
 // Third-party node_modules are left untouched.
 import { createRequire } from "node:module";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";

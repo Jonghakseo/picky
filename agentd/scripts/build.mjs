@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const agentdDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const distDir = join(agentdDir, "dist");
-/** web/build.mjs owns it and clears its own assets. */
+/** web/phone/build.mjs owns it and clears its own assets. */
 const webDir = join(distDir, "web");
 const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
 
@@ -69,6 +69,6 @@ function localBuildId() {
   return `dev-${version}+${commit}.${Date.now()}`;
 }
 
-const web = spawnSync(process.execPath, [join(agentdDir, "web", "build.mjs")], { cwd: agentdDir, stdio: "inherit" });
+const web = spawnSync(process.execPath, [join(agentdDir, "..", "web", "phone", "build.mjs")], { cwd: agentdDir, stdio: "inherit" });
 if (web.error) throw web.error;
 process.exit(web.status ?? 1);

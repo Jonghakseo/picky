@@ -27,8 +27,8 @@ import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 
 const webDir = dirname(fileURLToPath(import.meta.url));
-const agentdDir = dirname(webDir);
-const repoDir = dirname(agentdDir);
+const repoDir = dirname(dirname(webDir));
+const agentdDir = join(repoDir, "agentd");
 const args = process.argv.slice(2);
 const watch = args.includes("--watch");
 const dev = watch || args.includes("--dev");

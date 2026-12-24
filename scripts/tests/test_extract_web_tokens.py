@@ -1,4 +1,4 @@
-"""The phone web app's tokens.css guard: agentd/web/tools/extract-tokens.py.
+"""The phone web app's tokens.css guard: web/phone/tools/extract-tokens.py.
 
 Each test runs the real script in a scratch copy of the repository layout (the script, the three Swift
 sources, and the committed tokens.css), changes a Swift source the way a Mac design change would, and
@@ -14,8 +14,8 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = "agentd/web/tools/extract-tokens.py"
-TOKENS = "agentd/web/src/styles/tokens.css"
+SCRIPT = "web/phone/tools/extract-tokens.py"
+TOKENS = "web/phone/src/styles/tokens.css"
 SOURCES = [
     "Picky/DesignSystem.swift",
     "Picky/Theme/PickyColorToken.swift",

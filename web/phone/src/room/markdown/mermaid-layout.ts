@@ -13,7 +13,7 @@
  */
 import { diagramKind, render, type DiagramKind, type Role } from "lovely-mermaid";
 // The width helpers are not in the package's export map; import the file directly.
-import { measured } from "../../../../node_modules/lovely-mermaid/dist/width.js";
+import { measured } from "../../../node_modules/lovely-mermaid/dist/width.js";
 
 export type MermaidRole = Role;
 export type MermaidKind = DiagramKind;

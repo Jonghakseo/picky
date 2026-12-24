@@ -11,6 +11,7 @@ on:
     branches: [feat/windows-support]
     paths:
       - "agentd/**"
+      - "web/**"
       - "patches/**"
       - "package.json"
       - "pnpm-lock.yaml"

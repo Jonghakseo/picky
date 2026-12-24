@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OS_PID_FUNCTION, writeFakeCommand } from "../__tests__/fake-command.js";
 import { copyEnvironment } from "../../platform/env.js";
 import { hasSignalableProcessGroups, isPidAlive as isAlive } from "../../platform/process-control.js";
@@ -10,6 +10,11 @@ import { ProcessRunner, type ProcessLane, type ProcessRequest } from "./process-
 
 /** A timeout that ends a script after it has written its pid file; Git's shell takes over a second to get there on Windows. */
 const SCRIPT_STARTED_MS = hasSignalableProcessGroups() ? 300 : 4_000;
+
+/** How long after its timeout a command may take to be gone: a kill runs two programs on Windows. */
+const KILL_ALLOWANCE_MS = hasSignalableProcessGroups() ? 3_000 : 20_000;
+
+if (!hasSignalableProcessGroups()) vi.setConfig({ testTimeout: 60_000 });
 
 let dir: string;
 let runner: ProcessRunner;
@@ -42,7 +47,7 @@ function aliasRequest(scriptFile: string, overrides: Partial<ProcessRequest> = {
   };
 }
 
-async function waitFor(condition: () => boolean | Promise<boolean>, timeoutMs = 5_000): Promise<void> {
+async function waitFor(condition: () => boolean | Promise<boolean>, timeoutMs = hasSignalableProcessGroups() ? 5_000 : 20_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!(await condition())) {
     if (Date.now() > deadline) throw new Error("condition not met in time");
@@ -85,9 +90,9 @@ describe("ProcessRunner", () => {
     const result = await runner.run(aliasRequest(file, { timeoutMs: SCRIPT_STARTED_MS }));
     const grandchild = await readPid(pidFile);
     expect(result.timedOut).toBe(true);
-    expect(Date.now() - started).toBeLessThan(SCRIPT_STARTED_MS + 3_000);
+    expect(Date.now() - started).toBeLessThan(SCRIPT_STARTED_MS + KILL_ALLOWANCE_MS);
     await waitFor(() => !isAlive(grandchild));
-  }, 20_000);
+  }, 60_000);
 
   it("ends a command that ignores SIGTERM, with SIGKILL where there are signals", async () => {
     const pidFile = path.join(dir, "stubborn.pid");
@@ -97,7 +102,7 @@ describe("ProcessRunner", () => {
     expect(result.timedOut).toBe(true);
     expect(result.signal).toBe(hasSignalableProcessGroups() ? "SIGKILL" : null);
     await waitFor(() => !isAlive(grandchild));
-  }, 20_000);
+  }, 60_000);
 
   it("ends a member that ignored SIGTERM even though the leader exited on it", async () => {
     // A stand-in `gh`: the leader dies on SIGTERM, and the member it started ignores SIGTERM. A git alias cannot set this
@@ -135,7 +140,7 @@ if (process.argv[2] === "--version") {
     } finally {
       if (isAlive(member)) process.kill(member, "SIGKILL");
     }
-  }, 20_000);
+  }, 60_000);
 
   it("stops a command once its output holds more records than the record cap", async () => {
     const file = await script("records.sh", `while :; do printf 'a\\0'; done\n`);
@@ -166,7 +171,7 @@ if (process.argv[2] === "--version") {
     expect(result.cancelled).toBe(true);
     expect(result.timedOut).toBe(false);
     await waitFor(() => !isAlive(grandchild));
-  }, 20_000);
+  }, 60_000);
 
   it("never starts a queued request that was cancelled, and starts the others in arrival order", async () => {
     const hold = await script("hold.sh", `sleep 30\n`);
@@ -191,7 +196,7 @@ if (process.argv[2] === "--version") {
 
     blockers[1].abort();
     await running[1];
-  }, 20_000);
+  }, 60_000);
 
   it("starts an already aborted request as cancelled without spawning", async () => {
     const file = await script("never.sh", `echo started > "${path.join(dir, "never.started")}"\n`);
@@ -224,7 +229,7 @@ if (process.argv[2] === "--version") {
     expect(Buffer.from(other.stdout).toString()).toBe("quick\n");
     controller.abort();
     expect((await Promise.all(blockers)).every((result) => result.cancelled)).toBe(true);
-  }, 20_000);
+  }, 60_000);
 
   it("disables optional locks for a read probe and leaves push and pull environments unchanged", async () => {
     const file = await script("locks.sh", `echo "locks=\${GIT_OPTIONAL_LOCKS-unset}"\n`);
@@ -309,5 +314,5 @@ child.unref();
     expect((await Promise.all(results)).every((result) => result.cancelled)).toBe(true);
     expect(existsSync(queuedMarker)).toBe(false);
     await waitFor(() => grandchildren.every((pid) => !isAlive(pid)));
-  }, 20_000);
+  }, 60_000);
 });

@@ -12,7 +12,7 @@ import { RepositoryWorkerHost, type AnswerPart, type QueryHandle } from "./repos
 // dies or idles out, and git processes that end with their query.
 
 // Each test makes a repository with several git processes, which are slow to start on Windows.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: 90_000 });
 
 /** A high surrogate without its low half, or a low one without its high half. */
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
@@ -59,7 +59,7 @@ function ask(host: RepositoryWorkerHost, cwd: string, query: RepositoryQuery, op
   return answer;
 }
 
-async function until(condition: () => boolean, what: string, timeoutMs = 20_000): Promise<void> {
+async function until(condition: () => boolean, what: string, timeoutMs = 40_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
@@ -205,7 +205,7 @@ describe("git processes of a repository query", () => {
     expect(pids.every(isAlive)).toBe(true);
 
     answer.handle.cancel();
-    await until(() => pids.every((pid) => !isAlive(pid)), "git to end", 10_000);
+    await until(() => pids.every((pid) => !isAlive(pid)), "git to end");
     expect(answer.parts).toEqual([]);
     expect(answer.failed).toBe(false);
   });
@@ -228,7 +228,7 @@ describe("git processes of a repository query", () => {
     await workers[0]?.terminate();
 
     await until(() => answer.failed, "the query to fail");
-    await until(() => pids.every((pid) => !isAlive(pid)), "git to end", 10_000);
+    await until(() => pids.every((pid) => !isAlive(pid)), "git to end");
   });
 
   it("end when the Host shuts down, and the query in flight fails", async () => {

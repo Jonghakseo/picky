@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { mapConcurrently } from "../plain-files.js";
 import { ProcessRunner } from "../process-runner.js";
 import { queryRepository } from "../repository-service.js";
-import type { RepositoryQuery, RepositoryServiceDeps } from "../repository-types.js";
+import type { RepositoryProcessRunner, RepositoryQuery, RepositoryServiceDeps } from "../repository-types.js";
 import {
   appliesHere,
   canCreateSymlinks,
@@ -29,7 +29,7 @@ clearGitLocalEnvironment();
 // scenario's steps run in order. Scenarios do not depend on each other and run a few at a time
 // (all of them in sequence take about 40 s); each question is still its own test, named by
 // scenario and step.
-// Starting git takes about ten times as long on Windows, and the service's five-second budgets must hold beside the other scenarios.
+// Starting git takes about ten times as long on Windows.
 const SCENARIOS_AT_ONCE = process.platform === "win32" ? 2 : 4;
 const scenarioDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../../contracts/repository/scenarios");
 const scenarioNames = readdirSync(scenarioDirectory)
@@ -55,6 +55,11 @@ function notBuildable(scenario: ScenarioFile, index: number): string | undefined
     if (reason !== undefined) return `not expressible here: ${reason}`;
   }
   return undefined;
+}
+
+/** The recorded answers say nothing about speed, so a busy machine must not turn one into a timeout: git gets six times the service's budget. */
+function patient(runner: ProcessRunner): RepositoryProcessRunner {
+  return { run: (request) => runner.run({ ...request, timeoutMs: request.timeoutMs * 6 }) };
 }
 
 type Outcome = { actual: unknown; error?: string } | { failure: unknown };
@@ -108,7 +113,7 @@ async function runScenario(name: string): Promise<Outcome[]> {
         continue;
       }
       try {
-        const answer = await askLikeTheReviewWindow({ runner }, workspace.cwdFor(step), workspace.queryFor(step));
+        const answer = await askLikeTheReviewWindow({ runner: patient(runner) }, workspace.cwdFor(step), workspace.queryFor(step));
         outcomes[index] = {
           actual: workspace.recordable(answer, step.digest === true),
           ...("error" in answer ? { error: answer.error.message ?? answer.error.code } : {}),

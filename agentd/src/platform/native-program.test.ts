@@ -54,5 +54,6 @@ describe("linkProgram", () => {
     await once(running, "exit");
     await linkProgram(second, link);
     expect(readdirSync(path.dirname(link))).toEqual(["tool.exe"]);
-  }, 30_000);
+    // Defender reads the copied program before it may run.
+  }, 120_000);
 });

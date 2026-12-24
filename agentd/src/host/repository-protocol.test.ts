@@ -20,7 +20,7 @@ function fixtures(suffix: string): Array<{ name: string; json: unknown }> {
 
 const base = { id: "c", protocolVersion: "2026-08-25", type: "queryRepository", cwd: "/work" };
 
-describe("repository protocol contract fixtures", () => {
+describe("repository protocol contract fixtures", { timeout: 30_000 }, () => {
   it("parses every command fixture without dropping a field", () => {
     expect(fixtures(".command.json").length).toBeGreaterThan(0);
     for (const { name, json } of fixtures(".command.json")) expect(RepositoryCommandSchema.parse(json), name).toEqual(json);

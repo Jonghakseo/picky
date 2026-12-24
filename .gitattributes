@@ -1,0 +1,8 @@
+# Keep LF in the working tree on every OS. Provider hashes, contract fixtures and
+# shell scripts are compared byte for byte, and Git for Windows checks out CRLF
+# by default (core.autocrlf=true).
+* text=auto eol=lf
+
+# cmd.exe needs CRLF in batch files (labels and goto break with LF).
+*.bat text eol=crlf
+*.cmd text eol=crlf

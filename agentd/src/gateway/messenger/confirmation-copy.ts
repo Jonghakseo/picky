@@ -2,7 +2,7 @@
  * Confirmations Picky authors itself (Vault approvals, Gmail actions), worded for the messenger
  * (docs/remote-messenger-plan.md, "질문 브리지"). The daemon sends them with a `presentation` code and
  * English text; the Mac and the web draw their own card from the code. This is the messenger's port of
- * `web/phone/src/room/policy/presentation-copy.ts`, with the same catalog sentences in Korean and English.
+ * `web/ui/src/room/policy/presentation-copy.ts`, with the same catalog sentences in Korean and English.
  *
  * Only labels and sentences change. Question ids and option values stay as the daemon sent them, so the
  * answer is the one the Mac would send: `{ value: { scope: "once" } }` for a Vault approval,

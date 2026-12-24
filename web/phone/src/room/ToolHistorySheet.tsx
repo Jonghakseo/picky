@@ -18,13 +18,13 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { PickyAgentSession } from "@src/protocol";
 import type { RemoteQuery } from "@src/remote/protocol";
-import type { RoomActions } from "./contract";
+import type { RoomActions } from "@ui/room/contract";
 import { CodeBlock } from "./markdown/CodeBlock";
 import { DrawerResizeHandle } from "./DrawerResize";
-import { t } from "./i18n";
+import { t } from "@ui/room/i18n";
 import { Checkmark, ChevronLeft, ChevronRight, QuestionCircle, Terminal } from "./icons";
 import { DocText, EllipsisCircle, Globe, MagnifyingGlass, Pencil, Wrench, XmarkCircle } from "./tool-icons";
-import { currentTurnRange, type ToolHistoryRange } from "./policy/tool-history-scope";
+import { currentTurnRange, type ToolHistoryRange } from "@ui/room/policy/tool-history-scope";
 import {
   detailState,
   durationText,
@@ -35,7 +35,7 @@ import {
   type ParsedToolHistory,
   type ToolHistoryIcon,
   type ToolHistoryRow,
-} from "./policy/tool-history";
+} from "@ui/room/policy/tool-history";
 import { useBackLayer, useDialog } from "@ui/use-dialog";
 
 /** Which calls the sheet shows: one activity summary's block (its range named by the row), or the request under way. */

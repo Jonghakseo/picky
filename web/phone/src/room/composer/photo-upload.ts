@@ -7,7 +7,7 @@
  */
 import { addStrings } from "@ui/i18n";
 import strings from "../../../i18n/lazy/original-photo.json";
-import { browserImageCodec, prepareUploadImage, type PreparedUpload } from "../policy/upload-image";
+import { browserImageCodec, prepareUploadImage, type PreparedUpload } from "@ui/room/policy/upload-image";
 
 addStrings(strings);
 

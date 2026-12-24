@@ -7,7 +7,7 @@ import { useRef } from "preact/hooks";
 
 import type { PickyMainActivity } from "@src/protocol";
 import { MainActivityMarkIcon } from "./MainActivityMark";
-import { mainActivityLine } from "./policy/main-activity";
+import { mainActivityLine } from "@ui/room/policy/main-activity";
 
 /** A running step shows its elapsed time once it has run this long; short steps would only flash a number. */
 const ELAPSED_AFTER_MS = 10_000;

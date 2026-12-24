@@ -9,12 +9,12 @@ import type { JSX, TargetedEvent } from "preact";
 import type { ThinkingLevel } from "@src/protocol";
 import { ChevronRight } from "../icons";
 import { useBackLayer, useDialog } from "@ui/use-dialog";
-import { t } from "../i18n";
-import { fastModeToggleDecision, filterModels, readFastModeAcknowledged, rememberFastModeAcknowledged } from "../policy/composer-extras";
+import { t } from "@ui/room/i18n";
+import { fastModeToggleDecision, filterModels, readFastModeAcknowledged, rememberFastModeAcknowledged } from "@ui/room/policy/composer-extras";
 import { stopInsideMenu } from "./sheet-anchor";
-import { THINKING_LEVELS, type RuntimeModelOption, type RuntimeOptionsState } from "../policy/runtime-options";
+import { THINKING_LEVELS, type RuntimeModelOption, type RuntimeOptionsState } from "@ui/room/policy/runtime-options";
 
-export type { RuntimeModelOption, RuntimeOptions, RuntimeOptionsState } from "../policy/runtime-options";
+export type { RuntimeModelOption, RuntimeOptions, RuntimeOptionsState } from "@ui/room/policy/runtime-options";
 
 /** The HUD thinking picker lists `PickyMainAgentThinkingLevel.displayName`, not the raw level. */
 const THINKING_LABEL_KEY = {

@@ -10,7 +10,7 @@ import type { JSX } from "preact";
 
 import { canShareText, shareOut } from "@ui/share-out";
 import { useCopyFeedback } from "../copy";
-import { t } from "../i18n";
+import { t } from "@ui/room/i18n";
 
 export interface BubbleActionsProps {
   /** The row was tapped. */

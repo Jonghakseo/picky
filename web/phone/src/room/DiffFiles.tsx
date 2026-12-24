@@ -11,7 +11,7 @@
  */
 import { useMemo, useState } from "preact/hooks";
 import type { JSX } from "preact";
-import { t } from "./i18n";
+import { t } from "@ui/room/i18n";
 import { ChevronDownSmall } from "./icons";
 import {
   changeCounts,
@@ -20,7 +20,7 @@ import {
   initiallyOpenFiles,
   numberedHunkLines,
   type DiffFile,
-} from "./policy/diff";
+} from "@ui/room/policy/diff";
 
 const WRAP_KEY = "picky.diffWrap";
 

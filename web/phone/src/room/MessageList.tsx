@@ -42,13 +42,13 @@ import {
   ExtensionCustomMessageBubble,
   NotifyBubble,
 } from "./bubbles/SystemBubbles";
-import type { RoomActions, RoomAutoRetry } from "./contract";
-import { crossesDay, dateDividerTitle, parseTimestamp, showsLeadingDivider, timeOfDay } from "./format";
-import { locale, t } from "./i18n";
+import type { RoomActions, RoomAutoRetry } from "@ui/room/contract";
+import { crossesDay, dateDividerTitle, parseTimestamp, showsLeadingDivider, timeOfDay } from "@ui/room/format";
+import { locale, t } from "@ui/room/i18n";
 import { ClockArrowCirclepath, Flag } from "./icons";
 import { Markdown } from "./markdown/Markdown";
-import { queueItemText } from "./policy/composer";
-import { replyReference } from "./policy/reply";
+import { queueItemText } from "@ui/room/policy/composer";
+import { replyReference } from "@ui/room/policy/reply";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import {
   LOAD_MORE_TURN_STEP,
@@ -58,9 +58,9 @@ import {
   pinnedAnchorId,
   showsTopMarker,
   visibleStartIndex,
-} from "./policy/history-window";
-import { mainQuestionForm, mainTimeline } from "./policy/main-tasks";
-import type { BubbleKind, ErrorRecovery } from "./policy/message";
+} from "@ui/room/policy/history-window";
+import { mainQuestionForm, mainTimeline } from "@ui/room/policy/main-tasks";
+import type { BubbleKind, ErrorRecovery } from "@ui/room/policy/message";
 import {
   CONTINUE_PROMPT_KEY,
   activitySummaryLabel,
@@ -69,18 +69,18 @@ import {
   mergeTurnActivitySnapshots,
   recoverableErrorId,
   visibleActivityCounts,
-} from "./policy/message";
-import { derivePresence } from "./policy/presence";
-import { localizedForDisplay, messageBodyText, withoutMacOnlyChoices } from "./policy/presentation-copy";
+} from "@ui/room/policy/message";
+import { derivePresence } from "@ui/room/policy/presence";
+import { localizedForDisplay, messageBodyText, withoutMacOnlyChoices } from "@ui/room/policy/presentation-copy";
 import { vaultAlwaysOffered } from "./vault-scope";
-import { resolveQuestionRequest } from "./policy/question";
-import { offersReport, openAsReportMarkdown, reportTitle } from "./policy/report";
-import { absoluteDetail, relativeTitle } from "./policy/schedule";
-import { extensionCustomMessagePresentation } from "./policy/system-message";
-import type { PendingSend } from "./policy/pending-send";
-import { activityTurnRanges } from "./policy/tool-history-scope";
+import { resolveQuestionRequest } from "@ui/room/policy/question";
+import { offersReport, openAsReportMarkdown, reportTitle } from "@ui/room/policy/report";
+import { absoluteDetail, relativeTitle } from "@ui/room/policy/schedule";
+import { extensionCustomMessagePresentation } from "@ui/room/policy/system-message";
+import type { PendingSend } from "@ui/room/policy/pending-send";
+import { activityTurnRanges } from "@ui/room/policy/tool-history-scope";
 import type { ToolHistoryRequest } from "./ToolHistorySheet";
-import { userBubbleContent } from "./policy/user-message";
+import { userBubbleContent } from "@ui/room/policy/user-message";
 import { ReportSheet } from "./lazy-sheets";
 import type { ReportDocument } from "./ReportSheet";
 import { memo } from "@ui/memo";

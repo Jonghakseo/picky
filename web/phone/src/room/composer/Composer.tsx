@@ -14,17 +14,17 @@ import type { PickyAgentSession, ThinkingLevel } from "@src/protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type { RemoteCommand, RemoteDictationAvailability } from "@src/remote/protocol";
 import { currentPlatform } from "picky:platform";
-import type { RoomActions } from "../contract";
+import type { RoomActions } from "@ui/room/contract";
 import { ArrowshapeTurnUpLeft, ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, Photo, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
 import { CameraIcon, DocumentIcon } from "@ui/icons";
 import { useDialog } from "@ui/use-dialog";
-import type { AttachChoice } from "../policy/attachment";
-import { ANY_ATTACHMENT_ACCEPT, FILE_ACCEPT, attachChoices } from "../policy/attachment";
-import { t } from "../i18n";
+import type { AttachChoice } from "@ui/room/policy/attachment";
+import { ANY_ATTACHMENT_ACCEPT, FILE_ACCEPT, attachChoices } from "@ui/room/policy/attachment";
+import { t } from "@ui/room/i18n";
 import type { QueueEdit } from "../MessageList";
-import type { AutocompleteItem } from "../policy/autocomplete";
-import { mentionKind, movedSelectionIndex, shouldForceOnTab } from "../policy/autocomplete";
-import type { SubmitKind } from "../policy/composer";
+import type { AutocompleteItem } from "@ui/room/policy/autocomplete";
+import { mentionKind, movedSelectionIndex, shouldForceOnTab } from "@ui/room/policy/autocomplete";
+import type { SubmitKind } from "@ui/room/policy/composer";
 import {
   afterCurrentReplySubmitKind,
   canStop,
@@ -37,21 +37,21 @@ import {
   settingsChipParts,
   submitPresentation,
   submitStatus,
-} from "../policy/composer";
-import { pastedImageFiles, pastedImageName } from "../policy/composer-extras";
-import { replyPreview } from "../policy/reply";
+} from "@ui/room/policy/composer";
+import { pastedImageFiles, pastedImageName } from "@ui/room/policy/composer-extras";
+import { replyPreview } from "@ui/room/policy/reply";
 import { stopInsideMenu } from "./sheet-anchor";
-import { showsPendingBubble, type PendingImage } from "../policy/pending-send";
-import type { HistoryPosition } from "../policy/history";
-import { stepHistory, submittedUserTexts } from "../policy/history";
-import { sendTimingOptions } from "../policy/schedule";
-import { SingleFlightSubmitter, draftAfterFailedSend } from "../policy/submit";
-import type { SlashCommand } from "../policy/slash";
-import { SLASH_SOURCE_LABEL, isSlashListStale, parseSlashCommands, slashCompletion, slashKeyAction, slashQuery, slashSuggestions } from "../policy/slash";
-import type { AbortScope, StopChoice } from "../policy/stop";
-import { stopChoiceForSession } from "../policy/stop";
-import { locale } from "../i18n";
-import { parseRuntimeOptions, type RuntimeOptionsState } from "../policy/runtime-options";
+import { showsPendingBubble, type PendingImage } from "@ui/room/policy/pending-send";
+import type { HistoryPosition } from "@ui/room/policy/history";
+import { stepHistory, submittedUserTexts } from "@ui/room/policy/history";
+import { sendTimingOptions } from "@ui/room/policy/schedule";
+import { SingleFlightSubmitter, draftAfterFailedSend } from "@ui/room/policy/submit";
+import type { SlashCommand } from "@ui/room/policy/slash";
+import { SLASH_SOURCE_LABEL, isSlashListStale, parseSlashCommands, slashCompletion, slashKeyAction, slashQuery, slashSuggestions } from "@ui/room/policy/slash";
+import type { AbortScope, StopChoice } from "@ui/room/policy/stop";
+import { stopChoiceForSession } from "@ui/room/policy/stop";
+import { locale } from "@ui/room/i18n";
+import { parseRuntimeOptions, type RuntimeOptionsState } from "@ui/room/policy/runtime-options";
 import { SendTimingMenu, SettingsSheet } from "../lazy-sheets";
 import { StopChoiceSheet } from "./StopChoiceSheet";
 import { useAutocomplete } from "./useAutocomplete";

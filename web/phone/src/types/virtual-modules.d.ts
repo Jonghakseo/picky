@@ -6,12 +6,12 @@
  */
 declare module "picky:room" {
   import type { VNode } from "preact";
-  import type { RoomViewProps } from "../room/contract";
+  import type { RoomViewProps } from "@ui/room/contract";
   export function RoomView(props: RoomViewProps): VNode | null;
 }
 
 declare module "picky:markdown" {
   import type { VNode } from "preact";
-  import type { MarkdownProps } from "../room/contract";
+  import type { MarkdownProps } from "@ui/room/contract";
   export function Markdown(props: MarkdownProps): VNode | null;
 }

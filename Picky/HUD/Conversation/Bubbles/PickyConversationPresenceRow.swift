@@ -250,7 +250,7 @@ struct PickyConversationPresencePresentation: Equatable {
     /// Read from the structured result, not its English text. The preview is cut at 500
     /// characters and `details` follows `content`, so a long adopted result (recent output) can
     /// lose `details` and then reads as done; a status cut mid-word is matched as a prefix. Keep
-    /// in step with `launchedBackgroundJob` in `web/phone/src/room/policy/presence.ts`.
+    /// in step with `launchedBackgroundJob` in `web/ui/src/room/policy/presence.ts`.
     static func launchedBackgroundJob(_ tool: PickyToolActivity) -> Bool {
         guard tool.name.lowercased() == "bash",
               let result = tool.resultJSONPreview ?? tool.resultPreview,

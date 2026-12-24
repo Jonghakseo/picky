@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { derivePresence, elapsedText } from "../room/policy/presence";
+import { derivePresence, elapsedText } from "@ui/room/policy/presence";
 import { demoSessions } from "./fixtures";
 
 describe("demo fixtures", () => {

@@ -14,15 +14,15 @@ import type { PickyScreenContextAttachment, PickyToolImage } from "@src/protocol
 import type { PickyInboxItemReference } from "@src/protocol-inbox-item";
 import type { PickyMeetingReference } from "@src/protocol-meeting-reference";
 import { Markdown } from "../markdown/Markdown";
-import { fileName } from "../format";
+import { fileName } from "@ui/room/format";
 import { knownImageBox, rememberImageBox } from "../image-box";
-import { locale, t } from "../i18n";
-import type { ActivityCategory } from "../policy/message";
-import { isTruncated, truncatedMarkdown } from "../policy/message";
-import type { Presence } from "../policy/presence";
-import { elapsedText, presenceTitle } from "../policy/presence";
-import { screenContextRows, screenName } from "../policy/screen-context";
-import type { UserBubbleHeaderKind } from "../policy/user-message";
+import { locale, t } from "@ui/room/i18n";
+import type { ActivityCategory } from "@ui/room/policy/message";
+import { isTruncated, truncatedMarkdown } from "@ui/room/policy/message";
+import type { Presence } from "@ui/room/policy/presence";
+import { elapsedText, presenceTitle } from "@ui/room/policy/presence";
+import { screenContextRows, screenName } from "@ui/room/policy/screen-context";
+import type { UserBubbleHeaderKind } from "@ui/room/policy/user-message";
 import { BubbleActions } from "./BubbleActions";
 import { Bolt, ExclamationCircle, SlashCircle } from "./transcript-icons";
 import {

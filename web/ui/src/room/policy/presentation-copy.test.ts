@@ -279,7 +279,7 @@ describe("a Vault approval answered from the phone", () => {
   });
 
   beforeAll(() => {
-    const remote = JSON.parse(readFileSync(new URL("../../../i18n/remote-strings.json", import.meta.url), "utf8")) as Record<string, { ko: string; en: string }>;
+    const remote = JSON.parse(readFileSync(new URL("../../../../phone/i18n/remote-strings.json", import.meta.url), "utf8")) as Record<string, { ko: string; en: string }>;
     const key = "remote.room.vault.alwaysOnMac";
     (globalThis as { __STRINGS__?: unknown }).__STRINGS__ = { ko: { [key]: remote[key]!.ko }, en: { [key]: remote[key]!.en } };
   });

@@ -7,7 +7,7 @@
 //  which Tasks and delegation questions appear, where they sit among the
 //  messages, one display state per Task, which controls are offered, and the
 //  short label keys. The phone room applies the same placement rule in
-//  `web/phone/src/room/policy/main-tasks.ts`.
+//  `web/ui/src/room/policy/main-tasks.ts`.
 //
 //  No SwiftUI and no daemon access. The daemon decides what a Task may do
 //  (`canStop` / `canResume`); this file never infers a control from a status.

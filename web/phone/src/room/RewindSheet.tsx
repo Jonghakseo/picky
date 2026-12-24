@@ -14,8 +14,8 @@ import { Fragment } from "preact";
 import type { JSX } from "preact";
 
 import type { PickyAgentSession } from "@src/protocol";
-import type { RoomActions } from "./contract";
-import { locale, t } from "./i18n";
+import type { RoomActions } from "@ui/room/contract";
+import { locale, t } from "@ui/room/i18n";
 import { PickyMark } from "@ui/icons";
 import { PickleGlyph } from "./icons";
 import {
@@ -33,7 +33,7 @@ import {
   type RewindRowState,
   type RewindTarget,
   type RewindUndoNotice,
-} from "./policy/rewind";
+} from "@ui/room/policy/rewind";
 import { useDialog } from "@ui/use-dialog";
 import "./styles/work-parity.css";
 

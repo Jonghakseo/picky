@@ -11,8 +11,8 @@ import { useState } from "preact/hooks";
 
 import type { PickyAgentSession } from "@src/protocol";
 import { CheckCircle, ChevronDown, ChevronUp, Clock, NotifyError, NotifyInfo, StopFill, Warning, Xmark } from "./icons";
-import { t } from "./i18n";
-import type { BackgroundWorkGroup, BackgroundWorkResult, BackgroundWorkRow, BackgroundWorkState, BackgroundWorkTiming } from "./policy/background-work";
+import { t } from "@ui/room/i18n";
+import type { BackgroundWorkGroup, BackgroundWorkResult, BackgroundWorkRow, BackgroundWorkState, BackgroundWorkTiming } from "@ui/room/policy/background-work";
 import {
   NOTE_KEY,
   RESULT_LABEL_KEY,
@@ -22,7 +22,7 @@ import {
   groupCounts,
   resultNeedsAttention,
   rootIssue,
-} from "./policy/background-work";
+} from "@ui/room/policy/background-work";
 
 export function BackgroundWorkFooter({ session, now }: { session?: PickyAgentSession; now: number }): JSX.Element | null {
   const [expanded, setExpanded] = useState(false);

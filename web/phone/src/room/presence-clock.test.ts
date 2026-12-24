@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PickyAgentSession } from "@src/protocol";
-import { setLocale } from "./i18n";
-import { derivePresence, presenceTitle } from "./policy/presence";
+import { setLocale } from "@ui/room/i18n";
+import { derivePresence, presenceTitle } from "@ui/room/policy/presence";
 import { startPresenceClock } from "./presence-clock";
 
 function installCatalogStrings(): void {

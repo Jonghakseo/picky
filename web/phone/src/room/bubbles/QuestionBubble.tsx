@@ -18,9 +18,9 @@ import type { JSX, TargetedEvent } from "preact";
 
 import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "@src/protocol";
 import { CheckCircle, Checkmark, ChevronDown, ChevronRight, MinusCircle, QuestionCircle } from "../icons";
-import { t } from "../i18n";
+import { t } from "@ui/room/i18n";
 import { Markdown } from "../markdown/Markdown";
-import { questionDrafts } from "../policy/question-drafts";
+import { questionDrafts } from "@ui/room/policy/question-drafts";
 import {
   CANCELLED_ANSWER,
   OTHER_SENTINEL,
@@ -44,7 +44,7 @@ import {
   usesSteps,
   type FormQuestion,
   type FormState,
-} from "../policy/question";
+} from "@ui/room/policy/question";
 
 export interface QuestionBubbleProps {
   request: PickyExtensionUiRequest;

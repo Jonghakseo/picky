@@ -30,7 +30,7 @@ import {
 } from "../app/quick-capture";
 import type { AppStore } from "../app/store";
 import type { CaptureKit } from "../room/composer/capture-kit";
-import type { AttachChoice } from "../room/policy/attachment";
+import type { AttachChoice } from "@ui/room/policy/attachment";
 import { Spinner } from "@ui/icons";
 import { onRadioGroupKeyDown, useDialog } from "@ui/use-dialog";
 import "./capture-strings";

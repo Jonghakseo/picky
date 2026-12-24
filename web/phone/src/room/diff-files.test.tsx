@@ -7,7 +7,7 @@ import type { ComponentChildren, VNode } from "preact";
 
 import { DiffFileView } from "./DiffFiles";
 import { clampDrawerWidth, draggedWidth, readDrawerWidth } from "./DrawerResize";
-import type { DiffFile } from "./policy/diff";
+import type { DiffFile } from "@ui/room/policy/diff";
 
 const file: DiffFile = {
   path: "agentd/src/queue/schedule.ts",

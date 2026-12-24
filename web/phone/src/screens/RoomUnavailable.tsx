@@ -4,7 +4,7 @@
  * (`PICKY_WEB_ROOM=placeholder`), to keep the shell buildable while the conversation UI is mid-change.
  */
 import type { JSX } from "preact";
-import type { RoomViewProps } from "../room/contract";
+import type { RoomViewProps } from "@ui/room/contract";
 import { t } from "@ui/i18n";
 import { ChevronLeftIcon } from "@ui/icons";
 

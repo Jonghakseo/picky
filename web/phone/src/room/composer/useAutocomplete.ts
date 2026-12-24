@@ -10,8 +10,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
-import type { RoomActions } from "../contract";
-import type { AppliedCompletion, AutocompleteCapabilities, AutocompleteItem, AutocompleteSuggestions } from "../policy/autocomplete";
+import type { RoomActions } from "@ui/room/contract";
+import type { AppliedCompletion, AutocompleteCapabilities, AutocompleteItem, AutocompleteSuggestions } from "@ui/room/policy/autocomplete";
 import {
   AUTOCOMPLETE_DEBOUNCE_MS,
   cursorPosition,
@@ -19,7 +19,7 @@ import {
   parseAutocompleteCapabilities,
   parseAutocompleteSuggestions,
   shouldQueryAutocomplete,
-} from "../policy/autocomplete";
+} from "@ui/room/policy/autocomplete";
 
 export interface AutocompleteInput {
   /** The Pickle to ask; `null` in the Picky room, which has no daemon autocomplete. */

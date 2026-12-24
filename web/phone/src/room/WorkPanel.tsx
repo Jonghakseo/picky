@@ -9,10 +9,10 @@ import { useEffect, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
 import type { PickyAgentSession } from "@src/protocol";
-import type { RoomActions } from "./contract";
+import type { RoomActions } from "@ui/room/contract";
 import { onTablistKeyDown, useDialog } from "@ui/use-dialog";
 import { DrawerResizeHandle } from "./DrawerResize";
-import { locale, t } from "./i18n";
+import { locale, t } from "@ui/room/i18n";
 import {
   artifactAction,
   artifactCopyValue,
@@ -21,8 +21,8 @@ import {
   linkBadgeKind,
   linkBadgeLabel,
   splitArtifacts,
-} from "./policy/artifact-links";
-import { dateDividerTitle } from "./format";
+} from "@ui/room/policy/artifact-links";
+import { dateDividerTitle } from "@ui/room/format";
 import {
   defaultCommitHash,
   parseCommitsResult,
@@ -32,7 +32,7 @@ import {
   type DiffCommit,
   type DiffResult,
   type DiffScope,
-} from "./policy/diff";
+} from "@ui/room/policy/diff";
 import { DiffFiles } from "./DiffFiles";
 import {
   changesTabCounts,
@@ -44,7 +44,7 @@ import {
   type GitMetricPair,
   type GitRemoteAction,
   type GitSummary,
-} from "./policy/git-summary";
+} from "@ui/room/policy/git-summary";
 import { Branch, Checkmark, DocOnDoc, Folder } from "./icons";
 
 export type WorkTab = "artifacts" | "changes";

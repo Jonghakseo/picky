@@ -8,7 +8,7 @@
  */
 import { REMOTE_LIMITS } from "@src/remote/constants";
 import { t } from "../i18n";
-import { absoluteDetail, isSameDay, timeText } from "@ui/schedule-marks";
+import { absoluteDetail, isSameDay, timeText } from "../../schedule-marks";
 
 export { absoluteDetail, isSameDay, timeText };
 

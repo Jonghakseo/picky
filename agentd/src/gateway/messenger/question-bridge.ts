@@ -4,7 +4,7 @@
  * One `QuestionSession` per question. It renders the current step as text
  * plus buttons, and turns a button press or a message into the next step or
  * the final answer. The answer has the same shape the Mac and the web send
- * (`web/phone/src/room/policy/question.ts`): `true` or the option for a
+ * (`web/ui/src/room/policy/question.ts`): `true` or the option for a
  * confirm or a select, the text for an input, `{ value: { <id>: ... } }` for
  * `askUserQuestion`, and `{ cancelled: true }` for Skip.
  *

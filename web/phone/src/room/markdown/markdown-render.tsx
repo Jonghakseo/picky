@@ -14,7 +14,7 @@ import { lexer } from "marked";
 import type { Tokens, TokensList, Token } from "marked";
 import type { ComponentChildren, CSSProperties, JSX } from "preact";
 
-import { classifyLink } from "../policy/links";
+import { classifyLink } from "@ui/room/policy/links";
 import { CodeBlock } from "./CodeBlock";
 import type { MarkdownProps } from "./Markdown";
 import { MermaidBlock } from "./MermaidBlock";

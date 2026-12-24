@@ -46,7 +46,7 @@ Vault는 세 가지를 한다.
 | 쓰기 전 확인 | `askUserToAllow`(`agentd/src/runtime/picky-connectors-extension.ts`). Gmail 도구가 쓴다 | 승인 창 |
 | 대화상자 시간 제한 | `agentd/src/runtime/extension-ui-bridge.ts`. `timeout`이 지나면 취소로 끝난다 | N초 뒤 거절 |
 | N초 뒤 허용 또는 거절 카드 | `Picky/DeviceControl/PickyChromeAutoAllow.swift`, `Picky/HUD/Toast/PickyHUDChromeAutoAllowPanel.swift`(Chrome 연결 승인용, `2e9eda7f6`) | 알리고 N초 뒤 사용. 같은 말과 같은 모양을 쓴다 |
-| 폰에서 답하기 | gateway의 `session.answer`가 `answerExtensionUi`로 간다(`agentd/src/gateway/command-router.ts`). PWA가 `confirm`, `select`, `input`, `askUserQuestion`을 그린다(`web/phone/src/room/policy/question.ts`) | 자리에 없을 때 승인 |
+| 폰에서 답하기 | gateway의 `session.answer`가 `answerExtensionUi`로 간다(`agentd/src/gateway/command-router.ts`). PWA가 `confirm`, `select`, `input`, `askUserQuestion`을 그린다(`web/ui/src/room/policy/question.ts`) | 자리에 없을 때 승인 |
 | 브라우저 입력 | `picky chrome`의 `fill`, `type_text`(`agentd/src/cli/chrome-cli.ts`) | 브라우저 채우기 |
 | 호출자가 실린 요청 | 수신함 도구. 데몬이 Host가 건 링크로 `sessionId`를 실어 보낸다(`agentd/src/application/inbox-access.ts`, `agentd/src/host/completion-links.ts`) | 사용 주체 판정 |
 | 비밀값 가리기 | `redactSecrets`(`agentd/src/features/memory-dreaming/principles.ts`), MCP 편집 화면의 마스킹(`agentd/src/domain/mcp-server-config.ts`) | 기록에서 값 지우기 |

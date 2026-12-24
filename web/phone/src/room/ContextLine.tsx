@@ -6,9 +6,9 @@
  */
 import type { JSX } from "preact";
 
-import type { ContextLine as Line } from "./policy/context-line";
+import type { ContextLine as Line } from "@ui/room/policy/context-line";
 import { Folder } from "./icons";
-import { t } from "./i18n";
+import { t } from "@ui/room/i18n";
 
 export interface ContextLineProps {
   line: Line;

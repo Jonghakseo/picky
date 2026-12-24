@@ -11,8 +11,8 @@ import type { JSX } from "preact";
 import type { RemoteError } from "@src/remote/protocol";
 import { useDialog } from "@ui/use-dialog";
 import { stopInsideMenu } from "./composer/sheet-anchor";
-import { t } from "./i18n";
-import { checkRenameTitle, DELETE_ARM_MS, renameChangesTitle, type RoomMenuAvailability } from "./policy/room-menu";
+import { t } from "@ui/room/i18n";
+import { checkRenameTitle, DELETE_ARM_MS, renameChangesTitle, type RoomMenuAvailability } from "@ui/room/policy/room-menu";
 
 export type NotifyTarget = "main" | "macos" | "marksUnread";
 

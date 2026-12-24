@@ -7,8 +7,8 @@
 import type { JSX } from "preact";
 
 import type { PickyGithubActivityReference } from "@src/protocol-github-activity";
-import { t } from "../i18n";
-import { githubActivitySentence, githubActivityUrl } from "../policy/github-activity";
+import { t } from "@ui/room/i18n";
+import { githubActivitySentence, githubActivityUrl } from "@ui/room/policy/github-activity";
 import { PullRequest } from "./transcript-icons";
 
 export interface GithubActivityLineProps {

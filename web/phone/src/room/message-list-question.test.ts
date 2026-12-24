@@ -11,9 +11,9 @@ import type { PickyExtensionUiRequest, PickySessionMessage } from "@src/protocol
 import type { RemoteMainState } from "@src/remote/protocol";
 import { delegationQuestion } from "@src/domain/pickle-delegation-question";
 import { QuestionBubble } from "./bubbles/QuestionBubble";
-import type { RoomActions } from "./contract";
+import type { RoomActions } from "@ui/room/contract";
 import { MainBlock } from "./MainTaskBlocks";
-import { setLocale } from "./i18n";
+import { setLocale } from "@ui/room/i18n";
 import { MessageList, MessageRow } from "./MessageList";
 
 const NOTE_KEY = "remote.room.vault.alwaysOnMac";

@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren, JSX } from "preact";
 
-import { t } from "../i18n";
+import { t } from "@ui/room/i18n";
 import type { MermaidCell, MermaidKind, MermaidLayout, MermaidRole, MermaidSpan } from "./mermaid-layout";
 
 export { layoutMermaid } from "./mermaid-layout";

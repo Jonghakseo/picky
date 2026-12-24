@@ -11,10 +11,10 @@ import type { RemoteUploadResponse } from "@src/remote/protocol";
 import { formatBytes } from "@ui/format";
 import { TransportError } from "@ui/transport-error";
 import { DocumentIcon } from "@ui/icons";
-import { locale, t } from "../i18n";
+import { locale, t } from "@ui/room/i18n";
 import { Refresh, Xmark } from "../icons";
 import { REMOTE_LIMITS } from "@src/remote/constants";
-import { isImageFile, tooLargeToSend, uploadFailure, type AttachmentFailure } from "../policy/attachment";
+import { isImageFile, tooLargeToSend, uploadFailure, type AttachmentFailure } from "@ui/room/policy/attachment";
 
 export interface Attachment {
   /** Local key before the upload finishes. */

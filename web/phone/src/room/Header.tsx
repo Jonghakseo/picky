@@ -11,7 +11,7 @@ import type { CSSProperties, JSX } from "preact";
 import type { RemoteRoomStatus } from "@src/remote/protocol";
 import { PickyMark } from "@ui/icons";
 import { ArchiveBox, ChevronLeft, Ellipsis, ListBullet, PickleGlyph } from "./icons";
-import { t } from "./i18n";
+import { t } from "@ui/room/i18n";
 
 export interface ContextUsage {
   /** `null` right after compaction, until the next model response. */

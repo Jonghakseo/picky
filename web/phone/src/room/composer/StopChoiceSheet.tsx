@@ -7,9 +7,9 @@
 import type { JSX } from "preact";
 
 import { useDialog } from "@ui/use-dialog";
-import { t } from "../i18n";
-import type { AbortScope, StopChoice } from "../policy/stop";
-import { stopAlertActions, stopAlertMessageKey } from "../policy/stop";
+import { t } from "@ui/room/i18n";
+import type { AbortScope, StopChoice } from "@ui/room/policy/stop";
+import { stopAlertActions, stopAlertMessageKey } from "@ui/room/policy/stop";
 
 export interface StopChoiceSheetProps {
   choice: Exclude<StopChoice, "immediate">;

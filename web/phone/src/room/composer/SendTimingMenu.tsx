@@ -8,10 +8,10 @@ import type { JSX, TargetedEvent } from "preact";
 
 import { ChevronRight } from "../icons";
 import { useBackLayer, useDialog } from "@ui/use-dialog";
-import { t } from "../i18n";
+import { t } from "@ui/room/i18n";
 import { stopInsideMenu } from "./sheet-anchor";
-import type { SendTiming, SendTimingOption } from "../policy/schedule";
-import { delayMilliseconds, isWithinScheduleLimit, localDateTimeValue, relativeTitle, resolveCustomTime } from "../policy/schedule";
+import type { SendTiming, SendTimingOption } from "@ui/room/policy/schedule";
+import { delayMilliseconds, isWithinScheduleLimit, localDateTimeValue, relativeTitle, resolveCustomTime } from "@ui/room/policy/schedule";
 import { REMOTE_LIMITS } from "@src/remote/constants";
 
 export interface SendTimingMenuProps {

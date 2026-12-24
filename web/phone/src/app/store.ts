@@ -8,7 +8,7 @@
  * phone and the HUD showing the same session.
  */
 import { vaultAlwaysOffered } from "../room/vault-scope";
-import { roomAutoRetry, type RoomAutoRetry } from "../room/contract";
+import { roomAutoRetry, type RoomAutoRetry } from "@ui/room/contract";
 import { PairingDrafts, ROOM_DRAFT_PREFIX } from "./pairing-drafts";
 import type { CapturePrefill } from "./quick-capture";
 import { batch, signal, type Signal } from "@preact/signals";

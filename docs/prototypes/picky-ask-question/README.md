@@ -68,6 +68,6 @@ open build/render-gallery/ask-question-swift/index.html
 ## 구현할 때 필요한 것
 
 - 답 요약(M6, P4)은 지금 데이터로는 그릴 수 없다. `PickyExtensionUiRequest`에 답이 남지 않고 버블은 `isActiveRequest`만 안다. agentd가 답을 받을 때 요청 기록에 `answer`(질문 키 → 표시용 문자열)를 남기고 Swift·TS 모델에 필드를 추가해야 한다. 프로토콜 변경이므로 Swift/TS 호환 검사가 필요하다.
-- 단계 상태와 키 처리: `PickyMainQuestionPanelViewModel`의 단계 로직을 버블도 쓰도록 꺼내고, 질문 본문 View도 하나로 합친다(목업의 `ProposalQuestionBody`). 지금은 `PickyQuestionBubbleView`와 `PickyMainQuestionPanelView`가 선택지 행을 따로 그려서 모양이 이미 갈라져 있다. PWA는 `web/phone/src/room/policy/question.ts`에 같은 규칙을 둔다.
+- 단계 상태와 키 처리: `PickyMainQuestionPanelViewModel`의 단계 로직을 버블도 쓰도록 꺼내고, 질문 본문 View도 하나로 합친다(목업의 `ProposalQuestionBody`). 지금은 `PickyQuestionBubbleView`와 `PickyMainQuestionPanelView`가 선택지 행을 따로 그려서 모양이 이미 갈라져 있다. PWA는 `web/ui/src/room/policy/question.ts`에 같은 규칙을 둔다.
 - 폰 고정 바: 질문 버블의 화면 노출 여부(IntersectionObserver)로만 띄운다. 바에서 직접 답하는 UI는 만들지 않는다.
 - 선택지 설명(`description`)은 지금도 데이터가 있으므로 바로 쓸 수 있다.

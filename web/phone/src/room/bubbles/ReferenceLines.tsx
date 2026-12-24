@@ -7,11 +7,11 @@
 import type { JSX } from "preact";
 
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
-import { t } from "../i18n";
+import { t } from "@ui/room/i18n";
 import { Envelope, ListBullet, Waveform } from "../icons";
-import { replyPreview } from "../policy/reply";
-import type { ReferenceLink } from "../policy/reference-link";
-import { referenceLabel } from "../policy/reference-link";
+import { replyPreview } from "@ui/room/policy/reply";
+import type { ReferenceLink } from "@ui/room/policy/reference-link";
+import { referenceLabel } from "@ui/room/policy/reference-link";
 import { Gearshape } from "./transcript-icons";
 
 function ReferenceIcon({ kind }: { kind: ReferenceLink["kind"] }): JSX.Element {

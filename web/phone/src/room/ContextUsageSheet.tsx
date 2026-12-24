@@ -10,8 +10,8 @@ import type { CSSProperties, JSX } from "preact";
 import { useDialog } from "@ui/use-dialog";
 import { stopInsideMenu } from "./composer/sheet-anchor";
 import { contextBandClass, contextLabel } from "./Header";
-import { locale, t } from "./i18n";
-import type { CompactionState, ContextUsageDetail } from "./policy/compaction";
+import { locale, t } from "@ui/room/i18n";
+import type { CompactionState, ContextUsageDetail } from "@ui/room/policy/compaction";
 
 export interface ContextUsageSheetProps {
   usage: ContextUsageDetail;

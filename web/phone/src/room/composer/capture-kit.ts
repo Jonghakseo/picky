@@ -6,8 +6,8 @@
  */
 import { currentPlatform } from "picky:platform";
 import { Mic, Paperclip, Waveform } from "../icons";
-import { ANY_ATTACHMENT_ACCEPT, FILE_ACCEPT, attachChoices } from "../policy/attachment";
-import { draftAppendingTranscript } from "../policy/composer";
+import { ANY_ATTACHMENT_ACCEPT, FILE_ACCEPT, attachChoices } from "@ui/room/policy/attachment";
+import { draftAppendingTranscript } from "@ui/room/policy/composer";
 import { AttachmentChipList, attachmentFailureText, useAttachmentChips } from "./attachments";
 import { AttachMenu, VoiceRow } from "./Composer";
 import { useDictation } from "./useDictation";

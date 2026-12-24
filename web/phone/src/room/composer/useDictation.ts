@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import { REMOTE_LIMITS } from "@src/remote/constants";
 import type { RemoteDictationAvailability, RemoteDictationResponse } from "@src/remote/protocol";
-import { isWebKitEngine, planRecording, type RecordingPlan } from "../policy/recording";
+import { isWebKitEngine, planRecording, type RecordingPlan } from "@ui/room/policy/recording";
 import { WavRecorder } from "./wav-recorder";
 
 export type DictationState =

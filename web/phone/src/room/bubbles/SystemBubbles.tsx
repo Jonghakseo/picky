@@ -12,11 +12,11 @@ import type { JSX } from "preact";
 
 import type { PickySessionMessage } from "@src/protocol";
 import { ChevronDown, ChevronDownSmall, ChevronRight, ChevronUp, CheckCircle, NotifyError, NotifyInfo, NotifyWarning, Warning } from "../icons";
-import { locale, t } from "../i18n";
+import { locale, t } from "@ui/room/i18n";
 import { BubbleActions } from "./BubbleActions";
 import { Markdown } from "../markdown/Markdown";
-import { isTruncated, truncatedMarkdown } from "../policy/message";
-import type { ExtensionCustomMessagePresentation } from "../policy/system-message";
+import { isTruncated, truncatedMarkdown } from "@ui/room/policy/message";
+import type { ExtensionCustomMessagePresentation } from "@ui/room/policy/system-message";
 import {
   NOTIFY_PREVIEW_MAX_CHARACTERS,
   NOTIFY_PREVIEW_MAX_LINES,
@@ -26,7 +26,7 @@ import {
   notifyLevel,
   notifyLevelLabelKey,
   notifyText,
-} from "../policy/system-message";
+} from "@ui/room/policy/system-message";
 
 export interface NotifyBubbleProps {
   message: PickySessionMessage;

@@ -8,7 +8,7 @@ import { signal } from "@preact/signals";
 import type { JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { SIDE_COLUMN_MIN_WIDTH } from "picky:layout";
-import { t } from "./i18n";
+import { t } from "@ui/room/i18n";
 
 const STORAGE_KEY = "picky.drawerWidth";
 export const DRAWER_MIN_WIDTH = 320;

@@ -6,7 +6,7 @@
  */
 import type { JSX } from "preact";
 
-import type { MainActivityMark } from "./policy/main-activity";
+import type { MainActivityMark } from "@ui/room/policy/main-activity";
 import { DocText, Globe, MagnifyingGlass, Pencil } from "./tool-icons";
 
 const SIZE = 14;

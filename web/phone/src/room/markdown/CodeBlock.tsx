@@ -6,7 +6,7 @@
 import type { JSX } from "preact";
 
 import { useCopyFeedback } from "../copy";
-import { t } from "../i18n";
+import { t } from "@ui/room/i18n";
 
 export interface CodeBlockProps {
   text: string;

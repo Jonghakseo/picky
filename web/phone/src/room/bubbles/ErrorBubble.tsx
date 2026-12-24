@@ -12,10 +12,10 @@ import type { JSX } from "preact";
 
 import type { PickySessionMessage } from "@src/protocol";
 import { Refresh, Warning } from "../icons";
-import { t } from "../i18n";
-import type { ErrorRecovery } from "../policy/message";
-import { errorRecoveryLabelKey } from "../policy/message";
-import { localizedPresentationText } from "../policy/presentation-copy";
+import { t } from "@ui/room/i18n";
+import type { ErrorRecovery } from "@ui/room/policy/message";
+import { errorRecoveryLabelKey } from "@ui/room/policy/message";
+import { localizedPresentationText } from "@ui/room/policy/presentation-copy";
 
 export interface ErrorBubbleProps {
   message: PickySessionMessage;

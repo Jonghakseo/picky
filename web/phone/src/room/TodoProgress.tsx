@@ -8,10 +8,10 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
-import type { TodoProgress as Progress } from "./policy/todo-progress";
-import { todoDisplayText } from "./policy/todo-progress";
+import type { TodoProgress as Progress } from "@ui/room/policy/todo-progress";
+import { todoDisplayText } from "@ui/room/policy/todo-progress";
 import { Checkmark, ChevronDown, ChevronUp } from "./icons";
-import { t } from "./i18n";
+import { t } from "@ui/room/i18n";
 
 const RING_RADIUS = 9;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;

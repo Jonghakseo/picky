@@ -10,7 +10,7 @@ import { RoomView as RoomNotFound } from "./RoomUnavailable";
 import { PickleRoomsContext } from "../room/pickle-rooms";
 import { MAIN_ROOM_ID } from "@src/remote/constants";
 import type { RemoteRoom } from "@src/remote/protocol";
-import type { RoomActions, RoomViewModel } from "../room/contract";
+import type { RoomActions, RoomViewModel } from "@ui/room/contract";
 import { offerArchiveUndo } from "../app/archive-undo";
 import { otherRoomsAttentionCount } from "../app/room-attention";
 import { t } from "@ui/i18n";

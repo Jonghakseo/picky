@@ -6,7 +6,7 @@
  * Create it synchronously inside the tap handler, before any await: Safari
  * only lets an AudioContext run when it is created during a user gesture.
  */
-import { WAV_SAMPLE_RATE, downsample, encodeWav } from "../policy/recording";
+import { WAV_SAMPLE_RATE, downsample, encodeWav } from "@ui/room/policy/recording";
 
 export class WavRecorder {
   private readonly context: AudioContext;

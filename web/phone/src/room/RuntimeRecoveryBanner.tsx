@@ -7,9 +7,9 @@
 import { useState } from "preact/hooks";
 import type { JSX } from "preact";
 
-import type { RecoveryBanner } from "./policy/runtime-recovery";
+import type { RecoveryBanner } from "@ui/room/policy/runtime-recovery";
 import { InfoCircleFill, Warning, Xmark } from "./icons";
-import { t } from "./i18n";
+import { t } from "@ui/room/i18n";
 
 export interface RuntimeRecoveryBannerProps {
   banner: RecoveryBanner;

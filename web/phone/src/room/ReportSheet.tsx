@@ -8,7 +8,7 @@ import type { JSX } from "preact";
 
 import { canShareText, shareOut } from "@ui/share-out";
 import { useDialog } from "@ui/use-dialog";
-import { t } from "./i18n";
+import { t } from "@ui/room/i18n";
 import { Markdown } from "./markdown/Markdown";
 
 export interface ReportDocument {

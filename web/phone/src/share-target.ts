@@ -9,7 +9,7 @@
  * so it uses only what both have: Cache Storage, `Request`, `Response`, `Blob`, `File`, `FormData`.
  */
 import { REMOTE_LIMITS, SHARE_TARGET_PATH } from "@src/remote/constants";
-import { isShrinkablePhoto } from "./room/policy/photo-types";
+import { isShrinkablePhoto } from "@ui/room/policy/photo-types";
 
 export const SHARE_CACHE = "picky-share-v1";
 /**

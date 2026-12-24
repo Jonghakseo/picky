@@ -14,9 +14,9 @@ import { useContext, useEffect, useState } from "preact/hooks";
 
 import type { RemoteCommand, RemoteMainDelegation, RemoteMainTask } from "@src/remote/protocol";
 import { StatusGlyph } from "@ui/icons";
-import type { RoomActions } from "./contract";
+import type { RoomActions } from "@ui/room/contract";
 import { ChevronDown, ChevronUp, NotifyError, QuestionCircle } from "./icons";
-import { t } from "./i18n";
+import { t } from "@ui/room/i18n";
 import {
   TASK_TIER_KEY,
   decisionCreatingPickle,
@@ -30,14 +30,14 @@ import {
   taskStatusKey,
   taskTone,
   type MainTimelineBlock,
-} from "./policy/main-tasks";
+} from "@ui/room/policy/main-tasks";
 import {
   PICKLE_CARD_DETAIL_KEY,
   PICKLE_CARD_STATUS_KEY,
   pickleCardModel,
   pickleCardOpensPrimary,
   pickleCardSessionId,
-} from "./policy/pickle-card";
+} from "@ui/room/policy/pickle-card";
 import { PickleRoomsContext, type PickleRooms } from "./pickle-rooms";
 import "./styles/main-blocks.css";
 

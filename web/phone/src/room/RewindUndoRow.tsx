@@ -10,9 +10,9 @@
 import { useState } from "preact/hooks";
 import type { JSX } from "preact";
 
-import type { RoomActions } from "./contract";
-import { t } from "./i18n";
-import { rewindUndoTitle, type RewindUndoNotice } from "./policy/rewind";
+import type { RoomActions } from "@ui/room/contract";
+import { t } from "@ui/room/i18n";
+import { rewindUndoTitle, type RewindUndoNotice } from "@ui/room/policy/rewind";
 import "./styles/work-parity.css";
 
 export interface RewindUndoRowProps {

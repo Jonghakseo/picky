@@ -7,7 +7,7 @@
  * agent read, and this origin's cookie is a shell key.
  */
 import type { JSX } from "preact";
-import type { MarkdownProps } from "../room/contract";
+import type { MarkdownProps } from "@ui/room/contract";
 
 export function Markdown({ text }: MarkdownProps): JSX.Element {
   return <pre class="preview-text">{text}</pre>;

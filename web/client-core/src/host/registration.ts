@@ -40,19 +40,23 @@ export interface Registration {
 
 /** Exactly what client-core serves (P20-202), and none of it is taken from another client. `meetings` joins with its topic. */
 const SERVED_CAPABILITIES: readonly string[] = ["sessionProjectionV2", DOCK_LAYOUT_CAPABILITY, PICKLE_FOLDERS_CAPABILITY, REPOSITORY_CAPABILITY, GITHUB_CAPABILITY, APP_SETTINGS_CAPABILITY];
+/** `picky open`, `picky stop`, and `picky main-new` go to the app the user sees. */
+const SHELL_CAPABILITIES: readonly string[] = ["appControl"];
 /** The CLI may ask for what the user sees, and press the talk key. */
 const VOICE_CAPABILITIES: readonly string[] = ["externalEntry", "pushToTalkControl"];
 
 export interface Served {
   presenter: boolean;
+  /** There are windows to open. */
+  shell?: boolean;
   /** The native helper is attached. */
   voice?: boolean;
   /** Some page shows waiting Vault uses. */
   vault?: boolean;
 }
 
-export function registrationFor({ presenter, voice, vault }: Served): Registration {
+export function registrationFor({ presenter, shell, voice, vault }: Served): Registration {
   return presenter
-    ? { profile: "desktop", capabilities: [...SERVED_CAPABILITIES, INBOX_CAPABILITY, ...(vault ? [VAULT_CAPABILITY] : []), ...(voice ? VOICE_CAPABILITIES : [])] }
+    ? { profile: "desktop", capabilities: [...SERVED_CAPABILITIES, INBOX_CAPABILITY, ...(vault ? [VAULT_CAPABILITY] : []), ...(shell ? SHELL_CAPABILITIES : []), ...(voice ? VOICE_CAPABILITIES : [])] }
     : { profile: "core", capabilities: SERVED_CAPABILITIES };
 }

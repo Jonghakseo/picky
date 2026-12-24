@@ -8,6 +8,7 @@ import type { PickyExtensionUiRequest } from "@src/protocol";
 import { runCommand } from "./commands";
 import { resourcesKey } from "./commands/composer";
 import { SESSION_COMMAND_TIMEOUT_MS, type CommandContext } from "./commands/context";
+import { Desktop } from "./desktop/desktop";
 import { Drafts, MAIN_DRAFT_ID } from "./drafts";
 import { FileAccess, type Conversation } from "./files";
 import { Dock } from "./fold/dock";
@@ -30,7 +31,7 @@ import type { ConnectionState, HostConnectionStatus, SessionState, Topic } from 
 import type { NativeEvents, NativePort } from "./native/port";
 import { Presentation } from "./presentation";
 import { Settings } from "./settings";
-import type { ShellEvents, ShellPort, VisibleCard } from "./shell/port";
+import type { ShellEvents, ShellPort } from "./shell/port";
 import { memoryStores, type ClientStores } from "./stores";
 import { PageConnection, type PageTransport } from "./topics/page-connection";
 import { TopicHub } from "./topics/topic-hub";
@@ -70,7 +71,7 @@ export interface ClientCoreOptions {
    * Windows shell, the demo, and tests on their own Host.
    */
   seedHostStores?: boolean;
-  timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number; noticeAcknowledgeMs?: number };
+  timing?: Partial<HostClientTiming> & { recoveryDeadlineMs?: number; sessionCommandMs?: number; noticeAcknowledgeMs?: number; archiveUndoMs?: number };
   log?: Log;
 }
 
@@ -114,7 +115,8 @@ export class ClientCore {
   /** What each Pickle's slash commands depend on, as last seen. */
   private readonly resources = new Map<string, string>();
   private presenter?: Presenter;
-  private visibleCards: readonly VisibleCard[] = [];
+  /** Absent without a shell. */
+  private readonly desktop?: Desktop;
   private readonly warmHints: WarmHints;
   private readonly hub: TopicHub;
   private readonly pages = new Set<PageConnection>();
@@ -142,16 +144,28 @@ export class ClientCore {
     this.ui = new UiSelection(this.stores.selection);
     this.hub = new TopicHub((topic) => this.read(topic), (topic) => { if (topic === "vault") this.vaultShown(true); });
     this.settings = new Settings(options.systemLanguages);
-    const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, ...hostTiming } = options.timing ?? {};
+    const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, archiveUndoMs, ...hostTiming } = options.timing ?? {};
     this.presenter = options.presenter;
+    if (options.shell) {
+      this.desktop = new Desktop({
+        shell: options.shell,
+        hostControl: this.hostControl,
+        context: () => this.context,
+        isPresenting: () => this.presenter !== undefined,
+        isListed: () => this.connection.sessions !== "pending",
+        openCard: (sessionId) => this.openCard(sessionId),
+        ...(archiveUndoMs === undefined ? {} : { archiveUndoMs }),
+      });
+    }
     this.notices = new NoticeDesk(() => this.presenter, options.shell && {
-      show: (notice) => options.shell!.showNotice(notice),
+      show: (notice) => this.desktop!.completed(notice),
       withdraw: (completionId) => options.shell!.withdrawNotice(completionId),
-      isCardVisible: (sessionId) => this.visibleCards.some((card) => card.sessionId === sessionId),
+      isCardVisible: (sessionId) => this.desktop!.isCardVisible(sessionId),
     }, noticeAcknowledgeMs, this.log);
     this.boards = new NoticeBoards({
       send: (command) => this.sendQuietly(command),
       onChanged: (topic) => this.hub.touch(topic),
+      onArrived: (item) => this.desktop?.arrived(item) ?? true,
       onVaultUnseen: () => this.vaultShown(false),
       language: () => this.settings.language,
     }, noticeAcknowledgeMs);
@@ -163,7 +177,8 @@ export class ClientCore {
     this.files = new FileAccess((id) => this.conversation(id));
     this.shellEvents = {
       attachPresenter: (presenter) => this.attachPresenter(presenter),
-      visibleCardsChanged: (cards) => { this.visibleCards = cards; },
+      visibleCardsChanged: (cards) => { if (this.desktop) this.desktop.visibleCards = cards; },
+      dockShownChanged: (isShown) => { if (this.desktop) this.desktop.dockShown = isShown; },
       noticeShown: (completionId) => this.notices.acknowledge(completionId),
       noticeClicked: (completionId) => this.noticeClicked(completionId),
       noticeDismissed: (completionId) => this.dismissNotice(completionId),
@@ -178,7 +193,7 @@ export class ClientCore {
     this.dock = new Dock(this.sessions, (sessionId) => this.isUnread(sessionId));
     this.host = new HostClient({
       supportDir: options.supportDir,
-      registration: () => registrationFor({ presenter: this.presenter !== undefined, voice: this.hasNative, vault: this.showsVault }),
+      registration: () => registrationFor({ presenter: this.presenter !== undefined, shell: options.shell !== undefined, voice: this.hasNative, vault: this.showsVault }),
       ...(options.expectedBuildId === undefined ? {} : { expectedBuildId: options.expectedBuildId }),
       ...(options.verifyHost ? { verifyHost: options.verifyHost } : {}),
       timing: hostTiming,
@@ -206,11 +221,13 @@ export class ClientCore {
       voice: this.voice,
       drafts: this.drafts,
       displays: this.stores.displays,
+      positions: this.stores.positions,
       slashCommands: this.slashCommands,
       rewindUndo: this.rewindUndo,
       generations: new Map(),
       files: this.files,
       ...(options.shell ? { shell: options.shell } : {}),
+      ...(this.desktop ? { desktop: this.desktop } : {}),
       isUnread: (sessionId) => this.isUnread(sessionId),
       markRead: (sessionId) => this.markRead(sessionId),
       warm: (sessionId) => this.warm(sessionId),
@@ -239,6 +256,7 @@ export class ClientCore {
     this.boards.stop();
     this.presentation.stop();
     this.voice.stop();
+    this.desktop?.stop();
     for (const page of this.pages) page.close();
     this.pages.clear();
     this.hub.stop();
@@ -262,6 +280,7 @@ export class ClientCore {
     this.presenter = presenter;
     this.presentationChanged();
     this.voice.setPresenting(presenter !== undefined);
+    if (!presenter) this.desktop?.presenterLeft();
     if (changesRegistration) this.host.reconnect("presenter changed");
   }
 
@@ -335,20 +354,23 @@ export class ClientCore {
   /** Quick Input is a window of the shell; the other shortcut opens the next Pickle that has news. */
   private gesture(event: Parameters<VoiceSideOptions["gesture"]>[0]): void {
     if (event.type === "quickInput") {
-      this.options.shell?.openWindow({ kind: "quickInput", at: event.point }).catch((error: unknown) => this.log("Quick Input did not open", { error: errorMessage(error) }));
+      this.desktop?.openWindow({ kind: "quickInput", at: event.point });
       return;
     }
     if (event.type !== "focusPickle") return;
     const sessionId = this.ui.nextUnread(this.dock.order(), (id) => this.isUnread(id));
-    if (!sessionId) return;
+    if (sessionId) this.openCard(sessionId);
+  }
+
+  private openCard(sessionId: string): void {
     this.ui.openCard(sessionId, { active: this.active.has(sessionId) });
     this.hub.touch("ui");
   }
 
   private noticeClicked(completionId: string): void {
     const notice = this.notices.get(completionId);
-    if (!notice) return;
-    this.ui.openCard(notice.sessionId, { active: this.active.has(notice.sessionId) });
+    if (!notice) return this.desktop?.noticeClicked(completionId);
+    this.openCard(notice.sessionId);
     this.dismissNotice(completionId);
   }
 
@@ -402,7 +424,8 @@ export class ClientCore {
     if (!view) return { availability: "loading" };
     const rewindUndo = this.rewindUndo.get(sessionId);
     const resourcesRevision = this.slashCommands.revision(sessionId);
-    return { availability: "ready", session: { ...view, resourcesRevision, ...(rewindUndo ? { rewindUndo } : {}) } };
+    const readThrough = this.stores.positions.get(sessionId);
+    return { availability: "ready", session: { ...view, resourcesRevision, ...(readThrough ? { readThrough } : {}), ...(rewindUndo ? { rewindUndo } : {}) } };
   }
 
   /** What makes files reachable: everything a conversation shows that names one. */
@@ -473,6 +496,7 @@ export class ClientCore {
 
   private receive(frame: HostFrame): void {
     this.presentation.receive(frame);
+    if (this.desktop?.receive(frame)) return;
     this.voice.receive(frame);
     if (this.settings.receive(frame)) return this.settingsChanged();
     if (this.sessions.receive(frame) || this.boards.receive(frame)) return;
@@ -571,6 +595,7 @@ export class ClientCore {
     }
     const presence = this.presence(sessionId);
     if (presence) this.voice.running?.sessionChanged(presence);
+    this.desktop?.sessionChanged(sessionId, session);
     this.hub.touch(`session/${sessionId}`);
     this.hub.touch("dock");
     for (const check of [...this.sessionWaiters]) check();
@@ -581,14 +606,18 @@ export class ClientCore {
     this.slashCommands.forget(sessionIds);
     this.boards.forget(sessionIds);
     this.voice.running?.sessionsRemoved(sessionIds);
+    this.desktop?.sessionsRemoved(sessionIds);
     for (const sessionId of sessionIds) {
       this.active.delete(sessionId);
       this.unread.dropRead(sessionId);
       this.rewindUndo.end(sessionId);
       this.resources.delete(sessionId);
       this.context.generations.delete(sessionId);
-      // What a list left out is `pruneDrafts`' to judge.
-      if (reason === "deleted") this.drafts.delete(sessionId);
+      // What a list left out is `pruneStores`' to judge.
+      if (reason === "deleted") {
+        this.drafts.delete(sessionId);
+        this.stores.positions.delete(sessionId);
+      }
       this.hub.touch(`session/${sessionId}`);
     }
     this.syncSelection();
@@ -602,18 +631,19 @@ export class ClientCore {
     this.syncSelection();
     if (outcome === "complete") {
       for (const sessionId of this.expectedBefore) this.dropExpected(sessionId);
-      this.pruneDrafts();
+      this.pruneStores();
       this.seedHost();
     }
   }
 
-  /** Drafts kept from an earlier run for Pickles that are gone. An empty list is too weak a reason to delete what a user typed (P22-099). */
-  private pruneDrafts(): void {
+  /** Drafts and reading positions kept from an earlier run for Pickles that are gone. An empty list is too weak a reason to delete what a user typed (P22-099). */
+  private pruneStores(): void {
     if (this.sessions.entries().size === 0) return;
     for (const draftId of this.drafts.ids()) {
       if (draftId === MAIN_DRAFT_ID || this.sessions.get(draftId) || this.expected.has(draftId)) continue;
       this.drafts.delete(draftId);
     }
+    for (const sessionId of this.stores.positions.ids()) if (!this.sessions.get(sessionId)) this.stores.positions.delete(sessionId);
   }
 
   /** A file attached before a restart may be gone (P22-098). One look at a time: a network drive that is away answers late. */

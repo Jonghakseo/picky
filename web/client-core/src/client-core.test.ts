@@ -83,6 +83,7 @@ describe("connecting to the Host", () => {
     expect(state(page, "connection").host).toMatchObject({ buildId: "build-2", runId: "run-2" });
   });
 
+  // parity: P21-094
   it("reports a registration the Host keeps refusing, and recovers when it accepts", async () => {
     const host = await fakeHost();
     host.answer = (command, reply) => {
@@ -176,7 +177,7 @@ describe("a slow or restarting Host", () => {
 });
 
 describe("losing and regaining the Host", () => {
-  // parity: P22-045
+  // parity: P22-045, P21-095, P21-098, P21-099
   it("keeps every card while the connection is down and drops only what the next complete list leaves out", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });
@@ -240,7 +241,7 @@ describe("losing and regaining the Host", () => {
     await until("the new list arrived", () => rowIds(page).join() === "a,b");
   });
 
-  // parity: P22-088, P23-018
+  // parity: P22-088, P23-018, P21-103
   it("drops a Pickle another client deleted, and says so to a page that has it open", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });
@@ -253,7 +254,7 @@ describe("losing and regaining the Host", () => {
     expect(state(page, "session/b")).toEqual({ availability: "missing" });
   });
 
-  // parity: P23-023
+  // parity: P23-023, P22-051, P23-025
   it("forgets live presence with the connection, because nothing would clear it", async () => {
     const host = await fakeHost();
     host.add({ id: "a", status: "running" });
@@ -287,7 +288,7 @@ describe("a Pickle that starts over", () => {
 });
 
 describe("repairing a missed update", () => {
-  // parity: P22-041, P23-016
+  // parity: P22-041, P23-016, P21-100
   it("asks once for a snapshot, then applies the updates that came meanwhile, while other Pickles go on", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });
@@ -318,7 +319,7 @@ describe("repairing a missed update", () => {
     expect(host.commandsOf("registerAppCapabilities")).toHaveLength(1);
   });
 
-  // parity: P22-042
+  // parity: P22-042, P21-101
   it("makes a new connection when the snapshot never comes", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });
@@ -765,7 +766,7 @@ describe("the dock layout and folders", () => {
 describe("selection, the armed target, and notices", () => {
   const completed = (completionId: string) => ({ type: "pickleCompletionNotice", completionId, sessionId: "a", title: "Done", status: "completed" });
 
-  // parity: P21-118
+  // parity: P21-118, P21-117, P22-064
   it("keeps a saved choice until the Host's complete list proves it gone, then falls back to the newest without saving it", async () => {
     const host = await fakeHost();
     host.add({ id: "a", updatedAt: "2026-12-05T00:00:00.000Z" });
@@ -803,7 +804,7 @@ describe("selection, the armed target, and notices", () => {
     expect(state(page, "ui")).toMatchObject({ selectedSessionId: "b", cardRequest: { action: "open", sessionId: "not-here-yet" } });
   });
 
-  // parity: P21-122, P21-123, P22-144, P22-145
+  // parity: P21-122, P21-123, P21-124, P22-144, P22-145
   it("arms once or until cleared, and a late finish does not disarm a newer target", async () => {
     const host = await fakeHost();
     host.add({ id: "a" });

@@ -1,9 +1,9 @@
-import type { CompletionNotice, ShellWindow } from "../page/protocol";
-import type { ShellPort } from "../shell/port";
+import type { ShellWindow } from "../page/protocol";
+import type { ShellNotice, ShellPort } from "../shell/port";
 
 /** A shell that writes down what it was asked. */
 export class FakeShell implements ShellPort {
-  readonly notices: CompletionNotice[] = [];
+  readonly notices: ShellNotice[] = [];
   readonly withdrawn: string[] = [];
   readonly calls: Array<[name: string, value: unknown]> = [];
   /** Rejects every call with this message. */
@@ -15,12 +15,12 @@ export class FakeShell implements ShellPort {
   openFile = (path: string): Promise<void> => this.note("openFile", path);
   revealFile = (path: string): Promise<void> => this.note("revealFile", path);
 
-  showNotice(notice: CompletionNotice): void {
+  showNotice(notice: ShellNotice): void {
     this.notices.push(notice);
   }
 
-  withdrawNotice(completionId: string): void {
-    this.withdrawn.push(completionId);
+  withdrawNotice(noticeId: string): void {
+    this.withdrawn.push(noticeId);
   }
 
   async chooseFolder(options: { startIn?: string }): Promise<string | null> {

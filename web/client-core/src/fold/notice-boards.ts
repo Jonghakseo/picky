@@ -17,6 +17,8 @@ export type BoardTopic = "alarms" | "inbox" | "vault" | "github";
 export interface NoticeBoardsHandlers {
   send(command: HostCommand): void;
   onChanged(topic: BoardTopic): void;
+  /** New mail. False when the dock does not show it. */
+  onArrived(item: InboxItemSummary): boolean;
   /** A Vault use waits and no page showed it. */
   onVaultUnseen(): void;
   /** For the texts the Host writes itself (built-in GitHub response styles). */
@@ -66,6 +68,7 @@ export class NoticeBoards {
         return true;
       case "inboxItemArrived": {
         const item = frame.item as InboxItemSummary;
+        if (!this.handlers.onArrived(item)) return true;
         this.inbox = { ...this.inbox, arrivals: [...this.inbox.arrivals.filter(({ id }) => id !== item.id), item].slice(-MAX_ARRIVALS) };
         this.handlers.onChanged("inbox");
         return true;

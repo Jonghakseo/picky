@@ -1,5 +1,6 @@
 /** Stopping work, background tasks, one tool call in full, and emptying the archive. */
 import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
 import { z } from "zod";
 import { AsyncTaskOwnerSchema, type AsyncTaskCommandResult, type AsyncTaskOwner } from "@src/domain/async-task-contract";
 import { sessionList } from "../fold/session-view";
@@ -7,13 +8,15 @@ import { metaOf } from "../fold/sessions";
 import { HostCommandError } from "../host/errors";
 import type { HostCommand, HostFrame } from "../host/host-client";
 import type { CommandArgs, CommandFailure, CommandValue, ToolDetail } from "../page/protocol";
-import { ask, askSession, CommandRefusal, Id, Nothing, OnSession, sendToSession, sessionOrRefuse, type CommandContext, type Rows } from "./context";
+import { ask, askSession, CommandRefusal, Id, Nothing, OnSession, sendMessage, sendToHost, sendToSession, sessionOrRefuse, type CommandContext, type Rows } from "./context";
 
-type WorkCommand = "session.abort" | "session.toolDetail" | "session.task.cancel" | "session.task.detail" | "session.delete" | "archive.deleteAll";
+type WorkCommand = "session.abort" | "session.toolDetail" | "session.task.cancel" | "session.task.detail" | "session.delete" | "session.retry" | "session.resumeCommand" | "session.readThrough" | "archive.deleteAll" | "dock.archiveGroup";
 
 const OnTask = OnSession.extend({ owner: AsyncTaskOwnerSchema, taskId: Id });
 /** The provider answers with the whole family or not at all. */
 const TASK_FAMILY_LIMIT = 100;
+/** `hud.error.retry.continuePrompt` of the app's catalog. */
+export const CONTINUE_TEXTS = { en: "Continue.", ko: "계속해줘." } as const;
 
 /** `failure` is `failureOf` of the command table: a list of results words each one as a result of its own. */
 export function workRows(failure: (error: unknown) => CommandFailure): Rows<WorkCommand> {
@@ -41,6 +44,38 @@ export function workRows(failure: (error: unknown) => CommandFailure): Rows<Work
         return { tasks: detail.tasks };
       },
     },
+    "session.retry": {
+      args: OnSession.extend({ how: z.enum(["continue", "resend"]) }),
+      run: async ({ sessionId, how }, context) => {
+        const lastRequest = metaOf(sessionOrRefuse(context, sessionId))?.lastRequest?.text.trim();
+        if (how === "resend" && !lastRequest) throw new CommandRefusal("notFound", "There is no request to send again.");
+        return await sendMessage(context, { type: "steer", sessionId, text: how === "resend" ? lastRequest! : CONTINUE_TEXTS[context.settings.language] });
+      },
+    },
+    "session.resumeCommand": {
+      args: OnSession,
+      run: async ({ sessionId }, context) => {
+        const meta = metaOf(sessionOrRefuse(context, sessionId));
+        if (!meta?.piSessionFilePath) throw new CommandRefusal("notFound", "This Pickle has no Pi session yet.");
+        return { command: resumeCommand(meta.cwd || homedir(), meta.piSessionFilePath) };
+      },
+    },
+    "session.readThrough": {
+      args: OnSession.extend({ messageId: Id }),
+      run: async ({ sessionId, messageId }, context) => {
+        sessionOrRefuse(context, sessionId);
+        context.positions.set(sessionId, messageId);
+        context.touch(`session/${sessionId}`);
+        return null;
+      },
+    },
+    "dock.archiveGroup": {
+      args: z.object({ groupId: Id, mode: z.enum(["continue", "stopThenArchive"]).optional() }),
+      run: ({ groupId, mode }, context) => {
+        const members = context.dock.memberCount(groupId);
+        return sendToHost(context, { type: "manageDockGroups", groupAction: "archiveGroup", groupId, ...(mode ? { archiveMode: mode } : {}) }, context.sessionCommandMs * Math.max(members, 1));
+      },
+    },
     "session.delete": {
       args: OnSession,
       run: ({ sessionId }, context) => deleteArchived(context, sessionId),
@@ -63,6 +98,16 @@ export function workRows(failure: (error: unknown) => CommandFailure): Rows<Work
       },
     },
   };
+}
+
+/** For the shell a terminal of this system opens with: PowerShell on Windows, whose older version has no `&&`. */
+export function resumeCommand(cwd: string, sessionFile: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform === "win32") {
+    const quoted = (path: string): string => `'${path.replaceAll("'", "''")}'`;
+    return `Set-Location -LiteralPath ${quoted(cwd)}; if ($?) { pi --session ${quoted(sessionFile)} }`;
+  }
+  const quoted = (path: string): string => `'${path.replaceAll("'", `'\\''`)}'`;
+  return `cd ${quoted(cwd)} && pi --session ${quoted(sessionFile)}`;
 }
 
 async function deleteArchived(context: CommandContext, sessionId: string): Promise<null> {

@@ -34,8 +34,36 @@ const draftText = (page: InProcessPage) => page.client.state(`draft/${ID}`)?.tex
 const message = (id: string, kind: PickySessionMessage["kind"] = "user_text", text = id): PickySessionMessage => ({ id, kind, createdAt: AT, text });
 
 describe("commands that pass a choice on", () => {
-  // parity: P22-131, P22-132, P22-178, P22-179, P21-114, P02-189
+  // parity: P22-131, P22-132, P22-178, P22-179, P21-114, P02-189, P22-018, P22-032, P22-117, P22-130, P22-171, P22-172, P21-129, P21-195
+  // parity: P23-033, P23-039, P23-041, P23-174, P23-178, P23-228, P23-229
   it.each<{ [N in CommandName]: [N, CommandArgs<N>, Record<string, unknown>] }[CommandName]>([
+    ["session.setModel", { sessionId: ID, provider: "p", modelId: "m" }, { type: "setSessionModel", sessionId: ID, provider: "p", modelId: "m" }],
+    ["session.setThinking", { sessionId: ID, level: "high" }, { type: "setSessionThinkingLevel", sessionId: ID, thinkingLevel: "high" }],
+    ["session.setFast", { sessionId: ID, enabled: true }, { type: "setSessionFastMode", sessionId: ID, enabled: true }],
+    ["session.setNotify", { sessionId: ID, channel: "main", enabled: true }, { type: "setNotifyMainOnCompletion", sessionId: ID, enabled: true }],
+    ["session.setNotify", { sessionId: ID, channel: "system", enabled: false }, { type: "setNotifyMacOSOnCompletion", sessionId: ID, enabled: false }],
+    ["session.setNotify", { sessionId: ID, channel: "marksUnread", enabled: false }, { type: "setMuteCompletionUnread", sessionId: ID, enabled: true }],
+    ["session.queue.remove", { sessionId: ID, itemId: "q" }, { type: "removeQueuedInput", sessionId: ID, itemId: "q" }],
+    ["session.queue.edit", { sessionId: ID, itemId: "q", text: "new" }, { type: "editQueuedFollowUp", sessionId: ID, itemId: "q", text: "new" }],
+    ["session.queue.sendNow", { sessionId: ID, itemId: "q" }, { type: "sendQueuedFollowUpNow", sessionId: ID, itemId: "q" }],
+    ["session.queue.clear", { sessionId: ID, kind: "steering" }, { type: "clearQueue", sessionId: ID, kind: "steering" }],
+    ["session.schedule", { sessionId: ID, text: "later", delayMs: 60_000 }, { type: "scheduleMessage", sessionId: ID, text: "later", delayMs: 60_000 }],
+    ["session.scheduled.edit", { sessionId: ID, scheduledId: "s", text: "new" }, { type: "editScheduledMessage", sessionId: ID, scheduledId: "s", text: "new" }],
+    ["session.scheduled.cancel", { sessionId: ID, scheduledId: "s" }, { type: "cancelScheduledMessage", sessionId: ID, scheduledId: "s" }],
+    ["session.scheduled.sendNow", { sessionId: ID, scheduledId: "s" }, { type: "sendScheduledMessageNow", sessionId: ID, scheduledId: "s" }],
+    ["dock.createGroup", { groupId: "g", memberIds: [ID] }, { type: "createDockGroup", groupId: "g", memberSessionIds: [ID] }],
+    ["dock.renameGroup", { groupId: "g", name: "Work" }, { type: "renameDockGroup", groupId: "g", name: "Work" }],
+    ["dock.setGroupColor", { groupId: "g", colorRaw: 3 }, { type: "setDockGroupColor", groupId: "g", colorRaw: 3 }],
+    ["dock.setGroupCollapsed", { groupId: "g", isCollapsed: true }, { type: "setDockGroupCollapsedDefault", groupId: "g", isCollapsed: true }],
+    ["dock.removeGroup", { groupId: "g" }, { type: "removeDockGroup", groupId: "g" }],
+    ["dock.addToGroup", { groupId: "g", sessionIds: [ID] }, { type: "addDockGroupMembers", groupId: "g", sessionIds: [ID] }],
+    ["dock.removeFromGroups", { sessionIds: [ID] }, { type: "removeDockGroupMembers", sessionIds: [ID] }],
+    ["dock.moveGroup", { groupId: "g", placement: { kind: "end" } }, { type: "moveDockGroup", groupId: "g", placement: { kind: "end" } }],
+    ["folders.pin", { cwd: "/f" }, { type: "pinPickleFolder", cwd: "/f" }],
+    ["folders.unpin", { cwd: "/f" }, { type: "unpinPickleFolder", cwd: "/f" }],
+    ["folders.reorderPinned", { cwds: ["/f", "/g"] }, { type: "reorderPinnedPickleFolders", cwds: ["/f", "/g"] }],
+    ["folders.removeRecent", { cwd: "/f" }, { type: "removeRecentPickleFolder", cwd: "/f" }],
+    ["folders.forgetFrequent", { cwd: "/f" }, { type: "forgetFrequentPickleFolder", cwd: "/f" }],
     ["session.cycleModel", { sessionId: ID, direction: "backward" }, { type: "cycleSessionModel", sessionId: ID, direction: "backward" }],
     ["session.cycleThinking", { sessionId: ID }, { type: "cycleSessionThinkingLevel", sessionId: ID }],
     ["models.setScope", { mode: "exact", patterns: ["x/y"], expectedRevision: "r1" }, { type: "setGlobalModelScope", mode: "exact", patterns: ["x/y"], expectedRevision: "r1" }],
@@ -443,6 +471,7 @@ describe("repository questions", () => {
 });
 
 describe("what the Host pushes for the dock", () => {
+  // parity: P23-162, P23-163
   it("shows alarms as the Host lists them", async () => {
     const { host, page } = await pickleOn({});
     page.client.subscribe("alarms", () => {});

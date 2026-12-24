@@ -10,11 +10,13 @@ import type { SettingsState } from "./page/protocol";
 
 export type Language = "ko" | "en";
 
-/** What the voice needs until the Host sent the settings: a fresh install's, with nothing kept on screen. */
+/** What the voice and the notices need until the Host sent the settings: a fresh install's, with nothing kept on screen. */
 const UNTIL_KNOWN = {
   ...LITERAL_DEFAULTS,
   sttVocabulary: "Picky, Pickle",
   mainAgentCwd: "",
+  notifications: { notifyOnFailed: true, notifyOnWaitingForInput: true },
+  inbox: { arrivalNotices: true },
   cursor: { showPiCursor: false, enableFollowSpringAnimation: true, enableIdleAnimations: true },
 } as AppSettings;
 const DEFAULT_AGENT_NAME = "Picky";

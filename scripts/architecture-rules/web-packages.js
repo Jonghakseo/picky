@@ -141,6 +141,7 @@ const CLIENT_CORE_MODULES = new Set([
   "host/inbox-protocol",
   "host/lifecycle-protocol",
   "host/pickle-folders-protocol",
+  "host/protocol",
   "host/repository-protocol",
   "host/vault-protocol",
   "platform/atomic-file",

@@ -244,10 +244,10 @@ const ROWS: Rows<CommandName> = {
     },
   },
   "archive.list": {
-    args: z.object({ after: Id.optional(), limit: z.number().int().min(1).max(200).optional() }),
-    run: async ({ after, limit = 100 }, context) => {
+    args: z.object({ after: Id.optional(), limit: z.number().int().min(1).max(200).optional(), query: z.string().max(1_000).optional() }),
+    run: async ({ after, limit = 100, query }, context) => {
       const { version } = context.dock.state().archived;
-      const page = context.dock.archivedPage(after, limit);
+      const page = context.dock.archivedPage(after, limit, query);
       if (!page) throw new CommandRefusal("notFound", "The archive changed. Read it from the start.");
       return { ...page, version };
     },

@@ -5,19 +5,29 @@
  *
  * A method that rejects is shown to the page as a refused command.
  */
-import type { CompletionNotice, ShellWindow } from "../page/protocol";
+import type { ShellWindow } from "../page/protocol";
 import type { Presenter } from "../notices";
+
+/** A system notification, in the user's language and ready to show. */
+export interface ShellNotice {
+  /** Names it in everything the shell reports about it. One with an earlier notice's `id` takes that one's place. */
+  id: string;
+  title: string;
+  subtitle?: string;
+  body: string;
+  /** Mail arrives without a sound. */
+  silent?: boolean;
+  /** Another notice this one stands for: it is taken down before this one shows. */
+  replaces?: string;
+}
 
 export interface ShellPort {
   /** Opens a window, or brings the one it already has for this request to the front. */
   openWindow(window: ShellWindow): Promise<void>;
-  /**
-   * A system notification. The shell says `noticeShown` once the system took it. One with the same `completionId` replaces the
-   * earlier one.
-   */
-  showNotice(notice: CompletionNotice): void;
+  /** The shell says `noticeShown` once the system took it. Asked only while a presenter is attached. */
+  showNotice(notice: ShellNotice): void;
   /** The notice is settled: it leaves the screen and the notification list. */
-  withdrawNotice(completionId: string): void;
+  withdrawNotice(noticeId: string): void;
   /** Always http or https. */
   openUrl(url: string): Promise<void>;
   /** With the program the user chose for it. The shell refuses what would run instead of open (programs, scripts, shortcuts). */
@@ -45,9 +55,11 @@ export interface ShellEvents {
   attachPresenter(presenter: Presenter): () => void;
   /** The whole set, on every change. A Pickle that finishes while its card is here needs no notice. */
   visibleCardsChanged(cards: readonly VisibleCard[]): void;
-  noticeShown(completionId: string): void;
-  /** The user clicked it: the Pickle's card opens. */
-  noticeClicked(completionId: string): void;
+  /** Whether any display shows its dock, visible and not minimized. While none does, mail is told with a notice. True until the shell says so. */
+  dockShownChanged(isShown: boolean): void;
+  noticeShown(noticeId: string): void;
+  /** The user clicked it: what it is about opens, a Pickle's card or a page of the Hub. */
+  noticeClicked(noticeId: string): void;
   /** The user closed it. */
-  noticeDismissed(completionId: string): void;
+  noticeDismissed(noticeId: string): void;
 }

@@ -237,6 +237,8 @@ export interface SessionView {
   rewindUndo?: { removedMessageCount: number };
   /** Grows when the Pickle's slash commands and autocomplete triggers may have changed: an open composer asks for them again. */
   resourcesRevision?: number;
+  /** The last message this device showed to its end (`session.readThrough`), also after a restart. */
+  readThrough?: string;
   /** Live only: gone when the connection is. */
   presence: { writing: boolean; preparingTool: boolean; retry: SessionRetry | null };
 }
@@ -356,7 +358,7 @@ export interface InboxState {
 export interface VaultState {
   /**
    * Each waits until its `firesAt`, then the credential is used. The page that shows one says so at once with
-   * `vault.acknowledgeNotice`: a use that nobody shows is cancelled.
+   * `vault.acknowledgeNotice`: a use that nobody shows is refused.
    */
   notices: VaultNotice[];
 }
@@ -429,7 +431,11 @@ export interface ConversationFile {
 }
 
 export type ShellWindow =
-  | { kind: "hub"; page?: string; itemId?: string }
+  /**
+   * `itemId`: an inbox item or a meeting, `atMs` a place in that meeting's recording. `section`: of the settings, as a `picky://settings/<section>`
+   * link names it.
+   */
+  | { kind: "hub"; page?: string; itemId?: string; section?: string; atMs?: number }
   | { kind: "review"; sessionId: string }
   | { kind: "report"; sessionId: string; messageId?: string; path?: string }
   | { kind: "toolHistory"; sessionId: string; toolCallId?: string }
@@ -526,8 +532,18 @@ export interface PageCommands {
   "session.item": { args: OnSession<{ list: SessionListName; fullHash: string }>; result: { item: SessionListItem; editToken: string } };
   /** Older items of a list, oldest first: `before` is the `older` of what the page holds. */
   "session.items": { args: OnSession<{ list: SessionListName; before: number }>; result: Newest<SessionListItem> };
+  /**
+   * After a failure. `continue` asks the Pickle to go on, so finished tools do not run twice. `resend` sends the last request again, for
+   * one that never reached the model; refused with `notFound` when there is none.
+   */
+  "session.retry": { args: OnSession<{ how: "continue" | "resend" }>; result: Done };
+  /** What continues the Pickle's Pi session in a terminal of this computer. Refused with `notFound` when it has none yet. */
+  "session.resumeCommand": { args: OnSession; result: { command: string } };
+  /** The conversation was shown to the end of this message. */
+  "session.readThrough": { args: OnSession<{ messageId: string }>; result: Done };
   "session.finalAnswer": { args: OnSession; result: { text: string } };
-  "archive.list": { args: { after?: string; limit?: number }; result: { rows: ArchivedRow[]; version: number; next: string | null } };
+  /** With `query`, those whose title, folder, status, summary, answer, or links contain it, ignoring case. */
+  "archive.list": { args: { after?: string; limit?: number; query?: string }; result: { rows: ArchivedRow[]; version: number; next: string | null } };
   /** Every archived Pickle, one after another. What could not be deleted stays and is named. */
   "archive.deleteAll": { args: Record<string, never>; result: { deleted: number; failed: Array<{ sessionId: string; error: CommandFailure }> } };
   /**
@@ -545,6 +561,11 @@ export interface PageCommands {
   "dock.setGroupColor": { args: { groupId: string; colorRaw: number }; result: Done };
   "dock.setGroupCollapsed": { args: { groupId: string; isCollapsed: boolean }; result: Done };
   "dock.removeGroup": { args: { groupId: string }; result: Done };
+  /**
+   * Archives the members one after another, then removes the group. When one cannot be archived the group stays, with that one and the
+   * ones after it. `mode` as for `session.archive`.
+   */
+  "dock.archiveGroup": { args: { groupId: string; mode?: "continue" | "stopThenArchive" }; result: Done };
   "dock.addToGroup": { args: { groupId: string; sessionIds: string[] }; result: Done };
   "dock.removeFromGroups": { args: { sessionIds: string[] }; result: Done };
   "dock.moveSession": { args: OnSession<{ groupId?: string; placement: Placement }>; result: Done };
@@ -608,6 +629,8 @@ export interface PageCommands {
   "display.set": { args: { display: string; key: string; value?: unknown }; result: Done };
   /** These need a desktop shell and are refused with `noShell` in a browser. */
   "shell.openWindow": { args: { window: ShellWindow }; result: Done };
+  /** A `picky://` link in a text. Refused with `notFound` when it names nothing, or a Pickle: what an agent wrote opens no card. */
+  "shell.openLink": { args: { url: string }; result: Done };
   "shell.openUrl": { args: { url: string }; result: Done };
   /** A file the conversation names, as for `file.describe`, in its own program or in the file manager. */
   "shell.openFile": { args: OnSession<{ path: string; reveal?: boolean }>; result: Done };

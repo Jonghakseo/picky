@@ -1,6 +1,6 @@
 /**
  * `<support folder>/Client/client.db`: what the user would miss after a restart or a crash (drafts with their attachments, the
- * selected Pickle, what each display shows, reads the daemon has not confirmed).
+ * selected Pickle, what each display shows, reads the daemon has not confirmed, how far each conversation was read).
  *
  * Everything is read once at the start and served from memory. A change is written within `WRITE_DELAY_MS` of the first change
  * that is not written yet, not of the last one: somebody who never stops typing loses no more than that either when the process
@@ -28,7 +28,7 @@ export const WRITE_DELAY_MS = 60;
 const RETRY_DELAY_MS = 1_000;
 /** How long an earlier client-core that is just ending may still hold the file. */
 const LOCK_WAIT_MS = 2_000;
-const TABLES: readonly StoreTable[] = ["drafts", "displays", "reads", "selection"];
+const TABLES: readonly StoreTable[] = ["drafts", "displays", "reads", "selection", "positions"];
 const SQLITE_CORRUPT = 11;
 const SQLITE_NOTADB = 26;
 

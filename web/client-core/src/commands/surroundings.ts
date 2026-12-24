@@ -18,7 +18,7 @@ const FilePath = z.string().min(1).max(4_096);
 const PullRequest = OnSession.extend({ repo: GithubRepoSchema, number: GithubNumberSchema });
 const StyleId = z.string().min(1).max(100);
 const Window = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("hub"), page: Id.optional(), itemId: Id.optional() }),
+  z.object({ kind: z.literal("hub"), page: Id.optional(), itemId: Id.optional(), section: Id.optional(), atMs: z.number().int().nonnegative().optional() }),
   z.object({ kind: z.literal("review"), sessionId: Id }),
   z.object({ kind: z.literal("report"), sessionId: Id, messageId: Id.optional(), path: FilePath.optional() }),
   z.object({ kind: z.literal("toolHistory"), sessionId: Id, toolCallId: Id.optional() }),
@@ -117,6 +117,13 @@ export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `al
   },
 
   "shell.openWindow": { args: z.object({ window: Window }), run: ({ window }, context) => done(shellOf(context).openWindow(window)) },
+  "shell.openLink": {
+    args: z.object({ url: z.string().max(2_000) }),
+    run: async ({ url }, context) => {
+      if (!context.desktop) throw noShell();
+      return await done(context.desktop.openLink(url));
+    },
+  },
   "shell.openUrl": { args: z.object({ url: WebUrl }), run: ({ url }, context) => done(shellOf(context).openUrl(url)) },
   "shell.openFile": {
     args: OnSession.extend({ path: FilePath, reveal: z.boolean().optional() }),
@@ -135,8 +142,12 @@ export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `al
 };
 
 function shellOf({ shell }: CommandContext): ShellPort {
-  if (!shell) throw new CommandRefusal("noShell", "This needs the Picky app.");
+  if (!shell) throw noShell();
   return shell;
+}
+
+function noShell(): CommandRefusal {
+  return new CommandRefusal("noShell", "This needs the Picky app.");
 }
 
 async function done(work: Promise<void>): Promise<null> {

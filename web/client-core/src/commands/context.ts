@@ -20,7 +20,7 @@ import type { CommandArgs, CommandName, CommandValue } from "../page/protocol";
 import type { Presentation } from "../presentation";
 import type { Settings } from "../settings";
 import type { ShellPort } from "../shell/port";
-import type { DisplayStore } from "../stores";
+import type { DisplayStore, PositionStore } from "../stores";
 import type { UiSelection } from "../ui-state";
 import type { VoiceSide } from "../voice/voice-side";
 
@@ -37,13 +37,15 @@ export interface CommandContext {
   voice: VoiceSide;
   drafts: Drafts;
   displays: DisplayStore;
+  positions: PositionStore;
   slashCommands: SlashCommands;
   rewindUndo: RewindUndo;
   /** The version of each Pickle's Pi session that its autocomplete answers for. An old one is refused and asked for again. */
   generations: Map<string, number>;
   files: FileAccess;
-  /** Absent without a desktop shell. */
+  /** Both absent without a desktop shell. */
   shell?: ShellPort;
+  desktop?: { openLink(url: string): Promise<void> };
   isUnread(sessionId: string): boolean;
   /** Hides the dot now and tells the daemon. */
   markRead(sessionId: string): Promise<void>;

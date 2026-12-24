@@ -96,7 +96,7 @@ describe("notices on a shell", () => {
     host.broadcast(completed("seen"));
     host.broadcast(completed("other", "b"));
     await until("the other one shows", () => shell.notices.length === 1);
-    expect(shell.notices[0]).toMatchObject({ completionId: "other", sessionId: "b" });
+    expect(shell.notices[0]).toMatchObject({ id: "other", body: "Done" });
     events.noticeShown("other");
     events.visibleCardsChanged([]);
     host.broadcast(completed("seen"));

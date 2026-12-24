@@ -68,12 +68,19 @@ export class Dock {
     return cycleSessionIds(this.layout?.value ?? EMPTY_LAYOUT, this.activeIds());
   }
 
+  /** With the archived ones. */
+  memberCount(groupId: string): number {
+    const entry = this.layout?.value.entries.find((candidate) => candidate.kind === "group" && candidate.group.id === groupId);
+    return entry?.kind === "group" ? entry.group.memberSessionIDs.length : 0;
+  }
+
   archivedIds(): string[] {
     return this.archived().map(({ id }) => id);
   }
 
-  archivedPage(after: string | undefined, limit: number): { rows: ArchivedRow[]; next: string | null } | undefined {
-    const archived = this.archived();
+  archivedPage(after: string | undefined, limit: number, query = ""): { rows: ArchivedRow[]; next: string | null } | undefined {
+    const wanted = query.trim().toLowerCase();
+    const archived = this.archived().filter(({ id }) => wanted === "" || searchText(this.sessions.get(id)!).includes(wanted));
     const start = after === undefined ? 0 : archived.findIndex(({ id }) => id === after) + 1;
     if (after !== undefined && start === 0) return undefined;
     const rows = archived.slice(start, start + limit);
@@ -131,6 +138,13 @@ export class Dock {
     this.rows.set(sessionId, { session, unread, row });
     return row;
   }
+}
+
+/** What a search for a Pickle looks in (P22-061). */
+function searchText(session: HeldSession): string {
+  const { title, cwd, status, lastSummary, finalAnswer } = metaOf(session)!;
+  const links = (sectionValue(session.state.sections.artifacts) ?? []).flatMap((artifact) => [artifact.title, artifact.url]);
+  return [title, cwd, status, lastSummary, finalAnswer, ...links].filter((part) => part !== undefined).join("\n").toLowerCase();
 }
 
 function newer<T>(held: Kept<T> | undefined, next: Kept<T>): Kept<T> {

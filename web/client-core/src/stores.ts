@@ -32,11 +32,20 @@ export interface ReadStore {
   delete(sessionId: string): void;
 }
 
+/** The last message of each conversation this device showed to its end. */
+export interface PositionStore {
+  get(sessionId: string): string | undefined;
+  set(sessionId: string, messageId: string): void;
+  delete(sessionId: string): void;
+  ids(): string[];
+}
+
 export interface ClientStores {
   drafts: DraftStore;
   selection: SelectionStore;
   displays: DisplayStore;
   reads: ReadStore;
+  positions: PositionStore;
   flush(): Promise<void>;
   /** After `flush`: nothing is written any more. */
   close?(): void;
@@ -44,11 +53,11 @@ export interface ClientStores {
 
 /** Called after every change; `value` undefined means the entry is gone. */
 export type OnStored = (table: StoreTable, key: string, value: unknown) => void;
-export type StoreTable = "drafts" | "displays" | "reads" | "selection";
+export type StoreTable = "drafts" | "displays" | "reads" | "selection" | "positions";
 export type StoredState = Record<StoreTable, Map<string, unknown>>;
 
 export function emptyStoredState(): StoredState {
-  return { drafts: new Map(), displays: new Map(), reads: new Map(), selection: new Map() };
+  return { drafts: new Map(), displays: new Map(), reads: new Map(), selection: new Map(), positions: new Map() };
 }
 
 const SELECTED = "sessionId";
@@ -58,6 +67,7 @@ export function memoryStores(state: StoredState = emptyStoredState(), onStored: 
   const displays = state.displays as Map<string, Readonly<Record<string, unknown>>>;
   const reads = state.reads as Map<string, string>;
   const selection = state.selection as Map<string, string>;
+  const positions = state.positions as Map<string, string>;
   const put = <T>(table: StoreTable, map: Map<string, T>, key: string, value: T | undefined): void => {
     if (value === undefined) {
       if (!map.delete(key)) return;
@@ -84,6 +94,12 @@ export function memoryStores(state: StoredState = emptyStoredState(), onStored: 
       entries: () => [...reads],
       set: (sessionId, seen) => put("reads", reads, sessionId, seen),
       delete: (sessionId) => put("reads", reads, sessionId, undefined),
+    },
+    positions: {
+      get: (sessionId) => positions.get(sessionId),
+      set: (sessionId, messageId) => put("positions", positions, sessionId, messageId),
+      delete: (sessionId) => put("positions", positions, sessionId, undefined),
+      ids: () => [...positions.keys()],
     },
     flush: async () => {},
   };

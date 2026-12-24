@@ -1,9 +1,10 @@
 "use strict";
 
-// Browser packages (`web/<package>/src/`): the phone web app today, the shared UI and the desktop UI later
+// Browser packages (`web/<package>/src/`): the phone web app and the shared UI today, the desktop UI later
 // (docs/multi-platform-plan.md, stage 4). `web/client-core` is the one package here that runs in Node: it has rules of its own
 // (second half of this file), except its `src/page/`, which pages load. Browser packages run in a page, so they may not reach Node, the Pi SDK, or the Host and
 // gateway processes. What they share with agentd comes through one alias, `@src/`, and only from the modules listed here.
+// Apps build on web/ui through `@ui/`; web/ui imports no app, no shell and no client-core code (web/ui/README.md).
 // Tests are exempt: they run in Node, and some drive the real gateway.
 
 const { isBuiltin } = require("node:module");
@@ -39,6 +40,11 @@ const TYPE_ONLY_MODULES = new Set([
 const CLIENT_CORE = "web/client-core/";
 /** What pages import from client-core: the wire types and their side of the protocol. */
 const CLIENT_CORE_PAGE = `${CLIENT_CORE}src/page/`;
+const UI_PACKAGE = "web/ui/";
+// Everything web/ui may import from outside itself besides `@src/`: libraries it draws with, and the questions it asks the
+// page it runs in, which each app's build answers (web/ui/src/standalone/).
+const UI_LIBRARIES = new Set(["@preact/signals", "lovely-mermaid", "marked", "preact", "preact/hooks"]);
+const UI_PAGE_MODULES = new Set(["picky:layout", "picky:navigation", "picky:platform"]);
 
 function isWebSource(relative) {
   if (relative.startsWith(CLIENT_CORE)) return /^web\/client-core\/(src\/page|debug-page)\/[^/]+(?<!\.test)\.ts$/.test(relative);
@@ -69,8 +75,14 @@ function webImportViolations(ctx, source, relativeFile) {
       else if (values.has(specifier)) violations.push(`imports ${specifier} as a value; use \`import type\`, its code brings zod and the daemon schemas`);
     } else if (specifier.startsWith(".")) {
       const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(relativeFile), specifier));
+      const ownPackage = relativeFile.split("/", 2).join("/");
       if (!resolved.startsWith("web/")) violations.push(`imports ${specifier}, outside web/; agentd modules come through ${ALIAS}`);
-      else if (resolved.startsWith(CLIENT_CORE) && !resolved.startsWith(CLIENT_CORE_PAGE)) violations.push(`imports ${specifier}; a page reaches client-core only through ${CLIENT_CORE_PAGE}`);
+      else if (resolved.startsWith(CLIENT_CORE)) {
+        if (!resolved.startsWith(CLIENT_CORE_PAGE)) violations.push(`imports ${specifier}; a page reaches client-core only through ${CLIENT_CORE_PAGE}`);
+      } else if (!resolved.startsWith(`${ownPackage}/`)) violations.push(`imports ${specifier}, outside ${ownPackage}; web/ui comes through @ui/, and no package imports an app`);
+    } else if (relativeFile.startsWith(UI_PACKAGE)) {
+      const violation = uiImportViolation(specifier, values);
+      if (violation) violations.push(violation);
     }
   }
   return violations;
@@ -156,6 +168,13 @@ function checkClientCore(ctx) {
   for (const name of packagesWithoutTestRun(tests, ctx.read("agentd/vitest.config.ts"))) ctx.addError(`web/${name} has tests, but agentd/vitest.config.ts does not include them, so no gate runs them.`);
 }
 
+/** What is wrong with a bare import of web/ui, or undefined. client-core's types describe data, so `import type` may name them. */
+function uiImportViolation(specifier, values) {
+  if (UI_LIBRARIES.has(specifier) || UI_PAGE_MODULES.has(specifier)) return undefined;
+  if (/^@picky\/client-core(\/|$)/.test(specifier) && !values.has(specifier)) return undefined;
+  return `imports ${specifier}; web/ui takes data and actions as props and loads no app, shell or client-core code. A new library goes on the list in ${GUARD_FILE}`;
+}
+
 /** Why a module of VALUE_MODULES is not safe to load in a page, following what it loads at start, or undefined. */
 function unsafeValueModule(ctx, entry, readSource) {
   const queue = [entry];
@@ -211,6 +230,7 @@ function checkWebPackagesFixtures(ctx) {
     'import { MAIN_ROOM_ID } from "../../../../agentd/src/remote/constants";',
     'import type { RemoteRoom } from "../../../../agentd/src/remote/protocol";',
     'import { ClientCore } from "../../../client-core/src/client-core";',
+    'import { t } from "../../../ui/src/i18n";',
   ];
   const allowed = [
     'import { MAIN_ROOM_ID } from "@src/remote/constants";',
@@ -221,6 +241,7 @@ function checkWebPackagesFixtures(ctx) {
     'import { measured } from "../../node_modules/lovely-mermaid/dist/width.js";',
     'import RoomView from "picky:room";',
     'import type { DockState } from "../../../client-core/src/page/protocol";',
+    'import { t } from "@ui/i18n";',
     '// import { readFileSync } from "node:fs";',
   ];
   for (const fixture of blocked) {
@@ -228,6 +249,39 @@ function checkWebPackagesFixtures(ctx) {
   }
   for (const fixture of allowed) {
     if (webImportViolations(ctx, fixture, file).length > 0) ctx.addError(`Web package boundary self-test incorrectly blocked: ${fixture}`);
+  }
+
+  const uiFile = "web/ui/src/room/RoomView.tsx";
+  const uiBlocked = [
+    'import { AppStore } from "../../../phone/src/app/store";',
+    'import type { Route } from "../../../phone/src/app/router";',
+    'import "../../../phone/src/styles/phone.css";',
+    'const { HudCard } = await import("../../../desktop/src/hud/HudCard");',
+    'import { HostClient } from "../../../client-core/src/host-client";',
+    'import { AppStore } from "@picky/phone";',
+    'import { HostClient } from "@picky/client-core";',
+    'export { HostClient } from "@picky/client-core/host-client";',
+    'const { HostClient } = await import("@picky/client-core");',
+    'import { ipcRenderer } from "electron";',
+    'import { invoke } from "@tauri-apps/api/core";',
+    'import { RoomView } from "picky:room";',
+    'import { t } from "@ui/i18n";',
+  ];
+  const uiAllowed = [
+    'import { t } from "../i18n";',
+    'import type { SessionView } from "@picky/client-core";',
+    'import { currentWide } from "picky:layout";',
+    'import { signal } from "@preact/signals";',
+    'import { useEffect } from "preact/hooks";',
+    'import strings from "../../i18n/lazy/original-photo.json";',
+    'import { measured } from "../../node_modules/lovely-mermaid/dist/width.js";',
+    'import type { RemoteRoom } from "@src/remote/protocol";',
+  ];
+  for (const fixture of uiBlocked) {
+    if (webImportViolations(ctx, fixture, uiFile).length === 0) ctx.addError(`web/ui boundary self-test failed to block: ${fixture}`);
+  }
+  for (const fixture of uiAllowed) {
+    if (webImportViolations(ctx, fixture, uiFile).length > 0) ctx.addError(`web/ui boundary self-test incorrectly blocked: ${fixture}`);
   }
 
   const entry = "agentd/src/remote/entry.ts";

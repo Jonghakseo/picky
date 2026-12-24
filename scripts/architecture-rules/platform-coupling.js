@@ -713,4 +713,5 @@ function printPlatformCoupling(ctx) {
   }, null, 2));
 }
 
-module.exports = { checkPlatformCoupling, checkPlatformCouplingFixtures, printPlatformCoupling };
+// SETTINGS_KEY_OWNERS and SWIFT_STATE_EXCEPTIONS are also read by scripts/extract-app-settings.mjs, which writes agentd's settings catalog.
+module.exports = { checkPlatformCoupling, checkPlatformCouplingFixtures, printPlatformCoupling, SETTINGS_KEY_OWNERS, SWIFT_STATE_EXCEPTIONS };

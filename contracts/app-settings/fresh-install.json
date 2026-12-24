@@ -1,0 +1,128 @@
+{
+  "description": "No settings.json: PickySettings.defaults. `{appSupport}` stands for the app support folder. English system.",
+  "systemLanguages": [
+    "en-US"
+  ],
+  "file": null,
+  "settings": {
+    "mainAgentCwd": "{appSupport}/Workspace",
+    "piBinaryPath": "",
+    "piCodingAgentDir": "",
+    "sttProvider": "local",
+    "ttsProvider": "local",
+    "ttsEnabled": true,
+    "ttsSkipWhileMuted": false,
+    "edgeTTSVoice": "ko-KR-SunHiNeural",
+    "chromeAutoAllow": "after5s",
+    "deviceControlActionSpeed": "balanced",
+    "deviceControlAwayDelay": 5,
+    "deviceControlIgnoresKeepAwakeTools": false,
+    "azureOpenAIEndpoint": "",
+    "azureOpenAITTSEndpoint": "",
+    "azureOpenAITTSVoice": "",
+    "azureSTTPreferredLanguage": "",
+    "openAITTSVoice": "",
+    "openAITTSModel": "",
+    "openAISTTModel": "",
+    "openAISTTPreferredLanguage": "",
+    "openAITTSBaseURL": "",
+    "openAISTTBaseURL": "",
+    "elevenLabsTTSVoiceID": "",
+    "elevenLabsTTSModel": "",
+    "elevenLabsTTSOutputFormat": "",
+    "elevenLabsTTSBaseURL": "",
+    "elevenLabsSTTModel": "",
+    "elevenLabsSTTLanguage": "",
+    "groqSTTModel": "",
+    "groqSTTLanguage": "",
+    "sttVocabulary": "Picky, Pickle",
+    "sttIncludesContextTerms": true,
+    "appearance": "dark",
+    "notifications": {
+      "notifyOnFailed": true,
+      "notifyOnWaitingForInput": true
+    },
+    "cursor": {
+      "showPiCursor": true,
+      "enableFollowSpringAnimation": true,
+      "enableIdleAnimations": true
+    },
+    "overlayBubbles": {
+      "showUserSpeechRecognitionBubble": true,
+      "showPickyResponseBubble": true,
+      "responseTextSize": "standard"
+    },
+    "showOverlayInScreenRecordings": false,
+    "fontScales": {
+      "markdownReport": 1,
+      "terminal": 1,
+      "app": 1
+    },
+    "uiTheme": null,
+    "screenContextScope": "focusedScreen",
+    "armedPickleDispatchMode": "followUp",
+    "screenshotQuality": "onePointFive",
+    "attachScreenshotsOnlyWhenInked": false,
+    "useConversationCard": true,
+    "pushToTalkShortcut": {
+      "kind": "modifierCombo",
+      "modifiers": 786432
+    },
+    "quickInputShortcut": {
+      "kind": "doubleTapModifier",
+      "modifiers": 262144
+    },
+    "focusPickleShortcut": {
+      "kind": "physicalModifierChord",
+      "physicalKeys": [
+        "leftCommand",
+        "rightCommand"
+      ]
+    },
+    "hudDockPositions": {},
+    "hudDockVisible": true,
+    "hudDockVisibilityByDisplayID": {},
+    "hudDockSizePreset": "m",
+    "hudDockSizePresetsByDisplayID": {},
+    "hudDockGroupCollapseByDisplayID": {},
+    "hudDockExpansionPinnedByDisplayID": {},
+    "hudCardSizes": {},
+    "updatesAutomaticChecksEnabled": true,
+    "archivedPickleAutoDeleteEnabled": true,
+    "appLanguage": "system",
+    "detachedPanelFrames": {},
+    "reportViewerOutlinePresented": false,
+    "reviewDiffLayout": "unified",
+    "reviewSidebarWidth": null,
+    "reviewTimelineHeight": null,
+    "reviewWrapsLines": false,
+    "remoteAccess": {
+      "enabled": false,
+      "entrance": "tailscale",
+      "cloudflareMode": "quick",
+      "cloudflareURL": "",
+      "port": 17640,
+      "keepAwake": false,
+      "telegram": {
+        "enabled": false,
+        "notifyPickles": true,
+        "notifyWhileMacInUse": false
+      },
+      "notificationChannel": "both",
+      "trustedNetworkPairing": false,
+      "webVaultAlwaysAllow": false
+    },
+    "inbox": {
+      "arrivalNotices": true
+    },
+    "virtualMeeting": {
+      "mode": "pushToTalk"
+    },
+    "backgroundHost": {},
+    "mainAgentNameSetupCompleted": false,
+    "onboardingProgress": {
+      "practiceStarted": false
+    }
+  },
+  "unreadable": []
+}

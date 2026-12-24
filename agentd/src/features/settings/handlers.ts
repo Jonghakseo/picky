@@ -32,6 +32,11 @@ function listPosition(entry: unknown): number {
   return index === -1 ? LIST_ORDER.length : index;
 }
 
+/** The entries of `picky settings-list` in the order it prints them; an entry outside `LIST_ORDER` keeps its place at the end. */
+export function sortPickySettingsEntries<T>(entries: readonly T[]): T[] {
+  return [...entries].sort((left, right) => listPosition(left) - listPosition(right));
+}
+
 export function settingsCommandHandlers(ctx: SettingsFeatureContext): CommandHandlersFor<SettingsCommandType> {
   const ack = (commandId: string, result: Record<string, unknown>) => {
     ctx.send(ctx.socket, { type: "pickySettingsAck", commandId, result });
@@ -50,7 +55,7 @@ export function settingsCommandHandlers(ctx: SettingsFeatureContext): CommandHan
       const appEntries = await ctx.settingsControl.request({ action: "list", caller: command.caller })
         .then((result) => (Array.isArray(result.entries) ? result.entries.filter((entry) => !isCliCoreSettingKey(String((entry as { key?: unknown }).key))) : []))
         .catch(() => []);
-      const entries = [...appEntries, ...coreEntries].sort((left, right) => listPosition(left) - listPosition(right));
+      const entries = sortPickySettingsEntries([...appEntries, ...coreEntries]);
       ack(command.id, { entries });
     },
     getPickySettings: async (command) => {

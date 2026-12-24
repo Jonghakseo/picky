@@ -347,6 +347,8 @@ run_step "UI design token guard" python3 scripts/lint-ui-design-tokens.py
 run_step "UI design token baseline provenance" python3 scripts/lint-ui-design-tokens.py --verify-baseline
 # The web apps' tokens are generated from the Swift design system; it fails with the command that regenerates them.
 run_step "web design tokens match the Swift design system" python3 web/ui/tools/extract-tokens.py --check
+# The settings a Host keeps for a client without the Mac app are the Mac app's; the message says what to bring in line.
+run_step "app settings catalog matches the Mac app" node scripts/extract-app-settings.mjs --check
 # SF Symbols cannot ship on Windows. A symbol new in Swift needs an entry in web/ui/icon/map.json; about a second, no Xcode.
 run_step "Windows icon map covers every symbol in Picky/" node web/ui/tools/icon/check-map.mjs
 run_step "localization catalog completeness" scripts/check-localizations.sh

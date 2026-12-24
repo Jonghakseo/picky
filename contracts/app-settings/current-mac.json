@@ -1,0 +1,663 @@
+{
+  "description": "Every key the Mac app writes, each unlike its default where it can be. One switch is flipped: everything else in the file stays.",
+  "systemLanguages": [
+    "en-US"
+  ],
+  "file": {
+    "appLanguage": "ko",
+    "appearance": "light",
+    "archivedPickleAutoDeleteEnabled": false,
+    "armedPickleDispatchMode": "steer",
+    "attachScreenshotsOnlyWhenInked": true,
+    "azureOpenAIEndpoint": "https://a.example/stt",
+    "azureOpenAITTSEndpoint": "https://a.example/tts",
+    "azureOpenAITTSVoice": "alloy",
+    "azureSTTPreferredLanguage": "ko",
+    "backgroundHost": {
+      "enabled": false,
+      "userChose": true
+    },
+    "chromeAutoAllow": "denyAfter3s",
+    "cursor": {
+      "showPiCursor": false,
+      "enableFollowSpringAnimation": false,
+      "enableIdleAnimations": true
+    },
+    "daemonPath": "bundled picky-agentd or local development agentd",
+    "defaultCwd": "/Users/ada/Pickles",
+    "detachedPanelFrames": {
+      "markdownReport": {
+        "x": 10,
+        "y": 20,
+        "width": 960,
+        "height": 1055
+      }
+    },
+    "deviceControlActionSpeed": "fast",
+    "deviceControlAwayDelay": 15,
+    "deviceControlBlockedBundleIDs": [
+      "com.example.bank"
+    ],
+    "deviceControlIgnoresKeepAwakeTools": true,
+    "disabledBuiltinTools": [
+      "picky_screen_overlay"
+    ],
+    "dockLayout": {
+      "entries": [
+        {
+          "kind": "session",
+          "id": "s1"
+        }
+      ]
+    },
+    "edgeTTSVoice": "en-US-AvaNeural",
+    "elevenLabsSTTLanguage": "ko",
+    "elevenLabsSTTModel": "scribe_v2",
+    "elevenLabsTTSBaseURL": "https://e.example",
+    "elevenLabsTTSModel": "m1",
+    "elevenLabsTTSOutputFormat": "mp3_44100_128",
+    "elevenLabsTTSVoiceID": "v1",
+    "focusPickleShortcut": {
+      "kind": "modifierCombo",
+      "modifiers": 1048576,
+      "keyCode": 35
+    },
+    "fontScales": {
+      "markdownReport": 1.4,
+      "terminal": 0.8,
+      "app": 1.2
+    },
+    "groqSTTLanguage": "ko",
+    "groqSTTModel": "whisper-large-v3",
+    "hudCardSizes": {
+      "1": {
+        "width": 720,
+        "height": 900
+      }
+    },
+    "hudDockExpansionPinnedByDisplayID": {
+      "1": true
+    },
+    "hudDockGroupCollapseByDisplayID": {
+      "1": {
+        "group-a": true
+      }
+    },
+    "hudDockGroupsExpandedForListDock": true,
+    "hudDockPositions": {
+      "1": {
+        "side": "left",
+        "anchorPercent": 40.5,
+        "xOffset": -3,
+        "yOffset": 0
+      },
+      "default": {
+        "side": "bottom",
+        "anchorPercent": 50,
+        "xOffset": 12.5,
+        "yOffset": 4
+      }
+    },
+    "hudDockSizePreset": "l",
+    "hudDockSizePresetsByDisplayID": {
+      "1": "s"
+    },
+    "hudDockVisibilityByDisplayID": {
+      "1": true
+    },
+    "hudDockVisible": false,
+    "inbox": {
+      "arrivalNotices": false
+    },
+    "logPath": "/Users/ada/Library/Application Support/Picky/Logs",
+    "loginItemChoiceRecorded": true,
+    "loginItemDefaultRegistrationPending": false,
+    "loginItemFirstRunReviewPending": true,
+    "mainAgentCwd": "/Users/ada/Work",
+    "mainAgentDisplayName": "Nori",
+    "mainAgentFastMode": true,
+    "mainAgentModelPattern": "anthropic/claude-opus-5-6",
+    "mainAgentNameSetupCompleted": true,
+    "mainAgentThinkingLevel": "medium",
+    "mainThreadWatchdogEnabled": false,
+    "meetingNotesModelPattern": "",
+    "memoryCleanupModelPattern": "",
+    "notifications": {
+      "notifyMainOnCompletionForNewPickles": true,
+      "notifyMacOSOnCompletionForNewPickles": false,
+      "notifyOnFailed": false,
+      "notifyOnWaitingForInput": true
+    },
+    "onboardingProgress": {
+      "practiceStarted": true,
+      "firstReplyDate": 820454400.5,
+      "completion": "firstReply"
+    },
+    "openAISTTBaseURL": "http://127.0.0.1:5051/v1",
+    "openAISTTModel": "whisper-1",
+    "openAISTTPreferredLanguage": "en",
+    "openAITTSBaseURL": "http://127.0.0.1:5050/v1",
+    "openAITTSModel": "tts-1",
+    "openAITTSVoice": "nova",
+    "overlayBubbles": {
+      "showUserSpeechRecognitionBubble": false,
+      "showPickyResponseBubble": true,
+      "responseTextSize": "extraLarge"
+    },
+    "piBinaryPath": "/Users/ada/.pi/agent/bin/pi",
+    "piCodingAgentDir": "/Users/ada/.pi/agent",
+    "pickleAgentModelPattern": "",
+    "pickleAgentThinkingLevel": "high",
+    "pickleAutoNameEnabled": false,
+    "pickleAutoNameModelPattern": "",
+    "pickleAutoRouteEnabled": true,
+    "pickleAutoRouteModelPattern": "",
+    "pinnedPickleCwds": [
+      "/Users/ada/Work"
+    ],
+    "preferredToolVisibility": "visible in context only",
+    "pushToTalkShortcut": {
+      "kind": "modifierCombo",
+      "modifiers": 1179648,
+      "keyCode": 49
+    },
+    "quickInputShortcut": {
+      "kind": "doubleTapModifier",
+      "modifiers": 524288
+    },
+    "readOnlyInvestigationPreference": true,
+    "recentPickleCwds": [
+      "/Users/ada/Pickles"
+    ],
+    "remoteAccess": {
+      "enabled": true,
+      "entrance": "cloudflare",
+      "cloudflareMode": "custom",
+      "cloudflareURL": "https://picky.example",
+      "port": 18000,
+      "keepAwake": true,
+      "telegram": {
+        "enabled": true,
+        "notifyPickles": false,
+        "notifyWhileMacInUse": true
+      },
+      "notificationChannel": "telegram",
+      "trustedNetworkPairing": true,
+      "webVaultAlwaysAllow": true
+    },
+    "reportViewerOutlinePresented": true,
+    "reviewDiffLayout": "split",
+    "reviewSidebarWidth": 310.5,
+    "reviewTimelineHeight": 180,
+    "reviewWrapsLines": true,
+    "screenContextScope": "allScreens",
+    "screenshotQuality": "double",
+    "shellCommandAutoInstallOptedOut": true,
+    "showOverlayInScreenRecordings": true,
+    "sttIncludesContextTerms": false,
+    "sttProvider": "groq",
+    "sttVocabulary": "Picky, Ada, 피클",
+    "taskModelPresets": {
+      "fast": {
+        "modelPattern": "",
+        "thinkingLevel": "low"
+      },
+      "balanced": {
+        "modelPattern": ""
+      },
+      "powerful": {
+        "modelPattern": ""
+      }
+    },
+    "ttsEnabled": false,
+    "ttsProvider": "edge",
+    "ttsSkipWhileMuted": true,
+    "uiTheme": {
+      "schemaVersion": 1,
+      "name": "Paper",
+      "colors": {
+        "accent": "#B45309",
+        "surface1": {
+          "light": "#FDF6E3",
+          "dark": "#1F1B16"
+        }
+      },
+      "images": {
+        "pickle": {
+          "rendering": "original",
+          "file": "/Users/ada/Library/Application Support/Picky/ThemeImages/ab.png"
+        }
+      }
+    },
+    "updateChannel": "beta",
+    "updatesAutomaticChecksEnabled": false,
+    "useConversationCard": false,
+    "virtualMeeting": {
+      "personaID": "persona-1",
+      "mode": "handsFree"
+    },
+    "virtualMeetingModelPattern": "",
+    "worktreeParent": "/Users/ada"
+  },
+  "settings": {
+    "mainAgentCwd": "/Users/ada/Work",
+    "piBinaryPath": "/Users/ada/.pi/agent/bin/pi",
+    "piCodingAgentDir": "/Users/ada/.pi/agent",
+    "sttProvider": "groq",
+    "ttsProvider": "edge",
+    "ttsEnabled": false,
+    "ttsSkipWhileMuted": true,
+    "edgeTTSVoice": "en-US-AvaNeural",
+    "chromeAutoAllow": "denyAfter3s",
+    "deviceControlActionSpeed": "fast",
+    "deviceControlAwayDelay": 15,
+    "deviceControlIgnoresKeepAwakeTools": true,
+    "azureOpenAIEndpoint": "https://a.example/stt",
+    "azureOpenAITTSEndpoint": "https://a.example/tts",
+    "azureOpenAITTSVoice": "alloy",
+    "azureSTTPreferredLanguage": "ko",
+    "openAITTSVoice": "nova",
+    "openAITTSModel": "tts-1",
+    "openAISTTModel": "whisper-1",
+    "openAISTTPreferredLanguage": "en",
+    "openAITTSBaseURL": "http://127.0.0.1:5050/v1",
+    "openAISTTBaseURL": "http://127.0.0.1:5051/v1",
+    "elevenLabsTTSVoiceID": "v1",
+    "elevenLabsTTSModel": "m1",
+    "elevenLabsTTSOutputFormat": "mp3_44100_128",
+    "elevenLabsTTSBaseURL": "https://e.example",
+    "elevenLabsSTTModel": "scribe_v2",
+    "elevenLabsSTTLanguage": "ko",
+    "groqSTTModel": "whisper-large-v3",
+    "groqSTTLanguage": "ko",
+    "sttVocabulary": "Picky, Ada, 피클",
+    "sttIncludesContextTerms": false,
+    "appearance": "light",
+    "notifications": {
+      "notifyOnFailed": false,
+      "notifyOnWaitingForInput": true
+    },
+    "cursor": {
+      "showPiCursor": false,
+      "enableFollowSpringAnimation": false,
+      "enableIdleAnimations": true
+    },
+    "overlayBubbles": {
+      "showUserSpeechRecognitionBubble": false,
+      "showPickyResponseBubble": true,
+      "responseTextSize": "extraLarge"
+    },
+    "showOverlayInScreenRecordings": true,
+    "fontScales": {
+      "markdownReport": 1.4,
+      "terminal": 0.8,
+      "app": 1.2
+    },
+    "uiTheme": {
+      "schemaVersion": 1,
+      "name": "Paper",
+      "colors": {
+        "accent": "#B45309",
+        "surface1": {
+          "light": "#FDF6E3",
+          "dark": "#1F1B16"
+        }
+      },
+      "images": {
+        "pickle": {
+          "rendering": "original",
+          "file": "/Users/ada/Library/Application Support/Picky/ThemeImages/ab.png"
+        }
+      }
+    },
+    "screenContextScope": "allScreens",
+    "armedPickleDispatchMode": "steer",
+    "screenshotQuality": "double",
+    "attachScreenshotsOnlyWhenInked": true,
+    "useConversationCard": false,
+    "pushToTalkShortcut": {
+      "kind": "modifierCombo",
+      "modifiers": 1179648,
+      "keyCode": 49
+    },
+    "quickInputShortcut": {
+      "kind": "doubleTapModifier",
+      "modifiers": 524288
+    },
+    "focusPickleShortcut": {
+      "kind": "modifierCombo",
+      "modifiers": 1048576,
+      "keyCode": 35
+    },
+    "hudDockPositions": {
+      "1": {
+        "side": "left",
+        "anchorPercent": 40.5,
+        "xOffset": -3,
+        "yOffset": 0
+      },
+      "default": {
+        "side": "bottom",
+        "anchorPercent": 50,
+        "xOffset": 12.5,
+        "yOffset": 4
+      }
+    },
+    "hudDockVisible": false,
+    "hudDockVisibilityByDisplayID": {
+      "1": true
+    },
+    "hudDockSizePreset": "l",
+    "hudDockSizePresetsByDisplayID": {
+      "1": "s"
+    },
+    "hudDockGroupCollapseByDisplayID": {
+      "1": {
+        "group-a": true
+      }
+    },
+    "hudDockExpansionPinnedByDisplayID": {
+      "1": true
+    },
+    "hudCardSizes": {
+      "1": {
+        "width": 720,
+        "height": 900
+      }
+    },
+    "updatesAutomaticChecksEnabled": false,
+    "archivedPickleAutoDeleteEnabled": false,
+    "appLanguage": "ko",
+    "detachedPanelFrames": {
+      "markdownReport": {
+        "x": 10,
+        "y": 20,
+        "width": 960,
+        "height": 1055
+      }
+    },
+    "reportViewerOutlinePresented": true,
+    "reviewDiffLayout": "split",
+    "reviewSidebarWidth": 310.5,
+    "reviewTimelineHeight": 180,
+    "reviewWrapsLines": true,
+    "remoteAccess": {
+      "enabled": true,
+      "entrance": "cloudflare",
+      "cloudflareMode": "custom",
+      "cloudflareURL": "https://picky.example",
+      "port": 18000,
+      "keepAwake": true,
+      "telegram": {
+        "enabled": true,
+        "notifyPickles": false,
+        "notifyWhileMacInUse": true
+      },
+      "notificationChannel": "telegram",
+      "trustedNetworkPairing": true,
+      "webVaultAlwaysAllow": true
+    },
+    "inbox": {
+      "arrivalNotices": false
+    },
+    "virtualMeeting": {
+      "personaID": "persona-1",
+      "mode": "handsFree"
+    },
+    "backgroundHost": {
+      "enabled": false,
+      "userChose": true
+    },
+    "mainAgentNameSetupCompleted": true,
+    "onboardingProgress": {
+      "practiceStarted": true,
+      "firstReplyDate": 820454400.5,
+      "completion": "firstReply"
+    }
+  },
+  "unreadable": [],
+  "changes": [
+    {
+      "path": [
+        "ttsEnabled"
+      ],
+      "value": true
+    }
+  ],
+  "saved": {
+    "appLanguage": "ko",
+    "appearance": "light",
+    "archivedPickleAutoDeleteEnabled": false,
+    "armedPickleDispatchMode": "steer",
+    "attachScreenshotsOnlyWhenInked": true,
+    "azureOpenAIEndpoint": "https://a.example/stt",
+    "azureOpenAITTSEndpoint": "https://a.example/tts",
+    "azureOpenAITTSVoice": "alloy",
+    "azureSTTPreferredLanguage": "ko",
+    "backgroundHost": {
+      "enabled": false,
+      "userChose": true
+    },
+    "chromeAutoAllow": "denyAfter3s",
+    "cursor": {
+      "showPiCursor": false,
+      "enableFollowSpringAnimation": false,
+      "enableIdleAnimations": true
+    },
+    "daemonPath": "bundled picky-agentd or local development agentd",
+    "defaultCwd": "/Users/ada/Pickles",
+    "detachedPanelFrames": {
+      "markdownReport": {
+        "x": 10,
+        "y": 20,
+        "width": 960,
+        "height": 1055
+      }
+    },
+    "deviceControlActionSpeed": "fast",
+    "deviceControlAwayDelay": 15,
+    "deviceControlBlockedBundleIDs": [
+      "com.example.bank"
+    ],
+    "deviceControlIgnoresKeepAwakeTools": true,
+    "disabledBuiltinTools": [
+      "picky_screen_overlay"
+    ],
+    "dockLayout": {
+      "entries": [
+        {
+          "kind": "session",
+          "id": "s1"
+        }
+      ]
+    },
+    "edgeTTSVoice": "en-US-AvaNeural",
+    "elevenLabsSTTLanguage": "ko",
+    "elevenLabsSTTModel": "scribe_v2",
+    "elevenLabsTTSBaseURL": "https://e.example",
+    "elevenLabsTTSModel": "m1",
+    "elevenLabsTTSOutputFormat": "mp3_44100_128",
+    "elevenLabsTTSVoiceID": "v1",
+    "focusPickleShortcut": {
+      "kind": "modifierCombo",
+      "modifiers": 1048576,
+      "keyCode": 35
+    },
+    "fontScales": {
+      "markdownReport": 1.4,
+      "terminal": 0.8,
+      "app": 1.2
+    },
+    "groqSTTLanguage": "ko",
+    "groqSTTModel": "whisper-large-v3",
+    "hudCardSizes": {
+      "1": {
+        "width": 720,
+        "height": 900
+      }
+    },
+    "hudDockExpansionPinnedByDisplayID": {
+      "1": true
+    },
+    "hudDockGroupCollapseByDisplayID": {
+      "1": {
+        "group-a": true
+      }
+    },
+    "hudDockGroupsExpandedForListDock": true,
+    "hudDockPositions": {
+      "1": {
+        "side": "left",
+        "anchorPercent": 40.5,
+        "xOffset": -3,
+        "yOffset": 0
+      },
+      "default": {
+        "side": "bottom",
+        "anchorPercent": 50,
+        "xOffset": 12.5,
+        "yOffset": 4
+      }
+    },
+    "hudDockSizePreset": "l",
+    "hudDockSizePresetsByDisplayID": {
+      "1": "s"
+    },
+    "hudDockVisibilityByDisplayID": {
+      "1": true
+    },
+    "hudDockVisible": false,
+    "inbox": {
+      "arrivalNotices": false
+    },
+    "logPath": "/Users/ada/Library/Application Support/Picky/Logs",
+    "loginItemChoiceRecorded": true,
+    "loginItemDefaultRegistrationPending": false,
+    "loginItemFirstRunReviewPending": true,
+    "mainAgentCwd": "/Users/ada/Work",
+    "mainAgentDisplayName": "Nori",
+    "mainAgentFastMode": true,
+    "mainAgentModelPattern": "anthropic/claude-opus-5-6",
+    "mainAgentNameSetupCompleted": true,
+    "mainAgentThinkingLevel": "medium",
+    "mainThreadWatchdogEnabled": false,
+    "meetingNotesModelPattern": "",
+    "memoryCleanupModelPattern": "",
+    "notifications": {
+      "notifyMainOnCompletionForNewPickles": true,
+      "notifyMacOSOnCompletionForNewPickles": false,
+      "notifyOnFailed": false,
+      "notifyOnWaitingForInput": true
+    },
+    "onboardingProgress": {
+      "practiceStarted": true,
+      "firstReplyDate": 820454400.5,
+      "completion": "firstReply"
+    },
+    "openAISTTBaseURL": "http://127.0.0.1:5051/v1",
+    "openAISTTModel": "whisper-1",
+    "openAISTTPreferredLanguage": "en",
+    "openAITTSBaseURL": "http://127.0.0.1:5050/v1",
+    "openAITTSModel": "tts-1",
+    "openAITTSVoice": "nova",
+    "overlayBubbles": {
+      "showUserSpeechRecognitionBubble": false,
+      "showPickyResponseBubble": true,
+      "responseTextSize": "extraLarge"
+    },
+    "piBinaryPath": "/Users/ada/.pi/agent/bin/pi",
+    "piCodingAgentDir": "/Users/ada/.pi/agent",
+    "pickleAgentModelPattern": "",
+    "pickleAgentThinkingLevel": "high",
+    "pickleAutoNameEnabled": false,
+    "pickleAutoNameModelPattern": "",
+    "pickleAutoRouteEnabled": true,
+    "pickleAutoRouteModelPattern": "",
+    "pinnedPickleCwds": [
+      "/Users/ada/Work"
+    ],
+    "preferredToolVisibility": "visible in context only",
+    "pushToTalkShortcut": {
+      "kind": "modifierCombo",
+      "modifiers": 1179648,
+      "keyCode": 49
+    },
+    "quickInputShortcut": {
+      "kind": "doubleTapModifier",
+      "modifiers": 524288
+    },
+    "readOnlyInvestigationPreference": true,
+    "recentPickleCwds": [
+      "/Users/ada/Pickles"
+    ],
+    "remoteAccess": {
+      "enabled": true,
+      "entrance": "cloudflare",
+      "cloudflareMode": "custom",
+      "cloudflareURL": "https://picky.example",
+      "port": 18000,
+      "keepAwake": true,
+      "telegram": {
+        "enabled": true,
+        "notifyPickles": false,
+        "notifyWhileMacInUse": true
+      },
+      "notificationChannel": "telegram",
+      "trustedNetworkPairing": true,
+      "webVaultAlwaysAllow": true
+    },
+    "reportViewerOutlinePresented": true,
+    "reviewDiffLayout": "split",
+    "reviewSidebarWidth": 310.5,
+    "reviewTimelineHeight": 180,
+    "reviewWrapsLines": true,
+    "screenContextScope": "allScreens",
+    "screenshotQuality": "double",
+    "shellCommandAutoInstallOptedOut": true,
+    "showOverlayInScreenRecordings": true,
+    "sttIncludesContextTerms": false,
+    "sttProvider": "groq",
+    "sttVocabulary": "Picky, Ada, 피클",
+    "taskModelPresets": {
+      "fast": {
+        "modelPattern": "",
+        "thinkingLevel": "low"
+      },
+      "balanced": {
+        "modelPattern": ""
+      },
+      "powerful": {
+        "modelPattern": ""
+      }
+    },
+    "ttsEnabled": true,
+    "ttsProvider": "edge",
+    "ttsSkipWhileMuted": true,
+    "uiTheme": {
+      "schemaVersion": 1,
+      "name": "Paper",
+      "colors": {
+        "accent": "#B45309",
+        "surface1": {
+          "light": "#FDF6E3",
+          "dark": "#1F1B16"
+        }
+      },
+      "images": {
+        "pickle": {
+          "rendering": "original",
+          "file": "/Users/ada/Library/Application Support/Picky/ThemeImages/ab.png"
+        }
+      }
+    },
+    "updateChannel": "beta",
+    "updatesAutomaticChecksEnabled": false,
+    "useConversationCard": false,
+    "virtualMeeting": {
+      "personaID": "persona-1",
+      "mode": "handsFree"
+    },
+    "virtualMeetingModelPattern": "",
+    "worktreeParent": "/Users/ada"
+  }
+}

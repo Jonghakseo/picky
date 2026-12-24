@@ -1,0 +1,322 @@
+{
+  "description": "A file from builds before several keys existed, on a Korean Mac: first-run setup counts as done, older keys are folded into their successors, and the first save drops them. The voice API key of a build before 0.18.0 stays in the file until it can be moved to the secret store (the Mac app moves it when it starts, before it reads the settings).",
+  "systemLanguages": [
+    "ko-KR",
+    "en-US"
+  ],
+  "file": {
+    "defaultCwd": "/Users/ada/Pickles",
+    "sttProvider": "automatic",
+    "ttsProvider": "retiredProvider",
+    "sttVocabulary": "Picky, Pickle",
+    "notifications": {
+      "notifyOnCompleted": true,
+      "notifyOnFailed": false
+    },
+    "hudDockTopAnchorPercent": 140,
+    "hudDockSide": "left",
+    "hudDockXOffset": -8,
+    "reminders": {
+      "arrivalNotices": false
+    },
+    "cursor": {
+      "showPiCursor": false
+    },
+    "backgroundHost": {
+      "enabled": false
+    },
+    "remoteAccess": {
+      "enabled": true,
+      "cloudflareURL": "https://picky.example",
+      "port": 80
+    },
+    "fontScales": {
+      "markdownReport": 9,
+      "terminal": 1.26,
+      "app": 0.5
+    },
+    "hudCardSizes": {
+      "1": {
+        "width": 100,
+        "height": 640.5
+      }
+    },
+    "openAITTSAPIKey": "sk-old"
+  },
+  "settings": {
+    "mainAgentCwd": "/Users/ada/Pickles",
+    "piBinaryPath": "",
+    "piCodingAgentDir": "",
+    "sttProvider": "local",
+    "ttsProvider": "local",
+    "ttsEnabled": true,
+    "ttsSkipWhileMuted": false,
+    "edgeTTSVoice": "ko-KR-SunHiNeural",
+    "chromeAutoAllow": "after5s",
+    "deviceControlActionSpeed": "balanced",
+    "deviceControlAwayDelay": 5,
+    "deviceControlIgnoresKeepAwakeTools": false,
+    "azureOpenAIEndpoint": "",
+    "azureOpenAITTSEndpoint": "",
+    "azureOpenAITTSVoice": "",
+    "azureSTTPreferredLanguage": "",
+    "openAITTSVoice": "",
+    "openAITTSModel": "",
+    "openAISTTModel": "",
+    "openAISTTPreferredLanguage": "",
+    "openAITTSBaseURL": "",
+    "openAISTTBaseURL": "",
+    "elevenLabsTTSVoiceID": "",
+    "elevenLabsTTSModel": "",
+    "elevenLabsTTSOutputFormat": "",
+    "elevenLabsTTSBaseURL": "",
+    "elevenLabsSTTModel": "",
+    "elevenLabsSTTLanguage": "",
+    "groqSTTModel": "",
+    "groqSTTLanguage": "",
+    "sttVocabulary": "Picky, Pickle, 피키, 피클",
+    "sttIncludesContextTerms": true,
+    "appearance": "dark",
+    "notifications": {
+      "notifyOnFailed": false,
+      "notifyOnWaitingForInput": true
+    },
+    "cursor": {
+      "showPiCursor": false,
+      "enableFollowSpringAnimation": true,
+      "enableIdleAnimations": true
+    },
+    "overlayBubbles": {
+      "showUserSpeechRecognitionBubble": true,
+      "showPickyResponseBubble": true,
+      "responseTextSize": "standard"
+    },
+    "showOverlayInScreenRecordings": false,
+    "fontScales": {
+      "markdownReport": 2.5,
+      "terminal": 1.3,
+      "app": 0.9
+    },
+    "uiTheme": null,
+    "screenContextScope": "focusedScreen",
+    "armedPickleDispatchMode": "followUp",
+    "screenshotQuality": "onePointFive",
+    "attachScreenshotsOnlyWhenInked": false,
+    "useConversationCard": true,
+    "pushToTalkShortcut": {
+      "kind": "modifierCombo",
+      "modifiers": 786432
+    },
+    "quickInputShortcut": {
+      "kind": "doubleTapModifier",
+      "modifiers": 262144
+    },
+    "focusPickleShortcut": {
+      "kind": "physicalModifierChord",
+      "physicalKeys": [
+        "leftCommand",
+        "rightCommand"
+      ]
+    },
+    "hudDockPositions": {
+      "default": {
+        "side": "left",
+        "anchorPercent": 98,
+        "xOffset": -8,
+        "yOffset": 0
+      }
+    },
+    "hudDockVisible": true,
+    "hudDockVisibilityByDisplayID": {},
+    "hudDockSizePreset": "m",
+    "hudDockSizePresetsByDisplayID": {},
+    "hudDockGroupCollapseByDisplayID": {},
+    "hudDockExpansionPinnedByDisplayID": {},
+    "hudCardSizes": {
+      "1": {
+        "width": 360,
+        "height": 641
+      }
+    },
+    "updatesAutomaticChecksEnabled": true,
+    "archivedPickleAutoDeleteEnabled": true,
+    "appLanguage": "system",
+    "detachedPanelFrames": {},
+    "reportViewerOutlinePresented": false,
+    "reviewDiffLayout": "unified",
+    "reviewSidebarWidth": null,
+    "reviewTimelineHeight": null,
+    "reviewWrapsLines": false,
+    "remoteAccess": {
+      "enabled": true,
+      "entrance": "tailscale",
+      "cloudflareMode": "custom",
+      "cloudflareURL": "https://picky.example",
+      "port": 17640,
+      "keepAwake": false,
+      "telegram": {
+        "enabled": false,
+        "notifyPickles": true,
+        "notifyWhileMacInUse": false
+      },
+      "notificationChannel": "both",
+      "trustedNetworkPairing": false,
+      "webVaultAlwaysAllow": false
+    },
+    "inbox": {
+      "arrivalNotices": false
+    },
+    "virtualMeeting": {
+      "mode": "pushToTalk"
+    },
+    "backgroundHost": {},
+    "mainAgentNameSetupCompleted": true,
+    "onboardingProgress": {
+      "practiceStarted": false,
+      "completion": "legacy"
+    }
+  },
+  "unreadable": [],
+  "changes": [
+    {
+      "path": [
+        "appearance"
+      ],
+      "value": "light"
+    }
+  ],
+  "saved": {
+    "appLanguage": "system",
+    "appearance": "light",
+    "archivedPickleAutoDeleteEnabled": true,
+    "armedPickleDispatchMode": "followUp",
+    "attachScreenshotsOnlyWhenInked": false,
+    "azureOpenAIEndpoint": "",
+    "azureOpenAITTSEndpoint": "",
+    "azureOpenAITTSVoice": "",
+    "azureSTTPreferredLanguage": "",
+    "backgroundHost": {},
+    "chromeAutoAllow": "after5s",
+    "cursor": {
+      "showPiCursor": false,
+      "enableFollowSpringAnimation": true,
+      "enableIdleAnimations": true
+    },
+    "defaultCwd": "/Users/ada/Pickles",
+    "detachedPanelFrames": {},
+    "deviceControlActionSpeed": "balanced",
+    "deviceControlAwayDelay": 5,
+    "deviceControlIgnoresKeepAwakeTools": false,
+    "edgeTTSVoice": "ko-KR-SunHiNeural",
+    "elevenLabsSTTLanguage": "",
+    "elevenLabsSTTModel": "",
+    "elevenLabsTTSBaseURL": "",
+    "elevenLabsTTSModel": "",
+    "elevenLabsTTSOutputFormat": "",
+    "elevenLabsTTSVoiceID": "",
+    "focusPickleShortcut": {
+      "kind": "physicalModifierChord",
+      "physicalKeys": [
+        "leftCommand",
+        "rightCommand"
+      ]
+    },
+    "fontScales": {
+      "markdownReport": 2.5,
+      "terminal": 1.3,
+      "app": 0.9
+    },
+    "groqSTTLanguage": "",
+    "groqSTTModel": "",
+    "hudCardSizes": {
+      "1": {
+        "width": 360,
+        "height": 641
+      }
+    },
+    "hudDockExpansionPinnedByDisplayID": {},
+    "hudDockGroupCollapseByDisplayID": {},
+    "hudDockPositions": {
+      "default": {
+        "side": "left",
+        "anchorPercent": 98,
+        "xOffset": -8,
+        "yOffset": 0
+      }
+    },
+    "hudDockSizePreset": "m",
+    "hudDockSizePresetsByDisplayID": {},
+    "hudDockVisibilityByDisplayID": {},
+    "hudDockVisible": true,
+    "inbox": {
+      "arrivalNotices": false
+    },
+    "mainAgentCwd": "/Users/ada/Pickles",
+    "mainAgentNameSetupCompleted": true,
+    "notifications": {
+      "notifyMainOnCompletionForNewPickles": false,
+      "notifyMacOSOnCompletionForNewPickles": true,
+      "notifyOnFailed": false,
+      "notifyOnWaitingForInput": true
+    },
+    "onboardingProgress": {
+      "practiceStarted": false,
+      "completion": "legacy"
+    },
+    "openAISTTBaseURL": "",
+    "openAISTTModel": "",
+    "openAISTTPreferredLanguage": "",
+    "openAITTSAPIKey": "sk-old",
+    "openAITTSBaseURL": "",
+    "openAITTSModel": "",
+    "openAITTSVoice": "",
+    "overlayBubbles": {
+      "showUserSpeechRecognitionBubble": true,
+      "showPickyResponseBubble": true,
+      "responseTextSize": "standard"
+    },
+    "piBinaryPath": "",
+    "piCodingAgentDir": "",
+    "pushToTalkShortcut": {
+      "kind": "modifierCombo",
+      "modifiers": 786432
+    },
+    "quickInputShortcut": {
+      "kind": "doubleTapModifier",
+      "modifiers": 262144
+    },
+    "remoteAccess": {
+      "enabled": true,
+      "entrance": "tailscale",
+      "cloudflareMode": "custom",
+      "cloudflareURL": "https://picky.example",
+      "port": 17640,
+      "keepAwake": false,
+      "telegram": {
+        "enabled": false,
+        "notifyPickles": true,
+        "notifyWhileMacInUse": false
+      },
+      "notificationChannel": "both",
+      "trustedNetworkPairing": false,
+      "webVaultAlwaysAllow": false
+    },
+    "reportViewerOutlinePresented": false,
+    "reviewDiffLayout": "unified",
+    "reviewWrapsLines": false,
+    "screenContextScope": "focusedScreen",
+    "screenshotQuality": "onePointFive",
+    "showOverlayInScreenRecordings": false,
+    "sttIncludesContextTerms": true,
+    "sttProvider": "local",
+    "sttVocabulary": "Picky, Pickle, 피키, 피클",
+    "ttsEnabled": true,
+    "ttsProvider": "local",
+    "ttsSkipWhileMuted": false,
+    "updatesAutomaticChecksEnabled": true,
+    "useConversationCard": true,
+    "virtualMeeting": {
+      "mode": "pushToTalk"
+    }
+  }
+}

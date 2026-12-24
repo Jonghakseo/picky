@@ -99,6 +99,14 @@ function exchange(socketPath: string, message: unknown, timeoutMs: number): Prom
   });
 }
 
+/** Asks the daemon to end itself, as the engine's own `stop` does. No daemon is `EngineUnavailableError`. */
+export async function stopEngineDaemon(options: EngineInvokeOptions = {}): Promise<void> {
+  const utils = await engineDaemonUtils();
+  const socketPath = options.socketPath ?? utils.getSocketPath(chromeSessionID());
+  refuseSocketOfSomeoneElse(utils, socketPath);
+  await exchange(socketPath, { method: "stop" }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+}
+
 /**
  * Calls one engine tool (`fill`, `click`, `list_pages`, ...) and returns its answer. A tool that failed is `isError: true` with the
  * engine's text, not a throw; no daemon is `EngineUnavailableError`. The caller must not put the engine's text in front of an agent

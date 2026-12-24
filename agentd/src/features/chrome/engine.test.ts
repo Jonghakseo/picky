@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  CHROME_COMMANDS, CHROME_DAEMON_ARGS, chromeEngineSourcePath, DAEMON_COMMANDS, daemonHasPickysSwitches, LEFT_OUT_COMMANDS,
+  CHROME_COMMANDS, CHROME_DAEMON_ARGS, chromeConnectGuidance, chromeEngineSourcePath, DAEMON_COMMANDS, daemonHasPickysSwitches, LEFT_OUT_COMMANDS,
   PINNED_ENGINE_VERSION, requiredDaemonSwitches, UPLOAD_COMMAND,
 } from "./engine.js";
 
@@ -29,6 +29,19 @@ describe("picky chrome's command list", () => {
     expect(notOffered).toEqual([...LEFT_OUT_COMMANDS.keys()].sort());
     expect(notOffered.every((name) => /extension|pwa|os_app_state|3p_developer_tool|network_mock|mock_network|webauthn/.test(name))).toBe(true);
     expect(CHROME_COMMANDS.has(UPLOAD_COMMAND) && CHROME_COMMANDS.has("evaluate_script")).toBe(true);
+  });
+});
+
+describe("what the caller is told when Chrome cannot be reached", () => {
+  it("names the settings of the system Picky runs on", () => {
+    const mac = chromeConnectGuidance(undefined, undefined, "darwin");
+    expect(mac).toContain("Full Disk Access");
+    expect(mac).toContain('"app":"com.google.Chrome"');
+
+    const windows = chromeConnectGuidance(undefined, undefined, "win32");
+    expect(windows).toContain("chrome://inspect/#remote-debugging");
+    expect(windows).toContain("%LOCALAPPDATA%\\Google\\Chrome\\User Data");
+    expect(windows).not.toMatch(/macOS|System Settings|com\.google\.Chrome/);
   });
 });
 

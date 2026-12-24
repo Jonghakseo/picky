@@ -1,8 +1,11 @@
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { defaultPickyAppSupportDir } from "../../platform/app-support-dir.js";
+import { chromeProfileAccessHint, openChromeHint } from "../../platform/chrome-browser.js";
+import { copyEnvironment } from "../../platform/env.js";
+import { usesNamedPipes } from "../../platform/local-socket.js";
+import { spawn } from "../../platform/spawn.js";
 import { openRemoteDebuggingSetupIfOff, REMOTE_DEBUGGING_PAGE } from "./remote-debugging-setup.js";
 
 /**
@@ -124,7 +127,7 @@ export const CHROME_DAEMON_ARGS = [
 
 /** Google's usage statistics and the npm update check stay off (AGENTS.md: no remote analytics). */
 export function chromeEngineEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return { ...env, CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: "1", CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: "1" };
+  return { ...copyEnvironment(env), CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: "1", CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: "1" };
 }
 
 /** The engine package's folder inside Picky's own node_modules. */
@@ -205,7 +208,7 @@ export function daemonHasPickysSwitches(statusOutput: string): boolean {
  * `setup` is what openRemoteDebuggingSetupIfOff found: when the toggle is off, the setting page is open in Chrome
  * (now or by a recent attempt), so the guidance says so instead of asking anyone to open it.
  */
-export function chromeConnectGuidance(detail?: string, setup?: { opened: boolean }): string {
+export function chromeConnectGuidance(detail?: string, setup?: { opened: boolean }, platform: NodeJS.Platform = process.platform): string {
   const head = `Picky could not connect to Chrome${detail ? ` (${detail})` : ""}. `;
   if (setup) {
     return head
@@ -214,9 +217,8 @@ export function chromeConnectGuidance(detail?: string, setup?: { opened: boolean
   }
   return head
     + `Chrome 144 or later must be running with remote debugging on: open ${REMOTE_DEBUGGING_PAGE} and turn it on, then press Allow when Chrome asks. `
-    + "If Chrome is not running, open it with picky device run --stdin and {\"steps\":[{\"op\":\"open\",\"app\":\"com.google.Chrome\"}]}, then run the command again. "
-    + "If Chrome is running with remote debugging on and it still fails, macOS is likely keeping Picky from reading Chrome's profile folder (DevToolsActivePort): "
-    + "ask the user to turn Picky on in System Settings > Privacy & Security > Full Disk Access (off and on again if it already is), then quit and reopen Picky.";
+    + `If Chrome is not running, ${openChromeHint(platform)}, then run the command again. `
+    + `If Chrome is running with remote debugging on and it still fails, ${chromeProfileAccessHint(platform)}`;
 }
 
 /** chromeConnectGuidance after opening Chrome's remote debugging page when Chrome's own setting says it is off. */
@@ -283,10 +285,16 @@ export class ChromeEngineError extends Error {
   }
 }
 
-/** Stops Picky's daemon if it runs, within `timeoutMs`. Never throws: the Host calls it on its way out. */
+/**
+ * Stops Picky's daemon if it runs, within `timeoutMs`. Never throws: the Host calls it on its way out. On Windows the engine's CLI
+ * takes longer than that to start and to check the daemon's process, so the stop message goes straight to the daemon's pipe.
+ */
 export async function stopChromeEngine(timeoutMs = 1_500): Promise<void> {
+  const stop = usesNamedPipes()
+    ? import("./engine-client.js").then(({ stopEngineDaemon }) => stopEngineDaemon({ timeoutMs }))
+    : runEngine(["stop"], { inherit: false });
   await Promise.race([
-    runEngine(["stop"], { inherit: false }).catch(() => undefined),
+    stop.catch(() => undefined),
     new Promise((resolveWait) => setTimeout(resolveWait, timeoutMs).unref()),
   ]);
 }

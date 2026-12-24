@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { defaultPickyAppSupportDir } from "../../platform/app-support-dir.js";
 import { defaultChromeLocalStatePath, openInChromeCommand } from "../../platform/chrome-browser.js";
+import { spawn } from "../../platform/spawn.js";
 
 /**
  * When `picky chrome` cannot reach Chrome because remote debugging is off, Picky opens Chrome's own setting page

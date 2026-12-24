@@ -24,8 +24,27 @@ export function defaultChromeLocalStatePath(input: PlatformDirectoryInput = {}):
 /**
  * The command that opens `url` in Google Chrome, starting it when it is not running, or undefined where Picky has
  * no verified way yet. On macOS, `open -b` hands chrome:// URLs to Chrome (checked with Chrome 156, 2026-11).
+ * Windows has no such way: Chrome takes a URL there from its command line only, and drops a `chrome://` one without a word
+ * (`ValidateLaunchUrlWebUnsafe` in Chromium's `startup/url_util.cc`, read 2026-12), so a page would be reported as opened that is not.
+ * There Picky names the page and the user opens it (audit item CH-01).
  */
 export function openInChromeCommand(url: string, platform: NodeJS.Platform = process.platform): { command: string; args: string[] } | undefined {
   if (platform === "darwin") return { command: "/usr/bin/open", args: ["-b", "com.google.Chrome", url] };
   return undefined;
+}
+
+/** How an agent starts Chrome when it does not run, as a clause of a sentence. */
+export function openChromeHint(platform: NodeJS.Platform = process.platform): string {
+  if (platform === "win32") return "ask the user to open it";
+  return "open it with picky device run --stdin and {\"steps\":[{\"op\":\"open\",\"app\":\"com.google.Chrome\"}]}";
+}
+
+/** Why Chrome's profile folder may not be readable although Chrome runs with remote debugging on, and what the user can do. */
+export function chromeProfileAccessHint(platform: NodeJS.Platform = process.platform): string {
+  if (platform === "win32") {
+    return "Picky could not use the DevToolsActivePort file in Chrome's profile folder (%LOCALAPPDATA%\\Google\\Chrome\\User Data): "
+      + "ask the user to close every Chrome window, open Chrome again under the same Windows account as Picky, and check that remote debugging is still on.";
+  }
+  return "macOS is likely keeping Picky from reading Chrome's profile folder (DevToolsActivePort): "
+    + "ask the user to turn Picky on in System Settings > Privacy & Security > Full Disk Access (off and on again if it already is), then quit and reopen Picky.";
 }

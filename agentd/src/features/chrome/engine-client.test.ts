@@ -8,7 +8,8 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { EngineUnavailableError, invokeEngineTool } from "./engine-client.js";
+import { testSocketPath } from "../../__tests__/test-socket.js";
+import { EngineUnavailableError, invokeEngineTool, stopEngineDaemon } from "./engine-client.js";
 import { chromeEnginePackageRoot, PINNED_ENGINE_VERSION } from "./engine.js";
 
 let dir: string;
@@ -34,7 +35,7 @@ async function stopServer(): Promise<void> {
 
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "ec-"));
-  socketPath = path.join(dir, "s.sock");
+  socketPath = testSocketPath(dir, "s");
   received = [];
 });
 afterEach(async () => {
@@ -100,7 +101,8 @@ describe("invokeEngineTool", () => {
   });
 
   // The daemon's folder is in the shared /tmp. The engine's own client checks it before connecting since 1.15.0, and so does this one.
-  it("sends nothing to a socket whose folder other users can enter", async () => {
+  // A Windows pipe has no folder and no mode, and the engine checks nothing there: the user's name is part of the pipe's.
+  it.runIf(process.platform !== "win32")("sends nothing to a socket whose folder other users can enter", async () => {
     await daemon(() => ok({ content: [{ type: "text", text: "done" }] }));
     chmodSync(dir, 0o755);
 
@@ -121,6 +123,15 @@ describe("invokeEngineTool", () => {
     await stopServer();
     await listen(() => undefined);
     await expect(invokeEngineTool("x", {}, { socketPath, timeoutMs: 30 })).rejects.toBeInstanceOf(EngineUnavailableError);
+  });
+});
+
+describe("stopEngineDaemon", () => {
+  it("sends the engine's own `stop` message, and says so when no daemon runs", async () => {
+    await expect(stopEngineDaemon({ socketPath })).rejects.toBeInstanceOf(EngineUnavailableError);
+    await daemon(() => ({ success: true, message: "stopping" }));
+    await stopEngineDaemon({ socketPath });
+    expect(received).toEqual([{ method: "stop" }]);
   });
 });
 

@@ -20,6 +20,7 @@ describe("submitted user texts", () => {
 });
 
 describe("input history", () => {
+  // parity: P02-140
   it("recalls the newest message from an empty draft and remembers what was typed", () => {
     const step = stepHistory("older", sent, "  ", 2, null);
     expect(step).toEqual({ draft: "third", position: { index: 2, stashedDraft: "  " } });
@@ -31,6 +32,7 @@ describe("input history", () => {
     expect(stepHistory("newer", sent, "", 0, null)).toBeNull();
   });
 
+  // parity: P02-140
   it("walks back to older messages and forward again, ending on the draft that was stashed", () => {
     const first = stepHistory("older", sent, "", 0, null);
     const second = stepHistory("older", sent, first!.draft, first!.draft.length, first!.position);
@@ -44,12 +46,14 @@ describe("input history", () => {
     expect(back).toEqual({ draft: "", position: null });
   });
 
+  // parity: P02-140
   it("stops browsing once the recalled message is edited", () => {
     const position = { index: 2, stashedDraft: "" };
     expect(stepHistory("older", sent, "third!", 6, position)).toBeNull();
     expect(stepHistory("newer", sent, "third!", 6, position)).toBeNull();
   });
 
+  // parity: P02-141
   it("moves the caret first inside a multi-line recall and steps only from the first or last line", () => {
     const position = { index: 1, stashedDraft: "" };
     const draft = "second\nline two";

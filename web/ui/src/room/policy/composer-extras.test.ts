@@ -17,6 +17,7 @@ const models = [
 ];
 
 describe("model search", () => {
+  // parity: P03-125
   it("matches the display name or the provider/model id, ignoring case and surrounding space", () => {
     expect(filterModels(models, "  sonnet ").map((model) => model.modelId)).toEqual(["claude-sonnet-4-6"]);
     expect(filterModels(models, "OPENAI/gpt").map((model) => model.modelId)).toEqual(["gpt-5-codex", "gpt-5-mini"]);
@@ -29,6 +30,7 @@ describe("model search", () => {
 });
 
 describe("Fast mode cost notice", () => {
+  // parity: P03-133
   it("asks only before the first time it is turned on", () => {
     expect(fastModeToggleDecision({ currentlyOn: false, acknowledged: false })).toBe("confirm");
     expect(fastModeToggleDecision({ currentlyOn: false, acknowledged: true })).toBe("apply");

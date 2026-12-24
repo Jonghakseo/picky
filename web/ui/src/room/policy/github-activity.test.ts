@@ -41,10 +41,12 @@ describe("pull request hand-off line", () => {
     ]);
   });
 
+  // parity: P01-202, P01-203
   it("names the pull request and what came in", () => {
     expect(githubActivitySentence({ ...reference, reviews: 2, ciFailed: {} })).toBe("PR #6296 새 활동을 피클에게 맡겼어요 · remote.room.githubActivity.reviews.other · CI 실패");
   });
 
+  // parity: P01-203
   it("says who handed it over and who approved", () => {
     expect(githubActivitySentence({ ...reference, trigger: "autoManage", approvedBy: ["alice", "bob"], ciPassed: true })).toBe(
       "자동관리로 PR #6296 새 활동을 맡겼어요 · 승인 @alice, @bob · CI 통과",
@@ -55,6 +57,7 @@ describe("pull request hand-off line", () => {
     expect(githubActivitySentence({ ...reference, trigger: "autoManage", conflict: true })).toBe("자동관리로 PR #6296 새 활동을 맡겼어요 · 병합 충돌");
   });
 
+  // parity: P01-204
   it("opens only an https github.com page", () => {
     expect(githubActivityUrl(reference)).toBe("https://github.com/orbitlab/picky/pull/6296");
     expect(githubActivityUrl({ url: "https://ghe.github.com/a/b/pull/1" })).toBe("https://ghe.github.com/a/b/pull/1");

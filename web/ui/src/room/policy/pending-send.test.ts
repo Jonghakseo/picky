@@ -15,6 +15,7 @@ function queued(id: string, text: string): PickyQueueItem {
 const image = { name: "screen.png", previewUrl: "blob:screen" };
 
 describe("which sends show a sending bubble (PickyComposerAcknowledgementPolicy)", () => {
+  // parity: P02-186
   it("shows one for plain text and skills, not for shell commands or slash commands that write their own receipt", () => {
     expect(showsPendingBubble("릴리즈 노트를 다듬어 줘", 0, false)).toBe(true);
     expect(showsPendingBubble("/skill:review 이 PR 봐 줘", 0, false)).toBe(true);
@@ -30,6 +31,7 @@ describe("which sends show a sending bubble (PickyComposerAcknowledgementPolicy)
 describe("the sending bubble hands over to the conversation", () => {
   const before: PendingTarget = { messages: [user("u-old", "확인해 줘")], queued: [] };
 
+  // parity: P03-075
   it("stays until a new message with the same text is journaled, then there is only that message", () => {
     const sent = pendingSend("p1", "확인해 줘", [], before);
     // The same words sent earlier are not this send.

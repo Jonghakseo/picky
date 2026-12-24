@@ -15,6 +15,7 @@ function system(partial: Partial<PickySessionMessage>): PickySessionMessage {
 }
 
 describe("system message classification", () => {
+  // parity: P02-123
   it("hides the background work the Mac keeps in its task footer", () => {
     // These two arrive as one very long line; rendering them at all broke the
     // transcript width on a phone.
@@ -31,6 +32,7 @@ describe("system message classification", () => {
     ).toBe("hidden");
   });
 
+  // parity: P02-123
   it("hides the bundled subagent tool's lifecycle notices, keeping other notices", () => {
     const lifecycle = [
       "Started subagent #12: worker",
@@ -52,6 +54,7 @@ describe("system message classification", () => {
     expect(bubbleKind(system({ customType: "prompt-suggest-lite-status", text: "   " }))).toBe("systemText");
   });
 
+  // parity: P01-108
   it("recognizes compaction by presentation code, and by text for older journals", () => {
     expect(bubbleKind(system({ presentation: { code: "sessionCompacted" }, text: "Session compacted" }))).toBe("compactCompletion");
     expect(bubbleKind(system({ presentation: { code: "sessionCompactedAfterOverflow" } }))).toBe("compactCompletion");
@@ -71,6 +74,7 @@ describe("system message classification", () => {
 });
 
 describe("extension custom message fold", () => {
+  // parity: P03-215
   it("keeps the head of every block so a failed job in a batch stays visible", () => {
     const text = "job 1 완료\n  출력 1\n  출력 2\n\njob 2 실패\n  stderr 한 줄\n";
     const presentation = makeExtensionCustomMessagePresentation("bash-async-completion", text);
@@ -94,6 +98,7 @@ describe("extension custom message fold", () => {
     expect(presentation?.hiddenLineCount).toBe(17); // 27 content lines (blocks + separators) - 10
   });
 
+  // parity: P01-097
   it("drops terminal escapes instead of showing them as text", () => {
     expect(stripAnsi("\u001B[31m빨강\u001B[0m")).toBe("빨강");
     expect(makeExtensionCustomMessagePresentation("status", "\u001B[1m헤더\u001B[0m")?.fullText).toBe("헤더");
@@ -105,6 +110,7 @@ describe("extension custom message fold", () => {
 });
 
 describe("compaction copy", () => {
+  // parity: P01-104
   it("shows the token change only once Pi reports the kept size", () => {
     expect(compactTokenChangeText({ tokensBefore: 128_000, tokensAfter: 21_400 })).toBe("128k → ~21k");
     expect(compactTokenChangeText({ tokensBefore: 128_000 })).toBe("128k");
@@ -114,6 +120,7 @@ describe("compaction copy", () => {
     expect(abbreviatedTokenCount(2_450)).toBe("2.5k");
   });
 
+  // parity: P03-213
   it("keeps the summarizer's words and the usage it failed at", () => {
     expect(
       compactFailureDetail(

@@ -21,12 +21,14 @@ describe("the plan's progress line", () => {
     expect(todoProgress({ tasks: [], updatedAt: "2026-11-09T10:00:00.000Z" })).toBeNull();
   });
 
+  // parity: P03-112
   it("counts the running step and reads it in its active wording", () => {
     const progress = todoProgress(plan("completed", "completed", "in_progress", "pending"));
     expect(progress).toMatchObject({ countText: "3/4", activeText: "Doing step 3", focusTaskId: "t3", completedCount: 2, totalCount: 4, isComplete: false });
     expect(progress?.fraction).toBeCloseTo(0.5);
   });
 
+  // parity: P03-112
   it("counts what is completed between steps and points at the next pending task", () => {
     expect(todoProgress(plan("completed", "pending", "pending"))).toMatchObject({ countText: "1/3", activeText: "Step 2", focusTaskId: "t2" });
   });

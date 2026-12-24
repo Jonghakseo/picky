@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { beginEdit, editedRowExists } from "./queue-edit";
 
 describe("starting an edit", () => {
+  // parity: P02-209
   it("keeps what the user was writing so cancel or save can give it back", () => {
     expect(beginEdit(null, { kind: "queue", itemId: "q1" }, "half-written note").restoredDraft).toBe("half-written note");
   });
@@ -29,6 +30,7 @@ describe("the row being edited", () => {
     expect(editedRowExists({ kind: "scheduled", scheduledId: "d1" }, session)).toBe(true);
   });
 
+  // parity: P02-211
   it("is gone once the Pickle took the follow-up or the timer fired", () => {
     expect(editedRowExists({ kind: "queue", itemId: "q2" }, session)).toBe(false);
     expect(editedRowExists({ kind: "scheduled", scheduledId: "d2" }, { ...session, scheduledMessages: [] })).toBe(false);

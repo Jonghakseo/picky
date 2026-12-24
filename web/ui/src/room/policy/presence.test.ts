@@ -47,6 +47,7 @@ describe("presence line detail (HUD parity)", () => {
     expect(presence).toEqual({ phase: "working", detail: undefined, startedAt: "2026-10-05T06:00:01.000Z" });
   });
 
+  // parity: P01-116
   it("shows a bash title, not the command", () => {
     const presence = derivePresence(
       running({ name: "bash", argsPreview: '{"command":"rm -rf build && make","title":"빌드 다시 하기"}', preview: "rm -rf build && make" }),
@@ -55,6 +56,7 @@ describe("presence line detail (HUD parity)", () => {
     expect(derivePresence(running({ name: "bash", argsPreview: '{"command":"ls"}', preview: "ls" }))?.detail).toBeUndefined();
   });
 
+  // parity: P01-115
   it("names the file for file tools, even from a cut-off argument preview", () => {
     const presence = derivePresence(running({ name: "edit", argsPreview: '{"path":"/repo/Picky/HUD/View.swift","oldText":"let a = \\"' }));
     expect(presence).toMatchObject({ phase: "editingFile", detail: "View.swift", detailHelp: "/repo/Picky/HUD/View.swift" });
@@ -72,6 +74,7 @@ describe("presence line detail (HUD parity)", () => {
 });
 
 describe("presence while only background work runs", () => {
+  // parity: P01-124
   it("drops the line once the agent has answered, even though the session is still running", () => {
     const base = { status: "running", updatedAt: "2026-10-05T06:00:00.000Z", tools: [] } as unknown as PickyAgentSession;
     const cycle = (phase: string) => ({ cycleId: "c", runtimeInstanceId: "r", phase, controlGeneration: 0 });
@@ -87,12 +90,14 @@ describe("presence right after a step finishes (HUD parity)", () => {
   const finished = (name: string, status: string): PickyAgentSession =>
     running({ name, status, argsPreview: '{"command":"x","title":"빈도 측정 재실행"}', endedAt: ended } as Partial<PickyToolActivity> & { name: string });
 
+  // parity: P01-117
   it("reads done or failed with the step title for five seconds, then thinking", () => {
     expect(derivePresence(finished("bash", "succeeded"), at(0.5))).toMatchObject({ phase: "workCompleted", detail: "빈도 측정 재실행" });
     expect(derivePresence(finished("bash", "failed"), at(4.9))).toMatchObject({ phase: "workFailed", detail: "빈도 측정 재실행" });
     expect(derivePresence(finished("bash", "succeeded"), at(5))?.phase).toBe("thinking");
   });
 
+  // parity: P01-118
   it("gives way to a running tool and skips tools that only launch background work", () => {
     const session = finished("bash", "succeeded");
     const next = { toolCallId: "call-2", name: "read", status: "running", argsPreview: '{"path":"/a/b.ts"}' } as PickyToolActivity;
@@ -120,6 +125,7 @@ describe("retry and network wait (HUD parity)", () => {
     setLocale("ko");
   });
 
+  // parity: P01-119
   it("outranks a running tool and names the attempt and the provider's reason", () => {
     const session = running({ name: "edit", argsPreview: '{"path":"/repo/View.swift"}' });
     const presence = derivePresence(session, Date.parse("2026-10-05T06:00:02.000Z"), retry);
@@ -127,6 +133,7 @@ describe("retry and network wait (HUD parity)", () => {
     expect(presence && presenceTitle(presence)).toBe("다시 시도하는 중 2/5");
   });
 
+  // parity: P01-119
   it("counts down to the retry the way the HUD does, then goes back to \"retrying\" once the request went out", () => {
     const session = running({ name: "edit", argsPreview: '{"path":"/repo/View.swift"}' });
     const retryAt = Date.parse("2026-10-05T06:00:12.000Z");
@@ -142,6 +149,7 @@ describe("retry and network wait (HUD parity)", () => {
     setLocale("ko");
   });
 
+  // parity: P01-120
   it("shows the network wait without an attempt count", () => {
     const presence = derivePresence(base("running"), 0, { attempt: 0, maxAttempts: 0, errorMessage: "fetch failed", waitingForNetwork: true });
     expect(presence).toMatchObject({ phase: "waitingForNetwork" });

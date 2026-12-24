@@ -14,8 +14,10 @@ import type { ConnectionState, DockRow } from "../../../client-core/src/page/pro
 import type { Rect, Size } from "../dock/layout";
 import { topicSignal } from "../page/source";
 import { sessionFeed } from "./session-feed";
+import { shortcutText } from "../hud/shortcuts";
 import { HUD, hudTokens, type DockSide } from "../tokens";
 import { cardActions, type CardHost } from "./actions";
+import { StatusBadge } from "./StatusBadge";
 import { questionKey } from "./question-keys";
 import { TitleEditor, type TitleEditorProps } from "./TitleEditor";
 import { roomViewModel } from "./view-model";
@@ -39,11 +41,16 @@ export interface CardProps {
   linked: ReadonlySignal<boolean>;
   locale: "ko" | "en";
   controls: { current: CardControls | undefined };
+  /** This Pickle is the target of the next input. */
+  armed: { sticky: boolean } | undefined;
+  onArm: (sticky: boolean) => void;
+  /** The keys of the header's buttons show, as the dock's numbers do. */
+  showsKeys: boolean;
   onRename: (title: string) => void;
   onResize: (size: Size | undefined, ended: boolean) => void;
 }
 
-export function ConversationCard({ host, sessionId, frame, side, row, connection, linked, locale, controls, onRename, onResize }: CardProps): JSX.Element {
+export function ConversationCard({ host, sessionId, frame, side, row, connection, linked, locale, controls, armed, onArm, showsKeys, onRename, onResize }: CardProps): JSX.Element {
   const node = useRef<HTMLDivElement>(null);
   const { feed, draft } = useMemo(() => ({ feed: sessionFeed(host.source, sessionId), draft: topicSignal(host.source, `draft/${sessionId}`) }), []);
   useEffect(() => () => { feed.dispose(); draft.dispose(); }, []);
@@ -131,17 +138,37 @@ export function ConversationCard({ host, sessionId, frame, side, row, connection
     <section
       onDblClick={editTitle}
       onKeyDown={(event) => { if (questionKey(event)) event.preventDefault(); }}
-      ref={node} class={`hud-card status-${vm.room.status} side-${side}${settled ? "" : " is-opening"}`} data-chrome={14} data-card={sessionId} aria-label={vm.room.title}
+      ref={node} class={`hud-card status-${vm.room.status} side-${side}${settled ? "" : " is-opening"}${armed ? " is-armed" : ""}`} data-chrome={14} data-card={sessionId} aria-label={vm.room.title}
       style={{ left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.width}px`, height: `${frame.height}px` }}
     >
       <div class="hud-card-clip">
         {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <RoomView vm={vm} actions={actions} /> : null}
         <button type="button" class="hud-card-close" title={`${t("common.close")} (Esc)`} aria-label={t("common.close")} onClick={() => host.close()}><Xmark size={9} /></button>
+        <StatusBadge status={t(STATUS_KEY[vm.room.status])} armed={armed} onArm={onArm} />
+        <KeyBadge action="armPickle" shown={showsKeys} />
+        <KeyBadge action="closeCard" shown={showsKeys} />
         {titleFrame ? <TitleEditor title={vm.room.title} frame={titleFrame} onSave={onRename} onDone={() => setTitleFrame(undefined)} /> : null}
       </div>
       <ResizeCorner side={side} frame={frame} onResize={onResize} />
     </section>
   );
+}
+
+const STATUS_KEY = {
+  running: "hud.conversation.status.running",
+  queued: "hud.conversation.status.queued",
+  waiting_for_input: "hud.conversation.status.waiting",
+  blocked: "hud.conversation.status.blocked",
+  failed: "hud.conversation.status.failed",
+  completed: "hud.conversation.status.completed",
+  cancelled: "hud.conversation.status.cancelled",
+  idle: "hud.conversation.status.completed",
+} as const;
+
+/** The last key of a shortcut over its button (`PickyShortcutKeyBadge`); the held one needs no name. */
+function KeyBadge({ action, shown }: { action: "armPickle" | "closeCard"; shown: boolean }): JSX.Element | null {
+  const key = shortcutText(action)?.split("+").at(-1);
+  return key ? <span class={`hud-card-key is-${action}${shown ? " is-shown" : ""}`} aria-hidden="true">{key}</span> : null;
 }
 
 function composerOf(card: HTMLElement | null): HTMLTextAreaElement | null {

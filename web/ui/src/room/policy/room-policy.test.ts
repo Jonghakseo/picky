@@ -14,6 +14,7 @@ describe("stop choice", () => {
     expect(stopChoice(0, "responding")).toBe("immediate");
   });
 
+  // parity: P02-215, P03-068
   it("asks what to stop while background work runs, and offers only the background when idle", () => {
     expect(stopChoice(2, "responding")).toBe("responseOrAll");
     expect(stopChoice(2, "idle")).toBe("backgroundOnly");
@@ -30,6 +31,7 @@ describe("stop choice", () => {
 });
 
 describe("long message fold", () => {
+  // parity: P01-025
   it("folds past 8 lines or 500 characters and leaves shorter text alone", () => {
     const nineLines = Array.from({ length: 9 }, (_, index) => `줄 ${index + 1}`).join("\n");
     expect(isTruncated(nineLines)).toBe(true);
@@ -68,6 +70,7 @@ function installDurationStrings(): void {
 }
 
 describe("completed turn duration", () => {
+  // parity: P01-129
   it('reads "instantly" up to 5 seconds, then the duration without zero parts', () => {
     installDurationStrings();
     setLocale("ko");
@@ -101,6 +104,7 @@ describe("activity summary per turn", () => {
     ...extra,
   });
 
+  // parity: P03-085
   it("draws one summary for a turn that background jobs woke several times", () => {
     const merged = mergeTurnActivitySnapshots([
       message("u1", "user_text", "2026-11-05T04:28:50Z", { text: "PoC 해봐" }),
@@ -145,6 +149,7 @@ describe("activity summary per turn", () => {
     expect(activitySummaryLabel(ranges.get("a0"))).toBe("1분 동안 완료");
   });
 
+  // parity: P01-129
   it("reads plain completed for activity before the first request", () => {
     installDurationStrings();
     setLocale("ko");
@@ -179,6 +184,7 @@ describe("send timing", () => {
     expect(delayMilliseconds({ kind: "custom" }, now)).toBeNull();
   });
 
+  // parity: P03-148
   it("measures a preset delay from now and never schedules an absolute time in the past", () => {
     const now = Date.parse("2026-10-05T14:00:00+09:00");
     expect(delayMilliseconds({ kind: "delay", seconds: 300 }, now)).toBe(300_000);

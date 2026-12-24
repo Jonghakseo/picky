@@ -16,10 +16,12 @@ describe("which error may offer recovery", () => {
     { id: "a1", kind: "agent_text", createdAt: "2026-11-09T01:02:00.000Z", text: "끝" },
   ];
 
+  // parity: P01-143
   it("is the newest error of a Pickle that is still failed", () => {
     expect(recoverableErrorId(messages, "failed")).toBe("e2");
   });
 
+  // parity: P01-143
   it("is none once the Pickle moved on, so a finished or running Pickle is never steered from an old error", () => {
     for (const status of ["running", "completed", "waiting_for_input", "cancelled", "queued"] as Array<PickyAgentSession["status"]>) {
       expect(recoverableErrorId(messages, status)).toBeUndefined();
@@ -34,18 +36,21 @@ describe("which error may offer recovery", () => {
 describe("what the recovery chip sends", () => {
   const lastRequest = { source: "followUp", text: "  로그인 흐름 점검해 줘 " } as const;
 
+  // parity: P01-142
   it("continues an accepted turn with the short prompt", () => {
     const recovery = errorRecovery(error("e1", { errorMessage: "503 overloaded" }), lastRequest, "계속해 줘");
     expect(recovery).toEqual({ kind: "continue", text: "계속해 줘" });
     expect(errorRecoveryLabelKey(recovery!)).toBe("hud.error.continue");
   });
 
+  // parity: P01-141
   it("resends the request that never arrived after a runtime race", () => {
     const recovery = errorRecovery(error("e1", { errorMessage: "Agent is already processing a prompt." }), lastRequest, "계속해 줘");
     expect(recovery).toEqual({ kind: "retryLastRequest", text: "로그인 흐름 점검해 줘" });
     expect(errorRecoveryLabelKey(recovery!)).toBe("hud.error.retry");
   });
 
+  // parity: P01-141
   it("resends the original request when no AI account could sign in", () => {
     const refused = error("e1", { errorMessage: "No API key found", presentation: { code: "providerAuthRequired" } });
     expect(errorRecovery(refused, lastRequest, "계속해 줘")).toEqual({ kind: "retryLastRequest", text: "로그인 흐름 점검해 줘" });
@@ -55,6 +60,7 @@ describe("what the recovery chip sends", () => {
 });
 
 describe("delegations in the conversation", () => {
+  // parity: P03-084
   it("hides a subagent invocation: the background work footer lists the same agents", () => {
     const invocation: PickySessionMessage = {
       id: "s1",

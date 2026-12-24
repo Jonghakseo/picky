@@ -22,6 +22,7 @@ function firstDrawn(messages: ReturnType<typeof turns>, anchor: string | null): 
 }
 
 describe("the room's history window (PickyConversationHistoryWindowPolicy)", () => {
+  // parity: P03-069
   it("draws the newest five turns of a long conversation and counts the rest as hidden", () => {
     const messages = turns(20);
     expect(firstDrawn(messages, null)).toBe("u16");
@@ -29,6 +30,7 @@ describe("the room's history window (PickyConversationHistoryWindowPolicy)", () 
     expect(visibleStartIndex(turns(5), null)).toBeNull();
   });
 
+  // parity: P03-070
   it("brings earlier turns back five at a time, down to the first", () => {
     const messages = turns(13);
     const first = anchorIdAfterLoadingMore(messages, null);
@@ -39,6 +41,7 @@ describe("the room's history window (PickyConversationHistoryWindowPolicy)", () 
     expect(visibleStartIndex(messages, second)).toBeNull();
   });
 
+  // parity: P03-073
   it("keeps the window it opened with while new turns arrive, and trims again on the next open", () => {
     let messages = turns(5);
     const opened = pinnedAnchorId(messages, null);
@@ -59,6 +62,7 @@ describe("the room's history window (PickyConversationHistoryWindowPolicy)", () 
     expect(firstDrawn(messages, "gone")).toBe("u16");
   });
 
+  // parity: P03-072
   it("shows the top row only once the window holds five turns or hides some", () => {
     const shows = (messages: ReturnType<typeof turns>, anchor: string | null = null) => {
       const start = visibleStartIndex(messages, anchor);

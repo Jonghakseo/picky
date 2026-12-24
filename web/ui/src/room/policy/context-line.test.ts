@@ -17,22 +17,26 @@ function summary(overrides: Partial<GitSummary> = {}): GitSummary {
 }
 
 describe("the line under the header", () => {
+  // parity: P03-002, P03-007
   it("reads repository and branch, with the uncommitted counts beside them", () => {
     const line = contextLine(summary({ hasUncommittedChanges: true, uncommitted: { insertions: 19, deletions: 3 } }), "/Users/me/picky");
     expect(line).toEqual({ workspace: "picky", branch: "feat/menu", uncommitted: { insertions: "+19", deletions: "-3" }, ahead: 0, behind: 0 });
   });
 
+  // parity: P03-008
   it("marks a dirty branch with * only when no line count shows the change", () => {
     expect(contextLine(summary({ hasUncommittedChanges: true }), undefined)?.branch).toBe("feat/menu*");
     expect(contextLine(summary({ hasUncommittedChanges: true, uncommitted: { insertions: 2, deletions: 0 } }), undefined)?.branch).toBe("feat/menu");
   });
 
+  // parity: P03-010
   it("shows no chip for a clean tree and carries the ahead and behind counts", () => {
     const line = contextLine(summary({ aheadCount: 2, behindCount: 1 }), undefined);
     expect(line).toMatchObject({ ahead: 2, behind: 1 });
     expect(line?.uncommitted).toBeUndefined();
   });
 
+  // parity: P03-002
   it("falls back to the folder's name when the folder is not a repository", () => {
     expect(contextLine({ ...summary(), isGitRepo: false }, "/Users/me/notes/")).toEqual({ workspace: "notes", ahead: 0, behind: 0 });
     expect(contextLine(null, "/Users/me/notes")).toEqual({ workspace: "notes", ahead: 0, behind: 0 });

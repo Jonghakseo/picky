@@ -29,10 +29,12 @@ function request(partial: Partial<PickyExtensionUiRequest> & Pick<PickyExtension
 }
 
 describe("option layout", () => {
+  // parity: P01-149
   it("keeps two short options on one row", () => {
     expect(optionsLayout(["켜기", "나중에"])).toBe("inlineRow");
   });
 
+  // parity: P01-150
   it("stacks more than three options, a long label, or labels that add up too long", () => {
     expect(optionsLayout(["하나", "둘", "셋", "넷"])).toBe("stacked");
     expect(optionsLayout(["claude-sonnet-4-6", "짧음"])).toBe("stacked");
@@ -85,6 +87,7 @@ const alerts: FormQuestion = {
 };
 
 describe("answering a checkbox question with its own text", () => {
+  // parity: P01-157
   it("sends the picked values plus the typed text, never the sentinel", () => {
     let form = seedFormState([alerts]);
     form = selectOption(form, alerts, "alerts", "slack");
@@ -94,6 +97,7 @@ describe("answering a checkbox question with its own text", () => {
     expect(formAnswerPayload(form, [alerts])).toEqual({ value: { alerts: ["slack", "PagerDuty 당직"] } });
   });
 
+  // parity: P01-157
   it("drops the typed text when the row is unchecked again", () => {
     let form = seedFormState([alerts]);
     form = selectOption(form, alerts, "alerts", OTHER_SENTINEL);
@@ -139,6 +143,7 @@ describe("when submit is allowed", () => {
 });
 
 describe("what a finished step shows on its chip", () => {
+  // parity: P01-155
   it("shows the option label, not the value, and how many more were picked", () => {
     let form = seedFormState([alerts]);
     form = selectOption(form, alerts, "alerts", "slack");
@@ -203,6 +208,7 @@ describe("answered form", () => {
 });
 
 describe("question copy markdown", () => {
+  // parity: P01-147
   it("keeps bold, code and links and drops block syntax", () => {
     expect(inlineQuestionMarkdown("## **경고**\n> `config.json`을 [문서](https://picky.day)대로 지울까요?")).toBe(
       "**경고**\n`config.json`을 [문서](https://picky.day)대로 지울까요?",
@@ -210,6 +216,7 @@ describe("question copy markdown", () => {
     expect(inlineQuestionMarkdown("```\n코드\n```")).toBe("\n코드\n");
   });
 
+  // parity: P01-146
   it("shows the description under the first step only", () => {
     expect(showsQuestionDescription(false, 0)).toBe(true);
     expect(showsQuestionDescription(true, 0)).toBe(true);

@@ -23,6 +23,7 @@ function queued(partial: Partial<PickyQueueItem> & { id: string; text: string })
 }
 
 describe("submit kind", () => {
+  // parity: P03-138
   it("steers a session that is still working and follows up a finished one", () => {
     expect(defaultSubmitKind("running")).toBe("steer");
     expect(defaultSubmitKind("waiting_for_input")).toBe("steer");
@@ -30,6 +31,7 @@ describe("submit kind", () => {
     expect(defaultSubmitKind("blocked")).toBe("followUp");
   });
 
+  // parity: P02-198, P03-139
   it("offers no 'after this response' row once there is no reply to follow", () => {
     expect(afterCurrentReplySubmitKind("running")).toBe("followUp");
     expect(afterCurrentReplySubmitKind("cancelled")).toBeNull();
@@ -38,6 +40,7 @@ describe("submit kind", () => {
 });
 
 describe("a Pickle kept running only by background work", () => {
+  // parity: P03-144
   it("takes a new message as a follow-up once the agent is idle, like a finished one", () => {
     expect(defaultSubmitKind(submitStatus("running", "idle"))).toBe("followUp");
     expect(defaultSubmitKind(submitStatus("running", "settled"))).toBe("followUp");
@@ -47,6 +50,7 @@ describe("a Pickle kept running only by background work", () => {
 });
 
 describe("placeholder", () => {
+  // parity: P02-128
   it("says it is compacting before anything else", () => {
     expect(placeholderKey("running", true)).toBe("hud.composer.placeholder.compacting");
     expect(placeholderKey("completed", true)).toBe("hud.composer.placeholder.compacting");
@@ -59,6 +63,7 @@ describe("placeholder", () => {
 });
 
 describe("bash mode", () => {
+  // parity: P02-193
   it("reads one ! as visible, !! as private and a bare ! as plain text", () => {
     expect(bashMode("!ls -al")).toBe("visible");
     expect(bashMode("  !!rm -rf /tmp/x")).toBe("private");
@@ -67,6 +72,7 @@ describe("bash mode", () => {
     expect(bashMode("정말 !중요")).toBe("none");
   });
 
+  // parity: P02-195
   it("turns off while photos ride along, because the text is no longer a command", () => {
     expect(effectiveBashMode("!ls", 1)).toBe("none");
     expect(effectiveBashMode("!ls", 0)).toBe("visible");
@@ -74,6 +80,7 @@ describe("bash mode", () => {
 });
 
 describe("stop button", () => {
+  // parity: P02-213
   it("appears while running, and on a waiting session only after it said something", () => {
     expect(canStop("running", false)).toBe(true);
     expect(canStop("waiting_for_input", false)).toBe(false);
@@ -117,6 +124,7 @@ describe("Return key", () => {
     expect(key({ metaKey: true })).toBe("submit");
   });
 
+  // parity: P02-138
   it("leaves Return alone while Korean is composing and on a phone keyboard", () => {
     expect(key({ composing: true })).toBe("none");
     expect(key({ hardwareKeyboard: false })).toBe("none");
@@ -125,6 +133,7 @@ describe("Return key", () => {
 });
 
 describe("settings chip and send button, as the HUD draws them", () => {
+  // parity: P03-120, P03-121
   it("shows the compact model, the thinking level, and Fast only while it is on", () => {
     expect(compactModelName("anthropic/claude-opus-5-5")).toBe("opus-5-5");
     expect(compactModelName("openai-gpt-5")).toBe("gpt-5");
@@ -133,6 +142,7 @@ describe("settings chip and send button, as the HUD draws them", () => {
     expect(settingsChipParts(undefined, false, "Fast")).toEqual({ model: null, suffixes: [] });
   });
 
+  // parity: P03-140
   it("turns down-right for a follow-up and plays for a shell command", () => {
     expect(submitPresentation("followUp", "none")).toEqual({ labelKey: "hud.composer.submit.followUp", icon: "turnDownRight" });
     expect(submitPresentation("steer", "none")).toEqual({ labelKey: "hud.composer.submit.steer", icon: "arrowUp" });

@@ -28,6 +28,7 @@ function user(partial: Partial<PickySessionMessage>): PickySessionMessage {
 }
 
 describe("slash commands and skills", () => {
+  // parity: P01-030, P01-031
   it("splits a command receipt into its name and arguments, and marks a failed one", () => {
     const ok = user({ kind: "command_receipt", commandReceipt: { command: "/review  the OAuth bug", status: "submitted" } });
     expect(commandInvocation(ok)).toEqual({ name: "review", arguments: "the OAuth bug", failed: false });
@@ -37,6 +38,7 @@ describe("slash commands and skills", () => {
     expect(userBubbleContent(failed)).toMatchObject({ headerKind: "failedCommand", headerTitle: "deploy", folded: "" });
   });
 
+  // parity: P01-028
   it("reads the skill a user typed and the expanded skill echo of a Pi extension", () => {
     expect(skillInvocation(user({ text: "/skill:unslop 이 글 다듬어 줘" }))).toEqual({ name: "unslop", instruction: "이 글 다듬어 줘" });
     expect(skillInvocation(user({ text: "/skillful nope" }))).toBeNull();
@@ -62,6 +64,7 @@ describe("slash commands and skills", () => {
 });
 
 describe("pasted picky:// links", () => {
+  // parity: P01-038
   it("moves the trailing links out of the body and keeps the rest", () => {
     const text = "이 회의 정리해 줘\n/tmp/notes.md\npicky://meeting/abc123?t=1:23\npicky://inbox/01J0";
     const split = splitReferenceText(text);
@@ -91,6 +94,7 @@ describe("pasted picky:// links", () => {
     expect(referenceForLink("https://picky.day")).toBeNull();
   });
 
+  // parity: P01-039
   it("marks a message of only links so the bubble can leave out its empty body", () => {
     const content = userBubbleContent(user({ text: "picky://meeting/abc123\npicky://inbox/01J0" }));
     expect(content.onlyReferences).toBe(true);

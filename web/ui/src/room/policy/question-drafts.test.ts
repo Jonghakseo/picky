@@ -6,6 +6,7 @@ import { emptyFormState } from "./question";
 const draft = (text: string) => ({ text, form: emptyFormState(), step: 0 });
 
 describe("unanswered question drafts", () => {
+  // parity: P01-165
   it("brings back what was typed and where the form was", () => {
     const store = new QuestionDraftStore();
     store.setDraft("q1", { text: "초안", form: { ...emptyFormState(), radio: { a: "x" } }, step: 2 });
@@ -20,6 +21,7 @@ describe("unanswered question drafts", () => {
     expect(store.draft("q1")).toBeUndefined();
   });
 
+  // parity: P01-165
   it("keeps the newest 32 requests, and editing one keeps its place", () => {
     const store = new QuestionDraftStore();
     for (let index = 0; index < 32; index += 1) store.setDraft(`q${index}`, draft(`d${index}`));

@@ -347,6 +347,68 @@ try {
       await rename("Payments", "Enter", 13);
       same(await sent(page, "session.rename"), [{ sessionId: "one", title: "Payments" }]);
     }],
+    ["the badge arms the Pickle with a click, and for good when it is held", async (page) => {
+      // parity: P03-042, P03-043, P03-044, P03-045, P03-046, P05-055
+      await open(page, "working");
+      await accept(page);
+      const at = (await page.box(".hud-card-badge"))!;
+      const middle = { x: at.x + 13, y: at.y + 13 };
+      const arms = (): Promise<unknown[]> => sent(page, "ui.toggleArmed");
+      await page.move(middle);
+      await page.mouse("mousePressed", middle, { clickCount: 1 });
+      await pause(400);
+      same(await page.evaluate("document.querySelector('.hud-card-badge-ring').classList.contains('is-filling')"), true);
+      await page.mouse("mouseReleased", middle, { clickCount: 1 });
+      same(await arms(), [{ sessionId: "one", sticky: false }]);
+      await page.mouse("mousePressed", middle, { clickCount: 1 });
+      await page.until("a second passed", "__picky.source.sent.filter(({ name }) => name === 'ui.toggleArmed').length === 2");
+      await page.mouse("mouseReleased", middle, { clickCount: 1 });
+      await pause(50);
+      same((await arms()).slice(1), [{ sessionId: "one", sticky: true }]);
+      // Moving away gives up.
+      await page.mouse("mousePressed", middle, { clickCount: 1 });
+      await page.move({ x: middle.x + 60, y: middle.y });
+      await pause(1100);
+      await page.mouse("mouseReleased", { x: middle.x + 60, y: middle.y }, { clickCount: 1 });
+      same((await arms()).length, 2);
+      await page.evaluate("__picky.source.set('ui', { selectedSessionId: null, armedTarget: { sessionId: 'one', sticky: true, revision: 3 }, cardRequest: null, notices: [] })");
+      await page.until("the card closed", "document.querySelector('[data-card]') === null");
+      await page.click('[data-row="one"]');
+      await page.until("the badge is locked", "document.querySelector('.hud-card-badge.is-locked .hud-card-badge-lock')");
+      same(await page.evaluate("document.querySelector('.hud-card-badge').getAttribute('aria-label')"), "Pickle status: Running, input target pinned");
+      same(await page.evaluate("document.querySelector('.hud-card-badge').title.includes('\u2318')"), false);
+    }],
+    ["holding Ctrl names the keys of the header's buttons", async (page) => {
+      // parity: P03-053
+      await open(page, "working");
+      const shown = "[...document.querySelectorAll('.hud-card-key.is-shown')].map((node) => node.textContent).join()";
+      const key = { key: "Control", code: "ControlLeft", modifiers: CTRL, windowsVirtualKeyCode: 17 };
+      await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
+      await page.until("they show after a second", `${shown} === 'K,W'`);
+      await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...key, modifiers: 0 });
+      await page.until("they go with the key", `${shown} === ''`);
+    }],
+    ["unfinished background work is one line that lists its tasks", async (page) => {
+      // parity: P02-085, P02-093, P02-099, P03-180, P03-182, P03-183
+      await open(page, "working");
+      const at = new Date(Date.now() - 65_000).toISOString();
+      const task = (taskId: string, title: string, more: object = {}): object => ({ sessionId: "one", piSessionId: "p", runtimeInstanceId: "r", providerId: "pi.async-tasks", providerInstanceId: "i", taskId, rootTaskId: taskId, kind: "bash", title, execution: "running", presence: "active", registration: "spawned", providerRevision: 1, controlGeneration: 1, createdAt: at, updatedAt: at, details: { startedAt: at }, ...more });
+      const summary = (activeRootCount: number): object => ({ tracking: "ready", activeRootCount, pendingCompletionCount: 0, uncertainExecutionCount: 0, attentionCount: 0, workRevision: 1, canReleaseRuntime: activeRootCount === 0 });
+      await change(page, { backgroundTasks: { older: 0, items: [task("t1", "Reindex"), task("t2", "Backfill")] }, meta: { asyncWorkSummary: summary(2), agentCycle: { cycleId: "c", runtimeInstanceId: "r", phase: "idle", controlGeneration: 1 } } });
+      await page.until("the line", "document.querySelector('.bg-work-bar')");
+      near((await page.box(".bg-work-bar"))!.height, 28, 0.5, "the line");
+      same(await page.evaluate("document.querySelector('.presence')"), null);
+      await page.click(".bg-work-bar");
+      await page.until("both tasks", "document.querySelectorAll('.bg-work-row').length === 2");
+      ok(/^Reindex Running 1:0\d$/.test((await text(page, ".bg-work-row"))[0]!), "a name, a state and a time");
+      // Stopping asks what to stop.
+      await page.click(".toolbar-icon.is-stop");
+      await page.until("it asks", "document.querySelector('.stop-alert-action')");
+      same(await sent(page, "session.abort"), []);
+      await page.key("Escape", { keyCode: 27 });
+      await change(page, { backgroundTasks: { older: 0, items: [] }, meta: { asyncWorkSummary: summary(0) } });
+      await page.until("it goes with the work", "document.querySelector('.bg-work-bar') === null");
+    }],
     ["the menu duplicates, switches notices and stops", async (page) => {
       // parity: P03-061, P03-064, P03-065, P03-067
       await open(page, "working");

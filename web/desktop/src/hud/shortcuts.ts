@@ -62,6 +62,11 @@ export function readBindings(shortcuts: readonly Shortcut[]): { bindings: Bindin
 
 const { bindings: BINDINGS, hintKey: HINT_KEY } = readBindings(table.shortcuts);
 
+/** The keys of an action as the table writes them, for tooltips; undefined where nothing is bound. */
+export function shortcutText(action: ShortcutAction): string | undefined {
+  return table.shortcuts.find((row) => row.action === action)?.windows ?? undefined;
+}
+
 export type KeyPress = Pick<KeyboardEvent, "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
 
 export function shortcutFor(event: KeyPress, bindings: readonly Binding[] = BINDINGS): Binding | undefined {

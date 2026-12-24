@@ -21,6 +21,7 @@ const repo = (overrides: Record<string, unknown> = {}): GitSummary => {
 };
 
 describe("gitSummaryPresentation", () => {
+  // parity: P03-029
   it("shows the branch total and the differing uncommitted subset, like the HUD details popover", () => {
     expect(gitSummaryPresentation(repo())).toEqual({
       repositoryName: "picky",

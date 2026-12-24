@@ -49,6 +49,7 @@ describe("Picky's own sentences", () => {
     ]);
   });
 
+  // parity: P01-012, P03-208
   it("replaces the daemon's English with the catalog sentence", () => {
     expect(localizedPresentationText(message({ presentation: { code: "sessionCancelledByUser" }, text: "Cancelled by user" }))).toBe(
       "사용자가 작업을 중단했어요",
@@ -58,6 +59,7 @@ describe("Picky's own sentences", () => {
     );
   });
 
+  // parity: P03-212
   it("explains a Google AI Ultra plan failure without Pi's terminal hints, keeping the reset time Google sent", () => {
     const notEligible = localizedPresentationText(message({
       presentation: { code: "googleAiUltraNotEligible", params: { detail: "403 Forbidden. Your Google account does not have an eligible Google AI Ultra plan. Upgrade at https://ai.dev/ultra, or use a Gemini API key." } },
@@ -79,6 +81,7 @@ describe("Picky's own sentences", () => {
     );
   });
 
+  // parity: P03-210
   it("quotes the messages a restart kept from being sent", () => {
     const text = localizedPresentationText(
       message({ presentation: { code: "sessionInterruptedByRestart", params: { detail: "첫 줄\n\n셋째 줄" } } }),
@@ -90,6 +93,7 @@ describe("Picky's own sentences", () => {
     );
   });
 
+  // parity: P03-211
   it("shows a folder path as inline code with the home folder shortened", () => {
     const text = localizedPresentationText(
       message({ presentation: { code: "workingDirectoryRecreated", params: { detail: "/Users/jong/work/my_app" } } }),
@@ -97,6 +101,7 @@ describe("Picky's own sentences", () => {
     expect(text).toBe("빈 작업 폴더를 새로 만들었어요. 이전 파일은 없어요. `~/work/my_app`");
   });
 
+  // parity: P03-209
   it("words the pull request notes with the pull request number as plain digits", () => {
     expect(
       localizedPresentationText(
@@ -111,6 +116,7 @@ describe("Picky's own sentences", () => {
     ).toBe("@alice에게 PR #7 리뷰를 다시 요청했어요.");
   });
 
+  // parity: P03-208
   it("ignores a code this build does not know", () => {
     const unknown = message({ presentation: { code: "somethingNew" } as unknown as PickySessionMessage["presentation"], text: "kept" });
     expect(localizedPresentationText(unknown)).toBeNull();
@@ -150,6 +156,7 @@ describe("Gmail confirmations", () => {
     ]);
   });
 
+  // parity: P03-214
   it("draws the title, detail and buttons from the catalog and keeps the answer values", () => {
     const shown = localizedForDisplay(request);
     expect(shown.title).toBe("Picky가 Gmail을 검색할까요?");

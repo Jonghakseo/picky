@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { compactionSendKind, compactionState, contextUsageDetail } from "./compaction";
 
 describe("compaction availability", () => {
+  // parity: P03-058
   it("is open for a Pickle that is not working, and closed while it works or waits", () => {
     expect(compactionState("completed", undefined)).toBe("available");
     expect(compactionState("blocked", "")).toBe("available");
@@ -18,6 +19,7 @@ describe("compaction availability", () => {
     expect(compactionState("completed", "compacting")).toBe("available");
   });
 
+  // parity: P03-059
   it("sends /compact the way the Mac does: steer after a failure or stop, follow-up otherwise", () => {
     expect(compactionSendKind("failed", undefined)).toBe("steer");
     expect(compactionSendKind("cancelled", undefined)).toBe("steer");
@@ -38,6 +40,7 @@ describe("context usage detail", () => {
     expect(contextUsageDetail({ tokens: null, contextWindow: 200_000, percent: 30 })).toEqual({ percent: 30, contextWindow: 200_000 });
   });
 
+  // parity: P03-055
   it("leaves the percent unknown right after a compaction", () => {
     expect(contextUsageDetail({ tokens: null, contextWindow: 200_000, percent: null }).percent).toBeNull();
   });

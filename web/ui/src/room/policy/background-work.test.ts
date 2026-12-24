@@ -35,6 +35,7 @@ function session(tasks: unknown[] | undefined, summary: Record<string, unknown> 
 }
 
 describe("background work footer", () => {
+  // parity: P02-093, P03-183
   it("names a running command with the time since it actually started", () => {
     const model = backgroundWorkModel(session([task("t1", { title: "pnpm test", details: { startedAt: "2026-10-05T09:59:30.000Z" } })]), NOW);
     expect(model?.status).toEqual({ text: "hud.asyncTasks.execution.running.short", state: "running" });
@@ -43,6 +44,7 @@ describe("background work footer", () => {
     expect(model?.groups[0]?.timing).toEqual({ kind: "elapsed", since: Date.parse("2026-10-05T09:59:30.000Z") });
   });
 
+  // parity: P02-091
   it("lists subagents by agent name, never by the instruction they were given", () => {
     const root = task("g1", { kind: "subagent", title: "group", invocationId: "inv-1", providerId: "subagent" });
     const child = (id: string, runId: number, execution: string) =>
@@ -59,6 +61,7 @@ describe("background work footer", () => {
     ]);
   });
 
+  // parity: P02-088
   it("still reports work from the counts when the task list was not sent", () => {
     expect(backgroundWorkModel(session(undefined), NOW)).toEqual({
       groups: [],
@@ -67,11 +70,13 @@ describe("background work footer", () => {
     });
   });
 
+  // parity: P02-085
   it("shows nothing once all work is settled and delivered", () => {
     const settled = task("t1", { execution: "succeeded", presence: "settled" });
     expect(backgroundWorkModel(session([settled], { activeRootCount: 0 }), NOW)).toBeNull();
   });
 
+  // parity: P02-086
   it("calls out a failed command ahead of the ones still running", () => {
     const model = backgroundWorkModel(session([
       task("t1", { execution: "failed", presence: "active" }),
@@ -89,6 +94,7 @@ describe("background work footer", () => {
         ...extra,
       });
 
+    // parity: P02-095
     it.each(["pending", "submitted", "observed"])("says a %s result awaits resume instead of delivery", (state) => {
       const model = backgroundWorkModel(resumeSession(state), NOW);
       expect(model?.status).toEqual({ text: "hud.asyncTasks.result.awaitingResume", state: "queued" });

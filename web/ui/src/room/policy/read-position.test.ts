@@ -13,12 +13,14 @@ function activity(id: string): PickySessionMessage {
 
 describe("where a Pickle's room opens (PickyConversationScrollPolicy)", () => {
   // reopenedCardResumesAtTheNewestUnreadReply
+  // parity: P03-099
   it("opens on the reply that arrived after the last message read", () => {
     const messages = [message("u-read", "user_text"), message("a-read", "agent_text"), message("a-new", "agent_text")];
     expect(openingAnchorId(messages, "a-read")).toBe("a-new");
   });
 
   // cardWithNothingUnreadOpensAtTheEndAndRecordsIt
+  // parity: P03-100
   it("opens at the end with nothing stored, or nothing new after it", () => {
     const messages = [message("u-read", "user_text"), message("a-last", "agent_text")];
     expect(openingAnchorId(messages, undefined)).toBeUndefined();
@@ -30,6 +32,7 @@ describe("where a Pickle's room opens (PickyConversationScrollPolicy)", () => {
   });
 
   // pickleTurnStopsAtItsFinalReplyWithTheMessageAboveInView
+  // parity: P03-103
   it("passes the turn's short notes for its final reply, and never lands on a thinking row", () => {
     const messages = [
       message("u-read", "user_text"),

@@ -13,12 +13,13 @@ import { RemotePage } from "../../src/hub/remote/RemotePage";
 import { t } from "../../src/i18n";
 import { changeRemote, entries, remote, remoteActions } from "./remote-fixture";
 import { answers, change, settings, settingsActions, shortcutDefaults } from "./settings-fixture";
+import { statsVaultPages } from "./scenes-hub-stats-vault";
 
 Object.assign(globalThis, { settings, change, answers, remote, changeRemote, entries });
 
 const Settings = (props: HubPageProps): JSX.Element => <SettingsPage {...props} data={settings.value} actions={settingsActions} shortcutDefaults={shortcutDefaults} />;
 const Remote = (props: HubPageProps): JSX.Element => <RemotePage {...props} settings={settings.value.app.remoteAccess} {...(remote.value ? { data: remote.value } : {})} current={() => ({ data: remote.value!, settings: settings.value.app.remoteAccess })} actions={remoteActions} />;
-export const pageScenes: HubPageRegistry = { settings: { component: Settings, ownsScrolling: true }, remote: { component: Remote } };
+export const pageScenes: HubPageRegistry = { settings: { component: Settings, ownsScrolling: true }, remote: { component: Remote }, ...statsVaultPages };
 
 const query = new URLSearchParams(location.search);
 const NAMES: Record<string, { name?: string; text?: string }> = {

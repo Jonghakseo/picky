@@ -5,6 +5,7 @@
 import { closeSync, mkdirSync, openSync, rmSync, statSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { renameWithRetrySync } from "../../platform/atomic-file.js";
+import { requestTermination, type ProcessControlSeams } from "../../platform/process-control.js";
 import { signalChild } from "../../platform/process-tree.js";
 import { spawn } from "../../platform/spawn.js";
 
@@ -17,13 +18,16 @@ export interface RemoteProcessSpec {
   onLine: (stream: "stdout" | "stderr", line: string) => void;
   /** Raw output is appended here, rotated by size. */
   logs: { stdout?: RotatingLog; stderr?: RotatingLog };
+  /** Set for the gateway, which stops for a request on its control endpoint where there is no SIGTERM (Windows). */
+  gatewayControl?: ProcessControlSeams & { token: string };
 }
 
 export interface RemoteProcess {
   readonly pid: number | undefined;
   /** Resolves once the process has exited; `code` is null when a signal ended it. */
   readonly exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
-  /** SIGTERM, then SIGKILL after the grace period; resolves when it is gone. On Windows the first already ends it, with what it started. */
+  /** SIGTERM, then SIGKILL after the grace period; resolves when it is gone. On Windows the first already ends it, with
+   * what it started, unless it is a gateway that answers its control endpoint. */
   terminate: () => Promise<void>;
 }
 
@@ -58,9 +62,12 @@ export const spawnRemoteProcess: RemoteProcessSpawner = (spec) => {
     exited,
     terminate: async () => {
       if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
-      signalChild(child, "SIGTERM");
+      const control = spec.gatewayControl;
       const timer = setTimeout(() => signalChild(child, "SIGKILL"), REMOTE_PROCESS_GRACE_MS);
       timer.unref();
+      if (!control) signalChild(child, "SIGTERM");
+      // One that cannot be asked has no shutdown to wait for.
+      else if ((await requestTermination({ role: "gateway", pid: child.pid, token: control.token }, control)) !== "delivered") signalChild(child, "SIGTERM");
       await exited;
       clearTimeout(timer);
     },

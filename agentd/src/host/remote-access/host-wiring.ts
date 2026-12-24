@@ -66,6 +66,7 @@ export function startHostRemoteAccess(wiring: HostRemoteAccessWiring): HostRemot
       args: [...process.execArgv, entry],
       env: gatewayEnvironment(wiring, process.pid, webRoot),
       cwd: dirname(dirname(entry)),
+      controlToken: wiring.hostToken,
     },
     keepAwake: wiring.keepAwake,
     ...(wiring.control ? { onState: (state) => wiring.control?.processesChanged(state) } : {}),

@@ -3,7 +3,7 @@
  *
  * POSIX has signals and `ps`; those calls are exactly what the Host and the daemons always used. Windows has neither:
  * `process.kill(pid, "SIGTERM")` is `TerminateProcess`, so no shutdown code runs, and there is no command line to read (audit HP-02,
- * HP-05). There, every Host and daemon listens on a named pipe that carries its role and pid, opened at start and closed by the
+ * HP-05). There, every Host, daemon, and gateway listens on a named pipe that carries its role and pid, opened at start and closed by the
  * kernel when the process dies. It answers one JSON line per connection: `identify` (who runs behind this pid) and `terminate` (runs
  * the shutdown SIGTERM runs elsewhere).
  *
@@ -20,7 +20,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { performance } from "node:perf_hooks";
 
-export type ProcessRole = "host" | "daemon";
+export type ProcessRole = "host" | "daemon" | "gateway";
 
 /** What the POSIX code reads from `ps`, plus what tells a process from another one that was given its pid. */
 export interface ProcessIdentity extends ProcessDetails {

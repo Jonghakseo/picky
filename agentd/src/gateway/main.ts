@@ -10,10 +10,14 @@ import { fileURLToPath } from "node:url";
 import { parseGatewayConfig } from "./config.js";
 import { GATEWAY_PORT_IN_USE_EXIT_CODE, GatewayPortInUseError, GatewayServer } from "./server.js";
 import { startParentExitWatcher } from "../parent-watchdog.js";
+import { installTerminationHandler, openProcessControl } from "../platform/process-control.js";
+import { hostProcessDetails } from "../process-details.js";
 import { logGateway } from "./log.js";
 import { applyGatewayNetworkDefaults } from "./network-defaults.js";
 
 const entryDir = dirname(fileURLToPath(import.meta.url));
+// The Host that started this gateway stops it through here where there is no SIGTERM (Windows only).
+openProcessControl({ role: "gateway", token: () => process.env.PICKY_GATEWAY_HOST_TOKEN, details: () => hostProcessDetails(dirname(entryDir)), onError: (error) => logGateway("control endpoint unavailable", { error: error.message }) });
 const config = parseGatewayConfig({ env: process.env, entryDir });
 // Before any outgoing connection: Telegram's long poll and Web Push both go through it.
 const network = applyGatewayNetworkDefaults();
@@ -47,9 +51,7 @@ const parentWatcher = startParentExitWatcher({
   log: (event, fields) => logGateway(event, fields),
 });
 
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, () => void shutdown());
-}
+installTerminationHandler(() => void shutdown());
 
 async function shutdown(): Promise<void> {
   if (shuttingDown) return;

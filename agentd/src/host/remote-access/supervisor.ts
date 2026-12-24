@@ -52,6 +52,8 @@ export interface GatewayLaunch {
   /** The environment without the per-launch values (port and hub token), which the supervisor adds. */
   env: NodeJS.ProcessEnv;
   cwd?: string;
+  /** What the gateway's control endpoint asks for before it stops (`RemoteProcessSpec.gatewayControl`). */
+  controlToken?: string;
 }
 
 export interface HostRemoteAccessOptions {
@@ -255,6 +257,7 @@ export class HostRemoteAccess {
         args: launch.args,
         env: { ...launch.env, PICKY_GATEWAY_PORT: String(run.port), PICKY_GATEWAY_HUB_TOKEN: this.hubToken, PICKY_GATEWAY_WEB: run.web ? "1" : "0" },
         ...(launch.cwd ? { cwd: launch.cwd } : {}),
+        ...(launch.controlToken ? { gatewayControl: { token: launch.controlToken } } : {}),
         logs: this.gatewayLogs,
         onLine: (stream, line) => this.gatewayLine(run, stream, line),
       });

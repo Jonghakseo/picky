@@ -1,38 +1,85 @@
 import { once } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import { killProcessTree } from "./process-tree.js";
+import { inspectProcess, type ProcessInfo } from "./process-inspector.js";
 import { spawn } from "./spawn.js";
 
 describe("killProcessTree", () => {
+  /** A Windows kill with fake effects: `taskkill` ends with `code`. */
+  function windows(code: number | "no answer" | Error = 0) {
+    const run = vi.fn(async (_file: string, _args: readonly string[]) => {
+      if (code instanceof Error) throw code;
+      return code === "no answer" ? undefined : code;
+    });
+    const forceKill = vi.fn();
+    return { run, forceKill, options: { signal: "SIGTERM", platform: "win32", env: { SYSTEMROOT: "D:\\Windows" }, run, forceKill } as const };
+  }
+  const running = { pid: 4242, exitCode: null, signalCode: null };
+
   it("runs Windows' own taskkill on the whole tree", async () => {
-    const kill = vi.fn();
-    const run = vi.fn(async () => true);
-    await killProcessTree(4242, { signal: "SIGTERM", platform: "win32", env: { SYSTEMROOT: "D:\\Windows" }, kill, run });
+    const { run, forceKill, options } = windows();
+    expect(await killProcessTree(running, options)).toBe("delivered");
     expect(run.mock.calls).toEqual([["D:\\Windows\\System32\\taskkill.exe", ["/T", "/F", "/PID", "4242"]]]);
-    expect(kill).not.toHaveBeenCalled();
+    expect(forceKill).not.toHaveBeenCalled();
   });
 
-  it("ends at least the process itself when taskkill cannot start", async () => {
+  it("does nothing on Windows once the leader has exited: its pid may be another program's", async () => {
+    const { run, forceKill, options } = windows();
+    expect(await killProcessTree({ ...running, exitCode: 0 }, options)).toBe("gone");
+    expect(await killProcessTree({ ...running, signalCode: "SIGTERM" }, options)).toBe("gone");
+    expect(await killProcessTree(4242, { ...options, leaderExited: true })).toBe("gone");
+    expect(run).not.toHaveBeenCalled();
+    expect(forceKill).not.toHaveBeenCalled();
+  });
+
+  it("still signals a POSIX group whose leader has exited", async () => {
     const kill = vi.fn();
-    await killProcessTree(4242, { signal: "SIGTERM", platform: "win32", env: {}, kill, run: async () => { throw new Error("blocked"); } });
-    expect(kill.mock.calls).toEqual([[4242, "SIGKILL"]]);
+    expect(await killProcessTree({ ...running, exitCode: 0 }, { signal: "SIGKILL", platform: "darwin", kill })).toBe("delivered");
+    expect(kill.mock.calls).toEqual([[-4242, "SIGKILL"]]);
   });
 
-  it("signals the group on POSIX before it returns, and ignores one that is gone", async () => {
-    const kill = vi.fn(() => { throw Object.assign(new Error("ESRCH"), { code: "ESRCH" }); });
+  it("ends a recorded pid on Windows only while it is the process that was recorded", async () => {
+    const outcome = async (inspect: () => Promise<ProcessInfo | undefined>) => {
+      const { run, forceKill, options } = windows();
+      const result = await killProcessTree(4242, { ...options, startedAt: 100, inspect });
+      expect(forceKill).not.toHaveBeenCalled();
+      return [result, run.mock.calls.length];
+    };
+    expect(await outcome(async () => ({ startedAt: 100 }))).toEqual(["delivered", 1]);
+    expect(await outcome(async () => ({ startedAt: 200 }))).toEqual(["gone", 0]);
+    expect(await outcome(async () => undefined)).toEqual(["gone", 0]);
+    expect(await outcome(async () => ({}))).toEqual(["failed", 0]);
+    expect(await outcome(async () => { throw new Error("timed out"); })).toEqual(["failed", 0]);
+  });
+
+  it("tells a missing process from a kill that failed, and then ends at least the leader", async () => {
+    const outcome = async (code: Parameters<typeof windows>[0]) => {
+      const { forceKill, options } = windows(code);
+      return [await killProcessTree(running, options), forceKill.mock.calls];
+    };
+    expect(await outcome(128)).toEqual(["gone", []]);
+    expect(await outcome(1)).toEqual(["failed", [[4242]]]);
+    expect(await outcome(new Error("blocked"))).toEqual(["failed", [[4242]]]);
+    // Ten seconds later the pid says nothing any more.
+    expect(await outcome("no answer")).toEqual(["failed", []]);
+  });
+
+  it("signals the group on POSIX before it returns, and says when it could not", async () => {
+    const failing = (code: string) => vi.fn(() => { throw Object.assign(new Error(code), { code }); });
+    const kill = failing("ESRCH");
     const done = killProcessTree(4242, { signal: "SIGTERM", platform: "darwin", kill });
     expect(kill.mock.calls).toEqual([[-4242, "SIGTERM"]]);
-    await expect(done).resolves.toBeUndefined();
+    expect(await done).toBe("gone");
+    expect(await killProcessTree(4242, { signal: "SIGTERM", platform: "darwin", kill: failing("EPERM") })).toBe("failed");
   });
 
   it("never signals everything or its own group", async () => {
     const kill = vi.fn();
-    const run = vi.fn(async () => true);
+    const { run, forceKill, options } = windows();
     for (const pid of [undefined, 0, 1, -5, Number.NaN]) {
-      for (const platform of ["darwin", "win32"] as const) await killProcessTree(pid, { signal: "SIGKILL", platform, kill, run });
+      for (const platform of ["darwin", "win32"] as const) await killProcessTree(pid, { ...options, platform, kill });
     }
-    expect(kill).not.toHaveBeenCalled();
-    expect(run).not.toHaveBeenCalled();
+    for (const effect of [kill, run, forceKill]) expect(effect).not.toHaveBeenCalled();
   });
 
   it("ends what the process started too", async () => {
@@ -45,8 +92,20 @@ describe("killProcessTree", () => {
     const [chunk] = await once(leader.stdout, "data") as [Buffer];
     const grandchild = Number(chunk.toString());
     const exited = once(leader, "exit");
-    await killProcessTree(leader.pid, { signal: "SIGKILL" });
+    expect(await killProcessTree(leader, { signal: "SIGKILL" })).toBe("delivered");
     await exited;
+    expect(await killProcessTree(leader, { signal: "SIGKILL" })).toBe("gone");
     await vi.waitFor(() => expect(() => process.kill(grandchild, 0)).toThrow(), { timeout: 5_000 });
+  });
+
+  it.runIf(process.platform === "win32")("checks a recorded start time and a missing pid with the real programs", { timeout: 90_000 }, async () => {
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
+    const exited = once(child, "exit");
+    const { startedAt } = (await inspectProcess(child.pid!))!;
+    expect(await killProcessTree(child.pid, { signal: "SIGKILL", startedAt: startedAt! - 1 })).toBe("gone");
+    expect(child.exitCode).toBeNull();
+    expect(await killProcessTree(child.pid, { signal: "SIGKILL", startedAt: startedAt! })).toBe("delivered");
+    await exited;
+    expect(await killProcessTree(2 ** 30, { signal: "SIGKILL" })).toBe("gone");
   });
 });

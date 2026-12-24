@@ -250,9 +250,7 @@ function isMutationFor(mutation: unknown, sessionId: string): boolean {
   const { type } = mutation as { type?: unknown };
   if (typeof type !== "string" || !MUTATION_TYPES.has(type)) return false;
   const change = mutation as PickySessionProjectionMutation;
-  switch (change.type) {
-    case "extensionUiRequestSet": return !change.request || change.request.sessionId === sessionId;
-    case "asyncTaskDetailSet": return !change.detail || [...change.detail.tasks, ...change.detail.tickets].every((owned) => owned.sessionId === sessionId);
-    default: return true;
-  }
+  if (change.type === "extensionUiRequestSet") return !change.request || change.request.sessionId === sessionId;
+  if (change.type === "asyncTaskDetailSet") return !change.detail || [...change.detail.tasks, ...change.detail.tickets].every((owned) => owned.sessionId === sessionId);
+  return true;
 }

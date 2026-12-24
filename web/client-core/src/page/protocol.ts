@@ -148,8 +148,12 @@ export interface ArchivedRow {
   archivedAt?: string;
 }
 
-/** Long text in it was cut to fit the budget; `session.message` has the whole message. */
-export type Cut<T> = T & { cut?: true };
+/**
+ * With `cut`, long text and lists inside were shortened to fit the budget. `session.item` reads the whole item (`main.message` for
+ * the main conversation, `session.finalAnswer` for the answer). `fullHash` names the version that was cut and changes with it,
+ * also when only the part that was cut off changed: a page that shows the whole item reads it again then.
+ */
+export type Cut<T> = T & { cut?: true; fullBytes?: number; fullHash?: string };
 
 /** The newest items of a longer list. */
 export interface Newest<T> {
@@ -202,6 +206,22 @@ export interface SessionView {
   /** Live only: gone when the connection is. */
   presence: { writing: boolean; preparingTool: boolean; retry: SessionRetry | null };
 }
+
+/** The lists of an open Pickle, for the commands that read what the topic leaves out. The last four are those of `queue`. */
+export interface SessionListItems {
+  messages: PickySessionMessage;
+  tools: PickyToolActivity;
+  subagentRuns: PickySubagentRun;
+  artifacts: PickyArtifact;
+  changedFiles: NonNullable<PickyAgentSession["changedFiles"]>[number];
+  backgroundTasks: NonNullable<PickyAgentSession["asyncTasks"]>[number];
+  steers: PickyQueueItem;
+  followUps: PickyQueueItem;
+  scheduled: PickyScheduledMessage;
+  held: PickyHeldInput;
+}
+export type SessionListName = keyof SessionListItems;
+export type SessionListItem<L extends SessionListName = SessionListName> = SessionListItems[L];
 
 export type SessionState =
   /** The Host has not listed its sessions yet, or this client is creating the Pickle. */
@@ -286,17 +306,24 @@ export interface PageCommands {
   "session.setFast": { args: OnSession<{ enabled: boolean }>; result: Done };
   "session.setNotify": { args: OnSession<{ channel: "main" | "system" | "marksUnread"; enabled: boolean }>; result: Done };
   "session.queue.remove": { args: OnSession<{ itemId: string }>; result: Done };
-  "session.queue.edit": { args: OnSession<{ itemId: string; text: string }>; result: Done };
+  /** An item that arrived cut also needs the `editToken` of `session.item`, else it is refused with `cutItem`: the edit replaces the whole text. */
+  "session.queue.edit": { args: OnSession<{ itemId: string; text: string; editToken?: string }>; result: Done };
   "session.queue.sendNow": { args: OnSession<{ itemId: string }>; result: Done };
   "session.queue.clear": { args: OnSession<{ kind: "steering" | "followUp" | "all" }>; result: Done };
   "session.schedule": { args: OnSession<{ text: string; delayMs: number; replyTo?: PickyReplyReference }>; result: Done };
   "session.scheduled.cancel": { args: OnSession<{ scheduledId: string }>; result: Done };
-  "session.scheduled.edit": { args: OnSession<{ scheduledId: string; text: string }>; result: Done };
+  /** `editToken` as for `session.queue.edit`. */
+  "session.scheduled.edit": { args: OnSession<{ scheduledId: string; text: string; editToken?: string }>; result: Done };
   "session.scheduled.sendNow": { args: OnSession<{ scheduledId: string }>; result: Done };
   /** Older messages, oldest first: the ones right before `before`, or the newest without it. */
   "session.messages": { args: OnSession<{ before?: string }>; result: { messages: Array<Cut<PickySessionMessage>>; older: number } };
   /** One message in full. */
   "session.message": { args: OnSession<{ messageId: string }>; result: PickySessionMessage };
+  /** The whole item behind a cut one, by its `fullHash`. `notFound` when it changed or left meanwhile: the topic shows what it is now. */
+  "session.item": { args: OnSession<{ list: SessionListName; fullHash: string }>; result: { item: SessionListItem; editToken: string } };
+  /** Older items of a list, oldest first: `before` is the `older` of what the page holds. */
+  "session.items": { args: OnSession<{ list: SessionListName; before: number }>; result: Newest<SessionListItem> };
+  "session.finalAnswer": { args: OnSession; result: { text: string } };
   "archive.list": { args: { after?: string; limit?: number }; result: { rows: ArchivedRow[]; version: number; next: string | null } };
   /**
    * `firstMessage` says what became of `text`. The Pickle exists either way, so a page must not create it again. An uncertain
@@ -323,6 +350,8 @@ export interface PageCommands {
   "folders.removeRecent": { args: { cwd: string }; result: Done };
   "folders.forgetFrequent": { args: { cwd: string }; result: Done };
   "main.send": { args: { text: string; replyTo?: PickyReplyReference }; result: { contextId: string } };
+  /** One main message in full. */
+  "main.message": { args: { messageId: string }; result: MainMessage };
   "main.abort": { args: Record<string, never>; result: Done };
   "main.answer": { args: { requestId: string; value?: unknown }; result: Done };
   "main.new": { args: Record<string, never>; result: Done };
@@ -355,7 +384,7 @@ export type CommandArgs<N extends CommandName> = PageCommands[N]["args"];
 export type CommandValue<N extends CommandName> = PageCommands[N]["result"];
 
 export interface CommandFailure {
-  /** The Host's own code when it refused, else one of `notConnected`, `noAnswer`, `invalid`, `notFound`, `archived`, `notArchived`, `staleDraft`, `internal`. */
+  /** The Host's own code when it refused, else one of `notConnected`, `noAnswer`, `invalid`, `notFound`, `archived`, `notArchived`, `staleDraft`, `cutItem`, `cancelled`, `internal`. */
   code: string;
   message: string;
   /**

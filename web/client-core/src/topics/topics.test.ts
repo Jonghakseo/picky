@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Sessions } from "../fold/sessions";
-import { sessionView } from "../fold/session-view";
+import { sessionList, sessionView } from "../fold/session-view";
 import { silentLog } from "../log";
 import { PageClient } from "../page/client";
 import { applyPatch } from "../page/patch";
@@ -226,6 +226,23 @@ describe("the message budget", () => {
     hub.flush();
     expect((client.state("session/large") as { session: SessionView }).session.messages!.items.at(-1)?.text).toBe("short");
     expect(sizes[1]).toBeLessThan(2_000);
+  });
+
+  it("tells the page when only the hidden end of a cut message changed", () => {
+    const sessions = largeSession();
+    const { hub, client } = pageOn(() => view(sessions));
+    client.subscribe("session/large", () => {});
+    const last = () => (client.state("session/large") as { session: SessionView }).session.messages!.items.at(-1)!;
+    const before = last();
+    const whole = sessionList(sessions.get("large")!, "messages")!.at(-1)!;
+    sessions.receive({
+      type: "sessionProjectionTransaction", sessionId: "large", epoch: "e", baseRevision: 1, revision: 2,
+      mutations: [{ type: "messageReplace", messageId: whole.id, message: { ...whole, text: `${whole.text!.slice(0, -1)}!` } }],
+    });
+    hub.touch("session/large");
+    hub.flush();
+    expect(last().text).toBe(before.text);
+    expect(last().fullHash).not.toBe(before.fullHash);
   });
 
   it("cuts anything larger into parts that each stay under it and join to the same message", async () => {

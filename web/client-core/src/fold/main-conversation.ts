@@ -10,7 +10,7 @@ import { quickReplyEndsMainTurn } from "@src/gateway/main-conversation";
 import type { PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage } from "@src/protocol";
 import type { HostFrame } from "../host/host-client";
 import type { MainMessage, MainState } from "../page/protocol";
-import { MAX_MAIN_MESSAGES, MESSAGE_PAGE } from "../topics/budget";
+import { MAIN_MESSAGES_SHARE, MAX_MAIN_MESSAGES } from "../topics/budget";
 import { newest } from "../topics/newest";
 
 export class MainConversation {
@@ -29,7 +29,7 @@ export class MainConversation {
   state(): MainState {
     return {
       loaded: this.loaded,
-      messages: newest(this.messages, { bytes: MESSAGE_PAGE.bytes, count: MAX_MAIN_MESSAGES }),
+      messages: newest(this.messages, MAIN_MESSAGES_SHARE),
       activity: this.activity ?? null,
       busy: this.turnInFlight || this.activity !== undefined,
       question: this.question ?? null,
@@ -37,6 +37,11 @@ export class MainConversation {
       decisions: this.decisions,
       piSession: this.piSession,
     };
+  }
+
+  /** One kept message in full. */
+  message(id: string): MainMessage | undefined {
+    return this.messages.find((message) => message.id === id);
   }
 
   /**

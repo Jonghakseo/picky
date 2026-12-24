@@ -507,6 +507,72 @@ describe("command results", () => {
   });
 });
 
+describe("what a topic leaves out", () => {
+  const at = "2026-12-01T00:00:00.000Z";
+  const long = (end: string) => `${"long text ".repeat(6_000)}${end}`;
+
+  it("lets a page overwrite a cut queued or timed message only after it read all of it", async () => {
+    const host = await fakeHost();
+    const queue = (end: string) => ({
+      queuedSteers: [], queuedFollowUps: [{ id: "q", text: long(end), enqueuedAt: at }, { id: "short", text: "short", enqueuedAt: at }],
+      scheduledMessages: [{ id: "s", text: long(end), dueAt: at, createdAt: at }], heldInputs: [{ id: "h", kind: "steering" as const, text: long(end), enqueuedAt: at, heldAt: at }],
+    });
+    host.add({ id: "a", ...queue("one") });
+    const page = startCore(host);
+    await listed(page);
+    const view = openSession(page, "a");
+    const cut = view().queue!.followUps.items[0]!;
+    expect(cut).toMatchObject({ id: "q", cut: true });
+    expect(cut.text.length).toBeLessThan(long("one").length);
+    const edit = (itemId: string, editToken?: string) => page.client.command("session.queue.edit", { sessionId: "a", itemId, text: "new", ...(editToken ? { editToken } : {}) });
+    for (const refused of [await edit("q"), await edit("h"), await edit("q", cut.fullHash), await page.client.command("session.scheduled.edit", { sessionId: "a", scheduledId: "s", text: "new" })]) {
+      expect(refused).toMatchObject({ ok: false, error: { code: "cutItem", uncertain: false } });
+    }
+    expect(host.commandsOf("editQueuedFollowUp")).toEqual([]);
+    expect(await edit("short")).toMatchObject({ ok: true });
+
+    const read = await page.client.command("session.item", { sessionId: "a", list: "followUps", fullHash: cut.fullHash! });
+    if (!read.ok) throw new Error(read.error.message);
+    expect(read.value.item).toMatchObject({ id: "q", text: long("one") });
+    host.commit("a", [{ type: "queueSet", ...queue("two"), steeringMode: "all", followUpMode: "all" }]);
+    await until("the page hears that the hidden end changed", () => view().queue!.followUps.items[0]!.fullHash !== cut.fullHash);
+    expect(await edit("q", read.value.editToken)).toMatchObject({ ok: false, error: { code: "cutItem" } });
+    expect(await page.client.command("session.item", { sessionId: "a", list: "followUps", fullHash: cut.fullHash! })).toMatchObject({ ok: false, error: { code: "notFound" } });
+    const again = await page.client.command("session.item", { sessionId: "a", list: "followUps", fullHash: view().queue!.followUps.items[0]!.fullHash! });
+    expect(await edit("q", again.ok ? again.value.editToken : "")).toMatchObject({ ok: true });
+    expect(host.commandsOf("editQueuedFollowUp").at(-1)).not.toHaveProperty("editToken");
+  });
+
+  it("reads older items, the final answer, and a main message in full", async () => {
+    const host = await fakeHost();
+    host.add({ id: "a", finalAnswer: long("answer"), tools: Array.from({ length: 250 }, (_, index) => ({ toolCallId: `t${index}`, name: "bash", status: "succeeded" as const })) });
+    host.answer = (command, reply) => {
+      if (command.type !== "listMainMessages") return undefined;
+      reply({ type: "mainMessagesSnapshot", messages: [{ role: "assistant", text: long("main"), createdAt: at }] });
+      return "handled";
+    };
+    const page = startCore(host);
+    await listed(page);
+    const view = openSession(page, "a");
+    const calls = view().tools!.items.map(({ toolCallId }) => toolCallId);
+    let { older } = view().tools!;
+    expect(older).toBe(150);
+    while (older > 0) {
+      const read = await page.client.command("session.items", { sessionId: "a", list: "tools", before: older });
+      if (!read.ok) throw new Error(read.error.message);
+      calls.unshift(...read.value.items.map((item) => ("toolCallId" in item ? item.toolCallId! : "?")));
+      older = read.value.older;
+    }
+    expect(calls).toEqual(Array.from({ length: 250 }, (_, index) => `t${index}`));
+    expect(view().finalAnswer).toMatchObject({ cut: true });
+    expect(await page.client.command("session.finalAnswer", { sessionId: "a" })).toEqual({ ok: true, value: { text: long("answer") } });
+    await until("the main transcript arrived", () => state(page, "main").loaded && state(page, "main").messages.items.length === 1);
+    const main = state(page, "main").messages.items[0]!;
+    expect(main).toMatchObject({ cut: true });
+    expect(await page.client.command("main.message", { messageId: main.id })).toMatchObject({ value: { text: long("main") } });
+  });
+});
+
 describe("answers that take their time", () => {
   it("waits longer for a Pickle's command than the Host holds it", async () => {
     expect(SESSION_COMMAND_TIMEOUT_MS).toBeGreaterThan(DEFAULT_RELAY_TIMING.childStartingHoldMs);

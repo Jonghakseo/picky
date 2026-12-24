@@ -7,7 +7,6 @@ import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
 import { RepositoryAnswerAssembler, type RepositoryAnswer } from "@src/domain/repository/answer-assembler";
-import { sectionValue } from "@src/domain/session-projection-reducer";
 import { isNameSlashCommand, isNonSkillSlashCommand } from "@src/domain/slash-commands";
 import { parseUserBashInput } from "@src/domain/user-bash-format";
 import { CoreSettingsPatchSchema } from "@src/features/core-settings/schema";
@@ -18,14 +17,15 @@ import type { PickyContextPacket } from "@src/protocol";
 import { ThinkingLevelSchema } from "@src/protocol-base";
 import { PickyReplyReferenceSchema, textWithReplyQuote, type PickyReplyReference } from "@src/protocol-reply-reference";
 import type { Dock } from "./fold/dock";
+import { sessionList, sessionListPage } from "./fold/session-view";
 import type { MainConversation } from "./fold/main-conversation";
 import { metaOf, type HeldSession, type Sessions } from "./fold/sessions";
 import { HostCommandError, HostNoAnswerError, HostNotConnectedError } from "./host/errors";
 import type { HostClient, HostCommand, HostFrame } from "./host/host-client";
 import { errorMessage, type Log } from "./log";
-import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, CommandValue, DraftState } from "./page/protocol";
-import { MESSAGE_PAGE } from "./topics/budget";
-import { newest } from "./topics/newest";
+import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, CommandValue, DraftState, SessionListItem, SessionListName } from "./page/protocol";
+import { SESSION_SHARES } from "./topics/budget";
+import { cutToFit, newest, readToken } from "./topics/newest";
 import type { UiSelection } from "./ui-state";
 
 export interface CommandContext {
@@ -78,6 +78,7 @@ const Folder = z.string().min(1).max(4_096);
 const OnSession = z.object({ sessionId: Id });
 const NewSessionId = z.string().regex(/^session-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, "a new Pickle's id is session-<uuid>").optional();
 const Placement = z.union([z.object({ kind: z.enum(["before", "after"]), anchorId: Id }), z.object({ kind: z.literal("end") })]);
+const ListName = z.enum(Object.keys(SESSION_SHARES) as [SessionListName, ...SessionListName[]]);
 const Nothing = z.strictObject({});
 const Display = z.string().min(1).max(500).optional();
 
@@ -247,8 +248,11 @@ const ROWS: { [N in CommandName]: Row<N> } = {
     run: (args, context) => sendToSession(context, { type: "removeQueuedInput", ...args }),
   },
   "session.queue.edit": {
-    args: OnSession.extend({ itemId: Id, text: Text }),
-    run: (args, context) => sendToSession(context, { type: "editQueuedFollowUp", ...args }),
+    args: OnSession.extend({ itemId: Id, text: Text, editToken: z.string().optional() }),
+    run: async ({ editToken, ...args }, context) => {
+      requireWholeRead(context, args.sessionId, ["followUps", "steers", "held"], args.itemId, editToken);
+      return await sendToSession(context, { type: "editQueuedFollowUp", ...args });
+    },
   },
   "session.queue.sendNow": {
     args: OnSession.extend({ itemId: Id }),
@@ -268,8 +272,11 @@ const ROWS: { [N in CommandName]: Row<N> } = {
     run: (args, context) => sendToSession(context, { type: "cancelScheduledMessage", ...args }),
   },
   "session.scheduled.edit": {
-    args: OnSession.extend({ scheduledId: Id, text: Text }),
-    run: (args, context) => sendToSession(context, { type: "editScheduledMessage", ...args }),
+    args: OnSession.extend({ scheduledId: Id, text: Text, editToken: z.string().optional() }),
+    run: async ({ editToken, ...args }, context) => {
+      requireWholeRead(context, args.sessionId, ["scheduled"], args.scheduledId, editToken);
+      return await sendToSession(context, { type: "editScheduledMessage", ...args });
+    },
   },
   "session.scheduled.sendNow": {
     args: OnSession.extend({ scheduledId: Id }),
@@ -281,7 +288,7 @@ const ROWS: { [N in CommandName]: Row<N> } = {
       const messages = messagesOf(sessionOrRefuse(context, sessionId));
       const end = before === undefined ? messages.length : messages.findIndex(({ id }) => id === before);
       if (end < 0) throw new CommandRefusal("notFound", "This message is not in the conversation any more.");
-      const page = newest(messages, MESSAGE_PAGE, end);
+      const page = newest(messages, SESSION_SHARES.messages, end);
       return { messages: page.items, older: page.older };
     },
   },
@@ -291,6 +298,31 @@ const ROWS: { [N in CommandName]: Row<N> } = {
       const message = messagesOf(sessionOrRefuse(context, sessionId)).find(({ id }) => id === messageId);
       if (!message) throw new CommandRefusal("notFound", "This message is not in the conversation any more.");
       return message;
+    },
+  },
+  "session.item": {
+    args: OnSession.extend({ list: ListName, fullHash: z.string().min(1) }),
+    run: async ({ sessionId, list, fullHash }, context) => {
+      const items: readonly SessionListItem[] = sessionList(sessionOrRefuse(context, sessionId), list) ?? [];
+      const item = items.find((candidate) => cutToFit(candidate, SESSION_SHARES[list].itemBytes).fullHash === fullHash);
+      if (!item) throw new CommandRefusal("notFound", "This item changed or is gone.");
+      return { item, editToken: readToken(item) };
+    },
+  },
+  "session.items": {
+    args: OnSession.extend({ list: ListName, before: z.number().int().nonnegative() }),
+    run: async ({ sessionId, list, before }, context) => {
+      const page = sessionListPage(sessionOrRefuse(context, sessionId), list, before);
+      if (!page) throw new CommandRefusal("notFound", "The Host left this list out.");
+      return page;
+    },
+  },
+  "session.finalAnswer": {
+    args: OnSession,
+    run: async ({ sessionId }, context) => {
+      const text = metaOf(sessionOrRefuse(context, sessionId))?.finalAnswer;
+      if (text === undefined) throw new CommandRefusal("notFound", "This Pickle has no final answer.");
+      return { text };
     },
   },
   "archive.list": {
@@ -374,6 +406,14 @@ const ROWS: { [N in CommandName]: Row<N> } = {
         throw error;
       }
       return { contextId: packet.id };
+    },
+  },
+  "main.message": {
+    args: z.object({ messageId: Id }),
+    run: async ({ messageId }, context) => {
+      const message = context.main.message(messageId);
+      if (!message) throw new CommandRefusal("notFound", "This message is not in the conversation any more.");
+      return message;
     },
   },
   "main.abort": {
@@ -521,7 +561,18 @@ function draftOrRefuse(context: CommandContext, draftId: string): DraftState {
 }
 
 function messagesOf(session: HeldSession) {
-  return sectionValue(session.state.sections.messages) ?? [];
+  return sessionList(session, "messages") ?? [];
+}
+
+/** An edit replaces the whole text, so a page that was shown a cut item has to have read all of it, in the version held now. */
+function requireWholeRead(context: CommandContext, sessionId: string, lists: Array<"steers" | "followUps" | "held" | "scheduled">, itemId: string, editToken: string | undefined): void {
+  const session = sessionOrRefuse(context, sessionId);
+  for (const list of lists) {
+    const item = sessionList(session, list)?.find(({ id }) => id === itemId);
+    if (item && cutToFit(item, SESSION_SHARES[list].itemBytes).cut && editToken !== readToken(item)) {
+      throw new CommandRefusal("cutItem", "This message was not read in full. Open it again before you change it.");
+    }
+  }
 }
 
 function isActive(context: CommandContext, sessionId: string): boolean {

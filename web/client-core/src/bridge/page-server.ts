@@ -8,6 +8,7 @@
  *   another local server can read it, and it is not enough by itself;
  * - a page key in `sessionStorage`, which is kept per port. A socket must name it in its first message before it reaches
  *   client-core.
+ * A file outside the static folder needs its `fileId` as well, which only a page is told.
  * Both end after `SESSION_IDLE_MS` without use. The `Host` header must be this server's own address, which stops a foreign name
  * that resolves to 127.0.0.1, and a socket must come from this server's own origin. The Host's token stays in client-core.
  *
@@ -16,15 +17,20 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { WebSocketServer, type WebSocket } from "ws";
 import { parseCookies } from "@src/gateway/http/request-context";
-import { sendBytes } from "@src/gateway/http/responses";
+import { PREVIEW_CONTENT_TYPES } from "@src/gateway/file-service";
+import { PREVIEW_DOCUMENT_CSP, PREVIEW_PDF_CSP, sendBytes, writeHead } from "@src/gateway/http/responses";
 import { StaticSite } from "@src/gateway/http/static-files";
 import { LocalOpenTokens } from "@src/gateway/local-open";
 import type { ClientCore } from "../client-core";
+import { FileRefusal } from "../files";
 import { PAGE_KEY_STORAGE } from "../page/client";
 
 const OPEN_PATH = "/open";
+/** A file a page asked for with `file.describe`, by its `fileId`. */
+const FILES_PATH = "/files/";
 export const PAGE_SOCKET_PATH = "/pages";
 const MAX_SESSIONS = 32;
 export const SESSION_IDLE_MS = 12 * 60 * 60 * 1000;
@@ -49,7 +55,7 @@ export class PageServer {
   private readonly server: Server;
   private authority = "";
 
-  constructor(private readonly core: Pick<ClientCore, "connectPage">, pageRoot: string, private readonly now: () => number = Date.now) {
+  constructor(private readonly core: Pick<ClientCore, "connectPage" | "files">, pageRoot: string, private readonly now: () => number = Date.now) {
     this.tokens = new LocalOpenTokens(now);
     this.site = new StaticSite(pageRoot);
     this.sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_INBOUND_BYTES, perMessageDeflate: false });
@@ -118,11 +124,36 @@ export class PageServer {
       const url = new URL(request.url ?? "/", this.origin);
       if (url.pathname === OPEN_PATH && method === "GET") return this.signIn(url.searchParams.get("token") ?? "", response);
       if (!this.sessionOf(request)) return refuse(response, 403, "Open this page from Picky again: the link works once.");
+      if (url.pathname.startsWith(FILES_PATH)) return await this.serveFile(url.pathname.slice(FILES_PATH.length), response);
       await this.site.serve(response, url.pathname, this.authority, method, request.headers);
     } catch {
       if (response.headersSent) response.destroy();
       else refuse(response, 400, "Unreadable request");
     }
+  }
+
+  /** Never as a document of this origin: a report the agent wrote could otherwise use the page's session. */
+  private async serveFile(fileId: string, response: ServerResponse): Promise<void> {
+    let file;
+    try {
+      file = await this.core.files.open(fileId);
+    } catch (error) {
+      if (error instanceof FileRefusal) return refuse(response, error.code === "tooLarge" ? 413 : 404, error.message);
+      throw error;
+    }
+    writeHead(response, 200, {
+      "Content-Type": file.mime ?? PREVIEW_CONTENT_TYPES[file.kind],
+      "Content-Length": file.size,
+      "Content-Disposition": `${file.kind === "binary" ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      "Content-Security-Policy": file.kind === "pdf" ? PREVIEW_PDF_CSP : PREVIEW_DOCUMENT_CSP,
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "Cache-Control": "no-store",
+    });
+    // `end` keeps a file that grows meanwhile within the length that was announced.
+    if (file.size === 0) {
+      await file.handle.close();
+      response.end();
+    } else await pipeline(file.handle.createReadStream({ end: file.size - 1 }), response);
   }
 
   private signIn(token: string, response: ServerResponse): void {

@@ -2,12 +2,21 @@
  * client-core: the one process of the desktop client that holds the Host connection and the client's state. It folds what the
  * Host sends, answers pages through the page protocol (`page/protocol.ts`), and is the only writer of every store.
  */
-import { MAIN_DRAFT_ID, runCommand, SESSION_COMMAND_TIMEOUT_MS, type CommandContext } from "./commands";
+import { access } from "node:fs/promises";
+import type { PickyExtensionUiRequest } from "@src/protocol";
+import { runCommand } from "./commands";
+import { resourcesKey } from "./commands/composer";
+import { SESSION_COMMAND_TIMEOUT_MS, type CommandContext } from "./commands/context";
+import { Drafts, MAIN_DRAFT_ID } from "./drafts";
+import { FileAccess, type Conversation } from "./files";
 import { Dock } from "./fold/dock";
 import { MainConversation } from "./fold/main-conversation";
-import { sessionView } from "./fold/session-view";
+import { NoticeBoards } from "./fold/notice-boards";
+import { RewindUndo } from "./fold/rewind-undo";
+import { sessionList, sessionView } from "./fold/session-view";
 import { metaOf, Sessions, type RemovalReason } from "./fold/sessions";
-import { UnreadMarks } from "./fold/unread";
+import { SlashCommands } from "./fold/slash-commands";
+import { UnreadMarks, type Mark } from "./fold/unread";
 import { WarmHints } from "./fold/warm-hints";
 import type { HostEndpoint, VerifyHost } from "./host/connection-info";
 import { HostCommandError } from "./host/errors";
@@ -16,7 +25,9 @@ import { HostControl } from "./host/host-control";
 import { registrationFor } from "./host/registration";
 import { errorMessage, silentLog, type Log } from "./log";
 import { NoticeDesk, type Presenter } from "./notices";
-import type { ConnectionState, DraftState, HostConnectionStatus, SessionState, SettingsState, Topic } from "./page/protocol";
+import type { ConnectionState, HostConnectionStatus, SessionState, SettingsState, Topic } from "./page/protocol";
+import { Presentation } from "./presentation";
+import type { ShellEvents, ShellPort, VisibleCard } from "./shell/port";
 import { memoryStores, type ClientStores } from "./stores";
 import { PageConnection, type PageTransport } from "./topics/page-connection";
 import { TopicHub } from "./topics/topic-hub";
@@ -35,10 +46,15 @@ export interface ClientCoreOptions {
   verifyHost?: VerifyHost;
   stores?: ClientStores;
   /**
-   * Whoever shows this client's notices: the shell. With one, client-core registers as a desktop client and takes a finished
-   * Pickle's notice away from every other route the Host has for it. See `host/registration.ts` for what is limited without.
+   * Whoever shows this client's notices, narration, and overlays, when it is there from the start; `attachPresenter` for one that
+   * comes and goes. With one, client-core registers as a desktop client and takes a finished Pickle's notice away from every other
+   * route the Host has for it. See `host/registration.ts` for what is limited without.
    */
   presenter?: Presenter;
+  /** The desktop shell this process belongs to. It reports through `shellEvents`. */
+  shell?: ShellPort;
+  /** The app's language, for the texts the Host writes itself (built-in GitHub response styles). */
+  language?(): "ko" | "en";
   /**
    * Hand an empty dock layout and folder list to a Host that has none, without which it refuses every change. The Host takes
    * only the first copy it is offered, so this is off unless the embedder knows that no Picky.app has a real one to hand over: the
@@ -49,11 +65,21 @@ export interface ClientCoreOptions {
   log?: Log;
 }
 
-const EMPTY_DRAFT: DraftState = { text: "", attachments: [], replyTo: null, editorRevision: 0 };
+interface RewoundFrame {
+  sessionId: string;
+  editorText?: string;
+  removedIds: string[];
+  removedMessageCount?: number;
+  undoAvailable?: boolean;
+}
 
 export class ClientCore {
   /** The Host's lifecycle, for the shell. No page command reaches it. */
   readonly hostControl: HostControl;
+  /** What a shell tells client-core. */
+  readonly shellEvents: ShellEvents;
+  /** For the bridges that serve files to pages. */
+  readonly files: FileAccess;
   private readonly log: Log;
   private readonly host: HostClient;
   private readonly stores: ClientStores;
@@ -62,7 +88,16 @@ export class ClientCore {
   private readonly main = new MainConversation();
   private readonly ui: UiSelection;
   private readonly notices: NoticeDesk;
-  private readonly unread = new UnreadMarks();
+  private readonly boards: NoticeBoards;
+  private readonly presentation: Presentation;
+  private readonly unread: UnreadMarks;
+  private readonly drafts: Drafts;
+  private readonly rewindUndo = new RewindUndo();
+  private readonly slashCommands: SlashCommands;
+  /** What each Pickle's slash commands depend on, as last seen. */
+  private readonly resources = new Map<string, string>();
+  private presenter?: Presenter;
+  private visibleCards: readonly VisibleCard[] = [];
   private readonly warmHints: WarmHints;
   private readonly hub: TopicHub;
   private readonly pages = new Set<PageConnection>();
@@ -85,7 +120,26 @@ export class ClientCore {
     this.ui = new UiSelection(this.stores.selection);
     this.hub = new TopicHub((topic) => this.read(topic));
     const { recoveryDeadlineMs, sessionCommandMs = SESSION_COMMAND_TIMEOUT_MS, noticeAcknowledgeMs = NOTICE_ACKNOWLEDGE_MS, ...hostTiming } = options.timing ?? {};
-    this.notices = new NoticeDesk(options.presenter, noticeAcknowledgeMs, this.log);
+    this.presenter = options.presenter;
+    this.notices = new NoticeDesk(() => this.presenter, options.shell && {
+      show: (notice) => options.shell!.showNotice(notice),
+      withdraw: (completionId) => options.shell!.withdrawNotice(completionId),
+      isCardVisible: (sessionId) => this.visibleCards.some((card) => card.sessionId === sessionId),
+    }, noticeAcknowledgeMs, this.log);
+    this.boards = new NoticeBoards({ send: (command) => this.sendQuietly(command), onChanged: (topic) => this.hub.touch(topic) }, noticeAcknowledgeMs, options.language);
+    this.presentation = new Presentation(noticeAcknowledgeMs, () => this.hub.touch("presentation"), this.log);
+    this.presentation.setAttached(options.presenter !== undefined);
+    this.unread = new UnreadMarks(this.stores.reads);
+    this.drafts = new Drafts(this.stores.drafts, (draftId) => this.hub.touch(`draft/${draftId}`));
+    this.slashCommands = new SlashCommands((sessionId) => this.hub.touch(`session/${sessionId}`));
+    this.files = new FileAccess((id) => this.conversation(id));
+    this.shellEvents = {
+      attachPresenter: (presenter) => this.attachPresenter(presenter),
+      visibleCardsChanged: (cards) => { this.visibleCards = cards; },
+      noticeShown: (completionId) => this.notices.acknowledge(completionId),
+      noticeClicked: (completionId) => this.noticeClicked(completionId),
+      noticeDismissed: (completionId) => this.dismissNotice(completionId),
+    };
     this.sessions = new Sessions({
       requestSnapshot: (sessionId, requestId) => this.requestSnapshot(sessionId, requestId),
       onChanged: (sessionId) => this.sessionChanged(sessionId),
@@ -96,7 +150,7 @@ export class ClientCore {
     this.dock = new Dock(this.sessions, (sessionId) => this.isUnread(sessionId));
     this.host = new HostClient({
       supportDir: options.supportDir,
-      registration: registrationFor({ presenter: options.presenter !== undefined }),
+      registration: () => registrationFor({ presenter: this.presenter !== undefined }),
       ...(options.expectedBuildId === undefined ? {} : { expectedBuildId: options.expectedBuildId }),
       ...(options.verifyHost ? { verifyHost: options.verifyHost } : {}),
       timing: hostTiming,
@@ -115,14 +169,18 @@ export class ClientCore {
       main: this.main,
       ui: this.ui,
       notices: this.notices,
+      boards: this.boards,
+      presentation: this.presentation,
+      drafts: this.drafts,
+      displays: this.stores.displays,
+      slashCommands: this.slashCommands,
+      rewindUndo: this.rewindUndo,
+      generations: new Map(),
+      files: this.files,
+      ...(options.shell ? { shell: options.shell } : {}),
       isUnread: (sessionId) => this.isUnread(sessionId),
       markRead: (sessionId) => this.markRead(sessionId),
       warm: (sessionId) => this.warm(sessionId),
-      draft: (draftId) => this.stores.drafts.get(draftId) ?? EMPTY_DRAFT,
-      setDraft: (draftId, draft) => {
-        this.stores.drafts.set(draftId, draft);
-        this.hub.touch(`draft/${draftId}`);
-      },
       sessionCommandMs,
       expectSession: (sessionId) => {
         this.expected.add(sessionId);
@@ -138,16 +196,50 @@ export class ClientCore {
 
   start(): void {
     this.host.start();
+    void this.dropMissingAttachments();
   }
 
   /** Ends the Host connection and every page. The Host and its Pickles go on. */
   async stop(): Promise<void> {
     this.host.stop();
     this.notices.stop();
+    this.boards.stop();
+    this.presentation.stop();
     for (const page of this.pages) page.close();
     this.pages.clear();
     this.hub.stop();
     await this.stores.flush();
+    this.stores.close?.();
+  }
+
+  /**
+   * From now on `presenter` shows what only a desktop client gets. The Host learns it from a new registration, so the connection is
+   * made again; every card stays on screen meanwhile. A later presenter takes over from an earlier one.
+   */
+  attachPresenter(presenter: Presenter): () => void {
+    this.setPresenter(presenter);
+    return () => { if (this.presenter === presenter) this.setPresenter(undefined); };
+  }
+
+  private setPresenter(presenter: Presenter | undefined): void {
+    const changesRegistration = (this.presenter === undefined) !== (presenter === undefined);
+    // What the one that leaves did not take goes back through itself.
+    this.notices.stop();
+    this.presenter = presenter;
+    this.presentation.setAttached(presenter !== undefined);
+    if (changesRegistration) this.host.reconnect("presenter changed");
+  }
+
+  private noticeClicked(completionId: string): void {
+    const notice = this.notices.get(completionId);
+    if (!notice) return;
+    this.ui.openCard(notice.sessionId, { active: this.active.has(notice.sessionId) });
+    this.dismissNotice(completionId);
+  }
+
+  private dismissNotice(completionId: string): void {
+    this.notices.dismiss(completionId);
+    this.hub.touch("ui");
   }
 
   /** Looks for the Host now instead of at the next retry: the shell just started one. */
@@ -176,9 +268,12 @@ export class ClientCore {
       case "main": return this.main.state();
       case "ui": return { ...this.ui.state(), notices: this.notices.list() };
       case "settings": return this.settings;
+      case "presentation": return this.presentation.state();
+      case "alarms": case "github": case "inbox": case "vault": return this.boards.state(topic);
     }
     const id = topic.slice(topic.indexOf("/") + 1);
-    return topic.startsWith("draft/") ? this.context.draft(id) : this.sessionState(id);
+    if (topic.startsWith("display/")) return { values: this.stores.displays.get(id) };
+    return topic.startsWith("draft/") ? this.drafts.get(id) : this.sessionState(id);
   }
 
   private sessionState(sessionId: string): SessionState {
@@ -187,7 +282,33 @@ export class ClientCore {
     // Reading it means a page has it open.
     this.sessions.complete(sessionId);
     const view = sessionView(session, this.isUnread(sessionId), this.sessions.presence(sessionId));
-    return view ? { availability: "ready", session: view } : { availability: "loading" };
+    if (!view) return { availability: "loading" };
+    const rewindUndo = this.rewindUndo.get(sessionId);
+    const resourcesRevision = this.slashCommands.revision(sessionId);
+    return { availability: "ready", session: { ...view, resourcesRevision, ...(rewindUndo ? { rewindUndo } : {}) } };
+  }
+
+  /** What makes files reachable: everything a conversation shows that names one. */
+  private conversation(id: string): Conversation | undefined {
+    if (id === MAIN_DRAFT_ID) return this.main.conversation();
+    const session = this.sessions.get(id);
+    if (!session) return undefined;
+    const messages = sessionList(session, "messages");
+    const tools = sessionList(session, "tools");
+    const artifacts = sessionList(session, "artifacts");
+    const changedFiles = sessionList(session, "changedFiles");
+    const cwd = metaOf(session)?.cwd;
+    return {
+      parts: [messages, tools, artifacts, changedFiles, cwd],
+      source: () => ({
+        ...(cwd ? { cwd } : {}),
+        messages: messages ?? [],
+        tools: tools ?? [],
+        // An image a tool read is drawn from its file.
+        artifacts: [...(artifacts ?? []), ...(messages ?? []).flatMap(({ toolImage }) => (toolImage ? [toolImage] : []))],
+        changedFiles: changedFiles ?? [],
+      }),
+    };
   }
 
   // MARK: The Host connection
@@ -212,8 +333,10 @@ export class ClientCore {
     if (live) {
       this.sendQuietly({ type: "listMainMessages" });
       this.sendQuietly({ type: "getCoreSettings" });
+      this.boards.connected();
       return;
     }
+    this.boards.disconnected();
     this.sessions.disconnected();
     this.main.disconnected();
     this.dock.setLive(false);
@@ -225,25 +348,58 @@ export class ClientCore {
     this.sessions.registering(bootstrapId);
     this.expectedBefore = [...this.expected];
     this.seeded = { layout: false, folders: false };
+    // Another run of the Host may have other plugins.
+    this.slashCommands.invalidateAll();
     this.dock.setLive(true);
   }
 
   private receive(frame: HostFrame): void {
-    if (this.sessions.receive(frame)) return;
+    this.presentation.receive(frame);
+    if (this.sessions.receive(frame) || this.boards.receive(frame)) return;
     if (this.main.receive(frame)) return this.hub.touch("main");
     if (this.dock.receive(frame)) {
       this.seedHost();
       return this.hub.touch("dock");
     }
-    if (frame.type === "coreSettingsSnapshot") {
-      this.settings = { core: { revision: frame.revision as number, values: frame.settings as Record<string, unknown>, unsetKeys: frame.unsetKeys as string[] } };
-      this.hub.touch("settings");
-    } else if (frame.type === "pickleCompletionNotice") {
-      const { completionId, sessionId, title, summary } = frame as HostFrame & { completionId: string; sessionId: string; title: string; summary?: string };
-      this.notices.add({ completionId, sessionId, title, ...(summary ? { summary } : {}) });
-      this.hub.touch("ui");
+    switch (frame.type) {
+      case "coreSettingsSnapshot":
+        this.settings = { core: { revision: frame.revision as number, values: frame.settings as Record<string, unknown>, unsetKeys: frame.unsetKeys as string[] } };
+        return this.hub.touch("settings");
+      case "pickleCompletionNotice": {
+        const { completionId, sessionId, title, summary } = frame as HostFrame & { completionId: string; sessionId: string; title: string; summary?: string };
+        this.notices.add({ completionId, sessionId, title, ...(summary ? { summary } : {}) });
+        return this.hub.touch("ui");
+      }
+      case "sessionRewound": return this.rewound(frame as HostFrame & RewoundFrame);
+      case "sessionRewindUndone": return this.rewindUndone(frame.sessionId as string);
+      case "sessionResourcesReloaded": return this.slashCommands.invalidate(frame.sessionId as string);
+      case "pluginsReloaded": return this.slashCommands.invalidateAll();
+      case "extensionUiRequest": {
+        // The one request of an extension that nobody answers: it puts text in the box (P22-101).
+        const { method, sessionId, text } = frame.request as PickyExtensionUiRequest;
+        if (method === "set_editor_text" && this.sessions.get(sessionId)) this.drafts.replaceText(sessionId, (text ?? "").trim());
+      }
     }
-    // Overlay, narration, and device events reach every desktop client; nothing here serves them yet.
+  }
+
+  /** From this client or any other: the words that left the conversation join what the user is writing (P21-169). */
+  private rewound({ sessionId, editorText, removedIds, removedMessageCount, undoAvailable }: RewoundFrame): void {
+    const session = this.sessions.get(sessionId);
+    if (!session) return;
+    const inserted = editorText?.trim();
+    if (inserted) this.drafts.append(sessionId, inserted);
+    if (undoAvailable) {
+      const count = Math.max(removedMessageCount ?? removedIds.length, 1);
+      this.rewindUndo.offer(sessionId, { removedMessageCount: count, removedIds, ...(inserted ? { inserted } : {}) }, sessionList(session, "messages") ?? []);
+    } else this.rewindUndo.end(sessionId);
+    this.hub.touch(`session/${sessionId}`);
+  }
+
+  private rewindUndone(sessionId: string): void {
+    const inserted = this.rewindUndo.inserted(sessionId);
+    if (inserted) this.drafts.removeTrailing(sessionId, inserted);
+    this.rewindUndo.end(sessionId);
+    this.hub.touch(`session/${sessionId}`);
   }
 
   private requestSnapshot(sessionId: string, requestId: string): void {
@@ -276,7 +432,13 @@ export class ClientCore {
   private sessionChanged(sessionId: string): void {
     this.expected.delete(sessionId);
     const mark = this.mark(sessionId);
-    this.unread.noteMark(sessionId, mark);
+    if (this.unread.noteMark(sessionId, mark)) this.sendRead(sessionId).catch((error: unknown) => this.log("repeating a read failed", { sessionId, error: errorMessage(error) }));
+    const session = this.sessions.get(sessionId)!;
+    const messages = sessionList(session, "messages");
+    if (messages) this.rewindUndo.conversationChanged(sessionId, messages);
+    const resources = resourcesKey(session);
+    if (this.resources.has(sessionId) && this.resources.get(sessionId) !== resources) this.slashCommands.invalidate(sessionId);
+    this.resources.set(sessionId, resources);
     if (this.active.has(sessionId) === mark.archived) {
       if (mark.archived) this.active.delete(sessionId);
       else this.active.add(sessionId);
@@ -289,13 +451,17 @@ export class ClientCore {
 
   private sessionsRemoved(sessionIds: string[], reason: RemovalReason): void {
     this.warmHints.forget(sessionIds);
+    this.slashCommands.forget(sessionIds);
+    this.boards.forget(sessionIds);
     for (const sessionId of sessionIds) {
       this.active.delete(sessionId);
       this.unread.dropRead(sessionId);
+      this.rewindUndo.end(sessionId);
+      this.resources.delete(sessionId);
+      this.context.generations.delete(sessionId);
       // What a list left out is `pruneDrafts`' to judge.
-      if (reason === "deleted") this.stores.drafts.delete(sessionId);
+      if (reason === "deleted") this.drafts.delete(sessionId);
       this.hub.touch(`session/${sessionId}`);
-      this.hub.touch(`draft/${sessionId}`);
     }
     this.syncSelection();
     this.hub.touch("dock");
@@ -316,10 +482,25 @@ export class ClientCore {
   /** Drafts kept from an earlier run for Pickles that are gone. An empty list is too weak a reason to delete what a user typed (P22-099). */
   private pruneDrafts(): void {
     if (this.sessions.entries().size === 0) return;
-    for (const draftId of this.stores.drafts.ids()) {
+    for (const draftId of this.drafts.ids()) {
       if (draftId === MAIN_DRAFT_ID || this.sessions.get(draftId) || this.expected.has(draftId)) continue;
-      this.stores.drafts.delete(draftId);
-      this.hub.touch(`draft/${draftId}`);
+      this.drafts.delete(draftId);
+    }
+  }
+
+  /** A file attached before a restart may be gone (P22-098). One look at a time: a network drive that is away answers late. */
+  private async dropMissingAttachments(): Promise<void> {
+    const gone = new Set<string>();
+    for (const path of new Set(this.stores.drafts.ids().flatMap((draftId) => this.drafts.get(draftId).attachments))) {
+      // A link to something of Picky's is no file.
+      if (path.startsWith("picky://")) continue;
+      await access(path).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") gone.add(path); });
+    }
+    if (gone.size === 0) return;
+    for (const draftId of this.stores.drafts.ids()) {
+      const draft = this.drafts.get(draftId);
+      const attachments = draft.attachments.filter((path) => !gone.has(path));
+      if (attachments.length < draft.attachments.length) this.drafts.set(draftId, { ...draft, attachments, editorRevision: draft.editorRevision + 1 });
     }
   }
 
@@ -333,6 +514,7 @@ export class ClientCore {
   private syncSelection(): void {
     const active = [...this.active].map((id) => ({ id, updatedAt: metaOf(this.sessions.get(id)!)?.updatedAt ?? "" }));
     this.ui.sync(active, { listed: this.connection.sessions === "complete", archived: (sessionId) => this.mark(sessionId).archived });
+    this.boards.setShown([...this.active]);
     this.hub.touch("ui");
   }
 
@@ -361,10 +543,10 @@ export class ClientCore {
 
   // MARK: Unread
 
-  private mark(sessionId: string): { unread: boolean; archived: boolean } {
+  private mark(sessionId: string): Mark {
     const session = this.sessions.get(sessionId);
     const meta = session ? metaOf(session) : undefined;
-    return { unread: meta?.unread === true, archived: meta?.archived === true };
+    return { unread: meta?.unread === true, archived: meta?.archived === true, updatedAt: meta?.updatedAt ?? "" };
   }
 
   private isUnread(sessionId: string): boolean {
@@ -374,6 +556,10 @@ export class ClientCore {
   private async markRead(sessionId: string): Promise<void> {
     if (!this.unread.beginRead(sessionId, this.mark(sessionId))) return;
     this.touchMark(sessionId);
+    await this.sendRead(sessionId);
+  }
+
+  private async sendRead(sessionId: string): Promise<void> {
     try {
       await this.host.send({ type: "markSessionRead", sessionId });
     } catch (error) {

@@ -4,16 +4,20 @@
  * layout, and a restart that changes port, token, and run.
  */
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { startDevHost, type DevHost } from "@src/gateway/dev/host-process";
 import { connectInProcess, type InProcessPage } from "./bridge/in-process";
 import { ClientCore } from "./client-core";
 import type { CommandArgs, CommandName, CommandValue, SessionView } from "./page/protocol";
 import { until } from "./testing/fake-host";
+
+const git = (args: string[]) => promisify(execFile)("git", args);
 
 const WAIT = 60_000;
 let supportDir: string;
@@ -26,6 +30,7 @@ const startHost = () => startDevHost({
   token: randomBytes(24).toString("base64url"),
   supportDir,
   hostPort: 0,
+  env: { PICKY_AGENTD_MOCK_PI_SESSION_FILES: "1" },
 });
 
 beforeAll(async () => {
@@ -33,7 +38,7 @@ beforeAll(async () => {
   host = await startHost();
   core = new ClientCore({ supportDir, seedHostStores: true, presenter: { onUnacknowledged: () => {} } });
   page = connectInProcess(core);
-  for (const topic of ["connection", "dock", "main", "settings", "ui"] as const) page.client.subscribe(topic, () => {});
+  for (const topic of ["connection", "dock", "main", "settings", "ui", "alarms", "github", "inbox", "vault"] as const) page.client.subscribe(topic, () => {});
   core.start();
 }, 150_000);
 
@@ -108,3 +113,65 @@ it("creates, talks to, arranges, archives, and deletes Pickles, and keeps them t
   await run("session.delete", { sessionId: second.sessionId });
   expect(dock().archived.count).toBe(0);
 }, 240_000);
+
+// parity: P22-134, P21-168, P21-169, P21-171, P23-034, P23-061, P22-148, P22-149, P06-017, P22-150
+it("answers what the composer, the tool history, and the review window ask", async () => {
+  await until("the Host is ready", ready, WAIT);
+  const cwd = join(supportDir, "work");
+  await mkdir(cwd);
+  const { sessionId, firstMessage } = await run("pickle.create", { cwd, text: "please [mock:tool]" });
+  expect(firstMessage).toBe("sent");
+  page.client.subscribe(`session/${sessionId}`, () => {});
+  page.client.subscribe(`draft/${sessionId}`, () => {});
+  const draft = () => page.client.state(`draft/${sessionId}`)?.text;
+  await until("the tool ran", () => view(sessionId)?.meta.status === "completed" && view(sessionId)?.tools?.items.length === 1, WAIT);
+
+  expect((await run("session.slashCommands", { sessionId })).commands.map(({ name }) => name)).toContain("mock");
+  expect((await run("session.runtimeOptions", { sessionId })).thinkingLevels.length).toBeGreaterThan(0);
+  const { toolCallId } = view(sessionId)!.tools!.items[0]!;
+  expect(await run("session.toolDetail", { sessionId, toolCallId, part: "result" })).toMatchObject({ status: "ready", text: expect.stringContaining("not bold") as never });
+
+  const { targets } = await run("session.rewindTargets", { sessionId });
+  const mine = targets.find(({ role }) => role === "user")!;
+  await run("draft.set", { draftId: sessionId, editorRevision: 0, text: "written meanwhile" });
+  await run("session.rewind", { sessionId, entryId: mine.entryId });
+  await until("the message came back", () => draft()?.includes("please [mock:tool]") === true, WAIT);
+  expect(draft()?.startsWith("written meanwhile\n\n")).toBe(true);
+  await until("the undo is offered", () => view(sessionId)?.rewindUndo !== undefined, WAIT);
+  await run("session.rewindUndo", { sessionId });
+  await until("the undo is done", () => view(sessionId)?.rewindUndo === undefined, WAIT);
+  expect(draft()).toBe("written meanwhile");
+
+  expect((await run("repository.query", { cwd, query: { kind: "summary" } })).document).toMatchObject({ error: { code: "notGitRepository" } });
+  await git(["init", "-q", "-b", "main", cwd]);
+  await writeFile(join(cwd, "new.txt"), "line\n".repeat(400_000));
+  const probe = (await run("repository.query", { cwd, query: { kind: "probe" } })).document as { probe?: { root: string; isGitRepository: boolean }; root?: string };
+  const root = probe.probe?.root ?? probe.root ?? cwd;
+  const diff = { cwd: root, query: { kind: "diff", scope: { kind: "uncommitted" }, repository: { isGitRepository: true } } };
+  const answer = await run("repository.query", diff);
+  expect(JSON.stringify(answer.document)).toContain("new.txt");
+  expect(await run("repository.fingerprint", diff)).toEqual({ fingerprint: answer.fingerprint });
+
+  await until("the Host sent the lists of the dock's notices", () => page.client.state("inbox")?.loaded === true && page.client.state("vault") !== undefined, WAIT);
+  expect(page.client.state("alarms")).toEqual({ alarms: [] });
+}, 240_000);
+
+// parity: P23-002
+it("becomes a desktop client when a presenter comes and gives it up when it leaves, on a real Host", async () => {
+  const other = new ClientCore({ supportDir });
+  const second = connectInProcess(other);
+  second.client.subscribe("connection", () => {});
+  second.client.subscribe("inbox", () => {});
+  const listed = () => second.client.state("connection")?.status === "connected" && second.client.state("connection")?.sessions === "complete";
+  other.start();
+  try {
+    await until("it is connected", listed, WAIT);
+    expect(second.client.state("inbox")?.loaded).toBe(false);
+    const detach = other.attachPresenter({ onUnacknowledged: () => {} });
+    await until("it gets the mailbox", () => listed() && second.client.state("inbox")?.loaded === true, WAIT);
+    detach();
+    await until("it does not get it any more", () => listed() && second.client.state("inbox")?.loaded === false, WAIT);
+  } finally {
+    await other.stop();
+  }
+}, 120_000);

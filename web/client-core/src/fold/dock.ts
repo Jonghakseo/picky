@@ -68,6 +68,10 @@ export class Dock {
     return cycleSessionIds(this.layout?.value ?? EMPTY_LAYOUT, this.activeIds());
   }
 
+  archivedIds(): string[] {
+    return this.archived().map(({ id }) => id);
+  }
+
   archivedPage(after: string | undefined, limit: number): { rows: ArchivedRow[]; next: string | null } | undefined {
     const archived = this.archived();
     const start = after === undefined ? 0 : archived.findIndex(({ id }) => id === after) + 1;

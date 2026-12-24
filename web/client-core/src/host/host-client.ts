@@ -71,7 +71,8 @@ const REPORTED_REGISTRATION_REFUSALS = 3;
 
 export interface HostClientOptions {
   supportDir: string;
-  registration: Registration;
+  /** Asked for every connection: what this client serves can change between two. */
+  registration(): Registration;
   /** The Host build that belongs to this client. A Host of another build is not talked to. Absent: any build (development). */
   expectedBuildId?: string;
   /** Tests that stand in for the Host in their own process replace it. */
@@ -160,6 +161,11 @@ export class HostClient {
   /** Resolves on the Host's `ack`. `onLateAck` runs when that comes on this connection after the time limit. */
   async send(command: HostCommand, options: { id?: string; timeoutMs?: number; onLateAck?: () => void } = {}): Promise<void> {
     await this.dispatch(command, options);
+  }
+
+  /** Resolves on the `ack` with the event that `matches`, or with undefined when none came. */
+  async sendForOutcome(command: HostCommand, options: { id: string; timeoutMs?: number; matches: (frame: HostFrame) => boolean }): Promise<HostFrame | undefined> {
+    return await this.dispatch(command, options);
   }
 
   /** Resolves with the event that answers the command: by default the one that carries its id as `requestId` or `commandId`. */
@@ -317,7 +323,7 @@ export class HostClient {
     this.everGreeted = true;
     const id = randomUUID();
     this.handlers.onRegistering(id);
-    const command = { type: "registerAppCapabilities", ...this.options.registration };
+    const command = { type: "registerAppCapabilities", ...this.options.registration() };
     const answered = this.exchange(socket, command, { id, timeoutMs: "none" });
     this.greeted = true;
     answered.then(

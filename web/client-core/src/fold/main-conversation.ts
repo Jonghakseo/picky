@@ -8,6 +8,7 @@
 import type { MainDelegationDecision, MainTask } from "@src/features/main-tasks/schema";
 import { quickReplyEndsMainTurn } from "@src/gateway/main-conversation";
 import type { PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage } from "@src/protocol";
+import type { Conversation } from "../files";
 import type { HostFrame } from "../host/host-client";
 import type { MainMessage, MainState } from "../page/protocol";
 import { MAIN_MESSAGES_SHARE, MAX_MAIN_MESSAGES } from "../topics/budget";
@@ -19,6 +20,8 @@ export class MainConversation {
   private count = 0;
   private loaded = false;
   private activity?: PickyMainActivity;
+  /** Of the images the conversation showed since client-core started. */
+  private imagePaths: readonly string[] = [];
   private turnInFlight = false;
   private turnStarts = 0;
   private question?: PickyExtensionUiRequest;
@@ -44,6 +47,12 @@ export class MainConversation {
     return this.messages.find((message) => message.id === id);
   }
 
+  /** What names files: the messages, and the images its tools read (`gateway/main-conversation.ts`). */
+  conversation(): Conversation {
+    const { messages, imagePaths } = this;
+    return { parts: [messages, imagePaths], source: () => ({ messages, artifacts: imagePaths.map((path) => ({ path })) }) };
+  }
+
   /**
    * A message is on its way; the daemon says when its turn ends. The result takes this start back when the message was refused:
    * not a turn that ran before it, nor one that started after it.
@@ -66,6 +75,7 @@ export class MainConversation {
   /** A new conversation starts empty at once. Tasks belong to the daemon and stay until it says otherwise. */
   cleared(): void {
     this.replaceMessages([]);
+    this.imagePaths = [];
     this.turnEnded();
     this.question = undefined;
   }
@@ -86,7 +96,7 @@ export class MainConversation {
         this.messages = [...this.messages, this.identified(frame.message as PickyMainAgentMessage)].slice(-MAX_MAIN_MESSAGES);
         return true;
       case "mainActivityUpdated":
-        this.activity = frame.activity as PickyMainActivity | undefined;
+        this.showActivity(frame.activity as PickyMainActivity | undefined);
         return true;
       case "mainExtensionUiRequested":
         this.question = frame.request as PickyExtensionUiRequest;
@@ -114,6 +124,11 @@ export class MainConversation {
       default:
         return false;
     }
+  }
+
+  private showActivity(activity: PickyMainActivity | undefined): void {
+    this.activity = activity;
+    if (activity?.imagePath) this.imagePaths = [...this.imagePaths, activity.imagePath].slice(-MAX_MAIN_MESSAGES);
   }
 
   private replaceMessages(messages: readonly PickyMainAgentMessage[]): void {

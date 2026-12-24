@@ -1,0 +1,167 @@
+/** What every command row shares: its context, how it refuses, and the ways to reach a Pickle and the Host. */
+import { z } from "zod";
+import type { PickyReplyReference } from "@src/protocol-reply-reference";
+import { isNonSkillSlashCommand } from "@src/domain/slash-commands";
+import { parseUserBashInput } from "@src/domain/user-bash-format";
+import { commandClass } from "@src/host/command-classes";
+import type { Drafts } from "../drafts";
+import type { FileAccess } from "../files";
+import type { Dock } from "../fold/dock";
+import type { MainConversation } from "../fold/main-conversation";
+import type { RewindUndo } from "../fold/rewind-undo";
+import { metaOf, type HeldSession, type Sessions } from "../fold/sessions";
+import type { SlashCommands } from "../fold/slash-commands";
+import { HostCommandError, HostNoAnswerError } from "../host/errors";
+import type { HostClient, HostCommand, HostFrame } from "../host/host-client";
+import type { Log } from "../log";
+import type { NoticeDesk } from "../notices";
+import type { NoticeBoards } from "../fold/notice-boards";
+import type { CommandArgs, CommandName, CommandValue } from "../page/protocol";
+import type { Presentation } from "../presentation";
+import type { ShellPort } from "../shell/port";
+import type { DisplayStore } from "../stores";
+import type { UiSelection } from "../ui-state";
+
+export interface CommandContext {
+  host: Pick<HostClient, "send" | "sendForOutcome" | "request" | "openStream" | "sendUnanswered">;
+  sessions: Sessions;
+  dock: Dock;
+  main: MainConversation;
+  ui: UiSelection;
+  notices: NoticeDesk;
+  boards: NoticeBoards;
+  presentation: Presentation;
+  drafts: Drafts;
+  displays: DisplayStore;
+  slashCommands: SlashCommands;
+  rewindUndo: RewindUndo;
+  /** The version of each Pickle's Pi session that its autocomplete answers for. An old one is refused and asked for again. */
+  generations: Map<string, number>;
+  files: FileAccess;
+  /** Absent without a desktop shell. */
+  shell?: ShellPort;
+  isUnread(sessionId: string): boolean;
+  /** Hides the dot now and tells the daemon. */
+  markRead(sessionId: string): Promise<void>;
+  warm(sessionId: string): void;
+  /**
+   * For every command about a session. The Host holds one for up to 40 s while the Pickle's child starts or its lease moves
+   * (`childStartingHoldMs`), so a shorter limit would call a message unknown that is about to be delivered.
+   */
+  sessionCommandMs: number;
+  /** This client is creating the Pickle: until its first snapshot it is on its way, not missing. */
+  expectSession(sessionId: string): void;
+  isExpected(sessionId: string): boolean;
+  /** The Host refused to create it. */
+  dropExpected(sessionId: string): void;
+  /** Resolves once the Pickle is in the projection, or with false after the time limit. */
+  waitForSession(sessionId: string, timeoutMs: number): Promise<boolean>;
+  /** State this client owns changed: the next flush sends it. */
+  touch(topic: "main" | "ui" | "github" | "inbox" | "vault" | "presentation" | `display/${string}` | `session/${string}`): void;
+  log: Log;
+}
+
+export class CommandRefusal extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+export const SESSION_COMMAND_TIMEOUT_MS = 60_000;
+/** How long a new Pickle has to show up before its first message is given up. */
+export const CREATED_SESSION_TIMEOUT_MS = 15_000;
+export const MAX_TEXT_CHARS = 1_000_000;
+
+export const Id = z.string().min(1).max(500);
+export const Text = z.string().min(1).max(MAX_TEXT_CHARS);
+/** Replaces a whole message, so nothing but white space is a mistake, not an edit. */
+export const EditedText = Text.refine((text) => text.trim() !== "", "the text is empty");
+export const Folder = z.string().min(1).max(4_096);
+export const OnSession = z.object({ sessionId: Id });
+export const Nothing = z.strictObject({});
+
+export type Row<N extends CommandName> = {
+  args: z.ZodType<CommandArgs<N>>;
+  run(args: CommandArgs<N>, context: CommandContext, signal: AbortSignal): Promise<CommandValue<N>>;
+};
+export type Rows<N extends CommandName> = { [K in N]: Row<K> };
+
+export function sessionOrRefuse(context: CommandContext, sessionId: string): HeldSession {
+  const session = context.sessions.get(sessionId);
+  if (!session) throw new CommandRefusal("notFound", "This Pickle is not there any more.");
+  return session;
+}
+
+export function isArchived(session: HeldSession): boolean {
+  return metaOf(session)?.archived === true;
+}
+
+/** An archived Pickle's child is never put to sleep, so only a restore may start one. */
+async function reachable(context: CommandContext, command: HostCommand & { sessionId: string }): Promise<void> {
+  if (context.isExpected(command.sessionId)) await context.waitForSession(command.sessionId, CREATED_SESSION_TIMEOUT_MS);
+  const session = sessionOrRefuse(context, command.sessionId);
+  const restores = command.type === "setPickleArchived";
+  if (isArchived(session) && commandClass(command) === "runtime" && !restores) throw new CommandRefusal("archived", "This Pickle is archived. Restore it first.");
+}
+
+export async function sendToSession(context: CommandContext, command: HostCommand & { sessionId: string }, onLateAck?: () => void): Promise<null> {
+  await reachable(context, command);
+  await context.host.send(command, { timeoutMs: context.sessionCommandMs, ...(onLateAck ? { onLateAck } : {}) });
+  return null;
+}
+
+/**
+ * A slash command other than a skill, and a `!` command, are acknowledged only when they have finished
+ * (`PickyComposerAcknowledgementPolicy`): silence means that they run. A lost connection stays unknown.
+ */
+export async function sendMessage(context: CommandContext, command: HostCommand & { sessionId: string; text: string }): Promise<null> {
+  try {
+    return await sendToSession(context, command);
+  } catch (error) {
+    const runsFirst = parseUserBashInput(command.text) !== undefined || isNonSkillSlashCommand(command.text);
+    if (runsFirst && error instanceof HostNoAnswerError && error.reason === "timeout") return null;
+    throw error;
+  }
+}
+
+export async function sendToHost(context: CommandContext, command: HostCommand, timeoutMs?: number): Promise<null> {
+  await context.host.send(command, timeoutMs === undefined ? {} : { timeoutMs });
+  return null;
+}
+
+export interface AskOptions {
+  signal: AbortSignal;
+  /** The event that answers; it carries the command's id. */
+  reply: string;
+  timeoutMs?: number;
+}
+
+/**
+ * Asks something that changes nothing. A page that no longer waits ends it at once, and an answer that never comes is a plain
+ * failure: nothing can have happened, so the page may ask again.
+ */
+export async function ask(context: CommandContext, command: HostCommand, { signal, reply, timeoutMs }: AskOptions): Promise<HostFrame> {
+  const asked = context.host.request(command, { ...(timeoutMs === undefined ? {} : { timeoutMs }) }).catch((error: unknown) => {
+    throw error instanceof HostNoAnswerError ? new CommandRefusal("noAnswer", error.message) : error;
+  });
+  const frame = await unlessCancelled(asked, signal);
+  if (frame.type !== reply) throw new HostCommandError(`The Host answered ${command.type} with ${frame.type}.`, "noReply");
+  return frame;
+}
+
+/** `ask` about a Pickle, with the time its sleeping child may need. */
+export async function askSession(context: CommandContext, command: HostCommand & { sessionId: string }, options: Omit<AskOptions, "timeoutMs">): Promise<HostFrame> {
+  await unlessCancelled(reachable(context, command), options.signal);
+  return await ask(context, command, { ...options, timeoutMs: context.sessionCommandMs });
+}
+
+export function unlessCancelled<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(new CommandRefusal("cancelled", "The question was cancelled."));
+    if (signal.aborted) onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
+export type ReplyTo = PickyReplyReference | undefined;

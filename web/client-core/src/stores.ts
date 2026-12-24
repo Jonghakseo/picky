@@ -1,7 +1,7 @@
 /**
  * What client-core remembers for itself. client-core is the only writer, so a store is a plain synchronous map with no change
- * events. In memory for now; the next implementation is a SQLite file under the support folder (`node:sqlite` is synchronous
- * too), and `flush` is where it finishes pending writes before the shell quits.
+ * events. Two implementations: in memory for tests, and a SQLite file under the support folder (`sqlite-stores.ts`), which `flush`
+ * brings up to date before the shell quits.
  */
 import type { DraftState } from "./page/protocol";
 
@@ -18,23 +18,73 @@ export interface SelectionStore {
   set(sessionId: string | undefined): void;
 }
 
+/** What a page keeps for one display, by names of its own: the open card, what is minimized or folded, sizes. */
+export interface DisplayStore {
+  get(display: string): Readonly<Record<string, unknown>>;
+  /** Undefined forgets the value. */
+  set(display: string, key: string, value: unknown): void;
+}
+
+/** Reads the daemon did not confirm yet, each with the state of the Pickle the user saw (`UnreadMarks`). */
+export interface ReadStore {
+  entries(): Array<[sessionId: string, seen: string]>;
+  set(sessionId: string, seen: string): void;
+  delete(sessionId: string): void;
+}
+
 export interface ClientStores {
   drafts: DraftStore;
   selection: SelectionStore;
+  displays: DisplayStore;
+  reads: ReadStore;
   flush(): Promise<void>;
+  /** After `flush`: nothing is written any more. */
+  close?(): void;
 }
 
-export function memoryStores(): ClientStores {
-  const drafts = new Map<string, DraftState>();
-  let selected: string | undefined;
+/** Called after every change; `value` undefined means the entry is gone. */
+export type OnStored = (table: StoreTable, key: string, value: unknown) => void;
+export type StoreTable = "drafts" | "displays" | "reads" | "selection";
+export type StoredState = Record<StoreTable, Map<string, unknown>>;
+
+export function emptyStoredState(): StoredState {
+  return { drafts: new Map(), displays: new Map(), reads: new Map(), selection: new Map() };
+}
+
+const SELECTED = "sessionId";
+
+export function memoryStores(state: StoredState = emptyStoredState(), onStored: OnStored = () => {}): ClientStores {
+  const drafts = state.drafts as Map<string, DraftState>;
+  const displays = state.displays as Map<string, Readonly<Record<string, unknown>>>;
+  const reads = state.reads as Map<string, string>;
+  const selection = state.selection as Map<string, string>;
+  const put = <T>(table: StoreTable, map: Map<string, T>, key: string, value: T | undefined): void => {
+    if (value === undefined) {
+      if (!map.delete(key)) return;
+    } else map.set(key, value);
+    onStored(table, key, value);
+  };
   return {
     drafts: {
       get: (draftId) => drafts.get(draftId),
-      set: (draftId, draft) => void drafts.set(draftId, draft),
-      delete: (draftId) => void drafts.delete(draftId),
+      set: (draftId, draft) => put("drafts", drafts, draftId, draft),
+      delete: (draftId) => put("drafts", drafts, draftId, undefined),
       ids: () => [...drafts.keys()],
     },
-    selection: { get: () => selected, set: (sessionId) => { selected = sessionId; } },
+    selection: { get: () => selection.get(SELECTED), set: (sessionId) => put("selection", selection, SELECTED, sessionId) },
+    displays: {
+      get: (display) => displays.get(display) ?? {},
+      set: (display, key, value) => {
+        const { [key]: _replaced, ...others } = displays.get(display) ?? {};
+        const next = value === undefined ? others : { ...others, [key]: value };
+        put("displays", displays, display, Object.keys(next).length === 0 ? undefined : next);
+      },
+    },
+    reads: {
+      entries: () => [...reads],
+      set: (sessionId, seen) => put("reads", reads, sessionId, seen),
+      delete: (sessionId) => put("reads", reads, sessionId, undefined),
+    },
     flush: async () => {},
   };
 }

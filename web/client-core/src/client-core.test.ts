@@ -1,75 +1,31 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { PickySessionProjectionMutation } from "@src/protocol";
 import { DEFAULT_RELAY_TIMING } from "@src/host/session-relay-timing";
 import { PROTOCOL_VERSION } from "@src/protocol-base";
-import { connectInProcess, type InProcessPage } from "./bridge/in-process";
-import { ClientCore, type ClientCoreOptions } from "./client-core";
-import { SESSION_COMMAND_TIMEOUT_MS } from "./commands";
+import type { InProcessPage } from "./bridge/in-process";
+import { SESSION_COMMAND_TIMEOUT_MS } from "./commands/context";
 import { findHostEndpoint, isOwnLiveHost } from "./host/connection-info";
-import type { SessionView, Topic, TopicState } from "./page/protocol";
 import { memoryStores } from "./stores";
-import { FAKE_TOKEN, FakeHost, until } from "./testing/fake-host";
-
-const FAST = { startupRetryMs: 5, retryMs: 5, maxRetryMs: 20, maxAbsentRetryMs: 5, commandTimeoutMs: 300, stepTimeoutMs: 300, registrationIdleMs: 300, sessionCommandMs: 300, recoveryDeadlineMs: 150 };
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
-async function fakeHost(): Promise<FakeHost> {
-  const host = await FakeHost.start();
-  cleanups.push(() => host.stop());
-  return host;
-}
-
-function startCore(host: FakeHost, options: Partial<ClientCoreOptions> = {}): InProcessPage & { core: ClientCore } {
-  const core = new ClientCore({ supportDir: host.supportDir, timing: FAST, verifyHost: async () => true, ...options });
-  cleanups.push(() => core.stop());
-  const page = connectInProcess(core);
-  for (const topic of ["connection", "dock", "ui", "main", "settings"] as const) page.client.subscribe(topic, () => {});
-  core.start();
-  return { ...page, core };
-}
-
-function state<T extends Topic>(page: InProcessPage, topic: T): TopicState<T> {
-  const held = page.client.state(topic);
-  if (held === undefined) throw new Error(`${topic} has no state yet`);
-  return held;
-}
-
-const listed = (page: InProcessPage) => until("the Host listed its sessions", () => page.client.state("connection")?.sessions === "complete" && state(page, "connection").status === "connected");
-/** Everything the Host sent so far has reached the page: a command's result comes after the changes before it. */
-const settled = (page: InProcessPage) => page.client.command("ui.dismissNotice", { completionId: "none" });
-const rowIds = (page: InProcessPage) => Object.keys(state(page, "dock").rows).sort();
-const status = (page: InProcessPage) => page.client.state("connection")?.status;
-
-function openSession(page: InProcessPage, sessionId: string): () => SessionView {
-  page.client.subscribe(`session/${sessionId}`, () => {});
-  return () => {
-    const held = state(page, `session/${sessionId}`);
-    if (held.availability !== "ready") throw new Error(`${sessionId} is ${held.availability}`);
-    return held.session;
-  };
-}
+import { FAST, fakeHost, listed, openSession, rowIds, settled, startCore, state, status } from "./testing/core-page";
+import { FAKE_TOKEN, until, type FakeHost } from "./testing/fake-host";
 
 const rename = (title: string) => [{ type: "metaPatch", patch: { title } } as const];
 
 describe("connecting to the Host", () => {
   // parity: P23-002, P23-010
   it.each([
-    { name: "a core client, which takes no notice from another client, without a presenter", presenter: undefined, profile: "core" },
-    { name: "a desktop client with one", presenter: { onUnacknowledged: () => {} }, profile: "desktop" },
-  ])("registers as $name, with the capabilities it serves, and keeps the token out of page messages", async ({ presenter, profile }) => {
+    { name: "a core client, which takes no notice from another client, without a presenter", presenter: undefined, profile: "core", capabilities: [] },
+    { name: "a desktop client with one", presenter: { onUnacknowledged: () => {} }, profile: "desktop", capabilities: ["inbox", "vault"] },
+  ])("registers as $name, with the capabilities it serves, and keeps the token out of page messages", async ({ presenter, profile, capabilities }) => {
     const host = await fakeHost();
     host.add({ id: "a" });
     const page = startCore(host, presenter ? { presenter } : {});
     await listed(page);
     const registrations = host.commandsOf("registerAppCapabilities");
     expect(registrations).toHaveLength(1);
-    expect(registrations[0]).toMatchObject({ profile, capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository"] });
+    expect(registrations[0]).toMatchObject({ profile, capabilities: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository", "github", ...capabilities] });
     expect(host.connections[0]?.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
     expect(page.received.join("")).not.toContain(FAKE_TOKEN);
   });

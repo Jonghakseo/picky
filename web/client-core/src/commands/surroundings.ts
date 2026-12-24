@@ -1,0 +1,145 @@
+/** What is around the Pickles: files a conversation names, alarms, the mailbox, the Vault, pull requests, displays, and the shell. */
+import { isAbsolute } from "node:path";
+import { z } from "zod";
+import { ALARM_SNOOZE_MAX_MINUTES } from "@src/features/alarms/schema";
+import { GithubActionKindSchema, GithubMergeMethodSchema, GithubNumberSchema, GithubRepoSchema, GITHUB_NOTE_MAX, GITHUB_STYLE_INSTRUCTION_MAX } from "@src/host/github/protocol";
+import type { HostFrame } from "../host/host-client";
+import type { CommandName } from "../page/protocol";
+import type { ShellPort } from "../shell/port";
+import { jsonBytes } from "../topics/budget";
+import { CommandRefusal, Folder, Id, MAX_TEXT_CHARS, Nothing, OnSession, sendToHost, type CommandContext, type Rows } from "./context";
+
+/** `gh` runs on the network behind these. */
+const GITHUB_TIMEOUT_MS = 120_000;
+const MAX_DISPLAY_BYTES = 64 * 1024;
+
+const FilePath = z.string().min(1).max(4_096);
+const PullRequest = OnSession.extend({ repo: GithubRepoSchema, number: GithubNumberSchema });
+const StyleId = z.string().min(1).max(100);
+const DisplayName = z.string().regex(/^[^/\s]{1,200}$/, "a display name has no spaces or slashes");
+const Window = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("hub"), page: Id.optional(), itemId: Id.optional() }),
+  z.object({ kind: z.literal("review"), sessionId: Id }),
+  z.object({ kind: z.literal("report"), sessionId: Id, messageId: Id.optional(), path: FilePath.optional() }),
+  z.object({ kind: z.literal("toolHistory"), sessionId: Id, toolCallId: Id.optional() }),
+  z.object({ kind: z.literal("quickInput") }),
+]);
+const WebUrl = z.string().max(8_192).refine((value) => URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol), "only a web address can be opened");
+
+export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `alarm.${string}` | `inbox.${string}` | `vault.${string}` | `github.${string}` | `presentation.${string}` | `display.${string}` | `shell.${string}`>> = {
+  "file.describe": { args: OnSession.extend({ path: FilePath }), run: ({ sessionId, path }, context) => context.files.describe(sessionId, path) },
+  "file.read": { args: z.object({ fileId: Id, offset: z.number().int().nonnegative() }), run: ({ fileId, offset }, context) => context.files.read(fileId, offset) },
+
+  "alarm.dismiss": { args: z.object({ alarmId: Id }), run: (args, context) => sendToHost(context, { type: "removeAlarm", ...args }) },
+  "alarm.snooze": {
+    args: z.object({ alarmId: Id, minutes: z.number().int().min(1).max(ALARM_SNOOZE_MAX_MINUTES) }),
+    run: (args, context) => sendToHost(context, { type: "snoozeAlarm", ...args }),
+  },
+  "inbox.dismissArrival": {
+    args: z.object({ itemId: Id }),
+    run: async ({ itemId }, context) => {
+      context.boards.dismissArrival(itemId);
+      context.touch("inbox");
+      return null;
+    },
+  },
+  "inbox.markOpened": { args: z.object({ itemId: Id }), run: (args, context) => sendToHost(context, { type: "markInboxItemOpened", ...args }) },
+  "vault.acknowledgeNotice": {
+    args: z.object({ noticeId: Id }),
+    run: async ({ noticeId }, context) => {
+      context.boards.acknowledgeVaultNotice(noticeId);
+      return null;
+    },
+  },
+  "vault.resolveNotice": {
+    args: z.object({ noticeId: Id, action: z.enum(["cancel", "useNow"]) }),
+    run: (args, context) => {
+      context.boards.acknowledgeVaultNotice(args.noticeId);
+      return sendToHost(context, { type: "resolveVaultNotice", ...args });
+    },
+  },
+
+  "github.refresh": {
+    args: OnSession,
+    run: ({ sessionId }, context) => sendToHost(context, context.boards.trackCommand(sessionId), GITHUB_TIMEOUT_MS),
+  },
+  "github.openDetail": {
+    args: PullRequest,
+    run: (args, context) => {
+      context.boards.markActivitySeen(args.sessionId);
+      return sendToHost(context, { type: "githubPullRequestDetail", ...args, open: true }, GITHUB_TIMEOUT_MS);
+    },
+  },
+  "github.closeDetail": { args: PullRequest, run: (args, context) => sendToHost(context, { type: "githubPullRequestDetail", ...args, open: false }) },
+  "github.setAutoManage": {
+    args: PullRequest.extend({ on: z.boolean().optional(), styleId: StyleId.optional(), note: z.string().max(GITHUB_NOTE_MAX).optional() }),
+    run: (args, context) => sendToHost(context, { type: "githubSetAutoManage", ...args }, GITHUB_TIMEOUT_MS),
+  },
+  "github.unlink": { args: PullRequest, run: (args, context) => sendToHost(context, { type: "githubUnlink", ...args }, GITHUB_TIMEOUT_MS) },
+  "github.relink": { args: PullRequest, run: (args, context) => sendToHost(context, { type: "githubRelink", ...args }, GITHUB_TIMEOUT_MS) },
+  "github.handOff": {
+    args: PullRequest.extend({ styleId: StyleId.optional(), instruction: z.string().min(1).max(GITHUB_STYLE_INSTRUCTION_MAX).optional() })
+      .refine(({ styleId, instruction }) => styleId === undefined || instruction === undefined, "a style or an instruction, not both"),
+    run: (args, context) => sendToHost(context, { type: "githubHandOff", ...args }, GITHUB_TIMEOUT_MS),
+  },
+  "github.dismissActivity": { args: PullRequest, run: (args, context) => sendToHost(context, { type: "githubDismissActivity", ...args }) },
+  "github.action": {
+    args: PullRequest.extend({
+      kind: GithubActionKindSchema,
+      method: GithubMergeMethodSchema.optional(),
+      headSha: z.string().min(7).max(64).optional(),
+      deleteBranch: z.boolean().optional(),
+      rebase: z.boolean().optional(),
+      login: z.string().min(1).max(100).optional(),
+    }),
+    run: async (args, context) => {
+      // Not `ask`: without an answer the merge may have happened.
+      const { ok, message } = await context.host.request({ type: "githubAction", ...args }, { timeoutMs: GITHUB_TIMEOUT_MS }) as HostFrame & { ok: boolean; message?: string };
+      return { ok, ...(message === undefined ? {} : { message }) };
+    },
+  },
+
+  "presentation.acknowledge": {
+    args: z.object({ through: z.number().int().nonnegative() }),
+    run: async ({ through }, context) => {
+      context.presentation.acknowledge(through);
+      return null;
+    },
+  },
+  "display.set": {
+    args: z.object({ display: DisplayName, key: Id, value: z.unknown().optional() }),
+    run: async ({ display, key, value }, context) => {
+      if (value !== undefined && jsonBytes({ ...context.displays.get(display), [key]: value }) > MAX_DISPLAY_BYTES) throw new CommandRefusal("tooLarge", "This display keeps too much already.");
+      context.displays.set(display, key, value);
+      context.touch(`display/${display}`);
+      return null;
+    },
+  },
+
+  "shell.openWindow": { args: z.object({ window: Window }), run: ({ window }, context) => done(shellOf(context).openWindow(window)) },
+  "shell.openUrl": { args: z.object({ url: WebUrl }), run: ({ url }, context) => done(shellOf(context).openUrl(url)) },
+  "shell.openFile": {
+    args: OnSession.extend({ path: FilePath, reveal: z.boolean().optional() }),
+    run: async ({ sessionId, path, reveal }, context) => {
+      const shell = shellOf(context);
+      const file = await context.files.resolve(sessionId, path);
+      return await done(reveal ? shell.revealFile(file) : shell.openFile(file));
+    },
+  },
+  "shell.chooseFolder": {
+    args: z.object({ startIn: Folder.refine(isAbsolute, "the folder must be an absolute path").optional() }),
+    run: async (args, context) => ({ path: await shellOf(context).chooseFolder(args) }),
+  },
+  "shell.readClipboard": { args: Nothing, run: async (_args, context) => ({ text: await shellOf(context).readClipboardText() }) },
+  "shell.writeClipboard": { args: z.object({ text: z.string().max(MAX_TEXT_CHARS) }), run: ({ text }, context) => done(shellOf(context).writeClipboardText(text)) },
+};
+
+function shellOf({ shell }: CommandContext): ShellPort {
+  if (!shell) throw new CommandRefusal("noShell", "This needs the Picky app.");
+  return shell;
+}
+
+async function done(work: Promise<void>): Promise<null> {
+  await work;
+  return null;
+}

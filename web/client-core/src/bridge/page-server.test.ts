@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { LOCAL_OPEN_TTL_MS } from "@src/gateway/local-open";
 import { ClientCore } from "../client-core";
@@ -162,5 +162,28 @@ describe("the page server", () => {
     now += 2 * SESSION_IDLE_MS;
     expect((await get(`${origin}/`, { cookie })).status, "an open page keeps its session").toBe(200);
     socket.terminate();
+  });
+
+  // parity: P23-051
+  it("serves a file only by the id a page was given, and never as a page of its own", async () => {
+    const page = join(folder, "report.html");
+    await writeFile(page, "<script>alert(1)</script>");
+    await writeFile(join(folder, "tool.bin"), Buffer.from([1, 0, 2]));
+    host.commit("a", [{ type: "artifactsSet", artifacts: ["report.html", "tool.bin"].map((name) => ({ id: name, kind: "report", title: name, path: join(folder, name), updatedAt: "2026-12-01T00:00:00.000Z" })) }]);
+    const idOf = async (path: string) => {
+      let fileId = "";
+      await vi.waitFor(async () => { ({ fileId } = await core.files.describe("a", path)); });
+      return fileId;
+    };
+    const cookie = await signIn();
+    const fileId = await idOf(page);
+    expect((await get(`${origin}/files/${fileId}`)).status).toBe(403);
+    expect((await get(`${origin}/files/${encodeURIComponent(page)}`, { cookie })).status).toBe(404);
+    const served = await get(`${origin}/files/${fileId}`, { cookie });
+    expect(served).toMatchObject({ status: 200, body: "<script>alert(1)</script>", headers: { "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin" } });
+    expect(served.headers["content-security-policy"]).toContain("sandbox; default-src 'none'");
+    expect((await get(`${origin}/files/${await idOf(join(folder, "tool.bin"))}`, { cookie })).headers["content-disposition"]).toMatch(/^attachment/);
+    await writeFile(page, "written since");
+    expect((await get(`${origin}/files/${fileId}`, { cookie })).status).toBe(404);
   });
 });

@@ -11,17 +11,25 @@
  *
  * `page/client.ts` implements the page's side of all three rules.
  */
+import type { AsyncTaskOwner } from "@src/domain/async-task-contract";
+import type { InboxItemSummary } from "@src/domain/inbox";
+import type { VaultNotice } from "@src/domain/vault";
+import type { Alarm } from "@src/features/alarms/schema";
 import type { MainDelegationDecision, MainTask } from "@src/features/main-tasks/schema";
+import type { GithubPullRequestDetailEvent, GithubPullRequestSummary, GithubResponseStylesUpdatedEvent, GithubSessionPullRequests } from "@src/host/github/protocol";
 import type {
+  EventEnvelope,
   PickyActivitySummary,
   PickyAgentSession,
   PickyArtifact,
+  PickyAutocompleteItem,
   PickyExtensionUiRequest,
   PickyHeldInput,
   PickyMainActivity,
   PickyMainAgentMessage,
   PickyQueueItem,
   PickyQueueMode,
+  PickyRewindTarget,
   PickyScheduledMessage,
   PickySessionMessage,
   PickySubagentRun,
@@ -29,6 +37,9 @@ import type {
   PickyToolActivity,
 } from "@src/protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
+import type { RemoteFileKind } from "@src/remote/protocol";
+
+export type { InboxItemSummary, PickyAutocompleteItem, PickyRewindTarget, VaultNotice };
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
@@ -38,18 +49,31 @@ export interface FixedTopicStates {
   main: MainState;
   ui: UiState;
   settings: SettingsState;
+  /** Alarms that ring, were missed, or are set. */
+  alarms: AlarmsState;
+  /** The pull requests of the Pickles in the dock. */
+  github: GithubState;
+  /** Only with a presenter: news of the mailbox. The mailbox itself is the Hub's. */
+  inbox: InboxState;
+  /** Only with a presenter: stored credentials about to be used. */
+  vault: VaultState;
+  /** For the page that speaks and draws for the main agent. */
+  presentation: PresentationState;
 }
 
 export type SessionTopic = `session/${string}`;
 /** `draft/<session id>`, or `draft/main` for the main conversation. */
 export type DraftTopic = `draft/${string}`;
-export type Topic = keyof FixedTopicStates | SessionTopic | DraftTopic;
+/** What pages keep for one display, by the shell's name for it. It survives a restart. */
+export type DisplayTopic = `display/${string}`;
+export type Topic = keyof FixedTopicStates | SessionTopic | DraftTopic | DisplayTopic;
 
 export type TopicState<T extends Topic> =
   T extends keyof FixedTopicStates ? FixedTopicStates[T]
     : T extends SessionTopic ? SessionState
       : T extends DraftTopic ? DraftState
-        : never;
+        : T extends DisplayTopic ? DisplayState
+          : never;
 
 export type HostConnectionStatus =
   /** Trying to reach the Host. */
@@ -203,6 +227,10 @@ export interface SessionView {
   /** Never cut: an answer has to name the options exactly. */
   question: PickyExtensionUiRequest | null;
   incomplete: string[];
+  /** A rewind just removed this many messages of the user and can still be undone (`session.rewindUndo`). */
+  rewindUndo?: { removedMessageCount: number };
+  /** Grows when the Pickle's slash commands and autocomplete triggers may have changed: an open composer asks for them again. */
+  resourcesRevision?: number;
   /** Live only: gone when the connection is. */
   presence: { writing: boolean; preparingTool: boolean; retry: SessionRetry | null };
 }
@@ -281,10 +309,108 @@ export interface DraftState {
   editorRevision: number;
 }
 
+export interface AlarmsState {
+  /** Soonest first. */
+  alarms: Alarm[];
+}
+
+export interface InboxState {
+  loaded: boolean;
+  /** Arrived and not opened yet. */
+  newCount: number;
+  /** Items that arrived since client-core started, newest last, until `inbox.dismissArrival`. */
+  arrivals: InboxItemSummary[];
+}
+
+export interface VaultState {
+  /**
+   * Each waits until its `firesAt`, then the credential is used. The page that shows one says so at once with
+   * `vault.acknowledgeNotice`: a use that nobody shows is cancelled.
+   */
+  notices: VaultNotice[];
+}
+
+export type GithubPullRequestDetail = Omit<GithubPullRequestDetailEvent, "id" | "protocolVersion" | "timestamp" | "type" | "commandId" | "sessionId">;
+export type GithubResponseStyle = GithubResponseStylesUpdatedEvent["styles"][number];
+
+export interface GithubSession {
+  pullRequests: GithubPullRequestSummary[];
+  /** What the user unlinked from this Pickle and can link again. */
+  unlinked: GithubSessionPullRequests["unlinked"];
+  /** News the user has not looked at: the blue dot. */
+  unread: boolean;
+  /** Threads and CI jobs, once `github.openDetail` asked for them. */
+  detail?: GithubPullRequestDetail;
+}
+
+export interface GithubState {
+  /** The "watch pull requests" switch. Off, there is no news. */
+  watching: boolean;
+  /** The ways a Pickle can be told to respond. */
+  styles: GithubResponseStyle[];
+  sessions: Record<string, GithubSession>;
+}
+
+type HostEvent<T extends EventEnvelope["type"]> = Omit<Extract<EventEnvelope, { type: T }>, "id" | "protocolVersion" | "timestamp">;
+type EachHostEvent<T extends EventEnvelope["type"]> = T extends unknown ? HostEvent<T> : never;
+
+export interface PresentationEvent {
+  /** Grows by one with every event. */
+  seq: number;
+  event: EachHostEvent<
+    | "pointerOverlayRequested" | "annotationOverlayRequested" | "mainNarrationChunk" | "mainVisualNarrationSegmentPrepared"
+    | "mainVisualNarrationSegmentSentence" | "mainVisualNarrationSegmentCommitted" | "quickReply" | "mainTurnSettled">;
+}
+
+/**
+ * What the main agent says and draws, in order. The page takes the events it has not seen and says how far it got with
+ * `presentation.acknowledge`, which removes them. One that nobody takes within a few seconds is dropped.
+ */
+export interface PresentationState {
+  /** A presenter is there. Without one the Host sends no such events. */
+  attached: boolean;
+  events: PresentationEvent[];
+}
+
+export interface DisplayState {
+  /** Under names the pages choose. */
+  values: Readonly<Record<string, unknown>>;
+}
+
+export type PickySlashCommand = Extract<EventEnvelope, { type: "slashCommandsSnapshot" }>["commands"][number];
+export type SessionRuntimeOptions = Omit<Extract<EventEnvelope, { type: "sessionRuntimeOptionsSnapshot" }>, "id" | "protocolVersion" | "timestamp" | "type" | "sessionId" | "requestId">;
+export type ToolDetail = Pick<Extract<EventEnvelope, { type: "toolHistoryDetailResult" }>, "status" | "text" | "structuredResult" | "details" | "nextCursor" | "reason" | "attachmentsOmitted">;
+
+/** A file a conversation names. */
+export interface ConversationFile {
+  /** Reads the file: `file.read`, or `GET /files/<fileId>` on the loopback page server. Until client-core ends or forgets it. */
+  fileId: string;
+  kind: RemoteFileKind;
+  name: string;
+  path: string;
+  size: number;
+  modifiedAt?: string;
+  /** For an image, from its content. */
+  mime?: string;
+  /** The beginning of a text or Markdown file. */
+  text?: string;
+  truncated?: boolean;
+}
+
+export type ShellWindow =
+  | { kind: "hub"; page?: string; itemId?: string }
+  | { kind: "review"; sessionId: string }
+  | { kind: "report"; sessionId: string; messageId?: string; path?: string }
+  | { kind: "toolHistory"; sessionId: string; toolCallId?: string }
+  | { kind: "quickInput" };
+
 /* Commands ----------------------------------------------------------------------------------------------------------------- */
 
 type OnSession<Extra = unknown> = { sessionId: string } & Extra;
 type Placement = { kind: "before" | "after"; anchorId: string } | { kind: "end" };
+type OnPullRequest<Extra = unknown> = OnSession<{ repo: string; number: number } & Extra>;
+/** The draft's lines and the cursor in them, in UTF-16 units. `force`: the user asked for suggestions without a trigger. */
+type AutocompleteText = { lines: string[]; cursorLine: number; cursorCol: number; force?: boolean };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
@@ -293,7 +419,11 @@ export interface PageCommands {
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted.
    */
-  "session.send": { args: OnSession<{ kind: "followUp" | "steer"; text: string; replyTo?: PickyReplyReference }>; result: Done };
+  "session.send": { args: OnSession<{ kind: "followUp" | "steer"; text: string; attachments?: string[]; replyTo?: PickyReplyReference }>; result: Done };
+  /**
+   * Refused with the outcome (`blocked_cleanup`, `blocked_delivery`, `stale`, ...) when background work did not stop. Nothing left to
+   * stop is a success.
+   */
   "session.abort": { args: OnSession<{ scope?: "response" | "all" }>; result: Done };
   "session.answer": { args: OnSession<{ requestId: string; value?: unknown }>; result: Done };
   "session.rename": { args: OnSession<{ title: string }>; result: Done };
@@ -308,13 +438,49 @@ export interface PageCommands {
   "session.setModel": { args: OnSession<{ provider: string; modelId: string }>; result: Done };
   "session.setThinking": { args: OnSession<{ level: string }>; result: Done };
   "session.setFast": { args: OnSession<{ enabled: boolean }>; result: Done };
+  "session.cycleModel": { args: OnSession<{ direction: "forward" | "backward" }>; result: Done };
+  "session.cycleThinking": { args: OnSession; result: Done };
+  /** What the model picker offers. It wakes a sleeping Pickle, as every question to its runtime does. */
+  "session.runtimeOptions": { args: OnSession; result: SessionRuntimeOptions };
+  /** Which models every picker lists. Refused with `picky_model_scope_conflict` when it changed since `expectedRevision`. */
+  "models.setScope": { args: { mode: "all" | "exact"; patterns?: string[]; expectedRevision: string }; result: Done };
+  /** Kept until they change; see `resourcesRevision`. */
+  "session.slashCommands": { args: OnSession; result: { commands: PickySlashCommand[] } };
+  "session.autocomplete.capabilities": { args: OnSession; result: { triggerCharacters: string[] } };
+  /** `cancel` it when the text or the cursor moved on. */
+  "session.autocomplete.query": { args: OnSession<AutocompleteText>; result: { generation: number; prefix?: string; items: PickyAutocompleteItem[] } };
+  /** `generation`, `item` and `prefix` as the query gave them. Refused with `stale_autocomplete_generation` when the Pi session changed: ask again. */
+  "session.autocomplete.apply": {
+    args: OnSession<AutocompleteText & { generation: number; item: PickyAutocompleteItem; prefix: string }>;
+    result: { lines: string[]; cursorLine: number; cursorCol: number };
+  };
+  /** Refused with `busy` while a turn runs. The compaction itself shows in the conversation. */
+  "session.compact": { args: OnSession; result: Done };
+  "session.rewindTargets": { args: OnSession; result: { targets: PickyRewindTarget[] } };
+  /** A message that leaves the conversation goes to the end of the Pickle's draft. `rewindUndo` says whether it can be undone. */
+  "session.rewind": { args: OnSession<{ entryId: string }>; result: Done };
+  /** Takes the message out of the draft again unless the user changed it. */
+  "session.rewindUndo": { args: OnSession; result: Done };
+  /** After a send was refused with `workingDirectoryMissing`: makes the folder again, or moves the Pickle to `cwd`. */
+  "session.recoverFolder": { args: OnSession<{ cwd?: string }>; result: Done };
+  /** One page of a call's saved input or output; the next one with `cursor`. It wakes no Pickle. */
+  "session.toolDetail": { args: OnSession<{ toolCallId: string; part: "arguments" | "result"; cursor?: string }>; result: ToolDetail };
+  /** `owner` and `taskId` of a root task in `backgroundTasks`. Refused with `taskChanged` when that very task is not there any more. */
+  "session.task.cancel": { args: OnSession<{ owner: AsyncTaskOwner; taskId: string }>; result: Done };
+  /** The task with everything below it. */
+  "session.task.detail": { args: OnSession<{ owner: AsyncTaskOwner; taskId: string }>; result: { tasks: SessionListItems["backgroundTasks"][] } };
   "session.setNotify": { args: OnSession<{ channel: "main" | "system" | "marksUnread"; enabled: boolean }>; result: Done };
   "session.queue.remove": { args: OnSession<{ itemId: string }>; result: Done };
   /** An item that arrived cut also needs the `editToken` of `session.item`, else it is refused with `cutItem`: the edit replaces the whole text. */
   "session.queue.edit": { args: OnSession<{ itemId: string; text: string; editToken?: string }>; result: Done };
   "session.queue.sendNow": { args: OnSession<{ itemId: string }>; result: Done };
   "session.queue.clear": { args: OnSession<{ kind: "steering" | "followUp" | "all" }>; result: Done };
-  "session.schedule": { args: OnSession<{ text: string; delayMs: number; replyTo?: PickyReplyReference }>; result: Done };
+  /**
+   * Moves queued messages to the end of the draft, in full, and empties the queue. Refused with `queuedImages` when one carries
+   * screen images, which a draft cannot hold.
+   */
+  "session.queue.toDraft": { args: OnSession<{ kind: "steering" | "followUp" | "all" }>; result: Done };
+  "session.schedule": { args: OnSession<{ text: string; delayMs: number; attachments?: string[]; replyTo?: PickyReplyReference }>; result: Done };
   "session.scheduled.cancel": { args: OnSession<{ scheduledId: string }>; result: Done };
   /** `editToken` as for `session.queue.edit`. */
   "session.scheduled.edit": { args: OnSession<{ scheduledId: string; text: string; editToken?: string }>; result: Done };
@@ -329,13 +495,15 @@ export interface PageCommands {
   "session.items": { args: OnSession<{ list: SessionListName; before: number }>; result: Newest<SessionListItem> };
   "session.finalAnswer": { args: OnSession; result: { text: string } };
   "archive.list": { args: { after?: string; limit?: number }; result: { rows: ArchivedRow[]; version: number; next: string | null } };
+  /** Every archived Pickle, one after another. What could not be deleted stays and is named. */
+  "archive.deleteAll": { args: Record<string, never>; result: { deleted: number; failed: Array<{ sessionId: string; error: CommandFailure }> } };
   /**
    * `firstMessage` says what became of `text`. The Pickle exists either way, so a page must not create it again. An uncertain
    * failure of the command itself means the Pickle may appear in the dock. A page that names it (`sessionId`, `session-<uuid>`)
    * can recognise it then, and can open `session/<id>` at once: it is `loading` until the Pickle is there.
    */
   "pickle.create": {
-    args: { sessionId?: string; cwd?: string; text?: string; newWorktree?: boolean; dockGroupId?: string };
+    args: { sessionId?: string; cwd?: string; text?: string; attachments?: string[]; newWorktree?: boolean; dockGroupId?: string };
     result: { sessionId: string; firstMessage: "none" | "sent" | CommandFailure };
   };
   "pickle.duplicate": { args: OnSession<{ newSessionId?: string }>; result: { sessionId: string } };
@@ -353,7 +521,7 @@ export interface PageCommands {
   "folders.reorderPinned": { args: { cwds: string[] }; result: Done };
   "folders.removeRecent": { args: { cwd: string }; result: Done };
   "folders.forgetFrequent": { args: { cwd: string }; result: Done };
-  "main.send": { args: { text: string; replyTo?: PickyReplyReference }; result: { contextId: string } };
+  "main.send": { args: { text: string; attachments?: string[]; replyTo?: PickyReplyReference }; result: { contextId: string } };
   /** One main message in full. */
   "main.message": { args: { messageId: string }; result: MainMessage };
   "main.abort": { args: Record<string, never>; result: Done };
@@ -361,9 +529,58 @@ export interface PageCommands {
   "main.new": { args: Record<string, never>; result: Done };
   "main.controlTask": { args: { taskId: string; action: "stop" | "resume" }; result: Done };
   "main.resolveDelegation": { args: { decisionId: string; choice: "pickle" | "task" | "cancel" }; result: Done };
-  /** One question to the Host's repository service. The document may itself describe a failure (`notGitRepository`, ...). */
+  /**
+   * One question to the Host's repository service. The document may itself describe a failure (`notGitRepository`, ...). It can be
+   * many megabytes: it then arrives in parts, between other messages, and `cancel` stops it also while it arrives.
+   */
   "repository.query": { args: { cwd: string; query: { kind: string; [key: string]: unknown } }; result: { document: unknown; fingerprint: string } };
+  /** Whether the answer would be another one: compare with the `fingerprint` of the document held. */
+  "repository.fingerprint": { args: { cwd: string; query: { kind: string; [key: string]: unknown } }; result: { fingerprint: string } };
+  /** Runs to its end, also when the page goes away. */
   "repository.remote": { args: { cwd: string; action: "push" | "pull" }; result: { exitCode: number; output: string } };
+  /**
+   * What a file is that the conversation names (`sessionId`, or `main`): a link in a message, a tool's path, an artifact, a changed
+   * file. Anything else is refused with `notReferenced`.
+   */
+  "file.describe": { args: OnSession<{ path: string }>; result: ConversationFile };
+  /** One part, from `offset` to `next`. Refused with `fileChanged` when the file was written since `file.describe`. */
+  "file.read": { args: { fileId: string; offset: number }; result: { base64: string; size: number; next: number | null } };
+  "alarm.dismiss": { args: { alarmId: string }; result: Done };
+  "alarm.snooze": { args: { alarmId: string; minutes: number }; result: Done };
+  "inbox.dismissArrival": { args: { itemId: string }; result: Done };
+  "inbox.markOpened": { args: { itemId: string }; result: Done };
+  "vault.acknowledgeNotice": { args: { noticeId: string }; result: Done };
+  "vault.resolveNotice": { args: { noticeId: string; action: "cancel" | "useNow" }; result: Done };
+  /** A shown card wants the newest state of its pull request. It reads no news. */
+  "github.refresh": { args: OnSession; result: Done };
+  /** The pull request popover opened: the news counts as seen, and `detail` is kept fresh until `github.closeDetail`. */
+  "github.openDetail": { args: OnPullRequest; result: Done };
+  "github.closeDetail": { args: OnPullRequest; result: Done };
+  /** What is left out stays as it is; without `on` a pause stays a pause. */
+  "github.setAutoManage": { args: OnPullRequest<{ on?: boolean; styleId?: string; note?: string }>; result: Done };
+  "github.unlink": { args: OnPullRequest; result: Done };
+  "github.relink": { args: OnPullRequest; result: Done };
+  /** A style or a one-off text, not both; with neither the pull request's own style. */
+  "github.handOff": { args: OnPullRequest<{ styleId?: string; instruction?: string }>; result: Done };
+  /** The user looked at the news on GitHub. */
+  "github.dismissActivity": { args: OnPullRequest; result: Done };
+  /** `headSha` is the commit the user confirmed. `ok: false` is GitHub's own refusal, with its words. */
+  "github.action": {
+    args: OnPullRequest<{ kind: "merge" | "enableAutoMerge" | "disableAutoMerge" | "updateBranch" | "addReviewer"; method?: "merge" | "squash" | "rebase"; headSha?: string; deleteBranch?: boolean; rebase?: boolean; login?: string }>;
+    result: { ok: boolean; message?: string };
+  };
+  /** Every event up to `through` was taken. */
+  "presentation.acknowledge": { args: { through: number }; result: Done };
+  /** Without `value` the name is forgotten. One display holds 64 KiB. */
+  "display.set": { args: { display: string; key: string; value?: unknown }; result: Done };
+  /** These need a desktop shell and are refused with `noShell` in a browser. */
+  "shell.openWindow": { args: { window: ShellWindow }; result: Done };
+  "shell.openUrl": { args: { url: string }; result: Done };
+  /** A file the conversation names, as for `file.describe`, in its own program or in the file manager. */
+  "shell.openFile": { args: OnSession<{ path: string; reveal?: boolean }>; result: Done };
+  "shell.chooseFolder": { args: { startIn?: string }; result: { path: string | null } };
+  "shell.readClipboard": { args: Record<string, never>; result: { text: string } };
+  "shell.writeClipboard": { args: { text: string }; result: Done };
   "ui.select": { args: OnSession; result: Done };
   "ui.openCard": { args: OnSession<{ display?: string }>; result: Done };
   "ui.closeCard": { args: OnSession<{ display?: string }>; result: Done };
@@ -390,7 +607,7 @@ export type CommandArgs<N extends CommandName> = PageCommands[N]["args"];
 export type CommandValue<N extends CommandName> = PageCommands[N]["result"];
 
 export interface CommandFailure {
-  /** The Host's own code when it refused, else one of `notConnected`, `noAnswer`, `invalid`, `notFound`, `archived`, `notArchived`, `staleDraft`, `cutItem`, `cancelled`, `internal`. */
+  /** The Host's own code when it refused, else one of `notConnected`, `noAnswer`, `invalid`, `notFound`, `archived`, `notArchived`, `staleDraft`, `cutItem`, `cancelled`, `busy`, `noShell`, `internal`, or one its command names. */
   code: string;
   message: string;
   /**
@@ -420,7 +637,7 @@ export type PageToCore =
   | { type: "subscribe"; topic: Topic }
   | { type: "unsubscribe"; topic: Topic }
   | { type: "command"; id: string; name: CommandName; args: unknown }
-  /** Stops a `repository.query` nobody waits for any more. Any other command runs to its end. */
+  /** Nobody waits for the answer any more. It ends a command that only asks something; any other runs to its end. */
   | { type: "cancel"; id: string };
 
 export type CoreToPage =
@@ -429,5 +646,5 @@ export type CoreToPage =
   | { type: "result"; id: string; outcome: CommandOutcome }
   /** The page sent something client-core cannot read. */
   | { type: "invalid"; message: string }
-  /** A slice of the JSON text of one larger message. Parts of one `id` arrive in order, and join at `final`. */
+  /** A slice of the JSON text of one larger message. Parts of one `id` arrive in order and join at `final`; other messages may come between. */
   | { type: "part"; id: number; text: string; final: boolean };

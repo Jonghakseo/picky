@@ -27,7 +27,14 @@ const [refs, out] = [resolve(values.refs), resolve(values.out)];
 
 const PAGES = ["conversation", "inbox", "meetings", "dashboard", "guides", "statistics", "plugins", "integrations", "vault", "memory", "calendar", "remote", "settings"];
 /** Pages that are drawn whole. A package that finishes a page adds it here. */
-const FINISHED = ["settings", "remote", "statistics", "vault"];
+// One page per line, so branches that finish a page merge with a trivial conflict at most.
+const FINISHED = [
+  "settings",
+  "remote",
+  "statistics",
+  "vault",
+  "meetings",
+];
 const BLOCKS = ".hb-page-header, .hs-badges, .hs-group > header, .hb-card-heading, .hb-row, .hb-row-content, .hb-disclosure, .hb-card-note, .hb-subheading, .hb-subsection-title, .hb-notice, .hb-device, .hb-column > .hb-inline, .hs-section > .hb-inline";
 
 /** What to open for a reference, and how to compare it. */

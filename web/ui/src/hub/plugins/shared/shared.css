@@ -1,0 +1,84 @@
+/*
+ * What the Plugins, Integrations and Memory pages share, on top of hub.css. A role sets --hb-size and takes its line from it, as
+ * there. A number with no token is one that Swift writes inside a view.
+ */
+
+/* Type roles */
+:is(.hp-heading h2, .hp-card h3, .hi-card-header h3, .hp-notice-text h3) { --hb-size: var(--picky-hub-size-card-title); font-size: var(--hb-size); line-height: var(--hb-line); font-weight: 600; }
+:is(.hp-count, .hp-dialog-text) { --hb-size: var(--picky-hub-size-body); font-size: var(--hb-size); line-height: var(--hb-line); }
+:is(.hp-section-text, .hp-none, .hp-form-intro, .hp-field-title, .hp-question strong, .hp-segment, .hp-unavailable) { --hb-size: var(--picky-hub-size-body-small); font-size: var(--hb-size); line-height: var(--hb-line); }
+:is(.hp-small, .hp-field-note, .hp-small-link, .hp-state, .hp-question p, .hp-chip) { --hb-size: var(--picky-hub-size-caption); font-size: var(--hb-size); line-height: var(--hb-line); }
+
+/* Rows that turn into columns */
+.hp-fit { display: flex; align-items: center; gap: var(--picky-hub-space-related); }
+.hp-fit > * { flex: none; }
+.hp-fit[data-stacked] { flex-direction: column; align-items: flex-start; }
+.hp-fit[data-stacked] > * { flex: 0 1 auto; max-width: 100%; }
+.hp-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--picky-hub-space-related); }
+.hp-end { justify-content: flex-end; }
+.hp-dialog-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--picky-hub-space-related); }
+.hp-space { flex: 1 1 0; }
+
+.hp-heading { display: flex; align-items: baseline; gap: var(--picky-hub-space-related); }
+.hp-heading:has(.hp-heading-end) { align-items: center; }
+.hp-heading h2 { letter-spacing: -0.5px; }
+.hp-heading-end { margin-left: auto; align-self: center; }
+.hp-count { color: var(--picky-hub-color-text-tertiary); font-variant-numeric: tabular-nums; }
+.hp-line-card { padding: var(--picky-hub-space-row-vertical) var(--picky-hub-space-row-horizontal); }
+.hp-grid { display: grid; gap: var(--picky-hub-space-field); }
+
+.hp-tile { flex: none; box-sizing: border-box; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid; border-radius: var(--picky-hub-radius-nav); }
+.hp-tile-action { color: var(--picky-hub-color-action); background: var(--picky-hub-color-action-tint); border-color: color-mix(in srgb, var(--picky-hub-color-action) 28%, transparent); }
+.hp-tile-plain { color: var(--picky-hub-color-text-secondary); background: var(--picky-hub-color-canvas); border-color: var(--picky-hub-color-border-soft); }
+.hp-tile-surface { color: var(--picky-hub-color-text-secondary); background: var(--picky-hub-color-surface); border-color: var(--picky-hub-color-border); }
+.hp-state { min-width: 0; display: inline-flex; align-items: center; gap: 4px; font-weight: 500; color: var(--picky-hub-color-text-secondary); }
+
+.hp-path { min-width: 0; display: flex; font-family: var(--picky-font-code); white-space: pre; }
+.hp-path > :first-child { overflow: hidden; text-overflow: ellipsis; }
+.hp-path > :last-child { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.hp-chips { display: flex; flex-wrap: wrap; gap: var(--picky-hub-space-related); }
+.hp-chip { box-sizing: border-box; min-height: var(--picky-hub-control-minimum-height); padding: 0 var(--picky-hub-control-horizontal-inset); border-radius: var(--picky-hub-radius-pill); box-shadow: inset 0 0 0 1px var(--picky-hub-color-border); background: var(--picky-hub-color-canvas); font-weight: 500; color: var(--picky-hub-color-text-secondary); transition: color var(--picky-hub-motion-hover-duration) var(--picky-hub-motion-hover-easing), box-shadow var(--picky-hub-motion-hover-duration) var(--picky-hub-motion-hover-easing); }
+.hp-chip[data-hover] { color: var(--picky-hub-color-action); box-shadow: inset 0 0 0 1px var(--picky-hub-color-action); }
+.hp-chip[aria-pressed="true"] { color: var(--picky-hub-color-text-on-action); background: var(--picky-hub-color-action); box-shadow: none; }
+.hp-segments { width: fit-content; display: flex; gap: 2px; padding: 3px; border-radius: calc(var(--picky-hub-radius-control) + 2px); background: var(--picky-hub-color-nav-highlight); }
+.hp-segment { height: 26px; display: flex; align-items: center; gap: 5px; padding: 0 var(--ds-space-3); border-radius: var(--picky-hub-radius-control); font-weight: 500; white-space: nowrap; color: var(--picky-hub-color-text-secondary); }
+.hp-segment[aria-checked="true"] { background: var(--picky-hub-color-modal); color: var(--picky-hub-color-text-primary); font-weight: 600; box-shadow: var(--picky-hub-shadow-selected-segment); }
+:is(.hp-chip, .hp-small-link):active:enabled { opacity: 0.8; transform: translateY(1px); }
+
+.hp-search { position: relative; flex: 1 1 0; min-width: 0; display: block; color: var(--picky-hub-color-text-tertiary); }
+.hp-search > svg { position: absolute; left: var(--picky-hub-control-horizontal-inset); top: 50%; translate: 0 -50%; pointer-events: none; }
+.hp-search input { padding-left: calc(var(--picky-hub-control-horizontal-inset) + 18px + var(--picky-hub-space-related)); font-weight: 500; color: var(--picky-hub-color-text-primary); }
+/* SwiftUI draws this placeholder in the field's own color. */
+.hp-search input::placeholder { color: var(--picky-hub-color-text-secondary); }
+
+.hp-link-danger { color: var(--picky-hub-color-danger); }
+.hp-link-action { color: var(--picky-hub-color-action); }
+.hp-small-link { flex: none; display: inline-flex; align-items: center; gap: 3px; font-weight: 500; color: var(--picky-hub-color-action); }
+.hp-small-link[data-hover]:enabled { text-decoration: underline; }
+.hp-small-link:disabled { opacity: var(--picky-hub-control-disabled-opacity); }
+
+/* A menu as wide as its choice: the Mac's control keeps this much before its mark. */
+:is(.hm-toolbar, .hm-editor-menus, .hi-scope) .hb-picker-mark { margin-left: 24px; }
+
+/* Dialogs with fields */
+.hp-form { padding: calc(var(--picky-hub-space-card-inset) - 1px); }
+.hp-form > * + * { margin-top: var(--picky-hub-space-field); }
+.hp-form > .hb-modal-header + .hp-form-intro { margin-top: var(--ds-space-2); }
+.hp-form-intro { color: var(--picky-hub-color-text-secondary); }
+.hp-small { color: var(--picky-hub-color-text-secondary); }
+.hp-small.hb-tone-tertiary { color: var(--picky-hub-color-text-tertiary); }
+.hp-small.hb-tone-danger { color: var(--picky-hub-color-danger); }
+.hp-field { display: flex; flex-direction: column; gap: 6px; }
+.hp-field-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--picky-hub-space-related); font-weight: 600; }
+.hp-box { scrollbar-width: thin; }
+.hp-box-mono { --hb-size: var(--picky-hub-size-caption); font-family: var(--picky-font-code); }
+.hp-form .hb-field:not(.hp-box, .hb-field-mono) { font-size: var(--picky-hub-size-body-small); }
+.hp-question { display: flex; flex-direction: column; gap: var(--picky-hub-space-related); }
+.hp-question strong { font-weight: 600; }
+.hp-question p { color: var(--picky-hub-color-text-secondary); }
+.hp-question .hp-buttons { justify-content: flex-end; }
+
+/* As in hub.css, whose rule a class of these pages would outweigh. */
+@media (prefers-reduced-motion: reduce) {
+  .hb :is([class*="hp-"], [class*="hi-"], [class*="hm-"]) { animation-duration: 0s; transition-duration: 0s; }
+}

@@ -1,0 +1,107 @@
+{
+  "$comment": "Copy of the Mac catalog (Picky/Resources/Localizable.xcstrings) whose keys hold a hyphen, which the builds' key pattern does not match, so they never inline it. hub/plugins/strings.ts adds it to the tables; its test compares it with the catalog.",
+  "hub.plugins.useCase.picky-pdf.1": {
+    "ko": "견적서를 비교하고 금액마다 근거가 있는 쪽을 적어 줘.",
+    "en": "Compare these quotes and cite the page for each price."
+  },
+  "hub.plugins.useCase.picky-pdf.2": {
+    "ko": "보고서 2~4쪽만 PDF로 따로 저장해 줘.",
+    "en": "Save pages 2–4 of the report as a separate PDF."
+  },
+  "hub.plugins.useCase.picky-spreadsheets.1": {
+    "ko": "이 CSV 파일들을 합치고 월별 매출 차트를 만들어 줘.",
+    "en": "Combine these CSV files and chart monthly sales."
+  },
+  "hub.plugins.useCase.picky-spreadsheets.2": {
+    "ko": "이 정산표에서 합계가 맞는지 확인해 줘.",
+    "en": "Check the totals in this expense sheet."
+  },
+  "hub.plugins.useCase.picky-presentations.1": {
+    "ko": "이 회의 내용을 팀에 공유할 슬라이드 다섯 장으로 만들어 줘.",
+    "en": "Turn these meeting notes into five slides for the team."
+  },
+  "hub.plugins.useCase.picky-presentations.2": {
+    "ko": "이 발표 자료에서 날짜를 바꾸고 글자가 겹치는 곳을 찾아 줘.",
+    "en": "Update the dates in this deck and check for overlapping text."
+  },
+  "hub.plugins.useCase.picky-documents.1": {
+    "ko": "변경 내용이 보이게 서론을 다듬어 줘.",
+    "en": "Revise the introduction with tracked changes."
+  },
+  "hub.plugins.useCase.picky-documents.2": {
+    "ko": "납품일이 서로 다른 곳에 메모를 달아 줘.",
+    "en": "Add a comment where the delivery dates disagree."
+  },
+  "hub.plugins.useCase.picky-template-creator.1": {
+    "ko": "이 발표 자료를 팀 회의 양식으로 저장해 줘.",
+    "en": "Save this slide deck as my team meeting template."
+  },
+  "hub.plugins.useCase.picky-template-creator.2": {
+    "ko": "이 주간 보고서 양식을 다음에도 쓸 수 있게 만들어 줘.",
+    "en": "Make a reusable template from this weekly report."
+  },
+  "hub.plugins.useCase.picky-visualize.1": {
+    "ko": "단가와 수량을 바꾸면 이익이 어떻게 달라지는지 보여 줘.",
+    "en": "Show how profit changes with the unit price and quantity."
+  },
+  "hub.plugins.useCase.picky-visualize.2": {
+    "ko": "매출이나 매장 이름순으로 정렬할 수 있는 차트를 만들어 줘.",
+    "en": "Make a chart I can sort by sales or by store."
+  },
+  "status.extensions.picky-pdf.title": {
+    "ko": "PDF 도구",
+    "en": "PDF tools"
+  },
+  "status.extensions.picky-pdf.description": {
+    "ko": "쪽별로 글과 표를 추출하고, 여러 PDF를 합치거나 필요한 쪽만 새 파일로 저장해요.",
+    "en": "Extract text and tables by page, combine files, or save selected pages as a new PDF."
+  },
+  "status.extensions.picky-spreadsheets.title": {
+    "ko": "엑셀과 CSV",
+    "en": "Excel and CSV"
+  },
+  "status.extensions.picky-spreadsheets.description": {
+    "ko": "CSV를 수식과 차트가 담긴 엑셀 파일로 만들고 합계와 수식 오류를 확인해요.",
+    "en": "Turn CSV data into an editable Excel workbook with formulas and charts. Check totals and flag formula errors."
+  },
+  "status.extensions.picky-presentations.title": {
+    "ko": "파워포인트 발표 자료",
+    "en": "PowerPoint slides"
+  },
+  "status.extensions.picky-presentations.description": {
+    "ko": "메모로 편집 가능한 발표 자료를 만들고, 기존 PPTX를 수정한 뒤 배치를 점검해요.",
+    "en": "Create editable slides from notes or update an existing presentation and check its layout."
+  },
+  "status.extensions.picky-documents.title": {
+    "ko": "워드 문서",
+    "en": "Word documents"
+  },
+  "status.extensions.picky-documents.description": {
+    "ko": "DOCX 문서를 만들고, 수정한 부분에 변경 내용과 검토 의견을 남겨요.",
+    "en": "Create DOCX files, revise text with tracked changes, and leave comments for review."
+  },
+  "status.extensions.picky-template-creator.title": {
+    "ko": "내 문서 양식",
+    "en": "Reusable templates"
+  },
+  "status.extensions.picky-template-creator.description": {
+    "ko": "워드, 엑셀, 파워포인트, Markdown 파일의 양식을 개인 스킬로 저장해 다음에도 사용해요.",
+    "en": "Save the layout of a Word, Excel, PowerPoint, or Markdown file as a personal skill for future reports."
+  },
+  "status.extensions.picky-visualize.title": {
+    "ko": "인터랙티브 차트",
+    "en": "Interactive charts"
+  },
+  "status.extensions.picky-visualize.description": {
+    "ko": "Mac 브라우저에서 여는 HTML 파일로 수치를 비교하고 조건을 바꿔 가며 결과를 확인해요.",
+    "en": "Compare values and try different scenarios in an HTML file you open in your Mac browser."
+  },
+  "status.extensions.picky-template-creator.setup": {
+    "ko": "Python 3.11 이상이 필요해요. 저장할 양식의 내용을 먼저 확인하세요. 이 Mac의 Pi 스킬 폴더에 사본이 남아요.",
+    "en": "Requires Python 3.11 or later. Review the template before saving. A copy stays in your Pi skills folder on this Mac."
+  },
+  "status.extensions.picky-visualize.setup": {
+    "ko": "Python 3.11 이상이 필요해요. Mac에서 HTML 파일을 열면 값을 바꿀 수 있어요. 파일에 차트 데이터가 함께 저장돼요.",
+    "en": "Requires Python 3.11 or later. Open the HTML file on your Mac to use the controls. The file includes the chart data."
+  }
+}

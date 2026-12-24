@@ -47,6 +47,12 @@ describe("isInside", () => {
     ["C:\\foo", "D:\\foo\\bar", false],
     ["\\\\srv\\share\\a", "\\\\SRV\\share\\a\\b", true],
     ["C:\\foo", "bar", false],
+    ["C:\\w", "/c/w/x", true],
+    ["/c/w", "C:\\w\\x", true],
+    ["C:\\", "/d/secret", false],
+    ["D:\\", "/d/secret", true],
+    ["\\", "\\w\\x", false],
+    ["\\w", "/w/x", false],
   ])("win32: %s holds %s: %s", (parent, child, expected) => {
     expect(isInside(parent, child, "win32")).toBe(expected);
   });
@@ -93,6 +99,8 @@ describe("safeFileName", () => {
     ["CON", "_CON"],
     ["com1.tar.gz", "_com1.tar.gz"],
     ["aux .md", "_aux .md"],
+    ["CONIN$", "_CONIN$"],
+    ["conout$.txt", "_conout$.txt"],
     ["com10", "com10"],
     ["console.log", "console.log"],
     ["a. .", "a"],

@@ -34,13 +34,22 @@ export function toNativePath(value: string, platform: NodeJS.Platform = process.
 
 /**
  * Whether `child` is `parent` or lies below it, with `.` and `..` resolved. Both must be absolute; a relative path is never inside.
- * Windows compares without case and with either separator. For an access check pass real paths: a link is not followed here.
+ * Windows compares without case and with either separator, reads a Git Bash path as `folderKey` does, and calls a path without a drive
+ * (`\x`) outside, because its drive is the one this process happens to be on. For an access check pass real paths: a link is not
+ * followed here.
  */
 export function isInside(parent: string, child: string, platform: NodeJS.Platform = process.platform): boolean {
   const flavor = pathFor(platform);
-  if (!flavor.isAbsolute(parent) || !flavor.isAbsolute(child)) return false;
-  const relative = flavor.relative(parent, child);
+  const [from, to] = [toNativePath(parent, platform), toNativePath(child, platform)];
+  if (!namesOnePlace(from, platform) || !namesOnePlace(to, platform)) return false;
+  const relative = flavor.relative(from, to);
   return relative !== ".." && !relative.startsWith(`..${flavor.sep}`) && !flavor.isAbsolute(relative);
+}
+
+/** Absolute, and on Windows with a drive or a network share. */
+function namesOnePlace(value: string, platform: NodeJS.Platform): boolean {
+  const flavor = pathFor(platform);
+  return flavor.isAbsolute(value) && (platform !== "win32" || flavor.parse(value).root.length > 1);
 }
 
 /**
@@ -70,7 +79,7 @@ export function toForwardSlashes(value: string, platform: NodeJS.Platform = proc
   return platform === "win32" ? value.replaceAll("\\", "/") : value;
 }
 
-const WINDOWS_DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])$/i;
+const WINDOWS_DEVICE_NAME = /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])$/i;
 
 /**
  * One file or folder name (not a path) that Windows can store. There, control characters and those NTFS refuses become `_`, trailing dots and spaces go,

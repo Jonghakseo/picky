@@ -4,17 +4,20 @@ import "../../src/hub/calendar/calendar.css";
 import "../../src/hub/guides/guides.css";
 import "../../src/hub/dashboard/dashboard.css";
 import "../../src/hub/conversation/reading.css";
+import "../../src/hub/conversation/conversation.css";
 import "../../src/hub/inbox/inbox.css";
 import { CalendarPage } from "../../src/hub/calendar/CalendarPage";
+import { ConversationPage } from "../../src/hub/conversation/ConversationPage";
 import { DashboardPage } from "../../src/hub/dashboard/DashboardPage";
 import { GuidesPage } from "../../src/hub/guides/GuidesPage";
 import { InboxPage } from "../../src/hub/inbox/InboxPage";
 import type { HubPageProps, HubPageRegistry } from "../../src/hub/shell/registry";
 import { calendar, calendarActions, calendarNow, changeCalendar, fullCalendar } from "./home-calendar";
 import { changeDashboard, dashboard, dashboardActions, fullDashboard, guides, mediaUrl } from "./home-dashboard";
+import { answersConversation, changeConversation, conversation, conversationActions, draft, longConversation } from "./home-conversation";
 import { answersInbox, changeInbox, fillInbox, inbox, inboxActions, inboxItems } from "./home-inbox";
 
-Object.assign(globalThis, { inbox, inboxActions, changeInbox, fillInbox, inboxItems, answersInbox, calendar, calendarNow, changeCalendar, fullCalendar, dashboard, changeDashboard, fullDashboard, guides });
+Object.assign(globalThis, { conversation, changeConversation, answersConversation, longConversation, draft, inbox, inboxActions, changeInbox, fillInbox, inboxItems, answersInbox, calendar, calendarNow, changeCalendar, fullCalendar, dashboard, changeDashboard, fullDashboard, guides });
 
 const Calendar = (props: HubPageProps): JSX.Element => <CalendarPage {...props} data={calendar.value} actions={calendarActions} readNow={() => calendarNow.value} />;
 const Guides = (props: HubPageProps): JSX.Element => <GuidesPage {...props} guides={guides.value} mediaUrl={mediaUrl} />;
@@ -26,6 +29,7 @@ const dashboardParts = {
 };
 const Dashboard = (props: HubPageProps): JSX.Element => <DashboardPage {...props} data={dashboard.value} actions={dashboardActions} parts={dashboardParts} mediaUrl={mediaUrl} readNow={() => calendarNow.value} />;
 const Inbox = (props: HubPageProps): JSX.Element => <InboxPage {...props} data={inbox.value} actions={inboxActions} readNow={() => calendarNow.value} />;
+const Conversation = (props: HubPageProps): JSX.Element => <ConversationPage {...props} data={conversation.value} actions={conversationActions} draft={draft} readNow={() => calendarNow.value} />;
 
-export const homePageScenes: HubPageRegistry = { inbox: { component: Inbox, ownsScrolling: true }, calendar: { component: Calendar }, guides: { component: Guides }, dashboard: { component: Dashboard } };
+export const homePageScenes: HubPageRegistry = { conversation: { component: Conversation, ownsScrolling: true }, inbox: { component: Inbox, ownsScrolling: true }, calendar: { component: Calendar }, guides: { component: Guides }, dashboard: { component: Dashboard } };
 export const homePartScenes: Record<string, () => JSX.Element> = {};

@@ -76,7 +76,7 @@ describe("releasing a Pickle's child with writes in flight", () => {
     for (let index = 0; index < WRITES; index += 1) client.fire({ type: "renameSession", sessionId: SESSION_ID, title: `title-${index}` });
     const commitId = client.fire({ type: "commitRuntimeRelease", sessionId: SESSION_ID, releaseToken: approval.releaseToken, daemonInstanceId: approval.daemonInstanceId, runtimeInstanceId: approval.runtimeInstanceId });
     const reply = await client.waitFor((frame) => frame.commandId === commitId, 0, 60_000);
-    expect(reply.type).toBe("ack");
+    expect(reply).toMatchObject({ type: "ack" });
     // The Host held the ack back until the process was gone.
     expect(isPidAlive(childPid)).toBe(false);
     const stored = readSession();
@@ -128,7 +128,7 @@ describe("releasing a Pickle's child with writes in flight", () => {
     await delay(100);
     // The CLI's restore, sent by another client while the child is disposing its runtime.
     const restored = await other.requestRaw({ type: "setPickleArchived", sessionId: SESSION_ID, archived: false }, 120_000);
-    expect((await client.waitFor((frame) => frame.commandId === commitId, 0, 60_000)).type).toBe("ack");
+    expect(await client.waitFor((frame) => frame.commandId === commitId, 0, 60_000)).toMatchObject({ type: "ack" });
     expect(isPidAlive(childPid)).toBe(false);
     // The restore was not refused by the child that was leaving: it waited for the exit and ran on a new child. The mock runtime
     // cannot resume a released tracked Pickle (see cli-pickle-archive-e2e), so that new child answers with its own reason.

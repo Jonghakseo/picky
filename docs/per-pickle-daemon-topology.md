@@ -146,13 +146,14 @@ owned them for 10 minutes and they are idle.
 
 ### Process control on Windows
 
-Windows has no signals another process can handle and no `ps`. There the Host, every daemon, and the gateway
-a Host runs open a named pipe (`\\.\pipe\picky-agentd-<host|daemon|gateway>-<pid>`, `agentd/src/platform/process-control.ts`) before they load their modules. `identify`
-says which entry, build, and support folder the process runs, and `terminate`, which needs the daemon token, runs the shutdown
+Windows has no signals another process can handle and no `ps`. There the Host, every daemon, and the gateway a Host runs
+open a named pipe at start (`\\.\pipe\picky-agentd-<host|daemon|gateway>-<pid>`, `agentd/src/platform/process-control.ts`).
+`identify` says which entry, build, and support folder the process runs, and `terminate`, which needs the daemon token, runs the shutdown
 SIGTERM runs elsewhere. The rules above are the same with these substitutions: "SIGTERM" is a `terminate` request, a command line check
 is an `identify` answer (a daemon is ours when it names this support folder), `host.pid` is created exclusively instead of linked, and
 daemons are spawned detached, because Windows would otherwise end them with their Host. A port Windows reserves for itself ends the
-Host with `EACCES` and exit 1 before it opens anything.
+Host with `EACCES` and exit 1 before it opens anything. The stop bounds are longer (`platform/process-timing.ts`): a client that stops
+a Host waits at least 9 s before it kills it.
 
 ### Without the app (background mode)
 

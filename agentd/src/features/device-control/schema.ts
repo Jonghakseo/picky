@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema, PickyCliCallerContextSchema } from "../../protocol-base.js";
+import { isAbsoluteFilePath } from "../../platform/absolute-path.js";
 
 /**
  * Device control: a request to operate another Mac app through the Picky app's
@@ -62,7 +63,7 @@ const PointerCoordinate = z.number().finite().min(0).max(100_000);
 export const DEVICE_CONTROL_MAX_UPLOAD_FILES = 10;
 /** A page title an `indicate` step carries; the sender cuts a longer one and says so (`titleCut`). */
 export const DEVICE_CONTROL_MAX_TITLE_LENGTH = 1_000;
-const AbsolutePath = nonEmpty.refine((path) => path.startsWith("/"), "files must be absolute paths");
+const AbsolutePath = nonEmpty.refine((path) => isAbsoluteFilePath(path), "files must be absolute paths");
 
 export const DeviceControlStepSchema = z.discriminatedUnion("op", [
   // `frames`: each row also shows where it is in the window (`@x,y wxh`, points from the window's top-left), for `pointer`.

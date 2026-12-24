@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema } from "../../protocol-base.js";
+import { isAbsoluteFilePath } from "../../platform/absolute-path.js";
 
 /**
  * `picky feedback`: a bug report, idea, or other note for the Picky team, sent
@@ -19,7 +20,7 @@ const FeedbackCategorySchema = z.enum(FEEDBACK_CATEGORIES);
 const FeedbackDiagnosticsSchema = z.enum(FEEDBACK_DIAGNOSTICS);
 const FeedbackMessageSchema = z.string().trim().min(1).max(FEEDBACK_MESSAGE_MAX_CHARS);
 /** Absolute paths; the CLI resolves them against its own working directory. */
-const FeedbackAttachmentPathsSchema = z.array(z.string().min(1).startsWith("/")).max(FEEDBACK_MAX_ATTACHMENTS);
+const FeedbackAttachmentPathsSchema = z.array(z.string().min(1).refine((path) => isAbsoluteFilePath(path), "attachment paths must be absolute")).max(FEEDBACK_MAX_ATTACHMENTS);
 
 export const feedbackCommandSchemas = [
   CommandBaseSchema.extend({

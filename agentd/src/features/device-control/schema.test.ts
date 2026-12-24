@@ -66,6 +66,11 @@ describe("device control IR", () => {
     expect(() => parseDeviceRunInput(body)).toThrow(DEVICE_CONTROL_NO_HOVER_MESSAGE);
   });
 
+  it("takes a file with a Windows drive only on Windows", () => {
+    const step = { op: "choose_file", app: "app", files: ["C:\\Users\\me\\a.pdf"] };
+    expect(DeviceControlStepSchema.safeParse(step).success).toBe(process.platform === "win32");
+  });
+
   it("takes a choose_file step only with absolute files, at most ten", () => {
     for (const files of [[], ["notes.md"], ["~/Downloads/notes.md"], Array.from({ length: 11 }, (_, i) => `/f${i}`)]) {
       expect(DeviceControlStepSchema.safeParse({ op: "choose_file", app: "a", files }).success, JSON.stringify(files)).toBe(false);

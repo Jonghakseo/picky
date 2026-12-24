@@ -1,4 +1,7 @@
 import { once } from "node:events";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { batchCommandLine, execFile, execFileSync, prepareCommand, spawn } from "./spawn.js";
@@ -51,6 +54,25 @@ describe("the command line of a batch file", () => {
 
   it("refuses a line break, which would end the command", () => {
     expect(() => batchCommandLine("C:\\x.cmd", ["a\r\ncalc"])).toThrow(TypeError);
+  });
+});
+
+describe.runIf(process.platform === "win32")("a real batch file", () => {
+  it("hands every argument on unchanged and runs none of them", () => {
+    const root = mkdtempSync(join(tmpdir(), "picky-batch-"));
+    try {
+      const folder = join(root, "a & b %PATH%");
+      mkdirSync(folder);
+      writeFileSync(join(folder, "print.mjs"), "process.stdout.write(JSON.stringify(process.argv.slice(2)))");
+      // The way npm's own shims pass their arguments on.
+      writeFileSync(join(folder, "tool.cmd"), `@"${process.execPath}" "%~dp0print.mjs" %*\r\n`);
+      const args = ["a b", "", 'say "hi"', "a&echo owned", '"&echo owned&"', "a^b|c>d", "%PATH%", "!x!", "C:\\dir\\", 'a\\"b', "한글"];
+      const env = { ...process.env, PATH: folder };
+      expect(JSON.parse(execFileSync(join(folder, "tool.cmd"), args, { encoding: "utf8" }))).toEqual(args);
+      expect(JSON.parse(execFileSync("tool", args, { encoding: "utf8", env }))).toEqual(args);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

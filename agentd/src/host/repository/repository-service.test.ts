@@ -194,6 +194,17 @@ describe("a git process that does not end normally", () => {
     }
   });
 
+  it("is given up on after five seconds for the dock chip and thirty for the review window", async () => {
+    const budgets = async (query: RepositoryQuery): Promise<number[]> => {
+      const seen = new Set<number>();
+      const stub = stubRunner({ stdout: Buffer.from("true\n") });
+      await queryRepository({ runner: { run: (request) => { seen.add(request.timeoutMs); return stub.run(request); } } }, folder(), query);
+      return [...seen];
+    };
+    expect(await budgets({ kind: "summary" })).toEqual([5_000]);
+    expect(await budgets({ kind: "diff", scope: { kind: "uncommitted" }, repository: GIT })).toEqual([30_000]);
+  });
+
   it("answers gitFailed for a query that was cancelled before it started", async () => {
     const controller = new AbortController();
     controller.abort();

@@ -226,10 +226,13 @@ export async function ownControlId(): Promise<string | undefined> {
   return current?.listening;
 }
 
-/** `handler` runs when this process is asked to stop: SIGINT or SIGTERM, or on Windows a `terminate` request, Ctrl+C, or Ctrl+Break. */
+/**
+ * `handler` runs when this process is asked to stop: SIGINT or SIGTERM, or on Windows a `terminate` request, Ctrl+C, Ctrl+Break, or the
+ * console window closing (SIGHUP, after which Windows ends the process within about 10 s whatever it does).
+ */
 export function installTerminationHandler(handler: () => void, seams: ProcessControlSeams = {}): void {
   if (usesPipes(seams)) current?.handleTermination(handler);
-  for (const signal of usesPipes(seams) ? (["SIGINT", "SIGBREAK"] as const) : (["SIGINT", "SIGTERM"] as const)) process.on(signal, handler);
+  for (const signal of usesPipes(seams) ? (["SIGINT", "SIGBREAK", "SIGHUP"] as const) : (["SIGINT", "SIGTERM"] as const)) process.on(signal, handler);
 }
 
 // MARK: Another process

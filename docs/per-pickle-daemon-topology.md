@@ -157,6 +157,16 @@ daemons are spawned detached, because Windows would otherwise end them with thei
 Host with `EACCES` and exit 1 before it opens anything. The stop bounds are longer (`platform/process-timing.ts`): a client that stops
 a Host waits 13 s (`clientStopWaitMs`) before it kills it.
 
+Whoever starts a Host on Windows (the desktop shell, Task Scheduler, a service) keeps to this:
+
+- No job object that ends its processes when it closes, or one that allows breakaway. Daemons are detached but stay in the job of the
+  Host's starter, so ending such a job ends every Pickle. A scheduled task has no execution time limit.
+- The Host's end is its `exit` event, not `close`: daemons inherit the Host's stdout and stderr and hold them open.
+- `stopHost`'s answer, or exit code 0, does not mean that every daemon is gone. Before replacing files, check that every pid in
+  `Host/daemons.json` is gone (`primary`, `children`, `undecided`, `gateway`), or give each build its own folder.
+- Closing a console window reaches the Host as SIGHUP. Logoff and shutdown do not reach a Host without a console: a shell with a window
+  sends `stopHost` when Windows asks it to end the session, and waits.
+
 ### Without the app (background mode)
 
 In background mode (`PICKY_HOST_LIFETIME=background`, `docs/host-background-mode.md`) the Host and its daemons keep running after the

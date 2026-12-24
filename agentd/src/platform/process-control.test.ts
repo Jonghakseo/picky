@@ -53,6 +53,12 @@ describe("the Windows control endpoint", { timeout: 60_000 }, () => {
     expect(child.lines()).toEqual(["up", "handler"]);
   });
 
+  it("runs the handler too when the console window is closed", async () => {
+    // Node reports that as SIGHUP; no test can close a window, so the process gets the event itself.
+    const child = await processes.start({ role: "host", controlId, body: `control.installTerminationHandler(() => process.exit(7), seams); setTimeout(() => process.emit("SIGHUP"), 100);` });
+    expect(await child.exited).toBe(7);
+  });
+
   it("ends a process that has no handler yet, as SIGTERM's default action does", async () => {
     const child = await processes.start({ role: "daemon", controlId });
     expect(await requestTermination({ role: "daemon", pid: child.pid, controlId, key: KEY }, seams)).toBe("delivered");

@@ -345,7 +345,7 @@ run_step "Windows parity ledger (ids cited by tests exist)" node scripts/check-w
 run_step "test environment isolation guard" python3 scripts/check-test-environment-isolation.py
 run_step "UI design token guard" python3 scripts/lint-ui-design-tokens.py
 run_step "UI design token baseline provenance" python3 scripts/lint-ui-design-tokens.py --verify-baseline
-# The web apps' tokens.css is generated from the Swift design system; it fails with the command that regenerates it.
+# The web apps' tokens are generated from the Swift design system; it fails with the command that regenerates them.
 run_step "web design tokens match the Swift design system" python3 web/ui/tools/extract-tokens.py --check
 # SF Symbols cannot ship on Windows. A symbol new in Swift needs an entry in web/ui/icon/map.json; about a second, no Xcode.
 run_step "Windows icon map covers every symbol in Picky/" node web/ui/tools/icon/check-map.mjs
@@ -362,6 +362,8 @@ if [ -s "$PRE_PUSH_REFS" ]; then
   done < <(awk '$2 !~ /^0+$/ { print $2 }' "$PRE_PUSH_REFS" | sort -u)
 fi
 
+# After swiftc is known to exist. The web resolves a user theme on its own; this keeps its fixture what Swift says.
+run_step "user theme fixture matches the Swift theme code" scripts/ui-theme-fixture/run.sh --check
 run_step "agentd: typecheck" pnpm --dir agentd run typecheck
 run_step "agentd: typecheck (phone web app, client-core)" pnpm --dir agentd run typecheck:web
 run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint

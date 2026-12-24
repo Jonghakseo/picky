@@ -1,0 +1,370 @@
+{
+  "cases" : [
+    {
+      "document" : {
+        "colors" : {
+
+        },
+        "name" : "Empty",
+        "schemaVersion" : 1
+      },
+      "name" : "an empty theme is Picky's own look",
+      "swift" : {
+        "changedColors" : {
+          "dark" : {
+
+          },
+          "light" : {
+
+          }
+        },
+        "images" : {
+
+        }
+      }
+    },
+    {
+      "document" : {
+        "colors" : {
+          "success" : "#00AA55"
+        }
+      },
+      "name" : "one color for both appearances reaches every color that follows it",
+      "swift" : {
+        "changedColors" : {
+          "dark" : {
+            "diffAdditionBackground" : "#00AA5521",
+            "diffAdditionEmphasis" : "#00AA554D",
+            "status.completed" : "#00AA55FF",
+            "success" : "#00AA55FF"
+          },
+          "light" : {
+            "diffAdditionBackground" : "#00AA5529",
+            "diffAdditionEmphasis" : "#00AA554D",
+            "status.completed" : "#00AA55FF",
+            "success" : "#00AA55FF"
+          }
+        },
+        "images" : {
+
+        }
+      }
+    },
+    {
+      "document" : {
+        "colors" : {
+          "surface1" : {
+            "dark" : "#1F1B16"
+          },
+          "surface2" : {
+            "light" : "#F3EAD3"
+          }
+        }
+      },
+      "name" : "one appearance leaves the other at Picky's value",
+      "swift" : {
+        "changedColors" : {
+          "dark" : {
+            "card.background" : "#1F1B16F2",
+            "dockShellScrim" : "#1F1B16F0",
+            "surface1" : "#1F1B16FF"
+          },
+          "light" : {
+            "codeBlock.background" : "#F3EAD3FF",
+            "composer.backgroundIdle" : "#F3EAD38C",
+            "dock.row.hover" : "#F3EAD3FF",
+            "surface2" : "#F3EAD3FF"
+          }
+        },
+        "images" : {
+
+        }
+      }
+    },
+    {
+      "document" : {
+        "colors" : {
+          "diffAdditionBackground" : "#00AA5533",
+          "hub.textBody" : {
+            "light" : "#303030"
+          },
+          "hub.textPrimary" : {
+            "light" : "#204080"
+          },
+          "success" : "#00AA55"
+        }
+      },
+      "name" : "a follower the theme sets keeps its own value",
+      "swift" : {
+        "changedColors" : {
+          "dark" : {
+            "diffAdditionBackground" : "#00AA5533",
+            "diffAdditionEmphasis" : "#00AA554D",
+            "status.completed" : "#00AA55FF",
+            "success" : "#00AA55FF"
+          },
+          "light" : {
+            "diffAdditionBackground" : "#00AA5533",
+            "diffAdditionEmphasis" : "#00AA554D",
+            "hub.textBody" : "#303030FF",
+            "hub.textPrimary" : "#204080FF",
+            "status.completed" : "#00AA55FF",
+            "success" : "#00AA55FF"
+          }
+        },
+        "images" : {
+
+        }
+      }
+    },
+    {
+      "document" : {
+        "colors" : {
+          "accentSubtle" : {
+            "dark" : "#F59E0B1F",
+            "light" : "#B4530933"
+          },
+          "destructive" : "#D9485080",
+          "textPrimary" : {
+            "dark" : "#FFF7E8",
+            "light" : "#201810"
+          }
+        }
+      },
+      "name" : "opacities multiply through a chain and a translucent base",
+      "swift" : {
+        "changedColors" : {
+          "dark" : {
+            "accentSubtle" : "#F59E0B1F",
+            "bubble.user.background" : "#F59E0B1D",
+            "bubble.user.textStrong" : "#FFF7E8FF",
+            "composer.text" : "#FFF7E8FF",
+            "destructive" : "#D9485080",
+            "diffDeletionBackground" : "#D9485013",
+            "diffDeletionEmphasis" : "#D9485029",
+            "dock.row.selected" : "#F59E0B1F",
+            "textPrimary" : "#FFF7E8FF"
+          },
+          "light" : {
+            "accentSubtle" : "#B4530933",
+            "bubble.user.background" : "#B4530930",
+            "bubble.user.textStrong" : "#201810FF",
+            "composer.text" : "#201810FF",
+            "destructive" : "#D9485080",
+            "diffDeletionBackground" : "#D9485011",
+            "diffDeletionEmphasis" : "#D948501F",
+            "dock.row.selected" : "#B4530933",
+            "textPrimary" : "#201810FF"
+          }
+        },
+        "images" : {
+
+        }
+      }
+    },
+    {
+      "document" : {
+        "colors" : {
+          "surface1" : {
+            "light" : "#FDF6E3"
+          },
+          "surface3" : {
+            "dark" : "#2A241C",
+            "light" : "#E9DFC8"
+          }
+        }
+      },
+      "name" : "a color follows a different one in each appearance",
+      "swift" : {
+        "changedColors" : {
+          "dark" : {
+            "bubble.agent.background" : "#2A241CD6",
+            "codeBlock.footer" : "#2A241C8C",
+            "composer.background" : "#2A241CFF",
+            "dock.row.dragging" : "#2A241CFF",
+            "surface3" : "#2A241CFF"
+          },
+          "light" : {
+            "bubble.agent.background" : "#E9DFC8D6",
+            "card.background" : "#FDF6E3F2",
+            "codeBlock.footer" : "#E9DFC88C",
+            "composer.background" : "#FDF6E3FF",
+            "dock.row.dragging" : "#E9DFC8FF",
+            "dockShellScrim" : "#FDF6E3F0",
+            "surface1" : "#FDF6E3FF",
+            "surface3" : "#E9DFC8FF"
+          }
+        },
+        "images" : {
+
+        }
+      }
+    },
+    {
+      "document" : {
+        "colors" : {
+          "accentText" : {
+            "dark" : "#FDBA74",
+            "light" : "#7C2D12"
+          },
+          "codeText" : {
+            "dark" : "#FFE0B0"
+          }
+        }
+      },
+      "name" : "a chain of three",
+      "swift" : {
+        "changedColors" : {
+          "dark" : {
+            "accentText" : "#FDBA74FF",
+            "bubble.user.code" : "#FFE0B0FF",
+            "bubble.user.link" : "#FDBA74FF",
+            "codeBlock.text" : "#FFE0B0FF",
+            "codeText" : "#FFE0B0FF",
+            "link" : "#FDBA74FF"
+          },
+          "light" : {
+            "accentText" : "#7C2D12FF",
+            "bubble.user.link" : "#7C2D12FF",
+            "link" : "#7C2D12FF"
+          }
+        },
+        "images" : {
+
+        }
+      }
+    },
+    {
+      "document" : {
+        "colors" : {
+          "hub.action" : {
+            "dark" : "#F765A3",
+            "light" : "#C2255C"
+          },
+          "hub.actionHover" : {
+            "dark" : "#FF5DA2",
+            "light" : "#A61E4D"
+          },
+          "hub.canvas" : {
+            "dark" : "#1A0B3A",
+            "light" : "#FFF3B0"
+          },
+          "hub.surface" : {
+            "dark" : "#24104D",
+            "light" : "#FFEFA0"
+          }
+        },
+        "images" : {
+          "logo.hub" : {
+            "file" : "/themes/logo.png",
+            "rendering" : "original"
+          },
+          "logo.menuBar" : {
+            "symbol" : "pawprint.fill"
+          }
+        },
+        "name" : "Hub"
+      },
+      "name" : "a Hub theme with images",
+      "swift" : {
+        "changedColors" : {
+          "dark" : {
+            "hub.action" : "#F765A3FF",
+            "hub.actionHover" : "#FF5DA2FF",
+            "hub.button.background" : "#F765A3FF",
+            "hub.canvas" : "#1A0B3AFF",
+            "hub.card.background" : "#24104DFF",
+            "hub.link" : "#F765A3FF",
+            "hub.sidebar.background" : "#24104DFF",
+            "hub.surface" : "#24104DFF"
+          },
+          "light" : {
+            "hub.action" : "#C2255CFF",
+            "hub.actionHover" : "#A61E4DFF",
+            "hub.button.background" : "#C2255CFF",
+            "hub.canvas" : "#FFF3B0FF",
+            "hub.card.background" : "#FFEFA0FF",
+            "hub.link" : "#C2255CFF",
+            "hub.sidebar.background" : "#FFEFA0FF",
+            "hub.surface" : "#FFEFA0FF"
+          }
+        },
+        "images" : {
+          "logo.hub" : {
+            "file" : "/themes/logo.png",
+            "rendering" : "original"
+          },
+          "logo.menuBar" : {
+            "rendering" : "template",
+            "symbol" : "pawprint.fill"
+          }
+        }
+      }
+    },
+    {
+      "document" : {
+        "images" : {
+          "cursor.happy" : {
+            "file" : "/themes/happy.png",
+            "rendering" : "original"
+          },
+          "cursor.normal" : "/themes/a cat.png",
+          "pickle" : {
+            "symbol" : "leaf"
+          },
+          "pickle.failed" : "/themes/failed.png"
+        }
+      },
+      "name" : "images lend themselves to the slots without one",
+      "swift" : {
+        "changedColors" : {
+          "dark" : {
+
+          },
+          "light" : {
+
+          }
+        },
+        "images" : {
+          "cursor.blink" : {
+            "file" : "/themes/a cat.png",
+            "rendering" : "template"
+          },
+          "cursor.happy" : {
+            "file" : "/themes/happy.png",
+            "rendering" : "original"
+          },
+          "cursor.normal" : {
+            "file" : "/themes/a cat.png",
+            "rendering" : "template"
+          },
+          "cursor.startled" : {
+            "file" : "/themes/a cat.png",
+            "rendering" : "template"
+          },
+          "cursor.wink" : {
+            "file" : "/themes/a cat.png",
+            "rendering" : "template"
+          },
+          "pickle" : {
+            "rendering" : "template",
+            "symbol" : "leaf"
+          },
+          "pickle.blocked" : {
+            "rendering" : "template",
+            "symbol" : "leaf"
+          },
+          "pickle.failed" : {
+            "file" : "/themes/failed.png",
+            "rendering" : "template"
+          },
+          "pickle.waiting" : {
+            "rendering" : "template",
+            "symbol" : "leaf"
+          }
+        }
+      }
+    }
+  ],
+  "description" : "Theme documents and what Picky's Swift theme code resolves them to: `changedColors` are the colors that differ from default-palette.json, as #RRGGBBAA per appearance, and `images` is the image each slot draws, borrowed ones included. `swift` is recorded by scripts/ui-theme-fixture/run.sh, never written by hand. web/ui/src/desktop/theme.test.ts holds the web pages to it."
+}

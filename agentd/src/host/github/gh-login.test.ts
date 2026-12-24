@@ -90,9 +90,22 @@ describe("the device login", () => {
 
 describe("the environment gh runs in for the card", () => {
   it("drops the variables that would pick another account, and keeps gh from opening a browser or asking anything", () => {
-    const env = ghLoginEnvironment({ PATH: "/usr/bin", GH_TOKEN: "secret", GITHUB_TOKEN: "secret", GH_CONFIG_DIR: "/elsewhere", GH_HOST: "ghe.example.com", HOME: "/home/me" }, ["/extra"]);
+    const env = ghLoginEnvironment({ PATH: "/usr/bin", GH_TOKEN: "secret", GITHUB_TOKEN: "secret", GH_CONFIG_DIR: "/elsewhere", GH_HOST: "ghe.example.com", HOME: "/home/me" }, ["/extra"], "darwin");
     expect(env).toMatchObject({ HOME: "/home/me", GH_BROWSER: "true", GH_PROMPT_DISABLED: "1", PATH: "/usr/bin:/extra" });
     for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR", "GH_HOST"]) expect(env).not.toHaveProperty(name);
+  });
+
+  it("drops them in any spelling on Windows, and names a command that exists there as the browser", () => {
+    const env = ghLoginEnvironment({ Path: "C:\\Windows", gh_token: "secret", Gh_Browser: "firefox.exe", SystemRoot: "D:\\Windows" }, ["C:\\extra"], "win32");
+    expect(env).toEqual({
+      PATH: "C:\\Windows;C:\\extra",
+      SystemRoot: "D:\\Windows",
+      GH_BROWSER: "D:/Windows/System32/where.exe /q",
+      GH_PROMPT_DISABLED: "1",
+      GH_NO_UPDATE_NOTIFIER: "1",
+      GH_SPINNER_DISABLED: "1",
+      NO_COLOR: "1",
+    });
   });
 
   it("asks the process runner to remove the same variables for a read", () => {

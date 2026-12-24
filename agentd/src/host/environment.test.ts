@@ -99,20 +99,27 @@ describe("child environment", () => {
   });
 
   it("puts the spawn's Pi agent directory first on PATH in place of the launch-time Pi bin", () => {
-    const env = buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch: { ...launch, piCodingAgentDir: "/other/agent" } });
+    const env = buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch: { ...launch, piCodingAgentDir: "/other/agent" } }, "darwin");
     expect(env.PI_CODING_AGENT_DIR).toBe("/other/agent");
     expect(env.PATH).toBe("/other/agent/bin:/usr/bin:/bin");
   });
 
   it("leaves PATH order alone when the agent directory did not change", () => {
-    const env = buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch });
+    const env = buildChildEnvironment(primaryEnvironment, { sessionId: "s", cwd: "/w", launch }, "darwin");
     expect(env.PATH).toBe("/Users/me/.pi/agent/bin:/usr/bin:/bin");
   });
 
   it("builds a PATH from nothing when the Host had none", () => {
     const { PATH: _path, ...withoutPath } = primaryEnvironment;
-    const env = buildChildEnvironment(withoutPath, { sessionId: "s", cwd: "/w", launch });
+    const env = buildChildEnvironment(withoutPath, { sessionId: "s", cwd: "/w", launch }, "darwin");
     expect(env.PATH).toBe("/Users/me/.pi/agent/bin");
+  });
+
+  it("keeps the search path of a Windows user, whose variable is `Path`, and replaces the launch-time Pi bin in any spelling", () => {
+    const base = { Path: "c:\\users\\me\\.pi\\agent\\BIN\\;C:\\Program Files\\Git\\cmd;C:\\Windows", PI_CODING_AGENT_DIR: "C:\\Users\\me\\.pi\\agent" };
+    const env = buildChildEnvironment(base, { sessionId: "s", cwd: "C:\\w", launch: { piCodingAgentDir: "D:\\agent" } }, "win32");
+    expect(env.PATH).toBe("D:\\agent\\bin;C:\\Program Files\\Git\\cmd;C:\\Windows");
+    expect(Object.keys(env).filter((key) => key.toUpperCase() === "PATH")).toEqual(["PATH"]);
   });
 });
 

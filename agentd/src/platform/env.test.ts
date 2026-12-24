@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyEnvironment, environmentValue, joinPathList, pathListIncludes, pathOf, setPath, splitPathList, withPath } from "./env.js";
+import { copyEnvironment, environmentValue, joinPathList, pathListIncludes, pathOf, setEnvironmentValue, setPath, splitPathList, withPath } from "./env.js";
 
 describe("environments on Windows", () => {
   it("reads PATH whatever its spelling, the last one of two", () => {
@@ -26,6 +26,14 @@ describe("environments on Windows", () => {
     expect(env).toEqual({ PATH: "C:\\new", TEMP: "C:\\t" });
   });
 
+  it("sets and removes a variable in every spelling", () => {
+    const env: NodeJS.ProcessEnv = { gh_token: "a", Gh_Token: "b", TEMP: "C:\\t" };
+    setEnvironmentValue(env, "GH_TOKEN", "c", "win32");
+    expect(env).toEqual({ GH_TOKEN: "c", TEMP: "C:\\t" });
+    setEnvironmentValue(env, "gh_token", undefined, "win32");
+    expect(env).toEqual({ TEMP: "C:\\t" });
+  });
+
   it("splits and joins a list whose entries hold a colon or a quoted semicolon", () => {
     const value = 'C:\\Git\\cmd;;"D:\\a;b";E:\\x';
     expect(splitPathList(value, "win32")).toEqual(["C:\\Git\\cmd", "D:\\a;b", "E:\\x"]);
@@ -43,6 +51,12 @@ describe("environments on POSIX", () => {
     expect(copyEnvironment(env, "darwin")).toEqual(env);
     expect(pathOf({ Path: "a" }, "linux")).toBeUndefined();
     expect(withPath(env, "/usr/bin", "darwin")).toEqual({ Path: "a", PATH: "/usr/bin" });
+  });
+
+  it("sets and removes only the exact name", () => {
+    const env: NodeJS.ProcessEnv = { gh_token: "a", GH_TOKEN: "b" };
+    setEnvironmentValue(env, "GH_TOKEN", undefined, "darwin");
+    expect(env).toEqual({ gh_token: "a" });
   });
 
   it("splits on a colon and compares folders as text", () => {

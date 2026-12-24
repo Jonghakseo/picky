@@ -7,6 +7,7 @@
  *
  * - copy an environment with `copyEnvironment`, not with a bare spread;
  * - read `PATH` with `pathOf` and write it with `withPath` (a copy) or `setPath` (in place), never through `.PATH`;
+ * - set or remove another variable that may be spelled differently with `setEnvironmentValue`;
  * - take a `PATH` value apart and put it together with `splitPathList` and `joinPathList`.
  *
  * On Windows the one key these leave behind is spelled `PATH`: Windows accepts any case, and code that is not ours (a dependency, an
@@ -50,10 +51,17 @@ export function withPath(env: NodeJS.ProcessEnv, value: string, platform: NodeJS
 
 /** Sets the path of `env` itself (`process.env`, or a copy being built) and removes every other spelling of the key. */
 export function setPath(env: NodeJS.ProcessEnv, value: string, platform: NodeJS.Platform = process.platform): void {
+  setEnvironmentValue(env, PATH_KEY, value, platform);
+}
+
+/** Sets a variable of `env` itself, or removes it when the value is undefined. On Windows every other spelling of the name goes too. */
+export function setEnvironmentValue(env: NodeJS.ProcessEnv, name: string, value: string | undefined, platform: NodeJS.Platform = process.platform): void {
   if (platform === "win32") {
-    for (const key of Object.keys(env)) if (key !== PATH_KEY && key.toUpperCase() === PATH_KEY) Reflect.deleteProperty(env, key);
+    const id = name.toUpperCase();
+    for (const key of Object.keys(env)) if (key !== name && key.toUpperCase() === id) Reflect.deleteProperty(env, key);
   }
-  env[PATH_KEY] = value;
+  if (value === undefined) Reflect.deleteProperty(env, name);
+  else env[name] = value;
 }
 
 export function pathListDelimiter(platform: NodeJS.Platform = process.platform): ";" | ":" {

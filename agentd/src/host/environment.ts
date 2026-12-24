@@ -1,5 +1,6 @@
-import path from "node:path";
 import { CRON_SESSION_RESERVATION_ENV } from "../domain/cron-session-delegate.js";
+import { copyEnvironment, pathListDelimiter, pathListIncludes, pathOf, setPath } from "../platform/env.js";
+import { pathFor } from "../platform/paths.js";
 
 /**
  * What the Host decides for a child it starts (`HostSupervisor.launchValues`): the Pi folder and binary from its own
@@ -67,7 +68,7 @@ const PRIMARY_REMOVED_KEYS = ["PICKY_AGENTD_SESSION_ID", "PICKY_AGENTD_SESSION_C
  * `applyPrimaryEnvironment` in `Picky/PickyAgentDaemonLauncher.swift`. The primary binds a free port behind the Host.
  */
 export function buildPrimaryEnvironment(base: NodeJS.ProcessEnv, liveChildSessionIds: readonly string[], hostUrl?: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...base, PICKY_AGENTD_MODE: "primary", PICKY_AGENTD_PORT: "0", [LIVE_CHILD_SESSION_IDS_ENV]: JSON.stringify(liveChildSessionIds) };
+  const env: NodeJS.ProcessEnv = { ...copyEnvironment(base), PICKY_AGENTD_MODE: "primary", PICKY_AGENTD_PORT: "0", [LIVE_CHILD_SESSION_IDS_ENV]: JSON.stringify(liveChildSessionIds) };
   for (const key of PRIMARY_REMOVED_KEYS) delete env[key];
   if (hostUrl) env[HOST_URL_ENV] = hostUrl;
   return env;
@@ -93,8 +94,8 @@ const CHILD_REMOVED_KEYS = [
  * `applyPickleAgentEnvironment`, and the per-child half of `baseLaunchEnvironment` in
  * `Picky/PickyAgentDaemonLauncher.swift`.
  */
-export function buildChildEnvironment(base: NodeJS.ProcessEnv, request: ChildEnvironmentRequest): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...base };
+export function buildChildEnvironment(base: NodeJS.ProcessEnv, request: ChildEnvironmentRequest, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+  const env = copyEnvironment(base, platform);
   env.PICKY_AGENTD_MODE = "child";
   env.PICKY_AGENTD_SESSION_ID = request.sessionId;
   env.PICKY_AGENTD_SESSION_CWD = request.cwd;
@@ -124,17 +125,19 @@ export function buildChildEnvironment(base: NodeJS.ProcessEnv, request: ChildEnv
 
   const launchTimeAgentDir = base.PI_CODING_AGENT_DIR?.trim();
   env.PI_CODING_AGENT_DIR = launch.piCodingAgentDir;
-  env.PATH = withPiBinFirst(base.PATH, launchTimeAgentDir, launch.piCodingAgentDir);
+  setPath(env, withPiBinFirst(pathOf(base, platform), launchTimeAgentDir, launch.piCodingAgentDir, platform), platform);
   return env;
 }
 
 /** Puts `<agentDir>/bin` first on PATH, dropping the launch-time Pi `bin` entry it replaces. */
-export function withPiBinFirst(pathValue: string | undefined, launchTimeAgentDir: string | undefined, agentDir: string): string {
-  const next = path.join(agentDir, "bin");
-  const previous = launchTimeAgentDir ? path.join(launchTimeAgentDir, "bin") : undefined;
-  const rest = (pathValue ? pathValue.split(path.delimiter) : [])
-    .filter((entry) => entry !== next && entry !== previous);
-  return [next, ...rest].join(path.delimiter);
+export function withPiBinFirst(pathValue: string | undefined, launchTimeAgentDir: string | undefined, agentDir: string, platform: NodeJS.Platform = process.platform): string {
+  const flavor = pathFor(platform);
+  const delimiter = pathListDelimiter(platform);
+  const next = flavor.join(agentDir, "bin");
+  const replaced = launchTimeAgentDir ? [next, flavor.join(launchTimeAgentDir, "bin")] : [next];
+  // Split as text, not with `splitPathList`: the other entries, empty ones included, come out as they went in.
+  const rest = (pathValue ? pathValue.split(delimiter) : []).filter((entry) => !pathListIncludes(replaced, entry, platform));
+  return [next, ...rest].join(delimiter);
 }
 
 /**

@@ -1,4 +1,5 @@
-import path from "node:path";
+import { copyEnvironment, joinPathList, pathListIncludes, pathOf, setEnvironmentValue, setPath, splitPathList } from "../../platform/env.js";
+import { noBrowserCommand } from "../../platform/no-browser.js";
 import { ghLinkDirectory } from "./gh-paths.js";
 
 /**
@@ -15,24 +16,21 @@ export function ghWatchEnvironmentOverrides(): Record<string, string | undefined
   return overrides;
 }
 
-/** The full environment for a `gh` that is started directly (`auth login`): `GH_BROWSER=true` so `gh` never opens a browser itself. */
-export function ghLoginEnvironment(base: NodeJS.ProcessEnv, extraDirectories: readonly string[]): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...base };
-  for (const [name, value] of Object.entries(ghWatchEnvironmentOverrides())) {
-    if (value === undefined) delete env[name];
-    else env[name] = value;
-  }
-  env.GH_BROWSER = "true";
-  env.GH_SPINNER_DISABLED = "1";
-  env.PATH = withExtraDirectories(env.PATH, extraDirectories);
+/** The full environment for a `gh` that is started directly (`auth login`): `GH_BROWSER` names a no-op so `gh` never opens a browser itself. */
+export function ghLoginEnvironment(base: NodeJS.ProcessEnv, extraDirectories: readonly string[], platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+  const env = copyEnvironment(base, platform);
+  for (const [name, value] of Object.entries(ghWatchEnvironmentOverrides())) setEnvironmentValue(env, name, value, platform);
+  setEnvironmentValue(env, "GH_BROWSER", noBrowserCommand(platform, base), platform);
+  setEnvironmentValue(env, "GH_SPINNER_DISABLED", "1", platform);
+  setPath(env, withExtraDirectories(pathOf(env, platform), extraDirectories, platform), platform);
   return env;
 }
 
 /** Appends the directories missing from a `PATH` value. */
-export function withExtraDirectories(pathValue: string | undefined, extraDirectories: readonly string[]): string {
-  const existing = (pathValue ?? "").split(path.delimiter).filter((entry) => entry.length > 0);
-  const missing = extraDirectories.filter((directory) => !existing.includes(directory));
-  return [...existing, ...missing].join(path.delimiter);
+export function withExtraDirectories(pathValue: string | undefined, extraDirectories: readonly string[], platform: NodeJS.Platform = process.platform): string {
+  const existing = splitPathList(pathValue, platform);
+  const missing = extraDirectories.filter((directory) => !pathListIncludes(existing, directory, platform));
+  return joinPathList([...existing, ...missing], platform);
 }
 
 /**
@@ -40,6 +38,6 @@ export function withExtraDirectories(pathValue: string | undefined, extraDirecto
  * worker it starts) runs with (docs/github-connector-plan.md 4.2). At the end: a `gh` the user installed is found first. It is never
  * written to the user's shell. The folder holds a link that follows the newest copy, so one installed while a Pickle runs is found too.
  */
-export function exposePickyGh(appSupportDir: string, env: NodeJS.ProcessEnv = process.env): void {
-  env.PATH = withExtraDirectories(env.PATH, [ghLinkDirectory(appSupportDir)]);
+export function exposePickyGh(appSupportDir: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): void {
+  setPath(env, withExtraDirectories(pathOf(env, platform), [ghLinkDirectory(appSupportDir)], platform), platform);
 }

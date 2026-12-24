@@ -13,6 +13,7 @@
  */
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { joinPathList, pathOf, setPath, splitPathList } from "./env.js";
 
 const SYSTEM_BIN = "/usr/bin";
 const SYSTEM_GIT = "/usr/bin/git";
@@ -55,11 +56,12 @@ export function gitShimScript(input: GitShimScriptInput = {}): string {
 
 /** `PATH` with the shim folder directly before `/usr/bin`, or at the end when `/usr/bin` is not listed (callers that append it later still find the shim first). */
 export function withGitShimBeforeSystemBin(pathValue: string | undefined, shimDirectory: string): string {
-  const entries = (pathValue ?? "").split(path.delimiter).filter(Boolean);
-  if (entries.includes(shimDirectory)) return entries.join(path.delimiter);
+  // A macOS `PATH`, whatever this runs on.
+  const entries = splitPathList(pathValue, "darwin");
+  if (entries.includes(shimDirectory)) return joinPathList(entries, "darwin");
   const systemIndex = entries.indexOf(SYSTEM_BIN);
-  if (systemIndex === -1) return [...entries, shimDirectory].join(path.delimiter);
-  return [...entries.slice(0, systemIndex), shimDirectory, ...entries.slice(systemIndex)].join(path.delimiter);
+  if (systemIndex === -1) return joinPathList([...entries, shimDirectory], "darwin");
+  return joinPathList([...entries.slice(0, systemIndex), shimDirectory, ...entries.slice(systemIndex)], "darwin");
 }
 
 /**
@@ -80,7 +82,7 @@ export function exposeGitShim(appSupportDir: string, env: NodeJS.ProcessEnv = pr
   } catch {
     return;
   }
-  env.PATH = withGitShimBeforeSystemBin(env.PATH, directory);
+  setPath(env, withGitShimBeforeSystemBin(pathOf(env, platform), directory), platform);
 }
 
 function readIfPresent(file: string): string | undefined {

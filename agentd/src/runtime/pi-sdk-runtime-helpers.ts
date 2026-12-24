@@ -1,9 +1,9 @@
 import { accessSync, constants as fsConstants } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { extname, join } from "node:path";
+import { extname } from "node:path";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import type { RewindBranchMessage, RuntimeBashExecutionResult, RuntimeEvent } from "./types.js";
+import { fdCandidates } from "../platform/fd-program.js";
 import type { PiUserBashEvent } from "./pi-capabilities.js";
 import { buildToolResultPreview, isJSONObjectOrArrayText, type ToolResultPreview } from "../domain/tool-result-preview.js";
 import { autoRetryStatus, summarizeProviderError } from "../domain/provider-error-summary.js";
@@ -45,10 +45,7 @@ export function resolveAutocompleteFdPath(): string | null {
   if (cachedAutocompleteFdPath !== undefined) return cachedAutocompleteFdPath;
   const candidates = [
     process.env.PICKY_FD_PATH,
-    join(homedir(), ".pi", "agent", "bin", "fd"),
-    "/opt/homebrew/bin/fd",
-    "/usr/local/bin/fd",
-    "/usr/bin/fd",
+    ...fdCandidates(),
   ].filter((candidate): candidate is string => Boolean(candidate));
   cachedAutocompleteFdPath = candidates.find((candidate) => {
     try {

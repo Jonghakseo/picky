@@ -1,6 +1,7 @@
 import { watch, type FSWatcher } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import { StringDecoder } from "node:string_decoder";
+import { watchBackupPollMs } from "../platform/file-watch.js";
 import type { PiSessionEntry } from "./pi-session-syncer.js";
 
 export type PiSessionTailEntry = PiSessionEntry;
@@ -15,6 +16,8 @@ export interface PiSessionTailWatcherOptions {
    * post-compaction) on-disk transcript instead of replaying the stale pre-compaction context.
    */
   onTruncate?: () => void | Promise<void>;
+  /** Also looks at the file this often, besides `fs.watch`. The default is the platform's: never on macOS. */
+  pollIntervalMs?: number;
 }
 
 /**
@@ -26,6 +29,7 @@ export interface PiSessionTailWatcherOptions {
  */
 export class PiSessionTailWatcher {
   private fsWatcher?: FSWatcher;
+  private pollTimer?: NodeJS.Timeout;
   private handle?: FileHandle;
   private cursor = 0;
   private buffer = "";
@@ -56,6 +60,11 @@ export class PiSessionTailWatcher {
       void this.scheduleRead();
     });
     this.fsWatcher.on("error", (error) => this.onError(error));
+    const pollIntervalMs = this.options.pollIntervalMs ?? watchBackupPollMs();
+    if (pollIntervalMs !== undefined && !this.stopped) {
+      this.pollTimer = setInterval(() => void this.scheduleRead(), pollIntervalMs);
+      this.pollTimer.unref();
+    }
     // Pi may flush right after we attach but before the watcher arms; drain once
     // up front so the first turn doesn't sit invisible until the next write.
     void this.scheduleRead();
@@ -64,6 +73,7 @@ export class PiSessionTailWatcher {
   async stop(): Promise<void> {
     this.stopped = true;
     this.fsWatcher?.close();
+    clearInterval(this.pollTimer);
     this.fsWatcher = undefined;
     const handle = this.handle;
     this.handle = undefined;

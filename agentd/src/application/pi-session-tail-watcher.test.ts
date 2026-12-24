@@ -1,3 +1,4 @@
+import type { FSWatcher } from "node:fs";
 import { mkdtemp, writeFile, appendFile, truncate, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,7 +27,7 @@ describe("PiSessionTailWatcher", () => {
 
   async function startWatcher(
     initial: string,
-    options?: { startAt?: "eof" | "beginning"; onTruncate?: () => void | Promise<void> },
+    options?: { startAt?: "eof" | "beginning"; onTruncate?: () => void | Promise<void>; pollIntervalMs?: number },
   ): Promise<void> {
     await writeFile(filePath, initial, "utf8");
     watcher = new PiSessionTailWatcher(
@@ -58,6 +59,15 @@ describe("PiSessionTailWatcher", () => {
 
   it("emits entries that are appended after start", async () => {
     await startWatcher(line({ id: "old-1", message: { role: "user" } }));
+    await appendFile(filePath, line({ id: "new-1", message: { role: "user" } }));
+    await waitForBatches(1);
+    expect(entries.flat().map((entry) => entry.id)).toEqual(["new-1"]);
+  });
+
+  it("finds appended entries by looking at the file when the system reports no change, as Windows may not", async () => {
+    await startWatcher("", { pollIntervalMs: 20 });
+    // The system's change events stop here; only the look at the file is left.
+    (Reflect.get(watcher!, "fsWatcher") as FSWatcher).close();
     await appendFile(filePath, line({ id: "new-1", message: { role: "user" } }));
     await waitForBatches(1);
     expect(entries.flat().map((entry) => entry.id)).toEqual(["new-1"]);

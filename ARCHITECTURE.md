@@ -296,6 +296,8 @@ The development-only `picky-debug` uses the existing authenticated loopback prot
 
 The browser client lives in `web/phone/`. It renders the phone UI, reuses the TypeScript session projection reducer, and is bundled with the gateway in the app. Its presentation state is not a replacement for daemon session ownership.
 
+`web/client-core/` is the Node process of the Windows client. It holds the one Host connection, folds the projection with the same reducer, and gives pages topics and commands (`src/page/protocol.ts`); a page never sees the Host's token.
+
 `SessionSupervisor` remains the stable facade for app-visible operations: `load`, `list`, `get`, `route`, `create`, `followUp`, `steer`, `abort`, `answerExtensionUi`, and artifact/report materialization through the application-layer stores.
 
 ## 7. Protocol and state model

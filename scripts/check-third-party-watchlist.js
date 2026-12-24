@@ -16,6 +16,7 @@ const SWIFTPM_RESOLVED = "Picky.xcodeproj/project.xcworkspace/xcshareddata/swift
 const NPM_MANIFESTS = [
   { path: "agentd/package.json", fields: ["dependencies", "devDependencies"], required: ["dependencies"] },
   { path: "web/phone/package.json", fields: ["dependencies", "devDependencies"], required: ["dependencies"] },
+  { path: "web/client-core/package.json", fields: ["dependencies", "devDependencies"], required: ["dependencies"] },
   { path: "picky-backend/package.json", fields: ["dependencies"], required: ["dependencies"] },
 ];
 

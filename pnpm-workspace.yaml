@@ -1,5 +1,6 @@
 packages:
   - agentd
+  - web/client-core
   - web/phone
 
 patchedDependencies:

@@ -8,7 +8,8 @@ implements them.
 
 Runners: `agentd/src/host/session-routing-scenarios.test.ts` plays them against the Host's session
 endpoint, the routing the Mac app and the gateway use. `agentd/src/domain/session-routing-scenarios.test.ts`
-pins the file format. The Swift runner that played them against the app's old multi-connection
+pins the file format. `web/client-core/src/fold/contracts.test.ts` plays them once more with the
+Windows client's own fold in place of the fake client. The Swift runner that played them against the app's old multi-connection
 router (`PickySessionRoutingScenarioTests`) is retired: since step 2d-2b-2 the app has one connection
 to the Host, so its router has no ownership rules of its own left to run them against.
 

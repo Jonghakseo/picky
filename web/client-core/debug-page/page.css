@@ -1,0 +1,6 @@
+body { display: grid; grid: auto 1fr / 280px 1fr; margin: 0; height: 100vh; font: 14px system-ui; }
+header { grid-column: 1 / -1; padding: 8px; background: #eee; }
+nav, main { overflow: auto; padding: 8px; }
+nav button { display: block; width: 100%; margin-bottom: 4px; text-align: left; }
+nav button[aria-current="true"] { font-weight: bold; }
+li { white-space: pre-wrap; margin-bottom: 8px; }

@@ -1,7 +1,8 @@
 "use strict";
 
 // Browser packages (`web/<package>/src/`): the phone web app today, the shared UI and the desktop UI later
-// (docs/multi-platform-plan.md, stage 4). They run in a page, so they may not reach Node, the Pi SDK, or the Host and
+// (docs/multi-platform-plan.md, stage 4). `web/client-core` is the one package here that runs in Node: it has rules of its own
+// (second half of this file), except its `src/page/`, which pages load. Browser packages run in a page, so they may not reach Node, the Pi SDK, or the Host and
 // gateway processes. What they share with agentd comes through one alias, `@src/`, and only from the modules listed here.
 // Tests are exempt: they run in Node, and some drive the real gateway.
 
@@ -26,6 +27,7 @@ const VALUE_MODULES = new Set([
 // agentd/src modules a page may name in `import type` only: their code brings zod and every daemon schema (about 100 KB gzip).
 const TYPE_ONLY_MODULES = new Set([
   "domain/async-task-contract",
+  "features/main-tasks/schema",
   "protocol",
   "protocol-github-activity",
   "protocol-inbox-item",
@@ -34,13 +36,23 @@ const TYPE_ONLY_MODULES = new Set([
   "remote/protocol",
 ]);
 
+const CLIENT_CORE = "web/client-core/";
+/** What pages import from client-core: the wire types and their side of the protocol. */
+const CLIENT_CORE_PAGE = `${CLIENT_CORE}src/page/`;
+
 function isWebSource(relative) {
+  if (relative.startsWith(CLIENT_CORE)) return /^web\/client-core\/(src\/page|debug-page)\/[^/]+(?<!\.test)\.ts$/.test(relative);
   return /^web\/[^/]+\/src\/.*\.[cm]?[jt]sx?$/.test(relative) && !/\.test\.[cm]?[jt]sx?$/.test(relative) && !relative.includes("/__tests__/");
 }
 
 /** Every non-test source file of the browser packages. */
 function webSourceFiles(ctx) {
   return ctx.walk("web", (file) => isWebSource(ctx.rel(file)));
+}
+
+/** client-core's own files, tests and development tools included. */
+function clientCoreFiles(ctx) {
+  return ctx.walk("web/client-core/src", (file) => file.endsWith(".ts") && !ctx.rel(file).startsWith(CLIENT_CORE_PAGE));
 }
 
 /** What is wrong with a browser file's imports. `relativeFile` is repo-relative. */
@@ -58,9 +70,90 @@ function webImportViolations(ctx, source, relativeFile) {
     } else if (specifier.startsWith(".")) {
       const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(relativeFile), specifier));
       if (!resolved.startsWith("web/")) violations.push(`imports ${specifier}, outside web/; agentd modules come through ${ALIAS}`);
+      else if (resolved.startsWith(CLIENT_CORE) && !resolved.startsWith(CLIENT_CORE_PAGE)) violations.push(`imports ${specifier}; a page reaches client-core only through ${CLIENT_CORE_PAGE}`);
     }
   }
   return violations;
+}
+
+// agentd/src modules client-core may load. It speaks to the Host and shares its schemas and pure rules; it never runs a part of
+// the Host, the gateway, or a daemon.
+const CLIENT_CORE_MODULES = new Set([
+  "connection-info-store",
+  "domain/repository/answer-assembler",
+  "domain/session-projection-reducer",
+  "domain/slash-commands",
+  "features/core-settings/schema",
+  "features/main-tasks/schema",
+  "gateway/dock-order",
+  "gateway/http/request-context",
+  "gateway/http/responses",
+  "gateway/http/static-files",
+  "gateway/local-open",
+  "gateway/main-conversation",
+  "gateway/pickle-creation",
+  "host/command-classes",
+  "host/dock-layout-policy",
+  "host/dock-layout-protocol",
+  "host/lifecycle-protocol",
+  "host/pickle-folders-protocol",
+  "host/repository-protocol",
+  "protocol",
+  "protocol-base",
+  "protocol-reply-reference",
+]);
+const CLIENT_CORE_PACKAGES = new Set(["ws", "zod"]);
+
+/** Tests and development tools may start a real Host and use build tools. */
+function isClientCoreTool(relative) {
+  return /\.test\.ts$/.test(relative) || /^web\/client-core\/src\/(dev|testing)\//.test(relative);
+}
+
+/** What is wrong with a client-core file's imports: no shell, no Pi SDK, no other web package, no running part of agentd. */
+function clientCoreImportViolations(ctx, source, relativeFile) {
+  const violations = [];
+  const tool = isClientCoreTool(relativeFile);
+  for (const specifier of new Set(ctx.moduleSpecifiers(source))) {
+    if (/^(electron|koffi)(\/|$)|^@(electron|tauri-apps)\//.test(specifier)) violations.push(`imports ${specifier}; client-core runs under any shell and knows none`);
+    else if (specifier.startsWith("@earendil-works/")) violations.push(`imports ${specifier}; only daemons run the Pi SDK`);
+    else if (specifier.startsWith(".")) {
+      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(relativeFile), specifier));
+      if (!resolved.startsWith(`${CLIENT_CORE}src/`)) violations.push(`imports ${specifier}, outside ${CLIENT_CORE}src/; agentd modules come through ${ALIAS}`);
+      else if (!tool && isClientCoreTool(`${resolved}.ts`)) violations.push(`imports ${specifier}, which is for tests and development`);
+    } else if (tool || isBuiltin(specifier)) continue;
+    else if (specifier.startsWith(ALIAS)) {
+      if (!CLIENT_CORE_MODULES.has(specifier.slice(ALIAS.length))) violations.push(`imports ${specifier}, which is not on client-core's list in ${GUARD_FILE}`);
+    } else if (!CLIENT_CORE_PACKAGES.has(specifier)) violations.push(`imports ${specifier}, which is not on client-core's package list in ${GUARD_FILE}`);
+  }
+  return violations;
+}
+
+/** Why a client-core tsconfig lets browser globals in, or undefined. */
+function clientCoreDomLeak(tsconfig) {
+  const lib = /"lib":\s*\[([^\]]*)\]/.exec(tsconfig)?.[1];
+  if (lib === undefined) return "names no `lib`, so TypeScript adds the DOM";
+  return /dom|webworker/i.test(lib) ? "lists a browser `lib`" : undefined;
+}
+
+/** The web packages with tests that agentd's Vitest run, the one in pre-push, release, and Windows CI, would not pick up. */
+function packagesWithoutTestRun(testFiles, vitestConfig) {
+  const packages = new Set(testFiles.map((file) => file.split("/")[1]));
+  return [...packages].filter((name) => !vitestConfig.includes(`"../web/${name}/src/**/*.test.`));
+}
+
+function checkClientCore(ctx) {
+  const used = new Set();
+  for (const file of clientCoreFiles(ctx)) {
+    const relative = ctx.rel(file);
+    const source = ctx.fs.readFileSync(file, "utf8");
+    for (const violation of clientCoreImportViolations(ctx, source, relative)) ctx.addError(`${relative} ${violation}.`);
+    if (!isClientCoreTool(relative)) for (const specifier of ctx.moduleSpecifiers(source)) if (specifier.startsWith(ALIAS)) used.add(specifier.slice(ALIAS.length));
+  }
+  for (const name of CLIENT_CORE_MODULES) if (!used.has(name)) ctx.addError(`${GUARD_FILE} lists ${name} for client-core, which no longer imports it; remove the entry.`);
+  const leak = clientCoreDomLeak(ctx.read(`${CLIENT_CORE}tsconfig.json`));
+  if (leak) ctx.addError(`${CLIENT_CORE}tsconfig.json ${leak}; client-core has no DOM.`);
+  const tests = ctx.walk("web", (file) => /^web\/[^/]+\/src\/.*\.test\.tsx?$/.test(ctx.rel(file))).map((file) => ctx.rel(file));
+  for (const name of packagesWithoutTestRun(tests, ctx.read("agentd/vitest.config.ts"))) ctx.addError(`web/${name} has tests, but agentd/vitest.config.ts does not include them, so no gate runs them.`);
 }
 
 /** Why a module of VALUE_MODULES is not safe to load in a page, following what it loads at start, or undefined. */
@@ -83,6 +176,7 @@ function unsafeValueModule(ctx, entry, readSource) {
 }
 
 function checkWebPackages(ctx) {
+  checkClientCore(ctx);
   const used = new Set();
   for (const file of webSourceFiles(ctx)) {
     const relative = ctx.rel(file);
@@ -116,6 +210,7 @@ function checkWebPackagesFixtures(ctx) {
     'const { EventEnvelopeSchema } = await import("@src/protocol");',
     'import { MAIN_ROOM_ID } from "../../../../agentd/src/remote/constants";',
     'import type { RemoteRoom } from "../../../../agentd/src/remote/protocol";',
+    'import { ClientCore } from "../../../client-core/src/client-core";',
   ];
   const allowed = [
     'import { MAIN_ROOM_ID } from "@src/remote/constants";',
@@ -125,6 +220,7 @@ function checkWebPackagesFixtures(ctx) {
     'import strings from "../../i18n/lazy/pair.json";',
     'import { measured } from "../../node_modules/lovely-mermaid/dist/width.js";',
     'import RoomView from "picky:room";',
+    'import type { DockState } from "../../../client-core/src/page/protocol";',
     '// import { readFileSync } from "node:fs";',
   ];
   for (const fixture of blocked) {
@@ -142,9 +238,39 @@ function checkWebPackagesFixtures(ctx) {
   }
   if (unsafe(through('import type { Event } from "../protocol.js";'))) ctx.addError("Web value module self-test incorrectly blocked a type-only import.");
 
-  const sources = ["web/phone/src/a.ts", "web/ui/src/room/B.tsx"];
-  const others = ["web/phone/src/a.test.ts", "web/phone/src/__tests__/a.ts", "web/phone/build.mjs", "web/phone/node_modules/x/src/a.ts", "web/phone/src/a.css"];
+  checkClientCoreFixtures(ctx);
+
+  const sources = ["web/phone/src/a.ts", "web/ui/src/room/B.tsx", "web/client-core/src/page/protocol.ts", "web/client-core/debug-page/page.ts"];
+  const others = ["web/phone/src/a.test.ts", "web/phone/src/__tests__/a.ts", "web/phone/build.mjs", "web/phone/node_modules/x/src/a.ts", "web/phone/src/a.css", "web/client-core/src/client-core.ts", "web/client-core/src/page/a.test.ts"];
   if (!sources.every(isWebSource) || others.some(isWebSource)) ctx.addError("Web package self-test failed to tell browser sources from other files.");
 }
 
-module.exports = { checkWebPackages, checkWebPackagesFixtures, webSourceFiles };
+function checkClientCoreFixtures(ctx) {
+  const file = "web/client-core/src/client-core.ts";
+  const blocked = [
+    [file, 'import { app } from "electron";'],
+    [file, 'import { invoke } from "@tauri-apps/api/core";'],
+    [file, 'import { defineTool } from "@earendil-works/pi-coding-agent";'],
+    [file, 'import { HostServer } from "@src/host/server";'],
+    [file, 'import { build } from "esbuild";'],
+    [file, 'import { signal } from "../../phone/src/app/store";'],
+    [file, 'import { FakeHost } from "./testing/fake-host";'],
+    [file, 'import { HostClient } from "../../../agentd/src/host/server";'],
+    ["web/client-core/src/dev/run.ts", 'const { app } = await import("electron");'],
+  ];
+  const allowed = [
+    [file, 'import { readFile } from "node:fs/promises";'],
+    [file, 'import WebSocket from "ws";'],
+    [file, 'import { PROTOCOL_VERSION } from "@src/protocol-base";'],
+    [file, 'import type { Topic } from "./page/protocol";'],
+    ["web/client-core/src/dev/demo.ts", 'import { startDevHost } from "@src/gateway/dev/host-process";'],
+    ["web/client-core/src/a.test.ts", 'import { FakeHost } from "./testing/fake-host";'],
+  ];
+  for (const [relative, fixture] of blocked) if (clientCoreImportViolations(ctx, fixture, relative).length === 0) ctx.addError(`client-core boundary self-test failed to block: ${fixture}`);
+  for (const [relative, fixture] of allowed) if (clientCoreImportViolations(ctx, fixture, relative).length > 0) ctx.addError(`client-core boundary self-test incorrectly blocked: ${fixture}`);
+  if (!clientCoreDomLeak('{ "lib": ["ES2022", "DOM"] }') || !clientCoreDomLeak("{}") || clientCoreDomLeak('{ "lib": ["ES2022"] }')) ctx.addError("client-core DOM self-test failed.");
+  const config = 'include: ["../web/phone/src/**/*.test.{ts,tsx}"]';
+  if (packagesWithoutTestRun(["web/phone/src/a.test.ts", "web/ui/src/b.test.tsx"], config).join() !== "ui") ctx.addError("Web test run self-test failed.");
+}
+
+module.exports = { checkWebPackages, checkWebPackagesFixtures, clientCoreFiles, webSourceFiles };

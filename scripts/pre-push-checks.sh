@@ -361,8 +361,10 @@ if [ -s "$PRE_PUSH_REFS" ]; then
 fi
 
 run_step "agentd: typecheck" pnpm --dir agentd run typecheck
-run_step "agentd: typecheck (remote web app)" pnpm --dir agentd run typecheck:web
+run_step "agentd: typecheck (phone web app, client-core)" pnpm --dir agentd run typecheck:web
 run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint
+# client-core's tests are part of agentd's test:ci below (agentd/vitest.config.ts); the architecture guard checks that they stay there.
+run_step "web/client-core: lint (zero warnings)" pnpm --dir web/client-core run lint
 run_step "Lint suppression guard" pnpm run check:eslint-suppressions
 run_step "agentd: anti-slop lint rule tests" pnpm --dir agentd run test:lint-rules
 run_step "agentd: web screen checks (headless Chrome)" run_web_checks

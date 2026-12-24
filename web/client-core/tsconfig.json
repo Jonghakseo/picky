@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    // No DOM: this package runs in Node only. The debug page has its own config (debug-page/tsconfig.json).
+    "lib": ["ES2022"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "types": ["node"],
+    // `@src/` is agentd/src, as in web/phone. tsx reads it here, and Vitest has the same alias (agentd/vitest.config.ts).
+    "paths": { "@src/*": ["../../agentd/src/*"] }
+  },
+  "include": ["src/**/*.ts"]
+}

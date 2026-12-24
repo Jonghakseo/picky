@@ -1365,7 +1365,7 @@ function checkFileSizeRatchet() {
   const swiftFiles = walk("Picky", (file) => file.endsWith(".swift"));
   const tsFiles = walk("agentd/src", (file) => file.endsWith(".ts") && !file.endsWith(".test.ts") && !rel(file).includes("/__tests__/"));
 
-  const webFiles = webPackages.webSourceFiles(ruleContext()).filter((file) => /\.tsx?$/.test(file));
+  const webFiles = [...webPackages.webSourceFiles(ruleContext()), ...webPackages.clientCoreFiles(ruleContext()).filter((file) => !file.endsWith(".test.ts"))].filter((file) => /\.tsx?$/.test(file));
 
   for (const file of [...swiftFiles, ...tsFiles, ...webFiles]) {
     const relative = rel(file);

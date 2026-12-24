@@ -1,0 +1,114 @@
+/**
+ * The main conversation, folded from the primary daemon's events. The gateway keeps the same state for phones
+ * (`agentd/src/gateway/main-conversation.ts`) and trims it; here Tasks stay whole.
+ *
+ * A turn ends on a `quickReply` that is not a Pickle's own report, or on `mainTurnSettled` for a turn without a reply. Both are
+ * also sent for a step in the middle of a turn, marked by `isFinal` (P23-083): such a step does not end it.
+ */
+import type { MainDelegationDecision, MainTask } from "@src/features/main-tasks/schema";
+import { quickReplyEndsMainTurn } from "@src/gateway/main-conversation";
+import type { PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage } from "@src/protocol";
+import type { HostFrame } from "../host/host-client";
+import type { MainMessage, MainState } from "../page/protocol";
+import { MAX_MAIN_MESSAGES, MESSAGE_PAGE } from "../topics/budget";
+import { newest } from "../topics/newest";
+
+export class MainConversation {
+  private messages: MainMessage[] = [];
+  /** Messages seen since the last whole list, for ids that stay the same while old messages leave. */
+  private count = 0;
+  private loaded = false;
+  private activity?: PickyMainActivity;
+  private turnInFlight = false;
+  private question?: PickyExtensionUiRequest;
+  private tasks: MainTask[] = [];
+  private decisions: MainDelegationDecision[] = [];
+  private piSession: MainState["piSession"] = null;
+
+  state(): MainState {
+    return {
+      loaded: this.loaded,
+      messages: newest(this.messages, { bytes: MESSAGE_PAGE.bytes, count: MAX_MAIN_MESSAGES }),
+      activity: this.activity ?? null,
+      busy: this.turnInFlight || this.activity !== undefined,
+      question: this.question ?? null,
+      tasks: this.tasks,
+      decisions: this.decisions,
+      piSession: this.piSession,
+    };
+  }
+
+  /** A message was sent; the daemon says when its turn ends. */
+  turnStarted(): void {
+    this.turnInFlight = true;
+  }
+
+  /** The turn is over without an event saying so: it was stopped, or its message was refused. */
+  turnEnded(): void {
+    this.turnInFlight = false;
+    this.activity = undefined;
+  }
+
+  /** A new conversation starts empty at once. Tasks belong to the daemon and stay until it says otherwise. */
+  cleared(): void {
+    this.replaceMessages([]);
+    this.turnEnded();
+    this.question = undefined;
+  }
+
+  /** What was live is unknown now. The daemon sends an open question and a running activity again to a client that connects. */
+  disconnected(): void {
+    this.turnEnded();
+    this.question = undefined;
+  }
+
+  /** Takes a frame about the main conversation; returns false for any other. */
+  receive(frame: HostFrame): boolean {
+    switch (frame.type) {
+      case "mainMessagesSnapshot":
+        this.replaceMessages(frame.messages as PickyMainAgentMessage[]);
+        return true;
+      case "mainMessageAppended":
+        this.messages = [...this.messages, this.identified(frame.message as PickyMainAgentMessage)].slice(-MAX_MAIN_MESSAGES);
+        return true;
+      case "mainActivityUpdated":
+        this.activity = frame.activity as PickyMainActivity | undefined;
+        return true;
+      case "mainExtensionUiRequested":
+        this.question = frame.request as PickyExtensionUiRequest;
+        return true;
+      case "mainExtensionUiCancelled":
+        // A cancel for an older question must not close a newer one.
+        if (this.question?.id === frame.requestId) this.question = undefined;
+        return true;
+      case "mainTurnSettled":
+        if (frame.isFinal === true) this.turnEnded();
+        return true;
+      case "quickReply":
+        if (quickReplyEndsMainTurn(frame) && frame.isFinal !== false) this.turnEnded();
+        return true;
+      case "mainTasksUpdated":
+        this.tasks = frame.tasks as MainTask[];
+        this.decisions = frame.decisions as MainDelegationDecision[];
+        return true;
+      case "mainAgentSessionInfoUpdated":
+        this.piSession = {
+          ...(typeof frame.sessionFilePath === "string" ? { sessionFilePath: frame.sessionFilePath } : {}),
+          ...(typeof frame.cwd === "string" ? { cwd: frame.cwd } : {}),
+        };
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private replaceMessages(messages: readonly PickyMainAgentMessage[]): void {
+    this.count = 0;
+    this.loaded = true;
+    this.messages = messages.map((message) => this.identified(message)).slice(-MAX_MAIN_MESSAGES);
+  }
+
+  private identified(message: PickyMainAgentMessage): MainMessage {
+    return { ...message, id: `${message.createdAt}#${this.count++}` };
+  }
+}

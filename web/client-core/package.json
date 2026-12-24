@@ -1,0 +1,28 @@
+{
+  "name": "@picky/client-core",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/dev/run.ts",
+    "demo": "tsx src/dev/demo.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p debug-page/tsconfig.json --noEmit",
+    "lint": "oxlint -c ../../agentd/.oxlintrc.json src debug-page --max-warnings 0",
+    "test": "pnpm --dir ../../agentd exec vitest run web/client-core/"
+  },
+  "dependencies": {
+    "ws": "^8.23.4",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.5.13",
+    "esbuild": "0.28.1",
+    "oxlint": "1.87.0",
+    "oxlint-tsgolint": "7.0.2003",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.12"
+  }
+}

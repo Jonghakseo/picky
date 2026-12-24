@@ -304,6 +304,87 @@ check("a theme's own picture stands in for the mascot, and its glow is an outlin
   assert.equal(await text(page, ".ov-startled"), "꺄악");
 }, [420, 860]);
 
+const styles = (page, selector, ...names) => page.evaluate(`(() => { const style = getComputedStyle(document.querySelector(${JSON.stringify(selector)})); return ${JSON.stringify(names)}.map((name) => style.getPropertyValue(name)); })()`);
+
+// parity: P15-075, P16-002, P15-014, P15-086, P15-087, P15-101
+check("the cards share one surface, follow Picky's light and dark mode, and keep their width when the voice starts", { scene: "cards" }, async (page) => {
+  const surfaces = () => page.evaluate(`[".ov-reply", ".ov-activity", ".ov-dots"].map((one) => { const { backgroundColor, boxShadow } = getComputedStyle(document.querySelector(one)); return backgroundColor + boxShadow; })`);
+  const light = await surfaces();
+  assert.equal(new Set(light).size, 1);
+  assert.match(light[0], /0\.96/);
+  await page.evaluate(`document.documentElement.dataset.theme = "dark"`);
+  const dark = await surfaces();
+  assert.ok(new Set(dark).size === 1 && dark[0] !== light[0]);
+  const cards = await page.evaluate(`[...document.querySelectorAll(".ov-reply")].slice(0, 2).map((node) => [node.offsetWidth, getComputedStyle(node.querySelector(".ov-reply-speaker")).opacity, getComputedStyle(node).borderRadius, node.firstElementChild.textContent])`);
+  assert.deepEqual(cards.map(([, ...rest]) => rest), [["0", "14px", "Picky"], ["1", "14px", "Picky"]]);
+  assert.equal(cards[0][0], cards[1][0]);
+  assert.notEqual((await styles(page, "[data-hub] .ov-reply", "color"))[0], (await styles(page, ".ov-reply", "color"))[0]);
+}, [460, 1100]);
+
+// parity: P16-005, P16-006, P16-007, P16-008, P16-009, P16-029
+check("activity lines step back, pulse, finish with a check, and give way to a question", { scene: "cards" }, async (page) => {
+  const line = (index, what) => page.evaluate(`(() => { const line = document.querySelectorAll(".ov-activity-line")[${index}]; return ${what}; })()`);
+  assert.deepEqual([await line(0, "line.style.opacity"), await line(1, "line.style.opacity")], ["0.55", "1"]);
+  assert.deepEqual([await line(0, "line.querySelector('.ov-activity-done') !== null"), await line(1, "line.querySelector('.ov-activity-done') !== null")], [true, false]);
+  const pulse = async (index) => {
+    const values = [];
+    for (const seconds of [0, 0.75, 1.5]) {
+      await at(page, seconds);
+      values.push(Number(await line(index, "line.firstElementChild.style.opacity")));
+    }
+    return values;
+  };
+  assert.deepEqual([await pulse(0), await pulse(1), await pulse(2)], [[1, 1, 1], [1, 0.55, 1], [1, 0.38, 1]]);
+  assert.deepEqual([await line(1, "line.firstElementChild.offsetWidth"), await line(1, "getComputedStyle(line).columnGap"), await line(1, "line.querySelector('img') !== null")], [13, "6px", true]);
+  assert.deepEqual([await line(0, "line.getAttribute('aria-label')"), await line(1, "line.getAttribute('aria-label')")], ["파일 보는 중, 완료", "Google Chrome 조작 중: 주문 내역, 실행 중"]);
+  const question = await page.evaluate(`[...document.querySelectorAll(".ov-activity")].at(-1).textContent`);
+  assert.equal(question, "답변을 기다리고 있어요");
+  await at(page, 75);
+  assert.equal(await line(1, "line.querySelector('.ov-activity-time').textContent"), "1:15");
+}, [460, 1100]);
+
+// parity: P15-104, P15-034, P15-042, P15-051, P15-081, P15-082
+check("dots bounce, the glow swells in flight, and the small bubbles have the Mac's measures", { scene: "cards" }, async (page) => {
+  const dots = () => page.evaluate(`[...document.querySelectorAll(".ov-dots i")].map((node) => [Number(node.style.opacity).toFixed(2), node.style.transform])`);
+  assert.equal((await box(page, ".ov-dots")).height, 15);
+  assert.deepEqual((await dots())[0], ["0.42", "translateY(1px) scale(0.72)"]);
+  const glow = async () => Number(/([\d.]+)px\)?$/.exec((await styles(page, ".ov-mascot", "filter"))[0].replace(/^.*0px 0px /, ""))[1]);
+  const [resting, opacity] = [await glow(), Number((await styles(page, ".ov-prompt", "opacity"))[0])];
+  await at(page, 0.58);
+  assert.deepEqual((await dots())[0], ["0.95", "translateY(-1px) scale(1)"]);
+  await at(page, 1);
+  assert.deepEqual([resting, await glow()], [8, 35]);
+  assert.deepEqual([opacity, Number((await styles(page, ".ov-prompt", "opacity"))[0])], [0, 1]);
+  assert.deepEqual(await styles(page, ".ov-prompt", "background-color", "border-radius", "padding"), ["rgb(255, 178, 36)", "8px", "7px 10px"]);
+  assert.deepEqual(await styles(page, ".ov-startled", "background-color", "border-radius", "padding", "font-size", "font-weight"), ["rgb(51, 128, 255)", "8px", "6px 10px", "12px", "600"]);
+  const pickle = await page.evaluate(`(() => { const node = document.querySelector(".ov-pickle").parentElement; return [getComputedStyle(node).filter, [...node.querySelectorAll("svg")].map((svg) => svg.getAttribute("width"))]; })()`);
+  assert.deepEqual(pickle, ["none", ["18.5", "21.5"]]);
+}, [460, 1100]);
+
+// parity: P15-105
+check("with Reduce Motion the dots stand still at full size", { scene: "cards", reduce: "" }, async (page) => {
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll(".ov-dots i")].map((node) => node.style.transform)`), Array(3).fill("translateY(0px) scale(1)"));
+}, [460, 1100]);
+
+// parity: P15-119, P15-150
+check("small controls light up under the pointer", { scene: "pills" }, async (page) => {
+  await page.evaluate(`document.head.append(Object.assign(document.createElement("style"), { textContent: "* { transition: none !important }" }))`);
+  const looks = async (selector) => {
+    const before = (await styles(page, selector, "background-color"))[0];
+    await hover(page, selector);
+    return [before, (await styles(page, selector, "background-color"))[0]];
+  };
+  assert.deepEqual(await looks(".ov-capture-pill button"), ["rgba(255, 255, 255, 0.08)", "rgba(255, 255, 255, 0.14)"]);
+  assert.deepEqual(await looks(".ov-dismiss-button"), ["rgb(255, 255, 255)", "rgb(240, 241, 241)"]);
+}, [480, 760]);
+
+// parity: P14-171
+check("a Pickle being made says so, and one that failed says why and can be tried again", { scene: "history", opaque: "", creating: "" }, async (page) => {
+  const questions = await page.evaluate(`[...document.querySelectorAll(".qi-question")].map((node) => node.innerText.split("\\n").filter(Boolean))`);
+  assert.deepEqual(questions[1], ["피클을 만드는 중이에요", "표 만들기", "피클을 만드는 중이에요"]);
+  assert.deepEqual(questions[2], ["피클을 만들지 못했어요.", "표 고치기", "폴더를 찾지 못했어요.", "요청 취소", "맡기지 않기", "다시 시도"]);
+}, [342, 420]);
+
 const only = process.argv.slice(2);
 const chosen = checks.filter(({ name }) => only.length === 0 || only.some((part) => name.includes(part)));
 const site = await serveHarness();

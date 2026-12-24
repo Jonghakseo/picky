@@ -25,7 +25,7 @@ import { layoutReply, type ReplyMemory } from "../../src/overlay/model/reply-lay
 import { companionVisibility } from "../../src/overlay/model/visibility";
 import { ActivityCard } from "../../src/overlay/view/ActivityCard";
 import { PointerLabel, PromptBubble, ReplyCard, StartledBubble } from "../../src/overlay/view/Bubbles";
-import { Companion } from "../../src/overlay/view/Companion";
+import { Companion, WaitingDots } from "../../src/overlay/view/Companion";
 import { areDrawing, Drawings, drawingTimes } from "../../src/overlay/view/Drawings";
 import { css } from "../../src/overlay/view/css";
 import { CaptureBorder, InkLayer } from "../../src/overlay/view/Ink";
@@ -173,6 +173,37 @@ function Texts(): JSX.Element {
   return <><Still drawings={drawings} /><Still drawings={labels} /></>;
 }
 
+/** The cards as they change: `harness.at` moves their clock. */
+function Cards(): JSX.Element {
+  const [seconds, setSeconds] = useState(0);
+  harness.at = setSeconds;
+  const lines: readonly ActivityLine[] = [
+    { kind: "step", label: "파일 보는 중", isRunning: false, icon: { symbol: "doc.text" } },
+    { kind: "step", label: "Google Chrome 조작 중", detail: "주문 내역", isRunning: true, icon: { app: "Google Chrome" }, since: 0 },
+  ];
+  const card = (shown: readonly ActivityLine[], isQuestionPending = false): JSX.Element => <ActivityCard lines={shown} isQuestionPending={isQuestionPending} appIcon={(app) => (app === "Google Chrome" ? "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>" : undefined)} now={seconds} reduceMotion={reduceMotion} />;
+  return (
+    <div class="bubbles">
+      <div>{replyCard("빌드가 통과했어요.", {}, "Picky", false)}</div>
+      <div>{replyCard("빌드가 통과했어요.", {}, "Picky", true)}</div>
+      <div data-hub>{layoutHubCard()}</div>
+      <div>{card(lines)}</div>
+      <div>{card([{ kind: "step", label: "작업 중", isRunning: true }])}</div>
+      <div>{card(lines, true)}</div>
+      <WaitingDots now={seconds} reduceMotion={reduceMotion} />
+      <PromptBubble text="설정 열어줘" ruler={RULER()} since={0} now={seconds} />
+      <Companion mood={{ cursor: "idle", isStartled: false, animatesAtRest: true, reduceMotion }} color={{ cursor: "idle", before: "idle", since: 0 }} scale={1 + seconds * 0.3} isPickle={false} now={seconds} />
+      <Companion mood={{ cursor: "idle", isStartled: false, animatesAtRest: false, reduceMotion }} color={{ cursor: "idle", before: "idle", since: 0 }} scale={1} isPickle now={seconds} />
+      <StartledBubble language={locale} />
+    </div>
+  );
+}
+
+function layoutHubCard(): JSX.Element {
+  const { layout } = layoutReply(undefined, { text: "미리 보기", identity: null, size: "standard", reading: null }, RULER());
+  return <ReplyCard layout={layout} agentName="Picky" isReadAloud={false} palette="hub" />;
+}
+
 /** What `speed.mjs` replays: many drawings, a stroke of ink and the companion, a new frame each time. */
 function Busy({ part }: { part: string }): JSX.Element {
   const [index, setIndex] = useState(0);
@@ -229,7 +260,7 @@ const at = (second: number): string => new Date(1_796_600_000_000 + second * 100
 const LONG_HISTORY = mainTimeline({
   messages: [...Array.from({ length: 12 }, (_, index) => ({ id: `m${index}`, role: index % 2 === 0 ? "user" as const : "assistant" as const, text: `${index}번째 말이에요. 카드보다 긴 대화를 만들려고 몇 줄로 넘어가게 적었어요.`, createdAt: at(index) }))],
   tasks: [{ id: "t", title: "분기 매출 표를 다시 계산해서 보고서에 넣기", status: "running", readonly: false, createdAt: at(20), updatedAt: at(20), revisionStartedAt: at(20), canStop: true, canResume: false, tier: "balanced" }],
-  decisions: [{ id: "q", state: "pending", title: "할인 계산 고치기", question: "이 수정은 피클에게 맡길까요?", instructions: "", createdAt: at(21), updatedAt: at(21) }, { id: "done", state: "pickle", title: "로그 정리", instructions: "", createdAt: at(3), updatedAt: at(3), pickle: { state: "created", sessionId: "s" } }],
+  decisions: [{ id: "q", state: "pending", title: "할인 계산 고치기", question: "이 수정은 피클에게 맡길까요?", instructions: "", createdAt: at(21), updatedAt: at(21) }, ...(query.has("creating") ? [{ id: "q2", state: "pickle" as const, title: "표 만들기", instructions: "", createdAt: at(22), updatedAt: at(22), pickle: { state: "creating" as const } }, { id: "q3", state: "pickle" as const, title: "표 고치기", instructions: "", createdAt: at(23), updatedAt: at(23), pickle: { state: "failed" as const, error: "폴더를 찾지 못했어요." } }] : []), { id: "done", state: "pickle", title: "로그 정리", instructions: "", createdAt: at(3), updatedAt: at(3), pickle: { state: "created", sessionId: "s" } }],
 });
 
 const now = Number(query.get("now") ?? 0.2);
@@ -254,6 +285,7 @@ const SCENES: Readonly<Record<string, () => JSX.Element>> = {
       {(["idle", "listening", "processing", "responding"] as const).map((cursor) => <div key={cursor} class="faces">{[false, true].map((isPickle) => <Companion key={String(isPickle)} mood={{ cursor, isStartled: false, animatesAtRest: true, reduceMotion }} color={{ cursor, before: cursor, since: 0 }} scale={1} isPickle={isPickle} now={now} />)}</div>)}
     </div>
   ),
+  cards: () => <Cards />,
   texts: () => <Texts />,
   replies: () => <div class="board">{TEXTS.concat([TEXTS.join("\n\n"), "**굵은 글자**와 `코드 조각`이 섞인 긴 문장은 글꼴마다 폭이 달라서 줄이 바뀌는 자리를 글자마다 재야 해요. *기울인 글자*도 있어요."]).map((text, index) => <div key={index}>{replyCard(text, { size: (["small", "standard", "large", "extraLarge"] as const)[index % 4] })}</div>)}</div>,
   startled: () => <Beside anchor={{ x: 200, y: 200 }} place={(anchor, card) => bubbleWindow(MAIN, anchor, card, STARTLED_GAP).rect}><StartledBubble language={locale} /></Beside>,

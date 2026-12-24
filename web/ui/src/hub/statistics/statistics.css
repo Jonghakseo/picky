@@ -10,7 +10,7 @@
 .st-gap-group { margin-top: var(--picky-hub-space-group) !important; }
 .st-caption, .st-footer, .st-fact, .st-usage-card, .st-key, .st-owner-legend, .st-total, .st-awards span, .st-table-head, .st-streak-record, .st-filter, .st-legend, .st-hours-axis, .st-patterns > span, .st-calendar-head > span { --hb-size: var(--picky-hub-size-caption); font-size: var(--hb-size); line-height: var(--hb-line); color: var(--picky-hub-color-text-secondary); }
 .st-footer { display: flex; align-items: center; gap: var(--picky-hub-space-related); padding-top: var(--picky-hub-space-group); color: var(--picky-hub-color-text-tertiary); }
-.hb .hb-tone-tertiary { color: var(--picky-hub-color-text-tertiary); }
+.st-panel .hb-tone-tertiary { color: var(--picky-hub-color-text-tertiary); }
 
 /* Rhythm. Cells and bars have the sizes of PickyHubActivityCalendarCard and PickyHubHourPatternCard. */
 
@@ -100,12 +100,12 @@
 .st-owner-bar { display: flex; gap: 2px; height: 10px; border-radius: 999px; overflow: hidden; }
 .st-owner-bar i { flex: none; }
 /* Steps of one blue, then a neutral: an owner is not a state, so none of the status colors. */
-[data-owner="main"] { --st-owner: 40%; }
-[data-owner="pickle"] { --st-owner: 100%; }
-[data-owner="task"] { --st-owner: 70%; }
-[data-owner="cron"] { --st-owner: 25%; }
-[data-owner] { background: color-mix(in srgb, var(--picky-hub-color-action) var(--st-owner), transparent); }
-[data-owner="memoryCleanup"] { background: var(--picky-hub-color-muted); }
+:where(.st-panel) [data-owner="main"] { --st-owner: 40%; }
+:where(.st-panel) [data-owner="pickle"] { --st-owner: 100%; }
+:where(.st-panel) [data-owner="task"] { --st-owner: 70%; }
+:where(.st-panel) [data-owner="cron"] { --st-owner: 25%; }
+:where(.st-panel) [data-owner] { background: color-mix(in srgb, var(--picky-hub-color-action) var(--st-owner), transparent); }
+:where(.st-panel) [data-owner="memoryCleanup"] { background: var(--picky-hub-color-muted); }
 .st-owner-legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--picky-hub-space-field) var(--picky-hub-space-group); font-variant-numeric: tabular-nums; }
 .st-owner-legend > div { min-width: 0; display: flex; flex-direction: column; gap: var(--ds-space-1); }
 .st-owner-legend p { font-size: var(--picky-hub-size-body-small); color: var(--picky-hub-color-text-tertiary); }
@@ -135,20 +135,20 @@
 
 /* Badges. The metals are PickyHubMedalStyle's, which no token file carries. */
 
-.hb {
+.st-panel {
   --st-bronze-fill: #8a5530; --st-bronze-tint: #f1e5da; --st-bronze-label: #6e4220; --st-bronze-sheen: #764727, #a8714a 40%, #8a5530 62%, #6c4024;
   --st-silver-fill: #a3aebb; --st-silver-tint: #eef1f4; --st-silver-label: #5e6873; --st-silver-sheen: #8b97a5, #f4f7fa 38%, #b4bec9 62%, #8592a1;
   --st-gold-fill: #f2c200; --st-gold-tint: #fff6c7; --st-gold-label: #8a6d00; --st-gold-sheen: #d9a600, #fff2a6 38%, #f2c200 62%, #c99400;
 }
-[data-theme="dark"] .hb {
+[data-theme="dark"] .st-panel {
   --st-bronze-fill: #9c6239; --st-bronze-tint: #2c1f16; --st-bronze-label: #c98a5c; --st-bronze-sheen: #865230, #b57e55 40%, #9c6239 62%, #7b4a2c;
   --st-silver-fill: #c2ccd7; --st-silver-tint: #2a2f35; --st-silver-label: #c3cbd4; --st-silver-sheen: #9ea9b6, #fff 38%, #cdd5de 62%, #98a4b2;
   --st-gold-fill: #ffd21f; --st-gold-tint: #3a3210; --st-gold-label: #ffd84a; --st-gold-sheen: #e8b400, #fff6bf 38%, #ffd21f 62%, #dda800;
 }
-[data-metal] { --st-fill: var(--picky-hub-color-bar-track); --st-tint: var(--picky-hub-color-bar-track); --st-label: var(--picky-hub-color-text-tertiary); --st-glyph: var(--picky-hub-color-text-tertiary); --st-sheen: var(--picky-hub-color-bar-track), var(--picky-hub-color-bar-track); }
-[data-metal="bronze"] { --st-fill: var(--st-bronze-fill); --st-tint: var(--st-bronze-tint); --st-label: var(--st-bronze-label); --st-glyph: #fff; --st-sheen: var(--st-bronze-sheen); }
-[data-metal="silver"] { --st-fill: var(--st-silver-fill); --st-tint: var(--st-silver-tint); --st-label: var(--st-silver-label); --st-glyph: #1e1a12; --st-sheen: var(--st-silver-sheen); }
-[data-metal="gold"] { --st-fill: var(--st-gold-fill); --st-tint: var(--st-gold-tint); --st-label: var(--st-gold-label); --st-glyph: #1e1a12; --st-sheen: var(--st-gold-sheen); }
+:where(.st-panel) [data-metal] { --st-fill: var(--picky-hub-color-bar-track); --st-tint: var(--picky-hub-color-bar-track); --st-label: var(--picky-hub-color-text-tertiary); --st-glyph: var(--picky-hub-color-text-tertiary); --st-sheen: var(--picky-hub-color-bar-track), var(--picky-hub-color-bar-track); }
+:where(.st-panel) [data-metal="bronze"] { --st-fill: var(--st-bronze-fill); --st-tint: var(--st-bronze-tint); --st-label: var(--st-bronze-label); --st-glyph: #fff; --st-sheen: var(--st-bronze-sheen); }
+:where(.st-panel) [data-metal="silver"] { --st-fill: var(--st-silver-fill); --st-tint: var(--st-silver-tint); --st-label: var(--st-silver-label); --st-glyph: #1e1a12; --st-sheen: var(--st-silver-sheen); }
+:where(.st-panel) [data-metal="gold"] { --st-fill: var(--st-gold-fill); --st-tint: var(--st-gold-tint); --st-label: var(--st-gold-label); --st-glyph: #1e1a12; --st-sheen: var(--st-gold-sheen); }
 .st-disc { position: relative; flex: none; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(135deg, var(--st-sheen)); color: var(--st-glyph); }
 /* A ring 4 points wide on a line 4 points outside the disc. */
 .st-disc:not([data-metal="none"])::after { content: ""; position: absolute; inset: -6px; border: 4px solid color-mix(in srgb, var(--st-fill) 35%, transparent); border-radius: 50%; }

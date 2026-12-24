@@ -9,6 +9,7 @@
 
 const { isBuiltin } = require("node:module");
 const path = require("node:path");
+const { checkHubStyles, checkHubStylesFixtures } = require("./hub-styles.js");
 
 const GUARD_FILE = "scripts/architecture-rules/web-packages.js";
 const ALIAS = "@src/";
@@ -243,6 +244,7 @@ function unsafeValueModule(ctx, entry, readSource) {
 function checkWebPackages(ctx) {
   checkClientCore(ctx);
   checkDesktopHover(ctx);
+  checkHubStyles(ctx);
   const used = new Set();
   for (const file of webSourceFiles(ctx)) {
     const relative = ctx.rel(file);
@@ -359,6 +361,7 @@ function checkWebPackagesFixtures(ctx) {
   if (unsafe(through('import type { Event } from "../protocol.js";'))) ctx.addError("Web value module self-test incorrectly blocked a type-only import.");
 
   checkClientCoreFixtures(ctx);
+  checkHubStylesFixtures(ctx);
 
   const sources = ["web/phone/src/a.ts", "web/ui/src/room/B.tsx", "web/client-core/src/page/protocol.ts", "web/client-core/debug-page/page.ts"];
   const others = ["web/phone/src/a.test.ts", "web/phone/src/__tests__/a.ts", "web/phone/build.mjs", "web/phone/node_modules/x/src/a.ts", "web/phone/src/a.css", "web/client-core/src/client-core.ts", "web/client-core/src/page/a.test.ts"];

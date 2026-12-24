@@ -198,3 +198,6 @@ button.hi-example { border: 1px solid var(--picky-hub-color-border-soft); paddin
 .hi-ask-bar .hb-field { padding: 0; box-shadow: none; }
 .hi-ask-bar .hb-field:focus { outline: none; }
 .hi-ask-bar:focus-within { outline: var(--picky-hub-focus-ring-width) solid var(--picky-hub-focus-ring-color); outline-offset: calc(var(--picky-hub-focus-ring-offset) - var(--picky-hub-focus-ring-width) / 2); }
+
+/* A menu as wide as its choice: the Mac's control keeps this much before its mark. */
+.hi-scope .hb-picker-mark { margin-left: 24px; }

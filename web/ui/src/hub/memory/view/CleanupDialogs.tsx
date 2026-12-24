@@ -65,8 +65,8 @@ export function ReviewDialog({ model, proposal, onClose }: DialogProps & { propo
   return (
     <div class="hp-form hp-form-spaced">
       <HubModalHeader title={t("hub.memory.dreaming.review.title")} meta={t("hub.memory.dreaming.review.meta", momentText(proposal.createdAt), proposal.sessionsReviewed, proposal.memoriesReviewed)} onClose={onClose} />
-      <button type="button" role="checkbox" class="hm-select-all hb-focus" aria-checked={isAll ? "true" : selected.length > 0 ? "mixed" : "false"} disabled={applicable.length === 0} onClick={() => setChosen(new Set(isAll ? [] : applicable))}><ReviewBox state={isAll ? "on" : selected.length > 0 ? "mixed" : "off"} /><span>{t("hub.memory.dreaming.review.selectAll")}</span><small>{selected.length}/{applicable.length}</small></button>
-      <div class="hb-card hm-changes">{changes.map((change) => <ChangeRow key={change.id} change={change} review={review(change)} isOpen={open.has(change.id) || feedback?.change === change.id} projectName={(id) => projectName(snapshot?.projects ?? [], id)} onToggle={() => setOpen(toggled(open, change.id))} />)}</div>
+      <button type="button" role="checkbox" class="hmem-select-all hb-focus" aria-checked={isAll ? "true" : selected.length > 0 ? "mixed" : "false"} disabled={applicable.length === 0} onClick={() => setChosen(new Set(isAll ? [] : applicable))}><ReviewBox state={isAll ? "on" : selected.length > 0 ? "mixed" : "off"} /><span>{t("hub.memory.dreaming.review.selectAll")}</span><small>{selected.length}/{applicable.length}</small></button>
+      <div class="hb-card hmem-changes">{changes.map((change) => <ChangeRow key={change.id} change={change} review={review(change)} isOpen={open.has(change.id) || feedback?.change === change.id} projectName={(id) => projectName(snapshot?.projects ?? [], id)} onToggle={() => setOpen(toggled(open, change.id))} />)}</div>
       <p class="hp-small hb-tone-tertiary">{t("hub.memory.dreaming.review.backupNote")}</p>
       <Refusal model={model} />
       <div class="hp-dialog-buttons">
@@ -93,7 +93,7 @@ export function AppliedDialog({ model, batch, onClose }: DialogProps & { batch: 
   return (
     <div class="hp-form hp-form-spaced">
       <HubModalHeader title={t("hub.memory.dreaming.applied.title")} meta={batchText(batch)} onClose={onClose} />
-      <div class="hb-card hm-changes">{changes.map((change) => <ChangeRow key={change.id} change={change} isOpen={changes.length === 1 || open.has(change.id)} projectName={(id) => projectName(snapshot?.projects ?? [], id)} onToggle={() => setOpen(toggled(open, change.id))} />)}</div>
+      <div class="hb-card hmem-changes">{changes.map((change) => <ChangeRow key={change.id} change={change} isOpen={changes.length === 1 || open.has(change.id)} projectName={(id) => projectName(snapshot?.projects ?? [], id)} onToggle={() => setOpen(toggled(open, change.id))} />)}</div>
       <Refusal model={model} />
       <div class="hp-dialog-buttons">{cleanup?.undo?.backupId === batch.backupId && <HubButton title={t("hub.memory.dreaming.undo")} role="secondary" isBusy={isWorking} onPress={() => void undo()} />}<span class="hp-space" /><HubButton title={t("common.close")} onPress={onClose} /></div>
     </div>
@@ -118,18 +118,18 @@ export function RulesDialog({ model, onClose }: DialogProps): JSX.Element {
   return (
     <div class="hp-form hp-form-spaced">
       <HubModalHeader title={t("hub.memory.dreaming.rules.title")} meta={t("hub.memory.dreaming.rules.meta")} onClose={onClose} />
-      <div class="hm-rule-add"><RuleField value={added} placeholder={t("hub.memory.dreaming.rules.placeholder")} onInput={setAdded} onSubmit={add} /><HubButton title={t("hub.memory.dreaming.rules.add")} role="secondary" isBusy={isWorking && !editing && !removing} isEnabled={canAdd} onPress={add} /></div>
+      <div class="hmem-rule-add"><RuleField value={added} placeholder={t("hub.memory.dreaming.rules.placeholder")} onInput={setAdded} onSubmit={add} /><HubButton title={t("hub.memory.dreaming.rules.add")} role="secondary" isBusy={isWorking && !editing && !removing} isEnabled={canAdd} onPress={add} /></div>
       {isRuleTooLong(added) && <TooLong />}
-      {rules.length === 0 ? <p class="hb-card hm-no-rules">{t("hub.memory.dreaming.rules.empty")}</p> : (
-        <div class="hb-card hm-rules">
+      {rules.length === 0 ? <p class="hb-card hmem-no-rules">{t("hub.memory.dreaming.rules.empty")}</p> : (
+        <div class="hb-card hmem-rules">
           {rules.map((rule) => (editing?.id === rule.id ? (
-            <div key={rule.id} class="hm-rule hm-rule-edited">
+            <div key={rule.id} class="hmem-rule hmem-rule-edited">
               <RuleField value={editing.text} placeholder={t("hub.memory.dreaming.rules.placeholder")} takesFocus onInput={(text) => setEditing({ id: rule.id, text })} onSubmit={() => save(rule)} />
               {isRuleTooLong(editing.text) && <TooLong />}
               <div class="hp-buttons hp-end"><HubButton title={t("common.cancel")} role="secondary" isEnabled={!isWorking} onPress={() => setEditing(undefined)} /><HubButton title={t("hub.memory.dreaming.rules.save")} isBusy={isWorking} isEnabled={canSave} onPress={() => save(rule)} /></div>
             </div>
           ) : (
-            <div key={rule.id} class="hm-rule" data-rule={rule.id}>
+            <div key={rule.id} class="hmem-rule" data-rule={rule.id}>
               <div><p class="hb-selectable">{rule.text}</p><small>{ruleMeta(rule)}</small></div>
               {removing === rule.id ? <><HubTextLink title={t("common.cancel")} isQuiet isEnabled={!isWorking} onPress={() => setRemoving(undefined)} /><ToneLink title={t("hub.memory.dreaming.rules.remove.confirm")} tone="danger" isEnabled={!isWorking} onPress={() => void during(async () => { await model.removeRule(rule); setRemoving(undefined); })} /></>
                 : <><HubTextLink title={t("hub.memory.dreaming.rules.edit")} isQuiet isEnabled={!isWorking} onPress={() => { setEditing({ id: rule.id, text: rule.text }); setRemoving(undefined); }} /><ToneLink title={t("hub.memory.dreaming.rules.remove")} tone="danger" isEnabled={!isWorking} onPress={() => setRemoving(rule.id)} /></>}

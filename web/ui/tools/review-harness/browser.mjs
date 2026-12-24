@@ -44,7 +44,8 @@ export async function openHarness(origin) {
     async open(query) {
       await send("Page.navigate", { url: "about:blank" });
       await send("Page.navigate", { url: `${origin}/?${new URLSearchParams(query)}` });
-      await page.until("the scene is drawn", "document.documentElement.dataset.ready === 'yes'");
+      // While the new document is being made there is no root element yet, and reading from it would throw instead of waiting.
+      await page.until("the scene is drawn", "document.documentElement?.dataset.ready === 'yes'");
     },
     async until(what, expression, ms = 20_000) {
       const end = Date.now() + ms;

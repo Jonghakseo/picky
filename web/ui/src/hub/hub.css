@@ -279,8 +279,16 @@
 .hb-md-time { color: var(--picky-hub-color-action); font-variant-numeric: tabular-nums; }
 .hb-md-editor { overflow: hidden auto; }
 
+/* Parts that one page draws and the rules above already name: the Settings group badges and account rows, the Remote devices. */
+.hb-group-badge { box-sizing: border-box; min-height: var(--picky-hub-control-minimum-height); padding: 0 var(--picky-hub-control-horizontal-inset); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--picky-hub-color-border-soft); font-size: var(--picky-hub-size-caption); color: var(--picky-hub-color-text-secondary); white-space: nowrap; }
+.hb-group-badge:is([aria-current], [data-hover]) { box-shadow: inset 0 0 0 1px var(--picky-hub-color-action); }
+.hb-group-badge[data-hover] { background: var(--picky-hub-color-nav-highlight); color: var(--picky-hub-color-action); }
+.hb-account-rows { padding-bottom: var(--picky-hub-space-related); }
+.hb-device { display: flex; align-items: center; gap: var(--picky-hub-space-field); padding: var(--picky-hub-space-row-vertical) var(--picky-hub-space-row-horizontal); }
+
+/* !important, because a page's own class would outweigh these and every page would have to say them again. */
 @media (prefers-reduced-motion: reduce) {
-  .hb, .hb *, .hb *::before, .hb *::after { animation-duration: 0s; transition-duration: 0s; }
-  .hb .hb-spinner { animation-duration: 0.9s; }
+  .hb, .hb *, .hb *::before, .hb *::after { animation-duration: 0s !important; transition-duration: 0s !important; }
+  .hb .hb-spinner { animation-duration: 0.9s !important; }
   .hb :active { transform: none !important; }
 }

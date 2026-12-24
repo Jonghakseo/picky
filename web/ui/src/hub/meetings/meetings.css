@@ -33,7 +33,7 @@
 .hm-framed:focus-within, .hm-editor-frame:focus-within, .hm-chips:focus-within { outline: var(--picky-hub-focus-ring-width) solid var(--picky-hub-focus-ring-color); outline-offset: calc(var(--picky-hub-focus-ring-offset) - var(--picky-hub-focus-ring-width) / 2); }
 .hm-framed input { flex: 1 1 0; min-width: 0; font-size: var(--picky-hub-size-body-small); color: var(--picky-hub-color-text-primary); }
 .hm-framed input::placeholder, .hm-chips input::placeholder { color: var(--picky-hub-color-text-tertiary); opacity: 1; }
-.hb mark { background: none; font-weight: 600; color: var(--picky-hub-color-warning); }
+.hm-page mark { background: none; font-weight: 600; color: var(--picky-hub-color-warning); }
 
 /* The list (PickyHubMeetingsList.swift) */
 

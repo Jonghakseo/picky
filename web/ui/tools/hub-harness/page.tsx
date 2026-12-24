@@ -23,6 +23,7 @@ import { setLocale, t, type Locale } from "../../src/i18n";
 import { calls, sidebar, sidebarActions } from "./fixture";
 import { Gallery } from "./gallery";
 import { pageScenes, partScenes } from "./scenes";
+import { expose } from "./expose";
 
 const query = new URLSearchParams(location.search);
 const fontScale = Number(query.get("scale") ?? 1);
@@ -35,7 +36,7 @@ root.style.setProperty("--hud-font-scale", String(fontScale));
 
 const navigator = createNavigator({ page: (query.get("page") ?? "conversation") as HubPageId, isWindowVisible: true });
 const modals = createModalHost();
-Object.assign(globalThis, { harness: { calls, navigator, modals, sidebar, open: (url: string) => { const link = parseHubLink(url); if (link) navigator.send({ type: "open", link }); return Boolean(link); } } });
+expose({ harness: { calls, navigator, modals, sidebar, open: (url: string) => { const link = parseHubLink(url); if (link) navigator.send({ type: "open", link }); return Boolean(link); } } });
 
 /** A page that no package has brought yet: its title, and enough below it to scroll. */
 const standIn = (page: HubPageId): HubPageEntry => ({

@@ -16,8 +16,9 @@ import { answers, change, settings, settingsActions, shortcutDefaults } from "./
 import { statsVaultPages } from "./scenes-hub-stats-vault";
 import { meetingsScenes } from "./scenes-hub-meetings";
 import { hubPluginsPages } from "./scenes-hub-plugins";
+import { expose } from "./expose";
 
-Object.assign(globalThis, { settings, change, answers, remote, changeRemote, entries });
+expose({ settings, change, answers, remote, changeRemote, entries });
 
 const Settings = (props: HubPageProps): JSX.Element => <SettingsPage {...props} data={settings.value} actions={settingsActions} shortcutDefaults={shortcutDefaults} />;
 const Remote = (props: HubPageProps): JSX.Element => <RemotePage {...props} settings={settings.value.app.remoteAccess} {...(remote.value ? { data: remote.value } : {})} current={() => ({ data: remote.value!, settings: settings.value.app.remoteAccess })} actions={remoteActions} />;

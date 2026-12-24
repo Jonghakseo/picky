@@ -32,16 +32,16 @@ export function DetailDialog({ model, entry, onClose, onEdit, onDelete }: { mode
   return (
     <div class="hp-form hp-form-spaced">
       <HubModalHeader title={entry.title} meta={projectName(snapshot?.projects ?? [], entry.scope === "project" ? entry.projectId : null) + DOT + entry.topic} onClose={onClose} />
-      <div class="hm-tier"><TierBadge tier={entry.tier} /><span>{t("hub.memory.tier.hint.short")}</span></div>
-      <div class="hb-card hm-content hb-selectable" tabIndex={0}>{entry.content}</div>
+      <div class="hmem-tier"><TierBadge tier={entry.tier} /><span>{t("hub.memory.tier.hint.short")}</span></div>
+      <div class="hb-card hmem-content hb-selectable" tabIndex={0}>{entry.content}</div>
       {usage && <p class="hp-small">{usage}</p>}
-      <section class="hm-locks">
+      <section class="hmem-locks">
         <h3>{t("hub.memory.locks.title")}</h3>
-        <div class="hb-card">{LOCK_KINDS.map((kind) => <div key={kind} class="hm-lock"><div><strong>{lockTitle(kind)}</strong><p>{lockDetail(kind)}</p></div><HubSwitch label={lockTitle(kind)} hint={lockDetail(kind)} isOn={locks[kind]} isEnabled={!isSaving} onChange={(isOn) => void setLock(kind, isOn)} /></div>)}</div>
+        <div class="hb-card">{LOCK_KINDS.map((kind) => <div key={kind} class="hmem-lock"><div><strong>{lockTitle(kind)}</strong><p>{lockDetail(kind)}</p></div><HubSwitch label={lockTitle(kind)} hint={lockDetail(kind)} isOn={locks[kind]} isEnabled={!isSaving} onChange={(isOn) => void setLock(kind, isOn)} /></div>)}</div>
         <p class="hp-small hb-tone-tertiary">{t("hub.memory.locks.note")}</p>
       </section>
       {error !== undefined && <HubInlineStatus tone="error" message={t("hub.memory.locks.error", error)} />}
-      {path && <div class="hm-path"><MiddleCut text={path} /></div>}
+      {path && <div class="hmem-path"><MiddleCut text={path} /></div>}
       <div class="hp-dialog-buttons"><HubButton title={t("hub.memory.delete.action")} icon="trash" role="danger" onPress={onDelete} /><span class="hp-space" /><HubButton title={t("hub.memory.edit")} icon="pencil" role="secondary" onPress={onEdit} /></div>
     </div>
   );
@@ -71,7 +71,7 @@ export function EditorDialog({ model, original, start, onClose }: { model: Memor
       <HubModalHeader title={original ? t("hub.memory.editor.editTitle") : t("hub.memory.editor.addTitle")} onClose={onClose} />
       <LabeledField title={t("hub.memory.editor.title")}><HubTextField label={t("hub.memory.editor.title")} value={draft.title} {...(original ? {} : { inputRef: focusFirst })} onInput={(title) => edit({ title })} /></LabeledField>
       <LabeledField title={t("hub.memory.editor.content")}><TextBox label={t("hub.memory.editor.content")} value={draft.content} placeholder={t("hub.memory.editor.content.placeholder", mainAgentName)} {...CONTENT_HEIGHT} {...(original ? { inputRef: focusFirst } : {})} onInput={(content) => edit({ content })} /></LabeledField>
-      <div class="hm-editor-menus">
+      <div class="hmem-editor-menus">
         <LabeledField title={t("hub.memory.editor.scope")}><HubMenuPicker label={t("hub.memory.editor.scope")} options={draftScopes(projects, start)} value={draft.scope === "project" ? (draft.projectId ?? "") : ""} onChange={(id) => edit(id === "" ? { scope: "user", projectId: null } : { scope: "project", projectId: id })} /></LabeledField>
         <LabeledField title={t("hub.memory.editor.tier")}><HubMenuPicker label={t("hub.memory.editor.tier")} options={MEMORY_TIERS.map((tier) => ({ value: tier, title: memoryTierTitle(tier) }))} value={draft.tier} onChange={(tier) => edit({ tier })} /></LabeledField>
       </div>

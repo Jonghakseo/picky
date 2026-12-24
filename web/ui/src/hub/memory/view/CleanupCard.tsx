@@ -31,9 +31,9 @@ interface LineProps {
 function Line({ icon, tone, kind, text, detail, links = [], children }: LineProps): JSX.Element {
   const linkButtons = links.map(({ title, onPress }) => <HubTextLink key={title} title={title} onPress={onPress} />);
   return (
-    <div class={classes("hm-line", `hm-line-${kind}`)}>
+    <div class={classes("hmem-line", `hmem-line-${kind}`)}>
       {icon ? <Icon name={icon} size={15} class={`hb-tone-${tone}`} /> : <Spinner size={16} />}
-      <div class="hm-line-text"><div><span class="hb-selectable" role="status">{text}</span>{detail === undefined && linkButtons}</div>{detail !== undefined && <div><small>{detail}</small>{linkButtons}</div>}</div>
+      <div class="hmem-line-text"><div><span class="hb-selectable" role="status">{text}</span>{detail === undefined && linkButtons}</div>{detail !== undefined && <div><small>{detail}</small>{linkButtons}</div>}</div>
       {children}
     </div>
   );
@@ -57,12 +57,12 @@ export function CleanupCard({ model, onReview, onShowApplied, onShowRules }: Cle
   const { cleanup, isSending, cleanupNotice, snapshot } = model.state.value;
   const rules = cleanup && rulesLine(cleanup, snapshot?.entries.filter(isLocked).length ?? 0);
   return (
-    <section class="hb-card hb-settings-card hm-cleanup">
+    <section class="hb-card hb-settings-card hmem-cleanup">
       <HubSettingsRow title={t("hub.memory.dreaming.title")} detail={t("hub.memory.dreaming.detail")} controlWidth={60}><HubSwitch label={t("hub.memory.dreaming.title")} isOn={cleanup?.enabled ?? false} isEnabled={cleanup !== undefined && !isSending} onChange={(isOn) => void model.setCleanup(isOn)} /></HubSettingsRow>
       {cleanup && showsLine(cleanup) && <StatusLine state={cleanup} model={model} onReview={onReview} onShowApplied={onShowApplied} />}
       {rules && <Line kind="rules" icon="list.bullet.clipboard" tone="tertiary" text={rules.text} detail={rules.detail}><HubButton title={rules.hasRules ? t("hub.memory.dreaming.rules.view") : t("hub.memory.dreaming.rules.write")} role="secondary" onPress={onShowRules} /></Line>}
-      {cleanupNotice && <div class="hm-notice"><HubInlineStatus tone={cleanupNotice.isError ? "error" : "success"} message={cleanupNotice.text} /></div>}
-      <p class="hm-note hb-selectable">{t("hub.memory.dreaming.note")}</p>
+      {cleanupNotice && <div class="hmem-notice"><HubInlineStatus tone={cleanupNotice.isError ? "error" : "success"} message={cleanupNotice.text} /></div>}
+      <p class="hmem-note hb-selectable">{t("hub.memory.dreaming.note")}</p>
     </section>
   );
 }

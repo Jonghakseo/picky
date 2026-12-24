@@ -9,8 +9,9 @@ import { StatisticsPage } from "../../src/hub/statistics/StatisticsPage";
 import { changeStatistics, GALLERY_NOW, longSnapshot, showSnapshot, statistics, statisticsActions, usageSnapshot } from "./statistics-fixture";
 import { VaultPage } from "../../src/hub/vault/VaultPage";
 import { changeVault, holdVault, importReview, vault, vaultActions, vaultAnswers, VAULT_NOW } from "./vault-fixture";
+import { expose } from "./expose";
 
-Object.assign(globalThis, { statistics, changeStatistics, showSnapshot, longSnapshot, usageSnapshot, vault, changeVault, holdVault, vaultAnswers, importReview });
+expose({ statistics, changeStatistics, showSnapshot, longSnapshot, usageSnapshot, vault, changeVault, holdVault, vaultAnswers, importReview });
 
 const query = new URLSearchParams(location.search);
 

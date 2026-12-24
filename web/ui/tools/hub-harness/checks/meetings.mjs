@@ -1,4 +1,4 @@
-/** The Meetings page. `host` in the page is the pretended Host (meetings-fixture.ts): it can refuse, wait, or lack a calendar. */
+/** The Meetings page. `meetingHost` in the page is the pretended Host (meetings-fixture.ts): it can refuse, wait, or lack a calendar. */
 import assert from "node:assert/strict";
 
 const EMPTY = { scene: "hub", page: "meetings", lang: "en" };
@@ -22,7 +22,7 @@ const asked = (page, name) => page.evaluate(`asked(${JSON.stringify(name)})`);
 const gone = (page) => page.until("the dialog has left", "!document.querySelector('.hb-dialog')");
 const shows = (page, text) => page.until(`the page says ${text}`, `document.body.textContent.includes(${JSON.stringify(text)})`);
 const change = (page, id, part, full = "{}") => page.evaluate(`changeMeeting(${JSON.stringify(id)}, ${part}, ${full})`).then(() => page.settle());
-const refuse = (page, code) => page.evaluate(`host.refusal = ${code ? JSON.stringify(code) : "undefined"}`);
+const refuse = (page, code) => page.evaluate(`meetingHost.refusal = ${code ? JSON.stringify(code) : "undefined"}`);
 const dialogText = (page) => page.evaluate("document.querySelector('.hb-dialog')?.textContent");
 async function open(page, text = PRICE, tab) {
   await page.press(listed(text));
@@ -46,13 +46,13 @@ export default (check) => {
   // parity: P11-004, P11-007
   check("meetings: an empty page has one import button, in its middle", EMPTY, async (page) => {
     assert.deepEqual(await page.evaluate("[$('.hb-empty h3').textContent, [...document.querySelectorAll('button')].filter((node) => node.textContent === 'Import File').length, Boolean($('.hm-browser'))]"), ["No meetings yet", 1, false]);
-    await page.evaluate("host.files = ['/tmp/a.txt']; host.isHolding = true");
+    await page.evaluate("meetingHost.files = ['/tmp/a.txt']; meetingHost.isHolding = true");
     await page.press(button("Import File"));
     await page.until("the sheet is open", "document.querySelector('.hb-dialog')");
     await page.press(inDialog("Import"));
     await gone(page);
     assert.equal(await page.evaluate("$('.hb-empty button').getAttribute('aria-busy')"), "true");
-    await page.evaluate("host.release()");
+    await page.evaluate("meetingHost.release()");
     await page.until("the meeting is there", TITLE);
     assert.equal(await page.evaluate(TITLE), "a.txt");
   });
@@ -92,12 +92,12 @@ export default (check) => {
     await page.press(`${action("Find the refunds")}.querySelector('.hm-done')`);
     await shows(page, "This isn't possible");
     await refuse(page);
-    await page.evaluate("host.isHolding = true");
+    await page.evaluate("meetingHost.isHolding = true");
     await open(page, "Customer call");
     await page.press(button("Transcribe Again"));
     await page.settle();
     assert.deepEqual(await page.evaluate("[$('.hm-page > .hb-inline'), $('.hm-banner button').getAttribute('aria-busy'), asked('retranscribe')]"), [null, "true", [["failed", "groq:whisper-large-v3-turbo"]]]);
-    await page.evaluate("host.release()");
+    await page.evaluate("meetingHost.release()");
     await shows(page, "Transcribing. Notes follow when it finishes.");
   });
 
@@ -169,11 +169,11 @@ export default (check) => {
     await page.press(find(".hb-menu-row", "Rename"));
     assert.deepEqual(await page.evaluate("[document.activeElement.value, document.activeElement.selectionStart, document.activeElement.selectionEnd]"), ["Kick-off", 0, 8]);
     await page.type("First talk");
-    await page.evaluate("host.isHolding = true");
+    await page.evaluate("meetingHost.isHolding = true");
     await enter(page);
     assert.deepEqual([await page.evaluate(TITLE), await asked(page, "edit")], ["First talk", [["old", { title: "First talk" }]]]);
     await refuse(page, "meetingWriteFailed");
-    await page.evaluate("host.release(); host.isHolding = false");
+    await page.evaluate("meetingHost.release(); meetingHost.isHolding = false");
     await page.until("the old title is back", `${TITLE} === 'Kick-off'`);
     await refuse(page);
     await page.press("$('.hm-title button')");
@@ -250,7 +250,7 @@ export default (check) => {
 
   // parity: P11-055
   check("meetings: a recording imported before opens its meeting", MEETINGS, async (page) => {
-    await page.evaluate("host.files = ['/tmp/again.m4a']");
+    await page.evaluate("meetingHost.files = ['/tmp/again.m4a']");
     await page.press(button("Import File"));
     await page.until("the sheet is open", "document.querySelector('.hb-dialog')");
     await page.press(inDialog("Import"));
@@ -389,11 +389,11 @@ export default (check) => {
     await shows(page, "Preparing briefing");
     await change(page, "soon", "{ briefingWriting: undefined, briefingFailure: { at: '', reason: '' } }");
     assert.ok(await page.evaluate(button("Try Again")));
-    await page.evaluate("host.isHolding = true");
+    await page.evaluate("meetingHost.isHolding = true");
     await page.press(button("Start recording"));
     await page.settle();
     assert.equal(await page.evaluate("$('.hm-planned .hb-button-primary').getAttribute('aria-busy')"), "true");
-    await page.evaluate("host.release(); host.isHolding = false");
+    await page.evaluate("meetingHost.release(); meetingHost.isHolding = false");
     await shows(page, "Open Meeting Card");
     await open(page, "Design review");
     assert.equal(await page.evaluate(`Boolean(${button("Start recording")})`), false);
@@ -537,11 +537,11 @@ export default (check) => {
   // parity: P11-108, P11-109, P11-111, P11-112, P11-113, P11-122, P11-125
   check("meetings: the lines of a transcript", MEETINGS, async (page) => {
     await open(page);
-    await page.evaluate("host.isHolding = true");
+    await page.evaluate("meetingHost.isHolding = true");
     await page.press(find(".hm-tab", "Transcript"));
     await shows(page, "Loading the transcript");
     await refuse(page, "timedOut");
-    await page.evaluate("host.release(); host.isHolding = false");
+    await page.evaluate("meetingHost.release(); meetingHost.isHolding = false");
     await shows(page, "Couldn't load the transcript.");
     await refuse(page);
     await page.press(button("Try again"));
@@ -660,7 +660,7 @@ export default (check) => {
     await page.press(button("Unlink"));
     await page.settle();
     assert.deepEqual([await asked(page, "unlinkEvent"), await page.evaluate(`Boolean(${button("Link calendar event")})`)], [[["price"]], true]);
-    await page.evaluate("host.calendar = 'notConnected'");
+    await page.evaluate("meetingHost.calendar = 'notConnected'");
     await page.press(find(".hm-tab", "Notes"));
     await page.press(find(".hm-tab", "Info"));
     await page.until("the way to a calendar is there", button("Connect Google in Integrations"));
@@ -777,18 +777,18 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[[...document.querySelectorAll('.hm-event-row')].map((node) => [node.querySelector('.hm-event-name > span').textContent, node.ariaChecked]), $('.hm-event-row em').textContent]"), [[["Stand-up", "false"], ["Price talk", "true"], ["Lunch", "false"]], "Overlaps the recording"]);
     await page.press("$('[aria-label=\"Next day\"]')");
     await page.until("another day is asked for", "asked('calendarEvents').length === 3");
-    await page.evaluate("host.calendar = 'failed'");
+    await page.evaluate("meetingHost.calendar = 'failed'");
     await page.press("$('[aria-label=\"Previous day\"]')");
     await shows(page, "Couldn't load the events.");
     assert.deepEqual(await page.evaluate(`[css('.hm-events', 'min-height'), ${inDialog("Link")}.disabled]`), ["120px", true]);
-    await page.evaluate("host.calendar = 'listed'");
+    await page.evaluate("meetingHost.calendar = 'listed'");
     await page.press(inDialog("Try again"));
     await page.until("the events are there", "document.querySelector('.hm-event-row')");
     await page.press("$('.hm-event-row', 2)");
     await page.press(inDialog("Link"));
     await gone(page);
     assert.equal((await asked(page, "linkEvent"))[0][1].title, "Lunch");
-    await page.evaluate("host.calendar = 'notConnected'");
+    await page.evaluate("meetingHost.calendar = 'notConnected'");
     await page.press(button("Change event"));
     await page.until("the way to a calendar is there", inDialog("Connect Google in Integrations"));
   });
@@ -858,12 +858,12 @@ export default (check) => {
     await page.until("the list is back", "document.querySelectorAll('.hm-persona-list li').length === 4");
     assert.deepEqual((await asked(page, "savePersona")).at(-1)[0], { name: "CFO", description: "Only numbers", opens: "me", feedback: "" });
     await page.press("$('[aria-label=\"Delete CFO\"]')");
-    await page.evaluate("host.isHolding = true");
+    await page.evaluate("meetingHost.isHolding = true");
     await page.press(inDialog("Delete"));
     await page.settle();
     await escape(page);
     assert.equal(await page.evaluate("$('.hb-dialog .hb-button-danger').getAttribute('aria-busy')"), "true");
-    await page.evaluate("host.release(); host.isHolding = false");
+    await page.evaluate("meetingHost.release(); meetingHost.isHolding = false");
     await page.until("the list is back", "document.querySelectorAll('.hm-persona-list li').length === 3");
     await page.evaluate("changeMeetings({ personas: Array.from({ length: 50 }, (_, index) => ({ ...PERSONAS[0], id: String(index) })) })");
     await page.settle();

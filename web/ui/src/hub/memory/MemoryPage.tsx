@@ -29,11 +29,11 @@ export interface MemoryPageProps extends HubPageProps {
 const Row = memo(function Row({ entry, onOpen }: { entry: MemoryEntry; onOpen: (entry: MemoryEntry) => void }): JSX.Element {
   const locks = lockSummary(entry);
   return (
-    <button type="button" class="hm-row hb-focus" title={entry.title} aria-label={`${entry.title}, ${memoryTierTitle(entry.tier)}${locks ? `, ${t("hub.memory.locks.accessibility", locks)}` : ""}`} aria-description={t("hub.memory.row.accessibilityHint")} data-memory={entry.memoryId} onClick={() => onOpen(entry)}>
-      <span class="hm-row-text">
-        <span class="hm-row-title"><strong class="hb-cut">{entry.title}</strong><TierBadge tier={entry.tier} /></span>
-        <span class="hm-row-content hb-cut">{entry.content}</span>
-        <span class="hm-row-meta"><span class="hb-cut">{entry.topic}</span>{locks && <span class="hm-row-locks"><Icon name="lock.fill" size={12} />{locks}</span>}</span>
+    <button type="button" class="hmem-row hb-focus" title={entry.title} aria-label={`${entry.title}, ${memoryTierTitle(entry.tier)}${locks ? `, ${t("hub.memory.locks.accessibility", locks)}` : ""}`} aria-description={t("hub.memory.row.accessibilityHint")} data-memory={entry.memoryId} onClick={() => onOpen(entry)}>
+      <span class="hmem-row-text">
+        <span class="hmem-row-title"><strong class="hb-cut">{entry.title}</strong><TierBadge tier={entry.tier} /></span>
+        <span class="hmem-row-content hb-cut">{entry.content}</span>
+        <span class="hmem-row-meta"><span class="hb-cut">{entry.topic}</span>{locks && <span class="hmem-row-locks"><Icon name="lock.fill" size={12} />{locks}</span>}</span>
       </span>
       <Icon name="chevron.right" size={12} />
     </button>
@@ -42,16 +42,16 @@ const Row = memo(function Row({ entry, onOpen }: { entry: MemoryEntry; onOpen: (
 
 function Group({ group: { project, entries }, onOpen }: { group: MemoryGroup; onOpen: (entry: MemoryEntry) => void }): JSX.Element {
   return (
-    <section class="hm-group">
+    <section class="hmem-group">
       <header><h2 class="hb-cut">{project?.displayName ?? t("hub.memory.scope.user")}</h2><span>{project ? t("hub.memory.scope.project.caption") : t("hub.memory.scope.user.caption")}</span><small>{counted("hub.memory.count.one", "hub.memory.count.other", entries.length)}</small></header>
-      <div class="hb-card hm-list">{entries.map((entry) => <Row key={entry.memoryId} entry={entry} onOpen={onOpen} />)}</div>
+      <div class="hb-card hmem-list">{entries.map((entry) => <Row key={entry.memoryId} entry={entry} onOpen={onOpen} />)}</div>
     </section>
   );
 }
 
 function Toolbar({ state: { filter, snapshot, isLoading }, model, onAdd }: { state: MemoryState; model: MemoryModel; onAdd: () => void }): JSX.Element {
   return (
-    <div class="hm-toolbar">
+    <div class="hmem-toolbar">
       <div><SearchField label={t("hub.memory.search")} value={filter.query} onInput={(query) => model.filter({ query })} /><HubButton title={t("hub.memory.add")} icon="plus" onPress={onAdd} /></div>
       <div>
         <HubMenuPicker label={t("hub.memory.filter.scope")} options={scopeOptions(snapshot)} value={filter.scope} onChange={(scope) => model.filter({ scope })} />
@@ -77,7 +77,7 @@ export function MemoryPage({ isActive, model }: MemoryPageProps): JSX.Element {
   return (
     <HubColumn>
       <HubPageHeader title={t("hub.nav.memory")} subtitle={t("hub.memory.intro", mainAgentName)} />
-      <div class="hm-page">
+      <div class="hmem-page">
         <CleanupCard
           model={model} onShowRules={() => void modals.present({ width: WIDTH.memory, label: t("hub.memory.dreaming.rules.title"), content: () => <RulesDialog model={model} onClose={close} /> })}
           onReview={(proposal) => void modals.present({ width: WIDTH.review, label: t("hub.memory.dreaming.review.title"), content: () => <ReviewDialog model={model} proposal={proposal} onClose={close} /> })}

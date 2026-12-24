@@ -8,8 +8,9 @@ import { MemoryPage } from "../../src/hub/memory/MemoryPage";
 import { PluginsPage } from "../../src/hub/plugins/PluginsPage";
 import type { HubPageProps, HubPageRegistry } from "../../src/hub/shell/registry";
 import * as host from "./hub-plugins-fixture";
+import { expose } from "./expose";
 
-Object.assign(globalThis, { host });
+expose({ host });
 
 const Plugins = (props: HubPageProps): JSX.Element => <PluginsPage {...props} model={host.pluginsModel} />;
 const Integrations = (props: HubPageProps): JSX.Element => <IntegrationsPage {...props} connectors={host.connectorsModel} github={host.githubModel} mcp={host.mcpModel} onUseExample={(text) => { host.pageActions.useExample(text); props.navigator.send({ type: "showConversation" }); }} onChooseClientFile={host.pageActions.chooseClientFile} />;

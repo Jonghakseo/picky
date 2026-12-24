@@ -26,12 +26,13 @@ export interface PrivateDirectoryOptions {
 
 const checked = new Map<string, Promise<void>>();
 
-/** Once per folder and process. The folder must exist. Rejects when the access list could not be set. */
+/** Once per folder and process, and again after a failure. The folder must exist. Rejects when the access list could not be set. */
 export function keepDirectoryPrivate(directory: string): Promise<void> {
   let running = checked.get(directory);
   if (!running) {
     running = restrictDirectoryToUser(directory);
     checked.set(directory, running);
+    running.catch(() => checked.delete(directory));
   }
   return running;
 }

@@ -8,7 +8,7 @@
  * the room list itself. A saved copy is not news and never touches the badge.
  */
 import { effect } from "@preact/signals";
-import { dockUnreadBadgeCount } from "../../../src/remote/status-presentation";
+import { dockUnreadBadgeCount } from "@src/remote/status-presentation";
 import type { AppStore } from "./store";
 
 /** The Badging API. Present on an installed iOS or Android app, absent in most browser tabs. */

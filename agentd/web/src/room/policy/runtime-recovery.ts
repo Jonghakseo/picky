@@ -4,7 +4,7 @@
  * Swift source: `PickyRuntimeRecoveryBannerPresentation` (Picky/HUD/Conversation/PickyRuntimeRecoveryBanner.swift).
  * Restarting and restarted only inform; the one action is duplicating a Pickle whose runtime could not be restarted.
  */
-import type { PickyRuntimeRecovery } from "../../../../src/protocol";
+import type { PickyRuntimeRecovery } from "@src/protocol";
 
 export type RecoveryTone = "progress" | "notice" | "warning";
 

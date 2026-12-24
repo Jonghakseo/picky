@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 import { bubbleKind } from "./message";
 import {
   abbreviatedTokenCount,

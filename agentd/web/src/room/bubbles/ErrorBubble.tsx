@@ -10,7 +10,7 @@
  */
 import type { JSX } from "preact";
 
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 import { Refresh, Warning } from "../icons";
 import { t } from "../i18n";
 import type { ErrorRecovery } from "../policy/message";

@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { RemoteRoom } from "../../../src/remote/protocol";
+import type { RemoteRoom } from "@src/remote/protocol";
 import { AppStore } from "../app/store";
 import type { Transport } from "../app/transport";
 import { placeShare, shareTargetRooms } from "./ShareScreen";

@@ -10,7 +10,7 @@
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { JSX } from "preact";
-import type { RemoteDockGroup } from "../../../src/remote/protocol";
+import type { RemoteDockGroup } from "@src/remote/protocol";
 import { t } from "../app/i18n";
 import { navigate } from "../app/navigation";
 import { newPickleFailureKey } from "../app/new-pickle-failure";

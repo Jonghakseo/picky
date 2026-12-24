@@ -15,8 +15,8 @@
  * history, not news, as in `diffRoomPushEvents`), one per room per `REMOTE_ROOM_NOTICE_THROTTLE_MS`, never for a room whose
  * notifications this device turned off. The wide layout shows the list beside the room, so it gets no notice.
  */
-import { REMOTE_ROOM_NOTICE_THROTTLE_MS } from "../../../src/remote/constants";
-import type { RemoteRoom } from "../../../src/remote/protocol";
+import { REMOTE_ROOM_NOTICE_THROTTLE_MS } from "@src/remote/constants";
+import type { RemoteRoom } from "@src/remote/protocol";
 
 /** A question waits for the user in this room (the gateway's `pendingQuestion`, what a question push announces). */
 export function waitsForAnswer(room: Pick<RemoteRoom, "pendingQuestion" | "archived">): boolean {

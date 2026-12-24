@@ -11,8 +11,8 @@
  * details in `Picky/MainAgent/PickyMainTaskPresentation.swift` and
  * `Picky/Hub/Pages/PickyHubMainTaskBlocks.swift`.
  */
-import type { RemoteMainDelegation, RemoteMainMessage, RemoteMainState, RemoteMainTask } from "../../../../src/remote/protocol";
-import { delegationDecisionIdOf } from "../../../../src/domain/pickle-delegation-question";
+import type { RemoteMainDelegation, RemoteMainMessage, RemoteMainState, RemoteMainTask } from "@src/remote/protocol";
+import { delegationDecisionIdOf } from "@src/domain/pickle-delegation-question";
 import { parseTimestamp } from "../format";
 import { t } from "../i18n";
 

@@ -9,7 +9,7 @@ import {
   REMOTE_OPENING_PARAM,
   REMOTE_PING_INTERVAL_MS,
   REMOTE_PROTOCOL_VERSION,
-} from "../../../src/remote/constants";
+} from "@src/remote/constants";
 import type {
   RemoteClientMessage,
   RemoteDictationResponse,
@@ -20,7 +20,7 @@ import type {
   RemotePushSubscription,
   RemoteServerMessage,
   RemoteUploadResponse,
-} from "../../../src/remote/protocol";
+} from "@src/remote/protocol";
 import { phoneDiagnostics, type PhoneDiagnostics } from "./diagnostics";
 import type { PairOutcome, Transport, TransportHandlers } from "./transport";
 import { TransportError } from "./transport";

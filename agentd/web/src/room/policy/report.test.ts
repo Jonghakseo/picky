@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 import { offersReport, openAsReportMarkdown, REPORT_MIN_CHARACTERS } from "./report";
 
 function message(partial: Partial<PickySessionMessage>): PickySessionMessage {

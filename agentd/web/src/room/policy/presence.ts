@@ -8,8 +8,8 @@
  * signal the gateway does relay is the retry state (`session.autoRetry`), which
  * outranks every other phase exactly as in `PickyConversationPresencePresentation.make`.
  */
-import type { PickyAgentSession, PickyToolActivity } from "../../../../src/protocol";
-import type { RemoteAutoRetry } from "../../../../src/remote/protocol";
+import type { PickyAgentSession, PickyToolActivity } from "@src/protocol";
+import type { RemoteAutoRetry } from "@src/remote/protocol";
 import type { RoomAutoRetry } from "../contract";
 import { t } from "../i18n";
 

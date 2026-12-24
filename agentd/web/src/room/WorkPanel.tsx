@@ -8,7 +8,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
-import type { PickyAgentSession } from "../../../src/protocol";
+import type { PickyAgentSession } from "@src/protocol";
 import type { RoomActions } from "./contract";
 import { onTablistKeyDown, useDialog } from "../ui/use-dialog";
 import { DrawerResizeHandle } from "./DrawerResize";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 import { lastDurableMessageId, lastReadableMessageId, openingAnchorId } from "./read-position";
 
 function message(id: string, kind: PickySessionMessage["kind"], text = "text"): PickySessionMessage {

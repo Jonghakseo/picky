@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PickyTodoState } from "../../../../src/protocol";
+import type { PickyTodoState } from "@src/protocol";
 import { todoProgress } from "./todo-progress";
 
 function plan(...statuses: Array<"pending" | "in_progress" | "completed">): PickyTodoState {

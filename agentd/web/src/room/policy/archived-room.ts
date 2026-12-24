@@ -6,7 +6,7 @@
  * idle-released. So the phone asks for the restore first and offers no composer
  * until the room's state flips back (the room list carries `archived`).
  */
-import type { RemoteCommand, RemoteRoom } from "../../../../src/remote/protocol";
+import type { RemoteCommand, RemoteRoom } from "@src/remote/protocol";
 import { SingleFlightSubmitter } from "./submit";
 
 export function showsRestoreBar(room: Pick<RemoteRoom, "kind" | "archived">): boolean {

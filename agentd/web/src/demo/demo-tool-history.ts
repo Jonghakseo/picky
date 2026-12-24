@@ -5,7 +5,7 @@
  * Made-up calls on the demo folders. One output holds HTML and a `<script>`, which the sheet must show as text, and one
  * is longer than the phone takes, so the cut and its notice show.
  */
-import type { RemoteQuery, RemoteToolDetail, RemoteToolHistory, RemoteToolHistoryEntry } from "../../../src/remote/protocol";
+import type { RemoteQuery, RemoteToolDetail, RemoteToolHistory, RemoteToolHistoryEntry } from "@src/remote/protocol";
 import { DEMO_NOW } from "./fixtures";
 
 function at(minutesAgo: number, seconds = 0): string {

@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Fragment } from "preact";
 import type { JSX } from "preact";
 
-import type { PickyAgentSession } from "../../../src/protocol";
+import type { PickyAgentSession } from "@src/protocol";
 import type { RoomActions } from "./contract";
 import { locale, t } from "./i18n";
 import { PickyMark } from "../ui/icons";

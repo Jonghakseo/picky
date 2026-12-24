@@ -14,8 +14,8 @@ import type {
   PickyExtensionUiRequest,
   PickyQueueItem,
   PickySessionMessage,
-} from "../../../src/protocol";
-import type { RemoteCommand, RemoteCronRun, RemoteMainState } from "../../../src/remote/protocol";
+} from "@src/protocol";
+import type { RemoteCommand, RemoteCronRun, RemoteMainState } from "@src/remote/protocol";
 import { cronRuleText, upcomingCronRuns } from "../app/schedule-marks";
 import {
   ActivitySummary,
@@ -49,7 +49,7 @@ import { ClockArrowCirclepath, Flag } from "./icons";
 import { Markdown } from "./markdown/Markdown";
 import { queueItemText } from "./policy/composer";
 import { replyReference } from "./policy/reply";
-import type { PickyReplyReference } from "../../../src/protocol-reply-reference";
+import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import {
   LOAD_MORE_TURN_STEP,
   anchorIdAfterLoadingMore,

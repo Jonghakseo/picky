@@ -2,7 +2,7 @@
  * Which calls a tap opens, as `PickyToolHistoryScopePolicy`: an activity summary's whole turn, or the current request.
  * Kept apart from `tool-history.ts` so the transcript can name a range without loading the sheet.
  */
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 
 /** `[start, end)` of `PickyToolHistoryScope.dateRange`; both open is the whole session. */
 export interface ToolHistoryRange {

@@ -12,7 +12,11 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noUncheckedIndexedAccess": false,
-    "types": []
+    "types": [],
+    // `@src/` is agentd/src: the one way browser code reaches the protocol and domain modules. esbuild reads it here, and
+    // Vitest has the same alias (agentd/vitest.config.ts). A rename changes the shipped bundle: esbuild picks its short
+    // names by counting letters in the source, and the paths of type-only imports are counted.
+    "paths": { "@src/*": ["../src/*"] }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts"],
   "exclude": ["src/sw.ts", "src/**/*.test.ts"]

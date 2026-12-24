@@ -7,7 +7,7 @@
  * so the card shows it for ended or stuck work only and opens the Pickle itself for the rest. The Mac's
  * completion-notification row is not carried over: the phone has its own push settings.
  */
-import type { RemoteMainDelegation, RemoteRoom, RemoteRoomStatus } from "../../../../src/remote/protocol";
+import type { RemoteMainDelegation, RemoteRoom, RemoteRoomStatus } from "@src/remote/protocol";
 
 export type PickleCardPhase = "unavailable" | "queued" | "running" | "waiting" | "blocked" | "completed" | "failed" | "cancelled";
 

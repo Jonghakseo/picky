@@ -7,8 +7,8 @@
  * summary stay the lifecycle authority; subagent runs only name an agent and
  * supply its timing.
  */
-import type { PickyAgentSession, PickySubagentRun } from "../../../../src/protocol";
-import type { AsyncTask, AsyncWorkSummary, CompletionTicket } from "../../../../src/domain/async-task-contract";
+import type { PickyAgentSession, PickySubagentRun } from "@src/protocol";
+import type { AsyncTask, AsyncWorkSummary, CompletionTicket } from "@src/domain/async-task-contract";
 import { t } from "../i18n";
 
 export type BackgroundWorkState = "running" | "queued" | "stopping" | "completed" | "failed" | "cancelled" | "interrupted" | "unknown";

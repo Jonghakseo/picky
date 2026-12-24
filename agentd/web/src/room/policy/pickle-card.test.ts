@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { RemoteMainDelegation, RemoteRoom } from "../../../../src/remote/protocol";
+import type { RemoteMainDelegation, RemoteRoom } from "@src/remote/protocol";
 import { pickleCardModel, pickleCardOpensPrimary, pickleCardSessionId } from "./pickle-card";
 
 function room(overrides: Partial<RemoteRoom> = {}): RemoteRoom {

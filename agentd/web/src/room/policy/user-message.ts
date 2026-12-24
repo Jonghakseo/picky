@@ -5,7 +5,7 @@
  * Ports of `PickyCommandInvocationPresentation`, `PickySkillInvocationPresentation` and the
  * body rules of `PickyUserBubbleView` (Picky/HUD/Conversation/Bubbles/PickyUserBubbleView.swift).
  */
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 import { isTruncated, truncatedMarkdown } from "./message";
 import type { ReferenceLink } from "./reference-link";
 import { splitReferenceText } from "./reference-link";

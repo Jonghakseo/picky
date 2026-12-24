@@ -12,15 +12,15 @@ import { roomAutoRetry, type RoomAutoRetry } from "../room/contract";
 import { PairingDrafts, ROOM_DRAFT_PREFIX } from "./pairing-drafts";
 import type { CapturePrefill } from "./quick-capture";
 import { batch, signal, type Signal } from "@preact/signals";
-import { MAIN_ROOM_ID, REMOTE_OMITTED_FIELDS } from "../../../src/remote/constants";
+import { MAIN_ROOM_ID, REMOTE_OMITTED_FIELDS } from "@src/remote/constants";
 import {
   applySessionProjectionSnapshot,
   applySessionProjectionTransaction,
   materializeSessionProjection,
   type SessionProjectionState,
-} from "../../../src/domain/session-projection-reducer";
-import { knownOf, mergeKept } from "../../../src/remote/room-digest";
-import type { PickyAgentSession } from "../../../src/protocol";
+} from "@src/domain/session-projection-reducer";
+import { knownOf, mergeKept } from "@src/remote/room-digest";
+import type { PickyAgentSession } from "@src/protocol";
 import type {
   RemoteAlarm,
   RemoteClientMessage,
@@ -34,9 +34,9 @@ import type {
   RemoteQuery,
   RemoteRoom,
   RemoteServerMessage,
-} from "../../../src/remote/protocol";
+} from "@src/remote/protocol";
 import { CommandRegistry, type CommandResult } from "./commands";
-import { shownPickleTitle } from "../../../src/domain/pickle-placeholder-title";
+import { shownPickleTitle } from "@src/domain/pickle-placeholder-title";
 import { currentLocale, t, type Locale } from "./i18n";
 import { decideResume, decideSnapshot, decideTransaction, resumeCursor, type RoomCursor } from "./room-sync";
 import { ReadPositionStore } from "./read-positions";

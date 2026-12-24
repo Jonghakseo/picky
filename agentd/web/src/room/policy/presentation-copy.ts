@@ -7,8 +7,8 @@
  * whenever a code is present and understood, the phone shows this instead. An unknown code or
  * missing parameters return `null`, so the daemon's wording stands.
  */
-import type { PickyExtensionUiRequest, PickySessionMessage } from "../../../../src/protocol";
-import { MAC_ONLY_VAULT_SCOPE, isVaultUseApproval, remoteMayOfferVaultScope } from "../../../../src/remote/vault-approval";
+import type { PickyExtensionUiRequest, PickySessionMessage } from "@src/protocol";
+import { MAC_ONLY_VAULT_SCOPE, isVaultUseApproval, remoteMayOfferVaultScope } from "@src/remote/vault-approval";
 import { locale, t } from "../i18n";
 
 type Presentation = NonNullable<PickySessionMessage["presentation"]>;

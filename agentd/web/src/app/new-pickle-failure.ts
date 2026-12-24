@@ -1,5 +1,5 @@
 /** The New Pickle sheet's line for a creation that failed, by what the gateway answered. */
-import type { RemoteError } from "../../../src/remote/protocol";
+import type { RemoteError } from "@src/remote/protocol";
 
 export function newPickleFailureKey(error: Pick<RemoteError, "code" | "reason">): string {
   if (error.code === "macOffline") return "remote.mac.offline.title";

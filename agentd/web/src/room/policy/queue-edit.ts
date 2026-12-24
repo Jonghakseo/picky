@@ -4,7 +4,7 @@
  * Swift source: `PickyComposerScheduledModel` (Picky/HUD/Conversation/PickyComposerScheduledModel.swift): `beginEdit` keeps the
  * draft from before the edit, cancel and save give it back, and `reconcile` ends an edit whose row is gone.
  */
-import type { PickyAgentSession } from "../../../../src/protocol";
+import type { PickyAgentSession } from "@src/protocol";
 
 export type EditTarget = { kind: "queue"; itemId: string } | { kind: "scheduled"; scheduledId: string };
 

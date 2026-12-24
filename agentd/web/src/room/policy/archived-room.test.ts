@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { RemoteCommand } from "../../../../src/remote/protocol";
+import type { RemoteCommand } from "@src/remote/protocol";
 import { ArchiveToggle, showsRestoreBar } from "./archived-room";
 
 function deferred(): { promise: Promise<boolean>; resolve: (ok: boolean) => void } {

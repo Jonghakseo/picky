@@ -5,8 +5,8 @@
  * store's objects alone, and one that does must replace only what it changed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PickyAgentSession, PickySessionMessage } from "../../../src/protocol";
-import type { RemoteRoom } from "../../../src/remote/protocol";
+import type { PickyAgentSession, PickySessionMessage } from "@src/protocol";
+import type { RemoteRoom } from "@src/remote/protocol";
 import { setLocale } from "./i18n";
 import { AppStore } from "./store";
 import type { Transport, TransportHandlers } from "./transport";

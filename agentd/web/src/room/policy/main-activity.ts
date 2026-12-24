@@ -6,7 +6,7 @@
  * Keep in step with `PickyMainActivityConcisePolicy` (Picky/Overlay/PickyMainActivityChipPolicy.swift), which draws the
  * same line on the Mac's cursor card. The phone gets one activity at a time, so the Mac's stacking rules do not apply.
  */
-import type { PickyMainActivity } from "../../../../src/protocol";
+import type { PickyMainActivity } from "@src/protocol";
 import { t } from "../i18n";
 import { recoverStringValue } from "./presence";
 

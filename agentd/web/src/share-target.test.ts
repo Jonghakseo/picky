@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { REMOTE_LIMITS, SHARE_TARGET_PATH } from "../../src/remote/constants";
+import { REMOTE_LIMITS, SHARE_TARGET_PATH } from "@src/remote/constants";
 import { parseLocation } from "./app/router";
 import { sharedTextWithoutBidiControls, showingBidiControls, withoutBidiControls } from "./share-target";
 import { SHARED_PHOTO_MAX_BYTES, SHARE_TTL_MS, deleteShare, keepSharePost, shareFromDevice, isShareTargetPost, loadShare, pruneShares, readSharedForm, saveShare, sharedDraft, shareScreenUrl } from "./share-target";

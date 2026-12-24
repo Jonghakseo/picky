@@ -6,10 +6,10 @@
  */
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PickyAgentSession, PickySessionMessage } from "../../../src/protocol";
-import { RemoteClientMessageSchema, type RemoteServerMessage } from "../../../src/remote/protocol";
-import type { ClientHandle, GatewayCore } from "../../../src/gateway/core";
-import { connectedGateway, waitUntil, type FakeSessionHost } from "../../../src/gateway/__tests__/fake-session-host";
+import type { PickyAgentSession, PickySessionMessage } from "@src/protocol";
+import { RemoteClientMessageSchema, type RemoteServerMessage } from "@src/remote/protocol";
+import type { ClientHandle, GatewayCore } from "@src/gateway/core";
+import { connectedGateway, waitUntil, type FakeSessionHost } from "@src/gateway/__tests__/fake-session-host";
 import { openOfflineCache } from "./offline-cache";
 import { OfflineCopy } from "./offline-copy";
 import { AppStore } from "./store";

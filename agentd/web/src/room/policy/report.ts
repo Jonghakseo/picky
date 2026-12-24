@@ -5,7 +5,7 @@
  * `compactSummaryReportMarkdown` (Bubbles/PickyCompactStatusViews.swift) and the per-bubble
  * gates of PickyAgentBubbleView.swift and PickyUserBubbleView.swift.
  */
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 import { t } from "../i18n";
 import { isTruncated } from "./message";
 import { localizedPresentationText } from "./presentation-copy";

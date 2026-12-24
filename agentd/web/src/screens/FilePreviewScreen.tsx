@@ -10,7 +10,7 @@ import { useSignal } from "@preact/signals";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { Markdown } from "picky:markdown";
-import type { RemoteFileMetaResponse } from "../../../src/remote/protocol";
+import type { RemoteFileMetaResponse } from "@src/remote/protocol";
 import { fileName, formatBytes } from "../app/format";
 import { t } from "../app/i18n";
 import { goBack } from "../app/navigation";

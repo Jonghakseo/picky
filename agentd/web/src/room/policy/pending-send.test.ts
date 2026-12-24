@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { PickyQueueItem, PickySessionMessage } from "../../../../src/protocol";
-import type { RemoteMainMessage } from "../../../../src/remote/protocol";
+import type { PickyQueueItem, PickySessionMessage } from "@src/protocol";
+import type { RemoteMainMessage } from "@src/remote/protocol";
 import { ACCEPTED_LINGER_MS, isDelivered, pendingSend, settlePendingSends, showsPendingBubble, visiblePendingSends, type PendingTarget } from "./pending-send";
 
 function user(id: string, text: string): PickySessionMessage {

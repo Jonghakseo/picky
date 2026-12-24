@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 import { stepHistory, submittedUserTexts } from "./history";
 
 const sent = ["first", "second\nline two", "third"];

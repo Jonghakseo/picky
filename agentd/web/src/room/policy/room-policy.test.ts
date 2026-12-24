@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { classifyLink } from "./links";
 import { setLocale } from "../i18n";
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 import { activityCompletionText, activitySummaryLabel, isTruncated, mergeTurnActivitySnapshots, truncatedMarkdown, visibleActivityCounts } from "./message";
 import { activityTurnRanges } from "./tool-history-scope";
 import { delayMilliseconds, PRESET_DELAY_SECONDS, resolveCustomTime, sendTimingOptions, tomorrowPreset, TOMORROW_PRESET_HOUR } from "./schedule";

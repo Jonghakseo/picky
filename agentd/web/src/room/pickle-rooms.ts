@@ -5,7 +5,7 @@
  */
 import { createContext } from "preact";
 import type { ReadonlySignal } from "@preact/signals";
-import type { RemoteRoom } from "../../../src/remote/protocol";
+import type { RemoteRoom } from "@src/remote/protocol";
 
 export type PickleRooms = ReadonlySignal<readonly RemoteRoom[]>;
 

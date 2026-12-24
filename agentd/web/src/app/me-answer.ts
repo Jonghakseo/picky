@@ -2,7 +2,7 @@
  * What `GET /api/me` said, in the cases the app treats differently (main.tsx): an answer, the gateway's per-IP lockout,
  * remote access locked, or no answer at all.
  */
-import type { RemoteMeResponse } from "../../../src/remote/protocol";
+import type { RemoteMeResponse } from "@src/remote/protocol";
 import { TransportError, type Transport } from "./transport";
 
 export type MeAnswer =

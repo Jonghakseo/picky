@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { PickyMainActivity } from "../../../../src/protocol";
+import type { PickyMainActivity } from "@src/protocol";
 import { setLocale, t } from "../i18n";
 import { mainActivityLine } from "./main-activity";
 

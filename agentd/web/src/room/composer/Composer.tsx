@@ -10,9 +10,9 @@
 import type { JSX, TargetedClipboardEvent, TargetedEvent, TargetedKeyboardEvent } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { PickyAgentSession, ThinkingLevel } from "../../../../src/protocol";
-import type { PickyReplyReference } from "../../../../src/protocol-reply-reference";
-import type { RemoteCommand, RemoteDictationAvailability } from "../../../../src/remote/protocol";
+import type { PickyAgentSession, ThinkingLevel } from "@src/protocol";
+import type { PickyReplyReference } from "@src/protocol-reply-reference";
+import type { RemoteCommand, RemoteDictationAvailability } from "@src/remote/protocol";
 import { currentPlatform } from "../../app/platform";
 import type { RoomActions } from "../contract";
 import { ArrowshapeTurnUpLeft, ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, Photo, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";

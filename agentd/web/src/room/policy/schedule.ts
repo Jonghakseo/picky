@@ -6,7 +6,7 @@
  * The phone differs in one way: the Mac shows a ⌥↵ hint on the follow-up row,
  * which a phone has no key for, so the shortcut column is dropped.
  */
-import { REMOTE_LIMITS } from "../../../../src/remote/constants";
+import { REMOTE_LIMITS } from "@src/remote/constants";
 import { t } from "../i18n";
 import { absoluteDetail, isSameDay, timeText } from "../../app/schedule-marks";
 

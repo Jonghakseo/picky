@@ -19,8 +19,8 @@
  * instead: a message or queue item that was not there when the text went out, with the same text. Messages carry no
  * command id, so the id cannot be what matches them.
  */
-import type { PickyQueueItem, PickySessionMessage } from "../../../../src/protocol";
-import type { RemoteMainMessage } from "../../../../src/remote/protocol";
+import type { PickyQueueItem, PickySessionMessage } from "@src/protocol";
+import type { RemoteMainMessage } from "@src/remote/protocol";
 import { effectiveBashMode, queueItemText } from "./composer";
 
 /** `acceptedOptimisticLinger` in PickySessionComposerDraftController.swift. */

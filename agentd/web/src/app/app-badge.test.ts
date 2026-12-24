@@ -1,6 +1,6 @@
 import { batch, signal } from "@preact/signals";
 import { describe, expect, it, vi } from "vitest";
-import type { RemoteRoom } from "../../../src/remote/protocol";
+import type { RemoteRoom } from "@src/remote/protocol";
 import { setAppBadge, startAppBadge } from "./app-badge";
 import type { PairingState } from "./store";
 

@@ -5,7 +5,7 @@
  * `PickySessionListViewModel.applySessionRewound` keeps for the undo row (`Picky/PickySessionViewModel+Rewind.swift`). The daemon
  * cleans each row's text; this only words it. Rows come from `session.rewindTargets`, the daemon's `rewindTargetsSnapshot`.
  */
-import type { PickyRewindTarget } from "../../../../src/protocol";
+import type { PickyRewindTarget } from "@src/protocol";
 import { t } from "../i18n";
 
 export type RewindTarget = PickyRewindTarget;

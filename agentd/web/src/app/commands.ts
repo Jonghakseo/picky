@@ -7,7 +7,7 @@
  * id: either it never ran, or the gateway answers from its memory. Changing the
  * id would send a second follow-up.
  */
-import type { RemoteCommand, RemoteError } from "../../../src/remote/protocol";
+import type { RemoteCommand, RemoteError } from "@src/remote/protocol";
 
 export type CommandResult = { ok: true; data?: unknown } | { ok: false; error: RemoteError };
 

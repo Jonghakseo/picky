@@ -12,7 +12,7 @@ import { t } from "../i18n";
 import { stopInsideMenu } from "./sheet-anchor";
 import type { SendTiming, SendTimingOption } from "../policy/schedule";
 import { delayMilliseconds, isWithinScheduleLimit, localDateTimeValue, relativeTitle, resolveCustomTime } from "../policy/schedule";
-import { REMOTE_LIMITS } from "../../../../src/remote/constants";
+import { REMOTE_LIMITS } from "@src/remote/constants";
 
 export interface SendTimingMenuProps {
   options: SendTimingOption[];

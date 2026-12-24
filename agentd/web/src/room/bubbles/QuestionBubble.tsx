@@ -16,7 +16,7 @@ import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX, TargetedEvent } from "preact";
 
-import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "../../../../src/protocol";
+import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "@src/protocol";
 import { CheckCircle, Checkmark, ChevronDown, ChevronRight, MinusCircle, QuestionCircle } from "../icons";
 import { t } from "../i18n";
 import { Markdown } from "../markdown/Markdown";

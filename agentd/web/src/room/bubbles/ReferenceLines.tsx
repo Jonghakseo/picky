@@ -6,7 +6,7 @@
  */
 import type { JSX } from "preact";
 
-import type { PickyReplyReference } from "../../../../src/protocol-reply-reference";
+import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import { t } from "../i18n";
 import { Envelope, ListBullet, Waveform } from "../icons";
 import { replyPreview } from "../policy/reply";

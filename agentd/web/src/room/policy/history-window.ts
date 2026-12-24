@@ -10,7 +10,7 @@
  * The snapshot still carries every message; this is purely what gets drawn,
  * which keeps a room with thousands of messages as cheap as a short one.
  */
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 
 export const BASE_TURN_COUNT = 5;
 export const LOAD_MORE_TURN_STEP = 5;

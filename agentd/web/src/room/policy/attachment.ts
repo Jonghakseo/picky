@@ -4,7 +4,7 @@
  * logs, code, JSON, CSV), which the gateway checks by their bytes (`agentd/src/gateway/uploads.ts`). The phone only
  * spares an upload that is sure to be refused for its size.
  */
-import { REMOTE_LIMITS } from "../../../../src/remote/constants";
+import { REMOTE_LIMITS } from "@src/remote/constants";
 
 /** The picker's types for "Files", besides images: what the gateway keeps. Android lists by these; the gateway decides. */
 export const FILE_ACCEPT = [

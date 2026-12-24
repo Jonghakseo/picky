@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
+import type { RemoteDockGroup, RemoteRoom } from "@src/remote/protocol";
 import { buildRoomSections, loadCollapsedGroups, saveCollapsedGroups } from "./room-sections";
 
 function room(id: string, groupIds: string[] = []): RemoteRoom {

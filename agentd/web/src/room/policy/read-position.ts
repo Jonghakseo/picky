@@ -13,7 +13,7 @@
  * - The end of the conversation, as before: nothing stored (first open), the stored message gone (a rewind), or nothing
  *   new after it.
  */
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 import { bubbleKind } from "./message";
 
 /** `PickyConversationScrollPolicy.readingAnchorLeadInset`. */

@@ -7,7 +7,7 @@
  * `#pair=<code>` on any route opens pairing with the code filled, which is what
  * the Mac QR encodes (`<publicUrl>/#pair=<code>`).
  */
-import { MAIN_ROOM_ID } from "../../../src/remote/constants";
+import { MAIN_ROOM_ID } from "@src/remote/constants";
 
 export type Route =
   | { name: "rooms"; newPickle?: true; inbox?: true }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PickyQueueItem } from "../../../../src/protocol";
+import type { PickyQueueItem } from "@src/protocol";
 import {
   afterCurrentReplySubmitKind,
   bashMode,

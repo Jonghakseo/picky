@@ -10,9 +10,9 @@ import type { JSX } from "preact";
 
 import { memo } from "../../ui/memo";
 
-import type { PickyScreenContextAttachment, PickyToolImage } from "../../../../src/protocol";
-import type { PickyInboxItemReference } from "../../../../src/protocol-inbox-item";
-import type { PickyMeetingReference } from "../../../../src/protocol-meeting-reference";
+import type { PickyScreenContextAttachment, PickyToolImage } from "@src/protocol";
+import type { PickyInboxItemReference } from "@src/protocol-inbox-item";
+import type { PickyMeetingReference } from "@src/protocol-meeting-reference";
 import { Markdown } from "../markdown/Markdown";
 import { fileName } from "../format";
 import { knownImageBox, rememberImageBox } from "../image-box";

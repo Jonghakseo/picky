@@ -16,8 +16,8 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import type { PickyAgentSession } from "../../../src/protocol";
-import type { RemoteQuery } from "../../../src/remote/protocol";
+import type { PickyAgentSession } from "@src/protocol";
+import type { RemoteQuery } from "@src/remote/protocol";
 import type { RoomActions } from "./contract";
 import { CodeBlock } from "./markdown/CodeBlock";
 import { DrawerResizeHandle } from "./DrawerResize";

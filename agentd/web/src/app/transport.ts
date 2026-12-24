@@ -13,7 +13,7 @@ import type {
   RemotePushSubscription,
   RemoteServerMessage,
   RemoteUploadResponse,
-} from "../../../src/remote/protocol";
+} from "@src/remote/protocol";
 
 export type ConnectionStatus = "connecting" | "open" | "offline";
 

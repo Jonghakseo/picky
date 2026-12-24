@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 import { splitReferenceText, referenceForLink } from "./reference-link";
 import { commandInvocation, skillInvocation, userBubbleContent } from "./user-message";
 import { setLocale } from "../i18n";

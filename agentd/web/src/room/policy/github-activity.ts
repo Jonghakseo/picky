@@ -5,7 +5,7 @@
  * (Picky/HUD/Conversation/Bubbles/PickyGithubActivityReferenceView.swift) and
  * `PickyGithubLinkPolicy.allows(_, as: .githubPage)`.
  */
-import type { PickyGithubActivityReference } from "../../../../src/protocol-github-activity";
+import type { PickyGithubActivityReference } from "@src/protocol-github-activity";
 import { t } from "../i18n";
 
 /** "PR #6296 새 활동을 피클에게 맡겼어요 · 리뷰 2개 · CI 실패" */

@@ -9,8 +9,8 @@
  * Every record names the device that received it. Live data always replaces the copy, nothing is ever sent from it,
  * and unpairing, a revoked device or another device's pairing removes all of it (`offline-copy.ts`).
  */
-import type { PickyAgentSession, PickySessionMessage } from "../../../src/protocol";
-import type { RemoteDockGroup, RemoteFolders, RemoteMainState, RemoteRoom } from "../../../src/remote/protocol";
+import type { PickyAgentSession, PickySessionMessage } from "@src/protocol";
+import type { RemoteDockGroup, RemoteFolders, RemoteMainState, RemoteRoom } from "@src/remote/protocol";
 import type { RoomCursor } from "./room-sync";
 
 export const CACHED_ROOMS_LIMIT = 40;

@@ -12,8 +12,8 @@ import type {
   PickyExtensionUiRequest,
   PickySessionMessage,
   PickyToolActivity,
-} from "../../../src/protocol";
-import type { RemoteDockGroup, RemoteFolders, RemoteMacState, RemoteMainState, RemoteRoom } from "../../../src/remote/protocol";
+} from "@src/protocol";
+import type { RemoteDockGroup, RemoteFolders, RemoteMacState, RemoteMainState, RemoteRoom } from "@src/remote/protocol";
 
 /**
  * The demo's clock: the moment the demo first opened in this tab. Every fixture time counts back from it, so the times

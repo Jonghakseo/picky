@@ -7,9 +7,9 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ComponentChildren, FunctionComponent, VNode } from "preact";
 
-import type { PickyExtensionUiRequest, PickySessionMessage } from "../../../src/protocol";
-import type { RemoteMainState } from "../../../src/remote/protocol";
-import { delegationQuestion } from "../../../src/domain/pickle-delegation-question";
+import type { PickyExtensionUiRequest, PickySessionMessage } from "@src/protocol";
+import type { RemoteMainState } from "@src/remote/protocol";
+import { delegationQuestion } from "@src/domain/pickle-delegation-question";
 import { QuestionBubble } from "./bubbles/QuestionBubble";
 import type { RoomActions } from "./contract";
 import { MainBlock } from "./MainTaskBlocks";

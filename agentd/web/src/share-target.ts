@@ -8,7 +8,7 @@
  * Shared by the service worker (`sw.ts`, which saves) and the page (`screens/ShareScreen.tsx`, which reads and deletes),
  * so it uses only what both have: Cache Storage, `Request`, `Response`, `Blob`, `File`, `FormData`.
  */
-import { REMOTE_LIMITS, SHARE_TARGET_PATH } from "../../src/remote/constants";
+import { REMOTE_LIMITS, SHARE_TARGET_PATH } from "@src/remote/constants";
 import { isShrinkablePhoto } from "./room/policy/photo-types";
 
 export const SHARE_CACHE = "picky-share-v1";

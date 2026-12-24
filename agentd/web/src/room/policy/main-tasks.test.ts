@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { RemoteMainDelegation, RemoteMainMessage, RemoteMainState, RemoteMainTask } from "../../../../src/remote/protocol";
+import type { RemoteMainDelegation, RemoteMainMessage, RemoteMainState, RemoteMainTask } from "@src/remote/protocol";
 import {
   mainTimeline,
   taskDetailNoteKey,

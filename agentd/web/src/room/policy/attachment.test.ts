@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { REMOTE_LIMITS } from "../../../../src/remote/constants";
+import { REMOTE_LIMITS } from "@src/remote/constants";
 import { ANY_ATTACHMENT_ACCEPT, FILE_ACCEPT, attachChoices, isImageFile, tooLargeToSend, uploadFailure } from "./attachment";
 
 describe("the attach button", () => {

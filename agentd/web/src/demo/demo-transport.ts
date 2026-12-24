@@ -10,7 +10,7 @@ import type {
   PickyMainActivity,
   PickySessionMessage,
   PickySessionProjectionMutation,
-} from "../../../src/protocol";
+} from "@src/protocol";
 import type {
   RemoteAutoRetry,
   RemoteClientMessage,
@@ -27,10 +27,10 @@ import type {
   RemoteRoom,
   RemoteServerMessage,
   RemoteUploadResponse,
-} from "../../../src/remote/protocol";
-import type { PickyReplyReference } from "../../../src/protocol-reply-reference";
-import { MAIN_ROOM_ID } from "../../../src/remote/constants";
-import { snapshotAgainst, type RoomKnown } from "../../../src/remote/room-digest";
+} from "@src/remote/protocol";
+import type { PickyReplyReference } from "@src/protocol-reply-reference";
+import { MAIN_ROOM_ID } from "@src/remote/constants";
+import { snapshotAgainst, type RoomKnown } from "@src/remote/room-digest";
 import type { PairApprovalClient, PairOutcome, Transport, TransportHandlers } from "../app/transport";
 import { cloneDemoSessions, demoFolders, demoGroups, demoMac, demoMain, demoRooms } from "./fixtures";
 

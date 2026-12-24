@@ -3,7 +3,7 @@
  * the gateway's schema normalizes them again (`agentd/src/protocol-reply-reference.ts`). Only types come from there, so the zod
  * schema stays out of the page bundle.
  */
-import type { PickyReplyReference } from "../../../../src/protocol-reply-reference";
+import type { PickyReplyReference } from "@src/protocol-reply-reference";
 
 /** `REPLY_EXCERPT_MAX_CHARS` of the daemon schema; a longer excerpt would be cut there anyway. */
 const REPLY_EXCERPT_MAX_CHARS = 2_000;

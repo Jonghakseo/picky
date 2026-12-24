@@ -5,7 +5,7 @@
  * `PickyArtifactTrayPresentation` in `Picky/HUD/Conversation/PickyArtifactTrayPresentation.swift`. The HUD draws each kind with a
  * brand logo or a favicon; the phone ships no logos and shows the brand's name as text instead.
  */
-import type { PickyArtifact } from "../../../../src/protocol";
+import type { PickyArtifact } from "@src/protocol";
 
 export type LinkBadgeKind =
   | "github"

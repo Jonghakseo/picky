@@ -3,7 +3,7 @@
  * Port of `PickyComposerStopPolicy.choice` (Picky/HUD/Conversation/PickyComposerStopPolicy.swift)
  * and the alert in `PickyStopChoiceAlert.swift`.
  */
-import type { PickyAgentSession } from "../../../../src/protocol";
+import type { PickyAgentSession } from "@src/protocol";
 
 export type StopChoice = "immediate" | "responseOrAll" | "backgroundOnly";
 export type AbortScope = "response" | "all";

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { PickyGithubActivityReference } from "../../../../src/protocol-github-activity";
+import type { PickyGithubActivityReference } from "@src/protocol-github-activity";
 import { githubActivitySentence, githubActivityUrl } from "./github-activity";
 import { setLocale } from "../i18n";
 

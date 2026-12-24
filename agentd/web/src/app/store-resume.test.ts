@@ -4,9 +4,9 @@
  * whole snapshot would leave it. Driven through the store's own message path, as the gateway's messages arrive.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PickyAgentSession, PickySessionMessage } from "../../../src/protocol";
-import { knownOf, snapshotAgainst } from "../../../src/remote/room-digest";
-import type { RemoteServerMessage } from "../../../src/remote/protocol";
+import type { PickyAgentSession, PickySessionMessage } from "@src/protocol";
+import { knownOf, snapshotAgainst } from "@src/remote/room-digest";
+import type { RemoteServerMessage } from "@src/remote/protocol";
 import { AppStore, OPENING_READ_WAIT_MS, SAVED_READ_WAIT_MS, type SavedSession } from "./store";
 import type { Transport, TransportHandlers } from "./transport";
 

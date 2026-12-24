@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX, TargetedEvent } from "preact";
 
-import type { ThinkingLevel } from "../../../../src/protocol";
+import type { ThinkingLevel } from "@src/protocol";
 import { ChevronRight } from "../icons";
 import { useBackLayer, useDialog } from "../../ui/use-dialog";
 import { t } from "../i18n";

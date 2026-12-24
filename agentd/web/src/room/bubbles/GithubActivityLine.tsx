@@ -6,7 +6,7 @@
  */
 import type { JSX } from "preact";
 
-import type { PickyGithubActivityReference } from "../../../../src/protocol-github-activity";
+import type { PickyGithubActivityReference } from "@src/protocol-github-activity";
 import { t } from "../i18n";
 import { githubActivitySentence, githubActivityUrl } from "../policy/github-activity";
 import { PullRequest } from "./transcript-icons";

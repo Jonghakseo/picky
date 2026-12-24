@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PickyExtensionUiRequest } from "../../../../src/protocol";
+import type { PickyExtensionUiRequest } from "@src/protocol";
 import {
   OTHER_SENTINEL,
   answerSummary,

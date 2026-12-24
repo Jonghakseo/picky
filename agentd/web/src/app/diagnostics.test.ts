@@ -3,7 +3,7 @@
  * settings copies.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RemoteGatewayDiagnostics } from "../../../src/remote/protocol";
+import type { RemoteGatewayDiagnostics } from "@src/remote/protocol";
 import { formatDiagnostics, PhoneDiagnostics, utf8Length } from "./diagnostics";
 import { GatewayTransport } from "./gateway-transport";
 

@@ -12,7 +12,7 @@
 import type { JSX } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
 
-import type { RemoteCommand, RemoteMainDelegation, RemoteMainTask } from "../../../src/remote/protocol";
+import type { RemoteCommand, RemoteMainDelegation, RemoteMainTask } from "@src/remote/protocol";
 import { StatusGlyph } from "../ui/icons";
 import type { RoomActions } from "./contract";
 import { ChevronDown, ChevronUp, NotifyError, QuestionCircle } from "./icons";

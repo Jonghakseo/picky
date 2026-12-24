@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PickyAgentSession, PickySessionMessage } from "../../../../src/protocol";
+import type { PickyAgentSession, PickySessionMessage } from "@src/protocol";
 import { bubbleKind, errorRecovery, errorRecoveryLabelKey, recoverableErrorId } from "./message";
 
 function error(id: string, partial: Partial<PickySessionMessage> = {}): PickySessionMessage {

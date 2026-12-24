@@ -8,7 +8,7 @@
  *
  * Changing this file changes both sides: keep it small and additive.
  */
-import type { PickyAgentSession } from "../../../src/protocol";
+import type { PickyAgentSession } from "@src/protocol";
 import type {
   RemoteAutoRetry,
   RemoteCommand,
@@ -20,7 +20,7 @@ import type {
   RemoteQuery,
   RemoteRoom,
   RemoteUploadResponse,
-} from "../../../src/remote/protocol";
+} from "@src/remote/protocol";
 
 /**
  * `RemoteAutoRetry` as the phone holds it. `retryAt` is when Pi sends the request again, in ms on this phone's clock:

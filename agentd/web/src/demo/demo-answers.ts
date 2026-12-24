@@ -5,7 +5,7 @@
  * from the daemon is produced here: runtime options for the settings sheet, a
  * small diff for the work panel, and the bytes of a tool image.
  */
-import type { RemoteGatewayDiagnostics, RemoteQuery } from "../../../src/remote/protocol";
+import type { RemoteGatewayDiagnostics, RemoteQuery } from "@src/remote/protocol";
 import { demoToolDetail, demoToolHistory } from "./demo-tool-history";
 
 export const IMAGE_PATH = /\.(png|jpe?g|gif|webp)$/i;

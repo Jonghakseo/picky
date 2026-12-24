@@ -3,7 +3,7 @@
  * follows a tap (iOS requires it, and asking unprompted is how people turn
  * notifications off for good).
  */
-import type { RemotePushSubscription } from "../../../src/remote/protocol";
+import type { RemotePushSubscription } from "@src/remote/protocol";
 import { decodeVapidKey, permissionOutcome, pushAvailability, pushBlockedKey, type PushAvailability, type PushEnvironment } from "./push-policy";
 import type { PlatformFacts } from "./platform";
 import { rememberPushPromptDismissed } from "./push-prompt";

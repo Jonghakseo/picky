@@ -7,13 +7,13 @@
  */
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
-import type { RemoteUploadResponse } from "../../../../src/remote/protocol";
+import type { RemoteUploadResponse } from "@src/remote/protocol";
 import { formatBytes } from "../../app/format";
 import { TransportError } from "../../app/transport";
 import { DocumentIcon } from "../../ui/icons";
 import { locale, t } from "../i18n";
 import { Refresh, Xmark } from "../icons";
-import { REMOTE_LIMITS } from "../../../../src/remote/constants";
+import { REMOTE_LIMITS } from "@src/remote/constants";
 import { isImageFile, tooLargeToSend, uploadFailure, type AttachmentFailure } from "../policy/attachment";
 
 export interface Attachment {

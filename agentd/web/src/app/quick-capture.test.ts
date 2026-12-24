@@ -3,7 +3,7 @@
  * what is refused and why, how a failure is worded, where an unsent draft is kept, and how a share fills the sheet.
  */
 import { describe, expect, it } from "vitest";
-import { REMOTE_INBOX_LIMITS } from "../../../src/remote/constants";
+import { REMOTE_INBOX_LIMITS } from "@src/remote/constants";
 import {
   CAPTURE_DRAFT_KEY,
   CAPTURE_REQUEST_KEY,

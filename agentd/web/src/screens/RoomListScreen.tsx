@@ -7,9 +7,9 @@
 import { useComputed, useSignal } from "@preact/signals";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
-import { MAIN_ROOM_ID } from "../../../src/remote/constants";
-import type { RemoteDockGroup, RemoteRoom, RemoteTodoProgress } from "../../../src/remote/protocol";
-import { groupRunningCount, groupUnreadCount } from "../../../src/remote/status-presentation";
+import { MAIN_ROOM_ID } from "@src/remote/constants";
+import type { RemoteDockGroup, RemoteRoom, RemoteTodoProgress } from "@src/remote/protocol";
+import { groupRunningCount, groupUnreadCount } from "@src/remote/status-presentation";
 import { formatRoomTime, type RoomTimeLabels } from "../app/format";
 import { t } from "../app/i18n";
 import { navigate } from "../app/navigation";

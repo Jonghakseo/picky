@@ -8,7 +8,7 @@
  * rooms, and whether long rooms should load in parts. Only counts, sizes and times: no room, path or message text.
  * The text `formatDiagnostics` builds leaves the phone only when the user copies it.
  */
-import type { RemoteGatewayDiagnostics, RemoteSentTally } from "../../../src/remote/protocol";
+import type { RemoteGatewayDiagnostics, RemoteSentTally } from "@src/remote/protocol";
 
 /** Cold start steps, in the order they happen. */
 export type ColdStartStep = "script" | "me" | "socketOpen" | "firstRooms";

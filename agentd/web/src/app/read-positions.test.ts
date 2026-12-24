@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PRUNE_GRACE_MS, ReadPositionStore } from "./read-positions";
 import { AppStore } from "./store";
 import type { Transport, TransportHandlers } from "./transport";
-import type { RemoteRoom } from "../../../src/remote/protocol";
+import type { RemoteRoom } from "@src/remote/protocol";
 
 afterEach(() => {
   vi.unstubAllGlobals();

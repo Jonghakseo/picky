@@ -5,7 +5,7 @@
  * `PickyHUDArchivedSessionsListView` for the delete confirmation, and `PickyPickleRenamePolicy` for the title rules. "Copy the
  * resume command" and "Sync from Pi" are left out on purpose: both are about a Pi terminal on the Mac.
  */
-import type { PickyAgentSession, SessionStatus } from "../../../../src/protocol";
+import type { PickyAgentSession, SessionStatus } from "@src/protocol";
 import { compactionState } from "./compaction";
 
 export interface RoomMenuAvailability {

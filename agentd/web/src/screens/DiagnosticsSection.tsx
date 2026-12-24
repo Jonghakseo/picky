@@ -10,7 +10,7 @@ import { formatDiagnostics, phoneDiagnostics } from "../app/diagnostics";
 import { t } from "../app/i18n";
 import type { AppStore } from "../app/store";
 import { useCopyFeedback } from "../room/copy";
-import type { RemoteGatewayDiagnostics } from "../../../src/remote/protocol";
+import type { RemoteGatewayDiagnostics } from "@src/remote/protocol";
 import { Spinner } from "../ui/icons";
 
 /** The gateway answers from memory; a socket that does not answer this fast is the thing being diagnosed. */

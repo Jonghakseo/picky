@@ -4,10 +4,10 @@
  * notices a socket that died without closing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { REMOTE_CLIENT_IDLE_TIMEOUT_MS, REMOTE_OPENING_MAX_URL_CHARS, REMOTE_PING_INTERVAL_MS } from "../../../src/remote/constants";
+import { REMOTE_CLIENT_IDLE_TIMEOUT_MS, REMOTE_OPENING_MAX_URL_CHARS, REMOTE_PING_INTERVAL_MS } from "@src/remote/constants";
 import { CONNECT_TIMEOUT_MS, FOREGROUND_CHECK_TIMEOUT_MS, GatewayTransport, openingAddress, RECONNECT_MIN_MS, VISIBLE_PING_INTERVAL_MS } from "./gateway-transport";
-import { RemoteClientMessageSchema, type RemoteClientMessage } from "../../../src/remote/protocol";
-import { openingCarried } from "../../../src/gateway/client-connection";
+import { RemoteClientMessageSchema, type RemoteClientMessage } from "@src/remote/protocol";
+import { openingCarried } from "@src/gateway/client-connection";
 import { AppStore } from "./store";
 import { connectionNotice } from "./connection-notice";
 import { askMe } from "./me-answer";

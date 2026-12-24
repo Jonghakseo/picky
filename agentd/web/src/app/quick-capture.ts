@@ -5,8 +5,8 @@
  * Times: the quick choices are read on this device's clock and calendar, and the command carries an absolute time (ISO in
  * UTC), so a phone in another time zone than the Mac still means the moment the person saw.
  */
-import { REMOTE_INBOX_LIMITS } from "../../../src/remote/constants";
-import type { RemoteError } from "../../../src/remote/protocol";
+import { REMOTE_INBOX_LIMITS } from "@src/remote/constants";
+import type { RemoteError } from "@src/remote/protocol";
 import type { SharedItem } from "../share-target";
 import { sharedDraft } from "../share-target";
 import { newCommandId } from "./commands";

@@ -4,7 +4,7 @@
  * order, and lists its members in that same order, so neither a reply nor a
  * collapse moves anything else on the screen.
  */
-import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
+import type { RemoteDockGroup, RemoteRoom } from "@src/remote/protocol";
 
 export type RoomListEntry =
   | { kind: "room"; room: RemoteRoom }

@@ -15,7 +15,7 @@
  * `abbreviatedTokenCount`), `Bubbles/PickyAgentBubbleView.swift`
  * (`PickyNotifyBubbleView`) and `PickyMessagePresentationCopy.swift`.
  */
-import type { PickyCompactionResult, PickyExtensionNotifyType, PickySessionMessage } from "../../../../src/protocol";
+import type { PickyCompactionResult, PickyExtensionNotifyType, PickySessionMessage } from "@src/protocol";
 
 /**
  * Terminal output reaches the journal with its escapes intact. The HUD strips

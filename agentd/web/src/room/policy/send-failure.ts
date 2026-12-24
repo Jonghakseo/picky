@@ -4,8 +4,8 @@
  * Swift source: `PickyComposerSendFailurePolicy.message` (Picky/HUD/Conversation/PickyComposerSender.swift). The gateway's error
  * text is English diagnostics, so the phone chooses its own copy from the code and the daemon's reason code.
  */
-import type { RemoteError } from "../../../../src/remote/protocol";
-import { VAULT_SCOPE_MAC_ONLY_REASON } from "../../../../src/remote/vault-approval";
+import type { RemoteError } from "@src/remote/protocol";
+import { VAULT_SCOPE_MAC_ONLY_REASON } from "@src/remote/vault-approval";
 
 export function sendFailureKey(error: Pick<RemoteError, "code" | "reason">): string {
   if (error.code === "macOffline") return "remote.room.composer.macOffline";

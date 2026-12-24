@@ -9,7 +9,7 @@
  * The phone reads the calls from the gateway's `session.toolHistory` answer, which carries the same previews the Mac's
  * list reads (`RemoteToolHistoryEntry`). Nothing here is kept beyond the sheet that shows it.
  */
-import type { RemoteToolDetail, RemoteToolHistory, RemoteToolHistoryEntry } from "../../../../src/remote/protocol";
+import type { RemoteToolDetail, RemoteToolHistory, RemoteToolHistoryEntry } from "@src/remote/protocol";
 import { t } from "../i18n";
 import { recoverStringValue } from "./presence";
 

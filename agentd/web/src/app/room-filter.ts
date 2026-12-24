@@ -6,8 +6,8 @@
  * moves a room above another. Everything runs on the list the phone already holds; no query goes to the Mac, and only
  * what the list carries is searched (title, the one-line preview, the working folder), not conversations.
  */
-import { MAIN_ROOM_ID } from "../../../src/remote/constants";
-import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
+import { MAIN_ROOM_ID } from "@src/remote/constants";
+import type { RemoteDockGroup, RemoteRoom } from "@src/remote/protocol";
 import { waitsForAnswer } from "./room-attention";
 import { buildRoomSections } from "./room-sections";
 

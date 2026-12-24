@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { PickyAgentSession } from "../../../../src/protocol";
+import type { PickyAgentSession } from "@src/protocol";
 import { backgroundWorkModel } from "./background-work";
 
 const owner = { sessionId: "s1", piSessionId: "p1", runtimeInstanceId: "r1", providerId: "bash", providerInstanceId: "i1" };

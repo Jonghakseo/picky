@@ -5,7 +5,7 @@
  * `PickyQuestionBubbleView` (which control each method draws, what each answer
  * sends) and `PickyAskUserQuestionFormState` (the form's answer object).
  */
-import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "../../../../src/protocol";
+import type { PickyExtensionUiRequest, PickyQuestionAnswerRow, PickyQuestionAnswerValues } from "@src/protocol";
 
 export type QuestionOptionsLayout = "inlineRow" | "stacked";
 

@@ -3,7 +3,7 @@
  * with the pairing screen, never in the first load. The ticket stays in memory: nothing here writes it anywhere, so a
  * reload or a closed tab starts over with a new code.
  */
-import type { RemotePairWaitResponse } from "../../../src/remote/protocol";
+import type { RemotePairWaitResponse } from "@src/remote/protocol";
 import type { PairApprovalClient } from "./transport";
 
 export const httpPairApproval: PairApprovalClient = {

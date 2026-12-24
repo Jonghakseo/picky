@@ -10,7 +10,7 @@
 import { useState } from "preact/hooks";
 import type { JSX } from "preact";
 
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 import { ChevronDown, ChevronDownSmall, ChevronRight, ChevronUp, CheckCircle, NotifyError, NotifyInfo, NotifyWarning, Warning } from "../icons";
 import { locale, t } from "../i18n";
 import { BubbleActions } from "./BubbleActions";

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RemoteRoom } from "../../../src/remote/protocol";
+import type { RemoteRoom } from "@src/remote/protocol";
 import { captureCleanupOnSuccess, captureRequestKey, loadCaptureDraft, saveCaptureDraft } from "./quick-capture";
 import { AppStore } from "./store";
 import type { Transport, TransportHandlers } from "./transport";

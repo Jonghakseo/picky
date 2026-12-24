@@ -2,7 +2,7 @@
  * The model list the composer's settings sheet shows (`session.runtimeOptions`). Apart from the sheet so the composer can
  * load it while the sheet's code arrives on first use (room/lazy-sheets.tsx).
  */
-import type { ThinkingLevel } from "../../../../src/protocol";
+import type { ThinkingLevel } from "@src/protocol";
 
 export interface RuntimeModelOption {
   provider: string;

@@ -6,7 +6,7 @@
  * may not load anything from outside its own origin.
  */
 import type { JSX } from "preact";
-import type { RemoteRoomStatus } from "../../../src/remote/protocol";
+import type { RemoteRoomStatus } from "@src/remote/protocol";
 
 /** One hidden sprite per page; rows reference the symbols with `<use>`. */
 export function IconSprite(): JSX.Element {

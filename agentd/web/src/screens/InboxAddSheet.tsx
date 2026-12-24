@@ -10,7 +10,7 @@
  */
 import type { JSX, TargetedEvent } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { RemoteCommand, RemoteInboxAdded } from "../../../src/remote/protocol";
+import type { RemoteCommand, RemoteInboxAdded } from "@src/remote/protocol";
 import { currentLocale, t } from "../app/i18n";
 import {
   captureFailureKey,

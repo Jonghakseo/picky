@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { PickyExtensionUiRequest, PickySessionMessage } from "../../../../src/protocol";
+import type { PickyExtensionUiRequest, PickySessionMessage } from "@src/protocol";
 import { localizedForDisplay, localizedPresentationText, messageBodyText, withoutMacOnlyChoices } from "./presentation-copy";
 import { setLocale } from "../i18n";
 

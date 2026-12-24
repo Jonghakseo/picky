@@ -9,7 +9,7 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import type { PickyAgentSession } from "../../../src/protocol";
+import type { PickyAgentSession } from "@src/protocol";
 import { CheckCircle, ChevronDown, ChevronUp, Clock, NotifyError, NotifyInfo, StopFill, Warning, Xmark } from "./icons";
 import { t } from "./i18n";
 import type { BackgroundWorkGroup, BackgroundWorkResult, BackgroundWorkRow, BackgroundWorkState, BackgroundWorkTiming } from "./policy/background-work";

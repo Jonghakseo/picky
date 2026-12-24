@@ -4,7 +4,7 @@
  * Picky/HUD/Conversation/Bubbles/PickyScreenContextThumbnailsView.swift).
  * Empty fields are left out.
  */
-import type { PickyScreenContextAttachment } from "../../../../src/protocol";
+import type { PickyScreenContextAttachment } from "@src/protocol";
 import { t } from "../i18n";
 
 export interface ScreenContextRow {

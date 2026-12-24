@@ -5,7 +5,7 @@
 import type { JSX } from "preact";
 import { useRef } from "preact/hooks";
 
-import type { PickyMainActivity } from "../../../src/protocol";
+import type { PickyMainActivity } from "@src/protocol";
 import { MainActivityMarkIcon } from "./MainActivityMark";
 import { mainActivityLine } from "./policy/main-activity";
 

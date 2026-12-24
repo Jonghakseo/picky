@@ -6,7 +6,7 @@
  * counts as a chip, and the ahead and behind counts. The branch total and the pull request live in the work panel and are not
  * repeated here. The data is the same `session.gitSummary` answer the work panel reads (`git-summary.ts`).
  */
-import type { SessionStatus } from "../../../../src/protocol";
+import type { SessionStatus } from "@src/protocol";
 import { changesTabCounts, gitSummaryPresentation, type GitMetricPair, type GitSummary } from "./git-summary";
 
 export interface ContextLine {

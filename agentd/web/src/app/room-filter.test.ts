@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
+import type { RemoteDockGroup, RemoteRoom } from "@src/remote/protocol";
 import { NO_FILTER, filterRooms, isFiltering, needsAnswerCount, quickSwitchRooms, searchTerms, type RoomFilter } from "./room-filter";
 import { buildRoomSections } from "./room-sections";
 

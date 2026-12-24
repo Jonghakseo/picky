@@ -5,7 +5,7 @@
  * (Picky/HUD/Conversation/PickyConversationHeaderView.swift), `PickySessionDockProjection.canRequestDockCompaction`
  * (Picky/Sessions/Projection/PickySessionDockStore.swift) and `PickySessionViewModel.requestCompaction`.
  */
-import type { SessionStatus } from "../../../../src/protocol";
+import type { SessionStatus } from "@src/protocol";
 
 export type CompactionState = "available" | "unavailable" | "compacting";
 

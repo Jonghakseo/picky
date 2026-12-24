@@ -12,7 +12,7 @@
  *   - queued-input restore: `PickyQueuedInputDraftPolicy`
  *   - dictation append: `PickyComposerDictationController.draft(_:appending:)`
  */
-import type { PickyQueueItem, SessionStatus } from "../../../../src/protocol";
+import type { PickyQueueItem, SessionStatus } from "@src/protocol";
 
 export type SubmitKind = "steer" | "followUp";
 export type BashMode = "none" | "visible" | "private";

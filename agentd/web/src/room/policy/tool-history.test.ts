@@ -4,8 +4,8 @@
  * or its absence reads.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import type { PickySessionMessage } from "../../../../src/protocol";
-import type { RemoteToolHistoryEntry } from "../../../../src/remote/protocol";
+import type { PickySessionMessage } from "@src/protocol";
+import type { RemoteToolHistoryEntry } from "@src/remote/protocol";
 import { setLocale } from "../i18n";
 import { mergeTurnActivitySnapshots } from "./message";
 import { detailState, durationText, inputText, parseToolHistory, toolHistoryRow } from "./tool-history";

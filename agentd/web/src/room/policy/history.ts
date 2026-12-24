@@ -7,7 +7,7 @@
  * inside a multi-line recall the arrows move the caret until it reaches the first (up) or last
  * (down) line. `null` means the key is not consumed and the text field handles it.
  */
-import type { PickySessionMessage } from "../../../../src/protocol";
+import type { PickySessionMessage } from "@src/protocol";
 
 export type HistoryDirection = "older" | "newer";
 

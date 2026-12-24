@@ -4,8 +4,8 @@
  * when it is removed. Driven through the store's own message path.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PickyAgentSession, PickySessionMessage } from "../../../src/protocol";
-import type { RemoteRoom } from "../../../src/remote/protocol";
+import type { PickyAgentSession, PickySessionMessage } from "@src/protocol";
+import type { RemoteRoom } from "@src/remote/protocol";
 import { roomsToDrop, sessionForCache, type CachedMain, type CachedRoomList, type CachedSession, type OfflineCache } from "./offline-cache";
 import { OfflineCopy, SAVE_INTERVAL_MS } from "./offline-copy";
 import { AppStore } from "./store";

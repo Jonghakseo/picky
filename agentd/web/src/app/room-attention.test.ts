@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { REMOTE_ROOM_NOTICE_THROTTLE_MS } from "../../../src/remote/constants";
-import type { RemoteRoom } from "../../../src/remote/protocol";
-import { dockUnreadBadgeCount } from "../../../src/remote/status-presentation";
+import { REMOTE_ROOM_NOTICE_THROTTLE_MS } from "@src/remote/constants";
+import type { RemoteRoom } from "@src/remote/protocol";
+import { dockUnreadBadgeCount } from "@src/remote/status-presentation";
 import { RoomAttentionWatcher, otherRoomsAttentionCount, type AttentionContext } from "./room-attention";
 
 function room(id: string, overrides: Partial<RemoteRoom> = {}): RemoteRoom {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CommandRegistry, newCommandId } from "./commands";
-import type { RemoteCommand } from "../../../src/remote/protocol";
+import type { RemoteCommand } from "@src/remote/protocol";
 
 const followUp: RemoteCommand = { type: "session.send", sessionId: "s1", text: "계속해 줘", kind: "followUp" };
 

@@ -8,9 +8,9 @@
 import type { JSX, RefObject, TargetedEvent } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { PickyExtensionUiRequest, PickyQueueItem, PickySessionMessage } from "../../../src/protocol";
-import type { PickyReplyReference } from "../../../src/protocol-reply-reference";
-import type { RemoteCommand, RemoteError } from "../../../src/remote/protocol";
+import type { PickyExtensionUiRequest, PickyQueueItem, PickySessionMessage } from "@src/protocol";
+import type { PickyReplyReference } from "@src/protocol-reply-reference";
+import type { RemoteCommand, RemoteError } from "@src/remote/protocol";
 import { BackgroundWorkFooter } from "./BackgroundWorkFooter";
 import { Composer } from "./composer/Composer";
 import { StopChoiceSheet } from "./composer/StopChoiceSheet";

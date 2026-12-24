@@ -7,10 +7,10 @@
 import { createServer } from "node:http";
 import { WebSocket as NodeSocket, WebSocketServer } from "ws";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PickyAgentSession, PickySessionMessage } from "../../../src/protocol";
-import { ClientConnection, openingCarried } from "../../../src/gateway/client-connection";
-import type { GatewayCore } from "../../../src/gateway/core";
-import { connectedGateway, waitUntil } from "../../../src/gateway/__tests__/fake-session-host";
+import type { PickyAgentSession, PickySessionMessage } from "@src/protocol";
+import { ClientConnection, openingCarried } from "@src/gateway/client-connection";
+import type { GatewayCore } from "@src/gateway/core";
+import { connectedGateway, waitUntil } from "@src/gateway/__tests__/fake-session-host";
 import { GatewayTransport } from "./gateway-transport";
 import { AppStore } from "./store";
 

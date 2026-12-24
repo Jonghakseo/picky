@@ -5,7 +5,7 @@
  * `PickyConversationLiveStepPresentation` (PickyConversationLiveStepView.swift). The phone shows the progress line whenever the
  * Pickle has a plan, whatever its status; the HUD's "go to the question" button is the room's pinned question bar here.
  */
-import type { PickyTodoState, PickyTodoTask } from "../../../../src/protocol";
+import type { PickyTodoState, PickyTodoTask } from "@src/protocol";
 
 export interface TodoProgress {
   tasks: readonly PickyTodoTask[];

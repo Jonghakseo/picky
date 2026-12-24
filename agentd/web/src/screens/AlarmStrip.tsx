@@ -7,7 +7,7 @@
  */
 import { useSignal } from "@preact/signals";
 import type { JSX } from "preact";
-import type { RemoteAlarm } from "../../../src/remote/protocol";
+import type { RemoteAlarm } from "@src/remote/protocol";
 import { t } from "../app/i18n";
 import type { AppStore } from "../app/store";
 import { BellIcon } from "../ui/icons";

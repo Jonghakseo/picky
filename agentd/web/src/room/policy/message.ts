@@ -6,7 +6,7 @@
  * `PickyErrorBubbleView.isRecoverableRuntimeRace`. The `system` branch lives in
  * `policy/system-message.ts`, which is where the HUD keeps it too.
  */
-import type { PickyAgentSession, PickySessionMessage } from "../../../../src/protocol";
+import type { PickyAgentSession, PickySessionMessage } from "@src/protocol";
 import { parseTimestamp } from "../format";
 import { t } from "../i18n";
 import type { ToolHistoryRange } from "./tool-history-scope";

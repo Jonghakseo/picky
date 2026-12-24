@@ -5,7 +5,7 @@
  */
 import { IDBFactory, IDBKeyRange, IDBObjectStore } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PickyAgentSession, PickySessionMessage } from "../../../src/protocol";
+import type { PickyAgentSession, PickySessionMessage } from "@src/protocol";
 import { CACHED_MESSAGES_LIMIT, CACHED_ROOMS_LIMIT, openOfflineCache, type OfflineCache } from "./offline-cache";
 
 const cursor = { epoch: "e1", revision: 12, base: "g.4" };

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { PickyAgentSession } from "../../../src/protocol";
+import type { PickyAgentSession } from "@src/protocol";
 import { setLocale } from "./i18n";
 import { derivePresence, presenceTitle } from "./policy/presence";
 import { startPresenceClock } from "./presence-clock";

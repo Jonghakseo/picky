@@ -3,6 +3,8 @@ import type { AppSettingsService } from "../features/app-settings/app-settings-s
 import type { InboxService } from "./inbox-service.js";
 import type { MeetingService } from "./meeting-service.js";
 import type { VaultService } from "./vault-service.js";
+import { ActivityLedgerService } from "./activity-ledger-service.js";
+import type { ActivityLedgerStore } from "./activity-ledger-store.js";
 import type { GithubConnectorService } from "./github/connector-service.js";
 import type { GithubFollowService } from "./github/follow-service.js";
 import { randomUUID } from "node:crypto";
@@ -45,6 +47,8 @@ export interface SessionEndpointOptions {
   dockLayoutStore?: DockLayoutStore;
   /** The Host's recent and pinned Pickle folders, served the same way to clients that register `pickleFolders`. */
   pickleFoldersStore?: PickleFoldersStore;
+  /** What people do with Picky, counted for the Statistics page, and the medals: served to clients that register `hubActivity`. */
+  activityLedgerStore?: ActivityLedgerStore;
   /** The settings the Mac app keeps on macOS, when this Host owns them: served to clients that register `appSettings`, and to `picky settings`. Fold its `ready` into `ready`. */
   appSettings?: AppSettingsService;
   /** The Host's repository worker, served to clients that register `repository` (docs/multi-platform-plan.md step 3a-3). */
@@ -97,6 +101,7 @@ export class SessionEndpoint {
   readonly directory: SessionDirectory;
   readonly dockLayout?: DockLayoutService;
   readonly pickleFolders?: PickleFoldersService;
+  readonly activityLedger?: ActivityLedgerService;
   private readonly relays = new Set<SessionRelay>();
   /** The Host knows which daemons are running (adoption is over, or there is nothing to adopt). */
   private adopted: boolean;
@@ -106,6 +111,9 @@ export class SessionEndpoint {
     this.directory = options.directory ?? new SessionDirectory();
     if (options.pickleFoldersStore) {
       this.pickleFolders = new PickleFoldersService({ store: options.pickleFoldersStore, ...(options.log ? { log: options.log } : {}) });
+    }
+    if (options.activityLedgerStore) {
+      this.activityLedger = new ActivityLedgerService({ store: options.activityLedgerStore, ...(options.alarms ? { alarms: options.alarms } : {}), ...(options.log ? { log: options.log } : {}) });
     }
     if (options.dockLayoutStore) {
       this.dockLayout = new DockLayoutService({
@@ -281,6 +289,7 @@ export class SessionEndpoint {
       ...(this.options.vault ? { vault: this.options.vault } : {}),
       ...(this.options.github ? { github: this.options.github } : {}),
       ...(this.options.githubFollow ? { githubFollow: this.options.githubFollow } : {}),
+      ...(this.activityLedger ? { activityLedger: this.activityLedger } : {}),
       ...(this.options.timing ? { timing: this.options.timing } : {}),
       ...(this.options.log ? { log: this.options.log } : {}),
       hooks: {

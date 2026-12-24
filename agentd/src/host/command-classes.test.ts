@@ -46,7 +46,7 @@ describe("command classes", () => {
 
   it("classifies the dock layout, Pickle folder, settings, and repository commands as the Host's own, and no daemon schema carries them", () => {
     const daemonTypes = new Set(protocolCommands().map((command) => command.type));
-    expect(HOST_HANDLED_COMMAND_TYPES.size).toBe(22);
+    expect(HOST_HANDLED_COMMAND_TYPES.size).toBe(24);
     for (const type of HOST_HANDLED_COMMAND_TYPES) {
       expect(commandClass({ type }), type).toBe("hostHandled");
       expect(daemonTypes.has(type), type).toBe(false);

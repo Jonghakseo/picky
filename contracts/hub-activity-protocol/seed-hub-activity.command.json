@@ -1,0 +1,4 @@
+{
+  "id": "command-3", "protocolVersion": "2026-08-25", "type": "seedHubActivity",
+  "ledger": { "days": { "mainMessage": { "2026-11-04": 9, "2026-11-05": 1 } }, "seen": { "spokenReply": ["context-1"] }, "medals": { "hello.1": 1793804400000 } }
+}

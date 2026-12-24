@@ -1,0 +1,4 @@
+{
+  "id": "event-2", "protocolVersion": "2026-08-25", "timestamp": "2026-11-05T03:00:00.000Z", "type": "hubActivitySnapshot", "commandId": "command-1", "revision": 12, "seeded": true,
+  "activity": { "mainMessage": { "2026-11-04": 9, "2026-11-05": 1 }, "spokenReply": { "2026-11-05": 2 } }, "earned": { "hello.1": 1793804400000, "streak.2": 1793804400000 }
+}

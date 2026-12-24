@@ -38,6 +38,8 @@ import { compareByRecentActivity } from "../domain/pickle-list-summary.js";
 import type { PickleCompletionNotice } from "./completion-router.js";
 import { childDaemonId, ownerOf, PRIMARY_DAEMON, type DaemonId, type SessionDirectory, type SessionTopology } from "./session-directory.js";
 import { UpstreamLink, type UpstreamConnector } from "./upstream-link.js";
+import type { ActivityLedgerService } from "./activity-ledger-service.js";
+import { RelayActivityLedger } from "./session-relay-activity-ledger.js";
 
 export { DEFAULT_RELAY_TIMING, type RelayTiming } from "./session-relay-timing.js";
 
@@ -120,6 +122,8 @@ export interface SessionRelayOptions {
   github?: GithubConnectorService;
   /** The Host's following of pull requests, served with the connector's commands. */
   githubFollow?: GithubFollowService;
+  /** The Host's counts of what people do with Picky, and the medals (`session-relay-activity-ledger.ts`). */
+  activityLedger?: ActivityLedgerService;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -317,6 +321,7 @@ export class SessionRelay {
   private readonly vault?: RelayVault;
   private readonly github?: RelayGithub;
   private readonly appSettings: RelayAppSettings;
+  private readonly activityLedger: RelayActivityLedger;
 
   private readonly hostProtocols: readonly HostProtocol[];
   /** This client's repository queries; present when the Host serves them. */
@@ -347,6 +352,7 @@ export class SessionRelay {
     if (options.vault) this.vault = new RelayVault(options.vault, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), registered: () => this.optedIn.has(VAULT_CAPABILITY), stopped: () => this.stopped });
     if (options.github) this.github = new RelayGithub(options.github, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped }, options.githubFollow);
     this.appSettings = new RelayAppSettings(options.appSettings, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped });
+    this.activityLedger = new RelayActivityLedger(options.activityLedger, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), isRemote: () => isRemoteRegistration(this.registration?.frame) });
     this.hostProtocols = [
       {
         capability: DOCK_LAYOUT_CAPABILITY,
@@ -380,6 +386,7 @@ export class SessionRelay {
           else this.repositoryQueries?.cancel(parsed.commandId);
         },
       },
+      this.activityLedger.hostProtocol,
     ];
   }
 
@@ -534,6 +541,7 @@ export class SessionRelay {
     if (commandClass(frame) === "creation" && (this.worktrees.take(frame) || this.placeCreationInDock(frame, text))) return;
     if (frame.type === WHOAMI_COMMAND && typeof frame.id === "string") this.rememberWhoami(frame.id);
     this.options.meetings?.remoteTurns.noteInput(frame, isRemoteRegistration(this.registration?.frame));
+    this.activityLedger.noteCommand(frame);
     this.place({ frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" }, true);
   }
 
@@ -914,6 +922,7 @@ export class SessionRelay {
       return;
     }
     if (this.handleInternalReply(entry, parsed)) return;
+    this.activityLedger.noteFrame(parsed);
     switch (parsed.type) {
       case "sessionProjectionSnapshot":
       case "sessionProjectionTransaction":

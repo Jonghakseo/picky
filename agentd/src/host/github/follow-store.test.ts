@@ -12,7 +12,18 @@ beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "picky-follow-store-"));
   file = path.join(dir, "picky.db");
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+const opened: PickyDatabase[] = [];
+afterEach(() => {
+  // Windows does not delete an open file.
+  for (const database of opened.splice(0)) database.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function openDatabase(): PickyDatabase {
+  const database = new PickyDatabase(file);
+  opened.push(database);
+  return database;
+}
 
 function fullRecord(): FollowedPrRecord {
   return {
@@ -38,7 +49,7 @@ function fullRecord(): FollowedPrRecord {
 }
 
 describe.each([
-  ["the SQLite store", () => new SqliteGithubFollowStore(new PickyDatabase(file))],
+  ["the SQLite store", () => new SqliteGithubFollowStore(openDatabase())],
   ["the in-memory store", () => new MemoryGithubFollowStore()],
 ])("%s", (_name, make: () => GithubFollowStore) => {
   it("keeps a followed PR with everything the guards need, and finds it by repository without case", () => {

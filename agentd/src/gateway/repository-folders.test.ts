@@ -3,8 +3,12 @@
  * list, never take more than one of Node's file threads (a folder on a network share can hold one for tens of seconds), and never
  * touch the disk while nobody is looking.
  */
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { RepositoryFolders } from "./repository-folders.js";
+
+/** What the disk is asked about for a folder. */
+const gitEntry = (folder: string): string => path.join(folder, ".git");
 
 const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 
@@ -30,7 +34,7 @@ describe("repository folders", () => {
 
     expect(folders.isRepository("/work/repo")).toBe(false);
     expect(folders.isRepository("/work/repo")).toBe(false);
-    expect(disk.checks).toEqual(["/work/repo/.git"]);
+    expect(disk.checks).toEqual([gitEntry("/work/repo")]);
 
     disk.release(true);
     await tick();
@@ -46,16 +50,16 @@ describe("repository folders", () => {
     folders.isRepository("/work/c");
     folders.isRepository("/Volumes/share/b");
     await tick();
-    expect(disk.checks).toEqual(["/Volumes/share/a/.git"]);
+    expect(disk.checks).toEqual([gitEntry("/Volumes/share/a")]);
 
     disk.release(false);
     await tick();
-    expect(disk.checks).toEqual(["/Volumes/share/a/.git", "/Volumes/share/b/.git"]);
+    expect(disk.checks).toEqual([gitEntry("/Volumes/share/a"), gitEntry("/Volumes/share/b")]);
     disk.release(false);
     await tick();
     disk.release(true);
     await tick();
-    expect(disk.checks).toEqual(["/Volumes/share/a/.git", "/Volumes/share/b/.git", "/work/c/.git"]);
+    expect(disk.checks).toEqual([gitEntry("/Volumes/share/a"), gitEntry("/Volumes/share/b"), gitEntry("/work/c")]);
     expect(folders.isRepository("/work/c")).toBe(true);
   });
 
@@ -73,7 +77,7 @@ describe("repository folders", () => {
     active = false;
     disk.release(true);
     await tick();
-    expect(disk.checks).toEqual(["/work/a/.git"]);
+    expect(disk.checks).toEqual([gitEntry("/work/a")]);
   });
 
   it("checks again once the answer is old, and asks for a new list only when it changed", async () => {
@@ -102,10 +106,10 @@ describe("repository folders", () => {
     folders.stop();
     disk.release(true);
     await tick();
-    expect(disk.checks).toEqual(["/work/a/.git"]);
+    expect(disk.checks).toEqual([gitEntry("/work/a")]);
     expect(changes).toBe(0);
     expect(folders.isRepository("/work/c")).toBe(false);
-    expect(disk.checks).toEqual(["/work/a/.git"]);
+    expect(disk.checks).toEqual([gitEntry("/work/a")]);
   });
 
   it("never checks a relative path", () => {

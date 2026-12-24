@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { bigText, createRepository, hangEveryGitCommand, isAlive, type TestRepository } from "./__tests__/repository-fixture.js";
+import { writeFakeCommand } from "./__tests__/fake-command.js";
 import { contextPacket, startRealHost, type Frame, type Peer, type RealHost } from "./__tests__/real-host.js";
 import { ProcessRunner } from "./repository/process-runner.js";
 import { serializeRepositoryDocument } from "./repository/repository-document.js";
@@ -36,8 +37,23 @@ function writeStandIn(): void {
   writeFileSync(path.join(standIn, "rows.json"), JSON.stringify(GH_ROWS));
   writeFileSync(path.join(standIn, "mode"), "rows");
   // It answers `--version` like a current gh without recording it: the Host reads the version before it chooses a gh (gh-locator.ts).
-  const script = `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 'gh version 2.103.3 (2026-10-01)'; exit 0; fi\npwd >> '${path.join(standIn, "calls")}'\nprintf '%s\\n' "$*" >> '${path.join(standIn, "calls")}'\nwhile [ "$(cat '${path.join(standIn, "mode")}')" = hold ]; do sleep 0.05; done\nif [ "$(cat '${path.join(standIn, "mode")}')" = fail ]; then echo 'not logged in' >&2; exit 1; fi\ncat '${path.join(standIn, "rows.json")}'\n`;
-  writeFileSync(path.join(standIn, "gh"), script, { mode: 0o755 });
+  writeFakeCommand(standIn, "gh", `import { appendFileSync, readFileSync } from "node:fs";
+const file = (name) => ${JSON.stringify(standIn + path.sep)} + name;
+const mode = () => readFileSync(file("mode"), "utf8");
+const args = process.argv.slice(2);
+if (args[0] === "--version") {
+  console.log("gh version 2.103.3 (2026-10-01)");
+} else {
+  appendFileSync(file("calls"), process.cwd() + "\\n" + args.join(" ") + "\\n");
+  while (mode() === "hold") await new Promise((resolve) => setTimeout(resolve, 50));
+  if (mode() === "fail") {
+    console.error("not logged in");
+    process.exitCode = 1;
+  } else {
+    process.stdout.write(readFileSync(file("rows.json"), "utf8"));
+  }
+}
+`);
 }
 
 beforeAll(async () => {
@@ -50,7 +66,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await host?.stop();
-  rmSync(standIn, { recursive: true, force: true });
+  rmSync(standIn, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   for (const repository of repositories.splice(0)) repository.cleanUp();
 });
 
@@ -215,12 +231,12 @@ describe("repository queries through a real Host", () => {
     repository.write("huge.txt", bigText(400_000, "huge"));
     repository.commitAll("one");
     const peer = await client();
-    const startedBefore = logLines("repository worker started").length;
-
     const from = peer.frames.length;
     const commandId = peer.fire({ type: "queryRepository", cwd: repository.root, query: { kind: "diff", scope: { kind: "commit", hash: "HEAD" }, repository: GIT } });
     const failure = await peer.waitFor((frame) => frame.commandId === commandId && frame.type === "error", from, 60_000);
     expect(failure).toMatchObject({ code: "repositoryUnavailable" });
+    // Counted only now: making the commit can take longer than the idle time, and then the failed query started a worker too.
+    const startedBefore = logLines("repository worker started").length;
 
     const probe = await ask(peer, repository.root, { kind: "probe" });
     expect(probe.text).toBe((await direct(repository.root, { kind: "probe" })).text);
@@ -366,11 +382,11 @@ describe("repository queries through a real Host", () => {
       expect(JSON.parse(answer.text)).toEqual({ kind: "pullRequest", pullRequest: { number: 7, title: "Stand-in pull request", url: GH_ROWS[0]?.url, state: "draft" } });
       expect(answer.fingerprint).toMatch(/^[0-9a-f]{64}$/);
       expect(calls().slice(before, before + 2)).toEqual([
-        // `pwd` prints the real path of the folder the Host started gh in.
+        // The folder the Host started gh in, by its real path.
         expect.stringContaining(path.basename(repository.root)),
         "pr list --repo acme/product --state all --head feature/x --limit 20 --json number,title,url,state,isDraft,headRefName,headRepositoryOwner",
       ]);
-    });
+    }, 60_000);
 
     it("answers no pull request, not an error, when gh fails", async () => {
       const repository = createRepository();
@@ -382,7 +398,7 @@ describe("repository queries through a real Host", () => {
       } finally {
         writeFileSync(path.join(standIn, "mode"), "rows");
       }
-    });
+    }, 60_000);
 
     it("answers a chip's summary while the PR badges' gh is still running, as when every card asks at once after a restart", async () => {
       const repository = createRepository();
@@ -419,7 +435,7 @@ describe("repository queries through a real Host", () => {
       expect(JSON.parse(refused.text)).toMatchObject({ kind: "pullRequest", error: { code: "gitFailed" } });
       expect(await peer.requestRaw({ type: "queryRepository", cwd: repository.root, query: { kind: "pullRequest", repositoryURL: "https://github.com/acme/product" } })).toMatchObject({ type: "error", code: "invalidCommand" });
       expect(calls().length).toBe(before);
-    });
+    }, 60_000);
   });
 
   // Last: it stops the Host.

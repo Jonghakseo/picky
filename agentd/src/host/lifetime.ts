@@ -171,8 +171,17 @@ export function readHostControlId(appSupportDir: string, pid: number): string | 
   }
 }
 
-function writeHostControlId(appSupportDir: string, pid: number, controlId: string): void {
-  writeFileSync(hostControlPath(appSupportDir), `${JSON.stringify({ pid, controlId })}\n`, { mode: 0o600 });
+/** An earlier Host's file may be held open for a moment (antivirus); without the record no other Host could tell that this one runs. */
+async function writeHostControlId(appSupportDir: string, pid: number, controlId: string): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      writeFileSync(hostControlPath(appSupportDir), `${JSON.stringify({ pid, controlId })}\n`, { mode: 0o600 });
+      return;
+    } catch (error) {
+      if (!BUSY_FILE_ERRORS.has((error as NodeJS.ErrnoException).code) || attempt === PID_FILE_ATTEMPTS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, PID_FILE_RETRY_MS));
+    }
+  }
 }
 
 /**
@@ -214,8 +223,9 @@ export async function acquireHostLockExclusively(appSupportDir: string, pid: num
     const lastAttempt = attempt === PID_FILE_ATTEMPTS;
     const created = createPidFile(file, pid, lastAttempt);
     if (created === "created") {
-      if (controlId !== undefined) writeHostControlId(appSupportDir, pid, controlId);
-      return { acquired: true, release: () => releaseHostLock(file, pid) };
+      const release = (): void => releaseHostLock(file, pid);
+      if (controlId !== undefined) await writeHostControlId(appSupportDir, pid, controlId).catch((error: unknown) => { release(); throw error; });
+      return { acquired: true, release };
     }
     if (created === "busy") continue;
     const read = readPidFile(file);

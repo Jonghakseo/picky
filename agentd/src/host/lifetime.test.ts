@@ -100,6 +100,16 @@ describe("one Host per support folder on Windows", () => {
     expect(await acquireHostLockExclusively(dir, 200, effects([100], [100]))).toEqual({ acquired: false, holderPid: 100 });
   });
 
+  it.skipIf(process.platform === "win32")("writes how it can be asked as soon as an earlier Host's record is no longer held open", async () => {
+    const dir = supportDir();
+    mkdirSync(join(dir, "Host"), { recursive: true });
+    writeFileSync(hostControlPath(dir), "{}");
+    chmodSync(hostControlPath(dir), 0o000);
+    setTimeout(() => chmodSync(hostControlPath(dir), 0o600), 200);
+    expect((await acquireHostLockExclusively(dir, 200, effects([], []), "name")).acquired).toBe(true);
+    expect(JSON.parse(readFileSync(hostControlPath(dir), "utf8"))).toEqual({ pid: 200, controlId: "name" });
+  });
+
   it("waits for the pid of a Host that is just writing the file", async () => {
     const dir = supportDir();
     mkdirSync(join(dir, "Host"), { recursive: true });

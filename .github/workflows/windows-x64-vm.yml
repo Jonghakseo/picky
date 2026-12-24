@@ -190,8 +190,10 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" "$VM_ROOT/evidence"
 
       # Only the evidence folder: never the Windows disk, ISO or password.
+      # The account's artifact storage can be full; probe.log above is then the only copy.
       - name: Upload evidence
         if: ${{ always() }}
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: windows-x64-vm-${{ github.run_id }}-${{ github.run_attempt }}

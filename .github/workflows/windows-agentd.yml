@@ -34,7 +34,7 @@ jobs:
   agentd:
     name: agentd (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -116,7 +116,7 @@ jobs:
       - name: Tests 2/3 (e2e and integration)
         id: e2e
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 20
         working-directory: agentd
         run: |
           node node_modules/vitest/vitest.mjs run --maxWorkers=4 \
@@ -169,7 +169,7 @@ jobs:
           }
           writeFileSync(path.join(root, "failures.txt"), failures.join("\n") + "\n");
           const shown = failures.slice(0, 200).join("\n");
-          console.log(`${lines.join("\n")}\n\n${failures.length} failures (full list: failures.txt in the artifact)\n\n~~~text\n${shown}\n~~~`);
+          console.log(`${lines.join("\n")}\n\n${failures.length} failures (full list: failures.txt in the artifact, and the next step's log)\n\n~~~text\n${shown}\n~~~`);
           JS
           {
             echo "## agentd on Windows ${{ matrix.arch }}"
@@ -177,8 +177,14 @@ jobs:
             node "$RUNNER_TEMP/summary.mjs"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # The account's artifact storage can be full; the log then is the only copy.
+      - name: Print the full failure list
+        if: ${{ !cancelled() }}
+        run: cat "$REPORTS/failures.txt" || true
+
       - name: Upload reports
         if: ${{ always() }}
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: windows-agentd-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}

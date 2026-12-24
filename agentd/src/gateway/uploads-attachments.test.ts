@@ -4,10 +4,11 @@
  * size limit, names cannot say a file is a program, and nothing saved can run. A messenger photo keeps the old rule.
  * Also the share target's answer when a share reaches the gateway instead of the phone's service worker.
  */
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { expectPrivateToUser } from "../__tests__/private-path.js";
 import { REMOTE_LIMITS, SHARE_TARGET_PATH } from "../remote/constants.js";
 import { parseGatewayConfig } from "./config.js";
 import { GatewayServer } from "./server.js";
@@ -70,7 +71,7 @@ describe("attachments from the phone", () => {
       expect({ name, status, mime: body.mime, saved: body.name }).toEqual({ name, status: 200, mime, saved: name });
       const path = await gateway.core.uploads.pathFor(String(body.uploadId));
       // Owner read and write only: nothing uploaded can be run.
-      expect(((await stat(path!)).mode & 0o777).toString(8)).toBe("600");
+      expectPrivateToUser(path!);
     }
   });
 
@@ -136,6 +137,10 @@ describe("attachments from the phone", () => {
     expect(sanitizeUploadName(".bashrc", "text/plain", "text")).toBe("bashrc");
     expect(sanitizeUploadName("", "application/pdf", "pdf")).toBe("document.pdf");
     expect(sanitizeUploadName("", "text/plain", "text")).toBe("text.txt");
+    // Windows would write `nul.txt` to a device and drop a trailing dot; a Mac keeps the name.
+    expect(sanitizeUploadName("nul.txt", "text/plain", "text", "win32")).toBe("_nul.txt");
+    expect(sanitizeUploadName(`${"a".repeat(79)} notes`, "text/plain", "text", "win32")).toBe("a".repeat(79));
+    expect(sanitizeUploadName("nul.txt", "text/plain", "text", "darwin")).toBe("nul.txt");
   });
 
   it("keeps a messenger channel's photos to images", async () => {

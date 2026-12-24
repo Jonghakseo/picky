@@ -24,10 +24,19 @@ describe("link targets", () => {
     expect(localLinkTarget("docs/plan.md")).toBe("docs/plan.md");
     expect(localLinkTarget("~/Downloads/a.png")).toBe("~/Downloads/a.png");
     expect(localLinkTarget("/etc/hosts")).toBe("/etc/hosts");
-    expect(localLinkTarget("file:///work/repo/a%20b.md")).toBe("/work/repo/a b.md");
+    expect(localLinkTarget("file:///work/repo/a%20b.md", "darwin")).toBe("/work/repo/a b.md");
     expect(localLinkTarget("https://example.com/x")).toBeUndefined();
     expect(localLinkTarget("mailto:me@example.com")).toBeUndefined();
     expect(localLinkTarget("#section")).toBeUndefined();
+  });
+
+  it("takes a Windows drive for a path, not for a URL scheme, on Windows only", () => {
+    expect(localLinkTarget("C:\\work\\plan.md", "win32")).toBe("C:\\work\\plan.md");
+    expect(localLinkTarget("c:/work/plan.md#part", "win32")).toBe("c:/work/plan.md");
+    expect(localLinkTarget("file:///C:/work/a%20b.md", "win32")).toBe("C:\\work\\a b.md");
+    expect(localLinkTarget("https://example.com/x", "win32")).toBeUndefined();
+    expect(localLinkTarget("mailto:me@example.com", "win32")).toBeUndefined();
+    expect(localLinkTarget("C:\\work\\plan.md", "darwin")).toBeUndefined();
   });
 });
 

@@ -22,6 +22,7 @@ import { promisify } from "node:util";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
+import { toForwardSlashes } from "../../platform/paths.js";
 import { appShellCsp, matchesIfNoneMatch, sendBytes, sendMissingWebBundle, sendNotModified, writeHead } from "./responses.js";
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -141,7 +142,7 @@ export class StaticSite {
     const directStat = direct && !/\.(br|gz)$/.test(direct) ? await stat(direct).catch(() => undefined) : undefined;
     const filePath = directStat?.isFile() ? direct! : indexPath;
     const fileStat = filePath === indexPath ? indexStat : directStat!;
-    const relative = filePath === indexPath ? "index.html" : filePath.slice(resolve(this.webRoot).length + 1);
+    const relative = filePath === indexPath ? "index.html" : toForwardSlashes(filePath.slice(resolve(this.webRoot).length + 1));
     const isShell = relative === "index.html";
 
     const file = await this.load(filePath, fileStat.size, fileStat.mtimeMs);

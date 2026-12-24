@@ -11,7 +11,8 @@
  */
 import { open, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename } from "node:path";
+import { expandHome, pathFor, toNativePath } from "../platform/paths.js";
 import { REMOTE_LIMITS } from "../remote/constants.js";
 import type { RemoteFileKind } from "../remote/protocol.js";
 import { extractFileReferences, type FileReferenceSource } from "./file-references.js";
@@ -27,20 +28,15 @@ export type FileAccessResult =
   | { ok: true; path: string }
   | { ok: false; reason: "unresolved" | "notReferenced" | "missing" | "timeout" | "unavailable" };
 
-export function expandHome(path: string, home: string): string {
-  if (path === "~") return home;
-  if (path.startsWith("~/")) return join(home, path.slice(2));
-  return path;
-}
-
 /** Absolute, standardized path for a link target, before any realpath check. */
-export function resolveSessionPath(raw: string, cwd: string | undefined, home: string): string | undefined {
+export function resolveSessionPath(raw: string, cwd: string | undefined, home: string, platform: NodeJS.Platform = process.platform): string | undefined {
+  const { isAbsolute, resolve } = pathFor(platform);
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
-  const expanded = expandHome(trimmed, home);
+  const expanded = expandHome(toNativePath(trimmed, platform), home, platform);
   if (isAbsolute(expanded)) return resolve(expanded);
   if (!cwd) return undefined;
-  const base = expandHome(cwd, home);
+  const base = expandHome(toNativePath(cwd, platform), home, platform);
   if (!isAbsolute(base)) return undefined;
   return resolve(base, expanded);
 }
@@ -165,7 +161,7 @@ export interface FileDescription {
 
 export async function describeFile(path: string): Promise<FileDescription> {
   const info = await stat(path);
-  const name = path.split("/").pop() ?? path;
+  const name = basename(path);
   if (info.isDirectory()) {
     return { kind: "directory", name, path, size: 0, modifiedAt: info.mtime.toISOString() };
   }

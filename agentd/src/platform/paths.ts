@@ -7,6 +7,7 @@
  */
 import { homedir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** `node:path` for a platform. */
 export function pathFor(platform: NodeJS.Platform = process.platform): path.PlatformPath {
@@ -30,6 +31,16 @@ export function toNativePath(value: string, platform: NodeJS.Platform = process.
   const match = /^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/(.*))?$/i.exec(value);
   if (!match) return value;
   return `${match[1]!.toUpperCase()}:\\${match[2]?.replaceAll("/", "\\") ?? ""}`;
+}
+
+/** Whether the value starts with a Windows drive (`C:\x`, `C:/x`), which otherwise reads like a URL scheme. Always false on POSIX. */
+export function hasDrivePrefix(value: string, platform: NodeJS.Platform = process.platform): boolean {
+  return platform === "win32" && /^[a-z]:[\\/]/i.test(value);
+}
+
+/** The path a `file:` URL names: without the slash before a drive letter on Windows, the decoded URL path on POSIX. Throws on a bad URL. */
+export function pathOfFileUrl(url: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === "win32" ? fileURLToPath(url, { windows: true }) : decodeURIComponent(new URL(url).pathname);
 }
 
 /**
@@ -87,6 +98,11 @@ export function normalizeFolder(folder: string, platform: NodeJS.Platform = proc
   const normalized = path.win32.normalize(/^[a-z]:$/i.test(native) ? `${native}\\` : native).replace(/^[a-z]:/, (drive) => drive.toUpperCase());
   const root = path.win32.parse(normalized).root;
   return normalized.length > root.length && normalized.endsWith("\\") ? normalized.slice(0, -1) : normalized;
+}
+
+/** `normalizeFolder` on Windows, the folder as given on POSIX: for an id made of a path that already exists for the POSIX spelling. */
+export function nativeSpelling(folder: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === "win32" ? normalizeFolder(folder, platform) : folder;
 }
 
 /** The identity of a folder, for comparing and for map keys only: `normalizeFolder`, without case on Windows. Never show it or open it. */

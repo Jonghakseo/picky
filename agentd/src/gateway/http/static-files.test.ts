@@ -83,6 +83,7 @@ describe("compressed copies", () => {
     expect(brotli.headers["content-encoding"]).toBe("br");
     expect(gzip.headers["content-encoding"]).toBe("gzip");
     expect(plain.headers["content-encoding"]).toBeUndefined();
+    expect(plain.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
     for (const response of [brotli, gzip, plain]) {
       expect(response.status).toBe(200);
       expect(response.headers.vary).toBe("Accept-Encoding");

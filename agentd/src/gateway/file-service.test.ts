@@ -1,13 +1,15 @@
-import { mkdtemp, mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { linkFolder, tryLinkFile } from "../__tests__/test-links.js";
 import type { PickyAgentSession } from "../protocol.js";
 import { describeFile, resolveReferencedFile, resolveSessionPath } from "./file-service.js";
 import { rm } from "node:fs/promises";
 
 let root: string;
 let home: string;
+let fileLinked = false;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "picky-files-"));
@@ -18,12 +20,20 @@ beforeAll(async () => {
   await writeFile(join(root, "cwd", "secret.txt"), "not referenced");
   await writeFile(join(root, "outside.txt"), "outside the cwd");
   await writeFile(join(home, "note.md"), "home note");
-  await symlink(join(root, "outside.txt"), join(root, "cwd", "escape.txt"));
+  fileLinked = tryLinkFile(join(root, "outside.txt"), join(root, "cwd", "escape.txt"));
+  await mkdir(join(root, "elsewhere"));
+  await writeFile(join(root, "elsewhere", "far.txt"), "behind a folder link");
+  linkFolder(join(root, "elsewhere"), join(root, "cwd", "linked"));
 });
 
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
+
+/** The spelling the phone gets: on Windows the real one, where the temporary folder may be given in its short form (`RUNNER~1`). */
+async function shown(path: string): Promise<string> {
+  return process.platform === "win32" ? await realpath(path) : path;
+}
 
 function session(text: string): PickyAgentSession {
   return {
@@ -43,17 +53,26 @@ function session(text: string): PickyAgentSession {
 
 describe("path resolution mirrors the HUD link handler", () => {
   it("expands ~, joins relative paths onto cwd and standardizes", () => {
-    expect(resolveSessionPath("~/note.md", "/work", home)).toBe(join(home, "note.md"));
-    expect(resolveSessionPath("docs/../docs/plan.md", "/work", home)).toBe("/work/docs/plan.md");
-    expect(resolveSessionPath("/abs/path", undefined, home)).toBe("/abs/path");
-    expect(resolveSessionPath("relative.md", undefined, home)).toBeUndefined();
+    const from = (raw: string, cwd?: string) => resolveSessionPath(raw, cwd, "/Users/me", "darwin");
+    expect(from("~/note.md", "/work")).toBe("/Users/me/note.md");
+    expect(from("docs/../docs/plan.md", "/work")).toBe("/work/docs/plan.md");
+    expect(from("/abs/path")).toBe("/abs/path");
+    expect(from("relative.md")).toBeUndefined();
+  });
+
+  it("does the same on Windows, for either slash and for a path Git Bash printed", () => {
+    const from = (raw: string, cwd?: string) => resolveSessionPath(raw, cwd, "C:\\Users\\me", "win32");
+    expect(from("~\\note.md", "C:\\work")).toBe("C:\\Users\\me\\note.md");
+    expect(from("docs/../docs/plan.md", "~/work")).toBe("C:\\Users\\me\\work\\docs\\plan.md");
+    expect(from("/c/work/plan.md")).toBe("C:\\work\\plan.md");
+    expect(from("relative.md")).toBeUndefined();
   });
 });
 
 describe("only referenced files are readable", () => {
   it("allows a file the conversation linked", async () => {
     const result = await resolveReferencedFile("docs/plan.md", { session: session("see [plan](docs/plan.md)"), home });
-    expect(result).toEqual({ ok: true, path: join(root, "cwd", "docs", "plan.md") });
+    expect(result).toEqual({ ok: true, path: await shown(join(root, "cwd", "docs", "plan.md")) });
   });
 
   it("rejects a sibling file the conversation never mentioned", async () => {
@@ -66,14 +85,22 @@ describe("only referenced files are readable", () => {
     expect(result).toEqual({ ok: false, reason: "notReferenced" });
   });
 
-  it("rejects a symlink inside cwd that escapes to an unreferenced file", async () => {
+  it("rejects a symlink inside cwd that escapes to an unreferenced file", async (context) => {
+    if (!fileLinked) context.skip();
     const result = await resolveReferencedFile("escape.txt", { session: session("see [plan](docs/plan.md)"), home });
     expect(result).toEqual({ ok: false, reason: "notReferenced" });
   });
 
-  it("resolves a referenced symlink to its target, so both names open the same file", async () => {
+  it("resolves a referenced symlink to its target, so both names open the same file", async (context) => {
+    if (!fileLinked) context.skip();
     const result = await resolveReferencedFile("escape.txt", { session: session("see [escape](escape.txt)"), home });
-    expect(result).toEqual({ ok: true, path: join(root, "outside.txt") });
+    expect(result).toEqual({ ok: true, path: await shown(join(root, "outside.txt")) });
+  });
+
+  it("applies both rules to a file behind a linked folder", async () => {
+    const open = (text: string) => resolveReferencedFile("linked/far.txt", { session: session(text), home });
+    expect(await open("see [plan](docs/plan.md)")).toEqual({ ok: false, reason: "notReferenced" });
+    expect(await open("see [far](linked/far.txt)")).toEqual({ ok: true, path: await shown(join(root, "elsewhere", "far.txt")) });
   });
 
   it("reports a missing file instead of leaking whether it is referenced", async () => {

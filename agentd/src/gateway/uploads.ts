@@ -14,6 +14,7 @@ import { readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { REMOTE_LIMITS } from "../remote/constants.js";
 import type { RemoteUploadResponse } from "../remote/protocol.js";
+import { safeFileName } from "../platform/paths.js";
 import { dataPath, ensureDirectory, randomId, writeFileAtomic } from "./storage.js";
 import { sniffImageMime } from "./file-service.js";
 
@@ -118,7 +119,12 @@ function extensionOf(name: string | undefined): string {
  * PDF ends in `.pdf`, a text file carrying a PDF or image extension gets `.txt` instead and one named like a program,
  * an archive or a Finder bookmark gets `.txt` added.
  */
-export function sanitizeUploadName(name: string | undefined, mime: string, kind: AttachmentKind = "image"): string {
+export function sanitizeUploadName(name: string | undefined, mime: string, kind: AttachmentKind = "image", platform: NodeJS.Platform = process.platform): string {
+  // Last, because cutting a name can leave a dot or a space at its end, which Windows drops.
+  return safeFileName(alignedName(name, mime, kind), platform);
+}
+
+function alignedName(name: string | undefined, mime: string, kind: AttachmentKind): string {
   const safe = cleanedName(name);
   if (!safe && kind === "text") return "text.txt";
   const dot = safe.lastIndexOf(".");

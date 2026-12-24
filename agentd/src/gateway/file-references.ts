@@ -1,4 +1,5 @@
 import { REPORT_ARTIFACT_TOOL_NAME } from "../domain/artifacts.js";
+import { hasDrivePrefix, pathOfFileUrl } from "../platform/paths.js";
 
 /**
  * Which Mac files a session makes reachable from the phone
@@ -62,17 +63,17 @@ export function collectMarkdownLinks(text: string, into: Set<string>): void {
  * `http(s)` links open in the browser and anything else is plain text, so only
  * bare paths and `file:` URLs become file references.
  */
-export function localLinkTarget(raw: string): string | undefined {
+export function localLinkTarget(raw: string, platform: NodeJS.Platform = process.platform): string | undefined {
   const trimmed = raw.trim();
   if (!trimmed || trimmed.startsWith("#")) return undefined;
   if (trimmed.toLowerCase().startsWith("file://")) {
     try {
-      return decodeURIComponent(new URL(trimmed).pathname);
+      return pathOfFileUrl(trimmed, platform);
     } catch {
       return undefined;
     }
   }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return undefined;
+  if (!hasDrivePrefix(trimmed, platform) && /^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return undefined;
   const [withoutFragment] = trimmed.split("#");
   const [path] = withoutFragment.split("?");
   return path || undefined;

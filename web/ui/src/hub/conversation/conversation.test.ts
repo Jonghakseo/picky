@@ -35,6 +35,22 @@ describe("the transcript", () => {
     expect([look("running"), look("waiting"), look("completed"), look("blocked"), look("blocked", { handoff: { decisionId: "d", pickleSessionId: "s" } }), look("failed"), look("cancelled")]).toEqual(["action", "action", "success", "warning", "tertiary", "danger", "tertiary"]);
   });
 
+  // parity: P23-111, P23-112, P23-113, P23-114
+  it("has a word, a picture and a colour for every state, also for one it does not know", () => {
+    const look = (status: string, part: Partial<MainTask> = {}) => { const { status: word, icon, tone } = taskLook(roomTask(task({ status: status as MainTask["status"], ...part }))); return [word, icon, tone]; };
+    expect(["queued", "evaluating", "running", "waiting", "stopping", "completed", "failed", "blocked", "cancelled", "interrupted", "paused"].map((status) => look(status))).toEqual([
+      ["Queued", "clock", "tertiary"], ["Running", "gearshape.2", "action"], ["Running", "gearshape.2", "action"], ["Running", "gearshape.2", "action"], ["Stopping", "stop.circle", "action"],
+      ["Completed", "checkmark.circle.fill", "success"], ["Failed", "exclamationmark.triangle.fill", "danger"], ["Needs input", "hand.raised.fill", "warning"], ["Stopped", "stop.circle.fill", "tertiary"],
+      ["Interrupted", "pause.circle.fill", "warning"], ["Unknown state", "questionmark.circle", "tertiary"],
+    ]);
+    expect(look("blocked", { handoff: { decisionId: "d", pickleSessionId: "s" } })).toEqual(["Handed to Pickle", "arrow.turn.up.right", "tertiary"]);
+  });
+
+  // parity: P23-128
+  it("leaves out a question in a state it does not know, and keeps the rest", () => {
+    expect(timeline(messages("user"), [task()], [decision("new", 0.5, { state: "delegated" as never }), decision("open", 0.6)]).map(({ key }) => key)).toEqual(["m0", "decision-open", "task-t"]);
+  });
+
   // parity: P11-213
   it("follows new entries only from within 32 points of the end", () => {
     const from = (left: number) => isNearEnd({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 - left });

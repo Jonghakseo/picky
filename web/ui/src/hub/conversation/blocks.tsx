@@ -10,7 +10,7 @@ import { hubTokens } from "../../desktop/tokens/hub";
 import { Icon, type SymbolName } from "../../icon/Icon";
 import { t } from "../../i18n";
 import { memo } from "../../memo";
-import { decisionCreatingPickle, decisionFailed, decisionNeedsUser, taskDetailNoteKey, taskDetailSections, taskElapsedSince, taskElapsedText, taskModelText, taskNoteKey, taskStatusKey, TASK_TIER_KEY } from "../../room/policy/main-tasks";
+import { decisionCreatingPickle, decisionFailed, decisionNeedsUser, taskDetailNoteKey, taskDetailSections, taskElapsedSince, taskElapsedText, taskModelText, taskNoteKey, TASK_TIER_KEY } from "../../room/policy/main-tasks";
 import { pickleCardOpensPrimary, pickleCardSessionId } from "../../room/policy/pickle-card";
 import { HubButton, HubTextLink } from "../components/buttons";
 import { classes } from "../components/environment";
@@ -67,8 +67,8 @@ function TaskDetails({ task }: { task: RemoteMainTask }): JSX.Element {
 export function TaskBlock({ task, onControl }: { task: RemoteMainTask; onControl: (action: "stop" | "resume") => Asked }): JSX.Element {
   const [showsDetails, setShowsDetails] = useState(false);
   const { isBusy, error, run, dismiss } = useRequest();
-  const { icon, tone } = taskLook(task);
-  const [status, note, since] = [t(taskStatusKey(task)), taskNoteKey(task), taskElapsedSince(task)];
+  const { icon, tone, status } = taskLook(task);
+  const [note, since] = [taskNoteKey(task), taskElapsedSince(task)];
   const tier = task.tier && t(TASK_TIER_KEY[task.tier]);
   const details = <span class="hv-details-link"><HubTextLink title={t(showsDetails ? "hub.tasks.detail.hide" : "hub.tasks.detail.show")} onPress={() => setShowsDetails(!showsDetails)} /></span>;
   // Without buttons the link rides on the title's line, so a finished Task stays one line.

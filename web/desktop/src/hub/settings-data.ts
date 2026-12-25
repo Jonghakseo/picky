@@ -2,12 +2,13 @@
 import { t } from "@ui/i18n";
 import type { LoaderState } from "@ui/hub/statistics/loader";
 import { LOGIN_PROVIDERS, type ProviderState } from "@ui/hub/settings/model/accounts";
-import { DEFAULT_NAME } from "@ui/hub/settings/model/name-editor";
 import type { AppSettings, ArchivedPickle, CoreSettingsPatch, CoreSettingsValues, SaveResult, SettingsData, SettingsFailure } from "@ui/hub/settings/model/types";
 import type { ConnectionResult } from "@ui/hub/settings/model/voice";
 import type { Shortcut, ShortcutRole } from "@ui/hub/settings/model/shortcuts";
 import type { ArchivedRow, CommandFailure, CommandOutcome, KeyCheck, PickleFolders, SettingChange, SettingsState } from "../../../client-core/src/page/protocol";
 import type { PageSource } from "../page/source";
+import { identityOf } from "./shared/identity";
+import type { ModelsState } from "./shared/models";
 
 /** `DEFAULT_SHORTCUTS` in agentd/src/features/app-settings/shapes.ts: what the Host gives a fresh install. */
 export const SHORTCUT_DEFAULTS: Readonly<Record<ShortcutRole, Shortcut>> = {
@@ -24,7 +25,7 @@ export interface Archive {
 export const archivedPickle = ({ id, title, cwd }: ArchivedRow): ArchivedPickle => ({ id, title, ...(cwd === undefined ? {} : { folder: cwd }) });
 
 /** Undefined until the Host sent both halves of the settings. */
-export function settingsData(settings: SettingsState | undefined, folders: PickleFolders | undefined, archive: Archive, { load, running, consentError }: LoaderState): SettingsData | undefined {
+export function settingsData(settings: SettingsState | undefined, folders: PickleFolders | undefined, archive: Archive, models: ModelsState, { load, running, consentError }: LoaderState): SettingsData | undefined {
   if (!settings?.app || !settings.core) return undefined;
   const app = settings.app.values as AppSettings;
   const core = settings.core.values as CoreSettingsValues;
@@ -32,8 +33,8 @@ export function settingsData(settings: SettingsState | undefined, folders: Pickl
   const signIn: ProviderState = { status: { kind: "failed", message: unavailable }, accounts: [] };
   return {
     app, core, secrets: settings.app.secrets,
-    identity: { name: core["mainAgent.displayName"] || DEFAULT_NAME, canEdit: settings.app.file !== "unreadable", needsSetup: !app.mainAgentNameSetupCompleted, loadFailed: settings.app.file === "unreadable", sync: "synchronized" },
-    models: { options: [], isLoading: false },
+    identity: identityOf(settings),
+    models,
     accounts: { providers: Object.fromEntries(LOGIN_PROVIDERS.map((id) => [id, signIn])), limitsShow: "remaining" },
     requiresRestart: false,
     edgeVoices: { kind: "failed", message: unavailable },

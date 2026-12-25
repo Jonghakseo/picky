@@ -82,6 +82,9 @@ export function failureText({ code, message, uncertain }: CommandFailure): strin
   return uncertain ? t("desktop.action.uncertain") : t("desktop.action.failed", message);
 }
 
+/** A Task's block shows the daemon's own words, and one sentence for a command that did not get there (`PickyMainTaskStore`). */
+export const taskFailureText = ({ code, message }: CommandFailure): string => (["notConnected", "noAnswer", "internal"].includes(code) ? t("hub.tasks.error.commandFailed") : message);
+
 /** For an action whose page has no place for a failure. */
 export async function sayFailure(host: HubHost, work: Promise<{ ok: true } | { ok: false; error: CommandFailure }>): Promise<boolean> {
   const outcome = await work;

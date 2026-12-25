@@ -1,6 +1,6 @@
 import "@ui/hub/dashboard/dashboard.css";
 import type { JSX } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 import { currentLocale, t } from "@ui/i18n";
 import { confirm } from "@ui/hub/components/modal";
 import { DashboardPage, type DashboardActions, type DashboardData, type DashboardParts } from "@ui/hub/dashboard/DashboardPage";
@@ -11,6 +11,7 @@ import { DOWNLOAD_PAGE, serviceHealth } from "../../page/service-health";
 import type { HubHost, HubPageModule } from "../host";
 import { dashboardActivity, dashboardSessions, expiredServices, jobsRead, mainAskedAt, memoryReview, recommendedPlugins, remoteSummary, type ConnectorsTopic, type CronJobsTopic, type MemoryTopic, type RemoteTopic } from "../shared/dashboard";
 import { identityActions, identityOf } from "../shared/identity";
+import { hasNoUsableModel, models } from "../shared/models";
 import { plugins } from "../shared/plugins";
 import { statistics } from "../shared/statistics";
 import { pendingCommand, usePendingTopic, useTopic } from "../topics";
@@ -20,17 +21,6 @@ function useKept<Value>(value: Value | undefined): Value | undefined {
   const kept = useRef(value);
   if (value !== undefined) kept.current = value;
   return kept.current;
-}
-
-function useNoUsableModel({ source }: HubHost, isAsked: boolean): boolean {
-  const [isMissing, setMissing] = useState(false);
-  useEffect(() => {
-    if (!isAsked) return;
-    const abort = new AbortController();
-    void source.command("main.models", {}, abort.signal).then((outcome) => { if (outcome.ok) setMissing(outcome.value.models.length === 0); });
-    return () => abort.abort();
-  }, [isAsked]);
-  return isMissing;
 }
 
 function healthActions(host: HubHost): (action: HealthAction) => void {
@@ -98,9 +88,10 @@ function Dashboard({ host, parts, ...props }: HubPageProps & { host: HubHost; pa
   const memory = useKept(memoryReview(usePendingTopic<MemoryTopic>(host, "memory", isActive)));
   const expired = useKept(expiredServices(usePendingTopic<ConnectorsTopic>(host, "connectors", isActive)));
   const remote = remoteSummary(settings?.values.remoteAccess, usePendingTopic<RemoteTopic>(host, "remote", isActive));
-  const hasNoUsableModel = useNoUsableModel(host, isActive && isConnected);
   // The page itself asks when it comes into view, and every 30 seconds.
   useEffect(() => { if (isActive && isConnected) actions.refresh(); }, [isConnected]);
+  // An account may have been connected since the page was last in view.
+  useEffect(() => { if (isActive) host.shared(models).refresh(); }, [isActive]);
 
   const sessions = useMemo(() => dashboardSessions(dock), [dock]);
   host.shared(listed).rows = new Set(sessions.map(({ id }) => id));
@@ -113,7 +104,7 @@ function Dashboard({ host, parts, ...props }: HubPageProps & { host: HubHost; pa
     userName: "", identity, activity, sessions, expiredServices: expired ?? [],
     ...(health ? { health } : {}), ...(askedAt === undefined ? {} : { mainAskedAt: askedAt }), ...(jobs ? { jobs } : {}), ...(memory ? { memory } : {}), ...(remote ? { remote } : {}),
     // Permissions, the login item and the `picky` command are the shell's to report.
-    setup: { permissions: [], hasNoUsableModel, isCommandStale: false },
+    setup: { permissions: [], hasNoUsableModel: hasNoUsableModel(host.shared(models).state.value), isCommandStale: false },
     guides: [], plugins: recommendedPlugins(model.items.value), ...(feedback ? (feedback.isError ? { pluginError: feedback.text } : { pluginFeedback: feedback.text }) : {}),
   };
   return <DashboardPage {...props} data={data} actions={actions} parts={parts} mediaUrl={(name) => name} />;

@@ -260,8 +260,9 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     const outcome = await source.command("github.relink", { sessionId, repo, number });
     if (!outcome.ok) toasts.show({ id: crypto.randomUUID(), kind: "relinkFailed", sessionId, number, reason: outcome.error.message });
   };
-  const snooze = (alarmId: string): void => void change("alarm.snooze", { alarmId, minutes: ALARM_SNOOZE_MINUTES });
-  const dismissAlarm = (alarmId: string): void => void change("alarm.dismiss", { alarmId });
+  // The alarm stays where it is when a button did not work: that says enough.
+  const snooze = (alarmId: string): void => void source.command("alarm.snooze", { alarmId, minutes: ALARM_SNOOZE_MINUTES });
+  const dismissAlarm = (alarmId: string): void => void source.command("alarm.dismiss", { alarmId });
   const openMail = (): void => {
     if (!mail) return;
     openHub("inbox", { itemId: mail.itemId });

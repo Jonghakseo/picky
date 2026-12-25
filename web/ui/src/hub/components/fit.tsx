@@ -11,7 +11,9 @@ export function useWrapMark<Box extends HTMLElement>(): RefObject<Box | null> {
   const box = useRef<Box>(null);
   // At every drawing, since what is in the row changes with the state.
   useLayoutEffect(() => {
-    const node = box.current!;
+    const node = box.current;
+    // The caller may have nothing to show for now.
+    if (!node) return;
     const mark = (): void => {
       node.removeAttribute("data-wrapped");
       node.toggleAttribute("data-wrapped", node.scrollWidth > node.clientWidth + 1);

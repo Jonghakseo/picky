@@ -18,7 +18,7 @@ describe("the service card", () => {
 });
 
 describe("rows of the dock", () => {
-  // parity: P04-136, P04-141
+  // parity: P04-136, P04-141, P16-179
   it("show the oldest alarm that rings or was missed, and the newest mail", () => {
     const alarm = (id: string, state: string, fireAt: string) => ({ id, message: id, state, fireAt, createdAt: fireAt }) as never;
     expect(firstAlarm({ alarms: [alarm("later", "scheduled", "2026-01-01T00:00:00Z"), alarm("b", "ringing", "2026-01-03T00:00:00Z"), alarm("a", "missed", "2026-01-02T00:00:00Z")] })).toMatchObject({ id: "a", isRinging: false, others: 1 });

@@ -4,7 +4,7 @@ import path from "node:path";
 import type { CoreSettingsValues } from "@src/features/core-settings/schema";
 import { beforeAll, describe, expect, it } from "vitest";
 import { hubStrings } from "../../../tools/hub-harness/strings.mjs";
-import { setLocale } from "../../i18n";
+import { setLocale, t } from "../../i18n";
 import { accountName, accountRow, meters, namePlaceholder, providerActions, providerNotices, PROVIDER, resetText, signOutQuestion, statusWord, type Account, type ProviderState } from "./model/accounts";
 import { backgroundHostRow, type BackgroundHostState } from "./model/background-host";
 import { bubbleMetrics, bubbleParagraphs, BUBBLE_SIZES } from "./model/bubble-preview";
@@ -14,11 +14,11 @@ import { firstVoice, localeOptions, voiceLocale, voiceOptions, type EdgeVoice } 
 import { failureText } from "./model/failure";
 import { leadOptions, normalizedInstructions, transcriberOptions } from "./model/meetings";
 import { automaticTitles, bundleOptions, bundlePatch, BUNDLES, currentBundle, followTitle, lacksFastMode, modelOptions, thinkingTitle, THINKING_LEVELS, withTier } from "./model/models";
-import { nameView, normalizeName, openName, reduceName, type IdentityState } from "./model/name-editor";
+import { nameErrorText, nameView, normalizeName, openName, reduceName, type IdentityState } from "./model/name-editor";
 import { cutMiddle } from "./model/paths";
 import { permissionView } from "./model/permissions";
 import { conflicts, isUsable, keyCaps, shortcutRefusal, type Shortcut } from "./model/shortcuts";
-import { chromeAnswerOptions, contentScaleOptions, appScaleOptions, enabledToolCount, showsDeviceControl, withTool } from "./model/tools";
+import { BUILTIN_TOOLS, chromeAnswerOptions, contentScaleOptions, appScaleOptions, enabledToolCount, showsDeviceControl, withTool } from "./model/tools";
 import type { AppSettings } from "./model/types";
 import { connectionText, currentCheck, groqModel, offersVocabulary, showsKeyGuide, STT_FIELDS, STT_PROVIDERS, TTS_FIELDS, TTS_PROVIDERS, ttsParts } from "./model/voice";
 
@@ -78,14 +78,19 @@ describe("the main agent's name", () => {
   const identity = (part: Partial<IdentityState> = {}): IdentityState => ({ name: "Picky", canEdit: true, needsSetup: false, loadFailed: false, sync: "synchronized", ...part });
   const typed = (text: string, name = "Picky") => reduceName(openName(name), { type: "typed", text });
 
-  // parity: P10-046
+  // parity: P10-046, P23-098, P23-099, P23-100, P23-101
   it("follows the shared cases of the Mac and the daemon", () => {
     const { cases } = JSON.parse(contract("main-agent-name/cases.json")) as { cases: { label: string; input: string; normalized?: string; error?: string }[] };
     expect(cases.length).toBeGreaterThan(10);
     for (const { label, input, normalized, error } of cases) expect(normalizeName(input), label).toEqual(normalized === undefined ? { error } : { name: normalized });
   });
 
-  // parity: P10-045, P10-046, P10-050
+  // parity: P23-100
+  it("says what is wrong with a name", () => {
+    expect((["empty", "tooLong", "invalidCharacters", "tooLarge"] as const).map(nameErrorText)).toEqual(["Enter a name.", "Use 24 characters or fewer.", "Remove line breaks and hidden control characters.", "This name exceeds the storage limit. Use a shorter name."]);
+  });
+
+  // parity: P10-045, P10-046, P10-050, P23-105
   it("shows Save, a reason and Reset only when they apply", () => {
     expect(nameView(openName("Picky"), identity())).toEqual({ isDirty: false, isInvalid: false, canSave: false, canReset: false });
     expect(nameView(openName("Lumi"), identity({ name: "Lumi" })).canReset).toBe(true);
@@ -94,12 +99,12 @@ describe("the main agent's name", () => {
     expect(nameView(typed("Lumi"), identity({ canEdit: false })).canSave).toBe(false);
   });
 
-  // parity: P10-052
+  // parity: P10-052, P23-103
   it("lets first-run setup confirm the name as it is", () => {
     expect(nameView(openName("Picky"), identity({ needsSetup: true })).canSave).toBe(true);
   });
 
-  // parity: P10-048
+  // parity: P10-048, P23-109, P23-106
   it("keeps what was typed or cancelled during a save and claims nothing for it", () => {
     const sent = reduceName(typed("Lumi"), { type: "saving" });
     const newer = reduceName(reduceName(sent, { type: "typed", text: "Lumina" }), { type: "saveEnded", revision: sent.revision, name: "Lumi", result: { ok: true } });
@@ -154,7 +159,7 @@ describe("models", () => {
     expect(["a/one", "a/two", "a/gone", ""].map((model) => lacksFastMode(options, model))).toEqual([true, false, false, false]);
   });
 
-  // parity: P10-059, P20-023
+  // parity: P10-059, P20-023, P23-132
   it("changes one choice of a Task level and forgets a level with none", () => {
     const one = withTier({}, "fast", { model: "openai/gpt/mini" });
     expect(one).toEqual({ fast: { model: { provider: "openai", id: "gpt/mini" } } });
@@ -329,10 +334,12 @@ describe("rows that depend on the system", () => {
     expect(permissionView({ target: "microphone", isGranted: false }).button?.titleKey).not.toBe(permissionView({ target: "browserContent", isGranted: false }).button?.titleKey);
   });
 
-  // parity: P10-106, P10-107, P10-109
+  // parity: P10-106, P10-107, P10-109, P23-097
   it("tools: a name this build does not know survives, and app control follows its tool", () => {
     const off = withTool(["future_tool"], "picky_device_control", false);
     expect(off).toEqual(["future_tool", "picky_device_control"]);
+    expect(BUILTIN_TOOLS.map(({ titleKey }) => t(titleKey))).toEqual(["Screen pointing & drawing", "Read user guide", "Operate apps"]);
+    expect(BUILTIN_TOOLS.every(({ detailKey }) => t(detailKey) !== detailKey)).toBe(true);
     expect([enabledToolCount(off), showsDeviceControl(off), showsDeviceControl(withTool(off, "picky_device_control", true))]).toEqual([2, false, true]);
     expect(chromeAnswerOptions().map(({ value }) => value)).toEqual(["off", "after3s", "after5s", "after10s", "instant", "denyAfter3s", "denyAfter5s", "denyAfter10s"]);
   });

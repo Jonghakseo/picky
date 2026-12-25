@@ -169,7 +169,7 @@ try {
       same(await page.evaluate("globalThis.__opened"), "https://example.com/guide");
     }],
     ["a form is answered with the keyboard: numbers pick, Return goes on, text fields keep their keys", async (page) => {
-      // parity: P01-145, P01-153, P01-154, P01-155, P01-156, P01-157, P01-159, P01-160, P21-163
+      // parity: P01-145, P01-153, P01-154, P01-155, P01-156, P01-157, P01-159, P01-160, P21-163, P21-157, P21-161, P23-063, P23-064
       await open(page, "waiting");
       await accept(page);
       same(await text(page, ".q-step"), ["1 / 2"]);
@@ -225,7 +225,7 @@ try {
       same(answers.some(({ requestId }) => requestId === "s"), true);
     }],
     ["an answer that was not taken can be sent again, and an answered question stays as a record", async (page) => {
-      // parity: P01-163, P01-165, P01-167, P01-168, P21-165
+      // parity: P01-163, P01-165, P01-167, P01-168, P21-165, P21-164
       await open(page, "waiting");
       const confirm = request({ id: "c", method: "confirm", title: "Deploy?" });
       await change(page, asking(confirm));

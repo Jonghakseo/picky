@@ -9,7 +9,7 @@ import type { RemoteMainTask, RemoteRoom, RemoteRoomStatus } from "@src/remote/p
 import type { SymbolName } from "../../icon/Icon";
 import { hubTokens } from "../../desktop/tokens/hub";
 import { currentLocale, t } from "../../i18n";
-import { decisionNeedsUser, mainTimeline, taskDisplayState, type MainTimelineEntry, type TaskDisplayState } from "../../room/policy/main-tasks";
+import { decisionNeedsUser, mainTimeline, taskDisplayState, taskStatusKey, type MainTimelineEntry, type TaskDisplayState } from "../../room/policy/main-tasks";
 import { PICKLE_CARD_DETAIL_KEY, PICKLE_CARD_STATUS_KEY, pickleCardModel, type PickleCardPhase } from "../../room/policy/pickle-card";
 import { localizedPresentationText } from "../../room/policy/presentation-copy";
 import { clock, dateFormat } from "../calendar/model/clock";
@@ -28,7 +28,10 @@ export function roomTask(task: MainTask): RemoteMainTask {
 }
 
 export type TimelineEntry = MainTimelineEntry;
-export const timeline = (messages: readonly ConversationMessage[], tasks: readonly MainTask[], decisions: readonly MainDelegationDecision[]): TimelineEntry[] => mainTimeline({ messages: [...messages], tasks: tasks.map(roomTask), decisions: [...decisions] });
+const DECISION_STATES: ReadonlySet<string> = new Set<MainDelegationDecision["state"]>(["pending", "pickle", "task", "cancelled"]);
+/** A decision in a state only a newer daemon knows is left out: there is nothing true to say about it. */
+export const timeline = (messages: readonly ConversationMessage[], tasks: readonly MainTask[], decisions: readonly MainDelegationDecision[]): TimelineEntry[] =>
+  mainTimeline({ messages: [...messages], tasks: tasks.map(roomTask), decisions: decisions.filter(({ state }) => DECISION_STATES.has(state)) });
 
 /** Within this of the end, a new entry scrolls into view. */
 const NEAR_END = 32;
@@ -75,7 +78,12 @@ const TASK_LOOK: Record<TaskDisplayState, { icon: SymbolName; tone: StateTone }>
   completed: { icon: "checkmark.circle.fill", tone: "success" }, failed: { icon: "exclamationmark.triangle.fill", tone: "danger" }, blocked: { icon: "hand.raised.fill", tone: "warning" }, handedOff: { icon: "arrow.turn.up.right", tone: "tertiary" },
   cancelled: { icon: "stop.circle.fill", tone: "tertiary" }, interrupted: { icon: "pause.circle.fill", tone: "warning" },
 };
-export const taskLook = (task: RemoteMainTask): { icon: SymbolName; tone: StateTone } => TASK_LOOK[taskDisplayState(task)];
+/** A state only a newer daemon knows still shows its Task. */
+const UNKNOWN_LOOK: { icon: SymbolName; tone: StateTone } = { icon: "questionmark.circle", tone: "tertiary" };
+export function taskLook(task: RemoteMainTask): { icon: SymbolName; tone: StateTone; status: string } {
+  const look: { icon: SymbolName; tone: StateTone } | undefined = TASK_LOOK[taskDisplayState(task)];
+  return { ...(look ?? UNKNOWN_LOOK), status: t(look ? taskStatusKey(task) : "hub.tasks.status.unknown") };
+}
 
 /** A Pickle in the dock or the archive, as its card needs it. */
 export interface HandedPickle {

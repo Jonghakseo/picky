@@ -7,7 +7,7 @@ import type { HandedPickle } from "@ui/hub/conversation/model";
 import type { HubPageProps } from "@ui/hub/shell/registry";
 import type { CommandOutcome, Cut, HandedPickleState, MainMessage, MainState } from "../../../../client-core/src/page/protocol";
 import type { HubHost, HubPageModule } from "../host";
-import { copyText, failureText, sayFailure } from "../shared/home";
+import { copyText, failureText, sayFailure, taskFailureText } from "../shared/home";
 import { mainDraft } from "../shared/main-draft";
 import { useTopic } from "../topics";
 
@@ -61,9 +61,9 @@ function useFileUrls({ source }: HubHost): (path: string) => string {
 }
 
 /** Why it did not go through, or nothing. */
-const reasonOf = async (work: Promise<CommandOutcome>): Promise<string | undefined> => {
+const reasonOf = async (work: Promise<CommandOutcome>, words = failureText): Promise<string | undefined> => {
   const outcome = await work;
-  return outcome.ok ? undefined : failureText(outcome.error);
+  return outcome.ok ? undefined : words(outcome.error);
 };
 
 export function handedPickles(pickles: Readonly<Record<string, HandedPickleState>>): Record<string, HandedPickle> {
@@ -96,8 +96,8 @@ function Conversation({ host, ...props }: HubPageProps & { host: HubHost }): JSX
       void sayFailure(host, source.command("main.new", {})).finally(() => setResetting(false));
     },
     copy: (text) => void copyText(host, text),
-    controlTask: (taskId, action) => reasonOf(source.command("main.controlTask", { taskId, action })),
-    resolveDelegation: (decisionId, choice) => reasonOf(source.command("main.resolveDelegation", { decisionId, choice })),
+    controlTask: (taskId, action) => reasonOf(source.command("main.controlTask", { taskId, action }), taskFailureText),
+    resolveDelegation: (decisionId, choice) => reasonOf(source.command("main.resolveDelegation", { decisionId, choice }), taskFailureText),
     openLink: host.openLink,
     openFile: (path) => void sayFailure(host, source.command("shell.openFile", { sessionId: "main", path })),
     fileUrl,

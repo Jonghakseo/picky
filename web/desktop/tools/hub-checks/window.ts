@@ -58,7 +58,7 @@ export const checks: HubCheck[] = [
     await page.until("it says so", "document.querySelector('#hub-notice')");
     same(await at(), "hub-page-meetings");
   }],
-  // parity: P10-204
+  // parity: P10-204, P23-127
   ["opening a Pickle brings an archived one back first, and says when it is gone", async (page, hub) => {
     await hub.open();
     await hub.set("dock", { entries: [], rows: { here: {} }, canEdit: true, archived: { count: 1, version: 1 }, folders: { pinned: [], recent: [], frequent: [] }, canEditFolders: true });

@@ -10,6 +10,7 @@ import type { HubHost, HubPageModule } from "../host";
 import { PendingPage } from "../Pending";
 import { connectionResult, coreChanges, readArchive, saveFailure, saveSettings, settingsData, SHORTCUT_DEFAULTS, type Archive } from "../settings-data";
 import { meetingSettings } from "../shared/meeting-settings";
+import { models } from "../shared/models";
 import { statistics } from "../shared/statistics";
 import { useTopic } from "../topics";
 
@@ -53,7 +54,7 @@ function settingsActions(host: HubHost): SettingsActions {
     runUpdate: pending, requestPermission: pending,
     changeMeetings: (part) => void host.shared(meetingSettings).change(part),
     // Cards ask for these by themselves when they appear, so nothing is said.
-    loadEdgeVoices: () => {}, reloadModels: () => {},
+    loadEdgeVoices: () => {}, reloadModels: () => host.shared(models).refresh(),
     async checkKey(provider, request) {
       const outcome = await source.command("voice.checkKey", { provider, ...request });
       return outcome.ok ? connectionResult(outcome.value) : { kind: "failed" };
@@ -84,7 +85,7 @@ function Settings({ host, ...props }: HubPageProps & { host: HubHost }): JSX.Ele
     return () => reading.abort();
   }, [props.isActive, isConnected, version]);
   useEffect(() => { if (props.isActive && isConnected) host.shared(statistics).refreshIfNeeded(); }, [props.isActive, isConnected]);
-  const data = settingsData(host.settings.value, dock?.folders, archive, host.shared(statistics).state.value);
+  const data = settingsData(host.settings.value, dock?.folders, archive, host.shared(models).state.value, host.shared(statistics).state.value);
   if (!data) return <PendingPage page="settings" />;
   return <SettingsPage {...props} data={{ ...data, meetings: host.shared(meetingSettings).state.value }} actions={actions} shortcutDefaults={SHORTCUT_DEFAULTS} />;
 }

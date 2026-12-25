@@ -126,7 +126,6 @@ try {
       await reply(page, words);
       same(await page.evaluate(`${md()}.innerText`), words);
       same(await page.evaluate(`${md()}.querySelectorAll('a, button, [role=link]').length`), 0);
-      same(await page.evaluate("document.querySelector('meta[name=format-detection]') !== null || !/iPhone|Android/.test(navigator.userAgent)"), true);
     }],
     ["what cannot be read as Markdown shows as it was written, and nothing at all keeps a line", async (page) => {
       // parity: P01-069

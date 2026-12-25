@@ -171,10 +171,12 @@ try {
       await page.size(900, 760);
       await page.until("no room beside the card", `${own}.dataset.side === 'none'`);
       const [[[, first], [, second]], ...drawn] = await look("macwindow") as [string[][], boolean, boolean];
-      ok(first === second && first !== beside, `another tooltip: ${first}`);
+      same([first, second], Array(2).fill("Open this message as a report"));
       same(drawn, [true, true]);
       await press(page, REPORT);
-      await page.until("a window", "[document.querySelector('[data-window=report] .pn-report')?.innerText.includes('A reply that is long'), __picky.source.sent.some(({ name, args }) => name === 'shell.openWindow' && args.window.kind === 'report')].some(Boolean) && document.querySelector('.hud-side-panel') === null");
+      await page.until("a window was asked for", "__picky.source.sent.some(({ name }) => name === 'shell.openWindow')");
+      const [asked] = await sent(page, "shell.openWindow") as Array<{ window: { kind: string; messageId: string } }>;
+      same([asked!.window.kind, asked!.window.messageId, await page.evaluate("document.querySelector('.hud-side-panel')")], ["report", "m1", null]);
     }],
     ["while its report is beside the card the button stays, lit, and closes it", async (page) => {
       // parity: P01-017
@@ -268,7 +270,7 @@ try {
       const spoken = group.filter(({ ignored }) => !ignored);
       same(spoken.filter(({ role }) => role?.value === "button").map(({ name }) => name!.value), ["Reply", "Open in side panel"]);
       ok(spoken.some(({ role, name }) => role?.value === "StaticText" && /^\d{1,2}:\d\d [AP]M$/.test(name!.value)), "the time it was sent");
-      same(spoken.filter(({ name }) => name?.value === "12:59 PM").length <= 1, true);
+      same(spoken.filter(({ name }) => ["12:59 PM", "\uc624\ud6c4 12:59"].includes(name?.value ?? "")), []);
     }],
     ["a long request folds to eight lines or 500 characters, and opens and folds in 0.16 s", async (page) => {
       await open(page, items(user(lines(12)), user("x".repeat(600)), user(`Look\n${fence(5)}`), user(`Look\n${fence(4)}`), user("Short")), TALL);

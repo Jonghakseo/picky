@@ -479,6 +479,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             companionManager.hudInkPassThroughHitTest = { [weak self] point in
                 self?.hudOverlayManager.containsInkPassThroughPoint(point) ?? false
             }
+            PickyShortcutPauseController.shared.attach(monitor: companionManager.globalPushToTalkShortcutMonitor, arbiter: companionManager.globalShortcutArbiter)
             companionManager.onFocusPickleShortcut = { [weak self] mouseLocation in
                 self?.hudOverlayManager.focusUnreadOrRecentSession(mouseLocation: mouseLocation)
             }

@@ -91,7 +91,8 @@ enum PickyHUDDockRailLayoutPolicy {
         hasAlarm: Bool = false,
         hasMail: Bool = false,
         hasMeeting: Bool = false,
-        meetingNeedsDetailLine: Bool = false
+        meetingNeedsDetailLine: Bool = false,
+        hasShortcutPause: Bool = false
     ) -> CGFloat {
         let list = listLength(
             projection: projection,
@@ -108,7 +109,8 @@ enum PickyHUDDockRailLayoutPolicy {
             hasAlarm: hasAlarm,
             hasMail: hasMail,
             hasMeeting: hasMeeting,
-            meetingNeedsDetailLine: meetingNeedsDetailLine
+            meetingNeedsDetailLine: meetingNeedsDetailLine,
+            hasShortcutPause: hasShortcutPause
         )
     }
 
@@ -130,6 +132,7 @@ enum PickyHUDDockRailLayoutPolicy {
     /// mailbox, which sits under the alarm. A meeting row (recording, summarizing,
     /// or ready) is chrome as well, under the mailbox; one that needs an answer
     /// (`meetingNeedsDetailLine`) is taller at S and M, where it shows two lines.
+    /// The reminder of paused shortcuts is chrome before all of them.
     static func fixedChromeLength(
         dockSide: PickyHUDDockSide,
         metrics: PickyHUDDockMetrics,
@@ -138,13 +141,16 @@ enum PickyHUDDockRailLayoutPolicy {
         hasAlarm: Bool = false,
         hasMail: Bool = false,
         hasMeeting: Bool = false,
-        meetingNeedsDetailLine: Bool = false
+        meetingNeedsDetailLine: Bool = false,
+        hasShortcutPause: Bool = false
     ) -> CGFloat {
         let alarm = hasAlarm ? PickyHUDDockAlarmLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale) : 0
         let mail = hasMail ? PickyHUDDockMailLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale) : 0
         let meeting = hasMeeting
             ? PickyHUDDockMeetingLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale, needsDetailLine: meetingNeedsDetailLine) : 0
-        return alarm + mail + meeting + chromeLength(dockSide: dockSide, metrics: metrics, hasDockAddUtility: hasDockAddUtility, fontScale: fontScale)
+        let shortcutPause = hasShortcutPause
+            ? PickyHUDDockShortcutPauseLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale) : 0
+        return shortcutPause + alarm + mail + meeting + chromeLength(dockSide: dockSide, metrics: metrics, hasDockAddUtility: hasDockAddUtility, fontScale: fontScale)
     }
 
     private static func chromeLength(

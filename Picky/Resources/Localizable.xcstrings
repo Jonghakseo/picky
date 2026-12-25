@@ -84559,6 +84559,170 @@
           }
         }
       }
+    },
+    "shortcutPause.menu.pause": {
+      "comment": "Menu bar item. Pauses Push to Talk, Quick Input, and Focus Pickle.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause Shortcuts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키 잠시 멈추기"
+          }
+        }
+      }
+    },
+    "shortcutPause.menu.resume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume Shortcuts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키 다시 켜기"
+          }
+        }
+      }
+    },
+    "shortcutPause.menuBar.accessibility": {
+      "comment": "Accessibility text added to the menu bar icon while shortcuts are paused.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts paused"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키 멈춤"
+          }
+        }
+      }
+    },
+    "shortcutPause.dock.title": {
+      "comment": "Dock row shown while the user paused the shortcuts. Keep it short: the row is narrow.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키 멈춤"
+          }
+        }
+      }
+    },
+    "shortcutPause.dock.resume": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜기"
+          }
+        }
+      }
+    },
+    "shortcutPause.dock.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts are paused. Click to resume."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키를 잠시 멈췄어요. 누르면 다시 켜져요."
+          }
+        }
+      }
+    },
+    "shortcutPause.status": {
+      "comment": "Shown while the user paused Picky's global shortcuts.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts are paused"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키를 잠시 멈췄어요"
+          }
+        }
+      }
+    },
+    "settings.shortcutPause.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause Shortcuts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키 잠시 멈추기"
+          }
+        }
+      }
+    },
+    "settings.shortcutPause.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pauses all the shortcuts above. Tasks and meeting recordings continue."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위 단축키가 모두 멈춰요. 진행 중인 작업과 회의 기록은 계속돼요."
+          }
+        }
+      }
+    },
+    "settings.shortcutPause.detail.paused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts are paused until you resume them or restart Picky."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "단축키를 잠시 멈췄어요. 직접 다시 켜거나 Picky를 다시 시작할 때까지 유지돼요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -4,8 +4,8 @@
 //
 //  Owns the NSStatusItem. A left click opens (or focuses) the hub window; a
 //  right click shows a context menu with the same app-level controls the hub
-//  sidebar exposes: open Picky, Dock visibility, appearance, feedback, and
-//  quit/restart.
+//  sidebar exposes (open Picky, Dock visibility, appearance, feedback, and
+//  quit/restart), plus pausing the global shortcuts, which the sidebar lacks.
 //
 
 import AppKit
@@ -22,6 +22,7 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
     private let navigator: PickyHubNavigator
     private let modalHost: PickyHubModalHost
     private let quitCommands: PickyQuitCommands
+    private let shortcutPause: PickyShortcutPauseController
     private let contextMenu = NSMenu()
     /// New inbox items and unread meeting notes, drawn together as one badge on the icon.
     private var newInboxCount = 0
@@ -29,6 +30,9 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
     private var badgeCount: Int { newInboxCount + unreadNotesCount }
     private var countCancellable: AnyCancellable?
     private var themeCancellable: AnyCancellable?
+    private var shortcutPauseCancellable: AnyCancellable?
+    /// Drawn on the icon. Kept here because `@Published` reports a change before the controller holds it.
+    private var isShortcutPaused = false
 
     init(
         hubWindowController: PickyHubWindowController,
@@ -38,6 +42,7 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         navigator: PickyHubNavigator,
         modalHost: PickyHubModalHost,
         quitCommands: PickyQuitCommands,
+        shortcutPause: PickyShortcutPauseController = .shared,
         inbox: PickyInboxStore,
         meetings: PickyMeetingStore
     ) {
@@ -48,6 +53,7 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         self.navigator = navigator
         self.modalHost = modalHost
         self.quitCommands = quitCommands
+        self.shortcutPause = shortcutPause
         super.init()
         contextMenu.delegate = self
         // Items keep the enabled state they are built with (the quit choices wait while the background Host stops).
@@ -62,6 +68,13 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
             }
         countCancellable = Publishers.CombineLatest(inbox.newCountPublisher, meetings.unreadNotesCountPublisher)
             .sink { [weak self] in self?.showCounts(newInbox: $0, unreadNotes: $1) }
+        shortcutPauseCancellable = shortcutPause.$isPaused
+            .removeDuplicates()
+            .sink { [weak self] isPaused in
+                guard let self else { return }
+                self.isShortcutPaused = isPaused
+                self.showCounts(newInbox: self.newInboxCount, unreadNotes: self.unreadNotesCount)
+            }
     }
 
     /// Opens the hub on launch when setup still needs attention.
@@ -104,15 +117,16 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         var parts = [L10n.t("hub.window.title")]
         if newInboxCount > 0 { parts.append(L10n.t("hub.inbox.newCount", newInboxCount)) }
         if unreadNotesCount > 0 { parts.append(L10n.t("hub.meetings.unreadNotesCount", unreadNotesCount)) }
+        if isShortcutPaused { parts.append(L10n.t("shortcutPause.menuBar.accessibility")) }
         return parts.joined(separator: ", ")
     }
 
-    /// The icon grows to fit the badge while there is a count, and is the square it always was otherwise.
+    /// The icon grows to fit the badge while there is a count or the shortcuts are paused, and is the square it always was otherwise.
     private func showCounts(newInbox: Int, unreadNotes: Int) {
         newInboxCount = newInbox
         unreadNotesCount = unreadNotes
         guard let statusItem, let button = statusItem.button else { return }
-        statusItem.length = badgeCount > 0 ? NSStatusItem.variableLength : NSStatusItem.squareLength
+        statusItem.length = badgeCount > 0 || isShortcutPaused ? NSStatusItem.variableLength : NSStatusItem.squareLength
         button.image = makePickyMenuBarIcon()
         button.setAccessibilityLabel(accessibilityLabel)
     }
@@ -169,6 +183,20 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
 
         contextMenu.addItem(.separator())
 
+        // While paused, a line that cannot be chosen says so, and the item below it resumes.
+        if shortcutPause.isPaused {
+            let note = NSMenuItem(title: L10n.t("shortcutPause.status"), action: nil, keyEquivalent: "")
+            note.isEnabled = false
+            contextMenu.addItem(note)
+        }
+        let togglePause = NSMenuItem(
+            title: L10n.t(shortcutPause.isPaused ? "shortcutPause.menu.resume" : "shortcutPause.menu.pause"),
+            action: #selector(toggleShortcutPause), keyEquivalent: "")
+        togglePause.target = self
+        contextMenu.addItem(togglePause)
+
+        contextMenu.addItem(.separator())
+
         let dockPresentation = CompanionPanelDockActionPresentation.resolve(
             isDockVisible: hudVisibilityStore.isVisible(for: dockDisplayID)
         )
@@ -213,6 +241,10 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func openHub() { showHub() }
 
+    @objc private func toggleShortcutPause() {
+        shortcutPause.toggle()
+    }
+
     @objc private func toggleDock() {
         guard let dockDisplayID else { return }
         hudVisibilityStore.toggle(for: dockDisplayID)
@@ -254,7 +286,8 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         } else {
             plain = makeFallbackPickyMenuBarIcon(iconSize: iconSize)
         }
-        return badgeCount > 0 ? PickyMenuBarBadgeIcon.image(base: plain, count: badgeCount) : plain
+        return badgeCount > 0 || isShortcutPaused
+            ? PickyMenuBarBadgeIcon.image(base: plain, count: badgeCount, isPaused: isShortcutPaused) : plain
     }
 
     /// A theme's icon keeps its proportions inside the square the bundled icon fills, and is a template

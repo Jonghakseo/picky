@@ -125,6 +125,56 @@ struct PickyHUDDockChromeTests {
         }
     }
 
+    /// The reminder of paused shortcuts is fixed chrome before the other notices, and takes the length the rail reserves for it.
+    @Test func renderedRailWithAShortcutPauseReminderMatchesThePlacementPolicy() {
+        let pause = PickyHUDDockShortcutPausePresentation(onResume: {})
+        let mail = Self.mailNotice()
+        for hasMail in [false, true] {
+            for preset in PickyHUDDockSizePreset.allCases {
+                let metrics = PickyHUDDockMetrics(preset: preset)
+                for side: PickyHUDDockSide in [.right, .bottom] {
+                    for state in [FixtureState.expandedGroup, .overflow] {
+                        let data = fixtureData(state: state)
+                        let host = NSHostingView(rootView: fixture(side: side, metrics: metrics, state: state)
+                            .environment(\.pickyDockShortcutPause, pause)
+                            .environment(\.pickyDockMail, hasMail ? mail : nil))
+                        let expectedLength = PickyHUDDockOverflowPolicy.layout(
+                            contentLength: PickyHUDDockRailLayoutPolicy.contentLength(
+                                projection: data.projection, activeSessionIDs: Set(data.sessions.map(\.id)),
+                                dockSide: side, metrics: metrics, fontScale: 1, hasMail: hasMail, hasShortcutPause: true),
+                            availableLength: Self.availableRailLength(for: state, side: side),
+                            fixedChromeLength: PickyHUDDockRailLayoutPolicy.fixedChromeLength(
+                                dockSide: side, metrics: metrics, hasDockAddUtility: true, fontScale: 1,
+                                hasMail: hasMail, hasShortcutPause: true)
+                        ).railLength
+                        let size = host.fittingSize
+                        let renderedLength = side.orientation == .horizontal ? size.width : size.height
+                        #expect(abs(renderedLength - expectedLength) < 1, "\(preset) \(side) \(state) mail:\(hasMail)")
+                    }
+                }
+                let cell = metrics.horizontalCompactCellSide(fontScale: 1)
+                for side: PickyHUDDockSide in [.right, .bottom] {
+                    let horizontal = side.orientation == .horizontal
+                    let list: CGFloat = 100
+                    let view = PickyHUDDockNoticeLead(
+                        orientation: side.orientation, metrics: metrics, cellSide: cell, crossSize: metrics.listWidth,
+                        onCellHover: { _, _ in }
+                    ) { Color.clear.frame(width: horizontal ? list : metrics.listWidth, height: horizontal ? cell : list) }
+                        .environment(\.pickyDockShortcutPause, pause)
+                        .environment(\.pickyDockMail, hasMail ? mail : nil)
+                        .environment(\.pickyAppFontScale, 1)
+                    let size = NSHostingView(rootView: view).fittingSize
+                    let reserved = PickyHUDDockRailLayoutPolicy.fixedChromeLength(
+                        dockSide: side, metrics: metrics, hasDockAddUtility: false, fontScale: 1, hasMail: hasMail, hasShortcutPause: true)
+                        - PickyHUDDockRailLayoutPolicy.fixedChromeLength(
+                            dockSide: side, metrics: metrics, hasDockAddUtility: false, fontScale: 1)
+                    let rendered = (horizontal ? size.width : size.height) - list
+                    #expect(abs(rendered - reserved) < 1, "\(preset) \(side) mail:\(hasMail) rendered \(rendered) reserved \(reserved)")
+                }
+            }
+        }
+    }
+
     /// The notices stack in front of the list, and the policy's reserved length is what they really take: the rail's
     /// frame is fixed from the policy, so a notice that drew taller would squeeze its own separator away.
     @Test func noticeStackTakesExactlyTheLengthTheRailReserves() {

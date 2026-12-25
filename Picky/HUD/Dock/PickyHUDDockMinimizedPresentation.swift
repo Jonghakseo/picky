@@ -20,6 +20,7 @@ struct PickyHUDDockMinimizedPresentation<ExpandedRail: View>: View {
     @Environment(\.pickyDockAlarm) private var dockAlarm
     @Environment(\.pickyDockMail) private var dockMail
     @Environment(\.pickyDockMeeting) private var dockMeeting
+    @Environment(\.pickyDockShortcutPause) private var dockShortcutPause
 
     @ViewBuilder var body: some View {
         if !isLoading {
@@ -29,7 +30,8 @@ struct PickyHUDDockMinimizedPresentation<ExpandedRail: View>: View {
                     projection: projection, activeSessionIDs: activeSessionIDs,
                     dockSide: dockSide, metrics: metrics,
                     availableRailLength: availableRailLength, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil,
-                    hasMeeting: dockMeeting != nil, meetingNeedsDetailLine: dockMeeting?.needsDetailLine ?? false
+                    hasMeeting: dockMeeting != nil, meetingNeedsDetailLine: dockMeeting?.needsDetailLine ?? false,
+                    hasShortcutPause: dockShortcutPause != nil
                 )
                 let origin = PickyHUDPlacement.minimizedButtonOrigin(
                     dockSide: dockSide, metrics: metrics, railSize: size
@@ -96,19 +98,20 @@ enum PickyHUDDockMinimizedGeometry {
         hasAlarm: Bool = false,
         hasMail: Bool = false,
         hasMeeting: Bool = false,
-        meetingNeedsDetailLine: Bool = false
+        meetingNeedsDetailLine: Bool = false,
+        hasShortcutPause: Bool = false
     ) -> CGSize {
         let contentLength = PickyHUDDockRailLayoutPolicy.contentLength(
             projection: projection, activeSessionIDs: activeSessionIDs,
             dockSide: dockSide, metrics: metrics, fontScale: fontScale, hasAlarm: hasAlarm, hasMail: hasMail,
-            hasMeeting: hasMeeting, meetingNeedsDetailLine: meetingNeedsDetailLine
+            hasMeeting: hasMeeting, meetingNeedsDetailLine: meetingNeedsDetailLine, hasShortcutPause: hasShortcutPause
         )
         let length = PickyHUDDockOverflowPolicy.layout(
             contentLength: contentLength, availableLength: availableRailLength,
             fixedChromeLength: PickyHUDDockRailLayoutPolicy.fixedChromeLength(
                 dockSide: dockSide, metrics: metrics, hasDockAddUtility: !projection.items.isEmpty,
                 fontScale: fontScale, hasAlarm: hasAlarm, hasMail: hasMail, hasMeeting: hasMeeting,
-                meetingNeedsDetailLine: meetingNeedsDetailLine
+                meetingNeedsDetailLine: meetingNeedsDetailLine, hasShortcutPause: hasShortcutPause
             )
         ).railLength
         let cross = PickyHUDDockRailLayoutPolicy.crossSize(dockSide: dockSide, metrics: metrics, fontScale: fontScale)

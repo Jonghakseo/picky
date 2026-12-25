@@ -953,7 +953,7 @@ final class CompanionManager: ObservableObject {
                     event,
                     wasPushToTalkPreviouslyPressed: wasPushToTalkPressed
                 )
-                if PickyMainCancelPillPolicy.shouldHandleEscape(
+                if !self.globalPushToTalkShortcutMonitor.isShortcutPaused, PickyMainCancelPillPolicy.shouldHandleEscape(
                     eventType: event.eventType,
                     keyCode: event.keyCode,
                     isAutorepeat: event.isAutorepeat

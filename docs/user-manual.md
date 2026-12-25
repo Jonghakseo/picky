@@ -422,6 +422,14 @@ Supported shortcut shapes:
 
 The shortcut editor prevents invalid or conflicting shortcuts. **Restore all defaults** → **Restore** puts all three back.
 
+### 3.1 Pausing shortcuts
+
+**Pause Shortcuts** stops Push to Talk, Quick Input, and Focus Pickle from reacting, for example while you play a game whose keys overlap with them. Your saved shortcuts are not changed.
+
+- **Pause or resume**: right-click (or Control-click) the Picky menu bar icon and choose **Pause Shortcuts**; choose **Resume Shortcuts** to turn them back on. The **Pause Shortcuts** switch in **Hub → Settings → Voice and input → Shortcuts** does the same.
+- **While paused**: the menu bar icon carries a pause mark, and its menu says **Shortcuts are paused** above **Resume Shortcuts**. The dock shows a **Paused** row at the top (an icon at the start of a horizontal dock); click it to resume. A shortcut pressed while paused does nothing and shows nothing. The pause lasts until you resume or Picky restarts.
+- **What else changes**: the Escape double-tap that stops the main agent does not react while paused, so a game's Escape key cannot stop a reply; the **Stop** pill still works. If you pause while holding Push to Talk, that recording is sent when you release. Running work, meeting recordings, alarms, and notifications continue.
+
 ## 4. Push to Talk voice input
 
 Basic flow:
@@ -1251,6 +1259,8 @@ The **Connected accounts** card lists **ChatGPT / OpenAI Codex**, **Anthropic / 
 | Focus Pickle | Left Command + Right Command | Opens the first unread Pickle on the cursor's display and gives its HUD keyboard focus; with none unread, the most recently opened Pickle. |
 
 Use **Change**, then **Save changes** or **Cancel**. Conflicts are rejected. **Restore all defaults** → **Restore** puts all three back.
+
+**Pause Shortcuts** in the same card turns the three shortcuts off until you turn it back on or Picky restarts ([3.1](#31-pausing-shortcuts)). It takes effect at once and is not saved.
 
 ### 13.3 Main agent and models (Accounts and agents)
 

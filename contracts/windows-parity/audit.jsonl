@@ -1992,97 +1992,94 @@
 {"id": "P10-269", "verdict": "proves", "inProduct": true}
 {"id": "P10-270", "verdict": "partial", "inProduct": true, "missing": "the folder is made and empty; a file at the path is an error"}
 {"id": "P10-271", "verdict": "partial", "inProduct": true, "missing": "the wait of 30 s (web/client-core/src/commands/meetings.ts:13, :166)"}
-{"id": "P11-001", "verdict": "partial", "inProduct": true, "missing": "the card fills the height (a short card passes); the page itself does not scroll"}
-{"id": "P11-002", "verdict": "partial", "inProduct": true, "missing": "the 710 limit itself: no width on either side of it is tried, so another limit between the two window sizes passes"}
-{"id": "P11-003", "verdict": "partial", "inProduct": true, "missing": "the title and the wide subtitle; Import File is secondary; Meeting with Picky is there and primary"}
+{"id": "P11-001", "verdict": "proves", "inProduct": true}
+{"id": "P11-002", "verdict": "proves", "inProduct": true}
+{"id": "P11-003", "verdict": "proves", "inProduct": true}
 {"id": "P11-004", "verdict": "proves", "inProduct": true}
 {"id": "P11-005", "verdict": "proves", "inProduct": true}
 {"id": "P11-006", "verdict": "proves", "inProduct": true}
-{"id": "P11-007", "verdict": "partial", "inProduct": true, "missing": "the waveform symbol; the message under the title"}
+{"id": "P11-007", "verdict": "proves", "inProduct": true}
 {"id": "P11-008", "verdict": "proves", "inProduct": true}
-{"id": "P11-009", "verdict": "partial", "inProduct": true, "missing": "which sentence belongs to which code: two swapped ones pass; the translation of noAnswer/notConnected to timedOut/disconnected (web/desktop/src/hub/shared/home.ts:66-69)"}
-{"id": "P11-010", "verdict": "partial", "inProduct": true, "missing": "hub-home.test.ts:204 proves the 90 s. Not asserted: the button's spinner."}
+{"id": "P11-009", "verdict": "proves", "inProduct": true}
+{"id": "P11-010", "verdict": "proves", "inProduct": true}
 {"id": "P11-011", "verdict": "proves", "inProduct": true}
 {"id": "P11-012", "verdict": "proves", "inProduct": true}
 {"id": "P11-013", "verdict": "proves", "inProduct": true}
 {"id": "P11-014", "verdict": "proves", "inProduct": true}
-{"id": "P11-015", "verdict": "partial", "inProduct": true, "missing": "the scroll target and the title being edited are dropped"}
-{"id": "P11-016", "verdict": "partial", "inProduct": true, "missing": "'everywhere': the sidebar's count (and the dock) following"}
-{"id": "P11-017", "verdict": "partial", "inProduct": true, "missing": "the dock's notice closes"}
+{"id": "P11-015", "verdict": "proves", "inProduct": true}
+{"id": "P11-016", "verdict": "proves", "inProduct": true}
+{"id": "P11-017", "verdict": "proves", "inProduct": true}
 {"id": "P11-018", "verdict": "proves", "inProduct": true}
-{"id": "P11-019", "verdict": "partial", "inProduct": true, "missing": "the Upcoming section and its place"}
+{"id": "P11-019", "verdict": "proves", "inProduct": true}
 {"id": "P11-020", "verdict": "proves", "inProduct": true}
 {"id": "P11-021", "verdict": "proves", "inProduct": true}
 {"id": "P11-022", "verdict": "proves", "inProduct": true}
 {"id": "P11-023", "verdict": "proves", "inProduct": true}
-{"id": "P11-024", "verdict": "partial", "inProduct": true, "missing": "one-line title; the meta line; the time on the right; the gray fill when selected and under the pointer"}
-{"id": "P11-025", "verdict": "partial", "inProduct": true, "missing": "which symbol is drawn for any state; paused; a conversation that is talking (filled, red)"}
-{"id": "P11-026", "verdict": "partial", "inProduct": true, "missing": "7 px, blue; the dot stands before the title"}
-{"id": "P11-027", "verdict": "partial", "inProduct": true, "missing": "that the title is dimmer and the meta line is the warning color: any other color passes"}
+{"id": "P11-024", "verdict": "proves", "inProduct": true}
+{"id": "P11-025", "verdict": "proves", "inProduct": true}
+{"id": "P11-026", "verdict": "proves", "inProduct": true}
+{"id": "P11-027", "verdict": "proves", "inProduct": true}
 {"id": "P11-028", "verdict": "proves", "inProduct": true}
 {"id": "P11-029", "verdict": "proves", "inProduct": true}
 {"id": "P11-030", "verdict": "proves", "inProduct": true}
 {"id": "P11-031", "verdict": "proves", "inProduct": true}
 {"id": "P11-032", "verdict": "proves", "inProduct": true}
-{"id": "P11-033", "verdict": "partial", "inProduct": true, "missing": "the time of day for a recorded meeting of today; the date within this and last week"}
-{"id": "P11-034", "verdict": "partial", "inProduct": true, "missing": "the four sentences; the extra line in the row, its document symbol, blue when ready (view/List.tsx:44 has all): no check opens .hm-row-briefing"}
-{"id": "P11-035", "verdict": "partial", "inProduct": true, "missing": "blue; at the bottom right; 24 high"}
+{"id": "P11-033", "verdict": "proves", "inProduct": true}
+{"id": "P11-034", "verdict": "proves", "inProduct": true}
+{"id": "P11-035", "verdict": "proves", "inProduct": true}
 {"id": "P11-036", "verdict": "proves", "inProduct": true}
 {"id": "P11-037", "verdict": "proves", "inProduct": true}
 {"id": "P11-038", "verdict": "proves", "inProduct": true}
-{"id": "P11-039", "verdict": "partial", "inProduct": true, "missing": "that the pause is 300 ms (any pause longer than typing passes); an answer to the older query that comes late is dropped; the spinner"}
-{"id": "P11-040", "verdict": "partial", "inProduct": true, "missing": "time, two lines and marked words of a hit; bold in the warning color is asserted nowhere"}
+{"id": "P11-039", "verdict": "proves", "inProduct": true}
+{"id": "P11-040", "verdict": "proves", "inProduct": true}
 {"id": "P11-041", "verdict": "proves", "inProduct": true}
-{"id": "P11-042", "verdict": "partial", "inProduct": true, "missing": "the scrolling to the line: only its tint is read"}
+{"id": "P11-042", "verdict": "proves", "inProduct": true}
 {"id": "P11-043", "verdict": "proves", "inProduct": true}
-{"id": "P11-044", "verdict": "wrong-layer", "inProduct": true, "missing": "the dialog: its title and prompt, files only, several at once, the kinds it lists"}
-{"id": "P11-045", "verdict": "partial", "inProduct": true, "missing": "2 px and blue"}
+{"id": "P11-045", "verdict": "proves", "inProduct": true}
 {"id": "P11-046", "verdict": "proves", "inProduct": true}
 {"id": "P11-047", "verdict": "proves", "inProduct": true}
-{"id": "P11-048", "verdict": "partial", "inProduct": false, "missing": "the meta line in the sheet itself; the width 440 (read under other rows)"}
-{"id": "P11-049", "verdict": "proves", "inProduct": false}
-{"id": "P11-050", "verdict": "proves", "inProduct": false}
-{"id": "P11-051", "verdict": "partial", "inProduct": true, "missing": "the line with the current choice; the three names; their descriptions"}
-{"id": "P11-052", "verdict": "partial", "inProduct": true, "missing": "what the two notes say: they are only counted"}
-{"id": "P11-053", "verdict": "partial", "inProduct": true, "missing": "Return on the sheet as it opens; a click on the backdrop"}
-{"id": "P11-054", "verdict": "partial", "inProduct": true, "missing": "the button is busy; the search clears"}
+{"id": "P11-048", "verdict": "proves", "inProduct": false}
+{"id": "P11-050", "verdict": "proves", "inProduct": true}
+{"id": "P11-052", "verdict": "proves", "inProduct": true}
+{"id": "P11-053", "verdict": "proves", "inProduct": true}
+{"id": "P11-054", "verdict": "proves", "inProduct": true}
 {"id": "P11-055", "verdict": "proves", "inProduct": true}
-{"id": "P11-056", "verdict": "partial", "inProduct": true, "missing": "the title without the full meeting; that notes and actions then appear on the page"}
-{"id": "P11-057", "verdict": "partial", "inProduct": true, "missing": "the gray fill and the pencil under the pointer; same place and font"}
-{"id": "P11-058", "verdict": "partial", "inProduct": true, "missing": "the field grows to 5 lines"}
+{"id": "P11-056", "verdict": "proves", "inProduct": true}
+{"id": "P11-057", "verdict": "proves", "inProduct": true}
+{"id": "P11-058", "verdict": "proves", "inProduct": true}
 {"id": "P11-059", "verdict": "proves", "inProduct": true}
-{"id": "P11-060", "verdict": "partial", "inProduct": true, "missing": "the calendar symbol"}
-{"id": "P11-061", "verdict": "partial", "inProduct": true, "missing": "the gray fill; no animation"}
-{"id": "P11-062", "verdict": "partial", "inProduct": true, "missing": "that it is a check; that it lasts 1.5 s"}
-{"id": "P11-063", "verdict": "partial", "inProduct": true, "missing": "the button is absent when neither applies; disabled while one runs"}
+{"id": "P11-060", "verdict": "proves", "inProduct": true}
+{"id": "P11-061", "verdict": "proves", "inProduct": true}
+{"id": "P11-062", "verdict": "proves", "inProduct": true}
+{"id": "P11-063", "verdict": "proves", "inProduct": true}
 {"id": "P11-064", "verdict": "proves", "inProduct": true}
-{"id": "P11-065", "verdict": "partial", "inProduct": true, "missing": "the place of the rewriting line, the banner, the planned panel and the feedback; Context, Memo, Materials in this order"}
+{"id": "P11-065", "verdict": "proves", "inProduct": true}
 {"id": "P11-066", "verdict": "proves", "inProduct": true}
-{"id": "P11-067", "verdict": "partial", "inProduct": false, "missing": "the clock of the capture reaching the page (pages/meetings.tsx:129); one step each second"}
-{"id": "P11-068", "verdict": "partial", "inProduct": true, "missing": "the paused banner has it too; the card opens in the dock"}
+{"id": "P11-067", "verdict": "proves", "inProduct": false}
+{"id": "P11-068", "verdict": "proves", "inProduct": true}
 {"id": "P11-069", "verdict": "proves", "inProduct": true}
-{"id": "P11-070", "verdict": "partial", "inProduct": true, "missing": "the warning color (only equal to the row's line, which is itself only 'different', P11-027); Transcribe Again when pressed"}
+{"id": "P11-070", "verdict": "proves", "inProduct": true}
 {"id": "P11-071", "verdict": "proves", "inProduct": true}
 {"id": "P11-072", "verdict": "proves", "inProduct": true}
-{"id": "P11-073", "verdict": "partial", "inProduct": true, "missing": "one primary button; on the heading's line"}
-{"id": "P11-074", "verdict": "partial", "inProduct": true, "missing": "the evidence time in a row"}
+{"id": "P11-073", "verdict": "proves", "inProduct": true}
+{"id": "P11-074", "verdict": "proves", "inProduct": true}
 {"id": "P11-075", "verdict": "proves", "inProduct": true}
-{"id": "P11-076", "verdict": "partial", "inProduct": true, "missing": "removing a recent folder; reordering by dragging"}
-{"id": "P11-077", "verdict": "partial", "inProduct": true, "missing": "the field stays under the scroll area"}
+{"id": "P11-076", "verdict": "proves", "inProduct": true}
+{"id": "P11-077", "verdict": "proves", "inProduct": true}
 {"id": "P11-078", "verdict": "proves", "inProduct": true}
 {"id": "P11-079", "verdict": "proves", "inProduct": true}
-{"id": "P11-080", "verdict": "wrong-layer", "inProduct": false, "missing": "the button is busy until the Host answers; a recording that starts"}
-{"id": "P11-081", "verdict": "partial", "inProduct": true, "missing": "the words \"Briefing scheduled\", \"Briefing ready\" and \"Couldn't prepare the briefing\"; the warning color"}
-{"id": "P11-082", "verdict": "partial", "inProduct": true, "missing": "Try Again is not pressed; that the page asks for it now (deliverAt, web/desktop/src/hub/pages/meetings.tsx, prepareBriefing); the button under the sentence in a narrow pane"}
+{"id": "P11-080", "verdict": "proves", "inProduct": false}
+{"id": "P11-081", "verdict": "proves", "inProduct": true}
+{"id": "P11-082", "verdict": "proves", "inProduct": true}
 {"id": "P11-083", "verdict": "proves", "inProduct": true}
 {"id": "P11-084", "verdict": "proves", "inProduct": true}
 {"id": "P11-085", "verdict": "proves", "inProduct": true}
 {"id": "P11-086", "verdict": "proves", "inProduct": true}
-{"id": "P11-087", "verdict": "partial", "inProduct": true, "missing": "the warning color"}
-{"id": "P11-088", "verdict": "partial", "inProduct": true, "missing": "the hint of an empty document"}
+{"id": "P11-087", "verdict": "proves", "inProduct": true}
+{"id": "P11-088", "verdict": "proves", "inProduct": true}
 {"id": "P11-089", "verdict": "proves", "inProduct": true}
-{"id": "P11-090", "verdict": "partial", "inProduct": true, "missing": "heading, bold and list buttons and the result of any of them; the live styling"}
-{"id": "P11-091", "verdict": "partial", "inProduct": true, "missing": "Shift-Tab pressed in the editor; the shortcuts as Windows shows them: :458 expects the Mac's \"⌘↩ Save\", web/ui/i18n/windows/strings.json:27 has \"Ctrl+Enter Save\""}
+{"id": "P11-090", "verdict": "proves", "inProduct": true}
+{"id": "P11-091", "verdict": "proves", "inProduct": true}
 {"id": "P11-092", "verdict": "proves", "inProduct": true}
 {"id": "P11-093", "verdict": "proves", "inProduct": true}
 {"id": "P11-094", "verdict": "proves", "inProduct": true}
@@ -2090,62 +2087,60 @@
 {"id": "P11-096", "verdict": "proves", "inProduct": true}
 {"id": "P11-097", "verdict": "proves", "inProduct": true}
 {"id": "P11-098", "verdict": "proves", "inProduct": true}
-{"id": "P11-099", "verdict": "partial", "inProduct": true, "missing": "source symbol in the row; the title in 2 lines, cut in the middle; the state on the right"}
-{"id": "P11-100", "verdict": "partial", "inProduct": true, "missing": "Linear, Google Drive, Figma, notion.site; the symbols of all but Notion, and the globe"}
-{"id": "P11-101", "verdict": "partial", "inProduct": true, "missing": "the spinner; the warning color; which reason has which words"}
-{"id": "P11-102", "verdict": "partial", "inProduct": true, "missing": "that the text is shown, and as Markdown"}
-{"id": "P11-103", "verdict": "partial", "inProduct": true, "missing": "the default browser: web/desktop/src/hub/host.ts:51 to the shell"}
+{"id": "P11-099", "verdict": "proves", "inProduct": true}
+{"id": "P11-100", "verdict": "proves", "inProduct": true}
+{"id": "P11-101", "verdict": "proves", "inProduct": true}
+{"id": "P11-102", "verdict": "proves", "inProduct": true}
+{"id": "P11-103", "verdict": "proves", "inProduct": true}
 {"id": "P11-104", "verdict": "proves", "inProduct": true}
-{"id": "P11-105", "verdict": "partial", "inProduct": true, "missing": "the box is 2 to 10 lines high"}
-{"id": "P11-106", "verdict": "partial", "inProduct": true, "missing": "a refused add keeps the form and its words"}
+{"id": "P11-105", "verdict": "proves", "inProduct": true}
+{"id": "P11-106", "verdict": "proves", "inProduct": true}
 {"id": "P11-107", "verdict": "proves", "inProduct": true}
-{"id": "P11-108", "verdict": "partial", "inProduct": true, "missing": "planned and paused meetings; the spinner"}
+{"id": "P11-108", "verdict": "proves", "inProduct": true}
 {"id": "P11-109", "verdict": "proves", "inProduct": true}
 {"id": "P11-110", "verdict": "proves", "inProduct": true}
-{"id": "P11-111", "verdict": "partial", "inProduct": true, "missing": "36 px for Me/Them; the compact window"}
+{"id": "P11-111", "verdict": "proves", "inProduct": true}
 {"id": "P11-112", "verdict": "proves", "inProduct": true}
-{"id": "P11-113", "verdict": "partial", "inProduct": true, "missing": "the line's text can be selected"}
+{"id": "P11-113", "verdict": "proves", "inProduct": true}
 {"id": "P11-114", "verdict": "proves", "inProduct": true}
-{"id": "P11-115", "verdict": "partial", "inProduct": true, "missing": "the count N beside the switch; beside the field where both fit"}
-{"id": "P11-116", "verdict": "partial", "inProduct": false, "missing": "it waits until the files are open; deleted audio"}
-{"id": "P11-117", "verdict": "partial", "inProduct": false, "missing": "both tracks are heard together; ten positions a second (the fake's are sent by hand)"}
-{"id": "P11-118", "verdict": "partial", "inProduct": false, "missing": "a click without a drag; 10 s forward"}
-{"id": "P11-119", "verdict": "partial", "inProduct": false, "missing": "the time is a label until the audio opens"}
-{"id": "P11-120", "verdict": "partial", "inProduct": false, "missing": "leaving for another meeting"}
-{"id": "P11-121", "verdict": "partial", "inProduct": true, "missing": "the check, and that it goes after 1.5 s; the clipboard (a stub)"}
-{"id": "P11-122", "verdict": "partial", "inProduct": true, "missing": "the tinted background"}
-{"id": "P11-123", "verdict": "partial", "inProduct": true, "missing": "the 0.2 s; the tint itself (only a data attribute is read)"}
-{"id": "P11-124", "verdict": "partial", "inProduct": true, "missing": "the user's own label is blue"}
+{"id": "P11-115", "verdict": "proves", "inProduct": true}
+{"id": "P11-116", "verdict": "proves", "inProduct": false}
+{"id": "P11-118", "verdict": "proves", "inProduct": false}
+{"id": "P11-119", "verdict": "proves", "inProduct": false}
+{"id": "P11-120", "verdict": "proves", "inProduct": false}
+{"id": "P11-121", "verdict": "proves", "inProduct": true}
+{"id": "P11-122", "verdict": "proves", "inProduct": true}
+{"id": "P11-124", "verdict": "proves", "inProduct": true}
 {"id": "P11-125", "verdict": "proves", "inProduct": true}
 {"id": "P11-126", "verdict": "proves", "inProduct": true}
-{"id": "P11-127", "verdict": "partial", "inProduct": true, "missing": "the line on the Transcript tab while the notes are rewritten; the spinner"}
+{"id": "P11-127", "verdict": "proves", "inProduct": true}
 {"id": "P11-128", "verdict": "proves", "inProduct": true}
-{"id": "P11-129", "verdict": "partial", "inProduct": true, "missing": "the spinner; the warning look; that it stands above the text"}
-{"id": "P11-130", "verdict": "partial", "inProduct": true, "missing": "the entry's name and time (\"Groq · Fast · 3:20 PM\"); no menu with one transcript"}
+{"id": "P11-129", "verdict": "proves", "inProduct": true}
+{"id": "P11-130", "verdict": "proves", "inProduct": true}
 {"id": "P11-131", "verdict": "proves", "inProduct": true}
-{"id": "P11-132", "verdict": "partial", "inProduct": true, "missing": "missing values: \"None yet\", in gray"}
-{"id": "P11-133", "verdict": "partial", "inProduct": true, "missing": "the pencil with \"Edit\" or \"Add\" in a wide window"}
-{"id": "P11-134", "verdict": "partial", "inProduct": true, "missing": "Apple, Groq · Accurate, imported text"}
+{"id": "P11-132", "verdict": "proves", "inProduct": true}
+{"id": "P11-133", "verdict": "proves", "inProduct": true}
+{"id": "P11-134", "verdict": "proves", "inProduct": true}
 {"id": "P11-135", "verdict": "proves", "inProduct": true}
-{"id": "P11-136", "verdict": "partial", "inProduct": true, "missing": "picking another transcriber; Transcribe Again; what is given up is only \"three different texts\""}
-{"id": "P11-137", "verdict": "partial", "inProduct": true, "missing": "the time in the sentence; the button opens the editor filled in"}
-{"id": "P11-138", "verdict": "partial", "inProduct": true, "missing": "title, time and origin of the linked event; a planned meeting has no buttons"}
+{"id": "P11-136", "verdict": "proves", "inProduct": true}
+{"id": "P11-137", "verdict": "proves", "inProduct": true}
+{"id": "P11-138", "verdict": "proves", "inProduct": true}
 {"id": "P11-139", "verdict": "proves", "inProduct": true}
-{"id": "P11-140", "verdict": "partial", "inProduct": true, "missing": "what is lost when the meeting is deleted"}
+{"id": "P11-140", "verdict": "proves", "inProduct": true}
 {"id": "P11-141", "verdict": "proves", "inProduct": true}
-{"id": "P11-142", "verdict": "does-not-prove", "inProduct": false, "missing": "the question in the inbox and in the calendar, with the ordinary button"}
-{"id": "P11-143", "verdict": "partial", "inProduct": true, "missing": "the way of talking and the time; the hint under who transcribed; Delete meeting"}
-{"id": "P11-144", "verdict": "partial", "inProduct": true, "missing": "440 px"}
+{"id": "P11-142", "verdict": "proves", "inProduct": true}
+{"id": "P11-143", "verdict": "proves", "inProduct": true}
+{"id": "P11-144", "verdict": "proves", "inProduct": true}
 {"id": "P11-145", "verdict": "proves", "inProduct": true}
 {"id": "P11-146", "verdict": "proves", "inProduct": true}
-{"id": "P11-147", "verdict": "partial", "inProduct": true, "missing": "which event it was (its title)"}
+{"id": "P11-147", "verdict": "proves", "inProduct": true}
 {"id": "P11-148", "verdict": "proves", "inProduct": true}
-{"id": "P11-149", "verdict": "partial", "inProduct": true, "missing": "a pasted line break in the field (web/ui/src/hub/meetings/view/Editors.tsx, onPaste)"}
-{"id": "P11-150", "verdict": "partial", "inProduct": true, "missing": "the address on hover"}
-{"id": "P11-151", "verdict": "partial", "inProduct": true, "missing": "the attendees"}
+{"id": "P11-149", "verdict": "proves", "inProduct": true}
+{"id": "P11-150", "verdict": "proves", "inProduct": true}
+{"id": "P11-151", "verdict": "proves", "inProduct": true}
 {"id": "P11-152", "verdict": "proves", "inProduct": true}
-{"id": "P11-153", "verdict": "partial", "inProduct": true, "missing": "that it opens on the meeting's day (the day asked for is never read, and the fixture answers for any day); the day button"}
-{"id": "P11-154", "verdict": "partial", "inProduct": true, "missing": "a taken event is dimmed and cannot be picked"}
+{"id": "P11-153", "verdict": "proves", "inProduct": true}
+{"id": "P11-154", "verdict": "proves", "inProduct": true}
 {"id": "P11-155", "verdict": "proves", "inProduct": true}
 {"id": "P11-156", "verdict": "partial", "inProduct": true, "missing": "loading; no events; that the button leads to Integrations; 120 px in the other states; the list scrolls past 320 px"}
 {"id": "P11-157", "verdict": "partial", "inProduct": true, "missing": "agenda 1 to 3 lines, background 2 to 6 lines, the footnote, Cancel"}

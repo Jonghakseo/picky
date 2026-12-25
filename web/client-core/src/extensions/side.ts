@@ -3,6 +3,7 @@
  * the last state they told; the commands are in `commands/{plugins,integrations,memory,remote}.ts`.
  */
 import { homedir } from "node:os";
+import type { GithubConnectorUpdatedEvent } from "@src/host/github/protocol";
 import type { RemoteActivity } from "@src/host/remote-access-protocol";
 import type { HostClient, HostCommand, HostFrame } from "../host/host-client";
 import { errorMessage, type Log } from "../log";
@@ -23,6 +24,8 @@ interface ExtensionStates {
   remoteActivity: RemoteActivityState;
 }
 export type ExtensionTopic = keyof ExtensionStates;
+/** The states kept here. `Plugins` keeps its own. */
+type KeptStates = Omit<ExtensionStates, "plugins">;
 
 export interface ExtensionsOptions {
   host: Pick<HostClient, "request" | "openStream">;
@@ -53,12 +56,14 @@ export class Extensions {
   readonly signingIn = new Set<string>();
   /** `mcp.json`, as the last listing named it. */
   mcpConfigPath?: string;
-  private connectors: ConnectorsState = { connectors: null, changes: 0 };
-  private mcp: McpState = { proposals: [], changes: 0 };
-  private githubConnector: GithubConnectorState = { connector: null };
-  private memory: MemoryState = { home: homedir(), cleanup: null };
-  private remote: RemoteTopicState = { access: null };
-  private remoteActivity: RemoteActivityState = { activity: null };
+  private readonly states: KeptStates = {
+    connectors: { connectors: null, changes: 0 },
+    mcp: { proposals: [], changes: 0 },
+    githubConnector: { connector: null },
+    memory: { home: homedir(), cleanup: null },
+    remote: { access: null },
+    remoteActivity: { activity: null },
+  };
   private readonly remoteTurns = new Set<string>();
 
   constructor(private readonly options: ExtensionsOptions) {
@@ -68,18 +73,12 @@ export class Extensions {
     this.plugins = new Plugins({ host, language, onChanged: changed }, this.reload);
   }
 
-  /** Undefined for a topic of somebody else. */
-  read(topic: string): ExtensionStates[ExtensionTopic] | undefined {
-    switch (topic as ExtensionTopic) {
-      case "plugins": return this.plugins.state();
-      case "connectors": return this.connectors;
-      case "mcp": return this.mcp;
-      case "githubConnector": return this.githubConnector;
-      case "memory": return this.memory;
-      case "remote": return this.remote;
-      case "remoteActivity": return this.remoteActivity;
-      default: return undefined;
-    }
+  static owns(topic: string): topic is ExtensionTopic {
+    return /^(plugins|connectors|mcp|githubConnector|memory|remote|remoteActivity)$/.test(topic);
+  }
+
+  read(topic: ExtensionTopic): ExtensionStates[ExtensionTopic] {
+    return topic === "plugins" ? this.plugins.state() : this.states[topic];
   }
 
   /** Nobody looked at it before. */
@@ -93,10 +92,10 @@ export class Extensions {
   }
 
   disconnected(): void {
-    this.githubConnector = { connector: null };
-    this.memory = { ...this.memory, cleanup: null };
-    this.remote = { access: null };
-    this.remoteActivity = { activity: null };
+    this.states.githubConnector = { connector: null };
+    this.states.memory = { ...this.states.memory, cleanup: null };
+    this.states.remote = { access: null };
+    this.states.remoteActivity = { activity: null };
     for (const topic of ["githubConnector", "memory", "remote", "remoteActivity"] as const) this.options.onChanged(topic);
   }
 
@@ -111,10 +110,15 @@ export class Extensions {
   /** Takes a frame of these pages; returns false for any other, and for one that others read too. */
   receive(frame: HostFrame): boolean {
     this.reload.receive(frame);
+    return this.receivePlugins(frame) || this.receiveMcp(frame) || this.receiveRemote(frame);
+  }
+
+  /** Plugins, connectors, the GitHub card, and the memory. */
+  private receivePlugins(frame: HostFrame): boolean {
     switch (frame.type) {
       case "pluginCatalogSnapshot":
         this.plugins.keptChanged(frame.keptRecommendations as string[]);
-        if (this.connectors.connectors === null && frame.connectors) this.set("connectors", { ...this.connectors, connectors: frame.connectors as ConnectorStatus[] });
+        if (this.states.connectors.connectors === null && frame.connectors) this.set("connectors", { ...this.states.connectors, connectors: frame.connectors as ConnectorStatus[] });
         return true;
       case "pluginFilesChanged":
         this.changedElsewhere();
@@ -124,32 +128,46 @@ export class Extensions {
         if (frame.ok === true) this.listed(frame.connectors as ConnectorStatus[]);
         return true;
       case "connectorsChanged":
-        this.set("connectors", { ...this.connectors, changes: this.connectors.changes + 1 });
+        this.set("connectors", { ...this.states.connectors, changes: this.states.connectors.changes + 1 });
         return true;
       case "connectorAuthUrlRequested":
         if (this.signingIn.has(String(frame.connectorId))) this.open(String(frame.url), /^https:\/\//i);
         return true;
+      case "githubConnectorUpdated": {
+        const { id: _id, protocolVersion: _version, timestamp: _timestamp, type: _type, commandId: _command, ...connector } = frame as HostFrame & GithubConnectorUpdatedEvent;
+        this.set("githubConnector", { connector });
+        return true;
+      }
+      case "memoryDreamingState":
+        this.set("memory", { ...this.states.memory, cleanup: frame.state as MemoryCleanup });
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private receiveMcp(frame: HostFrame): boolean {
+    switch (frame.type) {
       case "mcpServersChanged":
         // Conversations read `mcp.json` only when they start.
         this.changedElsewhere();
-        this.set("mcp", { ...this.mcp, changes: this.mcp.changes + 1 });
+        this.set("mcp", { ...this.states.mcp, changes: this.states.mcp.changes + 1 });
         return true;
       case "mcpServerList":
         if (frame.ok !== true) return true;
         this.mcpConfigPath = frame.configPath as string | undefined;
-        if (frame.proposals) this.set("mcp", { ...this.mcp, proposals: frame.proposals as McpProposal[] });
+        if (frame.proposals) this.set("mcp", { ...this.states.mcp, proposals: frame.proposals as McpProposal[] });
         return true;
       case "mcpServerProposalsChanged":
-        this.set("mcp", { ...this.mcp, proposals: frame.proposals as McpProposal[] });
+        this.set("mcp", { ...this.states.mcp, proposals: frame.proposals as McpProposal[] });
         return true;
-      case "githubConnectorUpdated": {
-        const { id: _id, protocolVersion: _version, timestamp: _timestamp, type: _type, commandId: _command, ...connector } = frame;
-        this.set("githubConnector", { connector: connector as unknown as NonNullable<GithubConnectorState["connector"]> });
-        return true;
-      }
-      case "memoryDreamingState":
-        this.set("memory", { ...this.memory, cleanup: frame.state as MemoryCleanup });
-        return true;
+      default:
+        return false;
+    }
+  }
+
+  private receiveRemote(frame: HostFrame): boolean {
+    switch (frame.type) {
       case "remoteAccessSnapshot":
         this.set("remote", { access: frame.state as RemoteAccessState });
         return true;
@@ -185,7 +203,7 @@ export class Extensions {
   }
 
   private listed(connectors: ConnectorStatus[]): void {
-    this.set("connectors", { ...this.connectors, connectors });
+    this.set("connectors", { ...this.states.connectors, connectors });
     this.options.send({ type: "rememberConnectors", connectors });
   }
 
@@ -206,8 +224,8 @@ export class Extensions {
     this.options.openUrl(url).catch(() => this.options.log("an address of the Host was not opened", { reason: "refused" }));
   }
 
-  private set<T extends Exclude<ExtensionTopic, "plugins">>(topic: T, state: ExtensionStates[T]): void {
-    (this as unknown as Record<T, ExtensionStates[T]>)[topic] = state;
+  private set<T extends keyof KeptStates>(topic: T, state: KeptStates[T]): void {
+    this.states[topic] = state;
     this.options.onChanged(topic);
   }
 }

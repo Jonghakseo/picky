@@ -106,10 +106,7 @@ function run(): void {
     },
     log,
   });
-  const language = (): Language => {
-    const chosen = settings()?.appLanguage;
-    return chosen === "ko" || chosen === "en" ? chosen : app.getPreferredSystemLanguages()[0]?.startsWith("ko") ? "ko" : "en";
-  };
+  const language = (): Language => languageOf(settings());
   const dialogs = new Dialogs({
     language,
     withOwner: (ask) => {
@@ -120,18 +117,7 @@ function run(): void {
   /** The cards that were open when client-core went away. */
   let openCards: ReturnType<HudWindows["cards"]> = [];
 
-  const port: ShellPort = {
-    ...systemPort,
-    chooseFolder: dialogs.chooseFolder,
-    chooseFile: dialogs.chooseFile,
-    openWindow: async (request) => {
-      if (request.kind === "hub") return await windows.showHub(request);
-      if (request.kind === "quickInput") throw new Error("This Picky has no Quick Input yet.");
-      await windows.showDocument(request);
-    },
-    showNotice: (notice) => notices.show(notice),
-    withdrawNotice: (id) => notices.withdraw(id),
-  };
+  const port = shellPort({ dialogs, windows, notices });
 
   const core = new CoreSession({
     command: {
@@ -197,6 +183,27 @@ function run(): void {
 
   mkdirSync(folders.support, { recursive: true });
   core.start();
+}
+
+/** The one the user chose, or else Windows' own. */
+function languageOf(settings: AppSettings | undefined): Language {
+  const chosen = settings?.appLanguage;
+  return chosen === "ko" || chosen === "en" ? chosen : app.getPreferredSystemLanguages()[0]?.startsWith("ko") ? "ko" : "en";
+}
+
+function shellPort({ dialogs, windows, notices }: { dialogs: Dialogs; windows: AppWindows; notices: NoticeCenter }): ShellPort {
+  return {
+    ...systemPort,
+    chooseFolder: dialogs.chooseFolder,
+    chooseFile: dialogs.chooseFile,
+    openWindow: async (request) => {
+      if (request.kind === "hub") return await windows.showHub(request);
+      if (request.kind === "quickInput") throw new Error("This Picky has no Quick Input yet.");
+      await windows.showDocument(request);
+    },
+    showNotice: (notice) => notices.show(notice),
+    withdrawNotice: (id) => notices.withdraw(id),
+  };
 }
 
 /** Picky ends when the user says so, not with its last window, and takes its processes along. */

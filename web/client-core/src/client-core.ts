@@ -20,7 +20,7 @@ import { Accounts } from "./fold/accounts";
 import { Dock } from "./fold/dock";
 import { HubRecords } from "./fold/hub-records";
 import { HubHome, type HubHomeTopic } from "./fold/hub-home";
-import { MeetingsSide } from "./meetings/side";
+import { MeetingsSide, type MeetingSideTopic } from "./meetings/side";
 import { MainConversation } from "./fold/main-conversation";
 import { NoticeBoards } from "./fold/notice-boards";
 import { Onboarding } from "./fold/onboarding";
@@ -31,7 +31,7 @@ import { sessionList, sessionView } from "./fold/session-view";
 import { metaOf, Sessions, type RemovalReason } from "./fold/sessions";
 import { SlashCommands } from "./fold/slash-commands";
 import { UnreadMarks, type Mark } from "./fold/unread";
-import { Extensions } from "./extensions/side";
+import { Extensions, type ExtensionTopic } from "./extensions/side";
 import { WarmHints } from "./fold/warm-hints";
 import type { HostEndpoint, VerifyHost } from "./host/connection-info";
 import { HostCommandError } from "./host/errors";
@@ -41,7 +41,7 @@ import { registrationFor } from "./host/registration";
 import { errorMessage, silentLog, type Log } from "./log";
 import { GroqAudioBudget, groqUsageFile } from "./meeting-transcription/groq-budget";
 import { NoticeDesk, type Presenter } from "./notices";
-import type { ConnectionState, HostConnectionStatus, HostServiceState, SessionState, Topic } from "./page/protocol";
+import type { ConnectionState, FixedTopicStates, HostConnectionStatus, HostServiceState, SessionState, Topic } from "./page/protocol";
 import type { NativeEvents, NativePort } from "./native/port";
 import { Presentation } from "./presentation";
 import { Settings } from "./settings";
@@ -109,6 +109,11 @@ async function isMissing(path: string): Promise<boolean> {
   const exists = (what: string): Promise<boolean> => access(what).then(() => true, (error: NodeJS.ErrnoException) => error.code !== "ENOENT");
   return !(await exists(path)) && await exists(parse(path).root || ".");
 }
+
+/** The topics of one name that no side of its own serves (`HubHome`, `MeetingsSide`, `Extensions`). */
+type OwnTopic = Exclude<keyof FixedTopicStates, HubHomeTopic | MeetingSideTopic | ExtensionTopic>;
+/** Of the topics that are left when the sides have taken theirs, only these have no id. */
+const isOwnTopic = (topic: Exclude<Topic, HubHomeTopic | MeetingSideTopic | ExtensionTopic>): topic is OwnTopic => !topic.includes("/");
 
 interface RewoundFrame {
   sessionId: string;
@@ -297,52 +302,7 @@ export class ClientCore {
     this.nativeEvents = { attach: (native) => this.attachNative(native) };
     if (options.shellCommand) options.shellCommand.onChanged = () => this.hub.touch("shellCommand");
     this.warmHints = new WarmHints((sessionId) => this.sendQuietly({ type: "warmSession", sessionId }));
-    this.context = {
-      supportDir: options.supportDir,
-      host: this.host,
-      sessions: this.sessions,
-      dock: this.dock,
-      main: this.main,
-      ui: this.ui,
-      notices: this.notices,
-      boards: this.boards,
-      presentation: this.presentation,
-      settings: this.settings,
-      voice: this.voice,
-      drafts: this.drafts,
-      displays: this.stores.displays,
-      positions: this.stores.positions,
-      slashCommands: this.slashCommands,
-      rewindUndo: this.rewindUndo,
-      generations: new Map(),
-      files: this.files,
-      hubRecords: this.hubRecords,
-      hubHome: this.hubHome,
-      meetings: this.meetings,
-      ...(options.shell ? { shell: options.shell } : {}),
-      ...(this.desktop ? { desktop: this.desktop } : {}),
-      ...(options.hostService ? { hostService: options.hostService } : {}),
-      ...(options.shellCommand ? { shellCommand: options.shellCommand } : {}),
-      isUnread: (sessionId) => this.isUnread(sessionId),
-      markRead: (sessionId) => this.markRead(sessionId),
-      warm: (sessionId) => this.warm(sessionId),
-      sessionCommandMs,
-      expectSession: (sessionId) => {
-        this.expected.add(sessionId);
-        this.hub.touch(`session/${sessionId}`);
-      },
-      isExpected: (sessionId) => this.expected.has(sessionId),
-      dropExpected: (sessionId) => this.dropExpected(sessionId),
-      waitForSession: (sessionId, timeoutMs, active) => this.waitForSession(sessionId, timeoutMs, active),
-      restoring: new Map(),
-      touch: (topic) => this.hub.touch(topic),
-      log: this.log,
-      extensions: this.extensions,
-      documents: this.documents,
-      accounts: this.accounts,
-      permissions: this.permissions,
-      onboarding: this.onboarding,
-    };
+    this.context = this.makeContext(sessionCommandMs);
   }
 
   start(): void {
@@ -552,6 +512,57 @@ export class ClientCore {
     });
   }
 
+  /** After every part it names. */
+  private makeContext(sessionCommandMs: number): CommandContext {
+    const { options } = this;
+    return {
+      supportDir: options.supportDir,
+      host: this.host,
+      sessions: this.sessions,
+      dock: this.dock,
+      main: this.main,
+      ui: this.ui,
+      notices: this.notices,
+      boards: this.boards,
+      presentation: this.presentation,
+      settings: this.settings,
+      voice: this.voice,
+      drafts: this.drafts,
+      displays: this.stores.displays,
+      positions: this.stores.positions,
+      slashCommands: this.slashCommands,
+      rewindUndo: this.rewindUndo,
+      generations: new Map(),
+      files: this.files,
+      hubRecords: this.hubRecords,
+      hubHome: this.hubHome,
+      meetings: this.meetings,
+      ...(options.shell ? { shell: options.shell } : {}),
+      ...(this.desktop ? { desktop: this.desktop } : {}),
+      ...(options.hostService ? { hostService: options.hostService } : {}),
+      ...(options.shellCommand ? { shellCommand: options.shellCommand } : {}),
+      isUnread: (sessionId) => this.isUnread(sessionId),
+      markRead: (sessionId) => this.markRead(sessionId),
+      warm: (sessionId) => this.warm(sessionId),
+      sessionCommandMs,
+      expectSession: (sessionId) => {
+        this.expected.add(sessionId);
+        this.hub.touch(`session/${sessionId}`);
+      },
+      isExpected: (sessionId) => this.expected.has(sessionId),
+      dropExpected: (sessionId) => this.dropExpected(sessionId),
+      waitForSession: (sessionId, timeoutMs, active) => this.waitForSession(sessionId, timeoutMs, active),
+      restoring: new Map(),
+      touch: (topic) => this.hub.touch(topic),
+      log: this.log,
+      extensions: this.extensions,
+      documents: this.documents,
+      accounts: this.accounts,
+      permissions: this.permissions,
+      onboarding: this.onboarding,
+    };
+  }
+
   private presence(sessionId: string): SessionPresence | undefined {
     const session = this.sessions.get(sessionId);
     const meta = session && metaOf(session);
@@ -612,27 +623,33 @@ export class ClientCore {
 
   // MARK: Topics
 
+  private readonly readers: Record<OwnTopic, () => unknown> = {
+    connection: () => this.connection,
+    dock: () => this.dock.state(),
+    main: () => this.main.state(),
+    ui: () => ({ ...this.ui.state(), notices: this.notices.list() }),
+    settings: () => this.settings.state(),
+    voice: () => this.voice.state(),
+    presentation: () => this.presentation.state(),
+    accounts: () => this.accounts.state(),
+    permissions: () => this.permissions.state(),
+    onboarding: () => this.onboarding.state(),
+    hubActivity: () => this.hubRecords.state("hubActivity"),
+    vaultItems: () => this.hubRecords.state("vaultItems"),
+    vaultImport: () => this.hubRecords.state("vaultImport"),
+    shellCommand: () => this.options.shellCommand?.state() ?? { status: "unavailable" },
+    alarms: () => this.boards.state("alarms"),
+    github: () => this.boards.state("github"),
+    inbox: () => this.boards.state("inbox"),
+    vault: () => this.boards.state("vault"),
+  };
+
   private read(topic: Topic): unknown {
     if (HubHome.owns(topic)) return this.hubHome.read(topic);
     if (MeetingsSide.owns(topic)) return this.meetings.read(topic);
-    switch (topic) {
-      case "connection": return this.connection;
-      case "dock": return this.dock.state();
-      case "main": return this.main.state();
-      case "ui": return { ...this.ui.state(), notices: this.notices.list() };
-      case "settings": return this.settings.state();
-      case "voice": return this.voice.state();
-      case "presentation": return this.presentation.state();
-      case "accounts": return this.accounts.state();
-      case "permissions": return this.permissions.state();
-      case "onboarding": return this.onboarding.state();
-      case "hubActivity": case "vaultItems": case "vaultImport": return this.hubRecords.state(topic);
-      case "shellCommand": return this.options.shellCommand?.state() ?? { status: "unavailable" };
-      case "alarms": case "github": case "inbox": case "vault": return this.boards.state(topic);
-    }
-    const extension = this.extensions.read(topic) ?? this.documents.read(topic);
-    if (extension) return extension;
-    return this.readOne(topic);
+    if (Extensions.owns(topic)) return this.extensions.read(topic);
+    if (isOwnTopic(topic)) return this.readers[topic]();
+    return this.documents.read(topic) ?? this.readOne(topic);
   }
 
   /** The topics about one display, draft, or Pickle. */
@@ -754,6 +771,11 @@ export class ClientCore {
       this.seedHost();
       return this.hub.touch("dock");
     }
+    this.receiveOne(frame);
+  }
+
+  /** What no part of its own takes. */
+  private receiveOne(frame: HostFrame): void {
     switch (frame.type) {
       case "pickleCompletionNotice": {
         const { completionId, sessionId, title, summary } = frame as HostFrame & { completionId: string; sessionId: string; title: string; summary?: string };

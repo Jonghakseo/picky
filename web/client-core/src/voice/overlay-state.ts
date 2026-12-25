@@ -85,6 +85,11 @@ function isOn(frame: Rect, display: Rect): boolean {
   return frame.x === display.x && frame.y === display.y && frame.width === display.width && frame.height === display.height;
 }
 
+/** `at`: on the page. */
+function overlayPointer({ id, bubbleText, duration, returnsToCursor, parksAtTarget }: PointerTarget, at: Point, pace: FlightPace | undefined): OverlayPointer {
+  return { id, at, label: bubbleText, seconds: duration, returnsToCursor, parksAtTarget, ...(pace ? { pace } : {}) };
+}
+
 export function overlayState(view: TurnView, pointer: PointerTarget | undefined, { frame }: DisplayInfo, isVisible: boolean, { guide, hold, effect, deviceControl, look = (annotation) => annotation }: OverlayExtras = {}): OverlayState {
   const local = ({ x, y }: Point): Point => ({ x: x - frame.x, y: frame.y + frame.height - y });
   const localPath = (command: AnnotationPathCommand): AnnotationPathCommand =>
@@ -106,9 +111,7 @@ export function overlayState(view: TurnView, pointer: PointerTarget | undefined,
     reading: reading ?? null,
     drawings: projection.agentAnnotations.filter(({ displayFrame }) => isOn(displayFrame, frame)).map((annotation) => drawing(look(annotation))),
     canDismissDrawings: projection.showsAgentAnnotationDismissControl,
-    pointer: pointer && isOn(pointer.displayFrame, frame)
-      ? { id: pointer.id, at: local(pointer.screenLocation), label: pointer.bubbleText, seconds: pointer.duration, returnsToCursor: pointer.returnsToCursor, parksAtTarget: pointer.parksAtTarget, ...(isHeldByDevice && hold.pace ? { pace: hold.pace } : {}) }
-      : null,
+    pointer: pointer && isOn(pointer.displayFrame, frame) ? overlayPointer(pointer, local(pointer.screenLocation), isHeldByDevice ? hold.pace : undefined) : null,
     isTurnInFlight: isTurnInFlight || deviceControl !== undefined,
     deviceControl: deviceControl ?? null,
     isReplyDismissed,

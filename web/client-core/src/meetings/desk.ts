@@ -24,6 +24,22 @@ export class MeetingDesk {
 
   /** One more look at the Host's list. */
   listed(meetings: readonly MeetingSummary[]): void {
+    const { observed, continued } = this.kept(meetings);
+    this.change({ observed: [...observed], continued: [...continued] });
+    for (const meeting of meetings) {
+      const before = this.statuses.get(meeting.id);
+      const isNews = meeting.status === "ready" && (meeting.notesUnread || continued.has(meeting.id)) && observed.has(meeting.id);
+      if (isNews && before !== undefined && before !== "ready") this.handlers.notesReady(meeting);
+    }
+    this.statuses = new Map(meetings.map(({ id, status }) => [id, status]));
+    const shown = this.state.card?.meetingId;
+    const held = meetings.find(({ id }) => id === shown);
+    // A meeting that is gone or failed has no card.
+    if (shown !== undefined && !shown.startsWith(CALL_PREFIX) && (!held || held.status === "failed")) this.change({ card: null });
+  }
+
+  /** The meetings the dock may bring back, and the conversations among them that go on, after this look. */
+  private kept(meetings: readonly MeetingSummary[]): { observed: Set<string>; continued: Set<string> } {
     const observed = new Set(this.state.observed);
     const continued = new Set(this.state.continued.filter((id) => meetings.some((meeting) => meeting.id === id)));
     for (const { id, status, hasNotes, virtual } of meetings) {
@@ -36,17 +52,7 @@ export class MeetingDesk {
         else if (!virtual) observed.delete(id);
       }
     }
-    this.change({ observed: [...observed], continued: [...continued] });
-    for (const meeting of meetings) {
-      const before = this.statuses.get(meeting.id);
-      const isNews = meeting.status === "ready" && (meeting.notesUnread || continued.has(meeting.id)) && observed.has(meeting.id);
-      if (isNews && before !== undefined && before !== "ready") this.handlers.notesReady(meeting);
-    }
-    this.statuses = new Map(meetings.map(({ id, status }) => [id, status]));
-    const shown = this.state.card?.meetingId;
-    const held = meetings.find(({ id }) => id === shown);
-    // A meeting that is gone or failed has no card.
-    if (shown !== undefined && !shown.startsWith(CALL_PREFIX) && (!held || held.status === "failed")) this.change({ card: null });
+    return { observed, continued };
   }
 
   openCard(meetingId: string, display: string): void {

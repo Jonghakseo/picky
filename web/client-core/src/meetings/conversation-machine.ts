@@ -56,70 +56,93 @@ export class ConversationMachine {
 
   handle(event: TalkEvent, now: number): TalkEffect[] {
     switch (event.type) {
-      case "start":
-        this.generation = event.generation;
-        this.turn = event.turn;
-        this.enter(event.replyPending ? "thinking" : "listening");
-        return [{ type: "failure", failure: undefined }];
-      case "pause": {
-        if (!this.isLive) return [];
-        const effects = this.cut(now);
-        this.enter("paused");
-        return effects;
-      }
-      case "resume":
-        if (this.phase !== "paused") return [];
-        // Words finished while the pause settled reached the Host after it had made this resume: their reply is still owed.
-        if (this.turn > event.turn) this.enter("thinking");
-        else {
-          this.turn = event.turn;
-          this.enter(event.replyPending ? "thinking" : "listening");
-        }
-        return [];
-      case "stop": {
-        const effects = this.cut(now);
-        this.enter("off");
-        return effects;
-      }
+      case "start": return this.start(event);
+      case "pause": return this.pause(now);
+      case "resume": return this.resume(event);
+      case "stop": return this.stop(now);
       case "reply": return this.receive(event.chunk);
-      case "sentenceStarted": {
-        const [head] = this.queue;
-        if (this.phase !== "speaking" || !head || !this.isHeadRequested || this.headStartedAt !== undefined) return [];
-        this.headStartedAt = now;
-        return [{ type: "showSpoken", sentence: head }];
-      }
-      case "sentenceEnded": {
-        const [head] = this.queue;
-        if (this.phase !== "speaking" || !head || !this.isHeadRequested) return [];
-        const effects: TalkEffect[] = [];
-        if (event.isPlayed) {
-          if (this.headStartedAt === undefined) effects.push({ type: "showSpoken", sentence: head });
-          effects.push(this.spoken(head, this.headStartedAt ?? now, now, false));
-        } else effects.push({ type: "failure", failure: "voice" });
-        return [...effects, ...this.advance()];
-      }
-      case "sentenceCut": {
-        const [head] = this.queue;
-        if (this.phase !== "speaking" || !head || !this.isHeadRequested) return [];
-        const heard = this.headStartedAt === undefined ? [] : [this.spoken(head, this.headStartedAt, now, true)];
-        return [...heard, ...this.advance()];
-      }
-      case "userBegan": {
-        if (!this.isLive) return [];
-        this.isHolding = true;
-        if (this.isSounding) {
-          const effects: TalkEffect[] = [...this.cut(now), { type: "cancelReply", cancel: { generation: this.generation, turn: this.turn } }];
-          this.phase = "listening";
-          this.clearReply();
-          return effects;
-        }
-        // A sentence that is still being made would start over the user's words.
-        if (this.phase !== "speaking" || !this.isHeadRequested) return [];
-        this.isHeadRequested = false;
-        return [{ type: "stopSpeaking" }];
-      }
+      case "sentenceStarted": return this.sentenceStarted(now);
+      case "sentenceEnded": return this.sentenceEnded(event.isPlayed, now);
+      case "sentenceCut": return this.sentenceCut(now);
+      case "userBegan": return this.userBegan(now);
       case "userEnded": return this.userEnded(event.heard, now);
     }
+  }
+
+  private start({ generation, turn, replyPending }: Extract<TalkEvent, { type: "start" }>): TalkEffect[] {
+    this.generation = generation;
+    this.turn = turn;
+    this.enter(replyPending ? "thinking" : "listening");
+    return [{ type: "failure", failure: undefined }];
+  }
+
+  private pause(now: number): TalkEffect[] {
+    if (!this.isLive) return [];
+    const effects = this.cut(now);
+    this.enter("paused");
+    return effects;
+  }
+
+  private resume({ turn, replyPending }: Extract<TalkEvent, { type: "resume" }>): TalkEffect[] {
+    if (this.phase !== "paused") return [];
+    // Words finished while the pause settled reached the Host after it had made this resume: their reply is still owed.
+    if (this.turn > turn) this.enter("thinking");
+    else {
+      this.turn = turn;
+      this.enter(replyPending ? "thinking" : "listening");
+    }
+    return [];
+  }
+
+  private stop(now: number): TalkEffect[] {
+    const effects = this.cut(now);
+    this.enter("off");
+    return effects;
+  }
+
+  private sentenceStarted(now: number): TalkEffect[] {
+    const head = this.requestedHead();
+    if (!head || this.headStartedAt !== undefined) return [];
+    this.headStartedAt = now;
+    return [{ type: "showSpoken", sentence: head }];
+  }
+
+  private sentenceEnded(isPlayed: boolean, now: number): TalkEffect[] {
+    const head = this.requestedHead();
+    if (!head) return [];
+    const effects: TalkEffect[] = [];
+    if (isPlayed) {
+      if (this.headStartedAt === undefined) effects.push({ type: "showSpoken", sentence: head });
+      effects.push(this.spoken(head, this.headStartedAt ?? now, now, false));
+    } else effects.push({ type: "failure", failure: "voice" });
+    return [...effects, ...this.advance()];
+  }
+
+  private sentenceCut(now: number): TalkEffect[] {
+    const head = this.requestedHead();
+    if (!head) return [];
+    const heard = this.headStartedAt === undefined ? [] : [this.spoken(head, this.headStartedAt, now, true)];
+    return [...heard, ...this.advance()];
+  }
+
+  /** The sentence the voice was asked for. */
+  private requestedHead(): Sentence | undefined {
+    return this.phase === "speaking" && this.isHeadRequested ? this.queue[0] : undefined;
+  }
+
+  private userBegan(now: number): TalkEffect[] {
+    if (!this.isLive) return [];
+    this.isHolding = true;
+    if (this.isSounding) {
+      const effects: TalkEffect[] = [...this.cut(now), { type: "cancelReply", cancel: { generation: this.generation, turn: this.turn } }];
+      this.phase = "listening";
+      this.clearReply();
+      return effects;
+    }
+    // A sentence that is still being made would start over the user's words.
+    if (this.phase !== "speaking" || !this.isHeadRequested) return [];
+    this.isHeadRequested = false;
+    return [{ type: "stopSpeaking" }];
   }
 
   private userEnded(heard: Heard | undefined, now: number): TalkEffect[] {

@@ -26,6 +26,11 @@ export interface SecretStore {
   write(secret: string): Promise<void>;
   /** Removes the secret. Succeeds when there was none. */
   delete(): Promise<void>;
+  /**
+   * Text that changes when the stored secret does, without reading it: what was read may be used again while it is the same. A store
+   * that cannot tell (macOS) has none.
+   */
+  stamp?(): Promise<string>;
 }
 
 export interface SecretLocation {

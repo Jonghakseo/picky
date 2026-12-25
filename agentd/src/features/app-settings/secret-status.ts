@@ -34,7 +34,7 @@ export async function writeAppSecret(open: OpenAppSecret, account: SpeechSecretA
   return trimmed === "" ? "notSet" : "set";
 }
 
-export async function readSecretStatuses(readSecret: (account: SecretAccount) => Promise<string | undefined> = readStoredSecret): Promise<SecretStatuses> {
+export async function readSecretStatuses(readSecret: (account: SecretAccount) => Promise<string | undefined>): Promise<SecretStatuses> {
   const statuses = await Promise.all(PickySecretAccount.map(async (account): Promise<[SecretAccount, SecretStatus]> => {
     try {
       return [account, (await readSecret(account))?.trim() ? "set" : "notSet"];
@@ -49,8 +49,4 @@ export async function readSecretStatuses(readSecret: (account: SecretAccount) =>
 export function openStoredSecret(account: SecretAccount): SecretStore {
   if (macAppOwnsSecrets()) throw new Error("The Mac app keeps these secrets.");
   return createSecretStore({ service: APP_SECRET_SERVICE, account });
-}
-
-async function readStoredSecret(account: SecretAccount): Promise<string | undefined> {
-  return openStoredSecret(account).read();
 }

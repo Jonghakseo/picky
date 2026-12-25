@@ -15,7 +15,7 @@
  * the user, makes the files unreadable; the read then fails, and the user signs in again.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { writeFileAtomic } from "./atomic-file.js";
 import { windowsPowerShellCommand } from "./powershell.js";
@@ -63,6 +63,17 @@ export class WindowsSecretStore {
     await writeFileAtomic(this.file, `${sealed}\n`, { temporaryPath: `${this.file}.${process.pid}.${randomUUID()}.tmp`, mode: 0o600 });
   }
 
+  /** Changes whenever anybody replaced the file; asking for it starts no PowerShell. */
+  async stamp(): Promise<string> {
+    try {
+      const { ino, size, mtimeNs, ctimeNs } = await stat(this.file, { bigint: true });
+      return [ino, size, mtimeNs, ctimeNs].join(":");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return "none";
+      throw error;
+    }
+  }
+
   /** Removes the secret. Succeeds when there was none. */
   async delete(): Promise<void> {
     await rm(this.file, { force: true, maxRetries: 5, retryDelay: 50 });
@@ -85,7 +96,7 @@ function base64Of(output: string, action: string): string {
   return text;
 }
 
-function runSecretScript(script: string, input: string): Promise<string> {
+export function runSecretScript(script: string, input: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const { command, args, env } = windowsPowerShellCommand(script);
     const child = spawn(command, args, { env, stdio: ["pipe", "pipe", "ignore"] });

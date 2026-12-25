@@ -4,6 +4,7 @@ import { SettingsControlError } from "../settings/settings-control-broker.js";
 import type { AppSettingsSnapshot, AppSettingsStore } from "./app-settings-store.js";
 import { AppSettingsError, applyAppSettingChanges, type AppSettingChange, type AppSettingsErrorCode, type ChangeEffects } from "./change-rules.js";
 import { appSettingCliChanges, appSettingCliMetadata, appSettingCliValue, checkAppSettingAccess, type AppSettingSetInput } from "./cli-exposure.js";
+import { rememberSecrets } from "./remembered-secrets.js";
 import { openStoredSecret, readAppSecret, readSecretStatuses, writeAppSecret, type OpenAppSecret, type SecretStatuses, type SpeechSecretAccount } from "./secret-status.js";
 
 export interface AppSettingsState extends AppSettingsSnapshot {
@@ -44,8 +45,11 @@ export class AppSettingsService {
   private secrets!: SecretStatuses;
   private published = 0;
   private tail: Promise<unknown> = Promise.resolve();
+  private readonly openStored = rememberSecrets(openStoredSecret);
+  private readonly openSecret: OpenAppSecret;
 
   constructor(private readonly options: AppSettingsServiceOptions) {
+    this.openSecret = options.openSecret ? rememberSecrets(options.openSecret) : this.openStored;
     this.ready = Promise.all([options.store.ready, this.readSecrets()]).then(() => { this.published = options.store.snapshot().revision; });
   }
 
@@ -107,10 +111,6 @@ export class AppSettingsService {
     });
   }
 
-  private get openSecret(): OpenAppSecret {
-    return this.options.openSecret ?? openStoredSecret;
-  }
-
   /** Whoever stored or deleted an API key calls this, so every client learns whether one is set. */
   refreshSecrets(): Promise<void> {
     return this.serialize(async () => {
@@ -157,7 +157,7 @@ export class AppSettingsService {
   }
 
   private async readSecrets(): Promise<void> {
-    this.secrets = await (this.options.readSecrets ?? readSecretStatuses)();
+    this.secrets = await (this.options.readSecrets?.() ?? readSecretStatuses((account) => this.openStored(account).read()));
   }
 
   /** Everyone attached gets a snapshot newer than the last they were given; the client that asked always gets its own copy. */

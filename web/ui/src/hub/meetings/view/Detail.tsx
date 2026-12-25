@@ -29,7 +29,7 @@ function TitleField({ title, onDone }: { title: string; onDone: (title: string |
     onDone(next);
   };
   const label = t("hub.meetings.event.editor.title.placeholder");
-  return <div class="hm-title-field"><HubTextArea focusKey={0} selectsAll label={label} placeholder={label} lines={[1, 5]} value={text} onInput={setText} onSubmit={() => finish(text)} onCancel={() => finish(undefined)} onFocusChange={(isFocused) => { if (!isFocused) finish(text); }} /></div>;
+  return <div class="hm-title-field"><HubTextArea focusKey={0} selectsAll label={label} placeholder={label} lines={[1, 5]} insets={4} value={text} onInput={setText} onSubmit={() => finish(text)} onCancel={() => finish(undefined)} onFocusChange={(isFocused) => { if (!isFocused) finish(text); }} /></div>;
 }
 
 function Title(): JSX.Element {

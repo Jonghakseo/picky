@@ -106,6 +106,8 @@ export interface HubTextAreaProps extends FieldProps {
   /** With the cursor, all of the text is selected, as for a name about to be replaced. Else the cursor stands at its end. */
   selectsAll?: boolean;
   textClass?: string | undefined;
+  /** The room above and below the text, where `textClass` gives it another padding than the frame's. */
+  insets?: number;
   inputRef?: Ref<HTMLTextAreaElement>;
 }
 
@@ -113,7 +115,7 @@ export interface HubTextAreaProps extends FieldProps {
 export const TEXT_INSETS = 16;
 
 /** A box that grows with its text between two heights, then scrolls. Return submits, or presses the dialog's default button; Alt+Return starts a line. */
-export function HubTextArea({ lines = [1, 1], heights, isMonospaced = false, textClass, onSubmit, ...box }: HubTextAreaProps): JSX.Element {
-  const [least, most] = heights ? heights.map((height) => px(height + TEXT_INSETS)) : lines.map((count) => `calc(${count} * 1lh + ${px(TEXT_INSETS)})`);
+export function HubTextArea({ lines = [1, 1], heights, isMonospaced = false, textClass, insets = TEXT_INSETS, onSubmit, ...box }: HubTextAreaProps): JSX.Element {
+  const [least, most] = heights ? heights.map((height) => px(height + insets)) : lines.map((count) => `calc(${count} * 1lh + ${px(insets)})`);
   return <TextBox {...box} class={classes("hb-field hb-area hb-focus-always", isMonospaced && "hb-area-mono", textClass)} heights={[least!, most!]} returnStartsLine={heights !== undefined} onSubmit={onSubmit && (() => onSubmit())} />;
 }

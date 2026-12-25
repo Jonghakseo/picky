@@ -1,5 +1,5 @@
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fileArtifactFromWrite, isFileArtifactPath, strictlyMonotonicUpdatedAt } from "./file-artifacts.js";
 
@@ -26,7 +26,8 @@ describe("file artifacts", () => {
     expect(isFileArtifactPath("/workspace/out/export.csv")).toBe(false);
     expect(isFileArtifactPath("/workspace/tmp/export.csv")).toBe(false);
     expect(isFileArtifactPath("/workspace/temp/export.csv")).toBe(false);
-    expect(isFileArtifactPath("/private/picky-temporary/export.csv", ["/private/picky-temporary"])).toBe(false);
+    // As the system names a folder: with its drive on Windows, where a path without one names no single place.
+    expect(isFileArtifactPath("/private/picky-temporary/export.csv", [resolve("/private/picky-temporary")])).toBe(false);
     expect(isFileArtifactPath("/workspace/report")).toBe(false);
     expect(isFileArtifactPath("/workspace/report.pdf")).toBe(true);
   });

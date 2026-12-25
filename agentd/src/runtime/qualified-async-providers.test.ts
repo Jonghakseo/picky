@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAgentSessionFromServices, createAgentSessionServices, createExtensionRuntime, ModelRuntime, SettingsManager, type AgentSession, type EventBus, type ResourceLoader } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
+import { linkFolder } from "../__tests__/test-links.js";
 import { asyncProviderLoaderOptions, composeAsyncProviderLoader, qualifyAsyncProviders, type AsyncProviderLock } from "./qualified-async-providers.js";
 import { PiSdkRuntime } from "./pi-sdk-runtime.js";
 
@@ -53,9 +54,16 @@ async function capsule() {
 it("qualifies only matching file bytes, identity, and resolvable dependencies", async () => {
   const f = await capsule();
   expect(qualifyAsyncProviders(f.packageRoot, f.lockPath)?.paths).toHaveLength(2);
-  await writeFile(join(f.packageRoot, "packages", "subagent", "index.ts"), "tampered");
+  const entry = join(f.packageRoot, "packages", "subagent", "index.ts");
+  const original = await readFile(entry);
+  await writeFile(entry, "tampered");
   expect(qualifyAsyncProviders(f.packageRoot, f.lockPath)).toBeUndefined();
-  await symlink(join(f.root, "outside"), join(f.packageRoot, "packages", "enhanced-bash", "extra.ts"));
+  // Whole again, so that what follows is refused for the link alone.
+  await writeFile(entry, original);
+  expect(qualifyAsyncProviders(f.packageRoot, f.lockPath)?.paths).toHaveLength(2);
+  // A link to a folder: every Windows user may make one (a junction), while a link to a file needs a privilege there.
+  await mkdir(join(f.root, "outside"));
+  linkFolder(join(f.root, "outside"), join(f.packageRoot, "packages", "enhanced-bash", "extra"));
   expect(qualifyAsyncProviders(f.packageRoot, f.lockPath)).toBeUndefined();
 });
 

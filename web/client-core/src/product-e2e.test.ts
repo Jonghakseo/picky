@@ -172,7 +172,9 @@ it("is refused by the Host itself when the holder left no address", async () => 
     await until("the holder ended", () => ended, 20_000);
   });
   await until("the holder is up", () => /picky-agentd listening/.test(output), WAIT);
-  // The Host writes it once more when its primary is ready.
+  // The Host writes its address once more when its primary is ready. On a slow machine that is long after "listening": a second
+  // without the file proved nothing there, the address came back, and client-core found the holder without starting a Host.
+  await until("the holder's primary is ready", () => new RegistryStore(registryPath(at.supportDir)).read()?.primary?.ready === true, WAIT);
   for (let absent = 0; absent < 10; absent += 1) {
     if (existsSync(connectionInfoPath(at.supportDir))) absent = 0;
     await rm(connectionInfoPath(at.supportDir), { force: true });

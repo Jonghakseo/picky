@@ -625,7 +625,7 @@
 
 .dock-alarm-buttons.is-filling button { flex: 1 0 auto; }
 .dock-alarm-buttons button.is-prominent { background: var(--ds-color-accent); color: var(--ds-color-text-on-accent); }
-.dock-alarm-buttons button[data-hover] { filter: brightness(1.06); }
+.dock-alarm-buttons button[data-hover] { filter: var(--hover-light); }
 
 /* ---- New and Archive ------------------------------------------------------------------------------------------------------- */
 .dock-utility {

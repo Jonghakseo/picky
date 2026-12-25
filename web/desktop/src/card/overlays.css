@@ -50,7 +50,7 @@
 .sm svg { display: block; flex: none; }
 .sm-line { display: flex; align-items: center; gap: var(--ds-space-1); width: 100%; min-height: 28px; padding: 0 var(--ds-space-2); border-radius: var(--ds-radius-small, 6px); font: var(--hud-type-status-semibold); color: var(--ds-color-text-secondary); text-align: start; white-space: nowrap; }
 .sm-line.is-open { background: var(--ds-color-surface2); }
-.sm-line[data-hover] { filter: brightness(1.06); }
+.sm :is(.sm-line, .sm-tools button, .sm-confirm button)[data-hover] { filter: var(--hover-light); }
 .sm-next { min-width: 0; overflow: hidden; font: var(--hud-type-status); color: var(--ds-color-text-tertiary); text-overflow: ellipsis; }
 .sm-chevron { margin-left: auto; color: var(--ds-color-text-tertiary); }
 .sm-panel { position: absolute; right: 0; bottom: calc(100% + 4px); left: 0; display: flex; flex-direction: column; gap: var(--ds-space-2); padding: var(--ds-space-2); overflow: hidden auto; border-radius: var(--ds-radius-control); background: var(--ds-color-surface2); box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle), 0 6px 20px rgb(0 0 0 / 0.18); scrollbar-width: thin; animation: hud-card-fade 0.18s ease-out; }
@@ -69,7 +69,6 @@
 .sm-row:is([data-hover], :focus-within) .sm-tools { opacity: 1; }
 .sm-row:is([data-hover], :focus-within):has(.sm-tools) .sm-meta { opacity: 0; }
 .sm-tools button { display: flex; align-items: center; gap: var(--ds-space-1); font: var(--hud-type-status); }
-.sm-tools button[data-hover] { color: var(--ds-color-text-primary); }
 .sm-confirm { background: color-mix(in srgb, var(--ds-color-destructive) 10%, transparent); }
 .sm-confirm > span { flex: 1 1 0; }
 .sm-confirm button { font: var(--hud-type-status-semibold); color: var(--ds-color-text-secondary); }

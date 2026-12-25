@@ -4,6 +4,7 @@ import { github, pullRequest } from "../src/testing/panels";
 import { has, open, pause, press, sent, site, text } from "./card-kit";
 import { boxes, boxOf, colorOf, draws, one, scale, styleOf, token } from "./bubble-kit";
 import { ok, runChecks, same, type Page } from "./checks";
+import { lightens } from "./pixels";
 
 type More = NonNullable<Parameters<typeof pullRequest>[0]>;
 const show = (page: Page, more: More, session: object = {}): Promise<void> => page.evaluate(`__picky.source.set("github", ${JSON.stringify(github(pullRequest(more), session))})`);
@@ -209,6 +210,60 @@ try {
       if (!(await page.evaluate("document.querySelector('.gh-popover') !== null"))) await popover(page);
       await page.evaluate(`(() => { ${main}.disabled = true; })()`);
       same(await held(), ["1", "1"]);
+    }],
+    ["what can be pressed on the card, its popovers and in the dock gets lighter under the pointer", async (page) => {
+      await start(page);
+      await page.until("the list of what waits", has(".sm-panel"));
+      // Closed, or the shadow of its list lies on it.
+      await press(page, ".sm-line");
+      await page.until("closed", "document.querySelector('.sm-panel') === null");
+      await lightens(page, one(".sm-line"));
+      await press(page, ".sm-line");
+      await page.until("open", has(".sm-panel"));
+      const row = await boxOf(page, one('[data-scheduled="d1"]'));
+      await page.move({ x: row.x + 10, y: row.y + 10 });
+      await page.until("its buttons", `getComputedStyle(${one('[data-scheduled="d1"] .sm-tools')}).opacity === '1'`);
+      await lightens(page, one('[data-scheduled="d1"] .sm-tools button'), { from: { x: row.x + 10, y: row.y + 10 } });
+      await show(page, { mergeStateStatus: "CLEAN", activity: null });
+      await popover(page);
+      await lightens(page, one(".gh-status .gh-split"), { hasFill: true });
+      // The Mac's menus have no light of their own.
+      for (const menu of [".gh-more", ".gh-style"]) {
+        const { x, y, width, height } = await boxOf(page, one(menu));
+        await page.move({ x: x + width / 2, y: y + height / 2 });
+        await page.until("the pointer is on it", `${one(menu)}.matches('[data-hover]')`);
+        same(await styleOf(page, one(menu), "filter"), ["none"]);
+      }
+      await page.open(`${site.origin}/?lang=en&theme=light&recording=notices`);
+      await page.evaluate("__picky.store.update({ pinned: true })");
+      await page.move(await page.centre(".dock-utilities"));
+      await page.until("the dock is open", has(".dock.is-expanded"));
+      await page.evaluate("for (const node of document.querySelectorAll('[data-corner]')) node.remove()");
+      const alarm = await page.centre('[data-notice="alarm"]');
+      await page.move(alarm);
+      await page.until("its buttons", has(".dock-alarm-buttons button"));
+      const bell = await boxOf(page, one('[data-notice="alarm"] .dock-lane-icon'));
+      await lightens(page, one(".dock-alarm-buttons button"), { hasFill: true, from: { x: bell.x + bell.width / 2, y: bell.y + bell.height / 2 } });
+    }],
+    ["Edit beside a style leads to that style's editor in the Hub", async (page) => {
+      // parity: P01-228, P02-066
+      await start(page);
+      await popover(page);
+      await press(page, ".gh-settings");
+      await page.until("the style", has(".gh-preview .gh-link"));
+      await press(page, ".gh-preview .gh-link");
+      await page.until("the popover closed", "document.querySelector('.gh-popover') === null");
+      const [{ window }] = await sent(page, "shell.openWindow") as [{ window: object }];
+      // The Hub gets from the shell what the card asked for, before it knows any style.
+      const { styles } = github();
+      await page.open(`${site.origin}/hub.html?recording`);
+      await page.evaluate(`__hub.openHub(__hub.host, ${JSON.stringify(window)})`);
+      const topics = { connection: { status: "connected", sessions: "complete", everLoaded: true, host: { lifetime: "app" } }, githubConnector: { connector: { revision: 1, state: "connected", watching: true, login: "me" } }, github: { sessions: {}, styles: styles.map((style) => ({ edited: false, ...style })) } };
+      for (const [topic, state] of Object.entries(topics)) await page.evaluate(`__hub.source.set(${JSON.stringify(topic)}, ${JSON.stringify(state)})`);
+      await page.until("the editor", "document.querySelector('.hb-dialog')");
+      const chosen = styles.find(({ id }) => id === "ask")!;
+      const fields = await page.evaluate("[...document.querySelectorAll('.hb-dialog :is(input:not([type]), input[type=text], textarea)')].map((node) => node.value)") as string[];
+      ok(fields.includes(chosen.instruction), JSON.stringify(fields));
     }],
   ]);
 } finally {

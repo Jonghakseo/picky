@@ -5,7 +5,9 @@
 .qi :is(p, b, i, kbd, footer, header) { margin: 0; font-style: normal; }
 .qi button { appearance: none; border: 0; margin: 0; padding: 0; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: default; }
 .qi button:focus-visible { outline: 2px solid var(--ds-color-accent); outline-offset: 1px; }
-.qi button[data-hover]:not(:disabled) { filter: brightness(1.06); }
+/* `hoverAffordance` adds to every color channel; hud.css has the sum. */
+.qi { --hover-lift: calc(1 + 2 * var(--picky-hud-interaction-hover-brightness)); }
+.qi button[data-hover]:not(:disabled) { filter: contrast(calc(1 / var(--hover-lift))) brightness(var(--hover-lift)); }
 .qi-space { flex: 1; min-width: 4px; }
 
 .qi-card { display: flex; flex-direction: column; width: 330px; border-radius: 20px; }

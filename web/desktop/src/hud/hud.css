@@ -21,6 +21,10 @@ h1.hdr-title { margin: 0; }
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  /* `hoverAffordance` adds its brightness to every color channel. A contrast below 1 and a brightness above it are that sum: with
+   * b = 1 + 2a, c * b = 1 and (1 - c) / 2 * b = a. `brightness(1 + a)` multiplies, which a dark color hardly shows. */
+  --hover-lift: calc(1 + 2 * var(--picky-hud-interaction-hover-brightness));
+  --hover-light: contrast(calc(1 / var(--hover-lift))) brightness(var(--hover-lift));
 }
 
 .hud-layer {

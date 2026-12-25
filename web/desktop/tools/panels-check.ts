@@ -227,7 +227,7 @@ try {
       await page.until("it goes with the pull request", "document.querySelector('.gh-popover') === null && document.querySelector('.cx-pull') === null");
     }],
     ["a merge asks first, sends the commit that was on screen, and not when another came", async (page) => {
-      // parity: P02-023, P02-024, P02-025, P02-026, P02-027, P02-028, P02-033, P02-009
+      // parity: P01-228, P02-023, P02-024, P02-025, P02-026, P02-027, P02-028, P02-033, P02-009
       await open(page);
       const ready = { mergeStateStatus: "CLEAN" as const, activity: null };
       await setGithub(page, ready);
@@ -253,7 +253,7 @@ try {
       await page.until("what was left standing is said", "document.querySelector('.gh-popover').innerText.includes('The branch is in a fork.')");
     }],
     ["methods, updates and auto-merge are each a click or a question", async (page) => {
-      // parity: P02-019, P02-030, P02-031, P02-032, P02-034, P02-035
+      // parity: P01-228, P02-019, P02-030, P02-031, P02-032, P02-034, P02-035
       await open(page);
       await setGithub(page, { mergeStateStatus: "BEHIND", activity: null });
       await page.click(".cx-pull");
@@ -301,7 +301,7 @@ try {
       same(((await sent(page, "github.setAutoManage")).at(-1) as { note: string }).note, `${"n".repeat(499)}m`);
     }],
     ["what is new goes to the Pickle with its style, another one, or words for this time only", async (page) => {
-      // parity: P21-154, P02-042, P02-043, P02-044, P02-045, P02-046, P02-047
+      // parity: P01-228, P21-154, P02-042, P02-043, P02-044, P02-045, P02-046, P02-047
       await open(page);
       await setGithub(page, { note: "also e2e" });
       await page.click(".cx-pull");
@@ -330,7 +330,7 @@ try {
       await page.until("later folds it to a line", has('.gh-event[data-mode="collapsed"] .gh-split-main'));
     }],
     ["rows open and close, ask again, and lead to pages that may be opened", async (page) => {
-      // parity: P02-014, P02-049, P02-051, P02-052, P02-055, P02-057, P02-059, P02-012, P22-180, P23-223, P23-233
+      // parity: P01-228, P02-014, P02-049, P02-051, P02-052, P02-055, P02-057, P02-059, P02-012, P22-180, P23-223, P23-233
       await open(page);
       await page.evaluate("(() => { __picky.shell.openExternal = (url) => (globalThis.__opened ??= []).push(url); })()");
       await page.evaluate(`__picky.source.set("github", ${JSON.stringify(github(pullRequest(), { detail: undefined }))})`);
@@ -364,7 +364,7 @@ try {
       same(await page.evaluate("document.querySelector('[data-mark=managing]')"), null);
     }],
     ["auto-management follows the Host, and a note is never lost", async (page) => {
-      // parity: P02-061, P02-062, P02-063, P02-065, P02-066, P02-067, P02-068, P02-069, P02-070
+      // parity: P01-228, P02-061, P02-062, P02-063, P02-065, P02-067, P02-068, P02-069, P02-070
       await open(page, { "shell.openWindow": NO_SHELL });
       await page.click(".cx-pull");
       await page.until("the switch", has(".gh-switch"));
@@ -395,7 +395,7 @@ try {
       await page.until("it leads to Integrations", "__picky.source.sent.some(({ name, args }) => name === 'shell.openWindow' && args.window.page === 'integrations')");
     }],
     ["unlinking can be undone, and a refusal of that says why", async (page) => {
-      // parity: P02-015, P05-191, P02-005, P03-034, P22-177
+      // parity: P01-228, P02-015, P05-191, P02-005, P03-034, P22-177
       await open(page, { "github.relink": `() => (${REFUSED})` });
       const unlink = async (): Promise<void> => {
         await page.click(".cx-pull");

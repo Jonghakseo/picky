@@ -176,6 +176,13 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("[$('#setup'), $('.hb-back-to-setup').textContent, Boolean($('#hub-page-guides'))]"), [null, "Back to setup", true]);
     await page.click(".hb-back-to-setup button");
     assert.equal(await page.evaluate("$('#setup').textContent"), "Setup");
+    // A scroll under way when the settings leave is told to them a frame later, when they are gone: nothing may be thrown.
+    await page.evaluate("harness.open('picky://hub/settings')");
+    await page.settle();
+    await page.evaluate("(globalThis.__thrown = [], addEventListener('error', (event) => globalThis.__thrown.push(event.message)), 1)");
+    await page.evaluate("($('.hs-page').scrollTop = 300, $('.hb-back-to-setup button').click(), 1)");
+    await page.evaluate("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(1))))");
+    assert.deepEqual(await page.evaluate("[globalThis.__thrown, $('#setup').textContent]"), [[], "Setup"]);
   });
 
   const GALLERY = { scene: "gallery", lang: "en" };

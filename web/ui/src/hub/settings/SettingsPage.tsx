@@ -46,16 +46,18 @@ export function SettingsPage({ navigator, data, actions, shortcutDefaults }: Set
   const awaitingFold = useRef(false);
   const { requests: { settings: request }, scrollReset } = navigator.state.value;
 
-  const clearance = (): number => pinned.current!.offsetHeight + FIELD_GAP;
+  const clearance = (): number => (pinned.current?.offsetHeight ?? 0) + FIELD_GAP;
   const topOf = (id: string): number | undefined => {
-    const target = document.getElementById(id);
-    return target ? target.getBoundingClientRect().top - scroller.current!.getBoundingClientRect().top : undefined;
+    const [target, box] = [document.getElementById(id), scroller.current];
+    return target && box ? target.getBoundingClientRect().top - box.getBoundingClientRect().top : undefined;
   };
   const scrollTo = (id: string): void => {
     const top = topOf(id);
     if (top !== undefined) scroller.current!.scrollTop += top - clearance();
   };
   const follow = (): void => {
+    // A scroll that was under way when the page left is told to it a frame later, when nothing of it is there.
+    if (!scroller.current) return;
     const offsets = Object.fromEntries(SETTINGS_GROUPS.map((group) => [group, topOf(scrollTargetId(group))]));
     // Half a point of tolerance: scrolling lands on whole pixels.
     const next = activeGroup(offsets, clearance() + 0.5);

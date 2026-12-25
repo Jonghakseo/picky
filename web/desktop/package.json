@@ -9,12 +9,12 @@
     "dev": "tsx tools/dev.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tools/tsconfig.json --noEmit",
     "test": "pnpm --dir ../../agentd exec vitest run web/desktop/",
-    "check": "tsx tools/dock-check.ts && tsx tools/card-check.ts && tsx tools/room-check.ts && tsx tools/e2e-check.ts && tsx tools/hub-check.ts && tsx tools/hub-e2e-check.ts",
+    "check": "tsx tools/dock-check.ts && tsx tools/card-check.ts && tsx tools/room-check.ts && tsx tools/e2e-check.ts && tsx tools/hub-check.ts && tsx tools/hub-e2e-check.ts && tsx tools/hub-records-e2e-check.ts",
     "check:dock": "tsx tools/dock-check.ts",
     "check:card": "tsx tools/card-check.ts",
     "check:room": "tsx tools/room-check.ts",
     "check:e2e": "tsx tools/e2e-check.ts",
-    "check:hub": "tsx tools/hub-check.ts && tsx tools/hub-e2e-check.ts",
+    "check:hub": "tsx tools/hub-check.ts && tsx tools/hub-e2e-check.ts && tsx tools/hub-records-e2e-check.ts",
     "compare:dock": "node tools/compare-dock.mjs"
   },
   "dependencies": {

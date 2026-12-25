@@ -78,7 +78,7 @@ it("reads the statistics, and keeps the consent on the Host", async () => {
   expect(await page.client.command("usage.limits", {})).toMatchObject({ ok: false, error: { code: "limitsFailed" } });
 }, 120_000);
 
-// parity: P25-001, P25-032, P25-033, P23-301
+// parity: P25-001, P25-032
 it("changes the Vault, and imports logins, with whoever keeps the values", async () => {
   const token = { kind: "token" as const, name: "Deploy", target: { hosts: ["api.example.com"], header: "Authorization", prefix: "Bearer " } };
   expect(await page.client.command("vaultItems.create", { item: token, value: "t0ken" })).toMatchObject({ ok: false, error: { code: "vaultAppUnavailable" } });

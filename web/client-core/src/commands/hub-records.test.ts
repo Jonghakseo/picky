@@ -177,7 +177,6 @@ describe("the Vault's list", () => {
     expect(host.commandsOf("removeVaultItems").map((command) => (command.itemIds as string[]).length)).toEqual([500, 1]);
   });
 
-  // parity: P08-205
   it("stays away until a use that no page showed is over, and then comes back by itself", async () => {
     const { host, page } = await desktop({}, ["vaultItems"], { noticeAcknowledgeMs: 50 });
     const registrations = () => host.commandsOf("registerAppCapabilities");
@@ -192,7 +191,7 @@ describe("the Vault's list", () => {
 });
 
 describe("importing logins from a file", () => {
-  // parity: P24-125, P24-127
+  // parity: P24-127
   it("has the chosen file read, shows where the Host's import stands, and drops it when no page looks any more", async () => {
     const { host, page, shell } = await desktop();
     const leave = page.client.subscribe("vaultImport", () => {});

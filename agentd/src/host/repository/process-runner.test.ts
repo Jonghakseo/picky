@@ -94,8 +94,16 @@ describe("ProcessRunner", () => {
 
   it("escalates to SIGKILL when the command ignores SIGTERM", async () => {
     const pidFile = path.join(dir, "stubborn.pid");
-    const file = await script("stubborn.sh", `trap '' TERM\nsleep 30 &\necho $! > "${pidFile}"\nwait\nsleep 30\n`);
-    const result = await runner.run(aliasRequest(file, { timeoutMs: 200 }));
+    // A stand-in `gh` that ignores SIGTERM itself. Behind a git alias the leader is git, and whether git outlives SIGTERM
+    // depends on how the system's sh starts the alias.
+    const bin = path.join(dir, "bin");
+    await mkdir(bin);
+    await writeFile(
+      path.join(bin, "gh"),
+      `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 'gh version 2.103.3'; exit 0; fi\ntrap '' TERM\nsleep 30 &\necho $! > "${pidFile}"\nwait\nsleep 30\n`,
+      { mode: 0o755 },
+    );
+    const result = await runner.run({ lane: "review", command: "gh", cwd: dir, args: [], timeoutMs: 1_000, env: { PATH: `${bin}:${process.env.PATH ?? ""}` } });
     const grandchild = await readPid(pidFile);
     expect(result.timedOut).toBe(true);
     expect(result.signal).toBe("SIGKILL");
@@ -235,7 +243,7 @@ describe("ProcessRunner", () => {
     const bin = path.join(dir, "bin");
     await mkdir(bin);
     await writeFile(path.join(bin, "gh"), `#!/bin/sh\necho "gh $*"\n`, { mode: 0o755 });
-    const request: ProcessRequest = { lane: "summary", command: "gh", cwd: dir, args: ["pr", "list"], timeoutMs: 5_000, env: { PATH: "/usr/bin:/bin" } };
+    const request: ProcessRequest = { lane: "summary", command: "gh", cwd: dir, args: ["pr", "list"], timeoutMs: 5_000, env: { PATH: "/nowhere" } }; // Not /usr/bin: Linux distributions install gh there.
 
     const appended = new ProcessRunner({ extraPathDirectories: [bin] });
     expect(Buffer.from((await appended.run(request)).stdout).toString()).toBe("gh pr list\n");

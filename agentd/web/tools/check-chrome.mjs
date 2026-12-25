@@ -57,6 +57,10 @@ function devToolsPort(chrome) {
   });
 }
 
+// Chrome takes `hover: hover` and `pointer: fine` from the attached devices, so a machine without a mouse (a CI runner)
+// would get the phone's styles in the computer-browser checks. Values are Blink's HoverType and PointerType enums.
+const MOUSE_ATTACHED = "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4";
+
 // Own the child from spawn, not from the first successful DevTools handshake.
 export async function openCheckTab() {
   const profile = mkdtempSync(join(tmpdir(), "picky-web-check-profile-"));
@@ -66,7 +70,7 @@ export async function openCheckTab() {
     await stopChrome(chrome, profile);
   };
   try {
-    chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "about:blank"]);
+    chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", MOUSE_ATTACHED, "about:blank"]);
     const port = await devToolsPort(chrome);
     const response = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {
       method: "PUT", signal: AbortSignal.timeout(20_000), redirect: "error",

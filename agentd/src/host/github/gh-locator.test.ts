@@ -89,10 +89,13 @@ describe("the gh locator", () => {
 });
 
 describe("the repository process runner", () => {
+  // Not /usr/bin: Linux distributions install gh there.
+  const NO_GH_PATH = "/nowhere";
+
   it("runs the gh the locator finds, the downloaded copy included", async () => {
     const appSupport = path.join(root, "support");
     await fakeGh(ghBinaryPath(appSupport, "2.103.3"), `#!/bin/sh\necho "picky-gh $*"\n`);
-    const runner = new ProcessRunner({ appSupportDir: appSupport, extraPathDirectories: [], baseEnv: () => ({ PATH: "/usr/bin:/bin" }) });
+    const runner = new ProcessRunner({ appSupportDir: appSupport, extraPathDirectories: [], baseEnv: () => ({ PATH: NO_GH_PATH }) });
     const result = await runner.run({ lane: "summary", command: "gh", cwd: root, args: ["pr", "list"], timeoutMs: 5_000 });
     expect(Buffer.from(result.stdout).toString()).toBe("picky-gh pr list\n");
   });
@@ -101,7 +104,7 @@ describe("the repository process runner", () => {
     const appSupport = path.join(root, "support");
     await fakeGh(ghBinaryPath(appSupport, "2.103.3"), `#!/bin/sh\necho picky\n`);
     const mine = await fakeGh(path.join(root, "mine", "gh"), `#!/bin/sh\necho mine\n`);
-    const runner = new ProcessRunner({ appSupportDir: appSupport, extraPathDirectories: [], baseEnv: () => ({ PATH: `${path.dirname(mine)}:/usr/bin:/bin` }) });
+    const runner = new ProcessRunner({ appSupportDir: appSupport, extraPathDirectories: [], baseEnv: () => ({ PATH: path.dirname(mine) }) });
     const result = await runner.run({ lane: "summary", command: "gh", cwd: root, args: [], timeoutMs: 5_000 });
     expect(Buffer.from(result.stdout).toString()).toBe("mine\n");
   });
@@ -110,13 +113,13 @@ describe("the repository process runner", () => {
     const appSupport = path.join(root, "support");
     await fakeGh(ghBinaryPath(appSupport, "2.103.3"), `#!/bin/sh\necho "picky-gh $*"\n`);
     const old = await fakeGh(path.join(root, "old", "gh"), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "gh version 2.45.0 (2024-01-01)"; else echo old; fi\n`);
-    const runner = new ProcessRunner({ appSupportDir: appSupport, extraPathDirectories: [], baseEnv: () => ({ PATH: `${path.dirname(old)}:/usr/bin:/bin` }) });
+    const runner = new ProcessRunner({ appSupportDir: appSupport, extraPathDirectories: [], baseEnv: () => ({ PATH: path.dirname(old) }) });
     const result = await runner.run({ lane: "summary", command: "gh", cwd: root, args: ["pr", "list"], timeoutMs: 5_000 });
     expect(Buffer.from(result.stdout).toString()).toBe("picky-gh pr list\n");
   });
 
   it("reports a missing gh as a start failure when nothing is installed anywhere", async () => {
-    const runner = new ProcessRunner({ appSupportDir: path.join(root, "empty"), extraPathDirectories: [], baseEnv: () => ({ PATH: "/usr/bin:/bin" }) });
+    const runner = new ProcessRunner({ appSupportDir: path.join(root, "empty"), extraPathDirectories: [], baseEnv: () => ({ PATH: NO_GH_PATH }) });
     const result = await runner.run({ lane: "summary", command: "gh", cwd: root, args: [], timeoutMs: 5_000 });
     expect(result.spawnError).toContain("ENOENT");
   });

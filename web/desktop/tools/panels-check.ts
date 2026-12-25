@@ -286,6 +286,23 @@ try {
       await pause(50);
       same(await actions(), [["updateBranch", false, null], ["updateBranch", true, null], ["enableAutoMerge", "merge", "abcdef1234567"], ["disableAutoMerge", null, null]]);
     }],
+    ["a note for every hand-off stops at 500 characters", async (page) => {
+      // parity: P22-191
+      await open(page, { "github.setAutoManage": "() => ({ ok: true, value: null })" });
+      await setGithub(page, { autoManage: true });
+      await page.click(".cx-pull");
+      const field = `document.querySelector('.gh-note-field input')`;
+      await page.until("the settings", has(".gh-settings"));
+      await tap(page, ".gh-settings");
+      await page.until("the note's field", field);
+      await tap(page, ".gh-note-field input");
+      // An emoji of two units does not fit behind 499 letters, and is not cut in half.
+      await page.type(`${"n".repeat(499)}\u{1f600}`);
+      await page.until("cut", `${field}.value === "n".repeat(499)`);
+      await page.type("mm");
+      await page.until("it was sent", "__picky.source.sent.some(({ name, args }) => name === 'github.setAutoManage' && args.note?.endsWith('m'))");
+      same(((await sent(page, "github.setAutoManage")).at(-1) as { note: string }).note, `${"n".repeat(499)}m`);
+    }],
     ["what is new goes to the Pickle with its style, another one, or words for this time only", async (page) => {
       // parity: P02-042, P02-043, P02-044, P02-045, P02-046, P02-047
       await open(page);

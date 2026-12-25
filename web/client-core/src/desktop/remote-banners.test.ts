@@ -56,7 +56,7 @@ it("says who locked remote access, and stops saying it when it is on again", asy
   ]);
   expect(shell.attention).toEqual([true, true, true]);
   await tell({ kind: "unlocked" });
-  expect(shell.withdrawn).toEqual(["remote-access-locked"]);
+  expect([shell.withdrawn, shell.attention]).toEqual([["remote-access-locked"], [true, true, true, false]]);
 });
 
 it("takes a request's notice down when the Host is gone", async () => {

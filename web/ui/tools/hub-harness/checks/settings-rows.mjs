@@ -76,6 +76,11 @@ export default (check) => {
     assert.deepEqual([await options(page, quality), await page.evaluate(`${picker(quality)}.textContent`)], [["1\u00d7 (1280 px)", "1.5\u00d7 (1920 px)", "2\u00d7 (2560 px)"], "1.5\u00d7 (1920 px)"]);
     const control = await page.evaluate("[...document.querySelectorAll('#hub-settings-advanced [role=combobox]')].map((node) => [node.getAttribute('aria-label'), node.textContent])");
     assert.deepEqual(control.map(([, value]) => value), ["Balanced", "Allow after 5 seconds", "5 minutes"]);
+    const [away] = await page.evaluate("[...document.querySelectorAll('#hub-settings-advanced .hb-row')].filter((node) => node.querySelector('[role=switch]')).map((node) => [node.querySelector('[role=switch]').getAttribute('aria-label'), node.querySelector('[role=switch]').getAttribute('aria-checked')]).filter(([label]) => /awake/i.test(label))");
+    assert.equal(away?.[1], "false");
+    await page.press(`row(${JSON.stringify(away[0])}).querySelector('[role=switch]')`);
+    await answered(page);
+    assert.deepEqual(await last(page), [{ path: ["deviceControlIgnoresKeepAwakeTools"], value: true }]);
     const choices = [];
     for (const [title] of control) choices.push(await options(page, title));
     assert.deepEqual(choices, [

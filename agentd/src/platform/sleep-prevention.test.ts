@@ -5,6 +5,7 @@ import { createSleepPreventer } from "./sleep-prevention.js";
 import { spawn } from "./spawn.js";
 
 describe("sleep prevention on Windows", () => {
+  // parity: P24-013
   it("holds one hidden PowerShell that asks for the system to stay awake and waits for the Host", () => {
     const kill = vi.fn(() => true);
     const started: Array<{ command: string; args: string[] }> = [];
@@ -18,6 +19,8 @@ describe("sleep prevention on Windows", () => {
     expect(started).toHaveLength(1);
     expect(started[0]!.command).toMatch(/\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/);
     expect(started[0]!.args.at(-1)).toContain("Get-Process -Id 777");
+    // Only against idle sleep: ES_CONTINUOUS | ES_SYSTEM_REQUIRED. Neither the display nor away mode, and nothing about the lid.
+    expect([...started[0]!.args.at(-1)!.matchAll(/SetThreadExecutionState\(\[uint32\](\d+)\)/g)].map(([, flags]) => Number(flags))).toEqual([0x8000_0001]);
     preventer.release();
     expect(kill).toHaveBeenCalledOnce();
     expect(preventer.held).toBe(false);

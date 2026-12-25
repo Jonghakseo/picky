@@ -65,6 +65,7 @@ export const checks: HubCheck[] = [
     await known([style("ask", "Ask", { builtIn: "ask", isDefault: true }), style("mine", "Terse")]);
     await page.until("its editor", "document.querySelector('.hb-dialog')");
     same(await page.evaluate(editor), ["Terse", "Text of Terse."]);
+    await page.until("it has the keyboard", "document.querySelector('.hb-dialog').contains(document.activeElement)");
     await page.key("Escape");
     await page.until("closed", "!document.querySelector('.hb-dialog')");
     await page.click("#hub-nav-memory");

@@ -97,7 +97,7 @@
 .gh-split-main { padding: var(--ds-space-1) var(--ds-space-3); border-radius: 999px 0 0 999px; }
 .gh-split-main:not(:only-child) { padding-right: var(--ds-space-2); }
 .gh-split-main:only-child { border-radius: 999px; }
-.gh-split-main:active { opacity: 0.7; }
+.gh-split-main:not(:disabled):active { opacity: 0.7; }
 .gh-split-menu { position: relative; align-self: stretch; padding: 0 var(--ds-space-2); border-radius: 0 999px 999px 0; }
 .gh-split-menu::before { content: ""; position: absolute; top: calc(50% - 7px); left: 0; width: 1px; height: 14px; background: currentColor; opacity: 0.3; }
 :is(.gh-pill, .gh-split).is-primary { background: var(--ds-color-accent); box-shadow: none; color: var(--ds-color-text-on-accent); }

@@ -55,7 +55,7 @@ const box = async (page: Page, selector: string): Promise<Rect> => {
 try {
   await runChecks("panels", [
     ["a finished turn lists its calls, twelve at first, and one of them opens beside the card", async (page) => {
-      // parity: P01-132, P01-133, P01-134, P01-135, P01-137, P08-001, P07-171
+      // parity: P01-132, P08-001, P07-171
       await open(page);
       await unfold(page);
       same(await texts(page, ".activity-title"), ["Completed in 10m \u00b7 14 tool calls"]);
@@ -204,7 +204,7 @@ try {
       await page.until("and the window", "document.querySelector('.hud-window') === null");
     }],
     ["the chip says how the pull request stands, and its popover is read while it is open", async (page) => {
-      // parity: P01-214, P01-218, P01-219, P01-220, P02-001, P02-002, P02-003, P02-006, P02-007, P02-073, P02-075, P03-014, P03-015
+      // parity: P02-001, P02-002, P02-003, P02-006, P02-007, P02-073, P02-075, P03-014, P03-015
       await open(page);
       same(await page.evaluate("[...document.querySelectorAll('.gh-chip [data-part]')].map((node) => node.dataset.part)"), ["changesRequested", "threads", "failing"]);
       same(await page.evaluate("document.querySelector('.cx-pull').getAttribute('aria-label')"), "PR #482 Fix the total of a cart with a discount, Changes requested, Unresolved conversations: 5, CI failing, New activity");
@@ -253,7 +253,7 @@ try {
       await page.until("what was left standing is said", "document.querySelector('.gh-popover').innerText.includes('The branch is in a fork.')");
     }],
     ["methods, updates and auto-merge are each a click or a question", async (page) => {
-      // parity: P02-019, P02-030, P02-031, P02-032, P02-034, P02-035, P01-225, P01-227
+      // parity: P02-019, P02-030, P02-031, P02-032, P02-034, P02-035
       await open(page);
       await setGithub(page, { mergeStateStatus: "BEHIND", activity: null });
       await page.click(".cx-pull");
@@ -313,7 +313,7 @@ try {
       await page.until("later folds it to a line", has('.gh-event[data-mode="collapsed"] .gh-split-main'));
     }],
     ["rows open and close, ask again, and lead to pages that may be opened", async (page) => {
-      // parity: P02-014, P02-049, P02-051, P02-052, P02-055, P02-057, P02-059, P02-012, P01-221
+      // parity: P02-014, P02-049, P02-051, P02-052, P02-055, P02-057, P02-059, P02-012
       await open(page);
       await page.evaluate("(() => { __picky.shell.openExternal = (url) => (globalThis.__opened ??= []).push(url); })()");
       await page.evaluate(`__picky.source.set("github", ${JSON.stringify(github(pullRequest(), { detail: undefined }))})`);
@@ -347,7 +347,7 @@ try {
       same(await page.evaluate("document.querySelector('[data-mark=managing]')"), null);
     }],
     ["auto-management follows the Host, and a note is never lost", async (page) => {
-      // parity: P01-222, P01-224, P02-061, P02-062, P02-063, P02-065, P02-066, P02-067, P02-068, P02-069, P02-070
+      // parity: P02-061, P02-062, P02-063, P02-065, P02-066, P02-067, P02-068, P02-069, P02-070
       await open(page, { "shell.openWindow": NO_SHELL });
       await page.click(".cx-pull");
       await page.until("the switch", has(".gh-switch"));
@@ -536,7 +536,7 @@ try {
       await page.until("the options were asked for", "__picky.source.sent.some(({ name }) => name === 'session.runtimeOptions')");
     }],
     ["a picture a tool read is shown from its bytes, and one that is gone says so", async (page) => {
-      // parity: P01-183, P01-187, P01-188, P02-081
+      // parity: P01-188, P02-081
       await start(page, "panels");
       await answers(page, {
         "file.describe": "({ path }) => (path.includes('gone') ? { ok: false, error: { code: 'notFound', message: '', uncertain: false } } : { ok: true, value: { fileId: 'f', kind: 'image', mime: 'image/svg+xml', name: 'shot', path, size: 90 } })",

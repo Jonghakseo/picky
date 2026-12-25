@@ -104,14 +104,13 @@ struct PickyHUDKeyboardShortcutPolicyTests {
     /// Where the layout types an ASCII letter, that letter decides; only a layout without one (Korean, Russian) goes by the key's place.
     @Test func commandShortcutMatchersFollowTheLetterTheLayoutTypes() {
         typealias Policy = PickyHUDKeyboardShortcutPolicy
-        let matchers: [(name: String, letter: String, place: UInt16, korean: String, russian: String, dvorak: String,
-                        matches: (UInt16, String) -> Bool)] = [
-            ("terminal w", "w", 13, "ㅈ", "ц", ",", { Policy.shouldInterceptWhileTerminalFocused(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) }),
-            ("terminal e", "e", 14, "ㄷ", "у", ".", { Policy.shouldInterceptWhileTerminalFocused(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) }),
-            ("report r", "r", 15, "ㄱ", "к", "p", { Policy.isLatestResponseReportShortcut(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) }),
-            ("notify n", "n", 45, "ㅜ", "т", "b", { Policy.isNotifyOnCompletionShortcut(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) }),
-            ("terminal panel e", "e", 14, "ㄷ", "у", ".", { Policy.isExtendedTerminalShortcut(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) }),
-            ("screen context k", "k", 40, "ㅏ", "л", "t", { Policy.isScreenContextTargetShortcut(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) }),
+        let matchers = [
+            LetterMatcher(name: "terminal w", letter: "w", place: 13, korean: "ㅈ", russian: "ц", dvorak: ",") { Policy.shouldInterceptWhileTerminalFocused(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) },
+            LetterMatcher(name: "terminal e", letter: "e", place: 14, korean: "ㄷ", russian: "у", dvorak: ".") { Policy.shouldInterceptWhileTerminalFocused(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) },
+            LetterMatcher(name: "report r", letter: "r", place: 15, korean: "ㄱ", russian: "к", dvorak: "p") { Policy.isLatestResponseReportShortcut(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) },
+            LetterMatcher(name: "notify n", letter: "n", place: 45, korean: "ㅜ", russian: "т", dvorak: "b") { Policy.isNotifyOnCompletionShortcut(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) },
+            LetterMatcher(name: "terminal panel e", letter: "e", place: 14, korean: "ㄷ", russian: "у", dvorak: ".") { Policy.isExtendedTerminalShortcut(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) },
+            LetterMatcher(name: "screen context k", letter: "k", place: 40, korean: "ㅏ", russian: "л", dvorak: "t") { Policy.isScreenContextTargetShortcut(keyCode: $0, charactersIgnoringModifiers: $1, modifiers: .command) },
         ]
         for matcher in matchers {
             #expect(matcher.matches(matcher.place, matcher.letter), "\(matcher.name): QWERTY")
@@ -162,4 +161,15 @@ struct PickyHUDKeyboardShortcutPolicyTests {
 
         #expect(PickyHUDKeyboardShortcutPolicy.screenContextTargetShortcutReachesCard(firstResponder: nil))
     }
+}
+
+/// One of the policy's letter matchers, with what other layouts type at the letter's QWERTY place.
+private struct LetterMatcher {
+    let name: String
+    let letter: String
+    let place: UInt16
+    let korean: String
+    let russian: String
+    let dvorak: String
+    let matches: (UInt16, String) -> Bool
 }

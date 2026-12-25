@@ -10,8 +10,9 @@ import { HubButton, HubGlyphButton, type HubButtonProps } from "./buttons";
 import { HubTextField, isComposingKey } from "./fields";
 import { DIALOG_WIDTH } from "../constants";
 
-/** A ref for the control the focus starts on; without one it is the dialog's first. */
+/** A ref for the control the focus starts on; without one it is the header's close button, then the dialog's first. */
 export const initialFocus = (node: HTMLElement | null): void => node?.setAttribute("data-initial-focus", "");
+const closeFocus = (node: HTMLElement | null): void => node?.setAttribute("data-close-focus", "");
 
 const movesLittle = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -24,7 +25,7 @@ function Dialog({ presented, isLeaving, host }: { presented: Presented; isLeavin
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const root = box.current!;
-    (root.querySelector<HTMLElement>("[data-initial-focus]") ?? focusableIn(root)[0] ?? root).focus({ preventScroll: true });
+    (root.querySelector<HTMLElement>("[data-initial-focus]") ?? root.querySelector<HTMLElement>("[data-close-focus]") ?? focusableIn(root)[0] ?? root).focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -64,36 +65,35 @@ function Dialog({ presented, isLeaving, host }: { presented: Presented; isLeavin
  */
 export function HubModalLayer({ host, children }: { host: ModalHost; children: ComponentChildren }): JSX.Element {
   const current = host.presentation.value;
-  const [leaving, setLeaving] = useState<Presented>();
-  const shown = useRef<Presented | undefined>(undefined);
+  /** The dialog on screen. It stays while it leaves, so that the same content is drawn on: made anew, it would lose what was typed. */
+  const drawn = useRef<Presented | undefined>(undefined);
+  const [left, setLeft] = useState<Presented>();
   const opener = useRef<HTMLElement | undefined>(undefined);
-  if (current && !shown.current && !leaving && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) opener.current = document.activeElement;
-  useLayoutEffect(() => {
-    const before = shown.current;
-    shown.current = current;
-    if (current) setLeaving(undefined);
-    else if (before) setLeaving(before);
-  }, [current]);
+  if (current) {
+    if (!drawn.current && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) opener.current = document.activeElement;
+    drawn.current = current;
+  }
   useEffect(() => {
-    if (!leaving) return;
-    const timer = setTimeout(() => setLeaving(undefined), movesLittle() ? 0 : hubTokens.motion.modal.duration);
-    return () => {
-      clearTimeout(timer);
-      if (host.presentation.peek()) return;
-      // The page is usable again once this state is drawn.
-      queueMicrotask(() => {
-        if (host.presentation.peek()) return;
-        if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
-        opener.current = undefined;
-        host.finished(leaving.id);
-      });
-    };
-  }, [leaving]);
-  const drawn = current ?? leaving;
+    const leaving = drawn.current;
+    if (current || !leaving) return;
+    const timer = setTimeout(() => {
+      drawn.current = undefined;
+      setLeft(leaving);
+    }, movesLittle() ? 0 : hubTokens.motion.modal.duration);
+    return () => clearTimeout(timer);
+  }, [current]);
+  // The page is usable again once this state is drawn.
+  useLayoutEffect(() => {
+    if (!left || host.presentation.peek()) return;
+    if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+    opener.current = undefined;
+    host.finished(left.id);
+  }, [left]);
+  const dialog = drawn.current;
   return (
     <>
-      <div class="hb-modal-page" {...(drawn ? { inert: true } : {})}>{children}</div>
-      {drawn && <Dialog key={drawn.id} presented={drawn} isLeaving={!current} host={host} />}
+      <div class="hb-modal-page" {...(dialog ? { inert: true } : {})}>{children}</div>
+      {dialog && <Dialog key={dialog.id} presented={dialog} isLeaving={!current} host={host} />}
     </>
   );
 }
@@ -102,7 +102,7 @@ export function HubModalHeader({ title, meta, onClose }: { title: string; meta?:
   return (
     <header class="hb-modal-header">
       <div><h2>{title}</h2>{meta && <p>{meta}</p>}</div>
-      {onClose && <HubGlyphButton icon="xmark" size={14} isRound label={t("common.close")} buttonRef={initialFocus} onPress={onClose} />}
+      {onClose && <HubGlyphButton icon="xmark" size={14} isRound label={t("common.close")} buttonRef={closeFocus} onPress={onClose} />}
     </header>
   );
 }

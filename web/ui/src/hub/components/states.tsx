@@ -9,7 +9,7 @@ export const HubPageHeader = ({ title, subtitle }: { title: string; subtitle: st
 export function HubSectionHeading({ title, icon, link }: { title: string; icon?: SymbolName; link?: { title: string; onPress: () => void } }): JSX.Element {
   return (
     <div class="hb-section-heading">
-      <div>{icon && <Icon name={icon} size={28} />}<h2>{title}</h2></div>
+      <div>{icon && <span class="hb-section-mark"><Icon name={icon} size={34} /></span>}<h2>{title}</h2></div>
       {link && <HubTextLink title={link.title} onPress={link.onPress} />}
     </div>
   );

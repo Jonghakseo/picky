@@ -92,11 +92,13 @@ export interface HubMenuPickerProps<Value> {
   value: Value;
   /** The drawn width; without one the picker fills its place. */
   width?: number;
+  /** As wide as the chosen value (`fixedSize` on the Mac). */
+  isFitted?: boolean;
   isEnabled?: boolean;
   onChange: (value: Value) => void;
 }
 
-export function HubMenuPicker<Value extends string | number | undefined>({ label, options, value, width, isEnabled = true, onChange }: HubMenuPickerProps<Value>): JSX.Element {
+export function HubMenuPicker<Value extends string | number | undefined>({ label, options, value, width, isFitted = false, isEnabled = true, onChange }: HubMenuPickerProps<Value>): JSX.Element {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -115,7 +117,7 @@ export function HubMenuPicker<Value extends string | number | undefined>({ label
   const usable = isEnabled && options.length > 0;
   const title = options[selected]?.title ?? "";
   return (
-    <span class="hb-picker" style={width ? { width: px(width) } : undefined}>
+    <span class={classes("hb-picker", isFitted && "hb-picker-fitted")} style={width ? { width: px(width) } : undefined}>
       <button
         ref={button} type="button" class="hb-picker-button hb-focus" role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={isOpen} aria-controls={`${id}-list`} disabled={!usable}
         {...(isOpen && active >= 0 ? { "aria-activedescendant": `${id}-${active}` } : {})}

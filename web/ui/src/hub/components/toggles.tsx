@@ -1,7 +1,7 @@
 /** Switches, check boxes, segments and choice cards (`PickyToggleStyles.swift`, `PickyDispatchModeChoiceView`). */
 import type { ComponentChildren, JSX } from "preact";
 import { onRadioGroupKeyDown } from "../../use-dialog";
-import { Icon } from "../../icon/Icon";
+import { Icon, type SymbolName } from "../../icon/Icon";
 import { SIDE_BY_SIDE_CHOICES_WIDTH, STACKED_CHOICES_SCALE } from "../constants";
 import { classes, useHub } from "./environment";
 
@@ -32,13 +32,56 @@ export interface Choice<Value extends string> {
   title: string;
 }
 
-/** One of a few, side by side in one track. */
-export function HubSegments<Value extends string>({ label, options, value, isEnabled = true, onChange }: { label: string; options: readonly Choice<Value>[]; value: Value; isEnabled?: boolean; onChange: (value: Value) => void }): JSX.Element {
+export interface Segment<Value extends string> extends Choice<Value> {
+  icon?: SymbolName;
+  /** False draws it off; it cannot be chosen. */
+  isEnabled?: boolean;
+}
+
+/**
+ * One of a few, side by side in one track, as wide as its words. `regular` is the Mac's own control (`.pickerStyle(.segmented)`): equal
+ * parts, 24 points high at every text size. `large` is `PickyHubVaultSegmentedControl`, which lines up with 32-point buttons.
+ */
+export function HubSegments<Value extends string>({ label, options, value, size = "regular", isEnabled = true, onChange }: { label: string; options: readonly Segment<Value>[]; value: Value; size?: "regular" | "large"; isEnabled?: boolean; onChange: (value: Value) => void }): JSX.Element {
   return (
-    <div class="hb-segments" role="radiogroup" aria-label={label} onKeyDown={onRadioGroupKeyDown}>
+    <div class={classes("hb-segments", size === "large" && "hb-segments-large")} role="radiogroup" aria-label={label} onKeyDown={onRadioGroupKeyDown}>
       {options.map((option) => (
-        <button key={option.value} type="button" role="radio" class="hb-segment hb-focus" aria-checked={option.value === value} tabIndex={option.value === value ? 0 : -1} disabled={!isEnabled} onClick={() => option.value !== value && onChange(option.value)}>{option.title}</button>
+        <button key={option.value} type="button" role="radio" class="hb-segment hb-focus" aria-checked={option.value === value} tabIndex={option.value === value ? 0 : -1} disabled={!isEnabled || option.isEnabled === false} onClick={() => option.value !== value && onChange(option.value)}>
+          {option.icon && <Icon name={option.icon} size={12} />}<span>{option.title}</span>
+        </button>
       ))}
+    </div>
+  );
+}
+
+/** A filter or a tab as a capsule (`PickyHubPluginCategoryChip`). */
+export function HubChip({ title, isSelected, isEnabled = true, onPress }: { title: string; isSelected: boolean; isEnabled?: boolean; onPress: () => void }): JSX.Element {
+  return <button type="button" class="hb-chip hb-focus" aria-pressed={isSelected} disabled={!isEnabled} onClick={onPress}>{title}</button>;
+}
+export const HubChips = ({ label, children }: { label?: string; children: ComponentChildren }): JSX.Element => <div class="hb-chips" role="group" aria-label={label}>{children}</div>;
+
+export const HubRadioGroup = ({ label, class: className, children }: { label: string; class?: string; children: ComponentChildren }): JSX.Element => <div class={classes("hb-radios", className)} role="radiogroup" aria-label={label} onKeyDown={onRadioGroupKeyDown}>{children}</div>;
+
+export interface HubRadioProps {
+  title: string;
+  detail: string;
+  isOn: boolean;
+  /** `framed`: a row in an outline (`PickyHubMeetingImportRadio`). `plain`: a ring without one (`PickyHubVaultApprovalRadio`). */
+  look?: "framed" | "plain";
+  onChoose: () => void;
+  /** What the choice needs, under it while it is chosen. */
+  children?: ComponentChildren;
+}
+
+/** One row of a short list of choices, in a `HubRadioGroup`. */
+export function HubRadio({ title, detail, isOn, look = "framed", onChoose, children }: HubRadioProps): JSX.Element {
+  return (
+    <div class={`hb-radio hb-radio-${look}`}>
+      <button type="button" role="radio" class="hb-focus" aria-checked={isOn} tabIndex={isOn ? 0 : -1} onClick={onChoose}>
+        {look === "plain" ? <i /> : <Icon name={isOn ? "largecircle.fill.circle" : "circle"} size={13} />}
+        <span><span class="hb-radio-title">{title}</span><span class="hb-radio-detail">{detail}</span></span>
+      </button>
+      {isOn && children && <div class="hb-radio-more">{children}</div>}
     </div>
   );
 }

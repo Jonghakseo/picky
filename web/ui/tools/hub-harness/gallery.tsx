@@ -1,12 +1,13 @@
 /** Every shared component in every state, for the eye and for the checks. */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { HubButton, HubCircleButton, HubGlyphButton, HubPillButton, HubTextLink } from "../../src/hub/components/buttons";
 import { HubCaption, HubCardNote, HubDisclosureRow, HubNotice, HubSettingsCard, HubSettingsDetails, HubSettingsRow, HubSettingsRowContent, HubSettingsSubheading, HubStatusText } from "../../src/hub/components/cards";
 import { useHub } from "../../src/hub/components/environment";
 import { HubSecretField, HubTextArea, HubTextField } from "../../src/hub/components/fields";
 import { HubEllipsisMenu, HubMenuPicker } from "../../src/hub/components/menus";
-import { confirm, HubDialogBody, HubModalHeader } from "../../src/hub/components/modal";
+import { confirm, HubDialogBody, HubModalHeader, initialFocus } from "../../src/hub/components/modal";
+import { HubPopover } from "../../src/hub/components/popover";
 import { HubBadgePill, HubEmptyState, HubInlineStatus, HubLoadingRow, HubPageHeader, HubPlaceholder, HubSectionHeading, HubSubsectionTitle } from "../../src/hub/components/states";
 import { HubCheckbox, HubChoiceCards, HubSegments, HubSwitch } from "../../src/hub/components/toggles";
 import { toggledTask } from "../../src/hub/markdown/document";
@@ -14,6 +15,21 @@ import { HubMarkdown, HubMarkdownEditor } from "../../src/hub/markdown/HubMarkdo
 import { calls } from "./fixture";
 
 const DOCUMENT = "## Agenda\nThe **pricing** page and *why* it is `slow`.\n- [ ] 04:12 Ask Minji\n- [x] Read the [report](https://example.com)\n  - nested\n1. first\n> quoted\n```\nlet x = 1\n```";
+
+/** A dialog that remembers: what is typed in it and how often it was made. */
+function Memo(): JSX.Element {
+  const { modals } = useHub();
+  const [text, setText] = useState("");
+  useEffect(() => { calls.push(["press", "made"]); }, []);
+  return <HubDialogBody><HubModalHeader title="Memo" onClose={() => modals.dismiss()} /><HubTextField id="memo" label="Memo" value={text} inputRef={initialFocus} onInput={setText} /></HubDialogBody>;
+}
+
+/** A popover of a control at the right edge of the window. */
+function EdgePopover(): JSX.Element {
+  const [isOpen, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return <div style={{ justifyContent: "flex-end" }}><HubButton id="open-edge" title="At the edge" role="secondary" buttonRef={button} onPress={() => setOpen(!isOpen)} />{isOpen && <HubPopover anchor={button} label="Edge" onClose={() => setOpen(false)}><div style={{ width: "300px", height: "120px" }}>Edge</div></HubPopover>}</div>;
+}
 
 export function Gallery(): JSX.Element {
   const { modals } = useHub();
@@ -57,7 +73,8 @@ export function Gallery(): JSX.Element {
       <HubEmptyState title="Nothing here" message="Things show up here once there are any." action={{ title: "Add one", onPress: press("empty") }} />
       <div class="wide"><HubPageHeader title="Page title" subtitle="What the page is for." /><HubSectionHeading title="Section" icon="book" link={{ title: "See all", onPress: press("section") }} /><HubSubsectionTitle title="Subsection" /></div>
       <div><HubBadgePill text="12" /><HubPlaceholder icon="photo" /></div>
-      <div><HubButton id="open-dialog" title="Open dialog" role="secondary" onPress={() => void modals.present({ label: "Dialog", onDismiss: press("dismissed"), content: () => <HubDialogBody><HubModalHeader title="Dialog" meta="12 minutes" onClose={() => modals.dismiss()} /><p>Body</p><HubButton title="Main" isDefault onPress={press("main")} /></HubDialogBody> })} /><HubButton id="open-confirm" title="Confirm" role="danger" onPress={() => void confirm(modals, { title: "Delete it?", message: "It cannot be restored.", confirmTitle: "Delete", onConfirm: press("confirmed") })} /><HubButton id="open-tall" title="Tall" role="secondary" onPress={() => void modals.present({ label: "Tall", content: () => <HubDialogBody><HubModalHeader title="Tall" onClose={() => modals.dismiss()} />{Array.from({ length: 60 }, (_, index) => <p key={index}>Line {index}</p>)}</HubDialogBody> })} /></div>
+      <div><HubButton id="open-dialog" title="Open dialog" role="secondary" onPress={() => void modals.present({ label: "Dialog", onDismiss: press("dismissed"), content: () => <HubDialogBody><HubModalHeader title="Dialog" meta="12 minutes" onClose={() => modals.dismiss()} /><p>Body</p><HubButton title="Main" isDefault onPress={press("main")} /></HubDialogBody> })} /><HubButton id="open-confirm" title="Confirm" role="danger" onPress={() => void confirm(modals, { title: "Delete it?", message: "It cannot be restored.", confirmTitle: "Delete", onConfirm: press("confirmed") })} /><HubButton id="open-memo" title="Memo" role="secondary" onPress={() => void modals.present({ label: "Memo", content: () => <Memo /> })} /><HubButton id="open-tall" title="Tall" role="secondary" onPress={() => void modals.present({ label: "Tall", content: () => <HubDialogBody><HubModalHeader title="Tall" onClose={() => modals.dismiss()} />{Array.from({ length: 60 }, (_, index) => <p key={index}>Line {index}</p>)}</HubDialogBody> })} /></div>
+      <EdgePopover />
       <div class="wide"><HubMarkdown markdown={markdown} onToggleTask={(line) => setMarkdown(toggledTask(markdown, line) ?? markdown)} onOpenLink={(url) => calls.push(["link", url])} /></div>
       {new URLSearchParams(location.search).has("editor") && <div class="wide"><HubMarkdownEditor label="Notes" value={markdown} minHeight={84} maxHeight={320} onInput={setMarkdown} onSubmit={press("editor submit")} onCancel={press("editor cancel")} /></div>}
     </div>

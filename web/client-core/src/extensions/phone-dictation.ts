@@ -13,6 +13,7 @@ import { VoiceProblem } from "../voice/provider-errors";
 import { hasSpeechLevel, isSilencePhrase, recordedSamples } from "../voice/speech-audio";
 import { OnDeviceTranscriber, transcribe } from "../voice/transcription";
 import { uploadService, type TranscriptionServiceOptions } from "../voice/transcription-services";
+import { voiceText } from "../voice/voice-text";
 import { azureURL, transcriptionChoice, type VoiceSettings } from "../voice/voice-settings";
 
 /** Long enough for a voice memo, short enough that the phone's message box is not held for ever. */
@@ -33,6 +34,9 @@ export interface PhoneDictationOptions extends TranscriptionServiceOptions {
 const FORMATS: ReadonlyArray<readonly [mime: RegExp, extension: string, bytesPerSecond: number]> = [
   [/wav/, "wav", 32_000], [/mp4|m4a|aac/, "m4a", 16_000], [/webm/, "webm", 4_000], [/ogg|opus/, "ogg", 4_000], [/mpeg|mp3/, "mp3", 16_000],
 ];
+
+class UnreadableRecording extends Error {}
+const readable = <Value>(reading: Promise<Value>): Promise<Value> => reading.catch((error: unknown) => { throw new UnreadableRecording(errorMessage(error)); });
 
 export class PhoneDictation {
   private reported?: RemoteDictationReadiness;
@@ -79,29 +83,35 @@ export class PhoneDictation {
     const refuse = (code: Extract<RemoteDictationOutcome, { ok: false }>["code"], message: string): RemoteDictationOutcome => ({ ok: false, code, message: message.slice(0, 2_000) });
     const readiness = this.readiness();
     if (readiness !== "ready") return refuse(readiness, "No speech service is ready.");
+    const { clock, language, log } = this.options;
+    const limit = new AbortController();
+    const callOff = clock.after(LIMIT_SECONDS, () => limit.abort());
     try {
-      const text = (await this.words(await readFile(filePath), filePath, mime)).trim();
-      return text === "" || isSilencePhrase(text) ? refuse("noSpeech", "Nothing was said.") : { ok: true, text };
+      const text = (await this.words(await readable(readFile(filePath)), filePath, mime, limit.signal)).trim();
+      return text === "" || isSilencePhrase(text) ? refuse("noSpeech", voiceText(language(), "settings.remote.error.dictationNoSpeech")) : { ok: true, text };
     } catch (error) {
-      this.options.log("a phone's recording was not written down", { error: errorMessage(error) });
+      log("a phone's recording was not written down", { error: errorMessage(error) });
+      if (limit.signal.aborted) return refuse("failed", voiceText(language(), "settings.remote.error.dictationTimedOut"));
+      if (error instanceof UnreadableRecording) return refuse("failed", voiceText(language(), "settings.remote.error.dictationUnreadable"));
       return refuse(error instanceof VoiceProblem && error.code === "notConfigured" ? "macService" : "failed", errorMessage(error));
+    } finally {
+      callOff();
     }
   }
 
-  private async words(bytes: Buffer, filePath: string, mime: string): Promise<string> {
+  private async words(bytes: Buffer, filePath: string, mime: string, signal: AbortSignal): Promise<string> {
     const { options } = this;
     const samples = recordedSamples(bytes);
     if (samples && !hasSpeechLevel(samples)) return "";
     const settings = options.settings();
     const choice = transcriptionChoice(settings, options.environment);
-    const signal = AbortSignal.timeout(LIMIT_SECONDS * 1_000);
     const hints = { agentName: options.agentName(), contextTerms: [] };
     if (choice.service === "onDevice") {
       const { recognizer, files } = options.onDevice()!;
-      return await recognized(new OnDeviceTranscriber(recognizer), samples ?? await files.decode(filePath, signal), hints, signal);
+      return await recognized(new OnDeviceTranscriber(recognizer), samples ?? await readable(files.decode(filePath, signal)), hints, signal);
     }
     const [, extension, bytesPerSecond] = FORMATS.find(([known]) => known.test(mime)) ?? [];
-    if (extension === undefined) throw new Error(`A recording of this kind cannot be sent: ${mime}`);
+    if (extension === undefined) throw new UnreadableRecording(`unknown kind: ${mime}`);
     const service = uploadService(choice, settings, options);
     const text = await transcribe(service, { bytes, name: `picky-voice.${extension}`, type: mime }, service.fields(hints), options, signal);
     service.onAccepted?.(bytes.length / bytesPerSecond!);

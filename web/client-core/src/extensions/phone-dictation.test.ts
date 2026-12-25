@@ -6,12 +6,14 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import type { HostCommand } from "../host/host-client";
 import { silentLog } from "../log";
 import { until } from "../testing/fake-host";
-import { systemClock } from "../voice/ports";
+import { systemClock, type Clock } from "../voice/ports";
 import { wavFile } from "../voice/speech-audio";
+import { FakeClock } from "../voice/testing/fake-clock";
 import { FakeRecognizer, FakeSecrets, tone } from "../voice/testing/fake-ports";
 import { FakeSpeechServer, readForm } from "../voice/testing/fake-speech-server";
 import { runtimeSettings } from "../voice/testing/settings";
 import type { VoiceSettings } from "../voice/voice-settings";
+import type { VoiceLanguage } from "../voice/voice-text";
 import { PhoneDictation } from "./phone-dictation";
 
 let server: FakeSpeechServer;
@@ -22,6 +24,9 @@ let sent: HostCommand[];
 let billed: number[];
 let recognizer: FakeRecognizer | undefined;
 let decoded: string[];
+let clock: Clock;
+let language: VoiceLanguage;
+let isDamaged: boolean;
 let dictation: PhoneDictation;
 
 beforeEach(async () => {
@@ -31,9 +36,10 @@ beforeEach(async () => {
   settings = runtimeSettings({ sttProvider: "openai", openAISTTBaseURL: server.url, openAISTTModel: "gpt-4o-transcribe" });
   keys = { OPENAI_STT_API_KEY: "sk-test" };
   [sent, billed, decoded, recognizer] = [[], [], [], undefined];
+  [clock, language, isDamaged] = [systemClock, "en", false];
   dictation = new PhoneDictation({
-    settings: () => settings, hasKey: (account) => account in keys, secrets: { read: (account) => new FakeSecrets(keys).read(account) }, environment: {}, clock: systemClock, language: () => "en", agentName: () => "Lumi",
-    onDevice: () => recognizer && { recognizer, files: { decode: async (path) => { decoded.push(path); return tone(0.5); } } },
+    settings: () => settings, hasKey: (account) => account in keys, secrets: { read: (account) => new FakeSecrets(keys).read(account) }, environment: {}, clock: { now: () => clock.now(), date: () => clock.date(), after: (seconds, run) => clock.after(seconds, run) }, language: () => language, agentName: () => "Lumi",
+    onDevice: () => recognizer && { recognizer, files: { decode: async (path) => { decoded.push(path); if (isDamaged) throw new Error("0xC00D36C4"); return tone(0.5); } } },
     onGroqAudio: (seconds) => billed.push(seconds), send: (command) => sent.push(command), log: silentLog,
   });
 });
@@ -122,4 +128,33 @@ it.each<[string, () => { bytes: Uint8Array; mime: string }, object]>([
 ])("answers with a reason the phone knows: %s", async (_case, prepare, expected) => {
   const { bytes, mime } = prepare();
   expect((await record(bytes, mime)).outcome).toMatchObject(expected);
+});
+
+// parity: P24-047
+it.each<[VoiceLanguage, string, string, string]>([
+  ["en", "No speech detected. Try speaking again.", "The recording couldn't be read. Record again.", "Transcription took too long and stopped. Try a shorter recording."],
+  ["ko", "음성이 감지되지 않았어요. 다시 말해 주세요.", "녹음 파일을 읽지 못했어요. 다시 녹음해 주세요.", "받아쓰기가 너무 오래 걸려 멈췄어요. 더 짧게 녹음해 다시 시도해 주세요."],
+])("tells the phone in the app's language (%s) that nothing was said, that it cannot be read, or that it took over two minutes", async (spoken, noSpeech, unreadable, tooLong) => {
+  language = spoken;
+  expect((await record(wavFile(new Uint8Array(32_000)), "audio/wav")).outcome).toEqual({ ok: false, code: "noSpeech", message: noSpeech });
+  sent = [];
+  settings = runtimeSettings({ sttProvider: "local" });
+  isDamaged = true;
+  recognizer = new FakeRecognizer();
+  expect((await record(Buffer.from("aac"), "audio/mp4")).outcome).toEqual({ ok: false, code: "failed", message: unreadable });
+
+  sent = [];
+  const time = new FakeClock();
+  clock = time;
+  const silent = new FakeRecognizer();
+  recognizer = silent;
+  const filePath = join(folder, "long");
+  await writeFile(filePath, wavFile(tone(0.5)));
+  dictation.receive({ type: "remoteDictationRequested", requestId: "d2", filePath, mime: "audio/wav" });
+  await until("the recognizer has it all", () => silent.isFinishing);
+  await time.passTo(119);
+  expect(sent).toEqual([]);
+  await time.passTo(120);
+  await until("the answer", () => sent.length > 0);
+  expect(sent).toEqual([{ type: "answerRemoteDictation", requestId: "d2", outcome: { ok: false, code: "failed", message: tooLong } }]);
 });

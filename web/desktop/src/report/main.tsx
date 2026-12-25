@@ -52,7 +52,7 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
       }
       isMissing.value = false;
       // The tab does not wait for the disk, and is there without the copy as well.
-      void source.command("report.keep", { fileName: report.fileName, markdown: report.document.markdown });
+      void source.command("report.keep", report.copy);
       opened.set(report.document.id, report);
       tabs.value = openTab(tabs.peek() ?? { tabs: [] }, report.document);
     });
@@ -81,9 +81,8 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
           }}
           onOpenPickle={() => void source.command("ui.openCard", { sessionId })}
           onRevealFile={() => {
-            const report = shown.find(({ id }) => id === held.selected);
-            const fileName = opened.get(held.selected)?.fileName;
-            if (report && fileName) void source.command("report.reveal", { fileName, markdown: report.markdown }).then((outcome) => { if (!outcome.ok) page.say(`${t("hud.markdownLink.cannotOpen")} ${outcome.error.message}`); });
+            const copy = opened.get(held.selected)?.copy;
+            if (copy) void source.command("report.reveal", copy).then((outcome) => { if (!outcome.ok) page.say(`${t("hud.markdownLink.cannotOpen")} ${outcome.error.message}`); });
           }}
           onClose={close}
         />

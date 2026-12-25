@@ -88,6 +88,13 @@ try {
       await page.evaluate("document.querySelectorAll('.ac-row')[1].click()");
       await page.until("it closed", "document.querySelector('.hud-side-panel') === null && document.querySelector('.ac-row[aria-current]') === null");
     }],
+    ["the calls in a bubble are running, done or failed by the Host's word, those of older records too", async (page) => {
+      // parity: P07-233
+      await open(page);
+      await alter(page, "session/one", "(state) => ({ ...state, session: { ...state.session, tools: { ...state.session.tools, items: state.session.tools.items.map((tool, index) => ({ ...tool, status: ['started', 'running', 'succeeded', 'failed', 'error'][index] ?? tool.status })) } } })");
+      await unfold(page);
+      same(await page.evaluate("[...document.querySelectorAll('.ac-row')].slice(0, 5).map((node) => [...node.classList].find((name) => name.startsWith('is-')))"), ["is-running", "is-running", "is-succeeded", "is-failed", "is-failed"]);
+    }],
     ["the working line opens what the request ran, a call goes on top of it, and Back returns", async (page) => {
       // parity: P08-007
       await open(page, { "shell.openWindow": NO_SHELL });
@@ -212,12 +219,14 @@ try {
     }],
     ["a report that opens is written as Markdown, and shows without waiting for the disk", async (page) => {
       // parity: P07-167
-      await open(page, { "report.keep": "() => new Promise(() => {})" });
+      // The card holds the beginning of a long message, whose whole is still being read.
+      await open(page, { "report.keep": "() => new Promise(() => {})", "session.item": "() => new Promise(() => {})", "session.message": "({ messageId }) => ({ ok: true, value: { id: messageId, kind: 'agent_text', createdAt: '2026-12-20T03:00:00Z', text: 'All of it' } })" });
+      await alter(page, "session/one", "(state) => { const { messages } = state.session; return { ...state, session: { ...state.session, messages: { ...messages, items: messages.items.map((item) => (item.kind === 'agent_text' ? { ...item, cut: true, fullHash: 'h' } : item)) } } }; }");
       await press(page, ".by-button.is-report");
       await page.until("the report, although the file is never done", "document.querySelector('.hud-side-panel .pn-report')?.innerText.includes('합계 보고서')");
-      const [kept, ...more] = await sent(page, "report.keep") as Array<{ fileName: string; markdown: string }>;
-      same(more, []);
-      ok(/^response-[A-Za-z0-9._-]+\.md$/.test(kept!.fileName) && kept!.markdown.includes("합계 보고서"), JSON.stringify(kept));
+      // client-core writes it from the message it has, not from what the card holds.
+      await page.until("its file is asked for", "__picky.source.sent.some(({ name }) => name === 'report.keep')");
+      same(await sent(page, "report.keep"), [{ fileName: "response-a1.md", sessionId: "one", messageId: "a1" }]);
       await press(page, ".by-button.is-report");
       await page.until("closed", "document.querySelector('.hud-side-panel') === null");
       same((await sent(page, "report.keep")).length, 1);

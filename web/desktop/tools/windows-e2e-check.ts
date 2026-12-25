@@ -35,7 +35,7 @@ try {
 
   await runChecks("Report and tool history windows", [
     ["one window has a tab for each message, by the Pickle's name and color of the moment it was asked", async (page) => {
-      // parity: P07-183, P07-189, P07-194
+      // parity: P07-180, P07-183, P07-189, P07-194
       await run("dock.createGroup", { groupId: "g1", name: "Store", memberIds: [sessionId], colorRaw: 2 });
       await settled("the group is there", () => JSON.stringify(client.state("dock")?.entries).includes("Store"));
       await report(asked);
@@ -47,6 +47,7 @@ try {
       // parity: P07-165
       const names = await texts(page, ".pn-tab");
       ok(/^\d\d:\d\d request \u00b7 Totals$/.test(names[0]!) && /^\d\d:\d\d response \u00b7 \S/.test(names[1]!), names.join(" | "));
+      same(await page.evaluate("document.querySelector('.pn-report-text').innerText.includes('Mock response')"), true);
       const color = "getComputedStyle(document.querySelector('.pn-pickle-dot')).backgroundColor";
       const before = await page.evaluate(color);
       await run("dock.renameGroup", { groupId: "g1", name: "Shop floor" });

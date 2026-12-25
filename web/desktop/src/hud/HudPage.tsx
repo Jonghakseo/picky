@@ -6,7 +6,7 @@ import { Fragment, type JSX } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t } from "@ui/i18n";
 import { dockUnreadBadgeCount } from "@src/remote/status-presentation";
-import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, DockEntry, GithubState, PickleFolders, ShellWindow } from "../../../client-core/src/page/protocol";
+import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, DockEntry, GithubState, PickleFolders, ReportCopy, ShellWindow } from "../../../client-core/src/page/protocol";
 import { archiveError as wordsFor, type ArchiveError, type AsyncOutcome } from "@ui/hud-panels/model/archive";
 import { ThemeImages } from "@ui/desktop/ThemePicture";
 import { ToastSlot, type HudToast } from "@ui/hud-panels/model/notices";
@@ -28,6 +28,7 @@ import { DOWNLOAD_PAGE } from "../page/service-health";
 import type { HudShell } from "../page/shell";
 import { topicSignal, type PageSource } from "../page/source";
 import { readReport, reportedMessage } from "../report/documents";
+import type { ReportDocument } from "@ui/hud-panels/model/report";
 import { preferenceStore } from "../report/preferences";
 import { dockMetrics, dockSizeKey, orientationOf } from "../tokens";
 import { useLook } from "../page/look";
@@ -248,6 +249,8 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   };
   const copyText = (text: string): void => void source.command("shell.writeClipboard", { text }).then((outcome) => { if (!outcome.ok) void navigator.clipboard?.writeText(text).catch(() => undefined); });
   const unopened = (path: string, failure: CommandFailure): void => setQuestion({ kind: "unopened", path, why: failure.code === "notFound" || failure.code === "fileMissing" ? "gone" : failure.code === "unresolvedPath" ? "unresolved" : "refused" });
+  /** Read anew: what the card holds of a long message may be cut. */
+  const copyOf = async (document: ReportDocument): Promise<ReportCopy | undefined> => (await readReport(source, { kind: "report", sessionId: document.sessionId, messageId: reportedMessage(document) ?? "" }, locale))?.copy;
   const desk: CardDesk = {
     area, github: topics.github.value.value, folders: dock?.folders ?? NO_FOLDERS, now, home: shell.home, copyText, openHub, onUnopened: unopened, failed,
     preferences: reading.value.value, onPreferences: reading.set,
@@ -263,10 +266,10 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       if (messageId === undefined) return inPage();
       void openWindow({ kind: "report", sessionId: document.sessionId, messageId, ...(noRoom ? { noRoom } : {}) }).then((failure) => { if (failure) inPage(); });
     },
-    keepReport: (fileName, markdown) => void source.command("report.keep", { fileName, markdown }),
+    keepReport: (document) => void copyOf(document).then((copy) => { if (copy) void source.command("report.keep", copy); }),
     revealReport: async (document) => {
-      const report = await readReport(source, { kind: "report", sessionId: document.sessionId, messageId: reportedMessage(document) ?? "" }, locale);
-      const outcome = report && await source.command("report.reveal", { fileName: report.fileName, markdown: document.markdown });
+      const copy = await copyOf(document);
+      const outcome = copy && await source.command("report.reveal", copy);
       if (!outcome?.ok) failed(t("hud.markdownLink.cannotOpen"), outcome?.error.message ?? t("desktop.report.missing"));
     },
     onUnlinked: (sessionId, repo, number) => void change("github.unlink", { sessionId, repo, number }).then((outcome) => { if (outcome.ok) toasts.show({ id: crypto.randomUUID(), kind: "pullRequestUnlinked", sessionId, repo, number }); }),

@@ -5,8 +5,9 @@ import { REPORT_FILE_NAME, writeReport } from "../documents/report-files";
 import { SavedReviewSchema } from "../documents/reviews";
 import { closestExisting, fileInside, isThere } from "../documents/local-file";
 import { DOCUMENT_WINDOWS } from "../documents/windows";
-import type { DocumentCommands } from "../page/protocol-documents";
-import { Folder, Id, MAX_TEXT_CHARS, Nothing, OnSession, sessionOrRefuse, type CommandContext, type Rows } from "./context";
+import { sessionList } from "../fold/session-view";
+import type { DocumentCommands, ReportCopy } from "../page/protocol-documents";
+import { CommandRefusal, Folder, Id, MAX_TEXT_CHARS, Nothing, OnSession, sessionOrRefuse, type CommandContext, type Rows } from "./context";
 import { question } from "./repository";
 import { shellOf } from "./surroundings";
 
@@ -17,7 +18,12 @@ const Name = z.enum(["probe", "diff", "commits", "commitHashes", "branches", "wo
 const Milliseconds = z.number().nonnegative();
 const Timing = z.object({ name: Name, ms: Milliseconds, bytes: Milliseconds, failure: z.string().regex(/^\w{1,60}$/).optional() });
 
-const ReportFile = z.object({ fileName: z.string().regex(REPORT_FILE_NAME), markdown: z.string().max(MAX_TEXT_CHARS) });
+const ReportFile = z.union([
+  z.object({ fileName: z.string().regex(REPORT_FILE_NAME), sessionId: Id, messageId: Id }),
+  z.object({ fileName: z.string().regex(REPORT_FILE_NAME), sessionId: Id, run: z.object({ invocationId: Id, runId: z.number().int() }) }),
+  // How long it may be is said below, where a refusal is logged.
+  z.object({ fileName: z.string().regex(REPORT_FILE_NAME), markdown: z.string() }),
+]);
 
 export const DOCUMENT_ROWS: Rows<keyof DocumentCommands> = {
   "window.done": {
@@ -76,21 +82,16 @@ export const DOCUMENT_ROWS: Rows<keyof DocumentCommands> = {
   },
   "report.keep": {
     args: ReportFile,
-    run: async ({ fileName, markdown }, context) => {
-      try {
-        await writeReport(context.documents.supportDir, fileName, markdown);
-      } catch (error) {
-        context.log("a report has no Markdown copy", { fileName, error: errorMessage(error) });
-        throw error;
-      }
+    run: async (copy, context) => {
+      await writeCopy(copy, context);
       return null;
     },
   },
   "report.reveal": {
     args: ReportFile,
-    run: async ({ fileName, markdown }, context) => {
+    run: async (copy, context) => {
       const shell = shellOf(context);
-      await shell.revealFile(await writeReport(context.documents.supportDir, fileName, markdown));
+      await shell.revealFile(await writeCopy(copy, context));
       return null;
     },
   },
@@ -102,6 +103,28 @@ export const DOCUMENT_ROWS: Rows<keyof DocumentCommands> = {
     },
   },
 };
+
+async function writeCopy(copy: ReportCopy, context: CommandContext): Promise<string> {
+  try {
+    return await writeReport(context.documents.supportDir, copy.fileName, markdownOf(copy, context));
+  } catch (error) {
+    context.log("a report has no Markdown copy", { fileName: copy.fileName, error: errorMessage(error) });
+    throw error;
+  }
+}
+
+function markdownOf(copy: ReportCopy, context: CommandContext): string {
+  if ("markdown" in copy) {
+    if (copy.markdown.length > MAX_TEXT_CHARS) throw new CommandRefusal("tooLarge", "This report is too long for a file.");
+    return copy.markdown;
+  }
+  const session = sessionOrRefuse(context, copy.sessionId);
+  const held = "messageId" in copy ? (sessionList(session, "messages") ?? []).find(({ id }) => id === copy.messageId)?.text : undefined;
+  const run = "run" in copy ? (sessionList(session, "subagentRuns") ?? []).find(({ runId, invocationId }) => runId === copy.run.runId && invocationId === copy.run.invocationId) : undefined;
+  const markdown = held?.trim() || (run?.resultText ?? run?.resultPreview);
+  if (!markdown) throw new CommandRefusal("notFound", "What this report shows is not there any more.");
+  return markdown;
+}
 
 /** What the window's own probe found, or an own one after client-core started again. */
 async function reviewedRoot(context: CommandContext, sessionId: string, signal: AbortSignal): Promise<string | undefined> {

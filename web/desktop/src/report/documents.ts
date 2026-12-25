@@ -1,7 +1,7 @@
 /** What a tab of the report window holds: a message, or the answer of a subagent's run (Picky/HUD/Artifacts/PickySessionReportRouter.swift). */
 import type { PickySessionMessage, PickySubagentRun } from "@src/protocol";
 import { documentId, reportFileName, subagentReportTitle, type ReportDocument } from "@ui/hud-panels/model/report";
-import type { DocumentWindow, SessionView } from "../../../client-core/src/page/protocol";
+import type { DocumentWindow, ReportCopy, SessionView } from "../../../client-core/src/page/protocol";
 import { messageReport } from "../card/SidePanelHost";
 import type { PageSource } from "../page/source";
 
@@ -10,8 +10,7 @@ export type ReportRequest = Extract<DocumentWindow, { kind: "report" }>;
 export interface OpenReport {
   document: ReportDocument;
   request: ReportRequest;
-  /** Of its Markdown copy. */
-  fileName: string;
+  copy: ReportCopy;
 }
 
 /** The message a report of the HUD shows. Undefined for a report of anything else. */
@@ -28,7 +27,7 @@ export async function readReport(source: PageSource, request: ReportRequest, loc
     const markdown = found?.resultText ?? found?.resultPreview;
     if (!found || !markdown?.trim()) return undefined;
     const id = documentId.subagentRun(sessionId, run.invocationId, run.runId);
-    return { request, document: { id, sessionId, title: subagentReportTitle(found.agent, run.runId), markdown }, fileName: `subagent-run-${reportFileName({ kind: "system", id: run.invocationId }).replace(/^system-/, "").replace(/\.md$/, "")}-${run.runId}.md` };
+    return { request, document: { id, sessionId, title: subagentReportTitle(found.agent, run.runId), markdown }, copy: { fileName: `subagent-run-${reportFileName({ kind: "system", id: run.invocationId }).replace(/^system-/, "").replace(/\.md$/, "")}-${run.runId}.md`, sessionId, run } };
   }
   if (messageId === undefined) return undefined;
   const outcome = await source.command("session.message", { sessionId, messageId });
@@ -37,8 +36,15 @@ export async function readReport(source: PageSource, request: ReportRequest, loc
 
 export function messageTab(request: ReportRequest, message: PickySessionMessage, locale: string): OpenReport | undefined {
   const document = messageReport(request.sessionId, message, locale);
-  return document && { document, request, fileName: reportFileName(message) };
+  if (!document) return undefined;
+  const [fileName, { markdown }] = [reportFileName(message), document];
+  const isItsText = markdown === (message.text ?? "").trim();
+  // A little more than a file may have is refused, and noted in the log.
+  return { document, request, copy: isItsText ? { fileName, sessionId: request.sessionId, messageId: message.id } : { fileName, markdown: markdown.slice(0, LONGEST_COPY + 1) } };
 }
+
+/** `MAX_TEXT_CHARS` of client-core. */
+const LONGEST_COPY = 1_000_000;
 
 const isRun = (run: PickySubagentRun, { invocationId, runId }: NonNullable<ReportRequest["run"]>): boolean => run.runId === runId && run.invocationId === invocationId;
 

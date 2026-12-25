@@ -47,10 +47,10 @@ export interface ToolEntry {
 }
 
 /** `succeeded` is done and `failed` or `error` failed; anything else still runs. */
-const statusOf = (raw: string): ToolStatus => (raw === "succeeded" ? "succeeded" : raw === "failed" || raw === "error" ? "failed" : "running");
+export const toolStatus = (raw: string): ToolStatus => (raw === "succeeded" ? "succeeded" : raw === "failed" || raw === "error" ? "failed" : "running");
 
 export function toolEntry(tool: PickyToolActivity, place: PathPlace): ToolEntry {
-  const status = statusOf(tool.status);
+  const status = toolStatus(tool.status);
   const detail = entryDetail(tool);
   const row = toolHistoryRow({
     toolCallId: tool.toolCallId, name: tool.name, status, startedAt: tool.startedAt, endedAt: tool.endedAt, durationMs: tool.durationMs, argsPreview: tool.argsPreview,

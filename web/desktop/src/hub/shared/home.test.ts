@@ -85,7 +85,7 @@ describe("the inbox on client-core", () => {
   });
 });
 
-// parity: P23-281
+// parity: P23-281, P11-009
 it("tells a page why there was no answer", () => {
   const failure = { message: "", uncertain: true };
   expect(meetingFailure({ ...failure, code: "noAnswer", noAnswer: "timeout" })).toEqual({ code: "timedOut" });

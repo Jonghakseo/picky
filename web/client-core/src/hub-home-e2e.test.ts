@@ -89,7 +89,7 @@ it("keeps personas and settings on the Host, and takes the starting personas onc
   await until("the setting changed", () => state(page, "meetings").settings?.briefingAuto === true, WAIT);
 }, 120_000);
 
-// parity: P11-080, P11-188, P23-277
+// parity: P11-188, P23-277
 it("answers for the calendar page: no calendar, no recorder, a plan, a job that is not there", async () => {
   const start = new Date(Date.now() + 86_400_000);
   const event = { title: "Review", start: start.toISOString(), attendees: [{ name: "Sam" }], origin: "google" as const, ref: "google:review" };

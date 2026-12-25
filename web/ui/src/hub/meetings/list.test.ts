@@ -34,10 +34,11 @@ describe("sections", () => {
     expect(sections([], NOW)).toEqual([]);
   });
 
-  // parity: P11-020, P11-021
+  // parity: P11-019, P11-020, P11-021
   it("keep a planned meeting upcoming, soonest first, until it has ended", () => {
     expect(listed([planned("later", at(2, 15), at(2, 16)), planned("soon", at(0, 15, 30), at(0, 16)), planned("missed", at(0, 9), at(0, 10)), planned("no-end", at(0, 13, 30))]))
       .toEqual([["upcoming", ["no-end", "soon", "later"]], ["today", ["missed"]]]);
+    expect(sections([started("today", at(0, 9)), planned("soon", at(0, 15, 30))], NOW, SUNDAY).map(({ title }) => title)).toEqual(["Upcoming", "Today"]);
     expect(listed([planned("over", at(0, 13))])).toEqual([["today", ["over"]]]);
   });
 
@@ -76,7 +77,9 @@ describe("a row", () => {
   // parity: P11-033
   it("shows the day of what comes, the time of yesterday, the date of what is older", () => {
     expect([planned("a", at(0, 16)), planned("a", at(1, 9)), planned("a", at(2, 9))].map((one) => rowTime(one, NOW))).toEqual(["Today", "Tomorrow", "Nov 6"]);
-    expect([started("a", at(-1, 9, 30)), started("a", at(-20, 9, 30))].map((one) => rowTime(one, NOW))).toEqual([timeOfDay(at(-1, 9, 30)), "Oct 15"]);
+    expect([started("a", at(-1, 9, 30)), started("a", at(-20, 9, 30))].map((one) => rowTime(one, NOW))).toEqual(["9:30 AM", "Oct 15"]);
+    // This week's Monday and last week's Friday, in a week that starts on Sunday; a planned meeting of this morning is over.
+    expect([started("a", at(0, 9)), planned("a", at(0, 8), at(0, 9)), started("a", at(-2, 9)), started("a", at(-5, 9))].map((one) => rowTime(one, NOW))).toEqual(["9:00 AM", "8:00 AM", "Nov 2", "Oct 30"]);
   });
 
   // parity: P11-035
@@ -94,8 +97,9 @@ describe("a row", () => {
       of({ briefingItemId: "i", briefingWriting: { since: iso(NOW) } }, "opened"), of({ briefingWriting: { since: iso(NOW) } }), of({ briefingItemId: "i" }, "scheduled"), of({ briefingItemId: "i" }, "opened"), of({ briefingItemId: "gone", briefingFailure: { at: iso(NOW), reason: "x" } }),
     ];
     expect(states.map(({ kind }) => kind)).toEqual(["automatic", "offered", "offered", "none", "none", "writing", "writing", "scheduled", "arrived", "failed"]);
-    expect(states.map(briefingLabel).filter(Boolean)).toHaveLength(5);
-    expect([briefingLine(states[0]!), briefingLine(states[1]!), briefingLine(states[3]!)]).toEqual(["Briefing \u00b7 Arrives 10 min before", "Briefing \u00b7 Offered 10 min before", undefined]);
+    const written = ["Preparing briefing", "Preparing briefing", "Briefing scheduled", "Briefing ready", "Couldn't prepare the briefing"];
+    expect(states.map(briefingLabel)).toEqual([undefined, undefined, undefined, undefined, undefined, ...written]);
+    expect(states.map(briefingLine)).toEqual(["Briefing \u00b7 Arrives 10 min before", "Briefing \u00b7 Offered 10 min before", "Briefing \u00b7 Offered 10 min before", undefined, undefined, ...written]);
     expect(states.map(canOpenBriefing)).toEqual([false, false, false, false, false, true, false, true, true, false]);
     expect(states.map(canPrepareBriefing)).toEqual([true, true, true, false, false, false, false, false, false, true]);
   });
@@ -142,8 +146,14 @@ describe("the selected meeting", () => {
 
   // parity: P11-009
   it("has one sentence per refusal and none of the Host's words", () => {
-    const codes = ["disconnected", "timedOut", "meetingNotFound", "meetingRecordingBusy", "meetingWrongState", "meetingNoWorker", "meetingActionBusy", "meetingMemoChanged", "meetingImportInvalid", "meetingWriteFailed", "meetingsUnavailable", "meetingPersonaNotFound"];
-    expect(new Set(codes.map((code) => errorMessage({ code }))).size).toBe(codes.length);
+    const sentences = {
+      disconnected: "Not connected to Picky. Try again once it connects.", timedOut: "No response. Try again in a moment.", meetingNotFound: "Couldn't find the meeting. It may have been deleted.",
+      meetingRecordingBusy: "Another meeting is recording.", meetingWrongState: "This isn't possible in the meeting's current state.", meetingNoWorker: "Recording and transcribing need the Picky app. Open it and try again.",
+      meetingActionBusy: "That action item is already handed off or being handed off.", meetingMemoChanged: "The memo changed elsewhere, so it was not saved. Load the latest memo and try again.",
+      meetingImportInvalid: "This file can't be imported. Check that it is audio, video, or a txt, md, srt, or vtt file.", meetingWriteFailed: "Couldn't save. Try again in a moment.",
+      meetingsUnavailable: "Meetings aren't available right now.", meetingPersonaNotFound: "That persona is no longer in the list. Choose another one.",
+    };
+    expect(Object.fromEntries(Object.keys(sentences).map((code) => [code, errorMessage({ code })]))).toEqual(sentences);
     expect([errorMessage({ code: "meetingInvalid", message: "zod says no" }), errorMessage(new Error("x"))]).toEqual(Array(2).fill("That didn't work. Try again in a moment."));
   });
 
@@ -172,9 +182,12 @@ describe("the selected meeting", () => {
     expect([of({ visibleRunId: "r" }), of({ status: "summarizing" }), of({ status: "transcribing" }), of({ status: "failed" }), of({ status: "recording" }), of({ visibleRunId: "r" }, [])]).toEqual([{}, { interrupts: "notes" }, { interrupts: "transcription" }, undefined, undefined, undefined]);
     expect([meeting("a", { textOnly: true }), meeting("a", { source: "virtual" }), meeting("a")].map((one) => showsSpeakerCount(one, undefined))).toEqual([false, false, true]);
     const questions = ([undefined, "transcription", "notes"] as const).map((interrupts) => speakerCountQuestion(4, interrupts));
-    expect(new Set(questions).size).toBe(3);
-    expect(questions.every((question) => question.includes("set to 4."))).toBe(true);
-    expect(speakerCountQuestion(0, undefined)).toContain("Automatic");
+    expect(questions).toEqual([
+      "The speaker count is now set to 4. It applies only when the meeting is transcribed again, which also rewrites the notes and starts without speaker names.",
+      "The speaker count is now set to 4. The transcription in progress still uses the earlier count. Transcribing again stops it and starts over with the new count.",
+      "The speaker count is now set to 4. It applies only when the meeting is transcribed again. That drops the notes being written now, writes them from the new transcript, and starts without speaker names.",
+    ]);
+    expect(speakerCountQuestion(0, undefined)).toContain("set to Automatic.");
   });
 
   // parity: P11-137

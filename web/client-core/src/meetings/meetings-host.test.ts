@@ -25,7 +25,7 @@ const desk = (page: InProcessPage) => state(page, "meetingDesk");
 const capabilities = (host: FakeHost) => host.commandsOf("registerAppCapabilities").at(-1)!.capabilities as string[];
 
 describe("the worker", () => {
-  // parity: P17-176, P23-257
+  // parity: P17-176, P23-257, P11-080
   it("is offered to the Host only with a helper that records, so that no request comes before it can be done", async () => {
     const { host, page } = await started();
     expect([capabilities(host).includes("meetingWorker"), state(page, "meetingLive").canRecord]).toEqual([false, false]);
@@ -113,7 +113,7 @@ describe("the desk", () => {
     expect(desk(page)).toMatchObject({ continued: [], observed: ["t"] });
   });
 
-  // parity: P17-134, P08-129
+  // parity: P17-134, P08-129, P11-068
   it("has one card, which moves to the display that asks, and closes with its meeting", async () => {
     const { host, page } = await started();
     list(host, meeting("a"), meeting("b"));

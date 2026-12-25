@@ -296,8 +296,12 @@ export default (check) => {
     assert.equal(await page.evaluate(`${button("Remind me again")} ?? null`), null);
     await page.press("$('.hin-record [role=switch]')");
     assert.deepEqual(await page.evaluate("asked('inbox.setAutoRecord')"), [["m1", true]]);
+    // parity: P11-142
     await page.press(button("Stop Making It a Meeting"));
     assert.deepEqual(await page.evaluate("asked('inbox.excludeSeries')"), []);
+    assert.deepEqual(await page.evaluate("[$('.hb-dialog h2').textContent, $('.hb-dialog p').textContent, [...document.querySelectorAll('.hb-dialog footer button')].map((node) => [node.textContent, node.className.match(/hb-button-(\\w+)/)[1]])]"), [
+      "Stop making this recurring event a meeting?", "From the next occurrence of Design review on, Picky plans no meeting and sends no briefing. This occurrence's planned meeting and briefing are removed too.\n\nThe event stays in your calendar, where you can change this back anytime.", [["Cancel", "secondary"], ["Stop", "primary"]],
+    ]);
     await page.press(button("Stop", "$('.hb-dialog')"));
     assert.deepEqual(await page.evaluate("asked('inbox.excludeSeries')"), [["google:weekly", "Design review"]]);
     await page.evaluate("changeInbox({ meetings: { m1: { ...inbox.value.meetings.m1, status: 'ready' } } })");

@@ -2,7 +2,6 @@
 import type { JSX } from "preact";
 import "../../src/hub/meetings/meetings.css";
 import { MeetingsPage } from "../../src/hub/meetings/MeetingsPage";
-import { confirmSeriesExclusion } from "../../src/hub/meetings/view/confirmations";
 import type { HubPageProps, HubPageRegistry } from "../../src/hub/shell/registry";
 import { changeMeeting, changeMeetings, host, material, meetings, meetingsActions, PERSONAS, playback, player } from "./meetings-fixture";
 import { SYMBOLS } from "../../src/icon/symbols.generated";
@@ -16,7 +15,7 @@ function isSymbol(icon: SVGElement | null, name: keyof typeof SYMBOLS): boolean 
   return drawn !== "" && Object.values(regular ?? filled ?? {}).some((paths) => paths.join() === drawn);
 }
 
-expose({ meetings, changeMeeting, changeMeetings, meetingHost: host, material, PERSONAS, player, confirmSeriesExclusion, isSymbol });
+expose({ meetings, changeMeeting, changeMeetings, meetingHost: host, material, PERSONAS, player, isSymbol });
 
 const Meetings = (props: HubPageProps): JSX.Element => <MeetingsPage {...props} data={meetings.value} actions={meetingsActions} playback={playback} />;
 export const meetingsScenes: HubPageRegistry = { meetings: { component: Meetings, ownsScrolling: true } };

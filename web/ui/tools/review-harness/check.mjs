@@ -5,6 +5,8 @@
  */
 import assert from "node:assert/strict";
 import { openHarness, serveHarness } from "./browser.mjs";
+import { changesChecks } from "./changes-checks.mjs";
+import { windowChecks } from "./window-checks.mjs";
 
 const checks = [];
 const check = (name, query, run, size = [1180, 760]) => checks.push({ name, query, run, size });
@@ -38,7 +40,7 @@ check("only rows near the view exist, and the whole diff scrolls", { scene: "gen
   assert.match(await page.evaluate("topLines().at(-1).text"), /row 4999/);
 });
 
-// parity: P06-035, P06-054
+// parity: P06-035
 check("the file header sticks, works while stuck, and is pushed out by the next", { scene: "mixed" }, async (page) => {
   await scrollTo(page, "src/more/file2.ts", 10);
   const stuck = await page.evaluate("(() => { const top = document.querySelector('.rv-scroller').getBoundingClientRect().top; return [...document.querySelectorAll('.rv-file-header')].filter((node) => node.getBoundingClientRect().top === top).map((node) => node.innerText.split('\\n')[0]); })()");
@@ -52,7 +54,7 @@ check("the file header sticks, works while stuck, and is pushed out by the next"
   assert.equal(await state(page, "state.collapsedPaths.has('src/more/file2.ts')"), true);
 });
 
-// parity: P06-036, P06-037, P06-043, P06-052, P06-051, P07-096, P07-119
+// parity: P07-096, P07-119
 check("rows have the Mac's sizes, numbers and marks", { scene: "mixed" }, async (page) => {
   await scrollTo(page, "src/app.ts", 30);
   const row = await page.evaluate("(() => { const node = lineRow('renamed').closest('.rv-line'); const style = getComputedStyle(node); return { height: node.offsetHeight, kind: node.dataset.kind, numbers: [...node.querySelectorAll('.rv-number')].map((item) => item.textContent), marker: node.querySelector('.rv-marker').textContent, tint: style.backgroundColor }; })()");
@@ -65,7 +67,7 @@ check("rows have the Mac's sizes, numbers and marks", { scene: "mixed" }, async 
   assert.ok(await page.evaluate("document.querySelector('.rv-status-renamed') !== null"));
 });
 
-// parity: P06-044, P06-046, P06-047, P06-072
+// parity: P06-047
 check("notices explain files without lines, and a click on the row unfolds", { scene: "mixed", lang: "en" }, async (page) => {
   await page.evaluate("view().scrollTo(0)");
   await page.settle();
@@ -81,7 +83,7 @@ check("notices explain files without lines, and a click on the row unfolds", { s
   assert.equal(await page.evaluate("getComputedStyle(lineRow('a@1').closest('.rv-line').querySelector('.rv-marker'), '::before').width"), "16px");
 });
 
-// parity: P06-055, P06-057, P07-073, P07-036, P07-037, P07-082, P06-107
+// parity: P07-073, P06-107
 check("Viewed folds a file, and the document button opens it at its first change", { scene: "mixed" }, async (page) => {
   await scrollTo(page, "src/app.ts");
   await page.evaluate("[...document.querySelectorAll('.rv-file-header')].find((node) => node.textContent.includes('src/app.ts')).querySelector('.rv-viewed').setAttribute('data-target', '')");
@@ -94,7 +96,7 @@ check("Viewed folds a file, and the document button opens it at its first change
   assert.equal(await page.evaluate("Math.round(topOf('\"renamed\"') - document.querySelector('.rv-scroller').getBoundingClientRect().top)"), 60);
 });
 
-// parity: P06-062, P06-064, P06-068, P06-098, P07-077
+// parity: P06-064, P06-068, P06-098, P07-077
 check("revealed lines join the hunk without moving the line being read", { scene: "mixed" }, async (page) => {
   await scrollTo(page, "src/app.ts", 80);
   const before = await page.evaluate("topLines().slice(0, 5)");
@@ -109,7 +111,7 @@ check("revealed lines join the hunk without moving the line being read", { scene
   assert.ok(await page.evaluate("lineRow('const app70 = ') !== undefined"));
 });
 
-// parity: P06-065, P07-078
+// parity: P06-065
 check("a file that changed since offers no more hidden lines and marks refresh", { scene: "mixed" }, async (page) => {
   await page.evaluate("harness.scene.files.set('src/app.ts', { state: 'text', isTruncated: false, lines: ['edited'] })");
   await scrollTo(page, "src/app.ts");
@@ -120,7 +122,7 @@ check("a file that changed since offers no more hidden lines and marks refresh",
   assert.equal(await page.evaluate("[...document.querySelectorAll('.rv-section')].find((node) => node.textContent.includes('src/app.ts')).querySelector('.rv-expand')"), null);
 });
 
-// parity: P06-073, P06-078, P07-101, P07-127, P06-082
+// parity: P06-073, P07-101, P07-127, P06-082
 check("a gutter click opens the editor under the line, with the keyboard, and moves nothing", { scene: "mixed" }, async (page) => {
   await scrollTo(page, "src/more/file1.ts", 12);
   const before = await page.evaluate("topLines().slice(0, 4)");
@@ -160,7 +162,7 @@ check("a drag over code selects characters across lines and copies the original 
   assert.equal(await page.copy(), await page.evaluate("harness.scene.files.get('src/wide.ts').lines[20]"));
 });
 
-// parity: P07-102, P06-075, P06-087, P06-038, P07-110
+// parity: P07-102, P06-075, P06-087, P07-110
 check("side by side, a selection keeps to its side and passes over what is not its text", { scene: "reviewing", layout: "split" }, async (page) => {
   await scrollTo(page, "tests/e2e/login.spec.ts");
   await page.drag(await at(page, "getByRole", { side: "old", dx: 1 }), await at(page, "toHaveURL", { side: "old", dx: 400 }));
@@ -312,7 +314,7 @@ check("the line being read stays when rows above it change", { scene: "mixed" },
   assert.equal(await page.evaluate("[...document.querySelectorAll('.rv-file-header')].find((node) => node.textContent.includes('file5.ts')).getBoundingClientRect().top - document.querySelector('.rv-scroller').getBoundingClientRect().top"), 0);
 });
 
-// parity: P07-128, P06-082, P07-130, P06-084
+// parity: P07-128, P06-082, P07-130
 check("an editor opened below the view waits there until the first key", { scene: "mixed" }, async (page) => {
   await scrollTo(page, "src/more/file1.ts", 1);
   const last = await page.evaluate("topLines().at(-2).y");
@@ -358,7 +360,7 @@ check("the editor keeps its text box, words and focus however far the diff scrol
   assert.equal(await page.evaluate("document.activeElement.closest('.rv-field') !== null"), true);
 });
 
-// parity: P06-081, P07-132
+// parity: P06-081, P07-132, P06-082
 check("another comment while the editor holds text beeps and goes back to it", { scene: "mixed" }, async (page) => {
   await scrollTo(page, "src/more/file1.ts", 1);
   await page.click(await gutter(page, "more02 = "));
@@ -417,7 +419,7 @@ check("a match far to the side scrolls the code to it", { scene: "mixed" }, asyn
   assert.ok(Math.abs(match.x - code.x - CODE * 4) < 0.1);
 });
 
-// parity: P06-101, P06-100, P07-038, P07-036, P07-081
+// parity: P06-101, P06-100
 check("each viewer keeps its place, and another layout keeps the file", { scene: "mixed" }, async (page) => {
   await scrollTo(page, "src/more/file3.ts", 9);
   await page.evaluate("view().setCodeX(37)");
@@ -453,7 +455,7 @@ check("the Files viewer marks changes, steps between them, takes comments and go
   assert.ok(await page.evaluate("document.querySelector('.rv-card') !== null"));
 });
 
-// parity: P06-109, P07-085, P07-084, P07-070
+// parity: P06-109, P07-085, P07-084
 check("files without lines say what they are", { scene: "mixed", lang: "en" }, async (page) => {
   await page.evaluate("[...document.querySelectorAll('.rv-toolbar .rv-segment')][1].click()");
   await page.settle();
@@ -473,7 +475,7 @@ check("files without lines say what they are", { scene: "mixed", lang: "en" }, a
   assert.equal(await page.evaluate("document.querySelector('.rv-git')"), null);
 });
 
-// parity: P07-067, P07-068, P07-069, P06-138, P06-163, P07-066
+// parity: P06-138, P06-163
 check("loading, failed and empty diffs each say so, with the next step", { scene: "mixed", lang: "en" }, async (page) => {
   const pane = () => page.evaluate("document.querySelector('.rv-main .rv-state').innerText");
   await page.evaluate("harness.setState(({ diff, ...state }) => state)");
@@ -491,7 +493,7 @@ check("loading, failed and empty diffs each say so, with the next step", { scene
   assert.deepEqual(await page.evaluate("harness.calls.at(-1)"), ["selectScope", { kind: "branch" }, false]);
 });
 
-// parity: P06-146, P06-150, P06-154, P06-158, P06-159, P07-075, P06-148, P06-155, P06-156, P06-164
+// parity: P06-146, P06-150, P06-154, P06-158, P06-159, P06-148, P06-155, P06-156, P06-164
 check("the tree folds, filters, opens files and keeps its edge in view", { scene: "mixed", lang: "en" }, async (page) => {
   const names = "[...document.querySelectorAll('.rv-tree-row')].map((node) => node.getAttribute('aria-label'))";
   await page.evaluate("[...document.querySelectorAll('.rv-tree-name')].find((node) => node.title === 'more').click()");
@@ -512,7 +514,7 @@ check("the tree folds, filters, opens files and keeps its edge in view", { scene
   assert.deepEqual(await page.evaluate("[document.querySelector('.rv-tree-row').offsetHeight, document.querySelectorAll('.rv-tree-row')[1].offsetTop]"), [26, 27]);
 });
 
-// parity: P06-053, P06-059, P06-160
+// parity: P06-059, P06-160
 check("paths keep their end, tooltips have all of it, and controls light up under the pointer", { scene: "mixed", lang: "en", scale: 1.5 }, async (page) => {
   await page.evaluate("harness.set({ sidebarWidth: 640 })");
   await page.size(760, 760);
@@ -534,7 +536,7 @@ check("a cut listing says how much it shows", { scene: "mixed", lang: "en" }, as
   assert.equal(await page.evaluate("(document.querySelector('.rv-tree').scrollTop = 1e6, document.querySelector('.rv-tree-cut').textContent)"), "Showing the first 50000 files");
 });
 
-// parity: P06-157, P07-076, P06-103
+// parity: P06-157, P06-103
 check("the tree follows the diff up and down, never sideways", { scene: "mixed" }, async (page) => {
   await page.evaluate("harness.set({ sidebarWidth: 200, timelineHeight: 400 })");
   await page.settle();
@@ -545,7 +547,7 @@ check("the tree follows the diff up and down, never sideways", { scene: "mixed" 
   assert.equal(left, 0);
 });
 
-// parity: P06-132, P06-133, P06-134, P07-050, P07-051, P07-054, P06-130, P19-155
+// parity: P06-132, P06-133, P06-134, P07-050, P07-051, P06-130, P19-155
 check("the timeline picks rows, stretches with its handles, and follows the arrow keys", { scene: "mixed" }, async (page) => {
   const scopes = "harness.calls.filter(([name]) => name === 'selectScope').map(([, scope, settles]) => [scope, settles])";
   await page.click(".rv-timeline-row", { index: 2 });
@@ -565,7 +567,7 @@ check("the timeline picks rows, stretches with its handles, and follows the arro
   assert.deepEqual(await page.evaluate(`${scopes}.at(-1)`), [{ kind: "range", from: "aaaaaaa111", to: "9d2e7f1c0ffee" }, true]);
 });
 
-// parity: P06-136, P07-059
+// parity: P06-136
 check("in Files the timeline shows one point in time without handles", { scene: "mixed" }, async (page) => {
   await page.click(".rv-toolbar .rv-segment", { index: 1 });
   assert.deepEqual(await page.evaluate("[document.querySelectorAll('.rv-handle').length, document.querySelectorAll('.rv-from-here').length, document.querySelectorAll('.rv-eye').length]"), [0, 0, 1]);
@@ -592,7 +594,7 @@ check("the branch picker opens on its search, moves with the arrows and picks wi
   assert.deepEqual(await page.evaluate("[harness.calls.at(-1), document.querySelector('.rv-branches')]"), [["selectBranch", "old/branch-10"], null]);
 });
 
-// parity: P06-060, P06-135, P06-161, P07-088, P06-143
+// parity: P06-135, P06-161, P07-088, P06-143
 check("right clicks offer the file and commit actions", { scene: "mixed", lang: "en" }, async (page) => {
   const menu = "[...document.querySelectorAll('.rv-menu button')].map((node) => [node.textContent, node.disabled])";
   const open = async (selector, index = 0) => {
@@ -611,7 +613,7 @@ check("right clicks offer the file and commit actions", { scene: "mixed", lang: 
   assert.equal((await page.evaluate(menu)).length, 2);
 });
 
-// parity: P07-040, P07-031, P07-039, P07-041, P07-033
+// parity: P07-031
 check("the toolbar names the place, marks new changes and wraps", { scene: "mixed", lang: "en" }, async (page) => {
   assert.equal(await page.evaluate("document.querySelector('.rv-location-title').textContent"), "shop · fix/login-tests");
   const before = await page.evaluate("topLines()");
@@ -626,7 +628,7 @@ check("the toolbar names the place, marks new changes and wraps", { scene: "mixe
   assert.equal(await state(page, "state.wrapsLines"), true);
 });
 
-// parity: P07-042, P07-043, P07-044, P07-045
+// parity: P07-042, P07-043
 check("dividers drag, step with the keys and reset on a double click", { scene: "mixed" }, async (page) => {
   const divider = await page.centre(".rv-resize-x");
   await page.drag(divider, { x: divider.x + 1000, y: divider.y });
@@ -681,7 +683,7 @@ check("a failed send keeps its reason, and the note reaches the page 300 ms afte
   assert.match(await page.evaluate("document.querySelector('.rv-sheet textarea').value"), /newer/);
 });
 
-// parity: P06-058, P06-069, P06-071, P07-080
+// parity: P06-071
 check("a Markdown file previews in place and its row takes the height it needs", { scene: "mixed", lang: "en" }, async (page) => {
   await scrollTo(page, "README.md");
   await page.click(".rv-preview-switch .rv-segment", { index: 1 });
@@ -691,7 +693,7 @@ check("a Markdown file previews in place and its row takes the height it needs",
   assert.ok(Math.abs(cell - row) <= 1, `${cell} ${row}`);
 });
 
-// parity: P06-049, P07-097, P07-015
+// parity: P06-049, P07-097
 check("a larger font grows rows and code and keeps the line being read", { scene: "mixed" }, async (page) => {
   await scrollTo(page, "src/more/file2.ts", 8);
   const before = await page.evaluate("topLines()[0].text");
@@ -701,7 +703,7 @@ check("a larger font grows rows and code and keeps the line being read", { scene
   assert.equal(await page.evaluate("topLines()[0].text"), before);
 });
 
-// parity: P06-050, P06-061, P06-140
+// parity: P06-050, P06-140
 check("a screen reader gets the rows in order, with what each line is", { scene: "reviewing", lang: "en", layout: "split" }, async (page) => {
   await new Promise((resolve) => setTimeout(resolve, 300));
   assert.deepEqual(await page.evaluate("[document.querySelector('.rv-scroller').getAttribute('aria-label'), document.querySelector('.rv-timeline').getAttribute('aria-label')]"), ["Changes", "Commit timeline"]);
@@ -737,6 +739,10 @@ check("every recorded answer of the Host draws, in both layouts", { scene: "mixe
     }
   }
 });
+
+const kit = { check, at, gutter, scrollTo, state, type, CODE };
+changesChecks(kit);
+windowChecks(kit);
 
 const wanted = process.argv.slice(2);
 const site = await serveHarness();

@@ -218,6 +218,7 @@ describe("auto delivery of a message sent to a working Pickle", () => {
     expect(queued(supervisor, sessionId).steers).toEqual(["first", "second"]);
   });
 
+  // parity: P06-005
   it("holds the user's follow-up behind an earlier message still being decided, and queues it at once otherwise", async () => {
     let answerFirst: (suggestion: PickleInputRouteSuggestion) => void = () => undefined;
     const first = new Promise<PickleInputRouteSuggestion>((resolve) => { answerFirst = resolve; });

@@ -644,6 +644,10 @@ final class PickyReviewStore: ObservableObject {
             currentDiffPath = loaded.files.first?.path
         }
         diffDidChange()
+        // The text an open preview was drawn from went with the diff before; without a read it would say "Loading" for good.
+        for file in loaded.files where markdownPreviewPaths.contains(file.path) && Self.canPreviewMarkdown(file) {
+            withNewSide(of: file) { [weak self] _ in self?.rebuildDiffRows() }
+        }
     }
 
     /// The file list for the current scope's files: the working tree, or the commit.

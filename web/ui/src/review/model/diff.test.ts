@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { contentFromDocument, diffFromDocument, fileDiffFromDocument, loadFailure, wireRevision } from "./documents";
+import { contentFromDocument, diffFromDocument, fileDiffFromDocument, isDocument, loadFailure, wireRevision } from "./documents";
 import { fileDiff, fileFingerprint, hostHunk, hunkRanges, reviewDiff, sameDiff } from "./diff";
 import { revealContext } from "./context";
 import { buildDiffRows } from "./rows";
@@ -41,6 +41,7 @@ describe("the Host's recorded diffs", () => {
     expect(new Set(diff.files.map((file) => file.path)).size).toBe(diff.files.length);
   });
 
+  // parity: P06-014
   it.each(recorded)("$scenario $scope.kind numbers lines as its headers say and draws each line once", ({ scope, document }) => {
     const { files } = diffFromDocument(document, scope);
     for (const hunk of files.flatMap((file) => file.hunks)) {
@@ -76,6 +77,30 @@ describe("the Host's recorded diffs", () => {
     expect(file.hunks[1]!.lines.every((line) => line.kind === "addition")).toBe(true);
     // Nothing lies between the two, so the viewer draws them as one hunk.
     expect(revealContext(file, undefined, new Set()).file.hunks).toHaveLength(1);
+  });
+});
+
+describe("an answer of the Host", () => {
+  const steps: { query?: { kind: string }; digest?: unknown; expect: any }[] = readdirSync(SCENARIOS).flatMap((name) => JSON.parse(readFileSync(new URL(name, SCENARIOS), "utf8")).steps);
+  const KINDS = ["probe", "diff", "commits", "commitHashes", "branches", "workingTreeSummary", "files", "file"];
+
+  // parity: P06-023
+  it("is read as a document in every form the Host was recorded with", () => {
+    const answers = steps.filter(({ query, expect: document, digest }) => query && KINDS.includes(query.kind) && !digest && !document.error);
+    for (const { query, expect: document } of answers) expect(isDocument(query!.kind, document), `${query!.kind} ${JSON.stringify(document).slice(0, 200)}`).toBe(true);
+    expect([...new Set(answers.map(({ query }) => query!.kind))].sort()).toEqual([...KINDS].sort());
+  });
+
+  // parity: P06-023
+  it("is none without a field, with a field of another kind, or with a status nobody knows", () => {
+    const file = { path: "a", status: "added", isBinary: false, isTruncated: false, isUnreadable: false, hunks: [{ header: "@@", oldStart: 0, newStart: 1, lines: ["+x"] }] };
+    const diff = (more: object) => isDocument("diff", { oldSideCommit: "c", files: [{ ...file, ...more }] });
+    expect(diff({})).toBe(true);
+    expect(diff({ previousPath: null })).toBe(true);
+    for (const more of [{ status: "copied" }, { isBinary: "no" }, { hunks: [{ header: "@@", oldStart: 0, newStart: 1, lines: [1] }] }, { hunks: [{ header: "@@", lines: [] }] }, { previousPath: 3 }, { path: undefined }]) expect(diff(more), JSON.stringify(more)).toBe(false);
+    for (const [kind, document] of [["diff", { files: [] }], ["diff", null], ["diff", []], ["probe", { root: "/r" }], ["commits", {}], ["commits", { commits: [{ hash: "a" }] }], ["commitHashes", { hashes: [1] }], ["branches", { branches: [{ name: "a", tipCommit: "b" }] }], ["workingTreeSummary", { filesChanged: 1 }], ["files", { paths: "a" }], ["file", { state: "odd" }], ["file", { state: "text", lines: "x" }], ["somethingNew", {}]] as const) {
+      expect(isDocument(kind, document), `${kind} ${JSON.stringify(document)}`).toBe(false);
+    }
   });
 });
 
@@ -121,6 +146,9 @@ describe("a diff", () => {
       fileFingerprint(fileDiff(base), { kind: "uncommitted" }),
       fileFingerprint(fileDiff(base), { kind: "branch" }),
       fileFingerprint(fileDiff({ ...base, hunks: [line("+y")] }), { kind: "uncommitted" }),
+      fileFingerprint(fileDiff({ ...base, status: "added" }), { kind: "uncommitted" }),
+      fileFingerprint(fileDiff({ ...base, oldMode: "100644" }), { kind: "uncommitted" }),
+      fileFingerprint(fileDiff({ ...base, isBinary: true }), { kind: "uncommitted" }),
       fileFingerprint(fileDiff({ ...base, newMode: "100755" }), { kind: "uncommitted" }),
       fileFingerprint(fileDiff({ ...base, previousPath: "b" }), { kind: "uncommitted" }),
       fileFingerprint(fileDiff({ ...base, isUnreadable: true }), { kind: "uncommitted" }),

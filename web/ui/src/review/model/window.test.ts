@@ -22,7 +22,7 @@ const message = (comments: ReviewComment[], overallNote = "", scope: Parameters<
   reviewMessage({ scopeText: "Changes since the last commit (HEAD)", scope, comments, overallNote, shortHash });
 
 describe("the message to the Pickle", () => {
-  // parity: P06-174, P06-086
+  // parity: P06-174, P06-086, P06-085
   it("lists comments by file in writing order, quoted, then the overall note", () => {
     expect(message([
       comment("Rename these", { path: "b.swift", startLine: 3, endLine: 4 }, { excerpt: "let x = 1\nlet y = 2" }),
@@ -65,7 +65,7 @@ describe("the message to the Pickle", () => {
     expect(sendBar(0, false, { kind: "failed", message: "offline" }).status.kind).toBe("hint");
   });
 
-  // parity: P06-005, P07-148
+  // parity: P07-148
   it("waits only for a running or queued Pickle", () => {
     expect(["running", "queued", "completed", "waiting_for_input", undefined].map(reviewWaitsForPickle)).toEqual([true, true, false, false, false]);
   });
@@ -105,6 +105,11 @@ describe("wording", () => {
   // parity: P07-025, P06-023, P07-069
   it("explains failures and empty diffs without internal names", () => {
     expect(failureText("resultTooLarge")).toBe("Too large to load at once. Pick a smaller view, such as a single commit.");
+    expect(failureText("notGitRepository")).toBe("This folder is not a Git repository");
+    expect(failureText("noBranchBase")).toBe("Can't show the whole branch: no base branch (origin/HEAD, origin/main, origin/master) was found");
+    expect(failureText("gitFailed")).toBe("Could not load changes: git could not answer");
+    expect(failureText("folderMissing")).toBe("Could not load changes: the folder no longer exists");
+    expect(failureText("unreadableAnswer")).toBe("Could not load changes: the answer from Picky's background service could not be read");
     expect(failureText("hostUnavailable")).toBe("Picky didn't answer, so this couldn't be loaded. Refresh to try again.");
     expect(emptyDiffTitle({ kind: "range", from: "a" })).toBe("No files changed in these commits");
   });
@@ -121,20 +126,27 @@ describe("wording", () => {
 describe("where the window opens and how wide it is", () => {
   const repository = (more: Partial<ReviewRepository> = {}): ReviewRepository => ({ root: "/r", isGitRepository: true, baseRef: "origin/main", baseCommit: "abc", ...more });
 
-  // parity: P06-003, P07-018, P07-022
+  // parity: P06-003, P07-018
   it("lands on what has something to show", () => {
     const found = { isGitRepository: true, uncommittedIsEmpty: true, supportsBranchScope: true, branchIsEmpty: true };
     expect(automaticDestination({ ...found, isGitRepository: false })).toEqual({ mode: "files" });
     expect(automaticDestination({ ...found, uncommittedIsEmpty: false })).toEqual({ mode: "changes", scope: { kind: "uncommitted" } });
     expect(automaticDestination({ ...found, branchIsEmpty: false })).toEqual({ mode: "changes", scope: { kind: "branch" } });
     expect(automaticDestination(found)).toEqual({ mode: "files" });
+    // Without a base there is no branch to show, whatever was loaded for one.
+    expect(automaticDestination({ ...found, supportsBranchScope: false, branchIsEmpty: false })).toEqual({ mode: "files" });
+    const { uncommittedIsEmpty: _unread, ...unread } = found;
+    expect(automaticDestination({ ...unread, branchIsEmpty: false })).toEqual({ mode: "changes", scope: { kind: "branch" } });
   });
 
   // parity: P06-004, P07-017
   it("falls back to uncommitted changes where a scope cannot be had", () => {
     expect(effectiveScope({ kind: "branch" }, repository())).toEqual({ kind: "branch" });
     expect(effectiveScope({ kind: "branch" }, repository({ baseCommit: undefined }))).toEqual({ kind: "uncommitted" });
-    expect(effectiveScope({ kind: "commit", hash: "a" }, repository({ isGitRepository: false }))).toEqual({ kind: "uncommitted" });
+    for (const scope of [{ kind: "commit", hash: "a" }, { kind: "range", from: "a" }, { kind: "range", from: "a", to: "b" }] as const) {
+      expect(effectiveScope(scope, repository({ isGitRepository: false }))).toEqual({ kind: "uncommitted" });
+      expect(effectiveScope(scope, repository())).toBe(scope);
+    }
   });
 
   // parity: P07-042, P07-044, P06-137

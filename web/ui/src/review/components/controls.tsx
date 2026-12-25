@@ -12,12 +12,12 @@ export interface Segment<Id extends string> {
   readonly symbol?: SymbolName;
 }
 
-/** `PickyReviewSegmentedControl`. */
-export function SegmentedControl<Id extends string>({ segments, selected, label, onSelect }: { segments: readonly Segment<Id>[]; selected: Id | undefined; label: string; onSelect: (id: Id) => void }): JSX.Element {
+/** `PickyReviewSegmentedControl`. `value`: what a screen reader hears after the name of a control with one segment. */
+export function SegmentedControl<Id extends string>({ segments, selected, label, value, onSelect }: { segments: readonly Segment<Id>[]; selected: Id | undefined; label: string; value?: string; onSelect: (id: Id) => void }): JSX.Element {
   return (
     <div class="rv-segments" role="group" aria-label={label}>
       {segments.map(({ id, title, symbol }) => (
-        <button key={id} type="button" class="rv-segment" aria-pressed={id === selected} title={title} aria-label={title} onClick={() => onSelect(id)}>
+        <button key={id} type="button" class="rv-segment" aria-pressed={id === selected} title={title} aria-label={title} aria-description={value} onClick={() => onSelect(id)}>
           {symbol ? <ReviewIcon name={symbol} size={16} /> : title}
         </button>
       ))}
@@ -25,8 +25,9 @@ export function SegmentedControl<Id extends string>({ segments, selected, label,
   );
 }
 
-export function IconButton({ symbol, label, size = 16, disabled, class: name = "", onClick, children }: { symbol: SymbolName; label: string; size?: number; disabled?: boolean; class?: string; onClick: () => void; children?: ComponentChildren }): JSX.Element {
-  return <button type="button" class={`rv-icon-button ${name}`} title={label} aria-label={label} disabled={disabled} onClick={onClick}><ReviewIcon name={symbol} size={size} />{children}</button>;
+/** `help` is the tooltip where it says more than the name; `value` is what a screen reader hears after the name. */
+export function IconButton({ symbol, label, help = label, value, size = 16, disabled, class: name = "", onClick, children }: { symbol: SymbolName; label: string; help?: string; value?: string; size?: number; disabled?: boolean; class?: string; onClick: () => void; children?: ComponentChildren }): JSX.Element {
+  return <button type="button" class={`rv-icon-button ${name}`} title={help} aria-label={label} aria-description={value} disabled={disabled} onClick={onClick}><ReviewIcon name={symbol} size={size} />{children}</button>;
 }
 
 /** `PickyReviewTextButtonStyle`: Action Blue for the next step, secondary for quiet actions. */
@@ -62,16 +63,26 @@ export const InlineNotice = ({ text }: { text: string }): JSX.Element => <div cl
 
 /** A divider that resizes what is beside it: drag, double-click for the default, arrow keys in steps. */
 export function ResizeHandle({ axis, value, step, label, help, onDrag, onDone, onReset }: { axis: "x" | "y"; value: number; step: number; label: string; help: string; onDrag: (value: number) => void; onDone: (value: number) => void; onReset: () => void }): JSX.Element {
-  const drag = useRef<{ from: number; at: number } | undefined>(undefined);
+  const drag = useRef<{ from: number; at: number; to?: number } | undefined>(undefined);
   const moved = (event: PointerEvent): number => drag.current!.from + (axis === "x" ? event.clientX : event.clientY) - drag.current!.at;
+  /** A drag is let go wherever it ends, also where it began; a press without a move is none. */
+  const release = (event: PointerEvent): void => {
+    const to = drag.current?.to;
+    // A cancelled pointer is nowhere.
+    if (to !== undefined) onDone(event.type === "pointerup" ? moved(event) : to);
+    drag.current = undefined;
+  };
   const [less, more] = axis === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
   return (
     <div
       class={`rv-resize rv-resize-${axis}`} role="separator" tabIndex={0} title={help} aria-label={label} aria-orientation={axis === "x" ? "vertical" : "horizontal"}
       aria-valuenow={Math.round(value)} aria-valuetext={t("hud.review.sidebar.resize.value", Math.round(value))}
       onPointerDown={(event) => { drag.current = { from: value, at: axis === "x" ? event.clientX : event.clientY }; event.currentTarget.setPointerCapture(event.pointerId); event.preventDefault(); }}
-      onPointerMove={(event) => { if (drag.current) onDrag(moved(event)); }}
-      onPointerUp={(event) => { if (drag.current && moved(event) !== drag.current.from) onDone(moved(event)); drag.current = undefined; }}
+      onPointerMove={(event) => {
+        if (!drag.current || (drag.current.to === undefined && moved(event) === drag.current.from)) return;
+        onDrag((drag.current.to = moved(event)));
+      }}
+      onPointerUp={release} onPointerCancel={release}
       onDblClick={onReset}
       onKeyDown={(event) => { if (event.key === less || event.key === more) { onDone(value + (event.key === more ? step : -step)); event.preventDefault(); } }}
     />

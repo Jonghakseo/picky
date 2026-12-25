@@ -15,7 +15,11 @@ import { Markdown } from "../../src/room/markdown/Markdown";
 import { receiveDiff, receiveNewSide, dropDiff, INITIAL_STATE, markDelivered, pendingComments, toggleViewed, type ReviewState } from "../../src/review/model/state";
 import type { SendState } from "../../src/review/model/message";
 import { reviewDiff, sameDiff } from "../../src/review/model/diff";
+import { diffFromDocument } from "../../src/review/model/documents";
 import { sameRevision, scopeKey, scopeRevision, type Revision } from "../../src/review/model/types";
+import { ReviewIcon } from "../../src/review/components/ReviewIcon";
+import type { SymbolName } from "../../src/icon/Icon";
+import { STATUS_SYMBOLS } from "../../src/review/model/policies";
 import { ReviewWindow, type ReviewWindowActions, type ReviewWindowProps } from "../../src/review/ReviewWindow";
 import { SyntaxService } from "../../src/review/syntax/service";
 import type { SyntaxSource } from "../../src/review/syntax/spans";
@@ -41,8 +45,14 @@ interface Harness {
   setState(change: (state: ReviewState) => ReviewState): void;
   scene: Scene;
 }
+/** How an icon of the window is drawn, to tell which one stands somewhere. */
+function symbol(name: SymbolName, size = 14): string {
+  const box = document.createElement("div");
+  render(<ReviewIcon name={name} size={size} />, box);
+  return box.querySelector("svg")!.innerHTML;
+}
 const harness = { calls: [] } as unknown as Harness;
-Object.assign(globalThis, { harness, review: { reviewDiff, receiveDiff, recorded: (index: number) => [...recordedScene(index).diffs.values()][0], recordedCount } });
+Object.assign(globalThis, { harness, review: { STATUS_SYMBOLS, symbol, reviewDiff, diffFromDocument, receiveDiff, recorded: (index: number) => [...recordedScene(index).diffs.values()][0], recordedCount } });
 
 function sceneFor(name: string): Scene {
   if (name.startsWith("recorded:")) return recordedScene(Number(name.slice("recorded:".length)));

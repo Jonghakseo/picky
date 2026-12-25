@@ -51,7 +51,7 @@ function follow(page: InProcessPage, topic: WindowTopic) {
 const asked = (window: () => { requests: Array<{ window: DocumentWindow }> }) => window().requests.map((request) => request.window);
 
 describe("a window of one Pickle", () => {
-  // parity: P06-001
+  // parity: P06-001, P07-001
   it("is asked of the shell, gets every later request itself, and nothing opens for a Pickle that is not there", async () => {
     const { shell, page } = await opened();
     await run(page, "shell.openWindow", { window: { kind: "review", sessionId: "a", show: "branch" } });
@@ -86,7 +86,7 @@ describe("a window of one Pickle", () => {
 });
 
 describe("a review between two windows", () => {
-  // parity: P06-165, P07-140
+  // parity: P06-165, P07-140, P07-011
   it("comes back after a restart, without what was only put aside for the next window", async () => {
     const { page } = await opened(openClientStores(folder));
     await run(page, "review.save", { sessionId: "a", ...review });
@@ -196,6 +196,25 @@ describe("a file of the reviewed repository", () => {
 });
 
 describe("what the review window waits for and writes down", () => {
+  // parity: P06-005
+  it("hands a review over as one follow-up, whether the Pickle works or rests", async () => {
+    const { host, page } = await opened();
+    // The Host queues a follow-up behind a running response and starts one at rest by itself.
+    for (const sessionId of ["a", "b"]) await run(page, "session.send", { sessionId, kind: "followUp", text: `Here is my review of ${sessionId}`, reviewComments: 2 });
+    expect(host.commands.filter(({ type }) => type === "followUp" || type === "steer").map(({ type, sessionId, text }) => [type, sessionId, text])).toEqual([["followUp", "a", "Here is my review of a"], ["followUp", "b", "Here is my review of b"]]);
+  });
+
+  // parity: P06-023
+  it("tells an answer that is no JSON from none", async () => {
+    const { host, page } = await opened();
+    host.answer = (command, reply) => {
+      if (command.type !== "queryRepository") return undefined;
+      reply({ type: "repositoryResult", commandId: command.id, part: 0, final: true, body: "{ half", fingerprint: "f" });
+      return "handled";
+    };
+    expect(await page.client.command("repository.query", { cwd: folder, query: { kind: "probe" } })).toMatchObject({ ok: false, error: { code: "unreadable", uncertain: false } });
+  });
+
   // parity: P06-020
   it("gives a small question 60 seconds and a large one 120, then tells the Host to stop", async () => {
     vi.useFakeTimers();
@@ -207,7 +226,7 @@ describe("what the review window waits for and writes down", () => {
       repositoryRows()["repository.query"].run({ cwd: "/work", query: { kind } }, context, new AbortController().signal).catch((error: unknown) => { outcome = error; });
       return { cancelled, outcome: () => outcome };
     };
-    for (const [kind, seconds] of [["commits", 60], ["workingTreeSummary", 60], ["diff", 120], ["files", 120], ["file", 120]] as const) {
+    for (const [kind, seconds] of [["probe", 60], ["commits", 60], ["commitHashes", 60], ["branches", 60], ["workingTreeSummary", 60], ["diff", 120], ["files", 120], ["file", 120]] as const) {
       const question = asking(kind);
       await vi.advanceTimersByTimeAsync(seconds * 1000 - 1);
       expect(question.outcome(), kind).toBeUndefined();

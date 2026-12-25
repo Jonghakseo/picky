@@ -1196,6 +1196,26 @@ check("a persona's long name is cut at 96 points, and a failure takes the status
   assert.deepEqual(await text(page, ".pn-meeting-status.is-warning"), ["Couldn't play the voice. Try saying it again."]);
 }, CARD);
 
+for (const theme of ["light", "dark"]) {
+  check(`a control gets lighter under the pointer by the same amount whatever its color (${theme})`, { scene: "handoff", lang: "en", theme }, async (page) => {
+    const cancel = ".pn-meeting-controls .pn-card-button";
+    const { x, y } = await page.box(cancel);
+    // What is drawn at the left end of the button, where no letter is.
+    const pixel = async () => {
+      const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x: x + 5, y: y + 8, width: 1, height: 1, scale: 1 } });
+      return page.evaluate(`(async () => { const image = new Image(); image.src = 'data:image/png;base64,${data}'; await image.decode(); const context = document.createElement('canvas').getContext('2d'); context.drawImage(image, 0, 0); return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); })()`);
+    };
+    const resting = await pixel();
+    await page.mouse("mouseMoved", await page.centre(cancel));
+    await page.until("it is hovered", `document.querySelector("${cancel}[data-hover]")`);
+    await page.evaluate("Promise.all(document.getAnimations().map((animation) => animation.finished)).then(() => true)");
+    await page.settle();
+    // `.brightness(0.06)` adds to each channel.
+    const lifted = await pixel();
+    lifted.forEach((channel, index) => assert.ok(Math.abs(channel - Math.min(255, resting[index] + 0.06 * 255)) <= 1.5, `${resting} ${lifted}`));
+  });
+}
+
 // parity: P08-173, P08-174, P08-178, P08-172
 check("the sheet hands over what is checked, and nothing when nothing is", { scene: "handoff", lang: "en" }, async (page) => {
   assert.equal((await page.box(".pn-handoff")).width, 360);

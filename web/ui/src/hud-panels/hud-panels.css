@@ -237,8 +237,8 @@
 .pn .pn-alert-buttons [data-role="primary"] { order: 1; background: var(--ds-color-accent); color: var(--ds-color-text-on-accent); }
 .pn .pn-alert-buttons [data-role="destructive"] { color: var(--ds-color-destructive-text); }
 
-/* Every control of the HUD's own look lights up under the pointer (`hoverAffordance`). */
-.pn :is(.pn-link.is-strong, .pn-alert-buttons button, .pn-toast-action, .pn-notice-buttons button, .pn-card-button, .pn-meeting-close, .pn-switch, .pn-handoff li button, .pn-handoff-folder button, .pn-actions[data-look="hud"] button)[data-hover]:not(:disabled) { filter: brightness(calc(1 + var(--picky-hud-interaction-hover-brightness))); }
+/* Every control of the HUD's own look lights up under the pointer (`hoverAffordance`), by a sum: `--rv-hover` in review.css says how. */
+.pn :is(.pn-link.is-strong, .pn-alert-buttons button, .pn-toast-action, .pn-notice-buttons button, .pn-card-button, .pn-meeting-close, .pn-switch, .pn-handoff li button, .pn-handoff-folder button, .pn-actions[data-look="hud"] button)[data-hover]:not(:disabled) { --pn-lift: calc(1 + 2 * var(--picky-hud-interaction-hover-brightness)); filter: contrast(calc(1 / var(--pn-lift))) brightness(var(--pn-lift)); }
 
 /* Reports */
 .pn-report-window { height: 100%; }

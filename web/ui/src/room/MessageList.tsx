@@ -426,7 +426,8 @@ export const MessageRow = memo(function MessageRow({
       const { request, active } = resolveQuestionRequest(copy, pendingRequest, message.cancelledAt);
       const onAnswer = (value: unknown) => send({ type: "session.answer", sessionId, requestId: request.id, value });
       const desktop = isVaultUseApproval(request) ? desktopApproval.value : undefined;
-      if (desktop && active) return <desktop.Card key={request.id} request={request} onAnswer={onAnswer} {...links} />;
+      const note = active && slots ? <slots.QuestionNote request={request} /> : undefined;
+      if (desktop && active) return <desktop.Card key={request.id} request={request} onAnswer={onAnswer} note={note} {...links} />;
       return (
         <QuestionBubble
           // The Gmail confirmations read in the catalog's words; answers keep the daemon's values. An open Vault approval
@@ -436,7 +437,7 @@ export const MessageRow = memo(function MessageRow({
           {...(message.answerRows ? { answerRows: message.answerRows } : {})}
           {...(message.answerValues ? { answerValues: message.answerValues } : {})}
           cancelled={message.cancelledAt !== undefined}
-          note={active && slots ? <slots.QuestionNote request={request} /> : undefined}
+          note={note}
           onAnswer={onAnswer}
           {...links}
         />

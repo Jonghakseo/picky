@@ -19,13 +19,13 @@ function Deadline({ at }: { at: number }): JSX.Element | null {
   return seconds > 0 ? <span class="q-foot-hint va-deadline"><Icon name="timer" size={11} />{deadlineText(seconds)}</span> : null;
 }
 
-export function ApprovalCard({ request, onAnswer, onOpenExternal, onOpenFile }: VaultApprovalCardProps): JSX.Element {
+export function ApprovalCard({ request, onAnswer, onOpenExternal, onOpenFile, note }: VaultApprovalCardProps): JSX.Element {
   const approval = approvalOf(request);
   const [scope, setScope] = useState<Scope | undefined>(approval?.scopes[0]!.scope);
   const [sending, setSending] = useState<"allow" | "deny">();
   const [hasFailed, setFailed] = useState(false);
-  // What this build cannot word is asked in the daemon's words.
-  if (!approval) return <QuestionBubble request={request} active onAnswer={onAnswer} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />;
+  // What this build cannot word is asked in the daemon's words, with the note the room has for a plain question.
+  if (!approval) return <QuestionBubble request={request} active onAnswer={onAnswer} note={note} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />;
   const { title, detail, scopes, showsScopes, allow, deadline } = approval;
   const send = async (how: "allow" | "deny"): Promise<void> => {
     setSending(how);
@@ -40,7 +40,8 @@ export function ApprovalCard({ request, onAnswer, onOpenExternal, onOpenFile }: 
   const isBusy = sending !== undefined;
   const text = (source: string): JSX.Element => <Markdown class="md md--inline" text={inlineQuestionMarkdown(source)} onOpenExternal={onOpenExternal} onOpenFile={onOpenFile} />;
   return (
-    <div class={`q-bubble${isBusy ? " is-sending" : ""}`} data-question-id={request.id}>
+    // The card counts the seconds itself; the note only says that "go to the question" may give it the keyboard, as it does a plain one.
+    <div class={`q-bubble${isBusy ? " is-sending" : ""}`} data-question-id={request.id} tabIndex={note ? -1 : undefined}>
       <div class="q-header"><Icon name="key.horizontal" size={12} class="q-head-icon" /><span class="q-status">{t("hud.question.needed")}</span></div>
       <div class="q-title">{text(title)}</div>
       <div class="q-description">{text(detail)}</div>

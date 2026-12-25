@@ -668,13 +668,16 @@ try {
     }],
     ["the credential question counts down to a no", async (page) => {
       // parity: P01-169, P03-179
-      const ask = (timeoutSeconds: number | undefined): object => asking(request({ id: "v", method: "askUserQuestion", title: "Use GitHub?", createdAt: new Date().toISOString(), presentation: { code: "vaultUseApproval", params: { item: "GitHub", target: "api.github.com", route: "http", requesterKind: "pickle", requesterLabel: "x", scopes: ["once", "session"], ...(timeoutSeconds === undefined ? {} : { timeoutSeconds }) } }, questions: [{ id: "scope", type: "radio", required: true, options: [{ value: "once", label: "Once" }, { value: "session", label: "Session" }] }] } as never));
-      await open(page, ask(3), { recording: "waiting" });
-      await page.until("the seconds", "/[23] seconds/.test(document.querySelector('.q-deadline')?.innerText ?? '')");
-      await page.until("one", "/\\b1\\b/.test(document.querySelector('.q-deadline')?.innerText ?? '')", 3_000);
-      await page.until("and gone", "document.querySelector('.q-bubble') && document.querySelector('.q-deadline') === null", 3_000);
-      await open(page, ask(undefined), { recording: "waiting" });
-      same(await page.evaluate("[document.querySelector('.q-bubble') !== null, document.querySelector('.q-deadline')]"), [true, null]);
+      const ask = (timeoutSeconds: number | undefined, route = "http"): object => asking(request({ id: "v", method: "askUserQuestion", title: "Use GitHub?", createdAt: new Date().toISOString(), presentation: { code: "vaultUseApproval", params: { item: "GitHub", target: "api.github.com", route, requesterKind: "pickle", requesterLabel: "x", scopes: ["once", "session"], ...(timeoutSeconds === undefined ? {} : { timeoutSeconds }) } }, questions: [{ id: "scope", type: "radio", required: true, options: [{ value: "once", label: "Once" }, { value: "session", label: "Session" }] }] } as never));
+      // The approval's own card counts; a use this build cannot word is a plain question, with the card's note beside its buttons.
+      for (const [route, line] of [["http", ".va-deadline"], ["ssh", ".q-deadline"]] as const) {
+        await open(page, ask(3, route), { recording: "waiting" });
+        await page.until(`the seconds of ${route}`, `/[23] seconds/.test(document.querySelector('${line}')?.innerText ?? '')`);
+        await page.until("one", `/\\b1\\b/.test(document.querySelector('${line}')?.innerText ?? '')`, 3_000);
+        await page.until("and gone", `document.querySelector('.q-bubble') && document.querySelector('${line}') === null`, 3_000);
+        await open(page, ask(undefined, route), { recording: "waiting" });
+        same(await page.evaluate("[document.querySelector('.q-bubble') !== null, document.querySelector('.va-deadline, .q-deadline')]"), [true, null]);
+      }
     }],
     ["a long reply that arrives is not followed past its first line", async (page) => {
       // parity: P03-102

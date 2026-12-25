@@ -341,7 +341,8 @@ require_command node "Install Node.js ${node_pin:-from agentd/package.json engin
 run_step "architecture guard" node scripts/check-architecture-rules.js
 run_step "third-party watchlist" node scripts/check-third-party-watchlist.js
 run_step "agent docs (no plan files, live links, AGENTS.md budget)" python3 scripts/check-agent-docs.py
-run_step "Windows parity ledger (ids cited by tests exist)" node scripts/check-windows-parity.mjs
+# A row is proven by a test that cites it, or listed in differences.jsonl; only the owner sets a difference to "approved".
+run_step "Windows parity ledger (cited rows and differences)" node scripts/check-windows-parity.mjs
 run_step "test environment isolation guard" python3 scripts/check-test-environment-isolation.py
 run_step "UI design token guard" python3 scripts/lint-ui-design-tokens.py
 run_step "UI design token baseline provenance" python3 scripts/lint-ui-design-tokens.py --verify-baseline

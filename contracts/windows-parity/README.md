@@ -30,6 +30,23 @@ A test that proves a behavior on the Windows side names the rows in a comment di
 it("passes clicks outside the drawn dock to the app underneath", ...)
 ```
 
-`node scripts/check-windows-parity.mjs` reads the ledger and every `// parity:` comment under `web/` and `agentd/src/`.
-It fails on an id that does not exist or a malformed ledger line, and prints how many rows of each chunk and class are
-cited. `--uncited <chunk>` lists the rows of one chunk that no test cites yet.
+## Recording a difference
+
+`differences.jsonl` holds the rows Windows does not meet as they are written, one JSON object per line:
+
+| Field | Meaning |
+|---|---|
+| `id` | The ledger row |
+| `status` | `proposed`, or `approved` once the owner said yes. **Only the owner approves**; everyone else writes `proposed` |
+| `windows` | What Windows does instead, or `nothing` |
+| `reason` | Why: Windows has no such thing, or the macOS behavior would be wrong there. Saving work is not a reason |
+| `package` | The work package that builds the Windows side. Left out when nothing is built |
+
+A row Windows can meet with a counterpart of its own (the notification area for the menu bar) is not a difference: its test cites it.
+A test of a difference's Windows side does not cite the row. A row leaves this file when a test proves it after all.
+
+## Checking
+
+`node scripts/check-windows-parity.mjs` reads both files and every `// parity:` comment under `web/` and `agentd/src/`. It fails
+on an id that does not exist, a malformed line, and a row that is both cited and a difference. It prints how many rows of each
+chunk are cited, approved, proposed and open. `--uncited <chunk>` lists the open rows of one chunk, `--differences` the differences.

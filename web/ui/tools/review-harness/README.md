@@ -13,6 +13,8 @@ it keeps the state and answers the window's questions from a scene of `scenes.ts
 
 ## What a page that hosts the window does
 
+`web/desktop/src/review/` is that page.
+
 `ReviewWindow` (`src/review/ReviewWindow.tsx`) asks for everything through `actions` and never loads by itself. The page:
 
 - imports `styles/tokens.css`, `desktop-tokens.css`, `desktop-fonts.css` and `src/review/review.css`;

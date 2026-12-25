@@ -366,7 +366,7 @@ try {
       // parity: P08-077, P08-078, P08-008
       await page.size(1400, 860);
       await page.open(`${site.origin}/?lang=en&theme=light&recording=panels`);
-      await answers(page, {});
+      await answers(page, { "shell.openWindow": "() => ({ ok: false, error: { code: 'noShell', message: 'This needs the Picky app.', uncertain: false } })" });
       const show = async (): Promise<{ x: number; y: number; width: number; height: number }> => {
         if (await page.evaluate("document.querySelector('[data-card]') === null")) await page.click('[data-row="one"]');
         await page.until("the card", "document.querySelector('[data-card=one]:not(.is-opening) .presence')");

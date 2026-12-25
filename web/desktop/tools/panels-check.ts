@@ -77,7 +77,7 @@ try {
     }],
     ["the working line opens what the request ran, a call goes on top of it, and Back returns", async (page) => {
       // parity: P08-007
-      await open(page);
+      await open(page, { "shell.openWindow": NO_SHELL });
       await press(page, ".presence");
       await page.until("the work process", "document.querySelector('.hud-side-panel .pn-work-list')?.innerText.includes('빌드부터 해 볼게요')");
       await press(page, ".pn-work-row");
@@ -133,7 +133,7 @@ try {
     }],
     ["without room beside the card a report opens in a window that says why, with a tab for each", async (page) => {
       // parity: P07-158, P05-198, P07-185
-      await open(page, {}, { area: { width: 900, height: 760 } });
+      await open(page, { "shell.openWindow": NO_SHELL }, { area: { width: 900, height: 760 } });
       await press(page, ".open-report");
       await page.until("the window", has('[data-window="report"] .pn-report'));
       same(await page.evaluate("document.querySelector('.hud-side-panel') === null && document.querySelector('.hud-window-toast') !== null"), true);
@@ -152,9 +152,45 @@ try {
       await page.until("open again", has(".hud-window"));
       same(await box(page, ".hud-window"), moved);
     }],
+    ["with a shell reports and tool histories open in windows of their own, and what is beside the card moves there", async (page) => {
+      await open(page);
+      await press(page, ".open-report");
+      await page.until("the report", has(".hud-side-panel .pn-report"));
+      await page.evaluate("[...document.querySelectorAll('.pn-header .pn-tool')].at(-2).click()");
+      await page.until("it left the card", "document.querySelector('.hud-side-panel') === null");
+      const [report] = await sent(page, "shell.openWindow") as Array<{ window: { kind: string; sessionId: string; messageId: string } }>;
+      same([report!.window.kind, report!.window.sessionId, typeof report!.window.messageId], ["report", "one", "string"]);
+      await press(page, ".presence");
+      await page.until("the work process", has(".pn-work"));
+      await page.evaluate("[...document.querySelectorAll('.pn-header .pn-tool')].at(-2).click()");
+      await page.until("its window was asked for", "__picky.source.sent.filter(({ name }) => name === 'shell.openWindow').length === 2");
+      const history = ((await sent(page, "shell.openWindow")) as Array<{ window: { kind: string; start?: string } }>)[1]!.window;
+      same([history.kind, typeof history.start], ["toolHistory", "string"]);
+      same(await page.evaluate("document.querySelector('.hud-window')"), null);
+      await page.size(900, 760);
+      await page.until("no room beside it", "document.querySelector('.open-report').dataset.side === 'none'");
+      await press(page, ".open-report");
+      await page.until("a third", "__picky.source.sent.filter(({ name }) => name === 'shell.openWindow').length === 3");
+      same(((await sent(page, "shell.openWindow")) as Array<{ window: object }>)[2]!.window, { ...report!.window, noRoom: true });
+    }],
+    ["the panel beside the card is a rounded card of its own, and a page that was left asks for nothing more", async (page) => {
+      // parity: P07-175, P07-178
+      await open(page, { "session.toolDetail": "() => ({ ok: true, value: { status: 'pending' } })" });
+      await press(page, ".presence");
+      await page.until("the work process", has(".hud-side-panel .pn-work-row"));
+      same(await page.evaluate("(() => { const [box, panel, edge] = [getComputedStyle(document.querySelector('.hud-side-panel')), getComputedStyle(document.querySelector('.pn-side')), getComputedStyle(document.querySelector('.pn-side'), '::after')]; return [box.borderRadius, box.backgroundColor, box.boxShadow !== 'none', panel.borderRadius, panel.overflow, parseFloat(edge.borderTopWidth) <= 1 && edge.borderTopStyle]; })()"), ["14px", "rgba(0, 0, 0, 0)", true, "14px", "hidden", "solid"]);
+      await press(page, ".pn-work-row");
+      const asked = "__picky.source.sent.filter(({ name }) => name === 'session.toolDetail').length";
+      await page.until("it reads the call, and again while nothing is there", `${asked} >= 3`);
+      await page.key("[", { code: "BracketLeft", keyCode: 219, modifiers: CTRL });
+      await page.until("back", "document.querySelector('.hud-side-panel [data-page=toolCalls]') === null");
+      const left = await page.evaluate(asked);
+      await pause(1_500);
+      same(await page.evaluate(asked), left);
+    }],
     ["the tool history window reads the older calls too, and stays when the card closes", async (page) => {
       // parity: P08-079, P08-081
-      await open(page, { "session.items": "({ before }) => ({ ok: true, value: { older: 0, items: [{ toolCallId: 'old', name: 'bash', status: 'succeeded', argsPreview: JSON.stringify({ title: 'Long ago', command: 'ls' }), startedAt: '2026-12-19T02:00:00Z' }].slice(0, before) } })" });
+      await open(page, { "shell.openWindow": NO_SHELL, "session.items": "({ before }) => ({ ok: true, value: { older: 0, items: [{ toolCallId: 'old', name: 'bash', status: 'succeeded', argsPreview: JSON.stringify({ title: 'Long ago', command: 'ls' }), startedAt: '2026-12-19T02:00:00Z' }].slice(0, before) } })" });
       await page.evaluate("(() => { const { source } = __picky; let state; source.subscribe('session/one', (next) => { state = next; })(); source.set('session/one', { ...state, session: { ...state.session, tools: { ...state.session.tools, older: 1 } } }); })()");
       await press(page, ".presence");
       await page.until("the work process", has(".pn-work"));
@@ -361,7 +397,7 @@ try {
       await page.until("the reason under the row", "document.querySelector('.cx-failure')?.innerText === \"Couldn't link it again. The Host said no.\"");
     }],
     ["the context line pushes, pulls, asks again, and opens its details and the tray", async (page) => {
-      // parity: P02-077, P02-078, P02-079, P02-080, P02-081, P02-082, P03-005, P03-006, P03-009, P03-011, P03-012, P03-017, P03-018, P03-024, P03-026, P03-027, P03-028, P03-031
+      // parity: P06-002, P23-238, P02-077, P02-078, P02-079, P02-080, P02-081, P02-082, P03-005, P03-006, P03-009, P03-011, P03-012, P03-017, P03-018, P03-024, P03-026, P03-027, P03-028, P03-031
       const summary = { kind: "summary", repositoryName: "shop", branchName: "feat/totals", hasUncommittedChanges: true, insertions: 12, deletions: 3, branchDiff: { insertions: 40, deletions: 8 }, aheadCount: 2, behindCount: 1, remoteWebURL: "https://github.com/acme/shop" };
       const table = {
         "repository.query": `({ query }) => ({ ok: true, value: { document: query.kind === 'summary' ? ${JSON.stringify(summary)} : { kind: query.kind }, fingerprint: 'f' } })`,
@@ -380,11 +416,18 @@ try {
       await page.click(".cx-remote.is-pull");
       await page.until("a failure is told", "document.querySelector('.hud-toast')?.innerText.includes('Git pull failed')");
       await page.click(".cx-counts");
+      same((await sent(page, "shell.openWindow")).at(-1), { window: { kind: "review", sessionId: "one", show: "uncommitted" } });
+      await page.click('.cx-line [title="View changes and files"]');
       same((await sent(page, "shell.openWindow")).at(-1), { window: { kind: "review", sessionId: "one" } });
       await page.click(".cx-summary");
       await page.until("the details", has(".cx-details"));
       same(await texts(page, ".cx-details h3"), ["Workspace", "Git", "Links"]);
       same(await texts(page, ".cx-metrics"), ["+40 -8 ( +12 -3 )"]);
+      await press(page, ".cx-branch-label");
+      same((await sent(page, "shell.openWindow")).at(-1), { window: { kind: "review", sessionId: "one", show: "branch" } });
+      await page.until("the details went", "document.querySelector('.cx-details') === null");
+      await page.click(".cx-summary");
+      await page.until("the details again", has(".cx-details"));
       await page.click(".cx-copy");
       await page.until("the path was copied", "globalThis.__copied === '/Users/me/shop' && document.querySelector('.cx-copy.is-copied')");
       await page.click(".cx-repository");
@@ -740,7 +783,7 @@ try {
       same(await sent(page, "ui.toggleArmed"), [{ sessionId: "one", sticky: true }]);
     }],
     ["the folder's state is drawn from the last answer and asked again as the Pickle moves on", async (page) => {
-      // parity: P03-003, P03-004, P03-019, P03-020, P03-022, P03-023, P02-074
+      // parity: P23-239, P03-003, P03-004, P03-019, P03-020, P03-022, P03-023, P02-074
       const table = { "repository.query": "({ query }) => ({ ok: true, value: { document: query.kind === 'summary' ? { kind: 'summary', repositoryName: 'a-repository-with-a-long-name', branchName: 'feat/a-branch-with-a-very-long-name-that-does-not-fit', hasUncommittedChanges: false, insertions: 0, deletions: 0, aheadCount: 0, behindCount: 0, remoteWebURL: 'https://github.com/acme/shop' } : { kind: 'pullRequest', pullRequest: { number: 7, title: 'Found', url: 'https://github.com/acme/shop/pull/7', state: 'draft' } }, fingerprint: 'f' } })" };
       await start(page, "panels");
       await answers(page, table);

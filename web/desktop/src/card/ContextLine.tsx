@@ -43,7 +43,8 @@ export interface ContextLineProps {
   locale: string;
   openUrl(url: string): void;
   copyText(text: string): void;
-  openReview(): void;
+  /** Of what is not committed, of the whole branch, or of whatever has changes. */
+  openReview(show?: "uncommitted" | "branch"): void;
   openIntegrations(styleId?: string): void;
   onUnlinked(repo: string, number: number): void;
   onUnopened(path: string, failure: CommandFailure): void;
@@ -120,19 +121,19 @@ export function ContextLine(props: ContextLineProps): JSX.Element | null {
         {isRepository ? null : <Icon name={cwd ? "folder" : "link"} size={11} />}
         {isRepository && line?.workspace && line.branch ? <><span class="cx-folder">{line.workspace}</span><span class="cx-dash">-</span><span class="cx-branch">{line.branch}</span></> : <span class="cx-folder">{summary}</span>}
       </button>
-      {counts.length > 0 ? <button type="button" class="cx-counts" title={changesHelp} aria-label={t("hud.context.summary.uncommitted.accessibilityValue", t("hud.context.section.git"), counts.join(" "))} onClick={props.openReview}><Pair pair={line!.uncommitted!} /></button> : null}
+      {counts.length > 0 ? <button type="button" class="cx-counts" title={changesHelp} aria-label={t("hud.context.summary.uncommitted.accessibilityValue", t("hud.context.section.git"), counts.join(" "))} onClick={() => props.openReview("uncommitted")}><Pair pair={line!.uncommitted!} /></button> : null}
       {counts.length > 0 && line && (line.ahead > 0 || line.behind > 0) ? <span class="cx-divider" /> : null}
       {line && line.ahead > 0 ? remoteButton("push", line.ahead) : null}
       {line && line.behind > 0 ? remoteButton("pull", line.behind) : null}
       {chip ? <button type="button" class="cx-pull" title={chip.label} aria-label={chip.label} aria-description={t("hud.github.pr.chip.hint")} aria-haspopup="dialog" aria-expanded={isPopoverOpen} onClick={toggle("pullRequest")}><PullRequestChip chip={chip} /></button>
         : branchPull ? <BranchPull pull={branchPull} openUrl={openUrl} /> : null}
-      {cwd ? <button type="button" class="cx-icon" title={t("hud.context.review.help")} aria-label={t("hud.context.review.help")} aria-description={t("hud.context.review.accessibilityHint")} onClick={props.openReview}><Icon name="doc.text.magnifyingglass" size={12} /></button> : null}
+      {cwd ? <button type="button" class="cx-icon" title={t("hud.context.review.help")} aria-label={t("hud.context.review.help")} aria-description={t("hud.context.review.accessibilityHint")} onClick={() => props.openReview()}><Icon name="doc.text.magnifyingglass" size={12} /></button> : null}
       <button type="button" class={`cx-icon cx-chevron${open?.kind === "details" ? " is-open" : ""}`} tabIndex={-1} aria-hidden="true" aria-haspopup="dialog" aria-expanded={open?.kind === "details"} title={t("hud.context.details.help")} onClick={toggle("details")}><Icon name="chevron.down" size={10.5} /></button>
 
       {open?.kind === "details" ? (
         <Layer at={open.at} side="top" role="dialog" label={t("hud.context.details.accessibilityLabel")} class="cx-layer" onClose={close}>
           <Details {...props} git={git} links={links} chip={chip ? <PullRequestLink chip={chip} url={pull!.summary.url} title={pull!.summary.title} openUrl={openUrl} /> : branchPull ? <BranchPull pull={branchPull} openUrl={openUrl} /> : null}
-            shown={[...(pull ? [pull.summary.url] : branchPull ? [branchPull.url] : []), ...unlinked.map(({ url }) => url)]} review={() => { close(); props.openReview(); }} />
+            shown={[...(pull ? [pull.summary.url] : branchPull ? [branchPull.url] : []), ...unlinked.map(({ url }) => url)]} review={(show) => { close(); props.openReview(show); }} />
         </Layer>
       ) : null}
       {isPopoverOpen && pull ? (
@@ -163,7 +164,7 @@ const BranchPull = ({ pull, openUrl }: { pull: NonNullable<Git["pullRequest"]>; 
 
 /* Details --------------------------------------------------------------------------------------------------------------------- */
 
-interface DetailsProps extends ContextLineProps { git: Git; links: PickyArtifact[]; chip: JSX.Element | null; shown: string[]; review: () => void }
+interface DetailsProps extends ContextLineProps { git: Git; links: PickyArtifact[]; chip: JSX.Element | null; shown: string[]; review: (show: "uncommitted" | "branch") => void }
 
 function Details({ source, sessionId, cwd, git, artifacts, links, chip, shown, unlinked, files, place, openUrl, copyText, onUnopened, review }: DetailsProps): JSX.Element {
   const [isCopied, setCopied] = useState(false);
@@ -204,7 +205,7 @@ function Details({ source, sessionId, cwd, git, artifacts, links, chip, shown, u
           <h3>{t("hud.context.section.git")}</h3>
           <div class="cx-row is-git">
             {webUrl ? <button type="button" class="cx-repository" title={t("hud.context.link.open.help", webUrl)} onClick={() => openUrl(webUrl)}>{repository}</button> : <span class="cx-repository">{repository}</span>}
-            {metrics.branchLabel ? <><i class="cx-dot" /><button type="button" class="cx-branch-label" title={t("hud.context.branch.open.help", summary?.branchName ?? "")} onClick={review}>{metrics.branchLabel}</button></> : null}
+            {metrics.branchLabel ? <><i class="cx-dot" /><button type="button" class="cx-branch-label" title={t("hud.context.branch.open.help", summary?.branchName ?? "")} onClick={() => review("branch")}>{metrics.branchLabel}</button></> : null}
             {metrics.total ? <span class="cx-metrics" role="img" aria-label={label}><Pair pair={metrics.total.pair} />{metrics.uncommitted ? <span class="cx-uncommitted">(<Pair pair={metrics.uncommitted} />)</span> : null}</span> : null}
           </div>
         </>

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the desktop pages (index.html is the HUD, hub.html the Hub) into web/desktop/dist, one folder that client-core serves (`--page-root`) and a shell loads from its
+// Builds the desktop pages (index.html is the HUD, hub.html the Hub, and one for each kind of window of a Pickle) into web/desktop/dist, one folder that client-core serves (`--page-root`) and a shell loads from its
 // app folder. It stays out of agentd/dist, which ships with the macOS app.
 //
 //   node web/desktop/build.mjs            minified, hashed assets
@@ -11,12 +11,22 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hubKeys } from "../ui/tools/hub-harness/strings.mjs";
+import { buildSyntaxWorker } from "../ui/tools/syntax/build.mjs";
 import { copyGuides } from "./tools/copy-guides.mjs";
 
 const desktopDir = dirname(fileURLToPath(import.meta.url));
 const uiDir = join(dirname(desktopDir), "ui");
 const repoDir = dirname(dirname(desktopDir));
 const KEY_LITERAL = /["'`]([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9_]+)+)["'`]/g;
+
+/** Entry, document, source. A window of a Pickle is `web/client-core/src/page/protocol-documents.ts`. */
+const PAGES = [
+  ["hud", "index.html", "src/main.tsx"],
+  ["hub", "hub.html", "src/hub/main.tsx"],
+  ["review", "review.html", "src/review/main.tsx"],
+  ["report", "report.html", "src/report/main.tsx"],
+  ["tool-history", "tool-history.html", "src/tool-history/main.tsx"],
+];
 
 function walk(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]));
@@ -71,7 +81,7 @@ export async function buildDesktop({ outDir = join(desktopDir, "dist"), dev = fa
   mkdirSync(outDir, { recursive: true });
   const { metafile } = await build({
     absWorkingDir: desktopDir,
-    entryPoints: { hud: join(desktopDir, "src/main.tsx"), hub: join(desktopDir, "src/hub/main.tsx") },
+    entryPoints: Object.fromEntries(PAGES.map(([entry, , source]) => [entry, join(desktopDir, source)])),
     outdir: join(outDir, "assets"),
     bundle: true,
     splitting: true,
@@ -94,11 +104,13 @@ export async function buildDesktop({ outDir = join(desktopDir, "dist"), dev = fa
   const outputs = Object.keys(metafile.outputs).map((file) => relative(outDir, join(desktopDir, file)).split("\\").join("/"));
   // Shared styles are rewritten above; anything that slipped through would never light up under the shell.
   for (const file of outputs) if (file.endsWith(".css") && readFileSync(join(outDir, file), "utf8").search(/(?<!hover):hover/) >= 0) throw new Error(`desktop: ${file} still says :hover`);
-  for (const [entry, document] of [["hud", "index.html"], ["hub", "hub.html"]]) {
+  for (const [entry, document] of PAGES) {
     const pick = (extension) => outputs.find((file) => new RegExp(`^assets/${entry}-[A-Z0-9]+\\.${extension}$`, "i").test(file));
     writeFileSync(join(outDir, document), readFileSync(join(desktopDir, document), "utf8").replace("%JS%", pick("js")).replace("%CSS%", pick("css")));
   }
   copyGuides(outDir);
+  // What colors code in the review window, beside its page.
+  await buildSyntaxWorker(join(outDir, "syntax"), { minify: !dev });
   const id = createHash("sha256").update(outputs.sort().join("\n")).digest("hex").slice(0, 8);
   return { outDir, id, files: outputs };
 }

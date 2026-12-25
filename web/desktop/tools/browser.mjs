@@ -8,7 +8,7 @@ import { openCheckTab } from "../../phone/tools/check-chrome.mjs";
 
 export { openCheckTab };
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm" };
 
 /** The dev build, which keeps the recorded states, on a loopback port. */
 export async function serveRecordings() {
@@ -44,7 +44,7 @@ export function driver(tab) {
       await send("Page.enable");
       await send("Emulation.setFocusEmulationEnabled", { enabled: true });
       await send("Page.navigate", { url });
-      await page.until("the page drew something", "document.readyState === 'complete' && (document.querySelector('.hud[data-ready], .hud-connection, [data-reference], .dock-minimized, #hub[data-ready]') !== null)");
+      await page.until("the page drew something", "document.readyState === 'complete' && (document.querySelector('.hud[data-ready], .hud-connection, [data-reference], .dock-minimized, #hub[data-ready], #document:is([data-ready], [data-waiting])') !== null)");
       await evaluate("document.fonts.ready.then(() => true)");
     },
     async until(what, expression, ms = 15_000) {

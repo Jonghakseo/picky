@@ -26,6 +26,8 @@ import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, pickleName }
 import { connectionText } from "../page/connection-text";
 import type { HudShell } from "../page/shell";
 import { topicSignal, type PageSource } from "../page/source";
+import { readReport, reportedMessage } from "../report/documents";
+import { preferenceStore } from "../report/preferences";
 import { dockMetrics, dockSizeKey, orientationOf } from "../tokens";
 import { nextFontScale, type DisplayStore } from "./display-state";
 import { NewPicklePopover } from "./NewPickle";
@@ -63,7 +65,7 @@ export interface HudPageProps {
 const point = ({ x, y }: { x: number; y: number }): Anchor => ({ left: x, top: y, right: x, bottom: y });
 
 export function HudPage({ source, shell, display, positions, locale, recorded }: HudPageProps): JSX.Element {
-  const topics = useMemo(() => ({ connection: topicSignal(source, "connection"), dock: topicSignal(source, "dock"), ui: topicSignal(source, "ui"), alarms: topicSignal(source, "alarms"), inbox: topicSignal(source, "inbox"), vault: topicSignal(source, "vault"), github: topicSignal(source, "github") }), []);
+  const topics = useMemo(() => ({ connection: topicSignal(source, "connection"), dock: topicSignal(source, "dock"), ui: topicSignal(source, "ui"), alarms: topicSignal(source, "alarms"), inbox: topicSignal(source, "inbox"), vault: topicSignal(source, "vault"), github: topicSignal(source, "github"), settings: topicSignal(source, "settings") }), []);
   useEffect(() => () => { for (const topic of Object.values(topics)) topic.dispose(); }, []);
   const connection = topics.connection.value.value;
   const dock = topics.dock.value.value;
@@ -83,7 +85,9 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   useEffect(() => () => toasts.close(), []);
   const [worktrees, setWorktrees] = useState<readonly WorktreeNotice[]>([]);
   const [onMeeting, setOnMeeting] = useState(false);
+  /** Where no shell opens a window of its own for them. */
   const windows = usePanelWindows(display, area);
+  const reading = useMemo(() => preferenceStore(source, topics.settings.value), []);
   const [flashing, setFlashing] = useState<ReadonlySet<string>>(new Set());
   const [showsNumbers, setShowsNumbers] = useState(false);
   const now = useNow(recorded?.now);
@@ -229,14 +233,24 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   const unopened = (path: string, failure: CommandFailure): void => setQuestion({ kind: "unopened", path, isGone: failure.code === "notFound" || failure.code === "fileMissing" });
   const desk: CardDesk = {
     area, github: topics.github.value.value, folders: dock?.folders ?? NO_FOLDERS, now, home: shell.home, copyText, openHub, onUnopened: unopened, failed,
-    preferences: display.state.value.report ?? { zoom: 1, showsOutline: false }, onPreferences: (report) => display.update({ report }),
-    openReview: async (sessionId) => {
-      const failure = await openWindow({ kind: "review", sessionId });
+    preferences: reading.value.value, onPreferences: reading.set,
+    openReview: async (sessionId, show) => {
+      const failure = await openWindow({ kind: "review", sessionId, ...(show ? { show } : {}) });
       if (failure && failure.code !== "noShell") say(failure, t("desktop.window.failed"));
       return failure?.code !== "noShell";
     },
-    openHistory: windows.openHistory, openReport: windows.openReport,
-    revealReport: () => failed(t("hud.markdownLink.cannotOpen"), t("desktop.report.notSaved")),
+    openHistory: (sessionId, range) => void openWindow({ kind: "toolHistory", sessionId, ...range }).then((failure) => { if (failure) windows.openHistory(sessionId, range); }),
+    openReport: (document, noRoom) => {
+      const inPage = (): void => windows.openReport(document, noRoom);
+      const messageId = reportedMessage(document);
+      if (messageId === undefined) return inPage();
+      void openWindow({ kind: "report", sessionId: document.sessionId, messageId, ...(noRoom ? { noRoom } : {}) }).then((failure) => { if (failure) inPage(); });
+    },
+    revealReport: async (document) => {
+      const report = await readReport(source, { kind: "report", sessionId: document.sessionId, messageId: reportedMessage(document) ?? "" }, locale);
+      const outcome = report && await source.command("report.reveal", { fileName: report.fileName, markdown: document.markdown });
+      if (!outcome?.ok) failed(t("hud.markdownLink.cannotOpen"), outcome?.error.message ?? t("desktop.report.missing"));
+    },
     onUnlinked: (sessionId, repo, number) => void change("github.unlink", { sessionId, repo, number }).then((outcome) => { if (outcome.ok) toasts.show({ id: crypto.randomUUID(), kind: "pullRequestUnlinked", sessionId, repo, number }); }),
   };
   const undo = async (held: HudToast): Promise<void> => {
@@ -417,7 +431,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
             key={`${window.kind}:${window.sessionId}`} source={source} window={window} windows={windows} display={display} area={area} place={{ home: shell.home, cwd: rows[window.sessionId]?.cwd }} locale={locale}
             pickle={{ title: names.current(window.sessionId), ...(group ? { groupName: groupName(group) } : {}), color: group ? groupAccent(group.colorRaw) : "var(--ds-color-accent)" }}
             actions={(files) => ({ copyText, openUrl: openUrl, readImage: files.image, openFile: async (path) => (await files.open(path)).ok, revealFile: async (path) => (await files.reveal(path)).ok })}
-            onOpenPath={(files, path) => void files.open(path).then((result) => { if (!result.ok) unopened(path, result.error); })} onRevealReport={desk.revealReport} openPickle={(id) => showCard(id, shown)}
+            onOpenPath={(files, path) => void files.open(path).then((result) => { if (!result.ok) unopened(path, result.error); })} onRevealReport={desk.revealReport} preferences={desk.preferences} onPreferences={desk.onPreferences} openPickle={(id) => showCard(id, shown)}
           />
         );
       })}

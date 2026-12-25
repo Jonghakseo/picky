@@ -55,6 +55,8 @@ export interface HubBridge {
   openExternal(url: string): void;
   pathOf(file: File): string | undefined;
   quit(choice: QuitChoice): void;
+  /** The user's home folder, for `~` in the paths a window shows. */
+  readonly home?: string;
 }
 
 export interface HubWindowState {
@@ -89,6 +91,25 @@ function report({ document, MutationObserver }: Window & typeof globalThis, brid
   document.addEventListener("pointerdown", () => { if (wanted) bridge.setKeyboard(true); }, { capture: true, passive: true });
 }
 
+/** The pointer over a window that gets its events itself. */
+export function domPointer(document: Document, listener: (point: Point | undefined) => void): () => void {
+  let last: Point | undefined;
+  const move = (event: PointerEvent): void => listener((last = { x: event.clientX, y: event.clientY }));
+  const leave = (): void => listener((last = undefined));
+  // Rows can move away under a pointer that rests.
+  const scrolled = (): void => listener(last);
+  document.addEventListener("pointermove", move, { capture: true, passive: true });
+  document.addEventListener("pointerdown", move, { capture: true, passive: true });
+  document.addEventListener("scroll", scrolled, { capture: true, passive: true });
+  document.documentElement.addEventListener("pointerleave", leave);
+  return () => {
+    document.removeEventListener("pointermove", move, { capture: true });
+    document.removeEventListener("pointerdown", move, { capture: true });
+    document.removeEventListener("scroll", scrolled, { capture: true });
+    document.documentElement.removeEventListener("pointerleave", leave);
+  };
+}
+
 export class BrowserShell implements HudShell {
   readonly display;
   readonly home;
@@ -111,23 +132,7 @@ export class BrowserShell implements HudShell {
   }
 
   onPointer(listener: (point: Point | undefined) => void): () => void {
-    if (this.bridge) return this.bridge.onPointer(listener);
-    let last: Point | undefined;
-    const move = (event: PointerEvent): void => listener((last = { x: event.clientX, y: event.clientY }));
-    const leave = (): void => listener((last = undefined));
-    // Rows can move away under a pointer that rests.
-    const scrolled = (): void => listener(last);
-    const { document } = this.page;
-    document.addEventListener("pointermove", move, { capture: true, passive: true });
-    document.addEventListener("pointerdown", move, { capture: true, passive: true });
-    document.addEventListener("scroll", scrolled, { capture: true, passive: true });
-    document.documentElement.addEventListener("pointerleave", leave);
-    return () => {
-      document.removeEventListener("pointermove", move, { capture: true });
-      document.removeEventListener("pointerdown", move, { capture: true });
-      document.removeEventListener("scroll", scrolled, { capture: true });
-      document.documentElement.removeEventListener("pointerleave", leave);
-    };
+    return this.bridge ? this.bridge.onPointer(listener) : domPointer(this.page.document, listener);
   }
 
   setHitShapes(shapes: HitShapes): void {
@@ -164,6 +169,7 @@ export interface HubShell {
   pathOf?(file: File): string | undefined;
   /** Absent where the page cannot end Picky. */
   quit?(choice: QuitChoice): void;
+  readonly home?: string | undefined;
 }
 
 /** A browser tab: shown as long as the tab is, opened by the part of its address after `#` (`#picky://hub/vault`). */
@@ -172,6 +178,7 @@ export class BrowserHubShell implements HubShell {
   readonly displays = signal([{ id: "browser", name: "Browser" }]);
   readonly display = signal<string | undefined>("browser");
   readonly version?: string;
+  readonly home?: string | undefined;
   readonly pathOf?: (file: File) => string | undefined;
   readonly quit?: (choice: QuitChoice) => void;
   private readonly bridge;
@@ -182,6 +189,7 @@ export class BrowserHubShell implements HubShell {
     this.isVisible = signal(!document.hidden);
     if (bridge) {
       this.version = bridge.version;
+      this.home = bridge.home;
       this.pathOf = (file) => bridge.pathOf(file);
       this.quit = (choice) => bridge.quit(choice);
       const follow = ({ isVisible, displays, display }: HubWindowState): void => {

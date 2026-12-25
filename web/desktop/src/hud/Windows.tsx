@@ -1,6 +1,7 @@
 /**
- * The report and tool history windows (Picky/HUD/Artifacts/PickyReportWindowComponents.swift, ToolHistory/PickyToolHistoryViewer.swift),
- * drawn inside the page: they float over the dock's area, move by their title row, resize at their edges, and open where one of their
+ * The report and tool history windows (Picky/HUD/Artifacts/PickyReportWindowComponents.swift, ToolHistory/PickyToolHistoryViewer.swift)
+ * where no shell gives them windows of their own (../report, ../tool-history). Drawn inside the page: they float over the dock's area,
+ * move by their title row, resize at their edges, and open where one of their
  * kind was last. One window per Pickle and kind; opening again brings it forward.
  */
 import type { ComponentChildren, JSX } from "preact";
@@ -92,6 +93,8 @@ export interface PanelWindowProps {
   actions(files: CardFiles): PanelActions;
   onOpenPath(files: CardFiles, path: string): void;
   onRevealReport(document: ReportDocument): void;
+  preferences: ReportPreferences;
+  onPreferences(next: ReportPreferences): void;
   openPickle(sessionId: string): void;
 }
 
@@ -124,8 +127,6 @@ export function PanelWindowView(props: PanelWindowProps): JSX.Element {
     const timer = setTimeout(() => windows.change({ ...(own as Extract<PanelWindow, { kind: "report" }>), noRoom: false }), TOAST_MS);
     return () => clearTimeout(timer);
   }, [noRoom]);
-  const preferences = display.state.value.report ?? { zoom: 1, showsOutline: false };
-  const keep = (next: ReportPreferences): void => display.update({ report: next });
   const { minimumWidth, minimumHeight } = isHistory ? HISTORY_WINDOW : REPORT_WINDOW;
   return (
     <FloatingWindow
@@ -136,7 +137,7 @@ export function PanelWindowView(props: PanelWindowProps): JSX.Element {
       {own.kind === "toolHistory" ? <ToolHistoryWindow title={pickle.title} tools={tools} range={own.range} details={details} place={place} actions={actions} onRefresh={() => { older.forget(); void older.reach({}, newest); details.close(); }} onClose={close} /> : (
         <>
           <ReportWindow
-            pickle={pickle} tabs={own.tabs.tabs.map((document) => currentReport(document, messages, locale))} selectedId={own.tabs.selected} preferences={preferences} onPreferences={keep} actions={actions}
+            pickle={pickle} tabs={own.tabs.tabs.map((document) => currentReport(document, messages, locale))} selectedId={own.tabs.selected} preferences={props.preferences} onPreferences={props.onPreferences} actions={actions}
             onSelectTab={(selected) => windows.change({ ...own, tabs: { ...own.tabs, selected } })}
             onCloseTab={(id) => { const tabs = closeTab(own.tabs, id); if (tabs) windows.change({ ...own, tabs }); else close(); }}
             onOpenPickle={() => props.openPickle(sessionId)} onRevealFile={() => { const shown = own.tabs.tabs.find(({ id }) => id === own.tabs.selected); if (shown) props.onRevealReport(shown); }} onOpenPath={(path) => props.onOpenPath(files, path)} onClose={close}

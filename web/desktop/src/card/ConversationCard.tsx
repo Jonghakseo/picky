@@ -69,7 +69,7 @@ export interface CardDesk {
   copyText(text: string): void;
   openHub(page: string): void;
   /** False where there is no shell to open the review window. */
-  openReview(sessionId: string): Promise<boolean>;
+  openReview(sessionId: string, show?: "uncommitted" | "branch"): Promise<boolean>;
   openHistory(sessionId: string, range: ToolHistoryRange): void;
   openReport(document: ReportDocument, noRoom?: boolean): void;
   revealReport(document: ReportDocument): void;
@@ -209,9 +209,9 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   // The Host is asked once per opening whether what it holds is still so.
   const isFollowed = pull !== undefined && pull.summary.state === "open" && !pull.summary.unreadable;
   useEffect(() => { if (isFollowed) void host.source.command("github.refresh", { sessionId }); }, [isFollowed]);
-  const openReview = async (): Promise<void> => {
+  const openReview = async (show?: "uncommitted" | "branch"): Promise<void> => {
     // Without a window of its own the room's panel shows the changes.
-    if (!(await desk.openReview(sessionId))) node.current?.querySelector<HTMLElement>(".context-chip, .context-summary, .hdr-work")?.click();
+    if (!(await desk.openReview(sessionId, show))) node.current?.querySelector<HTMLElement>(".context-chip, .context-summary, .hdr-work")?.click();
   };
   const panelActions = useMemo<PanelActions>(() => ({
     copyText: (text) => onDesk.current.copyText(text), openUrl: (url) => host.openExternal(url), readImage: files.image,
@@ -341,7 +341,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
           <>
             <ContextLine
               card={node} source={host.source} sessionId={sessionId} cwd={cwd.current} status={vm.session?.status} updatedAt={view?.meta.updatedAt} artifacts={vm.session?.artifacts ?? NO_ARTIFACTS} pull={pull} unlinked={desk.github?.sessions[sessionId]?.unlinked ?? NO_PULLS}
-              files={files} place={place} now={desk.now} locale={locale} openUrl={(url) => host.openExternal(url)} copyText={desk.copyText} openReview={() => void openReview()} openIntegrations={() => desk.openHub("integrations")}
+              files={files} place={place} now={desk.now} locale={locale} openUrl={(url) => host.openExternal(url)} copyText={desk.copyText} openReview={(show) => void openReview(show)} openIntegrations={() => desk.openHub("integrations")}
               onUnlinked={(repo, number) => desk.onUnlinked(sessionId, repo, number)} onUnopened={desk.onUnopened}
               onRemoteFailed={(action) => desk.failed(action === "push" ? t("hud.gitRemote.push.failed.title") : t("hud.gitRemote.pull.failed.title"), t("hud.gitRemote.failed.body"))}
             />

@@ -1,0 +1,19 @@
+/* The page around a window of one Pickle: its review, its reports, its tool history. */
+html,
+body,
+#document { height: 100%; margin: 0; }
+body { overflow: hidden; background: var(--ds-color-surface1); }
+
+/* The rows that stand for a title bar move the window; what is in them is still clicked. A shell that draws its own buttons over the
+   page says where (`titlebar-area`), and the rows keep clear of them. */
+:root { --pn-caption-left: env(titlebar-area-x, 0px); --pn-caption-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)); }
+[data-window-drag] { app-region: drag; }
+[data-window-drag] :is(button, input, a, [role="menu"], .pn-menu-anchor) { app-region: no-drag; }
+
+.dw-foot { position: fixed; inset: auto 0 44px; z-index: 60; display: flex; flex-direction: column; align-items: center; gap: var(--ds-space-2); pointer-events: none; }
+.dw-line {
+  box-sizing: border-box; max-width: min(560px, calc(100% - 32px)); margin: 0; padding: 9px 14px; border-radius: var(--ds-radius-control);
+  background: var(--ds-color-surface2); box-shadow: 0 0 0 0.5px var(--ds-color-border-subtle), 0 4px 16px rgb(0 0 0 / 0.18);
+  color: var(--ds-color-text-primary); font: var(--hud-type-supporting-medium); line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere;
+}
+.dw-missing { display: grid; place-items: center; height: 100%; font: var(--hud-type-body); color: var(--ds-color-text-secondary); }

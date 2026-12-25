@@ -92,6 +92,8 @@ function CallContent(props: ToolCallPanelProps & { entry: ToolEntry; tool: Picky
     setRetries(0);
     setShowsWholeCommand(false);
     if (original && args.state === "idle") void args.load();
+    // What is still being read when the page is left is given up; what was read stays for coming back.
+    return () => { for (const part of [args, result]) if (part.state === "loading") part.cancel(); };
   }, [args, result]);
   const action = loadAction(situation);
   useEffect(() => {

@@ -58,10 +58,10 @@ function useNote(overallNote: string, onNote: (note: string) => void): { note: s
   latest.current = push;
   useEffect(() => {
     const flush = (): void => latest.current();
-    // A window that closes or reloads takes the pending words with it unless they go now.
-    addEventListener("pagehide", flush);
+    // A window that closes or reloads takes the pending words with it unless they go now, and one that is left may be closed next.
+    for (const event of ["pagehide", "blur"]) addEventListener(event, flush);
     return () => {
-      removeEventListener("pagehide", flush);
+      for (const event of ["pagehide", "blur"]) removeEventListener(event, flush);
       flush();
     };
   }, []);

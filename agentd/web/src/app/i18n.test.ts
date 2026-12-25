@@ -45,7 +45,7 @@ describe("built PWA activity labels", () => {
     } finally {
       rmSync(output, { recursive: true, force: true });
     }
-  });
+  }), 60_000); // A real web build in a child process.
 
   it.each([
     ["read", "읽기", "Read"],

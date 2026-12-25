@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeConnectionInfo } from "../../connection-info-store.js";
 import { PROTOCOL_VERSION, type PickyAgentSession } from "../../protocol.js";
 
@@ -117,11 +117,9 @@ afterEach(async () => {
   await server.stop();
 });
 
-/**
- * Each runCli starts a fresh tsx process (about 0.3s idle). A test that runs six in a row needs more than Vitest's 5s default
- * while the pre-push suite loads every core, so those tests take this budget instead.
- */
-const CLI_SEQUENCE_TIMEOUT_MS = 30_000;
+// Every test here starts one or more tsx processes. That takes well under a second each on an idle Mac, but several
+// seconds while the suite and other worktrees use every core, so the 5s default measures the load, not the CLI.
+vi.setConfig({ testTimeout: 30_000 });
 
 async function runCli(args: string[], env: NodeJS.ProcessEnv = {}): Promise<{ stdout: string; stderr: string; code: number }> {
   try {
@@ -199,7 +197,7 @@ describe("picky cli", () => {
       ["pickle-rename", "picky", "Name"],
     ]) expect((await runCli(args, callerEnv)).code).not.toBe(0);
     expect(server.received).toEqual([]);
-  }, CLI_SEQUENCE_TIMEOUT_MS);
+  });
 
   it("does not report success when a rename response contains a stale title", async () => {
     server.onCommand("renamePickle", (command, send) => {
@@ -646,7 +644,7 @@ describe("picky cli", () => {
   });
 
   // Most of these walk every page with one runCli per page.
-  describe("pickle-list totals and paging", { timeout: CLI_SEQUENCE_TIMEOUT_MS }, () => {
+  describe("pickle-list totals and paging", () => {
     // 30 active + 5 archived Pickles. createdAt descends with the index, so
     // the creation order is active-01, active-02, ... Like the app, the
     // snapshot is sorted by updatedAt desc, and updatedAt changes on every
@@ -1180,7 +1178,7 @@ describe("picky cli", () => {
       expect.objectContaining({ caller: "mainAgent", groupAction: "removeGroup", groupId: "group-1" }),
       expect.objectContaining({ caller: "mainAgent", groupAction: "archiveGroup", groupId: "group-1" }),
     ]);
-  }, CLI_SEQUENCE_TIMEOUT_MS);
+  });
 
   it("submit surfaces server errorMessage with exit code 1", async () => {
     server.onCommand("submitMainFromExternal", (command, send) => {
@@ -1517,7 +1515,7 @@ describe("picky CLI parity commands", () => {
     const worker = await runCli(["pickle-answer", "p-1", "yes"], { PICKY_TASK_WORKER: "1" });
     expect(worker.code).toBe(77);
     expect(server.received).toEqual([]);
-  }, CLI_SEQUENCE_TIMEOUT_MS);
+  });
 
   it("submit --stdin sends standard input as the text", async () => {
     server.onCommand("submitMainFromExternal", (command, send) => {

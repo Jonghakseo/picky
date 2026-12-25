@@ -6,6 +6,7 @@ import type { CommandArgs, CommandName } from "../../../../client-core/src/page/
 import type { HubHost } from "../host";
 import { topicSignal } from "../../page/source";
 import { saveSettings } from "../settings-data";
+import { archivedTitles } from "./archived-titles";
 import { tell } from "./result";
 
 export interface RemoteModel {
@@ -23,7 +24,8 @@ export function remote(host: HubHost): RemoteModel {
   const { value: access } = topicSignal(source, "remote");
   const { value: activity } = topicSignal(source, "remoteActivity");
   const { value: dock } = topicSignal(source, "dock");
-  const roomTitles = computed(() => Object.fromEntries(Object.values(dock.value?.rows ?? {}).map(({ id, title }) => [id, title])));
+  const archived = archivedTitles(source, dock, computed(() => (activity.value?.activity?.entries ?? []).flatMap(({ fields }) => fields.sessionId ?? [])));
+  const roomTitles = computed(() => ({ ...archived.value, ...Object.fromEntries(Object.values(dock.value?.rows ?? {}).map(({ id, title }) => [id, title])) }));
   const run = <N extends RemoteCommand>(name: N, args: CommandArgs<N>): void => void tell(host, name, args);
   const plain = (name: RemoteCommand) => (): void => run(name, {} as never);
   return {

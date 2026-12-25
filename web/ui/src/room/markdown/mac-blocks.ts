@@ -6,7 +6,6 @@
  * One difference: the Mac takes the two characters of a Windows line ending for two line breaks. Here they are one.
  */
 import { isLineBreakLine } from "./inline";
-import { remembered } from "./remembered";
 
 export type TableAlignment = "left" | "center" | "right";
 
@@ -53,10 +52,7 @@ function tableAt(lines: string[], index: number): { block: MacBlock; next: numbe
   return { block: { kind: "table", headers: fitted(header, count), rows, alignments: Array.from({ length: count }, (_, column) => alignment(delimiters[column])) }, next };
 }
 
-/** The Mac keeps 256 texts, two megabytes of them. */
-export const macBlocks = remembered(256, 2 * 1024 * 1024, readBlocks);
-
-function readBlocks(markdown: string): readonly MacBlock[] {
+export function macBlocks(markdown: string): readonly MacBlock[] {
   const lines = markdown.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/);
   const blocks: MacBlock[] = [];
   let paragraph: string[] = [];

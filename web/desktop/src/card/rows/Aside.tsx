@@ -10,7 +10,7 @@ import { openReportHelp, openReportSymbol } from "@ui/hud-panels/model/report";
 import { Icon } from "@ui/icon/Icon";
 import { t } from "@ui/i18n";
 import type { BubbleAsideProps } from "@ui/room/contract";
-import { macBlocks } from "@ui/room/markdown/mac-blocks";
+import { keptBlocks } from "@ui/reading/kept-markdown";
 import { offersReport } from "@ui/room/policy/report";
 import type { RowContext } from "./context";
 import { CODE_LINES } from "./Markdown";
@@ -18,7 +18,7 @@ import { CODE_LINES } from "./Markdown";
 /** The widest times of both languages: the bubble's width does not depend on the hour or the language. */
 const WIDEST = ["\uc624\ud6c4 12:59", "12:59 PM"];
 
-export const hasLongCode = (text: string): boolean => /```|~~~/.test(text) && macBlocks(text).some((block) => (block.kind === "code" || block.kind === "mermaid") && block.text.split("\n").length > CODE_LINES);
+export const hasLongCode = (text: string): boolean => /```|~~~/.test(text) && keptBlocks(text).some((block) => (block.kind === "code" || block.kind === "mermaid") && block.text.split("\n").length > CODE_LINES);
 /** A plain line of the system and a request are offered as well when a block of code in them is long. */
 export const canOpenAsReport = (message: PickySessionMessage): boolean =>
   offersReport(message) || (((message.kind === "system" && message.notifyType === undefined && message.customType === undefined) || message.kind === "user_text") && hasLongCode(message.text ?? ""));

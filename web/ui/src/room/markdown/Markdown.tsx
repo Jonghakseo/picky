@@ -14,6 +14,8 @@ import { signal } from "@preact/signals";
 import { createContext, type JSX } from "preact";
 import { useContext } from "preact/hooks";
 
+import type { Token } from "marked";
+import type { MacBlock } from "./mac-blocks";
 import type { DrawLink } from "./markdown-render";
 
 /**
@@ -33,6 +35,9 @@ export const MarkdownFormContext = createContext<MarkdownForm>("document");
 export interface MarkdownParts {
   link: DrawLink;
   code: (text: string, key: number) => JSX.Element;
+  /** `macBlocks` and `lexLine`, for a page that keeps what they read. */
+  blocks?: (text: string) => readonly MacBlock[];
+  line?: (text: string) => Token[];
 }
 
 export const MarkdownPartsContext = createContext<MarkdownParts | undefined>(undefined);

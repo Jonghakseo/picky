@@ -5,15 +5,15 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { classifyLink } from "../room/policy/links";
-import { macBlocks } from "../room/markdown/mac-blocks";
 import { inlineMarkdown, type DrawLink } from "../room/markdown/markdown-render";
 import { MermaidBlock } from "../room/markdown/MermaidBlock";
+import { keptBlocks, keptLine } from "./kept-markdown";
 import { ReadingMenu, useTextMenu, type TextMenuProps } from "./text-menu";
 import { columnWidths, gapAbove, READING_STYLES, type ReadingBlock, type ReadingPreset, type ReadingStyle } from "./styles";
 import "./reading.css";
 
 export type { ReadingBlock, ReadingPreset } from "./styles";
-export const readingBlocks = (markdown: string): readonly ReadingBlock[] => macBlocks(markdown);
+export const readingBlocks = (markdown: string): readonly ReadingBlock[] => keptBlocks(markdown);
 
 export interface ReadingDocumentProps {
   /** Markdown, or blocks a page put together. Drawn again only when these, by value, change: a selection outlives other updates. */
@@ -43,7 +43,7 @@ export function ReadingDocument({ text, preset, menu: Menu = ReadingMenu, ...act
       if (target.isFile) current.current.onOpenFile?.(target.address);
       else current.current.onOpenLink?.(target.address);
     });
-    return drawBlocks(typeof text === "string" ? readingBlocks(text) : text, style, (words) => inlineMarkdown(words, link));
+    return drawBlocks(typeof text === "string" ? readingBlocks(text) : text, style, (words) => inlineMarkdown(keptLine(words), link));
   }, [key, preset, opensFiles, opensLinks]);
   const { open, menu } = useTextMenu(actions.onReply);
   return (

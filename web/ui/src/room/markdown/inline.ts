@@ -4,7 +4,6 @@
  * contracts/markdown/cases.json; `inline.test.ts` holds this to it.
  */
 import { Lexer, Tokenizer, type Token, type Tokens, type TokensList } from "marked";
-import { remembered } from "./remembered";
 
 /** U+2060. It goes between a `**` run and punctuation so the run counts as a delimiter beside CJK letters; it is never shown. */
 const JOINER = "\u2060";
@@ -162,8 +161,8 @@ const roomLexer = (): RoomLexer => new RoomLexer({ gfm: true, tokenizer: new Roo
 /** A whole document as CommonMark blocks. */
 export const lexDocument = (text: string): TokensList => roomLexer().lex(blankLineBreakLines(text));
 
-/** One line or paragraph, without block syntax. The Mac keeps 1,024 of them, one megabyte. */
-export const lexLine = remembered(1_024, 1024 * 1024, (text): Token[] => withoutOuterBreaks(roomLexer().inlineTokens(text)));
+/** One line or paragraph, without block syntax. */
+export const lexLine = (text: string): Token[] => withoutOuterBreaks(roomLexer().inlineTokens(text));
 
 export const isLineBreak = (token: Token): boolean => token.type === "br" || (token.type === "html" && isLineBreakTag((token as Tokens.HTML).text));
 

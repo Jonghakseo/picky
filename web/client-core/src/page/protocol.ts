@@ -549,6 +549,8 @@ export interface ConversationFile {
   modifiedAt?: string;
   /** For an image, from its content. */
   mime?: string;
+  /** For an image whose beginning says it: how large it is drawn, turned as the camera was held. */
+  pixels?: { width: number; height: number };
   /** The beginning of a text or Markdown file. */
   text?: string;
   truncated?: boolean;

@@ -53,6 +53,13 @@ describe("files a conversation names", () => {
     expect(await describeFile(page, "linked.md", "another")).toMatchObject({ ok: false, error: { code: "notFound" } });
   });
 
+  // parity: P01-185
+  it("says how large a picture is before any of it is read", async () => {
+    await writeFile(join(folder, "sized.png"), Buffer.concat([PNG.subarray(0, 8), Buffer.from([0, 0, 0, 13]), Buffer.from("IHDR"), Buffer.from([0, 0, 4, 0x60, 0, 0, 2, 0xbc])]));
+    const { page } = await pickle({ messages: [{ id: "m", kind: "agent_text", createdAt: AT, text: "[a](sized.png)" }] });
+    expect(await describeFile(page, "sized.png")).toMatchObject({ ok: true, value: { mime: "image/png", pixels: { width: 1120, height: 700 } } });
+  });
+
   it("is not fooled by a link planted beside a named file", async () => {
     await mkdir(join(folder, "elsewhere"));
     await writeFile(join(folder, "elsewhere", "private.txt"), "private");

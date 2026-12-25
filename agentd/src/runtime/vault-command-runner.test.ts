@@ -2,6 +2,7 @@
  * The command a `vault_run_command` call runs (docs/vault-implementation.md 14), with a real shell: the token reaches the command
  * through the named variable, and nothing the command prints brings it back.
  */
+import { isPidAlive } from "../platform/process-control.js";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -53,6 +54,15 @@ describe("runVaultCommand", () => {
     expect(result.output).toContain("before");
     expect(Date.now() - started).toBeLessThan(6_000);
   });
+
+  it("ends a program that the command started in a shell of its own", async () => {
+    const node = process.execPath.replaceAll("\\", "/");
+    // Windows needs a moment for two shells and Node before the limit.
+    const result = await run(`bash -c '"${node}" -e "console.log(\\"pid=\\" + process.pid + \\";\\"); setInterval(() => {}, 1000)"; true'`, { timeoutSeconds: process.platform === "win32" ? 10 : 2 });
+    expect(result.stopped).toBe("timeout");
+    const pid = Number(/pid=(\d+);/.exec(result.output)?.[1]);
+    await expect.poll(() => isPidAlive(pid), { timeout: 10_000 }).toBe(false);
+  }, 40_000);
 
   it("does not wait for a process that left the command's tree and still holds the output", async () => {
     // Its parent ends first, so on Windows no tree reaches it; on POSIX it stays in the group.

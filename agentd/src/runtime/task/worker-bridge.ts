@@ -9,6 +9,7 @@
 import { readFile } from "node:fs/promises";
 import type { AgentToolResult, ExtensionAPI, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
+import { routeGitShellKills } from "../../platform/git-shell-kill-route.js";
 import { replacePiDocsSection } from "../picky-system-prompt-extension.js";
 import { queryContext } from "./context.js";
 import type { TaskContextSnapshot } from "./types.js";
@@ -188,6 +189,7 @@ function reportWhileJobsRunReason(jobs: ReadonlyArray<{ id: string } & LiveJob>)
 }
 
 export default function taskWorkerBridge(pi: ExtensionAPI): void {
+  routeGitShellKills();
   const taskId = process.env[ENV_TASK_ID]?.trim();
   // Loaded outside a Task worker (a stray --extension, a user copy): register nothing.
   if (!taskId) return;

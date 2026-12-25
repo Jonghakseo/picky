@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, InlineExtension, NormalizedBuildSystemPromptOptions } from "@earendil-works/pi-coding-agent";
+import { routeGitShellKills } from "../platform/git-shell-kill-route.js";
 
 export const PICKY_SYSTEM_PROMPT_EXTENSION_NAME = "picky-system-prompt";
 
@@ -64,4 +65,8 @@ export function pickySystemPromptExtensionPath(): string {
   throw new Error("Picky's system prompt extension is missing from the agentd build.");
 }
 
-export default registerPickySystemPrompt;
+/** In the CLI alone: the daemon has its own way to end commands (`shell-commands.ts`). */
+export default function pickySystemPromptOfCli(pi: Parameters<typeof registerPickySystemPrompt>[0]): void {
+  routeGitShellKills();
+  registerPickySystemPrompt(pi);
+}

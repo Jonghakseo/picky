@@ -104,7 +104,7 @@ export function runVaultCommand(run: VaultCommandRun): Promise<VaultCommandResul
       }
     };
     const signalTree = (signal: NodeJS.Signals): void => {
-      void killProcessTree(child, { signal });
+      void killProcessTree(child, { signal, gitShell: invocation.shell });
     };
     let forceKill: NodeJS.Timeout | undefined;
     const stop = (why: NonNullable<VaultCommandResult["stopped"]>): void => {

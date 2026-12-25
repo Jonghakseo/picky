@@ -1,9 +1,10 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CronDeliveryDeferredError } from "../../features/cron-jobs/cron-scheduler.js";
 import type { CronJob } from "../../features/cron-jobs/cron-store.js";
+import { isPidAlive } from "../../platform/process-control.js";
 import { DaemonNotStartedError } from "../session-commands.js";
 import { PiSessionOwners } from "./pi-session-owners.js";
 import { hostCronEffects } from "./scheduler-effects.js";
@@ -94,10 +95,14 @@ describe.runIf(process.platform === "win32")("on Windows", () => {
   });
 
   it("ends a guard that takes too long, with what it started", async () => {
-    const started = Date.now();
-    expect(await guard("sleep 60 & sleep 60", 1_000)).toMatchObject({ exit: "timeout" });
-    expect(Date.now() - started).toBeLessThan(20_000);
-  });
+    // `bash -c '...; true'` is a shell of its own, whose program Windows does not see as the guard's.
+    const pidFile = path.join(root, "pid").replaceAll("\\", "/");
+    const node = process.execPath.replaceAll("\\", "/");
+    const program = `require("fs").writeFileSync("${pidFile}", String(process.pid)); setInterval(() => {}, 1000)`;
+    expect(await guard(`bash -c '"${node}" -e "${program.replaceAll('"', '\\"')}"; true'`, 10_000)).toMatchObject({ exit: "timeout" });
+    const pid = Number(await readFile(pidFile, "utf8"));
+    await expect.poll(() => isPidAlive(pid), { timeout: 10_000 }).toBe(false);
+  }, 40_000);
 
   it("lets one Host schedule a folder", async () => {
     const release = await effects().claimFolder();

@@ -30,7 +30,7 @@ export const NO_SHELL_COMMANDS: ShellCommands = { beginShutdown: () => async () 
  * (`platform/git-shell-processes.ts`).
  *
  * Loaded while the daemon starts, not when it stops: the package does not export these functions. Pi's CLI, which runs Tasks and
- * subagents, is a program of its own and keeps the plain `taskkill`.
+ * subagents, is a program of its own; `platform/git-shell-kill-route.ts` does the same there.
  */
 export async function loadShellCommands(seams: Pick<KillProcessTreeOptions, "platform"> & { sdk?: PiShellInternals } = {}): Promise<ShellCommands> {
   const sdk = seams.sdk ?? ((await loadPiSdkDistModule("./utils/shell.js")) as Record<string, unknown> & PiShellInternals);

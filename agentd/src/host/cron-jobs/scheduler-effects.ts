@@ -115,7 +115,7 @@ function runToEnd(start: () => ChildProcess, timeoutMs: number, signal: AbortSig
     let child: ChildProcess | undefined;
     const stop = (): void => {
       if (!child) return;
-      void killProcessTree(child, { signal: "SIGTERM" });
+      void killProcessTree(child, { signal: "SIGTERM", gitShell: child.spawnfile });
       grace ??= setTimeout(() => { child?.stdout?.destroy(); child?.stderr?.destroy(); finish(null); }, OUTPUT_GRACE_MS);
     };
     const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);

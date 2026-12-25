@@ -224,7 +224,8 @@ export default (check) => {
   // parity: P11-225, P23-115, P23-129
   check("conversation: a Task is stopped or continued only when the daemon allows it", TALK, async (page) => {
     assert.equal(await page.evaluate("$('.hv-block:not(.hv-question) .hb-button')"), null);
-    await page.evaluate("answersConversation.delay = 100; answersConversation.refusal = 'It has already ended.'");
+    // Long enough for the button to be read while it waits, also on a slow or busy system.
+    await page.evaluate("answersConversation.delay = 1500; answersConversation.refusal = 'It has already ended.'");
     await set(page, task("{ canStop: true }"));
     await page.press(button("Stop"));
     assert.equal(await page.evaluate("$('.hv-block .hb-button').getAttribute('aria-busy')"), "true");
@@ -336,7 +337,7 @@ export default (check) => {
     await page.evaluate("draft.setText('line\\n'.repeat(30))");
     await page.settle();
     assert.equal(await height(), 110);
-    await page.evaluate("draft.setText('Plan it'); answersConversation.delay = 60; answersConversation.sent = { ok: false, reason: 'Finish setup first.' }");
+    await page.evaluate("draft.setText('Plan it'); answersConversation.delay = 1500; answersConversation.sent = { ok: false, reason: 'Finish setup first.' }");
     await page.settle();
     await page.key("Enter", { text: "\r" });
     assert.deepEqual(await page.evaluate("[Boolean($('.hv-send .hb-spinner')), $('.hv-send').disabled]"), [true, true]);

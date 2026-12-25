@@ -9,16 +9,29 @@ import { connectInProcess } from "../../client-core/src/bridge/in-process";
 import { ClientCore } from "../../client-core/src/client-core";
 import type { CommandArgs, CommandName, CommandValue } from "../../client-core/src/page/protocol";
 
-export async function startMockHost(): Promise<{ supportDir: string; stop: () => Promise<void> }> {
+export interface MockHost {
+  supportDir: string;
+  stop: () => Promise<void>;
+  /** Ends the Host and leaves its folder; `resume` starts another one there. */
+  pause: () => Promise<void>;
+  resume: () => Promise<void>;
+}
+
+/** `ownsSettings`: it keeps `settings.json` itself, as on a system without the Mac app. */
+export async function startMockHost({ ownsSettings = false } = {}): Promise<MockHost> {
   const supportDir = await mkdtemp(join(tmpdir(), "picky-desktop-host-"));
-  const host = await startDevHost({
+  const start = () => startDevHost({
     packageRoot: fileURLToPath(new URL("../../../agentd/", import.meta.url)),
     token: randomBytes(24).toString("base64url"),
     supportDir,
     hostPort: 0,
-    env: { PICKY_AGENTD_MOCK_COMPLETE_TURNS: "1", PICKY_AGENTD_MOCK_PI_SESSION_FILES: "1" },
+    env: { PICKY_AGENTD_MOCK_COMPLETE_TURNS: "1", PICKY_AGENTD_MOCK_PI_SESSION_FILES: "1", ...(ownsSettings ? { PICKY_HOST_APP_SETTINGS: "host" } : {}) },
   });
-  return { supportDir, stop: async () => { await host.stop(); await rm(supportDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } };
+  let host = await start();
+  return {
+    supportDir, pause: () => host.stop(), resume: async () => { host = await start(); },
+    stop: async () => { await host.stop(); await rm(supportDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); },
+  };
 }
 
 /** Commands from this process, over the same page protocol. */

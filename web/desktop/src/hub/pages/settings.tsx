@@ -1,4 +1,82 @@
-import type { HubPageModule } from "../host";
-import { pendingPage } from "../Pending";
+import "@ui/hub/settings/settings.css";
+import type { JSX } from "preact";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { t } from "@ui/i18n";
+import type { HubPageProps } from "@ui/hub/shell/registry";
+import type { SettingsActions } from "@ui/hub/settings/model/types";
+import { SettingsPage } from "@ui/hub/settings/SettingsPage";
+import type { CommandArgs, CommandName } from "../../../../client-core/src/page/protocol";
+import type { HubHost, HubPageModule } from "../host";
+import { PendingPage } from "../Pending";
+import { coreChanges, readArchive, saveFailure, saveSettings, settingsData, SHORTCUT_DEFAULTS, type Archive } from "../settings-data";
+import { statistics } from "../shared/statistics";
+import { useTopic } from "../topics";
 
-export const page: HubPageModule = () => pendingPage("settings");
+function settingsActions(host: HubHost): SettingsActions {
+  const { source, shell, say } = host;
+  const pending = (): void => say(t("desktop.hub.actionPending"));
+  const run = async <N extends CommandName>(name: N, args: CommandArgs<N>): Promise<void> => {
+    const outcome = await source.command(name, args);
+    if (!outcome.ok) say(saveFailure(outcome.error).detail!);
+  };
+  return {
+    changeApp: (changes) => saveSettings(source, changes),
+    changeCore: (patch) => saveSettings(source, coreChanges(patch)),
+    async saveSecret() { pending(); return false; },
+    async choosePath(kind, from) {
+      // The shell only has a dialog for folders.
+      if (kind === "piProgram") return void pending();
+      const outcome = await source.command("shell.chooseFolder", from === "" ? {} : { startIn: from });
+      if (outcome.ok) return outcome.value.path ?? undefined;
+      say(outcome.error.code === "noShell" ? t("desktop.hub.needsApp") : saveFailure(outcome.error).detail!);
+      return undefined;
+    },
+    openUrl: host.openLink,
+    openAgentsFile: pending, openSystemSettings: pending,
+    restartApp: () => (shell.quit ? shell.quit("restart") : say(t("desktop.hub.needsApp"))),
+    identity: {
+      async save(name) {
+        const result = await saveSettings(source, [...coreChanges({ "mainAgent.displayName": name }), { path: ["mainAgentNameSetupCompleted"], value: true }]);
+        return result.ok ? result : { ok: false, ...(result.failure.detail === undefined ? {} : { detail: result.failure.detail }) };
+      },
+      retrySync: () => {}, reload: () => {},
+    },
+    accounts: { refresh: () => {}, signIn: pending, cancelSignIn: pending, signOut: pending, use: pending, rename: pending, copyCode: pending },
+    setLoginItem: pending, setBackgroundHost: pending, restartBackgroundHost: pending,
+    resetTheme: async () => (await saveSettings(source, [{ path: ["uiTheme"], value: null }])).ok,
+    runUpdate: pending, requestPermission: pending, changeMeetings: pending,
+    // Cards ask for these by themselves when they appear, so nothing is said.
+    loadEdgeVoices: () => {}, reloadModels: () => {},
+    async checkKey() { pending(); return { kind: "failed" }; },
+    startShortcutCapture: pending, cancelShortcutCapture: () => {},
+    unpinFolder: (cwd) => void run("folders.unpin", { cwd }),
+    removeRecentFolder: (cwd) => void run("folders.removeRecent", { cwd }),
+    restorePickle: (sessionId) => void run("session.restore", { sessionId }),
+    deletePickle: (sessionId) => void run("session.delete", { sessionId }),
+    setClassification: (isOn) => void host.shared(statistics).setClassification(isOn),
+    reloadClassification: () => void host.shared(statistics).refresh(),
+    resetClassification: () => void host.shared(statistics).resetClassifications(),
+  };
+}
+
+const NO_ARCHIVE: Archive = { rows: [] };
+
+function Settings({ host, ...props }: HubPageProps & { host: HubHost }): JSX.Element {
+  const dock = useTopic(host, "dock", props.isActive);
+  const actions = useMemo(() => settingsActions(host), []);
+  const [archive, setArchive] = useState(NO_ARCHIVE);
+  const isConnected = host.isConnected.value;
+  const version = dock?.archived.version;
+  useEffect(() => {
+    if (!props.isActive || !isConnected || version === undefined) return;
+    const reading = new AbortController();
+    void readArchive(host.source, reading.signal).then((read) => { if (read) setArchive(read); });
+    return () => reading.abort();
+  }, [props.isActive, isConnected, version]);
+  useEffect(() => { if (props.isActive && isConnected) host.shared(statistics).refreshIfNeeded(); }, [props.isActive, isConnected]);
+  const data = settingsData(host.settings.value, dock?.folders, archive, host.shared(statistics).state.value);
+  if (!data) return <PendingPage page="settings" />;
+  return <SettingsPage {...props} data={data} actions={actions} shortcutDefaults={SHORTCUT_DEFAULTS} />;
+}
+
+export const page: HubPageModule = (host) => ({ ownsScrolling: true, component: (props) => <Settings {...props} host={host} /> });

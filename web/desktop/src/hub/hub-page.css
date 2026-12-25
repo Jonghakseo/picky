@@ -1,0 +1,13 @@
+/* The page around the Hub's window; the window itself is web/ui/src/hub/hub.css. */
+html,
+body,
+#hub { height: 100%; margin: 0; }
+body { overflow: hidden; background: var(--picky-hub-color-canvas); }
+
+/* Lines over the pages and their dialogs: whether the Host is there, and what an action came to. */
+.hw-foot { position: fixed; inset: auto 0 16px var(--picky-hub-layout-sidebar-width); z-index: 20; display: flex; flex-direction: column; align-items: center; gap: var(--picky-hub-space-related); pointer-events: none; }
+.hw-line {
+  box-sizing: border-box; max-width: min(560px, calc(100% - 32px)); padding: 9px 14px;
+  border-radius: var(--picky-hub-radius-control); background: var(--picky-hub-color-surface); box-shadow: 0 0 0 0.5px var(--picky-hub-color-border), 0 4px 16px rgb(0 0 0 / 0.18);
+  color: var(--picky-hub-color-text-primary); font: 500 var(--picky-hub-size-body-small) / 1.35 var(--picky-font-ui); word-break: keep-all; overflow-wrap: anywhere;
+}

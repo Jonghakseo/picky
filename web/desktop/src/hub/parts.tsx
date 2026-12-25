@@ -1,4 +1,6 @@
 /** What a page draws that belongs to another page. The registry hands it over. */
+import "@ui/hub/plugins/plugins.css";
+import "@ui/hub/statistics/statistics.css";
 import type { ComponentChildren, JSX } from "preact";
 import { useMemo } from "preact/hooks";
 import type { DashboardParts } from "@ui/hub/dashboard/DashboardPage";

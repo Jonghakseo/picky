@@ -1,15 +1,16 @@
 #!/usr/bin/env node
-// Builds the desktop pages into web/desktop/dist, one folder that client-core serves (`--page-root`) and a shell loads from its
+// Builds the desktop pages (index.html is the HUD, hub.html the Hub) into web/desktop/dist, one folder that client-core serves (`--page-root`) and a shell loads from its
 // app folder. It stays out of agentd/dist, which ships with the macOS app.
 //
 //   node web/desktop/build.mjs            minified, hashed assets
-//   node web/desktop/build.mjs --dev      readable, inline source maps, and the recorded states of src/testing/ (`?recording=`)
+//   node web/desktop/build.mjs --dev      readable, inline source maps, and the pages without client-core (`?recording=`)
 //   node web/desktop/build.mjs --out DIR  write somewhere else
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hubKeys } from "../ui/tools/hub-harness/strings.mjs";
 
 const desktopDir = dirname(fileURLToPath(import.meta.url));
 const uiDir = join(dirname(desktopDir), "ui");
@@ -20,7 +21,7 @@ function walk(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]));
 }
 
-/** The Mac catalog's copy for every key the sources name, then the shared room's (web/ui/i18n), then what the desktop says otherwise. */
+/** The Mac catalog's copy for every key the sources name, then the shared room's and the Hub's (web/ui/i18n), then what the desktop says otherwise. */
 export function desktopStrings() {
   const wanted = new Set();
   for (const file of [desktopDir, uiDir].flatMap((dir) => walk(join(dir, "src")))) {
@@ -38,7 +39,7 @@ export function desktopStrings() {
       strings[lang][key] = value;
     }
   }
-  for (const dir of [join(uiDir, "i18n"), join(desktopDir, "i18n")]) {
+  for (const dir of [join(uiDir, "i18n"), join(uiDir, "i18n/hub"), join(desktopDir, "i18n")]) {
     for (const name of readdirSync(dir).filter((file) => file.endsWith(".json")).sort()) {
       for (const [key, value] of Object.entries(JSON.parse(readFileSync(join(dir, name), "utf8")))) {
         if (key.startsWith("$")) continue;
@@ -49,6 +50,8 @@ export function desktopStrings() {
   }
   const missing = [...wanted].filter((key) => key.startsWith("desktop.") && !(key in strings.en));
   if (missing.length > 0) throw new Error(`desktop: not in web/desktop/i18n: ${missing.join(", ")}`);
+  const hubMissing = hubKeys().filter(({ key }) => !(key in strings.en));
+  if (hubMissing.length > 0) throw new Error(`desktop: no words for ${hubMissing.map(({ key }) => key).join(", ")}`);
   return strings;
 }
 
@@ -67,7 +70,7 @@ export async function buildDesktop({ outDir = join(desktopDir, "dist"), dev = fa
   mkdirSync(outDir, { recursive: true });
   const { metafile } = await build({
     absWorkingDir: desktopDir,
-    entryPoints: { hud: join(desktopDir, "src/main.tsx") },
+    entryPoints: { hud: join(desktopDir, "src/main.tsx"), hub: join(desktopDir, "src/hub/main.tsx") },
     outdir: join(outDir, "assets"),
     bundle: true,
     splitting: true,
@@ -90,9 +93,10 @@ export async function buildDesktop({ outDir = join(desktopDir, "dist"), dev = fa
   const outputs = Object.keys(metafile.outputs).map((file) => relative(outDir, join(desktopDir, file)).split("\\").join("/"));
   // Shared styles are rewritten above; anything that slipped through would never light up under the shell.
   for (const file of outputs) if (file.endsWith(".css") && readFileSync(join(outDir, file), "utf8").search(/(?<!hover):hover/) >= 0) throw new Error(`desktop: ${file} still says :hover`);
-  const pick = (extension) => outputs.find((file) => new RegExp(`^assets/hud-[A-Z0-9]+\\.${extension}$`, "i").test(file));
-  const [js, css] = [pick("js"), pick("css")];
-  writeFileSync(join(outDir, "index.html"), readFileSync(join(desktopDir, "index.html"), "utf8").replace("%JS%", js).replace("%CSS%", css));
+  for (const [entry, document] of [["hud", "index.html"], ["hub", "hub.html"]]) {
+    const pick = (extension) => outputs.find((file) => new RegExp(`^assets/${entry}-[A-Z0-9]+\\.${extension}$`, "i").test(file));
+    writeFileSync(join(outDir, document), readFileSync(join(desktopDir, document), "utf8").replace("%JS%", pick("js")).replace("%CSS%", pick("css")));
+  }
   const id = createHash("sha256").update(outputs.sort().join("\n")).digest("hex").slice(0, 8);
   return { outDir, id, files: outputs };
 }

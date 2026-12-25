@@ -6,7 +6,7 @@ import type { JSX } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t } from "@ui/i18n";
 import { dockUnreadBadgeCount } from "@src/remote/status-presentation";
-import type { CommandName, CommandArgs, CommandOutcome, DockEntry, TopicState } from "../../../client-core/src/page/protocol";
+import type { CommandName, CommandArgs, CommandOutcome, DockEntry } from "../../../client-core/src/page/protocol";
 import { ConversationCard, type CardControls } from "../card/ConversationCard";
 import { placeGroup, placeSession } from "../dock/drop";
 import { canCompact, canStop, openAfterClick, openAfterCycle, openAfterNumber } from "../dock/interaction";
@@ -14,6 +14,7 @@ import { cycleOrder, groupWithId, projectDock, railLayout, railSize, shortcutSes
 import type { AlarmNotice, Anchor, DockModel, MailNotice } from "../dock/model";
 import { MinimizedDock, Rail } from "../dock/Rail";
 import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, pickleName } from "../dock/text";
+import { connectionText } from "../page/connection-text";
 import type { HudShell } from "../page/shell";
 import { topicSignal, type PageSource } from "../page/source";
 import { dockMetrics, dockSizeKey, hudTokens, orientationOf } from "../tokens";
@@ -257,7 +258,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
 
   const cardBox = shown === undefined || minimized ? undefined : cardFrame(area, position, frame, cardSize);
   const button = minimizedButtonOrigin(position.side, metrics, size);
-  const status = source.signedOut.value ? t("desktop.connection.signedOut") : connectionText(source.linked.value, connection?.status);
+  const status = connectionText(source, connection?.status);
   return (
     <div ref={root} class="hud" data-dock-size={dockSizeKey(preset)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
       {cardBox && shown !== undefined ? (
@@ -454,11 +455,4 @@ function useFocused(): boolean {
     return () => { window.removeEventListener("focus", read); window.removeEventListener("blur", read); };
   }, []);
   return focused;
-}
-
-function connectionText(linked: boolean, status: TopicState<"connection">["status"] | undefined): string | undefined {
-  if (!linked || status === "connecting" || status === "hostStarting" || status === "registrationRejected") return t("desktop.connection.connecting");
-  if (status === "hostMissing" || status === "stopped") return t("desktop.connection.missing");
-  if (status === "protocolMismatch" || status === "buildMismatch") return t("desktop.connection.mismatch");
-  return status === "unauthorized" ? t("desktop.connection.refused") : undefined;
 }

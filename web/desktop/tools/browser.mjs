@@ -44,7 +44,7 @@ export function driver(tab) {
       await send("Page.enable");
       await send("Emulation.setFocusEmulationEnabled", { enabled: true });
       await send("Page.navigate", { url });
-      await page.until("the page drew something", "document.readyState === 'complete' && (document.querySelector('.hud[data-ready], .hud-connection, [data-reference], .dock-minimized') !== null)");
+      await page.until("the page drew something", "document.readyState === 'complete' && (document.querySelector('.hud[data-ready], .hud-connection, [data-reference], .dock-minimized, #hub[data-ready]') !== null)");
       await evaluate("document.fonts.ready.then(() => true)");
     },
     async until(what, expression, ms = 15_000) {

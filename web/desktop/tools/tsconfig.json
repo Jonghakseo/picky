@@ -7,6 +7,6 @@
     "noImplicitAny": false,
     "paths": { "@src/*": ["../../../agentd/src/*"], "@ui/*": ["../../ui/src/*"], "picky:layout": ["../../ui/src/standalone/layout.ts"], "picky:navigation": ["../../ui/src/standalone/navigation.ts"], "picky:platform": ["../../ui/src/standalone/platform.ts"] }
   },
-  "include": ["*.ts"],
+  "include": ["*.ts", "hub-checks/*.ts"],
   "exclude": []
 }

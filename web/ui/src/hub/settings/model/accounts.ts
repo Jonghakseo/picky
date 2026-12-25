@@ -46,6 +46,8 @@ export interface Account {
   label?: string;
   /** What the user calls it. */
   name?: string;
+  /** Its sign-in was copied from the Pi CLI and not made again since. */
+  isImportedFromPi?: boolean;
   isActive: boolean;
   limits?: AccountLimits;
 }

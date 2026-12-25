@@ -98,7 +98,9 @@ export function Transcript({ data, now, isActive, navigator, actions, onReply }:
     glide(node, node.scrollTop + own.top - view.top - (place === "middle" ? (view.height - own.height) / 2 : 0));
   };
   const look = (): void => {
-    const node = box.current!;
+    const node = box.current;
+    // Setup took the place of the pages before the last scroll was told.
+    if (!node) return;
     isAtEnd.current = isNearEnd(node);
     if (isAtEnd.current) setHasNews(false);
     const target = questionKey.current === undefined ? null : entryNode(questionKey.current);

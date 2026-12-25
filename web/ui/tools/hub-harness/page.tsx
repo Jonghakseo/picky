@@ -25,6 +25,7 @@ import { calls, sidebar, sidebarActions } from "./fixture";
 import { Gallery } from "./gallery";
 import { GalleryParts } from "./gallery-parts";
 import { pageScenes, partScenes } from "./scenes";
+import { onboardingSlot } from "./scenes-hub-onboarding";
 import { expose } from "./expose";
 
 const query = new URLSearchParams(location.search);
@@ -54,10 +55,11 @@ const pages: HubPageRegistry = Object.fromEntries(HUB_PAGES.map((page) => [page,
 
 const shown = computed(() => sidebar.value);
 function Hub(): JSX.Element {
+  const slot = onboardingSlot();
   return (
     <HubWindow
       navigator={navigator} modals={modals} pages={pages} sidebar={{ ...shown.value, actions: sidebarActions }} fontScale={fontScale} mainAgentName={query.get("agent") ?? "Picky"}
-      onClose={() => calls.push(["close"])} onRefreshStatistics={() => calls.push(["refreshStatistics"])} {...(query.has("setup") ? { onboarding: () => <p id="setup">Setup</p> } : {})}
+      onClose={() => calls.push(["close"])} onRefreshStatistics={() => calls.push(["refreshStatistics"])} {...(slot ? { onboarding: slot } : query.has("setup") ? { onboarding: () => <p id="setup">Setup</p> } : {})}
     />
   );
 }

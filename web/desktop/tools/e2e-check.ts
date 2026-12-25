@@ -118,9 +118,41 @@ try {
       await page.click(".hdr-archive");
       await page.until("it left the dock", `document.querySelector('${row(first)}') === null`, 60_000);
       same(await page.evaluate("document.querySelector('[data-card]') === null"), true);
-      await page.click(".hud-notice button");
+      await page.until("undo is offered", "document.querySelector('.hud-toast button')", 30_000);
+      await page.click(".hud-toast button");
       await page.until("it is back", `document.querySelector('${row(first)}')`, 60_000);
       ok((await dockOrder(page)).includes(second), "the other one never left");
+    }],
+    ["the archived list restores a Pickle and deletes one for good", async (page) => {
+      // parity: P03-195, P03-196
+      const [kept, dropped] = [(await run("pickle.create", { cwd: host.supportDir })).sessionId, (await run("pickle.create", { cwd: host.supportDir })).sessionId];
+      await settled("both are there", () => [kept, dropped].every((id) => dock()?.rows[id] !== undefined));
+      for (const sessionId of [kept, dropped]) await run("session.archive", { sessionId, mode: "stopThenArchive" });
+      await openPage(page);
+      await page.click(".dock-utilities .is-archive");
+      await page.until("both rows", "document.querySelectorAll('.pn-archived li').length === 2");
+      // The one archived last is first.
+      const button = (index: number): string => `document.querySelector('.pn-archived li').querySelectorAll('button')[${index}]`;
+      await page.evaluate(`${button(1)}.click()`);
+      await page.until("it asks again", `${button(1)}.hasAttribute('data-armed')`);
+      await page.evaluate(`${button(1)}.click()`);
+      await page.until("one is left", "document.querySelectorAll('.pn-archived li').length === 1", 30_000);
+      await page.evaluate(`${button(0)}.click()`);
+      await page.until("the other is back in the dock", `document.querySelector('${row(kept)}')`, 60_000);
+      same((await dockOrder(page)).includes(dropped), false);
+    }],
+    ["the composer's questions reach the Pickle's runtime, and a tool call its session file", async (page) => {
+      // parity: P02-179, P02-218
+      const asked = async (name: "session.slashCommands" | "session.runtimeOptions"): Promise<unknown> => run(name, { sessionId: second });
+      ok(Array.isArray((await asked("session.slashCommands") as { commands: unknown[] }).commands), "commands");
+      await asked("session.runtimeOptions");
+      await openPage(page);
+      await page.click(row(second));
+      await page.until("the card", "document.querySelector('.settings-chip')");
+      await page.click(".settings-chip");
+      await page.until("the settings", "document.querySelector('.settings-row')");
+      // The context line asks the Host about a folder that is no repository.
+      same(await page.evaluate("[document.querySelector('.cx-line') !== null, document.querySelector('.cx-remote')]"), [true, null]);
     }],
   ]);
   client.close();

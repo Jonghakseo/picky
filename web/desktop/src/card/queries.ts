@@ -1,6 +1,6 @@
 /**
- * What the room asks about a Pickle (`RoomActions.query`), answered from client-core: Git from the Host's repository documents, and
- * the tool calls from the topic itself. The phone's gateway (agentd/src/gateway/command-executor.ts) answers the same questions.
+ * What the room asks about a Pickle (`RoomActions.query`), answered from client-core: Git from the Host's repository documents, the
+ * tool calls from the topic itself, and what the composer and the rewind sheet need from the Pickle's runtime. The phone's gateway (agentd/src/gateway/command-executor.ts) answers the same questions.
  */
 import type { PickyToolActivity } from "@src/protocol";
 import type { RemoteError, RemoteQuery, RemoteToolHistory, RemoteToolHistoryEntry } from "@src/remote/protocol";
@@ -17,6 +17,8 @@ type Scope = { kind: "uncommitted" | "branch" } | { kind: "commit"; hash: string
 /** Undefined for a question client-core cannot answer. */
 export function roomQuery(source: PageSource, request: RemoteQuery, pickle: { cwd: string | undefined; tools: ToolList }, failed: (outcome: CommandOutcome & { ok: false }) => RemoteError): Promise<QueryResult> | undefined {
   if (request.type === "session.toolHistory") return Promise.resolve({ ok: true, data: toolHistory(pickle.tools, request, pickle.cwd) });
+  const asked = runtimeQuery(source, request, failed);
+  if (asked) return asked;
   const { cwd } = pickle;
   if (!cwd) return undefined;
   const document = async (folder: string, query: { kind: string; [key: string]: unknown }): Promise<QueryResult> => {
@@ -41,6 +43,39 @@ export function roomQuery(source: PageSource, request: RemoteQuery, pickle: { cw
     case "session.commits": return inRepository("commits", {});
     default: return undefined;
   }
+}
+
+/**
+ * The room drops suggestions of another generation than the one it was told with the trigger characters. client-core names the daemon's
+ * only with the suggestions, so the room gets a number of the page's own and the daemon's goes back with the choice.
+ */
+const ROOM_GENERATION = 1;
+const generations = new Map<string, number>();
+
+function runtimeQuery(source: PageSource, request: RemoteQuery, failed: (outcome: CommandOutcome & { ok: false }) => RemoteError): Promise<QueryResult> | undefined {
+  const answer = async (outcome: Promise<CommandOutcome>, more: object = {}): Promise<QueryResult> => {
+    const result = await outcome;
+    return result.ok ? { ok: true, data: { ...result.value, ...more } } : { ok: false, error: failed(result) };
+  };
+  switch (request.type) {
+    case "session.runtimeOptions": return answer(source.command("session.runtimeOptions", { sessionId: request.sessionId }));
+    case "session.slashCommands": return answer(source.command("session.slashCommands", { sessionId: request.sessionId }));
+    case "session.rewindTargets": return answer(source.command("session.rewindTargets", { sessionId: request.sessionId }));
+    case "session.toolDetail": return answer(source.command("session.toolDetail", { sessionId: request.sessionId, toolCallId: request.toolCallId, part: request.part }));
+    case "session.autocomplete.capabilities": return answer(source.command("session.autocomplete.capabilities", { sessionId: request.sessionId }), { generation: ROOM_GENERATION });
+    case "session.autocomplete.query": {
+      const asked = source.command("session.autocomplete.query", draftOf(request));
+      void asked.then((outcome) => { if (outcome.ok) generations.set(request.sessionId, outcome.value.generation); });
+      return answer(asked, { generation: request.generation });
+    }
+    case "session.autocomplete.apply":
+      return answer(source.command("session.autocomplete.apply", { ...draftOf(request), generation: generations.get(request.sessionId) ?? request.generation, item: request.item, prefix: request.prefix }), { generation: request.generation });
+    default: return undefined;
+  }
+}
+
+function draftOf({ sessionId, lines, cursorLine, cursorCol, force }: Extract<RemoteQuery, { type: "session.autocomplete.query" | "session.autocomplete.apply" }>) {
+  return { sessionId, lines, cursorLine, cursorCol, ...(force === undefined ? {} : { force }) };
 }
 
 /** The topic's tool calls; `older` counts those it left out. */

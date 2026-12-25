@@ -4,6 +4,7 @@ import type { CommandName, CommandOutcome, DraftState } from "../../../client-co
 import { RecordedSource } from "../page/source";
 import { conversation, dockRow, sessionView } from "../testing/recordings";
 import { cardActions, pageCommand, roomError, type CardHost } from "./actions";
+import { cardFiles } from "./files";
 import { roomViewModel, type CardInput } from "./view-model";
 
 const CONNECTED = { status: "connected", sessions: "complete", everLoaded: true, host: null } as const;
@@ -48,7 +49,7 @@ describe("the room's commands", () => {
       [{ type: "session.duplicate", sessionId: "s" }, { name: "pickle.duplicate", args: { sessionId: "s" } }],
     ];
     for (const [command, page] of commands) expect(pageCommand(command)).toEqual(page);
-    expect(pageCommand({ type: "session.rewindUndo", sessionId: "s" })).toBeUndefined();
+    expect(pageCommand({ type: "main.new" })).toBeUndefined();
   });
 
   it("fail in the room's words: an unanswered one is not said to have failed, a refusal keeps the Host's code", () => {
@@ -62,8 +63,8 @@ describe("a draft", () => {
   function host(draft: DraftState, answer: (name: CommandName, args: { editorRevision: number; text: string }) => CommandOutcome) {
     const source = new RecordedSource({});
     source.answer = (name, args) => answer(name, args as never);
-    const card: CardHost = { source, sessionId: "one", cwd: () => undefined, editToken: () => undefined, draft: () => draft, archive: () => Promise.resolve("kept"), close: () => {}, open: () => {}, openExternal: () => {}, tools: () => ({ items: [], older: 0 }), positions: { get: () => undefined, set: () => {} } };
-    return { source, actions: cardActions(card) };
+    const card: CardHost = { source, sessionId: "one", cwd: () => undefined, editToken: () => undefined, draft: () => draft, archive: () => Promise.resolve("kept"), close: () => {}, open: () => {}, openExternal: () => {}, tools: () => ({ items: [], older: 0 }), rewound: () => 2, files: cardFiles(source, "one"), onUnopened: () => {}, onFolderMissing: vi.fn(), positions: { get: () => undefined, set: () => {} } };
+    return { source, card, actions: cardActions(card) };
   }
 
   // parity: P02-148
@@ -101,5 +102,31 @@ describe("a draft", () => {
     actions.flushDraft();
     await vi.waitFor(() => expect(source.sent).toHaveLength(2));
     expect(source.sent[1]?.args).toMatchObject({ editorRevision: 7, text: "mine" });
+  });
+
+  // parity: P02-150
+  it("written elsewhere comes into the composer, unless what is typed here is newer", async () => {
+    const draft = { text: "", attachments: [], replyTo: null, editorRevision: 1 };
+    const { actions } = host(draft, () => ({ ok: true, value: { editorRevision: 3 } }));
+    expect(actions.draftFromElsewhere("")).toBeUndefined();
+    Object.assign(draft, { text: "given back", editorRevision: 2 });
+    expect(actions.draftFromElsewhere("")).toBe("given back");
+    actions.saveDraft("mine");
+    expect(actions.draftFromElsewhere("mine")).toBeUndefined();
+    actions.flushDraft();
+    await vi.waitFor(() => expect(actions.draftFromElsewhere("mine")).toBeUndefined());
+    // Its own save is no news either.
+    Object.assign(draft, { text: "mine", editorRevision: 3 });
+    expect(actions.draftFromElsewhere("typed on")).toBeUndefined();
+  });
+
+  // parity: P03-177, P03-174
+  it("is not all a command changes: a rewind says what can be undone, and a send without its folder says so", async () => {
+    const draft = { text: "", attachments: [], replyTo: null, editorRevision: 1 };
+    const { actions, card } = host(draft, (name) => (name === "session.rewind" ? { ok: true, value: null } : { ok: false, error: { code: "workingDirectoryMissing", message: "gone", uncertain: false } }));
+    expect(await actions.command({ type: "session.rewind", sessionId: "one", entryId: "e" })).toEqual({ ok: true, data: { undoAvailable: true, removedMessageCount: 2 } });
+    expect(card.onFolderMissing).not.toHaveBeenCalled();
+    expect(await actions.command({ type: "session.send", sessionId: "one", text: "a", kind: "steer" })).toMatchObject({ ok: false, error: { reason: "workingDirectoryMissing" } });
+    expect(card.onFolderMissing).toHaveBeenCalledOnce();
   });
 });

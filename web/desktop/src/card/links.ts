@@ -1,0 +1,32 @@
+/** The links a Pickle collected, as the context details show them (`PickyConversationContextLineView.linkBadges`). */
+import type { PickyArtifact } from "@src/protocol";
+import { linkBadgeKind, linkBadgeReference, type LinkBadgeKind } from "@ui/room/policy/artifact-links";
+
+const MOST_BADGES = 6;
+/** Services whose links have a number or key of their own; one without it is called by its title. */
+const NAMED: ReadonlySet<LinkBadgeKind> = new Set(["github", "jira", "linear"]);
+
+export interface LinkBadge { id: string; kind: LinkBadgeKind; url: string; title: string; text?: string }
+
+/** Everything but files, which have a list of their own. */
+export const trayArtifacts = (artifacts: readonly PickyArtifact[]): PickyArtifact[] => artifacts.filter(({ kind }) => kind !== "file");
+
+/**
+ * `shown`: pull requests that are there already, as the chip or as an unlinked row. Several links of one service that have no name of
+ * their own are told apart by a number.
+ */
+export function linkBadges(artifacts: readonly PickyArtifact[], shown: readonly string[]): LinkBadge[] {
+  const known = new Set(shown.map((url) => url.toLowerCase()));
+  const links = trayArtifacts(artifacts).flatMap((artifact): Array<LinkBadge & { alike: string }> => {
+    const kind = linkBadgeKind(artifact);
+    if (kind === null || !artifact.url || known.has(artifact.url.toLowerCase())) return [];
+    // A plain link has no service: two of one site look the same.
+    const alike = kind === "generic" ? new URL(artifact.url).hostname.toLowerCase() : kind;
+    const text = linkBadgeReference(artifact, kind) ?? (NAMED.has(kind) ? artifact.title : undefined);
+    return [{ id: artifact.id, kind, url: artifact.url, title: kind === "generic" ? artifact.url : artifact.title, alike, ...(text ? { text } : {}) }];
+  });
+  return links.slice(0, MOST_BADGES).map(({ alike, ...link }) => {
+    const same = links.filter((other) => other.alike === alike);
+    return link.text === undefined && same.length > 1 ? { ...link, text: `#${same.findIndex(({ id }) => id === link.id) + 1}` } : link;
+  });
+}

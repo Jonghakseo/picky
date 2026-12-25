@@ -4,7 +4,7 @@ import table from "../../shortcuts.json";
 import { hudTokens } from "../tokens";
 
 export const SHORTCUT_ACTIONS = [
-  "openNumber", "openPrevious", "openNext", "closeCard", "escape", "focusComposer", "armPickle", "toggleNotify", "archivePickle", "textLarger", "textSmaller", "textReset", "showNumbers", "restoreQueue",
+  "openNumber", "openPrevious", "openNext", "closeCard", "escape", "focusComposer", "armPickle", "toggleNotify", "archivePickle", "textLarger", "textSmaller", "textReset", "showNumbers", "restoreQueue", "openReport",
 ] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 

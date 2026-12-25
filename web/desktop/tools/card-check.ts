@@ -131,6 +131,7 @@ try {
     ["Esc stops a run and otherwise closes, Ctrl+W closes, and the composer keeps its card", async (page) => {
       // parity: P02-145, P02-214, P05-063, P05-064, P05-066
       await open(page, "two");
+      await page.evaluate("__picky.source.answer = (name) => (name === 'session.abort' ? { ok: true, value: null } : undefined)");
       await page.until("typing", "document.activeElement?.matches('.composer-editor')");
       await page.key("Escape", { keyCode: 27 });
       await pause(50);
@@ -255,22 +256,23 @@ try {
       same(await page.evaluate("[document.querySelector('.hud-dialog h2').textContent, ...[...document.querySelectorAll('.hud-dialog button')].map((button) => button.textContent)]"), ["Archive 결제 모듈 리팩터?", "Cancel", "Stop and archive", "Archive without stopping"]);
       same(await card(page), "one");
       await page.evaluate("document.querySelector('.hud-dialog .is-danger').click()");
-      await page.until("undo is offered", "document.querySelector('.hud-notice button')");
+      await page.until("undo is offered", "document.querySelector('.hud-toast button')");
       same(await sent(page, "session.archive"), [{ sessionId: "one" }, { sessionId: "one", mode: "stopThenArchive" }]);
       await page.until("the card closed", "document.querySelector('[data-card]') === null");
-      const box = await page.box(".hud-notice");
-      same([box.width, box.height, box.x + box.width, box.y + box.height], [304, 78, AREA.width - 18, AREA.height - 18]);
-      await page.click(".hud-notice button");
+      const box = await page.box(".hud-toast");
+      same([box.x + box.width, box.y + box.height], [AREA.width - 34, AREA.height - 34]);
+      same(await page.evaluate("document.querySelector('.hud-toast').textContent"), "Pickle archived결제 모듈 리팩터Undo");
+      await page.click(".hud-toast button");
       same(await sent(page, "session.restore"), [{ sessionId: "one" }]);
       await page.click(row("two"));
       await page.until("two is open", "document.querySelector('[data-card=two] .hdr-archive')");
       await page.click(".hdr-archive");
       await page.until("it asked again", "document.querySelector('.hud-dialog')");
       await page.evaluate("document.querySelector('.hud-dialog .is-primary').click()");
-      await page.until("undo is offered again", "document.querySelector('.hud-notice button')");
+      await page.until("undo is offered again", "document.querySelector('.hud-toast button')");
       await pause(5_000);
-      same(await page.evaluate("document.querySelector('.hud-notice') !== null"), true);
-      await page.until("and goes after 6 s", "document.querySelector('.hud-notice') === null", 2_000);
+      same(await page.evaluate("document.querySelector('.hud-toast') !== null"), true);
+      await page.until("and goes after 6 s", "document.querySelector('.hud-toast') === null", 2_000);
     }],
     ["the free corner resizes the card in steps of 8 and a double click undoes it", async (page) => {
       // parity: P05-171, P05-172, P05-174, P05-175, P05-176

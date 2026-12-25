@@ -4,9 +4,11 @@
  */
 import type { ConnectionState, DockGroup, DockRow, DockState, SessionStatus, SessionView, UiState } from "../../../client-core/src/page/protocol";
 import type { AlarmNotice, MailNotice } from "../dock/model";
+import type { MeetingCardModel } from "@ui/hud-panels/model/meeting";
 import { orientationOf, type DockSide, type DockSizePreset } from "../tokens";
 import type { DisplayState } from "../hud/display-state";
 import type { Recording } from "../page/source";
+import { github, LINKS, MEETING, MEETING_DONE, MESSAGES, TOOLS, VAULT, WAITING } from "./panels";
 import { FORM, asking, everyMessage } from "./transcript";
 
 export const REFERENCE_NOW = Date.parse("2026-12-20T03:00:00Z");
@@ -22,7 +24,7 @@ export type ReferenceScene = (typeof REFERENCE_SCENES)[number];
 export interface RecordedState {
   topics: Recording;
   display: Partial<DisplayState>;
-  page?: { now?: number; alarm?: AlarmNotice; mail?: MailNotice; expanded?: boolean };
+  page?: { now?: number; meeting?: MeetingCardModel; expanded?: boolean };
 }
 
 const CONNECTED: ConnectionState = { status: "connected", sessions: "complete", everLoaded: true, host: null };
@@ -136,6 +138,20 @@ const NAMED: Record<string, () => RecordedState> = {
   transcript: () => single({ meta: { ...sessionView("one").meta, status: "failed", lastRequest: { source: "steer", text: "다시 해 줘" } }, messages: { older: 0, items: everyMessage(REFERENCE_NOW) } }),
   waiting: () => single({ meta: { ...sessionView("one").meta, status: "waiting_for_input" }, ...asking(FORM) }),
   working: () => single({ meta: { ...sessionView("one").meta, status: "running" }, messages: conversation(1) }),
+  /** Two turns with their tool calls, a pull request, links and messages that wait. */
+  panels: () => {
+    const state = single({ meta: { ...sessionView("one").meta, status: "running", piSessionFilePath: "/s.jsonl" }, messages: { older: 0, items: MESSAGES }, tools: { older: 0, items: TOOLS }, artifacts: { older: 0, items: LINKS }, queue: WAITING, presence: { writing: true, preparingTool: false, retry: null } });
+    return { ...state, topics: { ...state.topics, github: github() } };
+  },
+  /** An alarm, mail, a credential about to be used, a Host that failed, and a meeting. */
+  notices: () => {
+    const state = single({ messages: conversation(1) });
+    const connection: ConnectionState = { ...CONNECTED, service: { status: "failed", failure: { cause: "portInUse", message: "EADDRINUSE", restartAttempts: 0, port: 17631 } } };
+    const alarms = { alarms: [{ id: "al1", message: "퇴근 10분 전이에요", fireAt: FIXTURE_AT, state: "ringing", createdAt: FIXTURE_AT }, { id: "al2", message: "약 먹기", fireAt: "2026-05-03T04:00:00Z", state: "missed", createdAt: FIXTURE_AT }] };
+    const inbox = { loaded: true, newCount: 2, arrivals: ["i1", "i2"].map((id) => ({ id, title: `배포 결과 ${id}`, source: { kind: "pickle", label: "결제" }, state: "new", createdAt: FIXTURE_AT, updatedAt: FIXTURE_AT, attachmentCount: 0, updates: 0 })) };
+    return { ...state, topics: { ...state.topics, connection, alarms, inbox, vault: VAULT }, page: { now: REFERENCE_NOW, meeting: MEETING } };
+  },
+  meeting: () => ({ ...single({ messages: conversation(1) }), page: { now: REFERENCE_NOW, meeting: MEETING_DONE } }),
   /** More Pickles than a small window can show. */
   crowded: () => {
     const ids = Array.from({ length: 30 }, (_, index) => `p${index + 1}`);

@@ -4,7 +4,8 @@
  * `hudDockExpansionPinnedByDisplayID` and `hudCardSizes` in the Mac's settings.json). The minimized state is not kept, as there.
  */
 import { signal, type ReadonlySignal } from "@preact/signals";
-import type { Size } from "../dock/layout";
+import type { ReportPreferences } from "@ui/hud-panels/components/ReportViewer";
+import type { Rect, Size } from "../dock/layout";
 import { appTokens } from "@ui/desktop/tokens/shared";
 import { DOCK_SIZE_PRESETS, type DockSide, type DockSizePreset } from "../tokens";
 import { DEFAULT_POSITION, type DockPosition } from "./placement";
@@ -17,6 +18,10 @@ export interface DisplayState {
   cardSize?: Size;
   /** The app's text size, 1 is 100%. It belongs to the app, not the display; the page keeps it until a settings topic does. */
   fontScale: number;
+  /** Where the last report and tool history window was. */
+  windows?: { report?: Rect; toolHistory?: Rect };
+  /** The reader's zoom and outline, for every report. */
+  report?: ReportPreferences;
 }
 
 export type KeyValueStore = Pick<Storage, "getItem" | "setItem">;

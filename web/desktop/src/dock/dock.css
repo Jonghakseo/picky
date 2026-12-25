@@ -1001,3 +1001,19 @@
 @media (prefers-reduced-transparency: reduce) {
   .dock-surface { background: var(--ds-color-surface1); }
 }
+
+/* PickyHUDDockMeetingViews.swift */
+:is(.dock-notice.is-meeting, .dock-meeting-glyph) { --meeting-tone: var(--ds-color-text-secondary); }
+[data-tone="recording"]:is(.is-meeting, .dock-meeting-glyph) { --meeting-tone: var(--ds-color-destructive-text); }
+[data-tone="caution"]:is(.is-meeting, .dock-meeting-glyph) { --meeting-tone: var(--ds-color-caution-text); }
+[data-tone="warning"]:is(.is-meeting, .dock-meeting-glyph) { --meeting-tone: var(--ds-color-warning-text); }
+[data-tone="accent"]:is(.is-meeting, .dock-meeting-glyph) { --meeting-tone: var(--ds-color-accent-text); }
+[data-tone="success"]:is(.is-meeting, .dock-meeting-glyph) { --meeting-tone: var(--ds-color-success-text); }
+.dock-meeting-glyph { display: flex; align-items: center; color: var(--meeting-tone); }
+.is-expanded .dock-notice.is-meeting { background: color-mix(in srgb, var(--meeting-tone) 10%, transparent); }
+.is-expanded .dock-notice.is-meeting[data-hover] { background: color-mix(in srgb, var(--meeting-tone) 20%, transparent); }
+.dock-notice.is-meeting .dock-detail { display: block; }
+.dock-meeting-words { display: flex; gap: 4px; min-width: 0; color: var(--ds-color-text-secondary); }
+.dock-meeting-words > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-meeting-words > .keeps-end { direction: rtl; text-align: left; }
+.dock-meeting-timer { flex: none; font-variant-numeric: tabular-nums; color: var(--meeting-tone); }

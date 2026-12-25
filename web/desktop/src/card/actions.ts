@@ -6,6 +6,7 @@ import type { RemoteCommand, RemoteError, RemoteErrorCode, RemoteQuery } from "@
 import type { RoomActions, RoomCommandResult } from "@ui/room/contract";
 import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, DraftState } from "../../../client-core/src/page/protocol";
 import type { PageSource } from "../page/source";
+import type { CardFiles } from "./files";
 import { roomQuery, type ToolList } from "./queries";
 
 const UNSUPPORTED: { ok: false; error: RemoteError } = { ok: false, error: { code: "unsupported", message: "This page cannot do that yet." } };
@@ -28,7 +29,7 @@ type PageCommand = { [N in CommandName]: { name: N; args: CommandArgs<N> } }[Com
 
 const call = <N extends CommandName>(name: N, args: CommandArgs<N>): PageCommand => ({ name, args }) as PageCommand;
 
-/** Undefined for what client-core has no command for: attachments, rewinding, and what is the phone's own. */
+/** Undefined for what client-core has no command for: attachments, and what is the phone's own. */
 export function pageCommand(command: RemoteCommand): PageCommand | undefined {
   switch (command.type) {
     case "session.send": {
@@ -56,6 +57,8 @@ export function pageCommand(command: RemoteCommand): PageCommand | undefined {
     case "session.rename": return call("session.rename", { sessionId: command.sessionId, title: command.title });
     case "session.duplicate": return call("pickle.duplicate", { sessionId: command.sessionId });
     case "session.delete": return call("session.delete", { sessionId: command.sessionId });
+    case "session.rewind": return call("session.rewind", { sessionId: command.sessionId, entryId: command.entryId });
+    case "session.rewindUndo": return call("session.rewindUndo", { sessionId: command.sessionId });
     case "session.markRead": return call("session.markRead", { sessionId: command.sessionId });
     default: return undefined;
   }
@@ -83,6 +86,13 @@ export interface CardHost {
   openExternal(url: string): void;
   /** The Pickle's tool calls as the topic has them now. */
   tools(): ToolList;
+  /** How many messages a rewind that can still be undone took away (`SessionView.rewindUndo`). */
+  rewound(): number | undefined;
+  files: CardFiles;
+  /** A link or picture that did not open: the reason in words, and the path. */
+  onUnopened(path: string, failure: CommandFailure): void;
+  /** The Pickle's folder is gone: the message was not sent. */
+  onFolderMissing(): void;
   positions: { get(sessionId: string): string | undefined; set(sessionId: string, messageId: string): void };
 }
 
@@ -92,6 +102,11 @@ const DRAFT_PAUSE_MS = 500;
 export interface CardActions extends RoomActions {
   /** Stores what was typed last. Called when the card goes away. */
   flushDraft(): void;
+  /**
+   * The draft when something else wrote it: a rewind that gave a message back, another window. Undefined while what is typed here is
+   * newer, or is what the topic shows.
+   */
+  draftFromElsewhere(shown: string): string | undefined;
 }
 
 export function cardActions(host: CardHost): CardActions {
@@ -138,15 +153,28 @@ export function cardActions(host: CardHost): CardActions {
         return cwd ? answer(await source.command("repository.remote", { cwd, action: command.action })) : UNSUPPORTED;
       }
       const page = withEditToken(pageCommand(command), host.editToken);
-      return page ? answer(await source.command(page.name, page.args)) : UNSUPPORTED;
+      if (!page) return UNSUPPORTED;
+      const outcome = await source.command(page.name, page.args);
+      if (!outcome.ok && outcome.error.code === "workingDirectoryMissing") host.onFolderMissing();
+      // The message that left is in the draft by now, and the topic says whether there is a way back.
+      if (outcome.ok && command.type === "session.rewind") {
+        const removedMessageCount = host.rewound();
+        return { ok: true, data: removedMessageCount === undefined ? {} : { undoAvailable: true, removedMessageCount } };
+      }
+      return answer(outcome);
     },
     query,
     upload: () => Promise.reject(new Error("Attachments need the desktop shell.")),
     uploadUrl: () => "",
     dictate: () => Promise.reject(new Error("Dictation needs the desktop shell.")),
-    fileMeta: () => Promise.reject(new Error("Files need the desktop shell.")),
-    fileUrl: () => "",
-    openFile: () => {},
+    fileMeta: async (path) => {
+      const file = await host.files.describe(path);
+      if (!file) throw new Error("This file is not there.");
+      const { kind, name, size, modifiedAt, text, truncated } = file;
+      return { kind, name, path: file.path, size, ...(modifiedAt ? { modifiedAt } : {}), ...(text === undefined ? {} : { text }), ...(truncated ? { truncated } : {}) };
+    },
+    fileUrl: (path) => host.files.imageAddress(path),
+    openFile: (path) => void host.files.open(path).then((result) => { if (!result.ok) host.onUnopened(path, result.error); }),
     openExternal: (url) => host.openExternal(url),
     back: () => host.close(),
     openRoom: (id) => host.open(id),
@@ -160,5 +188,9 @@ export function cardActions(host: CardHost): CardActions {
       pause = setTimeout(flushDraft, DRAFT_PAUSE_MS);
     },
     flushDraft,
+    draftFromElsewhere: (shown) => {
+      const draft = host.draft();
+      return unsaved === undefined && draft && draft.editorRevision > savedRevision && draft.text !== shown ? draft.text : undefined;
+    },
   };
 }

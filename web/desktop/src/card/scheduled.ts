@@ -1,0 +1,72 @@
+/**
+ * What has not been sent yet, as one line above the composer and the list it opens, a port of
+ * Picky/HUD/Conversation/PickyScheduledMessagesPresentation.swift: held messages first, then what waits for this reply, then timed
+ * messages and Cron runs by the minute they are due.
+ */
+import type { PickyAgentSession } from "@src/protocol";
+import type { SymbolName } from "@ui/icon/Icon";
+import { t } from "@ui/i18n";
+import { queueItemText } from "@ui/room/policy/composer";
+import { absoluteDetail, relativeTitle } from "@ui/room/policy/schedule";
+
+export interface ScheduledRow {
+  id: string;
+  kind: "held" | "followUp" | "timed" | "cron";
+  text: string;
+  /** At the row's end: screen images, or a Cron job's rule. */
+  meta?: string;
+  /** Without an id nothing can address it: it is listed and that is all. */
+  isActionable: boolean;
+}
+export interface ScheduledGroup { id: string; title: string; detail?: string; rows: ScheduledRow[] }
+export interface CronRun { id: string; name: string; at: number; rule: string }
+
+type Waiting = Pick<PickyAgentSession, "heldInputs" | "queuedFollowUps" | "scheduledMessages">;
+
+export function scheduledGroups({ heldInputs = [], queuedFollowUps = [], scheduledMessages = [] }: Waiting, cronRuns: readonly CronRun[], now: number, locale: string): ScheduledGroup[] {
+  const groups: ScheduledGroup[] = [];
+  if (heldInputs.length > 0) {
+    groups.push({ id: "held", title: t("hud.scheduled.group.held"), rows: heldInputs.map(({ id, text, attachedImagesCount: images = 0 }) => ({ id, kind: "held", text, isActionable: true, ...(images > 0 ? { meta: images === 1 ? t("hud.scheduled.row.images.one", images) : t("hud.scheduled.row.images.other", images) } : {}) })) });
+  }
+  if (queuedFollowUps.length > 0) {
+    groups.push({ id: "followUp", title: t("hud.scheduled.group.afterCurrentReply"), rows: queuedFollowUps.map((item, index) => ({ id: item.id ?? `follow-up-${index}`, kind: "followUp", text: queueItemText(item), isActionable: item.id !== undefined })) });
+  }
+  const timed = [
+    ...scheduledMessages.map(({ id, text, dueAt }) => ({ at: Date.parse(dueAt), row: { id, kind: "timed" as const, text, isActionable: true } })),
+    ...cronRuns.map(({ id, name, at, rule }) => ({ at, row: { id: `cron:${id}`, kind: "cron" as const, text: name, meta: rule, isActionable: true } })),
+  ].sort((a, b) => a.at - b.at);
+  for (const { at, row } of timed) {
+    const id = `minute-${Math.floor(at / 60_000)}`;
+    const last = groups.at(-1);
+    if (last?.id === id) last.rows.push(row);
+    else groups.push({ id, title: relativeTitle(now, at), detail: absoluteDetail(at, now, locale), rows: [row] });
+  }
+  return groups;
+}
+
+export interface ScheduledSummary { symbol: SymbolName; text: string; next?: string; /** As it is read out. */ spoken: string }
+
+export function scheduledSummary(groups: readonly ScheduledGroup[]): ScheduledSummary | undefined {
+  const rows = groups.flatMap((group) => group.rows);
+  if (rows.length === 0) return undefined;
+  const held = rows.filter(({ kind }) => kind === "held").length;
+  if (held > 0) {
+    // Nothing sends what is held, so that comes first.
+    const text = held === 1 ? t("hud.scheduled.summary.held.one", held) : t("hud.scheduled.summary.held.other", held);
+    const next = rows.length > held ? t("hud.scheduled.summary.alsoScheduled", rows.length - held) : undefined;
+    return { symbol: "pause.circle", text, ...(next ? { next } : {}), spoken: [text, next].filter(Boolean).join(" ") };
+  }
+  const { title } = groups[0]!;
+  return {
+    symbol: rows.every(({ kind }) => kind === "cron") ? "clock" : "calendar.badge.clock",
+    // Runs are no messages, so the noun goes once one is listed.
+    text: rows.some(({ kind }) => kind === "cron") ? t("hud.scheduled.summary.withRuns", rows.length) : t("hud.scheduled.summary", rows.length),
+    next: t("hud.scheduled.summary.next", title), spoken: t("hud.scheduled.summary.accessibilityValue", rows.length, title),
+  };
+}
+
+/** A stop holds messages: the list opens by itself, and again only when there are more of them. */
+export const opensForHeld = (before: number, now: number): boolean => now > before;
+
+/** The list's height: 40% of the card's, and less where the plan takes its room. */
+export const panelMaxHeight = (cardHeight: number, showsPlan: boolean): number => (showsPlan ? Math.min(150, cardHeight * 0.4) : cardHeight * 0.4);

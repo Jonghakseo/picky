@@ -1,10 +1,11 @@
 /**
  * The New popover: the folders the Host remembers, and the form for a new dock group (Picky/HUD/Dock/
- * PickyRecentPickleFolderPicker.swift, PickyDockGroupCreatorView.swift). Choosing any other folder needs the shell's dialog.
+ * PickyRecentPickleFolderPicker.swift, PickyDockGroupCreatorView.swift). Any other folder comes from the shell's dialog.
  */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { t } from "@ui/i18n";
+import { Icon } from "@ui/icon/Icon";
 import { FolderIcon, PinIcon, PinSlashIcon } from "@ui/icons";
 import { Checkmark, Xmark } from "@ui/room/icons";
 import type { DockRow, PickleFolders } from "../../../client-core/src/page/protocol";
@@ -51,7 +52,11 @@ export interface NewPickleProps {
   /** Active Pickles in dock order, for a new group's members. */
   rows: DockRow[];
   groupColors: number[];
-  onStart: (cwd: string) => void;
+  onStart: (cwd: string, more?: { newWorktree: true }) => void;
+  /** Any other folder: the system's dialog. */
+  onChooseFolder: () => void;
+  /** Whether a folder is the top of a Git checkout, which is what a new worktree is made of. */
+  isCheckout: (cwd: string) => Promise<boolean>;
   onPin: (cwd: string, pinned: boolean) => void;
   onForget: (cwd: string, list: "recent" | "frequent") => void;
   onCreateGroup: (name: string, memberIds: string[], colorRaw: number) => void;
@@ -67,10 +72,17 @@ export function NewPicklePopover(props: NewPickleProps): JSX.Element {
   );
 }
 
-function Folders({ folders, canEditFolders, canCreateGroup, onStart, onPin, onForget, onNewGroup }: NewPickleProps & { onNewGroup: () => void }): JSX.Element {
+function Folders({ folders, canEditFolders, canCreateGroup, onStart, onChooseFolder, isCheckout, onPin, onForget, onNewGroup }: NewPickleProps & { onNewGroup: () => void }): JSX.Element {
   const sections = folderSections(folders);
   const titles = { pinned: "dock.recentFolders.pinned.title", frequent: "dock.recentFolders.frequent.title", recent: "dock.recentFolders.recent.title" } as const;
   const shown = (["pinned", "frequent", "recent"] as const).filter((section) => sections[section].length > 0);
+  const listed = shown.flatMap((section) => sections[section]);
+  const [checkouts, setCheckouts] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    let isOver = false;
+    for (const cwd of listed) void isCheckout(cwd).then((is) => { if (is && !isOver) setCheckouts((held) => new Set([...held, cwd])); });
+    return () => { isOver = true; };
+  }, [listed.join("\n")]);
   return (
     <>
       <h2>{t("dock.newMenu")}</h2>
@@ -87,6 +99,7 @@ function Folders({ folders, canEditFolders, canCreateGroup, onStart, onPin, onFo
                   <FolderIcon size={15} />
                   <span><span class="hud-folder-name">{name}</span><span class="hud-folder-parent">{parent}</span></span>
                 </button>
+                {checkouts.has(cwd) ? <button type="button" class="hud-icon-button" data-worktree title={t("dock.recentFolders.startInWorktree")} aria-label={t("dock.recentFolders.startInWorktree")} aria-description={t("dock.recentFolders.startInWorktree.hint")} onClick={() => onStart(cwd, { newWorktree: true })}><Icon name="arrow.triangle.branch" size={12} /></button> : null}
                 {canEditFolders ? (
                   <>
                     <button type="button" class="hud-icon-button" title={t(pinned ? "dock.recentFolders.unpin" : "dock.recentFolders.pin")} aria-label={t(pinned ? "dock.recentFolders.unpin" : "dock.recentFolders.pin")} onClick={() => onPin(cwd, !pinned)}>
@@ -102,6 +115,7 @@ function Folders({ folders, canEditFolders, canCreateGroup, onStart, onPin, onFo
           })}
         </section>
       ))}
+      <button type="button" class="hud-text-button" onClick={onChooseFolder}>{t("dock.recentFolders.chooseFolder")}</button>
       {canCreateGroup ? <button type="button" class="hud-text-button" onClick={onNewGroup}>{t("dock.recentFolders.newGroup")}</button> : null}
     </>
   );

@@ -1,0 +1,97 @@
+/* What lies over the shared room in the desktop card. */
+
+/* PickyActivitySummaryView, PickyActivityCallListView */
+.hud-card .activity { flex-direction: column; align-items: stretch; }
+.hud-card .activity-head { align-self: flex-start; }
+.hud-card .activity-title::after { content: attr(data-count); color: var(--ds-color-text-tertiary); }
+.hud-card .activity-head svg { transition: transform var(--ds-duration-fast) ease-out; }
+.hud-card .activity-head[aria-expanded="true"] svg { transform: rotate(90deg); }
+.ac-list { display: flex; flex-direction: column; padding-left: var(--ds-space-3); animation: hud-card-fade var(--ds-duration-fast) ease-out; }
+.ac-list .ac-row { display: flex; align-items: center; gap: var(--ds-space-2); width: 100%; min-width: 0; padding: var(--ds-space-1) var(--ds-space-2); border-radius: var(--ds-radius-compact); font: var(--hud-type-status); color: var(--ds-color-text-secondary); text-align: start; }
+.ac-list .ac-row[data-hover] { filter: brightness(1.06); }
+.ac-icon { flex: none; width: 12px; color: var(--ds-color-text-tertiary); }
+.ac-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-list .ac-context { flex: 1 1000 0; min-width: 0; color: var(--ds-color-text-tertiary); }
+.ac-state, .ac-time { flex: none; margin-left: auto; }
+.ac-time { font: var(--hud-type-supporting-monospaced); color: var(--ds-color-text-tertiary); }
+.is-failed > :is(.ac-icon, .ac-state) { color: var(--ds-color-destructive-text); }
+.is-failed > .ac-title { color: var(--ds-color-text-primary); }
+.is-running > :is(.ac-icon, .ac-state) { color: var(--ds-color-info); }
+.ac-list .ac-row[aria-current] { background: var(--ds-color-accent-subtle); }
+.ac-row[aria-current] > .ac-title { color: var(--ds-color-text-primary); }
+.ac-row[aria-current].is-succeeded > .ac-icon { color: var(--ds-color-accent-text); }
+.ac-list .ac-more { align-self: flex-start; padding: var(--ds-space-1) var(--ds-space-2); font: var(--hud-type-status); color: var(--ds-color-accent-text); }
+.ac-counts { display: grid; grid-template-columns: repeat(3, max-content); gap: var(--ds-space-1) var(--ds-space-4); width: fit-content; padding: var(--ds-space-2) var(--ds-space-3); border-radius: var(--ds-radius-control); background: var(--ds-color-surface2); font: var(--hud-type-status); color: var(--ds-color-text-secondary); text-align: start; }
+.ac-counts b { font: var(--hud-type-status-monospaced-medium); color: var(--ds-color-text-primary); }
+@keyframes hud-card-fade { from { opacity: 0; } }
+
+/* The report button of the bubble that is beside the card */
+.hud-card .open-report.is-shown-beside { opacity: 1; background: var(--ds-color-accent-subtle); color: var(--ds-color-accent-text); }
+.hud-side-panel { position: absolute; z-index: 5; border-radius: 14px; box-shadow: var(--picky-hud-shadow-card); pointer-events: auto; }
+
+/* PickyConversationListView.jumpToLatestButton. The room's own button stays unseen. */
+.hud-card .new-messages { display: none; }
+.hud-card-latest {
+  position: absolute;
+  right: 8px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ds-color-surface2) 96%, transparent);
+  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle);
+  font: var(--hud-type-status-semibold);
+  color: var(--ds-color-accent-text);
+  transform: translateY(-100%);
+}
+
+/* PickyScheduledMessagesBarView. The room lists the same messages at the end of the conversation; its rows stay unseen, because their
+ * edit button is the way into the composer. A follow-up has one button more than a steer, which stays a bubble. */
+.hud-card .msgs > :is(.scheduled-row, .steer:has(.steer-links > button:nth-of-type(3))) { display: none; }
+.hud-card .room-composer { margin-top: var(--above-composer, 0px); }
+.hud-card-above { position: absolute; right: var(--ds-space-3); left: var(--ds-space-3); z-index: 2; }
+.sm { position: relative; padding-bottom: var(--ds-space-1); }
+.sm svg { display: block; flex: none; }
+.sm-line { display: flex; align-items: center; gap: var(--ds-space-1); width: 100%; min-height: 28px; padding: 0 var(--ds-space-2); border-radius: var(--ds-radius-small, 6px); font: var(--hud-type-status-semibold); color: var(--ds-color-text-secondary); text-align: start; white-space: nowrap; }
+.sm-line.is-open { background: var(--ds-color-surface2); }
+.sm-line[data-hover] { filter: brightness(1.06); }
+.sm-next { min-width: 0; overflow: hidden; font: var(--hud-type-status); color: var(--ds-color-text-tertiary); text-overflow: ellipsis; }
+.sm-chevron { margin-left: auto; color: var(--ds-color-text-tertiary); }
+.sm-panel { position: absolute; right: 0; bottom: calc(100% + 4px); left: 0; display: flex; flex-direction: column; gap: var(--ds-space-2); padding: var(--ds-space-2); overflow: hidden auto; border-radius: var(--ds-radius-control); background: var(--ds-color-surface2); box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle), 0 6px 20px rgb(0 0 0 / 0.18); scrollbar-width: thin; animation: hud-card-fade 0.18s ease-out; }
+.sm-panel section { display: flex; flex: none; flex-direction: column; gap: 2px; }
+.sm-panel h3 { display: flex; gap: var(--ds-space-1); margin: 0; padding: 0 var(--ds-space-2); font: var(--hud-type-status-semibold); color: var(--ds-color-text-secondary); }
+.sm-panel h3 > span { font: var(--hud-type-status); color: var(--ds-color-text-tertiary); }
+.sm-row, .sm-confirm { position: relative; display: flex; align-items: center; gap: var(--ds-space-2); padding: var(--ds-space-1) var(--ds-space-2); border-radius: var(--ds-radius-small, 6px); font: var(--hud-type-body-compact); }
+.sm-row > svg { color: var(--ds-color-text-tertiary); }
+.sm-row:is([data-hover], :focus-within) { background: var(--ds-color-surface3); }
+.sm-text { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sm-row.has-failed .sm-text { color: var(--ds-color-destructive-text); }
+.sm-meta { flex: none; font: var(--hud-type-status); color: var(--ds-color-text-tertiary); }
+/* Over the row's end, so that a row never grows under the pointer. */
+.sm-tools { position: absolute; top: 50%; right: var(--ds-space-1); display: flex; gap: var(--ds-space-3); padding: 3px var(--ds-space-2); border-radius: var(--ds-radius-small, 6px); background: var(--ds-color-surface1); box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle); color: var(--ds-color-text-secondary); opacity: 0; transform: translateY(-50%); }
+.sm-row:is([data-hover], :focus-within) .sm-tools { opacity: 1; }
+.sm-row:is([data-hover], :focus-within):has(.sm-tools) .sm-meta { opacity: 0; }
+.sm-tools button { display: flex; align-items: center; gap: var(--ds-space-1); font: var(--hud-type-status); }
+.sm-tools button[data-hover] { color: var(--ds-color-text-primary); }
+.sm-confirm { background: color-mix(in srgb, var(--ds-color-destructive) 10%, transparent); }
+.sm-confirm > span { flex: 1 1 0; }
+.sm-confirm button { font: var(--hud-type-status-semibold); color: var(--ds-color-text-secondary); }
+.sm-confirm .is-danger, .sm-failure { color: var(--ds-color-destructive-text); }
+.sm-failure { margin: 0; padding: 0 var(--ds-space-2); font: var(--hud-type-status); }
+
+/* PickyPromptCacheExpiryNotice, PickyMissingWorkingDirectoryNotice */
+.ab-notice { display: flex; gap: var(--ds-space-2); margin-bottom: var(--ds-space-2); padding: var(--ds-space-2) 10px; border-radius: var(--ds-radius-medium, 8px); background: var(--ds-color-surface2); box-shadow: inset 0 0 0 0.5px var(--ds-color-border-subtle); }
+.ab-notice.is-cache { background: linear-gradient(color-mix(in srgb, var(--ds-color-surface2) 70%, transparent) 0 0), var(--ds-color-surface1); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ds-color-accent-text) 45%, transparent); }
+.ab-notice > div { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--ds-space-1); min-width: 0; }
+.ab-notice :is(strong, p) { margin: 0; font: var(--hud-type-label-semibold); word-break: keep-all; }
+.ab-notice p { font: var(--hud-type-status); line-height: 1.27; color: var(--ds-color-text-secondary); }
+.ab-notice p.is-error { color: var(--ds-color-destructive-text); }
+.ab-icon { flex: none; color: var(--ds-color-accent-text); }
+.ab-icon.is-warning { color: var(--ds-color-warning-text); }
+.ab-icon svg { display: block; }
+.ab-buttons { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); margin-top: var(--ds-space-1); }
+.ab-working { display: flex; align-items: center; gap: var(--ds-space-2); }
+.ab-path { font: var(--hud-type-status-monospaced-medium); color: var(--ds-color-text-secondary); user-select: text; }
+@media (prefers-reduced-motion: reduce) { .ac-list, .sm-panel { animation: none; } .hud-card .activity-head svg { transition: none; } }

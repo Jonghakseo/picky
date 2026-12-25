@@ -7,6 +7,7 @@ import { useId } from "preact/hooks";
 import type { ComponentChildren, JSX } from "preact";
 import { Glyph } from "@ui/icon/Glyph";
 import { folder, folderFill } from "@ui/icon/glyphs.generated";
+import { MARKS } from "@ui/icon/marks.generated";
 import type { SessionStatus } from "../../../client-core/src/page/protocol";
 
 const ROSETTE = "M481,195.71l-45.69-43.24-14.6-61.18-61.18-14.6-43.24-45.68-60.29,17.94-60.29-17.94-43.24,45.68-61.18,14.6-14.6,61.18-45.69,43.24,17.94,60.29-17.94,60.29,45.69,43.24,14.6,61.18,61.18,14.6,43.24,45.69,60.29-17.94,60.29,17.94,43.24-45.69,61.18-14.6,14.6-61.18,45.69-43.24-17.94-60.29,17.94-60.29Z";
@@ -39,11 +40,11 @@ function badgeCentre(corner: Corner, box: number, badge: number, outset: number)
   return { x: corner.endsWith("left") ? near : box - near, y: corner.startsWith("top") ? near : box - near };
 }
 
-function Knockout({ id, box, centre, radius }: { id: string; box: number; centre: { x: number; y: number }; radius: number }): JSX.Element {
+function Knockout({ id, box, centres, radius }: { id: string; box: number; centres: Array<{ x: number; y: number }>; radius: number }): JSX.Element {
   return (
     <mask id={id} maskUnits="userSpaceOnUse" x={-box} y={-box} width={box * 3} height={box * 3}>
       <rect x={-box} y={-box} width={box * 3} height={box * 3} fill="#fff" />
-      <circle cx={centre.x} cy={centre.y} r={radius} fill="#000" />
+      {centres.map(({ x, y }) => <circle key={`${x} ${y}`} cx={x} cy={y} r={radius} fill="#000" />)}
     </mask>
   );
 }
@@ -76,23 +77,41 @@ function ClockMark({ x, y, side = CLOCK.side }: { x: number; y: number; side?: n
   );
 }
 
+/** Whether the Pickle's pull requests are managed by themselves: `PickyHUDDockGithubBadgeState`. */
+export type ManagedState = "managing" | "paused";
+
+/** GitHub's mark, struck through while the safety net holds it. */
+function ManagedMark({ x, y, state }: { x: number; y: number; state: ManagedState }): JSX.Element {
+  const { side } = CLOCK;
+  const mark = MARKS["github-logo"] as { viewBox: string; body: string };
+  const reach = side * 0.42;
+  return (
+    <g data-mark={state} style={{ color: state === "paused" ? "var(--ds-color-warning-text)" : "var(--ds-color-text-secondary)" }}>
+      <svg x={x - side / 2} y={y - side / 2} width={side} height={side} viewBox={mark.viewBox} fill="currentColor" dangerouslySetInnerHTML={{ __html: mark.body }} />
+      {state === "paused" ? <path d={`M${x - reach} ${y - reach}L${x + reach} ${y + reach}`} stroke="currentColor" stroke-width={side * 0.12} stroke-linecap="round" /> : null}
+    </g>
+  );
+}
+
 export function ScheduleClock(): JSX.Element {
   return <Box side={8.5}><ClockMark x={4.25} y={4.25} side={8.5} /></Box>;
 }
 
 /** `PickyHUDDockRowGlyph`: a ring around running work, a progress ring for a plan, the Picky mark while armed. */
-export function RowGlyph({ status, side, todo, armed = false, clock }: { status: SessionStatus; side: number; todo?: { done: number; total: number }; armed?: boolean; clock?: Corner }): JSX.Element {
+export function RowGlyph({ status, side, todo, armed = false, clock, managed }: { status: SessionStatus; side: number; todo?: { done: number; total: number }; armed?: boolean; clock?: Corner; managed?: { state: ManagedState; corner: Corner } }): JSX.Element {
   const id = useId();
   const box = side * 1.25;
   const ring = side * 0.6;
   const centre = clock && badgeCentre(clock, box, CLOCK.side, CLOCK.outset);
+  const managedCentre = managed && badgeCentre(managed.corner, box, CLOCK.side, CLOCK.outset);
+  const centres = [centre, managedCentre].filter((held) => held !== undefined);
   const plan = todo && todo.total > 0 ? todo : undefined;
   const circumference = 2 * Math.PI * ring;
   const faceSide = plan ? side * 0.72 : status === "running" ? side * 0.82 : side;
   return (
     <Box side={box} class={`dock-glyph status-${status}`}>
-      {centre ? <Knockout id={id} box={box} centre={centre} radius={CLOCK.side / 2 + CLOCK.gap} /> : null}
-      <g mask={centre ? `url(#${id})` : undefined}>
+      {centres.length > 0 ? <Knockout id={id} box={box} centres={centres} radius={CLOCK.side / 2 + CLOCK.gap} /> : null}
+      <g mask={centres.length > 0 ? `url(#${id})` : undefined}>
         {plan ? (
           <g fill="none" stroke-width={1.3} data-ring="todo">
             <circle cx={box / 2} cy={box / 2} r={ring} stroke="var(--ds-color-border-subtle)" opacity={0.7} />
@@ -111,6 +130,7 @@ export function RowGlyph({ status, side, todo, armed = false, clock }: { status:
         {armed ? <PickyFace side={side * 0.86} box={box} /> : <Face status={status} side={faceSide} box={box} />}
       </g>
       {centre ? <ClockMark x={centre.x} y={centre.y} /> : null}
+      {managed && managedCentre ? <ManagedMark {...managedCentre} state={managed.state} /> : null}
     </Box>
   );
 }
@@ -157,7 +177,7 @@ export function FolderGlyph({ collapsed, running, corner, outset }: { collapsed:
   const centre = collapsed && running > 0 ? badgeCentre(corner, box, RUNNING.side, outset) : undefined;
   return (
     <Box side={box} class="dock-folder">
-      {centre ? <Knockout id={id} box={box} centre={centre} radius={RUNNING.side / 2 + RUNNING.gap} /> : null}
+      {centre ? <Knockout id={id} box={box} centres={[centre]} radius={RUNNING.side / 2 + RUNNING.gap} /> : null}
       <g mask={centre ? `url(#${id})` : undefined}>
         {/* 13.3 points wide in the 18 point slot, where the Mac's symbol is. */}
         <g transform="translate(1.4 2)" data-folder={collapsed ? "filled" : "outline"}><Glyph glyph={collapsed ? folderFill : folder} size={15.2} /></g>

@@ -116,6 +116,7 @@ export function withCollapse(entries: readonly DockEntry[], overrides: Readonly<
 export interface DockNotices {
   alarm: boolean;
   mail: boolean;
+  meeting?: boolean;
 }
 export const NO_NOTICES: DockNotices = { alarm: false, mail: false };
 
@@ -150,7 +151,7 @@ export function listLength(projection: DockProjection, orientation: DockOrientat
 
 /** Handle, notices, separator, utilities and the minimize notch. An empty dock moves its `+` into the list. */
 export function fixedChromeLength(side: DockSide, metrics: DockMetrics, hasAddUtility: boolean, notices: DockNotices = NO_NOTICES): number {
-  const count = (notices.alarm ? 1 : 0) + (notices.mail ? 1 : 0);
+  const count = (notices.alarm ? 1 : 0) + (notices.mail ? 1 : 0) + (notices.meeting ? 1 : 0);
   if (orientationOf(side) === "horizontal") {
     const cell = metrics.horizontalCellSide;
     return DOCK.horizontalCompactHandleWidth + DOCK.horizontalCompactSeparatorWidth + cell * (hasAddUtility ? 2 : 1) + DOCK.collapseHitDepth + count * (cell + DOCK.horizontalCompactSeparatorWidth);

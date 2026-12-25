@@ -65,13 +65,11 @@ h1.hdr-title { margin: 0; }
 .hud-popover h3 { margin: 10px 0 4px; font: var(--hud-type-status-semibold); color: var(--ds-color-text-secondary); }
 .hud-popover p { margin: 0 0 8px; font: var(--hud-type-supporting); color: var(--ds-color-text-secondary); }
 .hud-popover p.is-error { color: var(--ds-color-destructive-text); }
-.hud-count { font: var(--hud-type-supporting); color: var(--ds-color-text-tertiary); }
 
 .hud-folder { display: flex; align-items: center; border-radius: 8px; }
 .hud-folder[data-hover] { background: var(--ds-color-surface2); }
 .hud-folder-start { display: flex; flex: 1 1 0; align-items: center; gap: 8px; min-width: 0; padding: 5px 6px; text-align: start; }
-.hud-folder-start > span,
-.hud-archived-text { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; }
+.hud-folder-start > span { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; }
 .hud-folder-name,
 .hud-folder-parent { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-folder-parent { font: var(--hud-type-status); color: var(--ds-color-text-tertiary); }
@@ -93,9 +91,6 @@ h1.hdr-title { margin: 0; }
 .hud-box { display: flex; flex: none; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--ds-color-border-strong); }
 .hud-member[aria-checked="true"] .hud-box { background: var(--ds-color-accent); box-shadow: none; color: var(--ds-color-text-on-accent); }
 
-.hud-archive-list { max-height: 280px; overflow-y: auto; }
-.hud-archived { display: flex; align-items: center; gap: 6px; padding: 5px 0; }
-
 .hud-dialog-place { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; }
 
 .hud-dialog {
@@ -111,8 +106,7 @@ h1.hdr-title { margin: 0; }
 .hud-dialog p { margin: 0 0 12px; font: var(--hud-type-supporting); color: var(--ds-color-text-secondary); }
 .hud-dialog-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 
-.hud-dialog-buttons button,
-.hud-archived button {
+.hud-dialog-buttons button {
   min-height: 26px;
   padding: 0 11px;
   border-radius: 6px;
@@ -120,33 +114,47 @@ h1.hdr-title { margin: 0; }
   font: var(--hud-type-supporting-medium);
 }
 
-.hud-dialog-buttons button[data-hover],
-.hud-archived button[data-hover] { background: var(--ds-color-surface4); }
+.hud-dialog-buttons button[data-hover] { background: var(--ds-color-surface4); }
 .hud-dialog-buttons .is-primary,
 .hud-dialog-buttons .is-primary[data-hover] { background: var(--ds-color-accent); color: var(--ds-color-text-on-accent); }
 .hud-dialog-buttons .is-danger,
-.hud-archived .is-danger,
-.hud-archived .is-danger[data-hover] { background: var(--ds-color-destructive); color: var(--ds-color-text-on-accent); }
+.hud-dialog-buttons .is-danger[data-hover] { background: var(--ds-color-destructive); color: var(--ds-color-text-on-accent); }
 .hud-dialog-buttons button:disabled { opacity: 0.4; }
 
-.hud-notice {
-  position: fixed;
-  right: var(--picky-hud-archive-undo-toast-screen-margin);
-  bottom: var(--picky-hud-archive-undo-toast-screen-margin);
-  z-index: 15;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: var(--picky-hud-archive-undo-toast-panel-size-width);
-  min-height: var(--picky-hud-archive-undo-toast-panel-size-height);
-  padding: 12px;
-  border-radius: 12px;
+/* Everything the shared panels bring stands on the page like the dock: above the card, under the menus. A window goes over all of it. */
+:is(.hud-corner, .hud-toast, .hud-meeting, .hud-handoff, .hud-window) { position: fixed; pointer-events: auto; }
+:is(.hud-corner, .hud-toast) { z-index: 15; }
+/* `PickyHUDArchiveUndoToastLayout`: 18 from the edges, and the 16 around the card that let clicks through. */
+.hud-toast { right: 34px; bottom: 34px; border-radius: var(--picky-hud-notice-corner-radius); }
+.hud-meeting { z-index: 6; }
+.hud-handoff { z-index: 7; }
+
+.hud-window {
+  --pn-caption-right: 34px;
+  z-index: 10;
+  overflow: hidden;
+  border-radius: 10px;
+  outline: none;
   background: var(--ds-color-surface1);
-  box-shadow: inset 0 0 0 0.5px var(--ds-color-border-strong), var(--picky-hud-shadow-notice);
-  font: var(--hud-type-supporting);
-  pointer-events: auto;
+  box-shadow: 0 0 0 0.5px var(--ds-color-border-strong), 0 12px 40px rgb(0 0 0 / 0.3);
 }
 
-.hud-notice > span { flex: 1 1 0; overflow-wrap: anywhere; }
-.hud-notice button { flex: none; font: var(--hud-type-supporting-semibold); color: var(--ds-color-accent-text); }
+.hud-window > .pn { height: 100%; }
+.hud-window-close { position: absolute; top: 5px; right: 6px; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; color: var(--ds-color-text-secondary); }
+.hud-window-close[data-hover] { background: var(--ds-color-destructive); color: var(--ds-color-text-on-accent); }
+.hud-window-toast { position: absolute; top: 74px; right: 12px; z-index: 2; }
+.hud-window-edge { position: absolute; z-index: 3; touch-action: none; }
+.hud-window-edge:is(.is-n, .is-s) { right: 8px; left: 8px; height: 5px; cursor: ns-resize; }
+.hud-window-edge:is(.is-e, .is-w) { top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.hud-window-edge:is(.is-ne, .is-se, .is-sw, .is-nw) { width: 10px; height: 10px; }
+.hud-window-edge:is(.is-n, .is-ne, .is-nw) { top: 0; }
+.hud-window-edge:is(.is-s, .is-se, .is-sw) { bottom: 0; }
+.hud-window-edge:is(.is-e, .is-ne, .is-se) { right: 0; }
+.hud-window-edge:is(.is-w, .is-nw, .is-sw) { left: 0; }
+.hud-window-edge:is(.is-nw, .is-se) { cursor: nwse-resize; }
+.hud-window-edge:is(.is-ne, .is-sw) { cursor: nesw-resize; }
+
+.hud-archived-layer { overflow: hidden; border-radius: 12px; }
+.hud-archived-failure { margin: 12px 12px 0; font: var(--hud-type-supporting); color: var(--ds-color-destructive-text); }
+.hud-dialog-path { overflow-wrap: anywhere; user-select: text; }
 .hud-connection { position: fixed; top: 12px; left: 50%; z-index: 15; padding: 6px 12px; border-radius: 12px; background: var(--ds-color-surface1); box-shadow: 0 2px 12px rgb(0 0 0 / 0.2); font: var(--hud-type-supporting); transform: translateX(-50%); }

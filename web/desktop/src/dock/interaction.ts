@@ -36,7 +36,7 @@ export class ExpansionState {
 }
 
 /** What the horizontal rail's name row shows. */
-export type PreviewTarget = { kind: "session" | "group" | "groupAdd"; id: string } | { kind: "newPickle" | "archive" | "alarm" | "mail" };
+export type PreviewTarget = { kind: "session" | "group" | "groupAdd"; id: string } | { kind: "newPickle" | "archive" | "alarm" | "mail" | "meeting" };
 
 /** With the pointer away: the alarm, the mail notice, the open Pickle. Over the dock: the cell last pointed at. */
 export function previewTarget(input: { hovered: boolean; alarm: boolean; mail: boolean; openId: string | undefined; last: PreviewTarget | undefined }): PreviewTarget {

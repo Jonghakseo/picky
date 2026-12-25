@@ -277,12 +277,15 @@ try {
       await accept(page);
       const at = "2026-12-20T04:00:00Z";
       const list = (...items: object[]): object => ({ older: 0, items });
-      const queue = { steers: list({ id: "s1", text: "steer", displayText: "use euros", enqueuedAt: at }, { id: "s2", text: "look", enqueuedAt: at, attachedImagesCount: 1 }), followUps: list({ id: "f1", text: "then ship", enqueuedAt: at }), scheduled: list({ id: "t1", text: "remind me", dueAt: new Date(Date.now() + 5 * 60_000 + 5_000).toISOString(), createdAt: at }), held: list({ id: "h1", kind: "followUp", text: "was waiting", enqueuedAt: at, heldAt: at }) };
+      const queue = { steers: list({ id: "s1", text: "steer", displayText: "use euros", enqueuedAt: at }, { id: "s2", text: "look", enqueuedAt: at, attachedImagesCount: 1 }), followUps: list({ id: "f1", text: "then ship", enqueuedAt: at }), scheduled: list({ id: "t1", text: "remind me", dueAt: "2026-12-20T03:05:05Z", createdAt: at }), held: list({ id: "h1", kind: "followUp", text: "was waiting", enqueuedAt: at, heldAt: at }) };
       await change(page, { queue });
       await page.until("the rows", "document.querySelectorAll('.steer').length === 3 && document.querySelectorAll('.scheduled-row').length === 2");
-      same(await text(page, ".steer-links"), ["Edit · Cancel send", "Cancel send", "Send now · Edit · Cancel send"]);
+      same((await text(page, ".steer-links")).slice(0, 2), ["Edit · Cancel send", "Cancel send"]);
+      same(await page.evaluate("[...document.querySelectorAll('.msgs > :is(.steer, .scheduled-row)')].map((node) => node.offsetHeight > 0)"), [true, true, false, false, false]);
+      await page.until("the list opened by itself", "document.querySelectorAll('.sm-text').length === 3");
+      same(await text(page, ".sm-text"), ["was waiting", "then ship", "remind me"]);
       same(await page.evaluate("parseFloat(getComputedStyle(document.querySelector('.steer .row')).opacity)"), 0.6);
-      ok((await text(page, ".scheduled-when"))[1]!.startsWith("In 5 min"), "the time that is left");
+      ok((await text(page, ".sm-panel h3"))[2]!.startsWith("In 5 min"), "the time that is left");
       // One click never loses a steer.
       const steer = "document.querySelector('.steer')";
       await page.evaluate(`${steer}.querySelector('.steer-links button:last-child').click()`);
@@ -295,7 +298,7 @@ try {
       // Editing a timed message borrows the composer and gives the draft back.
       await page.click(".composer-editor");
       await page.type("my draft");
-      await page.evaluate("[...document.querySelectorAll('.scheduled-row')][1].querySelectorAll('button')[1].click()");
+      await page.evaluate("document.querySelector('[data-scheduled=t1] [aria-label=Edit]').click()");
       await page.until("its text is in the composer", "document.querySelector('.composer-editor').value === 'remind me'");
       await page.click(".composer-editor");
       await page.type("!");
@@ -419,13 +422,10 @@ try {
       await page.until("the turn's line", "document.querySelector('.activity-title')");
       same(await text(page, ".activity-title"), ["Completed in 10m"]);
       await page.click(".activity-head");
-      await page.until("its two calls", "document.querySelectorAll('.tool-row').length === 2");
-      ok((await text(page, ".tool-row"))[1]!.includes("Run the tests"), "by their titles");
-      same(await page.evaluate("document.querySelectorAll('.tool-row')[1].querySelector('.tool-status').classList.contains('is-failed')"), true);
-      near((await page.box(".tool-row"))!.height, 30, 1, "a row");
-      await page.key("Escape", { keyCode: 27 });
-      await page.until("Esc closes the list, not the card or the run", "document.querySelector('.tool-row') === null && document.querySelector('[data-card]')");
-      same(await sent(page, "session.abort"), []);
+      await page.until("its two calls", "document.querySelectorAll('.ac-row').length === 2");
+      same(await text(page, ".ac-row"), ["cart.ts", "Run the tests Failed"]);
+      await page.click(".activity-head");
+      await page.until("a second click folds them away", "document.querySelector('.ac-row') === null");
       const elapsed = "getComputedStyle(document.querySelector('.presence-elapsed')).opacity";
       await page.move({ x: 5, y: 5 });
       await page.until("no time at rest", `${elapsed} === '0'`);
@@ -433,7 +433,10 @@ try {
       await page.move({ x: line.x + 20, y: line.y + 10 });
       await page.until("the time under the pointer", `${elapsed} === '1'`);
       await page.click(".presence");
-      await page.until("only the running call", "document.querySelectorAll('.tool-row').length === 1 && document.querySelector('.tool-row').innerText.includes('Look around')");
+      await page.until("only the running call, beside the card", "document.querySelectorAll('.hud-side-panel .pn-work-row').length === 1 && document.querySelector('.pn-work-row').innerText.includes('Look around')");
+      await page.key("Escape", { keyCode: 27 });
+      await page.until("Esc closes the panel, not the card or the run", "document.querySelector('.hud-side-panel') === null && document.querySelector('[data-card]')");
+      same(await sent(page, "session.abort"), []);
     }],
     ["the line under the header names the repository and what is not committed, and opens the changes", async (page) => {
       // parity: P03-001, P03-002, P03-007, P03-010
@@ -442,14 +445,15 @@ try {
       await page.evaluate(`(() => {
         const summary = { kind: "summary", repositoryName: "shop", branchName: "feat/totals", hasUncommittedChanges: true, insertions: 12, deletions: 3, branchDiff: { insertions: 40, deletions: 8 }, aheadCount: 2, behindCount: 1 };
         const answers = { summary, probe: { kind: "probe", isGitRepository: true, root: "/Users/me/shop" }, commits: { kind: "commits", commits: [] }, diff: { kind: "diff", files: [], filesTruncated: false } };
-        __picky.source.answer = (name, args) => (name === "repository.query" ? { ok: true, value: { document: answers[args.query.kind], fingerprint: "f" } } : { ok: true, value: null });
+        __picky.source.answer = (name, args) => (name === "repository.query" ? { ok: true, value: { document: answers[args.query.kind], fingerprint: "f" } } : name.startsWith("shell.") ? { ok: false, error: { code: "noShell", message: "", uncertain: false } } : { ok: true, value: null });
       })()`);
       await page.click('[data-row="one"]');
-      await page.until("the line", "document.querySelector('.context-line')");
-      await page.until("the branch", "document.querySelector('.context-line').innerText.includes('feat/totals')");
-      ok((await text(page, ".context-line"))[0]!.startsWith("shop - feat/totals"), "repository and branch");
-      ok((await text(page, ".context-line"))[0]!.includes("\u21912"), "what is ahead");
-      await page.click(".context-chip");
+      await page.until("the line", "document.querySelector('.cx-line')");
+      await page.until("the branch", "document.querySelector('.cx-line').innerText.includes('feat/totals')");
+      ok((await text(page, ".cx-line"))[0]!.startsWith("shop - feat/totals"), "repository and branch");
+      ok((await text(page, ".cx-line"))[0]!.includes("\u21912"), "what is ahead");
+      // A page without a shell has no review window: the room's own panel shows the changes.
+      await page.click(".cx-counts");
       await page.until("the panel", "document.querySelector('.panel-tab')");
       const asked = (await sent(page, "repository.query")) as Array<{ query: { kind: string } }>;
       ok(asked.some(({ query }) => query.kind === "summary"), "the Host was asked");
@@ -601,10 +605,10 @@ try {
       ok(/^\d{1,2}:\d\d (AM|PM)$/.test((await text(page, ".row--agent .sendtime"))[1]!), "a short time");
       same(await page.evaluate(height), before);
       await page.click(".open-report");
-      await page.until("the report", "document.querySelector('.report-body')?.textContent.includes('긴 답이에요')");
+      await page.until("the report", "document.querySelector('.hud-side-panel .pn-report')?.textContent.includes('긴 답이에요')");
     }],
     ["new text follows at the end, waits when the reader is elsewhere, and redraws only its own bubble", async (page) => {
-      // parity: P01-009, P03-090, P03-104
+      // parity: P01-009, P03-090, P03-104, P03-108
       await open(page, "transcript");
       const more = (id: string, words: string): Promise<void> => page.evaluate(`(() => { const { source } = __picky; let state; source.subscribe('session/one', (next) => { state = next; })(); const items = state.session.messages.items.filter((item) => item.id !== ${JSON.stringify(id)}); source.set('session/one', { ...state, session: { ...state.session, messages: { older: 0, items: [...items, { id: ${JSON.stringify(id)}, kind: 'agent_text', createdAt: '2026-12-20T03:00:00Z', text: ${JSON.stringify(words)} }] } } }); })()`);
       const rest = "(() => { const node = document.querySelector('.room-scroll'); return node.scrollHeight - node.scrollTop - node.clientHeight; })()";
@@ -617,10 +621,13 @@ try {
       await pause(100);
       const place = await page.evaluate("document.querySelector('.room-scroll').scrollTop");
       await more("live", "한 줄\n\n".repeat(16));
-      await page.until("a button offers it", "document.querySelector('.new-messages')");
+      await page.until("a button offers it", "document.querySelector('.hud-card-latest')?.innerText === 'Latest'");
       same(await page.evaluate("document.querySelector('.room-scroll').scrollTop"), place);
-      await page.click(".new-messages");
-      await page.until("at the end", `${rest} <= 2`);
+      await page.click(".hud-card-latest");
+      // To its first line, with the end of the message above in view: the reply is longer than the card.
+      await page.until("at the first line of the reply", "(() => { const bubble = [...document.querySelectorAll('.msgs .row--agent')].at(-1); return Math.abs(bubble.getBoundingClientRect().top - document.querySelector('.room-scroll').getBoundingClientRect().top - 60) < 3; })()");
+      await page.evaluate("(() => { const node = document.querySelector('.room-scroll'); node.scrollTop = node.scrollHeight; })()");
+      await page.until("nothing is below any more", "document.querySelector('.hud-card-latest') === null");
     }],
     ["text size and theme reach what is already drawn", async (page) => {
       // parity: P01-006, P01-007

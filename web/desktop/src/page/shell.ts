@@ -24,6 +24,8 @@ export interface HudShell {
   /** Calls `listener` with the pointer in page coordinates, or undefined once it left. Returns how to stop. */
   onPointer(listener: (point: Point | undefined) => void): () => void;
   setHitShapes(shapes: HitShapes): void;
+  /** The user's home folder, for `~` in paths. Unknown in a browser. */
+  readonly home?: string | undefined;
   openExternal(url: string): void;
 }
 

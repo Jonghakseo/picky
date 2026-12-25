@@ -2,23 +2,32 @@
  * The HUD of one display: dock, one conversation card, menus, dialogs and notices in one page (client-architecture, decision 2).
  * Topics say what exists; what belongs to the display (which card is open, minimized, sizes) is kept here.
  */
-import type { JSX } from "preact";
+import { Fragment, type JSX } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t } from "@ui/i18n";
 import { dockUnreadBadgeCount } from "@src/remote/status-presentation";
-import type { CommandName, CommandArgs, CommandOutcome, DockEntry } from "../../../client-core/src/page/protocol";
-import { ConversationCard, type CardControls } from "../card/ConversationCard";
+import type { CommandArgs, CommandFailure, CommandName, CommandOutcome, DockEntry, GithubState, PickleFolders, ShellWindow } from "../../../client-core/src/page/protocol";
+import { archiveError as wordsFor, type ArchiveError, type AsyncOutcome } from "@ui/hud-panels/model/archive";
+import type { MeetingCardModel } from "@ui/hud-panels/model/meeting";
+import { ToastSlot, type HudToast } from "@ui/hud-panels/model/notices";
+import { ConversationCard, type CardControls, type CardDesk } from "../card/ConversationCard";
+import { managedState } from "../card/github/presentation";
 import { placeGroup, placeSession } from "../dock/drop";
 import { canCompact, canStop, openAfterClick, openAfterCycle, openAfterNumber } from "../dock/interaction";
-import { cycleOrder, groupWithId, projectDock, railLayout, railSize, shortcutSessionIds, withCollapse, type DockLayout } from "../dock/layout";
-import type { AlarmNotice, Anchor, DockModel, MailNotice } from "../dock/model";
+import { cycleOrder, groupWithId, projectDock, railLayout, railSize, shortcutSessionIds, withCollapse, type DockLayout, type Rect } from "../dock/layout";
+import type { Anchor, DockModel } from "../dock/model";
 import { MinimizedDock, Rail } from "../dock/Rail";
+import { MeetingPanel, type MeetingRequests } from "./MeetingPanel";
+import { ArchivedPopover } from "./ArchivedPopover";
+import { CornerNotices } from "./CornerNotices";
+import { dockMeeting } from "./meetings";
+import { ALARM_SNOOZE_MINUTES, dockAlarm, dockMail, DOWNLOAD_PAGE, firstAlarm, serviceNotice } from "./notices";
+import { PanelWindowView, usePanelWindows } from "./Windows";
 import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, pickleName } from "../dock/text";
 import { connectionText } from "../page/connection-text";
 import type { HudShell } from "../page/shell";
 import { topicSignal, type PageSource } from "../page/source";
-import { dockMetrics, dockSizeKey, hudTokens, orientationOf } from "../tokens";
-import { ArchivePopover } from "./ArchivePopover";
+import { dockMetrics, dockSizeKey, orientationOf } from "../tokens";
 import { nextFontScale, type DisplayStore } from "./display-state";
 import { NewPicklePopover } from "./NewPickle";
 import { availableRailLength, cardFrame, clampedAnchor, minimizedButtonOrigin, railFrame, sideAt, toggledSide } from "./placement";
@@ -35,7 +44,11 @@ type Popup =
 type Question =
   | { kind: "rename" | "removeGroup"; groupId: string }
   | { kind: "archiveWork"; sessionId: string; answer: (mode: "continue" | "stopThenArchive" | undefined) => void }
-  | { kind: "stopWork"; sessionId: string };
+  | { kind: "stopWork"; sessionId: string }
+  | { kind: "failure"; error: ArchiveError }
+  | { kind: "unopened"; path: string; isGone: boolean }
+  /** Another Picky's work ends with its Host. */
+  | { kind: "stopOtherHost" };
 
 export interface HudPageProps {
   source: PageSource;
@@ -43,15 +56,14 @@ export interface HudPageProps {
   display: DisplayStore;
   positions: { get(sessionId: string): string | undefined; set(sessionId: string, messageId: string): void };
   locale: "ko" | "en";
-  /** Drawings only: a fixed clock, notices no topic carries yet, and an expanded dock at rest. */
-  recorded?: { now?: number; alarm?: AlarmNotice; mail?: MailNotice; expanded?: boolean };
+  /** Drawings only: a fixed clock, a meeting, which no topic carries yet, and an expanded dock at rest. */
+  recorded?: { now?: number; meeting?: MeetingCardModel; expanded?: boolean };
 }
 
-const NOTICE_MS = hudTokens.archiveUndoToast.duration;
 const point = ({ x, y }: { x: number; y: number }): Anchor => ({ left: x, top: y, right: x, bottom: y });
 
 export function HudPage({ source, shell, display, positions, locale, recorded }: HudPageProps): JSX.Element {
-  const topics = useMemo(() => ({ connection: topicSignal(source, "connection"), dock: topicSignal(source, "dock"), ui: topicSignal(source, "ui") }), []);
+  const topics = useMemo(() => ({ connection: topicSignal(source, "connection"), dock: topicSignal(source, "dock"), ui: topicSignal(source, "ui"), alarms: topicSignal(source, "alarms"), inbox: topicSignal(source, "inbox"), vault: topicSignal(source, "vault"), github: topicSignal(source, "github") }), []);
   useEffect(() => () => { for (const topic of Object.values(topics)) topic.dispose(); }, []);
   const connection = topics.connection.value.value;
   const dock = topics.dock.value.value;
@@ -66,23 +78,24 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   const [minimized, setMinimized] = useState(false);
   const [popup, setPopup] = useState<Popup | undefined>(undefined);
   const [question, setQuestion] = useState<Question | undefined>(undefined);
-  const [notice, setNotice] = useState<{ text: string; action?: { label: string; run: () => void } } | undefined>(undefined);
+  const [toast, setToast] = useState<HudToast | undefined>(undefined);
+  const toasts = useMemo(() => new ToastSlot(setToast), []);
+  useEffect(() => () => toasts.close(), []);
+  const [meetingOpen, setMeetingOpen] = useState(false);
+  const [onMeeting, setOnMeeting] = useState(false);
+  const windows = usePanelWindows(display, area);
   const [flashing, setFlashing] = useState<ReadonlySet<string>>(new Set());
   const [showsNumbers, setShowsNumbers] = useState(false);
   const now = useNow(recorded?.now);
 
-  const say = useCallback((failure: { message: string; uncertain: boolean }, key = "desktop.action.failed") => setNotice({ text: failure.uncertain ? t("desktop.action.uncertain") : t(key, failure.message) }), []);
+  const failed = useCallback((title: string, reason: string) => toasts.show({ id: crypto.randomUUID(), kind: "error", title, reason }), []);
+  const say = useCallback((failure: { message: string; uncertain: boolean }, title = t("desktop.action.failed")) => (failure.uncertain ? failed(t("desktop.action.uncertain"), t("desktop.action.uncertain.detail")) : failed(title, failure.message)), []);
   /** Sends a change and says when it failed; what really happened shows in the topics. */
   const change = useCallback(async <N extends CommandName>(name: N, args: CommandArgs<N>): Promise<CommandOutcome<N>> => {
     const outcome = await source.command(name, args);
     if (!outcome.ok) say(outcome.error);
     return outcome;
   }, []);
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(undefined), NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [notice]);
 
   const moves = usePendingMoves();
   const entries: DockEntry[] = dock?.entries ?? [];
@@ -151,19 +164,25 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   /* Pickle and group actions ------------------------------------------------------------------------------------------------ */
 
   const archive = useCallback(async (sessionId: string): Promise<CommandOutcome | "kept"> => {
+    let chosen: "continue" | "stopThenArchive" | undefined;
     let outcome = await source.command("session.archive", { sessionId });
     if (!outcome.ok && outcome.error.code === "archive_mode_required") {
       const mode = await new Promise<"continue" | "stopThenArchive" | undefined>((answer) => setQuestion({ kind: "archiveWork", sessionId, answer }));
       if (!mode) return "kept";
+      chosen = mode;
       outcome = await source.command("session.archive", { sessionId, mode });
     }
-    if (outcome.ok) setNotice({ text: t("hud.archiveToast.title"), action: { label: t("hud.archiveToast.undo"), run: () => void change("session.restore", { sessionId }) } });
-    else say(outcome.error, "desktop.archive.failed");
+    if (outcome.ok) toasts.show({ id: crypto.randomUUID(), kind: "archived", sessionId, pickleTitle: names.current(sessionId) });
+    else setQuestion({ kind: "failure", error: archiveError(outcome.error, { kind: "archive", stoppedFirst: chosen === "stopThenArchive" }) });
     return outcome;
   }, []);
+  const abort = async (sessionId: string, scope: "response" | "all"): Promise<void> => {
+    const outcome = await source.command("session.abort", { sessionId, scope });
+    if (!outcome.ok) setQuestion({ kind: "failure", error: archiveError(outcome.error, { kind: "stop" }) });
+  };
   const stop = (sessionId: string): void => {
     if (rows[sessionId]?.backgroundWork) setQuestion({ kind: "stopWork", sessionId });
-    else void change("session.abort", { sessionId, scope: "all" });
+    else void abort(sessionId, "all");
   };
   const removeGroup = (groupId: string): void => {
     const group = groupWithId(layout, groupId);
@@ -181,8 +200,68 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     moves.hold((held) => placeSession(held, sessionId, destination), change("dock.moveSession", { sessionId, ...destination }));
   };
 
+  /* Around the dock --------------------------------------------------------------------------------------------------------- */
+
+  const alarm = firstAlarm(topics.alarms.value.value);
+  const mail = dockMail(topics.inbox.value.value, MAIN_AGENT);
+  const meeting = recorded?.meeting;
+  const service = serviceNotice(connection?.service);
+  const groupOf = (sessionId: string) => layout.entries.flatMap((entry) => (entry.kind === "group" && entry.group.memberIds.includes(sessionId) ? [entry.group] : []))[0];
+  const names = useRef((_: string): string => "");
+  // One without a name keeps the English word the Mac shows.
+  names.current = (sessionId) => (rows[sessionId] ? pickleName(rows[sessionId]) : "Session");
+  const openWindow = async (window: ShellWindow): Promise<CommandFailure | undefined> => {
+    const outcome = await source.command("shell.openWindow", { window });
+    return outcome.ok ? undefined : outcome.error;
+  };
+  const openHub = (page?: string, more: { itemId?: string } = {}): void => void openWindow({ kind: "hub", ...(page ? { page } : {}), ...more }).then((failure) => { if (failure) say(failure, t("desktop.window.failed")); });
+  const chooseFolder = async (): Promise<string | undefined> => {
+    const outcome = await source.command("shell.chooseFolder", {});
+    if (!outcome.ok) say(outcome.error, t("desktop.window.failed"));
+    return outcome.ok ? (outcome.value.path ?? undefined) : undefined;
+  };
+  const copyText = (text: string): void => void source.command("shell.writeClipboard", { text }).then((outcome) => { if (!outcome.ok) void navigator.clipboard?.writeText(text).catch(() => undefined); });
+  const unopened = (path: string, failure: CommandFailure): void => setQuestion({ kind: "unopened", path, isGone: failure.code === "notFound" || failure.code === "fileMissing" });
+  const desk: CardDesk = {
+    area, github: topics.github.value.value, folders: dock?.folders ?? NO_FOLDERS, now, home: shell.home, copyText, openHub, onUnopened: unopened, failed,
+    preferences: display.state.value.report ?? { zoom: 1, showsOutline: false }, onPreferences: (report) => display.update({ report }),
+    openReview: async (sessionId) => {
+      const failure = await openWindow({ kind: "review", sessionId });
+      if (failure && failure.code !== "noShell") say(failure, t("desktop.window.failed"));
+      return failure?.code !== "noShell";
+    },
+    openHistory: windows.openHistory, openReport: windows.openReport,
+    revealReport: () => failed(t("hud.markdownLink.cannotOpen"), t("desktop.report.notSaved")),
+    onUnlinked: (sessionId, repo, number) => void change("github.unlink", { sessionId, repo, number }).then((outcome) => { if (outcome.ok) toasts.show({ id: crypto.randomUUID(), kind: "pullRequestUnlinked", sessionId, repo, number }); }),
+  };
+  const undo = async (held: HudToast): Promise<void> => {
+    toasts.act(held.id);
+    if (held.kind === "archived") void change("session.restore", { sessionId: held.sessionId });
+    if (held.kind !== "pullRequestUnlinked") return;
+    const { sessionId, repo, number } = held;
+    const outcome = await source.command("github.relink", { sessionId, repo, number });
+    if (!outcome.ok) toasts.show({ id: crypto.randomUUID(), kind: "relinkFailed", sessionId, number, reason: outcome.error.message });
+  };
+  const snooze = (alarmId: string): void => void change("alarm.snooze", { alarmId, minutes: ALARM_SNOOZE_MINUTES });
+  const dismissAlarm = (alarmId: string): void => void change("alarm.dismiss", { alarmId });
+  const openMail = (): void => {
+    if (!mail) return;
+    openHub("inbox", { itemId: mail.itemId });
+    void source.command("inbox.dismissArrival", { itemId: mail.itemId });
+  };
+  const checkouts = useRef(new Map<string, Promise<boolean>>());
+  const isCheckout = (cwd: string): Promise<boolean> => {
+    const known = checkouts.current.get(cwd) ?? source.command("repository.query", { cwd, query: { kind: "probe" } }).then((outcome) => {
+      const { isGitRepository, root } = (outcome.ok ? outcome.value.document : {}) as { isGitRepository?: boolean; root?: string };
+      const same = (path: string): string => path.replace(/[\\/]+$/, "").replaceAll("\\", "/").toLowerCase();
+      return isGitRepository === true && root !== undefined && same(root) === same(cwd);
+    });
+    checkouts.current.set(cwd, known);
+    return known;
+  };
+
   const dragFrom = useRef<{ x: number; y: number } | undefined>(undefined);
-  const rail = railLayout(projectDock(layout, ids), position.side, metrics, availableRailLength(area, position), { alarm: recorded?.alarm !== undefined, mail: recorded?.mail !== undefined });
+  const rail = railLayout(projectDock(layout, ids), position.side, metrics, availableRailLength(area, position), { alarm: alarm !== undefined, mail: mail !== undefined, meeting: meeting !== undefined });
   const size = railSize(position.side, metrics, rail.railLength);
   const frame = railFrame(area, position, size);
   const dragDock = (delta: { x: number; y: number }, ended: boolean): void => {
@@ -200,14 +279,17 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     canEdit: dock?.canEdit === true,
     ...(shown === undefined ? {} : { openId: shown }),
     ...(armed ? { armed } : {}),
-    ...(recorded?.alarm ? { alarm: recorded.alarm } : {}),
-    ...(recorded?.mail ? { mail: recorded.mail } : {}),
+    managed: managedOf(topics.github.value.value),
+    ...(alarm ? { alarm: dockAlarm(alarm) } : {}),
+    ...(mail ? { mail } : {}),
+    ...(meeting ? { meeting: dockMeeting(meeting) } : {}),
   };
 
   const cardControls = useRef<CardControls | undefined>(undefined);
   useShortcuts({
     showNumbers: (on) => setShowsNumbers(on && !minimized),
     run: (action, { editing, number }) => {
+      if (action === "escape" && !minimized && question === undefined && cardControls.current?.closePanel()) return true;
       if (action === "textLarger" || action === "textSmaller" || action === "textReset") {
         display.update({ fontScale: nextFontScale(fontScale, action) });
         return true;
@@ -244,6 +326,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
           if (editing && (editing as HTMLTextAreaElement).value !== "") return false;
           void archive(shown);
           return true;
+        case "openReport": return cardControls.current?.toggleReport() === true;
         case "toggleNotify": cardControls.current?.toggleNotify(); return true;
         case "restoreQueue": return editing?.matches(".composer-editor") === true && cardControls.current?.restoreQueue() === true;
         default: return false;
@@ -257,13 +340,14 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   useEffect(() => reportHitShapes(root.current!, shell), []);
 
   const cardBox = shown === undefined || minimized ? undefined : cardFrame(area, position, frame, cardSize);
+  const shellBox = useShellBox(root, meetingOpen && meeting !== undefined && !minimized, [frame.x, frame.y, connection?.everLoaded]);
   const button = minimizedButtonOrigin(position.side, metrics, size);
   const status = connectionText(source, connection?.status);
   return (
     <div ref={root} class="hud" data-dock-size={dockSizeKey(preset)} data-ready={dock !== undefined && connection?.everLoaded === true ? "" : undefined}>
       {cardBox && shown !== undefined ? (
         <ConversationCard
-          key={shown} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} controls={cardControls} showsKeys={showsNumbers}
+          key={shown} desk={desk} sessionId={shown} frame={cardBox} side={position.side} row={rows[shown]} connection={connection} linked={source.linked} locale={locale} controls={cardControls} showsKeys={showsNumbers}
           armed={armed?.sessionId === shown ? armed : undefined} onArm={(sticky) => void change("ui.toggleArmed", { sessionId: shown, sticky })}
           onRename={(title) => void change("session.rename", { sessionId: shown, title })}
           host={{ source, archive, positions, close: () => showCard(undefined, shown), open: (id) => showCard(id, shown), openExternal: (url) => shell.openExternal(url) }}
@@ -278,7 +362,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
       ) : (
         <div class="dock-place" style={{ position: "absolute", left: `${frame.x}px`, top: `${frame.y}px` }}>
           <Rail
-            model={model} held={popup !== undefined && popup.kind !== "new"} addingTo={popup?.kind === "new" ? (popup.group ?? null) : undefined}
+            model={model} stays={onMeeting && meetingOpen} held={popup !== undefined && popup.kind !== "new"} addingTo={popup?.kind === "new" ? (popup.group ?? null) : undefined}
             {...(recorded?.expanded === undefined ? {} : { still: { expanded: recorded.expanded } })}
             actions={{
               toggleCard: (id) => showCard(openAfterClick(shown, id), shown),
@@ -300,29 +384,51 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
               openColorMenu: (id, at) => setPopup({ kind: "color", id, at }),
               openNew: (at, group) => setPopup({ kind: "new", group, at }),
               openArchive: (at) => setPopup({ kind: "archive", at }),
-              snoozeAlarm: () => {}, dismissAlarm: () => {}, openMail: () => {},
+              snoozeAlarm: () => { if (alarm) snooze(alarm.id); }, dismissAlarm: () => { if (alarm) dismissAlarm(alarm.id); }, openMail, openMeeting: () => setMeetingOpen((held) => !held),
             }}
           />
         </div>
       )}
       {popup ? renderPopup(popup) : null}
-      {question ? renderQuestion(question) : null}
-      {notice ? (
-        <div class="hud-notice" data-chrome={12} role="status"><span>{notice.text}</span>{notice.action ? <button type="button" onClick={() => { setNotice(undefined); notice.action?.run(); }}>{notice.action.label}</button> : null}</div>
+      {question ? <Fragment key={questionKeyOf(question)}>{renderQuestion(question)}</Fragment> : null}
+      {meeting && meetingOpen && !minimized && connection?.everLoaded ? (
+        <MeetingPanel key={meeting.id} meeting={meeting} chrome={cardBox ? unionOf(shellBox ?? frame, cardBox) : (shellBox ?? frame)} area={area} side={position.side} place={{ home: shell.home }} requests={meetingRequests(failed, openHub, (url) => shell.openExternal(url))} pickFolder={chooseFolder} onHover={setOnMeeting} onClose={() => setMeetingOpen(false)} />
       ) : null}
-      {status ? <div class="hud-connection" role="status">{status}</div> : null}
+      {windows.list.map((window) => {
+        const group = groupOf(window.sessionId);
+        return (
+          <PanelWindowView
+            key={`${window.kind}:${window.sessionId}`} source={source} window={window} windows={windows} display={display} area={area} place={{ home: shell.home, cwd: rows[window.sessionId]?.cwd }} locale={locale}
+            pickle={{ title: names.current(window.sessionId), ...(group ? { groupName: groupName(group) } : {}), color: group ? groupAccent(group.colorRaw) : "var(--ds-color-accent)" }}
+            actions={(files) => ({ copyText, openUrl: (url) => shell.openExternal(url), readImage: files.image, openFile: async (path) => (await files.open(path)).ok, revealFile: async (path) => (await files.reveal(path)).ok })}
+            onOpenPath={(files, path) => void files.open(path).then((result) => { if (!result.ok) unopened(path, result.error); })} onRevealReport={desk.revealReport} openPickle={(id) => showCard(id, shown)}
+          />
+        );
+      })}
+      <CornerNotices
+        source={source} area={area} service={service} alarm={minimized ? alarm : undefined} onSnooze={snooze} onDismissAlarm={dismissAlarm} vault={topics.vault.value.value} toast={toast} onToastAction={(held) => void undo(held)} onToastDismiss={(held) => toasts.close(held.id)}
+        onServiceDetails={() => openHub("dashboard")}
+        onService={(action) => {
+          if (action === "retry") void change("host.retry", {});
+          else if (action === "openDownloadPage") shell.openExternal(DOWNLOAD_PAGE);
+          else if (action === "stopOtherHostAndStart") setQuestion({ kind: "stopOtherHost" });
+          else openHub("dashboard");
+        }}
+      />
+      {status && !service ? <div class="hud-connection" data-chrome={12} role="status">{status}</div> : null}
     </div>
   );
 
   function renderPopup(open: Popup): JSX.Element | null {
     const close = (): void => setPopup((held) => (held === open ? undefined : held));
-    if (open.kind === "archive") return <ArchivePopover at={open.at} side={position.side} source={source} count={dock?.archived.count ?? 0} version={dock?.archived.version ?? 0} onClose={close} />;
+    if (open.kind === "archive") return <ArchivedPopover at={open.at} side={position.side} source={source} home={shell.home} count={dock?.archived.count ?? 0} version={dock?.archived.version ?? 0} onClose={close} />;
     if (open.kind === "new") {
       return (
         <NewPicklePopover
           at={open.at} side={position.side} folders={dock?.folders ?? { pinned: [], recent: [], frequent: [] }} canEditFolders={dock?.canEditFolders === true} canCreateGroup={dock?.canEdit === true}
           rows={ids.map((id) => rows[id]!)} groupColors={layout.entries.flatMap((entry) => (entry.kind === "group" ? [entry.group.colorRaw] : []))} onClose={close}
-          onStart={(cwd) => { close(); void startPickle(cwd, open.group); }}
+          onStart={(cwd, more) => { close(); void startPickle(cwd, open.group, more); }} isCheckout={isCheckout}
+          onChooseFolder={() => { close(); void chooseFolder().then((cwd) => { if (cwd !== undefined) void startPickle(cwd, open.group); }); }}
           onPin={(cwd, pin) => void change(pin ? "folders.pin" : "folders.unpin", { cwd })}
           onForget={(cwd, list) => void change(list === "recent" ? "folders.removeRecent" : "folders.forgetFrequent", { cwd })}
           onCreateGroup={(name, memberIds, colorRaw) => void change("dock.createGroup", { groupId: crypto.randomUUID(), name, memberIds, colorRaw })}
@@ -386,7 +492,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     if (asked.kind === "stopWork") {
       const { sessionId } = asked;
       const responding = rows[sessionId]?.status === "running";
-      const run = (scope: "response" | "all"): void => { close(); void change("session.abort", { sessionId, scope }); };
+      const run = (scope: "response" | "all"): void => { close(); void abort(sessionId, scope); };
       return (
         <Dialog
           title={t("hud.stopChoice.title")} message={t(responding ? "hud.stopChoice.message" : "hud.stopChoice.backgroundOnly.message")} onClose={close}
@@ -397,6 +503,17 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
           ]}
         />
       );
+    }
+    if (asked.kind === "failure") {
+      const { title, message, details } = asked.error;
+      return <Dialog title={title} message={message} onClose={close} buttons={[...(details ? [{ label: t("hud.asyncTasks.error.copyDetails"), onSelect: () => { copyText(details); close(); } }] : []), { label: t("common.close"), kind: "primary", onSelect: close }]} />;
+    }
+    if (asked.kind === "unopened") {
+      const [title, help] = asked.isGone ? [t("hud.markdownLink.fileNotFound"), t("hud.markdownLink.fileNotFound.help")] : [t("hud.markdownLink.cannotOpen"), t("hud.markdownLink.cannotOpen.help")];
+      return <Dialog title={title} message={help} onClose={close} buttons={[{ label: t("common.close"), kind: "primary", onSelect: close }]}><p class="hud-dialog-path">{asked.path}</p></Dialog>;
+    }
+    if (asked.kind === "stopOtherHost") {
+      return <Dialog title={t("daemonHealth.otherHost.confirm.title")} message={t("daemonHealth.otherHost.confirm.body")} onClose={close} buttons={[{ label: t("common.cancel"), onSelect: close }, { label: t("daemonHealth.otherHost.confirm.stop"), kind: "danger", onSelect: () => { close(); void change("host.stopOther", {}); } }]} />;
     }
     const group = groupWithId(layout, asked.groupId);
     if (!group) return null;
@@ -409,17 +526,63 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     );
   }
 
-  async function startPickle(cwd: string, groupId: string | undefined): Promise<void> {
+  async function startPickle(cwd: string, groupId: string | undefined, more: { newWorktree?: true } = {}): Promise<void> {
     const known = groupId !== undefined && groupWithId(layout, groupId) ? groupId : undefined;
     // Named here, its card opens as soon as the dock lists it, before the runtime is ready. An answer that never came leaves it
     // waiting: the Pickle may still appear.
     const sessionId = `session-${crypto.randomUUID()}`;
     setAwaited({ sessionId, created: true });
-    const outcome = await source.command("pickle.create", { sessionId, cwd, ...(known ? { dockGroupId: known } : {}) });
+    const outcome = await source.command("pickle.create", { sessionId, cwd, ...more, ...(known ? { dockGroupId: known } : {}) });
     if (outcome.ok) return;
     if (!outcome.error.uncertain) setAwaited((held) => (held?.sessionId === sessionId ? undefined : held));
-    setNotice({ text: `${t("hud.actionFailure.createPickle")}. ${outcome.error.message}` });
+    failed(t("hud.actionFailure.createPickle"), outcome.error.message);
   }
+}
+
+const managedOf = (github: GithubState | undefined): Record<string, "managing" | "paused"> =>
+  Object.fromEntries(Object.entries(github?.sessions ?? {}).flatMap(([id, session]) => { const state = managedState(session, github!.watching); return state ? [[id, state]] : []; }));
+
+/** Another question is another dialog, which takes the keyboard anew. */
+const questionKeyOf = (question: Question): string => [question.kind, ...Object.values(question).filter((part) => typeof part === "string")].join(" ");
+
+const NO_FOLDERS: PickleFolders = { pinned: [], recent: [], frequent: [] };
+/** The name before a user gives one; no topic says it yet. */
+const MAIN_AGENT = "Picky";
+
+/** client-core has no command for a meeting yet, so what the card asks for ends in a notice. Opening a page or a link works. */
+function meetingRequests(failed: (title: string, reason: string) => void, openHub: (page: string) => void, openUrl: (url: string) => void): MeetingRequests {
+  const later = (): void => failed(t("desktop.action.failed"), t("desktop.meeting.unavailable"));
+  return {
+    togglePause: later, stop: later, submit: later, startRecording: later, declineRecording: later, setAutoRecord: later, openBriefing: later, prepareBriefing: later, finishHere: later, keepRecording: later, switchRecording: later,
+    continueConversation: later, handOff: later, setActionDone: later, removeAction: later, openPickle: later, openPage: () => openHub("meetings"), openUrl,
+  };
+}
+
+/** The Host's answer as the words for it need it. */
+const ASYNC_OUTCOMES: ReadonlySet<string> = new Set(["blocked_cleanup", "blocked_delivery", "stale", "rejected", "unsupported"]);
+function archiveError({ code, message, uncertain }: CommandFailure, action: Parameters<typeof wordsFor>[1]): ArchiveError {
+  const reason = message.trim() ? { reason: message } : {};
+  return wordsFor(uncertain ? { ok: false, kind: "pending", ...reason } : ASYNC_OUTCOMES.has(code) ? { ok: false, kind: "outcome", outcome: code as AsyncOutcome, ...reason } : { ok: false, kind: "failed", ...reason }, action);
+}
+
+const unionOf = (a: Rect, b: Rect): Rect => {
+  const [x, y] = [Math.min(a.x, b.x), Math.min(a.y, b.y)];
+  return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y };
+};
+
+/** Where the dock's visible shell is, while something stands beside it. */
+function useShellBox(root: { current: HTMLElement | null }, isWatched: boolean, keys: readonly unknown[]): Rect | undefined {
+  const [box, setBox] = useState<Rect | undefined>(undefined);
+  useLayoutEffect(() => {
+    const node = isWatched ? root.current?.querySelector(".dock-shell") : null;
+    if (!node) return setBox(undefined);
+    const measure = (): void => { const { x, y, width, height } = node.getBoundingClientRect(); setBox({ x, y, width, height }); };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isWatched, ...keys]);
+  return box;
 }
 
 /** The dock's own copy of a move until the Host's answer, on top of whatever the layout is meanwhile. */

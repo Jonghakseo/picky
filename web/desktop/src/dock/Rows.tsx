@@ -82,6 +82,7 @@ export function PickleRow({ row, model, actions, number, expanded, floating = fa
   const showsNumber = model.showsNumbers && number !== undefined;
   const showsArchive = archiveShown && expanded && !showsNumber && !dragging && !floating;
   const clock = schedule === undefined ? undefined : side === "left" ? "bottom-right" : "bottom-left";
+  const managed = model.managed?.[row.id];
   const badge = row.unread ? "is-unread" : needsResponse(row.status) ? `is-attention is-${row.status}` : undefined;
   const classes = [
     "dock-row", `status-${row.status}`,
@@ -95,7 +96,7 @@ export function PickleRow({ row, model, actions, number, expanded, floating = fa
       <span class="dock-lane-icon" aria-hidden="true">
         {showsNumber && badgeInLane ? <NumberBadge number={number} /> : (
           <span class="dock-glyph-box">
-            <RowGlyph status={row.status} side={metrics.rowGlyphSide} armed={armed} {...(row.todo ? { todo: row.todo } : {})} {...(clock ? { clock } : {})} />
+            <RowGlyph status={row.status} side={metrics.rowGlyphSide} armed={armed} {...(row.todo ? { todo: row.todo } : {})} {...(clock ? { clock } : {})} {...(managed ? { managed: { state: managed, corner: side === "left" ? "top-left" as const : "top-right" as const } } : {})} />
             {badge ? <span class={`dock-dot ${badge}`} /> : null}
             {sticky && badgeInLane ? <span class="dock-pin-mark"><Glyph glyph={pinFill} size={11} /></span> : null}
           </span>

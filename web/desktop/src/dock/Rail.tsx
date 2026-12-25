@@ -17,7 +17,7 @@ import { ExpansionState, presetAfterDrag, previewTarget, scrollFades, type Previ
 import { entryId, groupWithId, horizontalNotchLength, listLength, notchShoulder, projectDock, railLayout, railSize, scrollTargetId, shortcutSessionIds, visibleMemberIds, type DockEntry, type DockProjection } from "./layout";
 import type { Anchor, DockActions, DockModel } from "./model";
 import { scrollAxisTo, slideFrom } from "./motion";
-import { AlarmButtons, AlarmGlyph, AlarmRow, MailGlyph, MailRow, type NoticeActions } from "./Notices";
+import { AlarmButtons, AlarmGlyph, AlarmRow, MailGlyph, MailRow, MeetingGlyph, meetingLabel, MeetingRow, MeetingWords, type NoticeActions } from "./Notices";
 import { AddButton, EmptyGroupRow, GroupHeader, PickleRow, accentStyle } from "./Rows";
 import { groupColorName, groupName, pickleName, statusText } from "./text";
 
@@ -26,13 +26,15 @@ export interface RailProps {
   actions: DockActions & NoticeActions;
   /** A menu or popover opened from the dock is up, or something else keeps it open. */
   held: boolean;
+  /** The pointer is on something beside the dock: an open dock stays open for it, a resting one does not open. */
+  stays?: boolean;
   /** The New popover's group while it is open: null for the dock's own `+`. */
   addingTo: string | null | undefined;
   /** Drawings only: the shell open without its motion, and a notice drawn as if pointed at. */
   still?: { expanded?: boolean; hovers?: "mail" };
 }
 
-export function Rail({ model, actions, held, addingTo, still }: RailProps): JSX.Element {
+export function Rail({ model, actions, held, stays = false, addingTo, still }: RailProps): JSX.Element {
   const { side, metrics, openId } = model;
   const vertical = orientationOf(side) === "vertical";
   const root = useRef<HTMLDivElement>(null);
@@ -49,15 +51,17 @@ export function Rail({ model, actions, held, addingTo, still }: RailProps): JSX.
   const dragging = useDockDrag(root, list, model, actions, persisted);
   const { drag } = dragging;
   const projection = drag ? projectDock(draggedLayout(model.layout, drag), ids) : persisted;
-  const notices = { alarm: model.alarm !== undefined, mail: model.mail !== undefined };
+  const notices = { alarm: model.alarm !== undefined, mail: model.mail !== undefined, meeting: model.meeting !== undefined };
   // A drag over a collapsed group takes a row out of the list; the shell does not shrink for that.
   const minimum = drag?.kind === "session" ? listLength(persisted, orientationOf(side), metrics) : 0;
   const { railLength, viewportLength, needsScroll } = railLayout(projection, side, metrics, model.available, notices, minimum);
   const size = railSize(side, metrics, railLength);
 
-  const hasPreview = vertical || lastTarget !== undefined || openId !== undefined || notices.alarm || notices.mail;
+  const hasPreview = vertical || lastTarget !== undefined || openId !== undefined || notices.alarm || notices.mail || notices.meeting;
   const holds = (vertical && model.pinned) || (!vertical && (notices.alarm || notices.mail)) || openId !== undefined || model.showsNumbers || held || addingTo !== undefined || handleDragging || drag !== undefined || tabHovered || resizing;
-  const expansion = useExpansion(hovered && hasPreview, holds && hasPreview);
+  const wasExpanded = useRef(false);
+  const expansion = useExpansion(hovered && hasPreview, (holds || (stays && wasExpanded.current)) && hasPreview);
+  wasExpanded.current = expansion;
   const expanded = still?.expanded ?? expansion;
   useEffect(() => { if (!expanded) setLastTarget(undefined); }, [expanded]);
 
@@ -104,7 +108,7 @@ export function Rail({ model, actions, held, addingTo, still }: RailProps): JSX.
         <div class="dock-clip">
           {vertical ? null : (
             <div class="dock-name-row" aria-hidden={!expanded}>
-              <NameRow target={previewTarget({ hovered, ...notices, openId, last: lastTarget })} model={model} actions={actions} />
+              <NameRow target={previewTarget({ hovered, alarm: notices.alarm, mail: notices.mail, openId, last: lastTarget })} model={model} actions={actions} />
             </div>
           )}
           <div class="dock-body">
@@ -147,7 +151,7 @@ function targetOf(node: HTMLElement): PreviewTarget | undefined {
   if (group !== undefined) return { kind: "group", id: group };
   if (emptyGroup !== undefined) return { kind: "group", id: emptyGroup };
   if (addSlot !== undefined) return { kind: "groupAdd", id: addSlot };
-  return target === "newPickle" || target === "archive" || target === "alarm" || target === "mail" ? { kind: target } : undefined;
+  return target === "newPickle" || target === "archive" || target === "alarm" || target === "mail" || target === "meeting" ? { kind: target } : undefined;
 }
 
 /* State ---------------------------------------------------------------------------------------------------------------------- */
@@ -314,6 +318,7 @@ function VerticalNotices({ model, actions, expanded }: { model: DockModel; actio
     <>
       {model.alarm ? <><AlarmRow alarm={model.alarm} model={model} actions={actions} expanded={expanded} /><span class="dock-separator is-notice" /></> : null}
       {model.mail ? <><MailRow mail={model.mail} model={model} actions={actions} /><span class="dock-separator is-notice" /></> : null}
+      {model.meeting ? <><MeetingRow meeting={model.meeting} model={model} actions={actions} /><span class="dock-separator is-notice" /></> : null}
     </>
   );
 }
@@ -326,6 +331,12 @@ function HorizontalNotices({ model, actions }: { model: DockModel; actions: Noti
       {model.mail ? (
         <>
           <button type="button" class="dock-notice-cell" data-control data-target="mail" title={model.mail.title} aria-label={t("inbox.dock.accessibility", model.mail.title)} onClick={() => actions.openMail()}><MailGlyph mail={model.mail} side={side} /></button>
+          <span class="dock-separator" />
+        </>
+      ) : null}
+      {model.meeting ? (
+        <>
+          <button type="button" class="dock-notice-cell" data-control data-target="meeting" title={meetingLabel(model.meeting)} aria-label={meetingLabel(model.meeting)} onClick={() => actions.openMeeting()}><MeetingGlyph meeting={model.meeting} side={side} /></button>
           <span class="dock-separator" />
         </>
       ) : null}
@@ -377,6 +388,8 @@ function NameRow({ target, model, actions }: { target: PreviewTarget; model: Doc
       ) : words("");
     case "mail":
       return <button type="button" class="dock-name-notice is-button" data-control title={model.mail?.title} onClick={() => actions.openMail()}>{model.mail?.title}</button>;
+    case "meeting":
+      return model.meeting ? <button type="button" class="dock-name-notice is-button" data-control title={meetingLabel(model.meeting)} onClick={() => actions.openMeeting()}>{model.meeting.title} <MeetingWords meeting={model.meeting} /></button> : words("");
     case "newPickle": return words(t("dock.newMenu"));
     case "archive": return words(t("hud.archivedList.title"));
   }

@@ -14,7 +14,7 @@ const nothing = (): void => {};
 const NO_ACTIONS: RailProps["actions"] = {
   toggleCard: nothing, toggleArmed: nothing, archive: nothing, setCollapsed: nothing, setGroupColor: nothing, removeGroup: nothing, moveSession: nothing, moveGroup: nothing, setPreset: nothing,
   setPinned: nothing, minimize: nothing, dragDock: nothing, toggleOrientation: nothing, flashed: nothing, openRowMenu: nothing, openGroupMenu: nothing, openColorMenu: nothing, openNew: nothing,
-  openArchive: nothing, snoozeAlarm: nothing, dismissAlarm: nothing, openMail: nothing,
+  openArchive: nothing, snoozeAlarm: nothing, dismissAlarm: nothing, openMail: nothing, openMeeting: nothing,
 };
 
 export function ReferencePage({ name, fontScale, edge }: { name: string; fontScale: number; edge?: DockSide }): JSX.Element {

@@ -1,10 +1,11 @@
 /** What the rail draws and what it may ask for. The page fills it from topics; fixtures fill it by hand. */
 import type { DockRow } from "../../../client-core/src/page/protocol";
+import type { SymbolName } from "@ui/icon/Icon";
 import type { DockMetrics, DockSide, DockSizePreset } from "../tokens";
 import type { SessionDestination, DockPlacement } from "./drop";
 import type { DockLayout } from "./layout";
 
-/** `PickyHUDDockAlarmPresentation`. No topic carries alarms yet. */
+/** `PickyHUDDockAlarmPresentation`. */
 export interface AlarmNotice {
   message: string;
   firedAt: string;
@@ -13,11 +14,23 @@ export interface AlarmNotice {
   others: number;
 }
 
-/** `PickyHUDDockMailPresentation`: something arrived in the inbox. No topic carries it yet. */
+/** `PickyHUDDockMailPresentation`: something arrived in the inbox. */
 export interface MailNotice {
   title: string;
   source: string;
   others: number;
+}
+
+/** `PickyHUDDockMeetingPresentation`: where the meeting is, in one line. No topic carries it yet. */
+export interface MeetingNotice {
+  title: string;
+  detail: string;
+  tone: "recording" | "neutral" | "caution" | "warning" | "accent" | "success";
+  symbol: SymbolName;
+  /** Before the live words. */
+  timer?: string;
+  /** Live words lose their start, so that the newest ones stay. */
+  keepsEnd?: boolean;
 }
 
 export interface DockModel {
@@ -37,8 +50,11 @@ export interface DockModel {
   pinned: boolean;
   /** Show the row numbers: the shortcut modifier is held. */
   showsNumbers: boolean;
+  /** Pickles whose pull requests are managed by themselves, or would be but for the safety net. */
+  managed?: Readonly<Record<string, "managing" | "paused">>;
   alarm?: AlarmNotice;
   mail?: MailNotice;
+  meeting?: MeetingNotice;
   now: number;
   locale: "ko" | "en";
 }

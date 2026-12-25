@@ -21,6 +21,10 @@ import "./dock/dock.css";
 import "./hud/hud.css";
 import "./card/card.css";
 import "./card/mac-sizes.css";
+import "@ui/hud-panels/hud-panels.css";
+import "./card/context.css";
+import "./card/overlays.css";
+import "./card/github/github.css";
 
 /** True in `--dev` builds only, which keep the recorded states (build.mjs). */
 declare const __PICKY_RECORDINGS__: boolean;

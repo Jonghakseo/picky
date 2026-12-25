@@ -9,13 +9,16 @@ import { Checkmark, ClockArrowCirclepath } from "@ui/room/icons";
 import { useHover } from "../page/hover";
 import { Glyph } from "@ui/icon/Glyph";
 import { alarm as alarmMissed, alarmWavesLeftAndRightFill, envelopeFill } from "@ui/icon/glyphs.generated";
-import type { AlarmNotice, DockModel, MailNotice } from "./model";
+import { Icon } from "@ui/icon/Icon";
+import type { AlarmNotice, DockModel, MailNotice, MeetingNotice } from "./model";
 import { alarmStatus } from "./text";
 
 export interface NoticeActions {
   snoozeAlarm(): void;
   dismissAlarm(): void;
   openMail(): void;
+  /** The meeting's card, or away with it. */
+  openMeeting(): void;
 }
 
 function Others({ count, kind }: { count: number; kind: "alarm" | "mail" }): JSX.Element | null {
@@ -88,6 +91,27 @@ export function MailRow({ mail, model, actions }: { mail: MailNotice; model: Doc
         <span class="dock-row-text">
           <span class="dock-title">{mail.title}</span>
           {model.metrics.showsDetailLine ? <span class="dock-detail">{t("inbox.dock.detail", mail.source)}</span> : null}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+export const MeetingGlyph = ({ meeting, side }: { meeting: MeetingNotice; side: number }): JSX.Element => <span class="dock-meeting-glyph" data-tone={meeting.tone} style={{ height: `${side}px` }} aria-hidden="true"><Icon name={meeting.symbol} size={side * 0.8} /></span>;
+
+export const meetingLabel = ({ title, detail, timer }: MeetingNotice): string => t("meeting.dock.accessibility", title, [timer, detail].filter(Boolean).join(" "));
+
+export function MeetingWords({ meeting }: { meeting: MeetingNotice }): JSX.Element {
+  return <span class="dock-meeting-words">{meeting.timer ? <span class="dock-meeting-timer">{meeting.timer}</span> : null}<span class={meeting.keepsEnd ? "keeps-end" : ""}><bdi>{meeting.detail}</bdi></span></span>;
+}
+
+export function MeetingRow({ meeting, model, actions }: { meeting: MeetingNotice; model: DockModel; actions: NoticeActions }): JSX.Element {
+  return (
+    <button type="button" class="dock-notice is-meeting" data-tone={meeting.tone} data-notice="meeting" data-control title={meetingLabel(meeting)} aria-label={meetingLabel(meeting)} onClick={() => actions.openMeeting()}>
+      <span class="dock-lane-icon"><MeetingGlyph meeting={meeting} side={model.metrics.rowGlyphSide + 7} /></span>
+      <span class="dock-lane-label">
+        <span class="dock-row-text">
+          {model.metrics.showsDetailLine ? <><span class="dock-title">{meeting.title}</span><span class="dock-detail"><MeetingWords meeting={meeting} /></span></> : <span class="dock-title">{`${meeting.timer ?? meeting.detail} \u00b7 ${meeting.title}`}</span>}
         </span>
       </span>
     </button>

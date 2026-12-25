@@ -33,10 +33,10 @@ export interface OnScreen {
   roomId?: string;
 }
 
-/** The wide layout keeps the list beside every screen but pairing, and may keep the room beside a file (screens/App.tsx). */
+/** The wide layout keeps the list beside every screen but pairing and the Home Screen guide, and may keep the room beside a file (screens/App.tsx). */
 export function onScreen(route: Route, layout: LayoutState): OnScreen {
   const roomId = route.name === "room" || (route.name === "preview" && layout.previewBesideRoom) ? route.roomId : undefined;
-  return { list: route.name === "rooms" || (layout.wide && route.name !== "pair"), ...(roomId !== undefined ? { roomId } : {}) };
+  return { list: route.name === "rooms" || (layout.wide && route.name !== "pair" && route.name !== "install"), ...(roomId !== undefined ? { roomId } : {}) };
 }
 
 export interface SeenFacts {

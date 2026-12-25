@@ -111,6 +111,11 @@ describe("notifications whose screen is open", () => {
     store.roomsLiveAt.value = SHOWN_AT;
     expect(await left()).toHaveLength(2);
     layout.wide = true;
+    // The Home Screen guide fills the window, list and all.
+    route.value = { name: "install" };
+    store.roomsLiveAt.value = SHOWN_AT + 0.5;
+    expect(await left()).toHaveLength(2);
+    route.value = { name: "preview", roomId: "blocked", path: "/tmp/a.md" };
     store.roomsLiveAt.value = SHOWN_AT + 1;
     expect(await left()).toEqual(["blocked"]);
     layout.previewBesideRoom = true;

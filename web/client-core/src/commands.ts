@@ -15,6 +15,7 @@ import type { PickyContextPacket } from "@src/protocol";
 import { ThinkingLevelSchema } from "@src/protocol-base";
 import { PickyReplyReferenceSchema, textWithReplyQuote, type PickyReplyReference } from "@src/protocol-reply-reference";
 import { ACCOUNT_ROWS } from "./commands/accounts";
+import { ATTENTION_ROWS } from "./commands/attention";
 import { COMPOSER_ROWS } from "./commands/composer";
 import {
   CommandRefusal, CREATED_SESSION_TIMEOUT_MS, EditedText, Folder, Id, isArchived, MAX_TEXT_CHARS, Nothing, OnSession, requireSetup, sendMessage, sendToHost, sendToSession,
@@ -139,6 +140,7 @@ const ROWS: Rows<CommandName> = {
   ...CARD_ROWS,
   ...LINK_ICON_ROWS,
   ...FOLDER_EXIST_ROWS,
+  ...ATTENTION_ROWS,
   "session.send": {
     args: OnSession.extend({
       kind: z.enum(["followUp", "steer"]), ...Message, replyTo: PickyReplyReferenceSchema.optional(), inboxItem: Subject.optional(), reviewComments: z.number().int().min(1).max(10_000).optional(),
@@ -569,11 +571,12 @@ async function changeSettings({ changes }: CommandArgs<"settings.change">, conte
   const app = changes.filter((change) => !isCore(change));
   if (core.length > 0) {
     if (core.some((change) => !("value" in change) || change.path.length !== 1)) throw new CommandRefusal("invalid", "This setting is changed as a whole.");
-    const patch = CoreSettingsPatchSchema.safeParse(Object.fromEntries(core.map((change) => [change.path[0], "value" in change ? change.value : undefined])));
+    const values = Object.fromEntries(core.map((change) => [change.path[0], "value" in change ? change.value : undefined]));
+    const patch = CoreSettingsPatchSchema.safeParse(values);
     if (!patch.success) throw new CommandRefusal("invalid", patch.error.issues[0]?.message ?? "invalid settings");
-    await sendToHost(context, { type: "updateCoreSettings", value: patch.data });
+    await context.delivery.change("core", Object.entries(patch.data).map(([key, value]) => ({ path: [key], value })));
   }
-  if (app.length > 0) await sendToHost(context, { type: "changeAppSettings", changes: app });
+  if (app.length > 0) await context.delivery.change("app", app);
   return null;
 }
 

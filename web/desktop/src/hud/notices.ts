@@ -25,7 +25,7 @@ export const dockAlarm = (alarm: AlarmCard): AlarmNotice => ({ message: alarm.me
 /** The newest arrival, and how many more came since the last one was opened. */
 export function dockMail(inbox: InboxState | undefined, mainAgentName: string): (MailNotice & { itemId: string }) | undefined {
   const newest = inbox?.arrivals.at(-1);
-  return newest && { itemId: newest.id, title: newest.title, source: sourceText(newest, mainAgentName), others: inbox!.arrivals.length - 1 };
+  return newest && { itemId: newest.id, title: newest.title, source: sourceText(newest, mainAgentName), others: inbox!.otherArrivals };
 }
 
 export function vaultNotice({ id, itemName, requester, route, target, secrets, startedAt, firesAt }: WaitingUse): VaultNotice {

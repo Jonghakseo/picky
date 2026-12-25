@@ -8,7 +8,7 @@
 import { homedir } from "node:os";
 import type { BrowserWindow, Screen } from "electron";
 import type { HitShapes } from "../../../web/desktop/src/page/shell";
-import { displayChange, pagePoint, type DisplayInfo, type Point } from "./geometry";
+import { displayChange, displaysOf, pagePoint, type DisplayInfo, type Point } from "./geometry";
 import { KeyboardLease, type LeasingWindow } from "./keyboard-lease";
 import type { Log } from "./log";
 import { PageWindow, refusePermissionsOf, type PageAddress, type PageMessages } from "./page-windows";
@@ -48,10 +48,6 @@ export interface HudWindowsOptions {
 
 export function handleOf(window: BrowserWindow): number {
   return window.getNativeWindowHandle().readInt32LE(0);
-}
-
-export function displaysOf(screen: Screen): DisplayInfo[] {
-  return screen.getAllDisplays().map(({ id, label, bounds, workArea, scaleFactor }) => ({ id: String(id), name: label, bounds, workArea, scaleFactor }));
 }
 
 export class HudWindows {

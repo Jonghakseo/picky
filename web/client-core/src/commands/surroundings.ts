@@ -14,6 +14,8 @@ import { DisplayId } from "./voice";
 
 /** `gh` runs on the network behind these. */
 const GITHUB_TIMEOUT_MS = 120_000;
+/** What npm and an installer make of Pi on Windows. */
+const PROGRAMS = ["exe", "cmd", "bat"];
 const MAX_DISPLAY_BYTES = 64 * 1024;
 
 const FilePath = z.string().min(1).max(4_096);
@@ -41,9 +43,9 @@ export const SURROUNDINGS_ROWS: Rows<Exclude<Extract<CommandName, `file.${string
   },
   "inbox.dismissArrival": {
     args: z.object({ itemId: Id }),
-    run: async ({ itemId }, context) => {
-      context.boards.dismissArrival(itemId);
-      context.touch("inbox");
+    // The row stands for all of them, whichever it named.
+    run: async (_args, context) => {
+      context.boards.arrivals.clear();
       return null;
     },
   },
@@ -144,6 +146,11 @@ export const SURROUNDINGS_ROWS: Rows<Exclude<Extract<CommandName, `file.${string
   "shell.chooseFolder": {
     args: z.object({ startIn: Folder.refine(isAbsolute, "the folder must be an absolute path").optional(), use: z.enum(["newPickle", "continuePickle"]).optional() }),
     run: async (args, context) => ({ path: await shellOf(context).chooseFolder(args) }),
+  },
+  "shell.chooseProgram": {
+    // What the field says: a folder that is none, or a `~`, only leaves the dialog where it was last.
+    args: z.object({ startIn: z.string().max(4_096).optional() }),
+    run: async ({ startIn }, context) => ({ path: await shellOf(context).chooseFile({ extensions: PROGRAMS, ...(startIn !== undefined && isAbsolute(startIn) ? { startIn } : {}) }) }),
   },
   "shell.readClipboard": { args: Nothing, run: async (_args, context) => ({ text: await shellOf(context).readClipboardText() }) },
   "shell.writeClipboard": { args: z.object({ text: z.string().max(MAX_TEXT_CHARS) }), run: ({ text }, context) => done(shellOf(context).writeClipboardText(text)) },

@@ -86,7 +86,7 @@ describe("an address of one's own", () => {
 describe("pairing", () => {
   const session = { code: "abcd-efgh", expiresAt: 0 };
 
-  // parity: P10-148
+  // parity: P10-148, P24-068, P24-069
   it("prefers the gateway's own link, and names the address the user chose", () => {
     expect(pairingPayload({ ...session, url: "https://x/#pair=1" }, settings(), data())).toBe("https://x/#pair=1");
     expect(pairingPayload(session, settings(), data())).toBe("https://mac.tail.ts.net/#pair=ABCDEFGH");
@@ -112,7 +112,7 @@ describe("pairing", () => {
 });
 
 describe("the QR code", () => {
-  // parity: P10-148
+  // parity: P10-148, P24-070
   it("reads back as the link, at every size", () => {
     // The phone app's own reader (web/phone).
     const jsQR = createRequire(path.join(process.cwd(), "../web/phone/package.json"))("jsqr") as (pixels: Uint8ClampedArray, width: number, height: number) => { data: string; version: number } | null;
@@ -134,6 +134,15 @@ describe("the QR code", () => {
   });
 });
 
+// parity: P24-070
+it("says in its own format bits that it can lose what medium correction makes good", () => {
+  for (const text of ["a", "https://mac.tail1234.ts.net/#pair=ABCDEFGH"]) {
+    const code = qrCode(text)!;
+    // The first two of the fifteen, under the fixed mask 101010000010010: level M is 00.
+    expect([code[8]![0], code[8]![1]]).toEqual([true, false]);
+  }
+});
+
 describe("devices and the lock", () => {
   const now = new Date(2026, 4, 6, 15, 0).getTime();
   const day = 86_400_000;
@@ -153,7 +162,7 @@ describe("devices and the lock", () => {
     expect(deviceMeta(device({ pushEnabled: false }), now).split(" \u00b7 ")).toHaveLength(3);
   });
 
-  // parity: P10-156, P10-159
+  // parity: P10-156, P10-159, P24-081, P24-082
   it("says who locked it, when and from where", () => {
     const plain = (text: string): string => text.replace(/\s/g, " ");
     expect(plain(momentText(now, now))).toBe("3:00 PM");
@@ -162,6 +171,9 @@ describe("devices and the lock", () => {
     const lock = { isLocked: true, isUnreadable: false, isUnsaved: false };
     expect(plain(lockDetail({ ...lock, lockedAt: now, by: { kind: "device", name: "Fold", ingress: "tailscale", ip: "100.1.2.3" } }, now))).toMatch(/Fold.* \u00b7 3:00 PM \u00b7 .*Tailscale.* \u00b7 100\.1\.2\.3$/);
     expect(lockDetail(lock, now)).toBe(lockDetail({ ...lock, lockedAt: now, isUnreadable: true }, now));
+    expect(lockDetail({ ...lock, isUnreadable: true }, now)).toBe("Who locked it and when couldn't be read.");
+    expect([lockBody(false, true).includes("revoke it below first"), lockBody(false, false).includes("revoke it below first")]).toEqual([true, false]);
+    expect(lockBody(true, true)).toContain("Telegram");
     expect(lockBody(true, true)).not.toBe(lockBody(false, true));
     expect(lockBody(false, false)).not.toBe(lockBody(false, true));
   });
@@ -190,7 +202,7 @@ describe("Telegram", () => {
     expect(line({ state: "reconnecting", failure: "rateLimited" }).text).not.toBe(line({ state: "reconnecting" }).text);
   });
 
-  // parity: P10-165, P10-168
+  // parity: P10-165, P10-168, P19-224
   it("offers a channel only when both send", () => {
     expect([approvalLine("approved").tone, approvalLine("wrongCode").tone]).toEqual(["success", "error"]);
     const both = { enabled: true, notifyPickles: true, notifyWhileMacInUse: false };

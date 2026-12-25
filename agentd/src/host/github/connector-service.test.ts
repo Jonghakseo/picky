@@ -154,6 +154,7 @@ describe("the card state", () => {
     expect(h.store.read().lastModified).toBeUndefined();
   });
 
+  // parity: P23-215
   it("tells the card once that the account changed, not for the first account, and drops the line after an hour", async () => {
     const h = harness({ tool: brew });
     h.service.attach(h.client);

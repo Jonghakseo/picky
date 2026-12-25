@@ -283,6 +283,23 @@ try {
       await pause(50);
       same(await actions(), [["updateBranch", false, null], ["updateBranch", true, null], ["enableAutoMerge", "merge", "abcdef1234567"], ["disableAutoMerge", null, null]]);
     }],
+    ["a note for every hand-off stops at 500 characters", async (page) => {
+      // parity: P22-191
+      await open(page, { "github.setAutoManage": "() => ({ ok: true, value: null })" });
+      await setGithub(page, { autoManage: true });
+      await page.click(".cx-pull");
+      const field = `document.querySelector('.gh-note-field input')`;
+      await page.until("the settings", has(".gh-settings"));
+      await tap(page, ".gh-settings");
+      await page.until("the note's field", field);
+      await tap(page, ".gh-note-field input");
+      // An emoji of two units does not fit behind 499 letters, and is not cut in half.
+      await page.type(`${"n".repeat(499)}\u{1f600}`);
+      await page.until("cut", `${field}.value === "n".repeat(499)`);
+      await page.type("mm");
+      await page.until("it was sent", "__picky.source.sent.some(({ name, args }) => name === 'github.setAutoManage' && args.note?.endsWith('m'))");
+      same(((await sent(page, "github.setAutoManage")).at(-1) as { note: string }).note, `${"n".repeat(499)}m`);
+    }],
     ["what is new goes to the Pickle with its style, another one, or words for this time only", async (page) => {
       // parity: P21-154, P02-042, P02-043, P02-044, P02-045, P02-046, P02-047
       await open(page);
@@ -552,7 +569,7 @@ try {
       await page.until("a file that cannot be opened is named", "document.querySelector('.hud-dialog')?.innerText.includes('/Users/me/shot.svg') && document.querySelector('.hud-dialog h2').innerText === 'File not found'");
     }],
     ["notices stand in the corner, and the alarm only while no dock rings", async (page) => {
-      // parity: P04-133, P04-134, P04-138, P04-139, P04-140, P05-194, P05-195, P08-182, P19-004, P19-012
+      // parity: P04-133, P04-134, P04-138, P04-139, P04-140, P05-194, P05-195, P08-182, P19-004, P19-012, P22-207, P22-208
       await start(page, "notices", { lang: "en" });
       await answers(page, { "vault.resolveNotice": `() => (${REFUSED})`, "shell.openWindow": NO_SHELL });
       await page.until("two cards", "document.querySelectorAll('.hud-corner').length === 2");
@@ -578,6 +595,13 @@ try {
       await page.move(await page.centre(".dock-utilities"));
       await page.until("the dock is open", has(".dock.is-expanded"));
       same(await page.evaluate("[...document.querySelectorAll('[data-notice]')].map((node) => node.dataset.notice)"), ["alarm", "mail", "meeting"]);
+      // The row stays while the pointer is over it, here or on another display: client-core has its time.
+      await page.move(await page.centre('[data-notice="mail"]'));
+      await page.until("it is held", "__picky.source.sent.some(({ name }) => name === 'arrival.hover')");
+      await page.move(await page.centre(".dock-utilities"));
+      await page.until("and let go", "__picky.source.sent.filter(({ name }) => name === 'arrival.hover').length === 2");
+      const held = await sent(page, "arrival.hover") as { display: string; isOver: boolean }[];
+      same([held.map(({ isOver }) => isOver), new Set(held.map(({ display }) => display)).size], [[true, false], 1]);
       await page.evaluate("document.querySelector('[data-notice=mail]').click()");
       same([await sent(page, "inbox.dismissArrival"), (await sent(page, "shell.openWindow"))[0]], [[{ itemId: "i2" }], { window: { kind: "hub", page: "inbox", itemId: "i2" } }]);
       await page.move(await page.centre('[data-notice="alarm"]'));
@@ -590,6 +614,34 @@ try {
       ok(second.y >= first.y + first.height, "the cards do not cover one another");
       await page.evaluate("[...document.querySelectorAll('[data-corner=alarm] button')].at(-1).click()");
       same(await sent(page, "alarm.dismiss"), [{ alarmId: "al1" }]);
+    }],
+    ["the notice for new mail is held over its cell and its name beside a horizontal dock, and is dismissed without opening the inbox", async (page) => {
+      // parity: P22-207, P22-208
+      await start(page, "notices");
+      const hovers = async (): Promise<boolean[]> => (await sent(page, "arrival.hover") as Array<{ isOver: boolean }>).map(({ isOver }) => isOver);
+      const dismiss = async (): Promise<void> => {
+        same(await page.evaluate("(() => { const node = document.querySelector('.dock-mail-dismiss'); const { width, height } = node.getBoundingClientRect(); return [node.textContent, node.tabIndex, width, height]; })()"), ["Dismiss", -1, 1, 1]);
+        await page.evaluate("document.querySelector('.dock-mail-dismiss').click()");
+      };
+      await dismiss();
+      same([await sent(page, "inbox.dismissArrival"), await sent(page, "shell.openWindow")], [[{ itemId: "i2" }], []]);
+      await page.evaluate("__picky.store.update({ position: { side: 'bottom', anchorPercent: 50 } })");
+      const cell = ".dock-notice-cell[data-target=mail]";
+      await page.until("the cell", has(cell));
+      await page.move(await page.centre(cell));
+      await page.until("held over the cell", "__picky.source.sent.filter(({ name }) => name === 'arrival.hover').length === 1");
+      const name = ".dock-name-notice.is-button:not(.is-meeting)";
+      await page.until("its name", has(name));
+      // The rail grows for it.
+      await pause(1_000);
+      await page.move(await page.centre(name));
+      await page.until("the pointer is on the name", `document.querySelector("${name}").hasAttribute("data-hover")`);
+      await pause(1_000);
+      same((await hovers()).at(-1), true);
+      await page.move({ x: 5, y: 5 });
+      await page.until("let go", "__picky.source.sent.filter(({ name }) => name === 'arrival.hover').at(-1).args.isOver === false");
+      await dismiss();
+      same([(await sent(page, "inbox.dismissArrival")).length, await sent(page, "shell.openWindow")], [2, []]);
     }],
     ["the meeting's row opens its card beside the dock, which keeps an open dock open", async (page) => {
       // parity: P04-016, P04-143, P08-127, P08-131, P08-128, P05-031
@@ -617,7 +669,7 @@ try {
       same(await texts(page, ".pn-meeting-heading h2"), ["가격 협의"]);
     }],
     ["a meeting about to start asks in the dock, and its answers go to the Host", async (page) => {
-      // parity: P04-146, P04-150, P04-151, P04-157, P04-158, P04-160, P08-134, P08-136, P17-120
+      // parity: P04-146, P04-150, P04-151, P04-157, P04-158, P04-160, P08-134, P08-136, P17-120, P22-200
       await start(page, "meeting");
       await answers(page, { "meeting.startRecording": "() => ({ ok: false, error: { code: 'meetingNoWorker', message: 'Nothing here records.', uncertain: false } })", "meetingDesk.problem": NO_SHELL });
       const row = '[data-notice="meeting"]';
@@ -638,6 +690,11 @@ try {
       same(await sent(page, "meetingDesk.problem"), [{ meetingId: "m", text: "Nothing here records." }]);
       await press(page, ".dock-meeting-open");
       await page.until("its card", has(".hud-meeting"));
+      // A briefing is read for the card without marking its item as opened.
+      await answers(page, { "mailbox.item": "() => ({ ok: true, value: { id: 'brief', body: 'Bring the price list.', attachments: [] } })" });
+      await page.evaluate(`__picky.source.set("meetings", ${JSON.stringify(meetingsState(meeting({ status: "planned", briefingItemId: "brief", event: { ...meeting().event!, start: minute(6) } })))})`);
+      await page.until("the briefing", "document.querySelector('.hud-meeting')?.innerText.includes('Bring the price list.')");
+      same([await sent(page, "mailbox.item"), await sent(page, "inbox.markOpened")], [[{ itemId: "brief" }], []]);
       await page.evaluate(`__picky.source.set("meetings", ${JSON.stringify(meetingsState(meeting({ status: "planned", autoRecord: true, event: { ...meeting().event!, start: minute(66) } })))})`);
       await page.evaluate("[...document.querySelectorAll('.hud-meeting .pn-card-button')].find((node) => node.innerText === \"Don't Record\").click()");
       await page.until("row and card go", `document.querySelector('.hud-meeting') === null && document.querySelector('${row}') === null`);

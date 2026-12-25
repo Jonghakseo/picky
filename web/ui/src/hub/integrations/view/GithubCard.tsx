@@ -55,11 +55,12 @@ export function GithubCard({ model, isActive, onEditStyle }: { model: GithubMode
     addEventListener("focus", look);
     return () => removeEventListener("focus", look);
   }, [isActive]);
-  // The pull request popover asks for an editor and opens this page.
+  // The pull request popover asks for an editor and opens this page. The editor starts with what the style has, so it waits for the styles.
   useEffect(() => {
-    if (!isActive || !editor) return;
-    onEditStyle(model.takeEditorRequest()!.style);
-  }, [isActive, editor]);
+    if (!isActive || !editor || (editor.style !== undefined && styles.length === 0)) return;
+    const { style } = model.takeEditorRequest()!;
+    if (style === undefined || styles.some(({ id }) => id === style)) onEditStyle(style);
+  }, [isActive, editor, styles]);
   // The line about the request limit ends with its time, also when nothing arrives.
   const [, redraw] = useState(0);
   const until = update?.throttledUntil === undefined ? undefined : Date.parse(update.throttledUntil) - Date.now();

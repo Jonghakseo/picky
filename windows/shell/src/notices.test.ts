@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { launchArgument, readLaunchArgument, toastXml } from "./notices";
 
 it("a click on a toast of an earlier run still says what it is about", () => {
-  for (const about of [{ kind: "session", sessionId: "session-1" }, { kind: "inbox", itemId: "mail 1&2=한글" }, { kind: "meeting", meetingId: "m_1" }] as const) {
+  for (const about of [{ kind: "session", sessionId: "session-1" }, { kind: "inbox", itemId: "mail 1&2=한글" }, { kind: "meeting", meetingId: "m_1" }, { kind: "remote" }] as const) {
     expect(readLaunchArgument(launchArgument({ id: "x:waiting:q&1", about }))).toEqual({ noticeId: "x:waiting:q&1", target: about });
   }
   for (const argument of ["", "https://notice?id=1&session=2", "picky://notice", "picky://notice?id=1", "picky://hub/vault"]) expect(readLaunchArgument(argument)).toBeUndefined();

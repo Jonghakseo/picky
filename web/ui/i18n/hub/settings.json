@@ -1,0 +1,5 @@
+{
+  "$comment": "The system's own speech in the menus of Settings > Voice and input. On the Mac the names are in the code (PickyVoiceProviderSelection.displayName(for:)), not in Localizable.xcstrings; Windows has its own (../windows/strings.json).",
+  "settings.voice.system.transcription": { "ko": "Apple Speech", "en": "Apple Speech" },
+  "settings.voice.system.speech": { "ko": "macOS Speech", "en": "macOS Speech" }
+}

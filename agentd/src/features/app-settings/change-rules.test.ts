@@ -84,7 +84,7 @@ describe("changing a setting", () => {
 
 // `PickySettingsStore.validate` and the path rules of `normalizedPaths()`.
 describe("the folders and the Pi program", () => {
-  // parity: P20-092, P20-093
+  // parity: P20-092, P20-093, P19-193, P20-035
   it("expands ~ and takes only what exists, on macOS and on Windows", () => {
     expect(set(["mainAgentCwd"], "~/Work", mac).mainAgentCwd).toBe("/Users/ada/Work");
     expect(set(["piBinaryPath"], " ~/bin/../bin/pi ", mac).piBinaryPath).toBe("/Users/ada/bin/pi");
@@ -100,6 +100,7 @@ describe("the folders and the Pi program", () => {
     }
   });
 
+  // parity: P19-193, P20-035
   it("takes an empty Pi path as automatic, and does not let a folder that went away block another setting", () => {
     const from = { ...fresh, mainAgentCwd: "/Volumes/gone", piBinaryPath: "/Volumes/gone/pi" };
     expect(set(["piBinaryPath"], "  ", mac, from).piBinaryPath).toBe("");

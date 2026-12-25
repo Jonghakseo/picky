@@ -20,6 +20,7 @@ import { MinimizedDock, Rail } from "../dock/Rail";
 import { MeetingPanel } from "./MeetingPanel";
 import { ArchivedPopover } from "./ArchivedPopover";
 import { CornerNotices } from "./CornerNotices";
+import { useArrivalHover } from "./arrival-hover";
 import { ALARM_SNOOZE_MINUTES, dockAlarm, dockMail, firstAlarm, serviceNotice } from "./notices";
 import { PanelWindowView, usePanelWindows } from "./Windows";
 import { GROUP_COLOR_ORDER, groupAccent, groupColorName, groupName, pickleName } from "../dock/text";
@@ -255,6 +256,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
 
   const alarm = firstAlarm(topics.alarms.value.value);
   const mail = dockMail(topics.inbox.value.value, MAIN_AGENT);
+  useArrivalHover(source, shell.display, mail !== undefined);
   const service = serviceNotice(connection?.service);
   const groupOf = (sessionId: string) => layout.entries.flatMap((entry) => (entry.kind === "group" && entry.group.memberIds.includes(sessionId) ? [entry.group] : []))[0];
   const names = useRef((_: string): string => "");
@@ -315,6 +317,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
     openHub("inbox", { itemId: mail.itemId });
     void source.command("inbox.dismissArrival", { itemId: mail.itemId });
   };
+  const dismissMail = (): void => { if (mail) void source.command("inbox.dismissArrival", { itemId: mail.itemId }); };
   const meetings = useMeetings({
     source, display: shell.display, fixedNow: recorded?.now, isMinimized: minimized, failed, openHub, openUrl,
     openPickle: (id) => { 
@@ -469,7 +472,7 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
               openColorMenu: (id, at) => setPopup({ kind: "color", id, at }),
               openNew: (at, group) => setPopup({ kind: "new", group, at }),
               openArchive: (at) => setPopup({ kind: "archive", at }),
-              snoozeAlarm: () => { if (alarm) snooze(alarm.id); }, dismissAlarm: () => { if (alarm) dismissAlarm(alarm.id); }, openMail, openMeeting: meetings.open, pressMeeting: meetings.press,
+              snoozeAlarm: () => { if (alarm) snooze(alarm.id); }, dismissAlarm: () => { if (alarm) dismissAlarm(alarm.id); }, openMail, dismissMail, openMeeting: meetings.open, pressMeeting: meetings.press,
             }}
           />
         </div>

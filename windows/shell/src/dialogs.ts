@@ -25,8 +25,8 @@ export class Dialogs implements Pick<ShellPort, "chooseFolder" | "chooseFile"> {
     });
   };
 
-  chooseFile: ShellPort["chooseFile"] = ({ extensions }) =>
-    this.ask({ properties: ["openFile"], filters: [{ name: extensions.map((extension) => `*.${extension}`).join(", "), extensions }] });
+  chooseFile: ShellPort["chooseFile"] = ({ extensions, startIn }) =>
+    this.ask({ properties: ["openFile"], ...(startIn ? { defaultPath: startIn } : {}), filters: [{ name: extensions.map((extension) => `*.${extension}`).join(", "), extensions }] });
 
   private async ask(options: OpenDialogOptions): Promise<string | null> {
     if (this.isOpen) {

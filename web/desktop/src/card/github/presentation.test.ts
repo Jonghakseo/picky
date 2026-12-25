@@ -155,7 +155,7 @@ describe("auto-management", () => {
     expect(managedState({ pullRequests: [pullRequest({ autoManage: true })] }, false)).toBeUndefined();
   });
 
-  // parity: P01-223
+  // parity: P01-223, P22-191
   it("cuts a note without splitting an emoji", () => {
     expect([clamped("abc", 5), clamped("abcdef", 5), clamped("abcd\u{1f600}", 5)]).toEqual(["abc", "abcde", "abcd"]);
   });

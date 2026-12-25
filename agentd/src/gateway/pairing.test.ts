@@ -24,7 +24,9 @@ describe("pairing codes", () => {
     expect(session.check("ABCD2345")).toEqual({ ok: false, reason: "noCode" });
   });
 
+  // parity: P24-068
   it("expires after five minutes", () => {
+    expect(PAIRING_TTL_MS).toBe(5 * 60_000);
     let now = 0;
     const session = new PairingSession(() => now, () => "ABCD2345");
     session.start();

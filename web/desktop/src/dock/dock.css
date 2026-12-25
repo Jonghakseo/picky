@@ -596,6 +596,7 @@
 .is-horizontal .dock-others { top: -6px; right: -6px; }
 
 .dock-others.is-alarm { background: var(--ds-color-warning-text); box-shadow: 0 0 0 0.5px var(--ds-color-surface1); color: var(--ds-color-text-on-accent); }
+.dock-mail-dismiss { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dock-others.is-mail { background: var(--ds-color-text-primary); color: var(--ds-color-surface1); }
 
 .dock-alarm-buttons {

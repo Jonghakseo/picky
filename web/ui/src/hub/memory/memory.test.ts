@@ -150,7 +150,7 @@ describe("the model", () => {
     expect([port.list.mock.calls.length, port.cleanup.read.mock.calls.length]).toEqual([2, 2]);
   });
 
-  // parity: P09-198
+  // parity: P09-198, P22-242
   it("words each refusal, and reads the list again when the memory was changed elsewhere", async () => {
     const { model, port } = world();
     const save = async (failure: object) => { port.save.mockResolvedValue({ ok: false, failure }); return model.save(newDraft({ query: "", scope: "all" })); };
@@ -159,6 +159,8 @@ describe("the model", () => {
     expect(port.list).not.toHaveBeenCalled();
     expect(await save(rejected("notFound"))).toBe(t("hub.memory.error.notFound"));
     expect(port.list).toHaveBeenCalledTimes(1);
+    const remove = async (code: string) => { port.remove.mockResolvedValue({ ok: false, failure: rejected(code) }); await model.remove(entry("a")); return model.state.value.feedback; };
+    expect([await remove("notFound"), await remove("busy"), await remove("invalid")]).toEqual([t("hub.memory.error.notFound"), t("hub.memory.error.busy"), t("hub.memory.error.invalid")].map((words) => ({ text: t("hub.memory.error.delete", words), isError: true })));
     expect(memoryFailureText({ kind: "timedOut" })).toBe(t("hub.memory.error.timedOut"));
   });
 

@@ -75,6 +75,7 @@ describe("posting", () => {
 });
 
 describe("scheduled items", () => {
+  // parity: P23-249
   it("waits as scheduled, then arrives on the Host's clock with no other trigger", async () => {
     service.start();
     const client = new RecordingClient();
@@ -217,6 +218,7 @@ describe("scheduled items", () => {
 });
 
 describe("states", () => {
+  // parity: P23-248
   it("goes new, pending when opened, done when handled, and back to pending when undone", async () => {
     const { item } = await service.post({ title: "설계 결정 정리", source: pickle });
 
@@ -263,6 +265,7 @@ describe("settling a source's kept completions", () => {
 describe("keys and limits", () => {
   const weeklyJob: InboxSource = { kind: "cron", cronJobId: "weekly-deps" };
 
+  // parity: P23-252
   it("replaces the scheduled item a source posted with the same key, without counting another post", async () => {
     const first = await service.post({ title: "주간 리포트", body: "v1", key: "weekly", deliverAt: START + HOUR, source: weeklyJob });
     const second = await service.post({ title: "주간 리포트", body: "v2", key: "weekly", deliverAt: START + 2 * HOUR, source: weeklyJob });
@@ -272,6 +275,7 @@ describe("keys and limits", () => {
     expect(await service.list()).toHaveLength(1);
   });
 
+  // parity: P23-252
   it("keeps an item that arrived as it was and adds the next post with its key as a new item on the same topic", async () => {
     const first = await service.post({ title: "주간 리포트", body: "v1", key: "weekly", source: weeklyJob });
     await service.setDone(first.item.id, true);
@@ -387,6 +391,7 @@ describe("a post sent again after its answer was lost (requestKey)", () => {
 });
 
 describe("attachments", () => {
+  // parity: P23-254
   it("keeps its own copy of each file, which survives the original and goes with the item", async () => {
     const original = path.join(root, "pricing.xlsx");
     await writeFile(original, "table");

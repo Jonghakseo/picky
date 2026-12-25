@@ -7,8 +7,8 @@ import type { HostCommand, HostFrame } from "../host/host-client";
 import type { AlarmsState, GithubPullRequestDetail, GithubResponseStyle, GithubSession, GithubState, InboxItemSummary, InboxState, VaultNotice, VaultState } from "../page/protocol";
 import { knownJobs, knownPullRequest } from "./github-values";
 
-const MAX_ARRIVALS = 20;
-/** The Host takes no more. */
+/** The Host takes no more. */import { MailArrivals } from "./mail-arrivals";
+
 const MAX_TRACKED = 500;
 /** The dock changes in bursts (P22-164). */
 const TRACK_DELAY_MS = 300;
@@ -19,8 +19,8 @@ export interface NoticeBoardsHandlers {
   send(command: HostCommand): void;
   onChanged(topic: BoardTopic): void;
   onAlarms(alarms: readonly Alarm[]): void;
-  /** New mail. False when the dock does not show it. */
-  onArrived(item: InboxItemSummary): boolean;
+  /** New mail, and who tells the user: the dock's row, a notice in its place, or nobody. */
+  onArrived(item: InboxItemSummary): "dock" | "notice" | "nobody";
   /** A Vault use waits and no page showed it. */
   onVaultUnseen(): void;
   /** For the texts the Host writes itself (built-in GitHub response styles). */
@@ -36,7 +36,8 @@ export class NoticeBoards {
   private alarms: Alarm[] = [];
   /** Alarms with a button's command on its way. */
   private readonly acting = new Set<string>();
-  private inbox: InboxState = { loaded: false, newCount: 0, arrivals: [] };
+  private inbox: Omit<InboxState, "arrivals" | "otherArrivals"> = { loaded: false, newCount: 0 };
+  readonly arrivals = new MailArrivals(() => this.handlers.onChanged("inbox"));
   private vaultNotices: VaultNotice[] = [];
   private readonly vaultTimers = new Map<string, NodeJS.Timeout>();
   private readonly takenVaultNotices = new Set<string>();
@@ -52,7 +53,7 @@ export class NoticeBoards {
   state(topic: BoardTopic): AlarmsState | InboxState | VaultState | GithubState {
     switch (topic) {
       case "alarms": return { alarms: this.alarms };
-      case "inbox": return this.inbox;
+      case "inbox": return { ...this.inbox, arrivals: this.arrivals.list, otherArrivals: this.arrivals.others };
       case "vault": return { notices: this.vaultNotices };
       case "github": return this.github();
     }
@@ -68,14 +69,14 @@ export class NoticeBoards {
         this.handlers.onAlarms(this.alarms);
         return true;
       case "inboxSnapshot":
-        this.inbox = { ...this.inbox, loaded: true, newCount: (frame.items as InboxItemSummary[]).filter(({ state }) => state === "new").length };
+        this.inbox = { loaded: true, newCount: (frame.items as InboxItemSummary[]).filter(({ state }) => state === "new").length };
         this.handlers.onChanged("inbox");
         return true;
       case "inboxItemArrived": {
         const item = frame.item as InboxItemSummary;
-        if (!this.handlers.onArrived(item)) return true;
-        this.inbox = { ...this.inbox, arrivals: [...this.inbox.arrivals.filter(({ id }) => id !== item.id), item].slice(-MAX_ARRIVALS) };
-        this.handlers.onChanged("inbox");
+        const place = this.handlers.onArrived(item);
+        if (place === "dock") this.arrivals.add(item);
+        else if (place === "notice") this.arrivals.clear();
         return true;
       }
       case "vaultSnapshot":
@@ -105,12 +106,13 @@ export class NoticeBoards {
   disconnected(): void {
     this.live = false;
     this.replaceVaultNotices([]);
-    this.inbox = { loaded: false, newCount: 0, arrivals: this.inbox.arrivals };
+    this.inbox = { loaded: false, newCount: 0 };
     this.handlers.onChanged("inbox");
   }
 
   stop(): void {
     clearTimeout(this.trackTimer);
+    this.arrivals.stop();
     for (const timer of this.vaultTimers.values()) clearTimeout(timer);
   }
 
@@ -123,10 +125,6 @@ export class NoticeBoards {
     } finally {
       this.acting.delete(alarmId);
     }
-  }
-
-  dismissArrival(itemId: string): void {
-    this.inbox = { ...this.inbox, arrivals: this.inbox.arrivals.filter(({ id }) => id !== itemId) };
   }
 
   /** The user can see that a stored credential is about to be used. */

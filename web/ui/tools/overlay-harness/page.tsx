@@ -38,6 +38,7 @@ import type { QuickInputProps } from "../../src/quick-input/QuickInput";
 import { mainTimeline } from "../../src/room/policy/main-tasks";
 import { BOARDS, HISTORY, NO_HISTORY, quickInput, replyCard, type Piece } from "./boards";
 import { createdAt, QUESTIONS } from "./questions";
+import type { RemoteMainMessage } from "@src/remote/protocol";
 import { DISPLAY, RecordedTurn } from "./turn";
 
 const query = new URLSearchParams(location.search);
@@ -60,7 +61,7 @@ interface Harness {
   frame?: (index: number) => void;
   drawn: Record<string, Rect | undefined>;
   /** The agent says something while Quick Input is open. */
-  say: (text: string) => void;
+  say: (text: string, more?: Partial<Said>) => void;
   /** Asks one of questions.ts, or nothing. */
   ask: (name: string | null) => void;
   /** When every question was asked. */
@@ -269,11 +270,13 @@ function Composer(): JSX.Element {
   return <div class="composer-window">{quickInput(draft, scale, { onDraft: setDraft, onSubmit: call("submit"), onClose: call("close"), onToggleScreens: call("toggleScreens"), onClearReply: call("clearReply"), onSize: call("size"), ...props })}</div>;
 }
 
+type Said = Pick<RemoteMainMessage, "role" | "text" | "replyTo">;
+
 /** Quick Input's conversation, which goes on while it is open. */
 function Talk(): JSX.Element {
-  const [said, setSaid] = useState<string[]>([]);
-  harness.say = (text) => setSaid((before) => [...before, text]);
-  const entries = [...(query.has("short") ? HISTORY : LONG_HISTORY), ...said.map((text, index) => ({ kind: "message" as const, key: `said-${index}`, message: { id: `said-${index}`, role: "assistant" as const, text, createdAt: at(60 + index) } }))];
+  const [said, setSaid] = useState<Said[]>([]);
+  harness.say = (text, more) => setSaid((before) => [...before, { role: "assistant", text, ...more }]);
+  const entries = [...(query.has("short") ? HISTORY : LONG_HISTORY), ...said.map((message, index) => ({ kind: "message" as const, key: `said-${index}`, message: { id: `said-${index}`, ...message, createdAt: at(60 + index) } }))];
   return <div class="composer-window">{quickInput("", scale, { onSize: call("size"), onClose: call("close"), history: { ...NO_HISTORY, entries, now: Date.parse(at(95)), reduceTransparency: query.has("opaque"), onNewConversation: call("newConversation"), onResolve: call("resolve"), onOpenPickle: call("openPickle"), onReply: call("reply") } })}</div>;
 }
 

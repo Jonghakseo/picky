@@ -42,6 +42,7 @@ import type { RemoteFileKind } from "@src/remote/protocol";
 import type { OverlayState } from "../voice/overlay-state";
 import type { StatisticsPageCommands, StatisticsTopicStates } from "./protocol-statistics";
 import type { VaultPageCommands, VaultPageTopicStates } from "./protocol-vault-items";
+import type { AttentionCommands } from "./protocol-attention";
 import type { HubHomeCommands, HubHomeTopicStates, MeetingState, MeetingTopic } from "./protocol-hub-home";
 import type { DocumentCommands, WindowState, WindowTopic } from "./protocol-documents";
 import type { MeetingSideCommands, MeetingSideTopicStates } from "./protocol-meetings";
@@ -437,6 +438,10 @@ export interface SettingsState {
    * image; a `symbol` has no file.
    */
   themeImages: Record<string, string>;
+  /** A change waits for the next start of Picky, which has to read it as it starts. */
+  requiresRestart?: true;
+  /** The last change that waited for the Host and was refused then: the Host's value is back. `value` is what was refused. */
+  refused?: { id: number; code: string; message: string; value?: unknown };
 }
 
 /** What a speech service said to a stored key. */
@@ -477,8 +482,10 @@ export interface InboxState {
   loaded: boolean;
   /** Arrived and not opened yet. */
   newCount: number;
-  /** Items that arrived since client-core started, newest last, until `inbox.dismissArrival`. */
+  /** Items that arrived within the last seconds, newest last: the dock's row for them. It goes by itself, or with `inbox.dismissArrival`. */
   arrivals: InboxItemSummary[];
+  /** How many came before the newest one while the row was up, also those that `arrivals` has no room for. */
+  otherArrivals: number;
 }
 
 export interface VaultState {
@@ -584,7 +591,7 @@ export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands, LinkIconCommands, FolderExistCommands, CardCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands, LinkIconCommands, FolderExistCommands, CardCommands, AttentionCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a
@@ -777,6 +784,8 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands,
   "shell.openFile": { args: OnSession<{ path: string; reveal?: boolean }>; result: Done };
   /** `use` words the dialog as the Mac does; without it the dialog only asks for a folder. */
   "shell.chooseFolder": { args: { startIn?: string; use?: "newPickle" | "continuePickle" }; result: { path: string | null } };
+  /** One program, in the system's file dialog. */
+  "shell.chooseProgram": { args: { startIn?: string }; result: { path: string | null } };
   "shell.readClipboard": { args: Record<string, never>; result: { text: string } };
   "shell.writeClipboard": { args: { text: string }; result: Done };
   "ui.select": { args: OnSession; result: Done };

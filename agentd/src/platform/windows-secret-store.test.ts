@@ -22,6 +22,7 @@ function fakeWindows() {
 }
 
 describe("WindowsSecretStore", () => {
+  // parity: P19-229
   it("keeps only the encrypted form on disk, and the secret out of the script", async () => {
     const { calls, run } = fakeWindows();
     const store = new WindowsSecretStore(location, { directory, run });
@@ -36,9 +37,24 @@ describe("WindowsSecretStore", () => {
       expect(script).not.toContain("refreshToken");
       expect(script).not.toContain(Buffer.from(secret).toString("base64").slice(0, 40));
     }
+    // Another start of Picky reads it.
+    expect(await new WindowsSecretStore(location, { directory, run }).read()).toBe(secret);
     await store.delete();
     expect(await store.read()).toBeUndefined();
     await expect(store.delete()).resolves.toBeUndefined();
+  });
+
+  // parity: P19-232
+  it("belongs to the signed-in user and not to the unlocked screen: nothing it asks of Windows shows a window or waits for one", async () => {
+    const { calls, run } = fakeWindows();
+    const store = new WindowsSecretStore(location, { directory, run });
+    await store.write(secret);
+    await store.read();
+    expect(calls).toHaveLength(2);
+    for (const { script } of calls) {
+      expect(script).toContain("'CurrentUser'");
+      expect(script).not.toMatch(/Prompt|UserConsent|Get-Credential|PasswordVault/i);
+    }
   });
 
   it("keeps the stored secret when a write fails, and does not repeat what Windows printed", async () => {

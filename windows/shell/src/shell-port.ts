@@ -20,11 +20,12 @@ async function run(port: ShellPort, method: Call["method"], args: unknown): Prom
     case "openWindow": return port.openWindow(args as Parameters<ShellPort["openWindow"]>[0]);
     case "showNotice": return port.showNotice(args as Parameters<ShellPort["showNotice"]>[0]);
     case "withdrawNotice": return port.withdrawNotice((args as { id: string }).id);
+    case "requestAttention": return port.requestAttention?.((args as { isWanted: boolean }).isWanted);
     case "openUrl": return port.openUrl((args as { url: string }).url);
     case "openFile": return port.openFile((args as { path: string }).path);
     case "revealFile": return port.revealFile((args as { path: string }).path);
     case "chooseFolder": return port.chooseFolder(args as { startIn?: string });
-    case "chooseFile": return port.chooseFile(args as { extensions: string[] });
+    case "chooseFile": return port.chooseFile(args as { extensions: string[]; startIn?: string });
     case "readClipboardText": return port.readClipboardText();
     case "permissions": return port.permissions();
     case "requestPermission": return port.requestPermission((args as { id: Parameters<ShellPort["requestPermission"]>[0] }).id);

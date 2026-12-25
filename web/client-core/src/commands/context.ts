@@ -29,6 +29,7 @@ import type { NoticeBoards } from "../fold/notice-boards";
 import type { CommandArgs, CommandName, CommandValue } from "../page/protocol";
 import type { Presentation } from "../presentation";
 import type { Settings } from "../settings";
+import type { SettingsDelivery } from "../settings-delivery";
 import type { ShellPort, ShellVault } from "../shell/port";
 import type { DisplayStore, PositionStore } from "../stores";
 import type { CardMemories } from "../card-memory";
@@ -53,6 +54,8 @@ export interface CommandContext {
   boards: NoticeBoards;
   presentation: Presentation;
   settings: Settings;
+  /** Changes of the settings, also while the Host is away. */
+  delivery: SettingsDelivery;
   voice: VoiceSide;
   drafts: Drafts;
   displays: DisplayStore;
@@ -69,7 +72,7 @@ export interface CommandContext {
   meetings: MeetingsSide;
   /** Both absent without a desktop shell. */
   shell?: ShellPort & Partial<ShellVault>;
-  desktop?: { openLink(url: string): Promise<void>; meetingProblem(meetingId: string, text: string): void };
+  desktop?: { openLink(url: string): Promise<void>; meetingProblem(meetingId: string, text: string): void; noteHubFront(isFront: boolean): void };
   /** Absent when this client only attaches to a Host. */
   hostService?: HostService;
   shellCommand?: ShellCommand;

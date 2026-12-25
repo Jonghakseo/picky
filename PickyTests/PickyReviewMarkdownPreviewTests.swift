@@ -59,6 +59,28 @@ struct PickyReviewMarkdownPreviewTests {
         #expect(store.hasNewChanges)
     }
 
+    @Test func anOpenPreviewShowsTheNewTextAfterARefreshAndIsReadOncePerDiff() async throws {
+        let loader = EditableFileLoader(lines: Self.readme)
+        let store = PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: loader
+        )
+        await store.open(.changes(.uncommitted)).value
+        store.setMarkdownPreview(true, path: loader.path)
+        try await waitUntil { store.diffSnapshot.markdownPreviews[0] == .text(Self.readme.joined(separator: "\n")) }
+
+        // The same diff again keeps the text that was read for it.
+        await store.refresh().value
+        #expect(store.diffSnapshot.markdownPreviews[0] == .text(Self.readme.joined(separator: "\n")))
+        #expect(loader.readCount == 1)
+
+        let edited = ["# Another title"] + Self.readme.dropFirst()
+        loader.lines = edited
+        await store.refresh().value
+        try await waitUntil { store.diffSnapshot.markdownPreviews[0] == .text(edited.joined(separator: "\n")) }
+        #expect(loader.readCount == 2)
+    }
+
     @Test func onlyMarkdownFilesOfferAPreview() {
         #expect(PickyReviewStore.canPreviewMarkdown(Self.file))
         #expect(!PickyReviewStore.canPreviewMarkdown(PickyReviewFileDiff(path: "docs/README.md", status: .deleted, hunks: Self.file.hunks)))
@@ -68,5 +90,39 @@ struct PickyReviewMarkdownPreviewTests {
     private func waitUntil(_ condition: () -> Bool) async throws {
         for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
         #expect(condition())
+    }
+}
+
+/// A repository with one new Markdown file, which a test edits between two reads.
+@MainActor
+private final class EditableFileLoader: PickyReviewLoading {
+    let path = "docs/README.md"
+    var lines: [String]
+    private(set) var readCount = 0
+
+    init(lines: [String]) {
+        self.lines = lines
+    }
+
+    func probe(cwd: String) async throws -> PickyReviewRepository? {
+        PickyReviewRepository(root: cwd, isGitRepository: true, branchName: "feature", baseRef: "origin/main", baseCommit: "abc123")
+    }
+
+    func loadDiff(repository: PickyReviewRepository, scope: PickyReviewScope) async throws -> PickyReviewDiff {
+        let added = lines.enumerated().map { PickyReviewDiffLine(kind: .addition, oldNumber: 0, newNumber: $0.offset + 1, text: $0.element) }
+        return PickyReviewDiff(scope: scope, files: [
+            PickyReviewFileDiff(path: path, status: .added, hunks: [PickyReviewHunk(header: "@@ -0,0 +1,\(added.count) @@", lines: added)]),
+        ])
+    }
+
+    func listCommits(repository: PickyReviewRepository) async throws -> [PickyReviewCommit] { [] }
+
+    func listFiles(repository: PickyReviewRepository, revision: PickyReviewRevision) async -> PickyReviewFileListing {
+        PickyReviewFileListing(paths: [path], isTruncated: false)
+    }
+
+    func readFile(repository: PickyReviewRepository, path: String, revision: PickyReviewRevision) async -> PickyReviewFileContent {
+        readCount += 1
+        return .text(lines: lines, isTruncated: false)
     }
 }

@@ -255,7 +255,7 @@ try {
       await documents.open(page, review("uncommitted"));
       await page.until("what was not sent", "document.querySelector('.rv-send')");
       await page.click(".rv-send");
-      await page.until("the sheet", "document.querySelector('dialog[open] textarea')");
+      await page.until("the sheet at rest", "document.querySelector('dialog[open]')?.getAnimations().length === 0");
       const note = async () => (await run("review.load", { sessionId: one })).saved?.overallNote;
       const before = (await note())!;
       await page.click("dialog[open] textarea");

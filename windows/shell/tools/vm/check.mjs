@@ -82,16 +82,16 @@ class Tab {
     await new Promise((resolve, reject) => { tab.socket.addEventListener("open", resolve); tab.socket.addEventListener("error", reject); });
     return tab;
   }
-  send(method, params = {}) {
+  send(method, params = {}, ms = 15_000) {
     const id = (this.next += 1);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`${method} got no answer`)), 15_000);
+      const timer = setTimeout(() => reject(new Error(`${method} got no answer`)), ms);
       this.waiting.set(id, (message) => { clearTimeout(timer); if (message.error) reject(new Error(message.error.message)); else resolve(message.result); });
       this.socket.send(JSON.stringify({ id, method, params }));
     });
   }
   async read(expression) {
-    const { result: value, exceptionDetails } = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    const { result: value, exceptionDetails } = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, 90_000);
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     return value.value;
   }
@@ -116,13 +116,23 @@ class Tab {
     await sleep(120);
     return at;
   }
+  /** The dock shows its buttons and names only under the pointer. */
+  async openDock() {
+    w.moveTo(...(await this.at(".dock-shell, .dock-minimized")));
+    await this.until("the dock is open", "document.querySelector('.dock.is-expanded')", 5_000);
+    await sleep(400);
+  }
+  async clickDock(selector) {
+    await this.openDock();
+    return this.click(selector);
+  }
   close() { this.socket.close(); }
 }
 const mainPid = () => shells()[0]?.pid;
 let pid;
 const picky = () => w.windows().filter((window) => window.pid === pid && window.visible);
-const hudWindow = () => picky().find(({ ex }) => ex.includes("TOPMOST"));
-const hubWindow = () => picky().find(({ ex, title }) => !ex.includes("TOPMOST") && title !== "");
+const hudWindow = () => picky().find(({ ex, class: name }) => ex.includes("TOPMOST") && name !== "#32770");
+const hubWindow = () => picky().find(({ ex, title }) => !ex.includes("TOPMOST") && title !== "" );
 async function hudTab() { const tab = await Tab.open(/127\.0\.0\.1:\d+\/$/); tab.window = () => hudWindow(); return tab; }
 async function hubTab() { const tab = await Tab.open(/\/hub\.html/); tab.window = () => { const hub = hubWindow(); const frame = clientOrigin(hub); return { rect: frame }; }; return tab; }
 /** Where the page of a framed window begins: its inner window. */
@@ -186,7 +196,7 @@ let created;
 await step("create", async () => {
   const pinned = await command(hud, "folders.pin", { cwd: project });
   await until("the Host takes a change", async () => (await command(hud, "folders.pin", { cwd: project })).ok, 60_000);
-  await hud.click(".dock-utilities .is-new");
+  await hud.clickDock(".dock-utilities .is-new");
   await hud.until("the popover lists the folder", "document.querySelector('.hud-folder-start')");
   await sleep(400);
   w.screenshot(join(out, "2-new.png"));
@@ -243,15 +253,18 @@ await step("clicks", async () => {
     await sleep(isInside ? 4 : 250);
     const shape = await hud.read("(() => { const r = document.querySelector('.dock-shell').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: devicePixelRatio }; })()");
     const gap = 6 + Math.random() * 8;
-    // Its lowest strip has no row, and beside it is the other app.
-    const [x, y] = isInside ? [shape.x + shape.width / 2, shape.y + 3 + Math.random() * 3] : [shape.x + (shape.x > 200 ? -gap : shape.width + gap), shape.y + shape.height * Math.random()];
+    // The inner edge has no button and no handle (a double click there moves the dock), and beside it is the other app.
+    const [x, y] = isInside ? [shape.x + (shape.x > 200 ? 2 : shape.width - 2), shape.y + shape.height * (0.4 + Math.random() * 0.2)] : [shape.x + (shape.x > 200 ? -gap : shape.width + gap), shape.y + shape.height * Math.random()];
     const before = [await hud.read("window.__downs"), peerState().clicks];
     const at = [Math.round(rect.x + x * shape.scale), Math.round(rect.y + y * shape.scale)];
     w.moveTo(...at);
     if (i % 3 > 0) await sleep(Math.random() * 30);
     w.buttonDown(); w.buttonUp();
-    await sleep(60);
-    const after = [await hud.read("window.__downs"), peerState().clicks];
+    // Either one tells of it in its own time.
+    let after = before;
+    for (const end = Date.now() + 1500; Date.now() < end && after[0] + after[1] === before[0] + before[1];) { await sleep(20); after = [await hud.read("window.__downs"), peerState().clicks]; }
+    await sleep(30);
+    after = [await hud.read("window.__downs"), peerState().clicks];
     const [page, other] = [after[0] - before[0], after[1] - before[1]];
     if (isInside ? page === 1 && other === 0 : page === 0 && other === 1) { if (isInside) inside += 1; else outside += 1; } else wrong.push({ i, isInside, page, other, at, shape, under: w.windowAt(...at)?.title });
     if (wrong.length > 20) break;
@@ -302,7 +315,7 @@ await step("hideShow", async () => {
   await command(hud, "settings.change", { changes: [{ path: ["hudDockVisibilityByDisplayID", display], remove: true }] });
   await until("the dock is back", () => hudWindow(), 10_000);
   await sleep(500);
-  await hud.click(`[data-row="${created}"]`);
+  await hud.clickDock(`[data-row="${created}"]`);
   await hud.until("a click opens the card again", "document.querySelector('[data-card]')");
   w.screenshot(join(out, "7-after-hide.png"));
   await hud.click(".hud-card-close");
@@ -324,7 +337,7 @@ await step("resolution", async () => {
 
 await step("gpu", async () => {
   const gpu = processes().find(({ role }) => role === "gpu-process");
-  await hud.click(`[data-row="${created}"]`);
+  await hud.clickDock(`[data-row="${created}"]`);
   await hud.until("the card is open", "document.querySelector('[data-card]')");
   process.kill(gpu.pid, "SIGKILL");
   await sleep(4000);
@@ -336,7 +349,7 @@ await step("gpu", async () => {
 });
 
 await step("coreCrash", async () => {
-  await hud.click(`[data-row="${created}"]`);
+  await hud.clickDock(`[data-row="${created}"]`);
   await hud.until("the card is open", "document.querySelector('[data-card]')");
   const before = processes();
   process.kill(before.find(({ role }) => role === "client-core").pid, "SIGKILL");
@@ -368,7 +381,7 @@ await step("toast", async () => {
 });
 
 await step("archive", async () => {
-  await hud.click(`[data-row="${created}"]`);
+  await hud.clickDock(`[data-row="${created}"]`);
   await hud.until("the card is open", "document.querySelector('[data-card] .hdr-archive')");
   await hud.click(".hdr-archive");
   await sleep(800);

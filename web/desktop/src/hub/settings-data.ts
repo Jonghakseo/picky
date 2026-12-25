@@ -42,7 +42,7 @@ export function settingsData(settings: SettingsState | undefined, folders: Pickl
     identity: identityOf(settings),
     models,
     accounts, permissions,
-    requiresRestart: false,
+    requiresRestart: settings.requiresRestart === true,
     edgeVoices: { kind: "failed", message: unavailable },
     folders: { pinned: folders?.pinned ?? [], recent: folders?.recent ?? [] },
     archived: archive.rows, ...(archive.error === undefined ? {} : { archiveError: archive.error }),

@@ -1,0 +1,10 @@
+{
+  "id": "remote-cmd-answer-remote-dictation",
+  "protocolVersion": "2026-08-25",
+  "type": "answerRemoteDictation",
+  "requestId": "dictation-1",
+  "outcome": {
+    "ok": true,
+    "text": "Ship it on Friday"
+  }
+}

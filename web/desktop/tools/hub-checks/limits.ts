@@ -42,7 +42,10 @@ export const checks: HubCheck[] = [
     };
     await open();
     await press(page, "Used");
+    same(await page.evaluate(`__hub.source.sent.filter(({ name }) => name === "display.set").map(({ args }) => args)`), [{ display: "usageLimits", key: "mode", value: "used" }]);
     await open();
+    await hub.set("display/usageLimits", { values: { mode: "used" } });
+    await page.until("as it was left", `document.querySelector("${SECTION}").textContent.includes("used")`);
     ok(await page.evaluate(`document.querySelector("${SECTION}").textContent.includes("25% used")`), "still as used");
     await press(page, "Remaining");
     await press(page, "Switch");

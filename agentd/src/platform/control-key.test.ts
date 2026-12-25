@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { expectPrivateToUser } from "../__tests__/private-path.js";
 import { controlKeyPath, readControlKey, readOrCreateControlKey } from "./control-key.js";
 
 describe("the control key of a support folder", () => {
@@ -17,10 +18,9 @@ describe("the control key of a support folder", () => {
     expect(readControlKey(dir)).toBe(key);
   });
 
-  // On Windows the folder's ACL protects it; the mode says nothing there.
-  it.skipIf(process.platform === "win32")("is readable by the user only", () => {
+  it("is readable by the user only", () => {
     readOrCreateControlKey(dir);
-    expect(statSync(controlKeyPath(dir)).mode & 0o777).toBe(0o600);
+    expectPrivateToUser(controlKeyPath(dir));
   });
 
   it("replaces a file a crash left without a key", () => {

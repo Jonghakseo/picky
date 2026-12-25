@@ -17,6 +17,14 @@ import { CommandBaseSchema, EventBaseSchema } from "../protocol-base.js";
 export const REMOTE_ACCESS_CAPABILITY = "remoteAccess";
 
 const Id = z.string().min(1).max(200);
+/** The reasons are the hub protocol's (`HubDictationAvailabilitySchema`). `macPermission` also means that nobody was asked yet: a phone never raises that question here. */
+const RemoteDictationReadinessSchema = z.enum(["ready", "macPermission", "macService", "macUnavailable"]);
+export type RemoteDictationReadiness = z.infer<typeof RemoteDictationReadinessSchema>;
+const RemoteDictationOutcomeSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), text: z.string().max(100_000) }),
+  z.object({ ok: z.literal(false), code: z.enum(["macPermission", "macService", "macUnavailable", "noSpeech", "failed"]), message: z.string().max(2_000) }),
+]);
+export type RemoteDictationOutcome = z.infer<typeof RemoteDictationOutcomeSchema>;
 const command = <Type extends string>(type: Type) => CommandBaseSchema.extend({ type: z.literal(type) });
 
 export const RemoteAccessCommandSchema = z.discriminatedUnion("type", [
@@ -60,6 +68,10 @@ export const RemoteAccessCommandSchema = z.discriminatedUnion("type", [
   command("reloadRemoteActivity"),
   command("loadMoreRemoteActivity"),
   command("filterRemoteActivity").extend({ deviceId: Id.optional() }),
+  /** Whether this client's speech service could write a phone's recording down now. The phone's microphone button follows it. */
+  command("reportRemoteDictation").extend({ readiness: RemoteDictationReadinessSchema }),
+  /** The answer to `remoteDictationRequested`. A late or unknown one changes nothing. */
+  command("answerRemoteDictation").extend({ requestId: Id, outcome: RemoteDictationOutcomeSchema }),
 ]);
 export type RemoteAccessCommand = z.infer<typeof RemoteAccessCommandSchema>;
 
@@ -242,6 +254,15 @@ export const RemoteMainInputEventSchema = EventBaseSchema.extend({
   text: z.string(),
   channel: z.string().optional(),
 });
+
+/** A phone recorded something for its own message box: this client reads the file, answers with its words, and leaves the file to the Host. */
+export const RemoteDictationRequestedEventSchema = EventBaseSchema.extend({
+  type: z.literal("remoteDictationRequested"),
+  requestId: z.string(),
+  filePath: z.string(),
+  mime: z.string(),
+});
+export type RemoteDictationRequest = Pick<z.infer<typeof RemoteDictationRequestedEventSchema>, "requestId" | "filePath" | "mime">;
 
 export const RemoteAccessErrorCodeSchema = z.enum([
   "remoteAccessNotRegistered",

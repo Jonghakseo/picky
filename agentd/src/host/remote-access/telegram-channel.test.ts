@@ -32,7 +32,7 @@ const answer = (harness: ControlHarness, isConfirmed: boolean): Promise<void> =>
 const QUICK = { channel: 30, answer: 30, settings: 30 };
 
 describe("the bot's token", () => {
-  // parity: P24-088, P24-089
+  // parity: P24-088, P24-089, P19-229
   it("is saved only in its shape, goes to the gateway only while the channel is on, and is shown to nobody", async () => {
     const harness = await connected(ON, {});
     expect(harness.hub.last("hub.messenger.config")).toMatchObject({ enabled: true });

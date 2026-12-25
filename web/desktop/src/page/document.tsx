@@ -17,7 +17,7 @@ import { lookOf, redrawWords, speak } from "../hub/look";
 import { connectionText } from "./connection-text";
 import { startHover } from "./hover";
 import { paint, useLook } from "./look";
-import { BrowserHubShell, domPointer, type HubShell } from "./shell";
+import { BrowserHubShell, domPointer, flushWhenAsked, type HubShell } from "./shell";
 import { RecordedSource, socketSource, topicSignal, type PageSource } from "./source";
 import { systemLanguage } from "./system-language";
 
@@ -150,7 +150,9 @@ export async function startDocument<Kind extends DocumentKind>(kind: Kind, open:
   const address = addressedWindow(kind, query) as Asked<Kind> | undefined;
   if (!address) return render(<p class="dw-missing">{t("desktop.card.missing")}</p>, root);
   const isRecorded = __PICKY_RECORDINGS__ && query.has("recording");
-  const source = isRecorded ? new RecordedSource({}) : socketSource(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/pages`);
+  const socket = isRecorded ? undefined : socketSource(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/pages`);
+  if (socket) flushWhenAsked(window, socket.settled);
+  const source = socket ?? new RecordedSource({});
   const notice = signal<{ text: string } | undefined>(undefined);
   const page = createPage(kind, address, source, new BrowserHubShell(window), window, notice);
   if (__PICKY_RECORDINGS__) {

@@ -22,6 +22,13 @@ export function wavFile(pcm: Uint8Array, sampleRate = RECORDED_SAMPLE_RATE): Buf
   return Buffer.concat([header, pcm]);
 }
 
+/** The samples of a file `wavFile` would have made, or a phone's own (16 kHz, mono, 16 bits). Undefined for any other file. */
+export function recordedSamples(file: Buffer): Buffer | undefined {
+  const isSame = file.length >= 44 && file.toString("ascii", 0, 4) === "RIFF" && file.toString("ascii", 8, 16) === "WAVEfmt " && file.readUInt16LE(20) === 1 && file.readUInt16LE(22) === 1
+    && file.readUInt32LE(24) === RECORDED_SAMPLE_RATE && file.readUInt16LE(34) === 16 && file.toString("ascii", 36, 40) === "data";
+  return isSame ? file.subarray(44) : undefined;
+}
+
 const WINDOW_SECONDS = 0.02;
 /** -50 dBFS: a quiet room stays below, soft speech near the microphone does not. */
 const SPEECH_LEVEL = 32_768 * 0.003_162;

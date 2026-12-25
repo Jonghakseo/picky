@@ -260,6 +260,27 @@ export default (check) => {
     assert.deepEqual(await page.evaluate("asked('github.deleteStyle')"), [["own"]]);
   });
 
+  // parity: P22-188
+  check("integrations: GitHub is looked at when the card appears and when the window is worked in again", { ...INTEGRATIONS, page: "memory" }, async (page) => {
+    const looks = () => page.evaluate("asked('github.refresh').length");
+    const later = () => page.evaluate("new Promise((done) => setTimeout(done, 5_100))");
+    assert.equal(await looks(), 0);
+    await page.evaluate("harness.navigator.send({ type: 'select', page: 'integrations' })");
+    await page.until("the card", card("github"));
+    await page.settle();
+    assert.equal(await looks(), 1);
+    await page.evaluate("dispatchEvent(new Event('focus'))");
+    assert.equal(await looks(), 1);
+    await later();
+    await page.evaluate("dispatchEvent(new Event('focus'))");
+    assert.equal(await looks(), 2);
+    await later();
+    await page.evaluate("harness.navigator.send({ type: 'select', page: 'memory' })");
+    await page.settle();
+    await page.evaluate("dispatchEvent(new Event('focus'))");
+    assert.equal(await looks(), 2);
+  });
+
   // parity: P09-137
   check("integrations: an editor asked for elsewhere opens once with the page", { ...INTEGRATIONS, page: "memory" }, async (page) => {
     await page.evaluate("host.githubModel.requestEditor('act'); harness.navigator.send({ type: 'select', page: 'integrations' })");

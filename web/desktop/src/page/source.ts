@@ -19,10 +19,17 @@ export interface PageSource {
 const SIGNED_OUT_CLOSE_CODE = 4401;
 const RECONNECT_MS = [250, 500, 1_000, 2_000, 5_000] as const;
 
-export function socketSource(url: string): PageSource {
+/** A source whose page can say when what it sent has arrived. */
+export interface SocketSource extends PageSource {
+  /** Resolves when client-core answered what the page has sent just now, and any draft or review it sent before. */
+  settled(): Promise<void>;
+}
+
+export function socketSource(url: string): SocketSource {
   const client = new PageClient();
   const linked = signal(false);
   const signedOut = signal(false);
+  const running = new Map<Promise<unknown>, CommandName>();
   let failures = 0;
   const open = (): void => {
     const socket = new WebSocket(url);
@@ -48,7 +55,23 @@ export function socketSource(url: string): PageSource {
     linked,
     signedOut,
     subscribe: (topic, listener) => client.subscribe(topic, listener),
-    command: (name, args, abort) => client.command(name, args, abort),
+    command: (name, args, abort) => {
+      const outcome = client.command(name, args, abort);
+      running.set(outcome, name);
+      void outcome.then(() => running.delete(outcome));
+      return outcome;
+    },
+    settled: async () => {
+      // Something that takes its time and has nothing to do with typing is not waited for.
+      const others = new Set([...running].flatMap(([outcome, name]) => (/^(draft|review)\./.test(name) ? [] : [outcome])));
+      for (;;) {
+        // A save may wait for the one before it.
+        await new Promise((resolve) => { setTimeout(resolve); });
+        const owed = [...running.keys()].filter((outcome) => !others.has(outcome));
+        if (owed.length === 0) return;
+        await Promise.all(owed);
+      }
+    },
   };
 }
 

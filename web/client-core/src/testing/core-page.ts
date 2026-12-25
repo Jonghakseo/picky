@@ -1,4 +1,7 @@
 /** client-core on a scripted Host with one page in this process. Importing it ends what a test started after each test. */
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach } from "vitest";
 import { connectInProcess, type InProcessPage } from "../bridge/in-process";
 import { ClientCore, type ClientCoreOptions } from "../client-core";
@@ -11,6 +14,18 @@ const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
+
+/** Runs after the test, the last one asked for first: what a core uses is asked for before the core starts, so it goes after the core stopped. */
+export function atEnd(cleanup: () => Promise<void> | void): void {
+  cleanups.push(cleanup);
+}
+
+/** A folder of the test's own. Windows deletes no file that is open, so it goes only once the cores that were started after it have stopped. */
+export async function testFolder(prefix: string): Promise<string> {
+  const folder = await realpath(await mkdtemp(join(tmpdir(), prefix)));
+  atEnd(() => rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+  return folder;
+}
 
 export async function fakeHost(): Promise<FakeHost> {
   const host = await FakeHost.start();

@@ -71,10 +71,17 @@ export interface Translator {
   locale: Locale;
 }
 
+let wording: ((text: string) => string) | undefined;
+/** Rewrites the page's own sentences, before anything is put into them (the phone app's `computer-words.ts`). */
+export function setWording(words: ((text: string) => string) | undefined): void {
+  wording = words;
+}
+
 /** Falls back to English, then to the key itself, so a missing string is visible but never blank. */
 export function createTranslator(tables: StringTables, locale: Locale): Translator {
   const translate = ((key: string, ...args: FormatArg[]) => {
-    const template = tables[locale]?.[key] ?? tables.en?.[key] ?? key;
+    const found = tables[locale]?.[key] ?? tables.en?.[key] ?? key;
+    const template = wording ? wording(found) : found;
     return args.length > 0 ? formatString(template, args) : template;
   }) as Translator;
   translate.locale = locale;

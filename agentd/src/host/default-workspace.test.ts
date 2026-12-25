@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,8 +15,11 @@ beforeEach(() => { supportDir = mkdtempSync(join(tmpdir(), "picky-workspace-"));
 afterEach(() => removeTestDir(supportDir));
 
 describe("the default workspace", () => {
-  // parity: P21-008
+  // parity: P21-008, P19-194, P19-195
   it("is made with a starter AGENTS.md, which stays as the user leaves it", () => {
+    seedDefaultWorkspace(supportDir);
+    rmSync(agentsFile());
+    // Deleted, the default comes back with the next start.
     seedDefaultWorkspace(supportDir);
     expect(readFileSync(agentsFile(), "utf8")).toBe(DEFAULT_WORKSPACE_AGENTS_MARKDOWN);
     expect(readdirSync(join(supportDir, "Workspace"))).toEqual(["AGENTS.md"]);
@@ -27,11 +30,11 @@ describe("the default workspace", () => {
     }
   });
 
-  // parity: P21-008
+  // parity: P21-008, P19-196
   it("gets the current text in place of a complete one an earlier release wrote, but not of an edited one", () => {
     const fixtures = join(repository, "PickyTests", "Fixtures", "Workspace");
     const earlier = readdirSync(fixtures).filter((name) => name.endsWith(".md"));
-    expect(earlier.length).toBeGreaterThan(0);
+    expect(earlier).toHaveLength(8);
     mkdirSync(join(supportDir, "Workspace"));
     for (const name of earlier) {
       const text = readFileSync(join(fixtures, name), "utf8");

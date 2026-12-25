@@ -130,7 +130,7 @@ export default (check) => {
     assert.equal(await page.evaluate("$('#hidden').type"), "password");
   });
 
-  // parity: P11-155
+  // parity: P11-155, P12-152
   check("parts: a text area takes the cursor when asked, with its text selected", PARTS, async (page) => {
     await page.press("$('#focus-area')");
     await page.type("Daily");

@@ -29,8 +29,10 @@ import type { NoticeBoards } from "../fold/notice-boards";
 import type { CommandArgs, CommandName, CommandValue } from "../page/protocol";
 import type { Presentation } from "../presentation";
 import type { Settings } from "../settings";
+import type { SettingsDelivery } from "../settings-delivery";
 import type { ShellPort, ShellVault } from "../shell/port";
 import type { DisplayStore, PositionStore } from "../stores";
+import type { CardMemories } from "../card-memory";
 import type { UiSelection } from "../ui-state";
 import type { VoiceSide } from "../voice/voice-side";
 
@@ -47,10 +49,13 @@ export interface CommandContext {
   dock: Dock;
   main: MainConversation;
   ui: UiSelection;
+  cards: CardMemories;
   notices: NoticeDesk;
   boards: NoticeBoards;
   presentation: Presentation;
   settings: Settings;
+  /** Changes of the settings, also while the Host is away. */
+  delivery: SettingsDelivery;
   voice: VoiceSide;
   drafts: Drafts;
   displays: DisplayStore;
@@ -67,7 +72,7 @@ export interface CommandContext {
   meetings: MeetingsSide;
   /** Both absent without a desktop shell. */
   shell?: ShellPort & Partial<ShellVault>;
-  desktop?: { openLink(url: string): Promise<void>; meetingProblem(meetingId: string, text: string): void };
+  desktop?: { openLink(url: string): Promise<void>; meetingProblem(meetingId: string, text: string): void; noteHubFront(isFront: boolean): void };
   /** Absent when this client only attaches to a Host. */
   hostService?: HostService;
   shellCommand?: ShellCommand;
@@ -89,8 +94,10 @@ export interface CommandContext {
   waitForSession(sessionId: string, timeoutMs: number, active?: boolean): Promise<boolean>;
   /** Pickles whose restore was sent and not answered. */
   restoring: Map<string, Promise<unknown>>;
+  /** Archived Pickles whose deletion was sent and not answered. */
+  deleting: Set<string>;
   /** State this client owns changed: the next flush sends it. */
-  touch(topic: "main" | "ui" | "github" | "inbox" | "vault" | "presentation" | `display/${string}` | `session/${string}`): void;
+  touch(topic: "main" | "dock" | "ui" | "github" | "inbox" | "vault" | "presentation" | `display/${string}` | `session/${string}`): void;
   log: Log;
   /** Plugins, integrations, memory, and remote access. */
   extensions: Extensions;

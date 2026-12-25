@@ -39,7 +39,7 @@ const list = (revision: number, ...items: InboxItemSummary[]): MailboxEvent => (
 const sentFor = (sent: MailboxCommand[], type: MailboxCommand["type"]): string[] => sent.filter((command) => command.type === type).map(({ id }) => id);
 
 describe("the mailbox", () => {
-  // parity: P12-182
+  // parity: P12-182, P23-248
   it("sorts items into three tabs and counts the new ones", () => {
     const { mailbox } = run(list(1, item("a", "new"), item("b", "pending"), item("c", "done"), item("d", "scheduled"), item("e", "new")));
     expect([newCount(mailbox), itemsIn(mailbox, "scheduled").length, itemsIn(mailbox, "remaining").map(({ id }) => id), itemsIn(mailbox, "done").length]).toEqual([2, 1, ["a", "b", "e"], 1]);
@@ -69,7 +69,7 @@ describe("the mailbox", () => {
     expect(sentFor(read.then(list(3, item("a", "pending", { updatedAt: iso(200) }))).sent, "read")).toEqual(["a", "a"]);
   });
 
-  // parity: P12-188, P11-200
+  // parity: P12-188, P11-200, P22-202
   it("hides a deleted item at once and deletes it only when the time to undo has passed", () => {
     const gone = run(list(1, item("a", "new"), item("b", "new")), { type: "delete", id: "a" });
     expect([visibleItems(gone.mailbox).map(({ id }) => id), newCount(gone.mailbox), sentFor(gone.sent, "remove")]).toEqual([["b"], 1, []]);
@@ -82,7 +82,7 @@ describe("the mailbox", () => {
     expect(gone.then({ type: "reset" }).mailbox.removing).toBeUndefined();
   });
 
-  // parity: P11-199
+  // parity: P11-199, P22-201
   it("opens the next item of the tab when the open one leaves it, and leaves it open otherwise", () => {
     const start = run(list(1, item("s", "scheduled"), item("a", "pending"), item("b", "new"), item("c", "pending"), item("d", "done"), item("e", "done")), { type: "select", id: "a" }, { type: "setDone", id: "c", done: true });
     expect(start.mailbox.selectedId).toBe("a");
@@ -93,9 +93,13 @@ describe("the mailbox", () => {
     expect(next.then({ type: "select", id: "s" }, { type: "reschedule", id: "s", at: 1 }).mailbox.selectedId).toBe("s");
     const last = next.then({ type: "select", id: "s" }, { type: "receiveNow", id: "s" });
     expect([last.mailbox.selectedId, sentFor(last.sent, "receiveNow")]).toEqual([undefined, ["s"]]);
+    // An arrived item that is put off, and a scheduled one that comes now, leave their tab for the next one, or the one above.
+    const tabs = run(list(1, item("s", "scheduled"), item("u", "scheduled"), item("a", "pending"), item("b", "pending")));
+    const after = (id: string, type: "reschedule" | "receiveNow") => tabs.then({ type: "select", id }, (type === "reschedule" ? { type, id, at: 1 } : { type, id })).mailbox.selectedId;
+    expect([after("a", "reschedule"), after("b", "reschedule"), after("s", "receiveNow"), after("u", "receiveNow")]).toEqual(["b", "a", "u", "s"]);
   });
 
-  // parity: P11-196
+  // parity: P11-196, P23-253
   it("warns from four fifths on, and says that a change failed until the next list", () => {
     expect([{ ...usage, items: 1599 }, { ...usage, items: 1600 }, { ...usage, attachmentBytes: 80 }].map(isNearLimit)).toEqual([false, true, true]);
     const failed = run(list(1), { type: "changeFailed" });
@@ -104,12 +108,15 @@ describe("the mailbox", () => {
 });
 
 describe("what a row says", () => {
-  // parity: P12-190, P11-204
+  // parity: P12-190, P11-204, P23-250
   it("names the source of every kind", () => {
     const text = (source: InboxSource, meeting?: Parameters<typeof sourceText>[2]) => spaces(sourceText(item("i", "new", { source }), "Lumi", meeting));
     expect([text({ kind: "main" }), text({ kind: "main", label: "Old name" }), text({ kind: "task", label: "Report" }), text({ kind: "pickle", label: " Release notes " }), text({ kind: "cron" }), text({ kind: "cli", label: "deploy-bot" }), text({ kind: "remote", label: "Galaxy" }), text({ kind: "meeting" })])
       .toEqual(["Lumi", "Old name", "Lumi task \u00b7 Report", "Pickle \u00b7 Release notes", "Scheduled job", "Command line \u00b7 deploy-bot", "Remote access \u00b7 Galaxy", "Meeting"]);
     expect(new Set(["main", "task", "pickle", "cron", "cli", "remote", "meeting"].map(sourceIcon)).size).toBe(7);
+    // Of a newer Host: a post with its label, or the agent's name.
+    const unknown = { kind: "satellite" } as unknown as InboxSource;
+    expect([text(unknown), text({ ...unknown, label: "Orbit" }), sourceIcon("satellite")]).toEqual(["Lumi", "Orbit", "tray"]);
     const meeting = { title: "m", status: "planned", briefingItemId: "i", event: { title: "m", start: local(11, 2, 13) } };
     expect([text({ kind: "meeting" }, meeting), text({ kind: "meeting" }, { ...meeting, briefingItemId: "newer" })]).toEqual(["Meeting briefing \u00b7 starts 1:00 PM", "Meeting"]);
   });
@@ -125,7 +132,7 @@ describe("what a row says", () => {
     expect(rowTime(item("a", "scheduled", { deliverAt: iso(local(11, 17, 15, 30)) }), now)).toBe(scheduledTime(local(11, 17, 15, 30)));
   });
 
-  // parity: P12-194
+  // parity: P12-194, P23-252
   it("adds the schedule, a late arrival and the updates", () => {
     const now = local(11, 11, 16);
     const parts = (part: Partial<InboxItemSummary>, state: InboxItemState = "pending") => metadata(item("a", state, { createdAt: iso(local(11, 10, 9)), ...part }), now).map(spaces);
@@ -146,7 +153,7 @@ describe("what a row says", () => {
     expect([0, 999, 12_345, 999_600, 1_250_000, 3_456_000_000].map(sizeText)).toEqual(["0 bytes", "999 bytes", "12 KB", "1 MB", "1.3 MB", "3.46 GB"]);
   });
 
-  // parity: P12-195, P11-205
+  // parity: P12-195, P11-205, P23-252
   it("lists a topic from every tab, the newest first, and leads to the newest that arrived", () => {
     const at = (seconds: number, topic: string | undefined, state: InboxItemState) => ({ createdAt: iso(seconds), ...(state === "scheduled" ? { deliverAt: iso(seconds) } : { deliveredAt: iso(seconds) }), ...(topic ? { topic } : {}) });
     const items = [item("week-1", "done", at(1_000, "weekly", "done")), item("next", "scheduled", at(9_000, "weekly", "scheduled")), item("other", "new", at(5_000, "release", "new")), item("week-3", "new", at(3_000, "weekly", "new")), item("week-2", "pending", at(2_000, "weekly", "pending")), item("no-key", "new", at(4_000, undefined, "new"))];

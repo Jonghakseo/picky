@@ -21,7 +21,8 @@ const STORE_AFTER_MS = 1_000;
  * client-core serves its pages from another port at every start, and a browser keeps local storage by port: without this the dock would
  * be back in its first place each time. The shell keeps the storage; it is there before the page's first script runs.
  */
-export function keepStorage(): void {
+/** Returns how to keep it now. */
+export function keepStorage(): () => void {
   const { localStorage } = window;
   const kept = ipcRenderer.sendSync(READ_STORAGE) as Record<string, string>;
   for (const [key, value] of Object.entries(kept)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
@@ -41,4 +42,17 @@ export function keepStorage(): void {
     }, { capture: true, passive: true });
   }
   window.addEventListener("pagehide", save);
+  return save;
+}
+
+/** What the page does before its window is destroyed. A page without an answer of its own does not hold the shell up. */
+export function answerFlush(save: () => void): (flush: () => Promise<void>) => void {
+  let flush: (() => Promise<void>) | undefined;
+  hear("page:flush", () => {
+    void Promise.resolve(flush?.()).catch(() => {}).then(() => {
+      save();
+      tell("page:flushed", null);
+    });
+  });
+  return (next) => { flush = next; };
 }

@@ -216,7 +216,9 @@ export default (check) => {
     await page.size(860, 760);
     await page.settle();
     const [above, below] = await page.evaluate(columns);
-    assert.deepEqual([above[2], below[2], below[0] - above[0], below[1] > above[1]], [800, 800, 0, true]);
+    // Under each other they are taller than the window: a scroll bar that takes room, as on Windows, takes it from them.
+    const bar = await page.evaluate("$('.ob-scroll').offsetWidth - $('.ob-scroll').clientWidth");
+    assert.deepEqual([above[2], below[2], below[0] - above[0], below[1] > above[1]], [800 - bar, 800 - bar, 0, true]);
   });
 
   // parity: P19-095, P26-082

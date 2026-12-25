@@ -216,7 +216,8 @@ export default (check) => {
     assert.deepEqual([await value(page, "off"), await page.evaluate("[asked('off').length, $('#off').getAttribute('aria-disabled')]")], ["Kept as it is", [0, "true"]]);
     const { x, y } = await page.evaluate("box('#off')");
     await page.click({ x: x + 20, y: y + 16 }, { count: 2 });
-    assert.equal(await page.copy(), "Kept");
+    // A double click takes the space after the word with it on Windows, in every program.
+    assert.equal(await page.copy(), await page.evaluate("/Windows/.test(navigator.userAgent)") ? "Kept " : "Kept");
     await page.key("Escape");
     assert.deepEqual(await page.evaluate("[asked('off cancel').length, asked('around').filter(([key]) => key === 'Escape').length]"), [1, 0]);
     // A box with nothing to cancel leaves Esc to what is around it.

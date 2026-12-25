@@ -1,4 +1,4 @@
-/** PickyTests/PickyReportSidePanelTests.swift, `reopenedPickleWindowReturnsToItsFrameAndNewWindowsDoNotStack`. The shell's use of it: windows/shell/src/app-windows.test.ts. */
+/** PickyTests/PickyReportSidePanelTests.swift, `reopenedPickleWindowReturnsToItsFrameAndNewWindowsDoNotStack`. The shell's use of it: windows/shell/src/report-windows.test.ts. */
 import { expect, it } from "vitest";
 import { firstWindowFrame, HISTORY_WINDOW, REPORT_WINDOW, reportWindowFrame } from "./window-frame";
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { defaultRemoteAccess } from "../../../features/app-settings/shapes.js";
 import type { HostRemoteAccessState } from "../../../remote/host-remote-access.js";
 import { HUB_PROTOCOL_VERSION, HubToGatewayMessageSchema, type GatewayToHubMessage, type HubRequest, type HubToGatewayMessage } from "../../../remote/hub-protocol.js";
-import { RemoteAccessCommandSchema, RemoteAccessStateSchema, type RemoteAccessState } from "../../remote-access-protocol.js";
+import { RemoteAccessCommandSchema, RemoteAccessStateSchema, type RemoteAccessState, type RemoteDictationRequest } from "../../remote-access-protocol.js";
 import { HostRemoteControl, type RemoteAccessClient, type RemoteAttention, type RemoteMainInput, type RemoteOpen, type RemoteSettings } from "../control.js";
 import type { HubTransport } from "../hub-client.js";
 import type { ReachabilityCheck } from "../reachability.js";
@@ -49,6 +49,7 @@ export class FakeWindow implements RemoteAccessClient {
   readonly opened: RemoteOpen[] = [];
   readonly attention: RemoteAttention[] = [];
   readonly inputs: RemoteMainInput[] = [];
+  readonly recordings: RemoteDictationRequest[] = [];
   pagesShown = 0;
 
   // Parsed as a client would: a state the protocol does not allow fails here.
@@ -60,6 +61,7 @@ export class FakeWindow implements RemoteAccessClient {
   sendRemoteAccessAttention(attention: RemoteAttention): void { this.attention.push(attention); }
   sendRemoteAccessPageRequested(): void { this.pagesShown += 1; }
   sendRemoteMainInput(input: RemoteMainInput): void { this.inputs.push(input); }
+  sendRemoteDictation(request: RemoteDictationRequest): void { this.recordings.push(request); }
 }
 
 /** `tailscale` with a Serve configuration that its own commands change. */

@@ -149,20 +149,21 @@ describe("notices on a shell", () => {
   });
 
   // parity: P22-196, P22-197, P22-205
-  it("counts new mail and keeps each arrival until it is dismissed", async () => {
+  it("counts new mail and keeps the arrivals until one is opened", async () => {
     const { host, page } = await attached();
     page.client.subscribe("inbox", () => {});
-    expect(state(page, "inbox")).toEqual({ loaded: false, newCount: 0, arrivals: [] });
+    expect(state(page, "inbox")).toEqual({ loaded: false, newCount: 0, arrivals: [], otherArrivals: 0 });
     host.broadcast({ type: "inboxSnapshot", revision: 1, items: [{ id: "i1", state: "new" }, { id: "i2", state: "done" }], usage: {} });
-    for (const id of ["i1", "i3", "i1"]) host.broadcast({ type: "inboxItemArrived", item: { id, title: id, state: "new" } });
+    for (const id of ["i1", "i3", "i1"]) host.broadcast({ type: "inboxItemArrived", item: { id, title: id, state: "new", source: { kind: "cli" } } });
     await until("they arrived", () => state(page, "inbox").arrivals.map(({ id }) => id).join() === "i3,i1");
     expect(state(page, "inbox")).toMatchObject({ loaded: true, newCount: 1 });
     await run(page, "inbox.dismissArrival", { itemId: "i3" });
-    expect(state(page, "inbox").arrivals.map(({ id }) => id)).toEqual(["i1"]);
+    expect(state(page, "inbox").arrivals).toEqual([]);
   });
 });
 
 describe("what a page asks of the shell", () => {
+  // parity: P09-223, P20-035
   it("reaches it, within limits, and is refused where there is none", async () => {
     const folder = await realpath(await mkdtemp(join(tmpdir(), "picky-shell-")));
     try {
@@ -177,10 +178,11 @@ describe("what a page asks of the shell", () => {
       await run(page, "shell.openFile", { sessionId: "a", path: file });
       await run(page, "shell.openFile", { sessionId: "a", path: file, reveal: true });
       expect(await run(page, "shell.chooseFolder", {})).toEqual({ path: "/chosen" });
+      expect(await run(page, "shell.chooseProgram", { startIn: folder })).toEqual({ path: "/chosen/logins.csv" });
       await run(page, "shell.writeClipboard", { text: "copied" });
       expect(await run(page, "shell.readClipboard", {})).toEqual({ text: "copied" });
-      const calls = shell.calls.map(([name, value]) => [name, name.endsWith("File") ? String(value).split(/[\\/]/).at(-1) : value]);
-      expect(calls).toEqual([["openWindow", { kind: "review", sessionId: "a" }], ["openUrl", "https://example.com/x"], ["openFile", "report.md"], ["revealFile", "report.md"], ["chooseFolder", {}]]);
+      const calls = shell.calls.map(([name, value]) => [name, typeof value === "string" && name.endsWith("File") ? value.split(/[\\/]/).at(-1) : value]);
+      expect(calls).toEqual([["openWindow", { kind: "review", sessionId: "a" }], ["openUrl", "https://example.com/x"], ["openFile", "report.md"], ["revealFile", "report.md"], ["chooseFolder", {}], ["chooseFile", { extensions: ["exe", "cmd", "bat"], startIn: folder }]]);
       for (const url of ["file:///etc/passwd", "javascript:alert(1)", "ms-settings:privacy", "nonsense"]) expect(await page.client.command("shell.openUrl", { url })).toMatchObject({ ok: false, error: { code: "invalid" } });
       expect(await page.client.command("shell.openFile", { sessionId: "a", path: join(folder, "run.cmd") })).toMatchObject({ ok: false, error: { code: "notReferenced" } });
       shell.fails = "no program for this file";
@@ -188,7 +190,8 @@ describe("what a page asks of the shell", () => {
 
       const browser = startCore(host);
       await listed(browser);
-      expect(await browser.client.command("shell.openUrl", { url: "https://example.com" })).toMatchObject({ ok: false, error: { code: "noShell" } });
+      // A client without a shell, as in every test and check of client-core, opens nothing.
+      for (const [name, args] of [["shell.openUrl", { url: "https://example.com" }], ["shell.openFile", { sessionId: "a", path: file }], ["shell.openFile", { sessionId: "a", path: file, reveal: true }], ["shell.chooseFolder", {}], ["shell.chooseProgram", {}], ["shell.openWindow", { window: { kind: "hub" } }], ["shell.openLink", { url: "picky://hub" }], ["host.showLogs", {}]] as const) expect(await browser.client.command(name, args as never), name).toMatchObject({ ok: false, error: { code: "noShell" } });
     } finally {
       await rm(folder, { recursive: true, force: true });
     }

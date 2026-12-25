@@ -148,6 +148,7 @@ describe("SessionSupervisor rewind", () => {
       return events;
     };
 
+    // parity: P23-076
     it("puts the removed messages back, in order and with their ids, and reports the undo", async () => {
       const { runtime, supervisor, session, journal } = await twoTurns();
       const before = (supervisor.get(session.id)?.messages ?? []).map((message) => message.id);

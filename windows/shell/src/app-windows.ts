@@ -12,10 +12,9 @@ import type { ShellWindow } from "../../../web/client-core/src/page/protocol";
 import type { HubOpening, HubWindowState } from "../../../web/desktop/src/page/shell";
 import { colorRef } from "../../../web/desktop/src/page/window-colors";
 import { firstWindowFrame, HISTORY_WINDOW, REPORT_WINDOW, reportWindowFrame } from "../../../web/ui/src/hud-panels/model/window-frame";
-import { centered, restoredFrame, type Rect, type Size } from "./geometry";
-import { displaysOf } from "./hud-windows";
+import { centered, displaysOf, restoredFrame, type Rect, type Size } from "./geometry";
 import type { Log } from "./log";
-import { PageWindow, refusePermissionsOf, type PageAddress, type PageMessages } from "./page-windows";
+import type { PageAddress, PageMessages, PageWindow, PageWindowOptions } from "./page-windows";
 import { asArgument } from "./preload/channels";
 import type { StateFile } from "./state-file";
 
@@ -58,7 +57,9 @@ export interface AppWindowsOptions {
   version: string;
   screen: Screen;
   state: StateFile;
-  messages: PageMessages;
+  messages: Pick<PageMessages, "add">;
+  /** Makes a window with its page, which gets no permission of the browser's. */
+  newPage(options: PageWindowOptions): PageWindow;
   /** Of a window of this kind, behind its page and in its title bar. */
   background(kind: string): string;
   /** Absent where Windows does not color title bars. */
@@ -80,6 +81,12 @@ export class AppWindows {
 
   async showHub(opening?: HubOpening): Promise<void> {
     await this.show("hub", "hub", opening);
+  }
+
+  /** Its taskbar button flashes and stays lit until the user comes to it. A closed Hub has none, as a Mac's Dock icon goes with it. */
+  requestAttention(isWanted: boolean): void {
+    const window = this.open.get("hub")?.page.window;
+    if (window && !window.isDestroyed() && window.isVisible() && !(isWanted && window.isFocused())) window.flashFrame(isWanted);
   }
 
   /** The one the user works in now. */
@@ -144,14 +151,13 @@ export class AppWindows {
     const { options } = this;
     const { minimum } = LOOK[kind];
     const { isMaximized, ...frame } = this.frameFor(kind, key);
-    const page = new PageWindow({
+    const page = options.newPage({
       name: key.replace(/[^\w-]/g, "_"),
       document,
       preload: options.preload,
       arguments: [asArgument("version", options.version), asArgument("state", JSON.stringify(this.stateOf()))],
       window: { ...frame, minWidth: minimum.width, minHeight: minimum.height, show: false, autoHideMenuBar: true, title: "Picky", backgroundColor: options.background(kind), ...(kind === "report" ? { titleBarStyle: "hidden", titleBarOverlay: captionButtons(options.background(kind)) } : {}) },
-    }, options.log);
-    refusePermissionsOf(page);
+    });
     this.paint(page.window, kind);
     const { window } = page;
     if (isMaximized) window.maximize();
@@ -195,7 +201,7 @@ export class AppWindows {
     return entry;
   }
 
-  /** The saved frame while it can be reached, else the first one. Only reports step aside for one another, and return to their own place. */
+  /** The saved frame, brought back where it can be reached, else the first one. Only reports step aside for one another, and return to their own place. */
   private frameFor(kind: AppWindowKind, key: string): Frame {
     const { screen, state } = this.options;
     const { size, minimum, isAtCorner } = LOOK[kind];

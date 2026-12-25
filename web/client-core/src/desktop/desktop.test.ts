@@ -90,7 +90,7 @@ describe("notices of Pickles", () => {
     expect(shell.notices.map(({ body }) => body)).toEqual(["Use the “Sentry_API” token in a command?", "Use the “Sentry_API” token?", "Let Picky search your Gmail?"]);
   });
 
-  // parity: P22-076, P22-072, P20-216
+  // parity: P22-076, P22-072, P20-216, P19-210
   it("is silent about what was so before, what the user sees on a card, and what the settings turn off", async () => {
     const { host, shell, page, events } = await desktop([{ id: "a", status: "failed" }, { id: "b", status: "running" }, { id: "c", status: "running" }]);
     expect(shell.notices).toEqual([]);
@@ -102,6 +102,9 @@ describe("notices of Pickles", () => {
     host.broadcast(appSettings(2, { notifications: { notifyOnFailed: false, notifyOnWaitingForInput: false } }));
     patch(host, "c", { status: "failed" });
     await until("c failed", () => statusOf(page, "c") === "failed");
+    patch(host, "b", { status: "waiting_for_input" });
+    ask(host, "b", question("q-off", { title: "May I?" }) as PickyExtensionUiRequest);
+    await until("b waits", () => statusOf(page, "b") === "waiting_for_input");
     await reconnected(host, page);
     expect(shell.notices).toEqual([]);
   });
@@ -140,7 +143,7 @@ describe("notices of Pickles", () => {
 describe("mail", () => {
   const arrive = (host: FakeHost, id: string, source: Record<string, unknown> = { kind: "cli", label: "deploy" }) => host.broadcast({ type: "inboxItemArrived", item: { id, title: `Item ${id}`, state: "new", source } });
 
-  // parity: P22-209, P22-210, P22-211, P22-212, P21-201, P21-202, P21-017
+  // parity: P22-209, P22-210, P22-211, P22-212, P21-201, P21-202, P21-017, P19-209, P23-249
   it("shows in the dock, as one silent notice while no dock is on screen, and not at all when it is turned off", async () => {
     const { host, shell, page, events } = await desktop();
     page.client.subscribe("inbox", () => {});
@@ -162,8 +165,25 @@ describe("mail", () => {
     events.dockShownChanged(true);
     await settled(page);
     arrive(host, "i5");
+    host.broadcast({ type: "inboxSnapshot", revision: 9, items: ["i4", "i5"].map((id) => ({ id, title: `Item ${id}`, state: "new", source: { kind: "cli" } })), usage: {} });
     await settled(page);
-    expect([rows(), shell.notices.length]).toEqual([["i1"], 2]);
+    // The dock's own row went when a notice took its place. The count does not depend on the switch.
+    expect([rows(), shell.notices.length, state(page, "inbox").newCount]).toEqual([[], 2, 2]);
+  });
+
+  // parity: P22-213
+  it("leaves a briefing to the row of its meeting while that row shows, and tells any other", async () => {
+    const { host, page } = await desktop();
+    page.client.subscribe("inbox", () => {});
+    const soon = new Date(Date.now() + 5 * 60_000).toISOString();
+    host.broadcast({ type: "meetingsSnapshot", revision: 1, settings: { briefings: true, briefingLeadMinutes: 10 }, meetings: [{ id: "m1", title: "Review", status: "planned", briefingItemId: "i1", event: { title: "Review", start: soon } }] });
+    arrive(host, "i1", { kind: "meeting", meetingId: "m1" });
+    arrive(host, "i2", { kind: "meeting", meetingId: "m2" });
+    await until("the other one shows", () => state(page, "inbox").arrivals.length === 1);
+    expect(state(page, "inbox").arrivals.map(({ id }) => id)).toEqual(["i2"]);
+    await run(page, "meetingDesk.note", { meetingId: "m1", as: "dismissed" });
+    arrive(host, "i1", { kind: "meeting", meetingId: "m1" });
+    await until("without the row it is told", () => state(page, "inbox").arrivals.length === 2);
   });
 });
 

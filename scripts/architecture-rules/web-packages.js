@@ -133,6 +133,7 @@ const CLIENT_CORE_MODULES = new Set([
   "features/alarms/schema",
   "features/app-settings/catalog.generated",
   "features/app-settings/secret-accounts",
+  "features/core-settings/defaults",
   "features/core-settings/schema",
   "features/debug/schema",
   "features/main-tasks/schema",

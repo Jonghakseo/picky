@@ -135,7 +135,7 @@ export function PanelWindowView(props: PanelWindowProps): JSX.Element {
             pickle={pickle} tabs={own.tabs.tabs.map((document) => currentReport(document, messages, locale))} selectedId={own.tabs.selected} openings={own.openings} preferences={props.preferences} onPreferences={props.onPreferences} actions={actions}
             onSelectTab={(selected) => windows.change({ ...own, tabs: { ...own.tabs, selected } })}
             onCloseTab={(id) => { const tabs = closeTab(own.tabs, id); if (tabs) windows.change({ ...own, tabs }); else close(); }}
-            onOpenPickle={() => props.openPickle(sessionId)} onRevealFile={() => { const shown = own.tabs.tabs.find(({ id }) => id === own.tabs.selected); if (shown) props.onRevealReport(shown); }} onOpenPath={(path) => props.onOpenPath(files, path)} onClose={close}
+            onOpenPickle={() => props.openPickle(sessionId)} onRevealFile={() => { const shown = own.tabs.tabs.find(({ id }) => id === own.tabs.selected); if (shown) props.onRevealReport(shown); }} onOpenPath={(path) => props.onOpenPath(files, path)}
           />
           <NoRoomNotice asked={own.noRoom} class="hud-window-toast" />
         </>

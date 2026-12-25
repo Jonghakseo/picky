@@ -19,7 +19,7 @@ export interface ReportPreferences { zoom: number; showsOutline: boolean }
 /** What was being read: the block at the top, how far it was from the edge, and the blocks it was one of. */
 export interface ReadingPlace { id: string; index: number; offset: number; blocks: ReportBlock[] }
 
-export interface Reading { place?: ReadingPlace | undefined; query?: string | undefined }
+export interface Reading { place?: ReadingPlace | undefined; query?: string | undefined; /** The match the reader was at, named as `currentMatch`. */ match?: string | undefined }
 
 interface ViewerProps {
   document: ReportDocument;
@@ -58,11 +58,10 @@ export interface ReportWindowProps extends Omit<ViewerProps, "document"> {
   onSelectTab(id: string): void;
   onCloseTab(id: string): void;
   onOpenPickle(): void;
-  onClose(): void;
 }
 
 /** The window of one Pickle's reports, a tab for each message. The page puts the window's own buttons beside the title row. */
-export function ReportWindow({ pickle, tabs, selectedId, onSelectTab, onCloseTab, onOpenPickle, onClose, ...viewer }: ReportWindowProps): JSX.Element | null {
+export function ReportWindow({ pickle, tabs, selectedId, onSelectTab, onCloseTab, onOpenPickle, ...viewer }: ReportWindowProps): JSX.Element | null {
   const document = tabs.find((tab) => tab.id === selectedId) ?? tabs[0];
   const list = useRef<HTMLDivElement>(null);
   if (!document) return null;
@@ -77,7 +76,7 @@ export function ReportWindow({ pickle, tabs, selectedId, onSelectTab, onCloseTab
   };
   return (
     <main class="pn pn-report-window" style={{ ...panelStyle, "--pn-pickle": pickle.color }}>
-      <ReportViewer {...viewer} document={document} onClose={onClose} isWindow chrome={(tools) => (
+      <ReportViewer {...viewer} document={document} isWindow chrome={(tools) => (
         <header class="pn-window-header">
           <div class="pn-window-title" data-window-drag>
             <span class="pn-pickle-dot" aria-hidden="true" />
@@ -118,7 +117,7 @@ function textOf(node: Node): string {
 }
 const blockOf = (node: HTMLElement): ReportBlock => ({ text: textOf(node), ...(/^H[1-3]$/.test(node.tagName) ? { level: Number(node.tagName[1]) } : {}) });
 
-function ReportViewer({ document: report, preferences, onPreferences, actions, onRevealFile, onOpenPath, onClose, isWindow = false, chrome, reading: kept, openings = 0 }: ViewerProps & { onClose(): void; isWindow?: boolean; chrome: (tools: JSX.Element, outline: OutlineEntry[]) => JSX.Element }): JSX.Element {
+function ReportViewer({ document: report, preferences, onPreferences, actions, onRevealFile, onOpenPath, onClose, isWindow = false, chrome, reading: kept, openings = 0 }: ViewerProps & { /** The panel's; a window closes by its page. */ onClose?: () => void; isWindow?: boolean; chrome: (tools: JSX.Element, outline: OutlineEntry[]) => JSX.Element }): JSX.Element {
   const [blocks, setBlocks] = useState<ReportBlock[]>([]);
   const [query, setQuery] = useState<string | undefined>(kept?.query);
   const [match, setMatch] = useState(0);
@@ -202,7 +201,13 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
     stopGlide.current = glide(view, view.scrollTop + node.top - view.getBoundingClientRect().top - (at === "center" ? (view.clientHeight - node.height) / 2 : 0));
   };
   const currentMatch = current === undefined ? undefined : `${report.id}:${current}:${blocks[current]!.text}`;
-  useEffect(() => { if (current !== undefined) scrollTo(current, "center"); }, [currentMatch]);
+  // Before the next paint, so that a reader who scrolls right after a key is not taken back. The match a kept search was at when its panel
+  // closed is no other one: the place stays (`onChange(of: currentMatchID)`).
+  useLayoutEffect(() => {
+    if (blocks.length === 0 || currentMatch === reading.match) return;
+    reading.match = currentMatch;
+    if (current !== undefined) scrollTo(current, "center");
+  }, [blocks, currentMatch]);
 
   const openSearch = (): void => { setQuery((held) => held ?? ""); setMatch(0); requestAnimationFrame(() => field.current?.select()); };
   const closeSearch = (): void => { setQuery(undefined); setMatch(0); root.current?.focus({ preventScroll: true }); };
@@ -224,8 +229,7 @@ function ReportViewer({ document: report, preferences, onPreferences, actions, o
     else if (command && key === "-") onPreferences({ ...preferences, zoom: zoomed(preferences.zoom, -1) });
     else if (command && key === "0") onPreferences({ ...preferences, zoom: 1 });
     // The key that opens the panel from the card closes it here. In a window it would reload the page.
-    else if (command && key === "r") { if (!isWindow) onClose(); }
-    else if (command && key === "w" && isWindow) onClose();
+    else if (command && key === "r") onClose?.();
     else return;
     event.preventDefault();
     event.stopPropagation();

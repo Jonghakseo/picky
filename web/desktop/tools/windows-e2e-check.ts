@@ -4,6 +4,7 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { SessionView } from "../../client-core/src/page/protocol";
 import { ok, runChecks, same, type Page } from "./checks";
+import { reportFileName } from "@ui/hud-panels/model/report";
 import { CTRL, leave, startDocuments } from "./document-kit";
 
 const documents = await startDocuments();
@@ -73,6 +74,8 @@ try {
       await watchClose(page);
       await page.key("w", { code: "KeyW", keyCode: 87, modifiers: CTRL });
       same(await page.evaluate("globalThis.__closed"), 1);
+      await page.key("\u3148", { code: "KeyW", keyCode: 87, modifiers: CTRL });
+      same(await page.evaluate("globalThis.__closed"), 2);
     }],
     ["a closed tab stays closed when the window is loaded again, and the last one closes the window", async (page) => {
       // parity: P07-191
@@ -154,6 +157,31 @@ try {
       // The title row moves the window where a shell lets it; its buttons and the text do not.
       same(await page.evaluate("['.pn-window-title', '.pn-window-title .pn-tool', '.pn-report-text'].map((selector) => getComputedStyle(document.querySelector(selector)).getPropertyValue('app-region') || getComputedStyle(document.querySelector(selector)).getPropertyValue('-webkit-app-region'))"), ["drag", "no-drag", "none"]);
     }],
+    ["the file of a report shows in the file manager after a rewind took its message", async (page) => {
+      // parity: P07-206
+      const { sessionId: rewound } = await run("pickle.create", { cwd: work, text: "# Kept\n\nWords of the report." });
+      let messages: string[] = [];
+      let status: string | undefined;
+      const stop = client.subscribe(`session/${rewound}`, (state) => { if (state.availability === "ready") { messages = state.session.messages?.items.filter(({ kind }) => kind === "agent_text").map(({ id }) => id) ?? []; status = state.session.meta.status; } });
+      await settled("it answered", () => messages.length > 0 && status === "completed");
+      const [answer] = messages;
+      await documents.open(page, `report.html?sessionId=${rewound}&messageId=${answer}`);
+      await page.until("the report", "document.querySelector('.pn-report-text p')");
+      const folder = join(documents.host.supportDir, "GeneratedReports");
+      const file = join(folder, reportFileName({ kind: "agent_text", id: answer! }));
+      await settled("its file is there", async () => (await readFile(file, "utf8").catch(() => "")) !== "");
+      const before = await readFile(file, "utf8");
+      const { targets } = await run("session.rewindTargets", { sessionId: rewound });
+      await run("session.rewind", { sessionId: rewound, entryId: targets.find(({ role }) => role === "user")!.entryId });
+      await settled("the message is gone", () => messages.length === 0);
+      shell.calls.length = 0;
+      await page.evaluate("[...document.querySelectorAll('.pn-report-tools .pn-tool')].at(-1).click()");
+      await page.until("the menu", "document.querySelector('.pn-menu button')");
+      await page.evaluate("document.querySelector('.pn-menu button').click()");
+      await settled("the shell shows it", () => shell.calls.length === 1);
+      same([shell.calls, await readFile(file, "utf8"), await page.evaluate("document.querySelector('#document-notice')")], [[["revealFile", file]], before, null]);
+      stop();
+    }],
     ["a report without room beside the card says so for a moment, and a message that is gone is said to be", async (page) => {
       // parity: P07-159, P07-193
       await closed(page);
@@ -167,6 +195,9 @@ try {
       await closed(page);
       await documents.open(page, `report.html?sessionId=${sessionId}&messageId=nothing`);
       await page.until("it says so", "document.querySelector('.dw-missing')?.innerText.includes('found')");
+      await watchClose(page);
+      await page.key("\u3148", { code: "KeyW", keyCode: 87, modifiers: CTRL });
+      same(await page.evaluate("globalThis.__closed"), 1);
     }],
     ["the tool history lists the calls of a turn or of all, reads an original, and follows the Pickle", async (page) => {
       // parity: P21-210

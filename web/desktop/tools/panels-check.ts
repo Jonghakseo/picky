@@ -36,6 +36,13 @@ async function open(page: Page, table: Record<string, string> = {}, options: Par
   await page.click('[data-row="one"]');
   await page.until("the card is open", "document.querySelector('[data-card=one]:not(.is-opening) .cx-line')");
 }
+/** The card with a last reply of sixty paragraphs. */
+async function openLong(page: Page): Promise<void> {
+  const long = Array.from({ length: 60 }, (_, index) => `Paragraph ${index} of a long answer that has to be read in more than one sitting.`).join("\n\n");
+  await open(page);
+  await alter(page, "session/one", `(state) => { const { messages } = state.session; const last = messages.items.findLastIndex(({ kind }) => kind === 'agent_text'); return { ...state, session: { ...state.session, messages: { ...messages, items: messages.items.map((item, index) => (index === last ? { ...item, text: ${JSON.stringify(long)} } : item)) } } }; }`);
+  await page.until("the long answer", "document.querySelector('[data-card]').innerText.includes('Paragraph 59')");
+}
 /** The turn's calls, unfolded. */
 async function unfold(page: Page): Promise<void> {
   await page.evaluate("(() => { const list = document.querySelector('.sm-line.is-open'); list?.click(); document.querySelector('.room-scroll').scrollTop = 0; document.querySelector('.activity-head').click(); })()");
@@ -125,6 +132,54 @@ try {
       await page.evaluate("document.activeElement.blur()");
       await page.key("Escape", { keyCode: 27 });
       await page.until("the other card closed", "document.querySelector('[data-card]') === null");
+    }],
+    ["Ctrl+W in the panel closes the panel and not its card, also where the Korean input source names the key", async (page) => {
+      // parity: P07-181
+      await open(page);
+      const closes = async (opener: string, part: string, key: string): Promise<void> => {
+        await press(page, opener);
+        await page.until(part, `document.querySelector('.hud-side-panel ${part}')?.contains(document.activeElement)`);
+        await page.key(key, { code: "KeyW", keyCode: 87, modifiers: CTRL });
+        await page.until("the panel is gone", "document.querySelector('.hud-side-panel') === null");
+        same(await page.evaluate("document.querySelector('[data-card]') !== null"), true);
+      };
+      await closes(".by-button.is-report", ".pn-report", "w");
+      await closes(".by-button.is-report", ".pn-report", "\u3148");
+      await closes(".presence", ".pn-work", "\u3148");
+    }],
+    ["a report after the work process or a call in the panel is drawn anew: no search, and from its start", async (page) => {
+      // parity: P07-182
+      await openLong(page);
+      const last = "[...document.querySelectorAll('.by .by-button.is-report')].at(-1)";
+      const report = async (): Promise<void> => { await page.evaluate(`${last}.click()`); await page.until("the report", "document.querySelector('.hud-side-panel .pn-report-text')?.innerText.includes('Paragraph 59')"); };
+      const state = "[document.querySelector('.hud-side-panel .pn-search input')?.value ?? null, document.querySelector('.hud-side-panel .pn-report-scroll').scrollTop]";
+      const search = async (): Promise<void> => {
+        await page.key("f", { code: "KeyF", keyCode: 70, modifiers: CTRL });
+        await page.until("the search", "document.activeElement?.closest('.pn-search')");
+        await page.type("Paragraph 0");
+        await page.until("its match", "document.querySelector('.pn-search-count').textContent === '1 / 1'");
+        await page.evaluate("document.querySelector('.hud-side-panel .pn-report-scroll').scrollTop = 500");
+        await page.until("the page knows", `JSON.stringify(${state}) === '["Paragraph 0",500]'`);
+        await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+      };
+      await report();
+      await search();
+      // Straight from the report to the work process and back.
+      await press(page, ".presence");
+      await page.until("the work process", has(".hud-side-panel .pn-work"));
+      await report();
+      same(await page.evaluate(state), [null, 0]);
+      // And with the panel closed in between.
+      await search();
+      await page.key("w", { code: "KeyW", keyCode: 87, modifiers: CTRL });
+      await page.until("closed", "document.querySelector('.hud-side-panel') === null");
+      await unfold(page);
+      await press(page, ".ac-row");
+      await page.until("a call", has(".hud-side-panel .pn-call"));
+      await page.key("Escape", { keyCode: 27 });
+      await page.until("closed again", "document.querySelector('.hud-side-panel') === null");
+      await report();
+      same(await page.evaluate(state), [null, 0]);
     }],
     ["the button of the message that is open beside the card stays in sight and lit, and no other does", async (page) => {
       // parity: P07-162
@@ -231,12 +286,21 @@ try {
       await page.until("closed", "document.querySelector('.hud-side-panel') === null");
       same((await sent(page, "report.keep")).length, 1);
     }],
+    ["a report beside the card shows its file although its message is gone since", async (page) => {
+      // parity: P07-206
+      await open(page, { "session.message": "({ messageId }) => ({ ok: true, value: { id: messageId, kind: 'agent_text', createdAt: '2026-12-20T03:00:00Z', text: 'All of it' } })" });
+      await press(page, ".by-button.is-report");
+      await page.until("its file is asked for", "__picky.source.sent.some(({ name }) => name === 'report.keep')");
+      await answers(page, { "session.message": `() => (${REFUSED})` });
+      await page.evaluate("[...document.querySelectorAll('.hud-side-panel .pn-report-tools .pn-tool')].at(-1).click()");
+      await page.until("the menu", has(".hud-side-panel .pn-menu button"));
+      await press(page, ".hud-side-panel .pn-menu button");
+      await page.until("it is shown", "__picky.source.sent.some(({ name }) => name === 'report.reveal')");
+      same(await sent(page, "report.reveal"), [{ fileName: "response-a1.md", sessionId: "one", messageId: "a1" }]);
+    }],
     ["the same report opens again where the reader was, also after its card was closed", async (page) => {
       // parity: P07-182
-      const long = Array.from({ length: 60 }, (_, index) => `Paragraph ${index} of a long answer that has to be read in more than one sitting.`).join("\n\n");
-      await open(page);
-      await alter(page, "session/one", `(state) => { const { messages } = state.session; const last = messages.items.findLastIndex(({ kind }) => kind === 'agent_text'); return { ...state, session: { ...state.session, messages: { ...messages, items: messages.items.map((item, index) => (index === last ? { ...item, text: ${JSON.stringify(long)} } : item)) } } }; }`);
-      await page.until("the long answer", "document.querySelector('[data-card]').innerText.includes('Paragraph 59')");
+      await openLong(page);
       const last = "[...document.querySelectorAll('.by .by-button.is-report')].at(-1)";
       const show = async (): Promise<void> => { await page.evaluate(`${last}.click()`); await page.until("the report", "document.querySelector('.hud-side-panel .pn-report-text')?.innerText.includes('Paragraph 59')"); };
       const scrolled = "document.querySelector('.hud-side-panel .pn-report-scroll').scrollTop";

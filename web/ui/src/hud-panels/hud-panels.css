@@ -275,7 +275,8 @@
 .pn-report-text { --pn-scale: calc(var(--hud-font-scale) * var(--pn-zoom)); padding: 18px 24px 28px; }
 .pn-report-text > .rd { --rd-scale: var(--pn-scale); }
 .pn-report-empty { display: grid; place-items: center; min-height: 240px; font: 400 calc(13.5px * var(--hud-font-scale)) var(--hud-font-family); color: var(--ds-color-text-tertiary); }
-/* Behind the block, 6 beyond its sides and 4 above and below (`PickyMarkdownReportView.highlights`). */
+/* Behind the block, 6 beyond its sides and 4 above and below (`PickyMarkdownReportView.highlights`). A diagram too: the Mac's mark is only as
+   large as the diagram, whose fill then hides it. */
 .pn-report-text { isolation: isolate; }
 .pn-report-text [data-match] { position: relative; }
 .pn-report-text [data-match]::after { content: ""; position: absolute; z-index: -1; inset: -4px -6px; border-radius: var(--ds-radius-control); background: var(--ds-color-accent-subtle); pointer-events: none; }

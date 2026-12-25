@@ -1,7 +1,6 @@
 /** The report window's page, `report.html`: one window for a Pickle, a tab for each message (Picky/HUD/Artifacts/PickyReportViewer.swift). */
 import { signal } from "@preact/signals";
 import type { JSX } from "preact";
-import { useEffect } from "preact/hooks";
 import "@ui/styles/tokens.css";
 import "@ui/styles/desktop-tokens.css";
 import "@ui/styles/desktop-fonts.css";
@@ -9,13 +8,13 @@ import "@ui/room/styles/room.css";
 import "@ui/hud-panels/hud-panels.css";
 import "./report.css";
 import { NoRoomNotice } from "@ui/hud-panels/components/Notices";
-import { commandKey, hasCommand } from "@ui/hud-panels/components/parts";
 import { ReportWindow } from "@ui/hud-panels/components/ReportViewer";
 import { closeTab, openTab, type ReportTabs } from "@ui/hud-panels/model/report";
 import { currentLocale, t } from "@ui/i18n";
 import type { PickySessionMessage } from "@src/protocol";
 import { sessionFeed } from "../card/session-feed";
 import { currentReport } from "../card/SidePanelHost";
+import { isCloseKey } from "../page/close-key";
 import { startDocument, type DocumentPage } from "../page/document";
 import { NO_GROUP_ACCENT } from "../dock/text";
 import { panelActions, pickleLook, type PickleLook } from "../page/panel-window";
@@ -38,6 +37,13 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
   const isMissing = signal(false);
   /** Every report that opens, one that is open already too, is searched from its start. */
   const openings = signal(0);
+
+  // Ctrl+W, wherever the keyboard is, and before the first tab is there.
+  addEventListener("keydown", (event) => {
+    if (!isCloseKey(event)) return;
+    event.preventDefault();
+    shell.close();
+  }, { capture: true });
 
   // One after another: the tabs stand in the order they were asked for.
   let opening: Promise<void> = Promise.resolve();
@@ -66,7 +72,7 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
     const state = feed.state.value;
     const messages = (state?.availability === "ready" ? state.session.messages?.items ?? [] : []) as readonly PickySessionMessage[];
     const close = (): void => shell.close();
-    if (!held) return isMissing.value ? <EmptyWindow onClose={close} /> : null;
+    if (!held) return isMissing.value ? <EmptyWindow /> : null;
     // A message that is cut in the topic is read whole by the feed; until then the tab keeps the text it was opened with.
     const shown = held.tabs.map((tab) => currentReport(tab, messages.filter((message) => !("cut" in message && message.cut)), currentLocale()));
     return (
@@ -87,7 +93,6 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
             const copy = opened.get(held.selected)?.copy;
             if (copy) void source.command("report.reveal", copy).then((outcome) => { if (!outcome.ok) page.say(`${t("hud.markdownLink.cannotOpen")} ${outcome.error.message}`); });
           }}
-          onClose={close}
         />
         <NoRoomNotice asked={noRoom.value} class="dw-toast" />
       </>
@@ -95,14 +100,7 @@ function open(page: DocumentPage<"report">): () => JSX.Element | null {
   };
 }
 
-function EmptyWindow({ onClose }: { onClose: () => void }): JSX.Element {
-  useEffect(() => {
-    const typed = (event: KeyboardEvent): void => { if (hasCommand(event) && commandKey(event) === "w") { event.preventDefault(); onClose(); } };
-    addEventListener("keydown", typed);
-    return () => removeEventListener("keydown", typed);
-  }, []);
-  // Without a title row the window could not be moved.
-  return <p class="dw-missing" data-window-drag>{t("desktop.report.missing")}</p>;
-}
+/** Without a title row the window could not be moved. */
+const EmptyWindow = (): JSX.Element => <p class="dw-missing" data-window-drag>{t("desktop.report.missing")}</p>;
 
 void startDocument("report", open);

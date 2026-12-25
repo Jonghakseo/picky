@@ -121,7 +121,7 @@ function Window(): JSX.Element | null {
   return (
     <>
       <ReportWindow pickle={{ title: "로그인 테스트가 실패하는 원인 찾기", groupName: "쇼핑몰", color: "var(--ds-group-purple)" }} tabs={state.tabs} selectedId={state.selected} openings={openings} preferences={preferences} onPreferences={setPreferences} actions={actions}
-        onSelectTab={(selected) => setState({ ...state, selected })} onCloseTab={(id) => { const next = closeTab(state, id); if (!next) record("close"); setState(next); }} onOpenPickle={() => record("openPickle")} onRevealFile={() => record("revealReport")} onOpenPath={(name) => record("openPath", name)} onClose={() => record("close")} />
+        onSelectTab={(selected) => setState({ ...state, selected })} onCloseTab={(id) => { const next = closeTab(state, id); if (!next) record("close"); setState(next); }} onOpenPickle={() => record("openPickle")} onRevealFile={() => record("revealReport")} onOpenPath={(name) => record("openPath", name)} />
       <NoRoomNotice asked={noRoom} class="stage-notice" />
     </>
   );

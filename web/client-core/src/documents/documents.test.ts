@@ -264,6 +264,11 @@ describe("reports as files", () => {
     const file = join(host.supportDir, "GeneratedReports", "response-m1.md");
     expect(shell.calls).toEqual([["revealFile", file]]);
     expect(await readFile(file, "utf8")).toBe("# Done");
+    // The message is gone, the file is not. One without a file is refused.
+    await run(page, "report.reveal", { fileName: "response-m1.md", sessionId: "a", messageId: "m1" });
+    expect([shell.calls.at(-1), await readFile(file, "utf8")]).toEqual([["revealFile", file], "# Done"]);
+    expect(await page.client.command("report.reveal", { fileName: "response-m2.md", sessionId: "a", messageId: "m2" })).toMatchObject({ ok: false, error: { code: "notFound" } });
+    expect(shell.calls).toHaveLength(2);
     for (const fileName of ["../x.md", "a/b.md", ".hidden.md", "x.cmd"]) expect(await page.client.command("report.reveal", { fileName, markdown: "x" })).toMatchObject({ ok: false, error: { code: "invalid" } });
   });
 

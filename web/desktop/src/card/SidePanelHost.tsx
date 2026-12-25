@@ -4,7 +4,7 @@
  * Without room beside the card the same thing opens in a window.
  */
 import type { JSX } from "preact";
-import { useEffect, useMemo, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import type { PickySessionMessage, PickyToolActivity } from "@src/protocol";
 import type { PanelActions } from "@ui/hud-panels/components/parts";
 import { ReportPanel, type Reading, type ReportPreferences } from "@ui/hud-panels/components/ReportViewer";
@@ -17,6 +17,7 @@ import { ToolDetails } from "@ui/hud-panels/model/tool-detail";
 import { ToolEntries } from "@ui/hud-panels/model/tool-history";
 import { currentTurnRange, type ToolHistoryRange } from "@ui/room/policy/tool-history-scope";
 import { openAsReportMarkdown } from "@ui/room/policy/report";
+import { isCloseKey } from "../page/close-key";
 import type { PageSource } from "../page/source";
 import { detailLoader, toolsIn } from "./tools";
 
@@ -79,8 +80,18 @@ export function SidePanelHost(props: SidePanelHostProps): JSX.Element {
   const inTurn = useMemo(() => (call ? toolsIn(call.range, tools) : []), [tools, call?.range.start, call?.range.end]);
   const callEntries = useMemo(() => new ToolEntries(place).in({}, inTurn), [inTurn]);
   const close = (): void => onPath([]);
+  const top = path.at(-1)?.kind;
+  // A report under or after another page is drawn anew: without its search, from its start (`PickyReportSidePanelRootView`).
+  useLayoutEffect(() => { if (top !== "report") Object.assign(lastReading, { place: undefined, query: undefined, match: undefined } satisfies Reading); }, [top]);
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (!isCloseKey(event)) return;
+    event.preventDefault();
+    // The card has the same key.
+    event.stopPropagation();
+    close();
+  };
   return (
-    <div class="hud-side-panel" data-chrome={14} style={{ left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.width}px`, height: `${frame.height}px` }}>
+    <div class="hud-side-panel" data-chrome={14} onKeyDown={onKeyDown} style={{ left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.width}px`, height: `${frame.height}px` }}>
       <SidePanel path={path} onPath={onPath} onClose={close}>
         {(page, back) => {
           if (page.kind === "workProcess") return <WorkProcessPanel work={work} back={back} actions={actions} onOpenCall={(id) => props.onOpenCall(id, turn)} onDetach={() => { close(); props.openHistory(turn); }} onClose={close} />;

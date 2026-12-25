@@ -1,7 +1,8 @@
 /** What the windows of single Pickles ask for: their requests, the review's unsent work, and files of the reviewed repository. */
+import { join } from "node:path";
 import { z } from "zod";
 import { errorMessage } from "../log";
-import { REPORT_FILE_NAME, writeReport } from "../documents/report-files";
+import { REPORT_FILE_NAME, reportsFolder, writeReport } from "../documents/report-files";
 import { SavedReviewSchema } from "../documents/reviews";
 import { closestExisting, fileInside, isThere } from "../documents/local-file";
 import { DOCUMENT_WINDOWS } from "../documents/windows";
@@ -91,7 +92,12 @@ export const DOCUMENT_ROWS: Rows<keyof DocumentCommands> = {
     args: ReportFile,
     run: async (copy, context) => {
       const shell = shellOf(context);
-      await shell.revealFile(await writeCopy(copy, context));
+      // The file is there whatever became of the message, a rewind for example.
+      const saved = join(reportsFolder(context.documents.supportDir), copy.fileName);
+      await shell.revealFile(await writeCopy(copy, context).catch(async (error: unknown) => {
+        if (await isThere(saved)) return saved;
+        throw error;
+      }));
       return null;
     },
   },

@@ -280,8 +280,13 @@ export function HudPage({ source, shell, display, positions, locale, recorded }:
   };
   const copyText = (text: string): void => void source.command("shell.writeClipboard", { text }).then((outcome) => { if (!outcome.ok) void navigator.clipboard?.writeText(text).catch(() => undefined); });
   const unopened = (path: string, failure: CommandFailure): void => setQuestion({ kind: "unopened", path, why: failure.code === "notFound" || failure.code === "fileMissing" ? "gone" : failure.code === "unresolvedPath" ? "unresolved" : "refused" });
-  /** Read anew: what the card holds of a long message may be cut. */
-  const copyOf = async (document: ReportDocument): Promise<ReportCopy | undefined> => (await readReport(source, { kind: "report", sessionId: document.sessionId, messageId: reportedMessage(document) ?? "" }, locale))?.copy;
+  const copies = useRef(new Map<string, ReportCopy>());
+  /** Read anew: what the card holds of a long message may be cut. A message that is gone since has the file it was given. */
+  const copyOf = async (document: ReportDocument): Promise<ReportCopy | undefined> => {
+    const copy = (await readReport(source, { kind: "report", sessionId: document.sessionId, messageId: reportedMessage(document) ?? "" }, locale))?.copy;
+    if (copy) copies.current.set(document.id, copy);
+    return copy ?? copies.current.get(document.id);
+  };
   const desk: CardDesk = {
     area, github: topics.github.value.value, folders: dock?.folders ?? NO_FOLDERS, now, home: shell.home, copyText, openHub: (page, itemId) => openHub(page, itemId === undefined ? {} : { itemId }), onUnopened: unopened, failed, actionFailed,
     preferences: reading.value.value, onPreferences: reading.set,

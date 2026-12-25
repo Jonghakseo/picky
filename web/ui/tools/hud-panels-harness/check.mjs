@@ -51,7 +51,7 @@ check("the panel takes the keyboard when it opens and gives it back when it clos
   await page.key("Enter", { text: "\r" });
   await page.until("the panel is open", "document.querySelector('.pn-side')");
   assert.equal(await page.evaluate("document.activeElement.className"), "pn-work");
-  await page.key("w", { modifiers: CTRL });
+  await page.key("Escape");
   assert.deepEqual(await page.evaluate("[document.querySelector('.pn-side'), document.activeElement.id]"), [null, "opener"]);
 });
 
@@ -489,7 +489,7 @@ check("closing the search leaves nothing behind", { scene: "report", lang: "en" 
 });
 
 // parity: P07-181
-check("Ctrl+W, Ctrl+R and Esc close the panel, Esc after the search and then the outline", { scene: "report", lang: "en" }, async (page) => {
+check("Ctrl+R and Esc close the panel, Esc after the search and then the outline", { scene: "report", lang: "en" }, async (page) => {
   const open = () => page.evaluate("[document.querySelector('.pn-search') !== null, document.querySelector('.pn-outline') !== null, document.querySelector('.pn-side') !== null]");
   const again = async () => { await page.evaluate("document.querySelector('#opener').click()"); await page.until("it is open", "document.querySelector('.pn-side .pn-report-text h1, .pn-side .pn-report-text h2')"); await page.settle(); };
   await page.key("O", { modifiers: CTRL + SHIFT, code: "KeyO" });
@@ -503,15 +503,8 @@ check("Ctrl+W, Ctrl+R and Esc close the panel, Esc after the search and then the
   await page.key("Escape");
   assert.deepEqual(await open(), [false, false, false]);
   await again();
-  await page.key("w", { modifiers: CTRL });
-  assert.deepEqual(await open(), [false, false, false]);
-  await again();
   await page.key("r", { modifiers: CTRL });
-  assert.deepEqual(await open(), [false, false, false]);
-  // With the Korean input source the key names another letter.
-  await again();
-  await page.key("ㅈ", { modifiers: CTRL, code: "KeyW", keyCode: 87 });
-  assert.deepEqual([await open(), (await calls(page, "close")).length], [[false, false, false], 4]);
+  assert.deepEqual([await open(), (await calls(page, "close")).length], [[false, false, false], 2]);
 });
 
 // parity: P07-179
@@ -672,22 +665,56 @@ check("the same report opens again where the reader was and as large, another on
 });
 
 // parity: P07-182
-check("a panel closed with its search open opens with it, from the first match", { scene: "report", lang: "en" }, async (page) => {
+check("a panel closed with its search open opens with it and where the reader was, or at the first match when the search was at another", { scene: "report", lang: "en" }, async (page) => {
+  const far = "Words of a paragraph. ".repeat(80);
+  await drawReport(page, { markdown: `needle one\n\n${far}\n\nneedle two\n\n${far}\n\n${far}\n\nEnd` });
   await page.key("f", { modifiers: CTRL });
   await page.settle();
-  await page.type("shop_sid");
-  await page.key("Enter");
-  const state = "[document.querySelector('.pn-search input')?.value, document.querySelector('.pn-search-count')?.textContent]";
-  assert.deepEqual(await page.evaluate(state), ["shop_sid", "2 / 2"]);
-  const again = async () => { await page.until("it closed", "document.querySelector('.pn-side') === null"); await page.evaluate("document.querySelector('#opener').click()"); await page.until("it is open", "document.querySelector('.pn-side .pn-report-text h1, .pn-side .pn-report-text h2')"); await page.settle(); };
-  await press(page, "Close Panel");
+  await page.type("needle");
+  const scrolled = "document.querySelector('.pn-report-scroll').scrollTop";
+  const state = `[document.querySelector('.pn-search input')?.value, document.querySelector('.pn-search-count')?.textContent, ${scrolled}]`;
+  await page.until("the first match", `document.querySelector('.pn-search-count').textContent === '1 / 2'`);
+  // A glide is over after its 0.2 s: the page's frames say when nothing moves any more.
+  const rest = () => page.evaluate(`new Promise((done) => { let [last, still] = [-1, 0]; const look = () => { const now = ${scrolled}; still = now === last ? still + 1 : 0; last = now; if (still > 20) done(now); else requestAnimationFrame(look); }; look(); })`);
+  await rest();
+  await page.evaluate(`${scrolled} = 700`);
+  await page.settle();
+  const again = async () => { await press(page, "Close Panel"); await page.until("it closed", "document.querySelector('.pn-side') === null"); await page.evaluate("document.querySelector('#opener').click()"); await page.until("it is open", "document.querySelector('.pn-side .pn-report-text p')"); await page.settle(); await rest(); };
   await again();
-  assert.deepEqual(await page.evaluate(state), ["shop_sid", "1 / 2"]);
+  assert.deepEqual(await page.evaluate(state), ["needle", "1 / 2", 700]);
+  await page.evaluate("document.querySelector('.pn-search input').focus()");
+  await page.key("Enter");
+  assert.ok(await rest() > 0);
+  assert.equal((await page.evaluate(state))[1], "2 / 2");
+  await again();
+  assert.deepEqual(await page.evaluate(state), ["needle", "1 / 2", 0]);
   // One that was closed stays closed.
   await page.key("Escape");
-  await press(page, "Close Panel");
   await again();
-  assert.deepEqual(await page.evaluate(state), [null, null]);
+  assert.deepEqual(await page.evaluate("[document.querySelector('.pn-search'), document.querySelectorAll('[data-match]').length]"), [null, 0]);
+});
+
+// parity: P07-200
+check("a reader who scrolls in the turn a match is drawn is not taken back to it", { scene: "report", lang: "en" }, async (page) => {
+  const far = "Words of a paragraph. ".repeat(80);
+  await drawReport(page, { markdown: `needle one\n\n${far}\n\nneedle two\n\n${far}\n\n${far}\n\nEnd` });
+  await page.key("f", { modifiers: CTRL });
+  await page.settle();
+  await page.type("needle");
+  await page.until("both matches", "document.querySelector('.pn-search-count').textContent === '1 / 2'");
+  const end = await page.evaluate(`new Promise((done) => {
+    const [view, count] = [document.querySelector(".pn-report-scroll"), document.querySelector(".pn-search-count")];
+    new MutationObserver((_, observer) => {
+      if (count.textContent !== "2 / 2") return;
+      observer.disconnect();
+      view.scrollTop = 900;
+      let frames = 0;
+      const look = () => ((frames += 1) > 40 ? done(view.scrollTop) : requestAnimationFrame(look));
+      look();
+    }).observe(count, { childList: true, characterData: true, subtree: true });
+    document.querySelector(".pn-search input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  })`);
+  assert.equal(end, 900);
 });
 
 // parity: P07-205

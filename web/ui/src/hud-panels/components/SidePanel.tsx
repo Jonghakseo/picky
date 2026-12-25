@@ -7,11 +7,12 @@ import type { JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { backTitle, goBack, type PanelPage } from "../model/report";
 import { panelStyle } from "../pending-tokens";
-import { commandKey, hasCommand, isTyping, keepKeyboard, type BackAction } from "./parts";
+import { hasCommand, isTyping, keepKeyboard, type BackAction } from "./parts";
 
 export interface SidePanelProps {
   path: readonly PanelPage[];
   onPath(path: PanelPage[]): void;
+  /** Escape. The key that closes a window is the page's. */
   onClose(): void;
   children(page: PanelPage, back: BackAction | undefined, isTop: boolean): JSX.Element;
 }
@@ -40,7 +41,7 @@ export function SidePanel({ path, onPath, onClose, children }: SidePanelProps): 
     if (isTyping(event) || event.defaultPrevented) return;
     if (hasCommand(event) && event.code === "BracketLeft" && back) back.perform();
     // A report's page takes Escape itself while its search or outline is open.
-    else if (event.key === "Escape" || (hasCommand(event) && !event.shiftKey && commandKey(event) === "w")) onClose();
+    else if (event.key === "Escape") onClose();
     else return;
     event.preventDefault();
     event.stopPropagation();

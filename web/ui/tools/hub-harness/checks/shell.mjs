@@ -123,6 +123,18 @@ export default (check) => {
     await gone(page);
     await page.settle();
     assert.equal(await page.evaluate("focused()"), "hub-quit");
+    // The keys are the dialog's from the moment it is drawn, not from the frame after: Esc in the same turn closes it.
+    await page.evaluate(`new Promise((resolve) => {
+      new MutationObserver((_, observer) => {
+        if (!$('.hb-dialog')) return;
+        observer.disconnect();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        resolve();
+      }).observe(document.body, { childList: true, subtree: true });
+      $('#hub-quit').click();
+    })`);
+    await gone(page);
+    await page.settle();
     await page.evaluate("harness.sidebar.value = { ...harness.sidebar.value, quit: { requiresRestart: true, hostRunsInBackground: true, isBusy: false } }");
     await page.settle();
     assert.equal(await page.evaluate("$('#hub-quit').textContent"), "Restart");

@@ -34,8 +34,8 @@
 /* PickyConversationPresenceRow: a 28 row, its dots fading one after the other. Waiting for the user is still. */
 .hud-card .presence { padding-block: 0; }
 .hud-card .presence:not(.presence--waiting) .presence-dots i { animation: hud-presence-dot var(--picky-hud-presence-typing-indicator-cycle) ease-in-out infinite; }
-.hud-card .presence-dots i:nth-child(2) { animation-delay: 0.3s; }
-.hud-card .presence-dots i:nth-child(3) { animation-delay: 0.6s; }
+.hud-card .presence:not(.presence--waiting) .presence-dots i:nth-child(2) { animation-delay: 0.3s; }
+.hud-card .presence:not(.presence--waiting) .presence-dots i:nth-child(3) { animation-delay: 0.6s; }
 @keyframes hud-presence-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .hud-card .presence:not(.presence--waiting) .presence-dots i { animation: none; opacity: 0.8; } }
 .hud-card .presence--waiting .presence-dots i { opacity: 0.45; }

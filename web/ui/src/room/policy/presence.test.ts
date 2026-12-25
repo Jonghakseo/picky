@@ -56,7 +56,6 @@ describe("presence line detail (HUD parity)", () => {
     expect(derivePresence(running({ name: "bash", argsPreview: '{"command":"ls"}', preview: "ls" }))?.detail).toBeUndefined();
   });
 
-  // parity: P01-115
   it("names the file for file tools, even from a cut-off argument preview", () => {
     const presence = derivePresence(running({ name: "edit", argsPreview: '{"path":"/repo/Picky/HUD/View.swift","oldText":"let a = \\"' }));
     expect(presence).toMatchObject({ phase: "editingFile", detail: "View.swift", detailHelp: "/repo/Picky/HUD/View.swift" });
@@ -67,7 +66,7 @@ describe("presence line detail (HUD parity)", () => {
     expect(presence).toMatchObject({ phase: "working", detail: "picky-commit 스킬 사용" });
   });
 
-  // parity: P01-115, P01-116
+  // parity: P01-116
   it("reads the paths of a Windows machine", () => {
     const read = (path: string) => derivePresence(running({ name: "read", argsPreview: JSON.stringify({ path }) }));
     expect(read("C:\\Users\\me\\.pi\\agent\\skills\\picky-commit\\SKILL.md")).toMatchObject({ phase: "working", detail: "picky-commit 스킬 사용" });
@@ -99,7 +98,6 @@ describe("presence while the model writes (HUD parity)", () => {
   const session = (tools: unknown[] = []) => ({ status: "running", updatedAt: "2026-10-05T06:00:00.000Z", tools, messages: [{ id: "u", kind: "user_text", createdAt: asked }, { id: "a", kind: "agent_text", createdAt: "2026-10-05T06:00:00.000Z" }] }) as unknown as PickyAgentSession;
   const phase = (streaming: { writing: boolean; preparingTool: boolean }, tools?: unknown[]) => derivePresence(session(tools), Date.now(), undefined, streaming)?.phase;
 
-  // parity: P01-113, P01-114
   it("says so when the page knows it, and a running tool comes first", () => {
     expect(phase({ writing: true, preparingTool: false })).toBe("writing");
     expect(phase({ writing: true, preparingTool: true })).toBe("preparing");

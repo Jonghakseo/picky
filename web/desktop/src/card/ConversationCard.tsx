@@ -122,7 +122,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   // A follow-up on a finished Pickle: it runs again before its message is here, and the turn before it gets no working line back.
   const finishedAt = useRef<string | undefined>(undefined);
   const lastAsked = vm.session?.messages?.filter(({ kind }) => kind === "user_text" || kind === "command_receipt").at(-1)?.id;
-  if (vm.session && !["running", "queued"].includes(vm.session.status)) finishedAt.current = lastAsked;
+  if (vm.session && !["running", "queued", "waiting_for_input"].includes(vm.session.status)) finishedAt.current = lastAsked;
   const isBetween = vm.session !== undefined && lastAsked !== undefined && finishedAt.current === lastAsked;
   const cwd = useRef<string | undefined>(undefined);
   cwd.current = vm.session?.cwd ?? row?.cwd;

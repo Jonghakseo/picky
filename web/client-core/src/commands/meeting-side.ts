@@ -29,9 +29,9 @@ export const MEETING_SIDE_ROWS: Rows<Extract<CommandName, "meeting.say" | "meeti
     run: ({ path }, { meetings }) => meetings.inspect(path).catch(() => { throw new CommandRefusal("meetingImportInvalid", "This file cannot be read."); }),
   },
   "meetingDesk.openCard": {
-    args: OnMeeting.extend({ display: z.string().min(1).max(500).optional() }),
-    run: async ({ meetingId, display }, { meetings: { desk } }) => {
-      desk.openCard(meetingId, display ?? desk.state.card?.display ?? "");
+    args: OnMeeting.extend({ display: z.string().min(1).max(500).optional(), opensOn: z.string().min(1).max(500).optional() }),
+    run: async ({ meetingId, display, opensOn = "" }, { meetings: { desk } }) => {
+      desk.openCard(meetingId, display ?? (desk.state.card?.display || opensOn));
       return null;
     },
   },

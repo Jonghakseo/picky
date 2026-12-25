@@ -15,7 +15,7 @@ import { personaSeeds } from "../shared/persona-seeds";
 import { useTopic } from "../topics";
 
 /**
- * The display a meeting's card opens on (`PickyMeetingCardAnchor.openingDisplay`): the one the Hub is on, where the pointer just pressed,
+ * The display a meeting's card opens on while none is open (`PickyMeetingCardAnchor.openingDisplay`): the one the Hub is on, where the pointer just pressed,
  * if its dock shows, else the first with a dock that shows. Undefined while no dock does.
  */
 function cardDisplay({ shell, settings }: HubHost): string | undefined {
@@ -38,8 +38,8 @@ function actionsOf(host: HubHost, select: Selected["set"], isLive: (sessionId: s
     markNotesRead: (meetingId) => void source.command("meeting.markNotesRead", { meetingId }),
     conversationNotesSeen: (meetingId) => void source.command("meetingDesk.notesSeen", { meetingId }),
     openMeetingCard: (meetingId) => {
-      const display = cardDisplay(host);
-      void source.command("meetingDesk.openCard", { meetingId, ...(display === undefined ? {} : { display }) });
+      const opensOn = cardDisplay(host);
+      void source.command("meetingDesk.openCard", { meetingId, ...(opensOn === undefined ? {} : { opensOn }) });
     },
     liveElapsedMs: elapsedMs,
     search: async (query) => (await valueOf(source.command("meeting.search", { query }))).hits,

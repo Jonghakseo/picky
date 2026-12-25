@@ -186,11 +186,59 @@ export default (check) => {
     await page.evaluate("harness.open('picky://meeting/price')");
     await page.until("the link's meeting is open", `${TITLE} === ${JSON.stringify(PRICE_TITLE)}`);
     assert.deepEqual([await asked(page, "edit"), await page.evaluate("[...document.querySelectorAll('.hm-row-title')].some((node) => node.textContent.includes('alf'))")], [[], false]);
-    // A press beside the list leaves the field, which saves.
+    // Plain words, a tab and a menu leave the field as it is; another field ends it, and that saves.
     await page.press("$('.hm-title button')");
     await page.type("Whole name");
+    const field = "[$('.hm-title-field textarea')?.value, document.activeElement === $('.hm-title-field textarea')]";
     await page.press("$('.hm-meta')");
+    assert.deepEqual(await page.evaluate(field), ["Whole name", true]);
+    await page.press(find(".hm-tab", "Info"));
+    await page.press(find(".hm-tab", "Notes"));
+    assert.deepEqual(await page.evaluate(field), ["Whole name", true]);
+    await page.press("$('[aria-label=More]')");
+    await page.until("the menu is open", "document.querySelector('.hb-menu')");
+    await escape(page);
+    await page.until("the menu has closed", "!document.querySelector('.hb-menu')");
+    assert.deepEqual([await page.evaluate(field), await asked(page, "edit")], [["Whole name", true], []]);
+    await page.press("$('.hm-ask input')");
     assert.deepEqual(await asked(page, "edit"), [["price", { title: "Whole name" }]]);
+  });
+
+  // parity: P11-058
+  check("meetings: a title that is typed stays open while another app is used", MEETINGS, async (page) => {
+    await open(page);
+    await page.press("$('.hm-title button')");
+    await page.type("Half a name");
+    // What a window that loses the focus does: the events come, and the field is still the page's active element.
+    await page.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+    await page.evaluate("(() => { const field = $('.hm-title-field textarea'); globalThis.wasActive = document.activeElement === field; field.dispatchEvent(new FocusEvent('blur')); field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); dispatchEvent(new FocusEvent('blur')); })()");
+    await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await page.settle();
+    assert.deepEqual([await page.evaluate("[wasActive, $('.hm-title-field textarea')?.value]"), await asked(page, "edit")], [[true, "Half a name"], []]);
+    await page.type(" more");
+    await enter(page);
+    assert.deepEqual(await asked(page, "edit"), [["price", { title: "Half a name more" }]]);
+  });
+
+  check("meetings: keys and presses are the title field's from the moment it is drawn", MEETINGS, async (page) => {
+    await open(page);
+    assert.deepEqual(await page.evaluate(`new Promise((resolve) => {
+      new MutationObserver((_, observer) => {
+        const field = $('.hm-title-field textarea');
+        if (!field) return;
+        observer.disconnect();
+        const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        ${listed("Kick-off")}.dispatchEvent(press);
+        const state = [document.activeElement === field, field.selectionStart, field.selectionEnd === field.value.length, press.defaultPrevented];
+        field.setRangeText('Typed at once', 0, field.value.length, 'end');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+        resolve(state);
+      }).observe(document.body, { childList: true, subtree: true });
+      $('.hm-title button').click();
+    })`), [true, 0, true, true]);
+    await page.settle();
+    assert.deepEqual(await asked(page, "edit"), [["price", { title: "Typed at once" }]]);
   });
 
   // parity: P11-013, P11-014
@@ -327,11 +375,11 @@ export default (check) => {
     assert.equal(await page.evaluate(TITLE), "Kick-off");
     await page.press("$('.hm-title button')");
     await page.type("   ");
-    await page.press("$('.hm-meta')");
+    await page.press("$('.hm-ask input')");
     assert.deepEqual([await page.evaluate(TITLE), (await asked(page, "edit")).length], ["Kick-off", 1]);
     await page.press("$('.hm-title button')");
     await page.evaluate("document.activeElement.setRangeText('Two\\nlines', 0, 99, 'end'); document.activeElement.dispatchEvent(new Event('input', { bubbles: true }))");
-    await page.press("$('.hm-meta')");
+    await page.press("$('.hm-ask input')");
     assert.deepEqual((await asked(page, "edit")).at(-1), ["old", { title: "Two lines" }]);
     await page.press("$('.hm-title button')");
     // The Return that ends a Korean syllable belongs to the input method.
@@ -677,6 +725,10 @@ export default (check) => {
     await page.press(handOff);
     await page.until("the button is busy until the disk has answered", `${handOff}.getAttribute("aria-busy") === "true" && ${handOff}.querySelector(".hb-spinner")`);
     assert.equal(await page.evaluate("$('.hb-dialog')"), null);
+    // The focus stays on it for more than a frame, and a press while it is busy asks nothing more.
+    await page.settle();
+    await page.press(handOff);
+    assert.deepEqual(await page.evaluate(`[document.activeElement === ${handOff}, ${handOff}.ariaDisabled, getComputedStyle(${handOff}).opacity, asked("folders.exist").length]`), [true, "true", "0.55", 1]);
     await page.evaluate("meetingHost.release(); meetingHost.isHolding = false");
     await page.until("the sheet is open", "document.querySelector('.hm-hand-off')");
     assert.equal(await page.evaluate("$('.hm-hand-off-folder > button').title"), "/Users/me/work/site");
@@ -702,6 +754,15 @@ export default (check) => {
     await page.settle();
     await page.evaluate("(() => { const [first, send] = landing; send(first, 'dragover'); send(first, 'drop'); })()");
     assert.deepEqual(await asked(page, "folders.reorder"), [[["/Users/me/notes", "/Users/me/work/shop", "/Users/me/work/site"]]]);
+    await escape(page);
+    await page.press(inDialog("Cancel"));
+    await gone(page);
+    await page.until("the focus is back on the button", `document.activeElement === ${handOff}`);
+    // Two presses before the page is drawn again are one.
+    const count = (await asked(page, "folders.exist")).length;
+    await page.evaluate(`(() => { const button = ${handOff}; button.click(); button.click(); })()`);
+    await page.until("the sheet is open", "document.querySelector('.hm-hand-off')");
+    assert.equal((await asked(page, "folders.exist")).length, count + 1);
   });
 
   // parity: P11-077, P11-078

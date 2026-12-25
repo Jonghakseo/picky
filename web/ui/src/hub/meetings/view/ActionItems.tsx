@@ -59,7 +59,7 @@ export function ActionItems({ actions }: { actions: readonly MeetingAction[] }):
   const { handOff, isHandOffOpening } = useSelected();
   return (
     <section class="hm-actions">
-      <header><Label text={t("hub.meetings.actions.title", actions.length)} />{actions.some(canHandOff) && <HubButton title={t("hub.meetings.actions.handOff")} icon="arrow.turn.up.right" isBusy={isHandOffOpening} onPress={() => handOff()} />}</header>
+      <header><Label text={t("hub.meetings.actions.title", actions.length)} />{actions.some(canHandOff) && <HubButton title={t("hub.meetings.actions.handOff")} icon="arrow.turn.up.right" isBusy={isHandOffOpening} keepsFocus onPress={() => handOff()} />}</header>
       <ul class="hm-panel">{actions.map((action) => <Row key={action.number} action={action} />)}</ul>
     </section>
   );
@@ -116,7 +116,7 @@ export function HandOffSheet({ items, only, folders: listed, exist: found, actio
   const [checked, setChecked] = useState<readonly number[]>(() => initiallyChecked(items, only));
   const [exist, setExist] = useState(found);
   const folders = listed && existingFolders(listed, exist);
-  const [folder, setFolder] = useState(() => initialFolder(folders));
+  const [folder, setFolder] = useState(() => initialFolder(folders, exist));
   const [isChoosing, setChoosing] = useState(false);
   // Read again with each opening of the list, as the dock's is.
   const toggleList = (): void => {

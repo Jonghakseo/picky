@@ -71,8 +71,11 @@ export function existingFolders({ pinned, frequent, recent }: HandOffFolders, ex
   const isThere = (folder: string): boolean => exist[folder] !== false;
   return { pinned: pinned.filter(isThere), frequent: frequent.filter(isThere), recent: recent.filter(isThere) };
 }
-/** The first folder of the dock's list; without one the Host takes its default. */
-export const initialFolder = (folders: HandOffFolders | undefined): string | undefined => folders?.pinned[0] ?? folders?.recent[0];
+/** The first folder of the dock's list that is known to be there, else the first; without one the Host takes its default. */
+export function initialFolder(folders: HandOffFolders | undefined, exist: Readonly<Record<string, boolean>> = {}): string | undefined {
+  const all = folders ? [...folders.pinned, ...folders.recent] : [];
+  return all.find((folder) => exist[folder]) ?? all[0];
+}
 
 const FREQUENT_LIMIT = 3;
 const RECENT_LIMIT = { alone: 5, besidePinned: 3 } as const;

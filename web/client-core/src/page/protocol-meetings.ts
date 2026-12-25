@@ -87,8 +87,11 @@ export interface MeetingSideCommands {
   "meeting.chooseFiles": { args: Record<string, never>; result: { paths: string[] } };
   /** `path` is a file the user chose. */
   "meeting.inspectFile": { args: { path: string }; result: InspectedFile };
-  /** Moves the card here from another display, or opens it. The Hub leaves `display` out while no dock shows: the one it was on last, or any. */
-  "meetingDesk.openCard": { args: OnMeeting<{ display?: string }>; result: Done };
+  /**
+   * `display` is a dock's own: it opens the card there, or moves it there from another display. The Hub gives `opensOn` instead, where the
+   * card opens while none is open; an open one stays on its display, also for another meeting. With neither the first dock takes it.
+   */
+  "meetingDesk.openCard": { args: OnMeeting<{ display?: string; opensOn?: string }>; result: Done };
   "meetingDesk.closeCard": { args: Record<string, never>; result: Done };
   "meetingDesk.note": { args: OnMeeting<{ as: "openedFailures" | "declined" | "dismissed" }>; result: Done };
   /** The Hub showed the finished notes of a conversation. */

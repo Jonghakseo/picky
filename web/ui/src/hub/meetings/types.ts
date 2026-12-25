@@ -168,5 +168,5 @@ export interface MeetingsActions {
   copyText: (text: string) => void;
   openLink: (url: string) => void;
   chooseFolder: () => Promise<string | undefined>;
-  folders: { /** False for a folder that is gone. One it does not name is taken to be there. */ exist: (folders: string[]) => Promise<Readonly<Record<string, boolean>>>; pin: (folder: string) => void; unpin: (folder: string) => void; reorder: (folders: string[]) => void; removeRecent: (folder: string) => void; forgetFrequent: (folder: string) => void };
+  folders: { /** False for a folder that is gone. One it does not name is unknown and still offered. */ exist: (folders: string[]) => Promise<Readonly<Record<string, boolean>>>; pin: (folder: string) => void; unpin: (folder: string) => void; reorder: (folders: string[]) => void; removeRecent: (folder: string) => void; forgetFrequent: (folder: string) => void };
 }

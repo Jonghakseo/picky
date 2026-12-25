@@ -159,7 +159,7 @@ describe("action items", () => {
     expect([initialFolder({ pinned: ["p"], frequent: ["f"], recent: ["r"] }), initialFolder({ pinned: [], frequent: ["f"], recent: ["r"] }), initialFolder(undefined)]).toEqual(["p", "r", undefined]);
     // Folders that are gone leave their places to others.
     const left = existingFolders({ pinned: ["p", "a"], frequent: many, recent: many }, { p: false, a: true, c: false, e: false, f: true });
-    expect([folderSections(left), initialFolder(left), initialFolder(existingFolders({ pinned: ["p"], frequent: ["f"], recent: ["r"] }, { p: false, r: false }))]).toEqual([{ pinned: ["a"], frequent: ["b", "d", "f"], recent: ["g", "h", "i"] }, "a", undefined]);
+    expect([folderSections(left), initialFolder(left), initialFolder(existingFolders({ pinned: ["p"], frequent: ["f"], recent: ["r"] }, { p: false, r: false })), initialFolder({ pinned: ["unknown", "a"], frequent: [], recent: [] }, { a: true })]).toEqual([{ pinned: ["a"], frequent: ["b", "d", "f"], recent: ["g", "h", "i"] }, "a", undefined, "a"]);
     expect([reordered(["a", "b", "c"], "a", "c"), reordered(["a", "b", "c"], "c", "a"), reordered(["a"], "a", "z")]).toEqual([["b", "c", "a"], ["c", "a", "b"], ["a"]]);
     expect([folderNames("/Users/me/work/shop"), folderNames("C:\\Users\\me\\shop\\")]).toEqual([{ name: "shop", parent: "~/work" }, { name: "shop", parent: "~" }]);
   });

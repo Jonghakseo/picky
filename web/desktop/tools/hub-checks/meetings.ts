@@ -43,14 +43,14 @@ export const checks: HubCheck[] = [
     await page.until("the time since the start", `/^Recording \u00b7 1:00:\\d\\d$/.test(${banner})`);
     // parity: P11-068
     await press(page, "Open Meeting Card");
-    same(await sentOf(page, "meetingDesk.openCard"), [{ meetingId: "a", display: "browser" }]);
+    same(await sentOf(page, "meetingDesk.openCard"), [{ meetingId: "a", opensOn: "browser" }]);
     // The Hub is on the third display. Its dock takes the card; hidden, the first that shows does; without any, client-core decides.
     await page.evaluate("(() => { const { displays, display } = __hub.host.shell; displays.value = ['10', '9', '3'].map((id) => ({ id, name: id })); display.value = '10'; __hub.source.sent.length = 0; })()");
     for (const shown of [{ "3": false }, { "10": false }, { "10": false, "3": false }, { "10": false, "9": false, "3": false }]) {
       await hub.settings({ hudDockVisibilityByDisplayID: shown });
       await press(page, "Open Meeting Card");
     }
-    same(await sentOf(page, "meetingDesk.openCard"), [{ meetingId: "a", display: "10" }, { meetingId: "a", display: "3" }, { meetingId: "a", display: "9" }, { meetingId: "a" }]);
+    same(await sentOf(page, "meetingDesk.openCard"), [{ meetingId: "a", opensOn: "10" }, { meetingId: "a", opensOn: "3" }, { meetingId: "a", opensOn: "9" }, { meetingId: "a" }]);
   }],
   ["meetings: a briefing is asked for now, and again after a failure", async (page, hub) => {
     const start = new Date(Date.now() + 86_400_000);

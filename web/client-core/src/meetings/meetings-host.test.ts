@@ -123,6 +123,14 @@ describe("the desk", () => {
     expect(desk(page).card).toEqual({ meetingId: "a", display: "right" });
     await run(page, "meetingDesk.openCard", { meetingId: "b" });
     expect(desk(page).card).toEqual({ meetingId: "b", display: "right" });
+    // The Hub's button leaves an open card on its display, also for another meeting. Only a dock takes it to itself.
+    await run(page, "meetingDesk.openCard", { meetingId: "b", opensOn: "hub" });
+    expect(desk(page).card).toEqual({ meetingId: "b", display: "right" });
+    await run(page, "meetingDesk.openCard", { meetingId: "a", opensOn: "hub" });
+    expect(desk(page).card).toEqual({ meetingId: "a", display: "right" });
+    await run(page, "meetingDesk.closeCard", {});
+    await run(page, "meetingDesk.openCard", { meetingId: "b", opensOn: "hub" });
+    expect(desk(page).card).toEqual({ meetingId: "b", display: "hub" });
     list(host, meeting("a"), meeting("b", { status: "failed" }));
     await until("it closed", () => desk(page).card === null);
   });

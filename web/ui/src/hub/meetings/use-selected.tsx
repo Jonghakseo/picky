@@ -26,6 +26,8 @@ export function useSelectedMeeting(page: PageState, meeting: MeetingSummary): Se
   useLayoutEffect(() => { folders.value = data.folders; }, [data.folders]);
 
   const [isHandOffOpening, setHandOffOpening] = useState(false);
+  /** A second press can come before the first one is drawn. */
+  const isAsking = useRef(false);
   const isGone = useRef(false);
   useEffect(() => () => { isGone.current = true; }, []);
 
@@ -91,12 +93,14 @@ export function useSelectedMeeting(page: PageState, meeting: MeetingSummary): Se
     },
     isHandOffOpening,
     async handOff(only) {
-      if (isHandOffOpening || !detail?.actions.some(canHandOff)) return;
+      if (isAsking.current || !detail?.actions.some(canHandOff)) return;
       const items = detail.actions;
       // It opens on the first folder that is still there.
+      isAsking.current = true;
       setHandOffOpening(true);
       const exist = folders.value ? await actions.folders.exist(Object.values(folders.value).flat()) : {};
       // Another meeting was chosen meanwhile.
+      isAsking.current = false;
       if (isGone.current) return;
       setHandOffOpening(false);
       const Sheet = (): JSX.Element => <HandOffSheet items={items} only={only} folders={folders.value} exist={exist} actions={actions} onCancel={close} onConfirm={(numbers, folder) => { close(); void attempt(undefined, () => actions.handOff(id, numbers, folder)); }} />;

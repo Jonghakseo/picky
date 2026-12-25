@@ -19,26 +19,43 @@ import { TranscriptTab } from "./TranscriptTab";
 const TAB_KEY: Record<DetailTab, string> = { notes: "hub.meetings.tab.notes", transcript: "hub.meetings.tab.transcript", info: "hub.meetings.tab.info" };
 const TABS = ["notes", "transcript", "info"] as const;
 
+/** A press on it takes the focus from a field on the Mac: another field, text that can be selected, and a `PickyHubButton`, which has a native button under it. */
+const takesFocus = (target: Element): boolean => target.closest("input, textarea, [contenteditable], .hb-button") !== null || getComputedStyle(target).userSelect === "text";
+
 /**
- * Return or leaving the field saves, Esc does not; an empty title goes back to the old one. Another meeting takes the field away with
- * what was typed: `commitTitle` in Swift returns once the renaming is over, and a press in the list does not take the field's focus.
+ * Return or leaving the field saves, Esc does not; an empty title goes back to the old one. A press elsewhere in the page leaves it only
+ * where one does on the Mac (`isTitleFieldFocused`): rows, tabs and plain words do not. Another meeting takes the field away with what was
+ * typed: `commitTitle` in Swift returns once the renaming is over.
  */
 function TitleField({ title, onDone }: { title: string; onDone: (title: string | undefined) => void }): JSX.Element {
   const [text, setText] = useState(title);
+  const field = useRef<HTMLTextAreaElement>(null);
   const isDone = useRef(false);
   const finish = (next: string | undefined): void => {
     if (isDone.current) return;
     isDone.current = true;
     onDone(next);
   };
-  // Taken off the page it loses the focus too, which is no leaving.
-  useLayoutEffect(() => () => { isDone.current = true; }, []);
+  // With the field, not a frame after it: the next key and the next press are for it already.
+  useLayoutEffect(() => {
+    const node = field.current!;
+    node.focus({ preventScroll: true });
+    node.select();
+    const onPress = (event: MouseEvent): void => { if (event.target instanceof Element && event.target !== node && !takesFocus(event.target)) event.preventDefault(); };
+    document.addEventListener("mousedown", onPress, true);
+    return () => {
+      // Taken off the page it loses the focus too, which is no leaving.
+      isDone.current = true;
+      document.removeEventListener("mousedown", onPress, true);
+    };
+  }, []);
   const onFocusOut = ({ relatedTarget }: FocusEvent): void => {
-    // The menu of a row gives the focus back, or ends the renaming.
-    if (!(relatedTarget instanceof Element && relatedTarget.closest(".hm-list .hb-menu"))) finish(text);
+    // Another window has the keys now, and the field has the focus still. A menu gives it back, or ends the renaming.
+    if (document.activeElement === field.current || (relatedTarget instanceof Element && relatedTarget.closest(".hb-menu"))) return;
+    finish(field.current!.value);
   };
   const label = t("hub.meetings.event.editor.title.placeholder");
-  return <div class="hm-title-field" onFocusOut={onFocusOut}><HubTextArea focusKey={0} selectsAll label={label} placeholder={label} lines={[1, 5]} insets={4} value={text} onInput={setText} onSubmit={() => finish(text)} onCancel={() => finish(undefined)} /></div>;
+  return <div class="hm-title-field" onFocusOut={onFocusOut}><HubTextArea inputRef={field} label={label} placeholder={label} lines={[1, 5]} insets={4} value={text} onInput={setText} onSubmit={() => finish(field.current!.value)} onCancel={() => finish(undefined)} /></div>;
 }
 
 function Title(): JSX.Element {

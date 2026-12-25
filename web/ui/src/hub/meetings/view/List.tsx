@@ -93,8 +93,7 @@ export function List({ meetings, now }: { meetings: readonly MeetingSummary[]; n
       <HubFramedField label={t("hub.meetings.search.placeholder")} placeholder={t("hub.meetings.search.placeholder")} icon="magnifyingglass" iconSize={11} value={search.text} onInput={search.setText}>
         {isSearching && <button type="button" class="hm-clear" aria-label={t("hub.meetings.search.clear")} onClick={() => search.setText("")}><Icon name="xmark.circle.fill" size={11} /></button>}
       </HubFramedField>
-      {/* A title being renamed keeps the focus while a row is pressed: choosing another meeting drops what was typed. */}
-      <div class="hm-list-scroll" onMouseDown={(event) => { if (document.activeElement?.closest(".hm-title-field")) event.preventDefault(); }}>
+      <div class="hm-list-scroll">
         {isSearching ? <Results /> : sections(meetings, now).map((section) => (
           <section key={section.id}><Heading section={section} />{section.meetings.map((meeting) => <Row key={meeting.id} meeting={meeting} now={now} />)}</section>
         ))}

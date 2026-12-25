@@ -469,6 +469,7 @@ export const MessageRow = memo(function MessageRow({
     case "toolImage": {
       const toolImage = message.toolImage;
       if (!toolImage) return null;
+      if (slots) return <slots.ToolImage toolImage={toolImage} />;
       return <ToolImageBubble toolImage={toolImage} src={actions.fileUrl(toolImage.path)} onOpen={() => actions.openFile(toolImage.path)} />;
     }
     case "compactCompletion":
@@ -534,7 +535,7 @@ function UserMessage({ message, time, env }: UserMessageProps): JSX.Element {
           onOpenFile={actions.openFile}
         />
       )}
-      {message.screenContext ? (
+      {message.screenContext ? slots ? <slots.ScreenContext message={message} screenContext={message.screenContext} /> : (
         <ScreenContextThumbnails screenContext={message.screenContext} fileUrl={actions.fileUrl} onOpen={actions.openFile} />
       ) : null}
       {slots ? (

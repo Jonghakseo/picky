@@ -45,6 +45,7 @@ import { asideOf, hasLongCode } from "./rows/Aside";
 import type { RowContext } from "./rows/context";
 import { markdownParts } from "./rows/Markdown";
 import { QuestionNote } from "./rows/QuestionNote";
+import { screenContextOf, toolImageOf } from "./rows/Pictures";
 import { referencesOf } from "./rows/References";
 import { startSelection } from "./rows/selection";
 import { animateUnfolding } from "./rows/unfold";
@@ -216,17 +217,20 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   const topReport = top?.kind === "report" ? top.id : undefined;
   const reportOf = topReport === undefined ? undefined : messages.find(({ id }) => documentId.message(sessionId, id) === topReport)?.id;
 
+  const revealFile = (path: string): void => void files.reveal(path).then((result) => { if (!result.ok) desk.onUnopened(path, result.error); });
+
   /* Inside the room's rows. The parts stay the same for as long as the card is open; what changes is in signals. */
-  const onCard = useRef({ openReport: (message: PickySessionMessage): void => void openReport(message), openWork, toggleCalls, openCall });
-  onCard.current = { openReport: (message) => void openReport(message), openWork, toggleCalls, openCall };
+  const onCard = useRef({ openReport: (message: PickySessionMessage): void => void openReport(message), openWork, toggleCalls, openCall, revealFile });
+  onCard.current = { openReport: (message) => void openReport(message), openWork, toggleCalls, openCall, revealFile };
   const inRows = useMemo(() => {
-    const signals = { reportSide: signal<"left" | "right" | undefined>(undefined), reportId: signal<string | undefined>(undefined), tools: signal(calls), listed: signal(listed), selectedCall: signal<string | undefined>(undefined), place: signal(place) };
+    const signals = { reportSide: signal<"left" | "right" | undefined>(undefined), reportId: signal<string | undefined>(undefined), tools: signal(calls), listed: signal(listed), selectedCall: signal<string | undefined>(undefined), place: signal(place), detailsOf: signal<string | undefined>(undefined) };
     const titles = referenceTitles(host.source);
     const context: RowContext = {
       ...signals, titles, toggleCalls: (message, range) => onCard.current.toggleCalls(message, range), openCall: (id, range) => onCard.current.openCall(id, range, "outside"),
       openHistory: (range) => onDesk.current.openHistory(sessionId, range), openLink: (url) => host.openExternal(url),
+      picture: files.picture, lookAgain: files.lookAgain, openFile: actions.openFile, revealFile: (path) => onCard.current.revealFile(path),
     };
-    return { signals, titles, rows: { Activity: activityOf(context), Aside: asideOf(context), References: referencesOf(context), QuestionNote, cutsCode: hasLongCode, hidesWaiting: true } };
+    return { signals, titles, rows: { Activity: activityOf(context), Aside: asideOf(context), References: referencesOf(context), QuestionNote, ToolImage: toolImageOf(context), ScreenContext: screenContextOf(context), cutsCode: hasLongCode, hidesWaiting: true } };
   }, []);
   useEffect(() => () => inRows.titles.dispose(), []);
   useLayoutEffect(() => {
@@ -256,10 +260,10 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
     if (!message) return [];
     const does: BubbleMenuActions = {
       copyText: desk.copyText, reply: (reply) => room.current?.reply(reply), editInComposer: (text) => { room.current?.setDraft(text); room.current?.focusComposer(); }, openReport: (held) => void openReport(held),
-      openFile: actions.openFile, revealFile: (path) => void files.reveal(path).then((result) => { if (!result.ok) desk.onUnopened(path, result.error); }),
+      openFile: actions.openFile, revealFile,
     };
     const shot = target.closest<HTMLElement>(".screen-context-cell")?.dataset.path;
-    if (shot !== undefined) return pictureMenu(shot, () => target.closest(".screen-context")?.querySelector<HTMLElement>('.screen-context-info[aria-expanded="false"]')?.click(), does);
+    if (shot !== undefined) return pictureMenu(shot, () => { inRows.signals.detailsOf.value = message.id; }, does);
     if (message.toolImage && target.closest(".tool-image")) return pictureMenu(message.toolImage.path, undefined, does);
     const selected = getSelection();
     return target.closest(".bubble, .xmsg") ? messageMenu(message, selected && selected.rangeCount > 0 && target.closest("[data-message-id]")!.contains(selected.anchorNode) ? selected.toString() : "", does) : [];
@@ -332,7 +336,8 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   }, []);
   // The composer takes the keyboard once, when the card opened; a later redraw does not take it again.
   useLayoutEffect(() => { if (mounts) composerOf(node.current)?.focus({ preventScroll: true }); }, [mounts]);
-  const settled = useSettled(ready);
+  const isPlaced = usePlaced(ready, files.looking.value > 0);
+  const settled = useSettled(isPlaced);
   /** The newest reply when the conversation was first shown. */
   const shownReply = useRef<{ id: string | undefined } | undefined>(undefined);
   useEffect(() => { const scroll = node.current?.querySelector(".room-scroll"); if (settled && scroll) shownReply.current ??= { id: newestReplyId(scroll) }; }, [settled]);
@@ -434,7 +439,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
       style={{ left: `${frame.x}px`, top: `${frame.y - (side === "bottom" ? growth : 0)}px`, width: `${frame.width}px`, height: `${frame.height + growth}px`, "--card-height": `${frame.height}px` }}
     >
       <div class="hud-card-clip">
-        {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <MarkdownPartsContext.Provider value={inMessages}><RoomView vm={isBetween && vm.session?.status !== "waiting_for_input" ? { ...vm, presence: () => null } : vm} actions={actions} slots={slots} handle={room} /></MarkdownPartsContext.Provider> : null}
+        {state?.availability === "missing" ? <p class="hud-card-missing">{t("desktop.card.missing")}</p> : mounts ? <MarkdownPartsContext.Provider value={inMessages}><RoomView vm={{ ...vm, live: isPlaced, ...(isBetween && vm.session?.status !== "waiting_for_input" ? { presence: () => null } : {}) }} actions={actions} slots={slots} handle={room} /></MarkdownPartsContext.Provider> : null}
         <button type="button" class="hud-card-close" title={`${t("common.close")} (Esc)`} aria-label={t("common.close")} onClick={() => host.close()}><Xmark size={9} /></button>
         {ready && compactionState(vm.session?.status ?? "queued", vm.session?.lastSummary) === "compacting" ? <CompactingOverlay card={node} /> : null}
         <StatusBadge status={t(STATUS_KEY[vm.room.status])} armed={armed} onArm={onArm} />
@@ -512,6 +517,23 @@ function newestText(messages: readonly PickySessionMessage[]): string {
 
 /** `openingRevealFallbackNanoseconds`: a conversation that has not found its place by then shows as it is. */
 const REVEAL_FALLBACK_MS = hudTokens.conversationScroll.openingRevealFallback;
+
+/** True once every picture in view has its size: the room finds where it opens on rows that stay as high as they are. */
+function usePlaced(ready: boolean, isLooking: boolean): boolean {
+  const [placed, setPlaced] = useState(false);
+  useEffect(() => {
+    if (!ready || placed) return;
+    const fallback = setTimeout(() => setPlaced(true), REVEAL_FALLBACK_MS);
+    return () => clearTimeout(fallback);
+  }, [ready, placed]);
+  // The first drawing asks for them, so nobody is looking yet when it is done; a layout effect takes its frame back in time.
+  useLayoutEffect(() => {
+    if (!ready || placed || isLooking) return;
+    const frame = requestAnimationFrame(() => setPlaced(true));
+    return () => cancelAnimationFrame(frame);
+  }, [ready, placed, isLooking]);
+  return placed;
+}
 
 /**
  * True once the room has scrolled to where it opens: its end, or the first unread message. It does so after it drew, and once more

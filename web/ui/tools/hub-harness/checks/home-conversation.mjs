@@ -127,7 +127,7 @@ export default (check) => {
     assert.ok(await page.evaluate("box('.hv-quote').bottom <= box('.hv-bubble').y"));
   });
 
-  // parity: P11-218
+  // parity: P11-218, P01-200
   check("conversation: what a message was about stands under it and opens", TALK, async (page) => {
     await set(page, `{ tasks: [], decisions: [], messages: [conversation.value.messages[0], conversation.value.messages[2], { id: 'x', role: 'user', text: 'See this\\npicky://hub/calendar', createdAt: conversation.value.messages[0].createdAt, screenContext: { screenshots: [{ path: '/tmp/a.png', widthInPixels: 800, heightInPixels: 500, isCursorScreen: true }], appName: 'Safari' } }, { id: 'y', role: 'user', text: 'picky://settings', createdAt: conversation.value.messages[0].createdAt }] }`);
     assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.hv-reference')].map((node) => node.textContent)"), ["Weekly product sync", "Monthly report failed overnight", "Hub › Calendar", "Hub › Settings"]);
@@ -145,6 +145,18 @@ export default (check) => {
     const shot = (path) => `{ path: '${path}', widthInPixels: 800, heightInPixels: 500 }`;
     await set(page, `{ tasks: [], decisions: [], messages: [{ id: 'x', role: 'user', text: 'Look', createdAt: conversation.value.messages[0].createdAt, screenContext: { screenshots: [${shot("/tmp/a.png")}, ${shot("/tmp/b.png")}], appName: 'Safari', windowTitle: 'Shop', url: 'https://example.com/cart', selectedText: 'the total' } }] }`);
     assert.equal(await page.evaluate("document.querySelectorAll('.screen-context-thumb').length"), 2);
+    // parity: P01-190
+    const sizes = () => page.evaluate("[...document.querySelectorAll('.screen-context-thumb')].map((node) => [node.offsetWidth, node.offsetHeight])");
+    // The harness has one picture for every file; here each is as large as its message says.
+    const draw = (width, height) => page.evaluate(`Promise.all([...document.querySelectorAll('.screen-context-thumb img')].map((node) => { node.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>'); return node.decode(); })).then(() => true)`);
+    const drawn = async (width, height, count) => { await set(page, `{ tasks: [], decisions: [], messages: [{ id: '${width}x${height}-${count}', role: 'user', text: 'Look', createdAt: conversation.value.messages[0].createdAt, screenContext: { screenshots: Array.from({ length: ${count} }, (_, index) => ({ path: '/tmp/${width}-' + index + '.png', widthInPixels: ${width}, heightInPixels: ${height} })) } }] }`); await draw(width, height); };
+    await drawn(800, 500, 1);
+    assert.deepEqual(await sizes(), [[176, 110]]);
+    await drawn(500, 1000, 1);
+    assert.deepEqual(await sizes(), [[176, 160]]);
+    await drawn(800, 500, 2);
+    assert.deepEqual(await sizes(), [[137, 86], [137, 86]]);
+    await set(page, `{ tasks: [], decisions: [], messages: [{ id: 'x', role: 'user', text: 'Look', createdAt: conversation.value.messages[0].createdAt, screenContext: { screenshots: [${shot("/tmp/a.png")}, ${shot("/tmp/b.png")}], appName: 'Safari', windowTitle: 'Shop', url: 'https://example.com/cart', selectedText: 'the total' } }] }`);
     await page.press("$('.screen-context-info')");
     const details = await text(page, ".screen-context-details");
     for (const part of ["Safari", "Shop", "https://example.com/cart", "the total"]) assert.ok(details.includes(part), details);

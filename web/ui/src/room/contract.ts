@@ -9,7 +9,7 @@
  * Changing this file changes both sides: keep it small and additive.
  */
 import type { ComponentChildren, ComponentType } from "preact";
-import type { PickyAgentSession, PickyExtensionUiRequest, PickySessionMessage } from "@src/protocol";
+import type { PickyAgentSession, PickyExtensionUiRequest, PickyScreenContextAttachment, PickySessionMessage, PickyToolImage } from "@src/protocol";
 import type { PickyReplyReference } from "@src/protocol-reply-reference";
 import type {
   RemoteAutoRetry,
@@ -226,6 +226,8 @@ export interface RoomRowSlots {
   References: ComponentType<{ message: PickySessionMessage; links: readonly ReferenceLink[]; grouped: boolean }>;
   /** Beside the buttons of a question that waits. */
   QuestionNote: ComponentType<{ request: PickyExtensionUiRequest }>;
+  ToolImage: ComponentType<{ toolImage: PickyToolImage }>;
+  ScreenContext: ComponentType<{ message: PickySessionMessage; screenContext: PickyScreenContextAttachment }>;
   /** The bubble of this message of the user cuts a block of code in it, so it offers "Show more" however short the text is. */
   cutsCode(text: string): boolean;
   /** Messages that wait are listed elsewhere: only a steer has a row. */

@@ -27,10 +27,10 @@ const MENU: readonly HubMenuItem[] = [
   "divider", { title: "Delete", icon: "trash", isDestructive: true, onSelect: press("delete") },
 ];
 
-function Placed({ id, edge, title, align = "start", height = 120 }: { id: string; edge: PopoverEdge; title: string; align?: "start" | "end"; height?: number }): JSX.Element {
+function Placed({ id, edge, title, align, height = 120 }: { id: string; edge: PopoverEdge; title: string; align?: "start" | "end"; height?: number }): JSX.Element {
   const [isOpen, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  return <span><HubButton id={id} title={title} role="secondary" buttonRef={button} onPress={() => setOpen(!isOpen)} />{isOpen && <HubPopover anchor={button} edge={edge} align={align} label={title} onClose={() => setOpen(false)}><div id={`${id}-content`} style={{ width: "260px", height: `${height}px`, padding: "8px" }}><HubTextLink title="Inside" onPress={press("inside")} /></div></HubPopover>}</span>;
+  return <span><HubButton id={id} title={title} role="secondary" buttonRef={button} onPress={() => setOpen(!isOpen)} />{isOpen && <HubPopover anchor={button} edge={edge} {...(align ? { align } : {})} label={title} onClose={() => setOpen(false)}><div id={`${id}-content`} style={{ width: "260px", height: `${height}px`, padding: "8px" }}><HubTextLink title="Inside" onPress={press("inside")} /></div></HubPopover>}</span>;
 }
 
 function Menus(): JSX.Element {

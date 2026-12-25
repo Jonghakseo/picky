@@ -58,7 +58,7 @@ export default (check) => {
     await page.press("$('#open-edge')");
     const [popover, button] = await page.evaluate("[box('.hb-popover'), box('#open-edge')]");
     assert.ok(popover.x >= 8 && popover.right <= 1020 - 8, JSON.stringify(popover));
-    assert.ok(popover.bottom <= button.y || popover.y >= button.bottom, "it covers its button");
+    assert.ok(popover.bottom <= button.y || popover.y >= button.bottom || popover.right <= button.x, "it covers its button");
     await page.key("Escape");
     assert.deepEqual(await page.evaluate("[$('.hb-popover'), focused()]"), [null, "open-edge"]);
   });

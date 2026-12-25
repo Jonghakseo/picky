@@ -18,9 +18,9 @@ export default (check) => {
     };
     // Its button is brought to the middle of the window first, where both sides have room.
     let [popover, button] = await open("below");
-    assert.ok(NEAR(popover.y, button.bottom + 4) && NEAR(popover.x, button.x), JSON.stringify([popover, button]));
+    assert.ok(NEAR(popover.y, button.bottom + 8) && NEAR(popover.x + popover.width / 2, Math.max(8 + popover.width / 2, button.x + button.width / 2)), JSON.stringify([popover, button]));
     [popover, button] = await open("below-end");
-    assert.ok(NEAR(popover.y, button.bottom + 4) && NEAR(popover.right, button.right), JSON.stringify([popover, button]));
+    assert.ok(NEAR(popover.y, button.bottom + 8) && NEAR(popover.right, button.right), JSON.stringify([popover, button]));
     [popover, button] = await open("beside");
     assert.ok(NEAR(popover.x, button.right + 8) && popover.y >= 8, JSON.stringify([popover, button]));
     [popover, button] = await open("above");

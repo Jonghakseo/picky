@@ -191,6 +191,8 @@
 .hb-picker-button { box-sizing: border-box; width: 100%; height: calc(30px * var(--hud-font-scale)); display: flex; align-items: center; gap: var(--ds-space-1); padding: 0 calc(8px * var(--hud-font-scale)); border-radius: var(--ds-radius-control); box-shadow: inset 0 0 0 1px var(--picky-hub-color-border); background: var(--picky-hub-color-canvas); font-size: var(--picky-hub-size-body-small); }
 .hb-picker-button:is([data-hover], [aria-expanded="true"]), .hb-picker-button:disabled { background: var(--picky-hub-color-nav-highlight); }
 .hb-picker-button:disabled { color: var(--picky-hub-color-text-tertiary); }
+.hb-picker-button:active:not(:disabled) { background: var(--picky-hub-color-nav-highlight); }
+@media (prefers-contrast: more) { .hb-picker-button { box-shadow: inset 0 0 0 1px var(--picky-hub-color-text-tertiary); } }
 .hb-picker-title { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hb-picker-mark { width: calc(8px * var(--hud-font-scale)); height: calc(4px * var(--hud-font-scale)); overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .hb :is(.hb-menu, .hb-popover) { position: fixed; inset: auto; margin: 0; box-sizing: border-box; border: 1px solid var(--picky-hub-color-border); border-radius: var(--picky-hub-radius-card-compact); background: var(--picky-hub-color-modal); color: var(--picky-hub-color-text-primary); box-shadow: var(--picky-hud-shadow-floating-panel); }
@@ -206,6 +208,9 @@
 .hb-menu-rows > .hb-menu-row { gap: var(--picky-hub-space-related); padding-right: 12px; }
 .hb-menu-more { margin-left: auto; box-sizing: content-box; padding-left: 12px; }
 .hb-menu-heading { --hb-size: var(--picky-hub-size-glyph); padding: 6px var(--ds-space-2) 2px; font-size: var(--hb-size); line-height: var(--hb-line); font-weight: 600; color: var(--picky-hub-color-text-tertiary); }
+/* `surface1` nearly solid over a blur (`dockShellScrim`): what is behind takes nothing from the words. */
+.hb .hb-popover { background: var(--ds-color-dock-shell-scrim); backdrop-filter: blur(24px); }
+.hb-popover-arrow { --arrow-fill: var(--ds-color-dock-shell-scrim); --arrow-line: var(--picky-hub-color-border); }
 .hb-popover { width: max-content; max-width: min(420px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: hidden auto; scrollbar-width: thin; }
 .hb-day-button { display: flex; align-items: center; gap: 7px; min-height: var(--picky-hub-control-minimum-height); padding: 0 var(--picky-hub-control-horizontal-inset); border-radius: var(--picky-hub-radius-control); box-shadow: inset 0 0 0 1px var(--picky-hub-color-border); background: var(--picky-hub-color-canvas); font-size: var(--picky-hub-size-body-small); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hb-day-button[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--picky-hub-color-action); }

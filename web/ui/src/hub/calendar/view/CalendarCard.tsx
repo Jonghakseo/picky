@@ -5,7 +5,7 @@ import { t } from "../../../i18n";
 import { HubGlyphButton } from "../../components/buttons";
 import { HubDisclosureRow } from "../../components/cards";
 import { px, useHub } from "../../components/environment";
-import { HubPopover } from "../../components/popover";
+import { HubPopover, type PopoverPoint } from "../../components/popover";
 import { HubInlineStatus } from "../../components/states";
 import { movedAnchor, shownDays, spanOf, startOfDay, type CalendarMode, type Span } from "../model/days";
 import { itemsByDay, itemsOf, makeItems, showsConnectSentence, type CalendarItem } from "../model/items";
@@ -24,6 +24,9 @@ import { canStep, currentRun, reconciled, runOfJob, selectedItem, selectItem, se
 import { Toolbar } from "./Toolbar";
 import { useWidth } from "./use-width";
 import { WeekGrid, type GridFocus } from "./WeekGrid";
+
+/** The same for the same thing chosen twice. */
+const keyOf = (selection: Selection | undefined): string => JSON.stringify(selection, (_, value: unknown) => (value instanceof Set ? [...value] : value));
 
 /** Widths at a font scale of 1 (`usesPanel`, `mainContent`). */
 const PANEL_WIDTH = 760;
@@ -99,6 +102,10 @@ export function CalendarCard({ data, jobs, now, isActive, actions, recovery, onP
   const [showsInactive, setShowsInactive] = useState(false);
   const [box, width] = useWidth<HTMLDivElement>();
   const opener = useRef<HTMLElement | null>(null);
+  /** Where the pointer opened the popover: among many small items its arrow says which. The keyboard has no such spot. */
+  const spot = useRef<PopoverPoint | undefined>(undefined);
+  /** What the press that is under way closed. Its click would open it again. */
+  const pressedAway = useRef<string | undefined>(undefined);
 
   const days = useMemo(() => shownDays(mode, anchor), [mode, startOfDay(anchor)]);
   const period = useMemo(() => spanOf(days), [days]);
@@ -118,10 +125,23 @@ export function CalendarCard({ data, jobs, now, isActive, actions, recovery, onP
   const instructions = useInstructions(selection, jobs, actions.readInstructions);
   const usesPanel = width >= PANEL_WIDTH * fontScale;
   const close = (): void => setSelection(undefined);
+  const closePopover = (): void => {
+    // As the Mac asks for the current event: only a press outside is followed by a click.
+    if (window.event?.type === "pointerdown") {
+      pressedAway.current = keyOf(selection);
+      addEventListener("click", () => setTimeout(() => { pressedAway.current = undefined; }), { capture: true, once: true });
+    }
+    close();
+  };
   const select = (next: Selection): void => {
     // A popover stays where it was opened while the user goes deeper into it.
     const from = document.activeElement;
-    if (from instanceof HTMLElement && !from.closest(".hb-popover")) opener.current = from;
+    const event = window.event;
+    if (from instanceof HTMLElement && !from.closest(".hb-popover")) {
+      opener.current = from;
+      spot.current = event instanceof MouseEvent && event.detail > 0 ? { x: event.clientX, y: event.clientY } : undefined;
+    }
+    if (!usesPanel && pressedAway.current !== undefined && pressedAway.current === keyOf(next)) return;
     setSelection(next);
   };
   usePanelKeys(isActive && usesPanel && selection !== undefined, (by) => {
@@ -176,7 +196,7 @@ export function CalendarCard({ data, jobs, now, isActive, actions, recovery, onP
           )}
         </div>
       </div>
-      {width > 0 && !usesPanel && selection && opener.current?.isConnected && <HubPopover key={popoverKey} anchor={opener} label={item?.title || (run ? jobTitle(run.job) : t("hub.nav.calendar"))} onClose={close}><div class="hc-popover" data-kind={item ? "item" : run ? "run" : "day"} style={{ maxHeight: px(innerHeight - 32) }}>{details()}</div></HubPopover>}
+      {width > 0 && !usesPanel && selection && opener.current?.isConnected && <HubPopover key={popoverKey} anchor={spot.current ?? opener} label={item?.title || (run ? jobTitle(run.job) : t("hub.nav.calendar"))} onClose={closePopover}><div class="hc-popover" data-kind={item ? "item" : run ? "run" : "day"} style={{ maxHeight: px(innerHeight - 32) }}>{details()}</div></HubPopover>}
       {jobs.some((job) => job.isHistoryTruncated) && <HubInlineStatus tone="warning" message={t("hub.calendar.historyTruncated")} />}
       {layout.isTruncated && mode !== "month" && <HubInlineStatus tone="warning" message={t("hub.calendar.truncated")} />}
       {layout.unsupported.size > 0 && <HubInlineStatus tone="warning" message={t("hub.calendar.unsupportedRules")} />}

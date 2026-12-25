@@ -1,0 +1,17 @@
+/* The arrow of a popover (popover-arrow.ts). `--arrow-fill` and `--arrow-line` are the popover's own. */
+
+[data-popover-arrow] { position: fixed; inset: auto; box-sizing: border-box; width: 20px; height: 9px; margin: 0; padding: 0; border: 0; background: none; overflow: visible; pointer-events: none; }
+[data-popover-arrow][hidden] { display: none; }
+[data-popover-arrow]:is([data-side="left"], [data-side="right"]) { width: 9px; height: 20px; }
+[data-popover-arrow]::before, [data-popover-arrow]::after { content: ""; position: absolute; inset: 0; }
+/* The line, and one pixel inside it the surface. */
+[data-popover-arrow]::before { background: var(--arrow-line); }
+[data-popover-arrow]::after { background: var(--arrow-fill); }
+[data-side="top"]::before { clip-path: polygon(0 100%, 50% 0, 100% 100%); }
+[data-side="top"]::after { clip-path: polygon(1.5px 100%, 50% 1.4px, calc(100% - 1.5px) 100%); }
+[data-side="bottom"]::before { clip-path: polygon(0 0, 50% 100%, 100% 0); }
+[data-side="bottom"]::after { clip-path: polygon(1.5px 0, 50% calc(100% - 1.4px), calc(100% - 1.5px) 0); }
+[data-side="left"]::before { clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+[data-side="left"]::after { clip-path: polygon(100% 1.5px, 1.4px 50%, 100% calc(100% - 1.5px)); }
+[data-side="right"]::before { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+[data-side="right"]::after { clip-path: polygon(0 1.5px, calc(100% - 1.4px) 50%, 0 calc(100% - 1.5px)); }

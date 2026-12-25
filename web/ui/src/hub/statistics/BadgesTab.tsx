@@ -1,9 +1,10 @@
 /** Statistics > Badges (`PickyHubStatisticsBadgesTab`). */
-import type { ComponentChildren, JSX, RefObject } from "preact";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { ComponentChildren, JSX } from "preact";
+import { useMemo, useRef, useState } from "preact/hooks";
 import { Icon, type SymbolName } from "../../icon/Icon";
 import { t } from "../../i18n";
 import { px, useHub } from "../components/environment";
+import { HubPopover } from "../components/popover";
 import { TRACKS } from "./badge-tracks";
 import {
   badgeBoard, badgeLabel, badgeName, badgeRule, banner, earnedText, inSection, isNew, medalCount, progressText, TIERS, tierEarnedAt, tierName, toNextText, topTierText,
@@ -33,32 +34,6 @@ function Banner({ board }: { board: BadgeBoard }): JSX.Element {
       </div>
     </div>
   );
-}
-
-/** Under the tile, or above it when there is no room. The shared popover opens beside its control. */
-function BelowPopover({ anchor, label, onClose, children }: { anchor: RefObject<HTMLElement | null>; label: string; onClose: () => void; children: ComponentChildren }): JSX.Element {
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const [node, from] = [box.current!, anchor.current!];
-    node.showPopover();
-    const place = from.getBoundingClientRect();
-    const { width, height } = node.getBoundingClientRect();
-    node.style.left = px(Math.max(8, Math.min(place.left + (place.width - width) / 2, innerWidth - width - 8)));
-    node.style.top = px(Math.max(8, place.bottom + 8 + height <= innerHeight - 8 ? place.bottom + 8 : place.top - 8 - height));
-    node.focus();
-    return () => { if (node.contains(document.activeElement) || document.activeElement === document.body) from.focus(); };
-  }, []);
-  useEffect(() => {
-    const outside = (event: Event): void => { if (![box.current, anchor.current].some((node) => node?.contains(event.target as Node))) onClose(); };
-    const events = ["pointerdown", "scroll"] as const;
-    for (const name of events) document.addEventListener(name, outside, true);
-    addEventListener("resize", onClose);
-    return () => {
-      for (const name of events) document.removeEventListener(name, outside, true);
-      removeEventListener("resize", onClose);
-    };
-  }, []);
-  return <div ref={box} popover="manual" class="hb-popover st-popover" role="dialog" aria-label={label} tabIndex={-1} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>{children}</div>;
 }
 
 function Detail({ badge, now }: { badge: Badge; now: number }): JSX.Element {
@@ -103,7 +78,7 @@ function Tile({ badge, now }: { badge: Badge; now: number }): JSX.Element {
           {nextTier ? <><ProgressBar fraction={fraction} color={fill(nextTier)} height={5} />{toNextText(badge, nextTier)}</> : <em>{topTierText(tierEarnedAt(badge)!, now)}</em>}
         </span>
       </button>
-      {isOpen && <BelowPopover anchor={button} label={badgeName(track, mainAgentName)} onClose={() => setOpen(false)}><Detail badge={badge} now={now} /></BelowPopover>}
+      {isOpen && <HubPopover edge="below" class="st-popover" anchor={button} label={badgeName(track, mainAgentName)} onClose={() => setOpen(false)}><Detail badge={badge} now={now} /></HubPopover>}
     </>
   );
 }

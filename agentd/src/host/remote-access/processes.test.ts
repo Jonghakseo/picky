@@ -45,7 +45,8 @@ describe("stopping the gateway on Windows", { timeout: 60_000 }, () => {
   it("ends at once a gateway that cannot be asked", async () => {
     const gateway = await start(false);
     await gateway.terminate();
-    expect((await gateway.exited).signal).toBe("SIGTERM");
+    // Windows reports a process that was ended with exit code 1 and no signal.
+    expect(await gateway.exited).toEqual(process.platform === "win32" ? { code: 1, signal: null } : { code: null, signal: "SIGTERM" });
     expect(existsSync(join(dir, "stopped"))).toBe(false);
   });
 });

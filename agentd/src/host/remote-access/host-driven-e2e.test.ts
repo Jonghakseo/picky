@@ -68,9 +68,13 @@ it("pairs a phone from a window of the Host, and closes the port when remote acc
   await window.request({ type: "openRemoteInBrowser" });
   const link = (await window.waitFor((frame) => frame.type === "remoteAccessOpen", 0, 10_000)).url as string;
   expect(link.startsWith(`${origin}/api/local-open?token=`)).toBe(true);
-  await window.request({ type: "reloadRemoteActivity" });
-  const listed = await window.waitFor((frame) => frame.type === "remoteAccessActivity" && frame.isLoading === false, 0, 10_000);
-  expect((listed.entries as { action: string }[]).map(({ action }) => action)).toContain("pair.success");
+  // The gateway writes the entry beside its answer to the phone, not before it.
+  await expect.poll(async () => {
+    const from = window.frames.length;
+    await window.request({ type: "reloadRemoteActivity" });
+    const listed = await window.waitFor((frame) => frame.type === "remoteAccessActivity" && frame.isLoading === false, from, 10_000);
+    return (listed.entries as { action: string }[]).map(({ action }) => action);
+  }, { timeout: 20_000 }).toContain("pair.success");
 
   // None of the secrets is in what the Host printed or in a log file.
   const hubToken = (await readFile(hostRemoteHubTokenPath(host.supportDir), "utf8")).trim();

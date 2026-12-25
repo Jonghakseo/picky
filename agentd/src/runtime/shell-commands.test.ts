@@ -15,13 +15,14 @@ describe("the commands of the agents' shells", () => {
     const node = JSON.stringify(process.execPath.replaceAll("\\", "/"));
     const run = (timeout?: number) => tool.execute("call", { command: `exec ${node} -e 'setInterval(() => {}, 1000)'`, ...(timeout ? { timeout } : {}) }, abort.signal, undefined, undefined as never).then(() => "ended", (error: Error) => error.message);
     sdk.setWindowsTreeKiller(killer);
-    const platform = vi.spyOn(process, "platform", "get");
+    let restorePlatform = (): void => {};
     try {
       const timedOut = run(1);
       const aborted = run();
       await vi.waitFor(() => expect(sdk.trackedShellChildren()).toHaveLength(2), { timeout: 10_000 });
       const shells = sdk.trackedShellChildren();
-      platform.mockReturnValue("win32");
+      const platform = vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+      restorePlatform = () => platform.mockRestore();
       expect(await timedOut).toMatch(/timed out/i);
       abort.abort();
       expect(await aborted).toMatch(/aborted/i);
@@ -29,7 +30,7 @@ describe("the commands of the agents' shells", () => {
       await vi.waitFor(() => expect(shells.map((shell) => isPidAlive(shell.pid!))).toEqual([false, false]));
       expect(sdk.trackedShellChildren()).toEqual([]);
     } finally {
-      platform.mockRestore();
+      restorePlatform();
       sdk.setWindowsTreeKiller(undefined);
     }
   }, 30_000);

@@ -174,13 +174,18 @@ describe("Host Pickle folders with a real primary", () => {
       const frame = peer.frames.filter((item) => item.type === "pickleFoldersSnapshot").at(-1) as Frame;
       return { pinned: frame.pinned as string[], recent: frame.recent as string[] };
     };
-    await eventually(() => expect(latest(phone)).toEqual({ pinned: ["/work/picky", "/work/scratch"], recent: ["/work/site"] }));
+    await eventually(() => expect(latest(phone)).toEqual({ pinned: [folder("/work/picky"), folder("/work/scratch")], recent: [folder("/work/site")] }));
     expect(latest(app)).toEqual(latest(phone));
 
     const stored = JSON.parse(readFileSync(pickleFoldersPath(supportDir), "utf8")) as { version: number; seeded: boolean; folders: { pinned: string[] } };
-    expect(stored).toMatchObject({ version: 1, seeded: true, folders: { pinned: ["/work/picky", "/work/scratch"] } });
+    expect(stored).toMatchObject({ version: 1, seeded: true, folders: { pinned: [folder("/work/picky"), folder("/work/scratch")] } });
   }, 300_000);
 });
+
+/** Windows keeps folders in its own spelling, whatever a client sent. */
+function folder(posix: string): string {
+  return process.platform === "win32" ? posix.replaceAll("/", "\\") : posix;
+}
 
 function context(id: string): Record<string, unknown> {
   return { id, source: "text", capturedAt: new Date().toISOString(), cwd: supportDir, screenshots: [], inkMarks: [], warnings: [] };

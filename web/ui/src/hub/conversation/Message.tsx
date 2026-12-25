@@ -8,7 +8,8 @@ import { memo } from "../../memo";
 import { ScreenContextThumbnails } from "../../room/bubbles/Bubbles";
 import { referenceLabel, splitReferenceText, type ReferenceKind } from "../../room/policy/reference-link";
 import { replyPreview, replyReference } from "../../room/policy/reply";
-import { ContextMenu, menuPlace, type MenuPlace } from "../inbox/ContextMenu";
+import { HubMenu, menuPoint } from "../components/menu";
+import type { PopoverPoint } from "../components/popover";
 import { inboxItemLink } from "../model/deep-link";
 import { messageText, messageTime, type ConversationMessage } from "./model";
 import { Reading } from "./Reading";
@@ -37,7 +38,7 @@ const Reference = ({ icon, title, onOpen }: { icon: SymbolName; title: string; o
 
 /** Drawn again only when its own message changes: a long conversation does not pay for a new entry. */
 export const Message = memo(function Message({ message, mainAgentName, today, actions, onReply }: MessageProps): JSX.Element {
-  const [menu, setMenu] = useState<{ place: MenuPlace; selection: string }>();
+  const [menu, setMenu] = useState<{ place: PopoverPoint; selection: string }>();
   const isUser = message.role === "user";
   const text = messageText(message);
   const { body, links } = isUser ? splitReferenceText(text) : { body: text, links: [] };
@@ -48,7 +49,7 @@ export const Message = memo(function Message({ message, mainAgentName, today, ac
   const onContextMenu = (event: MouseEvent): void => {
     const selection = getSelection();
     const isInside = selection?.anchorNode != null && (event.currentTarget as Node).contains(selection.anchorNode);
-    if (body.trim() !== "") setMenu({ place: menuPlace(event), selection: isInside ? selection!.toString().trim() : "" });
+    if (body.trim() !== "") setMenu({ place: menuPoint(event), selection: isInside ? selection!.toString().trim() : "" });
   };
   return (
     <article class="hv-message" data-role={message.role}>
@@ -62,7 +63,7 @@ export const Message = memo(function Message({ message, mainAgentName, today, ac
       {isUser && message.meeting && <Reference icon="waveform" title={message.meeting.title} onOpen={() => actions.openLink(`picky://meeting/${encodeURIComponent(message.meeting!.id)}`)} />}
       {/* A message of links alone has no bubble: they share one. */}
       {links.length > 0 && <div class="hv-links" data-grouped={body === "" || undefined}>{links.map((link) => <Reference key={link.id} icon={LINK_ICON[link.kind]} title={referenceLabel(link)} onOpen={() => actions.openLink(link.link)} />)}</div>}
-      {menu && <ContextMenu place={menu.place} label={t("hud.message.reply")} onClose={() => setMenu(undefined)} actions={[...(menu.selection === "" || isUser ? [] : [{ title: t("hud.message.replyToSelection"), onSelect: reply(menu.selection) }]), { title: t("hud.message.reply"), onSelect: reply(body) }]} />}
+      {menu && <HubMenu anchor={menu.place} label={t("hud.message.reply")} onClose={() => setMenu(undefined)} items={[...(menu.selection === "" || isUser ? [] : [{ title: t("hud.message.replyToSelection"), onSelect: reply(menu.selection) }]), { title: t("hud.message.reply"), onSelect: reply(body) }]} />}
     </article>
   );
 });

@@ -119,7 +119,8 @@ export interface MeetingsActions {
   changeSettings: (part: Partial<MeetingSettings>) => void;
 
   chooseFiles: () => Promise<string[]>;
-  droppedPaths: (files: readonly File[]) => string[];
+  /** Undefined where the page cannot learn them; whoever answers says so. */
+  droppedPaths: (files: readonly File[]) => string[] | undefined;
   inspectFile: (path: string) => Promise<ImportFile>;
   importFile: (path: string, options: ImportArguments) => Promise<{ meetingId: string; isDuplicate: boolean }>;
 

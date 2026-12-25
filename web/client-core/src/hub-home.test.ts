@@ -302,6 +302,22 @@ describe("the conversation page", () => {
     expect((await run(page, "main.resumeCommand", {})).command).toContain("/pi/main.jsonl");
   });
 
+  it("pages back through a conversation that is too long for one message", async () => {
+    const { host, page } = await started();
+    const messages = Array.from({ length: 10 }, (_, index) => ({ role: "assistant", text: `${index} ${"x".repeat(40_000)}`, createdAt: AT }));
+    host.broadcast({ type: "mainMessagesSnapshot", messages });
+    await until("the newest came", () => state(page, "main").messages.items.length > 0);
+    const held = [...state(page, "main").messages.items];
+    let { older } = state(page, "main").messages;
+    expect(older).toBeGreaterThan(0);
+    while (older > 0) {
+      const next = await run(page, "main.messages", { before: held[0]!.id });
+      held.unshift(...next.items);
+      older = next.older;
+    }
+    expect(held.map(({ text }) => text.split(" ")[0])).toEqual(messages.map((_, index) => String(index)));
+  });
+
   // parity: P12-216
   it("keeps the unsent words while Picky runs, not after a restart", async () => {
     const stores = memoryStores();

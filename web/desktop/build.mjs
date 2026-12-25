@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hubKeys } from "../ui/tools/hub-harness/strings.mjs";
+import { copyGuides } from "./tools/copy-guides.mjs";
 
 const desktopDir = dirname(fileURLToPath(import.meta.url));
 const uiDir = join(dirname(desktopDir), "ui");
@@ -97,6 +98,7 @@ export async function buildDesktop({ outDir = join(desktopDir, "dist"), dev = fa
     const pick = (extension) => outputs.find((file) => new RegExp(`^assets/${entry}-[A-Z0-9]+\\.${extension}$`, "i").test(file));
     writeFileSync(join(outDir, document), readFileSync(join(desktopDir, document), "utf8").replace("%JS%", pick("js")).replace("%CSS%", pick("css")));
   }
+  copyGuides(outDir);
   const id = createHash("sha256").update(outputs.sort().join("\n")).digest("hex").slice(0, 8);
   return { outDir, id, files: outputs };
 }

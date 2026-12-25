@@ -47,6 +47,12 @@ export class MainConversation {
     return this.messages.find((message) => message.id === id);
   }
 
+  /** The ones right before `before`, or undefined when that one is gone. */
+  olderThan(before: string): MainState["messages"] | undefined {
+    const end = this.messages.findIndex(({ id }) => id === before);
+    return end < 0 ? undefined : newest(this.messages, MAIN_MESSAGES_SHARE, end);
+  }
+
   /** What names files: the messages, and the images its tools read (`gateway/main-conversation.ts`). */
   conversation(): Conversation {
     const { messages, imagePaths } = this;

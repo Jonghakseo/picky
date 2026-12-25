@@ -15,7 +15,7 @@ async function readItem(context: CommandContext, itemId: string, signal: AbortSi
   return item as InboxItem;
 }
 
-export const MAILBOX_ROWS: Rows<Extract<CommandName, `mailbox.${string}`> | "main.resumeCommand"> = {
+export const MAILBOX_ROWS: Rows<Extract<CommandName, `mailbox.${string}`> | "main.resumeCommand" | "main.messages"> = {
   "mailbox.list": { args: z.object({ from: z.number().int().nonnegative() }), run: async ({ from }, context) => context.hubHome.mailboxPage(from) },
   "mailbox.item": { args: OnItem, run: ({ itemId }, context, signal) => readItem(context, itemId, signal) },
   "mailbox.setDone": { args: OnItem.extend({ done: z.boolean() }), run: (args, context) => sendToHost(context, { type: "setInboxItemDone", ...args }) },
@@ -34,6 +34,14 @@ export const MAILBOX_ROWS: Rows<Extract<CommandName, `mailbox.${string}`> | "mai
       if (!attachments.some((one) => one.path === path)) throw new CommandRefusal("notReferenced", "This item has no such file.");
       await (reveal ? shell.revealFile(path) : shell.openFile(path));
       return null;
+    },
+  },
+  "main.messages": {
+    args: z.object({ before: Id }),
+    run: async ({ before }, context) => {
+      const page = context.main.olderThan(before);
+      if (!page) throw new CommandRefusal("notFound", "This message is not in the conversation any more.");
+      return page;
     },
   },
   "main.resumeCommand": {

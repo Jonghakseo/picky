@@ -71,7 +71,7 @@ export function MeetingsPage({ isActive, navigator, data, actions, playback }: M
       class="hm-page" data-compact={isCompact || undefined}
       onDragOver={(event) => { if (!hasFiles(event)) return; event.preventDefault(); setDropping(true); }}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false); }}
-      onDrop={(event) => { if (!hasFiles(event)) return; event.preventDefault(); setDropping(false); files.take(actions.droppedPaths([...event.dataTransfer!.files])); }}
+      onDrop={(event) => { if (!hasFiles(event)) return; event.preventDefault(); setDropping(false); const paths = actions.droppedPaths([...event.dataTransfer!.files]); if (paths) files.take(paths); }}
     >
       <header class="hm-header">
         <div><h1>{t("hub.nav.meetings")}</h1><p>{t(isCompact ? "hub.meetings.subtitle.compact" : "hub.meetings.subtitle")}</p></div>

@@ -7,7 +7,7 @@
 import type { InboxItem, InboxItemSummary, InboxUsage } from "@src/domain/inbox";
 import type { CalendarEvent, MeetingDetail, MeetingPersona, MeetingSearchHit, MeetingSegment, MeetingSettings, MeetingStatus, MeetingSummary } from "@src/domain/meeting";
 import type { MeetingCommand } from "@src/host/meeting-protocol";
-import type { SessionStatus } from "./protocol";
+import type { MainMessage, Newest, SessionStatus } from "./protocol";
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
@@ -170,6 +170,8 @@ export interface HubHomeCommands extends MeetingChangeCommands {
   "mailbox.openAttachment": { args: { itemId: string; path: string; reveal?: boolean }; result: Done };
   /** Its files stay. Refused with `running`, `notFound`, `unreadable`, or `unavailable`. */
   "cron.remove": { args: { jobId: string }; result: Done };
+  /** Messages of the main conversation older than what `main` carries, oldest first: the ones right before `before`. */
+  "main.messages": { args: { before: string }; result: Newest<MainMessage> };
   /** What continues the main conversation in a terminal of this computer. Refused with `notFound` when Pi has no session of it yet. */
   "main.resumeCommand": { args: Record<string, never>; result: { command: string } };
 }

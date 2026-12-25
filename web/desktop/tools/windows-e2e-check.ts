@@ -129,6 +129,7 @@ try {
       await page.until("it says so", "document.querySelector('.dw-missing')?.innerText.includes('found')");
     }],
     ["the tool history lists the calls of a turn or of all, reads an original, and follows the Pickle", async (page) => {
+      // parity: P21-210
       await run("shell.openWindow", { window: { kind: "toolHistory", sessionId } });
       await documents.open(page, `tool-history.html?sessionId=${sessionId}`, { width: 900, height: 720 });
       await page.until("the call", "document.querySelectorAll('.pn-entry').length === 1");
@@ -146,6 +147,7 @@ try {
       same(await page.evaluate("globalThis.__closed"), 1);
     }],
     ["the answer of a subagent's run is a tab named by the agent and its number, however old or long it is", async (page) => {
+      // parity: P21-209
       await documents.open(page, `report.html?recording&sessionId=one`).catch(() => {});
       await page.open(`${await page.evaluate("location.origin")}/report.html?recording&sessionId=one`);
       const run = { runId: 12, agent: "reviewer", task: "x", status: "done", invocationId: "inv/1", resultText: "# Findings\\n\\nTwo of them." };

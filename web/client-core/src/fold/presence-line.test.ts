@@ -78,6 +78,14 @@ describe("the line of a Pickle", () => {
     expect(await lineOf({ tools: [activity] })).toEqual({ ...line, startedAt: AT });
   });
 
+  // parity: P22-050
+  it("counts from the request that was confirmed last, and not at all once the Pickle rests", async () => {
+    const asked = (id: string, createdAt: string) => ({ id, kind: "user_text" as const, createdAt, text: id });
+    const later = "2026-12-01T00:05:00.000Z";
+    expect(await lineOf({ messages: [asked("first", AT), { id: "r", kind: "agent_text", createdAt: AT, text: "ok" }, asked("second", later)] })).toEqual({ phase: "thinking", startedAt: later });
+    expect(await lineOf({ status: "completed", messages: [asked("first", AT)] })).toBeNull();
+  });
+
   // parity: P01-118
   it("calls no launched background work done", async () => {
     const ended = { status: "succeeded" as const, endedAt: new Date().toISOString() };

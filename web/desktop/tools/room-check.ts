@@ -143,7 +143,7 @@ try {
       near(await page.evaluate(top) as number, before, 1, "the turn that was there");
     }],
     ["copy, reply and edit are offered on a message", async (page) => {
-      // parity: P01-020, P01-021, P01-037, P02-151, P03-088
+      // parity: P01-020, P01-021, P01-037, P02-151, P03-088, P21-212
       await open(page, "working");
       await accept(page);
       const press = async (side: string, name: string): Promise<void> => {

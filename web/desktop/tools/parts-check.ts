@@ -28,7 +28,7 @@ try {
       same(await page.evaluate("[document.querySelectorAll('.bubble--user').length, document.querySelectorAll('.reference-links.is-grouped').length]"), [1, 1]);
     }],
     ["a message on its way is dimmed in place, and only its strength changes when it arrives", async (page) => {
-      // parity: P01-041, P02-188
+      // parity: P01-041, P02-188, P21-134, P22-104
       await open(page, items(user("Before"), agent("Fine.")));
       await answers(page, { "session.send": "() => new Promise((resolve) => { globalThis.__answer = resolve; })" });
       await compose(page, "On its way");

@@ -91,7 +91,7 @@ try {
       await page.until("the same calls in a window", "document.querySelector('[data-window=toolHistory]')?.innerText.includes('Build') && document.querySelector('.hud-side-panel') === null");
     }],
     ["a reply opens as a report beside the card; its button stays in sight, and Esc closes the report before the card", async (page) => {
-      // parity: P01-016, P01-017, P05-065, P05-196, P05-197, P07-162, P07-163
+      // parity: P01-016, P01-017, P05-065, P05-196, P05-197, P07-162, P07-163, P21-208
       await open(page);
       same(await page.evaluate("document.querySelector('.by-button.is-report').dataset.side"), "left");
       await press(page, ".by-button.is-report");
@@ -135,7 +135,7 @@ try {
       await page.until("the kept summary", "document.querySelector('.hud-side-panel .pn-report')?.innerText.includes('검증이 남았어요')");
     }],
     ["without room beside the card a report opens in a window that says why, with a tab for each", async (page) => {
-      // parity: P07-158, P05-198, P07-185, P20-079
+      // parity: P07-158, P05-198, P07-185, P20-079, P21-208
       await open(page, { "shell.openWindow": NO_SHELL }, { area: { width: 900, height: 760 } });
       await press(page, ".by-button.is-report");
       await page.until("the window", has('[data-window="report"] .pn-report'));
@@ -316,7 +316,7 @@ try {
       await page.until("later folds it to a line", has('.gh-event[data-mode="collapsed"] .gh-split-main'));
     }],
     ["rows open and close, ask again, and lead to pages that may be opened", async (page) => {
-      // parity: P02-014, P02-049, P02-051, P02-052, P02-055, P02-057, P02-059, P02-012, P01-221
+      // parity: P02-014, P02-049, P02-051, P02-052, P02-055, P02-057, P02-059, P02-012, P01-221, P22-180, P23-223, P23-233
       await open(page);
       await page.evaluate("(() => { __picky.shell.openExternal = (url) => (globalThis.__opened ??= []).push(url); })()");
       await page.evaluate(`__picky.source.set("github", ${JSON.stringify(github(pullRequest(), { detail: undefined }))})`);
@@ -381,7 +381,7 @@ try {
       await page.until("it leads to Integrations", "__picky.source.sent.some(({ name, args }) => name === 'shell.openWindow' && args.window.page === 'integrations')");
     }],
     ["unlinking can be undone, and a refusal of that says why", async (page) => {
-      // parity: P02-015, P05-191, P02-005, P03-034
+      // parity: P02-015, P05-191, P02-005, P03-034, P22-177
       await open(page, { "github.relink": `() => (${REFUSED})` });
       const unlink = async (): Promise<void> => {
         await page.click(".cx-pull");
@@ -446,7 +446,7 @@ try {
       await page.until("Esc closes the tray alone", "document.querySelector('.pn-tray') === null && document.querySelector('.cx-details')");
     }],
     ["the list of what waits sends, edits and deletes, and says what went wrong once", async (page) => {
-      // parity: P02-208, P03-159, P03-162, P03-163, P03-164, P03-166, P02-207
+      // parity: P02-208, P03-159, P03-162, P03-163, P03-164, P03-166, P02-207, P22-119, P23-040
       await open(page);
       await page.until("it is open for what a stop held", has(".sm-panel"));
       const scroll = await page.evaluate("document.querySelector('.room-scroll').getBoundingClientRect().height");
@@ -475,7 +475,7 @@ try {
       same(await sent(page, "session.queue.sendNow"), [{ sessionId: "one", itemId: "h1" }]);
     }],
     ["a folder that is gone can be made again or replaced, and an expired cache offers to compact", async (page) => {
-      // parity: P03-174, P03-175, P03-176, P03-178, P02-119
+      // parity: P03-174, P03-175, P03-176, P03-178, P02-119, P23-028
       await open(page, { "session.send": "() => ({ ok: false, error: { code: 'workingDirectoryMissing', message: 'gone', uncertain: false } })", "folders.exist": "() => ({ ok: true, value: { exist: { '/Users/me/other': true, '/Users/me/lost': false } } })", "session.recoverFolder": `({ cwd }) => (cwd ? { ok: true, value: null } : ${REFUSED})` });
       await page.evaluate("(() => { const { source } = __picky; let state; source.subscribe('dock', (next) => { state = next; })(); source.set('dock', { ...state, folders: { pinned: ['/Users/me/other'], recent: ['/Users/me/lost'], frequent: [] } }); })()");
       await page.click(".composer-editor");
@@ -518,7 +518,7 @@ try {
       same(await sent(page, "session.send"), []);
     }],
     ["the composer completes paths and commands, and lists the models", async (page) => {
-      // parity: P02-143, P02-169, P02-174, P02-218, P03-124
+      // parity: P02-143, P02-169, P02-174, P02-218, P03-124, P23-071
       await open(page, {
         "session.autocomplete.capabilities": "() => ({ ok: true, value: { triggerCharacters: ['@'] } })",
         "session.autocomplete.query": "() => ({ ok: true, value: { generation: 4, prefix: '@ca', items: [{ value: '@cart.ts', label: 'cart.ts' }] } })",
@@ -811,7 +811,7 @@ try {
       same(((await sent(page, "pickle.create")) as Array<{ cwd: string; newWorktree?: boolean }>).map(({ cwd, newWorktree }) => [cwd, newWorktree ?? false]), [["/Users/me/shop", true], ["/Users/me/new", false]]);
     }],
     ["a worktree being made has a row of its own until its Pickle is there, or for five seconds when it failed", async (page) => {
-      // parity: P04-115, P04-116, P04-117, P04-118, P05-157
+      // parity: P04-115, P04-116, P04-117, P04-118, P05-157, P21-111
       await start(page, "conversation");
       await page.evaluate("(() => { __picky.source.answer = (name, args) => (name === 'repository.query' ? { ok: true, value: { document: { kind: 'probe', isGitRepository: true, root: '/Users/me/shop' }, fingerprint: 'f' } } : name === 'pickle.create' ? new Promise((resolve) => { globalThis.__made = resolve; }) : { ok: true, value: null }); })()");
       const make = async (): Promise<void> => {

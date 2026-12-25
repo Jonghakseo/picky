@@ -100,6 +100,16 @@ try {
       await page.click(row(second));
       await page.until("the draft is back", "document.querySelector('.composer-editor')?.value === 'half a thought'");
     }],
+    ["what was typed right before Picky quit is there after it", async (page) => {
+      // parity: P22-097
+      // Its card is open since the check before.
+      await openPage(page);
+      await page.until("typing", "document.activeElement?.matches('.composer-editor') && document.querySelector('[data-card]:not(.is-opening)')");
+      await page.evaluate("(() => { const node = document.querySelector('.composer-editor'); node.value = 'last words'; node.dispatchEvent(new InputEvent('input', { bubbles: true })); setTimeout(() => location.replace('about:blank'), 0); })()");
+      let draft = "";
+      client.client.subscribe(`draft/${second}`, (state) => { draft = state.text; });
+      await settled("client-core has it", () => draft === "last words");
+    }],
     ["a folder in the New popover starts a Pickle whose card opens", async (page) => {
       // parity: P05-154
       await openPage(page);

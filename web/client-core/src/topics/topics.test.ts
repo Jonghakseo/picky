@@ -94,6 +94,20 @@ describe("a page's topics", () => {
     expect(messages).toHaveLength(2);
   });
 
+  // parity: P21-104
+  it("get many changes of one moment as one, each page the same", () => {
+    vi.useFakeTimers();
+    let count = 0;
+    const { hub, client, messages } = pageOn(() => ({ count }));
+    const seen: unknown[] = [];
+    client.subscribe("dock", (state) => void seen.push(state));
+    for (count = 1; count < 20; count += 1) hub.touch("dock");
+    expect(messages).toHaveLength(1);
+    vi.advanceTimersByTime(20);
+    expect(messages.map(({ type }) => type)).toEqual(["snapshot", "patch"]);
+    expect(seen).toEqual([{ count: 0 }, { count: 20 }]);
+  });
+
   it("get a new snapshot after a patch was lost, instead of a wrong state", () => {
     let count = 1;
     const { hub, client, transport, sent } = pageOn(() => ({ count, list: [count] }));
@@ -143,6 +157,7 @@ describe("a page's topics", () => {
     expect(client.state("dock")).toEqual({ count: 2 });
   });
 
+  // parity: P21-104
   it("show what a command changed before its result", async () => {
     let count = 1;
     const box: { hub?: TopicHub } = {};

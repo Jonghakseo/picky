@@ -524,7 +524,7 @@ try {
       await page.until("the popover opened", "document.querySelector('.hud-popover')");
     }],
     ["a Pickle that completes while the page watches flashes twice; one that was already done does not", async (page) => {
-      // parity: P04-045, P05-148
+      // parity: P04-045, P05-148, P21-192
       await open(page);
       const flashes = (id: string): Promise<number> => page.evaluate(`document.querySelector('${row(id)} .dock-row-flash').getAnimations().length`);
       same(await flashes("one"), 0);

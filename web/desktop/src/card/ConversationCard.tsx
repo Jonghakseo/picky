@@ -158,6 +158,8 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
     waits: (kind) => { const now = latestView(); return now !== undefined && waitsForReply(kind, submitStatus(now.meta.status, now.meta.agentCycle?.phase), (now.messages?.items.length ?? 0) > 0); },
   }), []);
   useEffect(() => () => actions.close(), []);
+  // Picky quits, or the window goes: what was typed last does not wait for the pause.
+  useEffect(() => { window.addEventListener("pagehide", actions.flushDraft); return () => window.removeEventListener("pagehide", actions.flushDraft); }, []);
   useEffect(() => sends.opened({
     giveBack: ({ text, attachments, replyTo }) => {
       const composer = composerOf(node.current);

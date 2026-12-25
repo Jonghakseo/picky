@@ -2,6 +2,7 @@
 /** Pickles in the dock and their card while the Host is slow, says no, or is away, in a real browser. `node tools/check-all.mjs sessions`. */
 import { github, pullRequest } from "../src/testing/panels";
 import { agent, answers, change, compose, has, items, open, pause, press, REFUSED, sent, site, system, text, user } from "./card-kit";
+import { hubDriver } from "./hub-check-kit";
 import { ok, runChecks, same, type Page } from "./checks";
 
 const ALT = 1;
@@ -244,7 +245,7 @@ try {
       same(await page.evaluate(asked), before + 1);
     }],
     ["an action whose connection was lost ends without a word, and Edit opens the style itself", async (page) => {
-      // parity: P22-182, P22-181, P23-225
+      // parity: P22-182, P23-225
       await open(page, {}, { recording: "panels", table: { "github.action": "() => new Promise((resolve) => { globalThis.__done = resolve; })" } });
       const set = (more: object): Promise<void> => page.evaluate(`__picky.source.set("github", ${JSON.stringify(github(pullRequest(more)))})`);
       await set({ mergeStateStatus: "BEHIND", activity: null });
@@ -291,8 +292,8 @@ try {
       await page.until("it says that it cannot be read", "document.querySelector('.gh-popover').innerText.includes(\"can't see this PR\")");
       ok((await text(page, ".cx-pull"))[0]!.includes("482"), "the last values stay on the line");
     }],
-    ["the service's card leads to the download page, a report, and the dashboard", async (page) => {
-      // parity: P21-066, P21-074
+    ["the service's card says what the dashboard says, and leads to it and to the download page", async (page) => {
+      // parity: P21-074
       await dock(page, "notices");
       await answers(page, {});
       await page.evaluate("__picky.shell.openExternal = (url) => (globalThis.__opened ??= []).push(url)");
@@ -304,6 +305,21 @@ try {
       same(await page.evaluate("globalThis.__opened"), ["https://picky.day"]);
       await button("Details");
       same((await sent(page, "shell.openWindow")).at(-1), { window: { kind: "hub", page: "dashboard" } });
+      await failure("cause: 'launchFailed'");
+      await page.until("another failure", "!/download/i.test(document.querySelector('[data-corner=service]').innerText)");
+      const [said] = (await page.evaluate("document.querySelector('[data-corner=service]').innerText") as string).split("\n").map((line) => line.trim()).filter(Boolean);
+      const hub = hubDriver(page, site.origin);
+      await hub.open();
+      await hub.settings();
+      const lost = (cause: string): Promise<void> => hub.set("connection", { status: "hostMissing", sessions: "pending", everLoaded: false, host: null, service: { status: "failed", failure: { cause, message: "", restartAttempts: 3 } } });
+      await page.click("#hub-nav-dashboard");
+      await lost("launchFailed");
+      await page.until("the same on the dashboard", `document.querySelector("#hub-page-dashboard .hd-health")?.innerText.includes(${JSON.stringify(said)})`);
+      await lost("filesMissing");
+      await page.until("the broken install", "/download/i.test(document.querySelector('#hub-page-dashboard .hd-health').innerText)");
+      await page.evaluate("__hub.host.shell.openExternal = (url) => { globalThis.__opened = url; }");
+      await page.evaluate("[...document.querySelectorAll('#hub-page-dashboard .hd-health-buttons button')].find((node) => /download/i.test(node.innerText)).click()");
+      same(await page.evaluate("globalThis.__opened"), "https://picky.day");
     }],
     ["a Pickle that is gone, a group without a name and a Pickle without one are said in words", async (page) => {
       // parity: P21-102, P22-002, P22-060
@@ -352,6 +368,101 @@ try {
       await press(page, ".cx-badge:not(.cx-tray)");
       same(await page.evaluate("globalThis.__opened"), ["https://example.com/%EB%B3%B4%EA%B3%A0%EC%84%9C%201"]);
       ok((await text(page, ".cx-tray"))[0]!.includes("2"), "both are in the list");
+    }],
+    ["a push that lost its connection claims nothing, and the counts are read again", async (page) => {
+      // parity: P22-156
+      await open(page, {}, { table: { "repository.query": "() => ({ ok: true, value: { document: { kind: 'summary', repositoryName: 'shop', branchName: 'main', hasUncommittedChanges: false, insertions: 0, deletions: 0, aheadCount: globalThis.__ahead ?? 2, behindCount: 0 }, fingerprint: 'f' } })", "repository.remote": "() => { globalThis.__ahead = 0; return { ok: false, error: { code: 'noAnswer', message: 'lost', uncertain: true, noAnswer: 'disconnected' } }; }" } });
+      await page.until("two commits wait", "document.querySelector('.cx-remote.is-push')?.innerText.includes('2')");
+      await page.click(".cx-remote.is-push");
+      await page.until("they are gone", "document.querySelector('.cx-line') !== null && document.querySelector('.cx-remote') === null");
+      same(await toast(page), []);
+    }],
+    ["archiving a Pickle that still works asks what happens to the work, and keeping it is an answer", async (page) => {
+      // parity: P22-086, P23-185
+      await dock(page);
+      await answers(page, { "session.archive": `({ mode }) => (mode ? { ok: true, value: null } : ${failed("archive_mode_required", "x")})` });
+      const archive = async (): Promise<void> => {
+        await page.click(row("two"), { button: "right" });
+        await page.until("the menu", has(".hud-menu"));
+        await page.evaluate("[...document.querySelectorAll('.hud-menu-item')].find((item) => item.textContent === 'Archive').click()");
+        await page.until("it asks", "document.querySelectorAll('.hud-dialog button').length === 3");
+      };
+      const answer = async (index: number): Promise<void> => {
+        await page.evaluate(`document.querySelectorAll('.hud-dialog button')[${index}].click()`);
+        await page.until("answered", "document.querySelector('.hud-dialog') === null");
+      };
+      for (const index of [0, 1, 2]) {
+        await archive();
+        await answer(index);
+      }
+      await pause(50);
+      same(((await sent(page, "session.archive")) as Array<{ mode?: string }>).map(({ mode }) => mode ?? null), [null, null, "stopThenArchive", null, "continue"]);
+      await answers(page, { "session.archive": `() => (${failed("failed", "The process does not end.")})` });
+      await page.click(row("two"), { button: "right" });
+      await page.until("the menu", has(".hud-menu"));
+      await page.evaluate("[...document.querySelectorAll('.hud-menu-item')].find((item) => item.textContent === 'Archive').click()");
+      await page.until("why not", "document.querySelector('.hud-dialog')?.innerText.length > 20");
+      ok(await page.evaluate(`document.querySelector('${row("two")}') !== null`), "it is still in the dock");
+    }],
+    ["a Pickle that arrives finished does not flash", async (page) => {
+      // parity: P21-192
+      await dock(page);
+      await setTopic(page, "dock", "(state) => ({ ...state, rows: { ...state.rows, fresh: { ...state.rows.one, id: 'fresh', status: 'completed' }, two: { ...state.rows.two, status: 'completed' } }, entries: [...state.entries, { kind: 'session', id: 'fresh' }] })");
+      const flashes = (id: string): string => `document.querySelector('${row(id)} .dock-row-flash').getAnimations().length`;
+      await page.until("the one that was watched flashes", `${flashes("two")} === 1`);
+      same(await page.evaluate(flashes("fresh")), 0);
+    }],
+    ["a message opens as a report beside the card, and the same one again closes it", async (page) => {
+      // parity: P21-208
+      await open(page, items(user("Go"), agent(`First. ${"word ".repeat(60)}`), user("And?"), agent(`Second. ${"word ".repeat(60)}`)));
+      const button = `[data-message-id="m3"] .by-button.is-report`;
+      await press(page, button);
+      await page.until("that one", "document.querySelector('.hud-side-panel .pn-report')?.innerText.includes('Second.')");
+      await press(page, '[data-message-id="m1"] .by-button.is-report');
+      await page.until("the other in its place", "document.querySelector('.hud-side-panel .pn-report')?.innerText.includes('First.')");
+      await press(page, '[data-message-id="m1"] .by-button.is-report');
+      await page.until("closed", "document.querySelector('.hud-side-panel') === null");
+    }],
+    ["the use of the context is shown in tokens and percent, or as not known", async (page) => {
+      // parity: P23-022
+      await open(page, items(user("Go"), agent("Done")));
+      ok((await text(page, ".ctx"))[0]!.includes("42%"), "the percent");
+      await press(page, ".ctx");
+      await page.until("the numbers", "document.querySelector('.usage-detail')?.innerText.includes('84,000') && document.querySelector('.usage-detail').innerText.includes('200,000')");
+      await page.key("Escape", { keyCode: 27 });
+      await change(page, { meta: { contextUsage: { tokens: null, contextWindow: 200_000, percent: null } } });
+      await page.until("not known", "document.querySelector('.ctx').innerText.includes('?')");
+    }],
+    ["suggestions come for the characters the Pickle named, and a late one does not touch what was typed since", async (page) => {
+      // parity: P23-071, P23-072
+      await open(page, items(user("Go"), agent("Done")), { table: {
+        "session.autocomplete.capabilities": "() => ({ ok: true, value: { triggerCharacters: ['#'] } })",
+        "session.autocomplete.query": "() => new Promise((resolve) => { (globalThis.__asked ??= []).push(() => resolve({ ok: true, value: { generation: 1, prefix: '#1', items: [{ value: '#12', label: 'Issue 12' }] } })); })",
+      } });
+      await compose(page, "see #1");
+      await page.until("it was asked", "globalThis.__asked?.length === 1");
+      await page.type("3 now");
+      await page.evaluate("globalThis.__asked.shift()()");
+      await pause(300);
+      same([await page.evaluate("document.querySelector('.slash-panel')"), await page.evaluate("document.querySelector('.composer-editor').value")], [null, "see #13 now"]);
+      await page.type(" #1");
+      await page.until("it was asked again", "globalThis.__asked.length >= 1");
+      await page.evaluate("globalThis.__asked.forEach((answer) => answer())");
+      await page.until("the suggestion", "document.querySelector('.slash-row')?.innerText.includes('Issue 12')");
+    }],
+    ["the commands say where they come from, and going back is one of them where there is something to go back in", async (page) => {
+      // parity: P21-144, P23-070
+      const commands = ["extension", "prompt", "skill", "builtin"].map((source) => ({ name: `t-${source}`, description: `Does ${source}`, source }));
+      const table = { "session.slashCommands": `() => ({ ok: true, value: { commands: ${JSON.stringify(commands)} } })` };
+      await open(page, { ...items(user("Go"), agent("Done")), meta: { piSessionFilePath: "/s.jsonl" } }, { table });
+      await compose(page, "/");
+      await page.until("the list", "document.querySelectorAll('.slash-row').length === 5");
+      const rows = await text(page, ".slash-row");
+      ok(rows[0]!.startsWith("/tree") && rows[0]!.includes("Rewind to an earlier message") && rows[0]!.includes("Built-in"), rows[0]!);
+      same(["Extension", "Prompt", "Skill", "Built-in"].map((badge, index) => rows[index + 1]!.includes(badge) && rows[index + 1]!.includes("Does ")), [true, true, true, true]);
+      await open(page, items(user("Go"), agent("Done")), { table });
+      await compose(page, "/");
+      await page.until("the list", "document.querySelectorAll('.slash-row').length === 4");
     }],
   ]);
 } finally {

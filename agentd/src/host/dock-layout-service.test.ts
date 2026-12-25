@@ -545,6 +545,7 @@ describe("the CLI's group commands", () => {
     expect(client.shape()).toEqual([`${groups[0]!.id}[b,a]`]);
   });
 
+  // parity: P22-023
   it("refuses with the texts the CLI printed before the Host answered", async () => {
     await withGroups(layoutOf(s("a"), g("G", ["b"])), ["a", "b"]);
 
@@ -589,6 +590,7 @@ describe("the CLI's group commands", () => {
     expect(shapeOf(store.snapshot().layout)).toEqual(["a", "b", "c"]);
   });
 
+  // parity: P22-023
   it("cannot change a dock the app has not handed over yet", async () => {
     report("a");
 

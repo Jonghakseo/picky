@@ -148,6 +148,11 @@ const ROWS: Rows<CommandName> = {
       if (isNameSlashCommand(text)) return await sendToSession(context, { type: "renameSession", sessionId, title: text.trimStart().slice("/name".length).trim() });
       const withContext = (replyTo || inboxItem) && !text.trimStart().startsWith("/");
       await sendMessage(context, { type: kind, sessionId, text, ...(withContext ? { context: textContext("text-follow-up", replyTo, undefined, inboxItem ? { inboxItem } : {}) } : {}) });
+      // The user is with this Pickle now, wherever the message was written.
+      if (isActive(context, sessionId)) {
+        context.ui.select(sessionId);
+        context.touch("ui");
+      }
       if (reviewComments !== undefined) context.hubRecords.activity.record("reviewComment", reviewComments);
       return null;
     },
@@ -321,7 +326,10 @@ const ROWS: Rows<CommandName> = {
   },
   "pickle.create": {
     args: z.object({ sessionId: NewSessionId, cwd: Folder.optional(), text: MessageText.optional(), attachments: Attachments.optional(), newWorktree: z.boolean().optional(), dockGroupId: Id.optional() }),
-    run: createPickle,
+    run: (args, context) => {
+      requireSetup(context);
+      return createPickle(args, context);
+    },
   },
   "pickle.duplicate": {
     args: OnSession.extend({ newSessionId: NewSessionId }),

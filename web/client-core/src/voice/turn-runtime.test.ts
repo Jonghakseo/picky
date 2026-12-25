@@ -429,6 +429,7 @@ describe("Pickles that change", () => {
     expect([world.overlay.cursor, world.runtime.voiceInputs.target]).toEqual(["idle", undefined]);
   });
 
+  // parity: P22-062
   it('end once: the same ending again leaves a new turn alone ("repeatedTerminalProjectionSnapshotOnlyTriggersCleanupOnce")', async () => {
     const world = new VoiceWorld();
     world.runtime.sessionChanged(session("cancelled"));

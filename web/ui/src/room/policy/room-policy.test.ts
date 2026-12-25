@@ -20,6 +20,7 @@ describe("stop choice", () => {
     expect(stopChoice(2, "idle")).toBe("backgroundOnly");
   });
 
+  // parity: P23-030
   it("gives the response/all choice two stop actions plus cancel", () => {
     const actions = stopAlertActions("responseOrAll");
     expect(actions.flatMap((action) => (action.scope ? [action.scope] : []))).toEqual([

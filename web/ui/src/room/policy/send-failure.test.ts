@@ -7,6 +7,7 @@ describe("the reason a message did not go out", () => {
     expect(sendFailureKey({ code: "macOffline" })).toBe("remote.room.composer.macOffline");
   });
 
+  // parity: P23-027
   it("separates a restart that will pass from a runtime that cannot come back", () => {
     expect(sendFailureKey({ code: "rejected", reason: "runtimeRestarting" })).toBe("hud.composer.sendError.restarting");
     expect(sendFailureKey({ code: "rejected", reason: "runtimeUnavailable" })).toBe("hud.composer.sendError.unavailable");

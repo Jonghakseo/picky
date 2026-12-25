@@ -170,7 +170,7 @@ describe("what setup waits for", () => {
 });
 
 describe("a request before setup is done", () => {
-  // parity: P19-085, P26-057, P20-141
+  // parity: P19-085, P26-057, P20-141, P21-116
   it("is not sent, from the conversation, Quick Input, a Pickle or the talk key, and the Hub opens on setup", async () => {
     const { host, page, shell } = await desktop({ models: [] });
     const native = new FakeNative();
@@ -183,12 +183,13 @@ describe("a request before setup is done", () => {
     expect(await page.client.command("main.send", { text: "hello" })).toEqual(refused);
     expect(await page.client.command("quickInput.submit", { text: "hello" })).toEqual(refused);
     expect(await page.client.command("session.send", { sessionId: "a", kind: "followUp", text: "hello" })).toEqual(refused);
+    expect(await page.client.command("pickle.create", { text: "hello" })).toEqual(refused);
     expect(await page.client.command("voice.dictate", { action: "start", draftId: "a" })).toEqual(refused);
     native.keys.talk(true);
     await settle();
     native.keys.talk(false);
-    expect(shell.calls).toEqual([HUB, HUB, HUB, HUB, HUB]);
-    expect([native.capture.opened, native.context.requests, host.commandsOf("routeTask"), host.commandsOf("followUp")]).toEqual([0, [], [], []]);
+    expect(shell.calls).toEqual([HUB, HUB, HUB, HUB, HUB, HUB]);
+    expect([native.capture.opened, native.context.requests, host.commandsOf("routeTask"), host.commandsOf("followUp"), host.commandsOf("createEmptyPickleSession")]).toEqual([0, [], [], [], []]);
   });
 
   // parity: P19-086, P26-058

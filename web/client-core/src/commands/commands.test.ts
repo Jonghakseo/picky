@@ -331,7 +331,7 @@ describe("archiving and restoring", () => {
     return { host, page, answers, asked, send };
   }
 
-  // parity: P21-173, P21-175
+  // parity: P21-173, P21-175, P22-086
   it("leaves a Pickle in the dock until its owner archived it, and asks for the choice background work needs", async () => {
     const { host, page } = await pickleOn({});
     const archive = (mode?: "continue") => page.client.command("session.archive", { sessionId: ID, ...(mode ? { mode } : {}) });
@@ -403,7 +403,7 @@ describe("rewinding", () => {
 
   const remove = (id: string): PickySessionProjectionMutation => ({ type: "messageRemove", messageId: id });
 
-  // parity: P21-168, P21-169, P21-170, P21-171, P22-100, P22-102, P22-128
+  // parity: P21-168, P21-169, P21-170, P21-171, P22-100, P22-102, P22-128, P23-075, P23-076
   it("puts the message back behind what the user was writing, and an undo takes it out again", async () => {
     const { host, page, view } = await rewoundPickle();
     expect(view().rewindUndo).toEqual({ removedMessageCount: 1 });
@@ -560,7 +560,7 @@ describe("what the Host pushes for the dock", () => {
     expect(state(page, "alarms").alarms).toEqual([alarm]);
   });
 
-  const pull = (number: number, change = {}) => ({ repo: "o/r", number, title: "PR", activity: null, ...change });
+  const pull = (number: number, change = {}) => ({ repo: "o/r", number, title: "PR", reviewers: [], ci: { state: "passing" }, activity: null, ...change });
   const news = (at: string) => ({ kind: "review", at });
   const update = (full: boolean, sessions: unknown[], watching = true) => ({ type: "githubPullRequestsUpdated", revision: 1, full, watching, sessions });
 

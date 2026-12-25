@@ -17,12 +17,14 @@ const row = (entryId: string, role: "user" | "assistant", fields: Partial<Rewind
 const TURNS: RewindTarget[] = [row("u1", "user"), row("a1", "assistant"), row("u2", "user"), row("a2", "assistant", { selectable: false })];
 
 describe("rewindPresentation", () => {
+  // parity: P23-074
   it("shows nothing removed until a row is picked, and leaves the newest answer as the current position", () => {
     const none = rewindPresentation(TURNS, undefined);
     expect(none).toMatchObject({ mode: "none", divider: undefined, removedUserMessageCount: 0, summary: { kind: "pickToSeeRemoved" }, confirmTitleKey: "hud.rewind.confirm" });
     expect(none.rowStates).toEqual(["normal", "normal", "normal", "current"]);
   });
 
+  // parity: P23-075
   it("keeps the conversation up to a picked answer and removes the messages after it", () => {
     const keep = rewindPresentation(TURNS, "a1");
     expect(keep.mode).toBe("keepAnswer");
@@ -64,6 +66,7 @@ describe("rewindSelectionMoved", () => {
 });
 
 describe("parseRewindTargets", () => {
+  // parity: P23-073
   it("keeps the rows the daemon sent and drops one that cannot be addressed", () => {
     const parsed = parseRewindTargets({
       targets: [
@@ -87,6 +90,16 @@ describe("a row's text", () => {
     expect(rewindDisplayText(row("u1", "user", { preview: "fix the typo" }))).toBe("fix the typo");
   });
 
+  // parity: P23-073, P23-074
+  it("names a table and code by what they are, and says when an answer was stopped, failed or is empty", () => {
+    const text = (role: "user" | "assistant", more: object) => rewindDisplayText(row("x", role, { preview: "", ...more }));
+    expect([text("assistant", { preview: "a | b", previewKind: "table" }), text("assistant", { preview: "x = 1", previewKind: "code", codeLanguage: "py" }), text("assistant", { previewKind: "code" })]).toEqual(["hud.rewind.preview.table", "hud.rewind.preview.codeLanguage \u00b7 x = 1", "hud.rewind.preview.code"]);
+    const [cancelled, failed, empty] = [text("assistant", { status: "cancelled" }), text("assistant", { status: "failed" }), text("assistant", { status: "empty", previewKind: "empty" })];
+    expect([cancelled, failed]).toEqual(["hud.rewind.preview.cancelled", "hud.rewind.preview.failed"]);
+    expect(empty).toMatch(/^hud\.rewind\.preview\./);
+    expect(new Set([cancelled, failed, empty]).size).toBe(3);
+  });
+
   it("puts an image chip under text, and lets the text say so when images are all there is", () => {
     expect(rewindShowsImageChip(row("u1", "user", { preview: "look", imageCount: 2 }))).toBe(true);
     expect(rewindShowsImageChip(row("u1", "user", { preview: "", imageCount: 2 }))).toBe(false);
@@ -95,6 +108,7 @@ describe("a row's text", () => {
 });
 
 describe("parseRewindOutcome", () => {
+  // parity: P23-075
   it("offers the undo with the daemon's count and remembers the message that went back to the input box", () => {
     expect(parseRewindOutcome({ removedMessageCount: 3, undoAvailable: true, editorText: "  redo this  " }, 1)).toEqual({
       editorText: "redo this",

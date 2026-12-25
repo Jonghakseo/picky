@@ -15,10 +15,11 @@ const NOW = Date.parse("2026-12-20T03:00:00Z");
 const link = (id: string, url: string, kind = "link"): PickyArtifact => ({ id, kind, title: id, url, updatedAt: "2026-12-20T03:00:00Z" });
 
 describe("the links of a Pickle", () => {
-  // parity: P02-076, P03-030, P03-032, P03-033
+  // parity: P02-076, P03-030, P03-032, P03-033, P21-213
   it("leave out files, what is shown already and all after six, and number what looks alike", () => {
     expect(trayArtifacts(LINKS).map(({ id }) => id)).toEqual(["l1", "l2", "l3", "l4"]);
     expect(linkBadges(LINKS, ["https://github.com/acme/shop/pull/482"]).map(({ id, text }) => [id, text])).toEqual([["l2", "SHOP-12"], ["l3", undefined]]);
+    expect(linkBadges([link("a", "https://linear.app/acme/issue/ENG-7/x", "linear"), link("b", "https://github.com/acme/shop/issues/9", "github")], []).map(({ text }) => text)).toEqual(["ENG-7", "#9"]);
     const slack = (n: number) => link(`s${n}`, `https://acme.slack.com/archives/C${n}`, "slack");
     expect(linkBadges([slack(1), slack(2)], []).map(({ text }) => text)).toEqual(["#1", "#2"]);
     expect(linkBadges([link("a", "https://a.example/1"), link("b", "https://b.example/1"), link("c", "https://a.example/2")], []).map(({ text }) => text)).toEqual(["#1", undefined, "#2"]);
@@ -28,13 +29,16 @@ describe("the links of a Pickle", () => {
 
 describe("messages that wait", () => {
   const timed = (id: string, dueAt: string) => ({ id, text: id, dueAt }) as never;
-  // parity: P03-158, P03-160, P03-161, P03-167
+  // parity: P03-158, P03-160, P03-161, P03-167, P22-119, P23-037, P23-040
   it("are held ones, then follow-ups, then what is due, by the minute", () => {
     const groups = scheduledGroups(
       { heldInputs: [{ id: "h", text: "h", attachedImagesCount: 1 } as never], queuedFollowUps: [{ id: "f", text: "f" } as never, { text: "no id" } as never], scheduledMessages: [timed("late", "2026-12-20T05:00:00Z"), timed("b", "2026-12-20T03:20:40Z")] },
       [{ id: "c", name: "Cron", at: Date.parse("2026-12-20T03:20:10Z"), rule: "daily" }], NOW, "en",
     );
     expect(groups.map(({ rows }) => rows.map(({ id }) => id))).toEqual([["h"], ["f", "follow-up-1"], ["cron:c", "b"], ["late"]]);
+    const held = (id: string, images?: number) => ({ id, text: id, ...(images === undefined ? {} : { attachedImagesCount: images }) }) as never;
+    const [stopped] = scheduledGroups({ heldInputs: [held("first", 2), held("second"), held("third", 1)] }, [], NOW, "en");
+    expect(stopped!.rows.map(({ id, meta, isActionable }) => [id, meta, isActionable])).toEqual([["first", "hud.scheduled.row.images.other", true], ["second", undefined, true], ["third", "hud.scheduled.row.images.one", true]]);
     expect(groups[1]!.rows.map(({ isActionable }) => isActionable)).toEqual([true, false]);
     expect(groups[2]).toMatchObject({ title: "hud.scheduled.relative.minutes", rows: [{ kind: "cron", meta: "daily" }, { kind: "timed" }] });
   });
@@ -63,6 +67,7 @@ describe("the Latest button", () => {
 // parity: P03-172, P03-173
 describe("the notice of an expired prompt cache", () => {
   const meta = (more: object = {}) => ({ ...sessionView("one").meta, promptCache: { usedAt: "u1", expiresAt: "2026-12-20T02:59:00Z", freeCompaction: true }, contextUsage: { tokens: 130_000, contextWindow: 200_000, percent: 65 }, ...more });
+  // parity: P23-028
   it("is offered once per cache entry, for a long conversation at rest", () => {
     expect(promptCacheNotice(meta(), {}, NOW)).toEqual({ phase: "offer", tokens: 130_000 });
     expect([

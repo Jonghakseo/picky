@@ -882,6 +882,7 @@ struct PickyAgentClientRouterTests {
         let draft = try #require(drafts.first)
         #expect(draft.category == .bug)
         #expect(draft.message == "The dock stopped updating after the Pickle finished.")
+        #expect(draft.source == .cli)
         #expect(draft.diagnosticsScope == .logsOnly)
         #expect(draft.attachmentSources == [attachment.standardizedFileURL])
         #expect(primary.sentCommands.first { $0.type == .registerAppCapabilities }?.capabilities?.contains("feedback") == true)

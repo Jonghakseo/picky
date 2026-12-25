@@ -151,20 +151,26 @@ struct PickyHubRootView: View {
     }
 
     private func presentFeedback() {
-        let viewModel = settingsViewModel
         modalHost.present(
             width: 480,
             accessibilityLabel: L10n.t("settings.section.feedback.title"),
             onDismiss: { focusedSidebarControl = "feedback" }
         ) {
-            PickyHubFeedbackDialog(viewModel: viewModel)
+            PickyHubFeedbackDialog()
         }
     }
 }
 
-/// Feedback form wrapped in the hub dialog chrome.
+/// Feedback form and the list of submitted feedback, wrapped in the hub dialog chrome.
 struct PickyHubFeedbackDialog: View {
-    @ObservedObject var viewModel: PickySettingsViewModel
+    enum Tab {
+        case write
+        case sent
+    }
+
+    @ObservedObject var outbox: PickyFeedbackOutboxCenter = .shared
+    @State var tab: Tab = .write
+    @StateObject private var draft = CompanionPanelFeedbackView.Draft()
     @EnvironmentObject private var modalHost: PickyHubModalHost
 
     var body: some View {
@@ -175,10 +181,32 @@ struct PickyHubFeedbackDialog: View {
                 title: L10n.t("settings.section.feedback.title"),
                 onClose: { modalHost.dismiss() }
             )
-            CompanionPanelFeedbackView(
-                viewModel: viewModel,
-                onSubmitted: { modalHost.dismiss(ifPresenting: presentationID) }
-            )
+            HStack(spacing: DS.Spacing.space1) {
+                PickyHubTabButton(title: L10n.t("feedback.tab.write"), isSelected: tab == .write) { tab = .write }
+                PickyHubTabButton(title: L10n.t("feedback.tab.sent"), isSelected: tab == .sent) { tab = .sent }
+            }
+            .accessibilityElement(children: .contain)
+            switch tab {
+            case .write:
+                if outbox.needsAttentionCount > 0 {
+                    PickyHubInlineStatus(
+                        tone: .warning,
+                        message: L10n.t("feedback.attention.message", Int64(outbox.needsAttentionCount)),
+                        actionTitle: "feedback.attention.action"
+                    ) { tab = .sent }
+                }
+                CompanionPanelFeedbackView(
+                    draft: draft,
+                    outbox: outbox,
+                    onSubmitted: {
+                        // Copying attachments takes a while; leave the dialog
+                        // open for a user who moved on to the list meanwhile.
+                        if tab == .write { modalHost.dismiss(ifPresenting: presentationID) }
+                    }
+                )
+            case .sent:
+                PickyFeedbackHistoryView(outbox: outbox)
+            }
         }
         .padding(PickyHubTheme.Spacing.cardInset)
     }

@@ -227,38 +227,9 @@ struct PickyHubInboxTabs: View {
     }
 
     private func tab(_ tab: PickyInboxStore.Tab, titleKey: String) -> some View {
-        PickyHubInboxTabButton(
+        PickyHubTabButton(
             title: L10n.t(titleKey, counts[tab] ?? 0),
             isSelected: selection == tab
         ) { selection = tab }
-    }
-}
-
-private struct PickyHubInboxTabButton: View {
-    let title: String
-    let isSelected: Bool
-    let action: () -> Void
-    @State private var isHovering = false
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        Button(action: action) {
-            Text(verbatim: title)
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                .monospacedDigit()
-                .foregroundColor(isSelected ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textTertiary)
-                .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
-                .frame(minHeight: PickyHubTheme.Control.minimumHeight)
-                .background(
-                    RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
-                        .fill(isSelected || isHovering ? PickyHubTheme.Colors.navHighlight : Color.clear)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .focused($isFocused)
-        .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
-        .onHover { isHovering = $0 }
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }

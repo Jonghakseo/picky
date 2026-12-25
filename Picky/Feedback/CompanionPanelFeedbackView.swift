@@ -6,9 +6,11 @@
 //  submission in the durable outbox and closes the form; collecting
 //  diagnostics and posting to Slack happen afterwards in
 //  `PickyFeedbackOutboxCenter`, which also owns retries and restart recovery.
+//  Submissions are listed in `PickyFeedbackHistoryView`, the dialog's other tab.
 //
 
 import AppKit
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -75,28 +77,32 @@ enum PickyFeedbackSendErrorDescription {
 
 struct CompanionPanelFeedbackView: View {
     @Environment(\.pickyHubTypographyEnabled) private var usesHubTypography
-    @ObservedObject var viewModel: PickySettingsViewModel
-    @ObservedObject var outbox: PickyFeedbackOutboxCenter = .shared
+    @ObservedObject var draft: Draft
+    @ObservedObject var outbox: PickyFeedbackOutboxCenter
     /// Called once the submission is durably stored, not once Slack confirms
     /// it. The host closes the form here.
     var onSubmitted: () -> Void = {}
 
-    @State private var category: PickyFeedbackCategory = .bug
-    @State private var message: String = ""
-    @State private var selectedMediaAttachments: [SelectedMediaAttachment] = []
-    @State private var mediaAttachmentNotice: String?
-    @State private var attachmentScope: AttachmentScope = .logsOnly
-    @State private var sendState = PickyFeedbackSendStateMachine()
-    @State private var statusResetTask: Task<Void, Never>?
-    /// Identity of the draft currently on screen. Carrying it into the outbox
-    /// makes a repeated Send land on the same job instead of queueing a copy.
-    @State private var submissionID = UUID()
+    /// What the user is writing. Owned by the dialog, so looking at the sent
+    /// feedback tab and coming back does not lose it.
+    final class Draft: ObservableObject {
+        @Published var category: PickyFeedbackCategory = .bug
+        @Published var message = ""
+        @Published fileprivate var selectedMediaAttachments: [SelectedMediaAttachment] = []
+        @Published fileprivate var mediaAttachmentNotice: String?
+        @Published var attachmentScope: AttachmentScope = .logsOnly
+        @Published fileprivate var sendState = PickyFeedbackSendStateMachine()
+        fileprivate var statusResetTask: Task<Void, Never>?
+        /// Identity of this draft. Carrying it into the outbox makes a repeated
+        /// Send land on the same job instead of queueing a copy.
+        fileprivate var submissionID = UUID()
+    }
 
     private let isConfigured = PickyFeedbackConfiguration.isConfigured
 
     private typealias MediaAttachmentPolicy = PickyFeedbackMediaAttachmentLimits
 
-    private enum MediaAttachmentKind: Equatable, Sendable {
+    fileprivate enum MediaAttachmentKind: Equatable, Sendable {
         case image
         case video
         case file
@@ -110,7 +116,7 @@ struct CompanionPanelFeedbackView: View {
         }
     }
 
-    private struct SelectedMediaAttachment: Identifiable, Equatable, Sendable {
+    fileprivate struct SelectedMediaAttachment: Identifiable, Equatable, Sendable {
         var url: URL
         var filename: String
         var byteCount: Int
@@ -168,9 +174,6 @@ struct CompanionPanelFeedbackView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !outbox.items.isEmpty {
-                PickyFeedbackOutboxSection(outbox: outbox)
-            }
             categoryPicker
             messageEditor
             mediaAttachmentPicker
@@ -189,16 +192,12 @@ struct CompanionPanelFeedbackView: View {
 
             sendRow
         }
-        .onDisappear {
-            statusResetTask?.cancel()
-            statusResetTask = nil
-        }
     }
 
     private var categoryPicker: some View {
         VStack(alignment: .leading, spacing: 6) {
             fieldLabel("feedback.field.category")
-            Picker("feedback.field.category", selection: $category) {
+            Picker("feedback.field.category", selection: $draft.category) {
                 ForEach(PickyFeedbackCategory.allCases) { value in
                     Text("\(value.emoji) \(L10n.t("feedback.category.\(value.rawValue)"))").tag(value)
                 }
@@ -215,7 +214,7 @@ struct CompanionPanelFeedbackView: View {
             fieldLabel("feedback.field.message")
             ZStack(alignment: .topLeading) {
                 PickyIMETextView(
-                    text: $message,
+                    text: $draft.message,
                     isEditable: status != .sending,
                     font: NSFont.systemFont(ofSize: PickyHUDTypography.Size.supporting),
                     textColor: NSColor(status == .sending ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textPrimary)
@@ -231,7 +230,7 @@ struct CompanionPanelFeedbackView: View {
                         .stroke(PickyHubTheme.Colors.border.opacity(0.5), lineWidth: 0.5)
                 )
 
-                if message.isEmpty {
+                if draft.message.isEmpty {
                     Text("feedback.placeholder")
                         .pickyFont(size: 12)
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
@@ -258,24 +257,24 @@ struct CompanionPanelFeedbackView: View {
                     .foregroundColor(PickyHubTheme.Colors.action)
                 }
                 .buttonStyle(.plain)
-                .disabled(status == .sending || selectedMediaAttachments.count >= MediaAttachmentPolicy.maxCount)
+                .disabled(status == .sending || draft.selectedMediaAttachments.count >= MediaAttachmentPolicy.maxCount)
                 .hoverAffordance()
             }
 
-            if selectedMediaAttachments.isEmpty {
+            if draft.selectedMediaAttachments.isEmpty {
                 Text(L10n.t("feedback.attachmentsHint", Int64(MediaAttachmentPolicy.maxCount), Self.formatBytes(MediaAttachmentPolicy.maxFileBytes), Self.formatBytes(MediaAttachmentPolicy.maxTotalBytes)))
                     .pickyFont(size: 10.5, weight: .medium)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(spacing: 6) {
-                    ForEach(selectedMediaAttachments) { attachment in
+                    ForEach(draft.selectedMediaAttachments) { attachment in
                         mediaAttachmentRow(attachment)
                     }
                 }
             }
 
-            if let mediaAttachmentNotice {
+            if let mediaAttachmentNotice = draft.mediaAttachmentNotice {
                 Text(mediaAttachmentNotice)
                     .pickyFont(size: 10.5, weight: .medium)
                     .foregroundColor(PickyHubTheme.Colors.warning)
@@ -331,7 +330,7 @@ struct CompanionPanelFeedbackView: View {
     private var attachmentPicker: some View {
         VStack(alignment: .leading, spacing: 5) {
             fieldLabel("feedback.diagnostics.title")
-            Picker("feedback.diagnostics.title", selection: $attachmentScope) {
+            Picker("feedback.diagnostics.title", selection: $draft.attachmentScope) {
                 ForEach(AttachmentScope.allCases) { value in
                     Text(value.displayName).tag(value)
                 }
@@ -348,7 +347,7 @@ struct CompanionPanelFeedbackView: View {
     }
 
     private var attachmentScopeHint: String {
-        switch attachmentScope {
+        switch draft.attachmentScope {
         case .off:
             return L10n.t("feedback.diagnostics.offHint")
         case .logsOnly:
@@ -404,13 +403,13 @@ struct CompanionPanelFeedbackView: View {
     }
 
     private var status: PickyFeedbackSendStatus {
-        sendState.status
+        draft.sendState.status
     }
 
     private var isSendEnabled: Bool {
         guard isConfigured else { return false }
         guard status != .sending else { return false }
-        return !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !draft.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func failureNotice(reason: String) -> some View {
@@ -473,7 +472,7 @@ struct CompanionPanelFeedbackView: View {
     }
 
     private func addMediaAttachments(_ urls: [URL]) {
-        var next = selectedMediaAttachments
+        var next = draft.selectedMediaAttachments
         var notices: [String] = []
 
         for url in urls {
@@ -497,13 +496,13 @@ struct CompanionPanelFeedbackView: View {
             }
         }
 
-        selectedMediaAttachments = next
-        mediaAttachmentNotice = compactNotice(from: notices)
+        draft.selectedMediaAttachments = next
+        draft.mediaAttachmentNotice = compactNotice(from: notices)
     }
 
     private func removeMediaAttachment(_ attachment: SelectedMediaAttachment) {
-        selectedMediaAttachments.removeAll { $0.id == attachment.id }
-        mediaAttachmentNotice = nil
+        draft.selectedMediaAttachments.removeAll { $0.id == attachment.id }
+        draft.mediaAttachmentNotice = nil
     }
 
     private func selectedMediaAttachment(from url: URL) throws -> SelectedMediaAttachment {
@@ -558,20 +557,21 @@ struct CompanionPanelFeedbackView: View {
     /// Nothing is uploaded here, so the form can close right away; a throw
     /// means nothing was stored and the draft must stay on screen.
     private func send() {
-        guard isSendEnabled, sendState.beginSending() else { return }
-        statusResetTask?.cancel()
-        statusResetTask = nil
+        guard isSendEnabled, draft.sendState.beginSending() else { return }
+        draft.statusResetTask?.cancel()
+        draft.statusResetTask = nil
 
-        let draft = PickyFeedbackOutboxDraft(
-            submissionID: submissionID,
-            category: category,
-            message: message.trimmingCharacters(in: .whitespacesAndNewlines),
+        let submission = PickyFeedbackOutboxDraft(
+            submissionID: draft.submissionID,
+            source: .form,
+            category: draft.category,
+            message: draft.message.trimmingCharacters(in: .whitespacesAndNewlines),
             appVersion: appVersion,
             appBuild: appBuild,
             osVersion: osVersionString,
             requestedAt: Date(),
-            diagnosticsScope: attachmentScope.bundleScope,
-            attachmentSources: selectedMediaAttachments.map(\.url)
+            diagnosticsScope: draft.attachmentScope.bundleScope,
+            attachmentSources: draft.selectedMediaAttachments.map(\.url)
         )
 
         // Copying the attachments can be hundreds of megabytes; the outbox
@@ -581,8 +581,8 @@ struct CompanionPanelFeedbackView: View {
         // to finish even if the panel goes away.
         Task { @MainActor in
             do {
-                try await outbox.enqueue(draft)
-                submissionID = UUID()
+                try await outbox.enqueue(submission)
+                draft.submissionID = UUID()
                 completeSend(.success(()))
             } catch {
                 NSLog("Picky feedback enqueue failed: \(PickyFeedbackSendErrorDescription.technicalDescription(error))")
@@ -594,11 +594,11 @@ struct CompanionPanelFeedbackView: View {
     }
 
     private func completeSend(_ result: Result<Void, PickyFeedbackSendFailure>) {
-        switch sendState.finish(result) {
+        switch draft.sendState.finish(result) {
         case .clear:
-            message = ""
-            selectedMediaAttachments = []
-            mediaAttachmentNotice = nil
+            draft.message = ""
+            draft.selectedMediaAttachments = []
+            draft.mediaAttachmentNotice = nil
             scheduleSentStatusReset()
             onSubmitted()
         case .preserve:
@@ -607,11 +607,11 @@ struct CompanionPanelFeedbackView: View {
     }
 
     private func scheduleSentStatusReset() {
-        statusResetTask?.cancel()
-        statusResetTask = Task { @MainActor in
+        draft.statusResetTask?.cancel()
+        draft.statusResetTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_400_000_000)
             guard !Task.isCancelled else { return }
-            sendState.resetSentStatus()
+            draft.sendState.resetSentStatus()
         }
     }
 }

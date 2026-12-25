@@ -12,6 +12,8 @@ import { daemonAnswer, operate } from "./daemon-answer";
 const PACKAGE_TIMEOUT_MS = 180_000;
 /** "Update All" may stand before it. */
 const UPDATE_TIMEOUT_MS = 1_020_000;
+/** A lookup behind the page: it is quiet when it fails and made again at a later visit. */
+const LOOKUP_TIMEOUT_MS = 30_000;
 /** Copying a folder with its files. */
 const BUNDLED_TIMEOUT_MS = 60_000;
 /** Windows took up to 10 s for one item. */
@@ -34,7 +36,7 @@ export const PLUGIN_ROWS: Rows<Extract<CommandName, `plugins.${string}` | `subag
   "plugins.checkUpdates": {
     args: Nothing,
     run: async (_args, context, signal) => {
-      const { sources, latestVersions = {} } = await operate(context, { type: "checkPackageUpdates" }, { reply: "packageUpdatesAvailable", timeoutMs: PACKAGE_TIMEOUT_MS, signal });
+      const { sources, latestVersions = {} } = await operate(context, { type: "checkPackageUpdates" }, { reply: "packageUpdatesAvailable", timeoutMs: LOOKUP_TIMEOUT_MS, signal });
       context.extensions.plugins.setUpdates({ sources: sources as string[], latestVersions: latestVersions as Record<string, string> });
       return null;
     },
@@ -161,7 +163,7 @@ async function inspectConflicts(context: CommandContext, signal: AbortSignal): P
   const { plugins } = context.extensions;
   if (plugins.state().catalog === null) await plugins.refresh();
   const found = plugins.beginInspection();
-  const { conflicts } = await operate(context, { type: "inspectPackageConflicts", sources: plugins.checkedSources() }, { reply: "packageConflicts", timeoutMs: PACKAGE_TIMEOUT_MS, signal });
+  const { conflicts } = await operate(context, { type: "inspectPackageConflicts", sources: plugins.checkedSources() }, { reply: "packageConflicts", timeoutMs: LOOKUP_TIMEOUT_MS, signal });
   found(conflicts as PackageConflict[]);
   return null;
 }

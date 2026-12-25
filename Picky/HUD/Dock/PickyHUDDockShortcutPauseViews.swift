@@ -169,6 +169,7 @@ struct PickyHUDDockShortcutPauseCell: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.t("shortcutPause.status"))
         .accessibilityHint(L10n.t("shortcutPause.menu.resume"))
+        .accessibilityAddTraits(.isButton)
     }
 }
 

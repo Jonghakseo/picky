@@ -4,8 +4,8 @@
 //
 //  Owns the NSStatusItem. A left click opens (or focuses) the hub window; a
 //  right click shows a context menu with the same app-level controls the hub
-//  sidebar exposes: open Picky, pausing the global shortcuts, Dock visibility,
-//  appearance, feedback, and quit/restart.
+//  sidebar exposes (open Picky, Dock visibility, appearance, feedback, and
+//  quit/restart), plus pausing the global shortcuts, which the sidebar lacks.
 //
 
 import AppKit

@@ -264,10 +264,47 @@ describe("reports as files", () => {
     const file = join(host.supportDir, "GeneratedReports", "response-m1.md");
     expect(shell.calls).toEqual([["revealFile", file]]);
     expect(await readFile(file, "utf8")).toBe("# Done");
+    // The message is gone, the file is not. One without a file is refused.
+    await run(page, "report.reveal", { fileName: "response-m1.md", sessionId: "a", messageId: "m1" });
+    expect([shell.calls.at(-1), await readFile(file, "utf8")]).toEqual([["revealFile", file], "# Done"]);
+    expect(await page.client.command("report.reveal", { fileName: "response-m2.md", sessionId: "a", messageId: "m2" })).toMatchObject({ ok: false, error: { code: "notFound" } });
+    expect(shell.calls).toHaveLength(2);
     for (const fileName of ["../x.md", "a/b.md", ".hidden.md", "x.cmd"]) expect(await page.client.command("report.reveal", { fileName, markdown: "x" })).toMatchObject({ ok: false, error: { code: "invalid" } });
   });
 
-  // parity: P07-168
+  // parity: P07-167
+  it("writes the copy of a report that opens without the shell, and of two at once the last", async () => {
+    const lines: Array<[string, unknown]> = [];
+    const { host, shell, page } = await opened(undefined, (event, fields) => void lines.push([event, fields]));
+    const file = join(host.supportDir, "GeneratedReports", "response-m1.md");
+    await run(page, "report.keep", { fileName: "response-m1.md", markdown: "# 결과\n" });
+    expect([await readFile(file, "utf8"), shell.calls]).toEqual(["# 결과\n", []]);
+    await Promise.all(["one", "two", "three"].map((markdown) => run(page, "report.keep", { fileName: "response-m1.md", markdown })));
+    expect([await readFile(file, "utf8"), await readdir(join(host.supportDir, "GeneratedReports"))]).toEqual(["three", ["response-m1.md"]]);
+    expect(await page.client.command("report.keep", { fileName: "../x.md", markdown: "x" })).toMatchObject({ ok: false, error: { code: "invalid" } });
+    // What cannot be written is in the log.
+    expect(await page.client.command("report.keep", { fileName: "response-m2.md", markdown: "x".repeat(1_000_001) })).toMatchObject({ ok: false, error: { code: "tooLarge" } });
+    expect(await page.client.command("report.keep", { fileName: "response-m3.md", sessionId: "a", messageId: "gone" })).toMatchObject({ ok: false, error: { code: "notFound" } });
+    expect(lines.filter(([event]) => event === "a report has no Markdown copy").map(([, fields]) => (fields as { fileName: string }).fileName)).toEqual(["response-m2.md", "response-m3.md"]);
+  });
+
+  // parity: P07-167
+  it("writes the whole of a long message and of a run's answer, of which a page has the beginning only", async () => {
+    const host = await fakeHost();
+    const [long, answer] = [`# Long\n\n${"word ".repeat(300_000)}end`, `${"result ".repeat(20_000)}end`];
+    host.add({ id: "a", messages: [{ id: "m1", kind: "agent_text", createdAt: "2026-12-20T03:00:00.000Z", text: `\n${long}\n` }], subagentRuns: [{ runId: 2, agent: "worker", task: "t", status: "done", invocationId: "i1", resultText: answer }] });
+    const page = startCore(host, { shell: new FakeShell() });
+    await listed(page);
+    page.client.subscribe("session/a", () => {});
+    await until("the page has its beginning", () => { const now = state(page, "session/a"); return now.availability === "ready" && now.session.messages?.items[0]?.cut === true; });
+    await run(page, "report.keep", { fileName: "response-m1.md", sessionId: "a", messageId: "m1" });
+    await run(page, "report.keep", { fileName: "subagent-run-i1-2.md", sessionId: "a", run: { invocationId: "i1", runId: 2 } });
+    const read = (name: string): Promise<string> => readFile(join(host.supportDir, "GeneratedReports", name), "utf8");
+    expect(await read("response-m1.md") === long).toBe(true);
+    expect(await read("subagent-run-i1-2.md") === answer).toBe(true);
+  });
+
+  // parity: P07-168, P21-011
   it("removes Markdown reports older than 30 days and nothing else", async () => {
     const reports = join(folder, "GeneratedReports");
     await mkdir(join(reports, "sub.md"), { recursive: true });
@@ -281,6 +318,10 @@ describe("reports as files", () => {
     await pruneReports(folder, () => {}, now);
     expect((await readdir(reports)).sort()).toEqual([".old.md", "edge.md", "new.md", "old.txt", "sub.md"]);
     expect(await readdir(join(reports, "sub.md"))).toEqual(["old.md"]);
+    // Neither no folder nor one that cannot be read is an error of the start.
     await pruneReports(join(folder, "nothing here"), () => {});
+    await mkdir(join(folder, "other"));
+    await writeFile(join(folder, "other", "GeneratedReports"), "no folder");
+    await pruneReports(join(folder, "other"), () => {});
   });
 });

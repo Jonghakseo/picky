@@ -11,6 +11,11 @@ const tool = (name: string, args?: unknown, more: Partial<PickyToolActivity> = {
 const entry = (...parts: Parameters<typeof tool>) => toolEntry(tool(...parts), place);
 
 describe("a row", () => {
+  // parity: P07-233
+  it("runs, is done or failed by the Host's word, those of older records too", () => {
+    expect(["started", "running", "succeeded", "failed", "error"].map((status) => entry("bash", {}, { status } as Partial<PickyToolActivity>).status)).toEqual(["running", "running", "succeeded", "failed", "failed"]);
+  });
+
   // parity: P08-090, P08-091
   it("is named and titled by what the call was about", () => {
     const row = (name: string, args: unknown) => { const { displayName, title, context } = entry(name, args); return [displayName, title, context]; };

@@ -3,6 +3,7 @@ import { artifactAction, artifactSubtitle, linkBadgeKind, linkBadgeLabel, splitA
 
 const link = (url: string, kind = "link") => ({ kind, title: "t", url });
 
+// parity: P07-228
 describe("linkBadgeKind", () => {
   it("reads the address as the HUD does when the artifact's own kind says nothing", () => {
     const cases: Array<[string, LinkBadgeKind | null]> = [

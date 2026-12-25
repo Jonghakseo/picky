@@ -529,7 +529,7 @@ try {
       same(await page.evaluate("[document.querySelector('.dock-name-title') !== null, document.querySelector('.dock-name-notice')]"), [true, null]);
     }],
     ["beside a bubble its room is kept: the time, a report, a reply, and no jump when they show", async (page) => {
-      // parity: P01-044, P01-045
+      // parity: P01-044, P01-045, P07-161
       await open(page, items(user("Ok"), agent("Fine."), agent("word ".repeat(60)), user("x ".repeat(280))), TALL);
       const widths = await page.evaluate("[...document.querySelectorAll('.by')].map((node) => Math.round(node.getBoundingClientRect().width))") as number[];
       ok(new Set(widths).size === 1 && await page.evaluate("[...document.querySelectorAll('.by-time')].every((node) => node.offsetWidth <= node.parentElement.clientWidth)"), `one gutter for all, wide enough for every time: ${widths}`);
@@ -544,7 +544,10 @@ try {
       await page.move(await page.evaluate("globalThis.__at") as { x: number; y: number });
       await page.until("another row's", "getComputedStyle(document.querySelectorAll('.bubble-unit')[2].querySelector('.is-reply')).opacity === '1' && getComputedStyle(document.querySelectorAll('.bubble-unit')[1].querySelector('.is-reply')).opacity === '0'");
       const [reply, report, at] = [await place(2, ".is-reply"), await place(2, ".is-report"), await place(2, ".by-time")];
-      same([reply.width, reply.height, report.y - reply.bottom, at.y - report.bottom, at.shows], [22, 22, 3, 3, "1"]);
+      same([reply.width, reply.height, report.width, report.height, report.y - reply.bottom, at.y - report.bottom, at.shows], [22, 22, 22, 22, 3, 3, "1"]);
+      // At the end of the bubble: under each other beside its right edge, the time level with its last line.
+      const bubble = await page.evaluate("(() => { const { right, bottom, top } = document.querySelectorAll('.bubble-unit')[2].querySelector('.bubble').getBoundingClientRect(); return { right, bottom, top }; })()") as { right: number; bottom: number; top: number };
+      ok(report.x >= bubble.right && report.x - bubble.right < 12 && Math.abs(at.bottom - bubble.bottom) <= 2 && reply.y >= bubble.top, JSON.stringify({ bubble, report, at }));
       const [own, ownTime] = [await place(3, ".is-reply"), await place(3, "time")];
       near(own.right, ownTime.right, 1, "a user's is flush with the time");
       same(await page.evaluate(total), before);
@@ -554,6 +557,25 @@ try {
       // The rows move under a pointer that rests.
       await page.evaluate("document.activeElement.blur(); __picky.store.update({ cardSize: { width: 446, height: 420 } })");
       await page.until("a low card scrolls", "document.querySelector('.room-scroll').scrollHeight > document.querySelector('.room-scroll').clientHeight");
+    }],
+    ["a reply lower than its two buttons and its time gets the room they need, and its report button can be clicked", async (page) => {
+      // parity: P07-161
+      await open(page, items(user("Ok"), agent("word ".repeat(31))), TALL);
+      await page.evaluate("__picky.store.update({ cardSize: { width: 720, height: 640 } })");
+      const unit = "document.querySelectorAll('.bubble-unit')[1]";
+      await page.until("two lines in a wide card", `${unit}.querySelector('.bubble').offsetHeight < 60`);
+      const boxes = await page.evaluate(`(() => { const box = (node) => { const { x, y, width, height, right, bottom } = node.getBoundingClientRect(); return { x, y, width, height, right, bottom }; }; return Object.fromEntries([['row', '.row'], ['bubble', '.bubble'], ['reply', '.is-reply'], ['report', '.is-report'], ['time', '.by-time']].map(([name, part]) => [name, box(${unit}.querySelector(part))])); })()`) as Record<"row" | "bubble" | "reply" | "report" | "time", { x: number; y: number; width: number; height: number; right: number; bottom: number }>;
+      const { row, bubble, reply, report, time } = boxes;
+      near(row.height, 2 * (22 + 3) + time.height, 0.5, "two buttons, a gap under each, and the time");
+      ok(bubble.height < row.height && Math.abs(bubble.bottom - row.bottom) < 0.5, "the room is above the bubble");
+      same([reply.y >= row.y - 0.5, report.y - reply.bottom, time.y - report.bottom, report.height], [true, 3, 3, 22]);
+      ok(report.x >= bubble.right && report.x - bubble.right < 12, "at the bubble's end");
+      const at = { x: report.x + 11, y: report.y + 11 };
+      await page.move(at);
+      same(await page.evaluate(`document.elementFromPoint(${at.x}, ${at.y}).closest('.by-button') === ${unit}.querySelector('.is-report')`), true);
+      await page.click(at);
+      // A card this wide leaves no room beside it.
+      await page.until("the report's window is asked for", "__picky.source.sent.some(({ name, args }) => name === 'shell.openWindow' && args.window.kind === 'report')");
     }],
     ["the bubbles of a card that is resized wrap anew every eight points, and are as high when it opens again", async (page) => {
       // parity: P01-004

@@ -224,7 +224,7 @@ try {
       same(await card(page), "one");
     }],
     ["requests open and close cards on this display only, also before the Pickle is there, and a removed Pickle takes its card along", async (page) => {
-      // parity: P04-053, P04-054, P05-046, P05-047, P05-048, P05-056
+      // parity: P04-053, P04-054, P05-046, P05-047, P05-048, P05-056, P07-192
       await open(page);
       const request = (action: "open" | "close", id: string, revision: number, display?: string): Promise<void> => topic(page, "ui", `{ ...state, cardRequest: { action: '${action}', sessionId: '${id}', revision: ${revision}${display ? `, display: '${display}'` : ""} } }`);
       await request("open", "one", 1, "another");

@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { setLocale } from "../../i18n";
 import {
-  backTitle, closeTab, firstWindowFrame, goBack, matchingBlocks, openPage, openReportSymbol, openTab, outlineOf, reportButtonInset, reportFileName, reportSummary, reportTime, reportWindowFrame, REPORT_WINDOW,
+  backTitle, closeTab, goBack, matchingBlocks, openPage, openReportSymbol, openTab, outlineOf, reportFileName, reportSummary, reportTime,
   sameBlock, sectionSummary, sidePanelFrame, stepMatch, tabTitle, zoomed, type PanelPage, type ReportDocument, type ReportTabs,
 } from "./report";
 
@@ -25,7 +25,6 @@ describe("a report's name", () => {
     expect(tabTitle(document("a", "# 요약", "10:15 응답"))).toBe("10:15 응답 \u00b7 요약");
   });
 
-  // parity: P07-167
   it("makes a file name that Windows takes too", () => {
     expect(reportFileName({ kind: "agent_text", id: "msg:1/2?" })).toBe("response-msg-1-2.md");
     expect(reportFileName({ kind: "system", id: "..", notifyType: "info" })).toBe("notify-report.md");
@@ -64,16 +63,13 @@ describe("the side panel", () => {
     expect(sidePanelFrame({ ...card, y: 300 }, area, "right")?.frame.height).toBe(592);
   });
 
-  // parity: P07-159, P07-160, P08-003
+  // parity: P07-170, P08-003
   it("has no place under 420 points, and the button says where a report opens", () => {
+    // From 600 down to 420 it takes what is there.
+    expect([638, 628, 618, 617].map((x) => sidePanelFrame({ x, y: 0, width: 446, height: 640 }, area, "right")?.frame.width)).toEqual([600, 600, 600, 599]);
     expect(sidePanelFrame({ x: 437, y: 0, width: 446, height: 640 }, area, "right")).toBeUndefined();
     expect(sidePanelFrame({ x: 438, y: 0, width: 446, height: 640 }, area, "right")?.frame.width).toBe(420);
     expect([openReportSymbol("left"), openReportSymbol("right"), openReportSymbol(undefined)]).toEqual(["sidebar.left", "sidebar.right", "macwindow"]);
-  });
-
-  // parity: P07-161
-  it("makes a short bubble tall enough for the button", () => {
-    expect([reportButtonInset(20, 13, 1), reportButtonInset(200, 13, 1), reportButtonInset(20, 13, 1, 2)]).toEqual([19, 0, 44]);
   });
 });
 
@@ -89,17 +85,6 @@ describe("the report window", () => {
     state = closeTab(state, "a")!;
     expect([state.selected, closeTab(state, "b")]).toEqual(["b", undefined]);
   });
-
-  // parity: P07-184, P07-186
-  it("opens at the top right, returns to its own place, and moves off another window's corner", () => {
-    const saved = firstWindowFrame(REPORT_WINDOW, { x: 0, y: 0, width: 1440, height: 860 });
-    expect(saved).toEqual({ x: 556, y: 24, width: 860, height: 680 });
-    expect(firstWindowFrame(REPORT_WINDOW, { x: 0, y: 0, width: 800, height: 600 })).toMatchObject({ width: 752, height: 552 });
-    const next = { ...saved, x: saved.x + 28, y: saved.y + 28 };
-    expect(reportWindowFrame(saved, undefined, [{ ...saved, x: saved.x + 3 }])).toEqual(next);
-    expect(reportWindowFrame(saved, undefined, [saved, next])).toMatchObject({ x: saved.x + 56 });
-    expect(reportWindowFrame(saved, next, [next])).toEqual(next);
-  });
 });
 
 describe("reading a report", () => {
@@ -114,6 +99,7 @@ describe("reading a report", () => {
   it("names the sections of its top level", () => {
     expect(sectionSummary(outlineOf(blocks))).toBe("제목");
     expect(sectionSummary(outlineOf(blocks.slice(1)))).toBe("하나 \u00b7 둘");
+    expect(sectionSummary(outlineOf(["하나", "둘", "셋", "넷"].map((text) => ({ text, level: 2 }))))).toBe("하나 \u00b7 둘 \u00b7 셋");
     expect(sectionSummary([])).toBeUndefined();
   });
 

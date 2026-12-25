@@ -1,10 +1,13 @@
+/** `PickyHUDExpansion.duration`. */
+export const FADE_MS = 220;
+
 /**
  * Sizes these panels draw with that no design token carries, each with its Swift source. hud-panels.css reads them as the
  * variables below; the root element of every panel sets them (`panelStyle`).
  */
 const PENDING = {
-  /** `PickyHUDExpansion.duration`: toasts and the report window's notice fade in and out. */
-  "--pn-fade": "220ms",
+  /** Toasts and the report window's notice fade in and out. */
+  "--pn-fade": `${FADE_MS}ms`,
   /** PickyReportWindowComponents.swift, `PickyReportToolButtonBody`: glyph, side, and opacity while disabled. */
   "--pn-tool-glyph": "12.5px",
   "--pn-tool-side": "28px",

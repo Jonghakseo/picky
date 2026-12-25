@@ -5,6 +5,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { Icon } from "@ui/icon/Icon";
 import { t } from "@ui/i18n";
+import { keptBlocks, keptLine } from "@ui/reading/kept-markdown";
 import type { MarkdownParts } from "@ui/room/markdown/Markdown";
 import { linkTarget } from "./link-target";
 
@@ -20,6 +21,8 @@ export interface LinkActions {
 
 export function markdownParts(actions: LinkActions): MarkdownParts {
   return {
+    blocks: keptBlocks,
+    line: keptLine,
     link: (href, label, key) => {
       const target = linkTarget(href);
       if (!target) return <span key={key}>{label}</span>;

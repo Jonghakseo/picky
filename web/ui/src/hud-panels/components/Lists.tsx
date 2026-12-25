@@ -10,7 +10,7 @@ import { Mark, type MarkName } from "../../icon/Mark";
 import { artifactTitle, displayUrl, linkBadgeKind, linkBadgeReference, type LinkBadgeKind } from "../../room/policy/artifact-links";
 import { t } from "../copy";
 import { CONFIRM_DELETE_MS, type ArchiveError, type ArchiveMode } from "../model/archive";
-import { fileArtifacts, fileRow, type FileAvailability } from "../model/artifacts";
+import { linkedFile, type FileAvailability } from "../model/artifacts";
 import { homeRelative, type PathPlace } from "../model/paths";
 import { panelStyle } from "../pending-tokens";
 import { AlertDialog, classes, MiddleText, useCopy, type PanelActions } from "./parts";
@@ -23,8 +23,7 @@ const LOGOS: Readonly<Record<Exclude<LinkBadgeKind, "generic">, MarkName>> = {
 };
 
 export interface ArtifactListProps {
-  /** `files`: what the Pickle saved, newest first. `links`: its links and reports, in the Host's order. */
-  kind: "files" | "links";
+  /** The Pickle's links and reports are shown, in the Host's order; the files it saved have no list, as on the Mac. */
   artifacts: readonly PickyArtifact[];
   place: PathPlace;
   /** Whether a file is still there; the page looks before it shows the list. */
@@ -34,20 +33,20 @@ export interface ArtifactListProps {
   actions: Pick<PanelActions, "copyText" | "openUrl" | "revealFile">;
 }
 
-export function ArtifactList({ kind, artifacts, place, exists, siteIcon, actions }: ArtifactListProps): JSX.Element {
-  const shown = kind === "files" ? fileArtifacts(artifacts) : artifacts.filter((artifact) => artifact.kind !== "file");
+export function ArtifactList({ artifacts, place, exists, siteIcon, actions }: ArtifactListProps): JSX.Element {
+  const shown = artifacts.filter((artifact) => artifact.kind !== "file");
   return (
-    <section class="pn pn-tray" style={panelStyle} aria-label={kind === "files" ? t("hud.artifacts.accessibilityLabel") : t("hud.artifactTray.title")}>
+    <section class="pn pn-tray" style={panelStyle} aria-label={t("hud.artifactTray.title")}>
       <h2>{t("hud.artifactTray.title")}</h2>
       {shown.length === 0 ? <p class="pn-tray-empty">{t("hud.artifacts.empty")}</p> : <ul class="pn-tray-list">{shown.map((artifact) => <ArtifactRow key={artifact.id} artifact={artifact} place={place} exists={exists} {...(siteIcon ? { siteIcon } : {})} actions={actions} />)}</ul>}
     </section>
   );
 }
 
-function ArtifactRow({ artifact, place, exists, siteIcon, actions }: Omit<ArtifactListProps, "kind" | "artifacts"> & { artifact: PickyArtifact }): JSX.Element {
+function ArtifactRow({ artifact, place, exists, siteIcon, actions }: Omit<ArtifactListProps, "artifacts"> & { artifact: PickyArtifact }): JSX.Element {
   const [isCopied, copy] = useCopy(actions.copyText);
   const badge = linkBadgeKind(artifact);
-  const file = artifact.url ? undefined : fileRow(artifact, place, exists);
+  const file = artifact.url ? undefined : linkedFile(artifact, place, exists);
   const state: FileAvailability = file?.availability ?? "available";
   const where = artifact.url ? displayUrl(artifact.url) : file?.path ? homeRelative(file.path, place) : artifact.kind;
   const subtitle = state === "missing" ? t("hud.artifactTray.missingSubtitle", where) : where;

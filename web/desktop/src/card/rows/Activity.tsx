@@ -11,6 +11,7 @@ import { CARD_SYMBOLS, titleText } from "@ui/hud-panels/model/tool-card-text";
 import type { PathPlace } from "@ui/hud-panels/model/paths";
 import { Icon } from "@ui/icon/Icon";
 import { t } from "@ui/i18n";
+import { toolStatus } from "@ui/hud-panels/model/tool-history";
 import { durationText } from "@ui/room/policy/tool-history";
 import type { ToolHistoryRange } from "@ui/room/policy/tool-history-scope";
 import { toolsIn } from "../tools";
@@ -56,7 +57,7 @@ function CallList({ calls, selectedId, place, onOpen }: { calls: readonly PickyT
 }
 
 function CallRow({ call, isSelected, place, onOpen }: { call: PickyToolActivity; isSelected: boolean; place: PathPlace; onOpen: () => void }): JSX.Element {
-  const status = call.status === "succeeded" ? "succeeded" : call.status === "failed" || (call.status as string) === "error" ? "failed" : "running";
+  const status = toolStatus(call.status);
   const card = buildToolCard({ name: call.name, arguments: call.argsPreview, result: call.resultPreview, failed: status === "failed", place });
   const title = titleText(card.title);
   const state = status === "failed" ? t("hud.conversation.status.failed") : status === "running" ? t("hud.conversation.status.running") : undefined;

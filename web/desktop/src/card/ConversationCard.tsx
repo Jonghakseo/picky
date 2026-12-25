@@ -92,6 +92,8 @@ export interface CardDesk {
   openHistory(sessionId: string, range: ToolHistoryRange): void;
   openReport(document: ReportDocument, noRoom?: boolean): void;
   revealReport(document: ReportDocument): void;
+  /** Writes the Markdown copy of a report that opens; nothing waits for it. */
+  keepReport(document: ReportDocument): void;
   onUnopened(path: string, failure: CommandFailure): void;
   onUnlinked(sessionId: string, repo: string, number: number): void;
   failed(title: string, reason: string): void;
@@ -226,6 +228,7 @@ export function ConversationCard({ host, desk, sessionId, frame, side, row, conn
   const openReport = (message: PickySessionMessage | undefined): boolean => {
     const document = message && messageReport(sessionId, message, locale);
     if (!document) return false;
+    if (top?.id !== document.id) desk.keepReport(document);
     if (beside) setPath(openPage(path, { kind: "report", id: document.id, sessionId, document }, "outside"));
     else desk.openReport(document, true);
     return true;

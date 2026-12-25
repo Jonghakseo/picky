@@ -47,6 +47,12 @@ export interface ReviewTiming {
 
 type OnSession<Extra = unknown> = { sessionId: string } & Extra;
 
+/**
+ * A report's file. A message and the answer of a subagent's run are named: client-core has all of their text, and what a page has may be cut.
+ * `markdown` is for a message whose report says something else than its text.
+ */
+export type ReportCopy = { fileName: string } & ({ sessionId: string; messageId: string } | { sessionId: string; run: { invocationId: string; runId: number } } | { markdown: string });
+
 export interface DocumentCommands {
   /** The window closed, or closed the tab of `window`: requests up to `through` are over. */
   "window.done": { args: OnSession<{ kind: DocumentKind; through: number; window?: DocumentWindow }>; result: null };
@@ -70,8 +76,10 @@ export interface DocumentCommands {
   "review.file": { args: OnSession<{ path: string; action: "open" | "reveal" | "resolve" }>; result: { path: string | null; outside?: true } };
   /** Writes one line to the log. It names the last part of the Pickle's folder and nothing else of the computer. */
   "review.log": { args: OnSession<{ sequence: "load" | "check"; totalMs: number; queries: ReviewTiming[]; changed?: boolean }>; result: null };
+  /** Writes the Markdown copy of a report that was opened. The page shows the report without waiting for it. */
+  "report.keep": { args: ReportCopy; result: null };
   /** Writes the Markdown copy of a report that is on screen and shows it in the file manager. */
-  "report.reveal": { args: { fileName: string; markdown: string }; result: null };
+  "report.reveal": { args: ReportCopy; result: null };
   /** The system's warning sound. */
   "shell.beep": { args: Record<string, never>; result: null };
 }

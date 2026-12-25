@@ -32,17 +32,26 @@ check("a call opened in the work process stacks on it, and Back returns to the s
   await page.click(back);
   assert.deepEqual(await page.evaluate("[document.querySelector('.pn-work-list').scrollTop, document.querySelectorAll('.pn-page').length, document.querySelectorAll('.pn-work-row').length]"), [90, 1, 15]);
   assert.match(await focused(page), /grep/);
+  // With one page there is nowhere to go back to: no button, and the shortcut does nothing.
+  const backs = () => page.evaluate("[...document.querySelectorAll('.pn-header button')].filter((node) => node.getAttribute('aria-label').startsWith('Back')).length");
+  assert.equal(await backs(), 0);
+  await page.key("[", { code: "BracketLeft", keyCode: 219, modifiers: CTRL });
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[data-page]')].map((node) => node.dataset.page)"), ["workProcess"]);
+  await page.click(".pn-work-row", { index: 5 });
+  assert.equal(await backs(), 1);
+  await page.key("[", { code: "BracketLeft", keyCode: 219, modifiers: CTRL });
+  assert.deepEqual(await page.evaluate("[document.querySelector('.pn-work-list').scrollTop, document.querySelectorAll('.pn-page').length, document.querySelectorAll('.pn-work-row').length]"), [90, 1, 15]);
   await page.key("Escape");
   assert.equal((await calls(page, "close")).length, 1);
 }, [480, 400]);
 
-// parity: P07-181, P08-049
+// parity: P08-049
 check("the panel takes the keyboard when it opens and gives it back when it closes", { scene: "work", closed: "" }, async (page) => {
   await page.evaluate("document.querySelector('#opener').focus()");
   await page.key("Enter", { text: "\r" });
   await page.until("the panel is open", "document.querySelector('.pn-side')");
   assert.equal(await page.evaluate("document.activeElement.className"), "pn-work");
-  await page.key("w", { modifiers: CTRL });
+  await page.key("Escape");
   assert.deepEqual(await page.evaluate("[document.querySelector('.pn-side'), document.activeElement.id]"), [null, "opener"]);
 });
 
@@ -100,7 +109,7 @@ check("copy says so for a moment, and an empty panel has nothing to copy", { sce
 });
 
 for (const scale of [1, 2]) {
-  // parity: P07-179, P08-119
+  // parity: P08-119
   check(`the work process keeps the Mac's sizes at ${scale}x`, { scene: "work" }, async (page) => {
     await page.size(480, 560, scale);
     await page.settle();
@@ -355,104 +364,492 @@ check("calls that arrive keep open rows and the reading place, also with 800 of 
 
 /* Reports ----------------------------------------------------------------------------------------------------------------------- */
 
-// parity: P07-199, P07-200, P07-201
-check("search marks blocks, steps around the ends, and leaves nothing behind", { scene: "report", lang: "en" }, async (page) => {
+const drawReport = async (page, change) => { await page.evaluate(`(harness.set({ report: { ...harness.data.reports[0], ...${JSON.stringify(change)} } }), 0)`); await page.settle(); };
+/** What a color of the design is in this page. */
+const colorOf = (page, color) => page.evaluate(`(() => { const node = document.createElement("i"); node.style.backgroundColor = ${JSON.stringify(color)}; document.querySelector(".pn").append(node); const found = getComputedStyle(node).backgroundColor; node.remove(); return found; })()`);
+/** The page's frames come when they are called for, at the time they are told: `at(150)` is 150 ms after the first. */
+async function stillFrames(page) {
+  await page.evaluate(`(() => { const queue = []; globalThis.__frames = queue; const own = globalThis.requestAnimationFrame; globalThis.__move = () => { globalThis.requestAnimationFrame = own; }; globalThis.requestAnimationFrame = (call) => queue.push(call); })()`);
+  // Preact runs its effects by a timer where no frame comes; the first frames are for whatever they ask for.
+  return { at: async (ms) => { for (let round = 0; round < (ms === 0 ? 8 : 1); round += 1) { await page.evaluate(`(() => { for (const call of globalThis.__frames.splice(0)) call(${1_000 + ms}); })()`); if (ms === 0) await wait(60); } return page.evaluate("document.querySelector('.pn-report-scroll').scrollTop"); }, move: () => page.evaluate("globalThis.__move()") };
+}
+/** 0.2 s from where it was to `end`, slow at both ends, and nothing after. */
+async function glides(page, act, end) {
+  const from = await page.evaluate("document.querySelector('.pn-report-scroll').scrollTop");
+  const frames = await stillFrames(page);
+  await act();
+  assert.equal(await frames.at(0), from);
+  const [quarter, middle, late, last] = [await frames.at(50), await frames.at(100), await frames.at(190), await frames.at(200)];
+  const to = await page.evaluate(end);
+  assert.ok(Math.abs(to - from) > 60, `a way to go: ${from} to ${to}`);
+  const near = (value, part) => assert.ok(Math.abs(value - (from + (to - from) * part)) <= 1.5, `${value} is ${part} of the way from ${from} to ${to}`);
+  near(quarter, 0.125);
+  near(middle, 0.5);
+  near(late, 0.995);
+  near(last, 1);
+  assert.equal(await frames.at(400), last);
+  await frames.move();
+}
+/** A key without the harness's wait for frames. */
+const quickKey = async (page, key, more) => { for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: 13, ...more }); };
+
+// parity: P07-199
+check("search marks the blocks that hold the words, the current one amber and the others in the accent color", { scene: "report", lang: "en" }, async (page) => {
   await page.key("f", { modifiers: CTRL });
   await page.settle();
   await page.type("shop_sid");
-  assert.deepEqual(await page.evaluate("[document.querySelector('.pn-search-count').textContent, [...document.querySelectorAll('[data-match]')].map((node) => [node.tagName, node.dataset.match])]"), ["1 / 2", [["P", "current"], ["PRE", "other"]]]);
-  await page.key("Enter", { modifiers: SHIFT });
-  assert.equal((await text(page, ".pn-search-count"))[0], "2 / 2");
-  await page.until("the match is in the middle", "(() => { const node = document.querySelector('[data-match=current]').getBoundingClientRect(); return Math.abs(node.top + node.height / 2 - 360) < 80; })()");
+  const marks = "[document.querySelector('.pn-search-count').textContent, [...document.querySelectorAll('[data-match]')].map((node) => [node.tagName, node.dataset.match])]";
+  assert.deepEqual(await page.evaluate(marks), ["1 / 2", [["P", "current"], ["PRE", "other"]]]);
+  const fills = await page.evaluate("[...document.querySelectorAll('[data-match]')].map((node) => getComputedStyle(node, '::after').backgroundColor)");
+  assert.deepEqual(fills, [await colorOf(page, "color-mix(in srgb, var(--ds-color-warning) 16%, transparent)"), await colorOf(page, "var(--ds-color-accent-subtle)")]);
+  assert.notEqual(fills[0], fills[1]);
+  // Behind the block, 6 beyond its sides and 4 above and below.
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[data-match]')].map((node) => { const mark = getComputedStyle(node, '::after'); const own = getComputedStyle(node); const reach = (side, border) => -parseFloat(mark[side]) - parseFloat(own[border]); return [reach('top', 'borderTopWidth'), reach('bottom', 'borderBottomWidth'), reach('left', 'borderLeftWidth'), reach('right', 'borderRightWidth'), mark.zIndex, mark.borderRadius]; })"), Array(2).fill([4, 4, 6, 6, "-1", "8px"]));
+  // Blocks and not words: nothing inside them is marked.
+  assert.equal(await page.evaluate("document.querySelectorAll('.pn-report-text mark, .pn-report-text [data-match] [data-match]').length"), 0);
+});
+
+// parity: P07-199
+check("a search starts at its first match again with another text, another tab and another Ctrl+F", { scene: "report-window", quiet: "", lang: "en" }, async (page) => {
+  const state = () => page.evaluate("[document.querySelector('.pn-search-count').textContent, document.querySelectorAll('[data-match=current]').length]");
+  const reports = (first) => page.evaluate(`(harness.set({ tabs: [{ ...harness.data.reports[0], markdown: ${JSON.stringify(first)} }, { ...harness.data.reports[1], markdown: "one word\\n\\nother" }], selected: harness.data.reports[0].id }), 0)`).then(() => page.settle());
+  await reports("a word\n\nword two\n\nword three");
+  await page.key("f", { modifiers: CTRL });
+  await page.settle();
+  await page.type("word");
   await page.key("Enter");
-  assert.equal((await text(page, ".pn-search-count"))[0], "1 / 2");
-  await page.key("Escape");
+  await page.key("Enter");
+  assert.deepEqual(await state(), ["3 / 3", 1]);
+  await page.click(".pn-tab", { index: 1 });
+  assert.deepEqual(await state(), ["1 / 1", 1]);
+  await page.click(".pn-tab", { index: 0 });
+  await page.evaluate("document.querySelector('.pn-search input').focus()");
+  await page.key("Enter");
+  assert.deepEqual(await state(), ["2 / 3", 1]);
+  await reports("a word\n\nword two\n\nword three\n\nword four");
+  assert.deepEqual(await state(), ["1 / 4", 1]);
+  await page.key("Enter");
+  await page.key("f", { modifiers: CTRL });
+  assert.deepEqual(await state(), ["1 / 4", 1]);
+  // The same message, opened from its card once more.
+  await page.key("Enter");
+  await page.key("Enter");
+  assert.deepEqual(await state(), ["3 / 4", 1]);
+  await page.evaluate("(harness.again(), 0)");
+  await page.settle();
+  assert.deepEqual(await state(), ["1 / 4", 1]);
+}, [860, 680]);
+
+// parity: P07-199
+check("a diagram is found by its source and not by what is drawn around it, and a table by the words of its cells", { scene: "report", lang: "en" }, async (page) => {
+  await drawReport(page, { markdown: "```mermaid\nflowchart LR\n  A[Login] --> B[Done]\n```\n\n| cart | 42 |\n| --- | --- |\n| pear | 7 |\n\nEnd" });
+  await page.until("the diagram is drawn", "document.querySelector('.md-mermaid svg')");
+  await page.key("f", { modifiers: CTRL });
+  await page.settle();
+  const found = async (words) => {
+    await page.evaluate("document.querySelector('.pn-search input').select()");
+    await page.type(words);
+    return page.evaluate("[...document.querySelectorAll('[data-match]')].map((node) => node.className || node.tagName)");
+  };
+  assert.deepEqual([await found("flowchart LR"), await found("Show source"), await found("Login"), await found("cart 42"), await found("cart42")], [["rd-diagram"], [], ["rd-diagram"], ["TABLE"], []]);
+});
+
+// parity: P07-200
+check("Return and Shift+Return step through the matches around both ends, and each comes to the middle in 0.2 s", { scene: "report", lang: "en" }, async (page) => {
+  await drawReport(page, { markdown: `needle one\n\n${"Words of a paragraph. ".repeat(80)}\n\nneedle two\n\n${"Words of a paragraph. ".repeat(80)}\n\nneedle three\n\n${"Words of a paragraph. ".repeat(80)}` });
+  await page.key("f", { modifiers: CTRL });
+  await page.settle();
+  await page.type("needle");
+  const count = async () => (await text(page, ".pn-search-count"))[0];
+  assert.equal(await count(), "1 / 3");
+  const middle = "(() => { const view = document.querySelector('.pn-report-scroll'); const node = document.querySelector('[data-match=current]').getBoundingClientRect(); return view.scrollTop + node.top - view.getBoundingClientRect().top - (view.clientHeight - node.height) / 2; })()";
+  await glides(page, () => quickKey(page, "Enter"), middle);
+  assert.equal(await count(), "2 / 3");
+  await glides(page, () => quickKey(page, "Enter"), middle);
+  assert.equal(await count(), "3 / 3");
+  await page.key("Enter");
+  assert.equal(await count(), "1 / 3");
+  await page.key("Enter", { modifiers: SHIFT });
+  assert.equal(await count(), "3 / 3");
+  await page.key("Enter", { modifiers: SHIFT });
+  assert.equal(await count(), "2 / 3");
+});
+
+// parity: P07-201
+check("closing the search leaves nothing behind", { scene: "report", lang: "en" }, async (page) => {
+  await page.key("f", { modifiers: CTRL });
+  await page.settle();
+  await page.type("shop_sid");
+  assert.equal(await page.evaluate("document.querySelectorAll('[data-match]').length"), 2);
+  await press(page, "Close search");
   assert.deepEqual(await page.evaluate("[document.querySelector('.pn-search'), document.querySelectorAll('[data-match]').length, harness.calls.some(([name]) => name === 'close')]"), [null, 0, false]);
+  await page.key("f", { modifiers: CTRL });
+  await page.settle();
+  assert.deepEqual(await page.evaluate("[document.querySelector('.pn-search input').value, document.querySelectorAll('[data-match]').length]"), ["", 0]);
+});
+
+// parity: P07-181
+check("Ctrl+R and Esc close the panel, Esc after the search and then the outline", { scene: "report", lang: "en" }, async (page) => {
+  const open = () => page.evaluate("[document.querySelector('.pn-search') !== null, document.querySelector('.pn-outline') !== null, document.querySelector('.pn-side') !== null]");
+  const again = async () => { await page.evaluate("document.querySelector('#opener').click()"); await page.until("it is open", "document.querySelector('.pn-side .pn-report-text h1, .pn-side .pn-report-text h2')"); await page.settle(); };
+  await page.key("O", { modifiers: CTRL + SHIFT, code: "KeyO" });
+  await page.key("f", { modifiers: CTRL });
+  await page.settle();
+  assert.deepEqual(await open(), [true, true, true]);
   await page.key("Escape");
-  assert.equal((await calls(page, "close")).length, 1);
+  assert.deepEqual(await open(), [false, true, true]);
+  await page.key("Escape");
+  assert.deepEqual(await open(), [false, false, true]);
+  await page.key("Escape");
+  assert.deepEqual(await open(), [false, false, false]);
+  await again();
+  await page.key("r", { modifiers: CTRL });
+  assert.deepEqual([await open(), (await calls(page, "close")).length], [[false, false, false], 2]);
 });
 
-// parity: P07-202, P07-203, P07-204
-check("the outline floats over a narrow report, and a column stands beside a wide one", { scene: "report", lang: "en" }, async (page) => {
-  await page.key("o", { modifiers: CTRL + SHIFT });
-  assert.deepEqual(await calls(page, "preferences"), [[{ zoom: 1, showsOutline: true }]]);
-  const text = await page.box(".pn-report-text");
-  assert.deepEqual([(await page.box(".pn-outline")).width, text.width > 550], [192, true]);
-  await press(page, "남은 일", ".pn-outline");
-  assert.equal(await page.evaluate("document.querySelector('.pn-outline')"), null);
-  await page.until("the heading is at the top", "[...document.querySelectorAll('.pn-report-text h2')].at(-1).getBoundingClientRect().top < 60 || (() => { const node = document.querySelector('.pn-report-scroll'); return node.scrollTop + node.clientHeight >= node.scrollHeight - 1; })()");
+// parity: P07-179
+check("a report's header has Back, the title, three sections, the tools, Open in Window and Close, 40 high", { scene: "work", lang: "en" }, async (page) => {
   await page.size(900, 640);
-  await page.key("o", { modifiers: CTRL + SHIFT });
+  await page.evaluate("harness.back()");
   await page.settle();
-  assert.equal((await page.box(".pn-report-scroll")).x, 193);
-  await page.evaluate("[...document.querySelectorAll('.pn-report-text h2')][0].scrollIntoView({ behavior: 'instant' })");
+  await drawReport(page, { markdown: "# One\n\n## Inner\n\n# Two\n\n# Three\n\n# Four" });
   await page.settle();
-  assert.equal(await page.evaluate("document.querySelector('.pn-outline [aria-current]').textContent"), "바뀐 점");
-  await page.size(740, 640);
-  await page.settle();
-  assert.equal((await page.box(".pn-report-scroll")).x, 0);
+  const parts = await page.evaluate("[...document.querySelectorAll('[data-page=report] .pn-header :is(button, h2, .pn-header-subtitle, .pn-tool-divider)')].map((node) => node.getAttribute('aria-label') ?? (node.textContent || '|'))");
+  assert.deepEqual(parts, ["Back to Work Process", "10:15 응답", "One · Two · Three", "Toggle report outline", "Search report", "Copy", "More", "|", "Open in Window", "Close Panel"]);
+  assert.equal((await page.box("[data-page=report] .pn-header")).height, 40);
+  // From the left to the right, in that order.
+  assert.equal(await page.evaluate("(() => { const at = [...document.querySelectorAll('[data-page=report] .pn-header :is(button, h2, .pn-header-subtitle)')].map((node) => node.getBoundingClientRect().x); return at.every((x, index) => index === 0 || x > at[index - 1]); })()"), true);
 });
 
-// parity: P07-198, P07-196
-check("zoom scales the text alone", { scene: "report" }, async (page) => {
-  const size = () => page.evaluate("[parseFloat(getComputedStyle(document.querySelector('.pn-report-text p')).fontSize), document.querySelector('.pn-header').offsetHeight]");
-  assert.deepEqual(await size(), [15, 40]);
+// parity: P07-202
+check("the outline is off at first, comes with the button or its shortcut, and lists headings 1 to 3 where there are two", { scene: "report", lang: "en" }, async (page) => {
+  const shown = () => page.evaluate("document.querySelector('.pn-outline') && [...document.querySelectorAll('.pn-outline button')].map((node) => [node.textContent, node.dataset.level])");
+  const offered = () => page.evaluate("document.querySelector('[aria-label=\"Toggle report outline\"]') !== null");
+  await drawReport(page, { markdown: "# One\n\n## Two\n\n### Three\n\n#### Four\n\nText" });
+  assert.deepEqual([await shown(), await offered()], [null, true]);
+  await press(page, "Toggle report outline");
+  assert.deepEqual(await calls(page, "preferences"), [[{ zoom: 1, showsOutline: true }]]);
+  assert.deepEqual(await shown(), [["One", "1"], ["Two", "2"], ["Three", "3"]]);
+  await page.key("O", { modifiers: CTRL + SHIFT, code: "KeyO" });
+  assert.deepEqual([await shown(), await calls(page, "preferences")], [null, [[{ zoom: 1, showsOutline: true }], [{ zoom: 1, showsOutline: false }]]]);
+  await page.key("O", { modifiers: CTRL + SHIFT, code: "KeyO" });
+  assert.equal((await shown()).length, 3);
+  // The choice is kept, but one heading makes no outline.
+  await drawReport(page, { markdown: "# One\n\n#### Four\n\nText" });
+  assert.deepEqual([await shown(), await offered()], [null, false]);
+  await page.key("O", { modifiers: CTRL + SHIFT, code: "KeyO" });
+  assert.equal((await calls(page, "preferences")).length, 3);
+});
+
+// parity: P07-203
+check("the outline is a column of 192 from 741 points on, and floats over a blur below that", { scene: "report", lang: "en" }, async (page) => {
+  await page.key("O", { modifiers: CTRL + SHIFT, code: "KeyO" });
+  const look = async (width) => {
+    await page.size(width, 640);
+    await page.settle();
+    await page.settle();
+    return page.evaluate("(() => { const [outline, words] = ['.pn-outline', '.pn-report-scroll'].map((name) => document.querySelector(name)); const style = getComputedStyle(outline); return [outline.getBoundingClientRect().width, words.getBoundingClientRect().x, style.position, style.backdropFilter]; })()");
+  };
+  // Beside the text a line of one point stands between the two.
+  assert.deepEqual([await look(741), await look(740)], [[193, 193, "static", "none"], [192, 0, "absolute", "blur(24px)"]]);
+  // A click beside it takes it away and does nothing else.
+  await page.click({ x: 500, y: 300 });
+  assert.equal(await page.evaluate("document.querySelector('.pn-outline')"), null);
+  await page.key("O", { modifiers: CTRL + SHIFT, code: "KeyO" });
+  await press(page, "코드", ".pn-outline");
+  assert.equal(await page.evaluate("document.querySelector('.pn-outline')"), null);
+  await page.size(900, 640);
+  await page.key("O", { modifiers: CTRL + SHIFT, code: "KeyO" });
+  await page.click(".pn-report-scroll");
+  await press(page, "코드", ".pn-outline");
+  assert.notEqual(await page.evaluate("document.querySelector('.pn-outline')"), null);
+});
+
+// parity: P07-204
+check("an entry of the outline brings its heading to the top in 0.2 s, and the section that is read is highlighted", { scene: "report", lang: "en" }, async (page) => {
+  await page.size(900, 640);
+  await page.key("O", { modifiers: CTRL + SHIFT, code: "KeyO" });
+  await page.until("the diagram is drawn", "document.querySelector('.md-mermaid svg')");
+  await page.settle();
+  const current = () => page.evaluate("[...document.querySelectorAll('.pn-outline [aria-current]')].map((node) => node.textContent)");
+  const target = "(() => { const view = document.querySelector('.pn-report-scroll'); return view.scrollTop + [...document.querySelectorAll('.pn-report-text h2')].find((node) => node.textContent === '코드').getBoundingClientRect().top - view.getBoundingClientRect().top; })()";
+  await glides(page, () => page.evaluate("[...document.querySelectorAll('.pn-outline button')].find((node) => node.textContent === '코드').click()"), target);
+  await page.settle();
+  assert.deepEqual(await current(), ["코드"]);
+  for (const name of ["바뀐 점", "남은 일"]) {
+    await page.evaluate(`[...document.querySelectorAll('.pn-report-text h2')].find((node) => node.textContent === ${JSON.stringify(name)}).scrollIntoView({ behavior: "instant" })`);
+    await page.settle();
+    if (name === "바뀐 점") assert.deepEqual(await current(), [name]);
+  }
+  const mark = await page.evaluate("(() => { const style = getComputedStyle(document.querySelector('.pn-outline [aria-current]')); return style.backgroundColor; })()");
+  assert.equal(mark, await colorOf(page, "var(--ds-color-accent-subtle)"));
+});
+
+// parity: P07-196
+check("the words keep to a column of 720 that grows with the text, in the middle, 18, 24 and 28 in", { scene: "report" }, async (page) => {
+  await page.size(1_200, 640);
+  const long = "Words of a paragraph. ".repeat(40);
+  await drawReport(page, { markdown: `${long}\n\n\`\`\`\n${"code ".repeat(80)}\n\`\`\`\n\n| ${"cell ".repeat(40)} | ${"cell ".repeat(60)} |\n| --- | --- |\n| a | b |\n\nEnd` });
+  const measure = () => page.evaluate("(() => { const view = document.querySelector('.pn-report-scroll'); const boxes = [...document.querySelectorAll('.rd > *')].map((node) => node.getBoundingClientRect()); const area = view.getBoundingClientRect(); const pad = getComputedStyle(document.querySelector('.pn-report-text')); return { widths: boxes.map(({ width }) => Math.round(width)), left: Math.round(boxes[0].x - area.x), right: Math.round(area.x + view.clientWidth - boxes[0].right), pad: [pad.paddingTop, pad.paddingRight, pad.paddingBottom, pad.paddingLeft], fits: [...document.querySelectorAll('.pn-report-text pre, .pn-report-text table')].every((node) => node.scrollWidth <= node.clientWidth + 1) && view.scrollWidth <= view.clientWidth }; })()");
+  const wide = await measure();
+  assert.deepEqual([wide.widths, wide.pad, wide.fits], [[720, 720, 720, 720], ["18px", "24px", "28px", "24px"], true]);
+  assert.ok(Math.abs(wide.left - wide.right) <= 1 && wide.left > 200, JSON.stringify(wide));
   await page.key("=", { modifiers: CTRL });
-  await page.key("=", { modifiers: CTRL });
+  assert.deepEqual((await measure()).widths, [792, 792, 792, 792]);
+  await page.size(600, 640);
+  const narrow = await measure();
+  assert.deepEqual([narrow.left, narrow.fits], [24, true]);
+});
+
+// parity: P07-198
+check("zoom scales the words alone, on top of the app's text size, between 0.7 and 2.5", { scene: "report", scale: "1.2" }, async (page) => {
+  const size = () => page.evaluate("[Math.round(parseFloat(getComputedStyle(document.querySelector('.pn-report-text p')).fontSize) * 100) / 100, document.querySelector('.pn-header').offsetHeight]");
   assert.deepEqual(await size(), [18, 40]);
+  await page.key("=", { modifiers: CTRL });
+  await page.key("+", { modifiers: CTRL + SHIFT, code: "Equal", keyCode: 187 });
+  assert.deepEqual(await size(), [21.6, 40]);
+  await page.key("-", { modifiers: CTRL });
+  assert.deepEqual(await size(), [19.8, 40]);
   await page.key("0", { modifiers: CTRL });
-  assert.deepEqual(await size(), [15, 40]);
-  assert.equal(await page.evaluate("[...document.querySelectorAll('.pn-report-text pre, .pn-report-text table')].every((node) => node.scrollWidth <= node.clientWidth + 1)"), true);
+  assert.deepEqual(await size(), [18, 40]);
+  for (let step = 0; step < 5; step += 1) await page.key("-", { modifiers: CTRL });
+  assert.deepEqual(await size(), [12.6, 40]);
+  for (let step = 0; step < 20; step += 1) await page.key("=", { modifiers: CTRL });
+  assert.deepEqual(await size(), [45, 40]);
 });
 
-// parity: P07-207, P07-182
+const SECOND = "(() => { const node = [...document.querySelectorAll('.pn-report-text p')].find((item) => item.textContent.startsWith('2번째')); return Math.round(node.getBoundingClientRect().top); })()";
+// parity: P07-207
 check("a refreshed report keeps its place, another one starts at the top", { scene: "report" }, async (page) => {
   await page.until("the diagram is drawn", "document.querySelector('.md-mermaid')");
   await page.evaluate("document.querySelector('.pn-report-scroll').scrollTop = 700");
   await page.settle();
-  const place = "(() => { const node = [...document.querySelectorAll('.pn-report-text p')].find((item) => item.textContent.startsWith('2번째')); return Math.round(node.getBoundingClientRect().top); })()";
-  const before = await page.evaluate(place);
+  const before = await page.evaluate(SECOND);
   await page.evaluate("(harness.set({ report: { ...harness.data.reports[0], markdown: 'A new first paragraph.\\n\\nAnd a second one.\\n\\n' + harness.data.reports[0].markdown } }), 0)");
   await page.settle();
   await page.settle();
-  assert.ok(Math.abs(await page.evaluate(place) - before) <= 1);
+  assert.ok(Math.abs(await page.evaluate(SECOND) - before) <= 1);
   await page.evaluate("(harness.set({ report: { ...harness.data.reports[1], markdown: harness.data.reports[0].markdown } }), 0)");
   await page.settle();
   assert.equal(await page.evaluate("document.querySelector('.pn-report-scroll').scrollTop"), 0);
 });
 
-// parity: P07-205, P07-206, P07-208, P07-180
-check("copy takes the Markdown, the menu finds the file, and the window button detaches", { scene: "report", lang: "en" }, async (page) => {
+// parity: P07-182
+check("the same report opens again where the reader was and as large, another one at its start", { scene: "report" }, async (page) => {
+  const scrolled = "document.querySelector('.pn-report-scroll').scrollTop";
+  const again = async () => {
+    await page.key("Escape");
+    await page.until("it closed", "document.querySelector('.pn-side') === null");
+    await page.evaluate("document.querySelector('#opener').click()");
+    await page.until("it is open and its diagram drawn", "document.querySelector('.pn-side .md-mermaid svg')");
+    await page.settle();
+    await page.settle();
+  };
+  await page.until("the diagram is drawn", "document.querySelector('.md-mermaid svg')");
+  // At the start all of the room above the first line is in sight.
+  await again();
+  assert.deepEqual(await page.evaluate(`[${scrolled}, document.querySelector('.rd').getBoundingClientRect().top - document.querySelector('.pn-report-scroll').getBoundingClientRect().top]`), [0, 18]);
+  await page.key("=", { modifiers: CTRL });
+  await page.evaluate(`${scrolled} = 700`);
+  await page.settle();
+  const [top, at, size] = [await page.evaluate(scrolled), await page.evaluate(SECOND), await page.evaluate("getComputedStyle(document.querySelector('.pn-report-text p')).fontSize")];
+  await again();
+  assert.deepEqual([await page.evaluate(scrolled), await page.evaluate(SECOND), await page.evaluate("getComputedStyle(document.querySelector('.pn-report-text p')).fontSize")], [top, at, size]);
+  assert.deepEqual([top, size], [700, "16.5px"]);
+  await page.key("Escape");
+  await page.evaluate("(harness.set({ report: { ...harness.data.reports[1], markdown: harness.data.reports[0].markdown } }), 0)");
+  await page.evaluate("document.querySelector('#opener').click()");
+  await page.until("the other one", "document.querySelector('.pn-side .pn-report-text h2')");
+  await page.settle();
+  assert.equal(await page.evaluate(scrolled), 0);
+});
+
+// parity: P07-182
+check("a panel closed with its search open opens with it and where the reader was, or at the first match when the search was at another", { scene: "report", lang: "en" }, async (page) => {
+  const far = "Words of a paragraph. ".repeat(80);
+  await drawReport(page, { markdown: `needle one\n\n${far}\n\nneedle two\n\n${far}\n\n${far}\n\nEnd` });
+  await page.key("f", { modifiers: CTRL });
+  await page.settle();
+  await page.type("needle");
+  const scrolled = "document.querySelector('.pn-report-scroll').scrollTop";
+  const state = `[document.querySelector('.pn-search input')?.value, document.querySelector('.pn-search-count')?.textContent, ${scrolled}]`;
+  await page.until("the first match", `document.querySelector('.pn-search-count').textContent === '1 / 2'`);
+  // A glide is over after its 0.2 s: the page's frames say when nothing moves any more.
+  const rest = () => page.evaluate(`new Promise((done) => { let [last, still] = [-1, 0]; const look = () => { const now = ${scrolled}; still = now === last ? still + 1 : 0; last = now; if (still > 20) done(now); else requestAnimationFrame(look); }; look(); })`);
+  await rest();
+  await page.evaluate(`${scrolled} = 700`);
+  await page.settle();
+  const again = async () => { await press(page, "Close Panel"); await page.until("it closed", "document.querySelector('.pn-side') === null"); await page.evaluate("document.querySelector('#opener').click()"); await page.until("it is open", "document.querySelector('.pn-side .pn-report-text p')"); await page.settle(); await rest(); };
+  await again();
+  assert.deepEqual(await page.evaluate(state), ["needle", "1 / 2", 700]);
+  await page.evaluate("document.querySelector('.pn-search input').focus()");
+  await page.key("Enter");
+  assert.ok(await rest() > 0);
+  assert.equal((await page.evaluate(state))[1], "2 / 2");
+  await again();
+  assert.deepEqual(await page.evaluate(state), ["needle", "1 / 2", 0]);
+  // One that was closed stays closed.
+  await page.key("Escape");
+  await again();
+  assert.deepEqual(await page.evaluate("[document.querySelector('.pn-search'), document.querySelectorAll('[data-match]').length]"), [null, 0]);
+});
+
+// parity: P07-200
+check("a reader who scrolls in the turn a match is drawn is not taken back to it", { scene: "report", lang: "en" }, async (page) => {
+  const far = "Words of a paragraph. ".repeat(80);
+  await drawReport(page, { markdown: `needle one\n\n${far}\n\nneedle two\n\n${far}\n\n${far}\n\nEnd` });
+  await page.key("f", { modifiers: CTRL });
+  await page.settle();
+  await page.type("needle");
+  await page.until("both matches", "document.querySelector('.pn-search-count').textContent === '1 / 2'");
+  const end = await page.evaluate(`new Promise((done) => {
+    const [view, count] = [document.querySelector(".pn-report-scroll"), document.querySelector(".pn-search-count")];
+    new MutationObserver((_, observer) => {
+      if (count.textContent !== "2 / 2") return;
+      observer.disconnect();
+      view.scrollTop = 900;
+      let frames = 0;
+      const look = () => ((frames += 1) > 40 ? done(view.scrollTop) : requestAnimationFrame(look));
+      look();
+    }).observe(count, { childList: true, characterData: true, subtree: true });
+    document.querySelector(".pn-search input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  })`);
+  assert.equal(end, 900);
+});
+
+// parity: P07-205
+check("copy takes the Markdown and says so with a check for 1.5 s; an empty report has nothing to copy", { scene: "report", lang: "en" }, async (page) => {
+  const look = () => page.evaluate("(() => { const node = [...document.querySelectorAll('.pn-report-tools .pn-tool')].find((item) => ['Copy', 'Copied'].includes(item.getAttribute('aria-label'))); return [node.textContent, node.querySelector('path').getAttribute('d'), node.dataset.active !== undefined, node.disabled]; })()");
+  const [, icon] = await look();
+  await page.evaluate("(() => { globalThis.__timers = []; const own = setTimeout; globalThis.setTimeout = (call, ms, ...more) => { if (ms === 1500) { __timers.push(call); return -1; } return own(call, ms, ...more); }; })()");
   await press(page, "Copy");
   assert.equal(await page.evaluate("harness.calls.at(-1)[1] === harness.data.reports[0].markdown"), true);
-  assert.equal(await page.evaluate("document.querySelector('[aria-label=\"Copied\"]').textContent"), "Copied");
+  const [word, check, isActive] = await look();
+  assert.deepEqual([word, check !== icon, isActive], ["Copied", true, true]);
+  // The one timer of 1.5 s, and nothing before it.
+  assert.equal(await page.evaluate("__timers.length"), 1);
+  await page.evaluate("(__timers.shift()(), 0)");
+  await page.settle();
+  assert.deepEqual(await look(), ["", icon, false, false]);
+  // Another text was not copied.
+  await press(page, "Copy");
+  assert.equal((await look())[0], "Copied");
+  await drawReport(page, { markdown: "Another text" });
+  assert.equal((await look())[0], "");
+  await drawReport(page, { markdown: "" });
+  assert.equal((await look())[3], true);
+});
+
+// parity: P07-208
+check("a report without words says that it has none", { scene: "report", lang: "en" }, async (page) => {
+  await drawReport(page, { id: "x", markdown: " " });
+  assert.deepEqual(await text(page, ".pn-report-empty"), ["This report has no content."]);
+});
+
+check("the menu asks for the file, and the window button for the window", { scene: "report", lang: "en" }, async (page) => {
   await press(page, "More");
   await press(page, "Show in Finder", ".pn-menu");
   assert.equal((await calls(page, "revealReport")).length, 1);
   await press(page, "Open in Window");
   assert.deepEqual(await calls(page, "detach"), [["report"]]);
-  await page.evaluate("(harness.set({ report: { ...harness.data.reports[1], id: 'x', markdown: ' ' } }), 0)");
-  await page.settle();
-  assert.deepEqual(await text(page, ".pn-report-empty"), ["This report has no content."]);
 });
 
-// parity: P07-211, P07-218, P07-219, P07-221, P07-224, P07-227
-check("a report draws fences and diagrams, and shows the source of what it cannot draw", { scene: "report", lang: "en" }, async (page) => {
-  const show = async (markdown) => { await page.evaluate(`(harness.set({ report: { ...harness.data.reports[0], markdown: ${JSON.stringify(markdown)} } }), 0)`); await page.settle(); };
-  await show("````\n```\ninner\n```\n````\n\n```js\nunclosed");
+// parity: P07-211
+check("a fence closes with as many marks or more, and an open one is code to the end", { scene: "report", lang: "en" }, async (page) => {
+  await drawReport(page, { markdown: "````\n```\ninner\n```\n````\n\n```js\nunclosed" });
   assert.deepEqual(await text(page, ".pn-report-text pre"), ["```\ninner\n```", "unclosed"]);
-  const chain = Array.from({ length: 12 }, (_, index) => `A${index}[단계 ${index}] --> A${index + 1}[단계 ${index + 1}]`).join("\n");
-  await show(`\`\`\`mermaid\nflowchart LR\n${chain}\n\`\`\`\n\n\`\`\`mermaid\nnonsense here\n\`\`\``);
+});
+
+// parity: P07-215
+check("a report's table starts every column at the left, pads a short row and joins what a long one has too much of", { scene: "report" }, async (page) => {
+  await drawReport(page, { markdown: "| a | b | c |\n|:-|:-:|-:|\n| 1 | 2 |\n| 1 | 2 | 3 | 4 |" });
+  assert.deepEqual(await page.evaluate("[[...document.querySelectorAll('.rd tr')].map((row) => [...row.children].map((cell) => cell.textContent.trim())), [...new Set([...document.querySelectorAll('.rd :is(th, td)')].map((cell) => getComputedStyle(cell).textAlign))]]"), [[["a", "b", "c"], ["1", "2", ""], ["1", "2", "3 | 4"]], ["start"]]);
+});
+
+const DIAGRAMS = {
+  "Flowchart": ["flowchart LR\n  A[Cart] --> B[Paid]", "Cart"],
+  "Sequence diagram": ["sequenceDiagram\n  Shop->>Bank: charge\n  Bank-->>Shop: ok", "charge"],
+  "State diagram": ["stateDiagram-v2\n  [*] --> Open\n  Open --> Closed\n  Closed --> [*]", "Closed"],
+  "Class diagram": ["classDiagram\n  class Cart {\n    +total() int\n  }\n  Cart <|-- Basket", "Basket"],
+  "ER diagram": ["erDiagram\n  CUSTOMER ||--o{ ORDER : places", "CUSTOMER"],
+  "Pie chart": ["pie title Pets\n  \"Dogs\" : 386\n  \"Cats\" : 85", "Dogs"],
+  "Mind map": ["mindmap\n  root((Picky))\n    Mac\n    Phone", "Phone"],
+  "Timeline": ["timeline\n  title Release\n  2026-11 : beta\n  2026-12 : stable", "stable"],
+  "Git graph": ["gitGraph\n  commit\n  branch feat\n  checkout feat\n  commit\n  checkout main\n  merge feat", "feat"],
+};
+// parity: P07-218, P07-227
+check("nine kinds of diagram are drawn without a network, each an image named by its kind", { scene: "report", lang: "en" }, async (page) => {
+  await drawReport(page, { markdown: Object.values(DIAGRAMS).map(([source]) => `\`\`\`mermaid\n${source}\n\`\`\``).join("\n\n") });
+  await page.until("all are drawn", `document.querySelectorAll('.md-mermaid svg').length === ${Object.keys(DIAGRAMS).length}`);
+  const drawn = await page.evaluate("[...document.querySelectorAll('.md-mermaid')].map((node) => { const image = node.querySelector('svg'); return [node.querySelector('.md-mermaid-kind').textContent, image.getAttribute('role'), image.getAttribute('aria-label'), [...image.querySelectorAll('text')].map((word) => word.textContent).join(' '), image.querySelectorAll('path').length > 0]; })");
+  assert.deepEqual(drawn.map(([caption, role, label]) => [caption, role, label]), Object.keys(DIAGRAMS).map((kind) => [kind, "img", kind]));
+  for (const [index, [, word]] of Object.values(DIAGRAMS).entries()) assert.ok(drawn[index][3].includes(word) && drawn[index][4], `${word} in ${JSON.stringify(drawn[index])}`);
+  assert.deepEqual(await page.evaluate("performance.getEntriesByType('resource').map(({ name }) => new URL(name)).filter(({ protocol, origin }) => protocol.startsWith('http') && origin !== location.origin).map(String)"), []);
+});
+
+// parity: P07-219
+check("a source that cannot be drawn is code and no error: unsupported, empty, broken, or over 20,000 characters", { scene: "report", lang: "en" }, async (page) => {
+  await page.evaluate("(() => { globalThis.__errors = []; addEventListener('error', ({ message }) => __errors.push(message)); addEventListener('unhandledrejection', ({ reason }) => __errors.push(String(reason))); })()");
+  const sized = (length) => { const start = "flowchart LR\n  A[Cart] --> B[Paid]\n%% "; return start + "x".repeat(length - start.length); };
+  const sources = ["gantt\n  title Plan\n  section A\n  Task : a1, 2026-01-01, 3d", "", "pie\n  nonsense", "nonsense here", sized(20_001), sized(20_000)];
+  await drawReport(page, { markdown: sources.map((source) => `\`\`\`mermaid\n${source}\n\`\`\``).join("\n\n") });
+  await page.until("the last one is drawn", "document.querySelector('.rd-diagram:last-child svg')");
+  await page.settle();
+  const shown = await page.evaluate("[...document.querySelectorAll('.rd-diagram')].map((node) => (node.querySelector('svg') ? 'drawn' : node.querySelector('pre').textContent.trim().slice(0, 60)))");
+  assert.deepEqual(shown, [...sources.slice(0, 5).map((source) => source.trim().slice(0, 60)), "drawn"]);
+  assert.deepEqual([await page.evaluate("__errors"), await page.evaluate("document.querySelectorAll('.pn-report-text [role=alert]').length")], [[], 0]);
+});
+
+// parity: P07-221
+check("a diagram has the frame of the report's code, its kind on the left and the switch to its source on the right", { scene: "report", lang: "en" }, async (page) => {
+  await drawReport(page, { markdown: "```\ncode\n```\n\n```mermaid\nflowchart LR\n  A[Cart] --> B[Paid] --> C[Sent] --> D[Done]\n```" });
+  await page.until("it is drawn", "document.querySelector('.md-mermaid svg')");
+  const look = () => page.evaluate(`(() => {
+    const [frame, kind, toggle, scroll, drawing, source] = ['.md-mermaid', '.md-mermaid-kind', '.md-mermaid-toggle', '.md-mermaid-scroll', '.md-mermaid-svg', '.md-mermaid-source'].map((name) => document.querySelector(name));
+    const [box, left, right] = [frame, kind, toggle].map((node) => node.getBoundingClientRect());
+    const round = (value) => Math.round(value * 10) / 10;
+    const style = getComputedStyle(frame); const label = drawing?.querySelector('text');
+    return { radius: style.borderRadius, fill: style.backgroundColor, left: round(left.x - box.x), right: round(box.right - right.right), kind: kind.textContent, toggle: toggle.textContent, caption: [getComputedStyle(kind).fontSize, getComputedStyle(kind).fontWeight, getComputedStyle(toggle).fontSize], pad: getComputedStyle(scroll).padding,
+      size: drawing ? round(parseFloat(getComputedStyle(label).fontSize) * drawing.getBoundingClientRect().width / drawing.viewBox.baseVal.width) : getComputedStyle(source).fontSize, source: source?.textContent };
+  })()`);
+  const drawn = await look();
+  assert.deepEqual(drawn, { radius: "12px", fill: await colorOf(page, "var(--ds-color-surface2)"), left: 12, right: 12, kind: "Flowchart", toggle: "Show source", caption: ["12px", "500", "12px"], pad: "6px 12px 12px", size: 14 });
+  assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.pn-report-text pre')).fontSize"), "14px");
+  await press(page, "Show source");
+  const source = await look();
+  assert.deepEqual([source.kind, source.toggle, source.size, source.source], ["Flowchart", "Show diagram", "14px", "flowchart LR\n  A[Cart] --> B[Paid] --> C[Sent] --> D[Done]"]);
+  await press(page, "Show diagram");
+  // The words of all of it follow the zoom, its insets do not.
+  await page.key("=", { modifiers: CTRL });
+  await page.settle();
+  const larger = await look();
+  assert.deepEqual([larger.toggle, larger.size, larger.caption, larger.left, larger.radius], ["Show source", 15.4, ["13.2px", "500", "13.2px"], 12, "12px"]);
+});
+
+// parity: P07-224
+check("a wide diagram scrolls sideways under a fade of 36 points that goes at its end, after a zoom and a new width too", { scene: "report", lang: "en" }, async (page) => {
+  const chain = (count) => Array.from({ length: count }, (_, index) => `A${index}[단계 ${index}] --> A${index + 1}[단계 ${index + 1}]`).join("\n");
+  await drawReport(page, { markdown: `\`\`\`mermaid\nflowchart LR\n${chain(12)}\n\`\`\`` });
   await page.until("the diagram is drawn", "document.querySelector('.md-mermaid svg')");
   await page.settle();
-  assert.deepEqual(await page.evaluate("[document.querySelector('.md-mermaid svg').getAttribute('aria-label'), document.querySelectorAll('.md-mermaid').length, document.querySelector('.pn-report-text pre').textContent]"), ["Flowchart", 1, "nonsense here"]);
-  const fades = () => page.evaluate("document.querySelector('.md-mermaid-scroll').classList.contains('is-fading')");
-  assert.equal(await fades(), true);
-  await page.evaluate("document.querySelector('.md-mermaid-scroll').scrollLeft = 1e6");
+  const fade = () => page.evaluate("getComputedStyle(document.querySelector('.md-mermaid-scroll')).maskImage");
+  const scroller = "document.querySelector('.md-mermaid-scroll')";
+  assert.deepEqual([await fade(), await page.evaluate(`[getComputedStyle(${scroller}).overflowX, ${scroller}.scrollWidth > ${scroller}.clientWidth]`)], ["linear-gradient(to left, rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 36px)", ["auto", true]]);
+  await page.evaluate(`${scroller}.scrollLeft = 1e6`);
   await page.settle();
-  assert.equal(await fades(), false);
-  await press(page, "Show source");
-  assert.match((await text(page, ".md-mermaid"))[0], /Show diagram[^]*flowchart LR/);
+  assert.equal(await fade(), "none");
+  // One that fits has none, until the words are larger or the window is narrower.
+  await drawReport(page, { markdown: `\`\`\`mermaid\nflowchart LR\n${chain(2)}\n\`\`\`` });
+  await page.size(600, 640);
+  await page.settle();
+  assert.equal(await fade(), "none");
+  const width = await page.evaluate(`${scroller}.scrollWidth`);
+  await page.size(Math.max(200, width - 20), 640);
+  await page.until("a fade in a narrower window", `getComputedStyle(${scroller}).maskImage !== 'none'`);
+  await page.size(600, 640);
+  await page.until("none in a wide one", `getComputedStyle(${scroller}).maskImage === 'none'`);
+  for (let step = 0; step < 15; step += 1) await page.key("=", { modifiers: CTRL });
+  await page.until("a fade at a larger size", `getComputedStyle(${scroller}).maskImage !== 'none'`);
 });
 
 // parity: P07-226, P07-225
@@ -495,9 +892,9 @@ check("a diagram's lines meet, and Korean stands in the middle of its boxes", { 
     const ends = strokes.flatMap((stroke, index) => stroke.map((at) => ({ at, index })));
     const near = ([x, y], [[a, b], [c, d]]) => x >= Math.min(a, c) - 0.15 && x <= Math.max(a, c) + 0.15 && y >= Math.min(b, d) - 0.15 && y <= Math.max(b, d) + 0.15;
     const glyphs = [...document.querySelectorAll(".md-mermaid svg text:not(.mm-label)")].map((node) => [Number(node.getAttribute("x")), Number(node.getAttribute("y")) - 4]);
-    return { count: strokes.length, loose: ends.filter(({ at, index }) => !strokes.some((stroke, other) => other !== index && near(at, stroke)) && !glyphs.some(([x, y]) => Math.abs(x - at[0]) <= 8 && Math.abs(y - at[1]) <= 8)).length, curves: document.querySelector(".md-mermaid svg").outerHTML.includes("Q"), dashed: Boolean(document.querySelector(".mm-dashed")), heavy: Boolean(document.querySelector(".mm-heavy, .mm-double")) };
+    return { count: strokes.length, loose: ends.filter(({ at, index }) => !strokes.some((stroke, other) => other !== index && near(at, stroke)) && !glyphs.some(([x, y]) => Math.abs(x - at[0]) <= 8 && Math.abs(y - at[1]) <= 8)).length, curves: document.querySelector(".md-mermaid svg").outerHTML.includes("Q"), dashed: getComputedStyle(document.querySelector(".mm-dashed")).strokeDasharray, heavy: getComputedStyle(document.querySelector(".mm-heavy")).strokeWidth };
   })()`);
-  assert.deepEqual([loose.count > 40, loose.loose, loose.curves, loose.dashed], [true, 0, true, true], JSON.stringify(loose));
+  assert.deepEqual([loose.count > 40, loose.loose, loose.curves, loose.dashed, loose.heavy], [true, 0, true, "2.5px, 2px", "2px"], JSON.stringify(loose));
   // A label's middle is the middle between the sides of its box.
   const off = await page.evaluate(`(() => {
     const svg = document.querySelector(".md-mermaid svg").getBoundingClientRect(); const scale = svg.width / document.querySelector(".md-mermaid svg").viewBox.baseVal.width;
@@ -506,6 +903,17 @@ check("a diagram's lines meet, and Korean stands in the middle of its boxes", { 
   })()`);
   assert.equal(off.length, 4);
   assert.ok(off.every(({ off, fits }) => off <= 4 && fits), JSON.stringify(off));
+  // The bar of an activation is a double line: two rails side by side, each without a gap from its first row to its last.
+  await show("sequenceDiagram\n  A->>+B: hi\n  B->>B: think\n  B-->>-A: ok");
+  const rails = await page.evaluate(`(() => {
+    const upright = [...document.querySelectorAll(".md-mermaid svg path.mm-stroke")].flatMap((path) => [...path.getAttribute("d").matchAll(/M([\\d.]+) ([\\d.]+)V([\\d.]+)/g)]).map(([, x, from, to]) => ({ x: Number(x), top: Math.min(from, to), bottom: Math.max(from, to) }));
+    const runs = (x) => { const parts = upright.filter((line) => Math.abs(line.x - x) < 0.05).sort((a, b) => a.top - b.top); const found = []; for (const { top, bottom } of parts) { const last = found.at(-1); if (last && top - last[1] < 0.15) last[1] = Math.max(last[1], bottom); else found.push([top, bottom]); } return found; };
+    const pairs = [...new Set(upright.map(({ x }) => x))].filter((x) => upright.some((other) => Math.abs(other.x - x - 3.6) < 0.11));
+    return pairs.map((x) => [runs(x), runs([...new Set(upright.map((line) => line.x))].find((other) => Math.abs(other - x - 3.6) < 0.11))]);
+  })()`);
+  assert.equal(rails.length, 1, JSON.stringify(rails));
+  assert.deepEqual(rails[0][0], rails[0][1]);
+  assert.ok(rails[0][0].length === 1 && rails[0][0][0][1] - rails[0][0][0][0] >= 30, JSON.stringify(rails));
   await show("pie\n  \"가\" : 30\n  \"나\" : 70");
   const [bars, track] = await page.evaluate("[document.querySelector('.md-mermaid svg .mm-fill:not(.mm-shade)'), document.querySelector('.md-mermaid svg .mm-fill.mm-shade')].map((node) => [node.getAttribute('d').split('M').length - 1, getComputedStyle(node).opacity])");
   // One piece a bar.
@@ -519,8 +927,7 @@ check("what the outline and the search know about a report's blocks holds after 
   const goes = async () => {
     await page.evaluate("document.querySelector('.pn-report-scroll').scrollTop = 0");
     await press(page, "코드", ".pn-outline");
-    await page.until("the heading is at the top", "Math.abs([...document.querySelectorAll('.rd h2')][1].getBoundingClientRect().top - document.querySelector('.pn-report-scroll').getBoundingClientRect().top) < 12");
-    assert.equal(await page.evaluate("document.querySelector('.pn-outline [aria-current]').textContent"), "코드");
+    await page.until("the heading is at the top, and the outline says so", "Math.abs([...document.querySelectorAll('.rd h2')][1].getBoundingClientRect().top - document.querySelector('.pn-report-scroll').getBoundingClientRect().top) < 12 && document.querySelector('.pn-outline [aria-current]').textContent === '코드'");
   };
   await goes();
   await page.size(760, 500);
@@ -532,24 +939,80 @@ check("what the outline and the search know about a report's blocks holds after 
   await page.type("SESSION_COOKIE");
   await page.settle();
   // The mark lies on the block itself, wherever that is now.
-  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[data-match]')].map((node) => [node.tagName, node.textContent.includes('SESSION_COOKIE'), getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)'])"), [["LI", true, true], ["PRE", true, true]]);
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('[data-match]')].map((node) => [node.tagName, node.textContent.includes('SESSION_COOKIE'), getComputedStyle(node, '::after').backgroundColor !== 'rgba(0, 0, 0, 0)'])"), [["LI", true, true], ["PRE", true, true]]);
 });
 
-// parity: P07-187, P07-190, P07-191, P07-192, P07-193
-check("the report window's tabs select, close and hand the focus on", { scene: "report-window", lang: "en" }, async (page) => {
-  assert.deepEqual(await page.evaluate("[document.querySelector('.pn-window-title').offsetHeight, document.querySelector('.pn-tabs').offsetHeight, document.querySelectorAll('.pn-tab').length, document.querySelector('.pn-toast').offsetWidth]"), [38, 28, 3, 308]);
-  await page.evaluate("document.querySelector('.pn-tab [role=tab]').focus()");
-  await page.key("ArrowLeft");
-  assert.deepEqual(await page.evaluate("[document.activeElement.getAttribute('aria-selected'), document.querySelector('[role=tab][aria-selected=true]').textContent]"), ["true", "11:03 요청 · 쿠키 이름을 왜 바꿨는지 설명해 줘"]);
-  const close = () => page.evaluate("getComputedStyle(document.querySelectorAll('.pn-tab-close')[2]).opacity");
-  assert.equal(await close(), "0");
+// parity: P07-187
+check("the report window's first row has the Pickle, its group and the tools, 38 high under a stripe of 3 in the group's color", { scene: "report-window", quiet: "", lang: "en" }, async (page) => {
+  const purple = await colorOf(page, "var(--ds-group-purple)");
+  assert.deepEqual(await page.evaluate("(() => { const row = document.querySelector('.pn-window-title'); const stripe = getComputedStyle(document.querySelector('.pn-window-header'), '::before'); return [row.getBoundingClientRect().y, row.offsetHeight, [...row.querySelectorAll('h1, .pn-pickle-group, button')].map((node) => node.getAttribute('aria-label') ?? node.textContent), stripe.height, stripe.top, stripe.left, stripe.right, stripe.backgroundColor, getComputedStyle(row.querySelector('.pn-pickle-dot')).backgroundColor]; })()"),
+    [0, 38, ["로그인 테스트가 실패하는 원인 찾기", "쇼핑몰", "Open Pickle", "Toggle report outline", "Search report", "Copy", "More"], "3px", "0px", "0px", "0px", purple, purple]);
+  // The system's buttons stand at the end of the row, and the tools before them.
+  await page.evaluate("document.querySelector('.pn-window-title').style.setProperty('--pn-caption-right', '138px')");
+  await page.settle();
+  const tool = await page.evaluate("[...document.querySelectorAll('.pn-window-title .pn-tool')].at(-1).getBoundingClientRect().right");
+  assert.equal(tool, 860 - 138 - 8);
+}, [860, 680]);
+
+// parity: P07-190
+check("tabs share the width; the selected one is bold over 2 points of the group's color, and the one under the pointer can be closed", { scene: "report-window", quiet: "", lang: "en" }, async (page) => {
+  const tabs = await page.evaluate("[document.querySelector('.pn-tabs').offsetHeight, [...document.querySelectorAll('.pn-tab')].map((node) => { const label = getComputedStyle(node.querySelector('[role=tab]')); const line = getComputedStyle(node, '::after'); return [Math.round(node.getBoundingClientRect().width), label.fontWeight, line.content === 'none' ? null : [line.height, line.bottom, line.backgroundColor]]; })]");
+  const line = ["2px", "0px", await colorOf(page, "var(--ds-group-purple)")];
+  assert.deepEqual(tabs[0], 28);
+  assert.deepEqual(tabs[1].map(([, weight, under]) => [weight, under]), [["600", line], ["400", null], ["400", null]]);
+  assert.ok(tabs[1].every(([width]) => Math.abs(width - 860 / 3) < 1), JSON.stringify(tabs));
+  const closes = () => page.evaluate("[...document.querySelectorAll('.pn-tab-close')].map((node) => getComputedStyle(node).opacity)");
+  await page.mouse("mouseMoved", { x: 400, y: 400 });
+  await page.settle();
+  assert.deepEqual(await closes(), ["0", "0", "0"]);
   await page.mouse("mouseMoved", await page.centre(".pn-tab", 2));
   await page.settle();
-  assert.equal(await close(), "1");
-  await page.click(".pn-tab-close", { index: 2 });
-  assert.match((await text(page, "[role=tab][aria-selected=true]"))[0], /^10:42/);
-  await press(page, "Open Pickle");
-  assert.equal((await calls(page, "openPickle")).length, 1);
+  assert.deepEqual(await closes(), ["0", "0", "1"]);
+  const [tab, close] = [await page.box(".pn-tab", 2), await page.box(".pn-tab-close", 2)];
+  assert.deepEqual([close.width, close.height, Math.round(close.x - tab.x), close.y - tab.y], [18, 18, 6, 5]);
+}, [860, 680]);
+
+// parity: P07-191
+check("closing the selected tab selects the one before it, another one none, and the last one closes the window", { scene: "report-window", quiet: "", lang: "en" }, async (page) => {
+  await page.evaluate("document.querySelector('.pn-tab [role=tab]').focus()");
+  await page.key("ArrowLeft");
+  const selected = async () => (await text(page, "[role=tab][aria-selected=true]"))[0]?.slice(0, 5);
+  assert.deepEqual([await page.evaluate("document.activeElement.getAttribute('aria-selected')"), await selected()], ["true", "11:03"]);
+  const close = async (index) => { await page.mouse("mouseMoved", await page.centre(".pn-tab", index)); await page.click(".pn-tab-close", { index }); };
+  await close(0);
+  assert.equal(await selected(), "11:03");
+  await close(1);
+  assert.deepEqual([await selected(), await calls(page, "close")], ["10:42", []]);
+  await close(0);
+  assert.deepEqual(await calls(page, "close"), [[]]);
+}, [860, 680]);
+
+// parity: P07-193
+check("the note about the missing room is 308 wide, stays for 6 s from the last time it was needed, and fades over 0.22 s", { scene: "report-window", quiet: "", lang: "en" }, async (page) => {
+  await page.evaluate("(() => { globalThis.__timers = new Map(); let next = -1; const [set, clear] = [setTimeout, clearTimeout]; globalThis.setTimeout = (call, ms, ...more) => { if (ms !== 6000 && ms !== 220) return set(call, ms, ...more); __timers.set(next, { call, ms }); return next--; }; globalThis.clearTimeout = (id) => { if (!__timers.delete(id)) clear(id); }; })()");
+  const timers = () => page.evaluate("[...__timers].map(([id, { ms }]) => [id, ms])");
+  const ring = () => page.evaluate("(() => { const [[id, { call }]] = [...__timers]; __timers.delete(id); call(); })()").then(() => page.settle());
+  const note = "document.querySelector('.stage-notice')";
+  assert.deepEqual([await page.evaluate(note), await timers()], [null, []]);
+  const ask = () => page.evaluate("(harness.noRoom(), 0)").then(() => page.until("its time runs", "__timers.size === 1"));
+  await ask();
+  assert.deepEqual(await page.evaluate(`[${note}.querySelector('.pn-toast').offsetWidth, ${note}.innerText.split("\\n").filter(Boolean)]`), [308, ["No room beside the card, so it opened in a window", "Make the card narrower to open reports beside it."]]);
+  assert.equal(await page.evaluate(`(() => { const style = getComputedStyle(${note}.querySelector('.pn-toast')); return [style.animationName, style.animationDuration].join(); })()`), "pn-appear,0.22s");
+  const [[first, ms]] = await timers();
+  assert.equal(ms, 6_000);
+  await page.evaluate("(harness.noRoom(), 0)");
+  await page.until("the time begins again", `__timers.size === 1 && !__timers.has(${first})`);
+  assert.equal((await timers())[0][1], 6_000);
+  await ring();
+  const leaves = () => page.evaluate(`(() => { const style = getComputedStyle(${note}.querySelector('.pn-toast')); return [${note}.dataset.leaving !== undefined, style.transitionProperty, style.transitionDuration]; })()`);
+  assert.deepEqual([await leaves(), (await timers()).map(([, time]) => time)], [[true, "opacity", "0.22s"], [220]]);
+  await page.until("it is out of sight", `getComputedStyle(${note}.querySelector('.pn-toast')).opacity === '0'`);
+  await ring();
+  assert.equal(await page.evaluate(note), null);
+  // Its button takes it away as well.
+  await ask();
+  await press(page, "Dismiss");
+  assert.equal((await leaves())[0], true);
 }, [860, 680]);
 
 // parity: P08-064, P08-062
@@ -575,6 +1038,7 @@ check("tool buttons fill under the pointer, tint while on, and fade while off", 
   assert.deepEqual((await look("Search report")).slice(0, 2), ["rgba(59, 130, 246, 0.18)", "rgb(29, 78, 216)"]);
   assert.equal((await look("Previous match"))[2], "0.45");
   assert.equal(await page.evaluate("[...document.querySelectorAll('.pn-tool')].every((node) => node.title && node.getAttribute('aria-label'))"), true);
+  assert.deepEqual(await page.evaluate("(() => { const node = document.querySelector('[aria-label=\"Search report\"]'); const style = getComputedStyle(node); return [node.offsetWidth, node.offsetHeight, style.transitionProperty, style.transitionDuration]; })()"), [28, 28, "background", "0.15s"]);
 });
 
 // parity: P08-103, P08-104
@@ -642,7 +1106,6 @@ check("an alarm's buttons only ask", { scene: "alarm:ringing", lang: "en" }, asy
 
 /* Lists ------------------------------------------------------------------------------------------------------------------------- */
 
-// parity: P07-232
 check("files show where they are, and one that is gone opens nothing", { scene: "files", lang: "en" }, async (page) => {
   const rows = await page.evaluate("[...document.querySelectorAll('.pn-artifact')].map((node) => [node.dataset.state, node.querySelector('.pn-artifact-where .pn-middle-whole').textContent, node.querySelector('.pn-artifact-open').disabled])");
   assert.deepEqual(rows, [["available", "~\\work\\shop\\docs\\릴리즈 노트.md", false], ["available", "~\\work\\shop\\shots\\login.png", false], ["missing", "~\\Downloads\\gone.pdf — Missing (moved or deleted)", true]]);

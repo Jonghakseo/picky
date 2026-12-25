@@ -24,7 +24,7 @@ import { MermaidBlock } from "./MermaidBlock";
 /** The document as elements. A plain function: `Markdown` calls it inside its own render. */
 export function renderMarkdown({ text, onOpenExternal, onOpenFile, class: className, form = "document", parts }: MarkdownProps): JSX.Element {
   if (form === "macMessage" || form === "macDocument") {
-    return <div class={`${className ?? "md"} md--mac`}>{renderMacBlocks(macBlocks(text), form, { onOpenExternal, onOpenFile, breaks: true, ...parts })}</div>;
+    return <div class={`${className ?? "md"} md--mac`}>{renderMacBlocks((parts?.blocks ?? macBlocks)(text), form, { onOpenExternal, onOpenFile, breaks: true, ...parts })}</div>;
   }
   const tokens = lexed(text);
   if (!tokens) {
@@ -73,12 +73,13 @@ function lexOrNull(text: string): TokensList | Token[] | null {
 /** Draws a link where the text is a document of its own (`src/reading/`). */
 export type DrawLink = (href: string, label: ComponentChildren, key: number) => ComponentChildren;
 
-/** One line or paragraph of the Mac's Markdown, for a reader that lays the blocks out by itself. */
-export const inlineMarkdown = (text: string, link: DrawLink): ComponentChildren[] => renderInline(lexLine(text), { breaks: true, link });
+/** A line `lexLine` read, for a reader that lays the blocks out by itself. */
+export const inlineMarkdown = (line: Token[], link: DrawLink): ComponentChildren[] => renderInline(line, { breaks: true, link });
 
 interface RenderContext {
   link?: DrawLink;
   code?: MarkdownParts["code"];
+  line?: MarkdownParts["line"];
   onOpenExternal?: (url: string) => void;
   onOpenFile?: (path: string) => void;
   /** A line break inside a paragraph shows as one, instead of as the space CommonMark makes of it. */
@@ -86,8 +87,8 @@ interface RenderContext {
 }
 
 /** The Mac's blocks: neighboring bullets are one list, and a bubble shows a quote as the text the agent wrote. */
-function renderMacBlocks(blocks: MacBlock[], form: MarkdownForm, context: RenderContext): ComponentChildren[] {
-  const inline = (text: string): ComponentChildren[] => renderInline(lexLine(text), context);
+function renderMacBlocks(blocks: readonly MacBlock[], form: MarkdownForm, context: RenderContext): ComponentChildren[] {
+  const inline = (text: string): ComponentChildren[] => renderInline((context.line ?? lexLine)(text), context);
   const elements: ComponentChildren[] = [];
   let bullets: JSX.Element[] | undefined;
   blocks.forEach((block, key) => {

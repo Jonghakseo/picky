@@ -275,14 +275,22 @@
 .pn-report-text { --pn-scale: calc(var(--hud-font-scale) * var(--pn-zoom)); padding: 18px 24px 28px; }
 .pn-report-text > .rd { --rd-scale: var(--pn-scale); }
 .pn-report-empty { display: grid; place-items: center; min-height: 240px; font: 400 calc(13.5px * var(--hud-font-scale)) var(--hud-font-family); color: var(--ds-color-text-tertiary); }
-.pn-report-text [data-match] { border-radius: var(--ds-radius-control); background: var(--ds-color-accent-subtle); box-shadow: 0 0 0 5px var(--ds-color-accent-subtle); }
-.pn-report-text [data-match="current"] { --pn-mark: color-mix(in srgb, var(--ds-color-warning) 16%, transparent); background: var(--pn-mark); box-shadow: 0 0 0 5px var(--pn-mark); }
+/* Behind the block, 6 beyond its sides and 4 above and below (`PickyMarkdownReportView.highlights`). A diagram too: the Mac's mark is only as
+   large as the diagram, whose fill then hides it. */
+.pn-report-text { isolation: isolate; }
+.pn-report-text [data-match] { position: relative; }
+.pn-report-text [data-match]::after { content: ""; position: absolute; z-index: -1; inset: -4px -6px; border-radius: var(--ds-radius-control); background: var(--ds-color-accent-subtle); pointer-events: none; }
+/* Measured from inside a block's border. */
+.pn-report-text pre[data-match]::after { inset: -5px -7px; }
+.pn-report-text blockquote[data-match]::after { left: -9px; }
+.pn-report-text [data-match="current"]::after { background: color-mix(in srgb, var(--ds-color-warning) 16%, transparent); }
 
 /* Notices */
 .pn-notice { --pn-tone: var(--ds-color-text-secondary); position: relative; border-radius: var(--picky-hud-notice-corner-radius); background: color-mix(in srgb, var(--ds-color-surface1) 94%, transparent); backdrop-filter: blur(24px); box-shadow: 0 var(--picky-hud-notice-shadow-y-offset) calc(2 * var(--picky-hud-notice-shadow-radius)) rgb(0 0 0 / var(--picky-hud-notice-shadow-opacity)); font-family: var(--hud-font-family-rounded); animation: pn-appear var(--pn-fade) ease-out; }
 .pn-notice::after { content: ""; position: absolute; inset: 0; border: 0.8px solid color-mix(in srgb, var(--ds-color-border-subtle) 55%, transparent); border-radius: inherit; pointer-events: none; }
 .pn-notice[data-emphasized]::after { border-color: color-mix(in srgb, var(--pn-tone) 55%, transparent); }
 @media (prefers-reduced-transparency: reduce) { .pn-notice, .pn-outline { background: var(--ds-color-surface1); backdrop-filter: none; } }
+[data-leaving] > .pn-notice { opacity: 0; transition: opacity var(--pn-fade) ease-out; pointer-events: none; }
 @keyframes pn-appear { from { opacity: 0; } }
 .pn-notice[data-tone="info"] { --pn-tone: var(--ds-color-accent-text); }
 .pn-notice[data-tone="success"] { --pn-tone: var(--ds-color-success-text); }

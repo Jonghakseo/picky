@@ -5,3 +5,4 @@ body { background: var(--ds-color-background); color: var(--ds-color-text-primar
 .stage { position: relative; }
 .stage[data-fit="content"] { width: max-content; padding: 24px; }
 .stage[data-fit="fill"] { height: 100%; }
+.stage-notice { position: absolute; top: 74px; right: 12px; }

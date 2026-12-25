@@ -16,7 +16,7 @@ import {
   type HistoryFilter, type RecordView, type TodoItem, type ToolEntry, type ToolHistoryRange,
 } from "../model/tool-history";
 import { panelStyle, TEXT_BLOCK_LINES } from "../pending-tokens";
-import { AlertDialog, classes, hasCommand, HeadText, isTyping, keepKeyboard, Menu, MenuButton, MiddleText, Spinner, ToolButton, useChanges, useWindowKeyboard, type MenuItem, type PanelActions } from "./parts";
+import { AlertDialog, classes, commandKey, hasCommand, HeadText, isTyping, keepKeyboard, Menu, MenuButton, MiddleText, Spinner, ToolButton, useChanges, useWindowKeyboard, type MenuItem, type PanelActions } from "./parts";
 import { StatusIcon } from "./WorkProcessPanel";
 
 export interface ToolHistoryWindowProps {
@@ -56,7 +56,7 @@ export function ToolHistoryWindow({ title, tools, range, details, place, actions
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (isTyping(event) || !hasCommand(event) || event.shiftKey) return;
-    const key = event.key.toLowerCase();
+    const key = commandKey(event);
     if (key !== "f" && key !== "w") return;
     event.preventDefault();
     if (key === "f") openSearch();

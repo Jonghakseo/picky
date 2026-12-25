@@ -6,8 +6,8 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { Icon, type SymbolName } from "../../icon/Icon";
 import { counted, currentLocale, t } from "../copy";
-import { alarmTime, NOTICE, noRoomText, serviceButtons, toastText, vaultCountdown, type AlarmCard, type HudToast, type NoticeButton, type NoticeTone, type ServiceAction, type ServiceNotice, type ToastText, type VaultNotice, type VaultResolution } from "../model/notices";
-import { panelStyle } from "../pending-tokens";
+import { alarmTime, NOTICE, noRoomText, serviceButtons, TOAST_MS, toastText, vaultCountdown, type AlarmCard, type HudToast, type NoticeButton, type NoticeTone, type ServiceAction, type ServiceNotice, type ToastText, type VaultNotice, type VaultResolution } from "../model/notices";
+import { FADE_MS, panelStyle } from "../pending-tokens";
 import { classes, Spinner } from "./parts";
 
 interface HeadlineProps { tone: NoticeTone; symbol?: SymbolName | undefined; isPulsing?: boolean; title: string; titleLines?: number; detail?: string | undefined; detailLines?: number; textWidth?: number | undefined }
@@ -66,8 +66,26 @@ function Toast({ text, width, onAction, onDismiss }: { text: ToastText; width?: 
 export const HudToastView = ({ toast, onAction, onDismiss }: { toast: HudToast; onAction(): void; onDismiss(): void }): JSX.Element =>
   <Toast key={toast.id} text={toastText(toast)} {...(toast.kind === "error" || toast.kind === "fixable" ? { width: NOTICE.toastWidth } : {})} onAction={onAction} onDismiss={onDismiss} />;
 
-/** In the report window below its tabs, for `TOAST_MS`: why the window opened instead of the panel. */
-export const NoRoomToast = ({ onDismiss }: { onDismiss(): void }): JSX.Element => <Toast text={noRoomText()} width={NOTICE.toastWidth} onDismiss={onDismiss} />;
+/**
+ * In the report window below its tabs, for `TOAST_MS`: why the window opened instead of the panel. `asked` counts how often it did, 0 for
+ * never: another report starts the time again (`PickyReportWindowModel.showNotice`). It fades in and out.
+ */
+export function NoRoomNotice({ asked, class: className }: { asked: number; class: string }): JSX.Element | null {
+  const [state, setState] = useState<"shown" | "leaving" | "gone">(asked > 0 ? "shown" : "gone");
+  const leave = (): void => setState((held) => (held === "shown" ? "leaving" : held));
+  useEffect(() => {
+    if (asked === 0) return;
+    setState("shown");
+    const timer = setTimeout(leave, TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [asked]);
+  useEffect(() => {
+    if (state !== "leaving") return;
+    const timer = setTimeout(() => setState("gone"), FADE_MS);
+    return () => clearTimeout(timer);
+  }, [state]);
+  return state === "gone" ? null : <div class={className} data-leaving={state === "leaving" || undefined}><Toast text={noRoomText()} width={NOTICE.toastWidth} onDismiss={leave} /></div>;
+}
 
 export function ServiceCard({ notice, onAction, onDetails, onDismiss }: { notice: ServiceNotice; onAction(action: ServiceAction): void; onDetails(): void; onDismiss(): void }): JSX.Element {
   const isFailure = notice.kind === "failed";

@@ -4,7 +4,7 @@
  * with `data-hover`, as the shell's pointer feed does.
  */
 import { render, type JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import "../../src/styles/tokens.css";
 import "../../src/styles/desktop-tokens.css";
 import "../../src/styles/desktop-fonts.css";
@@ -15,9 +15,9 @@ import { usePlatformStrings } from "../../src/desktop/platform-strings";
 import { setLocale, type Locale } from "../../src/i18n";
 import { ArchiveDialogs, ArchivedList, ArtifactList } from "../../src/hud-panels/components/Lists";
 import { HandoffSheet, MeetingActionList, MeetingCard, type MeetingCardActions } from "../../src/hud-panels/components/MeetingCard";
-import { AlarmCardView, HudToastView, NoRoomToast, ServiceCard, VaultCards } from "../../src/hud-panels/components/Notices";
+import { AlarmCardView, HudToastView, NoRoomNotice, ServiceCard, VaultCards } from "../../src/hud-panels/components/Notices";
 import type { PanelActions } from "../../src/hud-panels/components/parts";
-import { ReportPanel, ReportWindow, type ReportPreferences } from "../../src/hud-panels/components/ReportViewer";
+import { ReportPanel, ReportWindow, type Reading, type ReportPreferences } from "../../src/hud-panels/components/ReportViewer";
 import { SidePanel } from "../../src/hud-panels/components/SidePanel";
 import { ToolCallPanel } from "../../src/hud-panels/components/ToolCallPanel";
 import { ToolHistoryWindow } from "../../src/hud-panels/components/ToolHistoryWindow";
@@ -80,8 +80,10 @@ function Panel({ first }: { first: PanelPage }): JSX.Element {
   const entries = useMemo(() => data.entriesOf(tools), [tools]);
   const details = useMemo(() => new ToolDetails((id, part) => ask("load", data.original(id, part), id, part), "s.jsonl"), []);
   const report = (state.report as (typeof data.reports)[number] | undefined) ?? data.reports[0]!;
+  const reading = useRef<Reading>({});
   const close = (): void => { record("close"); setPath([]); };
   const detach = (): void => record("detach", path.at(-1)!.kind);
+  harness.back = () => setPath((held) => openPage(held, page("report"), "panel"));
   harness.open = (id: string) => { setSelected(id); setPath((held) => openPage(held, callPage(id), "outside")); };
   return (
     <>
@@ -91,7 +93,7 @@ function Panel({ first }: { first: PanelPage }): JSX.Element {
           {(top, back) => (top.kind === "workProcess"
             ? <WorkProcessPanel work={(state.work as WorkInput | undefined) ?? harness.work ?? data.work} back={back} actions={actions} onOpenCall={(id) => { record("openCall", id); setSelected(id); setPath(openPage(path, callPage(id), "panel")); }} onDetach={detach} onClose={close} />
             : top.kind === "report"
-              ? <ReportPanel document={report} back={back} preferences={preferences} onPreferences={(next) => { record("preferences", next); setPreferences(next); }} actions={actions} onRevealFile={() => record("revealReport")} onOpenPath={(name) => record("openPath", name)} onDetach={detach} onClose={close} />
+              ? <ReportPanel document={report} reading={reading.current} back={back} preferences={preferences} onPreferences={(next) => { record("preferences", next); setPreferences(next); }} actions={actions} onRevealFile={() => record("revealReport")} onOpenPath={(name) => record("openPath", name)} onDetach={detach} onClose={close} />
               : <ToolCallPanel tools={tools} entries={entries} selectedId={selected} details={details} place={data.place} back={back} actions={actions} onSelect={(id) => { record("select", id); setSelected(id); }} onDetach={detach} onClose={close} />)}
         </SidePanel>
       )}
@@ -109,12 +111,18 @@ function History(): JSX.Element {
 function Window(): JSX.Element | null {
   const [state, setState] = useState<ReportTabs | undefined>({ tabs: data.reports, selected: data.reports[0]!.id });
   const [preferences, setPreferences] = useState<ReportPreferences>({ zoom: 1, showsOutline: !query.has("plain") });
+  // `quiet`: nothing opened for want of room yet.
+  const [noRoom, setNoRoom] = useState(query.has("quiet") ? 0 : 1);
+  harness.noRoom = () => setNoRoom((count) => count + 1);
+  harness.set = (change) => setState((held) => ({ ...held!, ...change }));
+  const [openings, setOpenings] = useState(1);
+  harness.again = () => setOpenings((count) => count + 1);
   if (!state) return null;
   return (
     <>
-      <ReportWindow pickle={{ title: "로그인 테스트가 실패하는 원인 찾기", groupName: "쇼핑몰", color: "var(--ds-group-purple)" }} tabs={state.tabs} selectedId={state.selected} preferences={preferences} onPreferences={setPreferences} actions={actions}
-        onSelectTab={(selected) => setState({ ...state, selected })} onCloseTab={(id) => { const next = closeTab(state, id); if (!next) record("close"); setState(next); }} onOpenPickle={() => record("openPickle")} onRevealFile={() => record("revealReport")} onOpenPath={(name) => record("openPath", name)} onClose={() => record("close")} />
-      <div style={{ position: "absolute", top: "74px", right: "12px" }}><NoRoomToast onDismiss={() => record("dismiss")} /></div>
+      <ReportWindow pickle={{ title: "로그인 테스트가 실패하는 원인 찾기", groupName: "쇼핑몰", color: "var(--ds-group-purple)" }} tabs={state.tabs} selectedId={state.selected} openings={openings} preferences={preferences} onPreferences={setPreferences} actions={actions}
+        onSelectTab={(selected) => setState({ ...state, selected })} onCloseTab={(id) => { const next = closeTab(state, id); if (!next) record("close"); setState(next); }} onOpenPickle={() => record("openPickle")} onRevealFile={() => record("revealReport")} onOpenPath={(name) => record("openPath", name)} />
+      <NoRoomNotice asked={noRoom} class="stage-notice" />
     </>
   );
 }
@@ -154,8 +162,8 @@ const scenes: Record<string, Scene> = {
   ...Object.fromEntries(Object.entries(data.services).map(([name, notice]) => [`service:${name}`, { title: `Service: ${name}`, fit: "content", draw: () => <ServiceCard notice={notice} onAction={(id) => record("action", id)} onDetails={() => record("details")} onDismiss={() => record("dismiss")} /> } satisfies Scene])),
   ...Object.fromEntries(Object.entries(data.alarms).map(([name, alarm]) => [`alarm:${name}`, { title: `Alarm: ${name}`, fit: "content", draw: () => <AlarmCardView alarm={alarm} now={new Date(data.at(60))} onSnooze={(id) => record("snooze", id)} onDismiss={(id) => record("dismiss", id)} /> } satisfies Scene])),
   "vault": { title: "Waiting credentials", fit: "content", draw: () => <VaultCards notices={data.vault} resolutions={query.has("failed") ? { v1: "cancelFailed", v2: "resolving" } : {}} clock={() => Date.parse(data.at(2.5))} onCancel={(id) => record("cancel", id)} onUseNow={(id) => record("useNow", id)} /> },
-  "files": { title: "Files", fit: "content", draw: () => <ArtifactList kind="files" artifacts={data.artifacts} place={data.place} exists={(path) => !path.includes("gone")} actions={actions} /> },
-  "links": { title: "Links and reports", fit: "content", draw: () => <ArtifactList kind="links" artifacts={data.artifacts} place={data.place} exists={() => true} actions={actions} /> },
+  "files": { title: "Files", fit: "content", draw: () => <ArtifactList artifacts={data.artifacts.filter((artifact) => artifact.kind === "file").map((artifact) => ({ ...artifact, kind: "report" }))} place={data.place} exists={(path) => !path.includes("gone")} actions={actions} /> },
+  "links": { title: "Links and reports", fit: "content", draw: () => <ArtifactList artifacts={data.artifacts} place={data.place} exists={() => true} actions={actions} /> },
   "archived": { title: "Archived Pickles", fit: "content", draw: () => <Archived /> },
   "archiving": { title: "Archive question and error", fit: "content", draw: () => <Archiving /> },
   ...Object.fromEntries(Object.keys(data.phases).map((name) => [`meeting:${name}`, { title: `Meeting: ${name}`, fit: "content", draw: () => <MeetingCard meeting={data.meeting(name)} place={data.place} actions={recorder<MeetingCardActions>()} onClose={() => record("close")} /> } satisfies Scene])),

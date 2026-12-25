@@ -52,7 +52,7 @@ function tableAt(lines: string[], index: number): { block: MacBlock; next: numbe
   return { block: { kind: "table", headers: fitted(header, count), rows, alignments: Array.from({ length: count }, (_, column) => alignment(delimiters[column])) }, next };
 }
 
-export function macBlocks(markdown: string): MacBlock[] {
+export function macBlocks(markdown: string): readonly MacBlock[] {
   const lines = markdown.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/);
   const blocks: MacBlock[] = [];
   let paragraph: string[] = [];

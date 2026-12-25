@@ -386,7 +386,7 @@ try {
       same(await boxOf(page, ground), await boxOf(page, `${md()}.querySelector('table')`));
       const [rule] = await page.evaluate("[...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => rule.selectorText?.includes('.md-table') && rule.style.borderWidth?.includes('0.5px 0.5px')).map((rule) => rule.style.borderWidth)") as string[];
       same(rule, "0px 0.5px 0.5px 0px");
-      // parity: P01-091
+      // parity: P01-091, P07-215
       const aligned = async (row: number): Promise<string[]> => Promise.all([0, 1, 2].map(async (column) => (await styleOf(page, cell(row, column), "text-align"))[0]!));
       same([await aligned(0), await aligned(1)], [["left", "center", "right"], ["left", "center", "right"]]);
       // parity: P01-092

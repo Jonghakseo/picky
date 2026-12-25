@@ -4,7 +4,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -99,8 +99,17 @@ async function openPage(url: string, link: string) {
 // parity: P21-028, P21-029, P21-047, P21-061, P21-064, P21-089
 it("serves pages, keeps its Host running through a crash, asks the shell, and leaves nothing behind", async () => {
   const at = await folders();
+  const reports = join(at.supportDir, "GeneratedReports");
+  await mkdir(reports);
+  for (const [name, days] of [["old.md", 31], ["new.md", 1]] as const) {
+    await writeFile(join(reports, name), "x");
+    await utimes(join(reports, name), new Date(Date.now() - days * 86_400_000), new Date(Date.now() - days * 86_400_000));
+  }
   const main = startMain(at);
   await until("it is ready", () => main.find("ready") !== undefined, WAIT);
+  // parity: P07-168, P21-011
+  await until("the reports of more than 30 days ago are gone", () => !existsSync(join(reports, "old.md")), WAIT);
+  expect(await readdir(reports)).toEqual(["new.md"]);
   const { url, link } = main.find("ready")!;
   await until("the Host runs", () => main.host()?.status === "running", WAIT);
   const command = await openPage(url, link);

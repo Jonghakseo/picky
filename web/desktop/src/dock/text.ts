@@ -38,6 +38,9 @@ export function groupAccent(colorRaw: number): string {
   return `var(--ds-group-${COLORS[colorRaw] ?? "teal"})`;
 }
 
+/** A Pickle that is in no group (`PickyDockGroupColor.defaultColor`). */
+export const NO_GROUP_ACCENT = groupAccent(6);
+
 const COLOR_KEYS = ["group.color.teal", "group.color.amber", "group.color.blue", "group.color.pink", "group.color.purple", "group.color.red", "group.color.gray"] as const;
 export function groupColorName(colorRaw: number): string {
   return t(COLOR_KEYS[colorRaw] ?? COLOR_KEYS[0]);

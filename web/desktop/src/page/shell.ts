@@ -83,6 +83,8 @@ export interface HubShell {
   close(): void;
   /** Always http or https. */
   openExternal(url: string): void;
+  /** The full path of a file that was dropped on the page. Absent in a browser, which does not say. */
+  pathOf?(file: File): string | undefined;
   /** Absent where the page cannot end Picky. */
   quit?(choice: QuitChoice): void;
 }

@@ -27,8 +27,8 @@ export function approvalPatch(choice: ApprovalChoice): Pick<VaultItemPatch, "app
   return { approval: "ask", askTimeoutSeconds: choice === "ask" ? null : secondsOf(choice) };
 }
 /** For an item that is not there yet, which has no limit to take away. */
-export function newItemApproval(choice: ApprovalChoice): Partial<Settings> {
-  const { askTimeoutSeconds, ...rest } = approvalPatch(choice) as Partial<Settings> & { askTimeoutSeconds?: number | null };
+export function newItemApproval(choice: ApprovalChoice): Pick<Settings, "approval"> & Partial<Settings> {
+  const { askTimeoutSeconds, ...rest } = approvalPatch(choice) as Pick<Settings, "approval"> & Partial<Omit<Settings, "askTimeoutSeconds">> & { askTimeoutSeconds?: number | null };
   return askTimeoutSeconds ? { ...rest, askTimeoutSeconds } : rest;
 }
 

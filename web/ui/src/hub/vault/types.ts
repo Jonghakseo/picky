@@ -3,7 +3,7 @@
  * types goes out once, with the action that saves it; showing and copying a stored value, and one-time codes, are the shell's.
  */
 import type { VaultGrant, VaultItem, VaultItemDraft, VaultItemPatch, VaultItemsPatch, VaultUse } from "@src/domain/vault";
-import type { VaultImportState } from "@src/host/vault-import-protocol";
+import type { VaultImportCommand, VaultImportState } from "@src/host/vault-import-protocol";
 
 export type { VaultGrant, VaultItem, VaultItemPatch, VaultItemsPatch, VaultUse };
 export type VaultSource = NonNullable<VaultItem["source"]>;
@@ -75,11 +75,11 @@ export interface VaultActions {
     describe(id: string): Promise<OtpKey | undefined>;
     /** The code of the moment of the press. Without an id: of the key read last. */
     copyCode(id?: string): Outcome;
-    /** Each reads a key and keeps it until `add` or `discard`. Undefined when the user cancelled. */
+    /** Each reads a key and keeps it until `add` or `discard`. Undefined when nothing was read and there is nothing to say about it. */
     chooseImage(): Promise<OtpRead | undefined>;
-    dropped(file: File | undefined): Promise<OtpRead>;
-    paste(): Promise<OtpRead>;
-    typed(text: string): Promise<OtpRead>;
+    dropped(file: File | undefined): Promise<OtpRead | undefined>;
+    paste(): Promise<OtpRead | undefined>;
+    typed(text: string): Promise<OtpRead | undefined>;
     /** Absent where the screen cannot be read. */
     findOnScreen?(): Promise<OtpRead>;
     add(id: string): Outcome;
@@ -92,7 +92,7 @@ export interface VaultActions {
   imports: {
     chooseFile(): void;
     dropped(file: File): void;
-    start(options: { settings: Pick<NewItem, "subject" | "approval" | "notifySeconds" | "askTimeoutSeconds">; trashesFile: boolean }): void;
+    start(options: Pick<Extract<VaultImportCommand, { type: "startVaultImport" }>, "settings" | "trashesFile">): void;
     /** Back to choosing a file. */
     reset(): void;
     /** The dialog has closed: what was read is dropped, and writing stops before its next batch. */

@@ -74,6 +74,7 @@ it("reads the statistics, and keeps the consent on the Host", async () => {
   expect(await run(page, "statistics.reset", {})).toMatchObject({ pendingClassificationCount: 0 });
   expect(await run(page, "statistics.read", {})).toMatchObject({ classificationEnabled: true });
   // The mock runtime signs in nowhere.
+  expect(await run(page, "main.models", {})).toEqual({ models: [] });
   expect(await page.client.command("usage.limits", {})).toMatchObject({ ok: false, error: { code: "limitsFailed" } });
 }, 120_000);
 

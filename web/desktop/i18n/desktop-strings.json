@@ -16,5 +16,7 @@
   "desktop.hub.needsApp": { "ko": "Picky 앱에서만 할 수 있어요", "en": "This only works in the Picky app" },
   "desktop.hub.linkUnknown": { "ko": "이 링크가 가리키는 곳을 찾을 수 없어요", "en": "This link doesn't lead anywhere in Picky" },
   "desktop.hub.pickleMissing": { "ko": "이 피클은 이 컴퓨터에 더 이상 없어요", "en": "This Pickle is no longer on this computer" },
+  "desktop.health.portReserved.title": { "ko": "Windows가 Picky의 포트(%@)를 따로 잡아 두고 있어요", "en": "Windows has reserved Picky's port (%@)" },
+  "desktop.health.portReserved.detail": { "ko": "이 PC의 Picky 서비스를 시작하지 못했어요. PC를 다시 시작한 뒤 다시 시도해 주세요.", "en": "The local Picky service couldn't start. Restart the PC, then try again." },
   "remote.room.composer.macOffline": { "ko": "Picky 서비스에 연결되어야 보낼 수 있어요", "en": "Connect to the Picky service to send" }
 }

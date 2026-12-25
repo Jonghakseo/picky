@@ -4,6 +4,7 @@ import type { EventEnvelope } from "@src/protocol";
 
 type HubActivitySnapshot = (typeof HubActivitySnapshotEventSchema)["_output"];
 export type HubStatisticsSnapshot = NonNullable<Extract<EventEnvelope, { type: "hubStatisticsResult" }>["snapshot"]>;
+export type MainAgentModel = Extract<EventEnvelope, { type: "mainAgentModelsSnapshot" }>["models"][number];
 export type UsageLimits = NonNullable<Extract<EventEnvelope, { type: "usageLimitsResult" }>["snapshot"]>;
 
 export interface StatisticsTopicStates {
@@ -32,6 +33,8 @@ export interface StatisticsPageCommands {
   "statistics.configure": { args: { classificationEnabled: boolean }; result: HubStatisticsSnapshot };
   /** The limits of the subscriptions Picky is signed in to. `force`: past the daemon's 60 seconds of reuse. Refused with `limitsFailed`. */
   "usage.limits": { args: { force?: boolean }; result: UsageLimits };
+  /** The models an account of the user can run. An empty list: no request can run until an account is connected. */
+  "main.models": { args: Record<string, never>; result: { models: MainAgentModel[] } };
   /** The review window delivered this many line comments: only the page knows how many a message held. */
   "hubActivity.reviewComments": { args: { count: number }; result: null };
 }

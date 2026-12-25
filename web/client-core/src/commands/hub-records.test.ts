@@ -42,7 +42,8 @@ describe("statistics", () => {
     let failure: string | undefined;
     const statistics = () => (failure === undefined ? { type: "hubStatisticsResult", ok: true, snapshot } : { type: "hubStatisticsResult", ok: false, errorMessage: failure });
     const limits = { checkedAt: AT, providers: [] };
-    const { host, page } = await desktop({ getHubStatistics: statistics, resetHubStatistics: statistics, configureHubStatistics: statistics, getUsageLimits: () => ({ type: "usageLimitsResult", ok: true, errorMessage: null, snapshot: limits }) });
+    const { host, page } = await desktop({ getHubStatistics: statistics, resetHubStatistics: statistics, configureHubStatistics: statistics, getUsageLimits: () => ({ type: "usageLimitsResult", ok: true, errorMessage: null, snapshot: limits }), listMainAgentModels: () => ({ type: "mainAgentModelsSnapshot", commandId: undefined, models: [] }) });
+    expect(await run(page, "main.models", {})).toEqual({ models: [] });
     expect(await run(page, "statistics.read", {})).toEqual(snapshot);
     expect(await run(page, "statistics.reset", {})).toEqual(snapshot);
     expect(await run(page, "statistics.configure", { classificationEnabled: false })).toEqual(snapshot);

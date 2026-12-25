@@ -19,7 +19,7 @@ import type { HudPageProps } from "./hud/HudPage";
 import { startHover } from "./page/hover";
 import type { DockSide } from "./tokens";
 import { displayStorage } from "./page/display-storage";
-import { BrowserShell } from "./page/shell";
+import { BrowserShell, flushWhenAsked } from "./page/shell";
 import { RecordedSource, socketSource } from "./page/source";
 // The phone's a11y.css stays out: it darkens two text colors the Mac has as they are. After the room's sheets, which the import above brings: the card sets the room on its own sizes.
 import "./dock/dock.css";
@@ -90,6 +90,7 @@ async function start(root: HTMLElement): Promise<void> {
   const source = socketSource(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/pages`);
   // A fresh install's look until the Host says another; it never follows the system.
   document.documentElement.dataset.theme ??= "dark";
+  flushWhenAsked(window, source.settled);
   const display = new DisplayStore(shell.display, await displayStorage(source, shell.display));
   render(<><IconSprite /><HudInLanguage source={source} shell={shell} display={display} positions={readPositions(browserStorage())} /></>, root);
 }

@@ -4,7 +4,9 @@ import type { CommandName, CommandOutcome, DraftState, PresenceLine } from "../.
 import { RecordedSource } from "../page/source";
 import { conversation, dockRow, sessionView } from "../testing/recordings";
 import { cardActions, pageCommand, roomError, type CardHost } from "./actions";
+import { messageMenu } from "./BubbleMenu";
 import { cardFiles } from "./files";
+import { sendDesk } from "./send-desk";
 import { roomViewModel, type CardInput } from "./view-model";
 
 const CONNECTED = { status: "connected", sessions: "complete", everLoaded: true, host: null } as const;
@@ -37,7 +39,7 @@ describe("the room's view of a Pickle", () => {
     expect([vm.macConnected, vm.online]).toEqual([false, false]);
   });
 
-  // parity: P01-117, P01-122, P01-123, P03-095
+  // parity: P01-117, P01-122, P01-123, P03-095, P21-106
   it("has the working line client-core holds, whatever the tools and the clock say meanwhile", () => {
     const at = "2026-01-01T00:00:00.000Z";
     const drawn = (line: PresenceLine | null) => {
@@ -74,15 +76,21 @@ describe("the room's commands", () => {
   });
 });
 
+// parity: P21-212
+it("a message without words has no menu, so there is nothing to copy", () => {
+  const menu = (text: string) => messageMenu({ id: "m", kind: "agent_text", createdAt: "2026-12-20T01:00:00Z", text }, "", {} as never);
+  expect([menu(" \n "), menu("Hi").length > 0]).toEqual([[], true]);
+});
+
 describe("a draft", () => {
   function host(draft: DraftState, answer: (name: CommandName, args: { editorRevision: number; text: string }) => CommandOutcome) {
     const source = new RecordedSource({});
     source.answer = (name, args) => answer(name, args as never);
-    const card: CardHost = { source, sessionId: "one", cwd: () => undefined, editToken: () => undefined, draft: () => draft, archive: () => Promise.resolve("kept"), close: () => {}, open: () => {}, openExternal: () => {}, tools: () => ({ items: [], older: 0 }), rewound: () => 2, files: cardFiles(source, "one"), onUnopened: () => {}, onFolderMissing: vi.fn(), abort: () => Promise.resolve(), openReport: () => {}, openToolHistory: () => {}, connectAccount: () => {}, openRewind: vi.fn(), attachments: () => [], onSent: vi.fn(), positions: { get: () => undefined, set: () => {} } };
+    const card: CardHost = { source, sessionId: "one", cwd: () => undefined, editToken: () => undefined, draft: () => draft, archive: () => Promise.resolve("kept"), close: () => {}, open: () => {}, openExternal: () => {}, tools: () => ({ items: [], older: 0 }), rewound: () => 2, files: cardFiles(source, "one"), onUnopened: () => {}, onFolderMissing: vi.fn(), abort: () => Promise.resolve(), openReport: () => {}, openToolHistory: () => {}, connectAccount: () => {}, openRewind: vi.fn(), attachments: () => [], onSent: vi.fn(), sends: sendDesk(source, "one"), waits: () => false, canRewind: () => true, failed: vi.fn(), positions: { get: () => undefined, set: () => {} } };
     return { source, card, actions: cardActions(card) };
   }
 
-  // parity: P02-148
+  // parity: P02-148, P22-097
   it("is stored once typing pauses, and at once when the card goes away", async () => {
     vi.useFakeTimers();
     try {
@@ -139,11 +147,12 @@ describe("a draft", () => {
   it("takes the links that go along as attachments, forgets them once they left, and `/tree` sends nothing", async () => {
     const { source, card, actions } = host({ text: "", attachments: [], replyTo: null, editorRevision: 1 }, () => ({ ok: true, value: null }));
     const send = (text: string) => actions.command({ type: "session.send", sessionId: "one", text, kind: "steer" });
+    const lastSent = () => source.sent.filter(({ name }) => name === "session.send").at(-1)!.args;
     await send("a");
-    expect([source.sent.at(-1)!.args, vi.mocked(card.onSent).mock.calls.length]).toEqual([{ sessionId: "one", text: "a", kind: "steer" }, 0]);
+    expect([lastSent(), vi.mocked(card.onSent).mock.calls.length]).toEqual([{ sessionId: "one", text: "a", kind: "steer" }, 0]);
     card.attachments = () => ["picky://hub/usage"];
     await send("");
-    expect(source.sent.at(-1)!.args).toMatchObject({ attachments: ["picky://hub/usage"] });
+    expect(lastSent()).toMatchObject({ attachments: ["picky://hub/usage"] });
     expect(card.onSent).toHaveBeenCalledOnce();
     const before = source.sent.length;
     expect(await send(" /tree ")).toEqual({ ok: true });
@@ -158,5 +167,32 @@ describe("a draft", () => {
     expect(card.onFolderMissing).not.toHaveBeenCalled();
     expect(await actions.command({ type: "session.send", sessionId: "one", text: "a", kind: "steer" })).toMatchObject({ ok: false, error: { reason: "workingDirectoryMissing" } });
     expect(card.onFolderMissing).toHaveBeenCalledOnce();
+  });
+
+  // parity: P22-127
+  it("that does not duplicate, rewind or undo says so once, outside the room", async () => {
+    const error = { code: "failed", message: "no", uncertain: false };
+    const { actions, card } = host({ text: "", attachments: [], replyTo: null, editorRevision: 1 }, () => ({ ok: false, error }));
+    for (const command of [{ type: "session.duplicate", sessionId: "one" }, { type: "session.rewind", sessionId: "one", entryId: "e" }, { type: "session.rewindUndo", sessionId: "one" }] as const) {
+      // A refusal here would make the room say it a second time.
+      expect(await actions.command(command)).toEqual({ ok: true });
+    }
+    expect(vi.mocked(card.failed).mock.calls).toEqual([["duplicate", error], ["rewind", error], ["undoRewind", error]]);
+  });
+
+  // parity: P21-141, P22-109
+  it("keeps the message it replies to, until the reply left", async () => {
+    const draft: DraftState = { text: "", attachments: [], replyTo: null, editorRevision: 1 };
+    const { source, actions } = host(draft, () => ({ ok: true, value: { editorRevision: 2 } }));
+    const quoted = { role: "assistant", excerpt: "Shall I?" } as const;
+    actions.saveReply!(null);
+    actions.saveReply!(quoted);
+    await vi.waitFor(() => expect(source.sent).toHaveLength(1));
+    expect(source.sent[0]!.args).toMatchObject({ draftId: "one", replyTo: quoted });
+    Object.assign(draft, { replyTo: quoted });
+    expect(actions.loadReply!()).toEqual(quoted);
+    actions.saveReply!(null);
+    await vi.waitFor(() => expect(source.sent).toHaveLength(2));
+    expect(source.sent[1]!.args).toMatchObject({ replyTo: null });
   });
 });

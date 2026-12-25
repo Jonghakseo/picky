@@ -191,6 +191,7 @@ describe("rewind persistence on a real Pi session file", () => {
     expect(waiting.at(-2)).toMatchObject({ role: "assistant", selectable: true });
   });
 
+  // parity: P23-073
   it("shows one answer per turn and skips tool-only assistant messages and tool results", () => {
     user("do the thing");
     manager.appendMessage({

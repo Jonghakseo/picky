@@ -14,6 +14,8 @@ export interface FromPage {
   "page:external": string;
   /** The page's local storage, whole. */
   "page:storage": Record<string, string>;
+  /** The answer to `page:flush`: client-core has what was typed. */
+  "page:flushed": null;
 }
 
 /** Shell to page. */
@@ -21,6 +23,8 @@ export interface ToPage {
   "hud:pointer": Point | null;
   "hub:state": HubWindowState;
   "hub:open": HubOpening;
+  /** The window is about to be destroyed. */
+  "page:flush": null;
 }
 
 /** Asked synchronously while the page's document starts. */
@@ -47,6 +51,7 @@ export const VALID: { [Channel in keyof FromPage]: (value: unknown) => boolean }
   "hub:listening": isNothing,
   "page:external": (value) => isText(value, 8_192),
   "page:storage": (value) => isRecord(value) && Object.values(value).every((text) => typeof text === "string") && JSON.stringify(value).length <= MAX_STORAGE_CHARS,
+  "page:flushed": isNothing,
 };
 
 /** `--picky-<name>=<value>` in a window's `additionalArguments`. */

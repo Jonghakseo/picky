@@ -54,6 +54,7 @@ import type { MainActivityCard, MainAgentCommands } from "./protocol-main-agent"
 import type { FolderExistCommands } from "./protocol-folder-exist";
 import type { LinkIconCommands } from "./protocol-link-icon";
 import type { RemoteActivityState, RemoteCommands, RemoteTopicState } from "./protocol-remote";
+import type { CardCommands, CardTopicStates } from "./protocol-cards";
 import type { ShellCommandCommands, ShellCommandTopicStates } from "./protocol-shell-command";
 
 export type * from "./protocol-hub-home";
@@ -66,10 +67,11 @@ export type * from "./protocol-main-agent";
 export type * from "./protocol-accounts";
 export type * from "./protocol-onboarding";
 export type * from "./protocol-shell-command";
+export type * from "./protocol-cards";
 
 /* Topics ------------------------------------------------------------------------------------------------------------------- */
 
-export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates, HubHomeTopicStates, MeetingSideTopicStates, ShellCommandTopicStates {
+export interface FixedTopicStates extends StatisticsTopicStates, VaultPageTopicStates, HubHomeTopicStates, MeetingSideTopicStates, ShellCommandTopicStates, CardTopicStates {
   connection: ConnectionState;
   dock: DockState;
   main: MainState;
@@ -142,7 +144,7 @@ export interface ConnectionState {
    * sessions may be missing and nothing was removed.
    */
   sessions: "pending" | "partial" | "complete";
-  /** Sessions were listed at least once since client-core started: an empty dock is now really empty. */
+  /** Sessions were listed at least once since client-core started, or the Host is connected and has not listed them for four seconds. */
   everLoaded: boolean;
   /**
    * The Host this client starts itself, for the status panel. Absent when it only attaches to one. `running` says that the process
@@ -296,7 +298,7 @@ export interface SessionRetry {
 type SessionMetaField =
   | "id" | "title" | "titleOrigin" | "status" | "cwd" | "piSessionFilePath" | "createdAt" | "updatedAt" | "lastSummary" | "thinkingPreview"
   | "contextUsage" | "currentAssistantRun" | "notifyMainOnCompletion" | "notifyMacOSOnCompletion" | "muteCompletionUnread" | "archived"
-  | "archivedAt" | "pinned" | "lastRequest" | "asyncWorkSummary" | "fastMode" | "fastModeSupported" | "runtimeRecovery" | "promptCache";
+  | "archivedAt" | "pinned" | "lastRequest" | "asyncWorkSummary" | "fastMode" | "fastModeSupported" | "runtimeRecovery" | "promptCache" | "agentCycle";
 
 /**
  * The working line, with the holds that keep it from flickering already in it: a page draws what is here and keeps no time of its own but the
@@ -556,7 +558,7 @@ export interface ConversationFile {
 
 export type ShellWindow =
   /**
-   * `itemId`: an inbox item or a meeting, `atMs` a place in that meeting's recording. `section`: of the settings, as a `picky://settings/<section>`
+   * `itemId`: an inbox item, a meeting, or on `integrations` the response style whose editor opens, `atMs` a place in that meeting's recording. `section`: of the settings, as a `picky://settings/<section>`
    * link names it. `dialog`: one that opens over whatever page is shown.
    */
   | { kind: "hub"; page?: string; itemId?: string; section?: string; atMs?: number; dialog?: "feedback" }
@@ -582,7 +584,7 @@ export type MessageSubject = { id: string; title: string };
 type Done = null;
 
 /** Every command: its arguments and what a successful result carries. */
-export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands, LinkIconCommands, FolderExistCommands {
+export interface PageCommands extends StatisticsPageCommands, VaultPageCommands, HubHomeCommands, PluginCommands, IntegrationCommands, MemoryCommands, RemoteCommands, DocumentCommands, MeetingSideCommands, MainAgentCommands, AccountCommands, OnboardingCommands, ShellCommandCommands, LinkIconCommands, FolderExistCommands, CardCommands {
   /**
    * Can take a minute: the Host holds a command while a sleeping Pickle starts. `!` and slash commands other than skills are
    * acknowledged when they have finished, so after that minute they count as accepted. `reviewComments`: how many line comments of a

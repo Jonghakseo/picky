@@ -90,6 +90,7 @@ describe("stop button", () => {
 });
 
 describe("queued input restore", () => {
+  // parity: P23-036
   it("shows the instruction the user typed, not the built prompt", () => {
     expect(queueItemText(queued({ id: "q1", text: "<envelope>", displayText: "표로 정리해 줘" }))).toBe("표로 정리해 줘");
     expect(queueItemText(queued({ id: "q1", text: "표로 정리해 줘", displayText: "   " }))).toBe("표로 정리해 줘");
@@ -133,10 +134,11 @@ describe("Return key", () => {
 });
 
 describe("settings chip and send button, as the HUD draws them", () => {
-  // parity: P03-120, P03-121
+  // parity: P03-120, P03-121, P23-035
   it("shows the compact model, the thinking level, and Fast only while it is on", () => {
     expect(compactModelName("anthropic/claude-opus-5-5")).toBe("opus-5-5");
     expect(compactModelName("openai-gpt-5")).toBe("gpt-5");
+    expect(settingsChipParts({ model: " ", thinkingLevel: "" }, false, "Fast")).toEqual({ model: null, suffixes: [] });
     expect(settingsChipParts({ model: "claude-opus-5-5", thinkingLevel: "high" }, false, "Fast")).toEqual({ model: "opus-5-5", suffixes: ["high"] });
     expect(settingsChipParts({ model: "claude-opus-5-5", thinkingLevel: "high" }, true, "Fast").suffixes).toEqual(["high", "Fast"]);
     expect(settingsChipParts(undefined, false, "Fast")).toEqual({ model: null, suffixes: [] });

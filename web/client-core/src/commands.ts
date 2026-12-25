@@ -32,6 +32,7 @@ import { REMOTE_ROWS } from "./commands/remote";
 import { LINK_ICON_ROWS } from "./commands/link-icon";
 import { FOLDER_EXIST_ROWS } from "./commands/folder-exist";
 import { repositoryRows } from "./commands/repository";
+import { CARD_ROWS } from "./commands/cards";
 import { SHELL_COMMAND_ROWS } from "./commands/shell-command";
 import { STATISTICS_ROWS } from "./commands/statistics";
 import { SURROUNDINGS_ROWS } from "./commands/surroundings";
@@ -135,6 +136,7 @@ const ROWS: Rows<CommandName> = {
   ...MEETING_SIDE_ROWS,
   ...ACCOUNT_ROWS,
   ...SHELL_COMMAND_ROWS,
+  ...CARD_ROWS,
   ...LINK_ICON_ROWS,
   ...FOLDER_EXIST_ROWS,
   "session.send": {
@@ -148,6 +150,11 @@ const ROWS: Rows<CommandName> = {
       if (isNameSlashCommand(text)) return await sendToSession(context, { type: "renameSession", sessionId, title: text.trimStart().slice("/name".length).trim() });
       const withContext = (replyTo || inboxItem) && !text.trimStart().startsWith("/");
       await sendMessage(context, { type: kind, sessionId, text, ...(withContext ? { context: textContext("text-follow-up", replyTo, undefined, inboxItem ? { inboxItem } : {}) } : {}) });
+      // The user is with this Pickle now, wherever the message was written.
+      if (isActive(context, sessionId)) {
+        context.ui.select(sessionId);
+        context.touch("ui");
+      }
       if (reviewComments !== undefined) context.hubRecords.activity.record("reviewComment", reviewComments);
       return null;
     },
@@ -158,11 +165,17 @@ const ROWS: Rows<CommandName> = {
   },
   "session.rename": {
     args: OnSession.extend({ title: z.string() }),
-    run: (args, context) => sendToSession(context, { type: "renameSession", ...args }),
+    run: (args, context) => {
+      // Its owner is about to change; the name would go to a process that ends (`blocksInput`).
+      if (context.restoring.has(args.sessionId) || context.deleting.has(args.sessionId)) throw new CommandRefusal("ownerUnavailable", "This Pickle is starting or stopping. Try again in a moment.");
+      return sendToSession(context, { type: "renameSession", ...args });
+    },
   },
   "session.archive": {
     args: OnSession.extend({ mode: z.enum(["continue", "stopThenArchive"]).optional() }),
     run: async ({ sessionId, mode }, context) => {
+      // The newer choice: a restore that is still on its way no longer keeps it in the dock.
+      if (context.restoring.delete(sessionId)) showMembership(context, sessionId);
       try {
         return await sendToSession(context, { type: "setPickleArchived", sessionId, archived: true, ...(mode ? { archiveMode: mode } : {}) });
       } catch (error) {
@@ -175,10 +188,14 @@ const ROWS: Rows<CommandName> = {
     run: async ({ sessionId }, context) => {
       const restored = sendToSession(context, { type: "setPickleArchived", sessionId, archived: false });
       context.restoring.set(sessionId, restored);
+      showMembership(context, sessionId);
       try {
         return await restored;
       } finally {
-        if (context.restoring.get(sessionId) === restored) context.restoring.delete(sessionId);
+        if (context.restoring.get(sessionId) === restored) {
+          context.restoring.delete(sessionId);
+          showMembership(context, sessionId);
+        }
       }
     },
   },
@@ -530,6 +547,12 @@ const ROWS: Rows<CommandName> = {
   },
 };
 
+/** Whether the Pickle is in the dock or the archive changed without a word of the Host. */
+function showMembership(context: CommandContext, sessionId: string): void {
+  context.touch("dock");
+  context.touch(`session/${sessionId}`);
+}
+
 function draftOrRefuse(context: CommandContext, draftId: string): DraftState {
   if (draftId !== MAIN_DRAFT_ID && !context.isExpected(draftId)) sessionOrRefuse(context, draftId);
   return context.drafts.get(draftId);
@@ -619,6 +642,8 @@ async function sendCreation(context: CommandContext, command: HostCommand & { se
     await context.host.send(command, { timeoutMs: context.sessionCommandMs });
   } catch (error) {
     if (!(error instanceof HostNoAnswerError)) context.dropExpected(command.sessionId);
+    // The answer was lost, and the Pickle is there: it was created.
+    else if (context.sessions.get(command.sessionId)) return;
     throw error;
   }
 }

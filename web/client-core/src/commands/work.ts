@@ -118,7 +118,12 @@ async function deleteArchived(context: CommandContext, sessionId: string): Promi
     const session = context.sessions.get(sessionId);
     if (session && isArchived(session)) context.sessions.remove([sessionId]);
   };
-  await sendToSession(context, { type: "deleteSession", sessionId }, remove);
+  context.deleting.add(sessionId);
+  try {
+    await sendToSession(context, { type: "deleteSession", sessionId }, remove);
+  } finally {
+    context.deleting.delete(sessionId);
+  }
   remove();
   return null;
 }

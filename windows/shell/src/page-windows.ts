@@ -3,6 +3,7 @@
  * from the preload script, no way to another address and no request to anything but client-core.
  */
 import { BrowserWindow, ipcMain, session, shell, type BrowserWindowConstructorOptions, type IpcMainEvent, type WebContents } from "electron";
+import { LastWords } from "./last-words";
 import { isExternalUrl, leave } from "./links";
 import type { Log } from "./log";
 import { READ_STORAGE, VALID, type FromPage, type ToPage } from "./preload/channels";
@@ -118,6 +119,11 @@ export function refusePermissionsOf(window: PageWindow): void {
 /** Messages of all windows, each to the one it came from. What is not valid, or not from a page of ours, is dropped. */
 export class PageMessages {
   private readonly windows = new Map<PageWindow, { name: string; listener(channel: keyof FromPage, value: unknown): void }>();
+  private readonly lastWords = new LastWords<PageWindow>((page) => {
+    if (page.window.isDestroyed() || page.contents.isCrashed()) return false;
+    page.send("page:flush", null);
+    return true;
+  });
 
   constructor(private readonly state: StateFile, private readonly log: Log) {
     ipcMain.on(READ_STORAGE, (event) => { event.returnValue = this.from(event) ? this.state.storage(this.from(event)!.entry.name) : {}; });
@@ -126,7 +132,15 @@ export class PageMessages {
 
   add(window: PageWindow, name: string, listener: { [Channel in keyof FromPage]?: (value: FromPage[Channel]) => void }): void {
     this.windows.set(window, { name, listener: (channel, value) => (listener[channel] as ((value: unknown) => void) | undefined)?.(value) });
-    window.window.once("closed", () => this.windows.delete(window));
+    window.window.once("closed", () => {
+      this.windows.delete(window);
+      this.lastWords.settle(window);
+    });
+  }
+
+  /** Before windows are destroyed, which tells their pages nothing: what was typed last reaches client-core. */
+  async flush(windows: Iterable<PageWindow> = this.windows.keys()): Promise<void> {
+    await this.lastWords.from(windows);
   }
 
   private from(event: IpcMainEvent) {
@@ -137,7 +151,8 @@ export class PageMessages {
   private receive(event: IpcMainEvent, channel: keyof FromPage, value: unknown): void {
     const sender = this.from(event);
     if (!sender || !VALID[channel](value)) return this.log("a page's message was dropped", { channel, isKnown: sender !== undefined });
-    if (channel === "page:storage") this.state.setStorage(sender.entry.name, value as Record<string, string>);
+    if (channel === "page:flushed") this.lastWords.settle(sender.window);
+    else if (channel === "page:storage") this.state.setStorage(sender.entry.name, value as Record<string, string>);
     else if (channel === "page:external") leave(value, shell);
     else sender.entry.listener(channel, value);
   }

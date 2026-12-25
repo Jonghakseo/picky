@@ -9,7 +9,7 @@ import type { CommandArgs } from "../page/protocol";
 import { CommandRefusal, Folder, unlessCancelled, type CommandContext, type Rows } from "./context";
 
 /** `TimeLimit` of PickyReviewHostLoader.swift: the Host ends each git command after 30 s, and these ask for several or for a lot. */
-const QUERY_TIMEOUT_MS = 60_000;
+export const QUERY_TIMEOUT_MS = 60_000;
 const LARGE_QUERY_TIMEOUT_MS = 120_000;
 const LARGE_KINDS: ReadonlySet<string> = new Set(["diff", "files", "file"]);
 /** The Host ends git after 300 s. */

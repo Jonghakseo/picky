@@ -2,9 +2,9 @@
 import { contextBridge, webUtils } from "electron";
 import type { HubBridge, HubWindowState } from "../../../../web/desktop/src/page/shell";
 import { argument } from "./channels";
-import { hear, keepStorage, tell } from "./page";
+import { answerFlush, hear, keepStorage, tell } from "./page";
 
-keepStorage();
+const onFlush = answerFlush(keepStorage());
 let state = JSON.parse(argument(process.argv, "state") ?? '{"isVisible":true,"displays":[]}') as HubWindowState;
 const listeners: Array<(state: HubWindowState) => void> = [];
 hear("hub:state", (next) => {
@@ -26,6 +26,7 @@ const bridge: HubBridge = {
   },
   close: () => tell("hub:close", null),
   openExternal: (url) => tell("page:external", url),
+  onFlush,
   pathOf: (file) => webUtils.getPathForFile(file) || undefined,
   quit: (choice) => tell("hub:quit", choice),
 };

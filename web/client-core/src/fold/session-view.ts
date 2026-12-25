@@ -7,7 +7,7 @@ import { metaOf, type HeldSession, type Presence } from "./sessions";
 const META_FIELDS = [
   "id", "title", "titleOrigin", "status", "cwd", "piSessionFilePath", "createdAt", "updatedAt", "lastSummary", "thinkingPreview",
   "contextUsage", "currentAssistantRun", "notifyMainOnCompletion", "notifyMacOSOnCompletion", "muteCompletionUnread", "archived",
-  "archivedAt", "pinned", "lastRequest", "asyncWorkSummary", "fastMode", "fastModeSupported", "runtimeRecovery", "promptCache",
+  "archivedAt", "pinned", "lastRequest", "asyncWorkSummary", "fastMode", "fastModeSupported", "runtimeRecovery", "promptCache", "agentCycle",
 ] as const satisfies ReadonlyArray<keyof SessionView["meta"]>;
 
 const MAX_META_TEXT_CHARS = 2_000;

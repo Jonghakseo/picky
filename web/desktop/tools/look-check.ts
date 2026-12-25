@@ -47,7 +47,7 @@ const PAPER: ThemeDocument = {
 
 await runChecks("look", [
   ["a theme repaints the open HUD where it is: the scroll and what is being typed stay", async (page) => {
-    // parity: P26-002, P20-170, P20-162
+    // parity: P26-002, P20-170, P20-162, P22-004
     await open(page);
     await settings(page);
     await page.until("the composer has the keyboard", "document.activeElement?.matches('.composer-editor')");
@@ -59,6 +59,7 @@ await runChecks("look", [
     const palette = themePalette(PAPER, "dark");
     for (const [key, { variable }] of Object.entries(themableTokens)) await sameColor(page, await token(page, variable), palette[key]!, key);
     await sameColor(page, await styleOf(page, ".hud-card", "background-color"), palette["surface1"]!, "the card");
+    await sameColor(page, await token(page, "--ds-group-teal"), "#123456", "a group's accent");
     same(await page.evaluate(place), before);
     await settings(page);
     await sameColor(page, await token(page, "--ds-color-surface1"), "#171918", "back to Picky's own");

@@ -5,6 +5,7 @@
 import type { Alarm } from "@src/features/alarms/schema";
 import type { HostCommand, HostFrame } from "../host/host-client";
 import type { AlarmsState, GithubPullRequestDetail, GithubResponseStyle, GithubSession, GithubState, InboxItemSummary, InboxState, VaultNotice, VaultState } from "../page/protocol";
+import { knownJobs, knownPullRequest } from "./github-values";
 
 const MAX_ARRIVALS = 20;
 /** The Host takes no more. */
@@ -188,7 +189,7 @@ export class NoticeBoards {
       const held = this.followed.get(sessionId);
       const detail = held?.detail && pullRequests.some((pull) => pullRequestId(pull) === pullRequestId(held.detail!)) ? held.detail : undefined;
       if (pullRequests.length === 0 && unlinked.length === 0) this.followed.delete(sessionId);
-      else this.followed.set(sessionId, { pullRequests, unlinked, seen: held?.seen ?? {}, ...(detail ? { detail } : {}) });
+      else this.followed.set(sessionId, { pullRequests: pullRequests.map(knownPullRequest), unlinked, seen: held?.seen ?? {}, ...(detail ? { detail } : {}) });
     }
     this.handlers.onChanged("github");
   }
@@ -197,7 +198,7 @@ export class NoticeBoards {
     const { sessionId, repo, number, threads, unresolvedTotal, threadsTotal, moreThreads, ciJobs, passedCount, checkedAt } = frame as HostFrame & GithubPullRequestDetail & { sessionId: string };
     const session = this.followed.get(sessionId);
     if (!session) return;
-    this.followed.set(sessionId, { ...session, detail: { repo, number, threads, unresolvedTotal, threadsTotal, moreThreads, ciJobs, passedCount, checkedAt } });
+    this.followed.set(sessionId, { ...session, detail: { repo, number, threads, unresolvedTotal, threadsTotal, moreThreads, ciJobs: knownJobs(ciJobs), passedCount, checkedAt } });
     this.handlers.onChanged("github");
   }
 

@@ -172,6 +172,7 @@ describe("a stop with queued screen images", () => {
 
   // An image attached in the composer (or uploaded from the phone) travels as its file path inside the message text; Pi gets no
   // image block for it, so nothing about it changes. Held next to a screen capture, it keeps its path and its place.
+  // parity: P23-040
   it("keeps every queued input with its own images and in queue order when several are queued", async () => {
     const { supervisor, handle, sessionId, shotsDir } = await world();
     const droppedImage = join(shotsDir, "dropped.png");

@@ -5,12 +5,13 @@ import { hubTokens } from "../../../desktop/tokens/hub";
 import { t } from "../../../i18n";
 import { HubButton } from "../../components/buttons";
 import { px, useHub } from "../../components/environment";
-import { HubTextField } from "../../components/fields";
+import { HubTextArea, HubTextField, TEXT_INSETS } from "../../components/fields";
+import { HubMiddleCut } from "../../components/fit";
 import { HubMenuPicker } from "../../components/menus";
-import { HubModalHeader } from "../../components/modal";
+import { HubModalHeader, initialFocus } from "../../components/modal";
 import { HubInlineStatus } from "../../components/states";
 import { HubSwitch } from "../../components/toggles";
-import { focusFirst, LabeledField, MiddleCut, TextBox } from "../../plugins/shared/parts";
+import { LabeledField } from "../../plugins/shared/parts";
 import { DOT } from "../../plugins/shared/text";
 import { canSaveDraft, draftScopes, LOCK_KINDS, lockDetail, lockTitle, MEMORY_TIERS, memoryPath, memoryTierTitle, NO_LOCKS, projectName, usageLine, type LockKind, type MemoryDraft, type MemoryEntry } from "../model/presentation";
 import type { MemoryModel } from "../model/store";
@@ -41,7 +42,7 @@ export function DetailDialog({ model, entry, onClose, onEdit, onDelete }: { mode
         <p class="hp-small hb-tone-tertiary">{t("hub.memory.locks.note")}</p>
       </section>
       {error !== undefined && <HubInlineStatus tone="error" message={t("hub.memory.locks.error", error)} />}
-      {path && <div class="hmem-path"><MiddleCut text={path} /></div>}
+      {path && <div class="hmem-path"><HubMiddleCut text={path} /></div>}
       <div class="hp-dialog-buttons"><HubButton title={t("hub.memory.delete.action")} icon="trash" role="danger" onPress={onDelete} /><span class="hp-space" /><HubButton title={t("hub.memory.edit")} icon="pencil" role="secondary" onPress={onEdit} /></div>
     </div>
   );
@@ -69,8 +70,8 @@ export function EditorDialog({ model, original, start, onClose }: { model: Memor
   return (
     <div class="hp-form hp-form-spaced">
       <HubModalHeader title={original ? t("hub.memory.editor.editTitle") : t("hub.memory.editor.addTitle")} onClose={onClose} />
-      <LabeledField title={t("hub.memory.editor.title")}><HubTextField label={t("hub.memory.editor.title")} value={draft.title} {...(original ? {} : { inputRef: focusFirst })} onInput={(title) => edit({ title })} /></LabeledField>
-      <LabeledField title={t("hub.memory.editor.content")}><TextBox label={t("hub.memory.editor.content")} value={draft.content} placeholder={t("hub.memory.editor.content.placeholder", mainAgentName)} {...CONTENT_HEIGHT} {...(original ? { inputRef: focusFirst } : {})} onInput={(content) => edit({ content })} /></LabeledField>
+      <LabeledField title={t("hub.memory.editor.title")}><HubTextField label={t("hub.memory.editor.title")} value={draft.title} {...(original ? {} : { inputRef: initialFocus })} onInput={(title) => edit({ title })} /></LabeledField>
+      <LabeledField title={t("hub.memory.editor.content")}><HubTextArea label={t("hub.memory.editor.content")} value={draft.content} placeholder={t("hub.memory.editor.content.placeholder", mainAgentName)} heights={[CONTENT_HEIGHT.least - TEXT_INSETS, CONTENT_HEIGHT.most - TEXT_INSETS]} {...(original ? { inputRef: initialFocus } : {})} onInput={(content) => edit({ content })} /></LabeledField>
       <div class="hmem-editor-menus">
         <LabeledField title={t("hub.memory.editor.scope")}><HubMenuPicker label={t("hub.memory.editor.scope")} options={draftScopes(projects, start)} value={draft.scope === "project" ? (draft.projectId ?? "") : ""} onChange={(id) => edit(id === "" ? { scope: "user", projectId: null } : { scope: "project", projectId: id })} /></LabeledField>
         <LabeledField title={t("hub.memory.editor.tier")}><HubMenuPicker label={t("hub.memory.editor.tier")} options={MEMORY_TIERS.map((tier) => ({ value: tier, title: memoryTierTitle(tier) }))} value={draft.tier} onChange={(tier) => edit({ tier })} /></LabeledField>

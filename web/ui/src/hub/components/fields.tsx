@@ -108,6 +108,9 @@ export interface HubTextAreaProps extends FieldProps {
   inputRef?: Ref<HTMLTextAreaElement>;
 }
 
+/** The room above and below the text of a box, for a frame that Swift gives with it. */
+export const TEXT_INSETS = 16;
+
 /** A box that grows with its text between two heights, then scrolls. Return submits; Shift or Alt with Return starts a line. */
 export function HubTextArea({ label, value, placeholder, lines = [1, 1], heights, focusKey, selectsAll = false, isInvalid = false, isEnabled = true, isMonospaced = false, textClass, id, inputRef, onInput, onSubmit, onCancel, onFocusChange }: HubTextAreaProps): JSX.Element {
   const box = useRef<HTMLTextAreaElement | null>(null);

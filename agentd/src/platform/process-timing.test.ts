@@ -14,6 +14,7 @@ describe("process timing", () => {
     expect(timing.shutdownWriteBarrierMs).toBeLessThan(timing.shutdownKillGraceMs);
     expect(timing.shutdownKillGraceMs).toBeLessThan(timing.shutdownDeadlineMs);
     expect(timing.shutdownDeadlineMs).toBeLessThan(timing.clientStopWaitMs);
+    expect(timing.repositoryEndMs).toBeLessThan(timing.shutdownDeadlineMs);
     expect(timing.shutdownWriteBarrierMs).toBeLessThan(timing.parentExitForceShutdownMs);
     // A child that said it leaves gets no command and no stop request while it may still be leaving.
     expect(timing.parentExitForceShutdownMs).toBeLessThan(timing.releaseExitGraceMs);

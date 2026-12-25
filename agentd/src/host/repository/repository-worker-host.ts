@@ -2,6 +2,7 @@ import type { Worker } from "node:worker_threads";
 import type { LogField } from "../../local-log.js";
 import { startLocalWorker } from "../../local-worker.js";
 import { hasSignalableProcessGroups } from "../../platform/process-control.js";
+import { processTiming } from "../../platform/process-timing.js";
 import { killProcessTree, type StartedBetween } from "../../platform/process-tree.js";
 import type { RepositoryRemoteAction } from "./repository-service.js";
 import type { RepositoryQuery } from "./repository-types.js";
@@ -73,8 +74,6 @@ export interface RepositoryQueryRunner {
  */
 export const WORKER_MAX_HEAP_MB = 1024;
 export const DEFAULT_WORKER_IDLE_MS = 60_000;
-/** After this the worker is terminated even if a git process group has not ended yet. */
-export const DEFAULT_SHUTDOWN_WAIT_MS = 1_000;
 /** Time between SIGTERM and SIGKILL for the git processes a dead worker left behind (the runner's own grace). */
 export const ORPHAN_KILL_GRACE_MS = 500;
 
@@ -165,10 +164,10 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
   }
 
   /**
-   * Host shutdown: queries in flight fail, the worker ends every git process group, and it is terminated after at most `waitMs`.
-   * Later queries fail at once.
+   * Host shutdown: queries in flight fail, the worker ends every git process group, and it is terminated after at most `waitMs`, even if
+   * a group has not ended yet. Later queries fail at once.
    */
-  async shutdown(waitMs: number = DEFAULT_SHUTDOWN_WAIT_MS): Promise<void> {
+  async shutdown(waitMs: number = processTiming().repositoryEndMs): Promise<void> {
     this.stopped = true;
     this.clearIdleTimer();
     this.failAll();
@@ -284,7 +283,7 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
     // A query that arrives from now on starts a new worker.
     this.worker = undefined;
     this.options.log?.("repository worker stopped", { reason: "idle" });
-    void this.stopWorker(worker, DEFAULT_SHUTDOWN_WAIT_MS);
+    void this.stopWorker(worker, processTiming().repositoryEndMs);
   }
 
   /** Asks the worker to end its git processes, then terminates it; at most `waitMs` is spent waiting for the first. */

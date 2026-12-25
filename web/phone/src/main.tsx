@@ -21,6 +21,7 @@ import "@ui/styles/a11y.css";
 import "./styles/splash.css";
 import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry, reloadFromNetwork } from "./app/app-update";
 import { startAppBadge } from "./app/app-badge";
+import { nameComputer } from "./app/computer-words";
 import { phoneDiagnostics } from "./app/diagnostics";
 import { GatewayTransport, RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "./app/gateway-transport";
 import { resolveLocale, setLocale } from "@ui/i18n";
@@ -67,6 +68,7 @@ if (Number.isFinite(scale) && scale > 0) document.documentElement.style.setPrope
 
 const locale = resolveLocale(navigator.language);
 setLocale(locale);
+nameComputer(document.documentElement);
 document.documentElement.lang = locale;
 showSplashStatus();
 

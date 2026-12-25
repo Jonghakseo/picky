@@ -17,11 +17,12 @@
  * build, or one whose timestamps a copy or package step reordered, is never sent.
  */
 import { createHash } from "node:crypto";
-import { brotliDecompress, gunzip } from "node:zlib";
+import { brotliCompress, brotliDecompress, gunzip, gzip } from "node:zlib";
 import { promisify } from "node:util";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
+import { computerKind } from "../../platform/computer-kind.js";
 import { toForwardSlashes } from "../../platform/paths.js";
 import { appShellCsp, matchesIfNoneMatch, sendBytes, sendMissingWebBundle, sendNotModified, writeHead } from "./responses.js";
 
@@ -118,6 +119,7 @@ interface CachedFile {
 }
 
 const CODING_SUFFIX: Record<ContentCoding, string> = { br: ".br", gzip: ".gz" };
+const ENCODE: Record<ContentCoding, (body: Buffer) => Promise<Buffer>> = { br: promisify(brotliCompress), gzip: promisify(gzip) };
 const DECODE: Record<ContentCoding, (body: Buffer) => Promise<Buffer>> = { br: promisify(brotliDecompress), gzip: promisify(gunzip) };
 
 export class StaticSite {
@@ -127,7 +129,7 @@ export class StaticSite {
   /** Reads under way, so requests for the same file at once (a page and its service worker's precache) read it once. */
   private readonly loading = new Map<string, Promise<CachedFile>>();
 
-  constructor(private readonly webRoot: string) {}
+  constructor(private readonly webRoot: string, private readonly computer = computerKind()) {}
 
   async serve(response: ServerResponse, requestPath: string, host: string, method: string, requestHeaders: IncomingHttpHeaders = {}): Promise<void> {
     const indexPath = join(this.webRoot, "index.html");
@@ -216,8 +218,17 @@ export class StaticSite {
       const decoded = await DECODE[coding](copy).catch(() => undefined);
       if (decoded?.equals(body)) file.encoded[coding] = { body: copy, etag: `"${tag}-${coding}"` };
     }
-    return file;
+    return this.computer === "PC" && path === join(this.webRoot, "index.html") ? ofPC(file) : file;
   }
+}
+
+/** The app's page as a PC gives it out: marked, so that its sentences name a PC (`web/phone/src/app/computer-words.ts`). A Mac's goes out as built. */
+async function ofPC(file: CachedFile): Promise<CachedFile> {
+  const body = Buffer.from(file.identity.body.toString("utf8").replace("<html ", '<html data-computer="pc" '));
+  const tag = createHash("sha256").update(body).digest("base64url").slice(0, 22);
+  const encoded: CachedFile["encoded"] = {};
+  for (const coding of Object.keys(file.encoded) as ContentCoding[]) encoded[coding] = { body: await ENCODE[coding](body), etag: `"${tag}-${coding}"` };
+  return { ...file, identity: { body, etag: `"${tag}"` }, encoded };
 }
 
 function bytesOf(file: CachedFile): number {

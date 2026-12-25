@@ -224,7 +224,7 @@ async function untrackedFileDiff(git: GitContext, root: string, relativePath: st
   git.throwIfCancelled();
   // Past the limit the answer is already lost: do not read the rest of the files.
   git.budget.assertRoom();
-  const content = await git.readUntracked(path.join(root, relativePath));
+  const content = await git.readUntracked(root, relativePath);
   git.budget.add(Buffer.byteLength(relativePath) + (content.kind === "text" ? content.bytes.length : 0));
   switch (content.kind) {
     case "unreadable":

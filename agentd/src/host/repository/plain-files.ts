@@ -88,9 +88,20 @@ export async function readPrefix(absolutePath: string, limit: number): Promise<{
   }
 }
 
+/**
+ * An untracked file by the path Git named it with, below `root`. Git for Windows walks into a junction, the folder link every user may
+ * make there, and names the files of a folder that is somewhere else; they are `unreadable`, as they are for `readWorkingTreeFile`.
+ * Elsewhere Git names the link itself.
+ */
+export async function readUntrackedFileBelow(root: string, relativePath: string, read = readUntrackedFile): Promise<UntrackedFileContent> {
+  const absolutePath = path.join(root, relativePath);
+  if (relativePath.includes("/") && !(await isInsideByRealPath(root, path.dirname(absolutePath)))) return { kind: "unreadable" };
+  return read(absolutePath);
+}
+
 /** Lines in an untracked file as `git diff --numstat` counts them; `undefined` for a binary or unreadable file. */
-export async function untrackedLineCount(absolutePath: string): Promise<number | undefined> {
-  const content = await readUntrackedFile(absolutePath);
+export async function untrackedLineCount(root: string, relativePath: string): Promise<number | undefined> {
+  const content = await readUntrackedFileBelow(root, relativePath);
   return content.kind === "text" ? countTextLines(content.bytes) : undefined;
 }
 

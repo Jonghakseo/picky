@@ -19,7 +19,14 @@ export interface ShellNotice {
   silent?: boolean;
   /** Another notice this one stands for: it is taken down before this one shows. */
   replaces?: string;
+  /** What a click opens. The shell says `noticeClicked` while client-core runs; a notice that outlived it is opened by this alone. */
+  about: NoticeTarget;
 }
+
+export type NoticeTarget = { kind: "session"; sessionId: string } | { kind: "inbox"; itemId: string };
+
+/** What a folder is chosen for: the dialog says it. */
+export type FolderUse = "newPickle" | "continuePickle";
 
 export interface ShellPort {
   /** Opens a window, or brings the one it already has for this request to the front. */
@@ -34,8 +41,8 @@ export interface ShellPort {
   openFile(path: string): Promise<void>;
   /** Shows the file in the file manager. */
   revealFile(path: string): Promise<void>;
-  /** The system's folder dialog. Null when the user closed it. */
-  chooseFolder(options: { startIn?: string }): Promise<string | null>;
+  /** The system's folder dialog. Null when the user closed it, or when one is open already: that one comes to the front. */
+  chooseFolder(options: { startIn?: string; use?: FolderUse }): Promise<string | null>;
   /** The system's dialog for one file, offering files with these extensions. Null when the user closed it. */
   chooseFile(options: { extensions: string[] }): Promise<string | null>;
   readClipboardText(): Promise<string>;

@@ -6,7 +6,7 @@ import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
 import { PAGE_ADDRESS } from "../bridge/page-server";
 import type { HostServiceState, CompletionNotice, ShellWindow } from "../page/protocol";
-import type { ShellNotice, ShellPort } from "./port";
+import type { FolderUse, ShellNotice, ShellPort } from "./port";
 
 const ANSWER_TIMEOUT_MS = 10_000;
 /** A clipboard can hold a lot; nothing else is long. */
@@ -68,7 +68,7 @@ export class StdioShell implements ShellPort {
   revealFile = async (path: string): Promise<void> => { await this.call("revealFile", { path }); };
   writeClipboardText = async (text: string): Promise<void> => { await this.call("writeClipboardText", { text }); };
   readClipboardText = async (): Promise<string> => z.string().parse(await this.call("readClipboardText", {}));
-  chooseFolder = async (options: { startIn?: string }): Promise<string | null> => z.string().nullable().parse(await this.call("chooseFolder", options, null) ?? null);
+  chooseFolder = async (options: { startIn?: string; use?: FolderUse }): Promise<string | null> => z.string().nullable().parse(await this.call("chooseFolder", options, null) ?? null);
   chooseFile = async (options: { extensions: string[] }): Promise<string | null> => z.string().nullable().parse(await this.call("chooseFile", options, null) ?? null);
 
   showNotice(notice: ShellNotice): void {

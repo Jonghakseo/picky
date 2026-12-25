@@ -8,7 +8,7 @@ import type { PickyExtensionUiRequest } from "@src/protocol";
 import { inlineMarkdownText } from "../interaction/inline-markdown";
 import type { CompletionNotice, InboxItemSummary, SessionStatus } from "../page/protocol";
 import type { Language } from "../settings";
-import type { ShellNotice } from "../shell/port";
+import type { NoticeTarget, ShellNotice } from "../shell/port";
 
 /** In the words of the app's catalog; a test compares them. */
 export const BANNER_TEXTS = {
@@ -49,8 +49,6 @@ export interface BannerSession {
   question?: Pick<PickyExtensionUiRequest, "id" | "title" | "prompt" | "presentation">;
 }
 
-export type BannerTarget = { kind: "session"; sessionId: string } | { kind: "inbox"; itemId: string };
-
 export interface BannerOptions {
   show(notice: ShellNotice): void;
   isCardVisible(sessionId: string): boolean;
@@ -62,14 +60,14 @@ export interface BannerOptions {
 export class Banners {
   /** Told already, or known before this client could tell. By Pickle: `failed`, or the question's id. */
   private readonly told = new Map<string, Set<string>>();
-  private readonly targets = new Map<string, BannerTarget>();
+  private readonly targets = new Map<string, NoticeTarget>();
   private lastArrival?: { id: string; at: number; others: number };
 
   constructor(private readonly options: BannerOptions, private readonly now: () => number = Date.now) {}
 
   completed(notice: CompletionNotice): void {
     const body = plainBlocks(notice.summary ?? "") || plainBlocks(notice.title);
-    this.options.show({ id: notice.completionId, title: this.text("notif.session.completed.title"), body });
+    this.options.show({ id: notice.completionId, title: this.text("notif.session.completed.title"), body, about: { kind: "session", sessionId: notice.sessionId } });
   }
 
   /** `isNews` is false while the Host still lists its Pickles: what is so already is not told (P22-076). */
@@ -80,7 +78,7 @@ export class Banners {
     if (banner && !told.has(banner.key)) {
       told.add(banner.key);
       // Seen on its card is told, also after the card closes.
-      if (isNews && !this.options.isCardVisible(session.id)) this.show({ id: `${session.id}:${banner.key}`, title: banner.title, body: banner.body }, { kind: "session", sessionId: session.id });
+      if (isNews && !this.options.isCardVisible(session.id)) this.show({ id: `${session.id}:${banner.key}`, title: banner.title, body: banner.body, about: { kind: "session", sessionId: session.id } });
     }
     if (told.size > 0) this.told.set(session.id, told);
     else this.told.delete(session.id);
@@ -97,7 +95,7 @@ export class Banners {
     const others = last ? last.others + 1 : 0;
     this.lastArrival = { id, at: this.now(), others };
     const subtitle = others === 0 ? this.text("hub.nav.inbox") : this.text("hub.inbox.banner.subtitleMore", others);
-    this.show({ id, title: item.title, subtitle, body: this.sourceLabel(item.source), silent: true, ...(last && last.id !== id ? { replaces: last.id } : {}) }, { kind: "inbox", itemId: item.id });
+    this.show({ id, title: item.title, subtitle, body: this.sourceLabel(item.source), silent: true, ...(last && last.id !== id ? { replaces: last.id } : {}), about: { kind: "inbox", itemId: item.id } });
   }
 
   /** The dock showed the newest one: the next notice stands for itself. */
@@ -105,13 +103,13 @@ export class Banners {
     this.lastArrival = undefined;
   }
 
-  target(noticeId: string): BannerTarget | undefined {
+  target(noticeId: string): NoticeTarget | undefined {
     return this.targets.get(noticeId);
   }
 
-  private show(notice: ShellNotice, target: BannerTarget): void {
+  private show(notice: ShellNotice): void {
     this.targets.delete(notice.id);
-    this.targets.set(notice.id, target);
+    this.targets.set(notice.id, notice.about);
     if (this.targets.size > MAX_TARGETS) this.targets.delete(this.targets.keys().next().value!);
     this.options.show(notice);
   }

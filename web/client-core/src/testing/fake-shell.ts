@@ -1,5 +1,5 @@
 import type { ShellWindow } from "../page/protocol";
-import type { ShellNotice, ShellPort } from "../shell/port";
+import type { FolderUse, ShellNotice, ShellPort } from "../shell/port";
 
 /** A shell that writes down what it was asked. */
 export class FakeShell implements ShellPort {
@@ -23,7 +23,7 @@ export class FakeShell implements ShellPort {
     this.withdrawn.push(noticeId);
   }
 
-  async chooseFolder(options: { startIn?: string }): Promise<string | null> {
+  async chooseFolder(options: { startIn?: string; use?: FolderUse }): Promise<string | null> {
     await this.note("chooseFolder", options);
     return "/chosen";
   }

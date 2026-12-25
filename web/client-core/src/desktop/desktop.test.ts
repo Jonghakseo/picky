@@ -148,8 +148,8 @@ describe("mail", () => {
     arrive(host, "i3", { kind: "main" });
     await until("the notices show", () => shell.notices.length === 2);
     expect(shell.notices).toEqual([
-      { id: "inbox:i2", title: "Item i2", subtitle: "Inbox", body: "Command line · deploy", silent: true },
-      { id: "inbox:i3", title: "Item i3", subtitle: "Inbox · and 1 more", body: "Picky", silent: true, replaces: "inbox:i2" },
+      { id: "inbox:i2", title: "Item i2", subtitle: "Inbox", body: "Command line · deploy", silent: true, about: { kind: "inbox", itemId: "i2" } },
+      { id: "inbox:i3", title: "Item i3", subtitle: "Inbox · and 1 more", body: "Picky", silent: true, replaces: "inbox:i2", about: { kind: "inbox", itemId: "i3" } },
     ]);
     events.noticeClicked("inbox:i3");
     expect(opened(shell)).toEqual([{ kind: "hub", page: "inbox", itemId: "i3" }]);

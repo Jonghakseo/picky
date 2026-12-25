@@ -141,7 +141,7 @@ export const SURROUNDINGS_ROWS: Rows<Extract<CommandName, `file.${string}` | `al
     },
   },
   "shell.chooseFolder": {
-    args: z.object({ startIn: Folder.refine(isAbsolute, "the folder must be an absolute path").optional() }),
+    args: z.object({ startIn: Folder.refine(isAbsolute, "the folder must be an absolute path").optional(), use: z.enum(["newPickle", "continuePickle"]).optional() }),
     run: async (args, context) => ({ path: await shellOf(context).chooseFolder(args) }),
   },
   "shell.readClipboard": { args: Nothing, run: async (_args, context) => ({ text: await shellOf(context).readClipboardText() }) },

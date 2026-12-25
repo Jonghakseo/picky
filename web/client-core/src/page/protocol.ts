@@ -738,7 +738,8 @@ export interface PageCommands extends StatisticsPageCommands, VaultPageCommands,
   "shell.openUrl": { args: { url: string }; result: Done };
   /** A file the conversation names, as for `file.describe`, in its own program or in the file manager. */
   "shell.openFile": { args: OnSession<{ path: string; reveal?: boolean }>; result: Done };
-  "shell.chooseFolder": { args: { startIn?: string }; result: { path: string | null } };
+  /** `use` words the dialog as the Mac does; without it the dialog only asks for a folder. */
+  "shell.chooseFolder": { args: { startIn?: string; use?: "newPickle" | "continuePickle" }; result: { path: string | null } };
   "shell.readClipboard": { args: Record<string, never>; result: { text: string } };
   "shell.writeClipboard": { args: { text: string }; result: Done };
   "ui.select": { args: OnSession; result: Done };
